@@ -60,7 +60,8 @@ export function publicDocumentCapabilityState(state: DocumentCapabilityState): D
 
 export function documentTypeEnabled(state: DocumentCapabilityState, documentType: unknown) {
   const type = cleanText(documentType).toLowerCase();
-  return !state.enabledTypes || state.enabledTypes.has(type);
+  // Marketing is not one of the kinds a company chooses between; it has its own switch.
+  return !state.enabledTypes || type === "marketing" || state.enabledTypes.has(type);
 }
 
 export function requireDocumentTypeEnabled(state: DocumentCapabilityState, documentType: unknown) {

@@ -352,6 +352,15 @@ comes from `pricing.*`, never a widget's own sums; signing and charging stay `do
 one tray and one full view (`libraries/doc-editor/widget-tray.js`); never add a tab or a per-widget panel. Run
 `tests/document-widgets.test.ts` and `tests/document-widget-tray-browser.test.ts` for changes here.
 
+## Marketing suite
+
+Read [marketing suite](docs/architecture/marketing-suite.md) before changing Template Studio's Marketing tab, its designs,
+what a piece is filled in with, its print files or the `marketing_*` tools. A design is a document template of type
+`marketing`; a piece is an item in the Marketing folder. Pieces are public: they read only `marketing/public-data.ts`, so
+never add a project or a customer to that scope, and never write a claim the company has not entered into a design. A
+photo of a real home needs a recorded confirmation, checked on the server; nothing may skip it, the assistant included.
+Run `tests/marketing-suite.test.ts` and `tests/marketing-suite-browser.test.ts` for changes here.
+
 ## Document variables
 
 Read [document variables](docs/architecture/document-variables.md) before changing what a template can fill in, how a

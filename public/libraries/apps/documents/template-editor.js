@@ -668,6 +668,22 @@
     return WIDGETS.get(orgId);
   }
 
+  /** A marketing design (docs/architecture/marketing-suite.md) is shown with the company as it is and somebody made up. */
+  const isMarketing = (s) => cleanText(s.template?.document_type) === 'marketing';
+  async function readMarketing(s){
+    const result = await api()?.marketing?.designData(s.orgId, s.templateId);
+    s.marketing = { org: objectValue(result?.org), params: objectValue(result?.params) };
+  }
+  /** The design's own pictures as they are now, changed ones included. */
+  function pictureDefaults(s){
+    const out = {};
+    for (const [key, def] of Object.entries(defsFromSchemaRows(s.paramRows))) {
+      const media = objectValue(def).type === 'media' ? objectValue(objectValue(def).default) : {};
+      if (media.media_id) out[key] = { ...media, url: window.PlatformAPI?.media?.fileUrl?.(s.orgId, media.media_id, 'original') || '' };
+    }
+    return out;
+  }
+
   /** The template with a realistic job in it (doc-editor/sample-previews.js). */
   function samplesFor(s, widgets){
     if (!window.FMDocSamplePreviews || !window.FMDocWidgetPreviews || !window.FMDocModel) return null;
@@ -677,6 +693,7 @@
       ownTitle: lt('tray_own_payments', 'This template’s payments'),
       org: { id: s.orgId, name: firstText(widgets.organization.name, window.__APP?.orgName, window.Portal?.cfg?.orgName, 'Your Company'), logo_url: cleanText(widgets.organization.logo_url), color: firstText(objectValue(branding.colors).primary, branding.primary) },
       params: () => defsFromSchemaRows(s.paramRows),
+      ...(s.marketing ? { exact: () => ({ org: s.marketing.org, params: { ...s.marketing.params, ...pictureDefaults(s) } }) } : {}),
       definitionFor: (id, version) => {
         const exact = widgets.known.get(`${id}@${version}`), latest = widgets.list.find((widget) => widget.id === id);
         return exact ? { ...exact, versions: latest?.versions || [version] } : null;
@@ -931,8 +948,8 @@
         theme: arrayValue(s.catalog?.themes)[0]?.definition || null,
         themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding) },
         profile: designer ? 'designer' : 'document',
-        // Templates are document definitions, so start on the word-processor surface.
-        mode: 'doc',
+        // Templates are document definitions, so start on the word-processor surface; a printed piece is designed.
+        mode: isMarketing(s) ? 'visual' : 'doc',
         allowedModes: designer ? ['doc', 'visual', 'preview'] : ['doc', 'preview'],
         // The menu's agent items go to the agent beside the document; without one there are none.
         agentEnabled: !!options.agent && s.can('documents.agent'),
@@ -944,6 +961,7 @@
         capabilities: objectValue(s.catalog?.capabilities),
         ...(samples ? { samplePreviews: samples } : { resolveScope: sampleScope() }),
         ...(samples && options.panel !== false ? { settingsTray: trayHost() } : {}),
+        ...(isMarketing(s) ? { pickPicture: (path) => void changePicture(path) } : {}),
         collaboration: { actor: editorActor() },
         documentActions: { versions: () => openVersionHistory(s), ...(options.agent ? { agent: ({ task } = {}) => options.agent.ask(cleanText(task)) } : {}) },
         onDictate: () => transcribeDocumentDictation(s.orgId, s.template.name),
@@ -961,6 +979,14 @@
       removeEditor = s.addEditor(editor, () => settle());
       baseline = JSON.stringify(editor.getDocument());
       if (wanted) { const next = wanted; wanted = null; focus(next); }
+    }
+    /** A marketing design's own photo, kept as its field's default: what it shows until a piece has its own. */
+    async function changePicture(path){
+      const row = s.paramRows.find((entry) => cleanText(entry.key) === path.slice('params.'.length));
+      const media = row && await pickDocumentMedia({ organizationId: s.orgId, ownerType: 'document_template', ownerId: s.templateId }).catch((error) => { showToast(studioTitle(), errorMessage(error, ''), false); return null; });
+      if (!media || destroyed) return;
+      row.extra = { ...objectValue(row.extra), default: { media_id: firstText(media.media_id, media.id) } };
+      s.touch(); s.emit('fields');
     }
     const off = s.subscribe((reason) => {
       if (!editor) return;
@@ -982,13 +1008,14 @@
     async function prepare(){
       widgets = widgetsFor(s.orgId);
       await widgets.ready;
+      if (isMarketing(s)) await readMarketing(s).catch((error) => console.warn('[template-editor] marketing', error));
       // Read through `widgets`, so a widget made while this is open is known too.
       samples = samplesFor(s, { get known(){ return widgets.known; }, get list(){ return widgets.list; }, organization: widgets.organization });
       try { await samples?.prefetch(s.definition, 5000); } catch (error) { console.warn('[template-editor] samples', error); }
     }
     /** What the settings tray needs from the template: its own settings, its details, and the payments it starts with. */
     function trayHost(){
-      const basics = [['customer.name', 'Customer name', 'string'], ['project.name', 'Project name', 'string'], ['project.address', 'Project address', 'string'], ['project.photos', 'Project photos', 'list'], ['org.name', 'Company name', 'string'], ['org.logo_url', 'Company logo', 'media']];
+      const basics = isMarketing(s) ? [['org.name', 'Company name', 'string'], ['org.phone', 'Company phone', 'string'], ['org.website', 'Company website', 'string'], ['org.logo_url', 'Company logo', 'media']] : [['customer.name', 'Customer name', 'string'], ['project.name', 'Project name', 'string'], ['project.address', 'Project address', 'string'], ['project.photos', 'Project photos', 'list'], ['org.name', 'Company name', 'string'], ['org.logo_url', 'Company logo', 'media']];
       const plain = (key) => { const words = key.replace(/_cents$/, '').replace(/_/g, ' '); return words.charAt(0).toUpperCase() + words.slice(1); };
       return {
         hasLogo: !!cleanText(widgets.organization.logo_url),

@@ -86,10 +86,12 @@
 
   /**
    * options: { M, previews (FMDocWidgetPreviews), definitionFor(id, version), fetchViews(items) -> { results },
-   *   org { name, logo_url, color }, remember (a session key) }
+   *   org { name, logo_url, color }, remember (a session key),
+   *   exact() -> { org, params }: the real values, in place of a sample job. Then what is empty is left out, as printed
+   *   (a marketing piece, docs/architecture/marketing-suite.md) }
    */
   function createController(options) {
-    const M = options.M, previews = options.previews;
+    const M = options.M, previews = options.previews, exact = options.exact || null;
     const listeners = new Set();
     const views = new Map();          // what was asked -> what it looked like
     const last = new Map();           // node -> its latest drawing, shown while a new one is made
@@ -127,6 +129,7 @@
 
     /** The values a template is shown with: the sample job, with what was chosen for its lists. */
     function scope(doc) {
+      if (exact) { const now = exact(); return { org: copy(obj(now.org)), params: copy(obj(now.params)), project: {}, customer: {}, outputs: {}, doc: {}, computed: {}, components: Object.assign({}, options.components, obj(doc).components) }; }
       const base = previews.scope(options.params ? Object.assign({}, doc, { params: options.params() }) : doc, Object.assign({}, org, { logo_url: org.logo_url || sampleLogo(org.name, org.color) }));
       const components = Object.assign({}, options.components, obj(doc).components);
       for (const node of repeaters(doc)) {
@@ -306,6 +309,7 @@
 
     const isLogo = (node) => /logo/i.test(`${text(node.name)} ${text(obj(node.props).alt)} ${JSON.stringify(obj(obj(node.bind).props))}`);
     function showImage(node, values) {
+      if (exact) return;
       const bound = obj(obj(node.bind).props)['props.media'];
       let media = typeof bound === 'string' ? M.interpolate(bound, values) : obj(node.props).media;
       if (!media || (typeof media === 'object' && !media.url && !media.media_id)) media = isLogo(node) ? values.org.logo_url : previews.PHOTOS[0];
@@ -333,14 +337,27 @@
         arr(node.children).forEach(widgetsIn);
       };
       const widget = (node, from) => {
+        if (exact) { node.props = Object.assign({}, node.props, { config: copy(obj(obj((from || node).props).config)) }); data[node.id] = { url: node.props.config.url }; return; }
         const picked = isCustom(refOf(node).id) ? null : builtinSample(node);
         const config = Object.assign({}, obj(obj((from || node).props).config), picked ? picked.config : {});
         node.props = Object.assign({}, node.props, { config });
         data[node.id] = widgetData(node, config);
       };
-      const visit = (nodes, here) => nodes.map((node) => {
+      /** With the real values: what a part takes from them, whether it prints, and every row of a part that repeats. */
+      const real = (node, here) => {
+        const bind = obj(node.bind), when = text(bind.if), repeat = obj(bind.repeat);
+        if (when && !M.interpolate(when.indexOf('{{') === -1 ? `{{${when}}}` : when, here)) node.visible = false;
+        for (const key of Object.keys(obj(bind.props))) M.setPath(node, key, M.interpolate(String(bind.props[key]), here));
+        if (!repeat.for) return [];
+        const drawn = [];
+        M.walkNodes(resolved, (entry) => { if (String(entry.id).indexOf(`${node.id}__r`) === 0 && /__r[1-9]\d*$/.test(entry.id)) drawn.push(entry); });
+        if (!arr(M.interpolate(`{{${String(repeat.for).replace(/^\{\{|\}\}$/g, '')}}}`, here)).length) node.visible = false;
+        return drawn;
+      };
+      const visit = (nodes, here) => nodes.flatMap((node) => {
         if (!node) return node;
         let values2 = here;
+        const rest = exact ? real(node, here) : [];
         const repeat = obj(obj(node.bind).repeat);
         if (repeat.for) {
           const rows = arr(M.interpolate(`{{${String(repeat.for).replace(/^\{\{|\}\}$/g, '')}}}`, here));
@@ -368,7 +385,7 @@
         else if (node.type === 'widget') widget(node, byId.get(node.id) || byId.get(`${node.id}__r0`) || node);
         else if (node.type === 'shape' && /\{\{/.test(text(obj(node.props).text))) node.props = Object.assign({}, node.props, { text: String(M.interpolate(node.props.text, values2) || '') });
         if (arr(node.children).length) node.children = visit(node.children, values2);
-        return node;
+        return rest.length ? [node].concat(rest) : node;
       });
       for (const page of arr(display.pages)) page.children = visit(arr(page.children), full);
       if (display.root) display.root = visit([display.root], full)[0];
@@ -383,6 +400,7 @@
       M.walkNodes(resolved, (node) => {
         if (node.type === 'image') showImage(node, full);
         if (node.type !== 'widget') return;
+        if (exact) { data[node.id] = { url: obj(obj(node.props).config).url }; return; }
         const picked = isCustom(refOf(node).id) ? null : builtinSample(node);
         const config = Object.assign({}, obj(obj(node.props).config), picked ? picked.config : {});
         node.props = Object.assign({}, node.props, { config });

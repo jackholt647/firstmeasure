@@ -438,6 +438,21 @@
     PIN_LIMIT: 12
   };
 
+  // Marketing designs and the pieces made from them (documents/marketing/api.ts).
+  const market = (orgId, rest) => `/organizations/${enc(orgId)}/marketing/${rest}`;
+  const marketing = {
+    designs(orgId){ return request(market(orgId, 'designs')); },
+    designData(orgId, templateId){ return request(market(orgId, `designs/${enc(templateId)}/data`)); },
+    jobs(orgId, search = ''){ return request(market(orgId, `jobs${query({ search })}`)); },
+    people(orgId, search = ''){ return request(market(orgId, `people${query({ search })}`)); },
+    preview(orgId, asked = {}){ return request(market(orgId, 'preview'), { method: 'POST', body: asked }); },
+    create(orgId, asked = {}){ return request(market(orgId, 'pieces'), { method: 'POST', body: asked }); },
+    piece(orgId, itemId){ return request(market(orgId, `pieces/${enc(itemId)}`)); },
+    change(orgId, itemId, change = {}){ return request(market(orgId, `pieces/${enc(itemId)}`), { method: 'PATCH', body: change }); },
+    check(orgId, itemId){ return request(market(orgId, `pieces/${enc(itemId)}/check`)); },
+    pdfUrl(orgId, itemId, format = 'trim'){ return url(market(orgId, `pieces/${enc(itemId)}/pdf${query({ format })}`)); }
+  };
+
   const api = {
     configure,
     baseUrl,
@@ -455,6 +470,7 @@
     ingestion,
     thumbnails,
     filing,
+    marketing,
     public: pub
   };
 

@@ -114,6 +114,9 @@ export const patchFor = (ref: Ref, context: VariableContext): JsonObject | null 
 
 const matches = (type: FieldType, accepts: Accepts) => accepts === "text" ? !["image", "list", "record"].includes(type) : type === accepts;
 
+/** What of the company a marketing piece is given (documents/marketing/public-data.ts publicCompany). */
+const PUBLIC_COMPANY = new Set(["name", "phone", "email", "address", "website", "city", "logo_url"]);
+
 /** Every value a template can print here, in the groups the picker shows. */
 export function listVariables(scope: DescribeScope, accepts: Accepts = "text"): VariableGroup[] {
   const { catalog, context } = scope;
@@ -127,6 +130,11 @@ export function listVariables(scope: DescribeScope, accepts: Accepts = "text"): 
     const seen = new Set<string>();
     return { id, label, items: refs.map(item).filter((entry): entry is Variable => !!entry && !seen.has(entry.title) && !!seen.add(entry.title)) };
   };
+  // Marketing is public: it can print the company and what the design asks for, and nothing of a job (marketing/public-data.ts).
+  if (catalog.documentType === "marketing") return [
+    group("document", "This piece", [...documentFields(context).map((field): Ref => ({ on: "document", field: field.key })), { on: "today", field: "" }]),
+    group("company", `Your ${lowered(catalog.words.company)}`, catalog.company.filter((field) => PUBLIC_COMPANY.has(field.key)).map((field) => ({ on: "company", field: field.key })))
+  ].filter((entry) => entry.items.length);
   const names: Array<[string, string]> = [["first_name", "first name"], ["last_name", "last name"]];
   const customer = group("customer", catalog.words.customer, catalog.contact.filter((field) => field.key !== "role").map((field) => ({ on: "contact", which: "primary", field: field.key })));
   const full = customer.items.findIndex((entry) => entry.expr === "customer.name");

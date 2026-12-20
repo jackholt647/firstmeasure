@@ -54,6 +54,8 @@ const metadataSchema = z.object({
   system: z.boolean().optional(),
   /** What "new document" of this type means when no template is named. */
   default: z.boolean().optional(),
+  /** Where a marketing design stands in the suite. */
+  marketing: z.object({ order: z.number().int() }).strict().optional(),
   /** A paper document uploaded and read by the extraction agent. */
   intake: z.enum(["upload"]).optional()
 }).strict();
@@ -64,7 +66,8 @@ export const documentTemplateEntrySchema = z.object({
   description: plainText(2000).default(""),
   /** archived: usable by id, never in the template picker. */
   status: z.enum(["active", "archived"]).default("active"),
-  seeding: z.enum(["every_organization", "on_request"]),
+  /** marketing_suite: for an organization with that switch on (documents/marketing/suite.ts). */
+  seeding: z.enum(["every_organization", "on_request", "marketing_suite"]),
   definition: documentDefinitionSchema,
   /** Written onto the copy every time it is made or upgraded. */
   metadata: metadataSchema.default({}),

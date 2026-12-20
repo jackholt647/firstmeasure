@@ -2964,6 +2964,8 @@
         mediaUrl: opts.media && typeof opts.media.url === "function"
           ? function (media, variant) { return opts.media.url(media, variant) || ""; }
           : null,
+        // Where a printed piece is cut and what must stay clear (settings.print), while it is being edited.
+        printGuides: state.mode !== "preview",
         scale: state.zoom
       };
       try {
@@ -6195,9 +6197,23 @@
       return !!cropMediaUrl(node);
     }
 
+    /**
+     * The document field a picture is filled in from ("params.hero"), when the host changes it there (opts.pickPicture,
+     * a marketing piece's photos): its place on the page stays tied to the field.
+     */
+    function pictureField(node) {
+      const from = node && node.bind && node.bind.props && node.bind.props["props.media"];
+      const match = /^\{\{\s*(params\.[A-Za-z0-9_]+)\s*\}\}$/.exec(typeof from === "string" ? from : "");
+      return match && typeof opts.pickPicture === "function" ? match[1] : "";
+    }
     function chooseMediaForImage(nodeId, event) {
       const found = M.findNode(state.doc, rawNodeId(nodeId));
       if (!found || !found.node || found.node.type !== "image") return false;
+      if (pictureField(found.node)) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        opts.pickPicture(pictureField(found.node));
+        return true;
+      }
       if (!(opts.media && typeof opts.media.pick === "function")) {
         showStatus("No media picker is configured", true);
         return false;
@@ -15279,13 +15295,17 @@
         hostFields: function () { return typeof opts.settingsTray.fields === "function" ? opts.settingsTray.fields(state.doc) : []; },
         fieldLabel: function (path) { return samples.label(path.indexOf(".") === -1 ? "params." + path : path, state.doc); },
         /** A widget's settings with nothing left to fill in: what it is drawn with. */
+        pictureField: pictureField,
         plainConfig: function (node, config) {
           const probe = M.createNode("widget", { props: { widget: node.props.widget, config: M.deepClone(config) } });
           return samples.configFor(probe, state.doc);
         },
         renderImageBasics: function (target, node) {
           const bound = node.bind && node.bind.props && node.bind.props["props.media"];
-          if (!bound) target.appendChild(fieldRow((globalThis.PlatformLanguage?.text("doc-editor","tray_picture","Picture") ?? "Picture"), mediaField(node.props && node.props.media, function (ref) { nodeSet(node.id, "props.media", ref, "media"); }, { disabled: lockBlocked(node, "content") || !can("images") })));
+          if (pictureField(node)) {
+            const change = el("button", { type: "button", class: "fmde-btn fmde-btn-labeled", text: (globalThis.PlatformLanguage?.text("doc-editor","tray_picture_change","Change picture") ?? "Change picture"), onclick: function () { opts.pickPicture(pictureField(node)); } });
+            target.appendChild(fieldRow((globalThis.PlatformLanguage?.text("doc-editor","tray_picture","Picture") ?? "Picture"), change));
+          } else if (!bound) target.appendChild(fieldRow((globalThis.PlatformLanguage?.text("doc-editor","tray_picture","Picture") ?? "Picture"), mediaField(node.props && node.props.media, function (ref) { nodeSet(node.id, "props.media", ref, "media"); }, { disabled: lockBlocked(node, "content") || !can("images") })));
           target.appendChild(fieldRow((globalThis.PlatformLanguage?.text("doc-editor","tray_fit","Fit") ?? "Fit"), selectField((node.props && node.props.fit) || "cover", [
             { value: "cover", label: (globalThis.PlatformLanguage?.text("doc-editor","tray_fit_fill","Fill the space") ?? "Fill the space") },
             { value: "contain", label: (globalThis.PlatformLanguage?.text("doc-editor","tray_fit_whole","Show all of it") ?? "Show all of it") }

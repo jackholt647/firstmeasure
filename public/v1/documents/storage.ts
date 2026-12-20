@@ -634,7 +634,7 @@ export async function listDocumentFolderItemVersions(orgId: string, itemId: stri
     .sort((a, b) => Number(b.source_revision || 0) - Number(a.source_revision || 0));
 }
 
-export async function createDocumentFolderItem(orgId: string, folderId: string, input: JsonObject, ctx: PlatformAuthContext | null) {
+export async function createDocumentFolderItem(orgId: string, folderId: string, input: JsonObject, ctx: PlatformAuthContext | null, options: { piece?: boolean } = {}) {
   await readDocumentFolder(orgId, folderId);
   const id = `docfit_${randomUUID().replace(/-/g, "").slice(0, 18)}`;
   const now = nowIso();
@@ -650,6 +650,7 @@ export async function createDocumentFolderItem(orgId: string, folderId: string, 
     name: cleanText(input.name) || "Untitled",
     media_ref: asObject(input.media_ref),
     definition: asObject(input.definition),
+    ...(options.piece ? { piece: asObject(input.piece) } : {}),
     status: "active",
     metadata: asObject(input.metadata),
     created_by_user_id: ctx?.userId || "",
@@ -665,7 +666,8 @@ export async function createDocumentFolderItem(orgId: string, folderId: string, 
   return await readDocumentFolderItem(orgId, id);
 }
 
-export async function patchDocumentFolderItem(orgId: string, itemId: string, patch: JsonObject, ctx: PlatformAuthContext | null) {
+/** `piece` (whom a marketing piece is about, and who confirmed its photos) is changed by documents/marketing alone. */
+export async function patchDocumentFolderItem(orgId: string, itemId: string, patch: JsonObject, ctx: PlatformAuthContext | null, options: { piece?: boolean } = {}) {
   const current = await readDocumentFolderItem(orgId, itemId);
   const expectedRevision = Number(patch.expected_revision || 0);
   if (expectedRevision && expectedRevision !== Number(current.revision || 0)) {
@@ -688,6 +690,7 @@ export async function patchDocumentFolderItem(orgId: string, itemId: string, pat
     definition: Object.prototype.hasOwnProperty.call(patch, "definition") ? asObject(patch.definition) : current.definition,
     status: Object.prototype.hasOwnProperty.call(patch, "status") ? cleanText(patch.status) || cleanText(current.status) : current.status,
     metadata: { ...asObject(current.metadata), ...asObject(patch.metadata) },
+    ...(options.piece ? { piece: asObject(patch.piece) } : {}),
     updated_by_user_id: ctx?.userId || cleanText(current.updated_by_user_id),
     updated_at: nowIso()
   };

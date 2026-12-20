@@ -1,0 +1,161 @@
+// Marketing pieces (docs/architecture/marketing-suite.md): only public data, photo permission, and the print files.
+// With CHROME_PATH the PDFs are drawn and measured too.
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test, { after } from "node:test";
+import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
+
+const root = await mkdtemp(path.join(os.tmpdir(), "marketing-suite-"));
+Object.assign(process.env, { NODE_ENV: "test", PLATFORM_STORAGE_ROOT: root, PLATFORM_HEARTBEAT_DISABLED: "1", SIGNUP_SANDBOX_STORAGE_ROOT: path.join(root, "sandbox"), FIRSTMEASURE_DATA_ENVIRONMENT: "development" });
+after(async () => {
+  await (await import("./helpers/platform-fixture.js")).closePlatformFixtureStores().catch(() => undefined);
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
+});
+const signup = await import("../signup-sandbox/service.js");
+await signup.ensureSeedData();
+const { authContext } = await signup.createTestInstance("swf_instant_full_org");
+await (await import("../platform/capabilities.js")).saveCapabilityValues(authContext.orgId, { "platform.documents": true, "documents.templates_studio": true, "documents.marketing_suite": true });
+await (await import("../platform/app-experience/activation.js")).startOfferedApp(authContext, "project.docs");
+const ctx = await (await import("../platform/auth.js")).buildAuthContext(authContext.sessionId, authContext.session), orgId = ctx.orgId;
+const platform = await import("../platform/storage.js"), pieces = await import("../documents/marketing/pieces.js"), data = await import("../documents/marketing/public-data.js");
+const { createDocumentTemplate, readDocumentFolderItem, patchDocumentFolderItem } = await import("../documents/storage.js");
+const { resolveMarketing } = await import("../documents/marketing/resolve.js");
+
+const textNode = (id: string, words: string, y: number) => ({ id, type: "text", frame: { x: 18, y, w: 200, h: "auto" }, props: { blocks: [{ type: "paragraph", runs: [{ text: words }] }] } });
+const design = (made_from: string, extra: Record<string, unknown>[] = [], params: Record<string, unknown> = {}) => ({
+  schema_version: 1, theme_ref: { theme_id: "thm_clean" }, metadata: { document_type: "marketing", marketing: { made_from, product: "Postcard" } }, params,
+  settings: { paper: { size: { w_pt: 432, h_pt: 288 } }, print: { bleed_pt: 9, safe_pt: 9, min_dpi: 200 } },
+  pages: ["front", "back"].map((id) => ({ id, name: id, children: [{ id: `${id}_paper`, type: "shape", frame: { x: -9, y: -9, w: 450, h: 306 }, props: { shape: "rect" }, style: { fill: "var(--fm-primary)" } }, ...(id === "front" ? extra : [textNode("back_words", "Call us", 40)])] }))
+});
+const PHOTOS = { before: { type: "media", label: "Before", photo_role: "before", default: { url: `asset:${"a".repeat(64)}` } }, after: { type: "media", label: "After", photo_role: "after", default: { url: `asset:${"b".repeat(64)}` } } };
+const photoNode = (key: string, y: number) => ({ id: `photo_${key}`, type: "image", frame: { x: 18, y, w: 120, h: 80 }, props: { media: null, fit: "cover" }, bind: { props: { "props.media": `{{params.${key}}}` } } });
+async function template(name: string, definition: any) { const row = await createDocumentTemplate(orgId, { name, document_type: "marketing", definition }, ctx); return String((row as any).id); }
+async function photo(id: string, projectId: string) {
+  const bytes = await sharp({ create: { width: 1200, height: 800, channels: 3, background: "#4a7" } }).withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "39/1 6/1 0/1" } }).jpeg().toBuffer();
+  await platform.storeMediaUpload(orgId, { id, ownerType: "project", ownerId: projectId, fileName: `${id}.jpg`, contentType: "image/jpeg", bytes } as any);
+}
+const PROJECT = { name: "Whitfield roof", address: "1184 Lincoln Ave, Springfield, OH 45503", customer_name: "Marjorie Whitfield", customer_phone: "(937) 555-0177", customer_email: "marjorie@example.com", customer: { name: "Marjorie Whitfield", phone: "(937) 555-0177" }, notes: "Dog bites", price: 18450 };
+await Promise.all(["p_before", "p_after", "p_one"].map((id) => photo(id, "job_many")));
+await platform.upsertDocument(orgId, "projects", { id: "job_many", data: { ...PROJECT, photos: [{ media_id: "p_before", label: "Before", taken_at: "2026-10-01" }, { media_id: "p_after", label: "After, finished", taken_at: "2026-10-09" }, { media_id: "satellite_1", label: "Satellite" }] } } as any);
+await platform.upsertDocument(orgId, "projects", { id: "job_one", data: { ...PROJECT, name: "One photo", address: "22 Pine Court, Dayton, OH 45402", photos: [{ media_id: "p_one", label: "After", taken_at: "2026-10-09" }] } } as any);
+await platform.upsertDocument(orgId, "projects", { id: "job_none", data: { ...PROJECT, name: "None", address: "7 Elm Road" } } as any);
+
+test("the area is a city or neighborhood, and never a street or a number", () => {
+  assert.equal(data.publicArea({ address: "1184 Lincoln Ave, Springfield, OH 45503" }), "Springfield");
+  assert.equal(data.publicArea({ address: "1184 Lincoln Ave, Apt 4, Springfield, OH 45503, USA" }), "Springfield");
+  assert.equal(data.publicArea({ neighborhood: "Oak Hill", address: "1 A St, B, OH 45503" }), "Oak Hill");
+  for (const address of ["1184 Lincoln Ave", "Lincoln Ave, OH 45503", "", "45503"]) assert.equal(data.publicArea({ address }), "", address);
+});
+
+test("a design that asks for the customer gets nothing, because nothing of theirs is read", async () => {
+  const definition = design("project", [textNode("leak", "{{customer.name}} {{project.address}} {{project.customer_name}} {{params.customer_name}} {{params.price}} in {{params.area}}", 40)]);
+  const subject = (await pieces.subjectsOf(orgId, { made_from: "project", project_id: "job_many", user_ids: [], photos: {} }))[0]!;
+  const resolved = await resolveMarketing(orgId, definition as any, { subject }), printed = data.printedText(resolved.resolved_definition as any), everything = JSON.stringify(resolved);
+  assert.match(printed, /in Springfield/);
+  assert.doesNotMatch(everything, /Whitfield|Lincoln|18450|Dog bites|555-0177|marjorie/i);
+});
+
+test("the values offered while a design is edited are the company's and the design's own", async () => {
+  const { describeScope, listVariables } = await import("../documents/variables/catalog.js");
+  const groups = listVariables(await describeScope(ctx, { documentType: "marketing", context: { params: { area: { type: "string", label: "Neighborhood or city" } }, computed: {}, rows: [] } as any }));
+  assert.deepEqual(groups.map((group) => group.id), ["document", "company"]);
+  const exprs = groups.flatMap((group) => group.items.map((item) => item.expr)).join(" ");
+  assert.match(exprs, /params\.area/); assert.match(exprs, /org\.phone/);
+  assert.doesNotMatch(exprs, /customer|project|doc\./);
+});
+
+test("photos: the best are chosen, a satellite image never, and one photo is not a before and an after", async () => {
+  const id = await template("Before and after", design("project", [photoNode("before", 20), photoNode("after", 110)], PHOTOS));
+  const many = await pieces.previewDesign(ctx, id, { project_id: "job_many" });
+  assert.deepEqual(many.piece.photos, { before: { media_id: "p_before" }, after: { media_id: "p_after" } });
+  assert.deepEqual(many.available.map((entry) => entry.media_id), ["p_before", "p_after"]);
+  assert.deepEqual((await pieces.previewDesign(ctx, id, { project_id: "job_one" })).piece.photos, {}, "ours for both, not another home's before");
+  assert.deepEqual((await pieces.previewDesign(ctx, id, { project_id: "job_none" })).piece.photos, {});
+  await assert.rejects(pieces.previewDesign(ctx, id, { project_id: "job_many", photos: { after: { media_id: "satellite_1" } } }), /cannot be used/);
+});
+
+test("a photo of a home is not saved or printed until someone says it may be, and who said so is kept", async () => {
+  const id = await template("Nearby", design("project", [photoNode("before", 20), photoNode("after", 110)], PHOTOS));
+  const needs = (error: any) => error.code === "photo_permission_needed" || /homeowner agreed/.test(error.message);
+  await assert.rejects(pieces.createPiece(ctx, id, { project_id: "job_many" }), needs);
+  const item = await pieces.createPiece(ctx, id, { project_id: "job_many" }, { confirmed: true }), itemId = String(item.id), piece = pieces.pieceOf(await readDocumentFolderItem(orgId, itemId))!;
+  assert.deepEqual([...piece.consent[0]!.media_ids].sort(), ["p_after", "p_before"]);
+  assert.equal(piece.consent[0]!.user_id, ctx.userId);
+  assert.ok(piece.consent[0]!.confirmed_at);
+
+  // The ordinary folder route cannot write the confirmation, and a photo put in by hand needs its own.
+  const added: any = structuredClone((item as any).definition);
+  added.pages[1].children.push({ id: "extra", type: "image", frame: { x: 20, y: 80, w: 80, h: 60 }, props: { media: { media_id: "p_one" } } });
+  await patchDocumentFolderItem(orgId, itemId, { definition: added, piece: { ...piece, consent: [{ media_ids: ["p_one"] }] } } as any, ctx);
+  assert.equal(pieces.pieceOf(await readDocumentFolderItem(orgId, itemId))!.consent.length, 1);
+  assert.deepEqual((await pieces.checkPiece(orgId, itemId)).permission_needed, ["p_one"]);
+  await assert.rejects(pieces.printPiece(orgId, itemId, "trim"), needs);
+  added.pages[1].children.at(-1).props.media = { url: "https://example.com/house.jpg" };
+  await patchDocumentFolderItem(orgId, itemId, { definition: added }, ctx);
+  assert.equal((await pieces.checkPiece(orgId, itemId)).permission_needed.length, 1, "a picture put in by its address is asked about too");
+
+  // With our own photos nothing needs confirming.
+  assert.ok((await pieces.createPiece(ctx, id, { project_id: "job_none" })).id);
+});
+
+test("the customer's name, street or phone typed onto a piece stops the file", async () => {
+  const id = await template("Typed", design("project", [textNode("words", "Hello", 40)])), item = await pieces.createPiece(ctx, id, { project_id: "job_none" }), itemId = String(item.id);
+  for (const [words, stopped] of [["Thanks, Marjorie Whitfield!", true], ["Seen at 7 Elm Road", true], ["Call 937.555.0177", true], ["A new roof nearby", false]] as const) {
+    const definition: any = structuredClone((item as any).definition); definition.pages[0].children[1].props.blocks[0].runs[0].text = words;
+    await patchDocumentFolderItem(orgId, itemId, { definition }, ctx);
+    assert.equal((await pieces.checkPiece(orgId, itemId)).private_words.length > 0, stopped, words);
+    if (stopped) await assert.rejects(pieces.printPiece(orgId, itemId, "bleed"), /customer's/);
+  }
+});
+
+test("a card for several people: what someone has not filled in leaves no words behind", async () => {
+  await platform.upsertDocument(orgId, "users", { id: "u_full", data: { name: "Jordan Lee", job_title: "Estimator", phone: "5135550101", email: "jordan@example.com", organization_id: orgId } } as any);
+  await platform.upsertDocument(orgId, "users", { id: "u_bare", data: { name: "Jo Li", organization_id: orgId } } as any);
+  const id = await template("Card", design("user", [textNode("name", "{{params.person_name}}", 40), textNode("title", "{{params.person_title}}", 60), textNode("phone", "{{params.person_phone | phone}}", 80)]));
+  await assert.rejects(pieces.createPiece(ctx, id, {}), /whose card/i);
+  const item = await pieces.createPiece(ctx, id, { user_ids: ["u_full", "u_bare"] }), subjects = await pieces.subjectsOf(orgId, pieces.pieceOf(item)!);
+  assert.equal(subjects.length, 2);
+  const bare = data.printedText((await resolveMarketing(orgId, (item as any).definition, { subject: subjects[1]! })).resolved_definition as any);
+  assert.match(bare, /Jo Li/);
+  assert.doesNotMatch(bare, /undefined|null|\{\{|Estimator|Jordan/);
+  assert.equal((await pieces.checkPiece(orgId, String(item.id))).pages, 4);
+});
+
+test("the assistant cannot give the homeowner's permission itself", async () => {
+  const { photoWordProblem, marketingTools } = await import("../documents/marketing/assistant.js");
+  const asked = "The homeowner said we may use these photos, and no house number, license plate or face can be seen. Is that right?";
+  for (const [message, question, quote, allowed] of [
+    ["Yes", asked, "Yes", true], ["yep, no house numbers or faces", asked, "yep", true], ["The homeowner agreed, go ahead", "", "The homeowner agreed", true], ["we have their permission", "", "we have their permission", true],
+    ["Make a door hanger for the Lincoln Ave job", "", "Make a door hanger", false], ["Yes", "Which job, the Lincoln one?", "Yes", false], ["not yet", asked, "not yet", false], ["no", asked, "yes", false],
+    ["Did the homeowner give permission?", "", "the homeowner give permission", false], ["I haven't asked the customer", asked, "asked the customer", false], ["ok", asked, "The homeowner agreed", false]
+  ] as const) assert.equal(photoWordProblem(message, question, quote) === null, allowed, `${message} / ${question.slice(0, 20)}`);
+
+  const id = await template("By assistant", design("project", [photoNode("before", 20), photoNode("after", 110)], PHOTOS));
+  const call = async (name: string, args: Record<string, unknown>, message: string): Promise<any> => await marketingTools.find((tool) => tool.name === name)!.execute({ ctx, orgId, agentId: "assistant", renders: [], changeLog: [], settings: {}, scratch: { userMessage: message } } as any, args as any, "");
+  const made = await call("marketing_make", { design: id, project_id: "job_many", photo_permission: "Make a door hanger" }, "Make a door hanger for Lincoln Ave");
+  assert.match(JSON.stringify(made), /has not said/);
+  const asks = await call("marketing_make", { design: id, project_id: "job_many" }, "Make a door hanger for Lincoln Ave");
+  assert.equal(asks.needs_permission, true);
+  assert.equal(asks.saved, false);
+  assert.equal(asks.model_images.length, 2, "it sees the photos it asks about");
+  const jobs = await call("marketing_jobs", { search: "the Lincoln Avenue job" }, "");
+  assert.equal(jobs.jobs[0].project_id, "job_many");
+  assert.equal(jobs.jobs[0].city_shown, "Springfield");
+});
+
+test("print files: exact sizes, bleed, marks, two sides for each person, and no location left in a photo", { skip: !process.env.CHROME_PATH && "CHROME_PATH is not set" }, async () => {
+  const id = await template("Printed", design("project", [photoNode("before", 20), photoNode("after", 110)], PHOTOS));
+  const item = await pieces.createPiece(ctx, id, { project_id: "job_many" }, { confirmed: true });
+  for (const [format, w, h] of [["trim", 432, 288], ["bleed", 450, 306], ["marks", 490, 346]] as const) {
+    const file = await pieces.printPiece(orgId, String(item.id), format), pdf = await PDFDocument.load(file.bytes), page = pdf.getPage(0), trim = page.getTrimBox();
+    assert.equal(pdf.getPageCount(), 2);
+    assert.deepEqual([page.getWidth(), page.getHeight()].map(Math.round), [w, h], format);
+    assert.deepEqual([trim.width, trim.height].map(Math.round), [432, 288]);
+    assert.doesNotMatch(file.bytes.toString("latin1"), /GPSLatitude|Exif\0/);
+  }
+  const card = await pieces.createPiece(ctx, await template("Cards", design("user", [textNode("name", "{{params.person_name}}", 40)])), { user_ids: ["u_full", "u_bare"] });
+  assert.equal((await PDFDocument.load((await pieces.printPiece(orgId, String(card.id), "trim")).bytes)).getPageCount(), 4);
+});

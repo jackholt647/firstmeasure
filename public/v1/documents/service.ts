@@ -706,6 +706,8 @@ export async function createDocumentInstance(orgId: string, projectId: string, i
   const typeDef = typeDefinitionFor(cleanText(input.document_type));
   requireDocumentTypeEnabled(capabilityState, typeDef.id);
   const { template, version } = await resolveTemplateForCreate(orgId, input, typeDef);
+  // Public, so never a job's document: it is made in the Marketing tab (docs/architecture/marketing-suite.md).
+  if (typeDef.apart || typeDefinitionFor(cleanText(asObject(template).document_type)).apart) throw badRequest("document_type_marketing", "Marketing is made in Template Studio's Marketing tab.");
   if (template) requireDocumentDepartmentAccess(ctx, template);
   const templateVersion = template && version ? await readDocumentTemplateVersion(orgId, cleanText(template.id), version) : null;
   const definition = filterDocumentDefinitionByCapabilities(asObject(asObject(templateVersion).definition), capabilityState);
@@ -1902,6 +1904,13 @@ export async function templateDefinitionFor(orgId: string, documentValue: JsonOb
   return asObject(fallback);
 }
 
+/** The colors and fonts a marketing design is drawn in: a theme and the company's brand, and nothing else of the theme. */
+export async function marketingTheme(orgId: string, themeId: string, branding: JsonObject) {
+  const themed = await resolveInstanceTheme(orgId, { document_type: "marketing", ...(themeId ? { theme_ref: { theme_id: themeId } } : {}) });
+  const theme_context = { branding, overrides: {} as JsonObject };
+  return { ...themed, theme_vars: expandThemeFontVars(FMDocModel.resolveThemeTokens(themed.theme, theme_context)) as Record<string, string>, theme_context };
+}
+
 export async function resolveDocumentInstance(
   orgId: string,
   documentValue: JsonObject,
@@ -1924,6 +1933,11 @@ export async function resolveDocumentInstance(
     viewer?: PlatformAuthContext | null;
   } = {}
 ) {
+  // A marketing design is public: it is filled in from its own small set of values (documents/marketing/resolve.ts).
+  if (cleanText(documentValue.document_type) === "marketing") {
+    return await (await import("./marketing/resolve.js")).resolveMarketing(orgId, options.definition || await templateDefinitionFor(orgId, documentValue, options.templateVersion), {
+      target: options.target, themeId: cleanText(asObject(options.themeRef).theme_id) || cleanText(asObject(documentValue.theme_ref).theme_id) });
+  }
   if (cleanText(asObject(documentValue.module_ref).execution_id) && Object.keys(asObject(documentValue.module_resolved)).length) {
     const captured = cloneJson(asObject(documentValue.module_resolved)) as {
       resolved_definition: JsonObject; widget_data: Record<string, unknown>; theme: JsonObject;

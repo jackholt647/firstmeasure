@@ -1130,7 +1130,7 @@
       const when = row.updated_at ? timeAgo(row.updated_at) : '';
       const updated = when ? themeText('theme_card_updated', 'updated {when}', { when }) : '';
       const details = (parts, extra = '') => `<strong>${esc(firstText(row.name, 'Untitled'))}</strong><small>${extra}<span>${esc(parts.filter(Boolean).join(' · '))}</span></small>`;
-      if (kind === 'item') return details([(ITEM_TYPE_META[cleanText(row.item_type)] || ITEM_TYPE_META.file).label, updated]);
+      if (kind === 'item') return details([objectValue(row.piece).product || (ITEM_TYPE_META[cleanText(row.item_type)] || ITEM_TYPE_META.file).label, updated]);
       const draft = objectValue(objectValue(row.draft).definition);
       const edited = row.has_draft === true || Object.keys(draft).length > 0;
       // One short line: what it is, and what is out of the ordinary about it. An active, published one says only its type.
@@ -1468,6 +1468,36 @@
         });
         return;
       }
+      if (folderId === MARKETING_FOLDER_ID) { renderMarketing(body, items, folder); return; }
+      renderFolderItems(body, items, folder);
+    }
+
+    /** Marketing (marketing.js): what was made or uploaded, then the designs to make something from. */
+    async function renderMarketing(body, items, folder){
+      state.marketing?.destroy(); state.marketing = null;
+      body.innerHTML = '<div data-mine></div><div data-designs></div>';
+      const mine = body.querySelector('[data-mine]'), designs = body.querySelector('[data-designs]');
+      if (items.length) { mine.innerHTML = `<h2 class="fmkt-h">${esc(themeText('mkt_yours', 'Yours'))}</h2>${cardGridHtml('item', items)}`; wireCards(body); }
+      else designs.innerHTML = '<div class="fmdx-state"><div class="fmdx-spinner"></div></div>';
+      try {
+        const { mountDesigns } = await import(documentModuleUrl('./marketing.js'));
+        if (!designs.isConnected) return;
+        const mounted = await mountDesigns(designs, { orgId:orgId(), menu:openFloatingMenu,
+          openPiece:(item) => { invalidateFolderItems(folder.id); openFolderItemEditor(item, folder); },
+          editDesign:(design) => openTemplateEditor({ id:design.id, name:design.name, document_type:'marketing' }),
+          copyDesign:async (design) => {
+            try {
+              const made = await api().templates.create(orgId(), { name:`${design.name} (copy)`, document_type:'marketing', definition:await templateDefinition({ id:design.id, current_version:1 }) });
+              openTemplateEditor(objectValue(made.template || made));
+            } catch (error) { showToast(themeText('mkt_title', 'Marketing'), errorMessage(error, 'Could not duplicate the template.'), false); }
+          } });
+        if (!designs.isConnected) { mounted.destroy(); return; }
+        state.marketing = mounted;
+        if (!mounted.count && !items.length) renderFolderItems(body, items, folder);
+      } catch (error) { console.warn('[documents] marketing', error); if (designs.isConnected && !items.length) renderFolderItems(body, items, folder); }
+    }
+
+    function renderFolderItems(body, items, folder){
       if (!items.length) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas ${String(esc(firstText(folder.icon, 'fa-folder')))}"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_2da7c8038631f3","Nothing here yet") ?? "Nothing here yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_e1d2bb78d22ce9","Upload media or files, or design a document — everything in this folder stays organized in one place.") ?? "Upload media or files, or design a document — everything in this folder stays organized in one place.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_5fe01108f83039"," New") ?? " New")}</button></div>`;
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewFolderItemModal(folder));
@@ -1524,6 +1554,7 @@
     }
 
     function downloadFolderItem(item){
+      if (item.piece) { void import(documentModuleUrl('./marketing.js')).then(({ openPrint }) => openPrint({ orgId:orgId(), itemId:item.id, name:item.name })); return; }
       if (isDocItem(item)) {
         const url = api().folders.itemPdfUrl?.(orgId(), item.folder_id, item.id);
         if (url) window.open(url, '_blank', 'noopener');
@@ -1727,6 +1758,7 @@
 
     // ------------------------------------------- folder item editor (autosave)
     function destroyFolderItemEditor(){
+      state.pieceView?.destroy(); state.pieceView = null;
       clearTimeout(state.folderItemSaveTimer);
       try { state.folderItemAgent?.destroy?.(); } catch (e) {}
       state.folderItemAgent = null;
@@ -1782,6 +1814,13 @@
         return;
       }
       if (state.destroyed || state.view !== 'folder_item' || openToken !== state.folderItemOpenToken) return;
+      if (state.folderItem.piece) {
+        const { openPiece } = await import(documentModuleUrl('./marketing.js'));
+        if (state.destroyed || openToken !== state.folderItemOpenToken) return;
+        state.folderItemHeader?.remove(); window.Portal?.topbar?.releaseLeft?.(folderItemTopbarOwner); state.folderItemHeader = null;
+        state.pieceView = openPiece(root, { orgId:orgId(), itemId:state.folderItem.id, back:() => closeFolderItemEditor(), changed:() => invalidateFolderItems(folderId) });
+        return;
+      }
       renderFolderItemEditor();
       mountFolderItemCanvas();
     }

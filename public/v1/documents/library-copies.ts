@@ -313,8 +313,13 @@ export async function ensureDefaultDocumentAssets(orgId: string, ctx: PlatformAu
     for (const entry of libraryEntries<DocumentWorkflowEntry>(DOCUMENT_WORKFLOW_KIND)) {
       if (entry.data.seeding === "every_organization") await ensureCopy("workflow", orgId, entry, ctx);
     }
-    let services: Promise<Set<string>> | null = null;
+    let services: Promise<Set<string>> | null = null, marketing: Promise<boolean> | null = null;
+    const { marketingSuiteFits, marketingSuiteOn } = await import("./marketing/suite.js");
     for (const entry of libraryEntries<DocumentTemplateEntry>(DOCUMENT_TEMPLATE_KIND)) {
+      if (entry.data.seeding === "marketing_suite") {
+        if (await (marketing ||= marketingSuiteOn(orgId).then((on) => on && marketingSuiteFits(orgId)))) await ensureCopy("template", orgId, entry, ctx).catch(() => null);
+        continue;
+      }
       if (entry.data.seeding !== "every_organization") continue;
       if (!(await offeredForServices(entry, () => services ||= companyServices(orgId)))) continue;
       const conditional = entry.data.requires_pricebook_items.length > 0;

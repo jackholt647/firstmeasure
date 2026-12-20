@@ -5,6 +5,7 @@ import { leadTools } from '../../leads/assistant.js';
 import { formsTools, formsInstructions, formConversationContext } from '../../forms/assistant.js';
 import { themeTools, themeInstructions } from '../../documents/theme-assistant.js';
 import { documentTemplateEditingInstructions, documentTemplateEditingTools } from '../../documents/template-assistant.js';
+import { marketingInstructions, marketingTools } from '../../documents/marketing/assistant.js';
 import { documentThumbnailTools } from '../../documents/thumbnail-assistant.js';
 import { flowsTools, flowsInstructions, flowConversationContext } from '../../flows/assistant.js';
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
@@ -204,6 +205,8 @@ const TOOLS: AgentTool[] = [
   // Document templates: open one in its editor, change its wording, layout and data (documents/template-assistant.ts).
   ...documentTemplateEditingTools,
   ...documentThumbnailTools,
+  // Marketing: postcards, flyers, door hangers, business cards and more, for the company, a job or people.
+  ...marketingTools,
   ...flowsTools,
   ...crmTools,
   // Every automation in plain English, by ref (docs/architecture/automations-app.md).
@@ -879,6 +882,7 @@ ${documentStyleInstructions}
 ${documentsSetupInstructions}
 ${documentEditingInstructions}
 ${documentTemplateInstructions}
+${marketingInstructions}
 ${run.scratch.agenticFlowContext || ''}
 ${run.scratch.agenticEditorContext || ''}
 ${crmInstructions}
