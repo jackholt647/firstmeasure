@@ -924,7 +924,7 @@
         if (reason === 'render') return;
         if (full && full.page) return;
         if (full) { if (!full.view.contains(document.activeElement) || document.activeElement === full.view) refreshFull(); return; }
-        if (isOpen() && subject && subject.kind !== 'template' && !(scroll.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) draw(false);
+        if (isOpen() && subject && subject.kind !== 'template' && (reason === 'history' || !(scroll.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))) draw(false);
       },
       destroy() { if (full) full.view.remove(); tray.remove(); }
     };

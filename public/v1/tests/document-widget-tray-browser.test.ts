@@ -255,5 +255,6 @@ test("a setting the document fills in, set here, keeps what it shows now to be c
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/setting-kept.png` });
     await page.evaluate(() => (window as any).handle.editor.undo()); await page.waitForTimeout(500);
     assert.equal(await config(), before, "one undo follows the document again");
+    assert.equal(await page.locator(".fmde-tray button", { hasText: "Set by the document" }).count(), 1, "and the tray says so");
   });
 });
