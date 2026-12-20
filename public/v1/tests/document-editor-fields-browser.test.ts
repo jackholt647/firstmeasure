@@ -176,3 +176,35 @@ test("the sample change order adds up, and words that do not print on it show no
     assert.match(await page.evaluate(() => JSON.stringify((window as any).handle.editor.getDocument())), /This change order now/); assert.ok(await tax(), "the note is still in the template");
   });
 });
+
+test("Plain text keeps the words it shows, with its look, as ordinary text: selected, the tray no longer the value's, one undo back", async () => {
+  await start(async (page, shot) => {
+    const before = JSON.stringify(await saved(page)), name = value(page, "Jordan Ellis");
+    await name.click(); await settled(page); await page.keyboard.press("Control+i"); await settled(page);
+    const styled = JSON.stringify(await saved(page)), look = printed(JSON.parse(styled), NAME)[0];
+    await page.locator(".fmde-tray [data-do=text]").waitFor(); await shot("plain-before");
+    assert.equal(await page.locator(".fmde-tray").getByText(/print instead/i).count(), 0);
+    await page.locator(".fmde-tray [data-do=text]").click(); await settled(page); await shot("plain-after");
+    assert.equal(await page.locator(".fmde-tray [data-do=text]").count(), 0, "the value's tray is gone");
+    assert.equal(await page.locator('[data-field="words"]').count(), 0);
+    assert.deepEqual(await picked(page), { boxes: 0, words: "Jordan Ellis", collapsed: false });
+    const now = await saved(page), runs: any[] = []; (function walk(v: any) { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { if (typeof v.text === "string" && v.text.includes("Jordan Ellis")) runs.push(v); Object.values(v).forEach(walk); } })(now);
+    assert.equal(printed(now, NAME).length, printed(JSON.parse(styled), NAME).length - 1, "one variable fewer");
+    assert.equal(runs.length, 1, JSON.stringify(runs)); assert.ok(!runs[0].bind);
+    for (const key of ["italic", "weight", "color", "size_pt"]) assert.deepEqual(runs[0][key], look[key], key);
+    await page.keyboard.type("Pat Doe"); await settled(page); assert.match(JSON.stringify(await saved(page)), /Pat Doe/, "edited like any other text");
+    for (let tries = 0; tries < 6 && JSON.stringify(await saved(page)) !== styled; tries++) { await editor(page, "e.undo()"); await settled(page); }
+    assert.equal(JSON.stringify(await saved(page)), styled, "undo brings the variable back");
+    await editor(page, "e.undo()"); await settled(page); assert.equal(JSON.stringify(await saved(page)), before);
+    // The same from the words' own menu, and in Visual.
+    await editor(page, "e.setMode('visual')"); await settled(page);
+    await value(page, "Jordan Ellis").dblclick({ force: true }); await page.locator(".fmde-textedit-area").waitFor(); await settled(page);
+    await page.locator(".fmde-textedit-area .fmdoc-run--sample", { hasText: "Jordan Ellis" }).first().click({ button: "right" });
+    await page.locator(".fmde-menu-item", { hasText: "Make this plain text" }).click(); await settled(page);
+    assert.equal(await page.evaluate(() => getSelection()!.toString()), "Jordan Ellis");
+    assert.equal(await page.locator(".fmde-textedit-area .fmdoc-run--sample", { hasText: "Jordan Ellis" }).count(), 0);
+    await page.locator(".fmde-textbar-done").click(); await settled(page);
+    assert.equal(printed(await saved(page), NAME).length, printed(JSON.parse(before), NAME).length - 1);
+    await editor(page, "e.undo()"); await settled(page); assert.equal(JSON.stringify(await saved(page)), before, "one step");
+  });
+});

@@ -56,7 +56,7 @@ async function open(run: (page: Page, shot: (name: string) => Promise<unknown>) 
 const events = (page: Page): Promise<any[]> => page.evaluate(() => (window as any).__events);
 const NAME = "coalesce(params.customer.name, customer.name, 'Customer')";
 
-test("a customer name: first name only, what prints when empty, and words typed by the person", async () => {
+test("a customer name: first name only, what prints when empty, and plain text in one click", async () => {
   await open(async (page, shot) => {
     await page.evaluate((expr) => (window as any).show(expr), NAME);
     assert.equal((await page.locator(".fmdf-title").textContent())!.trim(), "Customer name");
@@ -71,10 +71,11 @@ test("a customer name: first name only, what prints when empty, and words typed 
     await page.waitForFunction(() => (window as any).__events.length === 2);
     assert.match((await events(page))[1].change.expr, /Homeowner/);
     await page.locator("[data-do=text]").click();
-    assert.match(await page.locator("[data-field=words]").inputValue(), /^Customer/, "the name is offered, never the sample job's value");
+    // Plain text is one click: the editor keeps the words it shows. Nothing asks for words to print instead.
+    assert.deepEqual((await events(page)).at(-1), { text: undefined });
+    assert.equal(await page.locator("[data-field=words]").count(), 0, "no words typed over a variable");
+    assert.equal(await page.getByText(/print instead/i).count(), 0);
     await shot("to-words");
-    await page.keyboard.type("Neighbor"); await page.keyboard.press("Enter");
-    assert.deepEqual((await events(page)).at(-1), { text: { text: "Neighbor" } });
   });
 });
 

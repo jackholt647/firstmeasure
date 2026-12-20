@@ -20,6 +20,7 @@ const { describe, describeCondition } = await import("../documents/variables/des
 const { changeVariable } = await import("../documents/variables/change.js");
 const { VariableBlocks } = await import("../documents/variables/blocks.js");
 const { parse, print } = await import("../documents/variables/expression.js");
+const { FMDocModel } = await import("../documents/schemas.js");
 
 const ctx = await buildAuthContext(authContext.sessionId, authContext.session);
 after(async () => {
@@ -172,9 +173,18 @@ test("the assistant finds, reads, puts in, changes and turns into words, on the 
   assert.ok(!changed.error, JSON.stringify(changed));
   const now = (await run("document_template_variables_read", { node_id: "var_test" })).template_variables[0];
   assert.match(String(now.sample), /^\S+$/);
-  const sample = await run("document_template_variable_change", { node_id: "var_test", variable: now.name, to_words: now.sample });
-  assert.match(JSON.stringify(sample), /sample job/, "the sample never becomes the template's words");
-  await run("document_template_variable_change", { node_id: "var_test", variable: now.name, to_words: "Homeowner" });
+  // Plain text: the words it shows now, with its look, as ordinary text. It is no longer a variable and prints as it is.
+  const plain = await run("document_template_variable_change", { node_id: "var_test", variable: now.name, plain_text: true });
+  assert.ok(!plain.error, JSON.stringify(plain)); assert.equal(plain.now_text, now.sample);
+  const fixed = await text();
+  assert.equal(VariableBlocks.runs(fixed).length, 0, "no variable left");
+  assert.equal(VariableBlocks.plain(fixed, () => "[x]"), `Dear ${now.sample}, hello`);
+  assert.ok(fixed[0].runs.some((entry: any) => entry.text.includes(now.sample) && entry.bold === true), "its formatting stays");
+  const printed = FMDocModel.resolveBindings({ version: 1, pages: [{ id: "p1", children: [{ id: "t1", type: "text", frame: { x: 0, y: 0, w: 300, h: 40 }, props: { blocks: fixed } }] }] }, { customer: { name: "Someone Else", first_name: "Someone" } }) as any;
+  assert.equal(VariableBlocks.plain(printed.pages[0].children[0].props.blocks, () => "?"), `Dear ${now.sample}, hello`, "the PDF prints the fixed words, whatever the job");
+  const told = await run("document_template_variable_insert", { node_id: "var_test", variable: name.variable, replace: now.sample });
+  assert.ok(!told.error, JSON.stringify(told));
+  await run("document_template_variable_change", { node_id: "var_test", variable: "Customer name", to_words: "Homeowner" });
   assert.equal(VariableBlocks.plain(await text(), () => "[x]"), "Dear Homeowner, hello");
 });
 

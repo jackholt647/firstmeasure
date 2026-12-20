@@ -98,7 +98,7 @@
     const run = runAt(blocks, place);
     return replaceRun(blocks, place, isBound(run) ? { ...run, bind: bare(expr) } : swapToken(run, place.token || 0, `{{${bare(expr)}}}`));
   }
-  /** Turns a variable into words, with its look. The words are the person's: never a sample. */
+  /** Turns a variable into words, with its look: it is no longer a variable. */
   function toText(blocks, place, words) {
     const run = runAt(blocks, place), text = String(words ?? '');
     const next = isBound(run) ? { ...look(run), text, ...(text.includes('{{') ? { literal: true } : {}) } : swapToken(run, place.token || 0, text.replace(/\{\{/g, '{ {'));

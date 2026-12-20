@@ -86,9 +86,14 @@ test("words become a value with their look, with what its money is about, in one
     // And a value into words.
     const name = page.locator(".fmde-stage .fmdoc-run--sample", { hasText: "Roof replacement" }).first();
     await name.click({ button: "right" }); await page.locator(".fmde-menu-item", { hasText: "Make this plain text" }).click();
-    const words = page.locator('[data-field="words"]').first(); await words.waitFor(); await words.fill("The roof"); await words.press("Enter"); await settle(page);
-    assert.match(await line(page), /The roof/); assert.equal(await page.locator(".fmde-stage .fmdoc-run--sample", { hasText: "Roof replacement" }).count(), 0);
-    await undo(page); await settle(page); assert.equal(await doc(page), before, "one step");
+    await settle(page);
+    // The words it showed, with its look, as ordinary text: selected, no longer a variable, nothing asked.
+    assert.match(await line(page), /Roof replacement/); assert.equal(await page.locator(".fmde-stage .fmdoc-run--sample", { hasText: "Roof replacement" }).count(), 0);
+    assert.equal(await page.evaluate(() => getSelection()!.toString()), "Roof replacement", "the new words are selected");
+    assert.equal(await page.locator('[data-field="words"]').count(), 0);
+    const variables = (text: string) => text.split('"bind"').length + text.split("{{").length;
+    assert.equal(variables(await doc(page)), variables(before) - 1, "one variable fewer");
+    await undo(page); await settle(page); assert.equal(await doc(page), before, "one step brings the variable back");
   });
 });
 
