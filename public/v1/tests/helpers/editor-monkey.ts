@@ -45,10 +45,38 @@ export async function teach(page: Page) {
       }
       return found;
     };
+    // As it was when the button went down: the pages may still be gliding into place.
+    addEventListener("pointerdown", (event) => { w.__down = new Map(); for (const element of stage().querySelectorAll("[data-node-id]")) { const id = plain(element.getAttribute("data-node-id")!), at = element.getBoundingClientRect(); if (at.width && (!w.__down.has(id) || event.clientY >= at.top && event.clientY <= at.bottom && event.clientX >= at.left && event.clientX <= at.right)) w.__down.set(id, { fx: (event.clientX - at.left) / at.width, fy: (event.clientY - at.top) / at.height }); } }, true);
+    // Read as the button comes up: near an edge the pages go on scrolling until then.
+    addEventListener("pointerup", () => { const line = stage().querySelector(".fmde-doc-guide-drop"); w.__line = line ? w.__t.order(editor.selection()[0]) : null; }, true);
     w.__t = {
       frames, box, problems: () => editor.outlineProblems(), doc: () => JSON.stringify(editor.getDocument()), mode: () => editor.getMode(), selection: () => editor.selection(), steps: () => editor.outlineSteps(),
       free: (id: string) => { const hit = M.findNode(editor.getDocument(), id); return !!hit && hit.node.anchor === "page"; },
       pages: () => pages().length,
+      /** Remembers where each selected item is held, as a part of it. */
+grab(ids: string[]) { w.__grab = ids.map((id) => w.__down?.get(id)); },
+      /** What is wrong with the item in the hand: not under it, or words selected. "none" while nothing is carried. */
+      carried(x: number, y: number) {
+        const held = [...document.querySelectorAll(".fmde-lift-item")]; if (!held.length) return "none";
+        if (getSelection()!.toString()) return `text is selected: ${getSelection()!.toString().slice(0, 40)}`;
+        if (document.querySelector(".fmde-header-chip")?.getClientRects().length) return "header options are open";
+        if (held.length !== w.__grab.length) return "";
+        for (const [index, item] of held.entries()) { const at = item.getBoundingClientRect(), hold = w.__grab[index], away = hold && Math.hypot(at.left + hold.fx * at.width - x, at.top + hold.fy * at.height - y); if (away > 1) return `the point held is ${away.toFixed(1)}px from the cursor at ${editor.zoom()}`; }
+        return "";
+      },
+      /** The text's paragraphs and the items between them, in order, and how many are above the line that shows where the held one goes. */
+      order(self: string) {
+        const found = new Map<string, { top: number; bottom: number; left: number; width: number }>();
+        for (const piece of stage().querySelectorAll('[data-chain] > [data-node-id],[data-fmdoc-paginate] > [data-node-id],[data-page-region="body"] > [data-node-id]')) {
+          if (piece.closest('[data-chrome="true"],[data-page-region^=header],[data-page-region^=footer]') || !piece.getClientRects().length) continue;
+          const blocks = piece.getAttribute("data-node-type") === "text" ? [...piece.querySelectorAll("[data-block-id]")] : [];
+          for (const part of blocks.length ? blocks : [piece]) { const key = blocks.length ? part.getAttribute("data-block-id")! : plain(piece.getAttribute("data-node-id")!); if (M.findNode(editor.getDocument(), key)?.node.anchor !== "page") { const at = part.getBoundingClientRect(); found.set(key, { top: found.get(key)?.top ?? at.top, bottom: at.bottom, left: at.left, width: at.width }); } }
+        }
+        const keys = [...found.keys()], line = stage().querySelector(".fmde-doc-guide-drop")?.getBoundingClientRect(), rest = keys.filter((key) => key !== self);
+        return { rest, at: rest.slice(0, keys.indexOf(self)).length, line: line ? rest.flatMap((key, index) => { const is = found.get(key)!, y = line.top + line.height / 2; return Math.abs(is.left - line.left) > 2 || Math.abs(is.width - line.width) > 2 ? [] : Math.abs(is.top - y) < 2 ? [index] : Math.abs(is.bottom - y) < 2 ? [index + 1] : []; }) : null };
+      },
+      line: () => w.__line,
+      resting: () => !document.querySelector(".fmde-lift,.fmde-carrying,.fmde-settling"),
       /** How many filled-in values the document has. */
       values() { let count = 0; const look = (value: any) => { if (Array.isArray(value)) value.forEach(look); else if (value && typeof value === "object") { if (Array.isArray(value.runs)) for (const run of value.runs) count += (String(run.text || "").match(/\{\{/g) || []).length + (run.bind ? 1 : 0); Object.values(value).forEach(look); } }; look(editor.getDocument()); return count; },
       /** A filled-in value a person could click, after scrolling it into view. */
@@ -106,12 +134,19 @@ type Box = { page: number; x: number; y: number; w: number; h: number; pw: numbe
 const ask = <T>(page: Page, name: string, ...args: unknown[]): Promise<T> => page.evaluate(([name, args]: any[]) => (window as any).__t[name](...args), [name, args]) as Promise<T>;
 const off = (a: NonNullable<Box>, b: NonNullable<Box>) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h));
 
-async function drag(page: Page, from: { x: number; y: number }, dx: number, dy: number, during: () => Promise<void>) {
-  await page.mouse.move(from.x, from.y); await page.mouse.down();
-  for (let step = 1; step <= 4; step++) { await page.mouse.move(from.x + dx * step / 4, from.y + dy * step / 4); if (step === 2) await during(); }
+export async function drag(page: Page, from: { x: number; y: number }, dx: number, dy: number, during: () => Promise<void>, wrong: string[] = [], roll = 0) {
+  await page.mouse.move(from.x, from.y); await page.mouse.down(); await ask(page, "grab", await ask(page, "selection"));
+  const under = async (when: string, x: number, y: number) => { const said = await ask<string>(page, "carried", x, y); if (said && said !== "none") wrong.push(`${when}: ${said}`); };
+  for (let step = 1; step <= 4; step++) {
+    const x = from.x + dx * step / 4, y = from.y + dy * step / 4;
+    await page.mouse.move(x, y); await under(`move ${step}`, x, y);
+    if (step === 2) await during();
+    if (step === 3 && roll) { await page.mouse.wheel(0, (roll - 0.5) * 900); await ask(page, "frames", 4); await under("after the wheel", x, y); }
+    if (step === 3 && roll > 0.8) { await page.evaluate((zoom) => (window as any).handle.editor.zoom(zoom), 0.5 + roll / 2); await ask(page, "frames", 3); await under("after a zoom", x, y); }
+  }
   await ask(page, "frames", 2);
 }
-async function settled(page: Page) { await ask(page, "frames", 3); await page.waitForTimeout(40); await ask(page, "frames", 2); }
+export async function settled(page: Page) { await page.waitForFunction(() => (window as any).__t.resting(), null, { timeout: 5000 }); await ask(page, "frames", 3); await page.waitForTimeout(40); await ask(page, "frames", 2); }
 
 /** Does one step; says what went wrong, or "". */
 export async function act(page: Page, step: Step): Promise<string> {
@@ -121,11 +156,14 @@ export async function act(page: Page, step: Step): Promise<string> {
     if (!from) { did(`${kind}: nothing to hold`); return; }
     let ids = await ask<string[]>(page, "selection"); const before = await ask<string>(page, "doc"), start = await Promise.all(ids.map((id) => ask<Box>(page, "box", id)));
     const loose = await Promise.all(ids.map((id) => ask<boolean>(page, "free", id)));
-    await drag(page, from, dx, dy, async () => { await ask(page, "frames", 1); await check(`while ${kind}`); });
+    const inText = kind === "moving" && ids.length === 1 && !loose[0] && await ask(page, "mode") === "doc" ? ids[0]! : "";
+    await drag(page, from, dx, dy, async () => { await ask(page, "frames", 1); await check(`while ${kind}`); }, wrong, kind === "moving" && a < 0.5 ? a * 2 : 0);
     // Something in front of it was taken hold of instead: nothing is said about the first.
     const held = await ask<string[]>(page, "selection"); if (held.join() !== ids.join()) ids = [];
     const released = await Promise.all(ids.map((id) => ask<Box>(page, "box", id)));
     const pagesHeld = await ask(page, "pages"); await page.mouse.up(); await settled(page);
+    const order = inText ? await ask<{ rest: string[]; at: number; line: number[] | null } | null>(page, "line") : null;
+    if (order?.line && ids.length) { const now = await ask<typeof order>(page, "order", inText); did("dropped in the text"); if (!order.line.includes(now!.at) || now!.rest.join() !== order.rest.join()) wrong.push(`the line showed place ${order.line}, ${inText} is at ${now!.at}`); }
     const after = await ask<string>(page, "doc"), landed = await Promise.all(ids.map((id) => ask<Box>(page, "box", id)));
     for (let at = 0; at < ids.length; at++) {
       const was = released[at], is = landed[at], first = start[at], id = ids[at]!; if (!was || !is) { if (was && !is) wrong.push(`${id} is gone after ${kind}`); continue; }
@@ -165,11 +203,12 @@ export async function act(page: Page, step: Step): Promise<string> {
         for (let press = 0; press < 6 && await ask<string>(page, "doc") !== was; press++) { await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page); }
         if (await ask<string>(page, "doc") !== was) wrong.push(`undo after ${kind} (${c}) on ${at.expr} did not put everything back`);
         await check("after undo"); await page.evaluate(() => (window as any).handle.editor.redo());
-      } else if (kind !== "nearly" && kind !== "more") wrong.push(`${kind} (${c}) on ${at.expr} changed nothing`);
+      } else if (kind !== "nearly" && kind !== "more" && !(kind === "copy" && c >= 0.5 /* cut and put straight back */)) wrong.push(`${kind} (${c}) on ${at.expr} changed nothing`);
     }
   }
   if (step.op === "also") { const at = await ask<any>(page, "point", a, "items", b, c); if (at?.over) { await page.keyboard.down("Shift"); await page.mouse.click(at.x, at.y); await page.keyboard.up("Shift"); } }
   if (step.op === "empty") { const at = await ask<any>(page, "empty", a, b); await page.mouse.click(at.x, at.y); }
+  if (step.op === "drag" && selection.length) { await page.evaluate((zoom) => (window as any).handle.editor.zoom(zoom), [0.5, 0.71, 1, 1.5][Math.floor(d * 1000) % 4]!); await settled(page); }
   if (step.op === "drag" && selection.length) await gesture("moving", await ask(page, "middle", selection[0]), ...(d < 0.3 ? [far()[0] / 8, far()[1] / 8] as const : far()));
   if (step.op === "resize" && selection.length) await gesture("resizing", await ask(page, "handle", a), (b - 0.5) * (d < 0.5 ? 120 : 500), (c - 0.5) * (d < 0.5 ? 120 : 500));
   if (step.op === "layout" && selection.length === 1) {
