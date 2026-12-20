@@ -12,6 +12,7 @@ import { badRequest, forbidden } from "../platform/errors.js";
 import { publishRealtimeEvent } from "../platform/realtime.js";
 import { DOCUMENT_CAPABILITIES, documentCapabilityState, requireDocumentTypeEnabled } from "./capability_policy.js";
 import { ensureDefaultDocumentAssets } from "./library-copies.js";
+import { chosenThemeRef, defaultThemeId } from "./template-theme.js";
 import { FMDocModel } from "./schemas.js";
 import { listDocumentTemplates, patchDocumentTemplate, publishDocumentTemplate, readDocumentTemplate, readDocumentTemplateVersion } from "./storage.js";
 
@@ -30,6 +31,8 @@ export type TemplateForEditing = {
   has_draft: boolean;
   /** A version was published after this draft was started: publishing the draft replaces it. */
   draft_behind: boolean;
+  /** The theme its documents get while none is chosen for it (definition.theme_ref null): the organization's default now. */
+  default_theme_id: string;
   revision: number;
 };
 
@@ -47,9 +50,12 @@ export async function readTemplateForEditing(orgId: string, templateId: string):
   const draft = asObject(template.draft), drafted = asObject(draft.definition);
   const hasDraft = Object.keys(drafted).length > 0;
   const version = !hasDraft && current ? await readDocumentTemplateVersion(orgId, cleanText(template.id), current) : null;
+  const published = version ? asObject(asObject(version).definition) : {};
   return {
     template: templateRow(template),
-    definition: hasDraft ? drafted : version ? asObject(asObject(version).definition) : {},
+    // An untouched library template follows the organization's default, and so does what is made of it from here.
+    definition: hasDraft ? drafted : version ? { ...published, theme_ref: chosenThemeRef(template, published) } : {},
+    default_theme_id: await defaultThemeId(orgId, cleanText(template.document_type) || "generic"),
     has_draft: hasDraft,
     draft_behind: hasDraft && Number(draft.base_version || 0) < current,
     revision: Number(template.revision || 0)

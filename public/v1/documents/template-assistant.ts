@@ -21,6 +21,7 @@ import { ensureDefaultDocumentAssets } from "./library-copies.js";
 import { FMDocModel } from "./schemas.js";
 import { listDocumentTemplates } from "./storage.js";
 import { documentVariableInstructions, documentVariableTools } from "./variables/assistant.js";
+import { documentStyles } from "./style-assistant.js";
 import { documentWidgetInstructions, documentWidgetTools } from "./widget-assistant.js";
 import { sampledWidgetData, sampleParams } from "./widgets/samples.js";
 import { findTemplates, publishTemplateDraft, readTemplateForEditing, saveTemplateDraft, TEMPLATE_EDIT_PERMISSION, templateDefinitionProblems, templateRow } from "./template-drafts.js";
@@ -70,19 +71,29 @@ function tool(name: string, description: string, properties: JsonObject, require
 
 const templateProp = { type: "string", description: "The template's id or name. Leave out in the template workspace, which is about one template." };
 
-/** Puts the template widgets beside the conversation (in the template workspace they already are). */
-async function present(run: AgentRun, templateId: string, title: string, view: string) {
+/** Puts the template widgets beside the conversation (in the template workspace they already are), drawn in `theme` when one is being shown. */
+async function present(run: AgentRun, templateId: string, title: string, view: string, theme = "") {
   if (workspaceTemplate(run) === templateId) {
-    pushWidgetRender(run, { widget: "template", open: true, set: { view: view === "settings" ? "template_settings" : "document" } });
+    pushWidgetRender(run, { widget: "template", open: true, set: { ...(theme ? { theme } : {}), view: view === "settings" ? "template_settings" : "document" } });
     return "The template is already on screen.";
   }
   const id = view === "document" ? "documents.template_document" : view === "settings" ? "documents.template_panel" : "documents.template_editor";
-  const config: JsonObject = { template_id: templateId };
-  const key = `template-${view}-${templateId}`.slice(0, 80);
+  const config: JsonObject = { template_id: templateId, ...(theme ? { theme } : {}) };
+  const key = `template-${view}-${theme ? `${theme}-` : ""}${templateId}`.slice(0, 80);
   if (run.renders.some((render) => asObject(render).key === key)) return "Already shown.";
   const widget = await authorizePanelWidget(run, { id, version: "1", target: { scope: "organization", organizationId: run.orgId }, config });
   run.renders.push(panelEnvelope({ title, key }, [widget]));
   return "Shown beside the conversation.";
+}
+
+const themeProp = { type: "string", description: "A theme's id or name (document_template_themes), or \"default\" for the company default." };
+/** The theme named, as its id; "" is the company default. */
+async function themeArg(run: AgentRun, value: unknown) {
+  const wanted = cleanText(value), themes = await documentStyles(run.orgId);
+  if (/^(the )?(company |organization )?default$/i.test(wanted)) return { id: "", name: "Company default" };
+  const found = themes.find((theme) => theme.id === wanted) || themes.find((theme) => theme.name.toLowerCase() === wanted.toLowerCase());
+  if (!found) throw new Error(`There is no theme "${wanted}". The themes: ${themes.map((theme) => `${theme.name} (${theme.id})`).join(", ")}, or default.`);
+  return { id: found.id, name: found.name };
 }
 
 /** Saves what a tool changed as the template's draft, on the revision it read: a person's save in between wins. */
@@ -121,10 +132,11 @@ export const documentTemplateEditingTools: AgentTool[] = [
       ...(cleanText(args.detail) === "full" ? { definition: JSON.parse(truncateJson(definition, 70_000)) } : {})
     };
   }),
-  tool("document_template_view", "Look at a document template's pages (its unpublished draft included) as pictures, drawn exactly as a PDF is, with a sample job in it: sample lines, photos, payments and totals, none of which are in the template (up to 4 pages per call). Look after every visual change.", { template: templateProp, pages: { type: "array", items: { type: "integer" }, description: "Page numbers (1-based). Default: the first 4." } }, [], false, async (run, args) => {
-    const { template, definition } = await readTemplateForEditing(run.orgId, await templateArg(run, args));
+  tool("document_template_view", "Look at a document template's pages (its unpublished draft included) as pictures, drawn exactly as a PDF is, with a sample job in it: sample lines, photos, payments and totals, none of which are in the template (up to 4 pages per call). Look after every visual change.", { template: templateProp, pages: { type: "array", items: { type: "integer" }, description: "Page numbers (1-based). Default: the first 4." }, theme: { ...themeProp, description: `Look at it in this theme instead of its own, without changing it. ${themeProp.description}` } }, [], false, async (run, args) => {
+    const { template, definition, default_theme_id: standard } = await readTemplateForEditing(run.orgId, await templateArg(run, args));
+    const themeId = (cleanText(args.theme) ? (await themeArg(run, args.theme)).id : cleanText(asObject(definition.theme_ref).theme_id)) || standard;
     const wanted = asArray(args.pages).map(Number).filter((page) => page >= 1).slice(0, 4);
-    const sample: JsonObject = { document_type: cleanText(template.document_type) || "generic", status: "draft", title: cleanText(template.name), params: sampleParams(definition) };
+    const sample: JsonObject = { document_type: cleanText(template.document_type) || "generic", status: "draft", title: cleanText(template.name), params: sampleParams(definition), theme_ref: { theme_id: themeId } };
     const rendered = await documentPageImages(run.orgId, sample, wanted.length ? wanted : [1, 2, 3, 4], definition, (data, resolved) => sampledWidgetData(run.orgId, definition, resolved, data));
     if (!rendered.images.length) return toolError(rendered.error || "The template has no pages to show.");
     return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), ...(rendered.layoutProblems.length ? { to_fix: rendered.layoutProblems } : {}), model_images: rendered.images.map((entry) => entry.image) };
@@ -162,6 +174,24 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
     if (!changes.length) return toolError("Say what to change.");
     const { created } = await applyLayoutChanges(run.orgId, definition, changes);
     return { ...(await save(run, templateId, definition, revision, "Changed a document template's layout.")), ...(created.length ? { new_ids: created } : {}), look: "Now look at the pages you changed with document_template_view and fix anything that looks off before you reply." };
+  }),
+  tool("document_template_themes", "List the themes (document styles) a template can be drawn in: the company default, which new documents follow when no theme is chosen for the template, and each theme; with the one this template has now.", { template: templateProp }, [], false, async (run, args) => {
+    const { definition, default_theme_id: standard } = await readTemplateForEditing(run.orgId, await templateArg(run, args));
+    const themes = await documentStyles(run.orgId), chosen = cleanText(asObject(definition.theme_ref).theme_id), named = (id: string) => themes.find((theme) => theme.id === id)?.name || id;
+    return { current: chosen ? { theme: chosen, name: named(chosen) } : { theme: "default", name: "Company default" }, company_default: { theme_id: standard, name: named(standard) }, themes: themes.map(({ id, name }) => ({ theme_id: id, name })) };
+  }),
+  tool("document_template_theme_show", "Show a template drawn in another theme, beside the conversation, without changing it (\"show me this in Triangles\"). The person can use it from there or go back. Look at it yourself with document_template_view and the same theme.", { template: templateProp, theme: themeProp }, ["theme"], false, async (run, args) => {
+    const templateId = await templateArg(run, args), theme = await themeArg(run, args.theme), { template } = await readTemplateForEditing(run.orgId, templateId);
+    await present(run, templateId, cleanText(template.name) || "Template", "editor", theme.id || "default");
+    return { ok: true, shown: theme.name, changed: false };
+  }),
+  tool("document_template_theme_set", "Give a template a theme, or the company default again, as choosing it in the editor's Theme list does. Documents already made keep the theme they have; new ones get it once the template is published.", { template: templateProp, theme: themeProp }, ["theme"], true, async (run, args) => {
+    const templateId = await templateArg(run, args), theme = await themeArg(run, args.theme);
+    const { definition: stored, revision } = await readTemplateForEditing(run.orgId, templateId);
+    const metadata: JsonObject = { ...asObject(stored.metadata) };
+    delete metadata.theme_disabled;
+    const definition = { ...FMDocModel.deepClone(stored), theme_ref: theme.id ? { theme_id: theme.id } : null, metadata };
+    return { ...(await save(run, templateId, definition, revision, `Changed a document template's theme to ${theme.name}.`)), theme: theme.name };
   }),
   tool("document_template_set_data", "Change the data a document template asks for (params: what a document needs when it is made, e.g. { \"start_date\": { \"type\": \"date\", \"label\": \"Start date\" } }) and what it produces (outputs). Gives only what changes: each key is added or replaced, and null removes it. Text uses a param as {{params.<key>}}.", {
     template: templateProp,
@@ -214,7 +244,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
 ];
 
 export const documentTemplateEditingInstructions = `## Editing document templates
-A template is what new proposals, contracts, invoices and other documents are made from; a document is one made for a job. "Edit the roof proposal template" is a template: open it with document_template_show (the document in its editor, filled with a sample job), and change it with document_template_edit_text (wording), document_template_layout (sections, pages, photos, styles) and document_template_set_data (what it asks for). Read it first with document_template_read; look at it with document_template_view after a visual change. No editor has to be open for a change. Every change is saved as the template's draft; nothing customers see changes until it is published, which you do only when they say so (document_template_publish). Colors, fonts and margins of every document belong to its theme (document_theme_change), not to one template. Keep every {{binding}}: it is where each job's details go.
+A template is what new proposals, contracts, invoices and other documents are made from; a document is one made for a job. "Edit the roof proposal template" is a template: open it with document_template_show (the document in its editor, filled with a sample job), and change it with document_template_edit_text (wording), document_template_layout (sections, pages, photos, styles) and document_template_set_data (what it asks for). Read it first with document_template_read; look at it with document_template_view after a visual change. Its theme is document_template_themes, _theme_show (shown, not changed) and _theme_set. No editor has to be open for a change. Every change is saved as the template's draft; nothing customers see changes until it is published, which you do only when they say so (document_template_publish). Colors, fonts and margins of every document belong to its theme (document_theme_change), not to one template. Keep every {{binding}}: it is where each job's details go.
 
 ${documentVariableInstructions}
 

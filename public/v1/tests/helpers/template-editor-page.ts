@@ -30,6 +30,7 @@ after(async () => { await browser?.close(); });
 const catalog = { types: [{ id: "proposal", label: "Proposal" }], themes: [{ id: "thm_clean", ...JSON.parse(await readFile(new URL("../../config-library/snapshot/document_theme/thm_clean.json", import.meta.url), "utf8")).data }], fonts: [], widgets: [["doc.logo", "Logo"], ["doc.signature", "Signature"], ["doc.payment_schedule", "Payment schedule"], ["doc.pay_now", "Amount due"], ["doc.photo_grid", "Photos"]].map(([id, title]) => ({ id, widget_id: id, version: 1, title })),
   capabilities: { "documents.templates_studio": true, "documents.designer_profile": true, "documents.advanced_definition_editing": true, "documents.agent": true, "documents.esign": true, "documents.payments": true } };
 
+const themeRow = async (id: string) => ({ id, ...JSON.parse(await readFile(new URL(`../../config-library/snapshot/document_theme/${id}.json`, import.meta.url), "utf8")).data });
 export async function libraryTemplate(id: string) {
   return JSON.parse(await readFile(new URL(`../../config-library/snapshot/document_template/${id}.json`, import.meta.url), "utf8")).data.definition;
 }
@@ -39,7 +40,7 @@ export const about = (expr: string) => {
   return { expr, title: agreement ? "Agreement name" : "Customer name", summary: "", sample: "Jordan Ellis", steps: [{ id: "shows", label: "Shows", value: first ? "First name" : "Full name", hint: "", choices: [choice("name", "Full name", !first), choice("first_name", "First name", first)] }],
     texts: [], parts: [], empty: { text: "Customer", instead: [] }, format: null, internal: false, hidden: false };
 };
-export async function open(definition: unknown, run: (page: Page, shot: (name: string) => Promise<unknown>) => Promise<void>, viewport = { width: 1280, height: 900 }, options: { motion?: boolean; media?: string; variables?: (what: string, body: any) => Promise<unknown> } = {}) {
+export async function open(definition: unknown, run: (page: Page, shot: (name: string) => Promise<unknown>) => Promise<void>, viewport = { width: 1280, height: 900 }, options: { themes?: string[]; defaultTheme?: string; motion?: boolean; media?: string; variables?: (what: string, body: any) => Promise<unknown> } = {}) {
   browser ||= await chromium.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
   const page = await browser.newPage({ viewport, reducedMotion: options.motion ? "no-preference" : "reduce" });
   const errors: string[] = [];
@@ -57,21 +58,22 @@ export async function open(definition: unknown, run: (page: Page, shot: (name: s
   });
   await page.addInitScript("window.__name = (fn) => fn");
   await page.goto(`${ORIGIN}/`, { timeout: 60000 });
-  await page.evaluate(([definition, catalog, widgets]: any[]) => {
+  const themes = await Promise.all((options.themes || []).map(themeRow));
+  await page.evaluate(([definition, catalog, widgets, themes, defaultTheme]: any[]) => {
     const w = window as any, copy = (value: any) => JSON.parse(JSON.stringify(value));
     const server = w.__server = { template: { id: "tpl_1", name: "Proposal", document_type: "proposal", status: "active", current_version: 3, revision: 1, department_ids: [] }, definition, saves: [] as any[] };
-    const editing = () => ({ ok: true, template: copy(server.template), definition: copy(server.definition), has_draft: false, revision: server.template.revision, department_context: { show_selector: false, departments: [] } });
+    const editing = () => ({ ok: true, template: copy(server.template), definition: copy(server.definition), has_draft: false, ...(defaultTheme ? { default_theme_id: defaultTheme } : {}), revision: server.template.revision, department_context: { show_selector: false, departments: [] } });
     w.__APP = { userOrgId: "org_1", orgName: "Sample Roofing" };
     w.Portal = { capabilities: { current: () => ({ effective_by_key: catalog.capabilities }), value: (_: string, fallback: unknown) => fallback }, ui: { showToast() {} } };
     w.__drawn = [];
     w.DocumentsAPI = {
-      catalog: { get: async () => catalog }, themes: { list: async () => ({ themes: [] }) }, tags: { list: async () => ({ tags: [] }) }, folders: { list: async () => ({ folders: [] }) },
+      catalog: { get: async () => catalog }, themes: { list: async () => { w.__themeReads = (w.__themeReads || 0) + 1; return { themes }; } }, tags: { list: async () => ({ tags: [] }) }, folders: { list: async () => ({ folders: [] }) },
       widgets: { list: async () => ({ widgets, organization: { name: "Sample Roofing", logo_url: "" } }), previews: async (_: string, items: any[]) => { w.__drawn.push(...items.map((item) => item.key)); w.__drawing = (w.__drawing || 0) + 1; try { return await w.__draw(copy(items)); } finally { w.__drawing -= 1; } }, priceBookLines: async () => ({ piece: "roof_replacement", pieces: [{ id: "roof_replacement", title: "Roof replacement" }], measurements: [{ key: "eavesLf", label: "Eaves", unit: "ft", value: 140 }], can_edit: w.__canEdit !== false, lines: [{ item_id: "item_drip", name: "Drip edge", formula: w.__rule || "eaves × 1.05", quantity: 147, unit: "ft", unit_price_cents: 250, amount_cents: 36750 }], total_cents: 36750 }) },
       templates: { variables: async (_: string, what: string, body: any) => { const answer = await w.__answer(what, copy(body)); if (answer.error) throw new Error(answer.error); return answer.ok; }, editing: async () => editing(), saveDraft: async (_: string, __: string, body: any) => { server.saves.push(copy(body)); server.definition = copy(body.definition); server.template.revision += 1; return editing(); } }
     };
     w.FirstMatePricebook = { open: (options: any) => { w.__opened = options; }, flush: async () => { w.__rule = "eaves × 1.1"; } };
-    w.handle = w.FirstMateTemplateEditor.mountEditor(document.querySelector("#host"), { orgId: "org_1", templateId: "tpl_1" });
-  }, [definition, catalog, widgets]);
+    w.handle = w.FirstMateTemplateEditor.mountEditor(document.querySelector("#host"), { orgId: "org_1", templateId: "tpl_1", editTheme: (theme: any) => { w.__editTheme = theme.id; } });
+  }, [definition, themes.length ? { ...catalog, themes, capabilities: { ...catalog.capabilities, "documents.theme_authoring": true } } : catalog, widgets, themes, options.defaultTheme || ""]);
   await page.locator(".fmdoc-page").first().waitFor({ timeout: 20000 }).catch((error) => { throw new Error([...errors, String(error)].join("\n")); });
   // Until what the widgets show has been drawn, however slow this machine is today.
   for (let quiet = 0; quiet < 2;) { await page.waitForTimeout(200); quiet = await page.evaluate(() => (window as any).__drawing) ? 0 : quiet + 1; }

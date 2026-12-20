@@ -1943,6 +1943,47 @@
       state.pendingCanvasScrollRestore = { left: dom.canvas.scrollLeft, top: dom.canvas.scrollTop };
     }
 
+    function readingElement(key) { return dom.stage.querySelector('[data-block-id="' + key + '"],[data-node-id="' + key + '"]'); }
+    /** The first words or item in view, and how far down they are; nothing at the very top. */
+    function readingPlace() {
+      const view = dom.canvas.getBoundingClientRect();
+      if (dom.canvas.scrollTop < 4) return null;
+      for (const element of dom.stage.querySelectorAll(".fmdoc-page [data-block-id],.fmdoc-page [data-node-type=widget]")) {
+        const box = element.getBoundingClientRect(), key = element.getAttribute("data-block-id") || element.getAttribute("data-node-id");
+        if (box.height && box.top >= view.top && box.top < view.bottom && !element.closest('[data-chrome="true"]') && readingElement(key) === element) return { key: key, top: box.top };
+      }
+      return null;
+    }
+
+    /**
+     * Draws the document in a theme without giving it one: nothing is changed, saved or undone. null draws its own
+     * again, back where it was read before, unless it was scrolled meanwhile.
+     */
+    function showTheme(definition) {
+      if (state.destroyed || (definition || null) === (state.shownTheme || null)) return;
+      if (state.textEditing) commitTextEdit();
+      docProjection.commitNow("theme");
+      const scroll = { left: dom.canvas.scrollLeft, top: dom.canvas.scrollTop }, first = !state.shownTheme;
+      if (first) state.shownFrom = scroll;
+      else if (Math.abs(scroll.top - state.shownAt) > 2) state.shownFrom = null;
+      const back = !definition && state.shownFrom;
+      state.pendingCanvasScrollRestore = back ? back : Object.assign(scroll, { reading: readingPlace() });
+      state.shownTheme = definition || null;
+      renderCanvas();
+      state.shownAt = dom.canvas.scrollTop;
+    }
+    /** Gives the document a theme (a theme_ref), or the default with null: one step. */
+    function chooseTheme(ref) {
+      const reading = readingPlace();
+      if (state.shownTheme) { state.shownTheme = null; state.pendingCanvasScrollRestore = null; }
+      if (state.textEditing) commitTextEdit();
+      docProjection.commitNow("theme");
+      state.pendingCanvasScrollRestore = { left: dom.canvas.scrollLeft, top: dom.canvas.scrollTop, reading: reading };
+      const off = M.getPath(state.doc, "metadata.theme_disabled") === true, now = JSON.stringify(state.doc.theme_ref || null);
+      if (!off && now === JSON.stringify(ref || null)) { renderCanvas(); return; }
+      runCommands([{ type: "theme.apply", theme_ref: ref || null }].concat(off ? [{ type: "doc.set", prop: "metadata.theme_disabled", value: false }] : []), "theme");
+    }
+
     /** Explicit navigation is allowed to move the viewport after a render. */
     function allowExplicitCanvasScroll() {
       state.pendingCanvasScrollRestore = null;
@@ -1953,6 +1994,9 @@
       if (!saved || !dom.canvas) return;
       dom.canvas.scrollLeft = saved.left;
       dom.canvas.scrollTop = saved.top;
+      // Another theme moves everything: what was being read stays where it was.
+      const reading = saved.reading && readingElement(saved.reading.key);
+      if (reading) dom.canvas.scrollTop += reading.getBoundingClientRect().top - saved.reading.top;
       if (finalRestore) state.pendingCanvasScrollRestore = null;
     }
 
@@ -2493,7 +2537,7 @@
     }
 
     /** Always in the toolbar; every other group is in the menu. */
-    const OPEN_TOOLBAR = ["fmde-tb-mode", "fmde-open-history", "fmde-editor-zoom", "fmde-doc-font", "fmde-doc-size", "fmde-doc-format", "fmde-visual-element-tools", "fmde-tb-host-actions", "fmde-tb-host-buttons"];
+    const OPEN_TOOLBAR = ["fmde-tb-mode", "fmde-open-history", "fmde-editor-zoom", "fmde-doc-font", "fmde-doc-size", "fmde-doc-format", "fmde-visual-element-tools", "fmde-tb-host-actions", "fmde-tb-host-buttons", "fmde-open-tools"];
     function arrangeOpenToolbar() {
       const historyGroup = dom.btnUndo && dom.btnUndo.closest(".fmde-tb-group");
       if (historyGroup) historyGroup.classList.add("fmde-open-history");
@@ -2508,6 +2552,11 @@
       dom.openMenuBtn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); });
       menuGroup.appendChild(dom.openMenuBtn);
       dom.toolbar.insertBefore(menuGroup, dom.toolbar.firstChild);
+      // The host's own button beside the settings (the theme): one element, as the last ones are.
+      if (typeof shell.tools === "function") {
+        if (!dom.openTools) { dom.openTools = el("div", { class: "fmde-tb-group fmde-open-tools" }); shell.tools(dom.openTools); }
+        dom.toolbar.appendChild(dom.openTools);
+      }
       const panelGroup = el("div", { class: "fmde-tb-group fmde-open-panel" });
       dom.openPanelBtn = iconBtn("sidepanel", (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel"), function () { setSideCollapsed("inspector", !state.inspectorCollapsed, { temporary: state.openSize !== "wide" }); });
       dom.openPanelBtn.classList.add("fmde-open-panel-btn");
@@ -2915,6 +2964,7 @@
     }
 
     function currentTheme() {
+      if (state.shownTheme) return state.shownTheme;
       const themes = opts.catalog && Array.isArray(opts.catalog.themes) ? opts.catalog.themes : [];
       if (M.getPath(state.doc, "metadata.theme_disabled") === true) return null;
       if (!themes.length) return opts.theme || null;
@@ -3101,6 +3151,7 @@
       // Pagination and caret decoration can change the stage height after the
       // synchronous update. Reapply once more against the final page stack.
       restorePendingCanvasScroll(true);
+      state.shownAt = dom.canvas.scrollTop;
       applySinglePage();
       emit("render");
     }
@@ -10911,12 +10962,12 @@
     function fitDocToolbar() {
       if (!dom.toolbar || (state.mode !== "doc" && !openShell)) return;
       // The open layout gives up its formatting first; the size, the settings and the host's buttons always show.
-      const priorities = openShell ? ["fmde-doc-format", "fmde-doc-size", "fmde-doc-font", "fmde-visual-element-tools", "fmde-open-history"] : ["fmde-doc-list", "fmde-doc-para", "fmde-doc-insert", "fmde-doc-utility", "fmde-doc-style", "fmde-doc-format", "fmde-doc-zoom", "fmde-doc-history", "fmde-doc-dictation", "fmde-tb-profile", "fmde-doc-font", "fmde-doc-size"];
+      const priorities = openShell ? ["fmde-doc-format", "fmde-doc-size", "fmde-doc-font", "fmde-visual-element-tools", "fmde-open-tools", "fmde-open-history"] : ["fmde-doc-list", "fmde-doc-para", "fmde-doc-insert", "fmde-doc-utility", "fmde-doc-style", "fmde-doc-format", "fmde-doc-zoom", "fmde-doc-history", "fmde-doc-dictation", "fmde-tb-profile", "fmde-doc-font", "fmde-doc-size"];
       for (const className of priorities) {
         const item = dom.toolbar.querySelector("." + className);
         if (item) item.classList.remove("fmde-overflowed");
       }
-      if (openShell && state.headSize === "small") return;
+      if (openShell && state.headSize === "small") { if (dom.openTools) dom.openTools.classList.add("fmde-overflowed"); return; }
       for (const className of priorities) {
         if (dom.toolbar.scrollWidth <= dom.toolbar.clientWidth) break;
         const item = dom.toolbar.querySelector("." + className);
@@ -11188,7 +11239,7 @@
       const margins = M.getPath(state.doc, "chains.body.page_defaults.margins_pt") || { top: 72, right: 72, bottom: 72, left: 72 };
       const themeDisabled = M.getPath(state.doc, "metadata.theme_disabled") === true;
       const catalogThemes = (opts.catalog && opts.catalog.themes) || [];
-      const currentThemeId = M.getPath(state.doc, "theme_ref.theme_id") || (!themeDisabled && catalogThemes[0] && (catalogThemes[0].id || catalogThemes[0].theme_id)) || "";
+      const currentThemeId = M.getPath(state.doc, "theme_ref.theme_id") || (!themeDisabled && opts.defaultThemeId) || (!themeDisabled && catalogThemes[0] && (catalogThemes[0].id || catalogThemes[0].theme_id)) || "";
       // The styles are the catalog's themes (GP-96): the library's styles carry their `order`, the organization's own
       // themes follow by name. Nothing here names a style.
       const styleOrder = function (theme) { return typeof theme.order === "number" ? theme.order : Infinity; };
@@ -16260,6 +16311,16 @@
       // Shared chrome calls this immediately before an intentional page/node
       // navigation so that navigation wins over in-flight render restoration.
       prepareExplicitScroll: allowExplicitCanvasScroll,
+      showTheme: showTheme, chooseTheme: chooseTheme,
+      /** The catalog's themes were read again: what is open is drawn in the newest. */
+      setThemes: function (themes, fallback) {
+        const before = JSON.stringify(currentTheme());
+        opts.catalog = Object.assign({}, opts.catalog, { themes: themes });
+        if (fallback) opts.theme = fallback;
+        if (!state.shownTheme && JSON.stringify(currentTheme()) !== before) { docProjection.commitNow("theme"); preserveCanvasScrollForRender(); renderCanvas(); }
+      },
+      /** Whether the host's button is in the toolbar, or gave way to the menu. */
+      toolsInMenu: function () { return !dom.openTools || dom.openTools.classList.contains("fmde-overflowed"); }, menuButton: function () { return dom.openMenuBtn; },
       destroy: destroy,
       on: on,
       // Introspection helpers (supplementary to the contract surface).
