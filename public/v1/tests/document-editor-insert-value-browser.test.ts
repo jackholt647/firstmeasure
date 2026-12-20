@@ -44,6 +44,18 @@ test("{ opens the list at the caret; what is chosen goes in there in one step an
   });
 });
 
+test("looking through the list changes nothing and is never saved: pointing, arrows, searching, scrolling, clicking away", async () => {
+  await start(async (page) => {
+    const before = await doc(page), quiet = async (what: string) => { await settle(page); assert.equal(await doc(page), before, what); };
+    await select(page, "Everything else"); await page.keyboard.type("{"); const rows = list(page).locator("[role=option]"); await rows.first().waitFor();
+    for (let at = 0; at < await rows.count() && at < 5; at += 1) { await rows.nth(at).hover(); await page.waitForTimeout(120); } await quiet("pointing");
+    for (const key of ["ArrowDown", "ArrowDown", "ArrowUp"]) await page.keyboard.press(key); await quiet("arrows");
+    await rows.last().hover(); await page.mouse.wheel(0, 300); await quiet("scrolling");
+    await page.keyboard.type("phone"); await quiet("searching");
+    await page.mouse.click(8, 700); await quiet("clicking away"); assert.equal(await list(page).count(), 0);
+  });
+});
+
 test("Escape puts the { there, and clicking away puts nothing", async () => {
   await start(async (page) => {
     const words = await line(page);

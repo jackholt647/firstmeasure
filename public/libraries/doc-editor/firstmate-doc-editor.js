@@ -4510,7 +4510,7 @@
       if (!visual && !standsFree(hitId)) { dragInText(hitId, downEvent); return; }
       const movers = ids.map(function (id) {
         const info = state.nodeIndex.get(id), at = info && nodeMovable(info.node) && (visual || standsFree(id)) ? elementBox(id) : null;
-        return at && { id: id, node: info.node, at: at };
+        return at && { id: id, node: info.node, at: at, k: pageScale(at.pageEl).k };
       }).filter(Boolean);
       if (!movers.length) return;
       let held = null, lines = null, linesAt = "", last = null;
@@ -4587,10 +4587,12 @@
       const part = itemBoxes(id, true).find(function (item) { return downEvent.clientX >= item.box.left - 2 && downEvent.clientX <= item.box.right + 2 && downEvent.clientY >= item.box.top - 2 && downEvent.clientY <= item.box.bottom + 2; });
       const at = part ? { pageEl: part.pageEl, box: Object.assign({}, part.box), rotation: part.rotation, el: part.elements[0] } : elementBox(id);
       if (!at) return;
+      // As large as it is now: the pages may still be making room for the panel when the hand moves.
+      const k = pageScale(at.pageEl).k;
       let spot = null, held = null;
       carry(downEvent, {
         move: function (hand) {
-          if (!held) held = lift([{ id: id, at: at }], downEvent, true);
+          if (!held) held = lift([{ id: id, at: at, k: k }], downEvent, true);
           itemBoxes(id, true).forEach(function (part) { part.elements.forEach(function (element) { element.classList.add("fmde-doc-object-source"); }); });
           const pageEl = pageAt(hand.x, hand.y);
           if (!pageEl) return;
@@ -5935,7 +5937,7 @@
       dom.root.appendChild(view);
       const bare = function (node) { for (const name of ["id", "data-node-id", "data-block-id", "data-page-id", "data-page-region", "data-chain", "data-fmdoc-paginate", "contenteditable", "tabindex"]) node.removeAttribute(name); return node; };
       const held = items.map(function (item) {
-        const k = pageScale(item.at.pageEl).k, source = item.at.el, copy = bare(source.cloneNode(true));
+        const k = item.k, source = item.at.el, copy = bare(source.cloneNode(true));
         copy.querySelectorAll("*").forEach(bare);
         copy.querySelectorAll("iframe,video,audio").forEach(function (part) { part.replaceWith(el("div", { style: { width: "100%", height: "100%", background: "rgba(16,24,40,.12)" } })); });
         const drawings = copy.querySelectorAll("canvas");

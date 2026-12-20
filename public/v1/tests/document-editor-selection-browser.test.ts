@@ -144,6 +144,19 @@ test("an item someone else added is scrolled into view, whole", async () => {
   }, undefined, { motion: true });
 });
 
+test("a block taken while the pages make room for its panel keeps its size in the hand", async () => {
+  await open(await template("long"), async (page) => {
+    await teach(page); const item = page.locator(".fmde-stage [data-node-type=widget]").first(); await item.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+    const from = (await item.boundingBox())!, x = from.x + 30, y = from.y + 10; await page.mouse.click(x, y);
+    await page.waitForFunction(() => document.querySelector(".fmde-gliding"), null, { timeout: 3000 });
+    // Pressed partway, moved when the pages are there.
+    const stage = (change: string) => page.evaluate((change) => { for (const one of document.querySelector(".fmde-stage")!.getAnimations()) if (change === "hold") { one.pause(); one.currentTime = 40; } else one.finish(); }, change);
+    await stage("hold"); const then = (await item.boundingBox())!, px = then.x + 30, py = then.y + 8; await page.mouse.move(px, py); await page.mouse.down(); await stage("finish"); await page.mouse.move(px + 20, py - 20, { steps: 3 }); await page.waitForFunction(() => !document.querySelector(".fmde-gliding")); assert.ok((await item.boundingBox())!.width < from.width - 20, "the page got smaller"); await page.mouse.move(px + 30, py - 30, { steps: 3 }); await page.waitForTimeout(60);
+    const widths = await page.evaluate(() => [document.querySelector(".fmde-lift-item")!, document.querySelector(".fmde-stage .fmde-doc-object-source")!].map((element) => element.getBoundingClientRect().width)); await page.keyboard.press("Escape"); await page.mouse.up();
+    assert.ok(Math.abs(widths[0]! - widths[1]!) < 2, widths.join(" in the hand, on the page "));
+  }, { width: 1010, height: 900 }, { motion: true });
+});
+
 test("a finger held on a block lifts it, and it follows the finger to where the line shows", async () => {
   const definition: any = await template("long"); let body: any = null;
   (function find(nodes: any[]) { for (const node of nodes || []) { if (!body && node.type === "frame" && node.props?.page_region === "body") body = node; find(node.children); } })(definition.pages[0].children);
