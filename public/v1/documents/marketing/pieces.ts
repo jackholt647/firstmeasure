@@ -68,14 +68,17 @@ export async function subjectsOf(orgId: string, piece: Pick<Piece, "made_from" |
   return (people.length ? people : [SAMPLE_PERSON]).map((person) => ({ area, person, photos }));
 }
 
+/** A job as the person choosing it knows it; only its area is ever printed. */
+const jobOf = (orgId: string, data: JsonObject) => {
+  const photos = projectPhotos(orgId, data);
+  return { id: text(data.id), name: text(data.name || data.title || data.project_name) || text(data.address), address: text(data.address || data.project_address), area: publicArea(data), photos: photos.length, thumb_url: photos.at(-1)?.thumb_url || "" };
+};
+
 /** Jobs to make a piece from, for the person choosing: those with photos first, then the newest. */
 export async function findJobs(ctx: PlatformAuthContext, search: string, limit = 24) {
   const [{ queryDocuments }, { canViewProject }] = await Promise.all([import("../../platform/storage.js"), import("../../projects/access.js")]);
   const found = (await queryDocuments(ctx.orgId, "projects", { search, limit: 80 })).documents.map((row) => ({ ...obj(row.data), id: text(row.id) }) as JsonObject);
-  const rows = found.filter((data) => !data.deleted_at && !data.trashed_at && !data.in_trash && canViewProject(ctx, data)).map((data) => {
-    const photos = projectPhotos(ctx.orgId, data);
-    return { id: text(data.id), name: text(data.name || data.title || data.project_name) || text(data.address), address: text(data.address || data.project_address), area: publicArea(data), photos: photos.length, thumb_url: photos.at(-1)?.thumb_url || "" };
-  });
+  const rows = found.filter((data) => !data.deleted_at && !data.trashed_at && !data.in_trash && canViewProject(ctx, data)).map((data) => jobOf(ctx.orgId, data));
   return [...rows.filter((row) => row.photos), ...rows.filter((row) => !row.photos)].slice(0, limit);
 }
 /** People a card can be made for, with what is missing from their profile. */
@@ -196,7 +199,7 @@ export async function pieceDetail(ctx: PlatformAuthContext, itemId: string) {
   const data = await marketingData(ctx.orgId, definition, subjects[0]!, "interactive"), project = piece.project_id ? await readProject(ctx, piece.project_id).catch(() => null) : null;
   const open = unconfirmed(await realPhotos(ctx.orgId, definition, piece), piece.consent), { marketingTheme } = await import("../service.js");
   const { theme, theme_vars } = await marketingTheme(ctx.orgId, text(obj(definition.theme_ref).theme_id), data.branding);
-  return { item, piece, size: sizeLabel(definition), data: { org: data.org, params: data.params }, theme, theme_vars, photos: photoFields(ctx.orgId, definition, subjects[0]!), available: project ? projectPhotos(ctx.orgId, project) : [], people: subjects.length, permission_needed: open, confirm: PERMISSION_WORDS };
+  return { item, piece, size: sizeLabel(definition), data: { org: data.org, params: data.params }, theme, theme_vars, photos: photoFields(ctx.orgId, definition, subjects[0]!), available: project ? projectPhotos(ctx.orgId, project) : [], job: project ? jobOf(ctx.orgId, { ...project, id: piece.project_id! }) : null, people: subjects.length, permission_needed: open, confirm: PERMISSION_WORDS };
 }
 export const photoFields = (orgId: string, definition: JsonObject, subject: Subject) => { const values = subjectParams(orgId, definition, subject); return photoSlots(definition).map(({ key, label, role }) => ({ key, label, role, photo: obj(values[key]) })); };
 

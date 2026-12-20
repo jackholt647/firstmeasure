@@ -14,7 +14,8 @@ import { FMDocModel } from "../schemas.js";
 import { createDocumentTemplate, listDocumentThemes, MARKETING_FOLDER_ID, patchDocumentFolderItem } from "../storage.js";
 import { changePiece, checkPiece, createPiece, findJobs, findPeople, listDesigns, listPieces, MAX_PEOPLE, PERMISSION_WORDS, pieceDetail, pieceOf, previewDesign, printPiece, readDesign, readPiece, subjectsOf, type Asked, type PhotoPermission } from "./pieces.js";
 import { PRINT_FORMATS, type PrintFormat } from "./print.js";
-import { MADE_FROM, marketingOf, type PhotoRef } from "./public-data.js";
+import { MADE_FROM, marketingOf, sampleSubject, type PhotoRef } from "./public-data.js";
+import { refit } from "./refit.js";
 import { marketingPagesInput } from "./resolve.js";
 
 const PERMISSION = "manage_company_settings";
@@ -110,7 +111,7 @@ async function askedFrom(run: AgentRun, args: JsonObject): Promise<Asked> {
   return { ...(cleanText(args.project_id) ? { project_id: cleanText(args.project_id) } : {}), ...(people ? { user_ids: people } : {}), ...(photos ? { photos } : {}), ...(style ? { theme_id: style } : {}), ...(cleanText(args.name) ? { name: cleanText(args.name).slice(0, 200) } : {}) };
 }
 const openAt = (id: string) => `/portal/?tab=documents_studio&studioSection=folder&studioFolder=${MARKETING_FOLDER_ID}&studioDocument=${encodeURIComponent(id)}`;
-const pdfAt = (orgId: string, id: string, format: string) => `/v1/platform/organizations/${encodeURIComponent(orgId)}/marketing/pieces/${encodeURIComponent(id)}/pdf?format=${format}`;
+const pdfAt = (orgId: string, id: string, format: string) => `/v1/documents/organizations/${encodeURIComponent(orgId)}/marketing/pieces/${encodeURIComponent(id)}/pdf?format=${format}`;
 
 async function showPiece(run: AgentRun, id: string, pages: number[] = []) {
   const { item, piece, definition } = await readPiece(run.orgId, id), subjects = await subjectsOf(run.orgId, piece);
@@ -223,10 +224,11 @@ It is printed and handed to strangers: no customer name, street address, price o
     const check = await checkPiece(run.orgId, id), file = await printPiece(run.orgId, id, format);
     return { ok: true, pdf_link: pdfAt(run.orgId, id, format), file_name: file.fileName, format, size: check.size, pages: check.pages, ...(check.people > 1 ? { people: check.people } : {}), ...(file.warnings.length ? { warnings: file.warnings.map((warning) => warning.text) } : {}), note: "Give the link as \"Download the PDF\"." };
   }),
-  tool("marketing_new_design", "Start a new kind of marketing (another size or product) from the design closest to it, as a template. Then change it with document_template_layout, document_template_edit_text and document_template_view (its id is the template), and publish those changes with document_template_publish when the person says so. It is in Marketing with the others.", { from: { type: "string", description: "The design to start from." }, name: { type: "string" }, product: { type: "string", description: "What it is, in a word or two: Banner, Truck magnet." }, width_in: { type: "number" }, height_in: { type: "number" }, made_from: { type: "string", enum: [...MADE_FROM] } }, ["from", "name", "product"], true, async (run, args) => {
+  tool("marketing_new_design", "Start a new kind of marketing (another size or product) from the design closest to it. It becomes a template in Marketing with the others, already fitted to its new size, and answers with a picture and its parts (ids and words). Then change all of its words in one document_template_edit_text and any parts in one document_template_layout, look once with document_template_view, fix what is off, and publish with document_template_publish when the person says so.", { from: { type: "string", description: "The design to start from." }, name: { type: "string" }, product: { type: "string", description: "What it is, in a word or two: Banner, Truck magnet." }, width_in: { type: "number" }, height_in: { type: "number" }, made_from: { type: "string", enum: [...MADE_FROM], description: "What one is filled in from. user: it carries somebody on the team (an estimator's name and number, a card for a person), and each one made asks who. project: it is about one job. company: neither." } }, ["from", "name", "product"], true, async (run, args) => {
     const source = await designArg(run, cleanText(args.from)), definition = FMDocModel.deepClone((await readDesign(run.orgId, source.id)).definition) as JsonObject;
     const settings = asObject(definition.settings), before = FMDocModel.paperDimensions(definition), inch = (value: unknown, fallback: number) => { const size = Number(value); return Number.isFinite(size) && size > 0 ? Math.min(60, Math.max(1, size)) * 72 : fallback; };
     const w_pt = inch(args.width_in, before.w_pt), h_pt = inch(args.height_in, before.h_pt), resized = w_pt !== before.w_pt || h_pt !== before.h_pt, made_from = MADE_FROM.find((from) => from === args.made_from) || source.made_from;
+    if (resized) refit(definition, before, { w_pt, h_pt });
     definition.settings = { ...settings, paper: { size: { w_pt, h_pt } }, ...(resized ? { print: { ...asObject(settings.print), keep_clear: [] } } : {}) };
     const said = (points: number) => `${Math.round(points / 0.72) / 100}`;
     definition.metadata = { ...asObject(definition.metadata), document_type: "marketing", marketing: { ...asObject(asObject(definition.metadata).marketing), made_from, product: cleanText(args.product).slice(0, 60), ...(resized ? { size: `${said(w_pt)} x ${said(h_pt)} in` } : {}) } };
@@ -236,10 +238,12 @@ It is printed and handed to strangers: no customer name, street address, price o
     definition.params = params;
     const template = await createDocumentTemplate(run.orgId, { name: cleanText(args.name).slice(0, 200), document_type: "marketing", description: "", definition }, auth(run));
     run.changeLog.push(`Started a new marketing design, ${cleanText(args.name)}.`);
-    return { ok: true, template_id: cleanText(template.id), size_pt: { w: w_pt, h: h_pt }, was_pt: { w: before.w_pt, h: before.h_pt }, ...(resized ? { next: `Nothing has moved yet: every part still has its place from ${before.w_pt} x ${before.h_pt} points. Set each one's frame.x, frame.y, frame.w, frame.h and text size for the new page with document_template_layout. Background photos and color run 9 points past every edge; words stay ${Number(asObject(settings.print).safe_pt) || 9} points or more inside it. Look with document_template_view until it is right.` } : {}) };
+    const { input, paper } = await marketingPagesInput(run.orgId, definition, { subject: sampleSubject(definition) }), drawn = await drawDocumentPages(input, paper as Parameters<typeof drawDocumentPages>[1], cleanText(args.name), { pages: [1, 2] });
+    return { ok: true, template_id: cleanText(template.id), size_pt: { w: w_pt, h: h_pt }, parts: outline(definition, definition), ...(made_from === "user" ? { person_fields: "params.person_name, params.person_title, params.person_phone and params.person_email are already here, filled in from each person's profile: put them in text with document_template_variable_insert. Do not add fields of your own for them." } : {}),
+      keep: `Background photos and color run 9 points past every edge; words stay ${Number(asObject(settings.print).safe_pt) || 9} points or more inside it.`, ...(drawn.layoutProblems?.length ? { to_fix: drawn.layoutProblems } : {}), model_images: drawn.images.map((entry) => entry.image) };
   })
 ];
 
 export const marketingInstructions = `## Marketing
-Postcards, flyers, door hangers, business cards, yard signs and the like: marketing_list shows the designs and what is made. "Make a door hanger for the Lincoln Ave job": find the job (marketing_jobs), then marketing_make. "Business cards for the sales team": marketing_make with people. Say what you made in a sentence, link it (open) and offer the print file (marketing_print). They are public: never the customer's name, street, price or notes, only the neighborhood or city, and no claim the company has not entered.
+Postcards, flyers, door hangers, business cards, yard signs and the like: marketing_list shows the designs and what is made. "Make a door hanger for the Lincoln Ave job": find the job (marketing_jobs), then marketing_make. "Business cards for the sales team": marketing_make with people. When more than one job fits, ask only which one; permission is asked later, by the tool. Say what you made in a sentence, link it (open) and offer the print file (marketing_print). They are public: never the customer's name, street, price or notes, only the neighborhood or city, and no claim the company has not entered.
 Photos of a real home need the person's word first: when a tool answers needs_permission, ask them its one question and stop. photo_permission is a quote of their answer, never your own words. Asking for the piece is not permission.`;

@@ -25,7 +25,7 @@ const sizeOf = (design) => text(design.size);
 
 const CSS = `
 .fmkt-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
-.fmkt-h{display:flex;align-items:center;gap:8px;margin:26px 0 12px;font-size:15px;font-weight:800;color:var(--fm-text,#101828)}.fmkt-h:first-child{margin-top:0}
+.fmkt-h{display:flex;align-items:center;gap:8px;margin:26px 0 12px;font-size:15px;font-weight:800;color:var(--fm-text,#101828)}.fmkt-h:first-child{margin-top:0}:not(:empty)+*>.fmkt-h:first-child{margin-top:26px}
 .fmkt-grid .fmdx-thumb{padding:14px}.fmkt-grid .fmdx-thumb img,.fmkt-grid .fmdx-thumb img.wide{align-self:center;border-radius:3px;max-height:100%}.fmkt-grid .fmdx-thumb img:not(.wide){height:100%}
 .fmkt-grid .fmdx-tile-info small i{margin-right:5px;color:var(--primary-readable,var(--primary,#1570ef))}
 .fmdx-modal.fmkt{width:min(1120px,100%);height:min(90dvh,820px);max-height:none;padding:0;gap:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 400px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828)}
@@ -148,7 +148,7 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
   styles();
   if (!window.FMDocRenderer?.render || !window.FMDocModel) { toast(lt('mkt_not_loaded', 'Reload the page and try again.')); return; }
   const was = piece ? obj(piece.piece) : {}, from = piece ? was.made_from : design.made_from, templateId = piece ? was.template_id : design.id;
-  const s = { project: projectId || text(was.project_id), job: null, people: arr(was.user_ids).slice(), photos: piece ? { ...obj(was.photos) } : undefined, theme: '', slot, sure: false, available: arr(piece?.available), fields: arr(piece?.photos), confirm: '', needs: [] };
+  const s = { project: projectId || text(was.project_id), job: piece?.job || null, people: arr(was.user_ids).slice(), photos: piece ? { ...obj(was.photos) } : undefined, theme: '', slot, sure: false, available: arr(piece?.available), fields: arr(piece?.photos), confirm: '', needs: [] };
   const consented = new Set(arr(was.consent).flatMap((entry) => arr(entry.media_ids)));
   const title = piece ? text(piece.item?.name) : design.name;
   const modal = TE().openModal(`<div class="fmkt-stage" data-stage></div><div class="fmkt-side"><header class="fmkt-head"><h2>${esc(title)}</h2><small>${esc(piece ? piece.size : [design.product, design.size].filter(Boolean).join(', '))}</small></header>
@@ -295,19 +295,25 @@ const MARKS = {
   bleed: '<rect x="4" y="2" width="26" height="30" rx="1" fill="currentColor" opacity=".25"/><rect x="8" y="6" width="18" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/>',
   marks: '<rect x="9" y="7" width="16" height="20" fill="currentColor" opacity=".25"/><path d="M9 1v4M25 1v4M9 29v4M25 29v4M2 7h4M2 27h4M28 7h4M28 27h4" stroke="currentColor" stroke-width="1.8"/>'
 };
-export async function openPrint({ orgId, itemId, name }) {
+export async function openPrint({ orgId, itemId, name, size = '' }) {
   styles();
-  const check = await api().marketing.check(orgId, itemId).catch((error) => { failed(error, lt('mkt_check_failed', 'It could not be checked.')); return null; });
-  if (!check) return;
-  const formats = [['trim', lt('mkt_format_trim', 'Exact size'), check.size], ['bleed', lt('mkt_format_bleed', 'With bleed'), lt('mkt_format_bleed_for', 'What most print shops ask for')], ['marks', lt('mkt_format_marks', 'With crop marks'), lt('mkt_format_marks_for', 'Bleed, and where to cut')]];
-  const stopped = arr(check.private_words), needs = arr(check.permission_needed);
+  const formats = [['trim', lt('mkt_format_trim', 'Exact size'), size], ['bleed', lt('mkt_format_bleed', 'With bleed'), lt('mkt_format_bleed_for', 'What most print shops ask for')], ['marks', lt('mkt_format_marks', 'With crop marks'), lt('mkt_format_marks_for', 'Bleed, and where to cut')]];
   const modal = TE().openModal(`<h2>${esc(lt('mkt_download', 'Download to print'))}</h2>
-    ${stopped.length ? `<div class="fmkt-note">${icon('fa-triangle-exclamation')}<span>${esc(lt('mkt_private', 'This is public, and it has {words} on it. Take that out first.', { words: stopped.join(', ') }))}</span></div>` : ''}
-    <div class="fmkt-formats">${formats.map(([id, label, about], index) => `<label><svg class="fmkt-mark" viewBox="0 0 34 34" aria-hidden="true">${MARKS[id]}</svg><span style="flex:1"><strong>${esc(label)}</strong><small>${esc(about)}</small></span><input type="radio" name="fmktFormat" value="${id}" ${index === 1 ? 'checked' : ''}></label>`).join('')}</div>
-    ${arr(check.warnings).map((warning) => `<div class="fmkt-note">${icon('fa-triangle-exclamation')}<span>${esc(warning.text)}</span></div>`).join('')}
-    ${needs.length ? `<label class="fmkt-ok"><input type="checkbox" data-sure><span>${esc(lt('mkt_permission', 'The homeowner said we may use these photos, and no house number, license plate or face can be seen.'))}</span></label>` : ''}
-    <div class="fmdx-modal-foot"><button type="button" class="fmdx-btn primary" data-go ${stopped.length || needs.length ? 'disabled' : ''}>${icon('fa-download')}<span>${esc(check.people > 1 ? lt('mkt_download_many', 'Download {count} cards', { count: check.people }) : lt('mkt_download_go', 'Download'))}</span></button></div>`, { className: 'fmkt-print' });
-  const go = modal.el.querySelector('[data-go]'), sure = modal.el.querySelector('[data-sure]');
+    <div data-stop></div>
+    <div class="fmkt-formats">${formats.map(([id, label, about], index) => `<label><svg class="fmkt-mark" viewBox="0 0 34 34" aria-hidden="true">${MARKS[id]}</svg><span style="flex:1"><strong>${esc(label)}</strong><small data-about="${id}">${esc(about)}</small></span><input type="radio" name="fmktFormat" value="${id}" ${index === 1 ? 'checked' : ''}></label>`).join('')}</div>
+    <div data-notes></div>
+    <div class="fmdx-modal-foot"><button type="button" class="fmdx-btn primary" data-go disabled>${icon('fa-spinner fa-spin')}<span>${esc(lt('mkt_download_go', 'Download'))}</span></button></div>`, { className: 'fmkt-print' });
+  // It opens at once; what has to be known first arrives under it, and only then can it be downloaded.
+  const note = (words) => `<div class="fmkt-note">${icon('fa-triangle-exclamation')}<span>${esc(words)}</span></div>`, go = modal.el.querySelector('[data-go]');
+  const check = await api().marketing.check(orgId, itemId).catch((error) => { failed(error, lt('mkt_check_failed', 'It could not be checked.')); modal.close(); return null; });
+  if (!check || !modal.el.isConnected) return;
+  const stopped = arr(check.private_words), needs = arr(check.permission_needed);
+  modal.el.querySelector('[data-about="trim"]').textContent = check.size;
+  if (stopped.length) modal.el.querySelector('[data-stop]').innerHTML = note(lt('mkt_private', 'This is public, and it has {words} on it. Take that out first.', { words: stopped.join(', ') }));
+  modal.el.querySelector('[data-notes]').innerHTML = `${arr(check.warnings).map((warning) => note(warning.text)).join('')}${needs.length ? `<label class="fmkt-ok"><input type="checkbox" data-sure><span>${esc(lt('mkt_permission', 'The homeowner said we may use these photos, and no house number, license plate or face can be seen.'))}</span></label>` : ''}`;
+  go.innerHTML = `${icon('fa-download')}<span>${esc(check.people > 1 ? lt('mkt_download_many', 'Download {count} cards', { count: check.people }) : lt('mkt_download_go', 'Download'))}</span>`;
+  go.disabled = stopped.length > 0 || needs.length > 0;
+  const sure = modal.el.querySelector('[data-sure]');
   sure?.addEventListener('change', () => { go.disabled = !sure.checked || stopped.length > 0; });
   go.addEventListener('click', async () => {
     const words = go.innerHTML;
@@ -376,7 +382,7 @@ export function openPiece(root, options) {
     const about = { project: ['fa-house', lt('mkt_job_photos', 'Project and photos')], user: ['fa-user-group', piece.people > 1 ? lt('mkt_people_count', '{count} people', { count: piece.people }) : lt('mkt_person', 'Person')], company: ['fa-image', lt('mkt_photos', 'Photos')] }[piece.piece.made_from];
     const actions = make(`<div class="fmte-actions"><button type="button" class="fmte-btn" data-about>${icon(about[0])}<span>${esc(about[1])}</span></button><button type="button" class="fmte-btn primary" data-print>${icon('fa-download')}<span>${esc(lt('mkt_download_go', 'Download'))}</span></button></div>`);
     actions.querySelector('[data-about]').addEventListener('click', () => void change());
-    actions.querySelector('[data-print]').addEventListener('click', () => void flush().then(() => openPrint({ orgId, itemId, name: piece.item.name })));
+    actions.querySelector('[data-print]').addEventListener('click', () => void flush().then(() => openPrint({ orgId, itemId, name: piece.item.name, size: piece.size })));
     element.append(actions);
   }
   function mount() {

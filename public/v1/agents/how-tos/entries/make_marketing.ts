@@ -29,7 +29,7 @@ export const makeMarketing: HowToEntry = {
     }
   ],
   notes: [
-    "A new kind of piece (a banner, a truck magnet): marketing_new_design from the closest design with the new size, then document_template_layout and document_template_view until it looks right, then document_template_publish when they say so.",
+    "A new kind of piece: marketing_new_design from the closest design with the new size, made_from user when it carries somebody's name or number. It comes back fitted, with its parts: change the words in one call and the layout in one, look, fix, then document_template_publish when they say so.",
     "Their logo, colors, phone and website come from company settings. Change them there, not on each piece.",
     "A QR code goes to the company's website; with no website there is none."
   ]

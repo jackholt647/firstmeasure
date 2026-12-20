@@ -55,10 +55,12 @@ export async function choosePhotos(ctx: PlatformAuthContext, projectId: string, 
     const found = await searchPhotos(ctx, { query: look.search, projectId, limit: 40 }).catch(() => null);
     const rank = new Map((found?.results || []).map((row, index, all) => [row.media_id, 1 - index / Math.max(1, all.length)]));
     const score = (photo: ProjectPhoto) => {
-      const said = [photo.label, ...photo.tags].join(" "), when = place.get(photo.media_id)!;
+      const said = [photo.label.replace(/_/g, " "), ...photo.tags].join(" "), when = place.get(photo.media_id)!;
       return (look.words.test(said) ? 2 : 0) - (INSIDE.test(said) ? 3 : 0) + (rank.get(photo.media_id) || 0) * 1.5 + (slot.role === "before" ? 1 - when : slot.role === "after" || slot.role === "exterior" ? when : 0.5) * 0.8;
     };
-    const best = photos.filter((photo) => !used.has(photo.media_id)).map((photo) => ({ photo, score: score(photo) })).sort((a, b) => b.score - a.score)[0];
+    // An old roof, said to be one, stands only where the old roof goes.
+    const fits = (photo: ProjectPhoto) => !used.has(photo.media_id) && (slot.role === "before" || !LOOKS.before!.words.test([photo.label.replace(/_/g, " "), ...photo.tags].join(" ")) || /\b(after|finished|new)\b/i.test(photo.label));
+    const best = photos.filter(fits).map((photo) => ({ photo, score: score(photo) })).sort((a, b) => b.score - a.score)[0];
     // One photo of a job is not a before and an after.
     if (!best || best.score < 0 || (slot.role === "before" && photos.length < 2)) continue;
     used.add(best.photo.media_id);

@@ -27,6 +27,8 @@
     url.search = source.search;
     return url.href;
   }
+  /** Marketing's own file has no version of its own in the address: studio.js's would name an older copy of it. */
+  const marketingModule = () => import(new URL('./marketing.js', new URL(SCRIPT_URL || '/libraries/apps/documents/studio.js', window.location.href)).href);
 
   // ------------------------------------------------------------- utilities
   // The template being edited, and what the studio's other editors share with it (template-editor.js).
@@ -1480,7 +1482,7 @@
       if (items.length) { mine.innerHTML = `<h2 class="fmkt-h">${esc(themeText('mkt_yours', 'Yours'))}</h2>${cardGridHtml('item', items)}`; wireCards(body); }
       else designs.innerHTML = '<div class="fmdx-state"><div class="fmdx-spinner"></div></div>';
       try {
-        const { mountDesigns } = await import(documentModuleUrl('./marketing.js'));
+        const { mountDesigns } = await marketingModule();
         if (!designs.isConnected) return;
         const mounted = await mountDesigns(designs, { orgId:orgId(), menu:openFloatingMenu,
           openPiece:(item) => { invalidateFolderItems(folder.id); openFolderItemEditor(item, folder); },
@@ -1554,7 +1556,7 @@
     }
 
     function downloadFolderItem(item){
-      if (item.piece) { void import(documentModuleUrl('./marketing.js')).then(({ openPrint }) => openPrint({ orgId:orgId(), itemId:item.id, name:item.name })); return; }
+      if (item.piece) { void marketingModule().then(({ openPrint }) => openPrint({ orgId:orgId(), itemId:item.id, name:item.name })); return; }
       if (isDocItem(item)) {
         const url = api().folders.itemPdfUrl?.(orgId(), item.folder_id, item.id);
         if (url) window.open(url, '_blank', 'noopener');
@@ -1815,7 +1817,7 @@
       }
       if (state.destroyed || state.view !== 'folder_item' || openToken !== state.folderItemOpenToken) return;
       if (state.folderItem.piece) {
-        const { openPiece } = await import(documentModuleUrl('./marketing.js'));
+        const { openPiece } = await marketingModule();
         if (state.destroyed || openToken !== state.folderItemOpenToken) return;
         state.folderItemHeader?.remove(); window.Portal?.topbar?.releaseLeft?.(folderItemTopbarOwner); state.folderItemHeader = null;
         state.pieceView = openPiece(root, { orgId:orgId(), itemId:state.folderItem.id, back:() => closeFolderItemEditor(), changed:() => invalidateFolderItems(folderId) });
