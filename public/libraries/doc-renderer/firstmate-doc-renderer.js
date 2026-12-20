@@ -1982,7 +1982,12 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         }
       }
     }
-    for (const child of node.children || []) {
+    // Empty lines at the end of the text print nothing: no blank page for a line left empty after the last thing.
+    const kids = node.children || [], emptyText = (child) => child && child.type === "text" && child.anchor !== "page"
+      && (child.props && child.props.blocks || []).every((block) => !(block.runs || []).some((run) => String(run.text || "").trim() || run.bind) && !(block.items || block.rows || block.children));
+    let printedEnd = kids.length;
+    if (isFlow && (rctx.authoring !== true || (rctx.state && rctx.state.opts && rctx.state.opts.mode === "static"))) while (printedEnd > 0 && emptyText(kids[printedEnd - 1])) printedEnd -= 1;
+    for (const child of kids.slice(0, printedEnd)) {
       const anchor = child && child.anchor;
       if (anchor === "inline") {
         inlineKids.push(child);
@@ -2811,21 +2816,22 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
   function computeOverflowMoves(flowEl) {
     const children = Array.from(flowEl.children);
     if (!children.length) return null;
-    // Explicit page_break: force continuation regardless of geometry.
+    const limit = flowEl.clientHeight, overflows = flowEl.scrollHeight > limit + 1;
+    let breakIndex = -1;
+    if (overflows) for (let i = 0; i < children.length; i += 1) {
+      if (children[i].offsetTop + children[i].offsetHeight > limit + 1) {
+        breakIndex = i;
+        break;
+      }
+    }
+    // Explicit page_break: what follows starts the next page, unless what comes before it does not fit on this one
+    // either, which is split first as usual (the break goes along to the next page).
     for (let i = 0; i < children.length; i += 1) {
+      if (breakIndex !== -1 && breakIndex <= i) break;
       if (isPageBreakEl(children[i]) && !children[i].hasAttribute("data-fmdoc-break-done")) {
         children[i].setAttribute("data-fmdoc-break-done", "true");
         const forced = children.slice(i + 1);
         if (forced.length) return forced;
-      }
-    }
-    if (flowEl.scrollHeight <= flowEl.clientHeight + 1) return null;
-    const limit = flowEl.clientHeight;
-    let breakIndex = -1;
-    for (let i = 0; i < children.length; i += 1) {
-      if (children[i].offsetTop + children[i].offsetHeight > limit + 1) {
-        breakIndex = i;
-        break;
       }
     }
     if (breakIndex === -1) return null;

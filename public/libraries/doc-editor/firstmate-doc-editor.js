@@ -1313,8 +1313,18 @@
         label: (meta && meta.label) || list[0].type,
         commands: applied,
         inverse: inverses.slice().reverse(),
-        at: Date.now()
+        at: Date.now(),
+        join: (meta && meta.join) || ""
       };
+      // Words typed into a line that was just made are the same step as making it.
+      const top = undoStack[undoStack.length - 1];
+      if (entry.join && top && top.join === entry.join && !redoStack.length) {
+        top.commands = top.commands.concat(applied);
+        top.inverse = entry.inverse.concat(top.inverse);
+        top.at = entry.at;
+        if (ctx.onApplied) ctx.onApplied(entry, "apply", results);
+        return { ok: true, results: results };
+      }
       undoStack.push(entry);
       if (undoStack.length > HISTORY_CAP) undoStack.shift();
       redoStack.length = 0;
@@ -1362,7 +1372,7 @@
   // ---------------------------------------------------------------------------
 
   const EDITOR_STYLE_ELEMENT_ID = "fmde-editor-styles";
-  const EDITOR_CSS_V2 = "\n/* ---------- v2: mode system ---------- */\n\n.fmde-modeseg {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: 8px;\n  background: rgba(17, 24, 39, 0.07);\n}\n.fmde-modebtn {\n  height: 24px;\n  padding: 0 11px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--fmde-muted);\n  font: inherit;\n  font-size: 12px;\n  font-weight: 700;\n  cursor: pointer;\n}\n.fmde-modebtn:hover { color: var(--fmde-text); }\n.fmde-modebtn.active { background: #fff; color: var(--fmde-text); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2); }\n.fmde-mode-doc .fmde-rail, .fmde-mode-doc .fmde-inspector,\n.fmde-mode-preview .fmde-rail, .fmde-mode-preview .fmde-inspector { display: none; }\n\n/* ---------- doc mode: contenteditable projection ---------- */\n\n.fmde-docedit { outline: none; cursor: text; caret-color: var(--fmde-accent); }\n.fmde-docedit:focus { outline: none; }\n.fmde-mode-doc .fmde-docedit .fmdoc-block { min-height: 1em; }\n.fmde-mode-doc [data-chain] { cursor: text; }\n\n/* page_break marker (visual + doc modes) */\n.fmde-mode-doc .fmdoc-page_break, .fmde-mode-visual .fmdoc-page_break { position: relative; overflow: visible !important; }\n.fmde-mode-doc .fmdoc-page_break::before, .fmde-mode-visual .fmdoc-page_break::before {\n  content: \"\";\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 0;\n  border-top: 1px dashed var(--fmde-accent);\n  opacity: 0.65;\n}\n.fmde-mode-doc .fmdoc-page_break::after, .fmde-mode-visual .fmdoc-page_break::after {\n  content: \"PAGE BREAK\";\n  position: absolute;\n  left: 50%;\n  top: 0;\n  transform: translate(-50%, -50%);\n  padding: 1px 7px;\n  border-radius: 999px;\n  background: var(--fmde-accent);\n  color: #fff;\n  font: 700 7px/1.7 Inter, sans-serif;\n  letter-spacing: 0.08em;\n  white-space: nowrap;\n}\n\n/* ---------- visual v2: chain chrome + component badges ---------- */\n\n.fmde-chaintint {\n  position: absolute;\n  pointer-events: none;\n  background: color-mix(in srgb, var(--fmde-accent) 3.5%, transparent);\n  border: calc(1 * var(--fmde-px, 1px)) dashed color-mix(in srgb, var(--fmde-accent) 35%, transparent);\n}\n.fmde-chainchip {\n  position: absolute;\n  pointer-events: none;\n  transform: translateY(-100%);\n  display: inline-flex;\n  align-items: center;\n  padding: calc(2 * var(--fmde-px, 1px)) calc(7 * var(--fmde-px, 1px));\n  border-radius: calc(5 * var(--fmde-px, 1px)) calc(5 * var(--fmde-px, 1px)) 0 0;\n  background: var(--fmde-accent);\n  color: #fff;\n  font-size: calc(8.5 * var(--fmde-px, 1px));\n  font-weight: 700;\n  letter-spacing: 0.04em;\n  white-space: nowrap;\n}\n.fmde-compbadge {\n  position: absolute;\n  left: calc(-1.5 * var(--fmde-px, 1px));\n  top: calc(-1.5 * var(--fmde-px, 1px));\n  transform: translateY(-100%);\n  padding: calc(2 * var(--fmde-px, 1px)) calc(7 * var(--fmde-px, 1px));\n  border-radius: calc(5 * var(--fmde-px, 1px)) calc(5 * var(--fmde-px, 1px)) 0 0;\n  background: var(--fmde-accent);\n  color: #fff;\n  font-size: calc(8.5 * var(--fmde-px, 1px));\n  font-weight: 700;\n  white-space: nowrap;\n  pointer-events: none;\n}\n\n/* ---------- doc-mode toolbar bits ---------- */\n\n.fmde-styleselect { min-width: 132px; max-width: 168px; }\n\n/* ---------- component editing card ---------- */\n\n.fmde-compcard {\n  position: absolute;\n  right: 18px;\n  top: 14px;\n  z-index: 800;\n  width: 372px;\n  max-height: calc(100% - 28px);\n  display: flex;\n  flex-direction: column;\n  background: #fff;\n  border: 1px solid var(--fmde-border);\n  border-radius: 12px;\n  box-shadow: var(--fmde-shadow);\n  overflow: hidden;\n}\n.fmde-compcard-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex: 0 0 auto;\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--fmde-border-soft);\n  font-weight: 800;\n}\n.fmde-compcard-head .fmde-btn { margin-left: auto; }\n.fmde-compcard-preview {\n  flex: 0 0 auto;\n  max-height: 220px;\n  overflow: auto;\n  padding: 10px 12px;\n  background: #f8fafc;\n  border-bottom: 1px solid var(--fmde-border-soft);\n}\n.fmde-compcard-preview .fmdoc-page { box-shadow: none; border: 1px solid var(--fmde-border-soft); }\n.fmde-compcard-body {\n  flex: 1 1 auto;\n  overflow-y: auto;\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n.fmde-compcard-note { font-size: 11.5px; color: var(--fmde-muted); }\n";
+  const EDITOR_CSS_V2 = "\n/* ---------- v2: mode system ---------- */\n\n.fmde-modeseg {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: 8px;\n  background: rgba(17, 24, 39, 0.07);\n}\n.fmde-modebtn {\n  height: 24px;\n  padding: 0 11px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--fmde-muted);\n  font: inherit;\n  font-size: 12px;\n  font-weight: 700;\n  cursor: pointer;\n}\n.fmde-modebtn:hover { color: var(--fmde-text); }\n.fmde-modebtn.active { background: #fff; color: var(--fmde-text); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2); }\n.fmde-mode-doc .fmde-rail, .fmde-mode-doc .fmde-inspector,\n.fmde-mode-preview .fmde-rail, .fmde-mode-preview .fmde-inspector { display: none; }\n\n/* ---------- doc mode: contenteditable projection ---------- */\n\n.fmde-docedit { outline: none; cursor: text; caret-color: var(--fmde-accent); }\n.fmde-docedit:focus { outline: none; }\n.fmde-after-slot { cursor: text; caret-color: var(--fmde-accent); border-radius: 2px; background: color-mix(in srgb, var(--fmde-accent) 7%, transparent); }\n.fmde-mode-doc .fmde-docedit .fmdoc-block { min-height: 1em; }\n.fmde-mode-doc [data-chain] { cursor: text; }\n\n/* page_break marker (visual + doc modes) */\n.fmde-mode-doc .fmdoc-page_break, .fmde-mode-visual .fmdoc-page_break { position: relative; overflow: visible !important; }\n.fmde-mode-doc .fmdoc-page_break::before, .fmde-mode-visual .fmdoc-page_break::before {\n  content: \"\";\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 0;\n  border-top: 1px dashed var(--fmde-accent);\n  opacity: 0.65;\n}\n.fmde-mode-doc .fmdoc-page_break::after, .fmde-mode-visual .fmdoc-page_break::after {\n  content: \"PAGE BREAK\";\n  position: absolute;\n  left: 50%;\n  top: 0;\n  transform: translate(-50%, -50%);\n  padding: 1px 7px;\n  border-radius: 999px;\n  background: var(--fmde-accent);\n  color: #fff;\n  font: 700 7px/1.7 Inter, sans-serif;\n  letter-spacing: 0.08em;\n  white-space: nowrap;\n}\n\n/* ---------- visual v2: chain chrome + component badges ---------- */\n\n.fmde-chaintint {\n  position: absolute;\n  pointer-events: none;\n  background: color-mix(in srgb, var(--fmde-accent) 3.5%, transparent);\n  border: calc(1 * var(--fmde-px, 1px)) dashed color-mix(in srgb, var(--fmde-accent) 35%, transparent);\n}\n.fmde-chainchip {\n  position: absolute;\n  pointer-events: none;\n  transform: translateY(-100%);\n  display: inline-flex;\n  align-items: center;\n  padding: calc(2 * var(--fmde-px, 1px)) calc(7 * var(--fmde-px, 1px));\n  border-radius: calc(5 * var(--fmde-px, 1px)) calc(5 * var(--fmde-px, 1px)) 0 0;\n  background: var(--fmde-accent);\n  color: #fff;\n  font-size: calc(8.5 * var(--fmde-px, 1px));\n  font-weight: 700;\n  letter-spacing: 0.04em;\n  white-space: nowrap;\n}\n.fmde-compbadge {\n  position: absolute;\n  left: calc(-1.5 * var(--fmde-px, 1px));\n  top: calc(-1.5 * var(--fmde-px, 1px));\n  transform: translateY(-100%);\n  padding: calc(2 * var(--fmde-px, 1px)) calc(7 * var(--fmde-px, 1px));\n  border-radius: calc(5 * var(--fmde-px, 1px)) calc(5 * var(--fmde-px, 1px)) 0 0;\n  background: var(--fmde-accent);\n  color: #fff;\n  font-size: calc(8.5 * var(--fmde-px, 1px));\n  font-weight: 700;\n  white-space: nowrap;\n  pointer-events: none;\n}\n\n/* ---------- doc-mode toolbar bits ---------- */\n\n.fmde-styleselect { min-width: 132px; max-width: 168px; }\n\n/* ---------- component editing card ---------- */\n\n.fmde-compcard {\n  position: absolute;\n  right: 18px;\n  top: 14px;\n  z-index: 800;\n  width: 372px;\n  max-height: calc(100% - 28px);\n  display: flex;\n  flex-direction: column;\n  background: #fff;\n  border: 1px solid var(--fmde-border);\n  border-radius: 12px;\n  box-shadow: var(--fmde-shadow);\n  overflow: hidden;\n}\n.fmde-compcard-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex: 0 0 auto;\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--fmde-border-soft);\n  font-weight: 800;\n}\n.fmde-compcard-head .fmde-btn { margin-left: auto; }\n.fmde-compcard-preview {\n  flex: 0 0 auto;\n  max-height: 220px;\n  overflow: auto;\n  padding: 10px 12px;\n  background: #f8fafc;\n  border-bottom: 1px solid var(--fmde-border-soft);\n}\n.fmde-compcard-preview .fmdoc-page { box-shadow: none; border: 1px solid var(--fmde-border-soft); }\n.fmde-compcard-body {\n  flex: 1 1 auto;\n  overflow-y: auto;\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n.fmde-compcard-note { font-size: 11.5px; color: var(--fmde-muted); }\n";
   const EDITOR_CSS = "/* FirstMate Doc Editor chrome (doc-editor.css)\n * Companion stylesheet for firstmate-doc-editor.js. All classes fmde-*.\n * Visual language follows customer_portal: neutral grays, subtle borders,\n * primary accent from company branding.\n */\n\n.fmde-root {\n  --fmde-accent: var(--primary, #d93025);\n  --fmde-accent-soft: color-mix(in srgb, var(--fmde-accent) 12%, transparent);\n  --fmde-on-accent: #ffffff;\n  --fmde-bg: #f4f6f8;\n  --fmde-panel: #ffffff;\n  --fmde-border: rgba(17, 24, 39, 0.12);\n  --fmde-border-soft: rgba(17, 24, 39, 0.07);\n  --fmde-text: #111827;\n  --fmde-muted: #6b7280;\n  --fmde-guide: #f43f5e;\n  --fmde-radius: 8px;\n  --fmde-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);\n\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n  min-height: 420px;\n  background: var(--fmde-bg);\n  color: var(--fmde-text);\n  font-family: Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif;\n  font-size: 13px;\n  outline: none;\n  overflow: hidden;\n}\n.fmde-root *, .fmde-root *::before, .fmde-root *::after { box-sizing: border-box; }\n\n/* ---------- toolbar ---------- */\n\n.fmde-toolbar {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex: 0 0 auto;\n  height: 48px;\n  padding: 0 12px;\n  background: var(--fmde-panel);\n  border-bottom: 1px solid var(--fmde-border);\n  z-index: 30;\n}\n.fmde-tb-group {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 0 8px;\n  border-right: 1px solid var(--fmde-border-soft);\n  height: 30px;\n}\n.fmde-tb-group:first-child { padding-left: 0; }\n.fmde-tb-group:last-child, .fmde-tb-profile { border-right: none; }\n.fmde-tb-spacer { flex: 1 1 auto; }\n\n.fmde-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  height: 30px;\n  min-width: 30px;\n  padding: 0 6px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--fmde-text);\n  font: inherit;\n  font-weight: 600;\n  cursor: pointer;\n  transition: background-color 0.12s ease, color 0.12s ease;\n}\n.fmde-btn:hover:not(:disabled) { background: rgba(17, 24, 39, 0.06); }\n.fmde-btn:active:not(:disabled) { background: rgba(17, 24, 39, 0.1); }\n.fmde-btn:disabled { opacity: 0.35; cursor: default; }\n.fmde-btn.active, .fmde-btn.on {\n  background: var(--fmde-accent-soft);\n  color: var(--fmde-accent);\n}\n.fmde-btn svg { flex: 0 0 auto; }\n.fmde-btn-labeled { padding: 0 10px; }\n.fmde-btn-labeled span { white-space: nowrap; }\n.fmde-btn-sm { height: 24px; min-width: 24px; }\n.fmde-btn-sm svg { width: 13px; height: 13px; }\n.fmde-btn-unlock { color: var(--fmde-accent); }\n.fmde-zoom-label { min-width: 52px; font-variant-numeric: tabular-nums; }\n\n.fmde-profile-badge {\n  display: inline-flex;\n  align-items: center;\n  height: 22px;\n  padding: 0 9px;\n  border-radius: 999px;\n  background: rgba(17, 24, 39, 0.07);\n  color: var(--fmde-muted);\n  font-size: 11px;\n  font-weight: 700;\n  letter-spacing: 0.03em;\n  text-transform: uppercase;\n}\n.fmde-profile-badge-designer { background: var(--fmde-accent-soft); color: var(--fmde-accent); }\n\n/* fill profile: chrome collapses to a minimal bar */\n.fmde-minimal .fmde-rail, .fmde-minimal .fmde-inspector { display: none; }\n/* inline profile: no chrome at all — canvas only + popover inspector */\n.fmde-chromeless .fmde-toolbar, .fmde-chromeless .fmde-rail, .fmde-chromeless .fmde-inspector { display: none; }\n\n/* ---------- layout ---------- */\n\n.fmde-body {\n  display: flex;\n  flex: 1 1 auto;\n  min-height: 0;\n}\n\n.fmde-rail {\n  flex: 0 0 248px;\n  display: flex;\n  flex-direction: column;\n  min-height: 0;\n  background: var(--fmde-panel);\n  border-right: 1px solid var(--fmde-border);\n  z-index: 20;\n}\n.fmde-rail-tabs {\n  display: flex;\n  flex: 0 0 auto;\n  padding: 8px 8px 0;\n  gap: 2px;\n  border-bottom: 1px solid var(--fmde-border-soft);\n}\n.fmde-rail-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 7px 10px 9px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--fmde-muted);\n  font: inherit;\n  font-weight: 600;\n  cursor: pointer;\n}\n.fmde-rail-tab:hover { color: var(--fmde-text); }\n.fmde-rail-tab.active {\n  color: var(--fmde-accent);\n  border-bottom-color: var(--fmde-accent);\n}\n.fmde-rail-body {\n  flex: 1 1 auto;\n  overflow-y: auto;\n  padding: 10px;\n}\n\n.fmde-canvas {\n  position: relative;\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: auto;\n  background:\n    radial-gradient(rgba(17, 24, 39, 0.055) 1px, transparent 1px) 0 0 / 22px 22px,\n    var(--fmde-bg);\n}\n.fmde-canvas.fmde-placing { cursor: crosshair; }\n.fmde-stage {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 28px;\n  padding: 36px;\n  min-width: min-content;\n  min-height: 100%;\n}\n.fmde-stage .fmdoc-page {\n  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12), 0 12px 32px rgba(15, 23, 42, 0.12);\n  border-radius: 2px;\n}\n.fmde-render-error {\n  margin: 40px auto;\n  max-width: 460px;\n  padding: 16px 18px;\n  border: 1px solid #fca5a5;\n  border-radius: var(--fmde-radius);\n  background: #fef2f2;\n  color: #991b1b;\n  font-weight: 600;\n}\n\n.fmde-inspector {\n  flex: 0 0 272px;\n  overflow-y: auto;\n  background: var(--fmde-panel);\n  border-left: 1px solid var(--fmde-border);\n  padding: 12px;\n  z-index: 20;\n}\n\n/* ---------- hint / status pill ---------- */\n\n.fmde-hint {\n  position: sticky;\n  bottom: 14px;\n  left: 50%;\n  display: table;\n  margin: 0 auto;\n  padding: 8px 14px;\n  border-radius: 999px;\n  background: #111827;\n  color: #fff;\n  font-size: 12px;\n  font-weight: 700;\n  opacity: 0;\n  transform: translateY(10px);\n  transition: opacity 0.16s ease, transform 0.16s ease;\n  pointer-events: none;\n  z-index: 40;\n}\n.fmde-hint.show { opacity: 1; transform: translateY(0); }\n.fmde-hint.warn { background: #b91c1c; }\n\n/* ---------- overlay: selection, handles, guides, marquee ---------- */\n\n.fmde-overlay {\n  position: absolute;\n  inset: 0;\n  z-index: 500;\n  cursor: default;\n  /* --fmde-px is 1 visual pixel expressed in pt, set by the editor per zoom */\n}\n.fmde-overlay-pass { pointer-events: none; }\n.fmde-guides, .fmde-selboxes { position: absolute; inset: 0; pointer-events: none; }\n\n.fmde-selbox {\n  position: absolute;\n  border: calc(1.5 * var(--fmde-px, 1px)) solid var(--fmde-accent);\n  pointer-events: none;\n}\n.fmde-selbox.member { border-style: dashed; opacity: 0.85; }\n.fmde-selbox.multi { border-style: solid; }\n.fmde-selbox .fmde-handle,\n.fmde-selbox .fmde-handle-rotate { pointer-events: auto; }\n\n.fmde-handle {\n  position: absolute;\n  width: calc(9 * var(--fmde-px, 1px));\n  height: calc(9 * var(--fmde-px, 1px));\n  background: #fff;\n  border: calc(1.5 * var(--fmde-px, 1px)) solid var(--fmde-accent);\n  border-radius: calc(2 * var(--fmde-px, 1px));\n  box-shadow: 0 calc(1 * var(--fmde-px, 1px)) calc(3 * var(--fmde-px, 1px)) rgba(15, 23, 42, 0.25);\n}\n.fmde-handle-nw { left: 0; top: 0; transform: translate(-50%, -50%); cursor: nwse-resize; }\n.fmde-handle-n  { left: 50%; top: 0; transform: translate(-50%, -50%); cursor: ns-resize; }\n.fmde-handle-ne { left: 100%; top: 0; transform: translate(-50%, -50%); cursor: nesw-resize; }\n.fmde-handle-e  { left: 100%; top: 50%; transform: translate(-50%, -50%); cursor: ew-resize; }\n.fmde-handle-se { left: 100%; top: 100%; transform: translate(-50%, -50%); cursor: nwse-resize; }\n.fmde-handle-s  { left: 50%; top: 100%; transform: translate(-50%, -50%); cursor: ns-resize; }\n.fmde-handle-sw { left: 0; top: 100%; transform: translate(-50%, -50%); cursor: nesw-resize; }\n.fmde-handle-w  { left: 0; top: 50%; transform: translate(-50%, -50%); cursor: ew-resize; }\n\n.fmde-handle-rotate {\n  position: absolute;\n  left: 50%;\n  top: calc(-26 * var(--fmde-px, 1px));\n  transform: translate(-50%, 0);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  width: calc(20 * var(--fmde-px, 1px));\n  height: calc(20 * var(--fmde-px, 1px));\n  background: #fff;\n  border: calc(1.5 * var(--fmde-px, 1px)) solid var(--fmde-accent);\n  border-radius: 50%;\n  box-shadow: 0 calc(1 * var(--fmde-px, 1px)) calc(3 * var(--fmde-px, 1px)) rgba(15, 23, 42, 0.25);\n  color: var(--fmde-accent);\n  cursor: grab;\n}\n.fmde-handle-rotate svg { width: calc(12 * var(--fmde-px, 1px)); height: calc(12 * var(--fmde-px, 1px)); }\n.fmde-handle-rotate:active { cursor: grabbing; }\n\n.fmde-guide {\n  position: absolute;\n  background: var(--fmde-guide);\n  z-index: 5;\n}\n.fmde-guide-v { top: 0; bottom: 0; width: calc(1 * var(--fmde-px, 1px)); transform: translateX(-50%); }\n.fmde-guide-h { left: 0; right: 0; height: calc(1 * var(--fmde-px, 1px)); transform: translateY(-50%); }\n\n.fmde-marquee {\n  position: absolute;\n  display: none;\n  border: calc(1 * var(--fmde-px, 1px)) solid var(--fmde-accent);\n  background: color-mix(in srgb, var(--fmde-accent) 8%, transparent);\n  pointer-events: none;\n}\n.fmde-marquee.show { display: block; }\n\n.fmde-hotspot {\n  position: absolute;\n  pointer-events: auto;\n  cursor: text;\n  border: calc(1.5 * var(--fmde-px, 1px)) dashed color-mix(in srgb, var(--fmde-accent) 55%, transparent);\n  border-radius: calc(3 * var(--fmde-px, 1px));\n  background: color-mix(in srgb, var(--fmde-accent) 4%, transparent);\n  transition: background-color 0.12s ease;\n}\n.fmde-hotspot:hover { background: color-mix(in srgb, var(--fmde-accent) 10%, transparent); }\n\n/* ---------- in-place text editing ---------- */\n\n.fmde-textedit {\n  position: absolute;\n  pointer-events: auto;\n  z-index: 20;\n}\n.fmde-textedit-area {\n  min-height: 100%;\n  width: 100%;\n  outline: calc(2 * var(--fmde-px, 1px)) solid var(--fmde-accent);\n  outline-offset: calc(1 * var(--fmde-px, 1px));\n  background: rgba(255, 255, 255, 0.92);\n  padding: 0;\n  white-space: pre-wrap;\n  overflow-wrap: break-word;\n}\n.fmde-textedit-area:focus { outline-color: var(--fmde-accent); }\n.fmde-textbar {\n  position: absolute;\n  top: calc(-44 * var(--fmde-px, 1px));\n  left: 0;\n  display: flex;\n  gap: 2px;\n  padding: calc(3 * var(--fmde-px, 1px));\n  background: #fff;\n  border: 1px solid var(--fmde-border);\n  border-radius: 8px;\n  box-shadow: var(--fmde-shadow);\n  /* Counter the page zoom so the mini toolbar stays readable */\n  font-size: calc(12 * var(--fmde-px, 1px));\n}\n.fmde-textbar .fmde-btn {\n  height: calc(26 * var(--fmde-px, 1px));\n  min-width: calc(26 * var(--fmde-px, 1px));\n}\n.fmde-textbar .fmde-btn svg { width: calc(14 * var(--fmde-px, 1px)); height: calc(14 * var(--fmde-px, 1px)); }\n.fmde-textbar-done { color: var(--fmde-accent); padding: 0 calc(8 * var(--fmde-px, 1px)); }\n\n/* ---------- menus ---------- */\n\n.fmde-menu {\n  position: fixed;\n  z-index: 9500;\n  min-width: 180px;\n  padding: 5px;\n  background: #fff;\n  border: 1px solid var(--fmde-border);\n  border-radius: 10px;\n  box-shadow: var(--fmde-shadow);\n  font-family: Inter, ui-sans-serif, system-ui, sans-serif;\n  font-size: 13px;\n}\n.fmde-menu-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 7px 9px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: #111827;\n  font: inherit;\n  font-weight: 500;\n  text-align: left;\n  cursor: pointer;\n}\n.fmde-menu-item:hover:not(.disabled) { background: rgba(17, 24, 39, 0.06); }\n.fmde-menu-item.disabled { opacity: 0.45; cursor: default; }\n.fmde-menu-item.checked { color: var(--fmde-accent, #d93025); font-weight: 700; }\n.fmde-menu-ic { display: inline-flex; color: #6b7280; }\n.fmde-menu-label { flex: 1 1 auto; }\n.fmde-menu-check { display: inline-flex; color: var(--fmde-accent, #d93025); }\n.fmde-menu-sep { height: 1px; margin: 5px 4px; background: rgba(17, 24, 39, 0.08); }\n\n/* ---------- left rail: pages ---------- */\n\n.fmde-page-list { display: flex; flex-direction: column; gap: 8px; }\n.fmde-page-card {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 10px;\n  border: 1px solid var(--fmde-border-soft);\n  border-radius: var(--fmde-radius);\n  background: #fff;\n  cursor: pointer;\n  transition: border-color 0.12s ease, box-shadow 0.12s ease;\n}\n.fmde-page-card:hover { border-color: var(--fmde-border); }\n.fmde-page-card.active {\n  border-color: var(--fmde-accent);\n  box-shadow: 0 0 0 1px var(--fmde-accent);\n}\n.fmde-page-card.dragover { border-color: var(--fmde-accent); border-style: dashed; }\n.fmde-page-num {\n  flex: 0 0 34px;\n  height: 44px;\n  display: grid;\n  place-items: center;\n  border-radius: 6px;\n  background: rgba(17, 24, 39, 0.05);\n  color: var(--fmde-muted);\n  font-weight: 800;\n  font-size: 15px;\n}\n.fmde-page-card.active .fmde-page-num { background: var(--fmde-accent-soft); color: var(--fmde-accent); }\n.fmde-page-meta { flex: 1 1 auto; min-width: 0; }\n.fmde-page-name {\n  font-weight: 700;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n.fmde-page-role {\n  margin-top: 2px;\n  font-size: 11px;\n  font-weight: 700;\n  letter-spacing: 0.04em;\n  text-transform: uppercase;\n  color: var(--fmde-muted);\n}\n.fmde-page-actions { display: none; gap: 2px; }\n.fmde-page-card:hover .fmde-page-actions { display: flex; }\n\n.fmde-add-btn {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 7px;\n  width: 100%;\n  margin-top: 10px;\n  padding: 9px 0;\n  border: 1px dashed rgba(17, 24, 39, 0.25);\n  border-radius: var(--fmde-radius);\n  background: transparent;\n  color: var(--fmde-muted);\n  font: inherit;\n  font-weight: 700;\n  cursor: pointer;\n  transition: color 0.12s ease, border-color 0.12s ease;\n}\n.fmde-add-btn:hover { color: var(--fmde-accent); border-color: var(--fmde-accent); }\n.fmde-add-sm { margin-top: 6px; padding: 6px 0; font-size: 12px; }\n\n/* ---------- left rail: layers ---------- */\n\n.fmde-layers-head {\n  padding: 2px 4px 8px;\n  font-size: 11px;\n  font-weight: 800;\n  letter-spacing: 0.05em;\n  text-transform: uppercase;\n  color: var(--fmde-muted);\n}\n.fmde-layer-list { display: flex; flex-direction: column; gap: 1px; }\n.fmde-layer-row {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  padding: 6px 6px 6px 10px;\n  border-radius: 6px;\n  cursor: pointer;\n  user-select: none;\n}\n.fmde-layer-row:hover { background: rgba(17, 24, 39, 0.05); }\n.fmde-layer-row.selected { background: var(--fmde-accent-soft); }\n.fmde-layer-row.dragover { box-shadow: 0 -2px 0 var(--fmde-accent); }\n.fmde-layer-row.hidden-node .fmde-layer-name { opacity: 0.45; text-decoration: line-through; }\n.fmde-layer-ic { display: inline-flex; color: var(--fmde-muted); flex: 0 0 auto; }\n.fmde-layer-row.selected .fmde-layer-ic { color: var(--fmde-accent); }\n.fmde-layer-name {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 600;\n}\n.fmde-layer-lock, .fmde-layer-eye { visibility: hidden; color: var(--fmde-muted); }\n.fmde-layer-row:hover .fmde-layer-lock,\n.fmde-layer-row:hover .fmde-layer-eye,\n.fmde-layer-lock.on, .fmde-layer-eye.on { visibility: visible; }\n.fmde-layer-lock.on { color: #b45309; }\n\n/* ---------- left rail: insert palette ---------- */\n\n.fmde-insert-section { margin-bottom: 16px; }\n.fmde-insert-title {\n  padding: 0 2px 8px;\n  font-size: 11px;\n  font-weight: 800;\n  letter-spacing: 0.05em;\n  text-transform: uppercase;\n  color: var(--fmde-muted);\n}\n.fmde-tile-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 8px;\n}\n.fmde-tile {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 7px;\n  padding: 12px 6px 10px;\n  border: 1px solid var(--fmde-border-soft);\n  border-radius: var(--fmde-radius);\n  background: #fff;\n  color: var(--fmde-text);\n  font: inherit;\n  font-size: 12px;\n  font-weight: 600;\n  cursor: pointer;\n  transition: border-color 0.12s ease, transform 0.08s ease;\n}\n.fmde-tile:hover { border-color: var(--fmde-accent); color: var(--fmde-accent); }\n.fmde-tile:active { transform: scale(0.97); }\n.fmde-tile-ic { display: inline-flex; color: var(--fmde-muted); }\n.fmde-tile:hover .fmde-tile-ic { color: var(--fmde-accent); }\n.fmde-tile-ic svg { width: 20px; height: 20px; }\n.fmde-tile-badge {\n  display: grid;\n  place-items: center;\n  width: 26px;\n  height: 26px;\n  border-radius: 7px;\n  background: var(--fmde-accent-soft);\n  color: var(--fmde-accent);\n  font-weight: 800;\n  font-size: 13px;\n}\n\n/* ---------- inspector ---------- */\n\n.fmde-section { margin-bottom: 14px; }\n.fmde-section-title {\n  padding: 0 2px 7px;\n  font-size: 11px;\n  font-weight: 800;\n  letter-spacing: 0.05em;\n  text-transform: uppercase;\n  color: var(--fmde-muted);\n}\n.fmde-section-body {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n.fmde-inspector-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 2px 2px 4px;\n  font-size: 14px;\n  font-weight: 800;\n}\n.fmde-inspector-type { display: inline-flex; color: var(--fmde-accent); }\n.fmde-widget-ref {\n  padding: 0 2px 2px;\n  font-size: 11px;\n  color: var(--fmde-muted);\n  font-family: ui-monospace, \"Cascadia Mono\", Consolas, monospace;\n}\n\n.fmde-field {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-height: 28px;\n}\n.fmde-field-label {\n  flex: 0 0 84px;\n  color: var(--fmde-muted);\n  font-weight: 600;\n  font-size: 12px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n.fmde-field-control { flex: 1 1 auto; min-width: 0; display: flex; }\n.fmde-field-control > * { flex: 1 1 auto; min-width: 0; }\n.fmde-field-stack { flex-direction: column; align-items: stretch; }\n.fmde-field-stack .fmde-field-label { flex: 0 0 auto; padding-bottom: 4px; }\n.fmde-grid2 {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 6px 10px;\n}\n.fmde-grid2 .fmde-field-label { flex: 0 0 20px; }\n\n.fmde-input {\n  width: 100%;\n  height: 28px;\n  padding: 0 8px;\n  border: 1px solid var(--fmde-border);\n  border-radius: 6px;\n  background: #fff;\n  color: var(--fmde-text);\n  font: inherit;\n  font-size: 12.5px;\n}\n.fmde-input:focus {\n  outline: none;\n  border-color: var(--fmde-accent);\n  box-shadow: 0 0 0 2px var(--fmde-accent-soft);\n}\n.fmde-input:disabled { background: rgba(17, 24, 39, 0.04); color: var(--fmde-muted); }\n.fmde-input.invalid { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12); }\n.fmde-textarea { height: auto; padding: 6px 8px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }\n.fmde-select { appearance: auto; }\n\n.fmde-toggle {\n  position: relative;\n  flex: 0 0 auto !important;\n  width: 36px;\n  height: 20px;\n  padding: 0;\n  border: none;\n  border-radius: 999px;\n  background: rgba(17, 24, 39, 0.2);\n  cursor: pointer;\n  transition: background-color 0.15s ease;\n}\n.fmde-toggle.on { background: var(--fmde-accent); }\n.fmde-toggle:disabled { opacity: 0.4; cursor: default; }\n.fmde-toggle-knob {\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 16px;\n  height: 16px;\n  border-radius: 50%;\n  background: #fff;\n  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.3);\n  transition: left 0.15s ease;\n}\n.fmde-toggle.on .fmde-toggle-knob { left: 18px; }\n\n.fmde-colorfield { display: flex; align-items: center; gap: 6px; }\n.fmde-color-swatch {\n  flex: 0 0 28px;\n  width: 28px;\n  height: 28px;\n  padding: 2px;\n  border: 1px solid var(--fmde-border);\n  border-radius: 6px;\n  background: #fff;\n  cursor: pointer;\n}\n.fmde-color-text { flex: 1 1 auto; }\n\n.fmde-sliderfield { display: flex; align-items: center; gap: 8px; }\n.fmde-slider { flex: 1 1 auto; accent-color: var(--fmde-accent); }\n.fmde-slider-value {\n  flex: 0 0 34px;\n  text-align: right;\n  font-size: 11.5px;\n  color: var(--fmde-muted);\n  font-variant-numeric: tabular-nums;\n}\n\n.fmde-mediafield { display: flex; align-items: center; gap: 8px; }\n.fmde-media-name {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--fmde-muted);\n  font-size: 12px;\n}\n.fmde-mediafield .fmde-btn { flex: 0 0 auto; border: 1px solid var(--fmde-border); }\n\n.fmde-bindingfield { display: flex; align-items: center; gap: 6px; }\n.fmde-btn-token { flex: 0 0 30px !important; border: 1px solid var(--fmde-border); color: var(--fmde-accent); }\n\n.fmde-listfield { display: flex; flex-direction: column; gap: 6px; }\n.fmde-list-row { display: flex; align-items: center; gap: 6px; }\n\n.fmde-align-grid {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 4px;\n}\n.fmde-align-grid .fmde-btn { border: 1px solid var(--fmde-border-soft); }\n.fmde-align-text { grid-template-columns: repeat(3, minmax(0, 1fr)); }\n\n.fmde-empty {\n  padding: 14px 10px;\n  color: var(--fmde-muted);\n  font-size: 12.5px;\n  text-align: center;\n}\n\n/* ---------- inline popover ---------- */\n\n.fmde-popover {\n  position: absolute;\n  z-index: 600;\n  width: 264px;\n  max-height: 70%;\n  overflow-y: auto;\n  padding: 12px;\n  background: #fff;\n  border: 1px solid var(--fmde-border);\n  border-radius: 12px;\n  box-shadow: var(--fmde-shadow);\n}\n" + EDITOR_CSS_V2;
 
   // v3: collapsible side panels (rail + inspector). Kept as an appended block so
@@ -1926,13 +1936,13 @@
     }
 
     /** Apply commands through the bus; surface rejection feedback in the UI. */
-    function runCommands(commands, label) {
+    function runCommands(commands, label, join) {
       // Doc mode keeps uncommitted DOM edits between keystrokes — they must
       // land in the log BEFORE any other command so ordering/undo stay sane.
       if (String(label || "").indexOf("doc:") !== 0) docProjection.commitNow("flush");
       // What a chosen value changes beside the setting it was chosen for is part of the same step.
       const beside = state.beside; state.beside = null;
-      const result = engine.apply(beside ? [].concat(commands, beside) : commands, { label: label });
+      const result = engine.apply(beside ? [].concat(commands, beside) : commands, { label: label, join: join || "" });
       if (!result.ok) flashReason(result.reason);
       return result;
     }
@@ -2304,7 +2314,15 @@
       }, true);
       dom.stage.addEventListener("pointerdown", function (ev) {
         if (state.mode !== "doc") return;
-        if (ev.target.closest && ev.target.closest("[data-page-region]")) {
+        // Anywhere on a page that is not words or an item: the caret at the nearest place in the text, as in a word processor.
+        const region = ev.target.closest && ev.target.closest("[data-page-region]"), named = region ? region.getAttribute("data-page-region") : "body";
+        state.caretClick = false;
+        if (!ev.defaultPrevented && named === "body" && docProjection.caretFromClick(ev)) {
+          state.caretClick = true; // the click was for the caret: no item and no tray
+          ev.preventDefault();
+          return;
+        }
+        if (region) {
           dom.root.classList.remove("fmde-caret-passive");
           return;
         }
@@ -4197,7 +4215,14 @@
       return mode === "visual" || isDocModeObject(node) || node.type === "image" || offeredItem(node);
     }
     /** The item under a pointer on a Doc page, or "" for words and empty page. */
+    /** An empty frame in the text flow: only room between things, never an item in Doc. */
+    function isSpacer(id) {
+      const info = state.nodeIndex.get(id), node = info && info.node;
+      return !!node && node.type === "frame" && !(node.children || []).length && !standsFree(id);
+    }
     function docItemAt(target) {
+      const spacer = target && target.closest && target.closest('[data-node-type="frame"][data-node-id]');
+      if (spacer && isSpacer(rawNodeId(plainId(spacer)))) return "";
       const offered = trayOn && tray ? tray.subjectOf(target) : null;
       if (offered && offered.kind === "node") return groupAncestorId(offered.id) || offered.id;
       const element = target.closest && target.closest("[data-node-id][data-node-type]");
@@ -7762,7 +7787,8 @@
           });
           return;
         }
-        if (meta && ev.key === "Enter" && ev.target && ev.target.closest && ev.target.closest(".fmde-docedit")) {
+        if (state.mode === "doc" && /^Arrow(Up|Down|Left|Right)$/.test(ev.key) && !meta && !ev.shiftKey && !ev.altKey && ev.target && ev.target.closest && ev.target.closest(".fmde-docedit, .fmde-after-slot") && docProjection.moveAcross(ev)) return;
+        if (meta && ev.key === "Enter" && ev.target && ev.target.closest && ev.target.closest(".fmde-docedit, .fmde-after-slot")) {
           ev.preventDefault();
           docProjection.insertPageBreak();
           return;
@@ -8891,6 +8917,9 @@
         footnoteCaretAfter: null, // { id, offset } to restore post-render
         caretAfter: null,   // caret to restore after the next settled render
         placeholder: null,  // the empty header or footer the caret is in: { pageId, region }
+        slot: null,         // the empty line offered where the flow has no words: { container, index, anchor, place, el }
+        slotMade: new Set(), // text made from such a line: left empty, it goes again
+        afterBreak: null,   // where the caret goes after a page break put at such a line
         lastCaret: null,    // durable caret target while toolbar/page chrome has focus
         committing: false,
         timer: null
@@ -9357,6 +9386,7 @@
               frameEl.dataset.fmdeRegionFocus = "true";
               frameEl.addEventListener("pointerdown", function (ev) {
                 if (editableFrom(ev.target)) return;
+                if (caretFromClick(ev)) { ev.preventDefault(); return; }
                 // Table cells (and other interactive embeds) own their clicks.
                 if (ev.target.closest && ev.target.closest('td[data-cell], th[data-cell], .fmde-table-chip, [data-node-type="image"], [data-fmdoc-interactive]')) return;
                 const editable = frameEl.querySelector(".fmde-docedit");
@@ -9471,6 +9501,7 @@
           P.caretAfter = null;
           restoreCaret(caret);
         }
+        if (P.afterBreak) afterBreak();
       }
 
       function scheduleCommit() {
@@ -9500,13 +9531,18 @@
         const hasExtra = Array.isArray(extraCommands) && extraCommands.length > 0;
         if (!P.dirty.size && !P.tableDirty.size && !P.footnoteDirty && !hasExtra) return null;
         const caret = caretOverride !== undefined ? caretOverride : serializeCaret();
-        const commands = [];
+        const commands = [], made = Array.from(P.dirty).filter(function (nodeId) { return P.slotMade.has(nodeId); });
+        const join = !hasExtra && made.length && made.length === P.dirty.size && !P.tableDirty.size && !P.footnoteDirty ? "slot:" + made[0] : "";
         for (const nodeId of Array.from(P.dirty)) {
           const info = state.nodeIndex.get(nodeId);
           if (!info || info.node.type !== "text") continue;
           const prev = (info.node.props && info.node.props.blocks) || [];
           const read = parseBlocksFromParts(nodeId), blocks = hasExtra ? read : untouchedKept(read, prev);
-          if (JSON.stringify(blocks) !== JSON.stringify(prev)) {
+          // A line made where there were no words, emptied again, is not kept: nothing prints there.
+          if (P.slotMade.has(nodeId) && blocks.every(function (block) { return !(block.runs || []).some(function (run) { return String(run.text || "") || run.bind; }); })) {
+            commands.push({ type: "node.remove", node_id: nodeId });
+            P.slotMade.delete(nodeId);
+          } else if (JSON.stringify(blocks) !== JSON.stringify(prev)) {
             commands.push({ type: "text.edit", node_id: nodeId, blocks: blocks });
           }
         }
@@ -9547,9 +9583,10 @@
         P.caretAfter = caret;
         P.committing = true;
         try {
-          return runCommands(commands, "doc:" + (reason || "edit"));
+          return runCommands(commands, "doc:" + (reason || "edit"), join || P.joinNext || "");
         } finally {
           P.committing = false;
+          P.joinNext = "";
         }
       }
 
@@ -9608,6 +9645,9 @@
         if (!isActive() || P.committing) return;
         const fromCell = ev.target && ev.target.closest && ev.target.closest(".fmde-cell-edit");
         if (!editableFrom(ev.target) && !fromCell) return;
+        // A line made where there were no words, left empty, goes again with the step that made it.
+        const left = editableFrom(ev.target), leftId = left ? rawNodeId(plainId(left)) : "";
+        if (leftId && P.slotMade.has(leftId) && !(left.textContent || "").replace(/[\u200b\s]/g, "") && !left.querySelector(".fmdoc-run--sample") && !(ev.relatedTarget && left.contains(ev.relatedTarget))) { P.dirty.add(leftId); setTimeout(function () { if (isActive() && !P.committing && P.dirty.has(leftId)) commitNow("blur", undefined, serializeCaret()); }, 0); return; }
         setTimeout(function () {
           if (!isActive() || P.committing) return;
           const active = document.activeElement;
@@ -10504,6 +10544,7 @@
        * the next page; all three changes share one undo entry. */
       function insertPageBreak(caretOverride) {
         if (!isActive()) return null;
+        if (caretOverride === undefined && liveSlot()) return breakAtSlot();
         const caret = caretOverride !== undefined ? caretOverride : caretTarget();
         if (!caret || !caret.node_id || !caret.block_id) {
           hintMsg("Click into the document text first");
@@ -10545,6 +10586,260 @@
           block_id: tailBlock.id,
           offset: 0
         });
+      }
+
+      // ---- every place in the text flow, by mouse and by keyboard ----------------------------------------------------
+      // A page's text runs down its body: words, and things that sit in the flow (a widget, a picture, a row of
+      // boxes). Those take up lines, so there is always a place right before and right after each one. Where there
+      // are words there, the caret goes into them; where there are none, an empty line is offered (a slot), which
+      // becomes part of the template with the first thing typed into it, one step. Items in front of or behind the
+      // text are not in the flow. (docs/architecture/document-templates.md, "Clicking in a page")
+
+      /** The flows on the pages, top to bottom: { el, kind: "text" | "object", id, container, index }. */
+      function flowItems() {
+        const out = [];
+        const containerOf = function (element) {
+          const info = state.nodeIndex.get(rawNodeId(plainId(element)));
+          if (!info || element.hasAttribute("data-chrome") || element.closest("[data-chrome]")) return null;
+          const region = element.closest("[data-page-region]"), named = region && region.getAttribute("data-page-region") || "body";
+          if (named !== "body") return null;
+          if (element.hasAttribute("data-chain")) return info.node.id;
+          return info.node.type === "frame" && info.node.props && info.node.props.overflow === "paginate" ? info.node.id : null;
+        };
+        for (const pageEl of pageElements()) {
+          for (const box of Array.prototype.slice.call(pageEl.querySelectorAll("[data-chain], [data-node-type=\"frame\"][data-node-id]"))) {
+            const container = containerOf(box);
+            if (!container) continue;
+            for (const child of Array.prototype.slice.call(box.querySelectorAll("[data-node-id]"))) {
+              if (child.parentElement.closest("[data-node-id]") !== box) continue;
+              const id = rawNodeId(plainId(child)), info = state.nodeIndex.get(id);
+              if (!info || info.parentId !== container || standsFree(id)) continue;
+              const texts = child.classList.contains("fmde-docedit") ? [child] : Array.prototype.slice.call(child.querySelectorAll(".fmde-docedit"));
+              const rect = child.getBoundingClientRect();
+              if (texts.length) { for (const text of texts) out.push({ el: text, kind: "text", id: id, container: container, index: info.index, pageEl: pageEl }); continue; }
+              // An empty frame is only space between things.
+              if (info.node.type === "frame" && !child.querySelector("[data-node-id]") && !(child.textContent || "").trim()) continue;
+              if (info.node.type === "page_break" || (!rect.height && !rect.width)) continue;
+              out.push({ el: child, kind: "object", id: id, container: container, index: info.index, pageEl: pageEl });
+            }
+          }
+        }
+        return out;
+      }
+      const rectOf = function (item) { return item.el.getBoundingClientRect(); };
+      /** The place right after an item that is not words: the words that follow, or an empty line. */
+      function stopAfter(items, at) {
+        const item = items[at], next = items[at + 1];
+        if (next && next.container === item.container && next.kind === "text") return { text: next, edge: "start" };
+        return { slot: { container: item.container, index: item.index + 1, anchor: item.el, place: "after" } };
+      }
+      function stopBefore(items, at) {
+        const item = items[at], prev = items[at - 1];
+        if (prev && prev.container === item.container && prev.kind === "text") return { text: prev, edge: "end" };
+        return { slot: { container: item.container, index: item.index, anchor: item.el, place: "before" } };
+      }
+      /** The caret in some words nearest a point. */
+      function caretInText(element, x, y) {
+        const blocks = Array.prototype.slice.call(element.querySelectorAll(".fmdoc-block")).filter(function (block) { return block.closest(".fmde-docedit") === element; });
+        if (!blocks.length) return false;
+        let block = blocks[0], best = Infinity;
+        for (const candidate of blocks) {
+          const r = candidate.getBoundingClientRect(), away = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+          if (away < best) { best = away; block = candidate; }
+        }
+        // Into the nearest line: half a line in from the block's top or bottom, never its edge.
+        const r = block.getBoundingClientRect(), half = Math.min(r.height / 2, (parseFloat(root.getComputedStyle(block).lineHeight) || r.height) * (r.height / Math.max(1, block.offsetHeight)) / 2);
+        const cy = clamp(y, r.top + half, r.bottom - half), cx = clamp(x, r.left + 1, r.right - 1);
+        const point = pointNearest(block, cx, cy);
+        const offset = point ? textOffsetWithin(block, point.node, point.offset) : (y > r.bottom || x > r.right ? textLengthOf(block) : 0);
+        return placeCaret(element, block, offset);
+      }
+      /** The place between two characters of a block nearest a point, measured from the characters themselves
+       *  (the browser's own lookup is wrong on a zoomed page). */
+      function pointNearest(block, x, y) {
+        const range = document.createRange(), walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        let best = null, score = Infinity;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const text = node.nodeValue || "";
+          for (let i = 0; i < text.length; i += 1) {
+            range.setStart(node, i); range.setEnd(node, i + 1);
+            const rect = range.getBoundingClientRect();
+            if (!rect.width && !rect.height) continue;
+            const dy = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0, dx = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+            const away = dy * 1000 + dx;
+            if (away < score) { score = away; best = { node: node, offset: x > (rect.left + rect.right) / 2 ? i + 1 : i }; }
+          }
+        }
+        return best;
+      }
+      function caretAtEdge(element, edge) {
+        const blocks = Array.prototype.slice.call(element.querySelectorAll(".fmdoc-block")).filter(function (block) { return block.closest(".fmde-docedit") === element; });
+        const block = edge === "start" ? blocks[0] : blocks[blocks.length - 1];
+        return !!block && placeCaret(element, block, edge === "start" ? 0 : textLengthOf(block));
+      }
+      function goTo(stop, x, y) {
+        if (!stop) return false;
+        if (stop.slot) return openSlot(stop.slot);
+        closeSlot();
+        return x === undefined ? caretAtEdge(stop.text.el, stop.edge) : caretInText(stop.text.el, x, y);
+      }
+
+      /** A click on a page that is not on words or on an item: the caret at the nearest place in the flow. */
+      function caretFromClick(ev) {
+        if (!isActive() || ev.button !== 0 || ev.shiftKey || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+        const target = ev.target;
+        if (!target || !target.closest || editableFrom(target) || target.closest(".fmde-after-slot, [data-chrome], [data-fmdoc-interactive], td[data-cell], th[data-cell], .fmdoc-footnotes, [data-node-type=\"widget\"], [data-node-type=\"image\"], [data-node-type=\"table\"], [data-node-type=\"repeater\"], [data-node-type=\"shape\"]") || docItemAt(target)) return false;
+        const pageEl = target.closest(".fmdoc-page");
+        if (!pageEl) return false;
+        const all = flowItems(), x = ev.clientX, y = ev.clientY;
+        const here = all.map(function (item, at) { return { item: item, at: at, rect: rectOf(item) }; }).filter(function (entry) { return entry.item.pageEl === pageEl; });
+        if (!here.length) return false;
+        const inside = here.filter(function (entry) { return y >= entry.rect.top && y <= entry.rect.bottom; });
+        if (inside.length) {
+          const near = inside.reduce(function (a, b) { const da = x < a.rect.left ? a.rect.left - x : x > a.rect.right ? x - a.rect.right : 0, db = x < b.rect.left ? b.rect.left - x : x > b.rect.right ? x - b.rect.right : 0; return db < da ? b : a; });
+          return near.item.kind === "text" ? (closeSlot(), caretInText(near.item.el, x, y)) : goTo(stopAfter(all, near.at));
+        }
+        let above = null, below = null;
+        for (const entry of here) {
+          if (entry.rect.bottom < y && (!above || entry.rect.bottom >= above.rect.bottom)) above = entry;
+          if (entry.rect.top > y && (!below || entry.rect.top < below.rect.top)) below = entry;
+        }
+        if (above && below) {
+          if (above.item.kind === "text" && below.item.kind === "text") return goTo(y - above.rect.bottom <= below.rect.top - y ? { text: above.item, edge: "end" } : { text: below.item, edge: "start" }, x, y);
+          if (above.item.kind === "text") return goTo({ text: above.item, edge: "end" });
+          if (below.item.kind === "text") return goTo({ text: below.item, edge: "start" });
+          return goTo(stopAfter(all, above.at));
+        }
+        if (above) return above.item.kind === "text" ? goTo({ text: above.item, edge: "end" }) : goTo(stopAfter(all, above.at));
+        if (below) return below.item.kind === "text" ? goTo({ text: below.item, edge: "start" }) : goTo(stopBefore(all, below.at));
+        return false;
+      }
+
+      /** The arrow keys go on past the end of some words, and past what sits in the flow. */
+      function moveAcross(ev) {
+        if (!isActive()) return false;
+        const sel = root.getSelection();
+        if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+        const down = ev.key === "ArrowDown" || ev.key === "ArrowRight", vertical = ev.key === "ArrowDown" || ev.key === "ArrowUp";
+        const all = flowItems();
+        if (P.slot && P.slot.el.isConnected && P.slot.el.contains(sel.anchorNode)) {
+          const slot = P.slot, anchor = all.findIndex(function (item) { return item.el === slot.anchor; });
+          if (anchor === -1) return false;
+          const caret = slot.el.getBoundingClientRect();
+          // From an empty line after an item: down to what comes next, up to before the item. And the other way round.
+          let stop = null;
+          if (slot.place === "after") stop = down ? (all[anchor + 1] ? (all[anchor + 1].kind === "text" ? { text: all[anchor + 1], edge: "start" } : stopAfter(all, anchor + 1)) : null) : stopBefore(all, anchor);
+          else stop = down ? stopAfter(all, anchor) : (all[anchor - 1] ? (all[anchor - 1].kind === "text" ? { text: all[anchor - 1], edge: "end" } : stopBefore(all, anchor - 1)) : null);
+          if (!stop) return false;
+          ev.preventDefault();
+          return vertical && stop.text ? goTo(stop, caret.left + 1, stop.edge === "start" ? rectOf(stop.text).top + 2 : rectOf(stop.text).bottom - 2) : goTo(stop);
+        }
+        const element = editableFrom(sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement));
+        const at = element ? all.findIndex(function (item) { return item.el === element; }) : -1;
+        if (at === -1) return false;
+        const range = sel.getRangeAt(0), rest = document.createRange();
+        if (down) { rest.setStart(range.endContainer, range.endOffset); rest.setEnd(element, element.childNodes.length); }
+        else { rest.setStart(element, 0); rest.setEnd(range.startContainer, range.startOffset); }
+        const spare = rest.toString().replace(/[\u200b\n]/g, ""), valueThere = rest.cloneContents().querySelector && rest.cloneContents().querySelector(".fmdoc-run--sample");
+        let edge = !spare && !valueThere;
+        let point = null;
+        if (!edge && vertical) {
+          const rects = range.getClientRects(), caret = rects.length ? rects[0] : (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement).getBoundingClientRect();
+          const lines = rest.getClientRects(), height = caret.height || 14;
+          edge = !Array.prototype.some.call(lines, function (line) { return line.width > 0 && (down ? line.top > caret.top + height / 2 : line.bottom < caret.bottom - height / 2); });
+          point = caret;
+        }
+        if (!edge) return false;
+        const next = all[at + (down ? 1 : -1)];
+        if (!next) return false;
+        const stop = next.kind === "text" ? { text: next, edge: down ? "start" : "end" } : down ? stopAfter(all, at + 1) : stopBefore(all, at - 1);
+        ev.preventDefault();
+        commitNow("move");
+        if (vertical && stop.text) { const box = rectOf(stop.text); return goTo(stop, point ? point.left : box.left, down ? box.top + 2 : box.bottom - 2); }
+        return goTo(stop);
+      }
+
+      /** The empty line at a place in the flow where there are no words. Nothing is changed until something is typed. */
+      function openSlot(slot) {
+        closeSlot();
+        const pageEl = slot.anchor && slot.anchor.closest(".fmdoc-page");
+        const box = slot.anchor && (slot.anchor.parentElement.closest("[data-chain], [data-node-type=\"frame\"][data-node-id]") || slot.anchor.parentElement);
+        if (!pageEl || !box) return false;
+        commitNow("focus");
+        if (state.selection.length) setSelection([]);
+        const page = pageEl.getBoundingClientRect(), k = pageEl.offsetWidth ? page.width / pageEl.offsetWidth : 1, item = slot.anchor.getBoundingClientRect(), room = box.getBoundingClientRect();
+        const base = num(state.doc.settings && state.doc.settings.base_font_pt, 11), line = base * 1.4 * PX_PER_PT;
+        const el = document.createElement("div");
+        el.className = "fmde-after-slot";
+        el.setAttribute("contenteditable", "true");
+        el.setAttribute("data-fmde-slot", slot.place);
+        el.setAttribute("spellcheck", "false");
+        el.setAttribute("aria-label", says("flow_slot", "New line"));
+        Object.assign(el.style, { position: "absolute", left: ((room.left - page.left) / k) + "px", width: (room.width / k) + "px", top: ((slot.place === "after" ? item.bottom - page.top : item.top - page.top) / k - (slot.place === "after" ? 0 : line)) + "px", height: line + "px", fontSize: base + "pt", lineHeight: "1.4", outline: "none", zIndex: "3" });
+        el.innerHTML = '<div class="fmdoc-block"><br></div>';
+        pageEl.appendChild(el);
+        el.addEventListener("beforeinput", function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const kind = ev.inputType || "";
+          if (/^(delete|history|format)/.test(kind)) return;
+          if (kind === "insertParagraph" || kind === "insertLineBreak") { fillSlot("", 2); return; }
+          const pasted = ev.dataTransfer && ev.dataTransfer.getData ? ev.dataTransfer.getData("text/plain") : "";
+          fillSlot(ev.data || String(pasted || "").replace(/\s*\n\s*/g, " "), 1);
+        });
+        el.addEventListener("compositionstart", function () { fillSlot("", 1); });
+        el.addEventListener("focusout", function (ev) { if (ev.relatedTarget && dom.stage.contains(ev.relatedTarget)) closeSlot(); });
+        P.slot = Object.assign({}, slot, { el: el });
+        dom.root.classList.remove("fmde-caret-passive");
+        el.focus({ preventScroll: true });
+        try { root.getSelection().collapse(el.firstChild, 0); } catch (err) { /* the focus alone will do */ }
+        if (el.scrollIntoView) { allowExplicitCanvasScroll(); el.scrollIntoView({ block: "nearest" }); }
+        return true;
+      }
+      function closeSlot() {
+        const slot = P.slot;
+        P.slot = null;
+        if (slot && slot.el.isConnected) slot.el.remove();
+      }
+      const liveSlot = function () { return P.slot && P.slot.el.isConnected ? P.slot : null; };
+      /** The empty line made part of the template with what is typed into it: one step, the caret after it. */
+      function fillSlot(words, lines) {
+        const slot = liveSlot();
+        if (!slot) return null;
+        closeSlot();
+        const blocks = [];
+        for (let i = 0; i < (lines || 1); i += 1) blocks.push({ id: M.generateId("blk"), type: "paragraph", style_ref: "Normal text", runs: [{ text: i ? "" : String(words || "") }] });
+        const node = M.createNode("text", { name: "Text", anchor: "flow", frame: { x: 0, y: 0, w: 0, h: "auto", z: 0, layout: "flow" }, props: { blocks: blocks, valign: "top", auto_fit: false, line_height: 1.4, letter_spacing: 0 } });
+        P.slotMade.add(node.id);
+        P.joinNext = "slot:" + node.id;
+        const last = blocks[blocks.length - 1];
+        return commitNow("new-line", [{ type: "node.insert", node: node, parent_id: slot.container, index: slot.index }], { chain_id: null, node_id: node.id, block_id: last.id, offset: last === blocks[0] ? String(words || "").length : 0 });
+      }
+      /** A page break where the empty line is: what follows starts the next page, and the caret goes there. */
+      function breakAtSlot() {
+        const slot = liveSlot();
+        if (!slot) return null;
+        closeSlot();
+        const boundary = M.createNode("page_break", { name: "Page break", anchor: "flow", frame: { x: 0, y: 0, w: 0, h: 0, z: 0 } });
+        const box = state.nodeIndex.get(slot.container), rest = ((box && box.node.children) || []).slice(slot.index).filter(function (node) { return !isSpacer(node.id); });
+        if (rest.length) {
+          P.afterBreak = { container: slot.container, index: slot.index + 1 };
+          return commitNow("page-break", [{ type: "node.insert", node: boundary, parent_id: slot.container, index: slot.index }], null);
+        }
+        // Nothing follows: the new page starts with an empty line to type on.
+        const block = { id: M.generateId("blk"), type: "paragraph", style_ref: "Normal text", runs: [{ text: "" }] };
+        const node = M.createNode("text", { name: "Text", anchor: "flow", frame: { x: 0, y: 0, w: 0, h: "auto", z: 0, layout: "flow" }, props: { blocks: [block], valign: "top", auto_fit: false, line_height: 1.4, letter_spacing: 0 } });
+        P.slotMade.add(node.id);
+        return commitNow("page-break", [{ type: "node.insert", node: boundary, parent_id: slot.container, index: slot.index }, { type: "node.insert", node: node, parent_id: slot.container, index: slot.index + 1 }], { chain_id: null, node_id: node.id, block_id: block.id, offset: 0 });
+      }
+      /** After a page break: the caret at the start of what now begins the page. */
+      function afterBreak() {
+        const wanted = P.afterBreak;
+        P.afterBreak = null;
+        if (!wanted) return;
+        const all = flowItems(), at = all.findIndex(function (item) { return item.container === wanted.container && item.index >= wanted.index; });
+        if (at === -1) return;
+        goTo(all[at].kind === "text" ? { text: all[at], edge: "start" } : stopBefore(all, at));
       }
 
       /** The caret in an empty header or footer. Nothing is changed yet. */
@@ -10726,6 +11021,10 @@
         insertFlowNodes: insertFlowNodes,
         fillPlaceholder: fillPlaceholder,
         leavePlaceholder: function () { P.placeholder = null; },
+        caretFromClick: caretFromClick,
+        moveAcross: moveAcross,
+        closeSlot: closeSlot,
+        inSlot: function () { return !!liveSlot(); },
         insertPageBreak: insertPageBreak,
         appendPageBreak: appendPageBreak,
         insertText: insertText,
@@ -16579,7 +16878,7 @@
       return {
         state: state, dom: dom, M: M, el: el, samples: samples, host: opts.settingsTray, emit: emit, can: can,
         rawNodeId: function (id) { return rawNodeId(String(id || "").replace(/::part\d+$/, "")); },
-        isBody: isDocumentBodyFrame, itemBehind: itemBehind, select: function (id) { if (state.selection.length !== 1 || state.selection[0] !== id) setSelection([id]); },
+        isBody: isDocumentBodyFrame, itemBehind: itemBehind, tookClick: function () { return state.caretClick === true; }, select: function (id) { if (state.selection.length !== 1 || state.selection[0] !== id) setSelection([id]); },
         setOpen: function (open) { setSideCollapsed("inspector", !open); },
         commit: function (commands, label) { return commitGuarded(commands, label); },
         commitText: function () { if (state.textEditing) commitTextEdit(); docProjection.commitNow("fullview"); },

@@ -131,6 +131,25 @@ that has to be remembered and removed.
   it on the nearest one (`settleLostNodes`); that is saved with the next edit, not by opening it.
 - Behind the text, an item is selected wherever it is what is seen at that point: not on words, a picture or a fill.
 
+## Clicking in a page
+
+Doc is a word processor. A click anywhere on a page that is not on words or an item puts the caret at the nearest place
+in the text (`caretFromClick` in the Doc projection): on the nearest line at the same distance across, at the end of the
+words above or the start of the words below a gap, or after the last thing on the page.
+
+- What sits in the flow (a widget, a picture, a row of boxes) takes up lines, so there is always a place right before and
+  right after it. A click beside or below it goes after it; above it, before it. An empty frame between things is only
+  room, never an item.
+- Where there are no words at that place, the editor offers an empty line (`openSlot`, an overlay that changes nothing). The
+  first thing typed into it makes it a paragraph of the template, and the typing that follows is the same undo step; a
+  page break there (Ctrl+Enter) is one step and the caret goes to what now starts the next page. A line made this way and
+  left empty is taken away again.
+- The arrow keys reach the same places: down from the last line of some words goes past what follows to the place after it.
+- Items in front of or behind the text are not in the flow and take no part; a click on one follows the selection rules.
+- Empty paragraphs at the end of the text print nothing (the renderer leaves them out of Preview, the customer's copy and the
+  PDF), so a line left at the end never makes a blank page.
+- A page break moves what follows it to the next page; what comes before it still runs on over pages as usual.
+
 ## Filled-in values
 
 In a template's editor a value the document fills in is one character of the text and one item: a click takes all of it
@@ -184,6 +203,9 @@ The theme button is in the toolbar beside the settings button (in the menu when 
 
 `public/v1/tests/document-editor-fields-browser.test.ts` covers filled-in values: formatting, keyboard, clipboard, tray and
 what a customer sees.
+
+`public/v1/tests/document-editor-click-caret-browser.test.ts` covers clicking in a page at 67% and 100%, and
+`document-pay-box-layout-browser.test.ts` that nothing in the payment box is drawn over anything else at any amount.
 
 `public/v1/tests/document-editor-selection-browser.test.ts` covers selection and placing: what people reported, and a random
 run that does anything in any order and checks everything above after each step. Three short seeds run by default;
