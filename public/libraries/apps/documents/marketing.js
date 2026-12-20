@@ -25,6 +25,9 @@ const sizeOf = (design) => text(design.size);
 
 const CSS = `
 .fmte-btn.fmkt-missing{border:1.5px dashed var(--primary-readable,#b45309);color:var(--primary-readable,#b45309);background:transparent}
+.fmkt-missing .short{display:none}
+@container fmte-head (max-width:1560px){.fmkt-missing~[data-about]{width:34px;padding:0;justify-content:center}.fmkt-missing~[data-about] span{display:none}}
+@container fmte-head (max-width:1280px){.fmkt-missing span{display:none}.fmkt-missing .short{display:inline}.fmkt-missing~[data-print]{width:34px;padding:0;justify-content:center}.fmkt-missing~[data-print] span{display:none}.fmte-actions [data-about]{width:34px;padding:0;justify-content:center}.fmte-actions [data-about] span{display:none}}
 .fmkt-about{margin:0 0 12px;color:var(--fm-text-3,#667085);font-size:13px}
 .fmkt-phone{box-sizing:border-box;width:100%;height:42px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:16px}
 .fmkt-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
@@ -399,7 +402,7 @@ export function openPiece(root, options) {
   const reachable = () => !!text(piece.data.org.phone) || (piece.piece.made_from === 'user' && !!text(piece.data.params.person_phone));
   function trail(element) {
     const about = { project: ['fa-house', lt('mkt_job_photos', 'Project and photos')], user: ['fa-user-group', piece.people > 1 ? lt('mkt_people_count', '{count} people', { count: piece.people }) : lt('mkt_person', 'Person')], company: ['fa-image', lt('mkt_photos', 'Photos')] }[piece.piece.made_from];
-    const actions = make(`<div class="fmte-actions">${reachable() ? '' : `<button type="button" class="fmte-btn fmkt-missing" data-add-phone title="${esc(lt('mkt_no_company_phone', 'Your company has no phone number yet.'))}">${icon('fa-phone')}<span>${esc(lt('mkt_phone_title', 'Add your phone number'))}</span></button>`}<button type="button" class="fmte-btn" data-about>${icon(about[0])}<span>${esc(about[1])}</span></button><button type="button" class="fmte-btn primary" data-print>${icon('fa-download')}<span>${esc(lt('mkt_download_go', 'Download'))}</span></button></div>`);
+    const actions = make(`<div class="fmte-actions">${reachable() ? '' : `<button type="button" class="fmte-btn fmkt-missing" data-add-phone aria-label="${esc(lt('mkt_phone_title', 'Add your phone number'))}" title="${esc(lt('mkt_no_company_phone', 'Your company has no phone number yet.'))}">${icon('fa-phone')}<span>${esc(lt('mkt_phone_title', 'Add your phone number'))}</span><span class="short">${esc(lt('mkt_phone_short', 'Add phone'))}</span></button>`}<button type="button" class="fmte-btn" data-about title="${esc(about[1])}" aria-label="${esc(about[1])}">${icon(about[0])}<span>${esc(about[1])}</span></button><button type="button" class="fmte-btn primary" data-print aria-label="${esc(lt('mkt_download_go', 'Download'))}">${icon('fa-download')}<span>${esc(lt('mkt_download_go', 'Download'))}</span></button></div>`);
     actions.querySelector('[data-add-phone]')?.addEventListener('click', () => addPhone({ orgId, onDone: () => { options.changed?.(); void flush().then(async () => { const next = await api().marketing.piece(orgId, itemId).catch(() => null); if (next && !gone) { piece = next; mount(); } }); } }));
     actions.querySelector('[data-about]').addEventListener('click', () => void change());
     actions.querySelector('[data-print]').addEventListener('click', () => void flush().then(() => openPrint({ orgId, itemId, name: piece.item.name, size: piece.size })));
