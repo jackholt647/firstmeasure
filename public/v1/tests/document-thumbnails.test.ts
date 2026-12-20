@@ -5,7 +5,7 @@ import path from "node:path";
 import test, { after, before } from "node:test";
 
 // The Template Studio's pictures (documents/thumbnails.ts): queued by the lists, kept while what they show is the same,
-// drawn again after a change, and pointed at another page or step by the assistant. Draws with the real renderer, so it needs
+// drawn again after a change, and pointed at another page by the assistant. A workflow has an icon instead (document-workflow-icons.test.ts). Draws with the real renderer, so it needs
 // the same Chrome as the PDF tests.
 
 type Json = Record<string, any>;
@@ -29,7 +29,7 @@ async function organization() {
   return await (await import("../platform/auth.js")).buildAuthContext(authContext.sessionId, authContext.session);
 }
 
-test("themes, templates, workflows and folder documents have pictures that follow what they show", async () => {
+test("themes, templates and folder documents have pictures that follow what they show", async () => {
   const ctx = await organization(), orgId = ctx.orgId;
   const thumbnails = await import("../documents/thumbnails.js");
   const themeDrafts = await import("../documents/theme-drafts.js"), templateDrafts = await import("../documents/template-drafts.js");
@@ -41,12 +41,12 @@ test("themes, templates, workflows and folder documents have pictures that follo
   const flyer = (await store.readDocumentTemplateVersion(orgId, "tpl_invoice_default")) as Json;
   const item = await store.createDocumentFolderItem(orgId, folder.id, { name: "Flyer", item_type: "document", definition: flyer.definition }, ctx) as Json;
   const upload = await store.createDocumentFolderItem(orgId, folder.id, { name: "Photo", item_type: "media", media_ref: { media_id: "m1" } }, ctx) as Json;
-  const rows = { theme: () => store.listDocumentThemes(orgId), template: () => store.listDocumentTemplates(orgId), workflow: () => store.listDocumentWorkflows(orgId), item: () => store.listDocumentFolderItems(orgId, folder.id) };
+  const rows = { theme: () => store.listDocumentThemes(orgId), template: () => store.listDocumentTemplates(orgId), item: () => store.listDocumentFolderItems(orgId, folder.id) };
   const list = async (kind: keyof typeof rows): Promise<Map<string, any> & { get(id: string): any }> => new Map((await thumbnails.withThumbnails(orgId, kind, await rows[kind]() as Json[], { drafts: true })).map((row: Json) => [row.id, row]));
   const write = async (name: string, bytes: Buffer) => { if (process.env.FM_THUMB_DIR) await (await import("node:fs/promises")).writeFile(path.join(process.env.FM_THUMB_DIR, `${name}.jpg`), bytes); };
 
   // The first list answers at once, with nothing drawn yet and everything queued.
-  const kinds = ["theme", "template", "workflow", "item"] as const;
+  const kinds = ["theme", "template", "item"] as const;
   for (const kind of kinds) for (const [id, row] of await list(kind)) if (id !== upload.id) assert.deepEqual([row.thumbnail.key, row.thumbnail.pending], ["", true], `${kind} ${id}`);
   await thumbnails.thumbnailsIdle();
   const first = new Map<string, Json>();
@@ -102,15 +102,14 @@ test("themes, templates, workflows and folder documents have pictures that follo
   assert.notEqual(templates.get(templateId).thumbnail.key, drafted);
   assert.equal(templates.get("tpl_invoice_default").thumbnail.key, inClean, "the invoice is in another theme");
 
-  // The assistant chooses a theme's page design, a workflow's step and a fresh drawing, with nothing left unpublished.
+  // The assistant chooses a theme's page design and a fresh drawing, with nothing left unpublished.
   const run = { orgId, ctx, scratch: {}, settings: {}, renders: [], subjectId: "" } as any;
   const change = themeTools.find((tool) => tool.name === "document_theme_change")!, choose = documentThumbnailTools[0]!;
   assert.deepEqual((await change.execute(run, { theme: "thm_clean", thumbnail: { design: "cover" } }, "k1") as Json).thumbnail, { design: "cover", drawn: true });
   assert.equal((await themeDrafts.readThemeForEditing(orgId, "thm_clean")).has_draft, false);
-  assert.deepEqual(await choose.execute(run, { kind: "workflow", name: "wfl_invoice", step: "Dates & note" }, "k2"), { ok: true, id: "wfl_invoice", shows: { step: "terms" }, drawn: true });
-  assert.match(JSON.stringify(await choose.execute(run, { kind: "workflow", name: "wfl_invoice", step: "Nope" }, "k3")), /Its steps are/);
+  assert.match(JSON.stringify(await choose.execute(run, { kind: "workflow", name: "wfl_invoice" }, "k2")), /document_workflow_icon_set/, "a workflow has an icon, not a picture");
   assert.equal((await choose.execute(run, { kind: "folder_document", name: "Flyer", redraw: true }, "k4") as Json).drawn, true);
-  const chosen = { theme: (await list("theme")).get("thm_clean"), workflow: (await list("workflow")).get("wfl_invoice"), item: (await list("item")).get(item.id) };
+  const chosen = { theme: (await list("theme")).get("thm_clean"), item: (await list("item")).get(item.id) };
   for (const [kind, entry] of Object.entries(chosen)) {
     assert.notEqual(entry.thumbnail.key, first.get(`${kind}:${entry.id}`)!.key, kind);
     assert.equal(entry.thumbnail.pending, false, kind);

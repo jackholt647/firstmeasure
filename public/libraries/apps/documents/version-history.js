@@ -1,5 +1,5 @@
 // A card's earlier versions in Template Studio (docs/architecture/document-templates.md, "The list"): the card opens
-// outward into a row of small page pictures, each with when it was published and by whom. A version can be looked at
+// outward into a row of small page pictures (a workflow's: the icon it had), each with when it was published and by whom. A version can be looked at
 // and rolled back to. Rolling back publishes the older version again as the newest one: no version is ever changed or
 // removed, and documents keep the version they were made with.
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -56,7 +56,8 @@ export function openVersions(options){
       put(button.querySelector('small'), by);
       button.classList.toggle('current', version.current === true);
       button.setAttribute('aria-label', [text('version_number', 'Version {n}', { n: version.version }), date, by].filter(Boolean).join(', '));
-      docs.thumbnails.paint(button.querySelector('[data-version-picture]'), orgId, kind, picture(version));
+      const shown = button.querySelector('[data-version-picture]');
+      if (kind === 'workflow') docs.thumbnails.icon(shown, version.icon); else docs.thumbnails.paint(shown, orgId, kind, picture(version));
       if (list.children[at] !== item) list.insertBefore(item, list.children[at] || null);
     });
     known.forEach((item) => item.remove());
@@ -77,14 +78,19 @@ export function openVersions(options){
   function openLook(version){
     if (!version) return;
     const title = [text('version_number', 'Version {n}', { n: version.version }), when(version, true), who(version)].filter(Boolean).join(' · ');
+    // A workflow's version is its icon and its pages, by name; a template's or theme's is its pages as pictures.
+    const body = kind === 'workflow'
+      ? `<div class="fmdx-version-pages fmdx-version-flow" data-version-pages tabindex="0" aria-label="${esc(title)}"><span class="fmdx-version-icon" data-version-icon></span>${(version.steps || []).length ? `<ol class="fmdx-version-steps">${version.steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>` : ''}</div>`
+      : `<div class="fmdx-version-pages" data-version-pages tabindex="0" aria-label="${esc(title)}"><img alt="" data-version-small></div>`;
     const modal = options.openModal(`<h2>${esc(name())}</h2><p class="fmdx-version-sub">${esc(title)}</p>
-      <div class="fmdx-version-pages" data-version-pages tabindex="0" aria-label="${esc(title)}"><img alt="" data-version-small></div>
+      ${body}
       ${version.current ? '' : `<div class="fmdx-version-foot"><button type="button" class="fmdx-btn primary" data-version-rollback><i class="fas fa-rotate-left" aria-hidden="true"></i>${esc(text('version_rollback', 'Roll back to this version'))}</button></div>`}`,
     { className: 'fmdx-modal-wide fmdx-version-look', onClose: () => { look = null; } });
     look = modal;
     const pages = modal.el.querySelector('[data-version-pages]'), small = pages.querySelector('[data-version-small]');
     const shown = picture(version);
-    if (shown.thumbnail?.key) small.src = docs.thumbnails.url(orgId, kind, shown.id, shown.thumbnail.key); else small.remove();
+    if (kind === 'workflow') docs.thumbnails.icon(pages.querySelector('[data-version-icon]'), version.icon);
+    else if (shown.thumbnail?.key) small.src = docs.thumbnails.url(orgId, kind, shown.id, shown.thumbnail.key); else small.remove();
     // The small picture is there at once; a template's full pages take its place when they are drawn.
     if (kind === 'template') {
       pages.setAttribute('aria-busy', 'true');

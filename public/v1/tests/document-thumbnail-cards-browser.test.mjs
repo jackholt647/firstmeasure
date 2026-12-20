@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
-// Every Template Studio list is the same card: the thing's own picture, its name under it, its actions behind one
-// button. A picture that is not drawn yet shows a blank sheet, and goes into its card without the list being redrawn.
+// Every Template Studio list is the same card: the thing's own picture (a workflow's icon), its name under it, its
+// actions behind one button. A picture that is not drawn yet shows a blank sheet, and goes into its card without the list being redrawn.
 const pixels = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#fff"/><rect width="100%" height="20%" fill="#c2410c"/></svg>`;
 const thumb = (key, fit = 'page', pending = false) => ({ key, fit, pending });
 
@@ -15,7 +15,7 @@ async function open(browser, width) {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route('http://studio.test/**', async (route) => {
     const { pathname, search } = new URL(route.request().url());
-    if (pathname.includes('/thumbnails/')) { asked.push(pathname + search); return route.fulfill({ contentType: 'image/svg+xml', body: pathname.includes('/workflow/') ? pixels(460, 460) : pixels(612, 792) }); }
+    if (pathname.includes('/thumbnails/')) { asked.push(pathname + search); return route.fulfill({ contentType: 'image/svg+xml', body: pixels(612, 792) }); }
     if (pathname.startsWith('/photo')) return route.fulfill({ contentType: 'image/svg+xml', body: pixels(640, 420) });
     if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'application/javascript', body: await readFile(new URL(`../..${pathname}`, import.meta.url), 'utf8') });
     return route.fulfill({ contentType: 'text/html', body: '<!doctype html><link rel="stylesheet" href="/libraries/apps/documents/documents.css"><body style="margin:0"><main id="studio" style="height:900px"></main>' });
@@ -41,7 +41,7 @@ async function open(browser, width) {
       { id: 'tpl_c', name: 'Not drawn yet', document_type: 'invoice', status: 'active', current_version: 1, metadata: {}, thumbnail: thumb('', 'page', true) }
     ],
     themes: [{ id: 'thm_a', name: 'Margin', status: 'active', current_version: 1, thumbnail: thumb('t1') }],
-    workflows: [{ id: 'wfl_a', name: 'Invoice workflow', status: 'active', current_version: 1, metadata: {}, thumbnail: thumb('w1', 'screen') }],
+    workflows: [{ id: 'wfl_a', name: 'Invoice workflow', status: 'active', current_version: 1, metadata: {}, icon: 'fa-file-invoice-dollar', icon_source: 'document_type' }, { id: 'wfl_b', name: 'Odd one', status: 'active', current_version: 1, metadata: {}, icon: 'javascript:x' }],
     items: [{ id: 'i1', name: 'Flyer', item_type: 'document', thumbnail: thumb('i1') }, { id: 'i2', name: 'Job photo', item_type: 'media', media_ref: { media_id: 'm1' }, thumbnail: null }, { id: 'i3', name: 'Price list', item_type: 'file', media_ref: { media_id: 'm2', file_name: 'prices.pdf' }, thumbnail: null }]
   } });
   await page.addScriptTag({ url: 'http://studio.test/libraries/brand-kit/brand-kit.js' });
@@ -51,7 +51,7 @@ async function open(browser, width) {
   await page.waitForSelector('[data-card="template"] img');
   return { page, errors, asked };
 }
-const shapes = (page) => page.locator('[data-card]').evaluateAll((list) => list.map((card) => { const box = card.getBoundingClientRect(), picture = card.querySelector('.fmdx-thumb').getBoundingClientRect(); return { ratio: box.height / box.width, square: Math.abs(picture.width - picture.height) < 3, left: Math.round(box.left), icons: card.querySelectorAll('.fmdx-thumb i').length }; }));
+const shapes = (page) => page.locator('[data-card]').evaluateAll((list) => list.map((card) => { const box = card.getBoundingClientRect(), picture = card.querySelector('.fmdx-thumb').getBoundingClientRect(); return { ratio: box.height / box.width, square: Math.abs(picture.width - picture.height) < 3, left: Math.round(box.left), icons: card.querySelectorAll('.fmdx-thumb i').length, width: Math.round(box.width), picture: Math.round(picture.width) }; }));
 
 for (const width of [1280, 375]) test(`every list in the studio is picture cards at ${width} pixels`, async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
@@ -78,8 +78,19 @@ for (const width of [1280, 375]) test(`every list in the studio is picture cards
     assert.deepEqual((await page.locator('.fmdx-menu button, [role="menuitem"]').allInnerTexts()).map((text) => text.trim()), ['Edit', 'Make default', 'Pin for everyone', 'Duplicate', 'Archive']);
     await page.keyboard.press('Escape');
 
+    // A workflow is its icon on a tinted panel, in a card the same size and shape as a template's; no picture is asked for.
+    const template = (await shapes(page))[0];
+    const pictures = asked.length;
     await page.locator('[data-tab="workflows"]').click();
-    await page.waitForSelector('[data-card="workflow"] .fmdx-thumb.screen img');
+    await page.waitForSelector('[data-card="workflow"] .fmdx-thumb-icon i', { state: 'attached' });
+    assert.deepEqual(await page.locator('[data-card="workflow"] .fmdx-thumb i').evaluateAll((list) => list.map((icon) => icon.className)), ['fas fa-file-invoice-dollar', 'fas fa-diagram-project'], 'the icon the list gave, and the neutral one for anything that is not an icon name');
+    for (const card of await shapes(page)) {
+      assert.ok(card.square, 'the icon panel is the picture\'s square');
+      assert.ok(Math.abs(card.width - template.width) <= 1 && Math.abs(card.picture - template.picture) <= 1, `the same size as a template's card: ${card.width}/${template.width}`);
+      assert.ok(Math.abs(card.ratio - template.ratio) < 0.04, `and the same shape: ${card.ratio}/${template.ratio}`);
+    }
+    assert.equal(await page.locator('[data-card="workflow"] img').count(), 0);
+    assert.equal(asked.slice(pictures).filter((path) => path.includes('/workflow/')).length, 0, 'no workflow picture is asked for');
     await shot('workflows');
     await page.locator('[data-tab="themes"]').click();
     await page.waitForSelector('[data-card="theme"] img');

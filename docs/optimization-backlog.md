@@ -1359,3 +1359,15 @@ does for checks that only take away, and keep the discovery result per person an
 
 **Why it can wait.** Calls are limited to 180 a minute per connection, a search returns 40 matches, and agents search
 far less often than they read or act. Linked from docs/architecture/api-access.md.
+
+## The workflows list reads each workflow's current version for its icon
+
+**Today.** `GET /organizations/:orgId/workflows` reads every listed workflow's current version definition, the
+organization's document types and its templates to work out each icon (`withWorkflowIcons` in
+`documents/workflows/icon.ts`), and a workflow's history reads up to 24 version definitions for the icon each had.
+
+**Where the change goes.** Record the definition's `icon` and its field kinds on the workflow row when it is published,
+so the list reads only rows, and read the templates' `default_workflow_id` with a field read rather than whole templates.
+
+**Why it can wait.** An organization has a dozen or so workflows, the reads run together, and the list is read when
+Template Studio's Workflows tab opens. Linked from docs/architecture/document-thumbnails.md.

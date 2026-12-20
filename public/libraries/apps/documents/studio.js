@@ -467,6 +467,7 @@
           console.warn('Theme list unavailable; using the document catalog fallback', themeLoadError);
         }
         state.workflows = arrayValue(workflowRes.workflows || workflowRes.items).map(objectValue);
+        if (Array.isArray(workflowRes.icon_choices)) state.workflowIconChoices = workflowRes.icon_choices;
         state.folders = folders;
         state.loadError = null;
         state.listRetryAttempt = 0;
@@ -1125,6 +1126,7 @@
       }
       const picture = card.querySelector('[data-card-picture]');
       if (kind === 'item' && !isDocItem(row)) paintUpload(picture, row);
+      else if (kind === 'workflow') api()?.thumbnails?.icon(picture, row.icon);
       else api()?.thumbnails?.paint(picture, orgId(), kind, row);
     }
 
@@ -1171,7 +1173,7 @@
     function onThumbnail(drawn){
       if (state.destroyed) return;
       if (!drawn) { rereadCards(300); return; }
-      const lists = { theme: [state.themes], template: [state.templates], workflow: [state.workflows], item: Object.values(state.folderItems) }[drawn.kind] || [];
+      const lists = { theme: [state.themes], template: [state.templates], item: Object.values(state.folderItems) }[drawn.kind] || [];
       for (const row of lists.flatMap(arrayValue).filter((entry) => cleanText(entry.id) === drawn.id)) {
         const part = drawn.draft ? 'draft_thumbnail' : 'thumbnail';
         // A picture that replaces another belongs to a change: the details under it are read again.
@@ -2652,6 +2654,65 @@
       });
     }
 
+    /**
+     * The icon Template Studio shows for this workflow (documents/workflows/icon.ts). It is part of the definition, so it
+     * is published with the rest; without one it is worked out from what the workflow makes and does.
+     */
+    function mountWorkflowIconField(host){
+      if (!host) return;
+      const t = (key, fallback) => globalThis.PlatformLanguage?.text('documents', key, fallback) ?? fallback;
+      const draw = () => {
+        const own = cleanText(objectValue(currentWorkflowDefinition()).icon);
+        const automatic = firstText(state.workflow?.icon_automatic, state.workflow?.icon_source === 'workflow' ? '' : state.workflow?.icon, 'fa-diagram-project');
+        host.innerHTML = `<div class="fmdx-icon-field">
+            <span data-wf-icon-preview></span>
+            <div><strong>${esc(t('workflow_icon_title', 'Icon'))}</strong>
+              <small>${esc(own ? t('workflow_icon_own', 'Chosen for this workflow') : t('workflow_icon_automatic', 'Automatic, from what this workflow makes'))}</small>
+              <div class="fmdx-icon-field-actions">
+                <button type="button" class="fmdx-btn" data-wf-icon-change><i class="fas fa-icons" aria-hidden="true"></i> ${esc(t('workflow_icon_change', 'Change icon'))}</button>
+                ${own ? `<button type="button" class="fmdx-btn" data-wf-icon-auto>${esc(t('workflow_icon_use_automatic', 'Use automatic'))}</button>` : ''}
+              </div>
+            </div>
+          </div>`;
+        api()?.thumbnails?.icon(host.querySelector('[data-wf-icon-preview]'), own || automatic);
+        host.querySelector('[data-wf-icon-change]').addEventListener('click', () => chooseWorkflowIcon(own || automatic, (icon) => set(icon)));
+        host.querySelector('[data-wf-icon-auto]')?.addEventListener('click', () => set(''));
+      };
+      const set = (icon) => {
+        const definition = clone(objectValue(currentWorkflowDefinition()));
+        if (icon) definition.icon = icon; else delete definition.icon;
+        state.workflowDef = definition;
+        state.workflowEditorHandle?.setDefinition?.(definition);
+        markWorkflowDirty();
+        draw();
+        host.querySelector('[data-wf-icon-change]')?.focus();
+      };
+      draw();
+    }
+
+    /** The app's searchable icon list (the icon.picker widget), with the icons a workflow is offered. */
+    function chooseWorkflowIcon(value, onPick){
+      const widgets = window.FirstMateWidgets;
+      if (!widgets?.mount) { showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), 'The icon list is not loaded.', false); return; }
+      const dialog = document.createElement('dialog');
+      dialog.className = 'fmdx-icon-dialog';
+      const label = globalThis.PlatformLanguage?.text('documents', 'workflow_icon_close', 'Close') ?? 'Close';
+      dialog.innerHTML = `<button type="button" class="fmdx-icon-btn" data-icon-close aria-label="${esc(label)}"><i class="fas fa-xmark" aria-hidden="true"></i></button><div data-icon-stage></div>`;
+      document.body.append(dialog);
+      const known = arrayValue(state.workflows).flatMap((row) => [row.icon, row.icon_automatic]).filter((icon) => /^fa-[a-z0-9-]+$/.test(cleanText(icon)));
+      const icons = arrayValue(state.workflowIconChoices).length ? [...new Set([...state.workflowIconChoices, ...known])].slice(0, 100) : undefined;
+      // Widgets declare the surfaces they run on; an organization page is 'dashboard'.
+      const widget = widgets.mount(dialog.querySelector('[data-icon-stage]'), { id: 'icon.picker', version: '1', config: { prompt: globalThis.PlatformLanguage?.text('documents', 'workflow_icon_prompt', 'Workflow icon') ?? 'Workflow icon', value, ...(icons ? { icons } : {}) } }, {
+        surface: 'dashboard',
+        onSelect: (selection, detail) => { if (detail?.confirmed === false || !selection?.value) return; onPick(cleanText(selection.value)); dialog.close(); }
+      });
+      dialog.querySelector('[data-icon-close]').addEventListener('click', () => dialog.close());
+      dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+      dialog.addEventListener('close', () => { Promise.resolve(widget).then((mounted) => { try { mounted?.destroy?.(); } catch (e) {} }); dialog.remove(); });
+      dialog.showModal();
+      setTimeout(() => dialog.querySelector('input[type=search]')?.focus(), 60);
+    }
+
     function mountWorkflowAgent(hostEl){
       destroyWorkflowAgent();
       if (!hostEl) return;
@@ -2740,7 +2801,8 @@
           collaboration: { actor: editorActor() },
           sidePanels: [
             { id: 'setup', label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), render: (host) => {
-              host.innerHTML = `<div class="fmdx-data-head"><strong><i class="fas fa-sliders"></i> ${esc(globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}</strong></div><div class="fmdx-data-body"><div data-wf-tags-field></div></div>`;
+              host.innerHTML = `<div class="fmdx-data-head"><strong><i class="fas fa-sliders"></i> ${esc(globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}</strong></div><div class="fmdx-data-body"><div data-wf-icon-field></div><div data-wf-tags-field></div></div>`;
+              mountWorkflowIconField(host.querySelector('[data-wf-icon-field]'));
               TE.mountAssetTagField(host.querySelector('[data-wf-tags-field]'), orgId(), state.workflow, 'workflows');
             } },
             ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ id: 'definition', label: (globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition"), render: renderWorkflowDefinitionPanel }] : []),

@@ -1,7 +1,8 @@
 # Document thumbnails
 
-Every list in Template Studio shows the thing itself: themes, document templates, document workflows and the items in
-folders such as Marketing are one near-square card, with a picture on top and the name and details under it. The New
+Every list in Template Studio shows the thing itself: themes, document templates and the items in folders such as
+Marketing are one near-square card, with a picture on top and the name and details under it. A workflow's card is the
+same size with an icon in place of the picture (below, "Workflows are icons"). The New
 document picker shows the same template pictures. One module does all of it, `public/v1/documents/thumbnails.ts`: add a
 kind to `KINDS` there, never another store, queue, route or card.
 
@@ -11,15 +12,35 @@ kind to `KINDS` there, never another store, queue, route or card.
 | --- | --- |
 | `theme` | One page design of the sample proposal in the theme as it is being edited (`themePagePictures`). |
 | `template` | A page (the first unless another is chosen), drawn by the PDF's renderer in the template's own theme with the company's branding and the widgets' samples ([document widgets](document-widgets.md)). An unpublished draft has a picture of its own. |
-| `workflow` | A step as the person filling it in sees it, drawn by the workflow runtime on a sample job (`workflow-pictures.ts`). The step is the first that is this workflow's own: most begin with the kind of work and its measurements and end in a review, which look alike everywhere. A workflow with no step that has anything on it is drawn as a numbered list of its steps. |
 | `item` | A page of a folder's `document` or `visual_document`. An uploaded photo is its own picture, read at thumbnail size; another file is a sheet with its type on it. Neither is stored here. |
 
 Marketing is a system folder: its items are media, files, documents and visual documents. There are no email, text or
 social templates in the studio. A new item type with a definition is drawn by adding it to the `item` kind.
 
 Sample data is only in the picture. The sample document is never saved, and nothing that resolves, sends, prints or
-signs a document reads it. Custom widget code runs in the sandbox it runs in for any render, and the page a workflow is
-drawn in can load nothing.
+signs a document reads it. Custom widget code runs in the sandbox it runs in for any render.
+
+## Workflows are icons
+
+A picture of one step of a workflow does not say what the workflow is for, so a workflow is shown as an icon on a calm
+panel in the brand's tint (`DocumentsAPI.thumbnails.icon`, `.fmdx-thumb-icon`), in a card the same size and shape as the
+others. Nothing is drawn or stored for it. `public/v1/documents/workflows/icon.ts` chooses the icon, in this order:
+
+1. the icon set on the workflow, `definition.icon` (a Font Awesome name, checked on publish). It is part of the
+   definition, so it is versioned and rolled back with the rest;
+2. the icon of the document type it makes: the type of the templates that start with it (`default_workflow_id`), filed as
+   New document files them (the organization's types and assignments, else the kind's icon in `types/registry.ts`), or
+   the kind a documents setup recorded on it;
+3. what it does: a word in its name (a new lead, an inspection, scheduling, signing, a payment), else the kinds of its
+   fields (`measurements`, `signature`, `payment`, an appointment);
+4. `fa-diagram-project`.
+
+The workflows list gives each row `icon`, `icon_source` and `icon_automatic` (what it would be without its own), and
+`icon_choices`, the list a person searches. A person sets it in the editor's Setup (the `icon.picker` widget, then
+Publish); the workflow copilot can put `icon` in the definition it stages; the shared assistant's
+`document_workflow_icon_set` publishes the current definition with the icon, or without it to have it worked out again.
+A workflow's version history (`/workflows/:id/versions?pictures=1`) gives each version the icon and page names it had.
+The reads this takes are listed in the [optimization backlog](../optimization-backlog.md).
 
 ## Keeping them current without slowing anything
 
@@ -38,7 +59,7 @@ the shared browser, the ones just saved first; a picture that fails is left alon
 announced on `documents.thumbnails` as `{ kind, id, draft, thumbnail }`, and open pages put it in its card
 (`DocumentsAPI.thumbnails.follow`) without redrawing the list.
 
-An earlier version of a theme, template or workflow is the item `<id>-version-<n>`: the same store, queue, route and event,
+An earlier version of a theme or template is the item `<id>-version-<n>`: the same store, queue, route and event,
 drawn when somebody first opens the item's versions (`pictureVersions`, the newest 24). `drawTemplateVersion` draws all
 its pages for looking at before rolling back, and keeps nothing.
 

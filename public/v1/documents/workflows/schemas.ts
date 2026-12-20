@@ -62,6 +62,8 @@ function contractRootKey(path: string) {
 export const workflowDefinitionSchema = z.object({
   schema_version: z.number().int().positive().optional(),
   name: z.string().trim().min(1).max(200),
+  /** The icon Template Studio shows for it (documents/workflows/icon.ts); without one it is worked out. */
+  icon: z.string().regex(/^fa-[a-z0-9-]{1,60}$/, "An icon is a Font Awesome name such as fa-file-signature.").optional(),
   contract: workflowContractSchema.optional(),
   steps: z.array(workflowStepSchema).min(1),
   audiences: jsonObject.optional()

@@ -1,6 +1,6 @@
 // Thumbnails of what the Template Studio lists (docs/architecture/document-thumbnails.md): document themes, document
-// templates, document workflows and the designed documents in folders such as Marketing. One store, one queue, one
-// route; a kind only says what its picture is drawn from and how (KINDS below).
+// templates and the designed documents in folders such as Marketing. One store, one queue, one route; a kind only
+// says what its picture is drawn from and how (KINDS below). A workflow has an icon instead (workflows/icon.ts).
 //
 // One row per item in `document_thumbnails`, id `<kind>_<item id>`: what the assistant chose to show (`choice`), how
 // often it was asked to be drawn again (`take`), and the picture of the published version and of the draft
@@ -20,21 +20,20 @@ import { DESIGN_NAMES, themePagePictures } from "./agent/theme_tools.js";
 import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
 import { documentPagesInput, drawDocumentPages } from "./editing-assistant.js";
 import { templateThemeId } from "./template-theme.js";
-import { listAssetVersionDetails, listDocumentFolderItems, listDocumentTemplates, listDocumentThemes, listDocumentWorkflows, readDocumentFolderItem, readDocumentTemplate, readDocumentTemplateVersion, readDocumentTheme, readDocumentThemeVersion, readDocumentWorkflow, readDocumentWorkflowVersion } from "./storage.js";
+import { listAssetVersionDetails, listDocumentFolderItems, listDocumentTemplates, listDocumentThemes, readDocumentFolderItem, readDocumentTemplate, readDocumentTemplateVersion, readDocumentTheme, readDocumentThemeVersion } from "./storage.js";
 import { organizationBranding } from "./theme-defaults.js";
 import { builtinPreviews, sampledWidgetData, sampleParams } from "./widgets/samples.js";
-import { drawWorkflowPicture, workflowPicture, workflowSteps } from "./workflow-pictures.js";
 
 const COLLECTION = "document_thumbnails";
 /** Raise a kind's number when its pictures should all be drawn again (the renderer or the sample job changed). */
-const DRAWING: Record<ThumbnailKind, number> = { theme: 1, template: 2, workflow: 1, item: 2 };
+const DRAWING: Record<ThumbnailKind, number> = { theme: 1, template: 2, item: 2 };
 /** Open lists follow this topic: `{ kind, id, draft, thumbnail }` of a picture that was drawn. */
 export const THUMBNAILS_TOPIC = "documents.thumbnails";
 
-export const THUMBNAIL_KINDS = ["theme", "template", "workflow", "item"] as const;
+export const THUMBNAIL_KINDS = ["theme", "template", "item"] as const;
 export type ThumbnailKind = typeof THUMBNAIL_KINDS[number];
-/** What a thumbnail shows: a theme's page design, a template's or document's page, a workflow's step. */
-export type ThumbnailChoice = { design?: string; page?: number; step?: string };
+/** What a thumbnail shows: a theme's page design, a template's or document's page. */
+export type ThumbnailChoice = { design?: string; page?: number };
 /** `page` is a sheet of paper, shown whole; `screen` fills the card from its top. `key` is empty until it is drawn. */
 export type Thumbnail = { key: string; fit: "page" | "screen"; pending: boolean };
 type Ambient = { brand: JsonObject; shared: string };
@@ -117,20 +116,6 @@ const KINDS: Record<ThumbnailKind, Kind> = {
     },
     rows: (orgId) => listDocumentTemplates(orgId)
   },
-  workflow: {
-    fit: "screen",
-    rowStamp: (row) => Number(row.current_version) ? Number(row.current_version) : null,
-    async read(orgId, name, _draft, choice, ambient) {
-      const { id, row } = await readItem(readDocumentWorkflow, orgId, name), stamp = KINDS.workflow.rowStamp(row, false);
-      const definition = stamp ? asObject(asObject(await readDocumentWorkflowVersion(orgId, id, Number(row.current_version))).definition) : {};
-      if (!workflowSteps(definition).length) return null;
-      return { stamp, content: async () => {
-        const picture = workflowPicture(definition, ambient.brand, cleanText(choice.step));
-        return { depends: picture, draw: () => drawWorkflowPicture(picture) };
-      } };
-    },
-    rows: (orgId) => listDocumentWorkflows(orgId)
-  },
   // A folder's designed documents (Marketing, custom folders). Uploaded photos and files are their own pictures.
   item: {
     fit: "page",
@@ -174,7 +159,6 @@ const sampleStamp = () => samples ||= hash([(builtinPreviews() as unknown as Jso
 
 function brandStamp(kind: ThumbnailKind, { brand, shared }: Ambient) {
   const { colors, typography, primary, secondary, accent, font_family } = brand;
-  if (kind === "workflow") return [asObject(colors).primary, primary];
   return kind === "theme" ? [colors, typography, primary, secondary, accent, font_family] : [shared, sampleStamp()];
 }
 const stampOf = (kind: ThumbnailKind, item: unknown, row: JsonObject, ambient: Ambient) => hash([DRAWING[kind], Number(row.take) || 0, asObject(row.choice), item, brandStamp(kind, ambient)]);
@@ -311,8 +295,8 @@ export function scheduleOrganizationThumbnails(orgId: string, waitMs = 3000) {
 /** How many of the newest versions have pictures: each is drawn once, when somebody looks at the history. */
 const PICTURED_VERSIONS = 24;
 /** An item's published versions, newest first: when, who, and a picture. The newest has the item's own picture. */
-export async function pictureVersions(orgId: string, kind: "theme" | "template" | "workflow", id: string): Promise<JsonObject[]> {
-  const read = { theme: readDocumentTheme, template: readDocumentTemplate, workflow: readDocumentWorkflow }[kind];
+export async function pictureVersions(orgId: string, kind: "theme" | "template", id: string): Promise<JsonObject[]> {
+  const read = { theme: readDocumentTheme, template: readDocumentTemplate }[kind];
   const [row, versions] = await Promise.all([read(orgId, id), listAssetVersionDetails(orgId, kind, id)]);
   const current = Number(row.current_version || 0);
   // A theme's own picture is its draft's while it has one, so its newest version is then drawn apart.
@@ -337,7 +321,7 @@ export async function drawTemplateVersion(orgId: string, id: string, version: nu
 
 // ---- choosing what one shows --------------------------------------------------------------------------------------
 
-const CHOOSE_CAPABILITY: Record<ThumbnailKind, string> = { theme: DOCUMENT_CAPABILITIES.themeAuthoring, template: DOCUMENT_CAPABILITIES.studio, workflow: DOCUMENT_CAPABILITIES.workflowAuthoring, item: DOCUMENT_CAPABILITIES.studio };
+const CHOOSE_CAPABILITY: Record<ThumbnailKind, string> = { theme: DOCUMENT_CAPABILITIES.themeAuthoring, template: DOCUMENT_CAPABILITIES.studio, item: DOCUMENT_CAPABILITIES.studio };
 /** Whether someone may see this kind's unpublished work and choose its pictures: the same as editing it. */
 export const mayEditThumbnail = async (ctx: PlatformAuthContext, kind: ThumbnailKind) => hasPermission(ctx, "manage_company_settings") && await can(ctx, CHOOSE_CAPABILITY[kind]).catch(() => false);
 
@@ -350,12 +334,6 @@ export async function setThumbnail(ctx: PlatformAuthContext, kind: ThumbnailKind
   const choice: ThumbnailChoice = { ...before };
   if (kind === "theme" && change.design && (DESIGN_NAMES as readonly string[]).includes(change.design)) choice.design = change.design;
   if ((kind === "template" || kind === "item") && Number(change.page) >= 1) choice.page = Math.round(Number(change.page));
-  if (kind === "workflow" && change.step) {
-    const workflow = await readDocumentWorkflow(ctx.orgId, id), definition = asObject(asObject(await readDocumentWorkflowVersion(ctx.orgId, id, Number(workflow.current_version))).definition);
-    const steps = workflowSteps(definition), step = steps.find((entry) => [entry.id, entry.title].map((value) => cleanText(value).toLowerCase()).includes(cleanText(change.step).toLowerCase()));
-    if (!step) throw badRequest("document_thumbnail_step", `There is no step "${change.step}". Its steps are: ${steps.map((entry) => cleanText(entry.title)).join(", ")}.`);
-    choice.step = cleanText(step.id);
-  }
   if (change.redraw || JSON.stringify(choice) !== JSON.stringify(before)) await patchRow(ctx.orgId, kind, id, { choice, take: (Number(row.take) || 0) + (change.redraw ? 1 : 0) });
   const drafted = kind === "template" ? await drawNow(ctx.orgId, kind, id, true) : false;
   return { ...choice, drawn: await drawNow(ctx.orgId, kind, id, false) || drafted };

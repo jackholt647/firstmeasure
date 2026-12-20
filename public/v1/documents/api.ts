@@ -282,11 +282,11 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const kind = THUMBNAIL_KINDS.find((entry) => entry === getParam(request.params, "kind"));
     if (!kind) throw missing();
     const query = asObject(request.query), draft = kind === "template" && cleanText(query.draft) === "1";
-    if (kind === "template" || kind === "workflow") {
+    if (kind === "template") {
       // An older version's picture (`<id>-version-<n>`) is seen by whoever sees the item.
-      const row = await (kind === "template" ? readDocumentTemplate : readDocumentWorkflow)(orgId, versionOfItem(id).id);
+      const row = await readDocumentTemplate(orgId, versionOfItem(id).id);
       const shown = canAccessDepartmentResource(ctx, row, "view_projects") && hasResourcePermission(ctx, "view_projects", row)
-        && (kind === "workflow" || documentTypeEnabled(await documentCapabilityState(orgId), row.document_type));
+        && documentTypeEnabled(await documentCapabilityState(orgId), row.document_type);
       if (!shown || (draft && !await mayEditThumbnail(ctx, kind))) throw missing();
     }
     const picture = await readThumbnail(orgId, kind, id, draft);
@@ -558,7 +558,8 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const query = asObject(request.query);
     const departmentCtx = await requirePlatformAuth(request, { orgId });
     const workflows = (await listDocumentWorkflows(orgId, { status: cleanText(query.status) || undefined })).filter(row => canAccessDepartmentResource(departmentCtx, row) && hasResourcePermission(departmentCtx, "view_projects", row) && matchesDepartmentFilter(departmentCtx, row, cleanText(query.department_id)));
-    return { ok: true, workflows: await (await import("./thumbnails.js")).withThumbnails(orgId, "workflow", workflows), count: workflows.length };
+    const icons = await import("./workflows/icon.js");
+    return { ok: true, workflows: await icons.withWorkflowIcons(orgId, workflows), count: workflows.length, icon_choices: icons.WORKFLOW_ICON_CHOICES };
   });
 
   app.post("/organizations/:orgId/workflows", async (request, reply) => {
@@ -598,7 +599,11 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/workflows/:workflowId/versions", async (request) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
-    if (cleanText(asObject(request.query).pictures) === "1") return versionPictures(orgId, "workflow", getParam(request.params, "workflowId"));
+    if (cleanText(asObject(request.query).pictures) === "1") {
+      // A workflow is shown as an icon, not a picture: each version says the icon and the pages it had.
+      const versions = await (await import("./workflows/icon.js")).workflowVersionIcons(orgId, getParam(request.params, "workflowId"));
+      return { ok: true, versions, count: versions.length };
+    }
     const versions = await listDocumentWorkflowVersions(orgId, getParam(request.params, "workflowId"));
     return { ok: true, versions, count: versions.length };
   });
@@ -616,7 +621,6 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.workflowAuthoring });
     const body = publishWorkflowSchema.parse(request.body ?? {});
     const workflow = await publishDocumentWorkflow(orgId, getParam(request.params, "workflowId"), body, ctx);
-    (await import("./thumbnails.js")).scheduleThumbnail(orgId, "workflow", cleanText(workflow.id));
     reply.code(201);
     return { ok: true, workflow };
   });
@@ -1420,7 +1424,7 @@ function getParam(params: unknown, key: string) {
 }
 
 /** An item's versions as Template Studio's history shows them: small page pictures, when and who; never the definitions. */
-async function versionPictures(orgId: string, kind: "theme" | "template" | "workflow", id: string) {
+async function versionPictures(orgId: string, kind: "theme" | "template", id: string) {
   const versions = await (await import("./thumbnails.js")).pictureVersions(orgId, kind, id);
   return { ok: true, versions, count: versions.length };
 }

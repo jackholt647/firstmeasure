@@ -127,7 +127,7 @@ const TOOLS: AgentTool[] = [
     parameters: {
       type: "object",
       properties: {
-        definition: { type: "string", description: "The full workflow definition as a JSON string: { schema_version, name, contract:{params,outputs}, steps:[{..., sections?:[{id,title,when?,items:[...]}], items?:[...]}], audiences? }. Steps are pages; sections are conditional field sections." },
+        definition: { type: "string", description: "The full workflow definition as a JSON string: { schema_version, name, icon?, contract:{params,outputs}, steps:[{..., sections?:[{id,title,when?,items:[...]}], items?:[...]}], audiences? }. Steps are pages; sections are conditional field sections. icon is the Font Awesome name Template Studio shows for the workflow (such as fa-file-signature); leave it out to have it worked out from what the workflow makes." },
         change_note: { type: "string", description: "One plain-language sentence describing the change." }
       },
       required: ["definition"],

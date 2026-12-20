@@ -365,7 +365,7 @@
     workflow(token){ return request(`/public/${enc(token)}/workflow`, { credentials: 'omit' }); }
   };
 
-  // The pictures of themes, templates, workflows and folder documents (documents/thumbnails.ts). A list gives each row
+  // The pictures of themes, templates and folder documents (documents/thumbnails.ts). A list gives each row
   // its `thumbnail` ({ key, fit, pending }); every surface that shows one draws it here, so they look and behave alike.
   const seen = new Set();
   const thumbnails = {
@@ -402,6 +402,18 @@
       image.onload = show;
       image.onerror = () => { if (el.dataset.key === key) delete el.dataset.key; };
       image.src = thumbnails.url(orgId, kind, row.id, key, picture.draft === true);
+    },
+    /**
+     * A workflow is shown as an icon, not a picture (documents/workflows/icon.ts): a tinted panel the size of any other
+     * card's picture, with the icon its list gave (`row.icon`) in the brand's colour. Run again, it changes only the icon.
+     */
+    icon(el, icon){
+      const name = /^fa-[a-z0-9-]{1,60}$/.test(String(icon || '')) ? icon : 'fa-diagram-project';
+      el.classList.add('fmdx-thumb', 'fmdx-thumb-icon');
+      el.classList.remove('screen', 'pending');
+      if (el.dataset.icon === name) return;
+      el.dataset.icon = name;
+      el.innerHTML = `<i class="fas ${name}" aria-hidden="true"></i>`;
     },
     /** Calls `on({ kind, id, draft, thumbnail })` for each picture drawn while the page is open, `on(null)` when some may have been missed. */
     follow(orgId, on){

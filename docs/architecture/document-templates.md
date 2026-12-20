@@ -71,7 +71,8 @@ builder use.
 Template Studio's Templates, Workflows and Themes are one continuous grid each (`drawCardList` in `studio.js`), with no
 headings. Pinned templates come first in their own order, then a thin line, then everything else in the order of the
 organization's document types (`GET /document-types`, what New document and Document types use), by name within a type.
-A workflow has the type of the templates that start with it. `DocumentsAPI.filing` says which type a template is filed
+A workflow has the type of the templates that start with it, and its card shows an icon
+([document thumbnails](document-thumbnails.md#workflows-are-icons)). `DocumentsAPI.filing` says which type a template is filed
 under and which are pinned; the project's New document reads the same two functions, so never write a second rule.
 
 - **Pins** are the organization's, the ones at the top of New document (`settings.pinned_template_ids`,
