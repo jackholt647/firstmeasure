@@ -661,7 +661,7 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-version .fmdx-thumb.fmdx-thumb-icon{padding:0}.fmdx-version .fmdx-thumb.fmdx-thumb-icon i{font-size:34px}
 /* The icon tile: a thing with no picture of its own (a workflow) is a short row, its icon in a tinted square on the left,
    name and type beside it, menu and history on the right; more of them fit a row. Same hover, focus and selected looks. */
-.fmdx-tile-grid.fmdx-tile-grid-compact{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.fmdx-tile-grid.fmdx-tile-grid-compact{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
 .fmdx-tile-compact{border-radius:14px}
 .fmdx-tile-compact .fmdx-tile-open{flex-direction:row;align-items:center;gap:12px;min-height:78px;padding:12px 44px 12px 12px;box-sizing:border-box}
 .fmdx-tile-compact .fmdx-thumb{width:44px;height:44px;flex:none;border:0;border-radius:12px}
