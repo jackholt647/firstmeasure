@@ -80,6 +80,8 @@ test("set behind the text, it is drawn under the words in every mode", async () 
       await page.evaluate((mode) => (window as any).handle.editor.setMode(mode), mode); await settled(page);
       await page.locator(`.fmde-stage [data-node-id="${PAY}"]`).first().scrollIntoViewIfNeeded();
       const order = await page.evaluate(() => {
+        // Hit testing is paint order only for what can be hit: everything here can, for this check.
+        const hit = document.createElement("style"); hit.textContent = ".fmde-stage *{pointer-events:auto!important}"; document.head.appendChild(hit);
         const found: string[] = [];
         for (const words of document.querySelectorAll(".fmde-stage .fmdoc-pay-now-amount, .fmde-stage .fmdoc-pay-now-note")) {
           const range = document.createRange(); range.selectNodeContents(words);
@@ -89,6 +91,7 @@ test("set behind the text, it is drawn under the words in every mode", async () 
             if (fin !== -1 && (text === -1 || fin < text)) found.push(`${words.className} at ${f}`);
           }
         }
+        hit.remove();
         return found;
       });
       assert.deepEqual(order, [], `${mode}: what is behind the text is drawn under it`);
