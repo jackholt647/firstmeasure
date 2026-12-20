@@ -78,16 +78,29 @@ for (const width of [1280, 375]) test(`every list in the studio is picture cards
     assert.deepEqual((await page.locator('.fmdx-menu button, [role="menuitem"]').allInnerTexts()).map((text) => text.trim()), ['Edit', 'Make default', 'Pin for everyone', 'Duplicate', 'Archive']);
     await page.keyboard.press('Escape');
 
-    // A workflow is its icon on a tinted panel, in a card the same size and shape as a template's; no picture is asked for.
+    // A workflow has no picture: it is the short icon tile, its icon in a tinted square left of its name, more to a row.
     const template = (await shapes(page))[0];
     const pictures = asked.length;
     await page.locator('[data-tab="workflows"]').click();
     await page.waitForSelector('[data-card="workflow"] .fmdx-thumb-icon i', { state: 'attached' });
     assert.deepEqual(await page.locator('[data-card="workflow"] .fmdx-thumb i').evaluateAll((list) => list.map((icon) => icon.className)), ['fas fa-file-invoice-dollar', 'fas fa-diagram-project'], 'the icon the list gave, and the neutral one for anything that is not an icon name');
-    for (const card of await shapes(page)) {
-      assert.ok(card.square, 'the icon panel is the picture\'s square');
-      assert.ok(Math.abs(card.width - template.width) <= 1 && Math.abs(card.picture - template.picture) <= 1, `the same size as a template's card: ${card.width}/${template.width}`);
-      assert.ok(Math.abs(card.ratio - template.ratio) < 0.04, `and the same shape: ${card.ratio}/${template.ratio}`);
+    const tiles = await page.locator('[data-card="workflow"]').evaluateAll((list) => list.map((card) => {
+      const box = card.getBoundingClientRect(), icon = card.querySelector('.fmdx-thumb').getBoundingClientRect(), name = card.querySelector('.fmdx-tile-info strong').getBoundingClientRect();
+      const menu = card.querySelector('[data-card-menu]').getBoundingClientRect();
+      return { height: box.height, width: box.width, left: Math.round(box.left), top: Math.round(box.top), icon: [icon.width, icon.height], iconRight: icon.right, nameLeft: name.left, nameRight: name.right, menuLeft: menu.left, middle: Math.abs((icon.top + icon.height / 2) - (box.top + box.height / 2)) };
+    }));
+    for (const tile of tiles) {
+      assert.ok(tile.height >= 64 && tile.height <= 96, `a short tile, ${tile.height}px tall`);
+      assert.ok(tile.icon.every((side) => side >= 38 && side <= 48), `a 40-odd pixel icon square: ${tile.icon}`);
+      assert.ok(tile.iconRight <= tile.nameLeft && tile.middle < 3, 'the icon sits left of the name, centred');
+      assert.ok(tile.nameRight <= tile.menuLeft + 1, 'the name stops before the menu');
+    }
+    if (width < 500) {
+      assert.equal(new Set(tiles.map((tile) => tile.left)).size, 1, 'one across on a phone');
+      assert.ok(tiles[0].width > 300, 'the full width');
+    } else {
+      assert.equal(new Set(tiles.map((tile) => tile.top)).size, 1, 'side by side on a desktop');
+      assert.ok(tiles[0].width >= 240 && tiles[0].width < template.width * 1.8 && tiles[0].width <= 420, `three or four across: ${tiles[0].width}`);
     }
     assert.equal(await page.locator('[data-card="workflow"] img').count(), 0);
     assert.equal(asked.slice(pictures).filter((path) => path.includes('/workflow/')).length, 0, 'no workflow picture is asked for');

@@ -849,8 +849,8 @@
         state.listTools?.destroy();
         state.listTools = null;
         body.innerHTML = `<div class="fmdx-list" data-list="${kind}">${FILTERED[kind] ? '<div class="fmdx-list-tools" data-list-tools></div>' : ''}
-          <div class="fmdx-tile-grid" data-list-group="pinned"></div><div class="fmdx-list-divider" data-list-divider role="separator"></div>
-          <div class="fmdx-tile-grid" data-list-group="rest"></div>
+          <div class="${gridClass(kind)}" data-list-group="pinned"></div><div class="fmdx-list-divider" data-list-divider role="separator"></div>
+          <div class="${gridClass(kind)}" data-list-group="rest"></div>
           <div class="fmdx-state" data-list-none hidden><strong>${esc(themeText('list_none', 'Nothing matches'))}</strong><button type="button" class="fmdx-btn" data-list-reset>${esc(themeText('list_show_all', 'Show everything'))}</button></div></div>`;
         list = body.querySelector(':scope > [data-list]');
         list.querySelector('[data-list-reset]').addEventListener('click', () => {
@@ -1076,9 +1076,12 @@
     const cardRow = (kind, id) => [...arrayValue(CARDS[kind]?.rows()), ...arrayValue(objectValue(state.filters[kind]).archivedRows)].find((row) => cleanText(row.id) === id);
     const studioTitle = () => globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio";
 
+    // A list whose things have no picture of their own (workflows: an icon) uses the short icon tile, more to a row.
+    const ICON_ONLY = new Set(['workflow']);
+    const gridClass = (kind) => ICON_ONLY.has(kind) ? 'fmdx-tile-grid fmdx-tile-grid-compact' : 'fmdx-tile-grid';
     function cardHtml(kind, row){
       const button = (name, icon, label) => `<button type="button" class="fmdx-icon-btn" data-card-${name} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
-      return `<div class="fmdx-tile" data-card="${kind}" data-card-id="${esc(row.id)}">
+      return `<div class="fmdx-tile${ICON_ONLY.has(kind) ? ' fmdx-tile-compact' : ''}" data-card="${kind}" data-card-id="${esc(row.id)}">
           <button type="button" class="fmdx-tile-open" data-card-open>
             <span class="fmdx-thumb" data-card-picture></span>
             <span class="fmdx-tile-info" data-card-info></span>
@@ -1088,7 +1091,7 @@
           ${kind === 'item' ? '' : button('versions', 'fa-clock-rotate-left', themeText('card_versions', 'Earlier versions'))}
         </div>`;
     }
-    const cardGridHtml = (kind, rows) => `<div class="fmdx-tile-grid">${rows.map((row) => cardHtml(kind, row)).join('')}</div>`;
+    const cardGridHtml = (kind, rows) => `<div class="${gridClass(kind)}">${rows.map((row) => cardHtml(kind, row)).join('')}</div>`;
 
     const wireCards = (body) => body.querySelectorAll('[data-card]').forEach((card) => { wireCard(card); fillCard(card); });
     function wireCard(card){
