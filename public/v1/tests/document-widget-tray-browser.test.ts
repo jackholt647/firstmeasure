@@ -235,3 +235,25 @@ test("a colour picked in the middle of words colours what is typed next and noth
     assert.ok(colors.every((color) => !/, 0\)$/.test(color)), colors.join(" | "));
   });
 });
+
+test("a setting the document fills in, set here, keeps what it shows now to be changed here; one undo follows the document again", async () => {
+  await open(await libraryTemplate("tpl_instant_roofing_detailed"), async (page) => {
+    const config = () => page.evaluate(() => { let found: any = null; (window as any).FMDocModel.walkNodes((window as any).handle.editor.getDocument(), (node: any) => { if (node.id === "nd_proposal_lines") found = node.props.config.prices; }); return found; });
+    const before = await config();
+    assert.match(String(before), /\{\{.*'all'.*\}\}/, "it follows the document");
+    const lines = page.locator(".fmde-canvas [data-node-id=nd_proposal_lines]").first();
+    await lines.scrollIntoViewIfNeeded(); await lines.click({ position: { x: 60, y: 60 } }); await page.locator(".fmde-tray-body").waitFor(); await page.waitForTimeout(1500);
+    const follow = page.locator(".fmde-tray button", { hasText: "Set by the document" });
+    if (!await follow.count()) await page.locator(".fmde-tray button", { hasText: "More settings" }).first().click();
+    await follow.first().waitFor();
+    assert.equal(await page.locator(".fmde-tray").getByText(/set it here instead/i).count(), 0);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/setting-follows.png` });
+    await follow.first().click(); await page.waitForTimeout(600);
+    assert.equal(await config(), "all", "what it showed (every line priced), not the widget's default");
+    assert.equal(await page.locator(".fmde-tray [data-tray-field=prices] select").inputValue(), "all");
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement)?.closest("[data-tray-field]")?.getAttribute("data-tray-field")), "prices", "ready to change here");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/setting-kept.png` });
+    await page.evaluate(() => (window as any).handle.editor.undo()); await page.waitForTimeout(500);
+    assert.equal(await config(), before, "one undo follows the document again");
+  });
+});
