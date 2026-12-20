@@ -159,6 +159,9 @@ test("the assistant cannot give the homeowner's permission itself", async () => 
     const whole = await pieces.createPiece(ctx, id, { project_id: "job_many" } as any, { confirmed: true } as any);
     const swapped = await call("marketing_change", { piece: whole.id, photos: { before: "ours" } }, "");
     assert.deepEqual(swapped.photos, { before: "ours", after: "p_after" }, "one place, and the other stays");
+    assert.ok(swapped.warnings.some((line: string) => /two different homes/.test(line)));
+    const stock = await call("marketing_change", { piece: whole.id, library_photos: true }, "");
+    assert.ok(stock.warnings.some((line: string) => /stock photo as a roof you finished/.test(line)), "ours are never passed off as the company's work");
   }
   const jobs = await call("marketing_jobs", { search: "the Lincoln Avenue job" }, "");
   assert.equal(jobs.jobs[0].project_id, "job_many");
