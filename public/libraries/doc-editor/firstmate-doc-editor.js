@@ -3036,8 +3036,29 @@
       }).catch(function () { /* render readiness is best-effort */ });
     }
 
+    /** What was brought back on to its page as the document opened is as tall as what is in it, which only shows once drawn. */
+    function settleBroughtBack() {
+      // Until the first change: a typeface or a picture that arrives late makes it taller again.
+      const ids = state.dirty ? [] : state.broughtBack || [];
+      let moved = false;
+      if (ids.length && !settleBroughtBack.sizes) settleBroughtBack.sizes = new root.ResizeObserver(function () { if (!state.destroyed && !state.gesture) settleBroughtBack(); });
+      if (settleBroughtBack.sizes) settleBroughtBack.sizes.disconnect();
+      for (const id of ids) {
+        const at = state.nodeIndex.has(id) && standsFree(id) ? elementBox(id) : null, node = at && state.nodeIndex.get(id).node;
+        if (!at) continue;
+        settleBroughtBack.sizes.observe(at.el);
+        const kept = keptOn(at.box, at.pageEl, [node], at.rotation);
+        if (Math.abs(kept.top - at.box.top) + Math.abs(kept.left - at.box.left) < 1) continue;
+        node.frame = spotFor(id, kept, at.pageEl).frame;
+        moved = true;
+      }
+      if (moved) renderCanvas();
+      return moved;
+    }
+
     /** Runs once the renderer finished pagination/chain layout for the last render. */
     function onRenderSettled() {
+      if (settleBroughtBack()) return;
       // A view renderer remembers its last supplied surface width across
       // updates. Switching Visual -> Preview must replace the authoring width
       // (canvas minus handle gutters) with the real preview viewport before
@@ -15605,6 +15626,7 @@
       closeFindPanel();
       closeSpellingPanel();
       if (stopSamples) stopSamples();
+      if (settleBroughtBack.sizes) settleBroughtBack.sizes.disconnect();
       if (tray) tray.destroy();
       if (state.collabSession && state.collabSession.transport && state.collabSession.transport.close) {
         try { state.collabSession.transport.close(); } catch (err) { /* gone */ }
@@ -15672,7 +15694,7 @@
         docProjection.reset();
         closeComponentCard();
         state.doc = reconcileAgentDocument(doc, !!(setOptions && setOptions.source === "agent"));
-        M.settleLostNodes(state.doc);
+        state.broughtBack = M.settleLostNodes(state.doc);
         if (samples) samples.bindsToText(state.doc);
         state.policy = computePolicy();
         state.flags = computeFlags(state.profile);
@@ -15753,7 +15775,7 @@
     // opened, without rewriting custom visual page geometry.
     state.doc = reconcileAgentDocument(state.doc, false);
     // What an earlier drag left outside every page is brought back; it is saved with the next edit, not by looking.
-    M.settleLostNodes(state.doc);
+    state.broughtBack = M.settleLostNodes(state.doc);
     if (samples) samples.bindsToText(state.doc);
     state.policy = computePolicy();
     const requestedProfile = PROFILE_FLAGS[opts.profile] ? opts.profile : (state.policy.base_profile && PROFILE_FLAGS[state.policy.base_profile] ? state.policy.base_profile : "document");

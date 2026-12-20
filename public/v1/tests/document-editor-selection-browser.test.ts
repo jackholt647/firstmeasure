@@ -106,7 +106,7 @@ test("an item lost far outside its page is brought back when the template is ope
   definition.pages[0].children.push({ ...financing({ x: 900, y: 4200, w: 180, h: 96, z: 1, layout: "absolute" }), anchor: "page" });
   await open(definition, async (page) => {
     await teach(page); const at = await box(page, "nd_fin");
-    assert.ok(at && at.x >= 0 && at.y >= 0 && at.x + at.w <= at.pw + 1 && at.y + 120 <= at.ph, JSON.stringify(at));
+    assert.ok(at && at.x >= 0 && at.y >= 0 && at.x + at.w <= at.pw + 1 && at.y + at.h <= at.ph + 1, JSON.stringify(at));
     assert.equal(await page.evaluate(() => (window as any).handle.editor.isDirty?.() ?? false), false);
     // Nobody, person or assistant, can put it out of reach or give it a size that is not one.
     for (const frame of [{ x: 5000, y: -9000, w: 180, h: 96 }, { x: NaN, y: 20, w: Infinity, h: 96 }, { x: 40, y: 40, w: -20, h: 0 }]) {
