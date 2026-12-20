@@ -12,12 +12,12 @@ import { marketingSuiteOn } from "./suite.js";
 
 const id = z.string().trim().min(1).max(200), STUDIO = "documents.templates_studio";
 const photo = z.object({ media_id: id.optional(), url: z.string().max(400).optional(), focal: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict().optional() }).strict();
-const asked = { project_id: z.string().trim().max(200).optional(), user_ids: z.array(id).max(60).optional(), photos: z.record(z.string().max(80), photo).optional(), theme_id: id.optional() };
+const asked = { project_id: z.string().trim().max(200).optional(), user_ids: z.array(id).max(60).optional(), photos: z.record(z.string().max(80), photo).optional(), variant: z.string().trim().max(80).optional(), values: z.record(z.string().max(80), z.string().max(400)).optional() };
 /** Only ever `true`, from the person's own tick; the words kept are ours, never the caller's. */
 const permission = z.object({ confirmed: z.literal(true) }).strict().optional();
-const previewSchema = z.object({ template_id: id, ...asked }).strict();
+const previewSchema = z.object({ template_id: id, tiles: z.boolean().optional(), version: z.number().int().positive().optional(), ...asked }).strict();
 const createSchema = z.object({ template_id: id, name: z.string().trim().min(1).max(200).optional(), photo_permission: permission, ...asked }).strict();
-const changeSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), photo_permission: permission, expected_revision: z.number().int().positive().optional(), ...asked }).strict();
+const changeSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), photo_permission: permission, expected_revision: z.number().int().positive().optional(), replace_edits: z.boolean().optional(), ...asked }).strict();
 
 const param = (request: FastifyRequest, name: string) => String((request.params as JsonObject)[name] || "");
 const reader = async (request: FastifyRequest) => await requirePlatformAuth(request, { orgId: param(request, "orgId"), permission: "view_projects", allowScopedPermission: true });
@@ -59,9 +59,9 @@ export function registerMarketingRoutes(app: FastifyInstance, sendPdf: (reply: F
   app.get(`${at}/people`, async (request) => ({ ok: true, people: await findPeople(await reader(request), searched(request)) }));
 
   app.post(`${at}/preview`, async (request) => {
-    const ctx = await maker(request), { template_id, ...input } = previewSchema.parse(request.body ?? {});
-    const view = await previewDesign(ctx, template_id, input), { resolved } = view;
-    return { ok: true, design: view.design, piece: view.piece, available: view.available, photos: photoFields(ctx.orgId, view.definition, view.subjects[0]!), confirm: PERMISSION_WORDS,
+    const ctx = await maker(request), { template_id, tiles, version, ...input } = previewSchema.parse(request.body ?? {});
+    const view = await previewDesign(ctx, template_id, input, { tiles, version }), { resolved } = view;
+    return { ok: true, design: view.design, piece: view.piece, available: view.available, photos: photoFields(ctx.orgId, view.definition, view.subjects[0]!), confirm: PERMISSION_WORDS, ...(view.tiles ? { tiles: view.tiles } : {}),
       drawn: { document: resolved.resolved_definition, theme: resolved.theme, themeContext: { overrides: resolved.theme_vars }, widgetData: resolved.widget_data } };
   });
 

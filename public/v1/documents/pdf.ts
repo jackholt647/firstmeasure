@@ -176,6 +176,8 @@ export async function renderDocumentPageImages(input: {
   pages?: number[];
   scale?: number;
   quality?: number;
+  /** A check run in the drawn page: a function's source, given `arg`, answering a list of problems in words. */
+  inspect?: { script: string; arg: unknown };
 }) {
   const widthPt = Number(input.paper?.w_pt) > 0 ? Number(input.paper.w_pt) : 612;
   const heightPt = Number(input.paper?.h_pt) > 0 ? Number(input.paper.h_pt) : 792;
@@ -226,7 +228,9 @@ export async function renderDocumentPageImages(input: {
       const bytes = await pages.nth(number - 1).screenshot({ type: "jpeg", quality: Math.min(95, Math.max(40, Number(input.quality) || 80)) });
       images.push({ page: number, image: `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}` });
     }
-    return { pageCount, images, error, layoutProblems };
+    // After the pictures: an inspection may scroll the page.
+    const inspected = input.inspect ? await page.evaluate(`(${input.inspect.script})(${JSON.stringify(input.inspect.arg)})`).then((found) => (Array.isArray(found) ? found.map(String) : [])) : [];
+    return { pageCount, images, error, layoutProblems, inspected };
     } finally {
       await page.close().catch(() => undefined);
     }

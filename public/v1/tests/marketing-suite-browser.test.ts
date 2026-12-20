@@ -30,7 +30,11 @@ const design = (made_from: string, product: string, children: unknown[], params:
   settings: { paper: { size: made_from === "user" ? { w_pt: 252, h_pt: 144 } : { w_pt: 306, h_pt: 792 } }, print: { bleed_pt: 9, safe_pt: 9, min_dpi: 200 } }, pages: [{ id: "front", name: "Front", children }, { id: "back", name: "Back", children: [words("back_words", "{{org.name}}", 30)] }] });
 const photoField = { hero: { type: "media", label: "The house", photo_role: "exterior", default: { url: `asset:${"a".repeat(64)}` } } };
 await createDocumentTemplate(orgId, { name: "Next door", document_type: "marketing", definition: design("project", "Door hanger", [words("head", "A new roof in {{params.area}}", 40), { id: "hero", type: "image", frame: { x: 0, y: 200, w: 306, h: 300 }, props: { media: null, fit: "cover" }, bind: { props: { "props.media": "{{params.hero}}" } } }], photoField) } as any, ctx);
-await createDocumentTemplate(orgId, { name: "Yard sign", document_type: "marketing", definition: design("company", "Yard sign", [words("head", "Another roof by {{org.name}}", 40)]) } as any, ctx);
+// The yard sign has two looks and asks one thing with choices (documents/marketing/declaration.ts).
+const sign = design("company", "Yard sign", [words("head", "{{params.top_line}} {{org.name}}", 40)], { top_line: { type: "string", ask: true, label: "Top line", default: "New roof by", choices: [{ value: "New roof by", label: "New roof by" }, { value: "Roofing by", label: "Roofing by" }] } }) as any;
+sign.pages[0].style = { fill: { type: "solid", color: "#ffffff" } };
+sign.metadata.marketing.variants = [{ id: "light", name: "Light", about: "", changes: [] }, { id: "dark", name: "Dark", about: "", changes: [{ page: "front", set: { style: { fill: { type: "solid", color: "#0b1220" } } } }] }];
+await createDocumentTemplate(orgId, { name: "Yard sign", document_type: "marketing", definition: sign } as any, ctx);
 await createDocumentTemplate(orgId, { name: "Simple card", document_type: "marketing", definition: design("user", "Business card", [words("name", "{{params.person_name}}", 30), words("title", "{{params.person_title}}", 60)]) } as any, ctx);
 const picture = (color: string) => sharp({ create: { width: 900, height: 600, channels: 3, background: color } }).jpeg().toBuffer();
 const pictures: Record<string, Buffer> = { p_front: await picture("#4a7"), p_side: await picture("#a47") };
@@ -39,16 +43,19 @@ await platform.upsertDocument(orgId, "projects", { id: "job", data: { name: "Whi
 for (const [id, name, more] of [["u_full", "Jordan Lee", { job_title: "Estimator", phone: "5135550101", email: "j@example.com" }], ["u_bare", "Jo Li", {}]] as const) await platform.upsertDocument(orgId, "users", { id, data: { name, organization_id: orgId, ...more } } as any);
 
 let companyPhone = "";
+const calls: string[] = [];
 async function answer(what: string, args: any[]): Promise<any> {
   const [first, second] = args;
+  calls.push(what);
   if (what === "addPhone") { if (!/\d{10}/.test(first.replace(/\D/g, ""))) throw new Error("Enter a full phone number."); companyPhone = first; return { phone: first }; }
   if (what === "designs") return { phone: !!companyPhone, designs: (await pieces.listDesigns(orgId)).map((row) => row.design) };
   if (what === "jobs") return { jobs: await pieces.findJobs(ctx, first || "") };
   if (what === "people") return { people: await pieces.findPeople(ctx, first || "") };
   if (what === "create") { const { template_id, photo_permission, ...asked } = first; return { item: await pieces.createPiece(ctx, template_id, asked, photo_permission) }; }
+  if (what === "change") { const { photo_permission, ...asked } = second; return { item: await pieces.changePiece(ctx, first, asked, photo_permission) }; }
   if (what === "preview") {
-    const { template_id, ...asked } = first, view = await pieces.previewDesign(ctx, template_id, asked), { resolved } = view;
-    return { design: view.design, piece: view.piece, available: view.available, photos: pieces.photoFields(orgId, view.definition, view.subjects[0]!), confirm: pieces.PERMISSION_WORDS,
+    const { template_id, tiles, version, ...asked } = first, view: any = await pieces.previewDesign(ctx, template_id, asked, { tiles, version }), { resolved } = view;
+    return { design: view.design, piece: view.piece, available: view.available, photos: pieces.photoFields(orgId, view.definition, view.subjects[0]!), confirm: pieces.PERMISSION_WORDS, ...(view.tiles ? { tiles: view.tiles } : {}),
       drawn: { document: resolved.resolved_definition, theme: resolved.theme, themeContext: { overrides: resolved.theme_vars }, widgetData: resolved.widget_data } };
   }
   throw new Error(`${what} ${String(second)}`);
@@ -71,8 +78,8 @@ async function open(run: (page: Page, shot: (name: string) => Promise<unknown>) 
   await page.goto(`${ORIGIN}/`);
   await page.evaluate(async () => {
     const w = window as any, ask = async (what: string, ...args: unknown[]) => { const found = await w.__answer(what, args); if (found.error) throw Object.assign(new Error(found.error), { status: found.status, data: found.data }); return found.ok; };
-    w.DocumentsAPI = { marketing: { addPhone: (_o: string, phone: string) => ask("addPhone", phone), designs: () => ask("designs"), jobs: (_o: string, q: string) => ask("jobs", q), people: (_o: string, q: string) => ask("people", q), preview: (_o: string, body: unknown) => ask("preview", body), create: (_o: string, body: unknown) => ask("create", body) },
-      thumbnails: { paint() {}, follow: () => () => {} }, themes: { list: async () => ({ themes: [{ id: "thm_clean", name: "Clean" }, { id: "thm_margin", name: "Margin" }] }) } };
+    w.DocumentsAPI = { marketing: { addPhone: (_o: string, phone: string) => ask("addPhone", phone), designs: () => ask("designs"), jobs: (_o: string, q: string) => ask("jobs", q), people: (_o: string, q: string) => ask("people", q), preview: (_o: string, body: unknown) => ask("preview", body), create: (_o: string, body: unknown) => ask("create", body), change: (_o: string, id: string, body: unknown) => ask("change", id, body) },
+      thumbnails: { paint() {}, follow: () => () => {} } };
     w.made = [];
     const library = await import("/libraries/apps/documents/marketing.js" as string);
     w.library = library;
@@ -87,54 +94,67 @@ const made = (page: Page): Promise<any[]> => page.evaluate(() => (window as any)
 const tile = (page: Page, name: string) => page.locator(".fmdx-tile", { hasText: name }).locator("[data-mkt-make]");
 
 const maker = (page: Page, name: string) => page.evaluate(async (name) => { const w = window as any, designs = (await w.DocumentsAPI.marketing.designs()).designs; await w.library.openMaker({ orgId: "org", design: designs.find((row: any) => row.name === name), onDone: (item: unknown) => w.made.push(item) }); }, name);
+const stageColor = (page: Page) => page.locator("[data-stage] .fmkt-sheet").first().evaluate((sheet) => getComputedStyle(sheet.querySelector(".fmdoc-page") || sheet).backgroundColor);
 
-test("a company design opens in the editor at once: no dialog, no style", async () => {
-  await open(async (page) => {
+test("every design opens its setup window: its looks and choices as pictures, and choosing one only redraws", async () => {
+  await open(async (page, shot) => {
     assert.equal(await page.locator(".fmdx-tile").count(), 3);
     await tile(page, "Yard sign").click();
+    const modal = page.locator(".fmdx-modal"), looks = modal.locator("[data-looks] .fmkt-tile"), choices = modal.locator("[data-choice=top_line] .fmkt-tile");
+    await looks.nth(1).locator(".fmdoc-page, .fmkt-tile-pic *").first().waitFor();
+    assert.deepEqual(await looks.locator(".fmkt-tile-name").allInnerTexts(), ["Light", "Dark"]);
+    assert.deepEqual(await choices.locator(".fmkt-tile-name").allInnerTexts(), ["New roof by", "Roofing by"]);
+    assert.equal(await looks.nth(0).getAttribute("aria-checked"), "true");
+    await modal.locator("[data-save]:not([disabled])").waitFor();
+    await shot("setup-yard-sign");
+    const light = await stageColor(page);
+    calls.length = 0;
+    await looks.nth(1).click();
+    await page.waitForFunction((was) => { const page = document.querySelector("[data-stage] .fmdoc-page"); return page && getComputedStyle(page).backgroundColor !== was; }, light);
+    await choices.nth(1).click();
+    await page.waitForFunction(() => /Roofing by/.test(document.querySelector("[data-stage]")!.textContent || ""));
+    assert.ok(calls.every((call) => call === "preview"), `nothing is saved while choosing: ${calls.join(", ")}`);
+    assert.equal((await made(page)).length, 0);
+    await modal.locator("[data-save]:not([disabled])").click();
     await page.waitForFunction(() => (window as any).made.length === 1);
-    assert.equal(await page.locator(".fmdx-modal").count(), 0, "nothing is asked");
     const [item] = await made(page);
-    assert.equal(item.piece.made_from, "company");
+    assert.equal(item.piece.variant, "dark");
+    assert.deepEqual(item.piece.values, { top_line: "Roofing by" });
+    assert.equal(item.definition.pages[0].style.fill.color, "#0b1220", "it opens in the look that was chosen");
   });
 });
 
-test("a project design asks only which project, then opens; a real home's photo still needs the owner's permission", async () => {
+test("a design with one look asks no style; a project's real photo still needs the owner's permission", async () => {
   await open(async (page, shot) => {
     await tile(page, "Next door").click();
     const modal = page.locator(".fmdx-modal");
     await modal.locator(".fmkt-row", { hasText: "Whitfield roof" }).waitFor();
-    await shot("pick-job");
-    assert.equal(await modal.locator("[data-stage], select, [data-save], [data-style]").count(), 0, "only the project picker");
-    assert.doesNotMatch(await modal.innerText(), /Style|Create/);
+    assert.ok(await modal.locator("[data-looks]").isHidden(), "one look: no style");
+    assert.doesNotMatch(await modal.innerText(), /Style/);
     await modal.locator(".fmkt-row", { hasText: "Whitfield roof" }).click();
     await modal.locator(".fmkt-ok").waitFor();
-    assert.equal((await made(page)).length, 0, "not without the owner's permission");
-    const sure = modal.locator("[data-sure]");
-    assert.ok(await sure.isDisabled());
+    await shot("setup-door-hanger");
+    const save = modal.locator("[data-save]");
+    assert.ok(await save.isDisabled(), "not without the owner's permission");
     await modal.locator(".fmkt-ok input").check();
-    await sure.click();
+    await modal.locator("[data-save]:not([disabled])").click();
     await page.waitForFunction(() => (window as any).made.length === 1);
-    await modal.waitFor({ state: "detached" });
     const [item] = await made(page);
     assert.equal(item.piece.project_id, "job");
     assert.deepEqual(item.piece.consent[0].media_ids, [item.piece.photos.hero.media_id]);
   });
 });
 
-test("the project and photos dialog: a photo is chosen, swapped, and needs the owner's permission; it has no style", async () => {
+test("the project and photos: a photo is chosen, swapped, and needs the owner's permission", async () => {
   await open(async (page, shot) => {
     await maker(page, "Next door");
     const save = page.locator("[data-save]");
     await page.locator(".fmkt-row").first().waitFor();
     assert.ok(await save.isDisabled(), "a job is needed");
-    await shot("maker-jobs");
     await page.locator(".fmkt-row", { hasText: "Whitfield roof" }).click();
     await page.locator(".fmkt-ok").waitFor();
-    assert.equal(await page.locator(".fmkt select").count(), 0, "no style");
     assert.match(await page.locator("[data-stage]").innerText(), /A new roof in Springfield/);
     assert.doesNotMatch(await page.locator("[data-stage]").innerText(), /Lincoln|Whitfield/);
-    assert.ok(await save.isDisabled(), "not without the owner's permission");
     await page.locator("[data-slot=hero]").click();
     assert.equal(await page.locator("[data-photo]").count(), 2);
     await page.locator("[data-photo=p_side]").click();
@@ -154,36 +174,58 @@ test("the project and photos dialog: a photo is chosen, swapped, and needs the o
   });
 });
 
-test("cards for two people: only whose, with what is missing said beside each name", async () => {
+test("cards for two people, with what is missing said beside each name", async () => {
   await open(async (page, shot) => {
     await tile(page, "Simple card").click();
     await page.locator("[data-person=u_bare]").waitFor();
-    assert.equal(await page.locator("[data-stage]").count(), 0, "only the people picker");
     assert.match(await page.locator("[data-person=u_bare]").innerText(), /no job title.*no phone/s);
-    const go = page.locator("[data-go]");
-    assert.ok(await go.isDisabled(), "someone is needed");
+    assert.ok(await page.locator("[data-save]").isDisabled(), "someone is needed");
     await page.locator("[data-person=u_bare]").click();
     await page.locator("[data-person=u_full]").click();
-    await shot("pick-people");
-    await go.click();
+    await page.locator("[data-save]:not([disabled])").waitFor();
+    await shot("setup-business-card");
+    await page.locator("[data-save]").click();
     await page.waitForFunction(() => (window as any).made.length === 1);
-    assert.deepEqual((await made(page))[0].piece.user_ids, ["u_full", "u_bare"]);
+    assert.deepEqual([...(await made(page))[0].piece.user_ids].sort(), ["u_bare", "u_full"]);
   }, { theme: "dark" });
 });
 
-test("the picker and the dialog fit a phone", async () => {
+test("a piece's setup: another look, and a piece changed in the editor is not replaced without saying so", async () => {
+  const yard = (await pieces.listDesigns(orgId)).find((row) => row.design.name === "Yard sign")!.design;
+  const item: any = await pieces.createPiece(ctx, yard.id, { variant: "light" });
+  const edited = (await pieces.readPiece(orgId, item.id)).definition as any; edited.pages[0].children[0].frame.x = 60;
+  await (await import("../documents/storage.js")).patchDocumentFolderItem(orgId, item.id, { definition: edited }, ctx);
+  const detail = JSON.parse(JSON.stringify(await pieces.pieceDetail(ctx, item.id)));
+  await open(async (page) => {
+    await page.evaluate((detail) => { const w = window as any; void w.library.openMaker({ orgId: "org", piece: detail, onDone: (saved: unknown) => w.made.push(saved) }); }, detail);
+    const looks = page.locator("[data-looks] .fmkt-tile");
+    await looks.nth(1).waitFor();
+    assert.equal(await looks.nth(0).getAttribute("aria-checked"), "true", "the piece's own look is chosen");
+    await looks.nth(1).click();
+    await page.locator("[data-save]:not([disabled])").click();
+    const replace = page.locator("[data-replace]");
+    await replace.waitFor();
+    assert.equal((await made(page)).length, 0, "nothing is replaced yet");
+    assert.ok(await page.locator("[data-save]").isDisabled());
+    await replace.check();
+    await page.locator("[data-save]:not([disabled])").click();
+    await page.waitForFunction(() => (window as any).made.length === 1);
+  });
+  const after = await pieces.readPiece(orgId, item.id);
+  assert.equal(after.piece.variant, "dark");
+  assert.equal((after.definition as any).pages[0].children[0].frame.x, 20);
+});
+
+test("the setup window fits a phone", async () => {
   await open(async (page, shot) => {
-    await tile(page, "Next door").click();
-    await page.locator(".fmkt-pick .fmkt-row").first().waitFor();
-    const row = (await page.locator(".fmkt-pick .fmkt-row").first().boundingBox())!;
-    assert.ok(row.x + row.width <= 390);
-    await page.locator(".fmdx-modal-close").click();
-    await maker(page, "Next door");
-    await page.locator(".fmkt-row", { hasText: "Whitfield roof" }).click();
-    await page.locator(".fmkt-ok").waitFor();
-    await shot("maker-phone");
+    await tile(page, "Yard sign").click();
+    await page.locator("[data-looks] .fmkt-tile").nth(1).waitFor();
+    await page.locator("[data-save]:not([disabled])").waitFor();
+    await shot("setup-phone");
     const box = (await page.locator("[data-save]").boundingBox())!;
     assert.ok(box.y + box.height <= 780 && box.x + box.width <= 390);
+    const tiles = await page.locator(".fmkt-tile").evaluateAll((all) => all.map((tile) => tile.getBoundingClientRect().right));
+    assert.ok(tiles.every((right) => right <= 390), "every picture is on the screen");
   }, { width: 390, height: 780 });
 });
 

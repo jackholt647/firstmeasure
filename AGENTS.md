@@ -363,7 +363,10 @@ what a piece is filled in with, its print files or the `marketing_*` tools. A de
 `marketing`; a piece is an item in the Marketing folder. Pieces are public: they read only `marketing/public-data.ts`, so
 never add a project or a customer to that scope, and never write a claim the company has not entered into a design. A
 photo of a real home needs a recorded confirmation, checked on the server; nothing may skip it, the assistant included.
-Run `tests/marketing-suite.test.ts`, `tests/marketing-suite-logo.test.ts` and `tests/marketing-suite-browser.test.ts` for changes here.
+What a design asks and the looks it comes in are data in the design (`marketing/declaration.ts`), read by the setup
+window, the editor, printing and the assistant alike: never write code for one design, and marketing has no themes.
+Run `tests/marketing-suite.test.ts`, `tests/marketing-looks.test.ts`, `tests/marketing-suite-logo.test.ts` and
+`tests/marketing-suite-browser.test.ts` for changes here.
 
 ## Document variables
 

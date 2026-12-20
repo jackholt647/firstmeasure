@@ -6,6 +6,7 @@
 import type { JsonObject } from "../../platform/storage.js";
 import { FMDocModel } from "../schemas.js";
 import { inlinePhotos, isStock, photosIn } from "./images.js";
+import { valuesWithDefaults } from "./declaration.js";
 import { list, obj, publicCompany, sampleSubject, subjectParams, text, type Subject } from "./public-data.js";
 
 /** Widgets that print nothing but what a design gives them. Any other is left out: each reads a job in some way. */
@@ -23,16 +24,17 @@ function publicOnly(definition: JsonObject) {
   return definition;
 }
 
-export type MarketingOptions = { target?: "static" | "interactive"; subject?: Subject; themeId?: string; dpi?: number };
+export type MarketingOptions = { target?: "static" | "interactive"; subject?: Subject; dpi?: number };
 
-export async function marketingData(orgId: string, definition: JsonObject, subject: Subject, target: "static" | "interactive", themeId = text(obj(definition.theme_ref).theme_id)) {
-  const company = await publicCompany(orgId, target, themeId);
-  return { branding: company.branding, org: company.org, params: { ...company.params, ...subjectParams(orgId, definition, subject) } as JsonObject };
+/** The values a design is filled in with: the company's, its subject's and what was chosen for its options. */
+export async function marketingData(orgId: string, definition: JsonObject, subject: Subject, target: "static" | "interactive") {
+  const company = await publicCompany(orgId, target);
+  return { branding: company.branding, org: company.org, params: { ...company.params, ...subjectParams(orgId, definition, subject), ...valuesWithDefaults(definition, subject.values || {}) } as JsonObject };
 }
 
 export async function resolveMarketing(orgId: string, source: JsonObject, options: MarketingOptions = {}) {
   const definition = clone(source), target = options.target || "interactive", subject = options.subject || sampleSubject(definition);
-  const data = await marketingData(orgId, definition, subject, target, options.themeId || undefined);
+  const data = await marketingData(orgId, definition, subject, target);
   // Nothing outside these roots exists for the expressions in it.
   const scope: JsonObject = { org: data.org, params: data.params, project: {}, customer: {}, outputs: {}, doc: {}, components: FMDocModel.mergedComponents(definition, {}) };
   const resolved = publicOnly(FMDocModel.resolveBindings(definition, scope) as JsonObject);
@@ -41,7 +43,7 @@ export async function resolveMarketing(orgId: string, source: JsonObject, option
   const widget_data: JsonObject = {};
   FMDocModel.walkNodes(resolved, (node: JsonObject) => { if (node.type === "widget") widget_data[text(node.id)] = { url: text(obj(obj(node.props).config).url) }; });
   const { marketingTheme } = await import("../service.js");
-  const theme = await marketingTheme(orgId, options.themeId || text(obj(definition.theme_ref).theme_id), data.branding);
+  const theme = await marketingTheme(orgId, data.branding);
   return { resolved_definition: resolved, widget_data, widget_problems: {} as JsonObject, ...theme, scope, sources: {} as Record<string, unknown>, skipped_overrides: [] as unknown[], photos };
 }
 

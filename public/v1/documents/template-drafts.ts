@@ -123,6 +123,8 @@ export async function publishTemplateDraft(ctx: PlatformAuthContext, templateId:
   requireDocumentTypeEnabled(await documentCapabilityState(ctx.orgId), editing.template.document_type);
   const errors = templateDefinitionProblems(editing.definition);
   if (errors.length) throw badRequest("document_template_invalid", `The template is not valid: ${errors.join("; ")}`, { errors });
+  // A marketing design's every look is drawn and checked before it is published (marketing/quality.ts).
+  if (cleanText(editing.template.document_type) === "marketing") await (await import("./marketing/quality.js")).requireGoodLooks(ctx.orgId, editing.definition);
   const template = await publishDocumentTemplate(ctx.orgId, templateId, { definition: editing.definition, expected_version: Number(editing.template.current_version || 0) }, ctx);
   announce(ctx, templateId, "published", Number(template.revision || 0));
   return await readTemplateForEditing(ctx.orgId, templateId);

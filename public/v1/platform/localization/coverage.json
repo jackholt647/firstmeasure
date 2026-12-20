@@ -1,7 +1,7 @@
 {
   "files": 470,
   "namespaces": 137,
-  "messages": 21364,
+  "messages": 21370,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -447,9 +447,9 @@
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 225,
-      "candidates": 7,
-      "edits": 7
+      "references": 229,
+      "candidates": 8,
+      "edits": 8
     },
     {
       "file": "public/libraries/apps/documents/style-picker.js",

@@ -1907,8 +1907,13 @@ export async function templateDefinitionFor(orgId: string, documentValue: JsonOb
 }
 
 /** The colors and fonts a marketing design is drawn in: a theme and the company's brand, and nothing else of the theme. */
-export async function marketingTheme(orgId: string, themeId: string, branding: JsonObject) {
-  const themed = await resolveInstanceTheme(orgId, { document_type: "marketing", ...(themeId ? { theme_ref: { theme_id: themeId } } : {}) });
+/** Marketing has no theme to choose: every design is drawn with the type's fonts and the company's colors. Its looks are its own variants (marketing/declaration.ts). */
+export async function marketingTheme(orgId: string, branding: JsonObject) {
+  // FirstMate's own copy of the type's theme, whose colors come from the brand: an organization's edited copy of it
+  // (its own colors, its theme list) is not marketing's.
+  const themeId = cleanText(typeDefinitionFor("marketing").default_theme_id) || "thm_clean";
+  const platform = asObject(asObject((await import("../config-library/library.js")).libraryData("document_theme", themeId)).definition);
+  const themed = Object.keys(platform).length ? { theme: platform as JsonObject, theme_ref: { theme_id: themeId, version: null } } : await resolveInstanceTheme(orgId, { document_type: "marketing" });
   const theme_context = { branding, overrides: {} as JsonObject };
   return { ...themed, theme_vars: expandThemeFontVars(FMDocModel.resolveThemeTokens(themed.theme, theme_context)) as Record<string, string>, theme_context };
 }
@@ -1937,8 +1942,7 @@ export async function resolveDocumentInstance(
 ) {
   // A marketing design is public: it is filled in from its own small set of values (documents/marketing/resolve.ts).
   if (cleanText(documentValue.document_type) === "marketing") {
-    return await (await import("./marketing/resolve.js")).resolveMarketing(orgId, options.definition || await templateDefinitionFor(orgId, documentValue, options.templateVersion), {
-      target: options.target, themeId: cleanText(asObject(options.themeRef).theme_id) || cleanText(asObject(documentValue.theme_ref).theme_id) });
+    return await (await import("./marketing/resolve.js")).resolveMarketing(orgId, options.definition || await templateDefinitionFor(orgId, documentValue, options.templateVersion), { target: options.target });
   }
   if (cleanText(asObject(documentValue.module_ref).execution_id) && Object.keys(asObject(documentValue.module_resolved)).length) {
     const captured = cloneJson(asObject(documentValue.module_resolved)) as {
