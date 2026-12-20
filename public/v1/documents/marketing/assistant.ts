@@ -15,7 +15,7 @@ import { readTemplateForEditing, saveTemplateDraft, templateRow } from "../templ
 import { createDocumentTemplate, listDocumentThemes, MARKETING_FOLDER_ID, patchDocumentFolderItem } from "../storage.js";
 import { changePiece, checkPiece, createPiece, findJobs, findPeople, listDesigns, listPieces, MAX_PEOPLE, PERMISSION_WORDS, pieceDetail, pieceOf, previewDesign, printPiece, readDesign, readPiece, subjectsOf, type Asked, type PhotoPermission } from "./pieces.js";
 import { PRINT_FORMATS, type PrintFormat } from "./print.js";
-import { MADE_FROM, marketingOf, sampleSubject, type PhotoRef } from "./public-data.js";
+import { MADE_FROM, marketingOf, photoSlots, sampleSubject, type PhotoRef } from "./public-data.js";
 import { refit } from "./refit.js";
 import { marketingPagesInput } from "./resolve.js";
 
@@ -106,7 +106,7 @@ async function styleArg(run: AgentRun, wanted: unknown) {
   return cleanText(found.id);
 }
 const photosArg = (args: JsonObject): Record<string, PhotoRef> | undefined => args.library_photos === true ? {} : args.photos
-  ? Object.fromEntries(Object.entries(asObject(args.photos)).filter(([, id]) => cleanText(id)).map(([key, id]) => [key, { media_id: cleanText(id) }])) : undefined;
+  ? Object.fromEntries(Object.entries(asObject(args.photos)).filter(([, id]) => cleanText(id)).map(([key, id]) => [key, /^(ours|stock|library)$/i.test(cleanText(id)) ? {} : { media_id: cleanText(id) }])) : undefined;
 async function askedFrom(run: AgentRun, args: JsonObject): Promise<Asked> {
   const people = await peopleArg(run, asArray(args.people)), style = await styleArg(run, args.style), photos = photosArg(args);
   return { ...(cleanText(args.project_id) ? { project_id: cleanText(args.project_id) } : {}), ...(people ? { user_ids: people } : {}), ...(photos ? { photos } : {}), ...(style ? { theme_id: style } : {}), ...(cleanText(args.name) ? { name: cleanText(args.name).slice(0, 200) } : {}) };
@@ -122,6 +122,7 @@ async function showPiece(run: AgentRun, id: string, pages: number[] = []) {
     checkPiece(run.orgId, id)
   ]);
   return { piece_id: id, name: cleanText(item.name), product: marketingOf(definition).product, size: check.size, pages: check.pages, people: check.people, open: openAt(id), ...(check.warnings.length ? { warnings: check.warnings.map((warning) => warning.text) } : {}),
+    ...(piece.photos && photoSlots(definition).length ? { photos: Object.fromEntries(photoSlots(definition).map((slot) => [slot.key, piece.photos[slot.key]?.media_id || "ours"])) } : {}),
     ...(drawn.layoutProblems?.length ? { to_fix: drawn.layoutProblems } : {}), model_images: drawn.images.map((entry) => entry.image) };
 }
 
@@ -180,8 +181,8 @@ function tool(name: string, description: string, properties: JsonObject, require
 const choices: JsonObject = {
   project_id: { type: "string", description: "The job it is made from (marketing_jobs). Only its photos and its neighborhood or city are used." },
   people: { type: "array", items: { type: "string" }, description: "Whose card: names or user ids, or [\"everyone\"]. One file holds them all." },
-  photos: { type: "object", additionalProperties: { type: "string" }, description: "Which photo goes where: the design's photo key to a media id of the job (marketing_jobs with project_id). Leave out and the best ones are chosen." },
-  library_photos: { type: "boolean", description: "Use our own photos of homes and roofs instead of the job's. Needs no permission." },
+  photos: { type: "object", additionalProperties: { type: "string" }, description: "Which photo goes where: the design's photo key to a media id of the job (marketing_jobs with project_id), or \"ours\" for one of our stock photos in that place. Leave out and the best ones are chosen." },
+  library_photos: { type: "boolean", description: "Use our own stock photos of homes and roofs in every place instead of the job's. Needs no permission. For one place only, use photos." },
   style: { type: "string", description: "The document style (theme) to draw it in: its name or id." },
   photo_permission: { type: "string", description: "The person's own words, quoted from their latest message, that the homeowner agreed to these photos being used. Never write this yourself." }
 };

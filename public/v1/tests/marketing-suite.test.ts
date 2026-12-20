@@ -155,6 +155,11 @@ test("the assistant cannot give the homeowner's permission itself", async () => 
   assert.equal(asks.model_images.length, 2, "it sees the photos it asks about");
   const printed = process.env.CHROME_PATH ? await call("marketing_print", { piece: (await pieces.createPiece(ctx, id, { project_id: "job_none" } as any)).id, format: "trim" }, "") : null;
   if (printed) assert.match(printed.pdf_link, /^\/v1\/documents\/organizations\/[^/]+\/marketing\/pieces\/[^/]+\/pdf\?format=trim$/, "the address the route is at (src/app.ts)");
+  if (process.env.CHROME_PATH) {
+    const whole = await pieces.createPiece(ctx, id, { project_id: "job_many" } as any, { confirmed: true } as any);
+    const swapped = await call("marketing_change", { piece: whole.id, photos: { before: "ours" } }, "");
+    assert.deepEqual(swapped.photos, { before: "ours", after: "p_after" }, "one place, and the other stays");
+  }
   const jobs = await call("marketing_jobs", { search: "the Lincoln Avenue job" }, "");
   assert.equal(jobs.jobs[0].project_id, "job_many");
   assert.equal(jobs.jobs[0].city_shown, "Springfield");
