@@ -3104,7 +3104,10 @@
         settleBroughtBack.sizes.observe(at.el);
         const kept = keptOn(at.box, at.pageEl, [node], at.rotation);
         if (Math.abs(kept.top - at.box.top) + Math.abs(kept.left - at.box.left) < 1) continue;
-        node.frame = spotFor(id, kept, at.pageEl).frame;
+        // By how far it is off, so it stays in what holds it (a page's header). A few times at most: this draws again.
+        const tries = settleBroughtBack.tries || (settleBroughtBack.tries = {}), k = pageScale(at.pageEl).k;
+        if ((tries[id] = (tries[id] || 0) + 1) > 6) continue;
+        node.frame = Object.assign({}, node.frame, { x: roundPt(num(node.frame.x, 0) + (kept.left - at.box.left) / k), y: roundPt(num(node.frame.y, 0) + (kept.top - at.box.top) / k) });
         moved = true;
       }
       if (moved) renderCanvas();
@@ -16269,7 +16272,7 @@
         docProjection.reset();
         closeComponentCard();
         state.doc = reconcileAgentDocument(doc, !!(setOptions && setOptions.source === "agent"));
-        state.broughtBack = M.settleLostNodes(state.doc); nameParagraphs(state.doc);
+        state.broughtBack = M.settleLostNodes(state.doc); settleBroughtBack.tries = null; nameParagraphs(state.doc);
         if (samples) samples.bindsToText(state.doc);
         state.policy = computePolicy();
         state.flags = computeFlags(state.profile);
@@ -16360,7 +16363,7 @@
     // opened, without rewriting custom visual page geometry.
     state.doc = reconcileAgentDocument(state.doc, false);
     // What an earlier drag left outside every page is brought back; it is saved with the next edit, not by looking.
-    state.broughtBack = M.settleLostNodes(state.doc); nameParagraphs(state.doc);
+    state.broughtBack = M.settleLostNodes(state.doc); settleBroughtBack.tries = null; nameParagraphs(state.doc);
     if (samples) samples.bindsToText(state.doc);
     state.policy = computePolicy();
     const requestedProfile = PROFILE_FLAGS[opts.profile] ? opts.profile : (state.policy.base_profile && PROFILE_FLAGS[state.policy.base_profile] ? state.policy.base_profile : "document");

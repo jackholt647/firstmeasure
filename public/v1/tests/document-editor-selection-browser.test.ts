@@ -116,6 +116,22 @@ test("an item lost far outside its page is brought back when the template is ope
   });
 });
 
+test("an item lost from a page's header is brought back whole, and the page is drawn a few times, not for ever", async () => {
+  const definition: any = await template("tpl_change_order_default"), page0 = definition.pages[0];
+  page0.children.unshift({ id: "nd_head", type: "frame", name: "Header", frame: { h: 24, w: 460, x: 104, y: 16, z: 0, layout: "flow", rotation: 0, constraints: { h: "stretch", v: "top" } }, locks: {}, style: {}, visible: true,
+    props: { clip: false, page_region: "header", flow: { gap: 0, wrap: false, align: "stretch", padding: [0, 0, 0, 0], direction: "column" }, chain: { id: "doc_head", index: 0 } },
+    children: [{ ...financing({ x: 306, y: 4200, w: 180, h: 60, z: 1, layout: "absolute" }), anchor: "page" }] });
+  await open(definition, async (page) => {
+    await page.waitForTimeout(500);
+    const drawn = await page.evaluate(async () => { let n = 0; (window as any).handle.editor.on("render", () => { n++; }); await new Promise((done) => setTimeout(done, 1500)); return n; });
+    assert.ok(drawn < 4, `still drawing: ${drawn}`);
+    await teach(page);
+    const at = await box(page, "nd_fin");
+    assert.ok(at && at.x >= -1 && at.y >= -1 && at.x + at.w <= at.pw + 1 && at.y + at.h <= at.ph + 1, JSON.stringify(at));
+    assert.equal(await page.evaluate(() => (window as any).handle.editor.isDirty?.() ?? false), false);
+  });
+});
+
 test("clicking an empty page header changes nothing; typing in it makes it part of the template", async () => {
   await open(await template("tpl_change_order_default"), async (page) => {
     const header = page.locator(".fmde-stage [data-fmde-doc-placeholder]").first(), before = await saved(page), at = (await header.boundingBox())!;
