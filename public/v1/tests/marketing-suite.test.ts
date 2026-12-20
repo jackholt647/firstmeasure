@@ -160,6 +160,26 @@ test("the assistant cannot give the homeowner's permission itself", async () => 
   assert.equal(jobs.jobs[0].city_shown, "Springfield");
 });
 
+test("the assistant starts a new kind of piece and changes it in one call, with each person's own name on it", { skip: !process.env.CHROME_PATH && "CHROME_PATH is not set" }, async () => {
+  const { marketingTools } = await import("../documents/marketing/assistant.js"), { readTemplateForEditing } = await import("../documents/template-drafts.js");
+  const call = async (name: string, args: Record<string, unknown>): Promise<any> => await marketingTools.find((tool) => tool.name === name)!.execute({ ctx, orgId, agentId: "assistant", renders: [], changeLog: [], settings: {}, scratch: { userMessage: "" } } as any, args as any, "");
+  const words = { id: "nd_words", type: "text", frame: { x: 10, y: 10, w: 100, h: 40 }, props: { blocks: [{ type: "paragraph", align: "center", runs: [{ text: "Heading", weight: 800, size_pt: 14 }] }, { type: "paragraph", align: "center", runs: [{ text: "smaller", size_pt: 8 }] }] } };
+  const { FMDocModel } = await import("../documents/schemas.js"), base = design("company", [words]);
+  const blank = FMDocModel.createDocument({ title: "Leave behind" }) as any, whole = { ...blank, ...base, pages: base.pages.map((page) => ({ ...blank.pages[0], id: page.id, name: page.name, children: page.children.map((child: any) => ({ ...FMDocModel.createNode(child.type), ...child, ...(child.type === "shape" ? { style: {} } : {}) })) })) };
+  const from = await template("Leave behind", whole);
+  const made = await call("marketing_new_design", { from, name: "Inspection card", product: "Inspection card", width_in: 4, height_in: 9, made_from: "user" });
+  assert.equal(made.ok, true, JSON.stringify(made).slice(0, 300));
+  assert.ok(made.parts.length && made.model_images.length && made.person_fields);
+  const edited = await call("marketing_edit", { design: made.template_id, text: [{ node_id: "nd_words", text: "{{params.person_name}}\n{{params.person_phone | phone}}" }], layout: [{ op: "set", node_id: "nd_words", prop: "frame.w", value: 200 }] });
+  assert.equal(edited.ok, true, JSON.stringify(edited).slice(0, 300));
+  assert.equal(edited.model_images.length, 2);
+  const node = ((await readTemplateForEditing(orgId, made.template_id)).definition as any).pages[0].children.find((entry: any) => entry.id === "nd_words");
+  assert.equal(node.frame.w, 200);
+  assert.deepEqual(node.props.blocks.map((block: any) => block.align), ["center", "center"]);
+  assert.ok(node.props.blocks[0].runs[0].size_pt > node.props.blocks[1].runs[0].size_pt, "each line keeps its own look");
+  assert.match(JSON.stringify(await call("marketing_edit", { design: made.template_id, text: [{ node_id: "nope", text: "x" }] })), /nope is not text/);
+});
+
 test("print files: exact sizes, bleed, marks, two sides for each person, and no location left in a photo", { skip: !process.env.CHROME_PATH && "CHROME_PATH is not set" }, async () => {
   const id = await template("Printed", design("project", [photoNode("before", 20), photoNode("after", 110)], PHOTOS));
   const item = await pieces.createPiece(ctx, id, { project_id: "job_many" }, { confirmed: true });
