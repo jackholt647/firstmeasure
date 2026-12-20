@@ -129,7 +129,13 @@ that has to be remembered and removed.
 - The model keeps items reachable whoever moves them: after every command `settledFrame` refuses sizes that are not numbers
   and keeps widgets and lists on their page, and some of any artwork. A template opened with an item outside every page shows
   it on the nearest one (`settleLostNodes`); that is saved with the next edit, not by opening it.
-- Behind the text, an item is selected wherever it is what is seen at that point: not on words, a picture or a fill.
+- Behind the text, an item is selected wherever it is what is seen at that point: not on words, a picture or a fill. It is
+  drawn under the words in every mode and in the PDF.
+- In Doc, an item set in front of or behind the text that is dragged over a column of a row, or beside or just under
+  something in the text, goes into the text there (`intoTextAt`, `intoTextCommands`): the insertion line shows where, and
+  letting go is one step. Over a column it is stacked with what is there (a column holding one thing becomes a stack of
+  the two). Holding Alt keeps it where it is put, in front or behind. The tray still switches between in line, in front
+  and behind.
 
 ## Clicking in a page
 
