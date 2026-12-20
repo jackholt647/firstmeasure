@@ -125,6 +125,14 @@ async function showPiece(run: AgentRun, id: string, pages: number[] = []) {
     ...(drawn.layoutProblems?.length ? { to_fix: drawn.layoutProblems } : {}), model_images: drawn.images.map((entry) => entry.image) };
 }
 
+const fieldsIn = (text: string) => [...new Set([...text.matchAll(/\{\{\s*([a-z_]+(?:\.[a-z_]+)+)/gi)].map((match) => match[1]!))];
+/** A line shown only when its value is there goes by the value it now has: a phone line given a person's number no longer waits for the company's. */
+function followFields(node: JsonObject, was: string[], now: string[], text: string) {
+  const bind = asObject(node.bind), rule = cleanText(bind.if);
+  if (!rule || rule.startsWith("!") || was.join() === now.join()) return;
+  const { if: _if, ...rest } = bind, only = !text.replace(/\{\{[^}]*\}\}/g, "").trim();
+  node.bind = now.length ? { ...rest, if: now.map((path) => `not_empty(${path})`).join(only ? " || " : " && ") } : Object.keys(rest).length ? rest : null;
+}
 /** Words changed in place. A whole new text keeps the look each of its lines had, so a heading over a smaller line stays one. */
 function editText(definition: JsonObject, edits: JsonObject[]): string | null {
   for (const edit of edits) {
@@ -136,7 +144,9 @@ function editText(definition: JsonObject, edits: JsonObject[]): string | null {
       if (!replaced.count) return `"${cleanText(edit.find)}" is not in ${id} as written: use text. Nothing was saved.`;
       node.props = { ...props, blocks: replaced.blocks };
     } else {
-      node.props = { ...props, blocks: paragraphBlocks(String(edit.text ?? ""), node).map((block, index) => {
+      const written = current.flatMap((block) => asArray(block.runs).map((entry) => String(asObject(entry).text ?? ""))).join("\n"), text = String(edit.text ?? "");
+      followFields(node, fieldsIn(written), fieldsIn(text), text);
+      node.props = { ...props, blocks: paragraphBlocks(text, node).map((block, index) => {
         const like = current[Math.min(index, current.length - 1)], { text: _text, bind: _bind, ...look } = asObject(asArray(like?.runs)[0]), align = cleanText(like?.align);
         return { ...block, ...(align ? { align } : {}), runs: block.runs.map((entry) => ({ ...look, ...entry })) };
       }) };
