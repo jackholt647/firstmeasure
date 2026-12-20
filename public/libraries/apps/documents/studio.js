@@ -1076,7 +1076,7 @@
     const cardRow = (kind, id) => [...arrayValue(CARDS[kind]?.rows()), ...arrayValue(objectValue(state.filters[kind]).archivedRows)].find((row) => cleanText(row.id) === id);
     const studioTitle = () => globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio";
 
-    // A list whose things have no picture of their own (workflows: an icon) uses the short icon tile, more to a row.
+    // A list whose things have no picture of their own (workflows: an icon) uses the short icon tile, 3-4 to a desktop row.
     const ICON_ONLY = new Set(['workflow']);
     const gridClass = (kind) => ICON_ONLY.has(kind) ? 'fmdx-tile-grid fmdx-tile-grid-compact' : 'fmdx-tile-grid';
     function cardHtml(kind, row){
