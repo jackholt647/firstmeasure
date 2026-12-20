@@ -348,6 +348,17 @@
 
     const setConfig = (node, values, label) => editor.commit(Object.entries(values).map(([key, value]) => ({ type: 'node.set', node_id: node.id, prop: `props.config.${key}`, value })), label || 'widget-config');
     const configOf = (node, about) => Object.assign({}, about.defaults, obj(obj(node.props).config));
+    /** What a setting the document fills in shows now, as that setting's own kind of value; its default when it shows nothing usable. */
+    function shownSetting(node, field) {
+      const fallback = field.default === undefined ? null : field.default;
+      let value;
+      try { value = samples.configFor(node, editor.definition())[field.key]; } catch (error) { return fallback; }
+      if (value === null || value === undefined || value === '' || typeof value === 'object') return fallback;
+      if (field.kind === 'number') return Number.isFinite(Number(value)) ? Number(value) : fallback;
+      if (field.kind === 'toggle' || field.kind === 'checkbox' || field.kind === 'boolean') return value === true || value === 'true' || value === 1 || value === '1';
+      if (Array.isArray(field.options) && field.options.length) return field.options.some((option) => String(option && typeof option === 'object' ? option.value : option) === String(value)) ? value : fallback;
+      return value;
+    }
 
     /** Which situation and how many lines: only what the person looks at here changes. */
     function samplePart(node, about, after) {
@@ -460,8 +471,12 @@
         if (!editor.fieldVisible(field, config) || (field.record === 'only' && !record)) continue;
         const value = config[field.key];
         if (typeof value === 'string' && value.indexOf('{{') !== -1 && field.kind !== 'text' && field.kind !== 'textarea' && field.kind !== 'binding') {
-          const row = editor.fieldRow(field.label, button(t('tray_set_by_document', 'Set by the document'), 'fa-link', () => { setConfig(node, { [field.key]: field.default === undefined ? null : field.default }); redraw(); }));
-          explained(row, t('tray_set_here', 'Click to set it here instead'));
+          // As Plain text: it stops following the document and keeps what it shows now, to be changed here. One undo follows again.
+          const row = editor.fieldRow(field.label, button(t('tray_set_by_document', 'Set by the document'), 'fa-link', () => {
+            setConfig(node, { [field.key]: shownSetting(node, field) }); redraw();
+            root.setTimeout(() => { const input = tray.querySelector(`[data-tray-field="${field.key}"] input, [data-tray-field="${field.key}"] select, [data-tray-field="${field.key}"] textarea`); if (input) { input.focus({ preventScroll: true }); if (input.select) input.select(); } }, 60);
+          }));
+          explained(row, t('tray_keep_shown', 'Keep what it shows now, to change here'));
           box.appendChild(row);
           continue;
         }

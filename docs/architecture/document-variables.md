@@ -59,7 +59,8 @@ exception is **Plain text**: a value made plain text stops being a variable and 
 It is edited in place like any other text, one undo brings the variable back, and it prints as it is. There is no
 "words to print instead" field over a variable. The tray button, the words' menu ("Make this plain text") and the
 assistant (`document_template_variable_change` with `plain_text`) all do this; the assistant's `to_words` is for words
-the person named.
+the person named. A widget setting the document fills in works the same way: "Set by the document" in the tray keeps the
+value it shows now, ready to change there, and one undo makes it follow the document again.
 
 ## Why this is not the priority-fields picker
 
