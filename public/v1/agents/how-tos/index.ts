@@ -19,6 +19,7 @@ import { setUpSalesVisits } from "./entries/set_up_sales_visits.js";
 import { addAccessRole } from "./entries/add_access_role.js";
 import { fileReceiptsFromChat } from "./entries/file_receipts_from_chat.js";
 import { connectOutsideAgent } from "./entries/connect_outside_agent.js";
+import { makeMarketing } from "./entries/make_marketing.js";
 import { workCanvassing } from "./entries/work_canvassing.js";
 
 export type { HowToEntry, HowToRefs, HowToStep } from "./types.js";
@@ -40,7 +41,8 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   addAccessRole,
   fileReceiptsFromChat,
   connectOutsideAgent,
-  workCanvassing
+  workCanvassing,
+  makeMarketing
 ];
 
 const PLANNED_WARNING = "NOT BUILT YET. Do not attempt this step, do not substitute another feature for it, and tell the user it is not available yet.";

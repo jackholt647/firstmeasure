@@ -383,6 +383,13 @@ const definitions: CapabilityDefinition[] = [
     description: "Adds your own folders to Template Studio, beside the built-in Marketing folder."
   },
   {
+    key: "documents.marketing_suite",
+    kind: "feature",
+    parent: "documents.templates_studio",
+    label: "Marketing Suite",
+    description: "Ready-made roofing marketing in Template Studio's Marketing tab: postcards, flyers, door hangers, business cards and signs with the company's logo, colors, people and job photos, made and printed from there."
+  },
+  {
     key: "documents.project_folders",
     kind: "feature",
     label: "Project Document Folders",

@@ -11,6 +11,10 @@ const clean = (value: unknown) => String(value ?? '').trim();
  * A project this caller may see (`view_projects`) or change (`manage_projects`), with its branch and department
  * rules. A project the caller cannot see answers 404, as if it did not exist; one they see but may not change, 403.
  */
+/** Whether this person may open a project already read. `data` carries its `id`. */
+export const canViewProject = (ctx: PlatformAuthContext, data: Obj) => hasResourcePermission(ctx, "view_projects|manage_projects", data)
+  && canAccessDepartmentResource(ctx, data, "view_projects") && canSeeBranches(branchScope(ctx), [clean(data.branch_id) || "default"]);
+
 export async function readProjectForAccess(ctx: PlatformAuthContext, projectId: unknown, permission: "view_projects" | "manage_projects") {
   const id = clean(projectId);
   if (!id) throw badRequest("project_required", "Choose a project.");
@@ -21,10 +25,7 @@ export async function readProjectForAccess(ctx: PlatformAuthContext, projectId: 
   const data: Obj = { ...obj(document.data), id };
   if (data.deleted_at || data.trashed_at || data.in_trash) throw missing();
   const scope = branchScope(ctx), branches = [clean(data.branch_id) || "default"];
-  const visible = hasResourcePermission(ctx, "view_projects|manage_projects", data)
-    && canAccessDepartmentResource(ctx, data, "view_projects")
-    && canSeeBranches(scope, branches);
-  if (!visible) throw missing();
+  if (!canViewProject(ctx, data)) throw missing();
   if (permission === "manage_projects" && !(hasResourcePermission(ctx, "manage_projects", data) && canManageBranches(scope, branches))) {
     throw forbidden("project_manage_denied", "You cannot change this project.");
   }

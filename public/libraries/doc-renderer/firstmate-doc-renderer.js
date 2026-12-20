@@ -687,6 +687,11 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
   .fmdoc-signature-cta, .fmdoc-modal-overlay { display: none !important; }
 }
 
+.fmdoc-print-guides { position: absolute; inset: 0; z-index: 4000; pointer-events: none; }
+.fmdoc-print-safe { position: absolute; border: 1px dashed rgba(0, 160, 233, .75); }
+.fmdoc-print-clear { position: absolute; display: flex; align-items: center; justify-content: center; border: 1px dashed rgba(233, 30, 99, .8); background: repeating-linear-gradient(45deg, rgba(233, 30, 99, .07) 0 4px, transparent 4px 9px); font: 600 6pt/1.2 sans-serif; color: #c2185b; text-align: center; overflow: hidden; }
+.fmdoc-print-clear span { padding: 1pt 3pt; border-radius: 2pt; background: rgba(255, 255, 255, .85); }
+
 .fmdoc-print .fmdoc-page {
   margin: 0;
   box-shadow: none;
@@ -1305,6 +1310,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     elm.style.justifyContent = valign === "middle" || valign === "center" ? "center" : valign === "bottom" ? "flex-end" : "flex-start";
     if (props.line_height !== undefined && props.line_height !== null) elm.style.lineHeight = String(props.line_height);
     if (props.letter_spacing) elm.style.letterSpacing = pt(props.letter_spacing);
+    if (props.auto_fit === true || props.auto_fit === "line") elm.setAttribute("data-fmdoc-fit", props.auto_fit === "line" ? "line" : "true");
     renderTextBlocks(elm, node, rctx);
   }
 
@@ -2388,7 +2394,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     if (page.style) applyNodeStyle(section, { type: "frame", style: page.style }, rctx);
 
     // Page-master chrome renders UNDER content (data-chrome, non-interactive).
-    const master = pageMasterForPage(rctx.theme, page);
+    // A piece cut to size (settings.print) has its own artwork: a theme's is drawn for letter paper.
+    const master = rctx.doc && rctx.doc.settings && rctx.doc.settings.print ? null : pageMasterForPage(rctx.theme, page);
     // Authored page coordinates are the output coordinates. Theme masters may
     // paint chrome and advertise a safe area, but must not silently move page
     // content only in previews/PDFs. A legacy caller can still opt into the
@@ -3680,6 +3687,57 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     state.readyPromise = finalize(state, paper);
   }
 
+  /**
+   * props.auto_fit ("line": on one line, whatever its height): words too long for a box of a set height are drawn smaller until they fit, down to half size (a
+   * long name on a business card). Layout is read for every box first, then written.
+   */
+  function fitTexts(state) {
+    const boxes = state.root ? Array.from(state.root.querySelectorAll('[data-fmdoc-fit]')) : [];
+    const fits = (box, blocks) => {
+      const room = box.style.height && box.style.height !== "auto" ? box.clientHeight + 1 : Infinity;
+      let used = 0;
+      for (const block of blocks) { used += block.getBoundingClientRect().height / scale; if (block.scrollWidth > block.clientWidth + 1) return false; }
+      return used <= room;
+    };
+    const scale = Number(state.opts.scale) || 1;
+    for (const box of boxes) {
+      const blocks = Array.from(box.children).filter((child) => child.classList.contains("fmdoc-block"));
+      // Lines keep their own height: as flex items they would be squeezed onto one another instead.
+      const oneLine = box.getAttribute("data-fmdoc-fit") === "line";
+      for (const block of blocks) { block.style.flexShrink = "0"; if (oneLine) for (const part of [block, ...block.querySelectorAll("*")]) part.style.whiteSpace = "nowrap"; }
+      if (!blocks.length || !box.clientHeight || (!oneLine && (!box.style.height || box.style.height === "auto"))) continue;
+      for (let size = 1; size >= 0.5; size -= 0.04) {
+        if (size < 1) for (const block of blocks) block.style.zoom = String(Math.round(size * 100) / 100);
+        if (fits(box, blocks)) break;
+      }
+    }
+  }
+
+  /**
+   * opts.printGuides, for an editor: how close to the edge words may come on a printed piece, and what must stay empty
+   * (settings.print: safe_pt, keep_clear). The page's own edge is where it is cut. Never in a preview or a PDF.
+   */
+  function drawPrintGuides(state) {
+    const print = state.opts.printGuides === true && docOf(state).settings && docOf(state).settings.print;
+    if (!print) return;
+    state.pageEls.forEach((pageEl, index) => {
+      const layer = h("div", "fmdoc-print-guides");
+      layer.setAttribute("aria-hidden", "true");
+      const safe = h("div", "fmdoc-print-safe");
+      safe.style.inset = pt(Number(print.safe_pt) || 9);
+      layer.appendChild(safe);
+      for (const zone of Array.isArray(print.keep_clear) ? print.keep_clear : []) {
+        if (Number(zone.page || 1) !== index + 1) continue;
+        const box = h("div", "fmdoc-print-clear");
+        box.style.left = pt(zone.x); box.style.top = pt(zone.y); box.style.width = pt(zone.w); box.style.height = pt(zone.h);
+        if (zone.shape === "circle") box.style.borderRadius = "50%";
+        if (zone.label) box.appendChild(h("span", "", cleanText(zone.label)));
+        layer.appendChild(box);
+      }
+      pageEl.appendChild(layer);
+    });
+  }
+
   function finalize(state, paper) {
     // Read the scale at completion time, not build-start time — setScale()
     // may have changed it while pages were still building.
@@ -3723,10 +3781,13 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
             state.destroyers.push(function () { observer.disconnect(); });
           }
         }
-        return imagesReady(state.root);
+        drawPrintGuides(state);
+        const fonts = state.root.querySelector('[data-fmdoc-fit]') && document.fonts && document.fonts.ready;
+        return Promise.all([imagesReady(state.root), fonts]);
       })
       .then(() => {
         if (state.destroyed || !state.root) return null;
+        fitTexts(state);
         const scale = liveScale();
         if (state.scaleWrap && scale !== 1) {
           state.root.style.height = state.scaleWrap.offsetHeight * scale + "px";

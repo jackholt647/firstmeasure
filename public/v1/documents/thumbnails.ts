@@ -140,6 +140,11 @@ const KINDS: Record<ThumbnailKind, Kind> = {
       const definition = asObject(row.definition);
       return { stamp, content: async () => {
         const page = Math.max(1, Math.round(Number(choice.page) || 1));
+        const marketing = await import("./marketing/pieces.js"), piece = marketing.pieceOf(row);
+        if (piece) {
+          const { marketingPagesInput } = await import("./marketing/resolve.js"), drawn = await marketingPagesInput(orgId, definition, { subject: (await marketing.subjectsOf(orgId, piece))[0]! });
+          return { depends: [page, drawn.input.resolved_definition, drawn.input.theme, drawn.input.themeContext, drawn.input.widgetData], draw: () => pageOf(drawn, cleanText(row.name), page) };
+        }
         const input = await documentPagesInput(orgId, { document_type: "generic", status: "draft", title: cleanText(row.name), ...(filled(definition.params) ? { params: sampleParams(definition) } : {}), ...(filled(definition.theme_ref) ? { theme_ref: definition.theme_ref } : {}) }, definition, (data, resolved) => sampledWidgetData(orgId, definition, resolved, data));
         return { depends: [page, input.input.resolved_definition, input.input.theme, input.input.themeContext, input.input.widgetData], draw: () => pageOf(input, cleanText(row.name), page) };
       } };

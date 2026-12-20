@@ -2544,6 +2544,9 @@
     if (!doc || doc.kind === "view" || !Array.isArray(doc.pages) || !themeHasLayout(theme)) return doc;
     if (doc.metadata && doc.metadata.theme_disabled === true) return doc;
     if (paperDimensions(doc).fill) return doc;
+    // A piece cut to size (a postcard, a business card) keeps its own layout: a theme's margins and page designs are
+    // for letter paper, so from a theme it takes colors, fonts and text styles only.
+    if (doc.settings && doc.settings.print) return doc;
     const placeRegions = (nodes, layout) => {
       let changed = false;
       const out = (nodes || []).map((node) => {

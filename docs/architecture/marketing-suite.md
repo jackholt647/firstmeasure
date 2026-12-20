@@ -1,0 +1,73 @@
+# Marketing suite
+
+Postcards, flyers, door hangers, business cards, a yard sign, a referral card and a rack card, in Template Studio's
+Marketing tab. They are filled in with the company, a job or a person, and printed.
+
+## One system, not a second one
+
+A **design** is a document template with `document_type: "marketing"`: the same editor, themes, variables, drafts,
+versions and thumbnails. It adds three things to the definition:
+
+- `settings.paper.size` is the finished (trim) size.
+- `settings.print` is `{ bleed_pt, safe_pt, min_dpi, keep_clear }`. `keep_clear` lists areas that stay empty (a door
+  hanger's hole, a postcard's address). The editor draws the trim, safe and keep-clear lines; nothing printed has them.
+- `metadata.marketing` is `{ made_from: "company" | "project" | "user", product, size }`.
+
+A photo a design asks for is a param of type `media` with a `photo_role` and a library photo (`asset:<sha256>`) as its
+default. FirstMate's designs are config library entries (`document_template`, seeding `marketing_suite`), and so are the
+photos (library assets, one copy for every company).
+
+A **piece** is what is made from a design: an item in the Marketing folder with its own copy of the definition, bindings
+still live, and a `piece` record: which design and version, whom it is about, its photos, and who confirmed them. Only
+`documents/marketing/pieces.ts` writes `piece`; the ordinary folder item routes cannot. Uploads in the folder are
+unchanged. The type is `apart`: it is never offered as a job's document.
+
+Code: `public/v1/documents/marketing/`, `public/libraries/apps/documents/marketing.js`.
+
+## Public data only
+
+A piece is handed to strangers, so it is not filled in from the job. `public-data.ts` builds the whole scope: the
+company's own details, `params` (services, the website for a QR code, the area, the person on a card, the photos), and
+nothing else. `project` and `customer` are empty. A design that binds to a customer's name prints nothing, because the
+value was never read. Never add the project or the customer to that scope.
+
+- The area is the neighborhood or city, and never holds a digit.
+- What a person types is checked when it is printed: the customer's names, phones, emails and street stop the file.
+- Default copy says only what is true of any roofer. No reviews, ratings, years, licenses, warranties or discounts.
+- The QR code opens the company's own website. Website forms are embedded and have no address of their own. With no
+  website there is no code.
+
+## Photos of someone's home
+
+`photos.ts` offers a job's photos and chooses the best for each place (before, after, exterior), never a satellite or
+street view image. A piece with a real photo is not saved or printed until someone confirms that the homeowner agreed and
+that no house number, license plate or face can be seen. The server refuses with `photo_permission_needed`; the
+confirmation is kept on the piece with the person, the time and the photos. A photo added later is confirmed on its own.
+
+The printed file holds the pixels only: every photo is redrawn at the size it is printed, without its location or camera
+details.
+
+## Print
+
+`trim` is the exact size, `bleed` adds the bleed on every side, `marks` adds crop marks outside it. PDFs carry TrimBox
+and BleedBox, and fonts are embedded. Front and back are pages 1 and 2. Cards for several people are one file. A photo
+below `min_dpi` at its printed size is a warning, never a refusal.
+
+Text that must stay in its box uses `props.auto_fit`: `true` shrinks to fit the box, `"line"` keeps one line.
+
+## The assistant
+
+`marketing_*` tools (`assistant.ts`): list, find a job and its photos, make, view, change, edit, print, and start a new
+design. `document_template_*` tools change a design. Photo permission is a quote of the person's latest message, checked
+on the server against that message and the question before it (`photoWordProblem`); the model cannot give it. The recipe
+is `make_marketing`.
+
+## Who has it
+
+The organization switch `documents.marketing_suite`, off by default and on in the default configuration for new
+companies. The designs are written for roofing, so a company that said it does something else is not given them
+(`marketingSuiteFits`).
+
+## Tests
+
+`tests/marketing-suite.test.ts` and `tests/marketing-suite-browser.test.ts` in `public/v1`.

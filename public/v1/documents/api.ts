@@ -3,6 +3,7 @@ import { canAccessDepartmentResource, hasResourcePermission, matchesDepartmentFi
 import { documentSummary } from "./summary.js";
 import { DEFAULT_PINNED_TEMPLATE_IDS, readDocumentDeliveryDefaults, readOrganizationDocumentTypes, readPinnedTemplateIds, saveOrganizationDocumentTypes, savePinnedTemplateIds } from "./settings.js";
 import { registerDocumentWidgetRoutes } from "./widgets/api.js";
+import { registerMarketingRoutes } from "./marketing/api.js";
 import { widgetCatalogEntries } from "./widgets/samples.js";
 import { registerDocumentTagRoutes } from "./tag-catalog.js";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
@@ -309,7 +310,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const templates = (await listDocumentTemplates(orgId, {
       document_type: cleanText(query.document_type) || undefined,
       status: cleanText(query.status) || undefined
-    })).filter((template) => documentTypeEnabled(capabilityState, template.document_type) && canAccessDepartmentResource(departmentCtx, template, "view_projects") && hasResourcePermission(departmentCtx, "view_projects", template) && matchesDepartmentFilter(departmentCtx, template, cleanText(query.department_id)));
+    })).filter((template) => (cleanText(template.document_type) !== "marketing" || cleanText(query.document_type) === "marketing") && documentTypeEnabled(capabilityState, template.document_type) && canAccessDepartmentResource(departmentCtx, template, "view_projects") && hasResourcePermission(departmentCtx, "view_projects", template) && matchesDepartmentFilter(departmentCtx, template, cleanText(query.department_id)));
     const { mayEditThumbnail, withThumbnails } = await import("./thumbnails.js");
     const pictured = await withThumbnails(orgId, "template", templates, { drafts: await mayEditThumbnail(departmentCtx, "template") });
     return { ok: true, templates: pictured.map(templateRow), count: templates.length, department_context: relevantDepartmentContext(departmentCtx) };
@@ -718,9 +719,13 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/folders/:folderId/items/:itemId/pdf", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
-    const rendered = await generateFolderItemPdf(orgId, getParam(request.params, "itemId"));
+    const marketing = await import("./marketing/pieces.js"), itemId = getParam(request.params, "itemId");
+    // A marketing piece has its own checks before it leaves (photo permission, nothing of the customer's).
+    const rendered = marketing.pieceOf(await readDocumentFolderItem(orgId, itemId)) ? await marketing.printPiece(orgId, itemId, "trim") : await generateFolderItemPdf(orgId, itemId);
     return sendPdf(reply, { contentType: "application/pdf", fileName: rendered.fileName, bytes: rendered.bytes });
   });
+
+  registerMarketingRoutes(app, sendPdf);
 
   // -------------------------------------------------------------------------
   // Catalog (editor palette data)

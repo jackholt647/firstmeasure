@@ -198,7 +198,7 @@ async function projectPhotos(orgId: string, projectId: string) {
   }));
 }
 
-async function photoPicture(orgId: string, mediaId: string) {
+export async function photoPicture(orgId: string, mediaId: string) {
   for (const variant of ["thumb_640", "thumb", "original"]) {
     const file = await readMediaFile(orgId, mediaId, variant).catch(() => null) as unknown as JsonObject | null;
     const bytes = file?.bytes as Buffer | undefined;

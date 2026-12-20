@@ -335,7 +335,7 @@
         return {
           title: logo ? t('tray_logo', 'Logo') : t('tray_picture', 'Picture'), icon: logo ? 'fa-building' : 'fa-image', samples: [], controls: [], looks: [], fields: [],
           explain: logo && bound ? [host.hasLogo === false ? t('tray_logo_sample', 'Your company has no logo yet, so this shows a sample. Add yours in company settings and every document has it.') : t('tray_logo_explain', 'Your company’s logo. Change it once in company settings and every document has it.')]
-            : bound ? [t('tray_picture_bound', 'This picture comes from the job when a document is made.')] : []
+            : bound && !(editor.pictureField && editor.pictureField(node)) ? [t('tray_picture_bound', 'This picture comes from the job when a document is made.')] : []
         };
       }
       const names = { table: [t('tray_table', 'Table'), 'fa-table'], shape: [t('tray_shape', 'Shape'), 'fa-shapes'], frame: [text(node.name) || t('tray_section', 'Section'), 'fa-square'], text: [t('tray_text', 'Text'), 'fa-font'] };

@@ -21,6 +21,8 @@ export type DocumentTypeDefinition = {
    * (a purchase order goes to its supplier), with no portal link.
    */
   private?: boolean;
+  /** Not a document of a job, so not offered where a kind of document is chosen (marketing has its own tab). */
+  apart?: boolean;
 };
 
 /** A document of this type is never shown or linked to the customer. */
@@ -41,7 +43,7 @@ export function documentType(id: string): DocumentTypeDefinition | null {
 }
 
 export function listDocumentTypes(): DocumentTypeDefinition[] {
-  return [...registry.values()];
+  return [...registry.values()].filter((type) => !type.apart);
 }
 
 // ---------------------------------------------------------------------------
@@ -295,6 +297,18 @@ registerDocumentType("scope_of_work", {
   label: "Scope of work", icon: "fa-list-check",
   param_schema: { project: { type: "entity", entity: "project" }, scope_items: { type: "list", items: { type: "pricebook_line" } } },
   output_schema: {}, default_theme_id: "thm_margin"
+});
+
+// Postcards, flyers, cards and signs (docs/architecture/marketing-suite.md). Public, so never a job's document: made in
+// Template Studio's Marketing tab, kept in its folder and filled in from documents/marketing/public-data.ts alone.
+registerDocumentType("marketing", {
+  label: "Marketing",
+  icon: "fa-bullhorn",
+  param_schema: {},
+  output_schema: {},
+  default_theme_id: "thm_clean",
+  private: true,
+  apart: true
 });
 
 registerDocumentType("generic", {
