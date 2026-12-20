@@ -655,9 +655,21 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-thumb.screen img,.fmdx-thumb.photo img{width:100%;height:100%;align-self:auto;object-fit:cover;object-position:top;border-radius:0;box-shadow:none}
 .fmdx-thumb.photo img{object-position:center}
 .fmdx-thumb-file{align-self:end;height:100%;aspect-ratio:17/22;display:grid;place-items:center;border-radius:4px 4px 0 0;background:#fff;box-shadow:0 6px 18px rgba(16,24,40,.12);color:#667085;font-size:15px;font-weight:1000;letter-spacing:.04em}
+/* A workflow is an icon (documents/workflows/icon.ts): a calm panel in the brand's tint, the same size as any picture. */
+.fmdx-thumb.fmdx-thumb-icon{padding:0;background:color-mix(in srgb,var(--fmdx-primary,#d93025) 9%,var(--fm-surface,#fff));color:var(--primary-readable,var(--fmdx-primary,#d93025))}
+.fmdx-thumb.fmdx-thumb-icon i{font-size:52px;opacity:.9;animation:fmdx-thumb-in .22s ease both}
+.fmdx-version .fmdx-thumb.fmdx-thumb-icon{padding:0}.fmdx-version .fmdx-thumb.fmdx-thumb-icon i{font-size:34px}
+.fmdx-version-icon{display:grid;place-items:center;width:min(100%,220px);aspect-ratio:1;margin:8px auto 18px;border-radius:16px}
+.fmdx-version-icon i{font-size:72px}
+.fmdx-version-pages.fmdx-version-flow{height:auto;max-height:68vh;align-items:center;padding:22px}
+.fmdx-version-steps{margin:0;padding:0 0 0 22px;display:grid;gap:6px;font-weight:700;color:var(--fm-text,#111827)}
+.fmdx-icon-field{display:flex;align-items:center;gap:12px;margin:0 0 16px}
+.fmdx-icon-field .fmdx-thumb{width:56px;aspect-ratio:1;flex:none;border:0;border-radius:12px}.fmdx-icon-field .fmdx-thumb i{font-size:24px}
+.fmdx-icon-field>div{display:grid;gap:4px;min-width:0}.fmdx-icon-field small{color:var(--fm-muted,#667085);font-weight:600}
+.fmdx-icon-field-actions{display:flex;gap:6px;flex-wrap:wrap}
 @keyframes fmdx-thumb-in{from{opacity:0}to{opacity:1}}
 @keyframes fmdx-thumb-wait{from{opacity:.35}to{opacity:.8}}
-@container fmdx-studio (max-width:560px){.fmdx-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fmdx-tile .fmdx-thumb:not(.screen):not(.photo){padding:8px 8px 0}.fmdx-tile-info{padding:9px 10px 11px}.fmdx-tile>:is([data-card-menu],[data-card-pin]){top:6px;width:26px;height:26px;min-width:0;border-radius:8px;font-size:11px}.fmdx-tile>[data-card-menu]{right:6px}.fmdx-tile>[data-card-pin]{left:6px}.fmdx-tile>[data-card-versions]{right:4px;bottom:4px}.fmdx-list-tools input.fm-slot-item{flex:1 1 0}.fmdx-list-tools .fm-slot-menu-wrap{flex:0 1 auto;max-width:60%}.fmdx-versions-row{gap:10px;padding:12px 44px 12px 12px}}
+@container fmdx-studio (max-width:560px){.fmdx-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fmdx-tile .fmdx-thumb:not(.screen):not(.photo):not(.fmdx-thumb-icon){padding:8px 8px 0}.fmdx-tile-info{padding:9px 10px 11px}.fmdx-tile>:is([data-card-menu],[data-card-pin]){top:6px;width:26px;height:26px;min-width:0;border-radius:8px;font-size:11px}.fmdx-tile>[data-card-menu]{right:6px}.fmdx-tile>[data-card-pin]{left:6px}.fmdx-tile>[data-card-versions]{right:4px;bottom:4px}.fmdx-list-tools input.fm-slot-item{flex:1 1 0}.fmdx-list-tools .fm-slot-menu-wrap{flex:0 1 auto;max-width:60%}.fmdx-versions-row{gap:10px;padding:12px 44px 12px 12px}.fmdx-tile .fmdx-thumb.fmdx-thumb-icon i{font-size:38px}}
 @media (prefers-reduced-motion:reduce){.fmdx-tile{transition:none}.fmdx-thumb img,.fmdx-thumb.pending:empty::before{animation:none}}
 .fmdx-new-card{border:2px dashed #cdd4e4;border-radius:16px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;color:#667085;font:inherit;font-size:12.5px;font-weight:1000;cursor:pointer}
 .fmdx-new-card:hover{border-color:var(--fmdx-primary,#d93025);color:var(--primary-readable,var(--fmdx-primary,#d93025))}
@@ -1218,3 +1230,6 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-theme-workspace .fmaf .fmdx-theme-publish{height:34px;font-size:12.5px;border-radius:10px;padding:0 13px}
 /* One widget (the theme): no tab strip for it. */
 .fmdx-theme-workspace [data-fmaf-chips]{display:none}
+.fmdx-icon-dialog{width:min(440px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);box-sizing:border-box;padding:0;border:0;border-radius:12px;background:transparent;overflow:auto}
+.fmdx-icon-dialog::backdrop{background:rgba(16,24,40,.45)}
+.fmdx-icon-dialog>[data-icon-close]{position:absolute;top:8px;right:8px;z-index:1}

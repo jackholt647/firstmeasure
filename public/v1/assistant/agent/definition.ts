@@ -7,6 +7,7 @@ import { themeTools, themeInstructions } from '../../documents/theme-assistant.j
 import { documentTemplateEditingInstructions, documentTemplateEditingTools } from '../../documents/template-assistant.js';
 import { marketingInstructions, marketingTools } from '../../documents/marketing/assistant.js';
 import { documentThumbnailTools } from '../../documents/thumbnail-assistant.js';
+import { workflowIconTools } from '../../documents/workflows/icon.js';
 import { flowsTools, flowsInstructions, flowConversationContext } from '../../flows/assistant.js';
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
@@ -205,6 +206,7 @@ const TOOLS: AgentTool[] = [
   // Document templates: open one in its editor, change its wording, layout and data (documents/template-assistant.ts).
   ...documentTemplateEditingTools,
   ...documentThumbnailTools,
+  ...workflowIconTools,
   // Marketing: postcards, flyers, door hangers, business cards and more, for the company, a job or people.
   ...marketingTools,
   ...flowsTools,

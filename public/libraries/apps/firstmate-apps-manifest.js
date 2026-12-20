@@ -32,7 +32,7 @@
   // What the project Financials tab and each of its versions load besides its own file.
   // What Financials versions A, B and C share (GP-607): the Reports view and the Settings view.
   const moneyVersionSharedBundles = () => [versionedBundle('money/reports.js', '20261208-gp625'), versionedBundle('money/settings.js', '20261208-gp626')];
-  const moneyTabLibBundles = [gifDisplayBundle, versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../documents-api/documents-api.js', '20261219-marketing'), versionedBundle('photos/feed.js', '20261207-gp583'), versionedBundle('receipts/app.js', '20261119-gp109')];
+  const moneyTabLibBundles = [gifDisplayBundle, versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../documents-api/documents-api.js', '20261220-wficon'), versionedBundle('photos/feed.js', '20261207-gp583'), versionedBundle('receipts/app.js', '20261119-gp109')];
   const widgetBundles = [gifDisplayBundle,...['scope-data','runtime','project-widgets'].map(name=>versionedBundle('../platform-widgets/'+name+'.js',name==='runtime'?'20261201-gp449':name==='project-widgets'?'20261124-gp212-grow':'20261003-project-widgets-v1'))];
   // Saving a tick, switch or rating the person can flip faster than the server answers (GP-249).
   const latestWriteBundle = versionedBundle('../platform-latest-write/platform-latest-write.js', '20261125-gp249');
@@ -228,7 +228,7 @@
       // generator moves into the workflow runtime at legacy teardown.
       dependencies: ['pricebook.bridge', 'project.proposal'],
       bundles: [
-        versionedBundle('../documents-api/documents-api.js', '20261219-marketing'),
+        versionedBundle('../documents-api/documents-api.js', '20261220-wficon'),
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261219-marketing'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261219-widgets'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261219-marketing'),
@@ -256,7 +256,7 @@
         studioDocument: { history:'push' }
       },
       bundles: [
-        versionedBundle('../documents-api/documents-api.js', '20261219-marketing'),
+        versionedBundle('../documents-api/documents-api.js', '20261220-wficon'),
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261219-marketing'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261219-widgets'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261219-marketing'),
@@ -272,7 +272,7 @@
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
         versionedBundle('../brand-kit/brand-kit.js', '20261006-firstmeasure-localization-v1'),
         versionedBundle('documents/template-editor.js', '20261219-marketing'),
-        versionedBundle('documents/studio.js', '20261219-marketing2')
+        versionedBundle('documents/studio.js', '20261220-wficon')
       ]
     },
     {
@@ -534,7 +534,7 @@
         { id: 'reports', get label(){ return globalThis.PlatformTerminology?.get?.('reports.reports', 'Reports') || (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_reports","Reports") ?? "Reports"); }, icon: 'fa-file-lines', route: { documentsKind: 'report' } }
       ],
       bundles: [
-        versionedBundle('../documents-api/documents-api.js', '20261219-marketing'),
+        versionedBundle('../documents-api/documents-api.js', '20261220-wficon'),
         versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261119-gp69'),
         versionedBundle('documents/company.js', '20261204-gp512-new')
