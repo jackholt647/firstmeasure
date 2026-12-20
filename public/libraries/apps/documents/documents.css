@@ -595,6 +595,7 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-tile-info strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:13px;line-height:1.28;font-weight:1000;overflow-wrap:anywhere}
 .fmdx-tile-info small{display:flex;align-items:center;gap:5px;min-width:0;min-height:14px;color:#667085;font-size:10.5px;font-weight:850}
 .fmdx-tile-info small span:not(.fmdx-theme-dots){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmdx-tile-info small .fmdx-theme-dots{flex:none;gap:0}.fmdx-tile-info small .fmdx-theme-dots i+i{margin-left:-4px}
 .fmdx-tile-info small .fa-star{flex:none;color:#d99a00;font-size:10px}
 .fmdx-tile>.fmdx-icon-btn{position:absolute;z-index:1;background:#fff}
 .fmdx-tile>.fmdx-icon-btn[hidden]{display:none}

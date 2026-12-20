@@ -272,7 +272,7 @@
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
         versionedBundle('../brand-kit/brand-kit.js', '20261006-firstmeasure-localization-v1'),
         versionedBundle('documents/template-editor.js', '20261219-widgets'),
-        versionedBundle('documents/studio.js', '20261219-list')
+        versionedBundle('documents/studio.js', '20261219-list2')
       ]
     },
     {
