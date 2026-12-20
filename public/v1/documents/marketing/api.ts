@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requirePlatformAuth } from "../../platform/auth.js";
-import { forbidden } from "../../platform/errors.js";
+import { badRequest, forbidden } from "../../platform/errors.js";
 import type { JsonObject } from "../../platform/storage.js";
 import { changePiece, checkPiece, createPiece, findJobs, findPeople, listDesigns, pieceDetail, PERMISSION_WORDS, photoFields, previewDesign, printPiece, readDesign } from "./pieces.js";
 import { PRINT_FORMATS } from "./print.js";
@@ -42,6 +42,16 @@ export function registerMarketingRoutes(app: FastifyInstance, sendPdf: (reply: F
     const definition = (await readDesign(ctx.orgId, param(request, "templateId")).catch(async () => { await readDocumentTemplate(ctx.orgId, param(request, "templateId")); return { definition: {} as JsonObject }; })).definition;
     const data = await marketingData(ctx.orgId, definition, sampleSubject(definition), "interactive");
     return { ok: true, org: data.org, params: data.params };
+  });
+
+  /** The company's phone number, added where it is missed: the same value Settings keeps, and nothing else of it. */
+  app.post(`${at}/phone`, async (request) => {
+    const ctx = await maker(request), { phone: typed } = z.object({ phone: z.string().trim().min(1).max(40) }).strict().parse(request.body ?? {});
+    const phone = (await import("../../platform/identity_phone.js")).formatSignupPhone(typed);
+    if (!phone) throw badRequest("invalid_phone_number", "Enter a full phone number, with the country code outside the US and Canada.");
+    const held = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
+    await (await import("../../platform/storage.js")).mutateGlobal(ctx.orgId, (current) => ({ data: { contact: { ...held(held(current.data).contact), phone } } }));
+    return { ok: true, phone };
   });
 
   const searched = (request: FastifyRequest) => String((request.query as JsonObject).search || "").slice(0, 120);

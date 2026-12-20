@@ -79,26 +79,27 @@ export function websiteAddress(value: unknown): string {
   } catch { return ""; }
 }
 
-/** Company values every piece may print, with what its design needs to place the logo on paper and on a photo. */
-export async function publicCompany(orgId: string, target: "static" | "interactive") {
-  const { organizationBranding, organizationLogoUrl, documentScopeEntities } = await import("../service.js");
+/** Company values every piece may print, with what its design needs to place the logo (`logo_on`, logo.ts) on each background. */
+export async function publicCompany(orgId: string, target: "static" | "interactive", themeId = "") {
+  const { organizationBranding, organizationLogoUrl, documentScopeEntities, marketingTheme } = await import("../service.js");
   const [branding, entities] = await Promise.all([organizationBranding(orgId), documentScopeEntities(orgId, {}, {})]);
   const org = obj(entities.org);
   const [inline, shown] = await Promise.all([organizationLogoUrl(orgId, branding, org, true), target === "static" ? null : organizationLogoUrl(orgId, branding, org, false)]);
-  const { logoPaper } = await import("./images.js");
   const logo = target === "static" ? inline : shown || "";
   const site = websiteAddress(org.website);
   const profile = await (await import("../../company-profile/profile.js")).readCompanyProfile(orgId).catch(() => null);
   const entered = (profile?.services || []).map((service) => SERVICE_WORDS[service.id] || service.label);
   const services = (entered.length ? entered : ROOF_SERVICES).slice(0, 6);
-  const paper = await logoPaper(inline);
+  const { theme_vars } = await marketingTheme(orgId, themeId, branding);
+  const marks = await (await import("./logo.js")).logoMarks(inline, text(theme_vars["--fm-primary"]));
+  const paper = marks?.paper.plate || "#ffffff";
   return {
     branding,
     org: {
       name: text(org.name), phone: text(org.phone), email: text(org.email), address: text(org.address), website: site.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, ""),
       city: cityOf(org.address), branding, logo_url: logo, has_logo: !!logo
     } as JsonObject,
-    params: { services, qr_url: site, logo_paper: paper, name_ink: paper === "#ffffff" ? "var(--fm-primary)" : "#ffffff" } as JsonObject
+    params: { services, qr_url: site, logo_on: marks as JsonObject | null, logo_paper: paper, name_ink: paper === "#ffffff" ? "color-mix(in oklab, var(--fm-primary) 72%, #0b1220)" : "#ffffff" } as JsonObject
   };
 }
 

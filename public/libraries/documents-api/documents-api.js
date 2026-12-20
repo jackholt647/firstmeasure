@@ -443,6 +443,7 @@
   const marketing = {
     designs(orgId){ return request(market(orgId, 'designs')); },
     designData(orgId, templateId){ return request(market(orgId, `designs/${enc(templateId)}/data`)); },
+    addPhone(orgId, phone){ return request(market(orgId, 'phone'), { method: 'POST', body: { phone } }); },
     jobs(orgId, search = ''){ return request(market(orgId, `jobs${query({ search })}`)); },
     people(orgId, search = ''){ return request(market(orgId, `people${query({ search })}`)); },
     preview(orgId, asked = {}){ return request(market(orgId, 'preview'), { method: 'POST', body: asked }); },
