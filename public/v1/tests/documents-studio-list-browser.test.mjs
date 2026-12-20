@@ -10,7 +10,7 @@ const tpl = (id, name, document_type, more = {}) => ({ id, name, document_type, 
 const templates = [
   tpl('shopping', 'Shopping List', 'shopping_list'), tpl('inv', 'Invoice', 'invoice', { metadata: { default_for_type: true } }),
   tpl('roof2', 'Roof replacement · Good / Better / Best', 'proposal', { current_version: 3, tags: ['tag_roof'] }), tpl('roof10', 'Roof 10', 'proposal'), tpl('roof9', 'Roof 9', 'proposal', { has_draft: true }),
-  tpl('co', 'Change Order', 'change_order')
+  tpl('co', 'Change Order', 'change_order'), tpl('flyer', 'Door hanger', 'marketing', { metadata: { system: true } }) // Marketing's own, never in this list
 ];
 const slot = {
   declaration: { id: 'documents.studio.list', style: 'filter_bar', app: 'documents.studio', label: 'Template Studio list tools', context: ['app'], groups: [{ id: 'search' }, { id: 'filters' }, { id: 'display' }, { id: 'actions' }], accepts: ['search', 'popover'], overflow: 'none', fills_row: true, overlay: 'organization' },
