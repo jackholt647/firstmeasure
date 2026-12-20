@@ -120,6 +120,8 @@ that has to be remembered and removed.
   held point under the cursor at every zoom (tested to 1px). Guides show where a free item will snap to; it goes there
   when it is let go. In Doc an item in the text goes between two pieces, where the line shows (`flowSpot`), and the text
   closes and opens around it (`settleAfter`).
+- An item the assistant adds without naming a neighbour goes between blocks of the text (`placeInText`): money under the
+  payments, the rest before the signatures, never over the text or in a header. The editor scrolls to it (`reveal`).
 - A page that only exists because the text runs on to it cannot hold an item by itself. The item keeps
   `props.near` (`{ id, part, dy }`): the paragraph or list it was put beside. The renderer (`placeNear`) puts it there, on
   whatever page that is, in the editor, for the customer and in the PDF.

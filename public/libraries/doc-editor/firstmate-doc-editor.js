@@ -16614,6 +16614,19 @@
         if (fallback) opts.theme = fallback;
         if (!state.shownTheme && JSON.stringify(currentTheme()) !== before) { docProjection.commitNow("theme"); preserveCanvasScrollForRender(); renderCanvas(); }
       },
+      /** Scrolls an item into view, once what opened beside the pages has its room and the item is drawn. */
+      reveal: function (id) {
+        const at = function () { const part = itemBoxes(id, true)[0]; return part && part.box; };
+        (function look(tries, was) {
+          if (state.destroyed || !tries) return;
+          const box = at(), now = box ? Math.round(box.top) + ":" + Math.round(box.bottom) : "";
+          if (!box || gliding || state.gesture || now !== was) { root.setTimeout(function () { look(tries - 1, now); }, 80); return; }
+          const view = dom.canvas.getBoundingClientRect(), high = box.bottom - box.top;
+          if (box.top >= view.top + 8 && box.bottom <= view.bottom - 8) return;
+          allowExplicitCanvasScroll();
+          dom.canvas.scrollTo({ top: dom.canvas.scrollTop + box.top - view.top - Math.max(16, (view.height - high) / 2), behavior: root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        })(40, null);
+      },
       renderSettingField: function (field, values, commit) { return renderDslField(field, values, commit, false); },
       /** Whether the host's button is in the toolbar, or gave way to the menu. */
       toolsInMenu: function () { return !dom.openTools || dom.openTools.classList.contains("fmde-overflowed"); }, menuButton: function () { return dom.openMenuBtn; },

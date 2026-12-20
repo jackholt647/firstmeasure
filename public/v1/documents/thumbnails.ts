@@ -73,6 +73,8 @@ async function pageOf(input: Awaited<ReturnType<typeof documentPagesInput>>, tit
   return drawn.images[0].image;
 }
 
+/** What is drawn, without the note of which theme was chosen for it: the theme it is drawn in is told apart by itself. */
+const drawnOf = (job: { input: { resolved_definition?: unknown } }) => ({ ...asObject(job.input.resolved_definition), theme_ref: null });
 /** A template's pages with a sample job in them: it is drawn and gone, never saved (document-widgets.md, "Samples"). */
 async function sampleJob(orgId: string, row: JsonObject, definition: JsonObject) {
   const type = cleanText(row.document_type) || "generic";
@@ -110,7 +112,7 @@ const KINDS: Record<ThumbnailKind, Kind> = {
       return { stamp, content: async () => {
         const title = cleanText(row.name), page = Math.max(1, Math.round(Number(choice.page) || 1));
         const input = await sampleJob(orgId, row, definition);
-        return { depends: [page, input.input.resolved_definition, input.input.theme, input.input.themeContext, input.input.widgetData], draw: () => pageOf(input, title, page) };
+        return { depends: [page, drawnOf(input), input.input.theme, input.input.themeContext, input.input.widgetData], draw: () => pageOf(input, title, page) };
       } };
     },
     rows: (orgId) => listDocumentTemplates(orgId)
@@ -168,7 +170,7 @@ async function ambientOf(orgId: string): Promise<Ambient> {
 }
 let samples = "";
 /** The samples a template is drawn with come with the release: new ones are looked at once. */
-const sampleStamp = () => samples ||= hash([(builtinPreviews() as unknown as JsonObject).WIDGETS, builtinPreviews().scope({})].map((value) => JSON.stringify(value).replace(/\d{4}-\d\d-\d\d(T[\d:.]+Z)?/g, "")));
+const sampleStamp = () => samples ||= hash([(builtinPreviews() as unknown as JsonObject).WIDGETS, builtinPreviews().scope({}), builtinPreviews().scope({ params: { scope_items: {}, account: {}, change_cents: {} } })].map((value) => JSON.stringify(value).replace(/\d{4}-\d\d-\d\d(T[\d:.]+Z)?/g, "")));
 
 function brandStamp(kind: ThumbnailKind, { brand, shared }: Ambient) {
   const { colors, typography, primary, secondary, accent, font_family } = brand;

@@ -148,6 +148,32 @@ function siblings(definition: JsonObject, place: { parent_id?: string; page_id?:
   return owner as JsonObject & { children?: JsonObject[] };
 }
 
+/**
+ * Where a new item goes when nobody named a neighbour: between the blocks of the page's text, never over them, in a
+ * header or footer, or after the signatures. What is about money goes under the payments.
+ */
+export function placeInText(definition: JsonObject, widgetId: string, place: { parent_id?: string; page_id?: string; index: number }, named: boolean) {
+  const children = (node: unknown) => asArray(asObject(node).children).map(asObject), propsOf = (node: JsonObject) => asObject(node.props);
+  const edge = (node: JsonObject) => /^(header|footer)/.test(cleanText(propsOf(node).page_region));
+  const pages = asArray(definition.pages).map(asObject), inside = (node: JsonObject, id: string): boolean => cleanText(node.id) === id || children(node).some((child) => inside(child, id));
+  const page = pages.find((entry) => place.parent_id ? children(entry).some((child) => inside(child, place.parent_id!)) : cleanText(entry.id) === place.page_id);
+  const body = children(page).filter((node) => node.type === "frame" && !edge(node) && cleanText(asObject(propsOf(node).flow).direction) !== "row" && Object.keys(asObject(propsOf(node).flow)).length > 0).sort((a, b) => children(b).length - children(a).length)[0];
+  if (!body) return place;
+  const within = children(page).find((node) => place.parent_id && inside(node, place.parent_id));
+  const misplaced = !place.parent_id || (!!within && edge(within));
+  if (!misplaced && (named || place.parent_id !== cleanText(body.id))) return place;
+  const blocks = children(body), holds = (node: JsonObject, what: RegExp): boolean => what.test(cleanText(propsOf(node).widget)) || children(node).some((child) => holds(child, what));
+  const signing = blocks.findIndex((node) => holds(node, /^doc\.signature@/)), end = signing === -1 ? blocks.length : signing;
+  let index = end;
+  if (/financing|pay/.test(widgetId)) {
+    const paid = blocks.slice(0, end).map((node) => holds(node, /payment|pay_now/)).lastIndexOf(true);
+    // Under the payments and what is said about them, before the space that ends the section.
+    if (paid !== -1) { index = paid + 1; while (index < end && blocks[index]!.type === "text" && index < paid + 2) index += 1; }
+  }
+  if (index === end) while (index > 0 && blocks[index - 1]!.type === "frame" && !children(blocks[index - 1]).length) index -= 1;
+  return { parent_id: cleanText(body.id), index };
+}
+
 export function documentWidgetTools(host: WidgetToolHost): AgentTool[] {
   const { tool, templateProp } = host;
   return [
@@ -220,7 +246,7 @@ export function documentWidgetTools(host: WidgetToolHost): AgentTool[] {
         return refusal(error);
       }
     }),
-    tool("document_widget_place", "Put a widget on a document template, or change one that is on it (node_id, from document_template_read): its settings, look, where its data comes from, or its version. New: before, after or inside (a node or page id), or replaces: the node ids it takes the place of (the parts of an old list: its titles, rows and totals). inputs: { name: \"params.x\" } maps its data when the template keeps it somewhere else; ask: true adds what the template does not have yet to what a document asks for. A setting given as null goes back to its default. A company widget with a draft is published first.", {
+    tool("document_widget_place", "Put a widget on a document template, or change one that is on it (node_id, from document_template_read): its settings, look, where its data comes from, or its version. New: before or after a node to put it there; without one it goes in the text at a sensible place (payments and financing under the payment section, the rest before the signatures); or replaces: the node ids it takes the place of (the parts of an old list: its titles, rows and totals). inputs: { name: \"params.x\" } maps its data when the template keeps it somewhere else; ask: true adds what the template does not have yet to what a document asks for. A setting given as null goes back to its default. A company widget with a draft is published first.", {
       template: templateProp, widget: { type: "string" }, node_id: { type: "string" }, before: { type: "string" }, after: { type: "string" }, inside: { type: "string" }, replaces: { type: "array", items: { type: "string" } },
       look: { type: "string" }, settings: { type: "object", additionalProperties: true }, inputs: { type: "object", additionalProperties: true }, ask: { type: "boolean" },
       update: { type: "boolean", description: "Move a placed widget to its newest version." }
@@ -247,7 +273,9 @@ export function documentWidgetTools(host: WidgetToolHost): AgentTool[] {
           const replaced = asArray(args.replaces).map(cleanText).filter(Boolean);
           const missing = replaced.find((gone) => !find(definition, gone));
           if (missing) return toolError(`There is no node ${missing} on this template. Nothing was saved.`);
-          const place = placementOf(definition, cleanText(args.before) || cleanText(args.after) || cleanText(args.inside) || !replaced.length ? args : { before: replaced[0]! });
+          const beside = cleanText(args.before) || cleanText(args.after), somewhere = beside || cleanText(args.inside);
+          const asked = somewhere || replaced.length ? placementOf(definition, somewhere ? args : { before: replaced[0]! }) : { page_id: cleanText(asObject((definition.pages as JsonObject[])[0]).id), index: 0 };
+          const place = replaced.length && !somewhere ? asked : placeInText(definition, found.id, asked, !!beside);
           const owner = siblings(definition, place), flow = asObject(asObject(owner.props).flow), across = cleanText(flow.direction) === "row";
           // On a bare page nothing flows: it goes under what is there.
           const under = Math.max(48, ...(owner.children || []).map((child) => asObject(child.frame)).map((frame) => (Number(frame.y) || 0) + (Number(frame.h) || 0) + 12));
@@ -334,5 +362,5 @@ export const documentWidgetInstructions = `## Items on a template (widgets)
 Line items, payments, signature, amount due, photos and anything the company has built are items. Clicking one opens its settings beside the document; the preview there has sample situations and a slider, which never change a real document. You can do the same and more: document_widget_place changes an item's settings, look and data; document_widget_write copies one and changes how it looks or works, or builds a new one from what they describe.
 Work in this order: read what exists (document_widgets_list) and prefer a setting or a look, then a copy, then a new widget. Read document_widget_read without a widget before your first. Write the data it needs and two or more real situations first, then its look and settings. Look at every sample and look with document_widget_view and fix what is off. Then place it, and say in one sentence what it does and what they can change there. Do not ask for permission at each step, and do not describe the code.
 Items read the document's own data (the job's lines, payments, totals), so one list feeds everything: never make a second copy and never write sample values into a template. Money is worked out by our pricing code (pricing.* in a widget): never compute it. doc.signature and doc.pay_now sign and charge: change their look and settings, and never build a replacement. A placed item keeps its version until it is updated there (update: true).
-Financing is doc.financing. When they ask for financing, monthly payments or a lender, place it (usually under the signature and amount due; its offer setting sends the customer to all the company's financing options, or straight to a home equity line of credit or a personal loan) and say it shows the company's financing options with each lender's required wording, a QR code when printed and a button online. Never write financing text, rates, amounts or a lender's name into a template, and never build a financing widget: only doc.financing carries the lenders' approved copy and disclosures. If document_widgets_list marks it off, still place it and tell them it stays empty until Customer Financing and Financing on Documents are turned on in Settings.
+Financing is doc.financing. When they ask for financing, monthly payments or a lender, place it (leave out before and after: it goes under the payment section; its offer setting sends the customer to all the company's financing options, or straight to a home equity line of credit or a personal loan) and say it shows the company's financing options with each lender's required wording, a QR code when printed and a button online. Never write financing text, rates, amounts or a lender's name into a template, and never build a financing widget: only doc.financing carries the lenders' approved copy and disclosures. If document_widgets_list marks it off, still place it and tell them it stays empty until Customer Financing and Financing on Documents are turned on in Settings.
 ui_context says what is open in the template workspace: template_item is the item whose settings are showing, and template_view is "full" when its full view is. "This" means that item.`;

@@ -135,6 +135,14 @@ test("a block in the text follows the hand at every zoom, through scrolling, and
   }, { width: 1280, height: 900 }, { motion: true });
 });
 
+test("an item someone else added is scrolled into view, whole", async () => {
+  await open(await template("long"), async (page) => {
+    await teach(page); await page.evaluate(() => (window as any).handle.editor.reveal("nd_more_60"));
+    await page.waitForFunction(() => { const at = document.querySelector('.fmde-stage [data-node-id="nd_more_60"]')!.getBoundingClientRect(), view = document.querySelector(".fmde-canvas")!.getBoundingClientRect(); return at.top >= view.top && at.bottom <= view.bottom; }, null, { timeout: 6000 });
+    await page.waitForTimeout(700); const at = (await page.locator('.fmde-stage [data-node-id="nd_more_60"]').boundingBox())!; assert.ok(at.y > 60 && at.y < 880, "and it stays");
+  }, undefined, { motion: true });
+});
+
 test("a finger held on a block lifts it, and it follows the finger to where the line shows", async () => {
   const definition: any = await template("long"); let body: any = null;
   (function find(nodes: any[]) { for (const node of nodes || []) { if (!body && node.type === "frame" && node.props?.page_region === "body") body = node; find(node.children); } })(definition.pages[0].children);

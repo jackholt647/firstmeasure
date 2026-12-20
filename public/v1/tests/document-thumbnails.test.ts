@@ -87,7 +87,10 @@ test("themes, templates, workflows and folder documents have pictures that follo
   await thumbnails.thumbnailsIdle();
   assert.equal((await list("template")).get("tpl_invoice_default").thumbnail.key, first.get("template:tpl_invoice_default")!.key);
 
-  // A published theme reaches the templates in it and no others.
+  // A published theme reaches the templates in it and no others: one that follows the company's default is in Margin here.
+  await store.publishDocumentTemplate(orgId, "tpl_invoice_default", { definition: { ...same.definition, theme_ref: { theme_id: "thm_clean" } } }, ctx);
+  await list("template"); await thumbnails.thumbnailsIdle();
+  const inClean = (await list("template")).get("tpl_invoice_default").thumbnail.key; assert.notEqual(inClean, first.get("template:tpl_invoice_default")!.key);
   const theme = structuredClone((await themeDrafts.readThemeForEditing(orgId, "thm_margin")).definition) as Json;
   theme.tokens.colors = { ...theme.tokens.colors, primary: "#0b7a3b", accent: "#9be7bd" };
   await themeDrafts.saveThemeDraft(ctx, "thm_margin", theme);
@@ -97,7 +100,7 @@ test("themes, templates, workflows and folder documents have pictures that follo
   assert.notEqual(themes.get("thm_margin").thumbnail.key, first.get("theme:thm_margin")!.key);
   assert.equal(themes.get("thm_clean").thumbnail.key, first.get("theme:thm_clean")!.key);
   assert.notEqual(templates.get(templateId).thumbnail.key, drafted);
-  assert.equal(templates.get("tpl_invoice_default").thumbnail.key, first.get("template:tpl_invoice_default")!.key, "the invoice is in another theme");
+  assert.equal(templates.get("tpl_invoice_default").thumbnail.key, inClean, "the invoice is in another theme");
 
   // The assistant chooses a theme's page design, a workflow's step and a fresh drawing, with nothing left unpublished.
   const run = { orgId, ctx, scratch: {}, settings: {}, renders: [], subjectId: "" } as any;

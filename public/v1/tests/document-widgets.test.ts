@@ -248,3 +248,15 @@ test("the assistant builds a widget, looks at it, places it, and opens it for th
     }
   }
 });
+
+test("an item the assistant adds without a neighbour goes between blocks of the text, money under the payments, never in a header", async () => {
+  const { placeInText } = await import("../documents/widget-assistant.js");
+  const definition: any = JSON.parse(await readFile(new URL("../config-library/snapshot/document_template/tpl_change_order_default.json", import.meta.url), "utf8")).data.definition, page = definition.pages[0], body = page.children[0];
+  page.children.unshift({ id: "nd_head", type: "frame", name: "Header", props: { page_region: "header", flow: { direction: "column" } }, children: [] });
+  const note = body.children.findIndex((node: any) => /do not change/.test(JSON.stringify(node))), signing = body.children.findIndex((node: any) => /doc\.signature/.test(JSON.stringify(node)));
+  for (const asked of [{ page_id: page.id, index: 2 }, { parent_id: "nd_head", index: 0 }, { parent_id: body.id, index: body.children.length }]) assert.deepEqual(placeInText(definition, "doc.financing", asked, false), { parent_id: body.id, index: note + 1 }, JSON.stringify(asked));
+  const other = placeInText(definition, "doc.image_gallery", { page_id: page.id, index: 0 }, false); assert.equal(other.parent_id, body.id); assert.ok(other.index < signing && other.index > note);
+  const named = { parent_id: body.id, index: 3 }; assert.deepEqual(placeInText(definition, "doc.financing", named, true), named, "a named neighbour is kept");
+  // A design with nothing that flows keeps its own places.
+  assert.deepEqual(placeInText({ pages: [{ id: "pg", children: [] }] } as any, "doc.financing", { page_id: "pg", index: 0 }, false), { page_id: "pg", index: 0 });
+});

@@ -161,6 +161,7 @@
         }
       });
       base.components = components;
+      if (previews.followLines) previews.followLines(doc, base.params);
       return base;
     }
 
@@ -295,7 +296,8 @@
             if (match.index > at) piece(source.slice(at, match.index));
             let value = M.interpolate(`{{${match[1]}}}`, values);
             value = value === null || value === undefined || typeof value === 'object' ? '' : String(value);
-            if (!value && !block.collapse_empty) value = tokenLabel(match[1], doc);
+            // Words that only sometimes print (a tax note) do not on this job: nothing to see, and still there to be kept.
+            if (!value && !block.collapse_empty) value = /\s\?\s/.test(match[1]) ? '\u200b' : tokenLabel(match[1], doc);
             piece(value, { sample_token: match[1], sample_label: tokenLabel(match[1], doc) });
             at = match.index + match[0].length;
           }
