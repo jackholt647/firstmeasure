@@ -19,7 +19,7 @@ import { listDocumentFields, readDocument, readOrganization, upsertDocument } fr
 import { DESIGN_NAMES, themePagePictures } from "./agent/theme_tools.js";
 import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
 import { documentPagesInput, drawDocumentPages } from "./editing-assistant.js";
-import { fallbackThemeId } from "./style-pins.js";
+import { templateThemeId } from "./template-theme.js";
 import { listAssetVersionDetails, listDocumentFolderItems, listDocumentTemplates, listDocumentThemes, listDocumentWorkflows, readDocumentFolderItem, readDocumentTemplate, readDocumentTemplateVersion, readDocumentTheme, readDocumentThemeVersion, readDocumentWorkflow, readDocumentWorkflowVersion } from "./storage.js";
 import { organizationBranding } from "./theme-defaults.js";
 import { builtinPreviews, sampledWidgetData, sampleParams } from "./widgets/samples.js";
@@ -74,10 +74,9 @@ async function pageOf(input: Awaited<ReturnType<typeof documentPagesInput>>, tit
 }
 
 /** A template's pages with a sample job in them: it is drawn and gone, never saved (document-widgets.md, "Samples"). */
-function sampleJob(orgId: string, row: JsonObject, definition: JsonObject) {
+async function sampleJob(orgId: string, row: JsonObject, definition: JsonObject) {
   const type = cleanText(row.document_type) || "generic";
-  const themeId = cleanText(asObject(definition.theme_ref).theme_id) || fallbackThemeId(type);
-  const sample: JsonObject = { document_type: type, status: "draft", title: cleanText(row.name), params: sampleParams(definition), theme_ref: { theme_id: themeId } };
+  const sample: JsonObject = { document_type: type, status: "draft", title: cleanText(row.name), params: sampleParams(definition), theme_ref: { theme_id: await templateThemeId(orgId, row, definition) } };
   return documentPagesInput(orgId, sample, definition, (data, resolved) => sampledWidgetData(orgId, definition, resolved, data));
 }
 

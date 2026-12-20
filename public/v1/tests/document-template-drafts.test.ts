@@ -52,6 +52,37 @@ test("a template's draft is saved apart from what is published, refuses a stale 
     assert.equal(published.has_draft, false);
     assert.equal((published.definition as any).pages[0].name, "Edited page");
 
+    // The theme: none chosen follows the organization's default as it is when a document is made; chosen stays.
+    const { saveBranchModule } = await import("../platform/storage.js");
+    const { createDocumentInstance } = await import("../documents/service.js");
+    const standard = (theme: string) => saveBranchModule(ctx.orgId, "default", "document_setup", { data: { default_theme_id: theme } }, { replace: true });
+    const make = async (templateId: string): Promise<any> => (await createDocumentInstance(ctx.orgId, "", { title: "Theme", document_type: (await storage.readDocumentTemplate(ctx.orgId, templateId) as any).document_type, template_id: templateId, params: {} }, ctx)).document;
+    const made = async (templateId: string) => String((await make(templateId)).theme_ref?.theme_id);
+    const themed = (theme: string) => run("document_template_theme_set", { template: id, theme });
+    await standard("thm_margin");
+    const listedThemes = await run("document_template_themes", { template: id });
+    assert.equal(listedThemes.company_default.theme_id, "thm_margin");
+    assert.deepEqual([(await themed("default")).error, (await drafts.readTemplateForEditing(ctx.orgId, id)).definition.theme_ref ?? null], [undefined, null]);
+    await drafts.publishTemplateDraft(ctx, id);
+    const older = await make(id);
+    assert.equal(older.theme_ref.theme_id, "thm_margin");
+    await standard("thm_triangles");
+    assert.equal((await drafts.readTemplateForEditing(ctx.orgId, id)).default_theme_id, "thm_triangles");
+    assert.equal(await made(id), "thm_triangles", "a new document takes the new default");
+    assert.equal(((await storage.readDocumentInstance(ctx.orgId, older.id)) as any).theme_ref.theme_id, "thm_margin", "an older one keeps its own");
+    const before = await drafts.readTemplateForEditing(ctx.orgId, id);
+    const display: any[] = [];
+    const shownIn = await (tools.find((tool) => tool.name === "document_template_theme_show") as any).execute({ ctx, orgId: ctx.orgId, renders: display, pending_renders: [], scratch: { threadSubjectId: `agentic-flow:template_edit:${id}` } }, { theme: "clean" });
+    assert.equal(shownIn.shown, "Clean", JSON.stringify(shownIn));
+    assert.equal(display.at(-1)?.set?.theme, "thm_clean");
+    assert.deepEqual(await drafts.readTemplateForEditing(ctx.orgId, id), before, "showing a theme changes nothing");
+    await themed("Clean"); await drafts.publishTemplateDraft(ctx, id);
+    assert.equal(await made(id), "thm_clean", "a chosen theme is kept whatever the default is");
+    const untouched = (await storage.listDocumentTemplates(ctx.orgId) as any[]).find((row) => row.document_type === "proposal" && row.id !== id);
+    const fresh = await drafts.readTemplateForEditing(ctx.orgId, String(untouched.id));
+    assert.equal(fresh.definition.theme_ref, null, "an untouched library template follows the default");
+    assert.equal(await made(String(untouched.id)), fresh.default_theme_id);
+
     const denied = { ...ctx, permissions: {}, effectivePermissions: {}, roles: ["viewer"], role: "viewer", isPlatformAdmin: false } as any;
     await assert.rejects(drafts.saveTemplateDraft(denied, id, edited), /permission/i);
   } finally {

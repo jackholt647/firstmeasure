@@ -142,7 +142,27 @@ widget belongs to the widget.
 - What it is and how it is written belong to [document variables](document-variables.md): the tray mounts their component
   (`fieldBody`) and `changeField` puts the new value, with what it asks of the template, in one step.
 
+## The theme
+
+The theme button is in the toolbar beside the settings button (in the menu when there is no room). Its list has
+**Company default** first, then the themes, read when it opens.
+
+- `definition.theme_ref` null means the template follows the organization's default: each new document takes the default
+  as it is then. A `theme_ref` is a choice and stays. A document keeps the theme it was made with. An untouched library
+  template follows the default whatever its entry suggests, and is opened for editing that way. The meaning is in one
+  place, `documents/template-theme.ts`, used for new documents, thumbnails and the assistant's pictures; the editor gets
+  `default_theme_id` from `/editing`.
+- Pointing at a theme, the arrow keys, or a first tap draws the open document in it (`editor.showTheme(definition)`): no
+  edit, save, undo step or request, and what was being read stays in place. Leaving, Escape and closing draw its own
+  again. Choosing is `editor.chooseTheme(ref)`, one edit.
+- "Edit theme" opens the theme in use and comes back to the same place (`editTheme` and `at` of `mountEditor`; a host
+  that passes no `editTheme` has no link).
+- The assistant: `document_template_themes`, `document_template_theme_show` (the same preview, nothing changed),
+  `document_template_theme_set`.
+
 ## Tests
+
+`tests/document-editor-theme-browser.test.ts`: the theme button; `document-template-drafts.test.ts`: what following the default means.
 
 `public/v1/tests/document-editor-fields-browser.test.ts` covers filled-in values: formatting, keyboard, clipboard, tray and
 what a customer sees.

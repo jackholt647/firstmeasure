@@ -3059,6 +3059,10 @@
           "type": "string",
           "maxLength": 120
         },
+        "theme": {
+          "type": "string",
+          "maxLength": 120
+        },
         "tabs": {
           "type": "array",
           "maxItems": 3,

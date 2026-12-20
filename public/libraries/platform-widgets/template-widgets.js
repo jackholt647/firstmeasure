@@ -1,7 +1,8 @@
 /* Document template widgets (docs/architecture/document-templates.md): a template in the document editor, beside any
  * conversation with the assistant ("let's edit the roof proposal template"), as platform widgets.
  *
- *   documents.template_editor    the document, items open their settings    config { template_id }
+ *   documents.template_editor    the document, items open their settings    config { template_id, theme? }
+ *                                theme: shown in it, not chosen (its id, or "default")
  *   documents.template_document  the document alone             config { template_id }
  *   documents.template_panel     the template's own settings alone          config { template_id }
  *
@@ -27,6 +28,7 @@
         if (!alive) return;
         if (!editor?.mountEditor) throw new Error(L('template_editor_library_missing', 'The document editor could not be loaded. Reload the page to try again.'));
         handle = mount(editor, root, { orgId, templateId, padded: true });
+        if (clean(config.theme)) handle.focus({ theme: clean(config.theme) });
         return handle.ready;
       }).catch((error) => { if (alive && !handle) note(root, error?.message || L('template_editor_load_failed', 'The template could not be opened.')); });
       let ready;

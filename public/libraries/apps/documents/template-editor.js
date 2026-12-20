@@ -5,6 +5,7 @@
  * are the Template Studio's template page and the assistant's template widgets (platform-widgets/template-widgets.js).
  *
  *   FirstMateTemplateEditor.store(orgId, templateId)   one per template and page, counted; release() when done
+ *   .forgetCatalog(orgId)   its themes changed: read again by the next editor
  *   .mountEditor(root, { orgId, templateId, panel, start })  the document, with its settings tray unless panel:false
  *   .mountPanel(root, { orgId, templateId })                 the template's own settings alone
  *   .mountHeader(root, store, { start })                                name, save state, Save draft, Publish
@@ -391,6 +392,7 @@
     function take(result){
       takeRow(result?.template);
       s.hasDraft = !!result?.has_draft;
+      s.defaultThemeId = firstText(result?.default_theme_id, s.defaultThemeId);
       s.revision = Number(result?.revision || s.revision);
       if (result?.department_context) s.departmentContext = objectValue(result.department_context);
       adopt(objectValue(result?.definition));
@@ -797,6 +799,17 @@
 /* One size control, the toolbar's, in every mode. */
 .fmte :is([data-ch-zoom-fit],[data-ch-zoom],[data-ch-zoom-readout]){display:none!important}
 .fmde-open-trail .fmte-actions{margin:0;gap:6px}.fmde-open-trail .fmte-btn{height:32px}
+.fmte-theme{height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border:0;border-radius:9px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer}
+.fmte-theme:is(:hover,[aria-expanded=true]){background:var(--fm-hover,#f2f4f7)}.fmte-theme:focus-visible{outline:2px solid var(--primary-readable,#b42318);outline-offset:1px}
+.fmte-theme-list{position:fixed;z-index:10050;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 36px rgba(16,24,40,.2);font-size:13px}
+.fmte-theme-list [role=listbox]{overflow:auto;padding:6px;min-height:0}
+.fmte-theme-row{box-sizing:border-box;display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:4px 10px;padding:6px 10px 6px 6px;border-radius:10px;cursor:pointer;outline:none}
+.fmte-theme-row:focus{background:var(--fm-hover,#f2f4f7)}.fmte-theme-list.touch .fmte-theme-row.on{background:var(--fm-hover,#f2f4f7)}.fmte-theme-list.touch .fmte-theme-row:focus:not(.on){background:none}
+.fmte-theme-pic.fmte-theme-pic{position:relative;width:38px;height:49px;min-height:0;border-radius:4px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--fm-border,#e4e7ec)}.fmte-theme-pic.fmte-theme-pic{padding:0;border:0;display:block}.fmte-theme-pic.fmte-theme-pic:empty::before{display:none}.fmte-theme-pic.fmte-theme-pic img{max-width:none;border-radius:0;box-shadow:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
+.fmte-theme-name{min-width:0}.fmte-theme-name>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmte-theme-name b{font-weight:650}.fmte-theme-name small{font-size:11.5px;color:var(--fm-text-3,#667085)}
+.fmte-theme-row>i{visibility:hidden;color:var(--primary-readable,#b42318)}.fmte-theme-row[aria-selected=true]>i{visibility:visible}
+.fmte-theme-row>.fmte-btn{display:none}.fmte-theme-list.touch .fmte-theme-row.on:not([aria-selected=true])>.fmte-btn{display:inline-flex;grid-column:2/-1;justify-self:start}
+.fmte-theme-edit{flex:none;border:0;border-top:1px solid var(--fm-border,#e4e7ec);background:none;padding:10px 14px;text-align:left;font:inherit;font-size:12.5px;color:var(--fm-text-3,#667085);cursor:pointer}.fmte-theme-edit:hover{color:var(--fm-text,#101828);text-decoration:underline}
 .fmte-head{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px}
 .fmte-start{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
 .fmte-start:empty{display:none}
@@ -903,6 +916,121 @@
     return { destroy(){ off(); actions.remove(); host.innerHTML = ''; } };
   }
 
+  // ------------------------------------------------------------------ theme
+  const PREVIEW_AFTER_MS = 80;
+  /**
+   * The theme button and its list. Pointing at a theme (or the arrow keys) draws the open document in it and nothing
+   * else: no edit, no save, no undo step. Leaving draws the document's own again; choosing is one edit. On a touch
+   * screen the first tap shows it and "Use this theme" chooses. options: editor(), button, editTheme(theme).
+   */
+  function themeMenu(s, options){
+    const button = options.button;
+    button.type = 'button';
+    button.className = 'fmte-theme';
+    button.innerHTML = `<i class="fas fa-palette" aria-hidden="true"></i><span>${esc(lt('template_theme', 'Theme'))}</span>`;
+    button.setAttribute('aria-haspopup', 'listbox');
+    button.setAttribute('aria-expanded', 'false');
+    const idOf = (theme) => firstText(theme?.id, theme?.theme_id), themes = () => arrayValue(s.catalog?.themes).filter((theme) => idOf(theme) && theme.definition && cleanText(theme.status) !== 'archived');
+    const byId = (id) => themes().find((theme) => idOf(theme) === id), fallback = () => byId(s.defaultThemeId) || themes()[0];
+    const chosen = () => cleanText(objectValue(options.editor()?.getDocument().theme_ref).theme_id);
+    const nameOf = (id) => firstText((id ? byId(id) : fallback())?.name, id);
+    let list = null, timer = 0, shown, asked = 0;
+    const draw = () => { const id = chosen(), name = nameOf(id); button.title = id ? lt('template_theme_tip', 'Theme: {name}', { name }) : lt('template_theme_tip_default', 'Theme: company default ({name})', { name }); };
+    const show = (id) => {
+      clearTimeout(timer);
+      if (shown === id) return;
+      shown = id;
+      const theme = id === undefined || id === chosen() ? null : id ? byId(id) : fallback();
+      options.editor()?.showTheme(theme?.definition || null);
+      if (list) for (const row of list.querySelectorAll('[data-theme]')) row.classList.toggle('on', row.dataset.theme === id);
+    };
+    const later = (id) => { clearTimeout(timer); timer = setTimeout(() => show(id), PREVIEW_AFTER_MS); };
+    function close(focus){
+      if (!list) return;
+      show(undefined);
+      list.remove(); list = null;
+      button.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', close);
+      if (focus) button.focus({ preventScroll: true });
+    }
+    const outside = (event) => { if (!list.contains(event.target) && !button.contains(event.target)) close(); };
+    function choose(id){
+      clearTimeout(timer);
+      shown = undefined;
+      options.editor()?.chooseTheme(id ? { theme_id: id } : null);
+      close(true); draw();
+    }
+    function rows(){
+      if (!list) return;
+      const now = chosen(), held = list.contains(document.activeElement) ? document.activeElement.dataset.theme : undefined, first = fallback();
+      const row = (id, theme, name, note) => {
+        const item = document.createElement('div');
+        item.className = `fmte-theme-row${shown === id ? ' on' : ''}`;
+        item.dataset.theme = id;
+        item.setAttribute('role', 'option'); item.tabIndex = -1;
+        item.setAttribute('aria-selected', String(now === id));
+        item.innerHTML = `<span class="fmte-theme-pic" aria-hidden="true"></span><span class="fmte-theme-name"><b>${esc(name)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span><i class="fas fa-check" aria-hidden="true"></i><button type="button" class="fmte-btn primary" tabindex="-1" data-use>${esc(lt('template_theme_use', 'Use this theme'))}</button>`;
+        if (theme?.thumbnail) api().thumbnails?.paint(item.firstElementChild, s.orgId, 'theme', theme);
+        return item;
+      };
+      list.querySelector('[role=listbox]').replaceChildren(...(first ? [row('', first, lt('template_theme_default', 'Company default'), firstText(first.name))] : []), ...themes().map((theme) => row(idOf(theme), theme, firstText(theme.name, idOf(theme)))));
+      if (held !== undefined) item(held)?.focus({ preventScroll: true });
+    }
+    const item = (id) => list && [...list.querySelectorAll('[data-theme]')].find((row) => row.dataset.theme === id);
+    function place(){
+      const at = (button.offsetParent ? button : options.editor()?.menuButton?.() || button).getBoundingClientRect(), width = Math.min(288, innerWidth - 16);
+      Object.assign(list.style, { width: `${width}px`, left: `${Math.max(8, Math.min(at.left, innerWidth - width - 8))}px`, top: `${at.bottom + 6}px`, maxHeight: `${Math.max(200, innerHeight - at.bottom - 18)}px` });
+    }
+    /** Opens the list; `id` shows that theme at once (the assistant's "show me this in Triangles"). */
+    function open(id){
+      if (!list) {
+        list = document.createElement('div');
+        list.className = 'fmte-theme-list';
+        list.innerHTML = `<div role="listbox" aria-label="${esc(lt('template_theme', 'Theme'))}"></div>${options.editTheme && s.can('documents.theme_authoring') ? `<button type="button" class="fmte-theme-edit">${esc(lt('template_theme_edit', 'Edit theme'))}</button>` : ''}`;
+        document.body.append(list);
+        button.setAttribute('aria-expanded', 'true');
+        document.addEventListener('pointerdown', outside, true); window.addEventListener('resize', close);
+        shown = undefined;
+        rows(); place();
+        const box = list.querySelector('[role=listbox]'), rowAt = (event) => event.target.closest?.('[data-theme]');
+        box.addEventListener('pointerover', (event) => { const row = event.pointerType !== 'touch' && rowAt(event); if (row) { list.classList.remove('touch'); row.focus({ preventScroll: true }); later(row.dataset.theme); } });
+        box.addEventListener('pointerleave', (event) => { if (event.pointerType !== 'touch') later(undefined); });
+        let touched = false;
+        box.addEventListener('pointerdown', (event) => { touched = event.pointerType === 'touch' || event.pointerType === 'pen'; });
+        box.addEventListener('click', (event) => {
+          const row = rowAt(event);
+          if (!row) return;
+          if (touched && !event.target.closest('[data-use]')) { list.classList.add('touch'); show(row.dataset.theme); return; }
+          choose(row.dataset.theme);
+        });
+        list.addEventListener('keydown', (event) => {
+          const all = [...box.querySelectorAll('[data-theme]')], index = all.indexOf(document.activeElement);
+          const next = { ArrowDown: index + 1, ArrowUp: index < 0 ? all.length - 1 : index - 1, Home: 0, End: all.length - 1 }[event.key];
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
+          else if (event.key === 'Tab') close();
+          else if ((event.key === 'Enter' || event.key === ' ') && index !== -1) { event.preventDefault(); choose(all[index].dataset.theme); }
+          else if (next !== undefined) { event.preventDefault(); const row = all[Math.max(0, Math.min(all.length - 1, next))]; row?.focus(); if (row) later(row.dataset.theme); }
+        });
+        list.querySelector('.fmte-theme-edit')?.addEventListener('click', () => { const theme = byId(chosen()) || fallback(); close(); if (theme) options.editTheme(theme); });
+        // Read when the list opens, so a theme published meanwhile is here too.
+        const mine = ++asked;
+        Promise.resolve(api().themes.list(s.orgId)).then((found) => {
+          if (mine !== asked || !arrayValue(found?.themes).length) return;
+          s.catalog.themes = arrayValue(found.themes);
+          options.editor()?.setThemes(s.catalog.themes, fallback()?.definition || null);
+          rows(); draw();
+        }, (error) => console.warn('[template-editor] themes', error));
+      }
+      const row = item(id === undefined ? chosen() : id) || item('');
+      row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: 'nearest' });
+      if (id !== undefined && row) { list.classList.add('touch'); show(row.dataset.theme); }
+    }
+    button.addEventListener('click', () => list ? close(true) : open());
+    const off = s.subscribe(draw);
+    draw();
+    return { open, close, draw, showing: () => list && shown !== undefined ? { id: shown, name: nameOf(shown) } : null, destroy(){ off(); close(); } };
+  }
+
   const loadingHtml = () => `<div class="fmte-state"><div class="fmdx-spinner" style="margin:0 auto"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_dbcfeaabac54d0","Opening template") ?? "Opening template")}</strong></div>`;
   const failedHtml = (message) => `<div class="fmte-state"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_61445ee660b4e6","Editor failed to start") ?? "Editor failed to start")}</strong><span>${esc(message)}</span></div>`;
 
@@ -910,16 +1038,18 @@
   /**
    * The template in the document editor's open layout. options: orgId, templateId (or store), panel (false: the document
    * alone), start (an element at the left of the header: a way back), agent ({ ask(task) }:
-   * the agent beside the document, for the menu's agent items), onHead(height) (the header row's, with its gap), padded (a widget in someone else's frame).
+   * the agent beside the document, for the menu's agent items), editTheme(theme) (the theme list's "Edit theme"), at
+   * (a place() from an earlier editor: opened there again), onHead(height) (the header row's, with its gap), padded (a widget in someone else's frame).
    */
   function mountEditor(root, options = {}){
     styles();
     const s = options.store || store(options.orgId, options.templateId);
     const owns = !options.store;
-    let destroyed = false, editor = null, removeEditor = null, header = null, headWatch = null, baseline = '', wanted = null, awaited = null, samples = null, widgets = null;
+    let destroyed = false, editor = null, removeEditor = null, header = null, theme = null, headWatch = null, baseline = '', wanted = null, awaited = null, samples = null, widgets = null;
     root.innerHTML = `<div class="fmte${options.padded ? ' is-padded' : ''}"><div class="fmte-editor" data-fmte-editor data-tpl-canvas>${loadingHtml()}</div></div>`;
     const host = root.querySelector('[data-fmte-editor]');
     const menu = () => [
+      ...(theme && editor?.toolsInMenu() ? [{ label: lt('template_theme', 'Theme'), icon: 'fa-palette', onClick: () => theme.open() }] : []),
       { label: lt('template_editor_menu_save', 'Save draft'), icon: 'fa-floppy-disk', disabled: !s.dirty, onClick: () => void s.save() },
       { label: lt('template_editor_menu_publish', 'Publish'), icon: 'fa-rocket', disabled: !mayPublish(s), onClick: () => void publish(s) },
       ...(s.hasDraft && Number(s.template.current_version || 0) ? [{ label: lt('template_editor_menu_discard', 'Discard draft…'), icon: 'fa-rotate-left', onClick: () => discard(s) }] : [])
@@ -952,9 +1082,15 @@
         shell: { layout: 'open', trail: (element) => element.append(trail), lead: (lead) => {
           header = mountHeader(lead, s, { start: options.start, trail });
           if (options.onHead) { headWatch = new ResizeObserver(() => options.onHead(lead.parentElement.offsetHeight + 12)); headWatch.observe(lead.parentElement); }
+        }, tools: (element) => {
+          const button = document.createElement('button');
+          element.append(button);
+          theme = themeMenu(s, { button, editor: () => editor, editTheme: options.editTheme });
         }, menu },
         document: clone(s.definition),
-        theme: arrayValue(s.catalog?.themes)[0]?.definition || null,
+        // What is drawn while no theme is chosen: the one its documents get (v1/documents/template-theme.ts).
+        theme: (arrayValue(s.catalog?.themes).find((entry) => firstText(entry.id, entry.theme_id) === s.defaultThemeId) || arrayValue(s.catalog?.themes)[0])?.definition || null,
+        defaultThemeId: s.defaultThemeId,
         themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding) },
         profile: designer ? 'designer' : 'document',
         // Templates are document definitions, so start on the word-processor surface; a printed piece is designed.
@@ -987,6 +1123,8 @@
       });
       removeEditor = s.addEditor(editor, () => settle());
       baseline = JSON.stringify(editor.getDocument());
+      theme?.draw();
+      if (options.at) reopen(options.at);
       if (wanted) { const next = wanted; wanted = null; focus(next); }
     }
     /** A marketing design's own photo, kept as its field's default: what it shows until a piece has its own. */
@@ -1010,7 +1148,10 @@
       if (unknown) { widgets = widgetsFor(s.orgId, true); await widgets.ready; editor?.setCatalogWidgets?.([...widgets.list, ...arrayValue(s.catalog?.widgets)]); }
       try { await samples?.prefetch(definition, 4000); } catch (error) { /* drawn when it arrives */ }
       if (destroyed || !editor || mark !== following) return;
+      // A theme the assistant chose: the list it was shown from has done its part.
+      if (JSON.stringify(s.definition.theme_ref || null) !== JSON.stringify(editor.getDocument().theme_ref || null)) theme?.close();
       editor.setDocument(clone(s.definition), { source: 'agent' });
+      theme?.draw();
       baseline = JSON.stringify(editor.getDocument());
       if (awaited) focus(awaited);
     }
@@ -1083,8 +1224,11 @@
     s.ready.then(prepare).then(() => { if (destroyed) return; try { mount(); } catch (error) { console.warn('FMDocEditor mount failed', error); host.innerHTML = failedHtml(errorMessage(error, '')); } },
       () => { if (!destroyed) host.innerHTML = failedHtml(s.error); });
     /** What the assistant points at: one item (its settings or its full view), the template's settings, or the document alone. */
-    function focus({ view, node, sample, count } = {}){
-      if (!editor) { wanted = { view, node, sample, count }; return; }
+    function focus({ view, node, sample, count, theme: themed } = {}){
+      if (!editor) { wanted = { view, node, sample, count, theme: themed }; return; }
+      // "Show me this in Triangles": drawn in it, with the list open to use it or go back.
+      if (cleanText(themed)) { theme?.open(themed === 'default' ? '' : cleanText(themed)); return; }
+      theme?.close();
       const tray = editor.tray?.();
       if (!tray) return;
       const item = cleanText(node) ? window.FMDocModel.findNode(editor.getDocument(), cleanText(node))?.node : null;
@@ -1099,17 +1243,33 @@
       } else if (view === 'template_settings') { tray.closeFull(); if (tray.subject()?.kind !== 'template' || !tray.isOpen()) tray.showTemplate(); }
       else if (view === 'document') { tray.closeFull(); tray.close(); }
     }
+    /** Where someone is in the document, to come back to after something else (the theme editor). */
+    function place(){
+      if (!editor) return null;
+      const canvas = host.querySelector('.fmde-canvas');
+      return { mode: editor.getMode(), top: canvas?.scrollTop || 0, left: canvas?.scrollLeft || 0 };
+    }
+    function reopen(at){
+      if (editor.getMode() !== at.mode) editor.setMode(at.mode);
+      const canvas = host.querySelector('.fmde-canvas');
+      const go = () => { if (canvas) { canvas.scrollTop = at.top; canvas.scrollLeft = at.left; } };
+      // Its pages are only as long as that once they are laid out.
+      editor.prepareExplicitScroll(); go();
+      const stop = editor.on('render', () => { go(); if (!canvas || Math.abs(canvas.scrollTop - at.top) < 2) stop?.(); });
+      setTimeout(() => stop?.(), 3000);
+    }
     /** What is on screen beside the document, for the assistant that is asked about it. */
     function showing(){
       const tray = editor?.tray?.(), subject = tray?.isOpen() ? tray.subject() : null;
       const full = tray?.fullView() || '', item = full || (subject?.kind === 'node' ? subject.id : '');
-      return { ...(item ? { template_item: item } : {}), template_view: full ? 'full' : subject?.kind === 'template' ? 'template_settings' : subject ? 'settings' : 'document' };
+      const themed = theme?.showing();
+      return { ...(item ? { template_item: item } : {}), ...(themed ? { theme_shown: themed.name } : {}), template_view: full ? 'full' : subject?.kind === 'template' ? 'template_settings' : subject ? 'settings' : 'document' };
     }
     return {
-      store: s, ready: s.ready, focus, showing,
+      store: s, ready: s.ready, focus, showing, place,
       get editor(){ return editor; },
       destroy(){
-        destroyed = true; off();
+        destroyed = true; off(); theme?.destroy();
         // The document as it was being typed stays with the store, which saves it.
         try { editor?.destroy?.(); if (editor) settle(); } catch (e) {}
         try { removeEditor?.(); } catch (e) {}
@@ -1163,7 +1323,7 @@
   }
 
   window.FirstMateTemplateEditor = {
-    store, mountEditor, mountPanel, mountHeader, styles,
+    store, mountEditor, mountPanel, mountHeader, styles, forgetCatalog: (orgId) => { CATALOGS.delete(orgId); },
     // Shared with the rest of the Template Studio (studio.js).
     blankDefinition, openModal, pickDocumentMedia, transcribeDocumentDictation, editorActor, sampleScope, mountAssetTagField
   };

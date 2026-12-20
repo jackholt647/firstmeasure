@@ -2302,7 +2302,17 @@
     // (template-editor.js, the same pieces the assistant opens beside any conversation). Its header holds the name, the
     // save state, Save draft and Publish. Without the agent the same pieces fill the screen with the way back in the header.
     const TEMPLATE_FLOW = 'template_edit';
-    function openTemplateEditor(template){
+    /** A theme opened from a template's theme list. What was changed in the template is saved first. */
+    async function editThemeFrom(theme){
+      const token = state.templateEditor, at = token?.editor?.place?.(), template = state.template;
+      if (!token) return;
+      await token.store.flush();
+      if (state.templateEditor !== token || token.store.dirty) return;
+      destroyTemplateEditor();
+      openThemeEditor(theme, { template, at });
+    }
+    function openTemplateEditor(template, at){
+      state.templateAt = at || null;
       destroyTemplateEditor();
       state.view = 'template';
       requestEditorSidebar();
@@ -2354,7 +2364,8 @@
       const templateId = cleanText(state.template?.id);
       const token = { store: TE.store(orgId(), templateId) };
       state.templateEditor = token;
-      const { store } = token;
+      const { store } = token, at = state.templateAt, editTheme = embedded ? undefined : (theme) => void editThemeFrom(theme);
+      state.templateAt = null;
       if (embedded) void store.ready.then(() => { embedVersion = Number(store.template.current_version || 0); }, () => {});
       const backLabel = embedded ? firstText(embed.backLabel, 'Back') : (globalThis.PlatformLanguage?.text('documents', 'template_editor_back', 'Templates') ?? 'Templates');
       let leaving = false;
@@ -2382,13 +2393,13 @@
               label: () => globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template',
               layout: 'padded', phone: 'pane',
               mount(el){
-                token.editor = TE.mountEditor(el, { store, onHead: (height) => token.flow?.setHeadHeight(height), agent: {
+                token.editor = TE.mountEditor(el, { store, at, editTheme, onHead: (height) => token.flow?.setHeadHeight(height), agent: {
                   // The menu's agent items: the conversation comes up, and what one asks for is said in it.
                   ask(task){ const flow = token.flow; if (!flow) return; flow.setChatHidden(false); if (task) flow.say(task); }
                 } });
                 return {
                   // What the agent pointed at: an item's settings or full view, the template's settings, or the document.
-                  refresh(shown){ const set = objectValue(shown?.set); token.editor?.focus({ view: cleanText(set.view), node: cleanText(set.node), sample: cleanText(set.sample), count: Number(set.count) || 0 }); },
+                  refresh(shown){ const set = objectValue(shown?.set); token.editor?.focus({ view: cleanText(set.view), node: cleanText(set.node), sample: cleanText(set.sample), count: Number(set.count) || 0, theme: cleanText(set.theme) }); },
                   destroy(){ token.editor?.destroy(); token.editor = null; }
                 };
               }
@@ -2421,7 +2432,7 @@
       way.innerHTML = `<i class="fas fa-arrow-left"></i><span>${esc(backLabel)}</span>`;
       way.addEventListener('click', back);
       host.innerHTML = '<div class="fmdx-template-solo"></div>';
-      token.editor = TE.mountEditor(host.firstChild, { store, start: way });
+      token.editor = TE.mountEditor(host.firstChild, { store, at, editTheme, start: way });
       if (brief) showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","template_editor_brief_no_agent","The assistant is not available, so your description was not used.") ?? "The assistant is not available, so your description was not used."), false);
     }
 
@@ -2885,7 +2896,8 @@
     // Its styles are documents.css .fmdx-theme-* (one widget, so the card shows no tab for it); the theme menu's
     // newer-version note is .fmdx-theme-newer.
     const THEME_FLOW = 'theme_edit';
-    async function openThemeEditor(theme){
+    async function openThemeEditor(theme, from = null){
+      state.themeFrom = from;
       state.view = 'theme';
       requestEditorSidebar();
       state.theme = objectValue(theme);
@@ -2905,6 +2917,11 @@
 
     function closeThemeEditor(){
       destroyThemeEditor();
+      TE.forgetCatalog(orgId());
+      // Opened from a template's theme list: back to that template, where it was left.
+      const from = state.themeFrom;
+      state.themeFrom = null;
+      if (from) { openTemplateEditor(from.template, from.at); return; }
       state.view = 'list';
       releaseEditorSidebar();
       state.tab = 'themes';
@@ -3007,6 +3024,7 @@
           showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the theme.'), false);
         }
       });
+      const backLabel = state.themeFrom ? firstText(state.themeFrom.template?.name, globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template') : themeText('theme_widgets_back', 'Themes');
       const back = () => { void store.flush().finally(() => { if (state.themeEditor === token) closeThemeEditor(); }); };
 
       /** The widget the flow shows: the preview and the settings, told what the agent pointed at (its `set`). */
@@ -3034,7 +3052,7 @@
           token.flow = player.open(host, {
             orgId: orgId(), flowId: THEME_FLOW, subject: { theme_id: themeId }, open: 'theme', card: true, canvas: true,
             style: { chat_side: 'left', chat_width: 30 },
-            back: { label: themeText('theme_widgets_back', 'Themes'), run: back },
+            back: { label: backLabel, run: back },
             bar: { before: nameBar, after: publishButton },
             tabs: ['theme'],
             widgets: { theme: themeWidget },
@@ -3052,7 +3070,7 @@
         }
       }
       // Without the agent: the way back, the name and Publish over the same widgets.
-      host.innerHTML = `<div class="fmdx-theme-solo"><div class="fmdx-theme-solobar"><button type="button" class="fmdx-theme-back" data-theme-back><i class="fas fa-arrow-left"></i><span>${esc(themeText('theme_widgets_back', 'Themes'))}</span></button></div><div class="fmdx-theme-solobody" data-theme-body></div></div>`;
+      host.innerHTML = `<div class="fmdx-theme-solo"><div class="fmdx-theme-solobar"><button type="button" class="fmdx-theme-back" data-theme-back><i class="fas fa-arrow-left"></i><span>${esc(backLabel)}</span></button></div><div class="fmdx-theme-solobody" data-theme-body></div></div>`;
       const solobar = host.querySelector('.fmdx-theme-solobar');
       solobar.append(nameBar, publishButton);
       host.querySelector('[data-theme-back]').addEventListener('click', back);

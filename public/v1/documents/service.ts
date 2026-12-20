@@ -74,7 +74,8 @@ import { renderDocumentFallbackPdf, renderDocumentPdf } from "./pdf.js";
 import { noteExternalWork } from "../platform/external_work.js";
 import { applyInvoiceOnSend, deriveAccountParams, documentPaymentTarget, persistAccountParams } from "./account.js";
 import { applyDocumentInput, classifyTracedBindings, touchedParamKeys, tracedBindings } from "./inputs.js";
-import { ensureDefaultDocumentAssets, ensureLibraryTemplate, templateFollowsLibrary } from "./library-copies.js";
+import { ensureDefaultDocumentAssets, ensureLibraryTemplate } from "./library-copies.js";
+import { chosenThemeRef } from "./template-theme.js";
 import { documentRequirementsStatus, documentSignatureRequirement, normalizeCustomerDocumentPresentation } from "./presentation.js";
 import {
   DOCUMENT_CAPABILITIES,
@@ -670,7 +671,7 @@ function repeatedDocumentCreate(existing: JsonObject, fingerprint: string, ctx: 
 
 /**
  * A new document's style (GP-301): the one asked for (a copy of a document asks for its style); else its template's,
- * when the organization made or edited that template; else the organization's style (settings.ts
+ * when one was chosen for that template (template-theme.ts); else the organization's style (settings.ts
  * readDefaultDocumentThemeId: what the document setup chose, or the platform's default before it has). Rendering lays
  * the pages out with the style (FMDocModel.applyThemeLayout), so a style needs no overrides of its own.
  */
@@ -678,7 +679,8 @@ async function newDocumentStyle(orgId: string, input: JsonObject, typeDef: Docum
   const asked = Object.keys(asObject(input.theme_ref)).length ? asObject(input.theme_ref) : null;
   const own = cleanText(asObject(definition.theme_ref).theme_id) ? asObject(definition.theme_ref) : null;
   const kept = own || (typeDef.default_theme_id ? { theme_id: typeDef.default_theme_id } : null);
-  if (!asked && template && !templateFollowsLibrary(template)) return { theme_ref: kept, overrides: [] };
+  const chosen = asked || !template ? null : chosenThemeRef(template, definition);
+  if (chosen) return { theme_ref: chosen, overrides: [] };
   const organizationThemeId = asked ? "" : cleanText(await readDefaultDocumentThemeId(orgId, typeDef.id).catch(() => null));
   const themeRef = asked || (organizationThemeId ? { theme_id: organizationThemeId } : kept);
   const themeId = cleanText(asObject(themeRef).theme_id);
