@@ -206,7 +206,10 @@ export async function checkPiece(orgId: string, itemId: string): Promise<{ warni
   const first = await resolveMarketing(orgId, definition, { subject: subjects[0]!, target: "static", dpi: 300 });
   const org = obj(first.scope.org), allowed = [org.name, org.phone, org.email, org.address, ...subjects.flatMap((subject) => Object.values(subject.person || {}))];
   const pair: PrintWarning[] = mixedPair(photoSlots(definition), piece.photos) ? [{ kind: "photo_pair", text: "The before and after photos are of two different homes." }] : [];
-  return { warnings: [...pair, ...photoWarnings(definition, first.photos)], permission_needed: unconfirmed(await realPhotos(orgId, definition, piece), piece.consent), private_words: privateWordsIn(`${printedText(first.resolved_definition)}\n${text(item.name)}`, project, allowed),
+  // A card says how to reach its person; everything else says how to reach the company.
+  const reachable = piece.made_from === "user" ? subjects.every((subject) => text(obj(subject.person).phone) || text(obj(subject.person).email)) : !!(text(org.phone) || text(org.website) || text(org.email));
+  const contact: PrintWarning[] = reachable ? [] : [{ kind: "no_contact", text: piece.made_from === "user" ? "Someone here has no phone number or email in their profile." : "The company has no phone number, website or email saved, so nobody could reach you from this." }];
+  return { warnings: [...contact, ...pair, ...photoWarnings(definition, first.photos)], permission_needed: unconfirmed(await realPhotos(orgId, definition, piece), piece.consent), private_words: privateWordsIn(`${printedText(first.resolved_definition)}\n${text(item.name)}`, project, allowed),
     size: sizeLabel(definition), pages: list(first.resolved_definition.pages).length * subjects.length, people: subjects.length };
 }
 

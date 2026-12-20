@@ -54,6 +54,7 @@ const CSS = `
 .fmkt-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;max-height:214px;overflow:auto;padding:2px}.fmkt-strip button{position:relative;appearance:none;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;aspect-ratio:1;cursor:pointer;background:color-mix(in srgb,var(--primary,#1570ef) 10%,var(--fm-surface,#fff));color:var(--primary-readable,var(--primary,#1570ef));font:inherit;font-size:11px;font-weight:700;display:grid;place-items:center;align-content:center;gap:5px}.fmkt-strip img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.fmkt-strip button[aria-pressed=true]{border-color:var(--primary,#1570ef)}
 .fmkt-ok{display:flex;gap:11px;align-items:flex-start;padding:13px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--primary,#1570ef) 35%,transparent);background:color-mix(in srgb,var(--primary,#1570ef) 6%,var(--fm-surface,#fff));font-size:13px;line-height:1.45;cursor:pointer}.fmkt-ok input{flex:none;width:18px;height:18px;margin:1px 0 0;accent-color:var(--primary,#1570ef)}
 .fmkt-note{padding:11px 13px;border-radius:12px;font-size:12.5px;line-height:1.45;background:color-mix(in srgb,#f79009 12%,var(--fm-surface,#fff));display:flex;gap:9px}.fmkt-note i{color:#b54708;margin-top:3px}
+.fmkt-reach{width:fit-content;margin:0 0 14px;align-items:center;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec)}.fmkt-reach i{margin:0;color:var(--primary-readable,var(--primary,#1570ef))}
 .fmkt-none{padding:22px 14px;text-align:center;font-size:13px;color:var(--fm-text-3,#667085)}
 .fmdx-modal.fmkt-print{width:min(500px,100%);padding:22px;gap:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828)}.fmkt-print h2{font-size:17px;color:inherit}
 .fmkt-formats{display:flex;flex-direction:column;gap:8px}.fmkt-formats label{display:flex;gap:13px;align-items:center;padding:12px 14px;border:1.5px solid var(--fm-border,#e4e7ec);border-radius:13px;cursor:pointer}.fmkt-formats label:has(:checked){border-color:var(--primary,#1570ef);background:color-mix(in srgb,var(--primary,#1570ef) 6%,var(--fm-surface,#fff))}.fmkt-formats input{accent-color:var(--primary,#1570ef);margin:0}.fmkt-formats strong{display:block;font-size:13.5px}.fmkt-formats small{font-size:12px;color:var(--fm-text-3,#667085)}
@@ -80,8 +81,8 @@ function styles() {
 export async function mountDesigns(host, options) {
   styles();
   const { orgId } = options;
-  let rows = [], product = '', gone = false;
-  const read = async () => { const result = await api().marketing.designs(orgId); rows = arr(result?.designs); };
+  let rows = [], product = '', gone = false, phone = true;
+  const read = async () => { const result = await api().marketing.designs(orgId); rows = arr(result?.designs); phone = result?.phone !== false; };
   const card = (design) => `<div class="fmdx-tile" data-mkt="${esc(design.id)}">
     <button type="button" class="fmdx-tile-open" data-mkt-make><span class="fmdx-thumb" data-mkt-picture></span><span class="fmdx-tile-info"><strong>${esc(design.name)}</strong><small>${esc([sizeOf(design), FROM()[design.made_from]].filter(Boolean).join(' · '))}</small></span></button>
     ${options.editDesign ? `<button type="button" class="fmdx-icon-btn" data-card-menu aria-label="${esc(lt('mkt_design_actions', 'Design actions'))}"><i class="fas fa-ellipsis"></i></button>` : ''}</div>`;
@@ -90,8 +91,10 @@ export async function mountDesigns(host, options) {
     const products = [...new Set(rows.map((design) => design.product).filter(Boolean))], shown = rows.filter((design) => !product || design.product === product);
     host.innerHTML = rows.length ? `<h2 class="fmkt-h">${esc(lt('mkt_designs', 'Make something'))}</h2>
       ${products.length > 1 ? `<div class="fmdx-filter-chips">${['', ...products].map((name) => `<button type="button" class="fmdx-filter-chip ${name === product ? 'active' : ''}" data-mkt-product="${esc(name)}">${esc(name || lt('mkt_all', 'All'))}</button>`).join('')}</div>` : ''}
+      ${phone ? '' : `<div class="fmkt-note fmkt-reach">${icon('fa-phone')}<span>${esc(lt('mkt_no_company_phone', 'Your company has no phone number yet.'))}</span><button type="button" class="fmkt-link" data-mkt-phone>${esc(lt('mkt_add_phone', 'Add it'))}</button></div>`}
       <div class="fmdx-tile-grid fmkt-grid">${shown.map(card).join('')}</div>` : '';
     host.querySelectorAll('[data-mkt-product]').forEach((chip) => chip.addEventListener('click', () => { product = chip.dataset.mktProduct; draw(); }));
+    host.querySelector('[data-mkt-phone]')?.addEventListener('click', () => window.Portal?.navigation?.navigate?.({ tab: 'company_settings', sub: 'company' }, { source: 'marketing', ownedKeys: ['tab', 'sub', 'studioSection', 'studioFolder'] }));
     for (const tile of host.querySelectorAll('[data-mkt]')) {
       const design = rows.find((row) => row.id === tile.dataset.mkt);
       api().thumbnails.paint(tile.querySelector('[data-mkt-picture]'), orgId, 'template', design);
@@ -151,7 +154,7 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
   const modal = TE().openModal(`<div class="fmkt-stage" data-stage></div><div class="fmkt-side"><header class="fmkt-head"><h2>${esc(title)}</h2><small>${esc(piece ? piece.size : [design.product, design.size].filter(Boolean).join(', '))}</small></header>
     <div class="fmkt-form"><section data-who hidden></section><section data-photos hidden></section><section data-style hidden></section><div data-sure></div></div>
     <footer class="fmkt-foot"><button type="button" class="fmdx-btn" data-cancel>${esc(lt('mkt_cancel', 'Cancel'))}</button><button type="button" class="fmdx-btn primary" data-save>${esc(piece ? lt('mkt_save', 'Save') : lt('mkt_create', 'Create'))}</button></footer></div>`, { className: 'fmkt', onClose: () => { closed = true; observer.disconnect(); } });
-  let closed = false, turn = 0, timer = 0, drawn = null;
+  let closed = false, turn = 0, timer = 0, drawn = null, stale = false;
   const $ = (selector) => modal.el.querySelector(selector), stage = $('[data-stage]');
   const observer = new ResizeObserver(() => { if (drawn && !closed) drawPages(stage, drawn); });
   observer.observe(stage);
@@ -160,19 +163,20 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
   const ready = () => (from === 'project' ? !!s.project : from === 'user' ? s.people.length > 0 : true);
   const asked = () => ({ template_id: templateId, ...(from !== 'user' && s.project ? { project_id: s.project } : {}), ...(from === 'user' ? { user_ids: s.people } : {}), ...(s.photos ? { photos: s.photos } : {}), ...(s.theme ? { theme_id: s.theme } : {}) });
   const needsWord = () => Object.values(obj(s.photos)).some((photo) => photo.media_id && !consented.has(photo.media_id));
-  const sync = () => { $('[data-save]').disabled = !ready() || (needsWord() && !s.sure) || !drawn; };
+  const sync = () => { $('[data-save]').disabled = !ready() || (needsWord() && !s.sure) || !drawn || stale; };
   async function preview() {
     const mine = ++turn;
     stage.classList.add('is-busy');
     try {
       const result = await api().marketing.preview(orgId, asked());
       if (closed || mine !== turn) return;
-      drawn = result.drawn; s.available = arr(result.available); s.fields = arr(result.photos); s.photos = { ...obj(result.piece.photos) }; s.confirm = text(result.confirm);
+      drawn = result.drawn; stale = false; s.available = arr(result.available); s.fields = arr(result.photos); s.photos = { ...obj(result.piece.photos) }; s.confirm = text(result.confirm);
       drawPages(stage, drawn); drawPhotos(); drawSure();
     } catch (error) { if (!closed && mine === turn) failed(error, lt('mkt_preview_failed', 'The preview could not be drawn.')); }
     finally { if (mine === turn) stage.classList.remove('is-busy'); if (!closed) sync(); }
   }
-  const later = () => { clearTimeout(timer); timer = setTimeout(() => void preview(), 120); sync(); };
+  // An answer still on its way is about the choice before this one: it must not put that one's photos back.
+  const later = () => { turn += 1; stale = true; stage.classList.add('is-busy'); clearTimeout(timer); timer = setTimeout(() => void preview(), 120); sync(); };
 
   // ---- whom it is about
   const who = $('[data-who]');
@@ -330,7 +334,7 @@ export function openPiece(root, options) {
   styles();
   const { orgId, itemId } = options;
   let piece = null, editor = null, samples = null, gone = false, dirty = false, saving = null, timer = 0, baseline = '', off = null, name = null, status = null;
-  root.innerHTML = `<div class="fmte fmkt-screen" data-studio-item-screen><div class="fmte-editor" data-host><div class="fmte-state"><div class="fmdx-spinner" style="margin:0 auto"></div></div></div></div>`;
+  root.innerHTML = `<div class="fmte is-padded fmkt-screen" data-studio-item-screen><div class="fmte-editor" data-host><div class="fmte-state"><div class="fmdx-spinner" style="margin:0 auto"></div></div></div></div>`;
   const host = root.querySelector('[data-host]');
   const say = (state, words) => { if (status) { status.dataset.state = state; status.innerHTML = `<i class="dot"></i><span class="t">${esc(words)}</span>`; } };
   const settle = (doc = editor?.getDocument()) => { const next = doc && JSON.stringify(doc); if (!next || next === baseline) return; baseline = next; dirty = true; say('unsaved', lt('mkt_unsaved', 'Not saved yet')); clearTimeout(timer); timer = setTimeout(() => void save(), 900); };

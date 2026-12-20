@@ -122,6 +122,7 @@ test("a card for several people: what someone has not filled in leaves no words 
   assert.match(bare, /Jo Li/);
   assert.doesNotMatch(bare, /undefined|null|\{\{|Estimator|Jordan/);
   assert.equal((await pieces.checkPiece(orgId, String(item.id))).pages, 4);
+  assert.ok(!(await pieces.checkPiece(orgId, String(item.id))).warnings.some((warning) => warning.kind === "no_contact") || (await pieces.subjectsOf(orgId, pieces.pieceOf(item)!)).some((subject) => !(subject.person as any)?.phone && !(subject.person as any)?.email), "a card warns only when someone on it cannot be reached");
 });
 
 test("the assistant cannot give the homeowner's permission itself", async () => {

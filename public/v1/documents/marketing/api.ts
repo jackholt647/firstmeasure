@@ -32,7 +32,8 @@ export function registerMarketingRoutes(app: FastifyInstance, sendPdf: (reply: F
     await (await import("../library-copies.js")).ensureDefaultDocumentAssets(ctx.orgId);
     const rows = await listDesigns(ctx.orgId), { withThumbnails } = await import("../thumbnails.js");
     const pictured = await withThumbnails(ctx.orgId, "template", rows.map((row) => row.template));
-    return { ok: true, on: true, designs: rows.map((row, index) => ({ ...row.design, thumbnail: pictured[index]!.thumbnail })) };
+    const phone = !!(await (await import("./public-data.js")).publicCompany(ctx.orgId, "interactive")).org.phone;
+    return { ok: true, on: true, phone, designs: rows.map((row, index) => ({ ...row.design, thumbnail: pictured[index]!.thumbnail })) };
   });
 
   /** What the template editor shows a design with: the company as it is, and somebody made up. */
