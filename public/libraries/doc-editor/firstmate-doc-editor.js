@@ -1917,6 +1917,8 @@
       pruneSelection();
       renderCanvas();
       refreshChrome();
+      // Undo and redo redraw the tray even while one of its fields has the keyboard: it shows what the document now says.
+      if (origin !== "apply" && trayOn && tray) tray.refresh("history");
       updateWordCountChip();
       if (state.showOutline) renderOutlinePanel();
       if (state.collabSession && !state.collabApplying) pushCollabCommands(commands.slice());
