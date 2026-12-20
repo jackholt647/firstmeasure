@@ -5284,7 +5284,7 @@
           value: firstText(theme.id, theme.theme_id),
           name: firstText(theme.name, theme.id, 'Theme'),
           current: firstText(theme.id, theme.theme_id) === currentId
-        })).join('') : `<div class="fmdx-menu-note">${(globalThis.PlatformLanguage?.htmlText("documents","themes_none_template_studio","No published themes yet — create them in Template Studio.") ?? "No published themes yet — create them in Template Studio.")}</div>`)}`);
+        })).join('') : `<div class="fmdx-menu-note">${(globalThis.PlatformLanguage?.htmlText("documents","themes_none_templates_app","No published themes yet — create them in Templates › Themes.") ?? "No published themes yet — create them in Templates › Themes.")}</div>`)}`);
       menu.el.classList.add('fmdx-theme-menu');
       // A document keeps the theme version and branding it was made with (v1/documents/style-pins.ts): when newer
       // ones exist the menu offers them, and moving is this one click.

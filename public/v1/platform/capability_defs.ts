@@ -328,8 +328,8 @@ const definitions: CapabilityDefinition[] = [
     key: "documents.templates_studio",
     kind: "feature",
     parent: "platform.documents",
-    label: "Template Studio",
-    description: "The Template Studio app: design and publish the templates the organization works from. Documents and Marketing are always in it; the Template Studio features below add Workflows, Themes, custom folders and advanced editing."
+    label: "Templates",
+    description: "The Templates app: design and publish the templates the organization works from. Documents and Marketing are always in it; the Templates features below add Workflows, Themes, custom folders and advanced editing."
   },
   // Flows phase 4 (docs/architecture/flows.md, "What phase 4 built"; decisions 18 and 19): off by default everywhere.
   {
@@ -359,35 +359,35 @@ const definitions: CapabilityDefinition[] = [
     kind: "feature",
     parent: "documents.templates_studio",
     label: "Workflows",
-    description: "Adds Workflows to Template Studio: create, edit, and publish the guided workflows that collect document params and outputs. Published workflows can still run when authoring is off."
+    description: "Adds Workflows to Templates: create, edit, and publish the guided workflows that collect document params and outputs. Published workflows can still run when authoring is off."
   },
   {
     key: "documents.theme_authoring",
     kind: "feature",
     parent: "documents.templates_studio",
     label: "Themes",
-    description: "Adds Themes to Template Studio: create, edit, and publish document themes. Approved published themes remain available when authoring is off."
+    description: "Adds Themes to Templates: create, edit, and publish document themes. Approved published themes remain available when authoring is off."
   },
   {
     key: "documents.advanced_definition_editing",
     kind: "feature",
     parent: "documents.templates_studio",
     label: "Advanced Editing",
-    description: "Adds advanced editing to Template Studio: raw workflow JSON, advanced conditions, bindings, sources, components, repeaters, and other definition-level controls."
+    description: "Adds advanced editing to Templates: raw workflow JSON, advanced conditions, bindings, sources, components, repeaters, and other definition-level controls."
   },
   {
     key: "documents.custom_folders",
     kind: "feature",
     parent: "documents.templates_studio",
     label: "Custom Folders",
-    description: "Adds your own folders to Template Studio, beside the built-in Marketing folder."
+    description: "Adds your own folders to Templates, beside the built-in Marketing folder."
   },
   {
     key: "documents.marketing_suite",
     kind: "feature",
     parent: "documents.templates_studio",
     label: "Marketing Suite",
-    description: "Ready-made roofing marketing in Template Studio's Marketing tab: postcards, flyers, door hangers, business cards and signs with the company's logo, colors, people and job photos, made and printed from there."
+    description: "Ready-made roofing marketing in the Templates app's Marketing tab: postcards, flyers, door hangers, business cards and signs with the company's logo, colors, people and job photos, made and printed from there."
   },
   {
     key: "documents.project_folders",
@@ -399,8 +399,8 @@ const definitions: CapabilityDefinition[] = [
     key: "documents.designer_profile",
     kind: "feature",
     parent: "platform.documents",
-    label: "Template Studio: Designer Editor",
-    description: "The full free-canvas editor (free transform, rotation, shapes, filters, page masters) for Template Studio's documents and marketing, and for editing a project's documents."
+    label: "Templates: Designer Editor",
+    description: "The full free-canvas editor (free transform, rotation, shapes, filters, page masters) for the Templates app's documents and marketing, and for editing a project's documents."
   },
   {
     key: "documents.esign",

@@ -231,7 +231,7 @@
         if (typeof options.onCustom === 'function') { options.onCustom(); return; }
         if (themeEditorAvailable()) {
           note.dataset.tone = '';
-          note.innerHTML = `${esc(t('custom_editor_template_studio', 'Make your own style in Template Studio’s themes, or tell me what you’d like (your colors, fonts, a logo) and I’ll make it.'))}<button type="button" data-open-editor>${esc(t('open_editor', 'Open the theme editor'))}</button>`;
+          note.innerHTML = `${esc(t('custom_editor_templates_app', 'Make your own style in Templates › Themes, or tell me what you’d like (your colors, fonts, a logo) and I’ll make it.'))}<button type="button" data-open-editor>${esc(t('open_editor', 'Open the theme editor'))}</button>`;
           note.querySelector('[data-open-editor]').addEventListener('click', () => portal()?.navigation?.push?.({ tab: 'documents_studio', studioSection: 'themes' }, { source: 'document-style-picker' }));
         } else {
           say(t('custom_ask', 'Tell me what you’d like (your colors, fonts, a logo, or a proposal you already send) and I’ll make a style for you.'));

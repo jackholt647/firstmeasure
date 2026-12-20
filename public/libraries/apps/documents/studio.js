@@ -699,8 +699,8 @@
         tool('data-studio-new', 'fa-plus', lt('studio_new', 'New'), { primary:true }),
         tool(`data-studio-settings aria-pressed="${state.tab === 'settings'}"`, 'fa-gear', lt('studio_settings', 'Settings'), { iconOnly:true })
       ].join('');
-      const title = lt('studio_title', 'Template Studio');
-      const sectionsLabel = lt('studio_sections_label', 'Template Studio sections');
+      const title = lt('templates_app_title', 'Templates');
+      const sectionsLabel = lt('templates_sections_label', 'Templates sections');
       const chrome = window.AppChrome?.header && window.AppChrome?.tabStrip ? window.AppChrome
         : window.AppSlots?.chrome ? { header:window.AppSlots.chrome.headerHtml, tabStrip:window.AppSlots.chrome.tabStripHtml } : null;
       // A section change keeps the header that is on the page (so its strip and tools can animate) and redraws only
@@ -1074,7 +1074,7 @@
       item: { rows: () => state.folderItems[cleanText(currentFolder()?.id)], open: (row) => openFolderItem(row, currentFolder()), menu: (trigger, row) => openFolderItemActionsMenu(trigger, row, currentFolder()) }
     };
     const cardRow = (kind, id) => [...arrayValue(CARDS[kind]?.rows()), ...arrayValue(objectValue(state.filters[kind]).archivedRows)].find((row) => cleanText(row.id) === id);
-    const studioTitle = () => globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio";
+    const studioTitle = () => globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates";
 
     // A list whose things have no picture of their own (workflows: an icon) uses the short icon tile, 3-4 to a desktop row.
     const ICON_ONLY = new Set(['workflow']);
@@ -1212,10 +1212,10 @@
           document_type: cleanText(tpl.document_type) || 'generic',
           definition
         });
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_a8cfd2d4eacb65","Template duplicated.") ?? "Template duplicated."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_a8cfd2d4eacb65","Template duplicated.") ?? "Template duplicated."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not duplicate the template.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not duplicate the template.'), false);
       } finally {
         if (button) button.disabled = false;
       }
@@ -1227,10 +1227,10 @@
       if (!confirmed) return;
       try {
         await api().templates.archive(orgId(), tpl.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_1da828e5f6c1ce","Template archived.") ?? "Template archived."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_1da828e5f6c1ce","Template archived.") ?? "Template archived."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not archive the template.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not archive the template.'), false);
       }
     }
 
@@ -1248,10 +1248,10 @@
         for (const peer of peers) {
           await api().templates.patch(orgId(), peer.id, { metadata: { ...objectValue(peer.metadata), default_for_type: false } }).catch(() => {});
         }
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_86def4c38d5939",`"${v0}" is now the default ${v1} template.`,{v0,v1}) ?? `"${v0}" is now the default ${v1} template.`)(firstText(tpl.name, 'Template'),typeLabel(tpl.document_type, state.catalog?.types).toLowerCase()), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_86def4c38d5939",`"${v0}" is now the default ${v1} template.`,{v0,v1}) ?? `"${v0}" is now the default ${v1} template.`)(firstText(tpl.name, 'Template'),typeLabel(tpl.document_type, state.catalog?.types).toLowerCase()), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not set the default template.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not set the default template.'), false);
       } finally {
         if (button) button.disabled = false;
       }
@@ -1342,10 +1342,10 @@
           definition,
           use_company_defaults: false
         });
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_bf5db74076b288","Theme duplicated.") ?? "Theme duplicated."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_bf5db74076b288","Theme duplicated.") ?? "Theme duplicated."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not duplicate the theme.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not duplicate the theme.'), false);
       }
     }
 
@@ -1355,10 +1355,10 @@
       if (!confirmed) return;
       try {
         await api().themes.archive(orgId(), theme.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_4e2391e59d5a56","Theme archived.") ?? "Theme archived."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_4e2391e59d5a56","Theme archived.") ?? "Theme archived."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not archive the theme.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not archive the theme.'), false);
       }
     }
 
@@ -1398,7 +1398,7 @@
           modal.close();
         } catch (error) {
           button.disabled = false;
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Something went wrong.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Something went wrong.'), false);
         }
       };
       modal.el.querySelector('[data-name-save]').addEventListener('click', save);
@@ -1416,7 +1416,7 @@
         onSave: async (label) => {
           const res = await api().folders.create(orgId(), { label });
           const folder = objectValue(res.folder || res);
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_41233ac28bf7ec",`"${v0}" created.`,{v0}) ?? `"${v0}" created.`)(firstText(folder.label, label)), true);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_41233ac28bf7ec",`"${v0}" created.`,{v0}) ?? `"${v0}" created.`)(firstText(folder.label, label)), true);
           await loadLists();
           state.tab = `folder:${cleanText(folder.id)}`;
           render();
@@ -1443,12 +1443,12 @@
       if (!confirmed) return;
       try {
         await api().folders.archive(orgId(), folder.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_98c741a42741d1","Folder deleted.") ?? "Folder deleted."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_98c741a42741d1","Folder deleted.") ?? "Folder deleted."), true);
         if (state.tab === `folder:${cleanText(folder.id)}`) state.tab = 'templates';
         await loadLists();
         render();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not delete the folder.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not delete the folder.'), false);
       }
     }
 
@@ -1459,7 +1459,7 @@
         state.folderItems[cleanText(folderId)] = arrayValue(res.items).map(objectValue);
       } catch (error) {
         state.folderItems[cleanText(folderId)] = [];
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not load this folder.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not load this folder.'), false);
       }
     }
 
@@ -1552,11 +1552,11 @@
       if (!confirmed) return;
       try {
         await api().folders.items.archive(orgId(), item.folder_id, item.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_0ecc664a17a7a0","Item archived.") ?? "Item archived."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_0ecc664a17a7a0","Item archived.") ?? "Item archived."), true);
         invalidateFolderItems(item.folder_id);
         render();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not archive the item.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not archive the item.'), false);
       }
     }
 
@@ -1568,7 +1568,7 @@
         return;
       }
       const url = mediaRefUrl(item.media_ref, 'original');
-      if (!url) { showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_4dd57512381b98","This file has no stored media.") ?? "This file has no stored media."), false); return; }
+      if (!url) { showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_4dd57512381b98","This file has no stored media.") ?? "This file has no stored media."), false); return; }
       const anchor = document.createElement('a');
       anchor.href = url;
       anchor.download = firstText(objectValue(item.media_ref).file_name, item.name, 'download');
@@ -1656,7 +1656,7 @@
 
     async function uploadFolderItemFiles(folder, files, itemType){
       if (!window.PlatformAPI?.media?.upload) {
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_56c94155d45b25","Media uploads are unavailable in this session.") ?? "Media uploads are unavailable in this session."), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_56c94155d45b25","Media uploads are unavailable in this session.") ?? "Media uploads are unavailable in this session."), false);
         return;
       }
       let uploaded = 0;
@@ -1680,10 +1680,10 @@
           });
           uploaded += 1;
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, `Could not upload ${file.name}.`), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, `Could not upload ${file.name}.`), false);
         }
       }
-      if (uploaded) showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_8a29dd87263426",`${v0} ${v1} added.`,{v0,v1}) ?? `${v0} ${v1} added.`)(uploaded,uploaded === 1 ? 'item' : 'items'), true);
+      if (uploaded) showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_8a29dd87263426",`${v0} ${v1} added.`,{v0,v1}) ?? `${v0} ${v1} added.`)(uploaded,uploaded === 1 ? 'item' : 'items'), true);
       invalidateFolderItems(folder.id);
       render();
     }
@@ -1753,7 +1753,7 @@
             openFolderItemEditor(item, folder);
           } catch (error) {
             button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not create the item.'), false);
+            showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not create the item.'), false);
           }
         };
         body.querySelector('[data-nfi-create]')?.addEventListener('click', create);
@@ -1816,7 +1816,7 @@
           : (cleanText(full.item_type) === 'visual_document' ? (blankViewDefinition() || blankDefinition('generic')) : blankDefinition('generic'));
       } catch (error) {
         if (openToken !== state.folderItemOpenToken) return;
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not open the item.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not open the item.'), false);
         closeFolderItemEditor({ fromRoute:options.fromRoute });
         return;
       }
@@ -1900,7 +1900,7 @@
           state.folderItem = { ...state.folderItem, name };
           invalidateFolderItems(state.folderItem.folder_id);
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the item.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not rename the item.'), false);
         }
       });
       syncFolderItemHeader(item, meta);
@@ -1954,13 +1954,13 @@
           const res = await api().folders.items.create(orgId(), state.folderItem.folder_id, { item_type: state.folderItem.item_type, name: `${firstText(state.folderItem.name, 'Document')} (copy)`, definition });
           const item = objectValue(res.item || res);
           invalidateFolderItems(state.folderItem.folder_id);
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_a571fd03354b1f","Copy created.") ?? "Copy created."), true);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_a571fd03354b1f","Copy created.") ?? "Copy created."), true);
           if (item.id) openFolderItemEditor(item, currentFolder());
         },
         share: async () => {
           const data = { title: firstText(state.folderItem?.name, 'Document'), url: currentUrl() };
           if (navigator.share) await navigator.share(data);
-          else { await navigator.clipboard?.writeText?.(data.url); showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_83b3cddc831f9d","Document link copied.") ?? "Document link copied."), true); }
+          else { await navigator.clipboard?.writeText?.(data.url); showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_83b3cddc831f9d","Document link copied.") ?? "Document link copied."), true); }
         },
         email: () => { window.location.href = `mailto:?subject=${encodeURIComponent(firstText(state.folderItem?.name, 'Document'))}&body=${encodeURIComponent(currentUrl())}`; },
         download: async ({ format = 'pdf', document: documentDef } = {}) => { await saveFolderItem(); if (format === 'pdf') downloadFolderItem(state.folderItem); else downloadDocumentData(documentDef || state.folderItemDef, format, state.folderItem?.name); },
@@ -1975,7 +1975,7 @@
             await saveFolderItem();
             const res = await api().folders.items.patch(orgId(), state.folderItem.folder_id, state.folderItem.id, { folder_id: folderId });
             state.folderItem = { ...state.folderItem, ...objectValue(res.item || res), folder_id: folderId };
-            invalidateFolderItems(folderId); modal.close(); showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_a6b49c975dfdae","Document moved.") ?? "Document moved."), true);
+            invalidateFolderItems(folderId); modal.close(); showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_a6b49c975dfdae","Document moved.") ?? "Document moved."), true);
           });
         },
         versions: async () => {
@@ -2067,7 +2067,7 @@
       let profile = isVisualDocument ? 'website' : 'designer';
       if (profile === 'website' && typeof window.FMDocEditor.registerProfile !== 'function') {
         profile = 'designer';
-        console.warn('Template Studio: FMDocEditor "website" profile unavailable — falling back to "designer".');
+        console.warn('Templates: FMDocEditor "website" profile unavailable — falling back to "designer".');
       }
       try {
         // Shared visual-editor chrome (global FMVisualEditor): identical
@@ -2140,10 +2140,10 @@
       } catch (error) {
         if (Number(error?.status) === 409) {
           setItemSaveState('Conflict — reopen to continue', 'error');
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_8fb661900ff3cb","Someone else saved this item. Go back and reopen it to continue.") ?? "Someone else saved this item. Go back and reopen it to continue."), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_8fb661900ff3cb","Someone else saved this item. Go back and reopen it to continue.") ?? "Someone else saved this item. Go back and reopen it to continue."), false);
         } else {
           setItemSaveState('Save failed — retrying on next change', 'error');
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not save the item.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not save the item.'), false);
         }
       } finally {
         state.folderItemSaving = false;
@@ -2212,7 +2212,7 @@
                   document_type: selectedType
                 });
                 const draft = objectValue(res.draft);
-                if (firstText(draft.notes)) showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), cleanText(draft.notes), true);
+                if (firstText(draft.notes)) showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), cleanText(draft.notes), true);
                 created = await api().templates.create(orgId(), {
                   name: firstText(name, draft.name),
                   document_type: firstText(draft.document_type, selectedType),
@@ -2273,7 +2273,7 @@
                 files
               });
               const template = objectValue(res.template);
-              if (firstText(res.notes)) showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), cleanText(res.notes), true);
+              if (firstText(res.notes)) showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), cleanText(res.notes), true);
               modal.close();
               await loadLists();
               openTemplateEditor(template);
@@ -2294,7 +2294,7 @@
           } catch (error) {
             button.disabled = false;
             button.innerHTML = originalHtml;
-            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not create the template.'), false);
+            showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not create the template.'), false);
           }
         });
       }
@@ -2341,7 +2341,7 @@
       const store = state.templateEditor?.store;
       if (store?.changedHere && (store.dirty || store.hasDraft)) {
         if (!(await store.publish())) {
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), firstText(store.error, 'Could not publish the template.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), firstText(store.error, 'Could not publish the template.'), false);
           return;
         }
       }
@@ -2438,7 +2438,7 @@
       way.addEventListener('click', back);
       host.innerHTML = '<div class="fmdx-template-solo"></div>';
       token.editor = TE.mountEditor(host.firstChild, { store, at, editTheme, start: way });
-      if (brief) showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","template_editor_brief_no_agent","The assistant is not available, so your description was not used.") ?? "The assistant is not available, so your description was not used."), false);
+      if (brief) showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","template_editor_brief_no_agent","The assistant is not available, so your description was not used.") ?? "The assistant is not available, so your description was not used."), false);
     }
 
     // ----------------------------------------------------------- workflows
@@ -2494,10 +2494,10 @@
       try {
         const definition = (await workflowDefinition(workflow)) || blankWorkflowDefinition(workflow.name);
         await api().workflows.create(orgId(), { name: `${firstText(workflow.name, 'Workflow')} (copy)`, tags:arrayValue(workflow.tags), definition });
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_93bd678bd4a810","Workflow duplicated.") ?? "Workflow duplicated."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_93bd678bd4a810","Workflow duplicated.") ?? "Workflow duplicated."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not duplicate the workflow.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not duplicate the workflow.'), false);
       } finally {
         if (button) button.disabled = false;
       }
@@ -2509,10 +2509,10 @@
       if (!confirmed) return;
       try {
         await api().workflows.archive(orgId(), workflow.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_f7c07108755d43","Workflow archived.") ?? "Workflow archived."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_f7c07108755d43","Workflow archived.") ?? "Workflow archived."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not archive the workflow.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not archive the workflow.'), false);
       }
     }
 
@@ -2551,7 +2551,7 @@
             openWorkflowEditor({ ...workflow, definition: workflow.definition || definition });
           } catch (error) {
             button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not create the workflow.'), false);
+            showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not create the workflow.'), false);
           }
         });
       }
@@ -2652,7 +2652,7 @@
           state.workflowEditorHandle?.setDefinition?.(next);
           markWorkflowDirty('Definition changes staged — publish to go live');
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'The definition is not valid JSON.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'The definition is not valid JSON.'), false);
         }
       });
     }
@@ -2696,7 +2696,7 @@
     /** The app's searchable icon list (the icon.picker widget), with the icons a workflow is offered. */
     function chooseWorkflowIcon(value, onPick){
       const widgets = window.FirstMateWidgets;
-      if (!widgets?.mount) { showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), 'The icon list is not loaded.', false); return; }
+      if (!widgets?.mount) { showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), 'The icon list is not loaded.', false); return; }
       const dialog = document.createElement('dialog');
       dialog.className = 'fmdx-icon-dialog';
       const label = globalThis.PlatformLanguage?.text('documents', 'workflow_icon_close', 'Close') ?? 'Close';
@@ -2766,14 +2766,14 @@
         state.workflow = { ...state.workflow, ...updated, current_version: Number(updated.current_version || (Number(state.workflow.current_version || 0) + 1)) };
         state.workflowDef = definition;
         state.workflowDirty = false;
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version), true);
         renderWorkflowEditor(true);
       } catch (error) {
         const issues = arrayValue(objectValue(error?.body || error?.data).issues || error?.issues);
         const detail = issues.length
           ? issues.slice(0, 3).map((issue) => `${arrayValue(objectValue(issue).path).join('.')}: ${cleanText(objectValue(issue).message)}`).join(' · ')
           : errorMessage(error, 'Could not publish the workflow.');
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), detail, false);
+        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), detail, false);
         button.disabled = false;
         button.innerHTML = '<i class="fas fa-rocket"></i> Publish';
       }
@@ -2880,7 +2880,7 @@
           state.workflow = { ...state.workflow, name };
           if (state.workflowDef) state.workflowDef.name = name;
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the workflow.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not rename the workflow.'), false);
         }
       });
       root.querySelector('[data-wf-setup]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('setup'));
@@ -2945,7 +2945,7 @@
             openThemeEditor({ ...theme, ...createdTheme, definition: createdTheme.definition || theme.definition || definition });
           } catch (error) {
             button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not create the theme.'), false);
+            showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not create the theme.'), false);
           }
         });
       }
@@ -3077,7 +3077,7 @@
         await store.publish();
         if (store.status === 'published') {
           state.theme = { ...state.theme, ...objectValue(store.theme) };
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(store.theme?.current_version), true);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(store.theme?.current_version), true);
         }
       });
       nameBar.querySelector('[data-theme-name]').addEventListener('change', async (event) => {
@@ -3086,7 +3086,7 @@
           await api().themes.patch(orgId(), themeId, { name });
           state.theme = { ...state.theme, name };
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the theme.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not rename the theme.'), false);
         }
       });
       const backLabel = state.themeFrom ? firstText(state.themeFrom.template?.name, globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template') : themeText('theme_widgets_back', 'Themes');
@@ -3241,8 +3241,8 @@
     // The manifest pre-registers every app visible:false; the real bundle must
     // re-assert visibility or the merge keeps the placeholder hidden.
     visible: true,
-    title: (globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"),
-    label: (globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"),
+    title: (globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"),
+    label: (globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"),
     icon: 'fa-pen-ruler',
     order: 58,
     fullBleed: true,

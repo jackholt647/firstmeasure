@@ -38,7 +38,7 @@ const FMDocWidgets = require(path.join(publicRoot, 'libraries/doc-widgets/firstm
 
 test('Template Studio uses the shared app header with its sections as the shared tab strip', () => {
   assert.match(documentStudio, /function renderLists\(\)[\s\S]*?chrome\.header\(\{ title, icon:'fa-pen-ruler', strip:chrome\.tabStrip\(\{ label:sectionsLabel, attribute:'data-tab', selected:state\.tab, items:sections \}\), actions:tools \}\)/);
-  assert.match(documentStudio, /lt\('studio_title', 'Template Studio'\)/);
+  assert.match(documentStudio, /lt\('templates_app_title', 'Templates'\)/);
   assert.match(documentStudio, /id:'templates', title:lt\('studio_tab_documents', 'Documents'\)/);
   assert.match(documentStudio, /folders\.map\(\(folder\) => \(\{ id:`folder:\$\{cleanText\(folder\.id\)\}`/);
   assert.match(documentStudio, /tool\(`data-folder-menu="\$\{esc\(customFolderOpen \? openFolder\.id : ''\)\}"`/);
@@ -48,7 +48,7 @@ test('Template Studio uses the shared app header with its sections as the shared
   assert.match(documentStudioCss, /\.fmdx-shell\.fmdx-studio\{container:fmdx-studio\/inline-size/);
   assert.match(documentStudioCss, /@container fmdx-studio \(max-width:960px\)\{\.fmdx-studio-tool:not\(\.primary\) \.fmdx-studio-tool-label\{display:none\}\}/);
   assert.match(documentStudioCss, /@container fmdx-studio \(max-width:700px\)\{\.fmdx-brand-grid/);
-  assert.match(appManifest, /"template_studio_title","Template Studio"/);
+  assert.match(appManifest, /"templates_app_title","Templates"/);
 });
 
 test('Template Studio header keeps one New and New Folder on every section and animates section changes', () => {

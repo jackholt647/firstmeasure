@@ -140,7 +140,7 @@ export async function setWorkflowIcon(ctx: PlatformAuthContext, id: string, icon
 
 export const workflowIconTools: AgentTool[] = [{
   name: "document_workflow_icon_set",
-  description: `Set the icon a document workflow shows in Template Studio, or clear it (icon: "") so it is worked out again from the document type the workflow makes and what it does. This publishes the workflow's current definition with the icon as a new version; documents keep their version and nothing else changes. Use one of: ${WORKFLOW_ICON_CHOICES.join(", ")}.`,
+  description: `Set the icon a document workflow shows in Templates, or clear it (icon: "") so it is worked out again from the document type the workflow makes and what it does. This publishes the workflow's current definition with the icon as a new version; documents keep their version and nothing else changes. Use one of: ${WORKFLOW_ICON_CHOICES.join(", ")}.`,
   parameters: {
     type: "object",
     properties: { name: { type: "string", description: "The workflow's id or name." }, icon: { type: "string", description: "A Font Awesome icon name, or an empty string to clear it." } },

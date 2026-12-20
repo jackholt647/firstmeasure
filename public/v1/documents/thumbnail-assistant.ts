@@ -20,7 +20,7 @@ async function rowsNamed(orgId: string, kind: ThumbnailKind, wanted: string): Pr
 
 export const documentThumbnailTools: AgentTool[] = [{
   name: "document_thumbnail_set",
-  description: "Choose what the picture of a document template or a document in a Template Studio folder (Marketing) shows in its list: which page (page, 1-based; the first by default), or draw it again now (redraw:true). Pictures follow every change by themselves, so use this only when someone asks for another page, or says a picture is out of date. Nothing in the template is changed. A theme's picture is document_theme_change's thumbnail; a workflow shows an icon (document_workflow_icon_set).",
+  description: "Choose what the picture of a document template or a document in a Templates folder (Marketing) shows in its list: which page (page, 1-based; the first by default), or draw it again now (redraw:true). Pictures follow every change by themselves, so use this only when someone asks for another page, or says a picture is out of date. Nothing in the template is changed. A theme's picture is document_theme_change's thumbnail; a workflow shows an icon (document_workflow_icon_set).",
   parameters: {
     type: "object",
     properties: { kind: { type: "string", enum: Object.keys(KINDS) }, name: { type: "string", description: "Its id or name." }, page: { type: "integer", minimum: 1 }, redraw: { type: "boolean" } },
