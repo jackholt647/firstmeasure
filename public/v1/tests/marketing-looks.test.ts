@@ -92,6 +92,12 @@ test("the declaration: options and looks from the design's own data, and looks a
   assert.equal(dark.metadata.marketing.variants, undefined, "a piece keeps its look, not the list of them");
   assert.deepEqual(declaration.applyVariant(definition).pages, definition.pages, "the first look is the design itself");
 
+  // Another look made the design's own: every look draws as before, and the design is that look.
+  const rebased: any = declaration.rebaseOnVariant(definition, "dark");
+  assert.deepEqual(rebased.metadata.marketing.variants.map((look: any) => [look.id, look.changes.length > 0]), [["dark", false], ["light", true]]);
+  for (const look of ["light", "dark"]) assert.deepEqual((declaration.applyVariant(rebased, look) as any).pages, (declaration.applyVariant(definition, look) as any).pages, look);
+  assert.equal(rebased.pages[0].style.fill.color, "#0b1220");
+
   const cleared: any = declaration.applyVariant({ ...definition, metadata: { ...definition.metadata, marketing: { ...definition.metadata.marketing, variants: [definition.metadata.marketing.variants[0], { id: "plain", name: "Plain", about: "", changes: [{ node: "offer_gutters", set: { bind: null } }] }] } } }, "plain");
   assert.equal(cleared.pages[0].children.find((entry: any) => entry.id === "offer_gutters").bind, undefined, "null clears");
 

@@ -147,6 +147,67 @@ export function applyVariant(definition: JsonObject, wanted?: unknown, { keepDec
   return out;
 }
 
+/** What `look` changes from `base`, as the changes a variant holds: both are whole definitions of one design. */
+export function lookChanges(base: JsonObject, look: JsonObject): JsonObject[] {
+  const removes: JsonObject[] = [], sets: JsonObject[] = [], adds: JsonObject[] = [];
+  const delta = (a: unknown, b: unknown): unknown => {
+    if (JSON.stringify(a) === JSON.stringify(b)) return undefined;
+    if (!isObject(a) || !isObject(b)) return structuredClone(b);
+    const set: JsonObject = {};
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (key === "children" || key === "id") continue;
+      if (!(key in b)) { set[key] = null; continue; }
+      const d = key in a ? delta(a[key], b[key]) : structuredClone(b[key]);
+      if (d !== undefined) set[key] = d as JsonObject;
+    }
+    return Object.keys(set).length ? set : undefined;
+  };
+  const where = new Map<string, { node: JsonObject; parent: string }>();
+  const index = (holder: unknown, parent: string) => list(holder).map(obj).forEach((node) => { where.set(text(node.id), { node, parent }); index(node.children, text(node.id)); });
+  list(base.pages).map(obj).forEach((page) => index(page.children, text(page.id)));
+  const seen = new Set<string>();
+  // In the look's own order, so a part added after another lands after it.
+  const walk = (holder: unknown, parent: string) => {
+    let before = "";
+    for (const node of list(holder).map(obj)) {
+      const id = text(node.id), was = where.get(id);
+      if (was && was.parent === parent) {
+        seen.add(id);
+        const d = delta(was.node, node);
+        if (d) sets.push({ node: id, set: d as JsonObject });
+        walk(node.children, id);
+      } else adds.push({ add: structuredClone(node), ...(before ? { after: before } : { inside: parent }) });
+      before = id;
+    }
+  };
+  list(look.pages).map(obj).forEach((page) => {
+    const was = list(base.pages).map(obj).find((entry) => text(entry.id) === text(page.id));
+    const d = was ? delta({ style: was.style }, { style: page.style }) : undefined;
+    if (d) sets.push({ page: text(page.id), set: d as JsonObject });
+    walk(page.children, text(page.id));
+  });
+  // A part not drawn where it was is taken out (with what it holds), and put in again where it is now.
+  for (const [id, entry] of where) if (!seen.has(id) && (!where.has(entry.parent) || seen.has(entry.parent))) removes.push({ node: id, remove: true });
+  const baseParams = obj(base.params), lookParams = obj(look.params);
+  for (const key of Object.keys(baseParams)) { const d = delta(baseParams[key], lookParams[key]); if (d && key in lookParams) sets.push({ param: key, set: d as JsonObject }); }
+  return [...removes, ...sets, ...adds];
+}
+
+/**
+ * The design with `wanted` as its own look: the design becomes that look, and every other look is what it changes
+ * from it. What each look draws is the same before and after.
+ */
+export function rebaseOnVariant(definition: JsonObject, wanted: string): JsonObject {
+  const all = variantsOf(definition), first = all.find((entry) => entry.id === wanted);
+  if (!first || all[0]!.id === wanted) return definition;
+  const drawn = new Map(all.map((entry) => [entry.id, applyVariant(definition, entry.id)]));
+  const base = structuredClone(drawn.get(wanted)!), marketing = { ...obj(obj(base.metadata).marketing) };
+  delete marketing.variant;
+  marketing.variants = [first, ...all.filter((entry) => entry !== first)].map((entry) => ({ ...entry, changes: entry === first ? [] : lookChanges(base, drawn.get(entry.id)!) }));
+  base.metadata = { ...obj(base.metadata), marketing };
+  return base;
+}
+
 /** What is wrong with a declaration, in words; empty when nothing is. Drawing is checked by quality.ts. */
 export function declarationProblems(definition: JsonObject): string[] {
   const out: string[] = [], variants = list(obj(obj(definition.metadata).marketing).variants).map(obj), seen = new Set<string>();
