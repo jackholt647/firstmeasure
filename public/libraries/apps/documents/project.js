@@ -3763,7 +3763,7 @@
       // starts the document; Upload is its own button.
       const savedPins = () => objectValue(objectValue(pinSettings).settings).pinned_template_ids;
       const picker = { query: '', departments: null, pins: Array.isArray(savedPins()) ? savedPins().map(cleanText) : null, pinsTouched: false, typesTouched: false };
-      const PIN_LIMIT = 12;
+      const PIN_LIMIT = api().filing.PIN_LIMIT;
       // System templates (payment receipts, payroll reports) are produced by
       // other apps and are never started by hand.
       const activeTemplates = () => arrayValue(templates).filter((t) => cleanText(t.status).toLowerCase() !== 'archived' && objectValue(t.metadata).system !== true);
@@ -3789,11 +3789,8 @@
         return (free.length ? free : TYPE_COLORS)[Math.max(0, unset.indexOf(type)) % (free.length || TYPE_COLORS.length)];
       }
       const typeView = (type, list) => { const base = typeMeta(type.kind, catalog.types); return { id: type.id, label: firstText(type.label, base.label), color: typeColor(type, list), icon: firstText(type.icon, base.icon), kind: firstText(type.kind, 'generic') }; };
-      /** The type a template is filed under: where it was moved, else the first type of its kind. */
-      function typeOf(tpl){
-        const moved = liveTypes().find((type) => type.id === cleanText(org.assignments[cleanText(tpl.id)]));
-        return moved || liveTypes().find((type) => cleanText(type.kind) === cleanText(tpl.document_type)) || null;
-      }
+      /** The type a template is filed under (DocumentsAPI.filing: Template Studio files them the same way). */
+      const typeOf = (tpl) => api().filing.typeOf(org, tpl);
       const OTHER = { id: '__other__', label: 'Other', color: '#667085', icon: 'fa-file', kind: 'generic' };
       const viewOf = (tpl) => { const type = typeOf(tpl); return type ? typeView(type) : OTHER; };
       const isUploadTemplate = (tpl) => cleanText(objectValue(tpl.metadata).intake) === 'upload';
@@ -3814,17 +3811,7 @@
         const allows = (ids) => !arrayValue(ids).length || arrayValue(ids).some((id) => chosen.has(id));
         return allows(objectValue(typeOf(tpl)).department_ids) && allows(tpl.department_ids);
       }
-      /** Until the organization pins its own, the everyday documents: a proposal, an invoice, a change order and a completion certificate. */
-      function defaultPins(){
-        const list = activeTemplates().filter((tpl) => !isUploadTemplate(tpl));
-        const named = arrayValue(objectValue(objectValue(pinSettings).settings).default_pinned_template_ids).map(cleanText).filter((id) => list.some((tpl) => cleanText(tpl.id) === id));
-        if (named.length) return named;
-        return ['proposal', 'invoice', 'change_order', 'completion_certificate']
-          .map((type) => list.filter((tpl) => cleanText(tpl.document_type) === type))
-          .map((group) => group.find((tpl) => objectValue(tpl.metadata).default === true) || group[0])
-          .filter(Boolean).map((tpl) => cleanText(tpl.id));
-      }
-      const pins = () => (picker.pins || defaultPins()).filter((id) => activeTemplates().some((tpl) => cleanText(tpl.id) === id));
+      const pins = () => api().filing.pins({ settings: { ...objectValue(objectValue(pinSettings).settings), pinned_template_ids: picker.pins } }, activeTemplates());
       async function togglePin(id){
         const next = pins().includes(id) ? pins().filter((entry) => entry !== id) : [...pins(), id].slice(0, PIN_LIMIT);
         picker.pins = next;

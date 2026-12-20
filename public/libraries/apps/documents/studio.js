@@ -301,7 +301,12 @@
       listLoadToken: 0,
       listRetryTimer: 0,
       listRetryAttempt: 0,
-      typeFilter: '',                // template list filter chip
+      filters: {},                   // what each list shows (filterOf): search, types, tags, archived; everything at first
+      filed: null,                   // the organization's document types, in their order, and which template is under which
+      docSettings: null,             // the document settings: the organization's pinned templates
+      tagNames: null,                // the tags' names, read when something in a list has a tag
+      listTools: null,               // the mounted slot: search and Shown
+      versions: null,                // the open version history (version-history.js)
       // template editor
       template: null,
       pendingAgentBrief: null,       // "Describe it" kickoff from the New modals
@@ -435,11 +440,15 @@
       render();
       try {
         let themeLoadError = null;
-        const [tplRes, themeRes, workflowRes, folders] = await Promise.all([
+        const [tplRes, themeRes, workflowRes, folders, filed, docSettings] = await Promise.all([
           api().templates.list(orgId()),
           api().themes.list(orgId()).catch((error) => { themeLoadError = error; return null; }),
           api().workflows.list(orgId()).catch(() => ({ workflows: [] })),
-          loadCompleteFolderList()
+          loadCompleteFolderList(),
+          Promise.resolve(api().documents?.types?.(orgId())).catch(() => null),
+          Promise.resolve(api().documents?.settings?.(orgId())).catch(() => null),
+          // An archived list that is on screen is read again with the rest.
+          ...Object.keys(FILTERED).filter((kind) => filterOf(kind).archived).map(loadArchived)
         ]);
         // Mount and activation can legitimately overlap. Only the newest
         // request may publish its snapshot; an older response must never erase
@@ -447,6 +456,8 @@
         if (loadToken !== state.listLoadToken || state.destroyed) return;
         state.departmentContext = objectValue(tplRes.department_context);
         state.templates = arrayValue(tplRes.templates || tplRes.items).map(objectValue);
+        if (filed) state.filed = filed;
+        if (docSettings) state.docSettings = docSettings;
         if (themeRes) state.themes = arrayValue(themeRes.themes || themeRes.items).map(objectValue);
         else {
           const catalog = await loadCatalog();
@@ -467,6 +478,7 @@
         if (loadToken !== state.listLoadToken || state.destroyed) return;
         state.loading = false;
         render();
+        refreshVersions();
       }
     }
 
@@ -758,45 +770,290 @@
     }
 
     function renderTemplateList(body){
-      const all = arrayValue(state.templates).filter((t) => cleanText(t.status).toLowerCase() !== 'archived');
-      if (!all.length) {
+      if (!arrayValue(state.templates).length && !filterOf('template').archived) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas fa-file-circle-plus"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_01b6cbbf151638","No templates yet") ?? "No templates yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_620050b9f2a4e1","Create your first document template — proposals, contracts, invoices — and every project can issue from it.") ?? "Create your first document template — proposals, contracts, invoices — and every project can issue from it.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc61a22aa7a62e"," New template") ?? " New template")}</button></div>`;
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewTemplateModal());
         return;
       }
-      const typesPresent = [...new Set(all.map((t) => cleanText(t.document_type).toLowerCase() || 'generic'))];
-      if (state.typeFilter && !typesPresent.includes(state.typeFilter)) state.typeFilter = '';
-      const templates = state.typeFilter
-        ? all.filter((t) => (cleanText(t.document_type).toLowerCase() || 'generic') === state.typeFilter)
-        : all;
-      const groups = new Map();
-      templates.forEach((tpl) => {
-        const key = cleanText(tpl.document_type).toLowerCase() || 'generic';
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(tpl);
-      });
-      const chipsHtml = `
-        <div class="fmdx-filter-chips">
-          <button type="button" class="fmdx-filter-chip ${String(state.typeFilter ? '' : 'active')}" data-filter-type="">${(globalThis.PlatformLanguage?.htmlText("documents","m_51faf42a72af3e","All types") ?? "All types")}</button>
-          ${String(typesPresent.map((type) => `
-            <button type="button" class="fmdx-filter-chip ${state.typeFilter === type ? 'active' : ''}" data-filter-type="${esc(type)}">
-              <i class="fas ${esc(typeIcon(type, state.catalog?.types))}"></i> ${esc(typeLabel(type, state.catalog?.types))}
-            </button>`).join(''))}
-        </div>`;
-      body.innerHTML = chipsHtml + [...groups.entries()].map(([type, list]) => `
-        <div class="fmdx-group-title"><i class="fas ${esc(typeIcon(type, state.catalog?.types))}"></i> ${esc(typeLabel(type, state.catalog?.types))} <span class="count">${list.length}</span></div>
-        ${cardGridHtml('template', list)}`).join('');
-      body.querySelectorAll('[data-filter-type]').forEach((btn) => btn.addEventListener('click', () => {
-        state.typeFilter = btn.dataset.filterType || '';
-        render();
-      }));
-      wireCards(body);
+      drawCardList(body, 'template');
     }
 
+    // ------------------------------------------------------------------ the list
+    // Templates, workflows and themes are one continuous grid (docs/architecture/document-templates.md, "The list"):
+    // the pinned ones first, then everything else in the order the organization's document types have (the one New
+    // document and Document types use), by name within a type. One card is one document, at its latest version. A
+    // redraw changes only the cards that differ, so a menu, the search and the scroll stay where they are.
+    const FILTERED = { template: 'templates', workflow: 'workflows' };
+    const newFilter = () => ({ query: '', hiddenTypes: new Set(), hiddenTags: new Set(), archived: false, archivedRows: null });
+    const filterOf = (kind) => state.filters[kind] ||= newFilter();
+    const NO_TAG = '-';
+    const isArchived = (row) => cleanText(row.status).toLowerCase() === 'archived';
+    const listKind = () => ({ templates: 'template', workflows: 'workflow', themes: 'theme' })[state.tab] || '';
+
+    /** A row's type in the organization's own types: { id, label, icon, at (its place in their order) }. A workflow has the type of the templates that start with it. */
+    function typeOfRow(kind, row){
+      const template = kind === 'template' ? row : kind === 'workflow'
+        ? arrayValue(state.templates).find((entry) => cleanText(objectValue(entry.metadata).default_workflow_id) === cleanText(row.id)) : null;
+      if (!template) return { id: '', label: '', icon: 'fa-file', at: 999 };
+      const types = arrayValue(objectValue(state.filed).types), type = api()?.filing?.typeOf(state.filed, template);
+      const key = cleanText(template.document_type).toLowerCase() || 'generic', catalogAt = arrayValue(state.catalog?.types).findIndex((entry) => cleanText(entry.id || entry.type) === key);
+      return type ? { id: type.id, label: firstText(type.label, typeLabel(type.kind, state.catalog?.types)), icon: firstText(type.icon, typeIcon(type.kind, state.catalog?.types)), at: types.indexOf(type) }
+        : { id: key, label: typeLabel(key, state.catalog?.types), icon: typeIcon(key, state.catalog?.types), at: 500 + (catalogAt < 0 ? 99 : catalogAt) };
+    }
+    const tagLabel = (id) => arrayValue(state.tagNames).find((tag) => tag.id === id)?.label || id;
+    const pinnedIds = () => api()?.filing?.pins(state.docSettings, arrayValue(state.templates).filter((row) => !isArchived(row))) || [];
+    function listRows(kind){
+      const live = arrayValue(CARDS[kind].rows()).filter((row) => !isArchived(row));
+      return FILTERED[kind] && filterOf(kind).archived ? [...live, ...arrayValue(filterOf(kind).archivedRows)] : live;
+    }
+
+    /** The cards to show: { pinned, rest }, in order. */
+    function listOrder(kind){
+      const filter = FILTERED[kind] ? filterOf(kind) : newFilter(), pins = kind === 'template' ? pinnedIds() : [];
+      const words = cleanText(filter.query).toLowerCase().split(/\s+/).filter(Boolean);
+      const entries = listRows(kind).map((row) => ({ row, type: typeOfRow(kind, row), tags: arrayValue(row.tags).map(cleanText).filter(Boolean) }))
+        .filter(({ row, type, tags }) => !filter.hiddenTypes.has(type.id)
+          && (tags.length ? tags : [NO_TAG]).some((tag) => !filter.hiddenTags.has(tag))
+          && words.every((word) => [row.name, type.label, ...tags.map(tagLabel)].join(' ').toLowerCase().includes(word)));
+      const pinAt = (entry) => isArchived(entry.row) ? -1 : pins.indexOf(cleanText(entry.row.id));
+      const name = (entry) => firstText(entry.row.name, 'Untitled');
+      return {
+        pinned: entries.filter((entry) => pinAt(entry) >= 0).sort((a, b) => pinAt(a) - pinAt(b)).map((entry) => entry.row),
+        rest: entries.filter((entry) => pinAt(entry) < 0).sort((a, b) => isArchived(a.row) - isArchived(b.row) || a.type.at - b.type.at
+          || name(a).localeCompare(name(b), undefined, { numeric: true, sensitivity: 'base' })).map((entry) => entry.row)
+      };
+    }
+
+    const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    /** Moves cards about with `change`, then lets each glide from where it was (transforms only). New ones fade in. */
+    function glide(cardsOf, change, skip = null){
+      const from = new Map(cardsOf().map((card) => [card, card.getBoundingClientRect()]));
+      change();
+      for (const [card, to] of cardsOf().map((entry) => [entry, entry.getBoundingClientRect()])) {
+        const was = from.get(card), x = was ? was.left - to.left : 0, y = was ? was.top - to.top : 0;
+        if (!was) card.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
+        else if (card !== skip && Math.abs(x) + Math.abs(y) > 1) card.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.25,1)' });
+      }
+    }
+
+    function drawCardList(body, kind){
+      let list = body.querySelector(':scope > [data-list]');
+      const fresh = list?.dataset.list !== kind;
+      if (fresh) {
+        closeVersions();
+        state.listTools?.destroy();
+        state.listTools = null;
+        body.innerHTML = `<div class="fmdx-list" data-list="${kind}">${FILTERED[kind] ? '<div class="fmdx-list-tools" data-list-tools></div>' : ''}
+          <div class="fmdx-tile-grid" data-list-group="pinned"></div><div class="fmdx-list-divider" data-list-divider role="separator"></div>
+          <div class="fmdx-tile-grid" data-list-group="rest"></div>
+          <div class="fmdx-state" data-list-none hidden><strong>${esc(themeText('list_none', 'Nothing matches'))}</strong><button type="button" class="fmdx-btn" data-list-reset>${esc(themeText('list_show_all', 'Show everything'))}</button></div></div>`;
+        list = body.querySelector(':scope > [data-list]');
+        list.querySelector('[data-list-reset]').addEventListener('click', () => {
+          state.filters[kind] = newFilter();
+          state.listTools?.refresh();
+          drawCardList(body, kind);
+          list.querySelector('[data-list-tools] input')?.focus({ preventScroll: true });
+        });
+        wirePinDrag(list.querySelector('[data-list-group="pinned"]'));
+        mountListTools(list, kind);
+      }
+      const cardsOf = () => [...list.querySelectorAll('[data-card]')];
+      const focused = list.contains(document.activeElement) ? document.activeElement : null;
+      const place = () => {
+        const order = listOrder(kind), cards = new Map(cardsOf().map((card) => [card.dataset.cardId, card]));
+        for (const group of ['pinned', 'rest']) {
+          const grid = list.querySelector(`[data-list-group="${group}"]`);
+          const wanted = order[group].flatMap((row) => {
+            const id = cleanText(row.id);
+            let card = cards.get(id);
+            cards.delete(id);
+            if (!card) { card = document.createRange().createContextualFragment(cardHtml(kind, row)).firstElementChild; wireCard(card); }
+            card.toggleAttribute('data-pinned', group === 'pinned');
+            card.draggable = group === 'pinned';
+            return state.versions?.el.dataset.versionsOf === id ? [card, state.versions.el] : [card];
+          });
+          wanted.forEach((node, at) => { if (grid.children[at] !== node) grid.insertBefore(node, grid.children[at] || null); });
+          grid.hidden = !wanted.length;
+        }
+        // Filtered out or archived: its card goes, and its open versions with it.
+        cards.forEach((card, id) => { if (state.versions?.el.dataset.versionsOf === id) closeVersions(); card.remove(); });
+        list.querySelector('[data-list-divider]').hidden = !order.pinned.length || !order.rest.length;
+        list.querySelector('[data-list-none]').hidden = order.pinned.length + order.rest.length > 0;
+        cardsOf().forEach(fillCard);
+      };
+      if (fresh || calm() || body.offsetParent === null || cardsOf().length > 120) place(); else glide(cardsOf, place);
+      if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+    }
+    function redrawList(){
+      const body = root.querySelector('[data-studio-body]'), kind = listKind();
+      if (kind && state.view === 'list' && body?.querySelector(':scope > [data-list]')?.dataset.list === kind) drawCardList(body, kind);
+    }
+
+    // -- the search and the Shown menu: the slot documents.studio.list (platform/slots/registry.ts)
+    function mountListTools(list, kind){
+      const host = list.querySelector('[data-list-tools]'), slots = window.AppSlots;
+      if (!host || !slots?.ready) return;
+      listController = {
+        state: () => shownState(kind), query: () => filterOf(kind).query,
+        search(value){ filterOf(kind).query = value; redrawList(); },
+        shown: (panel) => openShown(panel, kind)
+      };
+      if (state.tagNames === null && arrayValue(CARDS[kind].rows()).some((row) => arrayValue(row.tags).length)) void loadTagNames();
+      slots.ready.then(() => {
+        if (state.destroyed || !host.isConnected || !slots.has('documents.studio.list')) return;
+        state.listTools = slots.mount(host, 'documents.studio.list', { context: { studio: { section: FILTERED[kind] } } });
+      });
+    }
+    async function loadTagNames(){
+      state.tagNames = [];
+      const result = await api().request(`/organizations/${encodeURIComponent(orgId())}/tags`).catch(() => null);
+      state.tagNames = arrayValue(objectValue(result).tags).map(objectValue);
+    }
+    function listTypes(kind){
+      const types = new Map();
+      for (const row of listRows(kind)) { const type = typeOfRow(kind, row); types.set(type.id, { ...type, count: (types.get(type.id)?.count || 0) + 1 }); }
+      return [...types.values()].sort((a, b) => a.at - b.at);
+    }
+    const otherType = () => themeText('list_other', 'Other');
+    /** What the Shown button says: everything, the types shown by name, or how many of them. */
+    function shownState(kind){
+      const filter = filterOf(kind), types = listTypes(kind), on = types.filter((type) => !filter.hiddenTypes.has(type.id));
+      const what = on.length === types.length ? (filter.archived ? themeText('list_with_archived', 'Everything and archived') : themeText('list_everything', 'Everything'))
+        : !on.length ? themeText('list_nothing', 'Nothing')
+          : on.length <= 2 ? on.map((type) => type.label || otherType()).join(', ') : themeText('list_types_of', '{n} of {total} types', { n: on.length, total: types.length });
+      return { label: themeText('list_shown', 'Shown: {what}', { what }), pressed: on.length < types.length || filter.archived || filter.hiddenTags.size > 0 };
+    }
+    function openShown(panel, kind){
+      return window.AppSlots.shown(panel, {
+        title: themeText('list_shown_title', 'Shown in this list'),
+        sections: () => {
+          const filter = filterOf(kind), tags = [...new Set(listRows(kind).flatMap((row) => arrayValue(row.tags).map(cleanText)).filter(Boolean))];
+          return [
+            { id: 'types', label: themeText('list_types', 'Types'), icon: 'fa-layer-group', options: listTypes(kind).map((type) => ({ id: type.id, label: type.label || otherType(), icon: type.icon, count: type.count, on: !filter.hiddenTypes.has(type.id) })) },
+            ...(tags.length ? [{ id: 'tags', label: themeText('list_tags', 'Tags'), icon: 'fa-tag', options: [...tags.map((id) => ({ id, label: tagLabel(id), icon: 'fa-tag' })), { id: NO_TAG, label: themeText('list_no_tag', 'No tag'), icon: 'fa-minus' }].map((tag) => ({ ...tag, on: !filter.hiddenTags.has(tag.id) })) }] : []),
+            { id: 'archived', options: [{ id: 'archived', label: themeText('list_archived', 'Archived'), icon: 'fa-box-archive', on: filter.archived }] }
+          ];
+        },
+        async set(section, ids, on){
+          const filter = filterOf(kind);
+          if (section === 'archived') {
+            filter.archived = on;
+            if (on) await loadArchived(kind);
+          } else for (const id of ids) filter[section === 'tags' ? 'hiddenTags' : 'hiddenTypes'][on ? 'delete' : 'add'](id);
+          state.listTools?.refresh();
+          redrawList();
+        }
+      });
+    }
+    async function loadArchived(kind){
+      const tab = FILTERED[kind], result = await api()[tab].list(orgId(), { status: 'archived' }).catch(() => null);
+      if (result) filterOf(kind).archivedRows = arrayValue(result[tab]).map(objectValue);
+    }
+    async function restoreArchived(kind, row){
+      try { await api()[FILTERED[kind]].patch(orgId(), row.id, { status: 'active' }); await loadLists(); }
+      catch (error) { showToast(studioTitle(), errorMessage(error, 'Could not restore it.'), false); }
+    }
+
+    // -- pins: the organization's pinned templates, the same ones at the top of a project's New document
+    async function savePins(ids){
+      const limit = api().filing.PIN_LIMIT, before = state.docSettings;
+      if (ids.length > limit) { showToast(studioTitle(), themeText('pin_limit', '{n} templates can be pinned. Unpin one first.', { n: limit }), false); return; }
+      state.docSettings = { ...objectValue(before), settings: { ...objectValue(objectValue(before).settings), pinned_template_ids: ids } };
+      redrawList();
+      try { await api().documents.pinTemplates(orgId(), ids); }
+      catch (error) { state.docSettings = before; redrawList(); showToast(studioTitle(), errorMessage(error, 'The pinned templates could not be saved.'), false); }
+    }
+    const togglePin = (id) => { const ids = pinnedIds(); return savePins(ids.includes(id) ? ids.filter((entry) => entry !== id) : [...ids, id]); };
+    function movePin(id, by){
+      const ids = pinnedIds(), at = ids.indexOf(id), to = at + by;
+      if (at < 0 || to < 0 || to >= ids.length) return;
+      ids.splice(to, 0, ids.splice(at, 1)[0]);
+      void savePins(ids);
+    }
+    /** Pinned cards are dragged into order with a mouse; the menu's Move entries do the same from a keyboard or a phone. */
+    function wirePinDrag(grid){
+      let dragged = null, last = null, settled = 0;
+      const cardsOf = () => [...grid.querySelectorAll('[data-card]')];
+      grid.addEventListener('dragstart', (event) => {
+        dragged = event.target.closest?.('[data-card][data-pinned]') || null;
+        if (!dragged) return;
+        closeVersions();
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', '');
+        requestAnimationFrame(() => dragged?.classList.add('dragging'));
+      });
+      grid.addEventListener('dragover', (event) => {
+        if (!dragged) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        const over = event.target.closest?.('[data-card]');
+        // A card still gliding under the pointer is not a new place.
+        if (!over || over === dragged || (over === last && Date.now() < settled)) return;
+        last = over;
+        settled = Date.now() + 280;
+        const cards = cardsOf(), change = () => over[cards.indexOf(over) > cards.indexOf(dragged) ? 'after' : 'before'](dragged);
+        if (calm()) change(); else glide(cardsOf, change, dragged);
+      });
+      grid.addEventListener('drop', (event) => { if (dragged) event.preventDefault(); });
+      grid.addEventListener('dragend', () => {
+        if (!dragged) return;
+        dragged.classList.remove('dragging');
+        dragged = last = null;
+        // A filter may hide some pinned ones: those keep their places, and the ones on screen take the new order.
+        const shown = cardsOf().map((card) => card.dataset.cardId), ids = pinnedIds(), next = ids.map((id) => shown.includes(id) ? null : id);
+        shown.forEach((id) => { next[next.indexOf(null)] = id; });
+        if (next.join() !== ids.join()) void savePins(next);
+      });
+    }
+
+    // -- a card's earlier versions (version-history.js), opening outward under its row
+    function closeVersions(){ state.versions?.close(); }
+    async function toggleVersions(card, kind, row){
+      const again = state.versions?.el.dataset.versionsOf === cleanText(row.id);
+      closeVersions();
+      if (again) return;
+      const { openVersions } = await import(documentModuleUrl('./version-history.js'));
+      if (state.destroyed || !card.isConnected || state.versions) return;
+      const button = card.querySelector('[data-card-versions]');
+      const view = state.versions = openVersions({
+        orgId: orgId(), kind, row, text: themeText, openModal,
+        toast: (message, ok) => showToast(studioTitle(), message, ok),
+        onClose(){
+          if (state.versions !== view) return;
+          const inside = view.el.contains(document.activeElement);
+          state.versions = null;
+          card.classList.remove('versions-open');
+          button.setAttribute('aria-expanded', 'false');
+          if (inside) (button.hidden ? card.querySelector('[data-card-menu]') : button).focus({ preventScroll: true });
+        },
+        onPublished: () => { if (kind === 'theme') { state.catalog = null; void loadCatalog(); } void loadLists(); }
+      });
+      card.classList.add('versions-open');
+      button.setAttribute('aria-expanded', 'true');
+      card.after(view.el);
+      void view.el.offsetHeight;
+      view.el.classList.add('open');
+      // Into view once it has its height, and no further than needed.
+      setTimeout(() => { if (state.versions === view) view.el.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }, 260);
+    }
+    function refreshVersions(){
+      const open = state.versions, row = open && listKind() && cardRow(listKind(), open.el.dataset.versionsOf);
+      if (row) open.refresh(row);
+    }
+    const versionsItem = (trigger, kind, row) => Number(row.current_version) > 1
+      ? [{ icon: 'fa-clock-rotate-left', label: themeText('card_versions', 'Earlier versions'), onSelect: () => toggleVersions(trigger.closest('[data-card]'), kind, row) }] : [];
+    const restoreItem = (kind, row) => ({ icon: 'fa-box-open', label: themeText('card_restore', 'Restore'), onSelect: () => restoreArchived(kind, row) });
+
     function openTemplateActionsMenu(trigger, tpl){
+      if (isArchived(tpl)) { openFloatingMenu(trigger, [restoreItem('template', tpl)]); return; }
+      const id = cleanText(tpl.id), pins = pinnedIds(), at = pins.indexOf(id);
       openFloatingMenu(trigger, [
         { icon: 'fa-pen', label: (globalThis.PlatformLanguage?.text("documents","m_5b9378df7220c1","Edit") ?? "Edit"), onSelect: () => openTemplateEditor(tpl) },
         ...(objectValue(tpl.metadata).default_for_type === true ? [] : [{ icon: 'fa-star', label: themeText('card_make_default', 'Make default'), onSelect: () => setDefaultTemplate(tpl) }]),
+        { icon: 'fa-thumbtack', label: at < 0 ? themeText('card_pin', 'Pin for everyone') : themeText('card_unpin', 'Unpin for everyone'), onSelect: () => togglePin(id) },
+        ...(at > 0 ? [{ icon: 'fa-arrow-left', label: themeText('card_pin_earlier', 'Move earlier'), onSelect: () => movePin(id, -1) }] : []),
+        ...(at >= 0 && at < pins.length - 1 ? [{ icon: 'fa-arrow-right', label: themeText('card_pin_later', 'Move later'), onSelect: () => movePin(id, 1) }] : []),
+        ...versionsItem(trigger, 'template', tpl),
         { icon: 'fa-copy', label: (globalThis.PlatformLanguage?.text("documents","m_24fc1d3519ef6a","Duplicate") ?? "Duplicate"), onSelect: () => duplicateTemplate(tpl) },
         { icon: 'fa-box-archive', label: (globalThis.PlatformLanguage?.text("documents","m_5546a92389e386","Archive") ?? "Archive"), danger: true, onSelect: () => archiveTemplate(tpl) }
       ]);
@@ -811,30 +1068,36 @@
       workflow: { rows: () => state.workflows, open: (row) => openWorkflowEditor(row), menu: (trigger, row) => openWorkflowActionsMenu(trigger, row) },
       item: { rows: () => state.folderItems[cleanText(currentFolder()?.id)], open: (row) => openFolderItem(row, currentFolder()), menu: (trigger, row) => openFolderItemActionsMenu(trigger, row, currentFolder()) }
     };
-    const cardRow = (kind, id) => arrayValue(CARDS[kind]?.rows()).find((row) => cleanText(row.id) === id);
+    const cardRow = (kind, id) => [...arrayValue(CARDS[kind]?.rows()), ...arrayValue(objectValue(state.filters[kind]).archivedRows)].find((row) => cleanText(row.id) === id);
+    const studioTitle = () => globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio";
 
-    function cardGridHtml(kind, rows){
-      return `<div class="fmdx-tile-grid">${rows.map((row) => `
-        <div class="fmdx-tile" data-card="${kind}" data-card-id="${esc(row.id)}">
+    function cardHtml(kind, row){
+      const button = (name, icon, label) => `<button type="button" class="fmdx-icon-btn" data-card-${name} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+      return `<div class="fmdx-tile" data-card="${kind}" data-card-id="${esc(row.id)}">
           <button type="button" class="fmdx-tile-open" data-card-open>
             <span class="fmdx-thumb" data-card-picture></span>
             <span class="fmdx-tile-info" data-card-info></span>
           </button>
+          ${kind === 'template' ? button('pin', 'fa-thumbtack', themeText('card_pin', 'Pin for everyone')) : ''}
           <button type="button" class="fmdx-icon-btn" data-card-menu title="${esc(themeText('card_actions', 'Actions'))}" aria-label="${((v1) => globalThis.PlatformLanguage?.htmlText("documents","m_4ced6981451d49",`Actions for ${v1}`,{v1}) ?? `Actions for ${v1}`)(esc(firstText(row.name, 'item')))}"><i class="fas fa-ellipsis"></i></button>
-        </div>`).join('')}</div>`;
+          ${kind === 'item' ? '' : button('versions', 'fa-clock-rotate-left', themeText('card_versions', 'Earlier versions'))}
+        </div>`;
     }
+    const cardGridHtml = (kind, rows) => `<div class="fmdx-tile-grid">${rows.map((row) => cardHtml(kind, row)).join('')}</div>`;
 
-    function wireCards(body){
-      body.querySelectorAll('[data-card]').forEach((card) => {
-        const { card: kind, cardId } = card.dataset;
-        fillCard(card);
-        card.querySelector('[data-card-open]').addEventListener('click', () => { const row = cardRow(kind, cardId); if (row) CARDS[kind].open(row); });
-        card.querySelector('[data-card-menu]').addEventListener('click', (event) => {
-          event.stopPropagation();
-          const row = cardRow(kind, cardId);
-          if (row) CARDS[kind].menu(event.currentTarget, row);
-        });
+    const wireCards = (body) => body.querySelectorAll('[data-card]').forEach((card) => { wireCard(card); fillCard(card); });
+    function wireCard(card){
+      const { card: kind, cardId } = card.dataset;
+      const on = (name, run) => card.querySelector(`[data-card-${name}]`)?.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const row = cardRow(kind, cardId);
+        if (row) run(row, event.currentTarget);
       });
+      const menu = card.querySelector('[data-card-menu]');
+      on('open', (row) => { if (isArchived(row)) CARDS[kind].menu(menu, row); else CARDS[kind].open(row); });
+      on('menu', (row) => CARDS[kind].menu(menu, row));
+      on('pin', () => togglePin(cardId));
+      on('versions', (row) => toggleVersions(card, kind, row));
     }
 
     /** A card's details and picture, as its row is now. Run again on a live card, it changes only what differs. */
@@ -844,6 +1107,18 @@
       const info = cardInfoHtml(kind, row);
       const infoEl = card.querySelector('[data-card-info]');
       if (infoEl._html !== info) { infoEl._html = info; infoEl.innerHTML = info; }
+      const versions = card.querySelector('[data-card-versions]'), pin = card.querySelector('[data-card-pin]');
+      if (versions) {
+        const none = !(Number(row.current_version) > 1) || isArchived(row);
+        if (versions.hidden !== none) versions.hidden = none;
+        if (!versions.hasAttribute('aria-expanded')) versions.setAttribute('aria-expanded', 'false');
+      }
+      if (card.hasAttribute('data-archived') !== isArchived(row)) card.toggleAttribute('data-archived', isArchived(row));
+      if (pin) {
+        const on = card.hasAttribute('data-pinned'), label = on ? themeText('card_unpin', 'Unpin for everyone') : themeText('card_pin', 'Pin for everyone');
+        if (pin.getAttribute('aria-pressed') !== String(on)) { pin.setAttribute('aria-pressed', String(on)); pin.setAttribute('aria-label', label); pin.setAttribute('data-fm-tooltip', label); }
+        if (pin.hidden !== isArchived(row)) pin.hidden = isArchived(row);
+      }
       const picture = card.querySelector('[data-card-picture]');
       if (kind === 'item' && !isDocItem(row)) paintUpload(picture, row);
       else api()?.thumbnails?.paint(picture, orgId(), kind, row);
@@ -852,20 +1127,19 @@
     function cardInfoHtml(kind, row){
       const when = row.updated_at ? timeAgo(row.updated_at) : '';
       const updated = when ? themeText('theme_card_updated', 'updated {when}', { when }) : '';
-      const details = (parts, foot) => `<strong>${esc(firstText(row.name, 'Untitled'))}</strong><small>${esc(parts.filter(Boolean).join(' · '))}</small>${foot ? `<span class="fmdx-tile-foot">${foot}</span>` : ''}`;
+      const details = (parts, extra = '') => `<strong>${esc(firstText(row.name, 'Untitled'))}</strong><small>${extra}<span>${esc(parts.filter(Boolean).join(' · '))}</span></small>`;
       if (kind === 'item') return details([(ITEM_TYPE_META[cleanText(row.item_type)] || ITEM_TYPE_META.file).label, updated]);
       const draft = objectValue(objectValue(row.draft).definition);
       const edited = row.has_draft === true || Object.keys(draft).length > 0;
-      let extra = '';
+      // One short line: what it is, and what is out of the ordinary about it. An active, published one says only its type.
+      const status = cleanText(row.status).toLowerCase(), unpublished = edited ? themeText('theme_widgets_unpublished', 'Unpublished changes') : '';
+      const odd = status && status !== 'active' ? { draft: themeText('card_status_draft', 'Draft'), archived: themeText('list_archived', 'Archived') }[status] || status : unpublished;
       if (kind === 'theme') {
         const colors = objectValue(objectValue((edited ? draft : objectValue(row.definition)).tokens).colors);
-        extra = `<span class="fmdx-theme-dots">${['primary', 'accent', 'text'].map((key) => `<i style="background:${esc(tokenColor(colors[key], key === 'text' ? '#111827' : studioBrandColor(key === 'accent' ? 'secondary' : 'primary')))}"></i>`).join('')}</span>`;
-      } else if (objectValue(row.metadata).default_for_type === true) {
-        extra = `<span class="fmdx-chip plain default" title="${(globalThis.PlatformLanguage?.htmlText("documents","m_f358efad68d29a"," Default") ?? " Default").trim()}"><i class="fas fa-star"></i><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_f358efad68d29a"," Default") ?? " Default")}</span></span>`;
-      } else if (objectValue(row.metadata).preset) {
-        extra = `<span class="fmdx-chip plain">${(globalThis.PlatformLanguage?.htmlText("documents","m_401488cd49adb7","Preset") ?? "Preset")}</span>`;
+        return details([odd || updated], `<span class="fmdx-theme-dots">${['primary', 'accent', 'text'].map((key) => `<i style="background:${esc(tokenColor(colors[key], key === 'text' ? '#111827' : studioBrandColor(key === 'accent' ? 'secondary' : 'primary')))}"></i>`).join('')}</span>`);
       }
-      return details([`v${row.current_version || 0}`, edited ? themeText('theme_widgets_unpublished', 'Unpublished changes') : updated], `${statusChip(row.status)}${extra}`);
+      const star = themeText('card_default', 'Default for its type');
+      return details([typeOfRow(kind, row).label, odd], kind === 'template' && objectValue(row.metadata).default_for_type === true ? `<i class="fas fa-star" role="img" aria-label="${esc(star)}" title="${esc(star)}"></i>` : '');
     }
 
     /** An uploaded photo is its own picture, at card size; any other file is a sheet with its type on it. */
@@ -902,6 +1176,7 @@
       }
       const card = [...root.querySelectorAll(`[data-card="${drawn.kind}"]`)].find((entry) => entry.dataset.cardId === drawn.id);
       if (card) fillCard(card);
+      state.versions?.drawn(drawn);
     }
     function rereadCards(wait){
       clearTimeout(cardsTimer);
@@ -913,7 +1188,8 @@
         if (!res || !showing() || state.tab !== tab) return;
         const rows = arrayValue(folderId ? res.items : res[tab]).map(objectValue);
         if (folderId) state.folderItems[folderId] = rows; else state[tab] = rows;
-        root.querySelectorAll('[data-card]').forEach(fillCard);
+        if (folderId) root.querySelectorAll('[data-card]').forEach(fillCard); else redrawList();
+        refreshVersions();
       }, wait);
     }
 
@@ -979,8 +1255,7 @@
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewThemeModal());
         return;
       }
-      body.innerHTML = cardGridHtml('theme', themes);
-      wireCards(body);
+      drawCardList(body, 'theme');
     }
 
     // Shared floating kebab menu (theme cards, folder tabs, folder items) —
@@ -1044,6 +1319,7 @@
     function openThemeActionsMenu(trigger, theme){
       openFloatingMenu(trigger, [
         { icon: 'fa-pen', label: (globalThis.PlatformLanguage?.text("documents","m_33b3fd936fdbdc","Edit theme") ?? "Edit theme"), onSelect: () => openThemeEditor(theme) },
+        ...versionsItem(trigger, 'theme', theme),
         { icon: 'fa-copy', label: (globalThis.PlatformLanguage?.text("documents","m_6178df8e88c8e1","Duplicate theme") ?? "Duplicate theme"), onSelect: () => duplicateTheme(theme) },
         { icon: 'fa-box-archive', label: (globalThis.PlatformLanguage?.text("documents","m_d5098c84051c53","Archive theme") ?? "Archive theme"), danger: true, onSelect: () => archiveTheme(theme) }
       ]);
@@ -2117,19 +2393,19 @@
     }
 
     function renderWorkflowList(body){
-      const workflows = arrayValue(state.workflows).filter((w) => cleanText(w.status).toLowerCase() !== 'archived');
-      if (!workflows.length) {
+      if (!arrayValue(state.workflows).length && !filterOf('workflow').archived) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas fa-list-check"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_a5f2d1a7c197e8","No workflows yet") ?? "No workflows yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_010acc914dcb68","Workflows are the guided steppers reps and customers walk through — they fill the same params and outputs the document renders.") ?? "Workflows are the guided steppers reps and customers walk through — they fill the same params and outputs the document renders.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow")}</button></div>`;
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewWorkflowModal());
         return;
       }
-      body.innerHTML = cardGridHtml('workflow', workflows);
-      wireCards(body);
+      drawCardList(body, 'workflow');
     }
 
     function openWorkflowActionsMenu(trigger, workflow){
+      if (isArchived(workflow)) { openFloatingMenu(trigger, [restoreItem('workflow', workflow)]); return; }
       openFloatingMenu(trigger, [
         { icon: 'fa-pen', label: (globalThis.PlatformLanguage?.text("documents","m_5b9378df7220c1","Edit") ?? "Edit"), onSelect: () => openWorkflowEditor(workflow) },
+        ...versionsItem(trigger, 'workflow', workflow),
         { icon: 'fa-copy', label: (globalThis.PlatformLanguage?.text("documents","m_24fc1d3519ef6a","Duplicate") ?? "Duplicate"), onSelect: () => duplicateWorkflow(workflow) },
         { icon: 'fa-box-archive', label: (globalThis.PlatformLanguage?.text("documents","m_5546a92389e386","Archive") ?? "Archive"), danger: true, onSelect: () => archiveWorkflow(workflow) }
       ]);
@@ -2800,6 +3076,8 @@
       destroy(){
         state.destroyed = true;
         offThumbnails?.();
+        closeVersions();
+        state.listTools?.destroy();
         clearTimeout(cardsTimer);
         unregisterStudioRoute?.();
         window.removeEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
@@ -2817,6 +3095,18 @@
       }
     };
   }
+
+  // The list's own buttons (docs/architecture/slots.md: slot documents.studio.list). They act on the list on screen.
+  let listController = null;
+  window.AppSlots?.handler?.('documents.studio_search', {
+    state: () => ({ value: listController?.query() || '' }),
+    run: (_context, _item, event) => listController?.search(event.target.value)
+  });
+  window.AppSlots?.handler?.('documents.studio_shown', {
+    state: () => listController?.state() || {},
+    run(){},
+    popover: (panel) => listController?.shown(panel)
+  });
 
   runtime.registerApp({
     id: 'documents.studio',

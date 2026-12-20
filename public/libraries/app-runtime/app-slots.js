@@ -353,8 +353,11 @@
       const pinned = item.kind === 'segmented' ? pinnedOptions(item) : null;
       if (state.hidden === true || pinned === 'alone') { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
       if (pinned) item = pinned;
-      const signature = JSON.stringify([item, state, this.editing(), isTest(this.declaration.id, item.id)]);
+      // What a search holds is typed into it: it is put in place, never a reason to draw the box again.
+      const searching = item.kind === 'search';
+      const signature = JSON.stringify([item, searching ? { ...state, value: null } : state, this.editing(), isTest(this.declaration.id, item.id)]);
       const existing = this.nodes.get(item.id);
+      if (searching && existing && state.value != null && existing.value !== String(state.value)) existing.value = String(state.value);
       if (item.kind === 'control') {
         const definition = controls.get(item.control);
         if (existing) { definition.update?.(existing, context, item); return existing; }
@@ -372,7 +375,8 @@
         const focused = existing.contains(doc.activeElement) ? doc.activeElement : null;
         const focusKey = focused?.dataset?.slotOption || (focused?.dataset?.slotItem ? '' : null);
         existing.replaceWith(node);
-        if (focused) (focusKey ? node.querySelector(`[data-slot-option="${CSS.escape(focusKey)}"]`) : (node.matches('[data-slot-item]') ? node : node.querySelector('[data-slot-item]')))?.focus({ preventScroll: true });
+        keepPopover(existing, node);
+        if (focused && !node.contains(doc.activeElement)) (focusKey ? node.querySelector(`[data-slot-option="${CSS.escape(focusKey)}"]`) : (node.matches('[data-slot-item]') ? node : node.querySelector('[data-slot-item]')))?.focus({ preventScroll: true });
       }
       this.nodes.set(item.id, node);
       // A new element for the item (first draw or a redraw): the handler puts back what it owns there (a panel).
@@ -878,6 +882,65 @@
     button.setAttribute('aria-expanded', 'false');
     if (focusButton) button.focus({ preventScroll: true });
   }
+  /** The item redrew (its label says something new) while its panel is open: the panel stays, under the new button. */
+  function keepPopover(before, after){
+    const open = openPopoverState, button = after.querySelector('button');
+    if (!open || !before.contains(open.button) || !button) return;
+    const focused = open.panel.contains(open.focused) ? open.focused : null, top = open.panel.scrollTop;
+    after.appendChild(open.panel);
+    open.button = button;
+    button.setAttribute('aria-expanded', 'true');
+    open.panel.scrollTop = top;
+    focused?.focus({ preventScroll: true });
+  }
+  /* What is shown, for a list with an item kind `popover` (Docs' and Feed's Shown menu): sections of options that are
+     each on or off, with Show all and Hide all. `sections()` is read again after every change, and only what differs is
+     written: [{ id, label, icon, options: [{ id, label, icon, count, on }] }]. `set(section, ids, on)` may return a
+     promise. A sheet from the bottom at phone widths. */
+  function shown(panel, { title = '', sections, set }){
+    const word = (key, fallback) => text({ key: `platform.${key}`, fallback });
+    panel.classList.add('fm-slot-shown');
+    panel.innerHTML = `<div class="fm-slot-shown-head"><strong>${esc(title)}</strong><button type="button" data-shown-close aria-label="${esc(word('slot_shown_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><div data-shown-sections></div>`;
+    if (title) panel.setAttribute('aria-label', title);
+    const host = panel.lastElementChild;
+    const shape = (list) => list.map((section) => `${section.id}:${section.options.map((option) => option.id).join()}`).join('|');
+    const draw = () => {
+      const list = sections();
+      if (host.dataset.shape !== shape(list)) {
+        host.dataset.shape = shape(list);
+        host.innerHTML = list.map((section) => `<section data-shown-section="${esc(section.id)}">${section.label ? `<div class="fm-slot-shown-label">${section.icon ? iconHtml(section.icon) : ''}<strong>${esc(section.label)}</strong><em></em><button type="button" data-shown-all></button></div>` : ''}
+          <div class="fm-slot-shown-options">${section.options.map((option) => `<button type="button" class="fm-slot-shown-option" data-shown-option="${esc(option.id)}"><span class="fm-slot-shown-check"><i class="fas fa-check" aria-hidden="true"></i></span>${iconHtml(option.icon || 'fa-circle')}<span>${esc(option.label)}</span><small></small></button>`).join('')}</div></section>`).join('');
+      }
+      for (const section of list) {
+        const el = host.querySelector(`[data-shown-section="${CSS.escape(section.id)}"]`), on = section.options.filter((option) => option.on).length;
+        if (section.label) {
+          const all = el.querySelector('[data-shown-all]');
+          el.querySelector('em').textContent = `${on} / ${section.options.length}`;
+          all.dataset.shownAll = on === section.options.length ? 'off' : 'on';
+          all.textContent = on === section.options.length ? word('slot_shown_none', 'Hide all') : word('slot_shown_all', 'Show all');
+        }
+        for (const option of section.options) {
+          const button = el.querySelector(`[data-shown-option="${CSS.escape(option.id)}"]`);
+          button.setAttribute('aria-pressed', option.on ? 'true' : 'false');
+          button.querySelector('small').textContent = option.count ?? '';
+        }
+      }
+    };
+    const click = async (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.hasAttribute('data-shown-close')) { closePopover(true); return; }
+      const id = button.closest('[data-shown-section]')?.dataset.shownSection, section = sections().find((entry) => entry.id === id);
+      if (!section) return;
+      if (openPopoverState?.panel === panel) openPopoverState.focused = button;
+      const all = button.dataset.shownAll;
+      if (all) await set(id, section.options.map((option) => option.id), all === 'on');
+      else await set(id, [button.dataset.shownOption], button.getAttribute('aria-pressed') !== 'true');
+      if (panel.isConnected) draw();
+    };
+    panel.addEventListener('click', click);
+    draw();
+  }
   function openPopover(instance, item, button){
     if (!button) return;
     if (openPopoverState?.button === button) { closePopover(true); return; }
@@ -1321,6 +1384,19 @@
       :where(app-slot .fm-slot-menu-wrap){position:relative}
       :where(.fm-slot-popup,.fm-slot-popover-panel){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(15,23,42,.16)}
       :where(.fm-slot-popover-panel){padding:12px;min-width:240px}
+      .fm-slot-shown{width:min(430px,calc(100vw - 32px));max-height:min(620px,70vh);padding:8px;border-radius:16px;box-sizing:border-box;box-shadow:0 24px 70px rgba(15,23,42,.22);background:var(--fm-surface,#fff);border-color:var(--fm-border,#e4e7ec);color:var(--fm-text,#101828);animation:fm-slot-shown-in .16s ease-out}
+      @keyframes fm-slot-shown-in{from{opacity:0;transform:translateY(-6px)}}@keyframes fm-slot-shown-up{from{transform:translateY(100%)}}
+      .fm-slot-shown button{font:inherit;cursor:pointer}.fm-slot-shown button:focus-visible{outline:2px solid var(--primary,#245cc5);outline-offset:1px}
+      .fm-slot-shown-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 10px 10px}.fm-slot-shown-head strong{font-size:15px}.fm-slot-shown-head button{width:32px;height:32px;border:0;border-radius:9px;background:var(--fm-surface-2,#f2f4f7);color:var(--fm-text-2,#475467)}
+      .fm-slot-shown section{padding:12px 10px;border-top:1px solid var(--fm-border,#f2f4f7)}
+      .fm-slot-shown-label{display:flex;align-items:center;gap:7px;margin-bottom:9px;color:var(--fm-text-2,#344054);font-size:12px}.fm-slot-shown-label>i{width:20px;text-align:center;color:var(--fm-text-3,#667085)}.fm-slot-shown-label em{font-size:10px;font-style:normal;font-weight:800;color:var(--fm-text-3,#98a2b3)}.fm-slot-shown-label button{margin-left:auto;border:0;background:transparent;padding:4px;font-size:11px;font-weight:800;color:var(--primary-readable,var(--primary,#d93025))}
+      .fm-slot-shown-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+      .fm-slot-shown-option{min-width:0;height:38px;display:grid;grid-template-columns:18px 18px minmax(0,1fr) auto;align-items:center;gap:7px;padding:0 9px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#475467);text-align:left;font-size:11px!important;font-weight:700!important;transition:background-color .12s ease,border-color .12s ease}
+      .fm-slot-shown-option>span:nth-of-type(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fm-slot-shown-option small{font-size:10px;color:var(--fm-text-3,#98a2b3)}
+      .fm-slot-shown-option[aria-pressed=true]{border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.06);color:var(--fm-text,#101828)}
+      .fm-slot-shown-check{width:16px;height:16px;display:flex;align-items:center;justify-content:center;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:5px;box-sizing:border-box}.fm-slot-shown-check i{font-size:8px;opacity:0}.fm-slot-shown-option[aria-pressed=true] .fm-slot-shown-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.fm-slot-shown-option[aria-pressed=true] .fm-slot-shown-check i{opacity:1}
+      @media(max-width:700px){.fm-slot-shown{position:fixed;inset:auto 0 0;width:auto;max-height:78vh;border-width:0;border-radius:20px 20px 0 0;padding:6px 10px calc(12px + env(safe-area-inset-bottom));z-index:2147483000;box-shadow:0 0 0 100vmax rgba(15,23,42,.35);overscroll-behavior:contain;animation:fm-slot-shown-up .26s cubic-bezier(.2,.8,.2,1)}.fm-slot-shown-options{grid-template-columns:1fr;gap:0}.fm-slot-shown-option{height:48px;border-color:transparent;font-size:14px!important}.fm-slot-shown-option[aria-pressed=true]{border-color:transparent;background:transparent}.fm-slot-shown-option small{font-size:12px}}
+      @media(prefers-reduced-motion:reduce){.fm-slot-shown{animation:none}}
       :where(.fm-slot-menuitem){display:flex;width:100%;align-items:center;gap:10px;min-height:34px;padding:8px 10px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;text-align:left;color:#101828;cursor:pointer}
       :where(.fm-slot-menuitem:hover,.fm-slot-menuitem:focus-visible){background:#f2f4f7;outline:none}
       :where(.fm-slot-menuitem[data-emphasis=danger]){color:#b42318}
@@ -1342,7 +1418,7 @@
 
   /** The ids this page registered (tests check them against public/v1/platform/slots/handlers.ts). */
   const registered = () => ({ handlers: [...handlers.keys()].sort(), controls: [...controls.keys()].sort(), sources: [...sources.keys()].sort() });
-  root.AppSlots = { handler, control, source, invalidate, restyle, adopt, legacy, mount, header, items, has, load, reload, receive, ready, text, registered, isTest, testDraft, performAction, runViewer,
+  root.AppSlots = { handler, control, source, shown, invalidate, restyle, adopt, legacy, mount, header, items, has, load, reload, receive, ready, text, registered, isTest, testDraft, performAction, runViewer,
     chrome: Object.freeze({ headerHtml, tabStripHtml, fitStrip: (strip) => fitStrip(strip, true) }), declaration: (id) => data.declarations.get(id) || null, get version(){ return data.version; } };
   root.addEventListener?.('fm:platform-session:updated', () => { if (orgId() && orgId() !== data.org) { loading = null; void load(); } });
   void load();

@@ -66,11 +66,34 @@ builder use.
 - What fits follows the editor's own width, never the window's: under 860px the panel comes over the document, under
   560px the header takes its own row, the toolbar scrolls sideways and the panel fills the editor.
 
+## The list
+
+Template Studio's Templates, Workflows and Themes are one continuous grid each (`drawCardList` in `studio.js`), with no
+headings. Pinned templates come first in their own order, then a thin line, then everything else in the order of the
+organization's document types (`GET /document-types`, what New document and Document types use), by name within a type.
+A workflow has the type of the templates that start with it. `DocumentsAPI.filing` says which type a template is filed
+under and which are pinned; the project's New document reads the same two functions, so never write a second rule.
+
+- **Pins** are the organization's, the ones at the top of New document (`settings.pinned_template_ids`,
+  `documents.pinTemplates`, up to 12): the card's pin, its menu, and dragging or Move earlier / Move later for the
+  order. Workflows and themes have none.
+- **Search and Shown** are the slot `documents.studio.list` ([slots](slots.md)): types, tags (when anything has one) and
+  Archived, everything at first. What is hidden is remembered while the studio is open, so a new type shows by itself.
+  The menu is `AppSlots.shown`, for any list that chooses what it shows.
+- **A card** is a picture, the name (two lines) and one short line: its type and what is out of the ordinary
+  (unpublished changes, a status other than active). A star marks the default of its type.
+- **One document is one card**, at its latest version. A card with earlier versions opens outward into them
+  (`version-history.js`: `GET .../versions?pictures=1`, pictures by [document thumbnails](document-thumbnails.md)). Looking
+  at one shows its pages; rolling back asks, then publishes that definition as a new version. It re-reads the template
+  first and says so when unpublished changes would be lost. No version is changed or removed, and documents keep theirs.
+
+A redraw changes only the cards that differ.
+
 ## Tests
 
 `tests/document-template-drafts.test.ts` (in `public/v1`), `tests/template-workspace-browser.test.mjs` (screenshots with
 `TEMPLATE_WORKSPACE_SHOTS=<folder>`), `tests/documents-studio-ui-contract.test.mjs` and
-`tests/work-departments-browser.test.mjs` (in `public/v1`).
+`tests/work-departments-browser.test.mjs` (in `public/v1`). The list: `tests/documents-studio-list-browser.test.mjs`.
 
 ## The proposals
 

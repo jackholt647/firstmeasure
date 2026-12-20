@@ -75,7 +75,7 @@ for (const width of [1280, 375]) test(`every list in the studio is picture cards
     assert.equal(await page.evaluate(() => window.lists.templates), reads);
 
     await page.locator('[data-card-id="tpl_b"] [data-card-menu]').click();
-    assert.deepEqual((await page.locator('.fmdx-menu button, [role="menuitem"]').allInnerTexts()).map((text) => text.trim()), ['Edit', 'Make default', 'Duplicate', 'Archive']);
+    assert.deepEqual((await page.locator('.fmdx-menu button, [role="menuitem"]').allInnerTexts()).map((text) => text.trim()), ['Edit', 'Make default', 'Pin for everyone', 'Duplicate', 'Archive']);
     await page.keyboard.press('Escape');
 
     await page.locator('[data-tab="workflows"]').click();
