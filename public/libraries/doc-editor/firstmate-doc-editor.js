@@ -1595,6 +1595,7 @@
     ".fmde-shell-open{--fmde-open-gap:12px;--fmde-open-card:var(--fm-surface,var(--fmde-panel));--fmde-open-line:var(--fm-border,var(--fmde-border));--fmde-open-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.08);min-height:0;background:transparent;gap:var(--fmde-open-gap);overflow:visible}\n" +
     ".fmde-open-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;flex:0 0 auto;min-width:0;position:relative;z-index:31}\n" +
     ".fmde-open-lead{flex:1 0 auto;min-width:0;max-width:calc(100% - 560px)}.fmde-open-lead:empty{display:none}\n" +
+    ".fmde-valuelist{position:fixed;z-index:2147483420;box-sizing:border-box;display:flex;flex-direction:column;padding:8px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 36px rgba(16,24,40,.2);overflow:hidden}.fmde-bindingfield-name{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1 1 auto;min-width:0;text-align:left;cursor:pointer}.fmde-bindingfield-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmde-bindingfield-name i{font-size:10px;opacity:.6}.fmde-bindingfield-name.is-empty span{opacity:.65}.fmde-tray-source{display:grid;gap:6px;justify-items:start}.fmde-tray-source>.fmde-bindingfield{width:100%}\n" +
     ".fmde-shell-open .fmde-menubar,.fmde-shell-open .fmde-tucked,.fmde-shell-open .fmde-toolbar>.fmde-tb-spacer,.fmde-shell-open .fmde-side-expand,.fmde-shell-open .fmde-insp-collapse{display:none!important}\n" +
     ".fmde-shell-open .fmde-toolbar,.fmde-shell-open.fmde-mode-doc .fmde-toolbar{container-type:normal;flex:0 1 auto;width:auto;min-width:0;max-width:100%;height:44px;margin-left:auto;padding:0 6px;gap:0;border:1px solid var(--fmde-open-line);border-radius:14px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}\n" +
     ".fmde-shell-open .fmde-toolbar::-webkit-scrollbar{display:none}\n" +
@@ -1926,7 +1927,9 @@
       // Doc mode keeps uncommitted DOM edits between keystrokes — they must
       // land in the log BEFORE any other command so ordering/undo stay sane.
       if (String(label || "").indexOf("doc:") !== 0) docProjection.commitNow("flush");
-      const result = engine.apply(commands, { label: label });
+      // What a chosen value changes beside the setting it was chosen for is part of the same step.
+      const beside = state.beside; state.beside = null;
+      const result = engine.apply(beside ? [].concat(commands, beside) : commands, { label: label });
       if (!result.ok) flashReason(result.reason);
       return result;
     }
@@ -2230,6 +2233,11 @@
           startPageCropSession(pageId, pageEl);
         }
       });
+      // Before the item under the words is selected, which lets go of them.
+      dom.stage.addEventListener("contextmenu", function (ev) {
+        const span = fieldFrom(ev.target), surface = samples && textSurface(ev.target), place = surface && !span ? textPlace() : null;
+        state.menuValues = surface ? valueItems(place && place.node_id === surfaceNodeId(surface) ? place : null, span) : [];
+      }, true);
       dom.stage.addEventListener("contextmenu", function (ev) {
         if (state.cropSession) return;
         const tableCell = ev.target && ev.target.closest ? ev.target.closest("td[data-cell], th[data-cell]") : null;
@@ -3565,7 +3573,7 @@
             }));
             entry.chrome.appendChild(el("div", {
               class: "fmde-chainchip",
-              text: String(chain.id) + " · " + ((Number(chain.index) || 0) + 1),
+              text: node.name || (globalThis.PlatformLanguage?.text("doc-editor","text_area","Text") ?? "Text"),
               style: { left: box.x + "pt", top: box.y + "pt" }
             }));
           }
@@ -7829,6 +7837,7 @@
       if (!sel || !sel.rangeCount || state.destroyed) return;
       const surface = textSurface(sel.anchorNode);
       if (!surface) return;
+      state.lastRange = sel.getRangeAt(0).cloneRange();
       const span = fieldSelected(sel);
       // Never a part of a value.
       if (!state.pressing && (span ? fieldFrom(sel.anchorNode) : !sel.isCollapsed && (fieldFrom(sel.anchorNode) || fieldFrom(sel.focusNode)))) {
@@ -7911,6 +7920,11 @@
       const sel = samples && textSelection(), type = ev.inputType || "";
       if (!sel || !sel.rangeCount || !textSurface(sel.anchorNode)) return false;
       const span = fieldSelected(sel);
+      if (type === "insertText" && ev.data === "{" && !span && !state.plainBrace && valueHost()) {
+        if (state.mode === "doc") docProjection.commitNow("value");
+        const place = textPlace();
+        if (place && !place.across) { ev.preventDefault(); askForValue(place, true); return true; }
+      }
       if (type.indexOf("insert") === 0) {
         if (span) placeBeside(span, true);
         return type === "insertText" && !!ev.data && typeBefore(sel, ev);
@@ -7934,6 +7948,130 @@
       const at = fieldPlace(ref);
       return at ? Object.assign({}, ref, { expr: at.place.expr }) : null;
     }
+    /** What choosing a value changes in the template beside the text (which agreement its money is about), as commands of the same step. */
+    function patchCommands(patch) {
+      if (!patch) return [];
+      const next = root.FMVariableBlocks.applyPatch({ params: state.doc.params, computed: state.doc.computed }, patch);
+      return ["params", "computed"].filter(function (group) { return patch[group]; }).map(function (group) { return { type: "doc.set", prop: group, value: next[group] }; });
+    }
+
+    // ---- putting one in -------------------------------------------------------------------------
+
+    const says = function (key, words) { return (globalThis.PlatformLanguage?.text("doc-editor", key, words) ?? words); };
+    /** Where the values of this template come from, when the host knows (opts.settingsTray.variables). */
+    function valueHost() {
+      const host = samples && opts.settingsTray;
+      return host && host.variables && root.FirstMateDocFields && root.FMVariableBlocks ? host.variables() : null;
+    }
+    /** The selected words, or the place of the caret: { node_id, block (its index), from, to } in the text as drawn. */
+    function textPlace() {
+      const sel = textSelection();
+      const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null, surface = range && textSurface(range.startContainer);
+      if (!surface || surface !== textSurface(range.endContainer) || (state.textEditing && state.textEditing.kind === "shape")) return null;
+      const nodeId = surfaceNodeId(surface), info = state.nodeIndex.get(nodeId);
+      if (!info || info.node.type !== "text" || lockBlocked(info.node, "content")) return null;
+      const first = surfaceBlock(surface, range.startContainer), last = surfaceBlock(surface, range.endContainer);
+      if (!first || !first.parentElement) return null;
+      const rect = range.getClientRects()[0] || first.getBoundingClientRect();
+      const place = { node_id: nodeId, rect: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }, across: last !== first };
+      if (state.mode === "doc") {
+        const at = docProjection.pointAt(range.startContainer, range.startOffset), end = docProjection.pointAt(range.endContainer, range.endOffset);
+        if (!at || !end) return null;
+        return Object.assign(place, { block_id: at.block_id, from: at.offset, to: place.across ? at.offset : end.offset, caret: range.collapsed ? at : Object.assign({}, at, { end: end }) });
+      }
+      const from = docProjection.textOffsetWithin(first, range.startContainer, range.startOffset);
+      return Object.assign(place, { block: Array.prototype.indexOf.call(surface.children, first), from: from, to: place.across ? from : docProjection.textOffsetWithin(first, range.endContainer, range.endOffset), range: range.cloneRange(), surface: surface });
+    }
+    /** Where the text was last selected, for a menu that has taken the keyboard since. */
+    function heldPlace() {
+      const held = state.lastRange, sel = textSelection();
+      if (!held || !sel || !held.startContainer.isConnected || !textSurface(held.startContainer)) return null;
+      sel.removeAllRanges(); sel.addRange(held);
+      return textPlace();
+    }
+    /** A place in the text as drawn (a value is as long as its formula) as one in characters, a value being one. */
+    function inCharacters(block, at) {
+      let left = at, count = 0;
+      for (const run of block.runs || []) for (const piece of String(asToken(run).text || "").split(/(\{\{(?:(?!\}\}).)+\}\})/)) {
+        if (!piece) continue;
+        const value = /^\{\{.+\}\}$/.test(piece);
+        if (left <= 0) return count;
+        if (left < piece.length) return count + (value ? 1 : left);
+        left -= piece.length; count += value ? 1 : piece.length;
+      }
+      return count;
+    }
+    function backTo(place) {
+      if (place.caret) docProjection.restoreCaret(place.caret);
+      else if (place.surface && place.surface.isConnected) { place.surface.focus({ preventScroll: true }); const sel = textSelection(); sel.removeAllRanges(); sel.addRange(place.range); }
+    }
+    /** Puts a value at a place, or in place of the words there: one step. Typing goes on after it; made of words, it is selected. */
+    function putValue(place, chosen) {
+      if (state.textEditing) commitTextEdit();
+      docProjection.commitNow("value");
+      const V = root.FMVariableBlocks, info = state.nodeIndex.get(place.node_id), blocks = (info && info.node.props && info.node.props.blocks) || [];
+      const at = place.block_id ? blocks.findIndex(function (block) { return String(block.id) === place.block_id; }) : place.block;
+      if (!blocks[at]) return false;
+      const from = inCharacters(blocks[at], place.from), to = inCharacters(blocks[at], place.to), words = from !== to;
+      const next = words ? V.wrap(blocks, { block: at, from: from, to: to }, chosen.expr) : V.insert(blocks, { block: at, offset: from }, chosen.expr);
+      const commands = [{ type: "text.edit", node_id: place.node_id, blocks: next.blocks }].concat(patchCommands(chosen.definition_patch));
+      if (state.mode === "doc") {
+        const at0 = { chain_id: place.caret.chain_id, node_id: place.node_id, block_id: place.block_id, offset: place.from }, after = Object.assign({}, at0, { offset: place.from + V.bare(chosen.expr).length + 4 });
+        docProjection.commitNow("value", commands, words ? Object.assign(at0, { end: after }) : after);
+        // Its settings, once it is drawn and selected.
+        if (words && trayOn && tray) (function open(tries) { if (state.field) tray.field(); else if (tries && !state.destroyed) root.setTimeout(function () { open(tries - 1); }, 40); })(25);
+        return true;
+      }
+      if (!runCommands(commands, "value").ok) return false;
+      const nth = V.runs(next.blocks).filter(function (entry) { return entry.block === at; }).findIndex(function (entry) { return entry.run === next.run[1]; });
+      startTextEdit(place.node_id);
+      const pieces = fieldPieces({ node_id: place.node_id, block_id: String(blocks[at].id), nth: nth, expr: V.bare(chosen.expr) }), span = pieces[pieces.length - 1];
+      if (!span) return true;
+      const surface = textSurface(span);
+      if (surface) surface.focus({ preventScroll: true });
+      if (words) { pickValue(span); if (trayOn && tray) tray.field(); } else placeBeside(span, true);
+      return true;
+    }
+
+    let valueList = null;
+    /** The list of everything a template can fill in, at a place on screen. options: accepts, nodeId, query, onPick, onClose(escaped). */
+    function openValueList(rect, options) {
+      if (valueList) valueList.close();
+      const host = valueHost();
+      if (!host) return null;
+      const box = applyEditorBranding(el("div", { class: "fmde-valuelist", role: "dialog", "aria-label": says("value_list", "Variables") }));
+      document.body.appendChild(box);
+      const picker = root.FirstMateDocFields.mountPicker(box, Object.assign({}, host, { accepts: options.accepts || "text", query: options.query || "", context: root.FMVariableBlocks.contextFor(state.doc, options.nodeId || ""),
+        onPick: function (chosen) { close(); options.onPick(chosen); }, onClose: function () { close(); if (options.onClose) options.onClose(true); } }));
+      const outside = function (ev) { if (!box.contains(ev.target)) { close(); if (options.onClose) options.onClose(false); } };
+      function close() {
+        if (valueList !== open) return;
+        valueList = null;
+        document.removeEventListener("pointerdown", outside, true);
+        picker.destroy(); box.remove();
+      }
+      const open = valueList = { close: close };
+      const width = Math.min(340, root.innerWidth - 16), below = root.innerHeight - rect.bottom - 14, above = rect.top - 14, up = below < 260 && above > below, high = Math.max(160, Math.min(400, up ? above : below));
+      Object.assign(box.style, { width: width + "px", left: Math.max(8, Math.min(rect.left, root.innerWidth - width - 8)) + "px", maxHeight: high + "px" }, up ? { bottom: (root.innerHeight - rect.top + 6) + "px" } : { top: (rect.bottom + 6) + "px" });
+      document.addEventListener("pointerdown", outside, true);
+      picker.focus();
+      return open;
+    }
+    /** The list at the caret, or for the selected words. `typed`: it was asked for with "{", which is put there if nothing is chosen. */
+    function askForValue(place, typed) {
+      if (!place) { showStatus(says("value_where", "Click in the text first"), true); return false; }
+      return !!openValueList(place.rect, { nodeId: place.node_id, onPick: function (chosen) { putValue(place, chosen); },
+        onClose: function (escaped) { if (!escaped) return; backTo(place); if (typed) { state.plainBrace = true; document.execCommand("insertText", false, "{"); state.plainBrace = false; } } });
+    }
+    /** What can be done about values where a menu was opened. */
+    function valueItems(place, span) {
+      if (!valueHost()) return [];
+      if (span) return trayOn ? [{ label: says("value_settings", "Change this variable"), icon: "fa-pen-to-square", onClick: function () { pickValue(span); tray.field(); } },
+        { label: says("value_to_text", "Make this plain text"), icon: "fa-font", onClick: function () { pickValue(span); tray.field("text"); } }] : [];
+      if (!place || place.across) return [];
+      return [{ label: place.from === place.to ? says("value_insert", "Insert a variable") : says("value_from_text", "Make this a variable"), icon: "token", shortcut: place.from === place.to ? "{" : undefined, onClick: function () { root.setTimeout(function () { askForValue(place); }, 0); } }];
+    }
+
     /** Another formula, or words, where a value is; what the template asks for goes with it, in one step. */
     function changeField(ref, change) {
       if (state.textEditing) commitTextEdit();
@@ -7941,11 +8079,7 @@
       const at = fieldPlace(ref), V = root.FMVariableBlocks;
       if (!at) return null;
       const words = change.text !== undefined, commands = [{ type: "text.edit", node_id: ref.node_id, blocks: words ? V.toText(at.blocks, at.place, change.text) : V.setExpr(at.blocks, at.place, change.expr) }];
-      if (change.definition_patch) {
-        const next = V.applyPatch({ params: state.doc.params, computed: state.doc.computed }, change.definition_patch);
-        for (const group of ["params", "computed"]) if (change.definition_patch[group]) commands.push({ type: "doc.set", prop: group, value: next[group] });
-      }
-      runCommands(commands, "value");
+      runCommands(commands.concat(patchCommands(change.definition_patch)), "value");
       const now = words ? null : fieldNow(Object.assign({}, ref, { expr: V.bare(change.expr) }));
       state.field = state.mode === "doc" ? now : null;
       touchOutlines();
@@ -9264,6 +9398,7 @@
           if (done) return;
           if (node === container) { out += (node.nodeValue || "").slice(0, offset); done = true; return; }
           if (node.nodeType === 3) { out += node.nodeValue || ""; return; }
+          if (sampleToken(node) !== null) { out += node.textContent; return; } // a filled-in value is words to what follows it
           if (node.nodeType !== 1 || (node !== blockEl && docSkipEl(node))) return;
           for (let child = node.firstChild; child && !done; child = child.nextSibling) walk(child);
         })(blockEl);
@@ -10374,7 +10509,7 @@
         annotationTarget: annotationTarget,
         syncTypingFormatFromCaret: syncTypingFormatFromCaret,
         transformSelectionText: transformSelectionText,
-        partsFor: partsFor,
+        partsFor: partsFor, pointAt: pointAt, restoreCaret: restoreCaret, textOffsetWithin: textOffsetWithin,
         touched: function (nodeId) { if (nodeId) { P.dirty.add(nodeId); commitNow("value"); } },
         pasteBlocks: pasteBlocks,
         domRangeFor: domRangeFor,
@@ -12061,6 +12196,8 @@
       const memberGroupId = memberId !== node.id ? groupAncestorId(memberId) : null;
       const structural = styleNodes.some(function (selected) { return isStructuralSection(selected.id); });
       const items = [];
+      if (state.menuValues && state.menuValues.length) items.push.apply(items, state.menuValues.concat(["-"]));
+      state.menuValues = null;
       if (tray && state.mode !== "preview") items.push({ label: (globalThis.PlatformLanguage?.text("doc-editor","tray_label","Settings") ?? "Settings"), icon: "fa-sliders", onClick: function () { tray.showNode(memberId); } }, "-");
       if (!structural) items.push(
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_28e00c7c9062c6","Bring to front") ?? "Bring to front"), icon: "front", onClick: function () { reorderSelection("front"); } },
@@ -14198,6 +14335,7 @@
           { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_b4ff33c54a8197","Full screen") ?? "Full screen"), icon: "fit", onClick: toggleFullscreen }
         ] },
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_900227393b1fd1","Insert") ?? "Insert"), items: [
+          valueHost() ? { label: says("value_menu", "Variable…"), icon: "token", shortcut: "{", onClick: function () { root.setTimeout(function () { askForValue(textPlace() || heldPlace()); }, 0); } } : null,
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_8c751c81403a14","Media…") ?? "Media…"), icon: "image", onClick: function () { showDocInsertMenu(dom.menubar.querySelector('[data-menu-name="Insert"]'), "media"); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_d48d96e38bceb3","Widget") ?? "Widget"), icon: "widget", children: function () { return widgetMenuItems(); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_82b1d793f02583","Table") ?? "Table"), icon: "table", submenuClass: "fmde-table-picker-menu", children: function () {
@@ -15230,49 +15368,39 @@
       return wrap;
     }
 
+    /** The names of the values there are, for a host without the list of variables. */
     function bindingScopeKeys() {
-      const keys = [];
-      const scope = opts.resolveScope || {};
-      const params = scope.params || {};
-      for (const key of Object.keys(params)) keys.push("params." + key);
-      const catalogParams = (opts.catalog && opts.catalog.params) || {};
-      if (Array.isArray(catalogParams)) {
-        for (const key of catalogParams) if (keys.indexOf("params." + key) === -1) keys.push("params." + key);
-      } else {
-        for (const key of Object.keys(catalogParams)) if (keys.indexOf("params." + key) === -1) keys.push("params." + key);
-      }
-      for (const ns of ["project", "customer", "org"]) {
-        if (scope[ns] && Object.keys(scope[ns]).length) {
-          for (const key of Object.keys(scope[ns]).slice(0, 12)) keys.push(ns + "." + key);
-        }
-      }
-      return keys;
+      const scope = opts.resolveScope || {}, known = (opts.catalog && opts.catalog.params) || {}, keys = Object.keys(scope.params || {}).concat(Array.isArray(known) ? known : Object.keys(known)).map(function (key) { return "params." + key; });
+      for (const space of ["project", "customer", "org"]) for (const key of Object.keys(scope[space] || {}).slice(0, 12)) keys.push(space + "." + key);
+      return keys.filter(function (key, at) { return keys.indexOf(key) === at; });
     }
 
+    /**
+     * A setting filled in from a value: its name, the list to choose another from, and no formula. `o.accepts` is "list",
+     * "image" or "text" (what the setting can show); `o.bare` gives the formula without its braces.
+     */
     function bindingField(value, onCommit, o) {
       o = o || {};
-      const wrap = el("div", { class: "fmde-bindingfield" });
-      const input = textInputField(value, onCommit, { placeholder: (globalThis.PlatformLanguage?.text("doc-editor","m_f234fd95050e6e","{{params.value}}") ?? "{{params.value}}") });
-      const tokenBtn = el("button", { type: "button", class: "fmde-btn fmde-btn-token", html: iconSvg("token"), title: (globalThis.PlatformLanguage?.text("doc-editor","m_c676528b3a90bd","Insert a data token") ?? "Insert a data token") });
-      if (o.disabled) { input.disabled = true; tokenBtn.disabled = true; }
-      tokenBtn.addEventListener("click", function () {
+      const stored = String(value === undefined || value === null ? "" : value).trim(), inner = /^\{\{([\s\S]*)\}\}$/.exec(stored), accepts = o.accepts || "list";
+      const isValue = !!inner || /^(?:params|computed|project|customer|org|doc|account|outputs)\.[\w.]+$/.test(stored), expr = inner ? inner[1].trim() : stored;
+      const plainName = function (key) { const words = key.split(".").pop().replace(/_cents$/, "").replace(/_/g, " "); return words.charAt(0).toUpperCase() + words.slice(1); };
+      const wrap = el("div", { class: "fmde-bindingfield" }), name = el("span", { text: !stored ? says("value_choose", "Choose") : isValue ? (samples ? samples.label(expr, state.doc) : plainName(expr)) : stored });
+      const button = el("button", { type: "button", class: "fmde-input fmde-bindingfield-name", "aria-haspopup": "dialog" }, [name, el("i", { class: "fa-solid fa-chevron-down", "aria-hidden": "true" })]);
+      if (!stored) button.classList.add("is-empty");
+      const host = valueHost();
+      if (host && isValue) root.FirstMateDocFields.describe(Object.assign({}, host, { context: root.FMVariableBlocks.contextFor(state.doc, o.nodeId || state.selection[0] || ""), exprs: [expr] })).then(function (found) { if (found[0] && found[0].title) name.textContent = found[0].title; }, function () {});
+      const give = function (next, patch) {
+        state.beside = host ? patchCommands(patch) : null;
+        try { onCommit(next === "" || o.bare || (!inner && accepts === "list") ? next : "{{" + next + "}}"); } finally { state.beside = null; }
+      };
+      button.addEventListener("click", function () {
+        if (host) { openValueList(button.getBoundingClientRect(), { accepts: accepts, nodeId: o.nodeId || state.selection[0], onPick: function (chosen) { give(root.FMVariableBlocks.bare(chosen.expr), chosen.definition_patch); }, onClose: function (escaped) { if (escaped) button.focus(); } }); return; }
         const keys = bindingScopeKeys();
-        if (!keys.length) {
-          showMenu(tokenBtn, [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_58ccbeb144648f","No scope data available") ?? "No scope data available"), disabled: true }]);
-          return;
-        }
-        showMenu(tokenBtn, keys.map(function (key) {
-          return {
-            label: "{{" + key + "}}",
-            onClick: function () {
-              input.value = (input.value || "") + "{{" + key + "}}";
-              onCommit(input.value);
-            }
-          };
-        }));
+        showMenu(button, keys.length ? keys.map(function (key) { return { label: plainName(key), checked: key === expr, onClick: function () { give(key); } }; }) : [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_58ccbeb144648f","No scope data available") ?? "No scope data available"), disabled: true }]);
       });
-      wrap.appendChild(input);
-      wrap.appendChild(tokenBtn);
+      wrap.appendChild(button);
+      if (stored && !o.disabled && o.clear !== false) wrap.appendChild(el("button", { type: "button", class: "fmde-btn", html: '<i class="fa-solid fa-xmark" aria-hidden="true"></i>', title: says("value_clear", "Clear"), onclick: function () { give(""); } }));
+      button.disabled = !!o.disabled;
       return wrap;
     }
 
@@ -15387,14 +15515,16 @@
       const onCommit = function (v) { commit(field.key, v); };
       const o = { disabled: disabled, min: field.min, max: field.max, step: field.step, placeholder: field.placeholder, accept: field.accept, mediaKind: field.mediaKind, itemFields: field.itemFields, itemLabel: field.itemLabel };
       let control;
-      switch (field.kind) {
+      // Filled in from a value whatever kind it is: its name, never its formula.
+      const filled = typeof value === "string" && /^\{\{[\s\S]*\}\}$/.test(value.trim()) || (/^(source|rows)$/.test(field.key) && typeof value === "string" && /^(params|computed)\.\w+$/.test(value));
+      switch (filled ? "binding" : field.kind) {
         case "number": control = numberInput(value, onCommit, o); break;
         case "toggle": control = toggleField(!!value, onCommit, o); break;
         case "select": control = selectField(value, field.options || [], onCommit, o); break;
         case "color": control = colorField(value, onCommit, o); break;
         case "font": control = fontField(value, onCommit, o); break;
         case "media": control = mediaField(value, onCommit, o); break;
-        case "binding": control = bindingField(value, onCommit, o); break;
+        case "binding": control = bindingField(value, onCommit, Object.assign({ accepts: field.accepts || (field.kind === "binding" ? "list" : field.kind === "media" ? "image" : "text"), bare: field.kind !== "binding" && value.trim().indexOf("{{") !== 0 }, o)); break;
         case "list": control = listField(value, onCommit, o); break;
         case "textarea": control = textareaField(value, onCommit, o); break;
         case "text":
@@ -16231,7 +16361,7 @@
         definition: function () { return state.doc; },
         canFill: function (ref) { const info = state.nodeIndex.get(ref.node_id); return !!info && !lockBlocked(info.node, "content"); },
         fieldNow: fieldNow, changeField: changeField,
-        findWidgetDef: findWidgetDef, fieldRow: fieldRow, sectionBox: sectionBox, selectField: selectField, textInputField: textInputField,
+        findWidgetDef: findWidgetDef, fieldRow: fieldRow, sectionBox: sectionBox, selectField: selectField, valueField: bindingField, hasValues: function () { return !!valueHost(); }, textInputField: textInputField,
         numberInput: numberInput, toggleField: toggleField, fieldVisible: fieldVisible, renderField: renderDslField,
         hostFields: function () { return typeof opts.settingsTray.fields === "function" ? opts.settingsTray.fields(state.doc) : []; },
         fieldLabel: function (path) { return samples.label(path.indexOf(".") === -1 ? "params." + path : path, state.doc); },
@@ -16322,6 +16452,7 @@
         if (fallback) opts.theme = fallback;
         if (!state.shownTheme && JSON.stringify(currentTheme()) !== before) { docProjection.commitNow("theme"); preserveCanvasScrollForRender(); renderCanvas(); }
       },
+      renderSettingField: function (field, values, commit) { return renderDslField(field, values, commit, false); },
       /** Whether the host's button is in the toolbar, or gave way to the menu. */
       toolsInMenu: function () { return !dom.openTools || dom.openTools.classList.contains("fmde-overflowed"); }, menuButton: function () { return dom.openMenuBtn; },
       destroy: destroy,

@@ -505,7 +505,14 @@
       const options = [{ value: '', label: input.source ? t('tray_source_usual', 'Its usual place') : t('tray_source_choose', 'Choose where it comes from') }].concat(fields.map((field) => ({ value: field.path, label: field.label })));
       if (host.addField) options.push({ value: '+', label: fill(t('tray_source_add', 'Ask for “{label}” when a document is made'), { label: input.label }) });
       const value = current && current.kind === 'document' ? current.path : '';
-      if (value && !options.some((option) => option.value === value)) options.push({ value, label: value });
+      if (value && !options.some((option) => option.value === value)) options.push({ value, label: samples.label(value, editor.definition()) });
+      const accepts = { rows: 'list', image: 'image', text: 'text' }[input.type];
+      const put = (path) => { editor.commit([{ type: 'node.set', node_id: node.id, prop: `props.inputs.${name}`, value: path ? { kind: 'document', path } : null }], 'widget-data'); redraw(); };
+      if (accepts && editor.hasValues()) {
+        const box = el('div', { class: 'fmde-tray-source' }, editor.valueField(value, put, { accepts, bare: true, nodeId: node.id }));
+        if (host.addField && !value) box.appendChild(button(options[options.length - 1].label, 'fa-plus', () => put(host.addField(input, name))));
+        return box;
+      }
       return editor.selectField(value, options, (next) => {
         const path = next === '+' ? host.addField(input, name) : next;
         editor.commit([{ type: 'node.set', node_id: node.id, prop: `props.inputs.${name}`, value: path ? { kind: 'document', path } : null }], 'widget-data');
@@ -877,7 +884,10 @@
         show({ kind: 'node', id: group.id, ids: group.ids });
       },
       /** The value selected in the text. */
-      field() { if (state.field) show(fieldSubject(state.field)); },
+      field(then) {
+        if (state.field) show(fieldSubject(state.field));
+        if (then) (function ask(tries) { const at = tray.querySelector(`[data-do="${then}"]`); if (at) at.click(); else if (tries) setTimeout(() => ask(tries - 1), 80); })(40);
+      },
       showTemplate() { if (isOpen() && subject && subject.kind === 'template') close(); else show({ kind: 'template' }); },
       showOther(kind, id) { show({ kind, id }); }, openPage,
       hasTemplate: () => !!(host.template && host.template.render),

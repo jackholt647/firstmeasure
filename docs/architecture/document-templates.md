@@ -142,6 +142,15 @@ widget belongs to the widget.
 - What it is and how it is written belong to [document variables](document-variables.md): the tray mounts their component
   (`fieldBody`) and `changeField` puts the new value, with what it asks of the template, in one step.
 
+### Putting one in
+
+Typing `{` in the text, Insert › Variable and the words' own menu open the list of values (`FirstMateDocFields.mountPicker`)
+at the caret; Escape after `{` types a plain `{`. Selected words become a value with the look they had ("Make this a
+variable"); "Make this plain text" is the reverse. Each is one step with what the value needs of the template
+(`definition_patch`), made by `putValue` and `changeField` over `FMVariableBlocks`. A setting that holds a value
+(`kind: "binding"`, a widget's data) is `bindingField`: its name and the same list. Nothing in the editor shows a formula,
+key or path, and there is no second list of tokens.
+
 ## The theme
 
 The theme button is in the toolbar beside the settings button (in the menu when there is no room). Its list has
@@ -162,7 +171,7 @@ The theme button is in the toolbar beside the settings button (in the menu when 
 
 ## Tests
 
-`tests/document-editor-theme-browser.test.ts`: the theme button; `document-template-drafts.test.ts`: what following the default means.
+`tests/document-editor-insert-value-browser.test.ts`: putting values in and back into words. `tests/document-editor-theme-browser.test.ts`: the theme button; `document-template-drafts.test.ts`: what following the default means.
 
 `public/v1/tests/document-editor-fields-browser.test.ts` covers filled-in values: formatting, keyboard, clipboard, tray and
 what a customer sees.
