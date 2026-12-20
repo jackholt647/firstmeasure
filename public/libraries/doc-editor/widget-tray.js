@@ -214,7 +214,9 @@
       return list ? { id: list.id, ids: group.map((node) => node.id) } : { id, ids: [id] };
     }
 
-    const framed = (node) => { const style = obj(node.style); return !obj(node.props).page_region && !obj(node.props).chain && (!!style.fill || !!style.stroke || !!style.border || !!text(node.name)); };
+    // An empty frame in the text flow with nothing drawn is only room between things: a click there is in the text.
+    const room = (node) => { const style = obj(node.style); return node.anchor !== 'page' && !(node.children || []).length && !style.fill && !style.stroke && !style.border && !obj(node.props).background; };
+    const framed = (node) => { const style = obj(node.style); return !obj(node.props).page_region && !obj(node.props).chain && !room(node) && (!!style.fill || !!style.stroke || !!style.border || !!text(node.name)); };
     /** Whether a node is an item the tray opens for, and the item of the body a node is (words are not one). */
     const offers = (node) => /^(widget|repeater|component_ref|image|table|shape)$/.test(node.type) || (node.type === 'frame' && framed(node));
     function itemOf(id) {
@@ -250,6 +252,7 @@
     dom.canvas.addEventListener('pointerdown', (event) => { down = event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey ? { x: event.clientX, y: event.clientY } : null; }, true);
     dom.canvas.addEventListener('pointerup', (event) => {
       const from = down; down = null;
+      if (editor.tookClick && editor.tookClick()) return;
       if (!from || state.mode === 'preview' || Math.hypot(event.clientX - from.x, event.clientY - from.y) > 5) return;
       if (event.target.closest && event.target.closest('.fmde-handle,.fmde-doc-object-chrome button,.fmde-popover,.fmde-menu,.fmde-doc-add-page,.fmde-object-layout')) return;
       const behind = editor.itemBehind(event.clientX, event.clientY), found = behind ? subjectOf(dom.stage.querySelector(`[data-node-id="${behind.replace(/"/g, '\\"')}"]`)) : subjectAt(event.clientX, event.clientY);

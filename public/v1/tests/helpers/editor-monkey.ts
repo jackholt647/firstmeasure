@@ -5,7 +5,7 @@
 import type { Page } from "playwright-core";
 
 export type Step = { op: string; n: number[] };
-const OPS: [string, number][] = [["pick", 10], ["value", 9], ["words", 5], ["empty", 2], ["drag", 12], ["resize", 12], ["layout", 12], ["type", 3], ["mode", 4], ["zoom", 3], ["scroll", 3], ["undo", 3], ["redo", 2], ["tray", 2], ["lines", 2], ["keys", 4], ["also", 3], ["insert", 2], ["escape", 1]];
+const OPS: [string, number][] = [["pick", 10], ["anywhere", 4], ["value", 9], ["words", 5], ["empty", 2], ["drag", 12], ["resize", 12], ["layout", 12], ["type", 3], ["mode", 4], ["zoom", 3], ["scroll", 3], ["undo", 3], ["redo", 2], ["tray", 2], ["lines", 2], ["keys", 4], ["also", 3], ["insert", 2], ["escape", 1]];
 
 /** How often each kind of step had something to do, so that a run that does nothing cannot pass for a good one. */
 export const done: Record<string, number> = {};
@@ -112,6 +112,17 @@ grab(ids: string[]) { w.__grab = ids.map((id) => w.__down?.get(id)); },
         const at = now.getBoundingClientRect(), x = at.left + at.width / 2, y = at.top + at.height / 2;
         return x > view.left && x < view.right - 16 && y > view.top && y < view.bottom - 16 && document.elementFromPoint(x, y) === now ? { x, y, name: now.className } : null;
       },
+      /** A point in the text area of a page in view that is neither words nor an item, and what a click there should do. */
+      blank(a: number, b: number) {
+        const view = canvas(), bodies = [...stage().querySelectorAll('[data-page-region="body"], .fmdoc-page')].filter((element) => { const at = element.getBoundingClientRect(); return at.bottom > view.top + 40 && at.top < view.bottom - 40 && at.width > 40; });
+        const body = bodies.find((element) => element.matches('[data-page-region="body"]')) || bodies[0]; if (!body) return null;
+        const at = body.getBoundingClientRect(), x = at.left + 4 + a * (at.width - 8), y = Math.max(at.top, view.top + 40) + 4 + b * (Math.min(at.bottom, view.bottom - 40) - Math.max(at.top, view.top + 40) - 8);
+        const hit = document.elementFromPoint(x, y) as HTMLElement | null;
+        if (!hit || !stage().contains(hit) || hit.closest('.fmde-docedit,.fmdoc-block,.fmdoc-text,[data-node-type="text"],[data-node-type="component_ref"],[data-node-type="widget"],[data-node-type="image"],[data-node-type="table"],[data-node-type="repeater"],[data-node-type="shape"],[data-chrome],.fmde-after-slot,[data-fmdoc-interactive]')) return null;
+        const region = hit.closest("[data-page-region]"); if (region && region.getAttribute("data-page-region") !== "body") return null;
+        return { x, y };
+      },
+      caret: () => { const active = document.activeElement; return !!active && !!active.closest(".fmde-docedit,.fmde-after-slot"); },
       empty(a: number, b: number) { const view = canvas(); return { x: view.left + 6 + a * 30, y: view.top + 60 + b * (view.height - 120) }; },
       insert(a: number, b: number) {
         const node = M.createNode(a < 0.5 ? "shape" : "image", { props: a < 0.5 ? { shape: "rect" } : { media: { url: "/libraries/brand-kit/none.png" }, fit: "contain" }, frame: { x: 60 + b * 300, y: 80 + a * 400, w: 120, h: 70, z: 1 }, anchor: "page" });
@@ -207,6 +218,24 @@ export async function act(page: Page, step: Step): Promise<string> {
     }
   }
   if (step.op === "also") { const at = await ask<any>(page, "point", a, "items", b, c); if (at?.over) { await page.keyboard.down("Shift"); await page.mouse.click(at.x, at.y); await page.keyboard.up("Shift"); } }
+  // Anywhere in the text area that is not words or an item, in Doc: the caret goes to the nearest place in the text, and
+  // what is typed or a page break there is one step.
+  if (step.op === "anywhere" && await ask(page, "mode") === "doc" && !selection.length) {
+    const at = await ask<any>(page, "blank", a, b);
+    if (at) {
+      // Words typed a moment ago are written when the typing pauses: before, not as part of this click.
+      await page.waitForTimeout(250); await settled(page);
+      const was = await ask<string>(page, "doc"); await page.mouse.click(at.x, at.y); await settled(page);
+      if (await ask<boolean>(page, "caret")) {
+        did("anywhere");
+        if (await ask<string>(page, "doc") !== was) { wrong.push(`a click at ${at.x},${at.y} changed the document`); if (process.env.EDITOR_DIFF) { const now = await ask<string>(page, "doc"); let i = 0; while (i < was.length && was[i] === now[i]) i++; console.log("DIFF", was.slice(Math.max(0, i - 400), i + 300), "\n----\n", now.slice(Math.max(0, i - 400), i + 300)); } }
+        if (c < 0.5) await page.keyboard.type("z"); else await page.keyboard.press("Control+Enter");
+        await page.waitForTimeout(250); await settled(page); await check(c < 0.5 ? "typed after a click in the page" : "a page break after a click in the page");
+        if (await ask<string>(page, "doc") === was) wrong.push(`${c < 0.5 ? "typing" : "a page break"} after a click at ${at.x},${at.y} changed nothing`);
+        else { await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page); if (await ask<string>(page, "doc") !== was) wrong.push(`one undo did not take back ${c < 0.5 ? "the typing" : "the page break"} after a click in the page`); }
+      } else wrong.push(`a click at ${at.x},${at.y} in the page put no caret anywhere`);
+    }
+  }
   if (step.op === "empty") { const at = await ask<any>(page, "empty", a, b); await page.mouse.click(at.x, at.y); }
   if (step.op === "drag" && selection.length) { await page.evaluate((zoom) => (window as any).handle.editor.zoom(zoom), [0.5, 0.71, 1, 1.5][Math.floor(d * 1000) % 4]!); await settled(page); }
   if (step.op === "drag" && selection.length) await gesture("moving", await ask(page, "middle", selection[0]), ...(d < 0.3 ? [far()[0] / 8, far()[1] / 8] as const : far()));
