@@ -1238,7 +1238,7 @@
       if (item && samples && (cleanText(sample) || count > 0)) samples.point(item, { sample: cleanText(sample), count: Number(count) || 0 });
       if (item) {
         tray.showNode(cleanText(node));
-        host.querySelector(`[data-node-id="${cleanText(node).replace(/["\\]/g, '')}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        editor.reveal(cleanText(node));
         if (view === 'full') tray.openFull(cleanText(node)); else tray.closeFull();
       } else if (view === 'template_settings') { tray.closeFull(); if (tray.subject()?.kind !== 'template' || !tray.isOpen()) tray.showTemplate(); }
       else if (view === 'document') { tray.closeFull(); tray.close(); }

@@ -159,3 +159,19 @@ test("a customer sees the same look on their own value", async () => {
     assert.deepEqual(look, ["underline", "fmdoc-run"]);
   });
 });
+
+test("the sample change order adds up, and words that do not print on it show nothing and are kept", async () => {
+  await open(await libraryTemplate("tpl_change_order_default"), async (page) => {
+    const words = await page.evaluate(() => document.querySelector(".fmde-stage")!.textContent!.replace(/\u200b/g, "")), cents = (pattern: RegExp) => Number((words.match(pattern)?.[1] || "").replace(/[$,]/g, ""));
+    assert.doesNotMatch(words, /Tax percent/);
+    const contract = cents(/Original contract\s*\$([\d,.]+\d)/), before = cents(/already approved\s*\$([\d,.]+\d)/), change = cents(/This change order\s*\$([\d,.]+\d)/), total = cents(/New contract total\s*\$([\d,.]+\d)/);
+    assert.deepEqual([contract, before, change, total], [16755, 640, 1850, 19245]); assert.equal(contract + before + change, total);
+    assert.equal([...words.split("Original contract")[0]!.matchAll(/\$([\d,]+\.\d\d)/g)].slice(0, 3).reduce((sum, match) => sum + Number(match[1]!.replace(",", "")), 0), change, "its lines add up to it");
+    assert.match(words, /On completion\s*\$1,850\.00|\$1,850\.00/);
+    // Typing beside the note that is not shown keeps it.
+    const tax = () => page.evaluate(() => JSON.stringify((window as any).handle.editor.getDocument()).includes("% tax)")); assert.ok(await tax());
+    await page.evaluate(() => { const walk = document.createTreeWalker(document.querySelector(".fmde-stage")!, NodeFilter.SHOW_TEXT); let node; while ((node = walk.nextNode())) if (node.nodeValue === "This change order") { node.parentElement!.closest<HTMLElement>("[contenteditable=true]")!.focus(); getSelection()!.collapse(node, 17); break; } });
+    await page.keyboard.type(" now"); await page.waitForTimeout(700);
+    assert.match(await page.evaluate(() => JSON.stringify((window as any).handle.editor.getDocument())), /This change order now/); assert.ok(await tax(), "the note is still in the template");
+  });
+});

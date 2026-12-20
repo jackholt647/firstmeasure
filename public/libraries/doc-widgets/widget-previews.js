@@ -33,6 +33,12 @@
     item('g', 'Final cleanup and magnetic sweep', 1, 'job', 350)
   ];
   const TOTAL = 1675500;
+  /** What a change order adds to that job: $1,850, for the rot its reason speaks of. */
+  const CHANGED = [
+    item('a', 'Replace rotted decking', 12, 'sheets', 1140, 'Half-inch plywood, fastened to the rafters.'),
+    item('b', 'New drip edge at the eaves', 60, 'ft', 450),
+    item('c', 'Haul away the old decking', 1, 'job', 260)
+  ];
   const totals = (rows) => { const sum = rows.reduce((total, row) => total + (row.depth ? 0 : row.amount_cents), 0); return { subtotal_cents: sum, tax_cents: 0, total_cents: sum, currency: 'USD' }; };
   const lines = (rows) => ({ rows, totals: totals(rows) });
   const pay = (label, cents, due, status) => ({ id: label.toLowerCase().replace(/\W+/g, '_'), label, amount_cents: cents, due_label: due, status: status || 'open' });
@@ -340,6 +346,16 @@
     service_category: 'Roof repair', diagnosis: 'The boot around the plumbing vent has cracked and is letting water in.', notes: 'Thank you for choosing us.'
   });
 
+  /** A change order's amounts follow its lines: what it adds, what the job comes to with it, and what is due now. */
+  function followLines(definition, params) {
+    const asks = (definition && definition.params) || {}, account = params.account;
+    if (!asks.change_cents || !account || !Array.isArray(params.scope_items)) return params;
+    params.change_cents = totals(params.scope_items).total_cents;
+    params.new_total_cents = account.contract_cents + account.change_orders_cents + params.change_cents;
+    params.due_now_cents = params.change_cents;
+    return params;
+  }
+
   function byType(def, key) {
     const words = String(def.label || key).replace(/_/g, ' ');
     const label = words.charAt(0).toUpperCase() + words.slice(1);
@@ -371,13 +387,18 @@
   function scope(definition, org) {
     const known = PARAMS();
     const params = {};
+    if (definition && definition.params && definition.params.change_cents) {
+      for (const key of ['scope_items', 'scope_rows', 'line_items', 'line_rows']) known[key] = CHANGED;
+      // One change was approved before this one.
+      Object.assign(known.account, { change_orders_cents: 64000, total_cents: TOTAL + 64000, balance_cents: TOTAL + 64000 - known.account.paid_cents });
+    }
     for (const key of ['scope_rows', 'line_rows', 'scope_packages', 'scope_items', 'pricing_rows']) params[key] = copy(known[key]);
     for (const [key, raw] of Object.entries((definition && definition.params) || {})) {
       const def = raw && typeof raw === 'object' ? raw : {};
       const own = !empty(def.default) && !Array.isArray(def.default);
       params[key] = own ? copy(def.default) : known[key] !== undefined ? copy(known[key]) : !empty(def.default) ? copy(def.default) : byType(def, key);
     }
-    return { params, outputs: {}, project: Object.assign(copy(PROJECT), around(definition), ownFields(definition, 'project')), customer: Object.assign(copy(CUSTOMER), ownFields(definition, 'customer')),
+    return { params: followLines(definition, params), outputs: {}, project: Object.assign(copy(PROJECT), around(definition), ownFields(definition, 'project')), customer: Object.assign(copy(CUSTOMER), ownFields(definition, 'customer')),
       org: Object.assign({ name: 'Your Company', phone: '(555) 010-9000', email: 'hello@example.com', address: '40 Commerce Street, Springfield', website: 'example.com' }, ownFields(definition, 'org'), org || {}), doc: { title: '', number: '1042' } };
   }
 
@@ -412,5 +433,5 @@
     return Object.keys(out).length ? { custom_field_values: nested } : {};
   }
 
-  return { get, sample, scope, people, jobDocuments, countRows, listSample, listSamples, paymentRows, TOTAL, WIDGETS, PHOTOS, ids: () => Object.keys(WIDGETS) };
+  return { get, sample, scope, followLines, people, jobDocuments, countRows, listSample, listSamples, paymentRows, TOTAL, WIDGETS, PHOTOS, ids: () => Object.keys(WIDGETS) };
 });
