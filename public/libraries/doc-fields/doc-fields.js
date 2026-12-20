@@ -308,18 +308,10 @@ button.fmdf-row:hover,button.fmdf-row[aria-expanded=true]{background:${HOVER}}
 
     const footer = () => {
       if (!settings.canEdit || trail.length) return null;
-      if (asking === 'text') {
-        // The person types the words, starting from the value's name: what the sample job shows never becomes template text.
-        const input = el('input', { class: 'fmdf-input', type: 'text', 'data-field': 'words', 'aria-label': t('var_words_h', 'Words to print instead'), maxlength: '400' });
-        input.value = value.title;
-        const use = () => { const text = input.value.trim(); if (text) settings.onText({ text }); else input.focus(); };
-        input.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); use(); } if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); asking = ''; draw('[data-do=text]'); } });
-        return el('section', null, heading(t('var_words_h', 'Words to print instead'), t('var_words_tip', 'Every document made from this template will say these words')), el('div', { class: 'fmdf-ask' }, input, el('button', { class: 'fmdf-btn primary', type: 'button', onclick: use }, t('var_words_use', 'Use'))));
-      }
       if (asking === 'replace') return el('section', null, heading(t('var_replace_h', 'Replace with')), el('div', { class: 'fmdf-box', 'data-picker': '' }));
       return el('div', { class: 'fmdf-foot' },
         el('button', { class: 'fmdf-btn', type: 'button', 'data-do': 'replace', title: t('var_replace_tip', 'Fill in something else here'), onclick: () => { if (settings.onReplace) return settings.onReplace(); asking = 'replace'; draw(); } }, icon('right-left'), t('var_replace', 'Replace')),
-        settings.accepts === 'text' && settings.onText ? el('button', { class: 'fmdf-btn', type: 'button', 'data-do': 'text', title: t('var_text_tip', 'Print the same words on every document'), onclick: () => { asking = 'text'; draw('[data-field=words]'); } }, icon('font'), t('var_text', 'Plain text')) : null);
+        settings.accepts === 'text' && settings.onText ? el('button', { class: 'fmdf-btn', type: 'button', 'data-do': 'text', title: t('var_text_tip2', 'Keep the words it shows now as ordinary text'), onclick: () => settings.onText() }, icon('font'), t('var_text', 'Plain text')) : null);
     };
 
     function draw(focus) {
@@ -338,7 +330,7 @@ button.fmdf-row:hover,button.fmdf-row[aria-expanded=true]{background:${HOVER}}
       }
       const key = ['format', 'step', 'field'].find((name) => held[name] !== undefined);
       const target = focus || key ? body.querySelector(focus || `[data-${key}="${held[key]}"]`) : null;
-      if (target) { target.focus({ preventScroll: true }); if (target.dataset.field === 'words') target.select(); }
+      if (target) target.focus({ preventScroll: true });
     }
 
     const key = () => JSON.stringify([settings.orgId, settings.expr, place(settings), settings.canEdit]);

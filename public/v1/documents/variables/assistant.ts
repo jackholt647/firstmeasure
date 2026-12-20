@@ -116,19 +116,19 @@ export function documentVariableTools(host: Host): AgentTool[] {
       const told = describe(expr, scope), needed = listVariables(scope).flatMap((group) => group.items).find((item) => item.expr === expr)?.definition_patch || null;
       return { ...(await save(run, templateId, VariableBlocks.applyPatch(definition, needed), revision, `Put ${told.title} into a document template.`)), name: told.title, comes_from: told.summary, sample: told.sample, ...mark(told.internal) };
     }),
-    tool("document_template_variable_change", "Change one thing about a variable already in a document template and leave the rest of it as it is: one step of where it comes from (step and choice: whose name, which document, which field), how it is written (format: first name only, full month), what prints when it is empty (empty), or words inside it (at and text). Ids come from document_template_variables_read with the node. Choosing which agreement a document is about changes its amounts too. To swap in a different variable give variable_to; to turn it into ordinary words give to_words: the person's own words, never a sample.", {
+    tool("document_template_variable_change", "Change one thing about a variable already in a document template and leave the rest of it as it is: one step of where it comes from (step and choice: whose name, which document, which field), how it is written (format: first name only, full month), what prints when it is empty (empty), or words inside it (at and text). Ids come from document_template_variables_read with the node. Choosing which agreement a document is about changes its amounts too. To swap in a different variable give variable_to. To make it plain text give plain_text: true: it becomes the words it shows now (in a template, the sample job's), as ordinary text with its formatting, and is no longer a variable; the person then edits those words like any other text. Give to_words instead only when the person says which words.", {
       template: templateProp, node_id: nodeProp, variable: { type: "string", description: "Its name (Customer name) or formula." }, occurrence: { type: "integer", description: "Which one, when the same is there more than once (1 is the first)." },
-      at: { type: "string", description: "A value or words inside it (made_of, words)." }, step: { type: "string" }, choice: { type: "string" }, format: { type: "string" }, empty: { type: "string" }, text: { type: "string" }, variable_to: { type: "string" }, to_words: { type: "string" }
+      at: { type: "string", description: "A value or words inside it (made_of, words)." }, step: { type: "string" }, choice: { type: "string" }, format: { type: "string" }, empty: { type: "string" }, text: { type: "string" }, variable_to: { type: "string" }, plain_text: { type: "boolean", description: "Make it plain text: the words it shows now." }, to_words: { type: "string" }
     }, ["node_id", "variable"], true, async (run, args) => {
       const { templateId, definition, revision, node, nodeId, scope, scopeFor } = await open(run, args), use = pick(definition, nodeId, cleanText(args.variable), Number(args.occurrence), scope), before = describe(use.expr, scope);
-      if (args.to_words !== undefined) {
-        const words = String(args.to_words);
+      if (args.to_words !== undefined || args.plain_text === true) {
+        // Plain text is the words it shows now, as the editor's Plain text does; to_words are words the person gave.
+        const words = args.to_words !== undefined ? String(args.to_words) : String(before.sample ?? "");
         if (use.where !== "text" || !use.place) return toolError("Only a variable in text can become words. Nothing was saved.");
-        if (before.sample && words.trim() === before.sample.trim()) return toolError(`"${words}" is only the sample job's value: every document made from this template would say it. Ask the person which words they want. Nothing was saved.`);
         const path = use.path || "blocks", props = asObject(node!.props);
         FMDocModel.setPath(props, path, VariableBlocks.toText(asArray(FMDocModel.getPath(props, path)) as JsonObject[], use.place, words));
         node!.props = props;
-        return { ...(await save(run, templateId, definition, revision, `Turned ${before.title} into words in a document template.`)), was: before.title };
+        return { ...(await save(run, templateId, definition, revision, `Turned ${before.title} into words in a document template.`)), was: before.title, now_text: words };
       }
       let expr = bare(args.variable_to), patch: JsonObject | null = null;
       if (expr) {
@@ -137,7 +137,7 @@ export function documentVariableTools(host: Host): AgentTool[] {
         patch = listVariables(scope).flatMap((group) => group.items).find((item) => item.expr === expr)?.definition_patch || null;
       } else {
         const change = Object.fromEntries(["at", "step", "choice", "format", "empty", "text"].filter((key) => args[key] !== undefined).map((key) => [key, String(args[key])])) as VariableChange;
-        if (!Object.keys(change).some((key) => key !== "at")) return toolError("Say what to change: step and choice, format, empty, text, variable_to or to_words.");
+        if (!Object.keys(change).some((key) => key !== "at")) return toolError("Say what to change: step and choice, format, empty, text, variable_to, plain_text or to_words.");
         ({ expr, definition_patch: patch } = changeVariable(use.expr, change, scope));
       }
       writeUse(node!, use, expr);

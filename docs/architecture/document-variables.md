@@ -53,8 +53,13 @@ and a value that already uses it is described as one they can't see and can't be
 own (notes, costs, work orders, purchase orders) is marked **Company only** wherever it is offered in a document the
 customer sees. It is never refused silently and never unmarked.
 
-Samples come from the sample job (`documents/widgets/samples.ts`) and are for the tray and the assistant only. Turning
-a variable into words asks for the words and starts from the variable's name; a sample never becomes template text.
+Samples come from the sample job (`documents/widgets/samples.ts`) and are for the tray and the assistant only. The one
+exception is **Plain text**: a value made plain text stops being a variable and becomes the words it shows at that moment
+(in a template, the sample job's), as ordinary text with its formatting, selected so it is plain it is now fixed wording.
+It is edited in place like any other text, one undo brings the variable back, and it prints as it is. There is no
+"words to print instead" field over a variable. The tray button, the words' menu ("Make this plain text") and the
+assistant (`document_template_variable_change` with `plain_text`) all do this; the assistant's `to_words` is for words
+the person named.
 
 ## Why this is not the priority-fields picker
 
@@ -73,7 +78,7 @@ const search = FirstMateDocFields.mountPicker(host, { orgId, templateId, documen
 
 - `context` is `FMVariableBlocks.contextFor(definition, nodeId)`: what the template asks for and works out, and the lists around the node.
 - `onChange` and `onPick` give `{ expr, definition_patch, title }`. Apply the patch with `FMVariableBlocks.applyPatch(definition, patch)` in the same undo step as the formula.
-- `onText({ text })` gives words the person typed. `onReplace` is optional; without it the search opens inside the tray.
+- `onText()` is Plain text: the page turns the value into the words it shows now (`editor.valueToText(ref)`). `onReplace` is optional; without it the search opens inside the tray.
 - `describe({ ..., exprs })` gives titles for tooltips, remembered per place.
 - `insert`, `wrap`, `toText` and `setExpr` return new blocks and keep the formatting.
 

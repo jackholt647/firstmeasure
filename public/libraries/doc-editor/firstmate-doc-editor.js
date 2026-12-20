@@ -8244,7 +8244,7 @@
     function valueItems(place, span) {
       if (!valueHost()) return [];
       if (span) return trayOn ? [{ label: says("value_settings", "Change this variable"), icon: "fa-pen-to-square", onClick: function () { pickValue(span); tray.field(); } },
-        { label: says("value_to_text", "Make this plain text"), icon: "fa-font", onClick: function () { pickValue(span); tray.field("text"); } }] : [];
+        { label: says("value_to_text", "Make this plain text"), icon: "fa-font", onClick: function () { if (trayOn && tray && tray.subject() && tray.subject().kind === "field") tray.close(); const ref = fieldRef(span); root.setTimeout(function () { valueToText(ref); }, 0); } }] : [];
       if (!place || place.across) return [];
       return [{ label: place.from === place.to ? says("value_insert", "Insert a variable") : says("value_from_text", "Make this a variable"), icon: "token", shortcut: place.from === place.to ? "{" : undefined, onClick: function () { root.setTimeout(function () { askForValue(place); }, 0); } }];
     }
@@ -8261,6 +8261,53 @@
       state.field = state.mode === "doc" ? now : null;
       touchOutlines();
       return now;
+    }
+    /** A value becomes the words it shows now, with its look, as ordinary text: it is no longer a variable. One step; the words are selected. */
+    function valueToText(ref) {
+      const info = ref && state.nodeIndex.get(ref.node_id);
+      if (!info || lockBlocked(info.node, "content")) return false;
+      const pieces = fieldPieces(ref);
+      if (!pieces.length) return false;
+      const shown = pieces.map(function (span) { return span.textContent; }).join("").replace(/\u200b/g, "").replace(/\s*\n\s*/g, " ");
+      pickValue(pieces[0]);
+      const place = textPlace(), at = fieldPlace(ref), V = root.FMVariableBlocks;
+      if (!place || !at) return false;
+      const commands = [{ type: "text.edit", node_id: ref.node_id, blocks: V.toText(at.blocks, at.place, shown) }];
+      state.field = null;
+      if (state.mode === "doc") {
+        const from = Object.assign({}, place.caret, { end: undefined, offset: place.from });
+        delete from.end;
+        docProjection.commitNow("value", commands, Object.assign({}, from, { end: Object.assign({}, from, { offset: place.from + shown.length }) }));
+        touchOutlines();
+        return true;
+      }
+      if (state.textEditing) commitTextEdit();
+      if (!runCommands(commands, "value").ok) return false;
+      startTextEdit(ref.node_id);
+      const surface = state.textEditing && state.textEditing.editable, block = surface && surface.children[place.block];
+      const choose = function () {
+        const start = block && block.isConnected && pointWithin(block, place.from, true), end = start && pointWithin(block, place.from + shown.length);
+        if (!end) return;
+        surface.focus({ preventScroll: true });
+        textSelection().setBaseAndExtent(start.node, start.offset, end.node, end.offset);
+      };
+      choose();
+      // A menu or tray that closes gives the keyboard back to the page a moment later: the words stay selected.
+      root.setTimeout(function () { if (state.textEditing && state.textEditing.editable === surface && document.activeElement !== surface) choose(); }, 60);
+      touchOutlines();
+      return true;
+    }
+    /** A place in drawn text (a value as long as its formula) as a DOM point; `ahead`: at a boundary, in what follows. */
+    function pointWithin(blockEl, offset, ahead) {
+      let rest = offset, found = null;
+      (function walk(node) {
+        if (found) return;
+        if (node.nodeType === 3) { const len = node.nodeValue.length; if (ahead ? rest < len : rest <= len) found = { node: node, offset: rest }; else rest -= len; return; }
+        const token = sampleToken(node);
+        if (token !== null) { if (rest <= 0) found = { node: node.parentNode, offset: placeIn(node) }; else rest -= token.length; return; }
+        for (let child = node.firstChild; child && !found; child = child.nextSibling) walk(child);
+      })(blockEl);
+      return found || (ahead ? pointWithin(blockEl, offset) : null);
     }
 
     // ---- their look ----
@@ -16537,7 +16584,7 @@
         locked: function (node) { return lockBlocked(node, "content"); },
         definition: function () { return state.doc; },
         canFill: function (ref) { const info = state.nodeIndex.get(ref.node_id); return !!info && !lockBlocked(info.node, "content"); },
-        fieldNow: fieldNow, changeField: changeField,
+        fieldNow: fieldNow, changeField: changeField, valueToText: valueToText,
         findWidgetDef: findWidgetDef, fieldRow: fieldRow, sectionBox: sectionBox, selectField: selectField, valueField: bindingField, hasValues: function () { return !!valueHost(); }, textInputField: textInputField,
         numberInput: numberInput, toggleField: toggleField, fieldVisible: fieldVisible, renderField: renderDslField,
         hostFields: function () { return typeof opts.settingsTray.fields === "function" ? opts.settingsTray.fields(state.doc) : []; },

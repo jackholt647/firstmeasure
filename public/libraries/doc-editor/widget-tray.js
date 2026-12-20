@@ -611,7 +611,8 @@
         const named = (title) => { const at = head.querySelector('.fmde-tray-title span'); if (title && subject === current && at) at.textContent = title; };
         const piece = fields.mountDetails(part, { ...asked(), accepts: 'text', canEdit: editor.canFill(current.ref),
           onChange: (change) => { const ref = editor.changeField(current.ref, change); if (ref) { current.ref = ref; named(change.title); piece.update(asked()); } },
-          onText: ({ text: words }) => { editor.changeField(current.ref, { text: words }); close(); } });
+          // Plain text: the words it shows now, as ordinary text. The tray is then the text's, or none (Doc has no text tray).
+          onText: () => { const ref = current.ref; close(); if (editor.valueToText(ref) && state.mode !== 'doc') { const group = groupOf(ref.node_id); if (nodeOf(group.id)) show({ kind: 'node', id: group.id, ids: group.ids }); } } });
         mounted = { current, again: () => { piece.update(asked()); tell(); } };
         const tell = () => fields.describe({ ...asked(), exprs: [current.ref.expr] }).then((found) => named(found[0] && found[0].title), () => {});
         tell();
