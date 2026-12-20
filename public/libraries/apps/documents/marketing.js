@@ -213,7 +213,8 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
       list.replaceChildren(...mine.map((tile) => {
         const button = make(`<button type="button" class="fmkt-tile" role="radio" aria-checked="${tile.value === now}" data-value="${esc(tile.value)}"><span class="fmkt-tile-pic"></span><span class="fmkt-tile-name">${esc(tile.label)}</span></button>`);
         const pic = button.querySelector('.fmkt-tile-pic'), paper = window.FMDocModel.paperDimensions(tile.drawn.document), px = 96 / 72, box = 92;
-        const scale = Math.min(box * 1.5 / (paper.w_pt * px), box / (paper.h_pt * px));
+        // A wide piece is as wide as its column, never wider: three to a row.
+        const room = list.clientWidth ? (list.clientWidth - 20) / 3 : box * 1.2, scale = Math.min(room / (paper.w_pt * px), box / (paper.h_pt * px));
         pic.style.width = `${Math.round(paper.w_pt * px * scale)}px`; pic.style.height = `${Math.round(paper.h_pt * px * scale)}px`;
         window.FMDocRenderer.render(pic, { document: tile.drawn.document, theme: tile.drawn.theme, themeContext: tile.drawn.themeContext, widgetData: tile.drawn.widgetData, mode: 'static', scale });
         button.addEventListener('click', () => {
