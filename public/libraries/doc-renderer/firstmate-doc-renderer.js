@@ -1278,7 +1278,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       }
       (block.runs || []).forEach((run, runIndex) => {
         const runEl = renderRun(run, rctx);
-        runEl.setAttribute("data-run-index", String(runIndex));
+        runEl.setAttribute("data-run-index", String(run.sample_run === undefined ? runIndex : run.sample_run));
         // A traced resolution (FMDocModel resolveBindings trace) says where a
         // bound value comes from; only editors read this.
         if (isObject(run.binding) && run.binding.kind) runEl.setAttribute("data-binding-kind", String(run.binding.kind));
@@ -3840,7 +3840,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     markupOverlayElement,
     // Editor live-preview hook: retarget a shape SVG's geometry + image fill
     // to an in-gesture frame without a rebuild.
-    syncShapeSvg, nearParts,
+    syncShapeSvg, nearParts, renderRun,
     PT_TO_PX,
     STYLE_ELEMENT_ID,
     rendererCss: RENDERER_CSS,

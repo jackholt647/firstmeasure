@@ -928,7 +928,16 @@
     function settle(doc = editor.getDocument()){
       const text = JSON.stringify(doc);
       if (text === baseline) return;
+      const params = objectValue(objectValue(JSON.parse(baseline || '{}')).params);
       baseline = text;
+      // What a changed value asks for is part of the same edit of the document, and is undone with it.
+      for (const key of new Set([...Object.keys(params), ...Object.keys(objectValue(doc.params))])) {
+        const now = objectValue(doc.params)[key];
+        if (JSON.stringify(params[key]) === JSON.stringify(now)) continue;
+        const at = s.paramRows.findIndex((row) => cleanText(row.key) === key), rows = now ? schemaRowsFromDefs({ [key]: now }) : [];
+        if (at === -1) s.paramRows.push(...rows); else s.paramRows.splice(at, 1, ...rows);
+        s.emit('fields');
+      }
       s.edited(editor, doc);
     }
     function mount(){
@@ -1020,6 +1029,7 @@
       return {
         hasLogo: !!cleanText(widgets.organization.logo_url),
         template: { title: lt('template_settings', 'Template settings'), render: (body, { openPage }) => mountSettings(body, s, { openPage }) },
+        variables: () => ({ orgId: s.orgId, templateId: s.templateId, documentType: cleanText(s.template.document_type) }),
         fields: (doc) => [
           ...Object.entries(s.paramDefs()).map(([key, def]) => ({ path: `params.${key}`, label: firstText(objectValue(def).label, plain(key)), type: firstText(objectValue(def).type, 'string') })),
           ...Object.keys(objectValue(doc.computed)).map((key) => ({ path: `computed.${key}`, label: plain(key), type: /cents$|total|tax|deposit|amount/.test(key) ? 'currency' : 'number' })),

@@ -5,7 +5,7 @@
 import type { Page } from "playwright-core";
 
 export type Step = { op: string; n: number[] };
-const OPS: [string, number][] = [["pick", 10], ["words", 5], ["empty", 2], ["drag", 12], ["resize", 12], ["layout", 12], ["type", 3], ["mode", 4], ["zoom", 3], ["scroll", 3], ["undo", 3], ["redo", 2], ["tray", 2], ["lines", 2], ["keys", 4], ["also", 3], ["insert", 2], ["escape", 1]];
+const OPS: [string, number][] = [["pick", 10], ["value", 9], ["words", 5], ["empty", 2], ["drag", 12], ["resize", 12], ["layout", 12], ["type", 3], ["mode", 4], ["zoom", 3], ["scroll", 3], ["undo", 3], ["redo", 2], ["tray", 2], ["lines", 2], ["keys", 4], ["also", 3], ["insert", 2], ["escape", 1]];
 
 /** How often each kind of step had something to do, so that a run that does nothing cannot pass for a good one. */
 export const done: Record<string, number> = {};
@@ -49,6 +49,16 @@ export async function teach(page: Page) {
       frames, box, problems: () => editor.outlineProblems(), doc: () => JSON.stringify(editor.getDocument()), mode: () => editor.getMode(), selection: () => editor.selection(), steps: () => editor.outlineSteps(),
       free: (id: string) => { const hit = M.findNode(editor.getDocument(), id); return !!hit && hit.node.anchor === "page"; },
       pages: () => pages().length,
+      /** How many filled-in values the document has. */
+      values() { let count = 0; const look = (value: any) => { if (Array.isArray(value)) value.forEach(look); else if (value && typeof value === "object") { if (Array.isArray(value.runs)) for (const run of value.runs) count += (String(run.text || "").match(/\{\{/g) || []).length + (run.bind ? 1 : 0); Object.values(value).forEach(look); } }; look(editor.getDocument()); return count; },
+      /** A filled-in value a person could click, after scrolling it into view. */
+      async value(pick: number) {
+        const list = [...stage().querySelectorAll<HTMLElement>(".fmde-docedit .fmdoc-run--sample")].filter((item) => item.getClientRects().length && item.textContent!.trim() && !item.hasAttribute("data-fmdoc-token-tail") && !item.closest('[data-chrome="true"],[data-node-type=widget]')), element = list[Math.floor(pick * list.length)]; if (!element) return null;
+        const view = canvas(); let at = element.getClientRects()[0]!; if (at.top < view.top + 30 || at.bottom > view.bottom - 30) { element.scrollIntoView({ block: "center" }); await frames(2); at = element.getClientRects()[0]!; }
+        const x = at.left + at.width / 2, y = at.top + at.height / 2; return document.elementFromPoint(x, y) === element ? { x, y, expr: element.getAttribute("data-fmdoc-token") } : null;
+      },
+      held: () => { const sel = getSelection()!, part = sel.rangeCount && sel.getRangeAt(0).cloneContents(); return { boxes: document.querySelectorAll(".fmde-fieldbox").length, values: part ? part.querySelectorAll(".fmdoc-run--sample:not([data-fmdoc-token-tail])").length : 0 }; },
+      clip(type: string) { const data = type === "paste" ? w.__clip : new DataTransfer(); if (type !== "paste") w.__clip = data; const node = getSelection()!.anchorNode!; (node.nodeType === 1 ? node as Element : node.parentElement!).dispatchEvent(new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true })); },
       /** A point on an item that a person could click, after scrolling it into view. */
       async point(pick: number, kind: string, dx: number, dy: number) {
         const list = kind === "words" ? [...stage().querySelectorAll(".fmdoc-text [data-block-id]")].filter((item) => item.getClientRects().length && item.textContent!.trim() && !item.closest('[data-chrome="true"],[data-node-type=widget]')) : items();
@@ -135,6 +145,29 @@ export async function act(page: Page, step: Step): Promise<string> {
   };
   const selection = await ask<string[]>(page, "selection"), far = () => [(b - 0.5) * 700, (c - 0.5) * 900] as const;
   if (step.op === "pick" || step.op === "words") { const at = await ask<any>(page, "point", a, step.op, b, c); if (at?.over) { did(step.op); await page.mouse.click(at.x, at.y); await page.waitForTimeout(30); await check("while the tray opens"); } }
+  if (step.op === "value" && await ask(page, "mode") === "doc") {
+    const at = await ask<any>(page, "value", a), kind = ["look", "beside", "away", "nearly", "copy", "more"][Math.floor(b * 6)]!;
+    if (at) {
+      did(`value ${kind}`); await page.mouse.click(at.x, at.y); await settled(page);
+      const held = await ask<any>(page, "held"), was = await ask<string>(page, "doc"), had = await ask<number>(page, "values"); let more = 0;
+      if (held.boxes < 1 || held.values !== 1) wrong.push(`a click on ${at.expr} took ${JSON.stringify(held)}`);
+      if (kind === "look") await page.keyboard.press(["Control+b", "Control+i", "Control+u"][Math.floor(c * 3)]!);
+      if (kind === "beside") { await page.keyboard.press(c < 0.5 ? "ArrowLeft" : "ArrowRight"); await page.keyboard.type("x"); }
+      if (kind === "away") { await page.keyboard.press(c < 0.5 ? "Backspace" : "Delete"); more = -1; }
+      if (kind === "nearly") { await page.keyboard.press(c < 0.5 ? "ArrowLeft" : "ArrowRight"); await page.keyboard.press(c < 0.5 ? "Delete" : "Backspace"); await settled(page); if (await ask<string>(page, "doc") !== was) wrong.push(`one press beside ${at.expr} changed the document`); if (!(await ask<any>(page, "held")).boxes) wrong.push(`one press beside ${at.expr} did not take hold of it`); }
+      if (kind === "copy") { await ask(page, "clip", c < 0.5 ? "copy" : "cut"); await settled(page); if (c < 0.5) await page.keyboard.press("ArrowRight"); await ask(page, "clip", "paste"); more = c < 0.5 ? 1 : 0; }
+      if (kind === "more") { for (let press = 0; press < 1 + Math.floor(c * 5); press++) await page.keyboard.press(d < 0.5 ? "Shift+ArrowRight" : "Shift+ArrowLeft"); await settled(page); await check("with more selected"); await page.keyboard.press("Control+i"); }
+      // What is typed is written down after a short pause.
+      for (let wait = 0; wait < 20 && kind !== "nearly" && await ask<string>(page, "doc") === was; wait++) await page.waitForTimeout(50);
+      await settled(page); const now = await ask<string>(page, "doc"), has = await ask<number>(page, "values");
+      if (has !== had + more) wrong.push(`${kind} (${c}) on ${at.expr}: ${had} filled-in values became ${has}`);
+      if (now !== was) {
+        for (let press = 0; press < 6 && await ask<string>(page, "doc") !== was; press++) { await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page); }
+        if (await ask<string>(page, "doc") !== was) wrong.push(`undo after ${kind} (${c}) on ${at.expr} did not put everything back`);
+        await check("after undo"); await page.evaluate(() => (window as any).handle.editor.redo());
+      } else if (kind !== "nearly" && kind !== "more") wrong.push(`${kind} (${c}) on ${at.expr} changed nothing`);
+    }
+  }
   if (step.op === "also") { const at = await ask<any>(page, "point", a, "items", b, c); if (at?.over) { await page.keyboard.down("Shift"); await page.mouse.click(at.x, at.y); await page.keyboard.up("Shift"); } }
   if (step.op === "empty") { const at = await ask<any>(page, "empty", a, b); await page.mouse.click(at.x, at.y); }
   if (step.op === "drag" && selection.length) await gesture("moving", await ask(page, "middle", selection[0]), ...(d < 0.3 ? [far()[0] / 8, far()[1] / 8] as const : far()));

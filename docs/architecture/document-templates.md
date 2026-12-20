@@ -122,7 +122,30 @@ that has to be remembered and removed.
   it on the nearest one (`settleLostNodes`); that is saved with the next edit, not by opening it.
 - Behind the text, an item is selected wherever it is what is seen at that point: not on words, a picture or a fill.
 
+## Filled-in values
+
+In a template's editor a value the document fills in is one character of the text and one item: a click takes all of it
+(`state.field`, drawn by the same outline layer as `field:`), and it has the toolbar and the tray. Only there: `samples` is
+the switch, so "Edit manually" on a sent document keeps [its own rules](document-as-sent-editing.md), and a value inside a
+widget belongs to the widget.
+
+- `state.field` is which paragraph and the how-manieth value in it, never an element: it is found again after every render
+  (`fieldPieces`). The browser's own text selection leads, and `readField` follows it.
+- Its look is stored on its run (`text: "{{...}}"` beside `font`, `weight`, `color`), so what a customer gets has it.
+  `formatValues` writes it, because the browser's formatting commands pass over a value. Text and values selected
+  together are formatted in one step.
+- Typing never replaces it: with a value selected the words go after it. Backspace or Delete beside one takes hold of it and
+  a second press removes it. Copy and paste carry `application/x-firstmate-text`, where it is still a value; another
+  program gets the words.
+- What is read back from the page keeps what the page does not show (`keepLook`), and a paragraph nobody touched is saved
+  exactly as it was (`untouchedKept`).
+- What it is and how it is written belong to [document variables](document-variables.md): the tray mounts their component
+  (`fieldBody`) and `changeField` puts the new value, with what it asks of the template, in one step.
+
 ## Tests
+
+`public/v1/tests/document-editor-fields-browser.test.ts` covers filled-in values: formatting, keyboard, clipboard, tray and
+what a customer sees.
 
 `public/v1/tests/document-editor-selection-browser.test.ts` covers selection and placing: what people reported, and a random
 run that does anything in any order and checks everything above after each step. Three short seeds run by default;
