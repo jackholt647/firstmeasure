@@ -1,8 +1,8 @@
 # Document thumbnails
 
 Every list in Template Studio shows the thing itself: themes, document templates and the items in folders such as
-Marketing are one near-square card, with a picture on top and the name and details under it. A workflow's card is the
-same size with an icon in place of the picture (below, "Workflows are icons"). The New
+Marketing are one near-square card, with a picture on top and the name and details under it. A workflow has no picture: it is a short
+icon tile (below, "Workflows are icons"). The New
 document picker shows the same template pictures. One module does all of it, `public/v1/documents/thumbnails.ts`: add a
 kind to `KINDS` there, never another store, queue, route or card.
 
@@ -23,8 +23,11 @@ signs a document reads it. Custom widget code runs in the sandbox it runs in for
 ## Workflows are icons
 
 A picture of one step of a workflow does not say what the workflow is for, so a workflow is shown as an icon on a calm
-panel in the brand's tint (`DocumentsAPI.thumbnails.icon`, `.fmdx-thumb-icon`), in a card the same size and shape as the
-others. Nothing is drawn or stored for it. `public/v1/documents/workflows/icon.ts` chooses the icon, in this order:
+square in the brand's tint (`DocumentsAPI.thumbnails.icon`, `.fmdx-thumb-icon`) on a short tile: the icon on the left, the
+name and type beside it, the menu and history on the right, three or four across on a desktop and one on a phone. That
+tile (`.fmdx-tile-compact` in a `.fmdx-tile-grid-compact`, `ICON_ONLY` in `studio.js`) is for any list whose things have
+no picture of their own; a workflow's version history uses the same small tile with date and person. Nothing is drawn
+or stored for it. `public/v1/documents/workflows/icon.ts` chooses the icon, in this order:
 
 1. the icon set on the workflow, `definition.icon` (a Font Awesome name, checked on publish). It is part of the
    definition, so it is versioned and rolled back with the rest;

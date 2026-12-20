@@ -659,6 +659,23 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-thumb.fmdx-thumb-icon{padding:0;background:color-mix(in srgb,var(--fmdx-primary,#d93025) 9%,var(--fm-surface,#fff));color:var(--primary-readable,var(--fmdx-primary,#d93025))}
 .fmdx-thumb.fmdx-thumb-icon i{font-size:52px;opacity:.9;animation:fmdx-thumb-in .22s ease both}
 .fmdx-version .fmdx-thumb.fmdx-thumb-icon{padding:0}.fmdx-version .fmdx-thumb.fmdx-thumb-icon i{font-size:34px}
+/* The icon tile: a thing with no picture of its own (a workflow) is a short row, its icon in a tinted square on the left,
+   name and type beside it, menu and history on the right; more of them fit a row. Same hover, focus and selected looks. */
+.fmdx-tile-grid.fmdx-tile-grid-compact{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.fmdx-tile-compact{border-radius:14px}
+.fmdx-tile-compact .fmdx-tile-open{flex-direction:row;align-items:center;gap:12px;min-height:78px;padding:12px 44px 12px 12px;box-sizing:border-box}
+.fmdx-tile-compact .fmdx-thumb{width:44px;height:44px;flex:none;border:0;border-radius:12px}
+.fmdx-tile-compact .fmdx-thumb.fmdx-thumb-icon i{font-size:20px}
+.fmdx-tile-compact .fmdx-tile-info{flex:1;padding:0}
+.fmdx-tile-compact>[data-card-menu]{top:8px;right:8px}
+.fmdx-tile-compact>[data-card-versions]{right:8px;bottom:8px}
+.fmdx-tile-compact>[data-card-pin]{left:auto;right:40px;top:8px}
+.fmdx-versions-compact .fmdx-versions-row{min-height:0;gap:8px}
+.fmdx-version.fmdx-version-compact{flex-direction:row;align-items:center;gap:10px;width:200px;padding:8px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);transition:border-color .12s ease}
+.fmdx-version.fmdx-version-compact:hover,.fmdx-version.fmdx-version-compact.current{border-color:var(--fmdx-primary,#d93025)}
+.fmdx-version-compact .fmdx-thumb{width:36px;height:36px;flex:none;margin:0;border:0;border-radius:10px}
+.fmdx-version-compact .fmdx-thumb.fmdx-thumb-icon i{font-size:16px}
+.fmdx-version-text{display:grid;gap:2px;min-width:0}
 .fmdx-version-icon{display:grid;place-items:center;width:min(100%,220px);aspect-ratio:1;margin:8px auto 18px;border-radius:16px}
 .fmdx-version-icon i{font-size:72px}
 .fmdx-version-pages.fmdx-version-flow{height:auto;max-height:68vh;align-items:center;padding:22px}
@@ -669,7 +686,7 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-icon-field-actions{display:flex;gap:6px;flex-wrap:wrap}
 @keyframes fmdx-thumb-in{from{opacity:0}to{opacity:1}}
 @keyframes fmdx-thumb-wait{from{opacity:.35}to{opacity:.8}}
-@container fmdx-studio (max-width:560px){.fmdx-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fmdx-tile .fmdx-thumb:not(.screen):not(.photo):not(.fmdx-thumb-icon){padding:8px 8px 0}.fmdx-tile-info{padding:9px 10px 11px}.fmdx-tile>:is([data-card-menu],[data-card-pin]){top:6px;width:26px;height:26px;min-width:0;border-radius:8px;font-size:11px}.fmdx-tile>[data-card-menu]{right:6px}.fmdx-tile>[data-card-pin]{left:6px}.fmdx-tile>[data-card-versions]{right:4px;bottom:4px}.fmdx-list-tools input.fm-slot-item{flex:1 1 0}.fmdx-list-tools .fm-slot-menu-wrap{flex:0 1 auto;max-width:60%}.fmdx-versions-row{gap:10px;padding:12px 44px 12px 12px}.fmdx-tile .fmdx-thumb.fmdx-thumb-icon i{font-size:38px}}
+@container fmdx-studio (max-width:560px){.fmdx-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fmdx-tile .fmdx-thumb:not(.screen):not(.photo):not(.fmdx-thumb-icon){padding:8px 8px 0}.fmdx-tile-info{padding:9px 10px 11px}.fmdx-tile>:is([data-card-menu],[data-card-pin]){top:6px;width:26px;height:26px;min-width:0;border-radius:8px;font-size:11px}.fmdx-tile>[data-card-menu]{right:6px}.fmdx-tile>[data-card-pin]{left:6px}.fmdx-tile>[data-card-versions]{right:4px;bottom:4px}.fmdx-list-tools input.fm-slot-item{flex:1 1 0}.fmdx-list-tools .fm-slot-menu-wrap{flex:0 1 auto;max-width:60%}.fmdx-versions-row{gap:10px;padding:12px 44px 12px 12px}.fmdx-tile .fmdx-thumb.fmdx-thumb-icon i{font-size:38px}.fmdx-tile-grid.fmdx-tile-grid-compact{grid-template-columns:minmax(0,1fr);gap:8px}.fmdx-tile-compact .fmdx-tile-open{min-height:72px;padding:10px 40px 10px 10px}.fmdx-tile-compact .fmdx-thumb.fmdx-thumb-icon i{font-size:20px}.fmdx-tile.fmdx-tile-compact>:is([data-card-menu],[data-card-versions]){right:6px}}
 @media (prefers-reduced-motion:reduce){.fmdx-tile{transition:none}.fmdx-thumb img,.fmdx-thumb.pending:empty::before{animation:none}}
 .fmdx-new-card{border:2px dashed #cdd4e4;border-radius:16px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;color:#667085;font:inherit;font-size:12.5px;font-weight:1000;cursor:pointer}
 .fmdx-new-card:hover{border-color:var(--fmdx-primary,#d93025);color:var(--primary-readable,var(--fmdx-primary,#d93025))}

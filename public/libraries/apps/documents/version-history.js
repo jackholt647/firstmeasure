@@ -16,7 +16,8 @@ export function openVersions(options){
   const name = () => String(row.name || '').trim();
   const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('section');
-  el.className = 'fmdx-versions';
+  const compact = kind === 'workflow';
+  el.className = compact ? 'fmdx-versions fmdx-versions-compact' : 'fmdx-versions';
   el.dataset.versionsOf = row.id;
   el.setAttribute('role', 'region');
   el.innerHTML = `<div class="fmdx-versions-clip"><div class="fmdx-versions-panel">
@@ -46,7 +47,9 @@ export function openVersions(options){
       if (!item) {
         item = document.createElement('li');
         item.dataset.version = key;
-        item.innerHTML = '<button type="button" class="fmdx-version"><span data-version-picture></span><strong></strong><small></small></button>';
+        item.innerHTML = compact
+          ? '<button type="button" class="fmdx-version fmdx-version-compact"><span data-version-picture></span><span class="fmdx-version-text"><strong></strong><small></small></span></button>'
+          : '<button type="button" class="fmdx-version"><span data-version-picture></span><strong></strong><small></small></button>';
         item.firstChild.addEventListener('click', () => openLook(versions.find((entry) => String(entry.version) === key)));
       }
       known.delete(key);
