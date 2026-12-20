@@ -13,7 +13,7 @@ import { applyLayoutChanges, drawDocumentPages, find, LAYOUT_OPS, layoutChanges,
 import { FMDocModel } from "../schemas.js";
 import { readTemplateForEditing, saveTemplateDraft, templateRow } from "../template-drafts.js";
 import { createDocumentTemplate, MARKETING_FOLDER_ID, patchDocumentFolderItem } from "../storage.js";
-import { applyVariant, CHANGE_KINDS, declarationOf, MAX_WORDS, variantsOf } from "./declaration.js";
+import { applyVariant, CHANGE_KINDS, declarationOf, MAX_WORDS, rebaseOnVariant, variantsOf } from "./declaration.js";
 import { checkLooks } from "./quality.js";
 import { changePiece, checkPiece, createPiece, findJobs, findPeople, listDesigns, listPieces, MAX_PEOPLE, PERMISSION_WORDS, pieceDetail, pieceOf, previewDesign, printPiece, readDesign, readPiece, subjectsOf, type Asked, type PhotoPermission } from "./pieces.js";
 import { PRINT_FORMATS, type PrintFormat } from "./print.js";
@@ -204,8 +204,9 @@ function changeDeclaration(definition: JsonObject, changes: JsonObject[]): strin
         if (all.indexOf(found) === 0) return "The first look is the design itself: change the design (marketing_edit with design), or add a look.";
         found.changes = [...(change.changes !== undefined ? asArray(change.changes) : asArray(found.changes)), ...asArray(change.more_changes)];
       }
-      if (change.first === true) all.splice(all.indexOf(found), 1), all.unshift({ ...found, changes: [] });
       setLooks(definition, all);
+      // The design becomes this look, and every other look is drawn as it was, as changes from it.
+      if (change.first === true) { const rebased = rebaseOnVariant(definition, id); for (const key of Object.keys(definition)) delete definition[key]; Object.assign(definition, rebased); }
     } else if (what === "remove_look") {
       const all = looks(), at = all.findIndex((entry) => entry.id === id);
       if (at < 0) return `There is no look ${id}.`;
@@ -359,7 +360,8 @@ It is printed and handed to strangers: no customer name, street address, price o
   tool("marketing_design_change", `Add, change or remove a design's looks and options, all in one call, then see every look drawn. Saved as the design's draft (published with document_template_publish, which checks every look again), or with preview true only drawn. Refused, with what is wrong in words, when a look would print badly.
 changes, each with do:
 - add_look { id, name, about?, changes }: a look is only what differs from the design (the first look). The first add_look also names the design's own look: base_name (default "Standard").
-- change_look { id, name?, about?, changes? (replaces them), more_changes? (added), first? (make it the design's own look) }
+- change_look { id, name?, about?, changes? (replaces them), more_changes? (added), first? (make it the design's own look: every look still draws as it did) }
+marketing_edit with design changes the design itself, so every look that does not change that part too. To change a part in one look only (a text color on the dark look), change_look with more_changes [{ node, set }].
 - remove_look { id }
 - add_option / change_option { key, label, help?, default, choices? [{ value, label }], max?, lines? }: something asked when one is made, used in the design's text as {{params.<key>}} (marketing_edit with design). With choices it is asked as pictures, one per choice.
 - remove_option { key }
