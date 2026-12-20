@@ -55,7 +55,7 @@ async function open(browser, width = 1280, pinned = ['co']) {
     api.templates = {
       list: async (_org, options) => ({ templates: copy(options?.status === 'archived' ? window.archived : window.rows) }),
       editing: async (_org, id) => ({ template: copy(row(id)), has_draft: row(id).has_draft === true }),
-      versions: async (_org, id) => ({ versions: Array.from({ length: row(id).current_version }, (_, at) => row(id).current_version - at).map((version) => ({ version, current: version === row(id).current_version, published_at: `2026-11-0${version}T10:00:00Z`, published_by_name: 'Sam Roofer', picture_id: `${id}@${version}`, thumbnail: { key: version === 1 ? '' : `v${version}`, fit: 'page', pending: version === 1 } })) }),
+      versions: async (_org, id) => ({ versions: Array.from({ length: row(id).current_version }, (_, at) => row(id).current_version - at).map((version) => ({ version, current: version === row(id).current_version, published_at: `2026-11-0${version}T10:00:00Z`, published_by_name: 'Sam Roofer', picture_id: `${id}-version-${version}`, thumbnail: { key: version === 1 ? '' : `v${version}`, fit: 'page', pending: version === 1 } })) }),
       version: async (_org, id, version) => ({ version: { version, definition: { from: version } } }),
       versionPages: async () => ({ pages: ['data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="612" height="792"/%3E', 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="612" height="792"/%3E'] }),
       publish: async (_org, id, body) => { window.published.push([id, body]); row(id).current_version += 1; return {}; }
@@ -158,7 +158,7 @@ for (const width of [1280, 375]) test(`a card's versions open outward and one ca
   const below = await page.evaluate(() => document.querySelector('.fmdx-versions').getBoundingClientRect().top - document.querySelector('[data-card-id="roof2"]').getBoundingClientRect().bottom);
   assert.ok(below >= 0 && below < 30, `right under its card, ${below}`);
   await shot(page, `versions-${width}`);
-  await page.evaluate(() => window.drawn({ kind: 'template', id: 'roof2@1', draft: false, thumbnail: { key: 'late', fit: 'page', pending: false } }));
+  await page.evaluate(() => window.drawn({ kind: 'template', id: 'roof2-version-1', draft: false, thumbnail: { key: 'late', fit: 'page', pending: false } }));
   await page.waitForFunction(() => document.querySelectorAll('.fmdx-version img').length === 3);
 
   await page.locator('.fmdx-version').nth(1).click();

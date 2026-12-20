@@ -35,7 +35,7 @@ export function openVersions(options){
     return date.toLocaleString(locale(), { month: 'short', day: 'numeric', ...(sameYear && !full ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit' });
   }
   const who = (version) => version.published_by_name || (version.published_by === 'system' ? 'FirstMate' : '');
-  const picture = (version) => ({ id: version.picture_id || `${row.id}@${version.version}`, thumbnail: version.thumbnail });
+  const picture = (version) => ({ id: version.picture_id || `${row.id}-version-${version.version}`, thumbnail: version.thumbnail });
 
   // Only what differs is written: a picture arriving or somebody publishing never redraws the row.
   function draw(){

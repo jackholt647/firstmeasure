@@ -282,7 +282,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     if (!kind) throw missing();
     const query = asObject(request.query), draft = kind === "template" && cleanText(query.draft) === "1";
     if (kind === "template" || kind === "workflow") {
-      // An older version's picture (`<id>@<version>`) is seen by whoever sees the item.
+      // An older version's picture (`<id>-version-<n>`) is seen by whoever sees the item.
       const row = await (kind === "template" ? readDocumentTemplate : readDocumentWorkflow)(orgId, versionOfItem(id).id);
       const shown = canAccessDepartmentResource(ctx, row, "view_projects") && hasResourcePermission(ctx, "view_projects", row)
         && (kind === "workflow" || documentTypeEnabled(await documentCapabilityState(orgId), row.document_type));

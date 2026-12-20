@@ -39,12 +39,12 @@ export type ThumbnailChoice = { design?: string; page?: number; step?: string };
 export type Thumbnail = { key: string; fit: "page" | "screen"; pending: boolean };
 type Ambient = { brand: JsonObject; shared: string };
 /**
- * A version of an item is an item of its own here, named `<id>@<version>`: the same row, queue and route. It is drawn
+ * A version of an item is an item of its own here, named `<id>-version-<n>` (letters a stored id keeps): the same row, queue and route. It is drawn
  * with the company's brand as it is now, like everything else in a list, and it has no draft.
  */
-export const versionItemId = (id: string, version: number) => `${id}@${version}`;
+export const versionItemId = (id: string, version: number) => `${id}-version-${version}`;
 export function versionOfItem(id: string) {
-  const match = /^(.+)@(\d+)$/.exec(id);
+  const match = /^(.+)-version-(\d+)$/.exec(id);
   return match ? { id: match[1]!, version: Number(match[2]) } : { id, version: 0 };
 }
 async function readItem(read: (orgId: string, id: string) => Promise<JsonObject>, orgId: string, name: string) {
