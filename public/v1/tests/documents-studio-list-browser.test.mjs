@@ -13,7 +13,7 @@ const templates = [
   tpl('co', 'Change Order', 'change_order'), tpl('flyer', 'Door hanger', 'marketing', { metadata: { system: true } }) // Marketing's own, never in this list
 ];
 const slot = {
-  declaration: { id: 'documents.studio.list', style: 'filter_bar', app: 'documents.studio', label: 'Template Studio list tools', context: ['app'], groups: [{ id: 'search' }, { id: 'filters' }, { id: 'display' }, { id: 'actions' }], accepts: ['search', 'popover'], overflow: 'none', fills_row: true, overlay: 'organization' },
+  declaration: { id: 'documents.studio.list', style: 'filter_bar', app: 'documents.studio', label: 'Templates list tools', context: ['app'], groups: [{ id: 'search' }, { id: 'filters' }, { id: 'display' }, { id: 'actions' }], accepts: ['search', 'popover'], overflow: 'none', fills_row: true, overlay: 'organization' },
   items: [
     { id: 'search', kind: 'search', group: 'search', priority: 100, label: 'Search', action: { type: 'handler', id: 'documents.studio_search' } },
     { id: 'shown', kind: 'popover', group: 'display', priority: 100, label: 'Shown', icon: 'fa-sliders', action: { type: 'handler', id: 'documents.studio_shown' } }

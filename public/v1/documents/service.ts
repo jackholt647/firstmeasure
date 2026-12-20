@@ -709,7 +709,7 @@ export async function createDocumentInstance(orgId: string, projectId: string, i
   requireDocumentTypeEnabled(capabilityState, typeDef.id);
   const { template, version } = await resolveTemplateForCreate(orgId, input, typeDef);
   // Public, so never a job's document: it is made in the Marketing tab (docs/architecture/marketing-suite.md).
-  if (typeDef.apart || typeDefinitionFor(cleanText(asObject(template).document_type)).apart) throw badRequest("document_type_marketing", "Marketing is made in Template Studio's Marketing tab.");
+  if (typeDef.apart || typeDefinitionFor(cleanText(asObject(template).document_type)).apart) throw badRequest("document_type_marketing", "Marketing is made in the Templates app's Marketing tab.");
   if (template) requireDocumentDepartmentAccess(ctx, template);
   const templateVersion = template && version ? await readDocumentTemplateVersion(orgId, cleanText(template.id), version) : null;
   const definition = filterDocumentDefinitionByCapabilities(asObject(asObject(templateVersion).definition), capabilityState);

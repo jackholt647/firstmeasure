@@ -47,7 +47,7 @@
   function errorMessage(error, fallback){
     return firstText(error?.data?.message, error?.data?.error, error?.message, fallback, 'Something went wrong.');
   }
-  const studioTitle = () => globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio";
+  const studioTitle = () => globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates";
   const api = () => window.DocumentsAPI;
   async function transcribeDocumentDictation(organizationId, documentName){
     const audio = window.FirstMateAudioNotes;
@@ -758,7 +758,7 @@
           modal.close();
         } catch (error) {
           button.disabled = false;
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not restore that version.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not restore that version.'), false);
         }
       }));
     } catch (error) {

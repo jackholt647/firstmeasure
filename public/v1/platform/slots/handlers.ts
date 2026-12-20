@@ -47,8 +47,8 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "photos.gallery_selection_action", app: "project.photos", description: "One of the gallery host's own actions on the selected media (Move, Move to trash, Pin to top, Share to Portal): the item is the host's action.", bundle: "libraries/apps/photos/feed.js" },
   // Wave 1c: the document viewer's rail (libraries/doc-viewer/firstmate-doc-viewer.js).
   // documents.studio.list (libraries/apps/documents/studio.js): they act on the list on screen.
-  { id: "documents.studio_search", app: "documents.studio", description: "Filter Template Studio's list as you type, by name, type and tag.", bundle: "libraries/apps/documents/studio.js" },
-  { id: "documents.studio_shown", app: "documents.studio", description: "Choose what Template Studio's list shows: types, tags, archived (its state is what is shown).", bundle: "libraries/apps/documents/studio.js" },
+  { id: "documents.studio_search", app: "documents.studio", description: "Filter the Templates list as you type, by name, type and tag.", bundle: "libraries/apps/documents/studio.js" },
+  { id: "documents.studio_shown", app: "documents.studio", description: "Choose what the Templates list shows: types, tags, archived (its state is what is shown).", bundle: "libraries/apps/documents/studio.js" },
   { id: "documents.viewer_edit", app: "portal.documents", description: "Open the document in its editor (Open, for a document that can no longer change).", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
   { id: "documents.viewer_send", app: "portal.documents", description: "Send the document (its Send wizard).", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
   { id: "documents.viewer_pdf", app: "portal.documents", description: "Download the document as a PDF.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
