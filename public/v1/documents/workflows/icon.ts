@@ -31,7 +31,7 @@ export const WORKFLOW_ICON_CHOICES = [
   "fa-user-plus", "fa-user-check", "fa-users", "fa-handshake", "fa-phone", "fa-envelope", "fa-comments", "fa-bullhorn",
   "fa-magnifying-glass", "fa-ruler-combined", "fa-camera", "fa-images", "fa-house", "fa-house-chimney", "fa-building",
   "fa-hammer", "fa-screwdriver-wrench", "fa-helmet-safety", "fa-toolbox", "fa-paint-roller", "fa-truck", "fa-boxes-stacked",
-  "fa-basket-shopping", "fa-calendar-days", "fa-calendar-check", "fa-clock", "fa-flag-checkered", "fa-shield-halved",
+  "fa-basket-shopping", "fa-calendar-days", "fa-calendar-check", "fa-clock", "fa-flag-checkered", "fa-shield",
   "fa-certificate", "fa-award", "fa-star", "fa-chart-column", "fa-cloud-rain", "fa-wind", "fa-sun", "fa-leaf", "fa-bolt",
   "fa-droplet", "fa-fire", "fa-triangle-exclamation", "fa-circle-question", "fa-gear"
 ];
