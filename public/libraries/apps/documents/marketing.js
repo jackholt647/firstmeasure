@@ -28,6 +28,7 @@ const CSS = `
 .fmkt-missing .short{display:none}
 @container fmte-head (max-width:1560px){.fmkt-missing~[data-about]{width:34px;padding:0;justify-content:center}.fmkt-missing~[data-about] span{display:none}}
 @container fmte-head (max-width:1280px){.fmkt-missing span{display:none}.fmkt-missing .short{display:inline}.fmkt-missing~[data-print]{width:34px;padding:0;justify-content:center}.fmkt-missing~[data-print] span{display:none}.fmte-actions [data-about]{width:34px;padding:0;justify-content:center}.fmte-actions [data-about] span{display:none}}
+@container fmte-head (max-width:1060px){.fmte-btn.fmkt-missing{width:34px;padding:0;justify-content:center}.fmte-btn.fmkt-missing .short{display:none}}
 .fmkt-about{margin:0 0 12px;color:var(--fm-text-3,#667085);font-size:13px}
 .fmkt-phone{box-sizing:border-box;width:100%;height:42px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:16px}
 .fmkt-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
