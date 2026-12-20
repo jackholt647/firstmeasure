@@ -3072,6 +3072,8 @@
     "mkt_piece": "This piece",
     "mkt_open_failed": "It could not be opened.",
     "mkt_yours": "Yours",
+    "mkt_no_company_phone": "Your company has no phone number yet.",
+    "mkt_add_phone": "Add it",
     "m_939ec72e8123ba": "Dictate into document",
     "m_2436076ece8629": "Primary",
     "m_12ab6737efe605": "Accent",

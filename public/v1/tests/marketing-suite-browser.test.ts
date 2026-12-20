@@ -102,7 +102,7 @@ test("a door hanger from a job: its photo is chosen, swapped, and needs the owne
     await shot("maker-photos");
     await page.locator("[data-library]").click();
     await page.waitForFunction(() => !document.querySelector(".fmkt-ok"));
-    assert.ok(await save.isEnabled(), "our own photo needs no permission");
+    await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>("[data-save]")!.disabled, null, { timeout: 8000 }); // our own photo needs no permission
     await page.locator("[data-photo=p_front]").click();
     await page.locator(".fmkt-ok input").check();
     await page.waitForFunction(() => !(document.querySelector("[data-save]") as HTMLButtonElement).disabled);
