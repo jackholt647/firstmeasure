@@ -46,7 +46,7 @@ const CSS = `
 .fmkt-form section{display:flex;flex-direction:column;gap:9px}.fmkt-form h3{margin:0;font-size:12.5px;font-weight:750;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .fmkt-foot{display:flex;gap:8px;justify-content:flex-end;padding:14px 20px;border-top:1px solid var(--fm-border,#e4e7ec)}
 .fmkt-search{position:relative}.fmkt-search i{position:absolute;left:12px;top:12px;font-size:12px;color:var(--fm-text-3,#667085)}
-.fmkt input[type=search],.fmkt select,.fmkt input[type=text]{width:100%;height:38px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-size:13px}.fmkt input[type=search]{padding-left:33px}
+:is(.fmkt,.fmkt-pick) input[type=search],.fmkt select,.fmkt input[type=text]{width:100%;height:38px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-size:13px}:is(.fmkt,.fmkt-pick) input[type=search]{padding-left:33px}
 .fmkt :is(input,select,button):focus-visible{outline:2px solid var(--primary,#1570ef);outline-offset:1px}
 .fmkt-rows{display:flex;flex-direction:column;max-height:300px;overflow:auto;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px}
 .fmkt-row{appearance:none;border:0;background:transparent;font:inherit;color:inherit;text-align:left;display:flex;align-items:center;gap:11px;padding:9px 11px;cursor:pointer;min-width:0}.fmkt-row+.fmkt-row{border-top:1px solid var(--fm-border,#eef0f3)}
@@ -68,6 +68,7 @@ const CSS = `
 .fmkt-mark{flex:none;width:34px;height:34px;color:var(--primary-readable,var(--primary,#1570ef))}
 .fmdx-modal.fmkt .fmdx-btn:not(.primary),.fmdx-modal.fmkt>.fmdx-modal-close,.fmdx-modal.fmkt-print>.fmdx-modal-close{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border-color:var(--fm-border-strong,#d0d5dd)}
 .fmkt-screen{height:100%;min-height:0}
+.fmkt-pick .fmkt-pick-body{display:flex;flex-direction:column;gap:10px}.fmkt-pick .fmkt-about{margin:-8px 0 0}.fmkt-pick .fmkt-rows{max-height:min(360px,50dvh)}.fmkt-pick .fmdx-modal-foot{display:flex;justify-content:flex-end;gap:8px}
 @media(max-width:900px){.fmdx-modal.fmkt{grid-template-columns:1fr;grid-template-rows:minmax(150px,34%) minmax(0,1fr);height:min(94dvh,900px)}.fmkt-side{border-left:0;border-top:1px solid var(--fm-border,#e4e7ec)}.fmkt-stage{flex-direction:row;padding:16px;gap:14px}.fmkt-stage>:first-child{margin:auto 0 auto auto}.fmkt-stage>:last-child{margin:auto auto auto 0}.fmkt-stage>:only-child{margin:auto}.fmkt-head{padding:14px 56px 10px 16px}.fmkt-form{padding:4px 16px 16px}}
 `;
 function styles() {
@@ -105,9 +106,9 @@ export async function mountDesigns(host, options) {
     for (const tile of host.querySelectorAll('[data-mkt]')) {
       const design = rows.find((row) => row.id === tile.dataset.mkt);
       api().thumbnails.paint(tile.querySelector('[data-mkt-picture]'), orgId, 'template', design);
-      tile.querySelector('[data-mkt-make]').addEventListener('click', () => void openMaker({ orgId, design, onDone: options.openPiece }));
+      tile.querySelector('[data-mkt-make]').addEventListener('click', () => void startPiece({ orgId, design, onDone: options.openPiece }));
       tile.querySelector('[data-card-menu]')?.addEventListener('click', (event) => { event.stopPropagation(); options.menu(event.currentTarget, [
-        { icon: 'fa-plus', label: lt('mkt_use', 'Use this design'), onSelect: () => void openMaker({ orgId, design, onDone: options.openPiece }) },
+        { icon: 'fa-plus', label: lt('mkt_use', 'Use this design'), onSelect: () => void startPiece({ orgId, design, onDone: options.openPiece }) },
         { icon: 'fa-pen', label: lt('mkt_edit_design', 'Edit the design'), onSelect: () => options.editDesign(design) },
         ...(options.copyDesign ? [{ icon: 'fa-copy', label: lt('mkt_copy_design', 'Copy as a new design'), onSelect: () => options.copyDesign(design) }] : [])
       ]); });
@@ -155,11 +156,11 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
   styles();
   if (!window.FMDocRenderer?.render || !window.FMDocModel) { toast(lt('mkt_not_loaded', 'Reload the page and try again.')); return; }
   const was = piece ? obj(piece.piece) : {}, from = piece ? was.made_from : design.made_from, templateId = piece ? was.template_id : design.id;
-  const s = { project: projectId || text(was.project_id), job: piece?.job || null, people: arr(was.user_ids).slice(), photos: piece ? { ...obj(was.photos) } : undefined, theme: '', slot, sure: false, available: arr(piece?.available), fields: arr(piece?.photos), confirm: '', needs: [] };
+  const s = { project: projectId || text(was.project_id), job: piece?.job || null, people: arr(was.user_ids).slice(), photos: piece ? { ...obj(was.photos) } : undefined, slot, sure: false, available: arr(piece?.available), fields: arr(piece?.photos), confirm: '', needs: [] };
   const consented = new Set(arr(was.consent).flatMap((entry) => arr(entry.media_ids)));
   const title = piece ? text(piece.item?.name) : design.name;
   const modal = TE().openModal(`<div class="fmkt-stage" data-stage></div><div class="fmkt-side"><header class="fmkt-head"><h2>${esc(title)}</h2><small>${esc(piece ? piece.size : [design.product, design.size].filter(Boolean).join(', '))}</small></header>
-    <div class="fmkt-form"><section data-who hidden></section><section data-photos hidden></section><section data-style hidden></section><div data-sure></div></div>
+    <div class="fmkt-form"><section data-who hidden></section><section data-photos hidden></section><div data-sure></div></div>
     <footer class="fmkt-foot"><button type="button" class="fmdx-btn" data-cancel>${esc(lt('mkt_cancel', 'Cancel'))}</button><button type="button" class="fmdx-btn primary" data-save>${esc(piece ? lt('mkt_save', 'Save') : lt('mkt_create', 'Create'))}</button></footer></div>`, { className: 'fmkt', onClose: () => { closed = true; observer.disconnect(); } });
   let closed = false, turn = 0, timer = 0, drawn = null, stale = false;
   const $ = (selector) => modal.el.querySelector(selector), stage = $('[data-stage]');
@@ -168,7 +169,7 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
   $('[data-cancel]').addEventListener('click', modal.close);
 
   const ready = () => (from === 'project' ? !!s.project : from === 'user' ? s.people.length > 0 : true);
-  const asked = () => ({ template_id: templateId, ...(from !== 'user' && s.project ? { project_id: s.project } : {}), ...(from === 'user' ? { user_ids: s.people } : {}), ...(s.photos ? { photos: s.photos } : {}), ...(s.theme ? { theme_id: s.theme } : {}) });
+  const asked = () => ({ template_id: templateId, ...(from !== 'user' && s.project ? { project_id: s.project } : {}), ...(from === 'user' ? { user_ids: s.people } : {}), ...(s.photos ? { photos: s.photos } : {}) });
   const needsWord = () => Object.values(obj(s.photos)).some((photo) => photo.media_id && !consented.has(photo.media_id));
   const sync = () => { $('[data-save]').disabled = !ready() || (needsWord() && !s.sure) || !drawn || stale; };
   async function preview() {
@@ -195,8 +196,6 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
     return rows;
   }
   const searchBox = (placeholder) => `<label class="fmkt-search">${icon('fa-magnifying-glass')}<input type="search" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"></label><div class="fmkt-rows"></div>`;
-  const photoCount = (count) => (count === 1 ? lt('mkt_photo_one', '1 photo') : count ? lt('mkt_photo_many', '{count} photos', { count }) : lt('mkt_photo_none', 'No photos'));
-  const jobRow = (job) => make(`<button type="button" class="fmkt-row"><span class="fmkt-pic">${job.thumb_url ? `<img src="${esc(job.thumb_url)}" alt="" loading="lazy">` : icon('fa-house')}</span><span><strong>${esc(job.name)}</strong><small>${esc([job.area, photoCount(job.photos)].filter(Boolean).join(' · '))}</small></span></button>`);
   function drawJob() {
     who.hidden = false;
     who.innerHTML = `<h3>${esc(lt('mkt_which_job', 'Which project?'))}</h3>${searchBox(lt('mkt_find_job', 'Find a project'))}`;
@@ -213,7 +212,6 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
     who.querySelector('.fmkt-rows').append(row);
     who.querySelector('.fmkt-link').addEventListener('click', drawJob);
   }
-  const MISSING = () => ({ title: lt('mkt_no_title', 'no job title'), phone: lt('mkt_no_phone', 'no phone'), email: lt('mkt_no_email', 'no email') });
   function drawPeople() {
     who.hidden = false;
     who.innerHTML = `<h3><span>${esc(lt('mkt_whose_card', 'Whose card?'))}</span><button type="button" class="fmkt-link" hidden></button></h3>${searchBox(lt('mkt_find_person', 'Find a person'))}`;
@@ -226,8 +224,7 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
     };
     const run = async () => {
       found = await search(list, async () => arr((await api().marketing.people(orgId, input.value)).people), (person) => {
-        const gaps = arr(person.missing).map((key) => MISSING()[key]).filter(Boolean), picture = person.photo ? window.PlatformAPI?.media?.imageUrl?.(orgId, person.photo, 'thumb_320') : '';
-        const row = make(`<button type="button" role="checkbox" class="fmkt-row is-person" data-person="${esc(person.id)}"><span class="fmkt-pic">${picture ? `<img src="${esc(picture)}" alt="">` : esc(person.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase())}</span><span><strong>${esc(person.name)}</strong><small>${esc([person.title, ...gaps.filter((gap) => gap !== MISSING().title || !person.title)].filter(Boolean).join(', '))}</small></span><span class="fmkt-tick">${icon('fa-check')}</span></button>`);
+        const row = personRow(orgId, person);
         row.addEventListener('click', () => { const on = !s.people.includes(person.id); s.people = on ? [person.id, ...s.people] : s.people.filter((id) => id !== person.id); mark(); later(); });
         return row;
       }) || found;
@@ -269,16 +266,6 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
     sync();
   }
 
-  // ---- its style
-  void api().themes.list(orgId).then((result) => {
-    const themes = arr(result?.themes).filter((theme) => text(theme.status) !== 'archived');
-    if (closed || themes.length < 2) return;
-    const now = text(obj(piece?.item?.definition).theme_ref?.theme_id) || text(design?.theme_id), host = $('[data-style]');
-    host.hidden = false;
-    host.innerHTML = `<h3><label for="fmktStyle">${esc(lt('mkt_style', 'Style'))}</label></h3><select id="fmktStyle">${themes.map((theme) => `<option value="${esc(theme.id)}" ${theme.id === now ? 'selected' : ''}>${esc(theme.name)}</option>`).join('')}</select>`;
-    host.querySelector('select').addEventListener('change', (event) => { s.theme = event.target.value; later(); });
-  }, () => {});
-
   $('[data-save]').addEventListener('click', async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -293,6 +280,91 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
   else if (from === 'project') { if (s.project) drawChosenJob(); else drawJob(); }
   sync();
   void preview();
+}
+
+/**
+ * A click on a design. A design about the company is made at once and opens in the editor; one about a project or
+ * people asks only which, in a small picker, then opens. The photos' permission is asked only when the server says a
+ * photo of a real home is in it (photo_permission_needed); nothing here can skip it.
+ */
+let starting = false;
+export async function startPiece({ orgId, design, onDone }) {
+  styles();
+  if (starting) return;
+  const make_ = (asked) => api().marketing.create(orgId, { template_id: design.id, ...asked });
+  if (design.made_from !== 'project' && design.made_from !== 'user') {
+    starting = true;
+    try { onDone?.((await make_({})).item); } catch (error) { failed(error, lt('mkt_save_failed', 'It could not be saved.')); } finally { starting = false; }
+    return;
+  }
+  const people = design.made_from === 'user';
+  const modal = TE().openModal(`<h2>${esc(people ? lt('mkt_whose_card', 'Whose card?') : lt('mkt_which_job', 'Which project?'))}</h2><p class="fmkt-about">${esc(design.name)}</p><div class="fmkt-pick-body"></div>
+    ${people ? `<div class="fmdx-modal-foot"><button type="button" class="fmdx-btn primary" data-go disabled>${esc(lt('mkt_continue', 'Continue'))}</button></div>` : ''}`, { className: 'fmkt-print fmkt-pick', onClose: () => { closed = true; } });
+  let closed = false, chosen = [], busy = false;
+  const body = modal.el.querySelector('.fmkt-pick-body'), go = modal.el.querySelector('[data-go]');
+  const searchList = (placeholder, find, row) => {
+    body.innerHTML = `<label class="fmkt-search">${icon('fa-magnifying-glass')}<input type="search" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"></label><div class="fmkt-rows"></div>`;
+    const input = body.querySelector('input'), list = body.querySelector('.fmkt-rows');
+    let turn = 0, wait = 0, found = [];
+    const run = async () => {
+      const mine = ++turn, rows = await find(input.value).catch((error) => { failed(error, ''); return []; });
+      if (closed || mine !== turn) return;
+      found = rows;
+      list.replaceChildren(...(rows.length ? rows.map(row) : [make(`<div class="fmkt-none">${esc(lt('mkt_nothing_found', 'Nothing found.'))}</div>`)]));
+    };
+    input.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(() => void run(), 180); });
+    input.focus();
+    void run();
+    return () => found;
+  };
+  async function finish(asked, permission) {
+    if (busy) return;
+    busy = true; if (go) go.disabled = true;
+    body.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+    try {
+      const saved = await make_({ ...asked, ...(permission ? { photo_permission: { confirmed: true } } : {}) });
+      modal.close(); onDone?.(saved.item);
+    } catch (error) {
+      busy = false;
+      if (!permission && text(error?.data?.error) === 'photo_permission_needed') { askPermission(asked, text(obj(error.data.details).confirm)); return; }
+      failed(error, lt('mkt_save_failed', 'It could not be saved.'));
+      body.querySelectorAll('button').forEach((button) => { button.disabled = false; });
+      if (go) go.disabled = !chosen.length;
+    }
+  }
+  function askPermission(asked, words) {
+    body.innerHTML = `<label class="fmkt-ok"><input type="checkbox"><span>${esc(words || lt('mkt_permission', 'The homeowner said we may use these photos, and no house number, license plate or face can be seen.'))}</span></label>
+      <div class="fmdx-modal-foot"><button type="button" class="fmdx-btn" data-back>${esc(lt('mkt_back', 'Back'))}</button><button type="button" class="fmdx-btn primary" data-sure disabled>${esc(lt('mkt_continue', 'Continue'))}</button></div>`;
+    const sure = body.querySelector('[data-sure]');
+    body.querySelector('input').addEventListener('change', (event) => { sure.disabled = !event.target.checked; });
+    body.querySelector('[data-back]').addEventListener('click', () => (people ? pickPeople() : pickJob()));
+    sure.addEventListener('click', () => void finish(asked, true));
+  }
+  function pickJob() {
+    searchList(lt('mkt_find_job', 'Find a project'), async (words) => arr((await api().marketing.jobs(orgId, words)).jobs), (job) => {
+      const row = jobRow(job); row.dataset.job = job.id;
+      row.addEventListener('click', () => void finish({ project_id: job.id }));
+      return row;
+    });
+  }
+  function pickPeople() {
+    const mark = () => { body.querySelectorAll('[data-person]').forEach((row) => row.setAttribute('aria-checked', String(chosen.includes(row.dataset.person)))); go.disabled = !chosen.length || busy; };
+    searchList(lt('mkt_find_person', 'Find a person'), async (words) => arr((await api().marketing.people(orgId, words)).people), (person) => {
+      const row = personRow(orgId, person);
+      row.addEventListener('click', () => { chosen = chosen.includes(person.id) ? chosen.filter((id) => id !== person.id) : [person.id, ...chosen].slice(0, 60); mark(); });
+      row.setAttribute('aria-checked', String(chosen.includes(person.id)));
+      return row;
+    });
+  }
+  go?.addEventListener('click', () => void finish({ user_ids: chosen }));
+  if (people) pickPeople(); else pickJob();
+}
+const photoCount = (count) => (count === 1 ? lt('mkt_photo_one', '1 photo') : count ? lt('mkt_photo_many', '{count} photos', { count }) : lt('mkt_photo_none', 'No photos'));
+const jobRow = (job) => make(`<button type="button" class="fmkt-row"><span class="fmkt-pic">${job.thumb_url ? `<img src="${esc(job.thumb_url)}" alt="" loading="lazy">` : icon('fa-house')}</span><span><strong>${esc(job.name)}</strong><small>${esc([job.area, photoCount(job.photos)].filter(Boolean).join(' · '))}</small></span></button>`);
+const MISSING = () => ({ title: lt('mkt_no_title', 'no job title'), phone: lt('mkt_no_phone', 'no phone'), email: lt('mkt_no_email', 'no email') });
+function personRow(orgId, person) {
+  const gaps = arr(person.missing).map((key) => MISSING()[key]).filter(Boolean), picture = person.photo ? window.PlatformAPI?.media?.imageUrl?.(orgId, person.photo, 'thumb_320') : '';
+  return make(`<button type="button" role="checkbox" class="fmkt-row is-person" data-person="${esc(person.id)}"><span class="fmkt-pic">${picture ? `<img src="${esc(picture)}" alt="">` : esc(text(person.name).split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase())}</span><span><strong>${esc(person.name)}</strong><small>${esc([person.title, ...gaps.filter((gap) => gap !== MISSING().title || !person.title)].filter(Boolean).join(', '))}</small></span><span class="fmkt-tick">${icon('fa-check')}</span></button>`);
 }
 
 /** Asks for the company's phone number, which every piece prints. */
