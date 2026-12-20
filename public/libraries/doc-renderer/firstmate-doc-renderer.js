@@ -1332,6 +1332,25 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     return { x, y, w, h };
   }
 
+  /**
+   * A logo in its own shape (props.mark: { aspect, trim, plate }): as large as its box allows, without the empty edge its
+   * file has around it, and with `plate` the same small edge of that color on every side of it. props.focal says where
+   * in the box it stands; props.plate_pad is that edge in points. False: no mark, drawn like any picture.
+   */
+  function drawMark(elm, img, node) {
+    const props = node.props || {}, mark = props.mark, frame = node.frame || {}, w = Number(frame.w), h = Number(frame.h), aspect = mark && Number(mark.aspect);
+    if (!mark || props.fit !== "contain" || props.crop || !(aspect > 0) || !(w > 0) || !(h > 0)) return false;
+    const trim = cropRect(mark.trim) || { x: 0, y: 0, w: 1, h: 1 }, at = (value) => { const n = Number(value); return value !== null && value !== undefined && value !== "" && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.5; };
+    const pad = mark.plate ? Math.min(Number(props.plate_pad) >= 0 && props.plate_pad !== undefined && props.plate_pad !== null ? Number(props.plate_pad) : Math.min(w, h) * 0.11, Math.min(w, h) / 3) : 0;
+    const wide = Math.min(w - pad * 2, (h - pad * 2) * aspect), tall = wide / aspect, focal = props.focal || {};
+    const plate = document.createElement("div"), view = document.createElement("div");
+    Object.assign(plate.style, { position: "absolute", boxSizing: "border-box", width: pt(wide + pad * 2), height: pt(tall + pad * 2), left: pt((w - wide - pad * 2) * at(focal.x)), top: pt((h - tall - pad * 2) * at(focal.y)), padding: pt(pad), background: mark.plate || "" });
+    Object.assign(view.style, { position: "relative", width: "100%", height: "100%", overflow: "hidden" });
+    Object.assign(img.style, { position: "absolute", maxWidth: "none", width: 100 / trim.w + "%", height: 100 / trim.h + "%", left: -100 * trim.x / trim.w + "%", top: -100 * trim.y / trim.h + "%", objectFit: "fill" });
+    view.appendChild(img); plate.appendChild(view); elm.appendChild(plate);
+    return true;
+  }
+
   function renderImageNode(elm, node, rctx) {
     const m = model();
     const props = node.props || {};
@@ -1377,7 +1396,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       const filterCss = m.filtersToCss(filters);
       if (filterCss) img.style.filter = filterCss;
     }
-    elm.appendChild(img);
+    if (!drawMark(elm, img, node)) elm.appendChild(img);
     // Tint filter: implemented as a color overlay + blend per the spec.
     if (filters && filters.tint && filters.tint.color) {
       const tint = h("div", "fmdoc-tint");

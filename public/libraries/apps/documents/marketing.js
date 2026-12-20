@@ -24,6 +24,9 @@ const FROM = () => ({ company: lt('mkt_from_company', 'Your company'), project: 
 const sizeOf = (design) => text(design.size);
 
 const CSS = `
+.fmte-btn.fmkt-missing{border:1.5px dashed var(--primary-readable,#b45309);color:var(--primary-readable,#b45309);background:transparent}
+.fmkt-about{margin:0 0 12px;color:var(--fm-text-3,#667085);font-size:13px}
+.fmkt-phone{box-sizing:border-box;width:100%;height:42px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:16px}
 .fmkt-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 .fmkt-h{display:flex;align-items:center;gap:8px;margin:26px 0 12px;font-size:15px;font-weight:800;color:var(--fm-text,#101828)}.fmkt-h:first-child{margin-top:0}:not(:empty)+*>.fmkt-h:first-child{margin-top:26px}
 .fmkt-grid .fmdx-thumb{padding:14px}.fmkt-grid .fmdx-thumb img,.fmkt-grid .fmdx-thumb img.wide{align-self:center;border-radius:3px;max-height:100%}.fmkt-grid .fmdx-thumb img:not(.wide){height:100%}
@@ -39,7 +42,7 @@ const CSS = `
 .fmkt-form section{display:flex;flex-direction:column;gap:9px}.fmkt-form h3{margin:0;font-size:12.5px;font-weight:750;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .fmkt-foot{display:flex;gap:8px;justify-content:flex-end;padding:14px 20px;border-top:1px solid var(--fm-border,#e4e7ec)}
 .fmkt-search{position:relative}.fmkt-search i{position:absolute;left:12px;top:12px;font-size:12px;color:var(--fm-text-3,#667085)}
-.fmkt input[type=search],.fmkt select,.fmkt input[type=text]{width:100%;height:38px;padding:0 12px;border:1px solid var(--fm-border,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-size:13px}.fmkt input[type=search]{padding-left:33px}
+.fmkt input[type=search],.fmkt select,.fmkt input[type=text]{width:100%;height:38px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-size:13px}.fmkt input[type=search]{padding-left:33px}
 .fmkt :is(input,select,button):focus-visible{outline:2px solid var(--primary,#1570ef);outline-offset:1px}
 .fmkt-rows{display:flex;flex-direction:column;max-height:300px;overflow:auto;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px}
 .fmkt-row{appearance:none;border:0;background:transparent;font:inherit;color:inherit;text-align:left;display:flex;align-items:center;gap:11px;padding:9px 11px;cursor:pointer;min-width:0}.fmkt-row+.fmkt-row{border-top:1px solid var(--fm-border,#eef0f3)}
@@ -59,7 +62,7 @@ const CSS = `
 .fmdx-modal.fmkt-print{width:min(500px,100%);padding:22px;gap:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828)}.fmkt-print h2{font-size:17px;color:inherit}
 .fmkt-formats{display:flex;flex-direction:column;gap:8px}.fmkt-formats label{display:flex;gap:13px;align-items:center;padding:12px 14px;border:1.5px solid var(--fm-border,#e4e7ec);border-radius:13px;cursor:pointer}.fmkt-formats label:has(:checked){border-color:var(--primary,#1570ef);background:color-mix(in srgb,var(--primary,#1570ef) 6%,var(--fm-surface,#fff))}.fmkt-formats input{accent-color:var(--primary,#1570ef);margin:0}.fmkt-formats strong{display:block;font-size:13.5px}.fmkt-formats small{font-size:12px;color:var(--fm-text-3,#667085)}
 .fmkt-mark{flex:none;width:34px;height:34px;color:var(--primary-readable,var(--primary,#1570ef))}
-.fmdx-modal.fmkt .fmdx-btn:not(.primary),.fmdx-modal.fmkt>.fmdx-modal-close,.fmdx-modal.fmkt-print>.fmdx-modal-close{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border-color:var(--fm-border,#d0d5dd)}
+.fmdx-modal.fmkt .fmdx-btn:not(.primary),.fmdx-modal.fmkt>.fmdx-modal-close,.fmdx-modal.fmkt-print>.fmdx-modal-close{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border-color:var(--fm-border-strong,#d0d5dd)}
 .fmkt-screen{height:100%;min-height:0}
 @media(max-width:900px){.fmdx-modal.fmkt{grid-template-columns:1fr;grid-template-rows:minmax(150px,34%) minmax(0,1fr);height:min(94dvh,900px)}.fmkt-side{border-left:0;border-top:1px solid var(--fm-border,#e4e7ec)}.fmkt-stage{flex-direction:row;padding:16px;gap:14px}.fmkt-stage>:first-child{margin:auto 0 auto auto}.fmkt-stage>:last-child{margin:auto auto auto 0}.fmkt-stage>:only-child{margin:auto}.fmkt-head{padding:14px 56px 10px 16px}.fmkt-form{padding:4px 16px 16px}}
 `;
@@ -94,7 +97,7 @@ export async function mountDesigns(host, options) {
       ${phone ? '' : `<div class="fmkt-note fmkt-reach">${icon('fa-phone')}<span>${esc(lt('mkt_no_company_phone', 'Your company has no phone number yet.'))}</span><button type="button" class="fmkt-link" data-mkt-phone>${esc(lt('mkt_add_phone', 'Add it'))}</button></div>`}
       <div class="fmdx-tile-grid fmkt-grid">${shown.map(card).join('')}</div>` : '';
     host.querySelectorAll('[data-mkt-product]').forEach((chip) => chip.addEventListener('click', () => { product = chip.dataset.mktProduct; draw(); }));
-    host.querySelector('[data-mkt-phone]')?.addEventListener('click', () => window.Portal?.navigation?.navigate?.({ tab: 'company_settings', sub: 'company' }, { source: 'marketing', ownedKeys: ['tab', 'sub', 'studioSection', 'studioFolder'] }));
+    host.querySelector('[data-mkt-phone]')?.addEventListener('click', () => addPhone({ orgId, onDone: () => { phone = true; void read().then(() => { if (!gone) draw(); }, () => {}); } }));
     for (const tile of host.querySelectorAll('[data-mkt]')) {
       const design = rows.find((row) => row.id === tile.dataset.mkt);
       api().thumbnails.paint(tile.querySelector('[data-mkt-picture]'), orgId, 'template', design);
@@ -288,6 +291,20 @@ export async function openMaker({ orgId, design, piece, slot = '', projectId = '
   void preview();
 }
 
+/** Asks for the company's phone number, which every piece prints. */
+export function addPhone({ orgId, onDone }) {
+  styles();
+  const modal = TE().openModal(`<h2>${esc(lt('mkt_phone_title', 'Add your phone number'))}</h2><form data-phone><p class="fmkt-about">${esc(lt('mkt_phone_about', 'It goes on everything you print, and on your documents.'))}</p>
+    <input class="fmkt-phone" type="tel" autocomplete="tel" maxlength="40" required aria-label="${esc(lt('mkt_phone_label', 'Company phone number'))}" placeholder="(555) 555-0100">
+    <div class="fmdx-modal-foot"><button type="submit" class="fmdx-btn primary">${esc(lt('mkt_phone_save', 'Save'))}</button></div></form>`, { className: 'fmkt-print' });
+  const form = modal.el.querySelector('form'), input = form.querySelector('input'), button = form.querySelector('button');
+  input.focus();
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault(); button.disabled = true;
+    try { await api().marketing.addPhone(orgId, text(input.value)); modal.close(); onDone?.(); } catch (error) { button.disabled = false; failed(error, lt('mkt_save_failed', 'It could not be saved.')); }
+  });
+}
+
 // ---- the file to print ----------------------------------------------------------------------------------------------
 
 const MARKS = {
@@ -378,9 +395,12 @@ export function openPiece(root, options) {
     element.append(head);
     say('saved', lt('mkt_saved', 'Saved'));
   }
+  // The prompt is the editor's, never something on the page: what is printed has no empty place and no reminder on it.
+  const reachable = () => !!text(piece.data.org.phone) || (piece.piece.made_from === 'user' && !!text(piece.data.params.person_phone));
   function trail(element) {
     const about = { project: ['fa-house', lt('mkt_job_photos', 'Project and photos')], user: ['fa-user-group', piece.people > 1 ? lt('mkt_people_count', '{count} people', { count: piece.people }) : lt('mkt_person', 'Person')], company: ['fa-image', lt('mkt_photos', 'Photos')] }[piece.piece.made_from];
-    const actions = make(`<div class="fmte-actions"><button type="button" class="fmte-btn" data-about>${icon(about[0])}<span>${esc(about[1])}</span></button><button type="button" class="fmte-btn primary" data-print>${icon('fa-download')}<span>${esc(lt('mkt_download_go', 'Download'))}</span></button></div>`);
+    const actions = make(`<div class="fmte-actions">${reachable() ? '' : `<button type="button" class="fmte-btn fmkt-missing" data-add-phone title="${esc(lt('mkt_no_company_phone', 'Your company has no phone number yet.'))}">${icon('fa-phone')}<span>${esc(lt('mkt_phone_title', 'Add your phone number'))}</span></button>`}<button type="button" class="fmte-btn" data-about>${icon(about[0])}<span>${esc(about[1])}</span></button><button type="button" class="fmte-btn primary" data-print>${icon('fa-download')}<span>${esc(lt('mkt_download_go', 'Download'))}</span></button></div>`);
+    actions.querySelector('[data-add-phone]')?.addEventListener('click', () => addPhone({ orgId, onDone: () => { options.changed?.(); void flush().then(async () => { const next = await api().marketing.piece(orgId, itemId).catch(() => null); if (next && !gone) { piece = next; mount(); } }); } }));
     actions.querySelector('[data-about]').addEventListener('click', () => void change());
     actions.querySelector('[data-print]').addEventListener('click', () => void flush().then(() => openPrint({ orgId, itemId, name: piece.item.name, size: piece.size })));
     element.append(actions);

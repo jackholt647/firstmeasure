@@ -25,14 +25,14 @@ function publicOnly(definition: JsonObject) {
 
 export type MarketingOptions = { target?: "static" | "interactive"; subject?: Subject; themeId?: string; dpi?: number };
 
-export async function marketingData(orgId: string, definition: JsonObject, subject: Subject, target: "static" | "interactive") {
-  const company = await publicCompany(orgId, target);
+export async function marketingData(orgId: string, definition: JsonObject, subject: Subject, target: "static" | "interactive", themeId = text(obj(definition.theme_ref).theme_id)) {
+  const company = await publicCompany(orgId, target, themeId);
   return { branding: company.branding, org: company.org, params: { ...company.params, ...subjectParams(orgId, definition, subject) } as JsonObject };
 }
 
 export async function resolveMarketing(orgId: string, source: JsonObject, options: MarketingOptions = {}) {
   const definition = clone(source), target = options.target || "interactive", subject = options.subject || sampleSubject(definition);
-  const data = await marketingData(orgId, definition, subject, target);
+  const data = await marketingData(orgId, definition, subject, target, options.themeId || undefined);
   // Nothing outside these roots exists for the expressions in it.
   const scope: JsonObject = { org: data.org, params: data.params, project: {}, customer: {}, outputs: {}, doc: {}, components: FMDocModel.mergedComponents(definition, {}) };
   const resolved = publicOnly(FMDocModel.resolveBindings(definition, scope) as JsonObject);

@@ -37,9 +37,11 @@ for (const [id, bytes] of Object.entries(pictures)) await platform.storeMediaUpl
 await platform.upsertDocument(orgId, "projects", { id: "job", data: { name: "Whitfield roof", address: "1184 Lincoln Ave, Springfield, OH 45503", photos: [{ media_id: "p_front", label: "Front" }, { media_id: "p_side", label: "Side" }] } } as any);
 for (const [id, name, more] of [["u_full", "Jordan Lee", { job_title: "Estimator", phone: "5135550101", email: "j@example.com" }], ["u_bare", "Jo Li", {}]] as const) await platform.upsertDocument(orgId, "users", { id, data: { name, organization_id: orgId, ...more } } as any);
 
+let companyPhone = "";
 async function answer(what: string, args: any[]): Promise<any> {
   const [first, second] = args;
-  if (what === "designs") return { designs: (await pieces.listDesigns(orgId)).map((row) => row.design) };
+  if (what === "addPhone") { if (!/\d{10}/.test(first.replace(/\D/g, ""))) throw new Error("Enter a full phone number."); companyPhone = first; return { phone: first }; }
+  if (what === "designs") return { phone: !!companyPhone, designs: (await pieces.listDesigns(orgId)).map((row) => row.design) };
   if (what === "jobs") return { jobs: await pieces.findJobs(ctx, first || "") };
   if (what === "people") return { people: await pieces.findPeople(ctx, first || "") };
   if (what === "create") { const { template_id, photo_permission, ...asked } = first; return { item: await pieces.createPiece(ctx, template_id, asked, photo_permission) }; }
@@ -68,7 +70,7 @@ async function open(run: (page: Page, shot: (name: string) => Promise<unknown>) 
   await page.goto(`${ORIGIN}/`);
   await page.evaluate(async () => {
     const w = window as any, ask = async (what: string, ...args: unknown[]) => { const found = await w.__answer(what, args); if (found.error) throw new Error(found.error); return found.ok; };
-    w.DocumentsAPI = { marketing: { designs: () => ask("designs"), jobs: (_o: string, q: string) => ask("jobs", q), people: (_o: string, q: string) => ask("people", q), preview: (_o: string, body: unknown) => ask("preview", body), create: (_o: string, body: unknown) => ask("create", body) },
+    w.DocumentsAPI = { marketing: { addPhone: (_o: string, phone: string) => ask("addPhone", phone), designs: () => ask("designs"), jobs: (_o: string, q: string) => ask("jobs", q), people: (_o: string, q: string) => ask("people", q), preview: (_o: string, body: unknown) => ask("preview", body), create: (_o: string, body: unknown) => ask("create", body) },
       thumbnails: { paint() {}, follow: () => () => {} }, themes: { list: async () => ({ themes: [] }) } };
     w.made = [];
     const library = await import("/libraries/apps/documents/marketing.js" as string);
@@ -138,4 +140,21 @@ test("the dialog fits a phone", async () => {
     const box = (await page.locator("[data-save]").boundingBox())!;
     assert.ok(box.y + box.height <= 780 && box.x + box.width <= 390);
   }, { width: 390, height: 780 });
+});
+
+test("a company with no phone number is asked for it above the designs, and not again once it has one", async () => {
+  await open(async (page, shot) => {
+    await page.locator("[data-mkt-phone]").click();
+    const form = page.locator("form[data-phone]");
+    await shot("add-phone");
+    await form.locator("input").fill("555");
+    await form.locator("button[type=submit]").click();
+    await page.waitForFunction(() => !(document.querySelector("form[data-phone] button[type=submit]") as HTMLButtonElement).disabled);
+    await form.locator("input").fill("(513) 555-0142");
+    await form.locator("button[type=submit]").click();
+    await form.waitFor({ state: "detached" });
+    await page.locator("[data-mkt-phone]").waitFor({ state: "detached" });
+    assert.equal(companyPhone, "(513) 555-0142");
+    assert.equal(await page.locator(".fmdx-tile").count(), 2);
+  });
 });

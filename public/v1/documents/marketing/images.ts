@@ -20,6 +20,8 @@ export type UsedPhoto = { node: string; name: string; media: JsonObject; media_i
 /** Every picture a resolved design draws, with the size it is printed at in points. */
 export function photosIn(definition: JsonObject): UsedPhoto[] {
   const out: UsedPhoto[] = [];
+  // A logo drawn to its own shape (props.mark) is as much larger as the empty edge around it is left out.
+  const cropOf = (props: JsonObject) => { const trim = obj(obj(props.mark).trim); return props.crop || (Number(trim.w) > 0 && Number(trim.h) > 0 ? { w: 1 / Number(trim.w), h: 1 / Number(trim.h) } : null); };
   const add = (node: JsonObject, media: unknown, w: number, h: number, fit = "cover", crop: unknown = null) => {
     const ref = obj(media), id = text(ref.media_id || ref.id);
     if (id || text(ref.url)) out.push({ node: text(node.id), name: text(node.name), media: ref, media_id: id, stock: !id && isStock(ref.url), w, h, fit, crop: obj(crop) });
@@ -28,7 +30,7 @@ export function photosIn(definition: JsonObject): UsedPhoto[] {
   const visit = (value: unknown, parent: { w: number; h: number }) => {
     const node = obj(value), frame = obj(node.frame), props = obj(node.props), fill = obj(obj(node.style).fill);
     const w = typeof frame.w === "number" && frame.w > 0 ? frame.w : parent.w, h = typeof frame.h === "number" && frame.h > 0 ? frame.h : parent.h;
-    if (node.type === "image") add(node, props.media, w, h, text(props.fit) || "cover", props.crop);
+    if (node.type === "image") add(node, props.media, w, h, text(props.fit) || "cover", cropOf(props));
     if (fill.type === "image") add(node, fill.media, w, h);
     list(node.children).forEach((child) => visit(child, { w, h }));
   };
@@ -84,29 +86,4 @@ export async function inlinePhotos(orgId: string, definition: JsonObject, dpi: n
     found.push({ ...photo, dpi: image?.dpi ?? 0 });
   }
   return found;
-}
-
-const papers = new Map<string, string>();
-/**
- * The paper a logo is legible on: white, or dark for a logo drawn in light colors on nothing. A design prints the logo
- * on this, so a white logo is never lost on a white card nor a dark one on a photo.
- */
-export async function logoPaper(logo: string): Promise<string> {
-  if (!logo.startsWith("data:")) return "#ffffff";
-  const key = `${logo.length}:${logo.slice(-120)}`;
-  if (papers.has(key)) return papers.get(key)!;
-  const read = async () => {
-    const at = logo.indexOf(","), bytes = /;base64,/i.test(logo.slice(0, 80)) ? Buffer.from(logo.slice(at + 1), "base64") : Buffer.from(decodeURIComponent(logo.slice(at + 1)));
-    const { data, info } = await (await sharpFor(bytes)).resize({ width: 160, height: 160, fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    let seen = 0, light = 0, clear = 0;
-    for (let i = 0; i < data.length; i += info.channels) {
-      if (data[i + 3]! < 90) { clear += 1; continue; }
-      seen += 1;
-      if (0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]! > 200) light += 1;
-    }
-    return clear > (seen + clear) * 0.08 && light > seen * 0.35 ? "#17202c" : "#ffffff";
-  };
-  const paper = await read().catch(() => "#ffffff");
-  papers.set(key, paper); if (papers.size > 200) papers.delete(papers.keys().next().value!);
-  return paper;
 }

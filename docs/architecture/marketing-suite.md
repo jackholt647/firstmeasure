@@ -50,6 +50,21 @@ A stock photo in a `before` or `after` place is a warning (`stock_as_finished`):
 The printed file holds the pixels only: every photo is redrawn at the size it is printed, without its location or camera
 details.
 
+## The logo
+
+A logo is an image with `fit: "contain"` and `"props.mark": "{{params.logo_on.<place>}}"`, where the place says what is
+behind it: `paper`, `tint`, `brand`, `deep` or `photo`. `logo.ts` reads the company's logo once and answers for each place
+its shape, the part of the file that is the logo, and the plate it needs. A logo with its own background, or one that can
+be read where it stands, gets none; any other gets a white or dark one. The renderer draws the plate to the logo's own
+shape with the same edge on every side (`props.plate_pad`). Never put a box behind a logo in a design.
+
+## A company with no phone, website or email
+
+Every design has two layouts, chosen by conditions on its parts: one with a way to reach the company (the phone, else the
+website, else the email), one with none of them. The second has no empty place, does not say "call us" and does not repeat
+the company's name; what is left is spread over the space. The prompt to add a number is a button in the editor and above
+the designs (`addPhone`, `POST marketing/phone`), never something on the page. The download still warns (`no_contact`).
+
 ## Print
 
 `trim` is the exact size, `bleed` adds the bleed on every side, `marks` adds crop marks outside it. PDFs carry TrimBox
@@ -73,4 +88,5 @@ companies. The designs are written for roofing, so a company that said it does s
 
 ## Tests
 
-`tests/marketing-suite.test.ts` and `tests/marketing-suite-browser.test.ts` in `public/v1`.
+`tests/marketing-suite.test.ts`, `tests/marketing-suite-logo.test.ts` (with `MARKETING_DESIGNS`, a folder of the design
+entries, it checks every design with each contact detail missing) and `tests/marketing-suite-browser.test.ts` in `public/v1`.

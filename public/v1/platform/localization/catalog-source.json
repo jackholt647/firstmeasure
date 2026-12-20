@@ -3010,6 +3010,10 @@
     "docs_filters": "Filters"
   },
   "documents": {
+    "mkt_phone_title": "Add your phone number",
+    "mkt_phone_about": "It goes on everything you print, and on your documents.",
+    "mkt_phone_label": "Company phone number",
+    "mkt_phone_save": "Save",
     "mkt_title": "Marketing",
     "mkt_from_company": "Your company",
     "mkt_from_project": "From a project",
