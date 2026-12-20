@@ -824,6 +824,87 @@
     return null;
   }
 
+  /** Kept whole on its page; pictures, shapes and words may run off it on purpose. */
+  function keptWhole(node) {
+    return !!node && /^(widget|table|repeater|component_ref)$/.test(node.type);
+  }
+
+  /**
+   * A frame measured from a page, where it can be seen and reached on it: whole when `whole` and it fits, else at least
+   * a hand's width of it. Sizes that are not sizes are replaced. An "auto" height counts as a line of text.
+   */
+  function keepFrameOnPage(frame, paper, whole, endless) {
+    const out = Object.assign({}, frame);
+    const size = (value, fallback, most) => (typeof value !== "number" ? value : !Number.isFinite(value) || value < 0 ? fallback : Math.min(value, most * 4));
+    out.w = size(out.w, 120, paper.w_pt);
+    out.h = size(out.h, 80, paper.h_pt);
+    if (out.w === undefined) delete out.w;
+    if (out.h === undefined) delete out.h;
+    out.x = Number.isFinite(out.x) ? out.x : 0;
+    out.y = Number.isFinite(out.y) ? out.y : 0;
+    const box = frameBounds({ x: out.x, y: out.y, w: typeof out.w === "number" ? out.w : 120, h: typeof out.h === "number" ? out.h : 24, rotation: Number.isFinite(out.rotation) ? out.rotation : 0 });
+    const shift = (at, length, room, open) => {
+      const part = Math.min(length, 36);
+      const least = whole ? Math.min(0, room - length) : part - length;
+      const most = open ? Infinity : whole ? Math.max(0, room - length) : room - part;
+      return Math.min(Math.max(at, least), most) - at;
+    };
+    const dx = shift(box.x, box.w, paper.w_pt, false);
+    const dy = shift(box.y, box.h, paper.h_pt, endless);
+    if (Math.abs(dx) > 0.05) out.x = Math.round((out.x + dx) * 100) / 100;
+    if (Math.abs(dy) > 0.05) out.y = Math.round((out.y + dy) * 100) / 100;
+    return out;
+  }
+
+  /**
+   * Where a node that stands on a page by its own numbers belongs, or null when they are fine or the text places it.
+   * With `lost`, only for one nobody could see or reach: outside its page altogether.
+   */
+  function settledFrame(doc, nodeId, lost) {
+    if (!doc || doc.kind === "view") return null;
+    const found = findNode(doc, nodeId);
+    if (!found || !found.page || !isObject(found.node.frame)) return null;
+    const node = found.node;
+    const inFlow = (parent) => !!parent && ((parent.frame && parent.frame.layout === "flow") || !!(parent.props && parent.props.chain));
+    if (node.anchor === "inline" || isObject(node.anchor) || (node.anchor !== "page" && inFlow(found.parent))) return null;
+    // Only what stands on the page itself or in one of its regions: what is inside a group goes with the group.
+    if (found.parent && node.anchor !== "page" && !(found.parent.props && found.parent.props.page_region)) return null;
+    let x = 0;
+    let y = 0;
+    for (let parent = found.parent; parent; parent = (findNode(doc, parent.id) || {}).parent) {
+      const at = parent.frame || {};
+      if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
+      x += at.x;
+      y += at.y;
+    }
+    const paper = pagePaper(doc, found.page);
+    const frame = Object.assign({}, node.frame, { x: (Number.isFinite(node.frame.x) ? node.frame.x : NaN) + x, y: (Number.isFinite(node.frame.y) ? node.frame.y : NaN) + y });
+    // On a page the text makes, the height it stands at is worked out when it is drawn.
+    const endless = !!(doc.settings && doc.settings.pageless) || !!(node.props && node.props.near);
+    if (lost && Number.isFinite(frame.x) && Number.isFinite(frame.y)) {
+      const box = frameBounds({ x: frame.x, y: frame.y, w: typeof frame.w === "number" ? frame.w : 1, h: typeof frame.h === "number" ? frame.h : 1, rotation: frame.rotation });
+      if (box.x < paper.w_pt && box.x + box.w > 0 && (endless || box.y < paper.h_pt) && box.y + box.h > 0) return null;
+    }
+    const kept = keepFrameOnPage(frame, paper, lost || keptWhole(node), endless);
+    kept.x = Math.round((kept.x - x) * 100) / 100;
+    kept.y = Math.round((kept.y - y) * 100) / 100;
+    for (const key of ["x", "y", "w", "h"]) if (kept[key] !== node.frame[key] && !(typeof kept[key] === "number" && Math.abs(kept[key] - node.frame[key]) < 0.02)) return kept;
+    return null;
+  }
+
+  /** Brings back what stands outside every page, in place; the ids of what moved. */
+  function settleLostNodes(doc) {
+    const moved = [];
+    if (!doc || !Array.isArray(doc.pages)) return moved;
+    const ids = [];
+    walkNodes(doc, (node) => { ids.push(node.id); });
+    for (const id of ids) {
+      const frame = settledFrame(doc, id, true);
+      if (frame) { findNode(doc, id).node.frame = frame; moved.push(id); }
+    }
+    return moved;
+  }
+
   function nodeContainer(doc, parentId, pageId) {
     if (parentId) {
       const parent = findNode(doc, parentId);
@@ -3056,6 +3137,10 @@
     walkNodes,
     findNode,
     findPage,
+    keptWhole,
+    keepFrameOnPage,
+    settledFrame,
+    settleLostNodes,
     insertNode,
     removeNode,
     collectIds,

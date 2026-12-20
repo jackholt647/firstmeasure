@@ -337,7 +337,9 @@ Read [document templates](docs/architecture/document-templates.md) before changi
 its panel or `/templates/:id/editing|draft`. A template has one draft, and one editor
 (`libraries/apps/documents/template-editor.js`) that Template Studio and the assistant's widgets both mount: never add
 template editing code to `studio.js` or a widget. The floating layout is the document editor's `shell` option, a
-parameter of the one editor, not a copy. Run `tests/document-template-drafts.test.ts` and
+parameter of the one editor, not a copy. There is one selection layer and one
+way to place an item; never add a second outline or compute a frame yourself. Run
+`tests/document-template-drafts.test.ts`, `tests/document-editor-selection-browser.test.ts` and
 `tests/template-workspace-browser.test.mjs` for changes here.
 
 ## Document widgets

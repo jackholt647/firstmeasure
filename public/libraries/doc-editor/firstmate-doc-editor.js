@@ -880,13 +880,13 @@
           const prevFrame = M.deepClone(found.node.frame);
           const removed = M.removeNode(d, cmd.node_id);
           if (!removed) return reject("node_not_found");
-          if (cmd.frame) removed.frame = M.deepMerge(removed.frame, cmd.frame);
+          if (cmd.frame) removed.frame = cmd.exact ? M.deepClone(cmd.frame) : M.deepMerge(removed.frame, cmd.frame);
           const ok = M.insertNode(d, removed, { parent_id: cmd.parent_id || null, page_id: cmd.page_id || null, index: cmd.index });
           if (!ok) {
             M.insertNode(d, removed, loc); // restore
             return reject("target_not_found");
           }
-          return { ok: true, inverse: [{ type: "node.move", node_id: cmd.node_id, parent_id: loc.parent_id, page_id: loc.page_id, index: loc.index, frame: prevFrame }] };
+          return { ok: true, inverse: [{ type: "node.move", node_id: cmd.node_id, parent_id: loc.parent_id, page_id: loc.page_id, index: loc.index, frame: prevFrame, exact: true }] };
         }
         case "node.reorder": {
           const found = M.findNode(d, cmd.node_id);
@@ -1296,6 +1296,19 @@
         results.push(result);
         for (const inv of result.inverse) inverses.push(inv);
       }
+      // Whoever placed it, a person or the assistant: nothing is left where nobody could see or reach it.
+      const placed = new Set();
+      applied.forEach(function (cmd) {
+        if (cmd.type === "node.insert") placed.add(cmd.node && cmd.node.id);
+        else if (cmd.type === "node.move" || cmd.type === "node.set_anchor" || (cmd.type === "node.set" && /^(frame|anchor)(\.|$)/.test(String(cmd.prop)))) placed.add(cmd.node_id);
+      });
+      placed.forEach(function (id) {
+        const frame = id && M.settledFrame(doc(), id);
+        if (!frame) return;
+        const command = { type: "node.set", node_id: id, prop: "frame", value: frame };
+        applied.push(command);
+        execute(command).inverse.forEach(function (inverse) { inverses.push(inverse); });
+      });
       const entry = {
         label: (meta && meta.label) || list[0].type,
         commands: applied,
@@ -1554,7 +1567,7 @@
     ".fmde-collab-cursor{position:absolute;z-index:35;width:2px;pointer-events:none}.fmde-collab-cursor-tag{position:absolute;top:-14px;left:-2px;padding:1px 5px;border-radius:4px;color:#fff;font-size:9px;font-weight:700;white-space:nowrap;pointer-events:none}\n" +
     ".fmde-spell-panel{position:absolute;top:8px;right:16px;bottom:16px;z-index:9450;display:flex;flex-direction:column;width:min(320px,calc(100vw - 32px));border:1px solid var(--fmde-border,#dadce0);border-radius:12px;background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.22)}.fmde-spell-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #f1f3f4;font-size:13px;font-weight:750}.fmde-spell-list{flex:1;overflow:auto;padding:8px}.fmde-spell-row{padding:8px;border-radius:8px;cursor:pointer}.fmde-spell-row:hover{background:#f8f9fa}.fmde-spell-row-spelling .fmde-spell-label{color:#c5221f;font-weight:700}.fmde-spell-row-grammar .fmde-spell-label{color:var(--fmde-accent)}.fmde-spell-label{font-size:12px;margin-bottom:5px}.fmde-spell-actions{display:flex;flex-wrap:wrap;gap:4px}.fmde-spell-actions .fmde-btn{height:24px;padding:0 8px;font-size:11px;background:var(--fmde-accent-soft,color-mix(in srgb, var(--fmde-accent) 10%, transparent))}.fmde-spell-actions .fmde-spell-secondary{background:transparent;color:#5f6368}\n" +
     ".fmde-show-ruler .fmde-canvas:before{content:none!important}.fmde-ruler-ui{position:sticky;top:0;left:0;z-index:26;height:18px;background:repeating-linear-gradient(90deg,#eef1f5 0,#eef1f5 11px,#9aa0a6 12px,#eef1f5 13px,#eef1f5 47px,#5f6368 48px,#eef1f5 49px);border-bottom:1px solid #c7ccd3}.fmde-ruler-handle{position:absolute;top:0;z-index:2;cursor:ew-resize;touch-action:none}.fmde-ruler-margin{width:6px;height:18px;background:#5f6368;opacity:.65}.fmde-ruler-margin:hover{opacity:1}.fmde-ruler-margin-left{margin-left:-10px}.fmde-ruler-margin-right{margin-left:4px}.fmde-ruler-first{width:0;height:0;margin-left:-5px;border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid var(--fmde-accent,#d93025)}.fmde-ruler-indent{top:auto;bottom:0;width:0;height:0;margin-left:-5px;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid var(--fmde-accent,#d93025)}\n" +
-    ".fmde-img-overlay{position:absolute;z-index:55;pointer-events:none;outline:2px solid var(--fmde-accent,#d93025);outline-offset:1px}.fmde-img-chip{position:absolute;top:-38px;left:0;display:flex;gap:2px;padding:4px;border:1px solid var(--fmde-border,#dadce0);border-radius:10px;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.2);pointer-events:auto}.fmde-img-chip .fmde-btn{height:26px;padding:0 8px;font-size:11px}.fmde-img-handle{position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:var(--fmde-accent,#d93025);box-shadow:0 1px 4px rgba(15,23,42,.4);cursor:nwse-resize;pointer-events:auto;touch-action:none}\n" +
+    ".fmde-stage .fmdoc-page{overflow:clip}.fmde-narrow>:is(.fmde-handle-e,.fmde-doc-resize-e,.fmde-handle-ne,.fmde-doc-resize-ne,.fmde-handle-se,.fmde-doc-resize-se){margin-left:calc(8 * var(--fmde-px,1px))}.fmde-narrow>:is(.fmde-handle-w,.fmde-doc-resize-w,.fmde-handle-nw,.fmde-doc-resize-nw,.fmde-handle-sw,.fmde-doc-resize-sw){margin-left:calc(-8 * var(--fmde-px,1px))}.fmde-flat>:is(.fmde-handle-s,.fmde-doc-resize-s,.fmde-handle-se,.fmde-doc-resize-se,.fmde-handle-sw,.fmde-doc-resize-sw){margin-top:calc(8 * var(--fmde-px,1px))}.fmde-flat>:is(.fmde-handle-n,.fmde-doc-resize-n,.fmde-handle-ne,.fmde-doc-resize-ne,.fmde-handle-nw,.fmde-doc-resize-nw){margin-top:calc(-8 * var(--fmde-px,1px))}.fmde-doc-item-chrome{border:0!important;box-shadow:none!important;outline:2px solid var(--fmde-selection-color,var(--fmde-accent));outline-offset:4px;border-radius:3px}.fmde-img-chip{position:absolute;top:-38px;left:0;display:flex;gap:2px;padding:4px;border:1px solid var(--fmde-border,#dadce0);border-radius:10px;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.2);pointer-events:auto}.fmde-img-chip .fmde-btn{height:26px;padding:0 8px;font-size:11px}.fmde-img-handle{position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:var(--fmde-accent,#d93025);box-shadow:0 1px 4px rgba(15,23,42,.4);cursor:nwse-resize;pointer-events:auto;touch-action:none}\n" +
     ".fmde-find-panel{position:absolute;top:8px;right:16px;z-index:9500;display:grid;gap:8px;width:min(400px,calc(100vw - 32px));padding:12px;border:1px solid var(--fmde-border,#dadce0);border-radius:12px;background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.22)}.fmde-find-row{display:flex;align-items:center;gap:6px}.fmde-find-row input{flex:1;min-width:0;height:32px;border:1px solid #dadce0;border-radius:7px;padding:0 9px;font:inherit;outline:none}.fmde-find-row input:focus{border-color:var(--fmde-accent)}.fmde-find-count{color:#5f6368;font-size:11px;white-space:nowrap}.fmde-find-case{display:flex;align-items:center;gap:7px;color:#3c4043;font-size:12px}.fmde-find-case input{width:14px;height:14px}\n";
 
   const EDITOR_CSS_V10 = "\n/* ---------- v10: shared table tools ---------- */\n" +
@@ -1699,7 +1712,6 @@
       wordCountLive: false,
       showOutline: false,
       tableFocus: null,
-      imageFocus: null,
       docKeyboardObjectId: null,
       pendingInsert: null,
       textEditing: null,
@@ -1711,7 +1723,6 @@
       renderError: null,
       pageEntries: [],
       nodeIndex: new Map(),
-      selBoxes: new Map(),
       dirty: false,
       dictating: false,
       destroyed: false,
@@ -1876,6 +1887,7 @@
     });
 
     function onEngineApplied(entry, origin) {
+      noteStep((origin === "apply" ? "do " : origin + " ") + entry.label);
       // Responsive placement is a view-document invariant, including nodes
       // synthesized by structural commands such as group/ungroup and by host
       // command callers. Keep it centralized at the command boundary so no
@@ -2106,7 +2118,7 @@
       });
       dom.canvas.addEventListener("wheel", onCanvasWheel, { passive: false });
       installTouchGestures();
-      dom.canvas.addEventListener("scroll", function () { positionViewRootSelection(); }, { passive: true });
+      dom.canvas.addEventListener("scroll", function () { if (outlines.marks.length) touchOutlines(); }, { passive: true });
       // Doc-mode projection listeners are delegated so they survive re-renders.
       dom.stage.addEventListener("beforeinput", function (ev) { docProjection.onBeforeInput(ev); });
       dom.stage.addEventListener("input", function (ev) { docProjection.onInput(ev); });
@@ -2135,11 +2147,7 @@
       dom.stage.addEventListener("click", function (ev) {
         if (state.mode !== "doc") return;
         const imgEl = ev.target && ev.target.closest ? ev.target.closest('[data-node-type="image"][data-node-id]') : null;
-        const imgInfo = imgEl ? state.nodeIndex.get(rawNodeId(imgEl.getAttribute("data-node-id") || "")) : null;
-        // Visual-inserted images are page objects and use the shared object
-        // chrome below; flow images keep the word-processor image controls.
-        if (imgEl && !(imgInfo && imgInfo.node && imgInfo.node.anchor === "page")) { ev.preventDefault(); selectDocImage(imgEl); }
-        else if (!(ev.target.closest && ev.target.closest(".fmde-img-overlay"))) clearDocImageSelection();
+        if (imgEl && docImageId() && rawNodeId((imgEl.getAttribute("data-node-id") || "").replace(/::part\d+$/, "")) === docImageId()) { ev.preventDefault(); holdDocImage(imgEl); }
         // Footnote marker ↔ strip navigation.
         const marker = ev.target && ev.target.closest ? ev.target.closest(".fmdoc-footnote-ref[data-footnote-id]") : null;
         if (marker) {
@@ -2218,11 +2226,22 @@
         // Moving the caret or clicking another document surface must retire
         // the old object chrome immediately; otherwise a widget can look
         // selected while the user is actively typing somewhere else.
-        const renderedHit = ev.target.closest && ev.target.closest('[data-node-id][data-node-type]');
-        const renderedInfo = renderedHit ? state.nodeIndex.get(rawNodeId(renderedHit.getAttribute("data-node-id") || "")) : null;
-        const objectHit = (ev.target.closest && ev.target.closest('.fmde-doc-object,.fmde-doc-object-chrome,.fmde-img-overlay,.fmde-cropui')) ||
-          !!(renderedInfo && isDocModeObject(renderedInfo.node));
-        if (!objectHit) clearDocObjectSelectionForText();
+        if (ev.target.closest && ev.target.closest(".fmde-doc-object-chrome,.fmde-table-chip,.fmde-header-chip,.fmde-cropui")) return;
+        docProjection.leavePlaceholder();
+        const item = docItemAt(ev.target), behind = ev.button === 0 ? itemBehind(ev.clientX, ev.clientY) : "";
+        if (behind) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { setSelection(state.selection.indexOf(behind) === -1 ? state.selection.concat([behind]) : state.selection.filter(function (id) { return id !== behind; })); return; }
+          if (state.selection.indexOf(behind) === -1) setSelection([behind]);
+          docProjection.commitNow("focus");
+          try { dom.root.focus({ preventScroll: true }); } catch (err) { dom.root.focus(); }
+          state.docKeyboardObjectId = behind;
+          dragItems(state.selection, behind, ev);
+          return;
+        }
+        if (!item) clearDocObjectSelectionForText();
+        else if (ev.button === 0 && !(ev.shiftKey || ev.ctrlKey || ev.metaKey) && state.selection.indexOf(item) === -1) setSelection([item]);
       }, true);
       dom.stage.addEventListener("pointerdown", function (ev) {
         if (state.mode !== "doc") return;
@@ -2553,9 +2572,14 @@
       if (state.pendingInsert) cancelPendingInsert();
       clearDocWidgetChrome();
       state.docKeyboardObjectId = null;
+      hideTableChip();
+      hideHeaderOptionsChip();
       state.mode = mode;
+      noteStep("mode " + mode);
       if (mode === "doc") ensureDocumentBodyFrame();
-      state.selection = [];
+      // What was selected stays selected where it can be: the same item, outlined the new mode's way.
+      state.selection = state.selection.filter(function (id) { const info = state.nodeIndex.get(id); return !!info && selectableIn(info.node, mode); });
+      if (mode === "doc" && state.selection.length === 1) state.docKeyboardObjectId = state.selection[0];
       state.selectedPageId = null;
       state.enterFrameId = null;
       updateRootClass();
@@ -2768,12 +2792,25 @@
       return display;
     }
 
+    /** The document with what is being dragged out of the text already out of it. Nothing is changed until it is dropped. */
+    function withLifted(doc) {
+      const next = M.deepClone(doc);
+      for (const lifted of state.lifted) {
+        const node = M.removeNode(next, lifted.id);
+        if (!node) continue;
+        node.anchor = "page"; node.frame = lifted.frame;
+        M.insertNode(next, node, { page_id: lifted.page_id });
+      }
+      return next;
+    }
+
     function buildDisplayDoc() {
+      const source = state.lifted ? withLifted(state.doc) : state.doc;
       if (samples) {
         state.hiddenSampleBlocks = [];
         try {
-          const shown = state.mode === "preview" ? samples.finished(state.doc)
-            : samples.show(state.doc, state.mode === "doc" ? buildDocDisplayScaffold(state.doc) : M.deepClone(state.doc));
+          const shown = state.mode === "preview" ? samples.finished(source)
+            : samples.show(source, state.mode === "doc" ? buildDocDisplayScaffold(source) : M.deepClone(source));
           state.sampleData = Object.assign({}, state.widgetData, shown.widgetData);
           state.hiddenSampleBlocks = shown.hidden;
           return shown.document;
@@ -2786,12 +2823,12 @@
       // binding-resolved projection would bake resolved values into the doc.
       if (state.mode !== "doc" && state.dataPreview && opts.resolveScope) {
         try {
-          return M.resolveBindings(state.doc, opts.resolveScope);
+          return M.resolveBindings(source, opts.resolveScope);
         } catch (err) {
           if (root && root.console) root.console.error("[FMDocEditor] resolveBindings failed", err);
         }
       }
-      return state.mode === "doc" ? buildDocDisplayScaffold(state.doc) : state.doc;
+      return state.mode === "doc" ? buildDocDisplayScaffold(source) : source;
     }
 
     /** Agent-created pages must use the document's real themed safe area, and
@@ -2935,8 +2972,10 @@
       if (css) canvasStyle.background = fill.type === "solid" ? translucent(css, opacity(fill.opacity, 1)) : css;
     }
 
-    function renderCanvas() {
+    function renderCanvas(lifting) {
       if (state.destroyed) return;
+      // Drawn again under a hand, the page would take away what it is holding.
+      if (state.gesture && lifting !== true) { state.gesture.render = true; return; }
       preserveCanvasScrollForRender();
       syncViewCanvasBackground();
       for (const old of Array.prototype.slice.call(dom.stage.querySelectorAll(".fmde-doc-add-page"))) old.remove();
@@ -2982,6 +3021,7 @@
       }
       rebuildNodeIndex();
       syncOverlays();
+      if (state.gesture && state.gesture.show) state.gesture.show();
       emit("render");
       // Chain layout (line splits, auto pages) happens asynchronously inside
       // the renderer's finalize pass — the doc-mode projection and any chain
@@ -3011,7 +3051,6 @@
         renderDocWidgetObjects();
         renderBookmarkFlags();
         refreshFindHighlights();
-        positionDocImageOverlay();
         if (state.pendingFootnoteFocus) {
           const noteText = dom.stage.querySelector('.fmdoc-footnote-text[data-footnote-id="' + String(state.pendingFootnoteFocus).replace(/"/g, '\\"') + '"]');
           state.pendingFootnoteFocus = null;
@@ -3030,6 +3069,7 @@
           if (normalizeViewLayout()) return; // re-renders; settles again
         }
       }
+      if (state.gesture && state.gesture.show) state.gesture.show();
       if (tray) tray.refresh("render");
       renderCommentThreads();
       // Pagination and caret decoration can change the stage height after the
@@ -3403,19 +3443,12 @@
       const rect = entry.pageEl.getBoundingClientRect();
       const zoom = state.zoom || 1;
       const startWPx = rect.width / zoom;                 // unscaled CSS px
-      const sectionId = state.selection.length === 1 ? state.selection[0] : null;
-      const boxEl = sectionId ? state.selBoxes.get(sectionId) : null;
       const deltaAt = function (ev) { return (ev.clientX - startX) / zoom * (side === "left" ? -2 : 2); };
       trackPointer(downEv, function (mv) {
         const wPx = clamp(startWPx + deltaAt(mv), 320, 3840);
         const wPt = wPx * (72 / 96);
         entry.pageEl.style.width = wPt + "pt"; // live preview only
         entry.pageEl.style.maxWidth = "none";
-        // The section spans the page — keep its selection box glued to it.
-        if (boxEl) {
-          boxEl.style.left = "0pt";
-          boxEl.style.width = wPt + "pt";
-        }
         dom.hint.textContent = Math.round(wPx) + " px";
         dom.hint.classList.add("show");
       }, function (uv) {
@@ -3658,16 +3691,18 @@
     }
 
     function nodeMovable(node) {
-      return can("free_transform") && !lockBlocked(node, "move");
+      return can("free_transform") && !lockBlocked(node, "move") && !(isList(node) && sizedInFlow(node));
     }
     function nodeResizable(node) {
-      return can("resize") && !lockBlocked(node, "resize");
+      return can("resize") && !lockBlocked(node, "resize") && !(isList(node) && sizedInFlow(node));
     }
 
     function widgetResizeAxes(node) {
       const ref = widgetRefParts(node && node.props && (node.props.widget_ref || node.props.widget));
       const def = ref && findWidgetDef(ref.id, ref.version);
       const setting = def && def.resizeAxes;
+      // As tall as what is in it: there is no height to set.
+      if (!setting && def && def.heightMode === "content") return { x: true, y: false };
       if (setting === "horizontal") return { x: true, y: false };
       if (setting === "vertical") return { x: false, y: true };
       if (setting === "none") return { x: false, y: false };
@@ -3712,19 +3747,6 @@
       return bar;
     }
 
-    function widgetAnchorBlock(nodeId) {
-      const rendered = dom.stage.querySelector('[data-node-id="' + String(nodeId).replace(/"/g, '\\"') + '"]');
-      const containing = rendered && rendered.closest("[data-block-id]");
-      if (containing) return containing.getAttribute("data-block-id");
-      const info = state.nodeIndex.get(nodeId);
-      const parent = info && info.parentId ? state.nodeIndex.get(info.parentId) : null;
-      for (const sibling of (parent && parent.node && parent.node.children) || []) {
-        if (sibling.type !== "text") continue;
-        const blocks = (sibling.props && sibling.props.blocks) || [];
-        if (blocks.length) return blocks[0].id;
-      }
-      return null;
-    }
 
     function defaultWidgetFlowFrame() {
       let preferred = null;
@@ -3737,77 +3759,349 @@
       return preferred || fallback;
     }
 
-    function setWidgetLayout(nodeId, mode) {
-      const info = state.nodeIndex.get(nodeId);
-      if (!info || !isDocModeObject(info.node)) return;
-      const node = info.node;
-      const measured = gestureFrame(node);
-      const width = Math.max(MIN_NODE_SIZE_PT, num(measured.w, num(node.frame && node.frame.w, 120)) || 120);
-      const height = Math.max(MIN_NODE_SIZE_PT, num(measured.h, num(node.frame && node.frame.h, 80)) || 80);
-      const commands = [{ type: "node.set", node_id: nodeId, prop: "props.object_layout", value: mode }];
-      if (mode === "flow") {
-        const flowFrame = defaultWidgetFlowFrame();
-        if (flowFrame && info.parentId !== flowFrame.id) commands.push({ type: "node.move", node_id: nodeId, parent_id: flowFrame.id, index: (flowFrame.children || []).length });
-        commands.push({ type: "node.set", node_id: nodeId, prop: "anchor", value: "flow" });
-        if (node.type === "widget") {
-          commands.push({ type: "node.set", node_id: nodeId, prop: "props.config._fm_flow_resize_offset_x", value: 0 });
-          commands.push({ type: "node.set", node_id: nodeId, prop: "props.config._fm_flow_resize_offset_y", value: 0 });
-        }
-        commands.push({ type: "node.set", node_id: nodeId, prop: "frame", value: Object.assign({}, node.frame, { x: 0, y: 0, w: width, h: height, z: 0, layout: "flow" }) });
-      } else if (mode === "inline") {
-        const flowFrame = defaultWidgetFlowFrame();
-        if (flowFrame && info.parentId !== flowFrame.id) commands.push({ type: "node.move", node_id: nodeId, parent_id: flowFrame.id, index: (flowFrame.children || []).length });
-        let blockId = widgetAnchorBlock(nodeId);
-        if (!blockId && flowFrame) {
-          for (const sibling of flowFrame.children || []) {
-            const blocks = sibling.type === "text" && sibling.props && sibling.props.blocks;
-            if (blocks && blocks.length) { blockId = blocks[0].id; break; }
-          }
-        }
-        commands.push({ type: "node.set", node_id: nodeId, prop: "anchor", value: "inline" });
-        if (node.type === "widget") {
-          commands.push({ type: "node.set", node_id: nodeId, prop: "props.config._fm_flow_resize_offset_x", value: 0 });
-          commands.push({ type: "node.set", node_id: nodeId, prop: "props.config._fm_flow_resize_offset_y", value: 0 });
-        }
-        if (blockId) commands.push({ type: "node.set", node_id: nodeId, prop: "props.after_block", value: blockId });
-        commands.push({ type: "node.set", node_id: nodeId, prop: "props.inline_offset", value: 9999 });
-        commands.push({ type: "node.set", node_id: nodeId, prop: "frame", value: Object.assign({}, node.frame, { x: 0, y: 0, w: width, h: height, z: 0 }) });
-      } else {
-        commands.push({ type: "node.set", node_id: nodeId, prop: "anchor", value: "page" });
-        // "Behind text" is still authored content. A negative z-index can put
-        // it beneath the paper's own background, making it appear deleted.
-        commands.push({ type: "node.set", node_id: nodeId, prop: "frame", value: Object.assign({}, measured, { w: width, h: height, z: mode === "behind" ? 0 : Math.max(1, num(measured.z, 1)) }) });
-      }
-      runCommands(commands, "object-layout:" + mode);
-    }
 
-    function positionDocWidgetChrome(chrome, widgetEl) {
-      if (!chrome || !widgetEl || !chrome.isConnected || !widgetEl.isConnected) return;
-      const stageRect = dom.stage.getBoundingClientRect();
-      const widgetRect = widgetEl.getBoundingClientRect();
-      const shown = gliding && dom.stage.offsetWidth ? stageRect.width / dom.stage.offsetWidth : 1; // drawn smaller or larger on its way
-      chrome.style.left = (widgetRect.left - stageRect.left) / shown + "px";
-      chrome.style.top = (widgetRect.top - stageRect.top) / shown + "px";
-      chrome.style.width = widgetRect.width / shown + "px";
-      chrome.style.height = widgetRect.height / shown + "px";
-    }
 
-    function positionDocWidgetControls() {
-      dom.stage.querySelectorAll(".fmde-doc-object-chrome").forEach(function (chrome) {
-        positionDocWidgetChrome(chrome, chrome._fmdeWidgetEl);
-      });
-    }
 
     function clearDocWidgetGuides() {
       dom.stage.querySelectorAll(".fmde-doc-guide").forEach(function (guide) { guide.remove(); });
     }
 
+    // ---- one selection, one set of outlines ----------------------------------------------------------------------
+    // `state.selection` is the only selection there is, and this is the only thing that draws one: an outline, its
+    // handles and its buttons, in every mode. An outline never keeps a place of its own. It is measured from the item
+    // as it stands on the page, at most once a frame, whenever anything on the page could have moved it. Nothing else
+    // positions an outline; whatever changes the page without a render says touchOutlines().
+    // (docs/architecture/document-templates.md, "Selection")
+
+    const outlines = { marks: [], frame: 0, until: 0, watching: false, sizes: null, page: null, seen: new Set(), steps: [], said: new Set() };
+
+    function cssq(value) { return String(value).replace(/["\\]/g, "\\$&"); }
+
+    /** What the person did last, for a report of an outline that is not where it should be. */
+    function noteStep(step) { outlines.steps.push(step); if (outlines.steps.length > 24) outlines.steps.shift(); }
+
+    /** The ids drawn as one item: a list with its titles and totals, or the item itself. */
+    function itemIds(id) { return trayOn && tray ? tray.parts(id) : [id]; }
+
+    /** An item as it is on the page now, in every part a page break made of it. */
+    function itemElements(id) {
+      const found = [], repeated = [];
+      for (const part of itemIds(id)) {
+        const name = cssq(part);
+        for (const entry of dom.stage.querySelectorAll('[data-node-id="' + name + '"],[data-node-id^="' + name + '::part"]')) {
+          if (!entry.getClientRects().length) continue;
+          (entry.closest('[data-chrome="true"]') ? repeated : found).push(entry);
+        }
+      }
+      return found.length ? found : repeated.slice(0, 1);
+    }
+
+    /** What is seen of an element, on screen: a picture shown whole is as large as the picture, not its room. */
+    function seenRect(element, node) {
+      const rect = element.getBoundingClientRect();
+      const picture = node && node.type === "image" ? (element.tagName === "IMG" ? element : element.querySelector("img")) : null;
+      if (!picture || !picture.naturalWidth || !picture.naturalHeight) return rect;
+      const style = root.getComputedStyle(picture);
+      if (style.objectFit !== "contain") return rect;
+      const room = picture.getBoundingClientRect(), scale = Math.min(room.width / picture.naturalWidth, room.height / picture.naturalHeight);
+      const width = picture.naturalWidth * scale, height = picture.naturalHeight * scale, at = String(style.objectPosition || "50% 50%").split(" ");
+      const place = function (value, free) { const n = parseFloat(value); return !Number.isFinite(n) ? free / 2 : /%$/.test(value) ? free * n / 100 : clamp(n * (state.zoom || 1), 0, free); };
+      const left = room.left + place(at[0], room.width - width), top = room.top + place(at[1] || "50%", room.height - height);
+      return { left: left, top: top, width: width, height: height, right: left + width, bottom: top + height };
+    }
+
+    /** One box for each page the item is on: where it is on screen, and turned how far. `own`: its frame, not what is seen of it. */
+    function itemBoxes(id, own) {
+      const info = state.nodeIndex.get(id), node = info && info.node, pages = new Map();
+      if (!node) return [];
+      const rotation = num(node.frame && node.frame.rotation, 0);
+      for (const element of own ? itemElements(id).filter(function (item) { return rawNodeId(plainId(item)) === id; }) : itemElements(id)) {
+        const pageEl = element.closest(".fmdoc-page") || dom.stage;
+        let rect = own ? element.getBoundingClientRect() : seenRect(element, node);
+        if (rotation) {
+          // Turned about its middle, which does not move.
+          const shown = pageEl.offsetWidth ? pageEl.getBoundingClientRect().width / pageEl.offsetWidth : 1, w = element.offsetWidth * shown, h = element.offsetHeight * shown;
+          rect = { left: rect.left + rect.width / 2 - w / 2, top: rect.top + rect.height / 2 - h / 2, width: w, height: h };
+        }
+        const held = pages.get(pageEl), box = held ? held.box : { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+        const grow = function (other) { box.left = Math.min(box.left, other.left); box.top = Math.min(box.top, other.top); box.right = Math.max(box.right, other.left + other.width); box.bottom = Math.max(box.bottom, other.top + other.height); };
+        grow(rect);
+        // A group is as large as what is in it, which may stand outside its own frame.
+        if (!own && isGroupNode(node) && !rotation) (function members(children) {
+          for (const child of children || []) { const at = renderedNodeElement(child.id); if (at && at.getClientRects().length) grow(at.getBoundingClientRect()); members(child.children); }
+        })(node.children);
+        if (held) held.elements.push(element); else pages.set(pageEl, { pageEl: pageEl, box: box, rotation: rotation, elements: [element] });
+      }
+      return Array.from(pages.values());
+    }
+
+    /** A box around a part as it is turned on screen. */
+    function turnedBox(part) {
+      return M.frameBounds({ x: part.box.left, y: part.box.top, w: part.box.right - part.box.left, h: part.box.bottom - part.box.top, rotation: part.rotation });
+    }
+
+    /** How large something is drawn. The browser gives its own size in whole pixels, which over a long document adds up to more than one. */
+    function shownAt(layer, at) {
+      const exact = [1, state.zoom || 1].find(function (zoom) { return Math.abs(layer.offsetWidth * zoom - at.width) <= 0.6 * Math.max(1, zoom); });
+      return exact || (layer.offsetHeight > layer.offsetWidth ? at.height / layer.offsetHeight : layer.offsetWidth ? at.width / layer.offsetWidth : 1);
+    }
+
+    /** Puts an outline over a place on screen, in whatever its layer is drawn at. Writes only what changed. */
+    function placeOutline(element, box, rotation) {
+      const layer = element.offsetParent || element.parentElement;
+      if (!layer) return;
+      const at = layer.getBoundingClientRect(), shown = shownAt(layer, at);
+      const put = function (name, value) { if (element._fmdeAt[name] !== value) { element._fmdeAt[name] = value; element.style[name] = value; } };
+      const px = function (value) { return Math.round(value / (shown || 1) * 100) / 100 + "px"; };
+      element._fmdeAt = element._fmdeAt || {};
+      put("left", px(box.left - at.left)); put("top", px(box.top - at.top));
+      put("width", px(Math.max(0, box.right - box.left))); put("height", px(Math.max(0, box.bottom - box.top)));
+      // On a small item the handles would cover all of it, and leave nothing to drag it by: they stand off it.
+      const narrow = box.right - box.left < 40, flat = box.bottom - box.top < 40;
+      if (element.classList.contains("fmde-narrow") !== narrow) element.classList.toggle("fmde-narrow", narrow);
+      if (element.classList.contains("fmde-flat") !== flat) element.classList.toggle("fmde-flat", flat);
+      put("transform", rotation ? "rotate(" + rotation + "deg)" : "");
+    }
+
+    function clearOutlines() {
+      for (const mark of outlines.marks) mark.el.remove();
+      outlines.marks = [];
+      dom.canvas.querySelectorAll(".fmde-selbox,.fmde-doc-object-chrome").forEach(function (item) { item.remove(); });
+      dom.stage.querySelectorAll(".fmde-doc-object,.fmde-picked").forEach(function (item) { item.classList.remove("fmde-doc-object", "fmde-picked"); });
+    }
+
+    /** Everything that goes with a selection, gone: its outline, guides and what a drag left on the item. */
     function clearDocWidgetChrome() {
-      dom.stage.querySelectorAll(".fmde-doc-object-chrome,.fmde-doc-object-controls,.fmde-doc-object-resize,.fmde-doc-guide").forEach(function (item) { item.remove(); });
-      dom.stage.querySelectorAll(".fmde-doc-object,.fmde-doc-object-dragging").forEach(function (item) {
-        item.classList.remove("fmde-doc-object", "fmde-doc-object-dragging");
-        item.style.transform = item._fmdeDocBaseTransform || "";
+      clearOutlines();
+      clearDocWidgetGuides();
+      dom.stage.querySelectorAll(".fmde-doc-object-dragging").forEach(function (item) {
+        item.classList.remove("fmde-doc-object-dragging");
       });
+    }
+
+    /** Measures every outline again in the next frame, and in every frame for `forMs` while something is moving. */
+    function touchOutlines(forMs) {
+      if (forMs) outlines.until = Math.max(outlines.until, performance.now() + forMs);
+      if (!outlines.frame && !state.destroyed) outlines.frame = root.requestAnimationFrame(function () { outlines.frame = 0; measureOutlines(); });
+    }
+
+    function measureOutlines() {
+      if (state.destroyed) return;
+      const boxes = new Map(), wanted = outlinesWanted();
+      if (wanted) for (const id of state.selection) boxes.set(id, itemBoxes(id));
+      for (const mark of outlines.marks) if (mark.member) boxes.set(mark.id, itemBoxes(mark.id));
+      // On another page, in more parts, or drawn again: the outlines are made again from the selection.
+      const stale = outlines.marks.some(function (mark) {
+        if (mark.root || mark.all) return !mark.el.isConnected;
+        const parts = boxes.get(mark.id) || [];
+        return parts.length !== mark.of || !parts[mark.at] || parts[mark.at].pageEl !== mark.pageEl || !mark.el.isConnected || parts[mark.at].elements.some(function (item) { return mark.elements.indexOf(item) === -1; });
+      }) || (wanted && state.selection.some(function (id) { return boxes.get(id).some(function (part) { return placeable(part); }) && !outlines.marks.some(function (mark) { return mark.id === id; }); }));
+      if (stale && !outlines.drawing) { drawSelection(); return; }
+      for (const mark of outlines.marks) {
+        if (mark.root) positionViewRootSelection();
+        else if (mark.all) {
+          const around = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+          for (const id of mark.all) for (const part of boxes.get(id) || []) {
+            if (part.pageEl !== mark.pageEl) continue;
+            const turned = turnedBox(part);
+            around.left = Math.min(around.left, turned.x); around.top = Math.min(around.top, turned.y); around.right = Math.max(around.right, turned.x + turned.w); around.bottom = Math.max(around.bottom, turned.y + turned.h);
+          }
+          placeOutline(mark.el, around, 0);
+        } else { const part = (boxes.get(mark.id) || [])[mark.at]; if (part) placeOutline(mark.el, part.box, part.rotation); }
+      }
+      placeTableChip(); placeHeaderChip(); positionPopover();
+      if (gliding || performance.now() < outlines.until) touchOutlines();
+      else checkOutlinesSoon();
+    }
+
+    /** Visual draws over the pages it has a layer for; Doc over the stage. */
+    function placeable(part) { return state.mode !== "visual" || state.pageEntries.some(function (entry) { return entry.pageEl === part.pageEl; }); }
+
+    /** The page is watched only while something is drawn over it. */
+    function watchOutlines() {
+      const wanted = outlines.marks.length || dom.tableChip || dom.headerChip;
+      if (!wanted) {
+        if (outlines.watching) { outlines.sizes.disconnect(); outlines.page.disconnect(); outlines.seen.clear(); outlines.watching = false; }
+        return;
+      }
+      if (!outlines.page) {
+        const ours = ".fmde-selbox,.fmde-selboxes,.fmde-doc-object-chrome,.fmde-table-chip,.fmde-header-chip,.fmde-doc-guide,.fmde-guides";
+        outlines.sizes = new root.ResizeObserver(function () { touchOutlines(); });
+        outlines.page = new root.MutationObserver(function (records) {
+          if (records.some(function (record) {
+            const at = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+            if (at && at.closest(ours)) return false;
+            if (record.type !== "childList") return true;
+            return Array.from(record.addedNodes).concat(Array.from(record.removedNodes)).some(function (item) { return item.nodeType !== 1 || !item.matches(ours); });
+          })) touchOutlines();
+        });
+        // A picture or a typeface that arrives late moves what is under it.
+        dom.stage.addEventListener("load", function () { touchOutlines(); }, true);
+        if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", function () { touchOutlines(); });
+        // Taking the keyboard, hovering and pressing draw words a little differently, and change nothing anyone is told of.
+        for (const name of ["focusin", "focusout", "pointerdown", "pointerup", "keyup"]) dom.root.addEventListener(name, function () { if (outlines.marks.length) touchOutlines(200); }, true);
+        for (const name of ["transitionrun", "animationstart"]) dom.root.addEventListener(name, function () { if (outlines.marks.length) touchOutlines(400); });
+      }
+      if (!outlines.watching) { outlines.page.observe(dom.stage, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["style", "class", "src"] }); outlines.watching = true; }
+      const now = new Set([dom.stage, dom.canvas].concat(pageElements()));
+      // The item, and what stands beside it at every level: that is what can push it along.
+      for (const mark of outlines.marks) (mark.elements || []).forEach(function (item) {
+        now.add(item);
+        for (let at = item; at && at !== mark.pageEl && at.parentElement; at = at.parentElement) for (const beside of at.parentElement.children) if (!beside.matches(".fmde-overlay")) now.add(beside);
+      });
+      outlines.seen.forEach(function (item) { if (!now.has(item)) outlines.sizes.unobserve(item); });
+      now.forEach(function (item) { if (!outlines.seen.has(item)) outlines.sizes.observe(item); });
+      outlines.seen = now;
+    }
+
+    function outlinesWanted() { return state.mode !== "preview" && state.profile !== "fill" && !state.destroyed; }
+
+    /**
+     * What is wrong with the outlines as they are drawn, as sentences; empty when they are right. Tests read it after
+     * every step, and a development page says it quietly in the console.
+     */
+    function outlineProblems() {
+      const problems = [], drawn = Array.from(dom.root.querySelectorAll(".fmde-selbox,.fmde-doc-object-chrome")).filter(function (item) { return item.getClientRects().length; });
+      const known = new Set(outlines.marks.map(function (mark) { return mark.el; }));
+      for (const item of drawn) if (!known.has(item)) problems.push("an outline that belongs to nothing: " + item.className);
+      if (!outlinesWanted() && drawn.length) problems.push("an outline in " + state.mode);
+      if (!state.selection.length && dom.stage.querySelector(".fmde-handle,.fmde-doc-object-resize,.fmde-img-handle,.fmde-doc-object-controls,.fmde-object-layout,.fmde-doc-object,.fmde-picked")) problems.push("handles with nothing selected");
+      if (!state.gesture && dom.stage.querySelector(".fmde-doc-object-dragging,.fmde-doc-guide,.fmde-guide")) problems.push("a guide or drag left behind");
+      for (const mark of outlines.marks) if (!mark.all && state.selection.indexOf(mark.member || mark.id) === -1) problems.push("an outline on " + mark.id + ", which is not selected");
+      if (dom.tableChip && !(state.tableFocus && state.selection.indexOf(state.tableFocus.nodeId) !== -1)) problems.push("table buttons with no table selected");
+      if (!outlinesWanted()) return problems;
+      for (const id of state.selection) {
+        const marks = outlines.marks.filter(function (mark) { return mark.id === id && !mark.member; });
+        if (marks[0] && marks[0].root) continue;
+        const parts = itemBoxes(id).filter(placeable);
+        if (marks.length !== parts.length) { problems.push(id + " has " + marks.length + " outlines in " + parts.length + " places"); continue; }
+        parts.forEach(function (part, at) {
+          const turned = turnedBox(part), is = marks[at].el.getBoundingClientRect();
+          const off = Math.max(Math.abs(is.left - turned.x), Math.abs(is.top - turned.y), Math.abs(is.width - turned.w), Math.abs(is.height - turned.h));
+          if (off > 1) problems.push("the outline on " + id + " is " + off.toFixed(1) + "px off (" + [is.left, is.top, is.width, is.height].map(Math.round).join() + " on " + [turned.x, turned.y, turned.w, turned.h].map(Math.round).join() + ")");
+        });
+      }
+      return problems;
+    }
+    /** On development only: says it once, with what led to it. */
+    const checkOutlinesSoon = debounce(function () {
+      if (!/^(dev\.1m8\.ai|localhost|127\.0\.0\.1|fm\.test)$/.test(String(root.location && root.location.hostname)) || state.destroyed || state.gesture || gliding || outlines.frame) return;
+      const found = outlineProblems().filter(function (problem) { return !outlines.said.has(problem); });
+      if (!found.length) return;
+      found.forEach(function (problem) { outlines.said.add(problem); });
+      root.console.info("[FMDocEditor] outline check: " + found.join("; "), { mode: state.mode, selection: state.selection.slice(), steps: outlines.steps.slice() });
+    }, 700);
+
+    /** Draws the selection again from nothing: the only function that makes an outline. */
+    function drawSelection() {
+      clearOutlines();
+      for (const entry of state.pageEntries) updateOverlayMetrics(entry);
+      if (state.tableFocus && state.selection.indexOf(state.tableFocus.nodeId) === -1) hideTableChip();
+      if (outlinesWanted() && state.selection.length && !drawViewRootSelection()) {
+        const visual = state.mode === "visual", single = state.selection.length === 1, together = new Map();
+        const add = function (id, node, member, make) {
+          const parts = itemBoxes(id);
+          parts.forEach(function (part, at) {
+            const entry = visual ? state.pageEntries.find(function (candidate) { return candidate.pageEl === part.pageEl; }) : null;
+            if (visual && !entry) return;
+            const element = make(at, parts);
+            applySelectionOutline(element, node);
+            (entry ? entry.boxes : dom.stage).appendChild(element);
+            outlines.marks.push({ id: id, el: element, at: at, of: parts.length, pageEl: part.pageEl, elements: part.elements, member: member });
+            if (!visual && !member) part.elements.forEach(function (item) { item.classList.add("fmde-picked"); if (isDocModeObject(node)) item.classList.add("fmde-doc-object"); });
+            if (entry && !member) { if (!together.has(entry)) together.set(entry, []); together.get(entry).push(id); }
+          });
+        };
+        for (const id of state.selection) {
+          const info = state.nodeIndex.get(id), node = info && info.node;
+          if (!node) continue;
+          add(id, node, "", function (at, parts) { return (visual ? visualOutline : docOutline)(id, node, single && at === 0, parts.length === 1); });
+          if (single && isGroupNode(node)) (function members(children) {
+            for (const child of children || []) {
+              add(child.id, child, id, function () { return el("div", visual ? { class: "fmde-selbox group-member", "data-fmde-group-member": child.id } : { class: "fmde-doc-object-chrome fmde-doc-object-group-member", contenteditable: "false", "data-group-member-node-id": child.id }); });
+              members(child.children);
+            }
+          })(node.children);
+        }
+        // Several at once in Visual are resized by one frame around them.
+        if (!single) together.forEach(function (ids, entry) {
+          if (ids.length < 2) return;
+          const around = el("div", { class: "fmde-selbox multi" });
+          applySelectionOutline(around, (state.nodeIndex.get(ids[0]) || {}).node || null);
+          if (can("resize")) for (const dir of HANDLE_DIRS) around.appendChild(el("span", { class: "fmde-handle fmde-handle-" + dir, "data-fmde-handle": dir }));
+          entry.boxes.appendChild(around);
+          outlines.marks.push({ id: "", el: around, all: ids, pageEl: entry.pageEl });
+        });
+      }
+      watchOutlines();
+      outlines.drawing = true;
+      try { measureOutlines(); } finally { outlines.drawing = false; }
+    }
+
+    function visualOutline(id, node, lead, whole) {
+      const boxEl = el("div", { class: "fmde-selbox" + (state.selection.length === 1 ? " single" : " member"), "data-fmde-selbox": id });
+      if (!lead) return boxEl;
+      const part = partInfo(node);
+      if (part) {
+        boxEl.appendChild(el("span", { class: "fmde-partchip" + (part.required ? " required" : ""), "data-fmde-part-role": part.role, html: (part.required ? iconSvg("lock") : "") + "<span>" + esc(part.label + (part.required ? " \u00b7 required" : "")) + "</span>" }));
+      }
+      if (whole && nodeResizable(node)) {
+        // What stands in the text keeps its place there: it is sized from its far edges.
+        const resizeDirections = isStructuralSection(id) ? ["n", "s", "e", "w"] : sizedInFlow(node) ? ["e", "se", "s"] : HANDLE_DIRS;
+        for (const dir of resizeDirections) boxEl.appendChild(el("span", { class: "fmde-handle fmde-handle-" + dir, "data-fmde-handle": dir }));
+      }
+      if (whole && nodeRotatable(node) && !sizedInFlow(node)) boxEl.appendChild(el("span", { class: "fmde-handle-rotate", "data-fmde-handle": "rotate", html: iconSvg("redo") }));
+      if (node.type === "widget") boxEl.appendChild(widgetLayoutButtons(node));
+      // v2: component instances carry a name badge on their selection box.
+      const compName = trayOn ? "" : node.type === "component_ref" ? (node.props && node.props.component) :
+        node.type === "repeater" ? (node.props && node.props.component) : node.component;
+      if (compName) {
+        const detached = node.type === "component_ref" && node.props && node.props.detached;
+        boxEl.appendChild(el("span", { class: "fmde-compbadge", text: String(compName) + (detached ? " (detached)" : "") }));
+      }
+      return boxEl;
+    }
+
+    function docOutline(nodeId, node, lead, whole) {
+      const object = isDocModeObject(node), picture = !object && node.type === "image";
+      const chrome = el("div", { class: "fmde-doc-object-chrome" + (state.selection.length === 1 ? "" : " fmde-doc-object-chrome-member") + (object || picture ? "" : " fmde-doc-item-chrome") + (picture ? " fmde-doc-image-chrome" : ""), contenteditable: "false", "data-widget-node-id": nodeId });
+      if (!lead) return chrome;
+      if (picture) { docImageControls(chrome, nodeId); return chrome; }
+      if (!object) return chrome;
+      chrome.appendChild(widgetLayoutButtons(node, "fmde-doc-object-controls"));
+      if (!whole) return chrome;
+      const axes = widgetResizeAxes(node);
+      ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach(function (direction) {
+        const usesX = /[ew]/.test(direction);
+        const usesY = /[ns]/.test(direction);
+        const activeX = usesX && axes.x;
+        const activeY = usesY && axes.y;
+        const active = activeX || activeY;
+        const axisClass = activeX && !activeY ? " fmde-resize-axis-x" : (activeY && !activeX ? " fmde-resize-axis-y" : "");
+        const title = active ? "Resize " + (node.type === "widget" ? "widget" : "object") : "Height is set by widget content";
+        const resize = el("span", { class: "fmde-doc-object-resize fmde-doc-resize-" + direction + axisClass + (active ? "" : " fmde-resize-locked"), title: title, contenteditable: "false", "data-resize-direction": direction, "aria-disabled": active ? "false" : "true" });
+        resize.addEventListener("pointerdown", function (event) { event.preventDefault(); event.stopPropagation(); if (active) resizeItem(nodeId, direction, event); });
+        chrome.appendChild(resize);
+      });
+      return chrome;
+    }
+
+    /** What the settings tray opens for is one item wherever it stands in the body; lists stay where the text puts them. */
+    function offeredItem(node) { return !!(trayOn && tray && node && tray.offers(node)); }
+    function isList(node) { return !!node && /^(repeater|component_ref)$/.test(node.type); }
+    function sizedInFlow(node) { return !isViewDoc() && isFlowChild(node.id); }
+    /** Whether a node can be the selection in a mode. Words are the caret's, not an object, in Doc. */
+    function selectableIn(node, mode) {
+      if (!node || mode === "preview") return false;
+      return mode === "visual" || isDocModeObject(node) || node.type === "image" || offeredItem(node);
+    }
+    /** The item under a pointer on a Doc page, or "" for words and empty page. */
+    function docItemAt(target) {
+      const offered = trayOn && tray ? tray.subjectOf(target) : null;
+      if (offered && offered.kind === "node") return groupAncestorId(offered.id) || offered.id;
+      const element = target.closest && target.closest("[data-node-id][data-node-type]");
+      const id = element && !element.closest('[data-chrome="true"]') ? rawNodeId((element.getAttribute("data-node-id") || "").replace(/::part\d+$/, "")) : "", info = state.nodeIndex.get(id);
+      return info && (isDocModeObject(info.node) || info.node.type === "image") ? groupAncestorId(id) || id : "";
     }
 
     function isDocModeObject(node) {
@@ -3818,8 +4112,8 @@
       return !!node && (node.type === "widget" || node.type === "table" || node.anchor === "page");
     }
 
-    function docWidgetSnapLines(widgetEl, excludeIds) {
-      const page = widgetEl.closest(".fmdoc-page");
+    function docWidgetSnapLines(widgetEl, excludeIds, onPage) {
+      const page = onPage || widgetEl.closest(".fmdoc-page");
       if (!page) return null;
       const pageRect = page.getBoundingClientRect();
       const v = [pageRect.left, pageRect.left + pageRect.width / 2, pageRect.right];
@@ -3828,6 +4122,7 @@
       const seenBoxes = new Set();
       const excluded = new Set((excludeIds || []).map(rawNodeId));
       page.querySelectorAll("[data-node-id],[data-page-region],[data-block-id],.fmde-docedit").forEach(function (candidate) {
+        if (candidate.closest(".fmde-overlay")) return;
         if (candidate === widgetEl || widgetEl.contains(candidate) || candidate.closest('[data-node-id="' + String(widgetEl.getAttribute("data-node-id") || "").replace(/"/g, '\\"') + '"]') === widgetEl) return;
         let owner = candidate;
         while (owner && owner !== page) {
@@ -3884,14 +4179,13 @@
       return line;
     }
 
+    /** Every object on a Doc page can be taken hold of; the selected ones are outlined with the rest. */
     function renderDocWidgetObjects() {
-      clearDocWidgetChrome();
       if (state.mode !== "doc") return;
       dom.stage.querySelectorAll('[data-node-id][data-node-type]').forEach(function (widgetEl) {
         const nodeId = rawNodeId(widgetEl.getAttribute("data-node-id") || "");
         const info = state.nodeIndex.get(nodeId);
         if (!info || !isDocModeObject(info.node)) return;
-        widgetEl._fmdeDocBaseTransform = widgetEl.style.transform || "";
         if (!widgetEl._fmdeDocWidgetPointerBound) {
           widgetEl._fmdeDocWidgetPointerBound = true;
           widgetEl.addEventListener("pointerdown", function (event) {
@@ -3923,8 +4217,7 @@
               try { widgetEl.focus({ preventScroll: true }); } catch (err) { widgetEl.focus(); }
             }
             event.stopPropagation();
-            const selectedEl = selectionId === nodeId ? widgetEl : renderedNodeElement(selectionId);
-            if (selectedEl) startDocWidgetDrag(selectionId, selectedEl, event);
+            dragItems(state.selection, selectionId, event);
           });
           widgetEl.addEventListener("dblclick", function (event) {
             if (nodeCroppable(info.node)) {
@@ -3938,247 +4231,440 @@
             startShapeTextEdit(nodeId);
           });
         }
-        const selected = state.selection.indexOf(nodeId) !== -1;
-        if (!selected) return;
-        widgetEl.classList.add("fmde-doc-object");
-        const single = state.selection.length === 1;
-        const chrome = el("div", { class: "fmde-doc-object-chrome" + (single ? "" : " fmde-doc-object-chrome-member"), contenteditable: "false", "data-widget-node-id": nodeId });
-        chrome._fmdeWidgetEl = widgetEl;
-        applySelectionOutline(chrome, info.node);
-        if (single) chrome.appendChild(widgetLayoutButtons(info.node, "fmde-doc-object-controls"));
-        if (!single) {
-          dom.stage.appendChild(chrome);
-          positionDocWidgetChrome(chrome, widgetEl);
-          return;
-        }
-        const axes = widgetResizeAxes(info.node);
-        ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach(function (direction) {
-          const usesX = /[ew]/.test(direction);
-          const usesY = /[ns]/.test(direction);
-          const activeX = usesX && axes.x;
-          const activeY = usesY && axes.y;
-          const active = activeX || activeY;
-          const axisClass = activeX && !activeY ? " fmde-resize-axis-x" : (activeY && !activeX ? " fmde-resize-axis-y" : "");
-          const title = active ? "Resize " + (info.node.type === "widget" ? "widget" : "object") : "Height is set by widget content";
-          const resize = el("span", { class: "fmde-doc-object-resize fmde-doc-resize-" + direction + axisClass + (active ? "" : " fmde-resize-locked"), title: title, contenteditable: "false", "data-resize-direction": direction, "aria-disabled": active ? "false" : "true" });
-          resize.addEventListener("pointerdown", function (event) { event.preventDefault(); event.stopPropagation(); if (active) startDocWidgetResize(nodeId, widgetEl, direction, event); });
-          chrome.appendChild(resize);
-        });
-        dom.stage.appendChild(chrome);
-        positionDocWidgetChrome(chrome, widgetEl);
-        if (isGroupNode(info.node)) {
-          (function addGroupMemberChrome(children) {
-            for (const child of children || []) {
-              const childEl = renderedNodeElement(child.id);
-              if (childEl) {
-                const memberChrome = el("div", { class: "fmde-doc-object-chrome fmde-doc-object-group-member", contenteditable: "false", "data-group-member-node-id": child.id });
-                memberChrome._fmdeWidgetEl = childEl;
-                applySelectionOutline(memberChrome, child);
-                dom.stage.appendChild(memberChrome);
-                positionDocWidgetChrome(memberChrome, childEl);
-              }
-              addGroupMemberChrome(child.children);
-            }
-          })(info.node.children);
-        }
       });
+      drawSelection();
     }
 
-    function startDocWidgetResize(nodeId, widgetEl, direction, downEvent) {
-      const info = state.nodeIndex.get(nodeId);
-      if (!info || !nodeResizable(info.node)) return;
-      // The selected node is replaced when the resize commits. Keep keyboard
-      // focus on the persistent editor root so Ctrl+Z is not lost to <body>
-      // immediately after that render.
-      try { dom.root.focus({ preventScroll: true }); } catch (err) { dom.root.focus(); }
-      const axes = widgetResizeAxes(info.node);
-      const useW = axes.x && direction.indexOf("w") !== -1;
-      const useE = axes.x && direction.indexOf("e") !== -1;
-      const useN = axes.y && direction.indexOf("n") !== -1;
-      const useS = axes.y && direction.indexOf("s") !== -1;
-      if (!useW && !useE && !useN && !useS) return;
-      const layout = widgetLayoutMode(info.node);
-      const freelyPositioned = layout === "front" || layout === "behind";
-      const measured = gestureFrame(info.node);
-      const rect = widgetEl.getBoundingClientRect();
-      const widgetConfig = info.node.props && info.node.props.config || {};
-      const flowOffsetX = num(widgetConfig._fm_flow_resize_offset_x, 0);
-      const flowOffsetY = num(widgetConfig._fm_flow_resize_offset_y, 0);
-      const snapLines = docWidgetSnapLines(widgetEl, [nodeId]);
-      const pxPerPt = PX_PER_PT * state.zoom;
-      const start = {
-        clientX: downEvent.clientX,
-        clientY: downEvent.clientY,
-        x: freelyPositioned ? num(measured.x, num(info.node.frame && info.node.frame.x, 0)) : flowOffsetX,
-        y: freelyPositioned ? num(measured.y, num(info.node.frame && info.node.frame.y, 0)) : flowOffsetY,
-        w: rect.width / PX_PER_PT / state.zoom,
-        h: rect.height / PX_PER_PT / state.zoom
+    // ---- where an item is, and where it is put -------------------------------------------------------------------
+    // An item is placed by what is on screen. Its box is read from the page, changed in screen pixels, and turned into
+    // what is stored by placeCommands(), the one function that knows which frame a node's numbers are measured from.
+    // Dragging, resizing, the arrow keys, a change of layout and Visual's move all go through it, so an item lands
+    // exactly where it was shown. (docs/architecture/document-templates.md, "Placing items")
+
+    /** An item's own box on screen, before it is turned; the first part of one a page break split. */
+    function elementBox(id) {
+      const part = itemBoxes(id, true)[0];
+      return part ? { pageEl: part.pageEl, box: Object.assign({}, part.box), rotation: part.rotation, el: part.elements[0] } : null;
+    }
+    /** A page on screen, and how many screen pixels a point is on it. */
+    function pageScale(pageEl) {
+      const content = pageEl.querySelector(":scope > .fmdoc-page-content") || pageEl, rect = pageEl.getBoundingClientRect();
+      return { content: content, rect: rect, k: PX_PER_PT * (pageEl.offsetWidth ? rect.width / pageEl.offsetWidth : 1), paper: { w_pt: pageEl.offsetWidth / PX_PER_PT, h_pt: pageEl.offsetHeight / PX_PER_PT } };
+    }
+    /** The page a point on screen is on, or the nearest one. */
+    function pageAt(x, y) {
+      let best = null, nearest = Infinity;
+      for (const pageEl of pageElements()) {
+        const rect = pageEl.getBoundingClientRect();
+        if (!rect.width) continue;
+        const away = Math.hypot(Math.max(rect.left - x, 0, x - rect.right), Math.max(rect.top - y, 0, y - rect.bottom));
+        if (away < nearest) { nearest = away; best = pageEl; }
+      }
+      return best;
+    }
+    const pageElId = function (pageEl) { return rawNodeId(pageEl.getAttribute("data-page-id") || ""); };
+    /** The page of the template a page on screen belongs to: itself, or the page whose text runs on into it. */
+    function ownPageId(pageEl) {
+      let own = null;
+      for (const candidate of pageElements()) {
+        if (M.findPage(state.doc, pageElId(candidate))) own = pageElId(candidate);
+        if (candidate === pageEl && own) return own;
+      }
+      return own || (state.doc.pages[0] && state.doc.pages[0].id) || null;
+    }
+    /** Stands on the page at a place of its own, rather than where the text puts it. */
+    function standsFree(id) {
+      const info = state.nodeIndex.get(id), anchor = info && info.node.anchor;
+      return !!info && (anchor === "page" || (!isFlowChild(id) && anchor !== "inline" && !(anchor && anchor.to_block)));
+    }
+    function plainId(element) { return String(element.getAttribute("data-node-id") || "").replace(/::part\d+$/, ""); }
+    /** What a page's text is made of, top to bottom. */
+    function flowPieces(pageEl, skip) {
+      return Array.from(pageEl.querySelectorAll('[data-chain] > [data-node-id],[data-fmdoc-paginate] > [data-node-id],[data-page-region="body"] > [data-node-id]')).filter(function (item) {
+        return !item.closest('[data-chrome="true"],[data-page-region^="header"],[data-page-region^="footer"]') && state.nodeIndex.has(plainId(item)) && standsFree(plainId(item)) === false && skip !== plainId(item) && item.getClientRects().length;
+      });
+    }
+    /** A place on a page that only exists while the text needs it: kept beside the words or list it was put next to. */
+    function nearFor(pageEl, top) {
+      const names = [];
+      for (const piece of flowPieces(pageEl)) {
+        const blocks = piece.getAttribute("data-node-type") === "text" ? Array.from(piece.querySelectorAll("[data-block-id]")) : [];
+        if (blocks.length) blocks.forEach(function (block) { names.push([block, block.getAttribute("data-block-id")]); }); else names.push([piece, plainId(piece)]);
+      }
+      let best = null, nearest = Infinity;
+      for (const entry of names) {
+        const rect = entry[0].getBoundingClientRect(), away = Math.max(rect.top - top, 0, top - rect.bottom);
+        if (away < nearest) { nearest = away; best = entry; }
+      }
+      if (!best) return null;
+      const same = root.FMDocRenderer.nearParts(dom.stage, best[1]);
+      return { id: best[1], part: Math.max(0, same.indexOf(best[0])), dy: roundPt((top - best[0].getBoundingClientRect().top) / pageScale(pageEl).k) };
+    }
+
+    /** Where a box on screen goes: the element it is drawn in, the numbers that put it there, and what holds it. */
+    function spotFor(id, box, pageEl, size) {
+      const info = state.nodeIndex.get(id), node = info.node, at = pageScale(pageEl), frame = Object.assign({}, node.frame);
+      const parentEl = info.parentId ? renderedNodeElement(info.parentId) : null, parent = info.parentId && state.nodeIndex.get(info.parentId);
+      const region = String(parent && parent.node.props && parent.node.props.page_region || "");
+      let stays = !!parentEl && parentEl.closest(".fmdoc-page") === pageEl;
+      // What floats in the text belongs to the page. What was put in a header or footer is on every page, until it leaves.
+      if (stays && /^(header|footer)/.test(region)) { const rect = parentEl.getBoundingClientRect(); stays = box.bottom > rect.top && box.top < rect.bottom; }
+      else if (stays && isFlowFrame(parent.node)) stays = false;
+      const host = stays ? parentEl : at.content, rect = host.getBoundingClientRect();
+      frame.x = roundPt((box.left - rect.left) / at.k - host.clientLeft / PX_PER_PT);
+      frame.y = roundPt((box.top - rect.top) / at.k - host.clientTop / PX_PER_PT);
+      const free = standsFree(id);
+      if ((size && size.w) || typeof frame.w !== "number" || !free) frame.w = roundPt((box.right - box.left) / at.k);
+      const drawn = renderedNodeElement(id), contentHigh = !!drawn && drawn.hasAttribute("data-fmdoc-content-height");
+      if (contentHigh || (size && size.h) || (node.type !== "text" && typeof frame.h !== "number") || (!free && node.type !== "text")) frame.h = roundPt((box.bottom - box.top) / at.k);
+      if (node.type !== "frame") frame.layout = "absolute";
+      return { host: host, stays: stays, frame: frame, pageEl: pageEl, scale: at };
+    }
+    function isFlowFrame(node) { return !!(node.frame && node.frame.layout === "flow") || !!(node.props && node.props.chain); }
+
+    /** Stores an item exactly where a box on screen is. `behind` is set when that is being chosen. */
+    function placeCommands(id, box, pageEl, opt) {
+      const options = opt || {}, info = state.nodeIndex.get(id), node = info.node, spot = spotFor(id, box, pageEl, options.size), commands = [];
+      const layout = widgetLayoutMode(node), behind = options.behind !== undefined ? options.behind : layout === "behind";
+      const named = node.type === "widget" || node.type === "table" || (node.props && node.props.object_layout), real = !!M.findPage(state.doc, pageElId(pageEl));
+      if (named && node.props.object_layout !== (behind ? "behind" : "front")) commands.push({ type: "node.set", node_id: id, prop: "props.object_layout", value: behind ? "behind" : "front" });
+      if (node.anchor !== "page" && (!standsFree(id) || named)) commands.push({ type: "node.set_anchor", node_id: id, anchor: "page" });
+      const near = real || spot.stays ? null : nearFor(pageEl, box.top);
+      if (near || (node.props && node.props.near)) commands.push({ type: "node.set", node_id: id, prop: "props.near", value: near });
+      const pageId = ownPageId(pageEl), moves = spot.stays ? false : !!info.parentId || info.pageId !== pageId, frame = spot.frame;
+      if (!standsFree(id) || moves || options.behind !== undefined) frame.z = behind ? 0 : Math.max(1, moves ? nextZ(pageId) : num(frame.z, 0));
+      // Behind the text is before it on the page: the paper first, then this, then the words.
+      if (moves || (behind && options.behind !== undefined && !spot.stays)) commands.push({ type: "node.move", node_id: id, parent_id: null, page_id: pageId, index: behind ? 0 : undefined, frame: frame });
+      commands.push({ type: "node.set", node_id: id, prop: "frame", value: frame });
+      return commands;
+    }
+
+    /** A box kept where it can be reached: whole on the page for a widget or a list, in part for artwork that may run off it. */
+    function keptOn(box, pageEl, nodes, rotation) {
+      const at = pageScale(pageEl), frame = { x: (box.left - at.rect.left) / at.k, y: (box.top - at.rect.top) / at.k, w: (box.right - box.left) / at.k, h: (box.bottom - box.top) / at.k, rotation: rotation || 0 };
+      const kept = M.keepFrameOnPage(frame, at.paper, nodes.some(M.keptWhole)), dx = (kept.x - frame.x) * at.k, dy = (kept.y - frame.y) * at.k;
+      return shifted(box, dx, dy);
+    }
+    function shifted(box, dx, dy) { return { left: box.left + dx, top: box.top + dy, right: box.right + dx, bottom: box.bottom + dy }; }
+
+    /** Draws an item, during a gesture, with the numbers that letting go would store. */
+    function showAt(id, element, box, pageEl, size, again) {
+      const spot = spotFor(id, box, pageEl, size), node = state.nodeIndex.get(id).node;
+      if (element.parentElement !== spot.host) spot.host.appendChild(element);
+      element.style.position = "absolute"; element.style.zIndex = "9999"; element.style.margin = "0";
+      element.style.left = spot.frame.x + "pt"; element.style.top = spot.frame.y + "pt";
+      const contentHigh = element.hasAttribute("data-fmdoc-content-height");
+      for (const entry of [["w", "width"], ["h", "height"]]) if (!(contentHigh && entry[0] === "h") && typeof spot.frame[entry[0]] === "number") element.style[entry[1]] = spot.frame[entry[0]] + "pt";
+      fitShape(element, node, spot.frame);
+      // As tall as its words at this width, which may be taller than it was: still kept on the page.
+      if (!again && (contentHigh || typeof spot.frame.h !== "number")) { const drawn = drawnBox(element, node), kept = keptOn(drawn, pageEl, [node], num(spot.frame.rotation, 0)); if (Math.abs(kept.top - drawn.top) > 0.1) showAt(id, element, kept, pageEl, size, true); }
+    }
+    /** A shape's drawing is as large as its frame; left as it was it would be stretched until the next render. */
+    function fitShape(element, node, frame) {
+      const svg = node.type === "shape" && root.FMDocRenderer && root.FMDocRenderer.syncShapeSvg ? element.querySelector("svg") : null;
+      if (svg) try { root.FMDocRenderer.syncShapeSvg(svg, node, typeof frame.w === "number" ? frame.w : undefined, typeof frame.h === "number" ? frame.h : undefined); } catch (err) { /* only while it is dragged */ }
+    }
+    /** Saves a gesture; a page that was changed by hand and not saved is drawn again. */
+    function finishGesture(commands, label) {
+      if (!commands.length || !runCommands(commands, label).ok) renderCanvas();
+    }
+
+    /** Where in the text an item dropped at a point goes: beside the nearest piece, between two paragraphs if need be. */
+    function flowSpot(pageEl, y, skip) {
+      let best = null, nearest = Infinity;
+      for (const piece of flowPieces(pageEl, skip)) {
+        const id = plainId(piece), info = state.nodeIndex.get(id), blocks = info.node.type === "text" ? Array.from(piece.querySelectorAll("[data-block-id]")) : [];
+        (blocks.length ? blocks : [piece]).forEach(function (part) {
+          const rect = part.getBoundingClientRect();
+          for (const end of [0, 1]) {
+            const line = end ? rect.bottom : rect.top, away = Math.abs(line - y);
+            if (away < nearest) { nearest = away; best = { id: id, info: info, block: blocks.length ? part.getAttribute("data-block-id") : "", after: end, y: line, left: rect.left, width: rect.width }; }
+          }
+        });
+      }
+      return best;
+    }
+    /** Puts an item into the text at a spot; a text with more paragraphs than that is divided there. */
+    function flowCommands(id, spot) {
+      const commands = [], parentId = spot.info.parentId, node = spot.info.node, self = state.nodeIndex.get(id);
+      let index = spot.info.index + spot.after;
+      const blocks = node.type === "text" && node.props && node.props.blocks || [], at = blocks.findIndex(function (block) { return block.id === spot.block; }) + spot.after;
+      if (spot.block && at > 0 && at < blocks.length) {
+        const tail = M.deepClone(node);
+        tail.id = M.generateId("nd"); tail.props.blocks = tail.props.blocks.slice(at);
+        commands.push({ type: "text.edit", node_id: node.id, blocks: blocks.slice(0, at) }, { type: "node.insert", node: tail, parent_id: parentId, index: spot.info.index + 1 });
+        index = spot.info.index + 1;
+      } else if (spot.block) index = spot.info.index + (at > 0 ? 1 : 0);
+      if (self.parentId === parentId && self.index < index) index -= 1;
+      if (self.parentId !== parentId || self.index !== index || commands.length) commands.push({ type: "node.move", node_id: id, parent_id: parentId, index: index });
+      return commands;
+    }
+
+    /** Dragging, in Doc and in Visual. */
+    function dragItems(ids, hitId, downEvent) {
+      const visual = state.mode === "visual", start = { x: downEvent.clientX, y: downEvent.clientY };
+      const hit = state.nodeIndex.get(hitId);
+      if (!hit || !nodeMovable(hit.node)) return;
+      // In Doc what stands in the text is moved within it; in Visual, dragging takes it out to a place of its own.
+      if (!visual && !standsFree(hitId)) { dragInText(hitId, downEvent); return; }
+      const movers = ids.map(function (id) {
+        const info = state.nodeIndex.get(id), at = info && nodeMovable(info.node) && (visual || standsFree(id)) ? elementBox(id) : null;
+        return at && { id: id, node: info.node, at: at };
+      }).filter(Boolean);
+      if (!movers.length) return;
+      const around = function (dx, dy) {
+        return movers.reduce(function (all, mover) {
+          const turned = turnedBox(mover.at);
+          return { left: Math.min(all.left, turned.x + dx), top: Math.min(all.top, turned.y + dy), right: Math.max(all.right, turned.x + turned.w + dx), bottom: Math.max(all.bottom, turned.y + turned.h + dy) };
+        }, { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
       };
+      const held = Object.assign({}, start, { scroll: stageAt() });
+      let lines = null, linesPage = null, last = null;
+      const pageNow = function () { return pageElements().find(function (pageEl) { return pageElId(pageEl) === last.page; }); };
+      const show = function () {
+        const pageEl = last && pageNow(), at = stageAt();
+        if (pageEl) last.places.forEach(function (place) {
+          const element = renderedNodeElement(place.id);
+          if (element) { element.classList.add("fmde-doc-object-dragging"); showAt(place.id, element, shifted(place.box, at.x - last.scroll.x, at.y - last.scroll.y), pageEl); }
+        });
+      };
+      trackPointer(downEvent, function (event) {
+        if (!last && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= DRAG_THRESHOLD_PX && !state.lifted) {
+          // Out of the text as it is picked up, so that the pages under the hand are the pages it will be dropped on.
+          const out = movers.filter(function (mover) { return !standsFree(mover.id); });
+          if (out.length) {
+            state.lifted = out.map(function (mover) { return { id: mover.id, page_id: ownPageId(mover.at.pageEl), frame: spotFor(mover.id, mover.at.box, mover.at.pageEl).frame }; });
+            state.gesture.show = show;
+            renderCanvas(true);
+          }
+        }
+        const scrolled = stageAt();
+        let dx = event.clientX - held.x - (scrolled.x - held.scroll.x), dy = event.clientY - held.y - (scrolled.y - held.scroll.y);
+        if (!last && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+        event.preventDefault();
+        const shift = { x: scrolled.x - held.scroll.x, y: scrolled.y - held.scroll.y };
+        const pageEl = pageAt(event.clientX, event.clientY);
+        if (!pageEl) return;
+        if (linesPage !== pageEl) { linesPage = pageEl; lines = docWidgetSnapLines(renderedNodeElement(movers[0].id) || movers[0].at.el, movers.map(function (mover) { return mover.id; }), pageEl); }
+        const all = around(dx + shift.x, dy + shift.y), bounds = { x: all.left, y: all.top, w: all.right - all.left, h: all.bottom - all.top };
+        const snap = event.altKey ? { dx: 0, dy: 0, vLine: null, hLine: null } : applyEqualSpacingSnap(snapAdjust(bounds, lines, SNAP_TOLERANCE_PX), bounds, lines.boxes, SNAP_TOLERANCE_PX);
+        const snapped = shifted(all, snap.dx, snap.dy), kept = keptOn(snapped, pageEl, movers.map(function (mover) { return mover.node; }));
+        if (kept.left !== snapped.left) snap.vLine = null;
+        if (kept.top !== snapped.top) snap.hLine = null;
+        dx += shift.x + snap.dx + kept.left - snapped.left; dy += shift.y + snap.dy + kept.top - snapped.top;
+        last = { page: pageElId(pageEl), scroll: scrolled, places: movers.map(function (mover) { return { id: mover.id, box: keptOn(shifted(mover.at.box, dx, dy), pageEl, [mover.node], mover.at.rotation) }; }) };
+        showDocWidgetGuides(lines, snap);
+        show();
+      }, function () {
+        clearDocWidgetGuides();
+        if (!last) {
+          // A click on one of several keeps only that one.
+          if (visual && state.selection.length > 1 && !downEvent.shiftKey) setSelection([hitId]);
+          return;
+        }
+        state.lifted = null;
+        swallowClick();
+        // What is stored is where it is drawn now, whatever was scrolled meanwhile.
+        const pageEl = pageNow() || pageAt(start.x, start.y);
+        finishGesture([].concat.apply([], last.places.map(function (place) {
+          const element = renderedNodeElement(place.id);
+          if (!element) return [];
+          element.classList.remove("fmde-doc-object-dragging");
+          return placeCommands(place.id, drawnBox(element, state.nodeIndex.get(place.id).node), pageEl);
+        })), "move");
+      });
+    }
+    function stageAt() { const rect = dom.stage.getBoundingClientRect(); return { x: rect.left, y: rect.top }; }
+    /** The click that ends a drag is not a click on what is under it. */
+    function swallowClick() {
+      const swallow = function (event) { event.preventDefault(); event.stopPropagation(); };
+      dom.root.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(function () { dom.root.removeEventListener("click", swallow, true); }, 0);
+    }
+    function dragInText(id, downEvent) {
+      const at = elementBox(id);
+      if (!at) return;
+      let spot = null, moved = false;
+      const element = at.el, base = element.style.transform, k = pageScale(at.pageEl).k / PX_PER_PT;
+      trackPointer(downEvent, function (event) {
+        const dx = event.clientX - downEvent.clientX, dy = event.clientY - downEvent.clientY;
+        if (!moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+        moved = true;
+        event.preventDefault();
+        element.classList.add("fmde-doc-object-dragging");
+        element.style.transform = "translate(" + dx / k + "px," + dy / k + "px) " + base;
+        const pageEl = pageAt(event.clientX, event.clientY);
+        spot = pageEl && flowSpot(pageEl, event.clientY, id);
+        clearDocWidgetGuides();
+        // The line is where it will go.
+        if (spot) { const stage = dom.stage.getBoundingClientRect(); dom.stage.appendChild(el("div", { class: "fmde-doc-guide fmde-doc-guide-h fmde-doc-guide-drop", style: { left: (spot.left - stage.left) + "px", top: (spot.y - stage.top) + "px", width: spot.width + "px" } })); }
+      }, function () {
+        element.classList.remove("fmde-doc-object-dragging");
+        element.style.transform = base;
+        clearDocWidgetGuides();
+        if (!moved) return;
+        swallowClick();
+        if (spot) finishGesture(flowCommands(id, spot), "widget-reorder");
+      });
+    }
+    /** An element's box on screen before it is turned. */
+    function drawnBox(element, node) {
+      const rotation = num(node.frame && node.frame.rotation, 0), rect = element.getBoundingClientRect();
+      if (!rotation) return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+      const pageEl = element.closest(".fmdoc-page"), shown = pageEl && pageEl.offsetWidth ? pageEl.getBoundingClientRect().width / pageEl.offsetWidth : 1;
+      const w = element.offsetWidth * shown / 2, h = element.offsetHeight * shown / 2, x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      return { left: x - w, top: y - h, right: x + w, bottom: y + h };
+    }
+
+    /** Resizing one item from any of its handles, in Doc and in Visual: the opposite side stays where it is. */
+    function resizeItem(id, direction, downEvent) {
+      const info = state.nodeIndex.get(id), at = info && nodeResizable(info.node) ? elementBox(id) : null;
+      if (!at) return;
+      const node = info.node, element = at.el, axes = node.type === "widget" ? widgetResizeAxes(node) : { x: true, y: true };
+      const vec = { x: axes.x ? HANDLE_VECTORS[direction].x : 0, y: axes.y ? HANDLE_VECTORS[direction].y : 0 };
+      if (!vec.x && !vec.y) return;
+      // Keeps the keyboard, so that undo works at once.
+      try { dom.root.focus({ preventScroll: true }); } catch (err) { dom.root.focus(); }
+      const free = standsFree(id), k = pageScale(at.pageEl).k, page = at.pageEl.getBoundingClientRect();
+      const picture = element.tagName === "IMG" ? element : element.querySelector("img"), whole = node.type === "image" && !!picture && !!picture.naturalWidth && root.getComputedStyle(picture).objectFit === "contain";
+      if (whole) { const seen = seenRect(element, node); if (!at.rotation) at.box = { left: seen.left, top: seen.top, right: seen.right, bottom: seen.bottom }; }
+      // Never so small that it cannot be taken hold of again.
+      const least = Math.max(MIN_NODE_SIZE_PT * k, Math.min(12 * k, at.box.right - at.box.left, at.box.bottom - at.box.top));
+      const w0 = at.box.right - at.box.left, h0 = at.box.bottom - at.box.top, angle = at.rotation * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+      const turn = function (x, y) { return { x: x * cos - y * sin, y: x * sin + y * cos }; };
+      const far = turn(-vec.x * w0 / 2, -vec.y * h0 / 2), middle = { x: (at.box.left + at.box.right) / 2, y: (at.box.top + at.box.bottom) / 2 }, pin = { x: middle.x + far.x, y: middle.y + far.y };
+      const column = !free && element.parentElement ? element.parentElement.getBoundingClientRect().width : Infinity, held = stageAt();
+      const config = node.props && node.props.config || {}, offset = { x: num(config._fm_flow_resize_offset_x, 0), y: num(config._fm_flow_resize_offset_y, 0) };
+      const lines = !at.rotation ? docWidgetSnapLines(element, [id]) : null, contained = M.keptWhole(node);
       let last = null;
       trackPointer(downEvent, function (event) {
-        const dx = (event.clientX - start.clientX) / PX_PER_PT / state.zoom;
-        const dy = (event.clientY - start.clientY) / PX_PER_PT / state.zoom;
-        let w = useW ? Math.max(MIN_NODE_SIZE_PT, start.w - dx) : (useE ? Math.max(MIN_NODE_SIZE_PT, start.w + dx) : start.w);
-        let h = useN ? Math.max(MIN_NODE_SIZE_PT, start.h - dy) : (useS ? Math.max(MIN_NODE_SIZE_PT, start.h + dy) : start.h);
-        const snap = { vLine: null, hLine: null };
-        if (snapLines && !event.altKey) {
-          const xEdge = useW ? rect.right - w * pxPerPt : (useE ? rect.left + w * pxPerPt : null);
-          const yEdge = useN ? rect.bottom - h * pxPerPt : (useS ? rect.top + h * pxPerPt : null);
-          if (xEdge !== null) {
-            snap.vLine = nearestDocWidgetSnap(xEdge, snapLines.v);
-            if (snap.vLine !== null) {
-              const snappedW = (useW ? rect.right - snap.vLine : snap.vLine - rect.left) / pxPerPt;
-              if (snappedW >= MIN_NODE_SIZE_PT) w = snappedW;
-              else snap.vLine = null;
-            }
-          }
-          if (yEdge !== null) {
-            snap.hLine = nearestDocWidgetSnap(yEdge, snapLines.h);
-            if (snap.hLine !== null) {
-              const snappedH = (useN ? rect.bottom - snap.hLine : snap.hLine - rect.top) / pxPerPt;
-              if (snappedH >= MIN_NODE_SIZE_PT) h = snappedH;
-              else snap.hLine = null;
-            }
-          }
-          showDocWidgetGuides(snapLines, snap);
-        } else clearDocWidgetGuides();
-        // Paint the same rounded geometry that pointer-up will commit. Keeping
-        // extra sub-point precision here made thick borders/radii shift by a
-        // fraction of a pixel as soon as the mouse was released.
-        last = {
-          x: roundPt(useW ? start.x + (start.w - w) : start.x),
-          y: roundPt(useN ? start.y + (start.h - h) : start.y),
-          w: roundPt(w),
-          h: roundPt(h)
-        };
-        widgetEl.style.width = last.w + "pt";
-        widgetEl.style.height = last.h + "pt";
-        // Doc-mode page objects do not use liveSetFrame. Keep an image-filled
-        // shape's SVG viewBox and pattern geometry in step with the outer box
-        // here too, otherwise the browser stretches the stale SVG until the
-        // pointer-up render.
-        if (info.node.type === "shape" && root.FMDocRenderer && typeof root.FMDocRenderer.syncShapeSvg === "function") {
-          const svg = widgetEl.querySelector("svg");
-          if (svg) {
-            try { root.FMDocRenderer.syncShapeSvg(svg, info.node, last.w, last.h); } catch (err) { /* live preview only */ }
-          }
+        const stage = stageAt(), ox = stage.x - held.x, oy = stage.y - held.y;
+        const dx = event.clientX - downEvent.clientX - ox, dy = event.clientY - downEvent.clientY - oy;
+        if (!last && !dx && !dy) return;
+        let w = vec.x ? Math.max(least, w0 + (dx * cos + dy * sin) * vec.x) : w0, h = vec.y ? Math.max(least, h0 + (dy * cos - dx * sin) * vec.y) : h0;
+        const guide = { vLine: null, hLine: null }, together = whole || (event.shiftKey && vec.x && vec.y);
+        if (lines && !event.altKey) {
+          const x = vec.x ? pin.x + vec.x * w : null, y = vec.y ? pin.y + vec.y * h : null;
+          if (x !== null) { guide.vLine = nearestDocWidgetSnap(x + ox, lines.v); if (guide.vLine !== null && (guide.vLine - ox - pin.x) * vec.x >= least) w = (guide.vLine - ox - pin.x) * vec.x; else guide.vLine = null; }
+          if (y !== null) { guide.hLine = nearestDocWidgetSnap(y + oy, lines.h); if (guide.hLine !== null && (guide.hLine - oy - pin.y) * vec.y >= least) h = (guide.hLine - oy - pin.y) * vec.y; else guide.hLine = null; }
         }
-        // A west/north handle moves that edge; merely changing width/height
-        // keeps the leading edge fixed and makes the opposite edge move.
-        if (useW) widgetEl.style.left = last.x + "pt";
-        if (useN) widgetEl.style.top = last.y + "pt";
-        positionDocWidgetControls();
+        if (contained && !at.rotation) {
+          if (vec.x) w = Math.min(w, Math.max(least, vec.x > 0 ? page.right - pin.x : pin.x - page.left));
+          if (vec.y) h = Math.min(h, Math.max(least, vec.y > 0 ? page.bottom - pin.y : pin.y - page.top));
+        }
+        if (together) {
+          let by = vec.x && vec.y ? (Math.abs(w / w0 - 1) > Math.abs(h / h0 - 1) ? w / w0 : h / h0) : vec.x ? w / w0 : h / h0;
+          by = Math.min(Math.max(by, least / Math.min(w0, h0)), Math.max(1, column / w0));
+          if (Math.abs(w0 * by - w) > 1) guide.vLine = null;
+          if (Math.abs(h0 * by - h) > 1) guide.hLine = null;
+          w = w0 * by; h = h0 * by;
+        }
+        const to = turn(vec.x * w / 2, vec.y * h / 2), x = pin.x + to.x + ox, y = pin.y + to.y + oy;
+        const size = { w: together || !!vec.x, h: together || !!vec.y }, box = { left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 };
+        showDocWidgetGuides(lines, guide);
+        if (free) { last = { box: free && keptOn(box, at.pageEl, [node], at.rotation), size: size }; showAt(id, element, last.box, at.pageEl, size); return; }
+        const frame = Object.assign({}, node.frame), commands = [];
+        if (size.w && !(whole && !(num(frame.w, 0) > 0))) frame.w = roundPt(w / k);
+        if (size.h) frame.h = roundPt(h / k);
+        if (node.type === "widget" && vec.x < 0) { const left = roundPt(offset.x + (w0 - w) / k); commands.push({ type: "node.set", node_id: id, prop: "props.config._fm_flow_resize_offset_x", value: left }); element.style.left = left + "pt"; }
+        if (node.type === "widget" && vec.y < 0) { const top = roundPt(offset.y + (h0 - h) / k); commands.push({ type: "node.set", node_id: id, prop: "props.config._fm_flow_resize_offset_y", value: top }); element.style.top = top + "pt"; }
+        if (num(frame.w, 0) > 0) element.style.width = frame.w + "pt";
+        if (num(frame.h, 0) > 0) element.style.height = frame.h + "pt";
+        fitShape(element, node, frame);
+        last = { commands: [{ type: "node.set", node_id: id, prop: "frame", value: frame }].concat(commands) };
       }, function () {
         clearDocWidgetGuides();
-        if (!last) return;
-        const frame = Object.assign({}, info.node.frame, { w: roundPt(last.w), h: roundPt(last.h) });
-        const commands = [{ type: "node.set", node_id: nodeId, prop: "frame", value: frame }];
-        if (freelyPositioned) {
-          frame.x = roundPt(last.x);
-          frame.y = roundPt(last.y);
-        } else {
-          if (useW) commands.push({ type: "node.set", node_id: nodeId, prop: "props.config._fm_flow_resize_offset_x", value: roundPt(last.x) });
-          if (useN) commands.push({ type: "node.set", node_id: nodeId, prop: "props.config._fm_flow_resize_offset_y", value: roundPt(last.y) });
-        }
-        runCommands(commands, "widget-resize");
+        if (last) finishGesture(last.commands || placeCommands(id, drawnBox(element, node), at.pageEl, { size: last.size }), "resize");
       });
     }
 
-    function startDocWidgetDrag(nodeId, widgetEl, downEvent) {
-      const info = state.nodeIndex.get(nodeId);
-      if (!info || !nodeMovable(info.node)) return;
-      const mode = widgetLayoutMode(info.node);
-      const start = { x: downEvent.clientX, y: downEvent.clientY };
-      const startRect = widgetEl.getBoundingClientRect();
-      const snapLines = mode === "front" || mode === "behind" ? docWidgetSnapLines(widgetEl, state.selection) : null;
-      const absoluteMovers = (mode === "front" || mode === "behind" ? state.selection : [nodeId]).map(function (id) {
-        const moverInfo = state.nodeIndex.get(id);
-        const moverEl = id === nodeId ? widgetEl : renderedNodeElement(id);
-        const moverMode = moverInfo && widgetLayoutMode(moverInfo.node);
-        return moverInfo && moverEl && nodeMovable(moverInfo.node) && (moverMode === "front" || moverMode === "behind")
-          ? { id: id, info: moverInfo, el: moverEl, rect: moverEl.getBoundingClientRect(), baseTransform: moverEl._fmdeDocBaseTransform || moverEl.style.transform || "" }
-          : null;
-      }).filter(Boolean);
-      const movers = absoluteMovers.length ? absoluteMovers : [{ id: nodeId, info: info, el: widgetEl, rect: widgetEl.getBoundingClientRect(), baseTransform: widgetEl._fmdeDocBaseTransform || "" }];
-      const startSnapRect = movers.reduce(function (combined, mover) {
-        const rect = mover.rect;
-        if (!combined) return { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
-        const right = Math.max(combined.x + combined.w, rect.right);
-        const bottom = Math.max(combined.y + combined.h, rect.bottom);
-        combined.x = Math.min(combined.x, rect.left);
-        combined.y = Math.min(combined.y, rect.top);
-        combined.w = right - combined.x;
-        combined.h = bottom - combined.y;
-        return combined;
-      }, null) || { x: startRect.left, y: startRect.top, w: startRect.width, h: startRect.height };
-      let lastEvent = downEvent;
-      let lastDelta = { x: 0, y: 0 };
-      let moved = false;
-      trackPointer(downEvent, function (event) {
-        let dxPx = event.clientX - start.x;
-        let dyPx = event.clientY - start.y;
-        if (!moved && Math.hypot(dxPx, dyPx) < DRAG_THRESHOLD_PX) return;
-        if (!moved) {
-          moved = true;
-          movers.forEach(function (mover) { mover.el.classList.add("fmde-doc-object-dragging"); });
-        }
-        event.preventDefault();
-        lastEvent = event;
-        if (snapLines && !event.altKey) {
-          const snapBounds = { x: startSnapRect.x + dxPx, y: startSnapRect.y + dyPx, w: startSnapRect.w, h: startSnapRect.h };
-          const snap = applyEqualSpacingSnap(snapAdjust(snapBounds, snapLines, SNAP_TOLERANCE_PX), snapBounds, snapLines.boxes, SNAP_TOLERANCE_PX);
-          dxPx += snap.dx; dyPx += snap.dy;
-          showDocWidgetGuides(snapLines, snap);
-        } else clearDocWidgetGuides();
-        lastDelta = { x: dxPx, y: dyPx };
-        movers.forEach(function (mover) {
-          mover.el.style.transform = (mover.baseTransform ? mover.baseTransform + " " : "") + "translate(" + dxPx + "px," + dyPx + "px)";
-        });
-        positionDocWidgetControls();
-      }, function () {
-        movers.forEach(function (mover) {
-          mover.el.classList.remove("fmde-doc-object-dragging");
-          mover.el.style.transform = mover.baseTransform;
-        });
-        clearDocWidgetGuides();
-        positionDocWidgetControls();
-        if (!moved) return;
-        widgetEl.addEventListener("click", function suppressDragClick(event) { event.preventDefault(); event.stopPropagation(); }, { capture: true, once: true });
-        if (mode === "front" || mode === "behind") {
-          const pages = pageElements();
-          let destinationPage = null;
-          for (const pageEl of pages) {
-            const rect = pageEl.getBoundingClientRect();
-            if (lastEvent.clientX >= rect.left && lastEvent.clientX <= rect.right && lastEvent.clientY >= rect.top && lastEvent.clientY <= rect.bottom) {
-              const pageId = rawNodeId(pageEl.getAttribute("data-page-id") || "");
-              if (M.findPage(state.doc, pageId)) destinationPage = { el: pageEl, id: pageId, rect: rect };
-            }
-          }
-          const commands = movers.map(function (mover) {
-            const targetPageId = destinationPage ? destinationPage.id : mover.info.pageId;
-            const targetPageEl = destinationPage ? destinationPage.el : (pageElements().find(function (pageEl) { return rawNodeId(pageEl.getAttribute("data-page-id") || "") === mover.info.pageId; }) || null);
-            const targetRect = destinationPage ? destinationPage.rect : (targetPageEl && targetPageEl.getBoundingClientRect());
-            let x = num(mover.info.node.frame && mover.info.node.frame.x, 0) + lastDelta.x / PX_PER_PT / state.zoom;
-            let y = num(mover.info.node.frame && mover.info.node.frame.y, 0) + lastDelta.y / PX_PER_PT / state.zoom;
-            if (targetRect && targetRect.width && targetRect.height) {
-              const paper = dims();
-              x = (mover.rect.left + lastDelta.x - targetRect.left) * paper.w_pt / targetRect.width;
-              y = (mover.rect.top + lastDelta.y - targetRect.top) * paper.h_pt / targetRect.height;
-            }
-            const frame = Object.assign({}, mover.info.node.frame, { x: roundPt(x), y: roundPt(y), z: Math.max(0, num(mover.info.node.frame && mover.info.node.frame.z, 0)), layout: "absolute" });
-            if (targetPageId && targetPageId !== mover.info.pageId) return { type: "node.move", node_id: mover.id, parent_id: null, page_id: targetPageId, frame: frame };
-            return { type: "node.set", node_id: mover.id, prop: "frame", value: frame };
-          });
-          runCommands(commands, "widget-move");
-          return;
-        }
-        const targetEl = document.elementFromPoint(lastEvent.clientX, lastEvent.clientY);
-        const targetNodeEl = targetEl && targetEl.closest && targetEl.closest("[data-node-id]");
-        const targetId = targetNodeEl ? rawNodeId(targetNodeEl.getAttribute("data-node-id") || "") : "";
-        const target = state.nodeIndex.get(targetId);
-        if (target && target.parentId === info.parentId && targetId !== nodeId) runCommands([{ type: "node.move", node_id: nodeId, parent_id: info.parentId, index: target.index }], "widget-reorder");
+    /** Moves free items by a step, together, and keeps them on the page. */
+    function stepItems(ids, dx, dy) {
+      const places = ids.map(function (id) { const info = state.nodeIndex.get(id); return info && nodeMovable(info.node) && standsFree(id) ? { id: id, node: info.node, at: elementBox(id) } : null; }).filter(function (place) { return place && place.at; });
+      return [].concat.apply([], places.map(function (place) {
+        const k = pageScale(place.at.pageEl).k, box = keptOn(shifted(place.at.box, dx * k, dy * k), place.at.pageEl, [place.node], place.at.rotation);
+        return placeCommands(place.id, box, place.at.pageEl);
+      }));
+    }
+
+    /** Words, not the space around them, are under a point. */
+    function wordsAt(element, x, y) {
+      const block = element && element.closest && element.closest("[data-block-id]");
+      if (!block) return false;
+      const range = document.createRange();
+      range.selectNodeContents(block);
+      return Array.from(range.getClientRects()).some(function (rect) { return rect.width > 0 && x >= rect.left - 1 && x <= rect.right + 1 && y >= rect.top && y <= rect.bottom; });
+    }
+    /** Something of an element's own is drawn at a point: words, a picture or a fill. Empty room is not. */
+    function drawnAt(element, x, y) {
+      if (/^(img|svg|rect|path|canvas|video|input|button|select|textarea)$/i.test(element.tagName) || wordsAt(element, x, y)) return true;
+      const style = root.getComputedStyle(element);
+      if (style.backgroundImage !== "none" || !/^(transparent|rgba\(.*, 0\))$/.test(style.backgroundColor)) return true;
+      return Array.from(element.childNodes).some(function (child) {
+        if (child.nodeType !== 3 || !child.data.trim()) return false;
+        const range = document.createRange(); range.selectNodeContents(child);
+        return Array.from(range.getClientRects()).some(function (rect) { return x >= rect.left - 1 && x <= rect.right + 1 && y >= rect.top && y <= rect.bottom; });
       });
     }
+    /** An item behind the text, where it is what is seen at a point: it can always be taken hold of there. */
+    function itemBehind(x, y) {
+      for (const element of document.elementsFromPoint ? document.elementsFromPoint(x, y) : []) {
+        if (!dom.stage.contains(element) || element.closest(".fmde-overlay,.fmde-doc-object-chrome")) continue;
+        const nodeEl = element.closest("[data-node-id]"), id = nodeEl ? rawNodeId(plainId(nodeEl)) : "", info = state.nodeIndex.get(id);
+        if (info && !nodeEl.closest('[data-chrome="true"]')) {
+          for (let at = info; at; at = at.parentId ? state.nodeIndex.get(at.parentId) : null) if (widgetLayoutMode(at.node) === "behind" && at.node.anchor === "page") return groupAncestorId(at.node.id) || at.node.id;
+          // What is already selected is held by its empty room too.
+          for (let at = info; at; at = at.parentId ? state.nodeIndex.get(at.parentId) : null) if (state.selection.indexOf(at.node.id) !== -1 && !isDocumentBodyFrame(at.node)) return "";
+        }
+        if (drawnAt(element, x, y)) return "";
+      }
+      return "";
+    }
+
+    function setWidgetLayout(nodeId, mode) {
+      const info = state.nodeIndex.get(nodeId), at = info && isDocModeObject(info.node) ? elementBox(nodeId) : null;
+      if (!at) return;
+      const node = info.node;
+      if (mode === "front" || mode === "behind") {
+        const commands = placeCommands(nodeId, at.box, at.pageEl, { behind: mode === "behind" }), page = pageElId(at.pageEl);
+        const put = function (list) { runCommands(list, "object-layout:" + mode); };
+        if (standsFree(nodeId) || M.findPage(state.doc, page)) { put(commands); return; }
+        // On a page the text runs on to: what comes after it moves up as it leaves, so it is put beside what is there then.
+        const on = at.pageEl.getBoundingClientRect(), doc = state.doc;
+        state.lifted = [{ id: nodeId, page_id: ownPageId(at.pageEl), frame: spotFor(nodeId, at.box, at.pageEl).frame }];
+        renderCanvas(true);
+        Promise.resolve(state.renderHandle && state.renderHandle.ready && state.renderHandle.ready()).catch(function () { }).then(function () {
+          state.lifted = null;
+          if (state.destroyed || state.doc !== doc || !state.nodeIndex.has(nodeId)) { renderCanvas(); return; }
+          const now = pageElements().find(function (pageEl) { return pageElId(pageEl) === page; }), rect = now && now.getBoundingClientRect();
+          put(rect ? placeCommands(nodeId, shifted(at.box, rect.left - on.left, rect.top - on.top), now, { behind: mode === "behind" }) : commands);
+        });
+        return;
+      }
+      const k = pageScale(at.pageEl).k, free = standsFree(nodeId), commands = [{ type: "node.set", node_id: nodeId, prop: "props.object_layout", value: mode }];
+      const frame = Object.assign({}, node.frame, { x: 0, y: 0, z: 0, w: roundPt((at.box.right - at.box.left) / k), h: node.type === "text" && node.frame.h === "auto" ? "auto" : roundPt((at.box.bottom - at.box.top) / k) });
+      if (node.type !== "frame") frame.layout = "flow";
+      if (node.props && node.props.near) commands.push({ type: "node.set", node_id: nodeId, prop: "props.near", value: null });
+      const spot = flowSpot(at.pageEl, at.box.top, nodeId);
+      if (mode === "flow") {
+        if (spot && (free || !isFlowChild(nodeId))) commands.push.apply(commands, flowCommands(nodeId, spot));
+        commands.push({ type: "node.set_anchor", node_id: nodeId, anchor: "flow" });
+      } else {
+        // In the line of the paragraph it stands by: its own where it has one, else the nearest with words.
+        const own = at.el.closest("[data-block-id]"), words = flowPieces(at.pageEl, nodeId).filter(function (piece) { return piece.querySelector("[data-block-id]"); });
+        let block = own, nearest = Infinity;
+        if (!block) for (const piece of words) for (const candidate of piece.querySelectorAll("[data-block-id]")) { const rect = candidate.getBoundingClientRect(), away = Math.max(rect.top - at.box.top, 0, at.box.top - rect.bottom); if (away < nearest) { nearest = away; block = candidate; } }
+        if (!block) return;
+        const holder = state.nodeIndex.get(plainId(block.closest("[data-node-id]")));
+        if (holder && holder.parentId && holder.parentId !== info.parentId) commands.push({ type: "node.move", node_id: nodeId, parent_id: holder.parentId, index: holder.index + 1 });
+        commands.push({ type: "node.set_anchor", node_id: nodeId, anchor: "inline" }, { type: "node.set", node_id: nodeId, prop: "props.after_block", value: block.getAttribute("data-block-id") }, { type: "node.set", node_id: nodeId, prop: "props.inline_offset", value: 9999 });
+        if (node.type !== "frame") delete frame.layout;
+      }
+      if (node.type === "widget") commands.push({ type: "node.set", node_id: nodeId, prop: "props.config._fm_flow_resize_offset_x", value: 0 }, { type: "node.set", node_id: nodeId, prop: "props.config._fm_flow_resize_offset_y", value: 0 });
+      commands.push({ type: "node.set", node_id: nodeId, prop: "frame", value: frame });
+      runCommands(commands, "object-layout:" + mode);
+    }
+
 
     function colorRgb(value) {
       const text = String(value || "").trim();
@@ -4262,134 +4748,16 @@
       });
       applySelectionOutline(box, state.doc.root);
       dom.canvas.appendChild(box);
-      state.selBoxes.set(state.doc.root.id, box);
+      outlines.marks.push({ id: state.doc.root.id, el: box, root: true });
       positionViewRootSelection();
       return true;
-    }
-
-    function drawSelection() {
-      state.selBoxes = new Map();
-      for (const old of Array.prototype.slice.call(dom.canvas.querySelectorAll(":scope > .fmde-view-root-selbox"))) old.remove();
-      for (const entry of state.pageEntries) {
-        entry.boxes.innerHTML = "";
-        updateOverlayMetrics(entry);
-      }
-      positionDocWidgetControls();
-      if (state.profile === "fill" || !state.selection.length) {
-        positionPopover();
-        return;
-      }
-      if (drawViewRootSelection()) {
-        positionPopover();
-        return;
-      }
-      const byPage = {};
-      for (const id of state.selection) {
-        const box = overlayBox(id);
-        if (!box || !box.pageId) continue;
-        if (!byPage[box.pageId]) byPage[box.pageId] = [];
-        byPage[box.pageId].push({ id: id, box: box });
-      }
-      const single = state.selection.length === 1;
-      for (const pageId of Object.keys(byPage)) {
-        const entry = entryForPage(pageId);
-        if (!entry) continue;
-        const items = byPage[pageId];
-        for (const item of items) {
-          const info = state.nodeIndex.get(item.id);
-          const node = info ? info.node : null;
-          const boxEl = el("div", {
-            class: "fmde-selbox" + (single ? " single" : " member"),
-            "data-fmde-selbox": item.id,
-            style: {
-              left: item.box.x + "pt",
-              top: item.box.y + "pt",
-              width: Math.max(0, item.box.w) + "pt",
-              height: Math.max(0, item.box.h) + "pt",
-              transform: item.box.rotation ? "rotate(" + item.box.rotation + "deg)" : ""
-            }
-          });
-          applySelectionOutline(boxEl, node);
-          const part = single && node ? partInfo(node) : null;
-          if (part) {
-            boxEl.appendChild(el("span", { class: "fmde-partchip" + (part.required ? " required" : ""), "data-fmde-part-role": part.role, html: (part.required ? iconSvg("lock") : "") + "<span>" + esc(part.label + (part.required ? " \u00b7 required" : "")) + "</span>" }));
-          }
-          if (single && node) {
-            if (nodeResizable(node)) {
-              const resizeDirections = isStructuralSection(item.id) ? ["n", "s", "e", "w"] : HANDLE_DIRS;
-              for (const dir of resizeDirections) {
-                boxEl.appendChild(el("span", { class: "fmde-handle fmde-handle-" + dir, "data-fmde-handle": dir }));
-              }
-            }
-            if (nodeRotatable(node)) {
-              boxEl.appendChild(el("span", { class: "fmde-handle-rotate", "data-fmde-handle": "rotate", html: iconSvg("redo") }));
-            }
-            if (node.type === "widget") boxEl.appendChild(widgetLayoutButtons(node));
-            // v2: component instances carry a name badge on their selection box.
-            const compName = node.type === "component_ref" ? (node.props && node.props.component) :
-              node.type === "repeater" ? (node.props && node.props.component) : node.component;
-            if (compName) {
-              const detached = node.type === "component_ref" && node.props && node.props.detached;
-              boxEl.appendChild(el("span", { class: "fmde-compbadge", text: String(compName) + (detached ? " (detached)" : "") }));
-            }
-          }
-          entry.boxes.appendChild(boxEl);
-          state.selBoxes.set(item.id, boxEl);
-          if (single && isGroupNode(node)) {
-            (function addMembers(children) {
-              for (const child of children || []) {
-                const childBox = overlayBox(child.id);
-                if (childBox && childBox.pageId === pageId) {
-                  const memberBox = el("div", {
-                    class: "fmde-selbox group-member",
-                    "data-fmde-group-member": child.id,
-                    style: {
-                      left: childBox.x + "pt", top: childBox.y + "pt",
-                      width: Math.max(0, childBox.w) + "pt", height: Math.max(0, childBox.h) + "pt",
-                      transform: childBox.rotation ? "rotate(" + childBox.rotation + "deg)" : ""
-                    }
-                  });
-                  applySelectionOutline(memberBox, child);
-                  entry.boxes.appendChild(memberBox);
-                }
-                addMembers(child.children);
-              }
-            })(node.children);
-          }
-        }
-        if (!single && items.length > 1) {
-          // Multi-selection: shared bounding box with resize handles
-          // (transforms apply per node — v1 simplification).
-          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-          for (const item of items) {
-            const b = M.frameBounds({ x: item.box.x, y: item.box.y, w: item.box.w, h: item.box.h, rotation: item.box.rotation });
-            minX = Math.min(minX, b.x);
-            minY = Math.min(minY, b.y);
-            maxX = Math.max(maxX, b.x + b.w);
-            maxY = Math.max(maxY, b.y + b.h);
-          }
-          const groupBox = el("div", {
-            class: "fmde-selbox multi",
-            style: { left: minX + "pt", top: minY + "pt", width: (maxX - minX) + "pt", height: (maxY - minY) + "pt" }
-          });
-          applySelectionOutline(groupBox, items[0] && state.nodeIndex.get(items[0].id) ? state.nodeIndex.get(items[0].id).node : null);
-          if (can("resize")) {
-            for (const dir of HANDLE_DIRS) {
-              groupBox.appendChild(el("span", { class: "fmde-handle fmde-handle-" + dir, "data-fmde-handle": dir }));
-            }
-          }
-          entry.boxes.appendChild(groupBox);
-          state.selBoxes.set("__multi__" + pageId, groupBox);
-        }
-      }
-      positionPopover();
     }
 
     function setSelection(ids, options) {
       const next = [];
       for (const id of ids || []) {
         let selectionId = id;
-        if (state.mode === "visual") {
+        if (state.mode === "visual" && !offeredItem((state.nodeIndex.get(id) || {}).node)) {
           const chain = ancestorChain(id);
           for (const ancestorId of chain) {
             const ancestor = state.nodeIndex.get(ancestorId);
@@ -4423,8 +4791,8 @@
         setSideCollapsed("inspector", true, { automatic: true, temporary: true });
         state.inspectorAutoOpened = false;
       }
+      if (changed) noteStep("select " + (next.join(" ") || "nothing"));
       drawSelection();
-      if (changed && state.mode === "doc") renderDocWidgetObjects();
       updateToolbarState();
       if (trayOn) { if (tray && changed && next.length) tray.follow(next); }
       else if (!options || !options.keepInspector) renderInspector();
@@ -4953,6 +5321,9 @@
      *  label). Double-click enters a container and selects its children. */
     function promoteSelection(nodeId) {
       const chain = ancestorChain(nodeId);
+      // An item the settings tray opens for is selected as itself; the words around it stay one body.
+      const item = trayOn && tray && !isViewDoc() ? tray.itemOf(nodeId) : "";
+      if (item) return groupAncestorId(item) || item;
       // The word-processing body is one design object. Its heading/paragraph
       // blocks remain editable in Doc mode, but Visual moves and resizes the
       // body as a whole instead of exposing each projected text fragment.
@@ -5001,16 +5372,18 @@
      * Hit-test the real rendered tree before the page-frame fallback. The
      * promotion policy keeps the Doc body atomic while still allowing objects
      * outside that body to retain normal Visual selection behavior. */
-    function hitTestPagedNodeDom(ev, pageId) {
+    function hitTestPagedNodeDom(ev) {
       const docRef = dom.root.ownerDocument || document;
       if (!docRef.elementsFromPoint) return null;
+      const behind = itemBehind(ev.clientX, ev.clientY);
+      if (behind) return { id: behind, node: state.nodeIndex.get(behind).node, sourceId: behind };
       const stack = docRef.elementsFromPoint(ev.clientX, ev.clientY) || [];
       for (const candidate of stack) {
         const nodeEl = candidate && candidate.closest ? candidate.closest('[data-node-id]') : null;
-        if (!nodeEl || nodeEl.getAttribute("data-chrome") === "true") continue;
-        const id = rawNodeId(nodeEl.getAttribute("data-node-id") || "");
+        if (!nodeEl || nodeEl.closest('[data-chrome="true"]') || !dom.stage.contains(nodeEl)) continue;
+        const id = rawNodeId(plainId(nodeEl));
         const info = state.nodeIndex.get(id);
-        if (!info || info.pageId !== pageId) continue;
+        if (!info) continue;
         const promoted = promoteSelection(id);
         const promotedInfo = state.nodeIndex.get(promoted) || info;
         return { id: promotedInfo.node.id, node: promotedInfo.node, sourceId: id };
@@ -5303,26 +5676,17 @@
       return responsivePositionForFrame(frame, parentId, info.node.frame && info.node.frame.position && info.node.frame.position.x);
     }
 
-    function liveSetFrame(nodeId, frame, origin, forceAbsolute) {
+    function liveSetFrame(nodeId, frame, origin) {
       const org = origin || { x: 0, y: 0 };
       // A flow child (a page section) is positioned by its parent's layout, not
       // by frame.x/y — which are 0. Moving either the element or its outline to
       // those coordinates flings them to the top of the page mid-gesture.
-      const flowChild = isFlowChild(nodeId) && !forceAbsolute;
+      const flowChild = isFlowChild(nodeId);
       let elNode = null;
       if (state.renderHandle && typeof state.renderHandle.nodeElement === "function") {
         try { elNode = state.renderHandle.nodeElement(nodeId); } catch (err) { elNode = null; }
       }
       if (elNode) {
-        if (forceAbsolute) {
-          const info = state.nodeIndex.get(rawNodeId(nodeId));
-          let parentEl = null;
-          if (info && info.parentId && state.renderHandle && typeof state.renderHandle.nodeElement === "function") {
-            try { parentEl = state.renderHandle.nodeElement(info.parentId); } catch (err) { parentEl = null; }
-          }
-          if (parentEl && elNode.parentNode !== parentEl) parentEl.appendChild(elNode);
-          elNode.style.position = "absolute";
-        }
         if (!flowChild) {
           elNode.style.left = frame.x + "pt";
           elNode.style.top = frame.y + "pt";
@@ -5332,7 +5696,7 @@
           if (responsiveHorizontalEligible(nodeId, undefined, frame)) elNode.style.translate = "none";
         }
         if (typeof frame.w === "number" && !flowChild) elNode.style.width = frame.w + "pt";
-        if (typeof frame.h === "number") elNode.style.height = frame.h + "pt";
+        if (typeof frame.h === "number" && !elNode.hasAttribute("data-fmdoc-content-height")) elNode.style.height = frame.h + "pt";
         elNode.style.transform = frame.rotation ? "rotate(" + frame.rotation + "deg)" : "";
         // Website headers/footers are host-owned siblings after the editor
         // stage. Keep the renderer's scaled outer height synchronized with a
@@ -5352,28 +5716,22 @@
           }
         }
       }
-      const boxEl = state.selBoxes.get(nodeId);
-      if (boxEl) {
-        // Overlay boxes are page-space: parent-relative frame + parent origin.
-        if (!flowChild) {
-          boxEl.style.left = (frame.x + org.x) + "pt";
-          boxEl.style.top = (frame.y + org.y) + "pt";
-          if (typeof frame.w === "number") boxEl.style.width = Math.max(0, frame.w) + "pt";
-        }
-        if (typeof frame.h === "number") boxEl.style.height = Math.max(0, frame.h) + "pt";
-        boxEl.style.transform = frame.rotation ? "rotate(" + frame.rotation + "deg)" : "";
-      }
     }
 
     function trackPointer(startEv, onMove, onUp) {
       // A touch drag waits for its hold (installTouchGestures).
       if (touch.hold && startEv && touch.hold.id === startEv.pointerId && !touch.hold.lifted) touch.hold.armed = true;
+      state.gesture = { render: false };
       const move = function (ev) { onMove(ev); };
       const up = function (ev) {
         document.removeEventListener("pointermove", move, true);
         document.removeEventListener("pointerup", up, true);
         document.removeEventListener("pointercancel", up, true);
+        const waiting = state.gesture && state.gesture.render;
+        state.gesture = null;
         onUp(ev);
+        if (waiting) renderCanvas();
+        touchOutlines();
       };
       document.addEventListener("pointermove", move, true);
       document.addEventListener("pointerup", up, true);
@@ -5492,6 +5850,7 @@
     }
 
     function startMove(entry, downEv, startPt, hit) {
+      if (!isViewDoc()) { dragItems(state.selection, hit.id, downEv); return; }
       const movers = [];
       for (const id of state.selection) {
         const info = state.nodeIndex.get(id);
@@ -5499,17 +5858,12 @@
         if (!nodeMovable(info.node)) continue;
         // Sections are stacked by the page's layout — dragging one cannot move
         // it, so don't start a gesture that pretends otherwise.
-        // A nested flow child is layout-owned until the user drags it. In
-        // Visual, that gesture intentionally turns it into a page-positioned
-        // element so Doc/agent-created text can move just like inserted text.
-        const floatFlowChildOnMove = !isViewDoc() && isFlowChild(id);
-        if (isFlowChild(id) && !floatFlowChildOnMove) continue;
+        if (isFlowChild(id)) continue;
         movers.push({
           id: id,
           node: info.node,
           orig: gestureFrame(info.node),
           origin: gestureOrigin(id),
-          floatFlowChildOnMove: floatFlowChildOnMove,
           parentId: info.parentId,
           // Direct children of a page section (view docs) may be dropped into a
           // DIFFERENT section — sections themselves (flow children) never are.
@@ -5578,11 +5932,11 @@
         }
         showGuides(entry, snap);
         for (const m of movers) {
-          liveSetFrame(m.id, Object.assign({}, m.orig, { x: roundPt(m.orig.x + dx), y: roundPt(m.orig.y + dy) }), m.origin, m.floatFlowChildOnMove);
+          liveSetFrame(m.id, Object.assign({}, m.orig, { x: roundPt(m.orig.x + dx), y: roundPt(m.orig.y + dy) }), m.origin);
         }
         movers._dx = dx;
         movers._dy = dy;
-      }, function (upEvent) {
+      }, function () {
         clearGuides();
         unliftMovers();
         if (!moved || !movers.length) {
@@ -5593,35 +5947,8 @@
         const dx = movers._dx || 0;
         const dy = movers._dy || 0;
         const commands = [];
-        let destination = null;
-        if (!isViewDoc() && upEvent) {
-          for (const pageEl of pageElements()) {
-            const rect = pageEl.getBoundingClientRect();
-            if (upEvent.clientX < rect.left || upEvent.clientX > rect.right || upEvent.clientY < rect.top || upEvent.clientY > rect.bottom) continue;
-            const pageId = rawNodeId(pageEl.getAttribute("data-page-id") || "");
-            if (pageId !== entry.pageId && M.findPage(state.doc, pageId)) destination = { id: pageId, el: pageEl, rect: rect };
-          }
-        }
         for (const m of movers) {
           const frame = Object.assign({}, m.orig, { x: roundPt(m.orig.x + dx), y: roundPt(m.orig.y + dy) });
-          if (destination) {
-            const sourceRect = entry.pageEl.getBoundingClientRect();
-            const origin = m.origin || { x: 0, y: 0 };
-            const pageX = frame.x + num(origin.x, 0);
-            const pageY = frame.y + num(origin.y, 0);
-            const screenX = sourceRect.left + pageX * sourceRect.width / entry.w_pt;
-            const screenY = sourceRect.top + pageY * sourceRect.height / entry.h_pt;
-            const targetFrame = Object.assign({}, frame, {
-              x: roundPt((screenX - destination.rect.left) * entry.w_pt / destination.rect.width),
-              y: roundPt((screenY - destination.rect.top) * entry.h_pt / destination.rect.height),
-              z: Math.max(1, nextZ(destination.id)),
-              layout: "absolute"
-            });
-            if (m.node.type === "widget" || m.node.type === "table") commands.push({ type: "node.set", node_id: m.id, prop: "props.object_layout", value: "front" });
-            commands.push({ type: "node.set_anchor", node_id: m.id, anchor: "page" });
-            commands.push({ type: "node.move", node_id: m.id, parent_id: null, page_id: destination.id, frame: targetFrame });
-            continue;
-          }
           const target = m.sectionChild ? reparentTargetSection(m, frame) : null;
           if (target) {
             // ONE undoable batch: node.move retargets the parent and merges the
@@ -5630,10 +5957,6 @@
             const targetFrame = responsiveFramePosition(m.id, Object.assign({}, frame, { x: target.x, y: target.y }), target.parentId);
             commands.push({ type: "node.move", node_id: m.id, parent_id: target.parentId, frame: targetFrame });
             commands.push({ type: "node.set", node_id: m.id, prop: "frame.z", value: target.z });
-          } else if (m.floatFlowChildOnMove) {
-            if (m.node.type === "widget" || m.node.type === "table") commands.push({ type: "node.set", node_id: m.id, prop: "props.object_layout", value: "front" });
-            commands.push({ type: "node.set_anchor", node_id: m.id, anchor: "page" });
-            commands.push({ type: "node.set", node_id: m.id, prop: "frame", value: Object.assign({}, frame, { z: Math.max(1, num(frame.z, 0)), layout: "absolute" }) });
           } else {
             commands.push({ type: "node.set", node_id: m.id, prop: "frame", value: responsiveFramePosition(m.id, frame) });
           }
@@ -5692,19 +6015,19 @@
       const targets = [];
       for (const id of state.selection) {
         const info = state.nodeIndex.get(id);
-        if (!info || info.pageId !== entry.pageId) continue;
+        if (!info || (isViewDoc() && info.pageId !== entry.pageId)) continue;
         if (!nodeResizable(info.node)) continue;
         targets.push({
           id: id,
           node: info.node,
           orig: gestureFrame(info.node),
-          origin: gestureOrigin(id),
-          floatFlowChildOnResize: !isViewDoc() && isFlowChild(id)
+          origin: gestureOrigin(id)
         });
       }
       if (!targets.length) return;
 
-      if (targets.length === 1) {
+      if (targets.length === 1 && !isViewDoc() && !isGroupNode(targets[0].node)) resizeItem(targets[0].id, dir, downEv);
+      else if (targets.length === 1) {
         resizeSingle(entry, downEv, dir, targets[0]);
       } else {
         resizeMulti(entry, downEv, dir, targets);
@@ -5894,7 +6217,7 @@
           }
         }
         showGuides(entry, guide);
-        liveSetFrame(target.id, last, origin, target.floatFlowChildOnResize);
+        liveSetFrame(target.id, last, origin);
         if (resizingGroup) {
           const scaleX = orig.w > 0 ? last.w / orig.w : 1;
           const scaleY = orig.h > 0 ? last.h / orig.h : 1;
@@ -5923,15 +6246,8 @@
             commands.push({ type: "node.set", node_id: member.id, prop: "frame", value: committedMemberFrame });
             authoredParentWidths.set(member.id, num(committedMemberFrame.w, 0));
           }
+          if (!isViewDoc()) { const at = elementBox(target.id); if (at) commands.splice.apply(commands, [0, 1].concat(placeCommands(target.id, at.box, at.pageEl, { size: { w: true, h: true } }))); }
           runCommands(commands, "resize group");
-          return;
-        }
-        if (target.floatFlowChildOnResize) {
-          const commands = [];
-          if (target.node.type === "widget") commands.push({ type: "node.set", node_id: target.id, prop: "props.object_layout", value: "front" });
-          commands.push({ type: "node.set_anchor", node_id: target.id, anchor: "page" });
-          commands.push({ type: "node.set", node_id: target.id, prop: "frame", value: responsiveFramePosition(target.id, last) });
-          runCommands(commands, "resize");
           return;
         }
         const linkedFlowCommands = flowCrossAxisResizeCommands(target, last, vec);
@@ -5972,6 +6288,12 @@
       if (vec.y === 0) anchor.y = bb.y;
       const tolerance = SNAP_TOLERANCE_PX * (entry.ptPerPx || 1);
       const lines = collectSnapLines(entry.pageId, state.selection);
+      const sized = function (node) { return { w: true, h: node.type !== "text" || !!(node.frame && node.frame.h !== "auto") }; };
+      // What stands free is drawn while it is dragged with the numbers letting go will store, as one item is.
+      const free = isViewDoc() ? [] : targets.filter(function (target) { return standsFree(target.id); }).map(function (target) {
+        const at = elementBox(target.id), on = at && pageScale(at.pageEl).rect;
+        return at && at.pageEl === entry.pageEl && { id: target.id, rotation: at.rotation, box: { left: at.box.left - on.left, top: at.box.top - on.top, right: at.box.right - on.left, bottom: at.box.bottom - on.top } };
+      }).filter(Boolean);
       let lastFrames = null;
       trackPointer(downEv, function (ev) {
         const pt = pagePoint(entry, ev);
@@ -6028,12 +6350,25 @@
         });
         showGuides(entry, guide);
         for (const f of lastFrames) {
-          const target = targets.find(function (item) { return item.id === f.id; });
-          liveSetFrame(f.id, f.frame, target && target.origin);
+          const target = targets.find(function (item) { return item.id === f.id; }), place = free.find(function (item) { return item.id === f.id; });
+          if (!place) { liveSetFrame(f.id, f.frame, target && target.origin); continue; }
+          // Where it will be stored: each scaled about the same corner, and kept on the page.
+          const now = pageScale(entry.pageEl), least = MIN_NODE_SIZE_PT * now.k, x = originX * now.k, y = originY * now.k;
+          const left = now.rect.left + x + (place.box.left - x) * fw, top = now.rect.top + y + (place.box.top - y) * fh;
+          const box = keptOn({ left: left, top: top, right: left + Math.max(least, (place.box.right - place.box.left) * fw), bottom: top + Math.max(least, (place.box.bottom - place.box.top) * fh) }, entry.pageEl, [target.node], place.rotation);
+          showAt(f.id, renderedNodeElement(f.id), box, entry.pageEl, sized(target.node));
         }
       }, function () {
         clearGuides();
         if (!lastFrames) return;
+        if (!isViewDoc()) {
+          finishGesture([].concat.apply([], lastFrames.map(function (f) {
+            const at = elementBox(f.id), node = state.nodeIndex.get(f.id).node;
+            if (!at) return [];
+            return standsFree(f.id) ? placeCommands(f.id, keptOn(at.box, at.pageEl, [node], at.rotation), at.pageEl, { size: sized(node) }) : [{ type: "node.set", node_id: f.id, prop: "frame", value: Object.assign({}, node.frame, { w: f.frame.w, h: f.frame.h }) }];
+          })), "resize");
+          return;
+        }
         runCommands(lastFrames.map(function (f) {
           return { type: "node.set", node_id: f.id, prop: "frame", value: responsiveFramePosition(f.id, f.frame) };
         }), "resize");
@@ -6256,7 +6591,6 @@
         event.preventDefault();
         event.stopPropagation();
       }
-      clearDocImageSelection();
       setSelection([nodeId]);
       startCropSession(nodeId, nodeEl);
       return true;
@@ -6594,6 +6928,12 @@
 
     function insertBuiltNode(node, pageId, target) {
       if (!node) return;
+      const entry = isViewDoc() || M.findPage(state.doc, pageId) ? null : entryForPage(pageId);
+      if (entry) {
+        const at = pageScale(entry.pageEl);
+        node.props = Object.assign({}, node.props, { near: nearFor(entry.pageEl, at.rect.top + num(node.frame && node.frame.y, 0) * at.k) });
+        pageId = ownPageId(entry.pageEl);
+      }
       const cmd = { type: "node.insert", node: node, page_id: pageId };
       if (node.type === "widget" && node.props && node.props.object_layout === "flow" && !isViewDoc()) {
         const flowFrame = defaultWidgetFlowFrame();
@@ -6647,7 +6987,8 @@
 
     function pasteClipboard() {
       if (!state.clipboard || !state.clipboard.nodes.length) return;
-      const pageId = state.currentPageId || (state.doc.pages && state.doc.pages[0] && state.doc.pages[0].id) || null;
+      const shown = entryForPage(state.currentPageId);
+      const pageId = shown && !isViewDoc() && !M.findPage(state.doc, state.currentPageId) ? ownPageId(shown.pageEl) : state.currentPageId || (state.doc.pages && state.doc.pages[0] && state.doc.pages[0].id) || null;
       if (!pageId && !isViewDoc()) return;
       state.pasteCount += 1;
       const offset = DUPLICATE_OFFSET_PT * state.pasteCount;
@@ -6663,6 +7004,7 @@
           z: pageId ? nextZ(pageId) + commands.length : num(clone.frame && clone.frame.z, 0) + 1
         });
         if (isViewDoc() && placement.parentId) clone.frame = responsivePositionForFrame(clone.frame, placement.parentId, source.frame && source.frame.position && source.frame.position.x);
+        if (clone.props && clone.props.near) clone.props.near = Object.assign({}, clone.props.near, { dy: num(clone.props.near.dy, 0) + DUPLICATE_OFFSET_PT });
         newIds.push(clone.id);
         commands.push({ type: "node.insert", node: clone, parent_id: isViewDoc() ? placement.parentId : null, page_id: pageId });
       }
@@ -6684,6 +7026,7 @@
           z: info.pageId ? nextZ(info.pageId) + commands.length : ((clone.frame.z || 0) + 1)
         });
         if (isViewDoc() && info.parentId) clone.frame = responsivePositionForFrame(clone.frame, info.parentId, info.node.frame && info.node.frame.position && info.node.frame.position.x);
+        if (clone.props && clone.props.near) clone.props.near = Object.assign({}, clone.props.near, { dy: num(clone.props.near.dy, 0) + DUPLICATE_OFFSET_PT });
         newIds.push(clone.id);
         commands.push({ type: "node.insert", node: clone, parent_id: info.parentId, page_id: info.pageId, index: info.index + 1 });
       }
@@ -6731,8 +7074,8 @@
     }
 
     function nudgeSelection(dx, dy) {
-      const commands = [];
-      for (const id of state.selection) {
+      const commands = isViewDoc() ? [] : stepItems(state.selection, dx, dy);
+      if (isViewDoc()) for (const id of state.selection) {
         const info = state.nodeIndex.get(id);
         if (!info || !nodeMovable(info.node)) continue;
         const currentFrame = gestureFrame(info.node);
@@ -6821,7 +7164,6 @@
         if (rect && rect.width > 0) otherWidths.push(rect.width);
       }
       const originalBox = overlayBox(nodeId);
-      const boxEl = state.selBoxes.get(nodeId);
       const chromeRoot = dom.root.closest ? dom.root.closest(".fmve-chrome") : null;
       let lastSizing = null;
       let moved = false;
@@ -6878,11 +7220,9 @@
           }
           if (maxRow) maxRow.classList.remove("disabled");
         }
-        if (boxEl && originalBox) {
+        if (originalBox) {
           const widthPt = width * (entry.ptPerPx || 1);
           const leftPt = originalBox.x + (originalBox.w - widthPt) / 2;
-          boxEl.style.left = leftPt + "pt";
-          boxEl.style.width = widthPt + "pt";
           showGuides(entry, { vLine: snapped ? leftPt + widthPt : null, hLine: null });
         }
       }, function () {
@@ -7083,10 +7423,10 @@
         // Word-processor surface: selected document objects own Delete, while
         // inputs and contenteditable text retain normal character deletion.
         if ((ev.key === "Delete" || ev.key === "Backspace") && !isFormTarget(ev.target)) {
-          if (state.imageFocus) {
+          if (docImageId()) {
             ev.preventDefault();
-            const imageId = state.imageFocus;
-            clearDocImageSelection();
+            const imageId = docImageId();
+            setSelection([]);
             runCommands([{ type: "node.remove", node_id: imageId }], "image:delete-key");
             return;
           }
@@ -7647,6 +7987,7 @@
         footnoteDirty: false,  // strip text edited since last commit
         footnoteCaretAfter: null, // { id, offset } to restore post-render
         caretAfter: null,   // caret to restore after the next settled render
+        placeholder: null,  // the empty header or footer the caret is in: { pageId, region }
         lastCaret: null,    // durable caret target while toolbar/page chrome has focus
         committing: false,
         timer: null
@@ -7663,10 +8004,6 @@
 
       function isActive() {
         return state.mode === "doc" && !state.destroyed;
-      }
-
-      function cssq(value) {
-        return String(value).replace(/"/g, '\\"');
       }
 
       function editableFrom(target) {
@@ -8069,11 +8406,17 @@
                   if (ev.target.closest && ev.target.closest("[data-fmdoc-interactive]")) return;
                   ev.preventDefault();
                   ev.stopPropagation();
-                  materializePlaceholder(
-                    frameEl.getAttribute("data-fmde-placeholder-page-id") || pageEl.getAttribute("data-page-id"),
-                    frameEl.getAttribute("data-page-region") || "body"
-                  );
+                  enterPlaceholder(frameEl);
                 });
+                // A header or footer becomes part of the template with the first thing put in it, not with a click.
+                frameEl.addEventListener("beforeinput", function (ev) {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  if (/^(delete|history|format)/.test(ev.inputType || "")) return;
+                  const pasted = ev.dataTransfer && ev.dataTransfer.getData ? ev.dataTransfer.getData("text/plain") : "";
+                  fillPlaceholder(ev.data || String(pasted || "").replace(/\s*\n\s*/g, " "));
+                });
+                frameEl.addEventListener("compositionstart", function () { fillPlaceholder(""); });
               }
               continue;
             }
@@ -9128,6 +9471,7 @@
       function insertFlowNode(node, caretOverride) { return insertFlowNodes([node], caretOverride); }
       function insertFlowNodes(nodes, caretOverride) {
         if (!isActive() || !nodes.length) return null;
+        fillPlaceholder("");
         const caret = caretOverride !== undefined ? caretOverride : caretTarget();
         let parentId = null;
         let index = null;
@@ -9251,7 +9595,24 @@
         });
       }
 
-      function materializePlaceholder(pageId, region) {
+      /** The caret in an empty header or footer. Nothing is changed yet. */
+      function enterPlaceholder(frameEl) {
+        const text = frameEl.querySelector('[data-node-type="text"]') || frameEl, pageEl = frameEl.closest(".fmdoc-page");
+        commitNow("focus");
+        if (state.selection.length) setSelection([]);
+        P.placeholder = { pageId: frameEl.getAttribute("data-fmde-placeholder-page-id") || (pageEl && pageEl.getAttribute("data-page-id")), region: frameEl.getAttribute("data-page-region") || "body" };
+        text.setAttribute("contenteditable", "true");
+        text.focus({ preventScroll: true });
+        try { root.getSelection().collapse(text.querySelector(".fmdoc-block") || text, 0); } catch (err) { /* the focus alone will do */ }
+      }
+      /** The empty header or footer the caret is in, made part of the template, with the caret after `words`. */
+      function fillPlaceholder(words) {
+        const at = P.placeholder;
+        P.placeholder = null;
+        return at ? materializePlaceholder(at.pageId, at.region, words) : null;
+      }
+
+      function materializePlaceholder(pageId, region, words) {
         if (!isActive()) return null;
         const found = M.findPage(state.doc, pageId);
         const page = found && found.page;
@@ -9270,6 +9631,7 @@
         })(frame.children);
         if (!textNode) { textNode = createDocRegionText(region.charAt(0).toUpperCase() + region.slice(1)); frame.children.push(textNode); }
         const block = textNode.props.blocks[0];
+        if (words) block.runs = [Object.assign({}, block.runs && block.runs[0], { text: words })];
         const chainId = frame.props.chain.id;
         const commands = [];
         if (!M.getPath(state.doc, "chains." + chainId)) {
@@ -9286,7 +9648,7 @@
           chain_id: chainId,
           node_id: textNode.id,
           block_id: block.id,
-          offset: 0
+          offset: String(words || "").length
         });
       }
 
@@ -9338,6 +9700,7 @@
       function insertText(text, caretOverride) {
         if (!isActive()) return null;
         let value = String(text || "").trim();
+        if (value) fillPlaceholder("");
         const caret = caretOverride || caretTarget();
         if (!value || !caret || !caret.node_id) return null;
         const info = state.nodeIndex.get(caret.node_id);
@@ -9409,6 +9772,8 @@
         mutateCoveredBlocks: mutateCoveredBlocks,
         insertFlowNode: insertFlowNode,
         insertFlowNodes: insertFlowNodes,
+        fillPlaceholder: fillPlaceholder,
+        leavePlaceholder: function () { P.placeholder = null; },
         insertPageBreak: insertPageBreak,
         appendPageBreak: appendPageBreak,
         insertText: insertText,
@@ -11521,7 +11886,7 @@
     function buildDocToolbar(group, addZoomGroup) {
       const holdSelection = function (btn) {
         // Formatting/menu buttons must not steal the projection's caret.
-        btn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); });
+        btn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); docProjection.fillPlaceholder(""); });
         return btn;
       };
 
@@ -11936,14 +12301,12 @@
 
     // ---- doc-mode image handling ----------------------------------------------
 
-    function clearDocImageSelection() {
-      state.imageFocus = null;
-      if (dom.imageOverlay) { dom.imageOverlay.remove(); dom.imageOverlay = null; }
+    /** The picture selected in the text (one placed on the page is an object like any other), or "". */
+    function docImageId() {
+      const info = state.mode === "doc" && state.selection.length === 1 ? state.nodeIndex.get(state.selection[0]) : null;
+      return info && info.node.type === "image" && info.node.anchor !== "page" ? info.node.id : "";
     }
 
-    function docImageElement(nodeId) {
-      return dom.stage.querySelector('[data-node-type="image"][data-node-id="' + String(nodeId).replace(/"/g, '\\"') + '"], [data-node-type="image"][data-node-id="' + String(nodeId).replace(/"/g, '\\"') + '::part0"]');
-    }
 
     /** The text block an image should float against: the first block of the
      *  nearest text sibling in its chain frame. */
@@ -11968,7 +12331,7 @@
     }
 
     function setDocImageWrap(mode) {
-      const nodeId = state.imageFocus;
+      const nodeId = docImageId();
       if (!nodeId) return;
       const found = M.findNode(state.doc, nodeId);
       if (!found) return;
@@ -11981,84 +12344,43 @@
       runCommands([{ type: "node.set", node_id: nodeId, prop: "anchor", value: anchor }], "image:wrap");
     }
 
-    function selectDocImage(imgEl) {
-      const nodeId = rawNodeId(imgEl.getAttribute("data-node-id") || "");
-      if (!nodeId) return;
-      setSelection([], { keepInspector: true });
-      state.imageFocus = nodeId;
+    /** The keyboard is the picture's once it is clicked. */
+    function holdDocImage(imgEl) {
       if (!imgEl.hasAttribute("tabindex")) imgEl.setAttribute("tabindex", "-1");
       if (!imgEl._fmdeDocCropBound) {
         imgEl._fmdeDocCropBound = true;
         imgEl.addEventListener("dblclick", function (event) { startDocCropFromElement(imgEl, event); });
       }
       try { imgEl.focus({ preventScroll: true }); } catch (err) { imgEl.focus(); }
-      if (!dom.imageOverlay) {
-        dom.imageOverlay = el("div", { class: "fmde-img-overlay" });
-        const chip = el("div", { class: "fmde-img-chip", role: "toolbar", "aria-label": "Image options" });
-        const chipButton = function (label, onClick, title) {
-          const btn = el("button", { type: "button", class: "fmde-btn fmde-btn-labeled", text: label, title: title || label });
-          btn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); ev.stopPropagation(); });
-          btn.addEventListener("click", onClick);
-          return btn;
-        };
-        chip.appendChild(chipButton("In line", function () { setDocImageWrap("inline"); }, "Image on its own line"));
-        chip.appendChild(chipButton("Wrap left", function () { setDocImageWrap("left"); }, "Float left, text wraps right"));
-        chip.appendChild(chipButton("Wrap right", function () { setDocImageWrap("right"); }, "Float right, text wraps left"));
-        if (opts.media && typeof opts.media.pick === "function") {
-          chip.appendChild(chipButton("Replace", function () {
-            Promise.resolve(opts.media.pick({ accept: "image/*", mediaKind: "media" })).then(function (ref) {
-              if (ref && state.imageFocus) runCommands([{ type: "node.set", node_id: state.imageFocus, prop: "props.media", value: ref }], "image:replace");
-            }).catch(function () { /* cancelled */ });
-          }));
-        }
-        chip.appendChild(chipButton("Delete", function () {
-          const target = state.imageFocus;
-          clearDocImageSelection();
-          if (target) runCommands([{ type: "node.remove", node_id: target }], "image:delete");
-        }));
-        dom.imageOverlay.appendChild(chip);
-        const handle = el("div", { class: "fmde-img-handle", title: (globalThis.PlatformLanguage?.text("doc-editor","m_262ffc4610efbc","Drag to resize") ?? "Drag to resize") });
-        handle.addEventListener("pointerdown", function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          try { dom.root.focus({ preventScroll: true }); } catch (err) { dom.root.focus(); }
-          const target = state.imageFocus && docImageElement(state.imageFocus);
-          if (!target) return;
-          const startRect = target.getBoundingClientRect();
-          const startY = ev.clientY;
-          const move = function (moveEv) {
-            const height = Math.max(24, startRect.height + (moveEv.clientY - startY));
-            target.style.height = height + "px";
-            positionDocImageOverlay();
-          };
-          const up = function (upEv) {
-            document.removeEventListener("pointermove", move);
-            document.removeEventListener("pointerup", up);
-            const heightPx = Math.max(24, startRect.height + (upEv.clientY - startY));
-            const scale = state.zoom || 1;
-            const heightPt = Math.round(heightPx / scale * 72 / 96);
-            const found = state.imageFocus && M.findNode(state.doc, state.imageFocus);
-            if (found) runCommands([{ type: "node.set", node_id: state.imageFocus, prop: "frame", value: { ...found.node.frame, h: heightPt } }], "image:resize");
-          };
-          document.addEventListener("pointermove", move);
-          document.addEventListener("pointerup", up);
-        });
-        dom.imageOverlay.appendChild(handle);
-        dom.root.appendChild(dom.imageOverlay);
-      }
-      positionDocImageOverlay();
     }
 
-    function positionDocImageOverlay() {
-      if (!dom.imageOverlay || !state.imageFocus) return;
-      const imgEl = docImageElement(state.imageFocus);
-      if (!imgEl) { clearDocImageSelection(); return; }
-      const rect = imgEl.getBoundingClientRect();
-      const rootRect = dom.root.getBoundingClientRect();
-      dom.imageOverlay.style.left = (rect.left - rootRect.left) + "px";
-      dom.imageOverlay.style.top = (rect.top - rootRect.top) + "px";
-      dom.imageOverlay.style.width = rect.width + "px";
-      dom.imageOverlay.style.height = rect.height + "px";
+    function docImageControls(chrome, nodeId) {
+      const chip = el("div", { class: "fmde-img-chip", role: "toolbar", "aria-label": "Image options" });
+      const chipButton = function (label, onClick, title) {
+        const btn = el("button", { type: "button", class: "fmde-btn fmde-btn-labeled", text: label, title: title || label });
+        btn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); ev.stopPropagation(); });
+        btn.addEventListener("click", onClick);
+        return btn;
+      };
+      chip.appendChild(chipButton("In line", function () { setDocImageWrap("inline"); }, "Image on its own line"));
+      chip.appendChild(chipButton("Wrap left", function () { setDocImageWrap("left"); }, "Float left, text wraps right"));
+      chip.appendChild(chipButton("Wrap right", function () { setDocImageWrap("right"); }, "Float right, text wraps left"));
+      if (opts.media && typeof opts.media.pick === "function") {
+        chip.appendChild(chipButton("Replace", function () {
+          Promise.resolve(opts.media.pick({ accept: "image/*", mediaKind: "media" })).then(function (ref) {
+            if (ref && state.nodeIndex.has(nodeId)) runCommands([{ type: "node.set", node_id: nodeId, prop: "props.media", value: ref }], "image:replace");
+          }).catch(function () { /* cancelled */ });
+        }));
+      }
+      chip.appendChild(chipButton("Delete", function () { runCommands([{ type: "node.remove", node_id: nodeId }], "image:delete"); }));
+      chrome.appendChild(chip);
+      const handle = el("div", { class: "fmde-img-handle", title: (globalThis.PlatformLanguage?.text("doc-editor","m_262ffc4610efbc","Drag to resize") ?? "Drag to resize") });
+      handle.addEventListener("pointerdown", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        resizeItem(nodeId, "se", ev);
+      });
+      chrome.appendChild(handle);
     }
 
     // ---- doc-mode table editing ------------------------------------------------
@@ -12180,10 +12502,17 @@
         dom.tableChip.appendChild(chipButton("Delete table", "delete-table"));
         dom.root.appendChild(dom.tableChip);
       }
-      const tableRect = cellHit.tableEl.getBoundingClientRect();
-      const rootRect = dom.root.getBoundingClientRect();
-      dom.tableChip.style.left = Math.max(8, tableRect.left - rootRect.left) + "px";
-      dom.tableChip.style.top = Math.max(8, tableRect.top - rootRect.top - 40) + "px";
+      placeTableChip();
+      watchOutlines();
+    }
+
+    function placeTableChip() {
+      const table = dom.tableChip && state.tableFocus && itemElements(state.tableFocus.nodeId)[0];
+      if (!table) return;
+      const rect = table.getBoundingClientRect(), rootRect = dom.root.getBoundingClientRect();
+      const left = Math.max(8, rect.left - rootRect.left) + "px", top = Math.max(8, rect.top - rootRect.top - 40) + "px";
+      if (dom.tableChip.style.left !== left) dom.tableChip.style.left = left;
+      if (dom.tableChip.style.top !== top) dom.tableChip.style.top = top;
     }
 
     function showTableCellContextMenu(cellHit, clientX, clientY) {
@@ -12875,13 +13204,24 @@
       };
       dom.headerChip.appendChild(checkboxRow("Different first page", "different_first"));
       dom.headerChip.appendChild(checkboxRow("Different odd & even", "different_odd_even"));
-      const rect = regionEl.getBoundingClientRect();
-      const stageRect = dom.stage.getBoundingClientRect();
-      dom.headerChip.style.left = Math.max(8, rect.left - stageRect.left) + "px";
-      dom.headerChip.style.top = Math.max(8, rect.bottom - stageRect.top + 4) + "px";
+      dom.headerChip._fmdeRegion = regionEl;
       // The stage is the scrolling document coordinate system. Owning the chip
       // here keeps it attached to its header/footer as the canvas scrolls.
       dom.stage.appendChild(dom.headerChip);
+      placeHeaderChip();
+      watchOutlines();
+    }
+
+    function placeHeaderChip() {
+      if (!dom.headerChip) return;
+      let region = dom.headerChip._fmdeRegion;
+      if (!region.isConnected) region = dom.stage.querySelector('[data-page-region="' + cssq(region.getAttribute("data-page-region")) + '"]');
+      if (!region) { hideHeaderOptionsChip(); return; }
+      dom.headerChip._fmdeRegion = region;
+      const rect = region.getBoundingClientRect(), stageRect = dom.stage.getBoundingClientRect();
+      const left = Math.max(8, rect.left - stageRect.left) + "px", top = Math.max(8, rect.bottom - stageRect.top + 4) + "px";
+      if (dom.headerChip.style.left !== left) dom.headerChip.style.left = left;
+      if (dom.headerChip.style.top !== top) dom.headerChip.style.top = top;
     }
 
     function hideHeaderOptionsChip() {
@@ -15286,6 +15626,7 @@
       return {
         state: state, dom: dom, M: M, el: el, samples: samples, host: opts.settingsTray, emit: emit, can: can,
         rawNodeId: function (id) { return rawNodeId(String(id || "").replace(/::part\d+$/, "")); },
+        isBody: isDocumentBodyFrame, itemBehind: itemBehind, select: function (id) { if (state.selection.length !== 1 || state.selection[0] !== id) setSelection([id]); },
         setOpen: function (open) { setSideCollapsed("inspector", !open); },
         commit: function (commands, label) { return commitGuarded(commands, label); },
         commitText: function () { if (state.textEditing) commitTextEdit(); docProjection.commitNow("fullview"); },
@@ -15331,11 +15672,11 @@
         docProjection.reset();
         closeComponentCard();
         state.doc = reconcileAgentDocument(doc, !!(setOptions && setOptions.source === "agent"));
+        M.settleLostNodes(state.doc);
         if (samples) samples.bindsToText(state.doc);
         state.policy = computePolicy();
         state.flags = computeFlags(state.profile);
         engine.clear();
-        state.selection = [];
         state.selectedPageId = null;
         state.enterFrameId = null;
         state.dirty = false;
@@ -15344,7 +15685,7 @@
         }
         state.renderHandle = null;
         dom.stage.innerHTML = "";
-        rebuildNodeIndex();
+        pruneSelection();
         if (state.mode === "doc") ensureDocumentBodyFrame();
         renderCanvas();
         refreshChrome();
@@ -15356,6 +15697,7 @@
         const list = Array.isArray(commands) ? commands.filter(Boolean) : [];
         return engine.apply(list, { label: label || "batch" });
       },
+      outlineProblems: outlineProblems, outlineSteps: function () { return outlines.steps.slice(); },
       undo: function () { return performUndo(); },
       redo: function () { return performRedo(); },
       select: function (ids) {
@@ -15410,6 +15752,8 @@
     // Repair previously saved Doc/agent-generated region scaffolds as they are
     // opened, without rewriting custom visual page geometry.
     state.doc = reconcileAgentDocument(state.doc, false);
+    // What an earlier drag left outside every page is brought back; it is saved with the next edit, not by looking.
+    M.settleLostNodes(state.doc);
     if (samples) samples.bindsToText(state.doc);
     state.policy = computePolicy();
     const requestedProfile = PROFILE_FLAGS[opts.profile] ? opts.profile : (state.policy.base_profile && PROFILE_FLAGS[state.policy.base_profile] ? state.policy.base_profile : "document");

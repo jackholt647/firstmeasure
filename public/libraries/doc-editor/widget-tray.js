@@ -82,10 +82,7 @@
 .fmde-tray-ask{padding:12px;border-radius:12px;background:color-mix(in srgb,#f79009 12%,transparent)}
 .fmde-tray-ask .fmde-tray-fields{margin-top:10px}
 .fmde-tray-foot{display:flex;flex-wrap:wrap;gap:8px;padding-top:2px}
-.fmde-tray-mark{outline:2px solid var(--fmde-accent)!important;outline-offset:4px;border-radius:3px}
-.fmde-tray-mark[data-tray-part]{border-radius:0}
-.fmde-tray-mark[data-tray-part=first]{clip-path:inset(-8px -8px -3px)}.fmde-tray-mark[data-tray-part=middle]{clip-path:inset(-3px -8px)}.fmde-tray-mark[data-tray-part=last]{clip-path:inset(-3px -8px -8px)}
-.fmde-tray-on.fmde-mode-doc .fmde-stage :is([data-node-type=repeater],[data-node-type=component_ref],[data-node-type=image],[data-node-type=widget]):not(.fmde-tray-mark):hover{outline:1px solid color-mix(in srgb,var(--fmde-accent) 55%,transparent);outline-offset:4px;border-radius:3px}
+.fmde-tray-on.fmde-mode-doc .fmde-stage :is([data-node-type=repeater],[data-node-type=component_ref],[data-node-type=image],[data-node-type=widget]):not(.fmde-picked):hover{outline:1px solid color-mix(in srgb,var(--fmde-accent) 55%,transparent);outline-offset:4px;border-radius:3px}
 .fmde-tray-on.fmde-mode-doc .fmde-stage :is([data-node-type=repeater],[data-node-type=component_ref],[data-node-type=image],[data-node-type=widget]) *{outline-color:transparent!important}
 .fmde-tray-on.fmde-mode-doc .fmde-stage :is([data-node-type=repeater],[data-node-type=component_ref],[data-node-type=image]){cursor:pointer}
 .fmde-docedit .fmdoc-run--sample,.fmde-textedit .fmdoc-run--sample{border-radius:3px;box-shadow:0 1px 0 0 color-mix(in srgb,var(--fmde-accent) 40%,transparent);cursor:default}
@@ -189,7 +186,7 @@
     dom.inspector.appendChild(tray);
     dom.inspector.setAttribute('role', 'complementary');
     dom.inspector.setAttribute('aria-label', t('tray_label', 'Settings'));
-    let subject = null, drawn = '', full = null, leave = null, marked = [], openMore = false;
+    let subject = null, drawn = '', full = null, leave = null, openMore = false;
 
     const nodeOf = (id) => { const info = state.nodeIndex.get(id); return info ? info.node : null; };
     const fa = (name) => el('i', { class: `fa-solid ${name || 'fa-sliders'}`, 'aria-hidden': 'true' });
@@ -215,6 +212,14 @@
     }
 
     const framed = (node) => { const style = obj(node.style); return !obj(node.props).page_region && !obj(node.props).chain && (!!style.fill || !!style.stroke || !!style.border || !!text(node.name)); };
+    /** Whether a node is an item the tray opens for, and the item of the body a node is (words are not one). */
+    const offers = (node) => /^(widget|repeater|component_ref|image|table|shape)$/.test(node.type) || (node.type === 'frame' && framed(node));
+    function itemOf(id) {
+      const info = state.nodeIndex.get(id);
+      if (!info || !offers(info.node)) return '';
+      for (let at = info; at; at = at.parentId ? state.nodeIndex.get(at.parentId) : null) if (editor.isBody(at.node)) return groupOf(id).id;
+      return '';
+    }
     /** The item an element belongs to, or null when it is words or empty page. */
     function subjectOf(target) {
       let at = target && target.closest ? target.closest('[data-node-id]') : null;
@@ -223,7 +228,7 @@
         const id = editor.rawNodeId(at.getAttribute('data-node-id') || ''), node = nodeOf(id);
         if (node) {
           if (node.type === 'text') return null;
-          if (/^(widget|repeater|component_ref|image|table|shape)$/.test(node.type)) { const group = groupOf(id); return { kind: 'node', id: group.id, ids: group.ids }; }
+          if (node.type !== 'frame' && offers(node)) { const group = groupOf(id); return { kind: 'node', id: group.id, ids: group.ids }; }
           if (node.type === 'frame' && framed(node) && at === target.closest('[data-node-id]')) return { kind: 'node', id, ids: [id] };
         }
         at = at.parentElement ? at.parentElement.closest('[data-node-id]') : null;
@@ -244,7 +249,7 @@
       const from = down; down = null;
       if (!from || state.mode === 'preview' || Math.hypot(event.clientX - from.x, event.clientY - from.y) > 5) return;
       if (event.target.closest && event.target.closest('.fmde-handle,.fmde-doc-object-chrome button,.fmde-popover,.fmde-menu,.fmde-doc-add-page,.fmde-object-layout')) return;
-      const found = subjectAt(event.clientX, event.clientY);
+      const behind = editor.itemBehind(event.clientX, event.clientY), found = behind ? subjectOf(dom.stage.querySelector(`[data-node-id="${behind.replace(/"/g, '\\"')}"]`)) : subjectAt(event.clientX, event.clientY);
       // After the editor has made its own selection from the same click.
       if (found) root.setTimeout(() => { if (!state.destroyed) show(found); }, 0);
     }, true);
@@ -255,7 +260,7 @@
     function show(next) {
       const before = subject;
       subject = next;
-      mark();
+      if (next.kind === 'node' && state.mode !== 'preview' && !state.textEditing) editor.select(next.id);
       if (!isOpen()) { openMore = false; draw(false); editor.setOpen(true); emit(); return; }
       if (!same(before, next)) { openMore = false; draw(true); emit(); }
     }
@@ -264,28 +269,10 @@
       editor.setOpen(false);
       if (leave) { const done = leave; root.setTimeout(() => { try { done(); } catch (error) { /* gone */ } }, 300); leave = null; }
       subject = null;
-      mark();
       emit();
       if (dom.root.focus) dom.root.focus({ preventScroll: true });
     }
     const emit = () => editor.emit('tray', subject ? Object.assign({ open: isOpen() }, subject) : { open: false });
-
-    /** The item being set up is outlined where it stands, in every part a page break made of it. */
-    function mark() {
-      for (const entry of marked) { entry.classList.remove('fmde-tray-mark'); entry.removeAttribute('data-tray-part'); }
-      marked = [];
-      if (!subject || subject.kind !== 'node' || state.mode === 'preview') return;
-      const node = nodeOf(subject.id);
-      if (!node || (state.selection.indexOf(subject.id) !== -1 && node.type === 'widget')) return;
-      const ids = subject.ids || [subject.id];
-      for (const id of ids) {
-        for (const entry of dom.stage.querySelectorAll(`[data-node-id="${String(id).replace(/["\\]/g, '\\$&')}"]`)) { entry.classList.add('fmde-tray-mark'); marked.push(entry); }
-      }
-      // Column titles, rows and totals read as one item: one outline around the parts that stand together on a page.
-      const pages = new Map();
-      for (const entry of marked) { const page = entry.closest('.fmdoc-page'); pages.set(page, (pages.get(page) || []).concat(entry)); }
-      for (const parts of pages.values()) if (parts.length > 1) parts.forEach((entry, at) => entry.setAttribute('data-tray-part', at === 0 ? 'first' : at === parts.length - 1 ? 'last' : 'middle'));
-    }
 
     // ---- what an item offers -------------------------------------------------------------------------------------
 
@@ -851,7 +838,7 @@
     }
 
     return {
-      subjectOf, subjectAt, show, close, mark, openFull, closeFull, isOpen,
+      subjectOf, subjectAt, offers, itemOf, parts: (id) => groupOf(id).ids, show, close, openFull, closeFull, isOpen,
       showNode(id) { const group = groupOf(id); if (nodeOf(group.id)) show({ kind: 'node', id: group.id, ids: group.ids }); },
       /** Something was selected another way than by a click on the page: an open tray goes to it. */
       follow(ids) {
@@ -870,7 +857,7 @@
       /** The document changed, or the item was drawn again. */
       refresh(reason) {
         if (subject && subject.kind === 'node' && !nodeOf(subject.id)) { close(); return; }
-        if (reason === 'render') { mark(); return; }
+        if (reason === 'render') return;
         if (full && full.page) return;
         if (full) { if (!full.view.contains(document.activeElement) || document.activeElement === full.view) refreshFull(); return; }
         if (isOpen() && subject && subject.kind !== 'template' && !(scroll.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) draw(false);

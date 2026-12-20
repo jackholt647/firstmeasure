@@ -947,6 +947,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       if (f.rotation) elm.style.transform = "rotate(" + f.rotation + "deg)";
     } else {
       elm.style.position = "absolute";
+      if (node && node.props && node.props.near && !responsiveView) elm.setAttribute("data-near", JSON.stringify(node.props.near));
       const responsiveX = responsiveView && !autoResize && f.position && f.position.x
         ? responsiveHorizontalCss(f.position.x)
         : null;
@@ -3071,6 +3072,35 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
   }
 
   /** Lay out every flow chain (runs in staging, before the legacy paginate). */
+  /** Every piece on the pages that a node or a paragraph was drawn in, in order. */
+  function nearParts(within, id) {
+    const name = String(id || "").replace(/["\\]/g, "\\$&");
+    return Array.from(within.querySelectorAll('[data-block-id="' + name + '"],[data-node-id="' + name + '"],[data-node-id^="' + name + '::part"]')).filter((item) => !item.closest('[data-chrome="true"]'));
+  }
+
+  /**
+   * An item put on a page that only exists while the text needs it (props.near: { id, part, dy }) stands beside the
+   * paragraph or list it was put next to, on whatever page that is now, at its own left and kept on the page.
+   */
+  function placeNear(state) {
+    const within = state.staging || state.scaleWrap;
+    for (const item of Array.from(within.querySelectorAll("[data-near]"))) {
+      let near = null;
+      try { near = JSON.parse(item.getAttribute("data-near")); } catch (error) { continue; }
+      const parts = nearParts(within, near && near.id).filter((part) => !item.contains(part));
+      const beside = parts[Math.min(parts.length - 1, Math.max(0, Number(near.part) || 0))];
+      const pageEl = beside && beside.closest(".fmdoc-page");
+      const content = pageEl && pageEl.querySelector(":scope > .fmdoc-page-content");
+      if (!content) continue;
+      const rect = pageEl.getBoundingClientRect();
+      const scale = pageEl.offsetHeight ? rect.height / pageEl.offsetHeight : 1;
+      const top = (beside.getBoundingClientRect().top - rect.top) / (scale || 1) + (Number(near.dy) || 0) * PT_TO_PX;
+      if (Number(item.style.zIndex) > 0) content.appendChild(item);
+      else content.insertBefore(item, content.firstChild);
+      item.style.top = pt(Math.max(0, Math.min(top, pageEl.offsetHeight - item.offsetHeight)) / PT_TO_PX);
+    }
+  }
+
   function layoutChains(state) {
     const rctx = state.rctx;
     if (!rctx) return;
@@ -3750,6 +3780,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
           layoutChains(state); // v2 flow chains (may append auto pages)
           paginate(state); // legacy overflow:"paginate" flow frames
         }
+        placeNear(state);
         applyHeaderVariants(state);
         fillPageNumbers(state);
         fillFootnotes(state); // needs staged geometry for the per-page strips
@@ -3764,6 +3795,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         const fluid = docOf(state).kind === "view" && paper.fill;
         state.scaleWrap.style.transform = scale === 1 ? "" : "scale(" + scale + ")";
         state.root.style.width = fluid ? "100%" : paper.w_pt * PT_TO_PX * scale + "px";
+        // Once more where it is shown: lines round to whole pixels of their own at another size.
+        if (docOf(state).kind !== "view") placeNear(state);
         if (docOf(state).kind === "view") {
           const hostWidth = state.container && state.container.getBoundingClientRect
             ? state.container.getBoundingClientRect().width
@@ -3806,7 +3839,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     markupOverlayElement,
     // Editor live-preview hook: retarget a shape SVG's geometry + image fill
     // to an in-gesture frame without a rebuild.
-    syncShapeSvg,
+    syncShapeSvg, nearParts,
     PT_TO_PX,
     STYLE_ELEMENT_ID,
     rendererCss: RENDERER_CSS,
