@@ -5,8 +5,10 @@
 // portal, the list placed in a box as wide as the panel.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -51,6 +53,24 @@ const overflow = (page) => page.evaluate(() => {
   return { body: body.scrollWidth - body.clientWidth, panels: panels.scrollWidth - panels.clientWidth };
 });
 
+// GP-699: My Contacts' page classes belong to it. The crew Today app also called its page .ct-shell and its tile text
+// .ct-body, so once Today had loaded its padding, background and grid landed on My Contacts (the extra margin around
+// the tiles). No other library may style these names.
+test('no other library styles My Contacts page classes', () => {
+  const root = fileURLToPath(new URL('../public/libraries/', import.meta.url));
+  const clashes = [];
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !/\.(js|css)$/.test(entry.name)) continue;
+    const file = relative(root, join(entry.parentPath || entry.path, entry.name)).replaceAll('\\', '/');
+    if (file.startsWith('apps/contacts/')) continue;
+    const text = readFileSync(join(root, file), 'utf8');
+    for (const name of ['ct-shell', 'ct-body', 'ct-top', 'ct-title', 'ct-grid', 'ct-card']) {
+      if (new RegExp(`\\.${name}(?![\\w-])`).test(text)) clashes.push(`${file}: .${name}`);
+    }
+  }
+  assert.deepEqual(clashes, []);
+});
+
 test('desktop list fits every width and collapses projects to a count that opens them', async () => {
   const browser = await chromium.launch({ executablePath: CHROME });
   try {
@@ -92,6 +112,12 @@ test('desktop tiles: two columns at the reporter width, projects as a short list
       more: document.querySelector('.ct-card:last-child .ct-more')?.textContent.replace(/\s+/g, ' ').trim()
     }));
     assert.ok(tiles.columns >= 2, `at least two columns (got ${tiles.columns})`);
+    // GP-699: the same header and tile measures as My Projects (projects/viewer.js .v-title h1 and .v-grid).
+    const measures = await page.evaluate(() => {
+      const style = (selector) => getComputedStyle(document.querySelector(selector));
+      return { title: style('.ct-title h2').fontSize, gap: style('.ct-grid').gap, min: style('.ct-grid').gridTemplateColumns, shell: style('.ct-shell').padding };
+    });
+    assert.deepEqual({ title: measures.title, gap: measures.gap, shell: measures.shell }, { title: '26px', gap: '16px', shell: '0px' });
     assert.deepEqual(tiles.rows, [1, 2, 3, 3], 'up to three entries, no empty placeholders');
     assert.match(tiles.more, /2 more/);
     // GP-571: one avatar (the profile photo when there is one, never a second big picture) and the whole phone number.

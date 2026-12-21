@@ -59,7 +59,7 @@
   const weekday = (value) => toDate(value)?.toLocaleDateString(locale(), { weekday:'short' }) || '';
 
   const css = `
-    .ct-shell{--ct-bg:var(--fm-bg,#f0f2f5);--ct-surface:var(--fm-surface,#fff);--ct-soft:var(--fm-surface-2,#f8fafc);--ct-chip:var(--fm-surface-3,#f2f4f7);--ct-text:var(--fm-text,#101828);--ct-text-2:var(--fm-text-2,#344054);--ct-muted:var(--fm-text-3,#667085);--ct-faint:var(--fm-text-4,#98a2b3);--ct-line:var(--fm-border,#e4e7ec);--ct-danger:var(--fm-danger,#b42318);--ct-danger-soft:var(--fm-danger-soft,#fef3f2);--ct-shadow:var(--fm-shadow-sm,0 1px 2px rgba(16,24,40,.06));
+    .ct-today{--ct-bg:var(--fm-bg,#f0f2f5);--ct-surface:var(--fm-surface,#fff);--ct-soft:var(--fm-surface-2,#f8fafc);--ct-chip:var(--fm-surface-3,#f2f4f7);--ct-text:var(--fm-text,#101828);--ct-text-2:var(--fm-text-2,#344054);--ct-muted:var(--fm-text-3,#667085);--ct-faint:var(--fm-text-4,#98a2b3);--ct-line:var(--fm-border,#e4e7ec);--ct-danger:var(--fm-danger,#b42318);--ct-danger-soft:var(--fm-danger-soft,#fef3f2);--ct-shadow:var(--fm-shadow-sm,0 1px 2px rgba(16,24,40,.06));
       height:100%;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;background:var(--ct-bg);color:var(--ct-text);font-family:inherit;padding:10px 14px calc(18px + env(safe-area-inset-bottom))}
     .ct-page{width:min(720px,100%);margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
     .ct-date{margin:2px 2px 0;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;color:var(--ct-muted);font-size:13px;font-weight:700;line-height:1.3}.ct-date strong{color:var(--ct-text-2);font-weight:800}
@@ -76,30 +76,30 @@
     .ct-tile:hover{background:var(--ct-soft)}.ct-tile:active{background:var(--fm-pressed,rgba(16,24,40,.08))}.ct-tile:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
     .ct-ico{position:relative;width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font-size:16px;background:color-mix(in srgb,var(--ct-type) 14%,var(--ct-surface));color:color-mix(in srgb,var(--ct-type) 82%,var(--ct-text))}
     .ct-mark{position:absolute;right:-3px;top:-3px;width:12px;height:12px;border-radius:999px;background:var(--ct-danger);border:2px solid var(--ct-surface)}
-    .ct-body{min-width:0;display:grid;gap:2px}
-    .ct-body strong{font-size:14px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .ct-body span{font-size:12px;font-weight:600;color:var(--ct-muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .ct-body .ct-late{color:var(--ct-danger);font-weight:700}
+    .ct-tile-copy{min-width:0;display:grid;gap:2px}
+    .ct-tile-copy strong{font-size:14px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ct-tile-copy span{font-size:12px;font-weight:600;color:var(--ct-muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ct-tile-copy .ct-late{color:var(--ct-danger);font-weight:700}
     .ct-when{display:grid;justify-items:end;gap:1px;text-align:right;white-space:nowrap}
     .ct-when small{font-size:10px;font-weight:700;color:var(--ct-muted);text-transform:uppercase;letter-spacing:.04em}
     .ct-when strong{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
-    .ct-tile.past .ct-body strong,.ct-tile.past .ct-when strong{color:var(--ct-text-2)}.ct-tile.past .ct-ico{opacity:.72}
+    .ct-tile.past .ct-tile-copy strong,.ct-tile.past .ct-when strong{color:var(--ct-text-2)}.ct-tile.past .ct-ico{opacity:.72}
     .ct-leg{display:flex;align-items:center;gap:8px;min-height:28px;margin:-2px 0;padding:0 0 0 30px;position:relative;color:var(--ct-muted);font-size:12px;font-weight:650}
     .ct-leg:before{content:"";position:absolute;left:31px;top:-4px;bottom:-4px;border-left:2px dotted var(--ct-line)}
     .ct-leg i{position:relative;z-index:1;width:24px;height:24px;margin-left:-11px;border-radius:999px;background:var(--ct-chip);color:var(--ct-text-2);display:grid;place-items:center;font-size:11px}
     .ct-leg b{color:var(--ct-text-2);font-weight:750}
     /* Shared Crew pieces drawn on Today (to-dos, equipment, the clock bar) take the theme here too. */
-    .ct-shell .crew-todo-item,.ct-shell .crew-row{background:var(--ct-surface);border-color:var(--ct-line);color:var(--ct-text)}
-    .ct-shell .crew-todo-copy span,.ct-shell .crew-row-copy span{color:var(--ct-muted)}
-    .ct-shell .crew-todo-due{color:var(--ct-text-2)}.ct-shell .crew-todo-due.past{color:var(--ct-danger)}
-    .ct-shell .crew-cl-check{width:28px;height:28px;background:var(--ct-surface);border-color:var(--fm-border-strong,#d0d5dd)}
-    .ct-shell .crew-btn{min-height:44px;background:var(--ct-surface);border-color:var(--fm-border-strong,#d0d5dd);color:var(--ct-text-2)}
-    .ct-shell .crew-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-    .ct-shell .crew-btn.danger{background:var(--ct-danger-soft);border-color:var(--fm-danger-line,#fecdca);color:var(--ct-danger)}
-    .ct-shell .crew-clock{margin-top:2px;background:color-mix(in srgb,var(--fm-elevated,#fff) 94%,transparent);border-color:var(--ct-line);color:var(--ct-text);box-shadow:var(--fm-shadow-lg,0 18px 48px rgba(15,23,42,.16))}
-    .ct-shell .crew-clock-copy span{color:var(--ct-muted)}
-    .ct-shell .crew-clock .crew-project-icon{background:var(--ct-chip);color:var(--ct-text-2)}
-    @media(min-width:720px){.ct-shell{padding:20px 24px 28px}.ct-page{gap:14px}}
+    .ct-today .crew-todo-item,.ct-today .crew-row{background:var(--ct-surface);border-color:var(--ct-line);color:var(--ct-text)}
+    .ct-today .crew-todo-copy span,.ct-today .crew-row-copy span{color:var(--ct-muted)}
+    .ct-today .crew-todo-due{color:var(--ct-text-2)}.ct-today .crew-todo-due.past{color:var(--ct-danger)}
+    .ct-today .crew-cl-check{width:28px;height:28px;background:var(--ct-surface);border-color:var(--fm-border-strong,#d0d5dd)}
+    .ct-today .crew-btn{min-height:44px;background:var(--ct-surface);border-color:var(--fm-border-strong,#d0d5dd);color:var(--ct-text-2)}
+    .ct-today .crew-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    .ct-today .crew-btn.danger{background:var(--ct-danger-soft);border-color:var(--fm-danger-line,#fecdca);color:var(--ct-danger)}
+    .ct-today .crew-clock{margin-top:2px;background:color-mix(in srgb,var(--fm-elevated,#fff) 94%,transparent);border-color:var(--ct-line);color:var(--ct-text);box-shadow:var(--fm-shadow-lg,0 18px 48px rgba(15,23,42,.16))}
+    .ct-today .crew-clock-copy span{color:var(--ct-muted)}
+    .ct-today .crew-clock .crew-project-icon{background:var(--ct-chip);color:var(--ct-text-2)}
+    @media(min-width:720px){.ct-today{padding:20px 24px 28px}.ct-page{gap:14px}}
   `;
   Portal.util?.injectCSS?.('crew_today', css);
 
@@ -141,7 +141,7 @@
     const overdue = kind === 'overdue';
     return `<button type="button" class="ct-tile ${kind}" data-crew-project="${esc(clean(tile.id || tile.project_id))}"${tileStyle(tile)}>
       ${tileIcon(tile, overdue)}
-      <span class="ct-body"><strong>${esc(clean(tile.title) || 'Project')}</strong>${subLine(tile)}${extra}</span>
+      <span class="ct-tile-copy"><strong>${esc(clean(tile.title) || 'Project')}</strong>${subLine(tile)}${extra}</span>
       <span class="ct-when">${when}</span>
     </button>`;
   }
@@ -216,7 +216,7 @@
     })();
     const remember = () => { try { localStorage.setItem(storageKey, JSON.stringify(openState)); } catch (_) { /* private mode: state lasts for the visit */ } };
 
-    root.innerHTML = `<div class="ct-shell"><div class="ct-page">
+    root.innerHTML = `<div class="ct-today"><div class="ct-page">
       <p class="ct-date" data-today-date></p>
       <div data-dashboard style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px">${crew.stateHtml('loading', tx('m_efa049112bce9f', 'Loading your day'))}</div>
       <div data-my-todos></div>
