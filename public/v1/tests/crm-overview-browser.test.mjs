@@ -185,7 +185,12 @@ function withHandoffs(raw) {
   scope.outcomes = (Array.isArray(scope.outcomes) ? scope.outcomes : []).filter((o) => o.kind !== 'won');
   const lostOut = scope.outcomes.find((o) => o.kind === 'lost');
   if (lostOut) Object.assign(lostOut, { count: Number(lostOut.count) || 5, from: before, auto_from: (lostOut.auto_from || []).filter((f) => before.includes(f)) });
-  else scope.outcomes.push({ id: 'lost', kind: 'lost', label: 'Lost', count: 5, value_cents: 0, from: before, auto_from: [], refs: [], automation_list: [], window_days: 30 });
+  // Lost as a movement rule makes it (docs/architecture/crm-overview.md "Movement rules"): from every stage before
+  // Signed, the rule's ref on each arrow, the rule listed on the board.
+  else {
+    const rule = { ref: 'test:rule-lost', title: 'Lost before Signed', when: 'Can come from every stage before “Signed”', then: ['Draws an arrow to Lost from each'], phase: 'enter', source: 'movement_rule', trigger: { kind: 'rule', event: 'movement', label: '' }, topic: 'pipeline', enabled: true, edit: { where: 'project_scopes' } };
+    scope.outcomes.push({ id: `${scope.id}>lost`, kind: 'lost', label: 'Lost', count: 5, value_cents: 0, from: before, auto_from: [], from_refs: Object.fromEntries(before.map((f) => [f, [rule.ref]])), refs: [rule.ref], automation_list: [rule], window_days: 30 });
+  }
   if (bigCounts) scope.stages.forEach((st, i) => { st.count = [150, 1240, 87, 312, 64, 9][i % 6]; st.value_cents = st.count * 1_450_000; st.avg_days_in_stage = 3 + i; st.automations = { total: 3 + i, by_topic: { messages: 2, tasks: 1 + i } }; });
   // A chain: Install hands off to Warranty, and Warranty back to the sales pipeline (already shown: a plain pill).
   const install = Object.assign(linked('test_install', 'Install', ['Order', 'Install', 'Inspect']), { color: '#dc2626', icon: 'fa-house-chimney' }), warranty = linked('test_warranty', 'Warranty', ['Registered', 'Claim']);
@@ -686,6 +691,31 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     // One head per destination for the buses: Lost and Won are reached from every stage, by one trunk each.
     const lostHeads = closed.heads.filter((to) => /^oc:[^~].*lost$/.test(to)).length;
     assert.equal(lostHeads, 1, `one arrowhead into Lost: ${closed.heads}`);
+
+    // A click on an arrow drops down what makes it (here the Lost rule) and lights it on its board; Escape closes it.
+    const point = await page.locator(TILE).evaluate((tile) => {
+      const path = [...tile.querySelectorAll('.crm-ov-arrows .crm-ov-bhit')].find((p) => /lost$/.test(p.dataset.to));
+      if (!path) return null;
+      const at = path.getPointAtLength(path.getTotalLength() * 0.3), m = path.getScreenCTM();
+      return { x: at.x * m.a + at.y * m.c + m.e, y: at.x * m.b + at.y * m.d + m.f };
+    });
+    assert.ok(point, 'the arrow into Lost can be clicked');
+    await page.mouse.click(point.x, point.y);
+    await page.waitForSelector('.crm-ov-arrowpop', { timeout: 3000 });
+    await page.waitForTimeout(350);
+    const reasons = await page.evaluate((T) => ({
+      items: [...document.querySelectorAll('.crm-ov-arrowpop [data-ov-arrow-ref]')].map((b) => [b.dataset.ovArrowRef, b.querySelector('b').textContent]),
+      lit: [...document.querySelectorAll(`${T} .is-lit`)].map((el) => el.dataset.ovRefs),
+      faded: document.querySelector(`${T} .crm-ov-arrows`).classList.contains('has-arrow'),
+      head: document.querySelector('.crm-ov-arrowpop h4').textContent.trim()
+    }), TILE);
+    await shot(page, 'arrow-reasons');
+    assert.deepEqual(reasons.items, [['test:rule-lost', 'Lost before Signed']], `the arrow's reasons: ${JSON.stringify(reasons)}`);
+    assert.ok(reasons.lit.length >= 1 && reasons.lit.every((r) => r.split(' ').includes('test:rule-lost')) && reasons.faded && /Lost$/.test(reasons.head), `lit on its board: ${JSON.stringify(reasons)}`);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.crm-ov-arrowpop', { state: 'detached', timeout: 3000 });
+    assert.equal(await page.locator(`${TILE} .is-lit`).count(), 0, 'closing unlights it');
+    await page.mouse.move(2, 2);
 
     // Idle: nothing changes and nothing runs.
     const idle = () => page.locator(TILE).evaluate((tile) => new Promise((done) => {

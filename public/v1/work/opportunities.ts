@@ -64,6 +64,12 @@ export async function setOpportunityOutcome(orgId: string, input: { project_id?:
     }
     return { project_id: projectId, plans: [] };
   }
+  // A movement rule that enforces where a lead may be lost from (or cancelled from, for a cancellation in the window)
+  // refuses the whole change before anything is stopped.
+  if (input.outcome === "lost" && reason !== "merged") for (const plan of plans) {
+    const refused = await refusedLoss(orgId, plan, reason);
+    if (refused) throw conflict("movement_refused", refused);
+  }
   const changed: JsonObject[] = [];
   for (const plan of plans) {
     const planId = text(plan.id);
@@ -85,6 +91,37 @@ export async function setOpportunityOutcome(orgId: string, input: { project_id?:
   }
   for (const id of new Set(changed.map(plan => text(plan.project_id)).filter(Boolean))) await syncProjectWorkProjection(orgId, id);
   return { project_id: projectId, plans: changed };
+}
+
+/** The stage a plan's lead is in now: a manual stage override, else its active stage, else its ready one (bare id). */
+export function currentStage(plan: JsonObject, nodes: JsonObject[]): string {
+  const manual = text(object(object(plan.metadata).manual_stage_override).stage_id);
+  if (manual) return manual;
+  const stages = nodes.filter(node => text(node.terminology_key).endsWith("stage"));
+  const at = stages.find(node => text(node.status) === "active") || stages.find(node => text(node.status) === "ready");
+  return at ? text(at.template_node_id || at.id) : "";
+}
+
+/**
+ * Why a plan may not be lost from where it is, in words, or "" when it may (docs/architecture/crm-overview.md,
+ * "Movement rules"): its scope's enforcing rule into Lost, or into Cancelled when the loss is a cancellation in the
+ * window, does not allow the stage the lead is in. A scope with no such rule allows a loss from anywhere.
+ */
+async function refusedLoss(orgId: string, plan: JsonObject, reason: string): Promise<string> {
+  const templateId = text(plan.template_id);
+  if (!templateId) return "";
+  const { readScopeTemplateVersion } = await import("../scopes/storage.js");
+  const template = await readScopeTemplateVersion(orgId, text(plan.branch_id) || "default", templateId).catch(() => null);
+  if (!template) return "";
+  const { CANCELLED_IN_WINDOW_REASON } = await import("../crm/rescission.js");
+  const { refusingRule, ruleFromWords, templateStageOrder } = await import("./movement-rules.js");
+  const target = reason === CANCELLED_IN_WINDOW_REASON ? "cancelled" as const : "lost" as const;
+  const stage = currentStage(plan, await listNodeRecords(orgId, { plan_id: text(plan.id) }));
+  const rule = refusingRule(template.definition, { kind: target }, stage);
+  if (!rule) return "";
+  const stages = templateStageOrder(template.definition);
+  const here = stages.find(item => item.id === stage)?.title || stage;
+  return `A lead in “${here}” can’t be ${target === "lost" ? "marked lost" : "cancelled"} here. ${rule.description || `${ruleFromWords(rule, stages)}.`}`;
 }
 
 /** A plan of an intake scope: pre-scope behavior that leaves its project a new lead. */

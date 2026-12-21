@@ -670,6 +670,15 @@ export async function listCallLists(orgIdValue: unknown) {
   }), orgId));
 }
 
+/** Which flow each list plays (a call list's call script, a flow list's flow), by list key: lists with none are left
+ * out. A read only, for the automation inventory: it runs no projection. */
+export async function listFlowsByKey(orgIdValue: unknown): Promise<Map<string, string>> {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue);
+  const rows = (await withCallListDb(async db => (await db.prepare(`SELECT list_key, flow_id FROM crm_call_lists WHERE organization_id=? AND COALESCE(flow_id,'')<>''`).all(orgId)) as unknown[], orgId));
+  return new Map(rows.map(rowObject).map(row => [cleanText(row.list_key), cleanText(row.flow_id)] as [string, string]).filter(([key, flow]) => key && flow));
+}
+
 // ---- Generic lists: reading, taking the next entry, and what happened to it ---------------------------------------
 // docs/architecture/list-actions.md, "Lists". The Calls tab keeps its own queue and claims (comms/calls); these are for
 // the list runner (public/libraries/list-actions/list-runner.js), which works any kind of list.

@@ -34,6 +34,11 @@ export type MapPhase = "enter" | "during" | "exit";
 export type MapAutomation = {
   ref: string; title: string; when: string; then: string[]; phase: MapPhase;
   trigger: { kind: string; event: string; label: string }; topic: string; enabled: boolean; edit: Record<string, string>;
+  /** `movement_rule` for a movement rule (work/movement-rules.ts), else where the automation is declared. */
+  source: string;
+  /** An automation that sends the lead into a flow (a call list's call script): that flow's outcomes, each with what it
+   * does. They act from this automation's stage, so their moves are arrows from it. */
+  outcomes?: MapAutomation[];
 };
 /**
  * A lead source as an entry board before the first stage: its open leads in the view and where its leads go. `kind`
@@ -57,10 +62,12 @@ export type MapSource = {
 /** An end of the pipeline. Counts for won, lost and cancelled are the last `window_days`, like the Lost lane. */
 export type MapOutcome = {
   id: string; kind: "won" | "lost" | "cancelled" | "pipeline" | "field"; label: string; count: number; value_cents: number;
-  /** Every stage that can lead here: automatic moves and, for sales pipelines, marking won or lost by hand. */
+  /** Every stage something moves a lead here from: an automation, a call script's outcome or a movement rule. */
   from: string[];
-  /** The stages in `from` an automation moves here from; the rest are by hand. */
+  /** The stages in `from` an automation or a call script's outcome moves here from; the rest are a movement rule's. */
   auto_from: string[];
+  /** What makes each arrow into this board, by the stage it comes from: the refs a click on that arrow shows. */
+  from_refs: Record<string, string[]>;
   refs: string[]; automation_list: MapAutomation[];
   pipeline_id?: string; field_key?: string; window_days?: number;
   /** A hand-off's are its pipeline's; won, lost and cancelled carry a fixed meaning ("won", "lost", "cancelled"),
@@ -74,8 +81,15 @@ export type MapOutcome = {
   closes?: boolean;
 };
 export type OutcomeExit = { to: { kind: "outcome" | "stage"; id: string }; via: "handoff" | "lost" | "won"; label: string; count_30d?: number };
-export type MapEdge = { from: string; to: string; kind: "order" | "automatic"; refs: string[]; label: string };
-export type MapExit = { from: string; to: { kind: "won" | "lost" | "pipeline" | "new_leads" | "field"; id?: string; label: string }; refs: string[]; label: string };
+/**
+ * An arrow between two stages, drawn only because something moves a lead along it (there are no arrows from the stage
+ * order alone): `automatic` when an automation, a trigger or a call script's outcome does, `rule` when only a movement
+ * rule allows it, `step` when the stage is finished by people doing its work (`steps`, its to-dos with nothing that
+ * finishes them by itself). `refs` are the inventory entries behind it, for a click on the arrow.
+ */
+export type MapEdge = { from: string; to: string; kind: "automatic" | "rule" | "step"; refs: string[]; label: string; steps?: MapStep[] };
+export type MapStep = { node_id: string; title: string };
+export type MapExit = { from: string; to: { kind: "won" | "lost" | "cancelled" | "pipeline" | "new_leads" | "field"; id?: string; label: string }; refs: string[]; label: string; kind: "automatic" | "rule" };
 export type MapPipeline = {
   /** `color` and `icon`: the scope template's own (set in the scope editor; library scopes bring theirs), else a
    * colour from MAP_PALETTE keyed by template id and a generic icon. Field pipelines take the field's. */
@@ -156,8 +170,6 @@ export type MapInput = {
   openCounts?: Map<string, number>;
   /** The reason a sale cancelled in its window is lost with (crm/rescission.ts). */
   cancelledReason?: string;
-  /** The automation a cancellation-window step runs. */
-  rescissionAutomation?: string;
 };
 
 /**
@@ -199,6 +211,8 @@ const MOVE_AUTOMATIONS = new Set(["sales.markWon.v1", "sales.markLost.v1", "scop
  * actions (a binding, a timer); a sequence keeps its steps as they are.
  */
 export function listedEntry(entry: AutomationEntry): AutomationEntry | null {
+  // A movement rule is what explains its arrows: it is listed on the board it leads to.
+  if (entry.source === "movement_rule") return entry;
   if (!(entry.moves || []).length) return entry;
   const others = entry.actions.filter(action => !MOVE_AUTOMATIONS.has(action.automation));
   if (!others.length) return null;
@@ -217,24 +231,27 @@ const STAGE_EXIT = new Set(["work.node.completed", "work.node.skipped"]);
  */
 export function automationPhase(entry: AutomationEntry, stageId: string): MapPhase {
   const own = text(entry.edit.node_id) === stageId;
-  if (entry.trigger.kind === "sequence") return "enter";
+  if (entry.trigger.kind === "sequence" || entry.source === "movement_rule") return "enter";
   if (entry.trigger.kind === "hook" && own && STAGE_ENTER.has(entry.trigger.event)) return "enter";
   if (entry.trigger.kind === "hook" && own && STAGE_EXIT.has(entry.trigger.event)) return "exit";
   if ((entry.moves || []).length) return "exit";
   return "during";
 }
-function automationItem(entry: AutomationEntry, phase: MapPhase): MapAutomation {
+function automationItem(entry: AutomationEntry, phase: MapPhase, outcomesOf?: (entry: AutomationEntry) => AutomationEntry[]): MapAutomation {
+  const outcomes = outcomesOf ? outcomesOf(entry) : [];
   return {
     ref: entry.ref, title: entry.title, when: entry.words.when, then: entry.words.then, phase,
     trigger: { kind: entry.trigger.kind, event: entry.trigger.event, label: entry.trigger.label },
-    topic: entry.topic, enabled: entry.enabled, edit: { ...entry.edit }
+    topic: entry.topic, enabled: entry.enabled, edit: { ...entry.edit }, source: entry.source,
+    // An outcome keeps every line, its move too: inside its call it says where the lead goes.
+    ...(outcomes.length ? { outcomes: outcomes.map(outcome => automationItem(outcome, "exit")).sort((a, b) => (a.title || a.when).localeCompare(b.title || b.when)) } : {})
   };
 }
 /** The list in phase order, then by title (its "when" when it has none). */
-function automationList(entries: AutomationEntry[], phaseOf: (entry: AutomationEntry) => MapPhase, visible: boolean): MapAutomation[] {
+function automationList(entries: AutomationEntry[], phaseOf: (entry: AutomationEntry) => MapPhase, visible: boolean, outcomesOf?: (entry: AutomationEntry) => AutomationEntry[]): MapAutomation[] {
   if (!visible) return [];
   const named = (item: MapAutomation) => item.title || item.when;
-  return entries.map(entry => automationItem(entry, phaseOf(entry)))
+  return entries.map(entry => automationItem(entry, phaseOf(entry), outcomesOf))
     .sort((a, b) => PHASES.indexOf(a.phase) - PHASES.indexOf(b.phase) || named(a).localeCompare(named(b)) || a.ref.localeCompare(b.ref));
 }
 
@@ -253,29 +270,45 @@ function stats(rows: CrmRow[], valueKey: string) {
   };
 }
 
-/** Collects edges and exits by where they go, so several automations making one move are one arrow with their refs. */
+/**
+ * Collects edges and exits by where they go, so several automations making one move are one arrow with their refs.
+ * An arrow only a movement rule makes is a `rule` arrow; anything that moves the lead makes it `automatic`.
+ */
 function collector(visible: boolean) {
   const edges = new Map<string, MapEdge & { titles: string[] }>();
   const exits = new Map<string, MapExit & { titles: string[] }>();
   const titleOf = (entry: AutomationEntry, move: AutomationMove) => entry.title || entry.words.summary || move.to.label;
   const label = (titles: string[], fallback: string) => !visible ? (titles.length === 1 ? fallback : `${titles.length} automations`) : titles.length === 1 ? titles[0]! : `${titles.length} automations`;
+  const kindOf = (entry: AutomationEntry) => entry.source === "movement_rule" ? "rule" as const : "automatic" as const;
   return {
     edge(from: string, to: string, entry: AutomationEntry, move: AutomationMove) {
       if (from === to) return;
       const key = `${from}>${to}`;
-      const edge = edges.get(key) || { from, to, kind: "automatic" as const, refs: [], label: "", titles: [] };
+      const edge = edges.get(key) || { from, to, kind: kindOf(entry), refs: [], label: "", titles: [] };
+      if (kindOf(entry) === "automatic") edge.kind = "automatic";
       if (!edge.refs.includes(entry.ref)) { edge.refs.push(entry.ref); edge.titles.push(titleOf(entry, move)); }
+      edges.set(key, edge);
+    },
+    /** Finishing the stage's own work, with nothing that finishes it by itself: the people doing its to-dos. */
+    steps(from: string, to: string, steps: MapStep[]) {
+      if (from === to || !steps.length) return;
+      const key = `${from}>${to}`;
+      const edge = edges.get(key) || { from, to, kind: "step" as const, refs: [], label: "", titles: [] };
+      edge.steps = [...(edge.steps || []), ...steps.filter(step => !(edge.steps || []).some(item => item.node_id === step.node_id))];
       edges.set(key, edge);
     },
     exit(from: string, to: MapExit["to"], entry: AutomationEntry, move: AutomationMove) {
       const key = `${from}>${to.kind}:${to.id || ""}`;
-      const exit = exits.get(key) || { from, to, refs: [], label: "", titles: [] };
+      const exit = exits.get(key) || { from, to, refs: [], label: "", titles: [], kind: kindOf(entry) };
+      if (kindOf(entry) === "automatic") exit.kind = "automatic";
       if (!exit.refs.includes(entry.ref)) { exit.refs.push(entry.ref); exit.titles.push(titleOf(entry, move)); }
       exits.set(key, exit);
     },
     done(): { edges: MapEdge[]; exits: MapExit[] } {
+      const stepLabel = (steps: MapStep[]) => steps.length === 1 ? `When “${steps[0]!.title}” is done` : `When its ${steps.length} to-dos are done`;
       return {
-        edges: [...edges.values()].map(({ titles, ...edge }) => ({ ...edge, refs: visible ? edge.refs : [], label: label(titles, "Moves automatically") })),
+        edges: [...edges.values()].map(({ titles, ...edge }) => ({ ...edge, refs: visible ? edge.refs : [],
+          label: titles.length ? label(titles, "Moves automatically") : stepLabel(edge.steps || []) })),
         exits: [...exits.values()].map(({ titles, ...exit }) => ({ ...exit, refs: visible ? exit.refs : [], label: label(titles, exit.to.label) }))
       };
     }
@@ -326,26 +359,83 @@ export function stageColumns(stages: JsonObject[]) {
   return { column: (id: string) => column(id, new Set()), deps };
 }
 
+/** A flow's outcomes by the automations that send a lead into it (`plays`, from the list it adds to). */
+function flowOutcomes(entries: AutomationEntry[]) {
+  const byFlow = new Map<string, AutomationEntry[]>();
+  for (const entry of entries) if (entry.source === "flow_effect" && text(entry.edit.flow_id)) byFlow.set(text(entry.edit.flow_id), [...(byFlow.get(text(entry.edit.flow_id)) || []), entry]);
+  return (entry: AutomationEntry) => [...new Set((entry.plays || []).flatMap(play => byFlow.get(play.flow_id) || []))];
+}
+
+const FINISHING = new Set(["completed", "skipped"]);
+/**
+ * Whether a stage can finish, and how (work/service.ts: a node finishes when its counted children do, by its
+ * completion mode; background children never count). By itself when triggers on its work finish it (`nodes`, the
+ * items they finish); else, with people doing its to-dos (`steps`, actionable items nothing finishes by itself).
+ * Null when neither can: nothing moves a lead out of it but a person moving the lead.
+ */
+export function stageFinish(stage: JsonObject): { nodes: Set<string>; steps: MapStep[] } | null {
+  const counted = (node: JsonObject) => list(node.children).map(object).filter(child => object(child.metadata).background !== true);
+  const finishes = (node: JsonObject) => list(node.external_triggers).map(object).some(trigger => trigger.enabled !== false && FINISHING.has(text(trigger.transition || "completed")));
+  const attempt = (people: boolean) => {
+    const nodes = new Set<string>(), steps: MapStep[] = [];
+    const can = (node: JsonObject): boolean => {
+      if (finishes(node)) { nodes.add(text(node.id)); return true; }
+      const kids = counted(node);
+      if (kids.length) {
+        const mode = text(node.completion_mode) || "all_children";
+        if (mode === "any_child") return kids.some(can);
+        if (mode !== "all_children") return false;
+        return kids.map(can).every(Boolean);
+      }
+      if (people && node.actionable === true) { steps.push({ node_id: text(node.id), title: text(node.title) || text(node.id) }); return true; }
+      return false;
+    };
+    return can(stage) ? { nodes, steps } : null;
+  };
+  return attempt(false) || attempt(true);
+}
+
 function scopePipeline(template: JsonObject, rows: CrmRow[], entries: AutomationEntry[], input: MapInput): MapPipeline {
   const templateId = text(template.id);
   const stages = templateStages(template);
   const { column, deps } = stageColumns(stages);
   const rowId = (stageId: string) => `${templateId}:${stageId}`;
   const mine = entries.filter(entry => entry.group.id === `pipeline:${templateId}`);
+  const outcomesOf = flowOutcomes(entries);
   const out = collector(input.automationsVisible);
   const following = (stageId: string) => stages.filter(stage => (deps.get(text(stage.id)) || []).includes(stageId)).map(stage => text(stage.id));
-  for (const entry of mine) for (const move of entry.moves || []) {
-    const from = text(move.from_stage_id);
-    if (!from || !deps.has(from)) continue;
+  const route = (entry: AutomationEntry, move: AutomationMove, from: string) => {
+    if (!from || !deps.has(from)) return;
     const to = move.to;
     if (to.kind === "next_stage") for (const next of following(from)) out.edge(rowId(from), rowId(next), entry, move);
     else if (to.kind === "stage" && (!to.template_id || to.template_id === templateId) && deps.has(text(to.stage_id))) out.edge(rowId(from), rowId(text(to.stage_id)), entry, move);
     else if (to.kind === "stage") out.exit(rowId(from), { kind: "pipeline", ...(to.template_id ? { id: to.template_id } : {}), label: to.label }, entry, move);
-    else if (to.kind === "won" || to.kind === "lost" || to.kind === "new_leads") out.exit(rowId(from), { kind: to.kind, label: to.label }, entry, move);
+    else if (to.kind === "won" || to.kind === "lost" || to.kind === "cancelled" || to.kind === "new_leads") out.exit(rowId(from), { kind: to.kind, label: to.label }, entry, move);
     else if (to.kind === "pipeline") out.exit(rowId(from), { kind: "pipeline", ...(to.template_id ? { id: to.template_id } : {}), label: to.label }, entry, move);
+  };
+  for (const entry of mine) {
+    for (const move of entry.moves || []) route(entry, move, text(move.from_stage_id));
+    // A call script's outcomes act from the stage of the automation that puts the lead on its list.
+    const stage = text(entry.group.stage_id);
+    if (stage) for (const outcome of outcomesOf(entry)) for (const move of outcome.moves || []) route(outcome, move, stage);
+  }
+  // What finishes a stage moves the lead on to the stages after it: the triggers on its work, else the people doing
+  // its to-dos. A stage nothing finishes draws no arrow on (a movement rule can draw one).
+  for (const stage of stages) {
+    const id = text(stage.id), next = following(id);
+    if (!next.length) continue;
+    const finish = stageFinish(stage);
+    if (!finish) continue;
+    // When one trigger finishes the stage by itself the inventory already made it a move; only otherwise do the triggers
+    // that finish it together (each one part of it) stand for its arrow.
+    const alone = mine.some(entry => (entry.moves || []).some(move => move.from_stage_id === id && move.to.kind === "next_stage"));
+    const triggers = alone ? [] : mine.filter(entry => entry.marks && finish.nodes.has(entry.marks.node_id) && FINISHING.has(entry.marks.transition));
+    for (const to of next) {
+      for (const entry of triggers) out.edge(rowId(id), rowId(to), entry, { from_stage_id: id, to: { kind: "next_stage", label: "" } });
+      out.steps(rowId(id), rowId(to), finish.steps);
+    }
   }
   const { edges, exits } = out.done();
-  const order: MapEdge[] = stages.flatMap(stage => (deps.get(text(stage.id)) || []).map(dep => ({ from: rowId(dep), to: rowId(text(stage.id)), kind: "order" as const, refs: [], label: "" })));
   const byStage = new Map<string, CrmRow[]>();
   for (const row of rows) if (text(row.scope_template_id) === templateId) byStage.set(text(row.stage_id), [...(byStage.get(text(row.stage_id)) || []), row]);
   // Opportunities say `state`, projects `phase`.
@@ -367,16 +457,16 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
         ...stats(byStage.get(rowId(id)) || [], "value_cents"),
         // Counted as listed: an entry that is only an arrow is neither a row nor in the ⚡ count.
         automations: tally(listed(mine.filter(entry => entry.group.stage_id === id))),
-        automation_list: automationList(listed(mine.filter(entry => entry.group.stage_id === id)), entry => automationPhase(entry, id), input.automationsVisible),
+        automation_list: automationList(listed(mine.filter(entry => entry.group.stage_id === id)), entry => automationPhase(entry, id), input.automationsVisible, outcomesOf),
         depends_on: (deps.get(id) || []).map(rowId),
         ...(id === wonStage ? { won } : {})
       };
     }),
     ...(wonPick ? { won_stage_id: rowId(wonPick.id), won_stage_by: wonPick.by } : {}),
-    edges: [...order, ...edges], exits,
+    edges, exits,
     entry: { count: newLeads.length, automations: entries.filter(entry => entry.group.kind === "new_leads").length, label: "New leads" },
     sources: sourceBoards(templateId, stages, column, rows, entries, input),
-    outcomes: scopeOutcomes(template, stages, column, wonStage, won, mine, exits, rows, input),
+    outcomes: scopeOutcomes(template, wonStage, won, mine, exits, rows, input),
     ...(input.losses && input.collection === "opportunities" && (input.salesCategoryIds || []).includes(templateId)
       ? { lost: lostLane(templateId, stages.map(stage => text(stage.id)), input.losses, mine, input) } : {})
   };
@@ -457,40 +547,35 @@ function outcomeLook(kind: MapOutcome["kind"], id: string, input: MapInput): { c
 }
 const pipelineName = (input: MapInput, id: string) => { const template = input.templates.find(item => text(item.id) === id); return template ? text(template.name || object(template.definition).name) : ""; };
 
-/** Outcomes from a pipeline's exits (won, lost, pipelines, fields; a move back to new leads is not an end). */
+/** Outcomes from a pipeline's exits (won, lost, cancelled, pipelines, fields; a move back to new leads is not an end). */
 function exitOutcomes(exits: MapExit[], entries: AutomationEntry[], input: MapInput, measure: (kind: MapOutcome["kind"], id: string) => { count: number; value_cents: number }, pipelineId = ""): MapOutcome[] {
   const byKey = new Map<string, MapOutcome>();
+  const labels: Record<string, string> = { won: "Won", lost: "Lost", cancelled: "Cancelled" };
   for (const exit of exits) {
     const kind = exit.to.kind;
     if (kind === "new_leads") continue;
     const id = text(exit.to.id);
     const key = `${kind}:${id}`;
     const outcome = byKey.get(key) || {
-      id: `${pipelineId ? `${pipelineId}>` : ""}${kind}${id ? `:${id}` : ""}`, kind, label: kind === "won" ? "Won" : kind === "lost" ? "Lost" : kind === "pipeline" && id ? pipelineName(input, id) || exit.to.label : exit.to.label,
-      ...measure(kind, id), from: [], auto_from: [], refs: [], automation_list: [],
+      id: `${pipelineId ? `${pipelineId}>` : ""}${kind}${id ? `:${id}` : ""}`, kind, label: labels[kind] || (kind === "pipeline" && id ? pipelineName(input, id) || exit.to.label : exit.to.label),
+      ...measure(kind, id), from: [], auto_from: [], from_refs: {}, refs: [], automation_list: [],
       ...(kind === "pipeline" && id ? { pipeline_id: id } : {}), ...(kind === "field" && id ? { field_key: id } : {}),
       ...outcomeLook(kind, id, input)
     };
-    if (!outcome.from.includes(exit.from)) { outcome.from.push(exit.from); outcome.auto_from.push(exit.from); }
+    if (!outcome.from.includes(exit.from)) outcome.from.push(exit.from);
+    if (exit.kind === "automatic" && !outcome.auto_from.includes(exit.from)) outcome.auto_from.push(exit.from);
+    outcome.from_refs[exit.from] = [...new Set([...(outcome.from_refs[exit.from] || []), ...exit.refs])];
     for (const ref of exit.refs) if (!outcome.refs.includes(ref)) outcome.refs.push(ref);
     byKey.set(key, outcome);
   }
   for (const outcome of byKey.values()) {
     const refs = new Set(outcome.refs);
     // A hand-off's list is empty: what happens when a lead enters that pipeline is on its first stage's "enter" rows.
-    outcome.automation_list = outcome.kind === "pipeline" ? [] : automationList(listed(entries.filter(entry => refs.has(entry.ref))), () => "exit", input.automationsVisible);
+    // A call script's outcome is listed under the automation that plays it, not here.
+    outcome.automation_list = outcome.kind === "pipeline" ? [] : automationList(listed(entries.filter(entry => refs.has(entry.ref) && entry.source !== "flow_effect")),
+      entry => entry.source === "movement_rule" ? "enter" : "exit", input.automationsVisible);
   }
   return [...byKey.values()];
-}
-
-/** The stages of a template that hold a cancellation-window step (a node, or work inside it, that runs `automation`). */
-function cancellationStages(stages: JsonObject[], automation: string): string[] {
-  const runs = (node: JsonObject): boolean => {
-    const bound = Object.values(object(node.automation_bindings)).some(bindings => list(bindings).some(binding => text(object(binding).automation) === automation));
-    const sequenced = list(object(node.sequence).steps).some(step => list(object(step).actions).some(action => text(object(action).automation) === automation));
-    return bound || sequenced || list(node.children).some(child => runs(object(child)));
-  };
-  return stages.filter(runs).map(stage => text(stage.id));
 }
 
 /**
@@ -519,25 +604,22 @@ function wonIn30Days(rows: CrmRow[], templateId: string, input: MapInput) {
 }
 
 /**
- * A scope pipeline's ends. Sales pipelines always have Lost, reachable by hand from every stage before the won stage
- * (and from any stage an automation moves to lost); the won stage is the won end, and a Won outcome stands in only
- * when no stage marks won (reachable by hand from every stage). Won counts as Summary does; lost and cancelled count
- * the window's losses (crm/lost.ts) of the leads the viewer may see. "Cancelled" exists only
- * when the scope has a cancellation-window step: it counts losses that left that step or carry the cancellation
- * reason, and Lost then counts the rest. A pipeline hand-off counts the view's rows in that pipeline.
+ * A scope pipeline's ends: only what something moves a lead to (an automation, a call script's outcome or a movement
+ * rule; nothing is assumed of a sales pipeline). The won stage is the won end, so a Won outcome stands in only when
+ * no stage marks won. Won counts as Summary does; lost and cancelled count the window's losses (crm/lost.ts) of the
+ * leads the viewer may see: a loss is cancelled when it left a stage something moves to Cancelled from, or carries
+ * the cancellation reason, and Lost counts the rest. A pipeline hand-off counts the view's rows in that pipeline.
  */
-function scopeOutcomes(template: JsonObject, stages: JsonObject[], column: (id: string) => number, wonStage: string, won: { count_30d: number; value_cents: number },
+function scopeOutcomes(template: JsonObject, wonStage: string, won: { count_30d: number; value_cents: number },
   mine: AutomationEntry[], exits: MapExit[], rows: CrmRow[], input: MapInput): MapOutcome[] {
   const templateId = text(template.id), pipelineId = `pipeline:${templateId}`;
-  const sales = (input.salesCategoryIds || []).includes(templateId);
-  const rowId = (stageId: string) => `${templateId}:${stageId}`;
-  const allStages = stages.map(stage => rowId(text(stage.id)));
-  const cancelStages = input.rescissionAutomation ? cancellationStages(stages, input.rescissionAutomation) : [];
+  const cancelFrom = new Set(exits.filter(exit => exit.to.kind === "cancelled").map(exit => exit.from));
   const losses = (input.losses || []).filter(loss => loss.template_id === templateId);
-  const isCancelled = (loss: LostRecord) => cancelStages.length > 0 && ((!!loss.stage_id && cancelStages.includes(loss.stage_id)) || (!!input.cancelledReason && loss.reason === input.cancelledReason));
+  const isCancelled = (loss: LostRecord) => cancelFrom.size > 0 && ((!!loss.stage_id && cancelFrom.has(`${templateId}:${loss.stage_id}`)) || (!!input.cancelledReason && loss.reason === input.cancelledReason));
   const sum = (items: { value_cents: number }[]) => ({ count: items.length, value_cents: items.reduce((total, item) => total + (item.value_cents || 0), 0) });
   const measure = (kind: MapOutcome["kind"], id: string) => kind === "won" ? { count: won.count_30d, value_cents: won.value_cents }
     : kind === "lost" ? sum(losses.filter(loss => !isCancelled(loss)))
+    : kind === "cancelled" ? sum(losses.filter(isCancelled))
     : kind === "pipeline" ? sum(rows.filter(row => text(row.scope_template_id) === id).map(row => ({ value_cents: Number(row.value_cents) || 0 })))
     : { count: 0, value_cents: 0 };
   // With a won stage the stage is the won end: no separate Won outcome.
@@ -545,30 +627,7 @@ function scopeOutcomes(template: JsonObject, stages: JsonObject[], column: (id: 
   // won, lost or cancelled outcomes (no losses are read for it); hand-offs stay. A sales pipeline keeps its won stage.
   const leads = input.collection === "opportunities";
   const outcomes = exitOutcomes(exits, mine, input, measure, pipelineId).filter(item => !(wonStage && item.kind === "won") && (leads || item.kind === "pipeline" || item.kind === "field"));
-  const windowDays = input.lostWindowDays ?? 30;
-  const ensure = (kind: "won" | "lost", label: string) => {
-    let outcome = outcomes.find(item => item.kind === kind);
-    if (!outcome) { outcome = { id: `${pipelineId}>${kind}`, kind, label, ...measure(kind, ""), from: [], auto_from: [], refs: [], automation_list: [], ...outcomeLook(kind, "", input) }; outcomes.push(outcome); }
-    outcome.window_days = windowDays;
-    // By hand: a sale is marked won or lost from any stage; once it is won (the won stage and after) it is not lost by
-    // hand, only by an automation that moves there.
-    if (sales) {
-      const byHand = kind === "lost" && wonStage ? allStages.filter((_id, index) => column(text(stages[index]!.id)) < column(wonStage)) : allStages;
-      outcome.from = allStages.filter(id => byHand.includes(id) || outcome!.auto_from.includes(id));
-    }
-    return outcome;
-  };
-  if (leads && !wonStage && (sales || outcomes.some(item => item.kind === "won"))) ensure("won", "Won");
-  if (leads && (sales || outcomes.some(item => item.kind === "lost"))) ensure("lost", "Lost");
-  if (leads && sales && cancelStages.length) {
-    const starting = mine.filter(entry => entry.actions.some(action => action.automation === input.rescissionAutomation));
-    outcomes.push({
-      id: `${pipelineId}>cancelled`, kind: "cancelled", label: "Cancelled", ...sum(losses.filter(isCancelled)),
-      from: cancelStages.map(rowId), auto_from: [], refs: input.automationsVisible ? starting.map(entry => entry.ref) : [],
-      automation_list: automationList(starting, () => "enter", input.automationsVisible), window_days: windowDays,
-      ...outcomeLook("cancelled", "", input)
-    });
-  }
+  for (const outcome of outcomes) if (outcome.kind === "won" || outcome.kind === "lost" || outcome.kind === "cancelled") outcome.window_days = input.lostWindowDays ?? 30;
   const rank: Record<MapOutcome["kind"], number> = { won: 0, cancelled: 1, lost: 2, pipeline: 3, field: 4 };
   const sorted = outcomes.sort((a, b) => rank[a.kind] - rank[b.kind]);
   distinctLooks(sorted, new Map(sorted.filter(item => item.kind === "pipeline").map(item => [text(item.pipeline_id), templateLook(input.templates.find(t => text(t.id) === text(item.pipeline_id)), text(item.pipeline_id))])));
@@ -642,7 +701,7 @@ function fieldPipeline(input: MapInput, key: string): MapPipeline | null {
         entry => (entry.moves || []).length ? "exit" : "during", input.automationsVisible),
       depends_on: index ? [options[index - 1]!.value] : []
     })),
-    edges: [...options.slice(1).map((option, index) => ({ from: options[index]!.value, to: option.value, kind: "order" as const, refs: [], label: "" })), ...edges],
+    edges,
     exits,
     entry: { count: (byValue.get("") || []).length, automations: entering, label: "Not set" },
     sources: [],

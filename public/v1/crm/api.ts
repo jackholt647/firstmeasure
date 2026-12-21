@@ -114,7 +114,7 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
   const { recentLosses, LOST_WINDOW_DAYS } = await import("./lost.js");
   const { readSourceCatalog, withPaths } = await import("./sources.js");
   const { readIntakeRouting, matchIntakeRule, defaultIntakeEntry } = await import("../scopes/router.js");
-  const { CANCELLED_IN_WINDOW_REASON, RESCISSION_AUTOMATION } = await import("./rescission.js");
+  const { CANCELLED_IN_WINDOW_REASON } = await import("./rescission.js");
   const leads = collection === "opportunities";
   const valueOf = new Map(result.rows.map(row => [text(row.project_id), Number(row.value_cents) || 0]));
   const editable = hasPermission(ctx, "manage_company_settings");
@@ -131,7 +131,7 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
   } : undefined;
   return buildCrmMap({
     sources: catalog ? withPaths(catalog.sources) : undefined, intake,
-    cancelledReason: CANCELLED_IN_WINDOW_REASON, rescissionAutomation: RESCISSION_AUTOMATION,
+    cancelledReason: CANCELLED_IN_WINDOW_REASON,
     collection, result, rows, definition: parsed, templates: templates as JsonObject[],
     salesTemplateIds: (templates as JsonObject[]).filter(t => t.enabled !== false && isSalesTemplate(t.definition)).map(t => text(t.id)),
     salesCategoryIds: (templates as JsonObject[]).filter(t => isSalesTemplate(t.definition)).map(t => text(t.id)),

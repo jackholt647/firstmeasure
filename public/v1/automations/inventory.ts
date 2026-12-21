@@ -18,12 +18,13 @@ import { CONDITION_OPERATORS, isConditionGroup } from "../work/conditions.js";
 import { workEventDefinition } from "../work/events.js";
 import { compileNodeSequence, describeSequence } from "../work/sequences.js";
 import { eventForBindingKey } from "../work/bindings.js";
+import { movementRules, ruleFromStages, ruleFromWords, targetLabel, templateStageOrder } from "../work/movement-rules.js";
 import { automationRulesAuthor, readAutomationRules, saveAutomationRules, LIBRARY_DEFAULT_MARKER } from "../work/rules.js";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
-export type AutomationSource = "scope_binding" | "scope_trigger" | "scope_timer" | "scope_sequence" | "org_rule" | "intake_routing" | "flow_effect" | "connection" | "scheduled_action";
-export const AUTOMATION_SOURCES: readonly AutomationSource[] = ["scope_binding", "scope_trigger", "scope_timer", "scope_sequence", "org_rule", "intake_routing", "flow_effect", "connection", "scheduled_action"];
+export type AutomationSource = "scope_binding" | "scope_trigger" | "scope_timer" | "scope_sequence" | "org_rule" | "intake_routing" | "flow_effect" | "connection" | "scheduled_action" | "movement_rule";
+export const AUTOMATION_SOURCES: readonly AutomationSource[] = ["scope_binding", "scope_trigger", "scope_timer", "scope_sequence", "org_rule", "intake_routing", "flow_effect", "connection", "scheduled_action", "movement_rule"];
 export type GroupKind = "new_leads" | "pipeline" | "contacts" | "organization" | "flows" | "connections" | "view";
 export type Topic = "messages" | "tasks" | "pipeline" | "notifications" | "payments" | "documents" | "feedback" | "other";
 export type Origin = "platform_default" | "crm" | "automations_hub" | "setup" | "assistant" | "person" | "unknown";
@@ -41,7 +42,7 @@ export type AutomationEntry = {
   description_source: "description" | "explainer" | "";
   missing: Array<"title" | "description">;
   words: AutomationWords;
-  trigger: { kind: "hook" | "event" | "schedule" | "timer" | "sequence" | "outcome" | "routing"; event: string; label: string };
+  trigger: { kind: "hook" | "event" | "schedule" | "timer" | "sequence" | "outcome" | "routing" | "rule"; event: string; label: string };
   actions: Array<{ automation: string; title: string }>;
   group: { id: string; kind: GroupKind; label: string; stage_id?: string; stage_title?: string };
   topic: Topic;
@@ -59,9 +60,15 @@ export type AutomationEntry = {
   /** Stage transitions this automation makes, derived from the declaration (docs/architecture/crm-overview.md,
    * "Stage transitions"); absent when it moves nothing. Not a category: lists show these entries as before. */
   moves?: AutomationMove[];
+  /** The flows it sends the lead into (a call list's call script, a flow list's flow): their outcomes act from where
+   * this automation is, so the map draws an outcome's move from this automation's stage. Absent when none. */
+  plays?: AutomationPlay[];
+  /** A trigger on a work item: which item, and the transition it makes (the map reads what finishes a stage). */
+  marks?: { node_id: string; transition: string };
 };
+export type AutomationPlay = { flow_id: string; list_key: string };
 export type AutomationMoveTarget = {
-  kind: "stage" | "next_stage" | "won" | "lost" | "pipeline" | "new_leads" | "field";
+  kind: "stage" | "next_stage" | "won" | "lost" | "cancelled" | "pipeline" | "new_leads" | "field";
   template_id?: string; stage_id?: string; field_key?: string; value?: string; label: string;
 };
 export type AutomationMove = { from_stage_id?: string; to: AutomationMoveTarget };
@@ -517,7 +524,7 @@ function declaredActions(source: AutomationSource, raw: JsonObject): JsonObject[
   if (source === "scope_binding") return [raw];
   if (source === "org_rule") return [...(text(raw.automation) ? [{ automation: raw.automation, input: raw.input }] : []), ...array(raw.actions)];
   if (source === "scope_sequence") return array(object(raw.sequence).steps).flatMap((step) => array(step.actions));
-  if (source === "flow_effect" || source === "connection") return [...(text(raw.automation) ? [raw] : []), ...array(raw.actions)];
+  if (source === "flow_effect" || source === "connection") return [...(text(raw.automation) ? [raw] : []), ...array(raw.actions), ...array(raw.effects)];
   return [];
 }
 
@@ -542,6 +549,19 @@ export function pinnedFieldValue(conditions: unknown, key: string): string {
   return found.length === 1 ? found[0]! : "";
 }
 export const contactFieldKey = (value: unknown) => text(value).replace(/^contact\./, "").replace(/^(cf|custom_field_values)\./, "");
+
+const LIST_ADDS = new Set(["crm.callLists.add.v1", "lists.add.v1"]);
+/** The flows a declaration sends a lead into: the list it adds to names its flow (in the action, else the stored list). */
+function actionPlays(source: AutomationSource, raw: JsonObject, listFlows: Map<string, string>): AutomationPlay[] {
+  const out: AutomationPlay[] = [];
+  for (const action of declaredActions(source, raw)) {
+    if (!LIST_ADDS.has(text(action.automation))) continue;
+    const input = object(action.input), list = object(input.list);
+    const key = text(input.list_key || list.key || list.id), flow = text(list.flow_id) || listFlows.get(key) || "";
+    if (flow && !out.some((play) => play.flow_id === flow && play.list_key === key)) out.push({ flow_id: flow, list_key: key });
+  }
+  return out;
+}
 
 /** Moves read from the actions a declaration runs and from an explicit `moves_to`. */
 function actionMoves(entry: Omit<AutomationEntry, "ref">, raw: JsonObject): AutomationMove[] {
@@ -644,7 +664,7 @@ function readScopeTemplateEntries(orgId: string, branchId: string, template: Sco
           ...base("scope_trigger", `${prefix}:node:${nodeId}:trigger:${id}`, trigger),
           words: words(when, [`Mark ${nodeLabel} ${transition === "active" ? "started" : transition}`], trigger.conditions),
           trigger: { kind: "event", event, label: when }, actions: [], group: group(stage), topic: "pipeline", origin: originOf(node),
-          enabled: template.enabled && trigger.enabled !== false, edit, revision: template.version,
+          enabled: template.enabled && trigger.enabled !== false, edit, revision: template.version, marks: { node_id: nodeId, transition },
           ...withMoves(["completed", "skipped", "canceled"].includes(transition) ? finishing.byEvent(nodeId, event) : [])
         },
         raw: trigger, location: { ...location, node_id: nodeId, node_title: title, trigger_id: id },
@@ -734,7 +754,44 @@ function readScopeTemplateEntries(orgId: string, branchId: string, template: Sco
     if (allStages) crmAllStages.set(text(mark.id), item);
     found.push(item);
   });
+  found.push(...movementRuleEntries(orgId, branchId, template, group, originOf(object(template.definition.work_plan)), location));
   return found;
+}
+
+/**
+ * The template's movement rules (work/movement-rules.ts) as entries on the board they lead to: a rule into a stage is
+ * in that stage, one into Lost, Cancelled or Won in the pipeline. Their moves are the arrows the map draws from every
+ * stage they allow; they run nothing.
+ */
+function movementRuleEntries(orgId: string, branchId: string, template: ScopeTemplate, group: (stage: JsonObject | null) => AutomationEntry["group"],
+  origin: Origin, location: JsonObject): Found[] {
+  const stages = templateStageOrder(template.definition);
+  const prefix = scopeKey(branchId, template.id);
+  return movementRules(template.definition).map((rule): Found => {
+    const from = ruleFromStages(rule, stages);
+    const when = ruleFromWords(rule, stages);
+    const target = targetLabel(rule.to, stages);
+    const then = [rule.enforce ? `Moves to ${target} only from there` : `Draws an arrow to ${target} from each`];
+    const to: AutomationMoveTarget = rule.to.kind === "stage" ? { kind: "stage", template_id: template.id, stage_id: rule.to.stage_id, label: `Moves to ${target}` }
+      : { kind: rule.to.kind, label: target };
+    const stage = rule.to.kind === "stage" ? stages.find((value) => value.id === rule.to.stage_id) : null;
+    return {
+      entry: {
+        ...base("movement_rule", `${prefix}:movement_rule:${rule.id}`, rule as unknown as JsonObject, { title: rule.title || when }),
+        words: words(when, then, {}), trigger: { kind: "rule", event: "movement", label: when }, actions: [],
+        group: group(stage ? { id: stage.id, title: stage.title } : null), topic: "pipeline", origin,
+        enabled: template.enabled && rule.enabled, edit: { where: "project_scopes", template_id: template.id, rule_id: rule.id }, revision: template.version,
+        ...withMoves(from.map((id) => ({ from_stage_id: id, to })))
+      },
+      raw: rule as unknown as JsonObject, location: { ...location, rule_id: rule.id },
+      write: (patch) => { noSwitch(patch, "Turn a movement rule off in the scope editor."); return writeTemplate(orgId, branchId, template.id, template.version, (definition) => {
+        const plan = object(definition.work_plan), metadata = object(plan.metadata);
+        const match = array(metadata.movement_rules).find((value, index) => (text(value.id) || `rule_${index}`) === rule.id);
+        if (!match) throw notFound("automation_not_found", "This rule is no longer there.");
+        applyText(match, patch);
+      }); }
+    };
+  });
 }
 
 /** The kinds of work the organization does, from its company profile: what it picked, else what its kind of company
@@ -1173,9 +1230,15 @@ async function collectNamed(orgId: string, branchId: string, names: Names) {
   const connections = await guard("connection", () => readConnectionEntries(orgId));
   const scheduled = await guard("scheduled_action", () => readScheduledActionEntries(orgId));
   const found = [...scope, ...rules, ...intake, ...flows, ...connections, ...scheduled];
+  // Which flow each list plays, read once: an automation that adds a lead to a list sends it into that list's flow.
+  let listFlows = new Map<string, string>();
+  try { const { listFlowsByKey } = await import("../comms/call-lists.js"); listFlows = await listFlowsByKey(orgId); }
+  catch (error) { errors.push({ source: "lists", message: String((error as Error)?.message || error) }); }
   for (const item of found) {
     const moves = [...(item.entry.moves || []), ...actionMoves(item.entry, item.raw)];
     if (moves.length) item.entry.moves = moves; else delete item.entry.moves;
+    const plays = actionPlays(item.entry.source, item.raw, listFlows);
+    if (plays.length) item.entry.plays = plays;
   }
   const refs = assignRefs(found.map((item) => item.entry.source_key));
   return { found: found.map((item, index) => ({ ...item, ref: refs[index]! })), errors };
