@@ -3,8 +3,9 @@
 Each person can keep their FirstMate schedule and a Google calendar in step, both ways. It is a built-in connection
 in **Settings › Connections** (the Google Calendar card), behind the organization switch `platform.google_calendar`
 (on by default, under `platform.connections`, which must be on for the Connections tab to show). The code is
-`public/v1/integrations/google-calendar.ts`; the card and its view are in `libraries/apps/settings/connections.js`
-(`mountGoogleCalendar`). It is a host adapter like Google Local Services Ads ([external connections](external-connections.md)),
+`public/v1/integrations/google-calendar.ts`, the Google provider of the engine in `calendar-sync.ts`; the card and its
+view are in `libraries/apps/settings/connections.js` (`mountCalendarSync`). Outlook and Apple Calendar run the same
+engine and behave as described here; what differs is in [calendar sync](calendar-sync.md). It is a host adapter like Google Local Services Ads ([external connections](external-connections.md)),
 not a tenant-authored connector: it uses the platform's Google OAuth client and writes through the schedule's own
 writers.
 

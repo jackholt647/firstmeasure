@@ -16696,7 +16696,46 @@
     "m_2a392e4ea28adc": "Roof pitch",
     "m_880362da82cf4c": "Rise over a 12 run (6/12), as US roofers write it, or degrees (26.6°), as roofers elsewhere do. Reports already ordered keep theirs.",
     "m_35ee9bf106981e": "What is using your storage",
-    "m_4fda02110416ba": "Where it is stored"
+    "m_4fda02110416ba": "Where it is stored",
+    "m_cc9b29abe836dd": "Your FirstMate schedule in Outlook, both ways",
+    "m_82c1d70990cce2": "Your FirstMate schedule in Apple Calendar on iPhone, iPad and Mac, both ways",
+    "m_6a99ed7abf760a": "Outlook",
+    "m_b636be4b80a244": "Apple Calendar",
+    "m_5f9bcdd2af37db": {
+      "message": "Not in {v1}",
+      "format": "icu"
+    },
+    "m_a054134934137a": {
+      "message": "Not in {v2}",
+      "format": "icu"
+    },
+    "m_b8adaa69d5338b": {
+      "message": "Remove {v0}? Its calendar is deleted from {v1} with the events on it, and what was in it is left out of {v2} until you drag it somewhere else. Your FirstMate schedule stays as it is.",
+      "format": "icu"
+    },
+    "m_6789413e631a62": {
+      "message": "Save in “{v10}”",
+      "format": "icu"
+    },
+    "m_c139ff84cefe97": {
+      "message": "{v0} ID",
+      "format": "icu"
+    },
+    "m_4a980d9b537f0c": "App-specific password",
+    "m_a7c4c2dfece33d": "Make an app-specific password",
+    "m_8aaf6944b84a4b": "xxxx-xxxx-xxxx-xxxx",
+    "m_b6c68993e4ce9d": {
+      "message": "Stop syncing with {v0}? Your FirstMate schedule stays as it is. The calendars stay in your {v1} account until you delete them there.",
+      "format": "icu"
+    },
+    "m_dc4f528ee6cc15": {
+      "message": "Disconnect {v0}",
+      "format": "icu"
+    },
+    "m_d4dc5597fbcaa9": {
+      "message": "Stop syncing with {v0}?",
+      "format": "icu"
+    }
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -24183,7 +24222,7 @@
     "google_ads_form_payload": "Expected a Google Ads lead form delivery.",
     "google_ads_form_key": "The key does not match. Copy the key from FirstMate into the lead form in Google Ads.",
     "oauth_code": "Google did not return an authorization code.",
-    "oauth_scope": "Calendar access was not granted. Start again and allow FirstMate to make its calendar.",
+    "oauth_scope": "Calendar access was not granted. Start again and allow FirstMate to make its calendars.",
     "google_ads_lead": "Unknown Google lead.",
     "crew_job_layout_permission": "Changing what the job view shows needs permission to manage company settings.",
     "crew_job_layout_person": "A person's own crew job layout belongs to a person; ask as them.",
@@ -24327,6 +24366,30 @@
     "google_calendar_sample_event": "That event is not in the sample calendar.",
     "google_calendar_sample_time": "The end must be after the start.",
     "google_calendar_sample_calendar": "Choose one of the sample's calendars.",
+    "outlook_calendar_missing": "You have not connected an Outlook.",
+    "outlook_calendar_layout": "Two calendars have the same id.",
+    "outlook_calendar_all": "Only people who can see the whole schedule can sync every event.",
+    "outlook_calendar_samples": "Sample calendars are for development hosts.",
+    "outlook_calendar_connected": "Disconnect your current calendar first.",
+    "outlook_calendar_not_ready": "Finish signing in to Outlook first.",
+    "outlook_calendar_sample": "A sample calendar does not sign in to Outlook.",
+    "outlook_calendar_not_sample": "This is a real Outlook: change it in Outlook.",
+    "outlook_calendar_sample_event": "That event is not in the sample calendar.",
+    "outlook_calendar_sample_time": "The end must be after the start.",
+    "outlook_calendar_sample_calendar": "Choose one of the sample's calendars.",
+    "outlook_calendar_unconfigured": "Microsoft sign-in for Outlook is not configured on this server yet.",
+    "apple_calendar_missing": "You have not connected an Apple Calendar.",
+    "apple_calendar_layout": "Two calendars have the same id.",
+    "apple_calendar_all": "Only people who can see the whole schedule can sync every event.",
+    "apple_calendar_samples": "Sample calendars are for development hosts.",
+    "apple_calendar_connected": "Disconnect your current calendar first.",
+    "apple_calendar_not_ready": "Finish signing in to Apple first.",
+    "apple_calendar_sample": "A sample calendar does not sign in to Apple.",
+    "apple_calendar_not_sample": "This is a real Apple Calendar: change it in Apple.",
+    "apple_calendar_sample_event": "That event is not in the sample calendar.",
+    "apple_calendar_sample_time": "The end must be after the start.",
+    "apple_calendar_sample_calendar": "Choose one of the sample's calendars.",
+    "apple_calendar_credentials": "Enter your Apple ID and an app-specific password.",
     "google_location": "Choose the business location again in Settings › Connections.",
     "google_social_samples": "The sample account is for development hosts.",
     "google_social_sample": "The sample account does not sign in to Google.",
@@ -24707,7 +24770,8 @@
     "m_ae8e4953e07d70": "Customer",
     "m_0782750f5d265a": "This part of the booking shows only in the New appointment window.",
     "m_f22e688833733c": "Appointment type",
-    "m_db7497f27f27be": "The only type offered here"
+    "m_db7497f27f27be": "The only type offered here",
+    "m_002a06abc4433b": "Booked unassigned"
   },
   "partners": {
     "m_a5cfb1805161b3": "Partner workspace",
@@ -26453,7 +26517,38 @@
     "m_781c2b94804e90": "Preview — nothing was submitted",
     "m_6e770c0a7a5926": "Thanks — we got it",
     "m_cf71bd5c39ebfd": "We will confirm this time with you shortly.",
-    "m_5e5d0f3a212163": "We could not work out an instant estimate from these answers. We will follow up with pricing."
+    "m_5e5d0f3a212163": "We could not work out an instant estimate from these answers. We will follow up with pricing.",
+    "m_c40a6e98ac5763": "Post to",
+    "m_1969920ea26359": "YouTube title",
+    "m_a1fae7010dc311": "Post",
+    "m_f45d9d5001bba6": "Write your post…",
+    "m_afff48796c3165": "Preview",
+    "m_6d15279fd1f961": "Graphic",
+    "m_e3be0056d78f61": "Now",
+    "m_c66dd9681899ad": "When to post",
+    "m_0f5f5c4ad64c75": "Post at",
+    "m_52e79145b18467": "Time zone",
+    "m_870a19cc3dfb48": "… more",
+    "m_39f26b5f0afbdc": {
+      "message": "{v3} Like",
+      "format": "icu"
+    },
+    "m_93a2e3fad9effc": {
+      "message": "{v4} Comment",
+      "format": "icu"
+    },
+    "m_94fbf2de7de0d6": {
+      "message": "{v5} Share",
+      "format": "icu"
+    },
+    "m_86720b8b7f6199": {
+      "message": "{v5} Repost",
+      "format": "icu"
+    },
+    "m_da3c2e4cae98fb": "Learn more",
+    "m_c13e3f968e8765": "Just now",
+    "m_f643f568915438": "Remove",
+    "m_3742924668fb10": "Close"
   },
   "app-host": {
     "m_19c26fa692ea35": "That request is too large.",

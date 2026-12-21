@@ -35,7 +35,7 @@ batches so slow provider I/O cannot hold up event-driven automations. Single-hos
 leased jobs through a local timer; web-only cluster hosts do not start it.
 
 Built-in connections that need the platform's own OAuth client or domain writers are host adapters beside this
-layer: Google Ads ([lead import](lead-import.md)) and [Google Calendar sync](google-calendar-sync.md).
+layer: Google Ads ([lead import](lead-import.md)) and [calendar sync](calendar-sync.md) (Google Calendar, Outlook and Apple Calendar).
 
 ## Definition, installation and credentials are separate
 

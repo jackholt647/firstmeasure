@@ -1,7 +1,7 @@
 {
   "files": 470,
   "namespaces": 137,
-  "messages": 21371,
+  "messages": 21439,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -112,7 +112,7 @@
       "file": "public/libraries/appointment-booking/booking-blocks.js",
       "namespace": "appointment-booking",
       "references": 0,
-      "candidates": 17,
+      "candidates": 16,
       "edits": 15
     },
     {
@@ -188,7 +188,7 @@
     {
       "file": "public/libraries/apps/canvassing/app.js",
       "namespace": "canvassing",
-      "references": 59,
+      "references": 61,
       "candidates": 0,
       "edits": 0
     },
@@ -202,7 +202,7 @@
     {
       "file": "public/libraries/apps/canvassing/knock-sheet.js",
       "namespace": "canvassing",
-      "references": 38,
+      "references": 40,
       "candidates": 0,
       "edits": 0
     },
@@ -237,9 +237,9 @@
     {
       "file": "public/libraries/apps/chat/app.js",
       "namespace": "chat",
-      "references": 87,
-      "candidates": 3,
-      "edits": 3
+      "references": 94,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/checklists/app.js",
@@ -447,9 +447,9 @@
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 229,
-      "candidates": 8,
-      "edits": 8
+      "references": 228,
+      "candidates": 7,
+      "edits": 7
     },
     {
       "file": "public/libraries/apps/documents/style-picker.js",
@@ -1085,8 +1085,8 @@
       "file": "public/libraries/apps/settings/connections.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 213,
-      "edits": 158
+      "candidates": 222,
+      "edits": 163
     },
     {
       "file": "public/libraries/apps/settings/contacts.js",
@@ -1371,7 +1371,7 @@
     {
       "file": "public/libraries/brand-kit/brand-kit.js",
       "namespace": "brand-kit",
-      "references": 23,
+      "references": 20,
       "candidates": 9,
       "edits": 3
     },
@@ -1981,8 +1981,8 @@
       "file": "public/libraries/flows/agentic-social-post.js",
       "namespace": "flows",
       "references": 0,
-      "candidates": 22,
-      "edits": 9
+      "candidates": 29,
+      "edits": 12
     },
     {
       "file": "public/libraries/flows/agentic-supplier-widgets.js",
@@ -2114,7 +2114,7 @@
       "file": "public/libraries/flows/styles/booking-dialog.js",
       "namespace": "flows",
       "references": 0,
-      "candidates": 7,
+      "candidates": 8,
       "edits": 3
     },
     {
