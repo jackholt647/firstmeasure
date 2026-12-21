@@ -89,6 +89,20 @@
     .fdv-av-who small{font-size:11px;color:var(--fm-text-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .fdv-av-who:hover strong{text-decoration:underline}
     .fdv-av-row .fdv-btn{height:28px;font-size:12px}
+    .fdv-av-row .fdv-btn.is-blocked{border-color:color-mix(in srgb,#f04438 40%,transparent);color:#b42318}
+    /* Block popover (drawn in the dashboard's layer, outside the window) */
+    .fdv-pop{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--fm-border,rgba(15,23,42,.12));border-radius:12px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 32px rgba(15,23,42,.18);font-size:13px}
+    .fdv-pop-all{display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer}
+    .fdv-pop-all input{width:16px;height:16px;margin:0;accent-color:var(--primary,#d93025)}
+    .fdv-pop-times{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .fdv-pop-times label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;font-weight:700;color:var(--fm-text-muted,#667085)}
+    .fdv-pop-times input{box-sizing:border-box;width:100%;min-width:0;height:34px;padding:0 8px;border:1px solid var(--fm-border,rgba(15,23,42,.14));border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px}
+    .fdv-pop-times input[aria-invalid=true]{border-color:#f04438}
+    .fdv-pop-foot{display:flex;justify-content:flex-end;gap:6px}
+    .fdv-pop .fdv-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--fm-border,rgba(15,23,42,.14));border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+    .fdv-pop .fdv-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    .fdv-pop .fdv-btn:disabled{opacity:.5;cursor:default}
+    .fdv-pop [data-remove]{margin-right:auto}
     /* Stats */
     .fdv-st{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
     .fdv-st-cell{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--fm-border,rgba(15,23,42,.08));border-radius:10px;background:var(--fm-surface,#fff)}
@@ -221,6 +235,54 @@
     };
   }
 
+  /**
+   * Block one person for the day, all day or part of it: a popover on the button with All day, Start and End (the
+   * shared time picker), and Remove for a block they already have.
+   */
+  let blockPop = null;
+  function openBlock(anchor, { orgId, key, name, date, own }) {
+    const A = window.FirstMateAvailability, D = window.FirstMateDashboard;
+    blockPop?.close?.();
+    const el = document.createElement('form');
+    el.className = 'fdv-pop';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', `${T('block', 'Block')}: ${name}`);
+    const allDay = own ? own.allDay : true;
+    el.innerHTML = `<label class="fdv-pop-all"><input type="checkbox" data-all ${allDay ? 'checked' : ''}><span>${esc(T('block_all_day', 'All day'))}</span></label>
+      <div class="fdv-pop-times">
+        <label><span>${esc(T('block_start', 'Start'))}</span><input type="time" step="900" data-start value="${esc(own?.start || '')}"></label>
+        <label><span>${esc(T('block_end', 'End'))}</span><input type="time" step="900" data-end value="${esc(own?.end || '')}"></label>
+      </div>
+      <div class="fdv-pop-foot">${own ? `<button type="button" class="fdv-btn" data-remove>${esc(T('block_remove', 'Remove'))}</button>` : ''}<button type="submit" class="fdv-btn primary" data-save>${esc(own ? T('block_save', 'Save') : T('block', 'Block'))}</button></div>`;
+    const all = el.querySelector('[data-all]'), start = el.querySelector('[data-start]'), end = el.querySelector('[data-end]'), saveBtn = el.querySelector('[data-save]');
+    const sync = () => {
+      const bad = !all.checked && start.value && end.value && end.value <= start.value;
+      saveBtn.disabled = bad || (!all.checked && !start.value && !end.value);
+      end.setAttribute('aria-invalid', String(!!bad));
+    };
+    // A time means part of the day; All day clears the times.
+    for (const input of [start, end]) input.addEventListener('input', () => { if (input.value) all.checked = false; sync(); });
+    all.addEventListener('change', () => { if (all.checked) { start.value = ''; end.value = ''; } sync(); });
+    sync();
+    const busy = (on) => el.querySelectorAll('button,input').forEach((node) => { node.disabled = on; });
+    el.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      busy(true);
+      try {
+        await A.blockDay(orgId, key, date, { allDay: all.checked, start: all.checked ? '' : start.value, end: all.checked ? '' : end.value, id: own?.entry?.id || '', revision: own?.entry?.revision || 0 });
+        handle.close();
+      } catch (error) { busy(false); sync(); window.PlatformUI?.toast?.(error.message || T('save_failed', 'Not saved'), { tone: 'error' }); }
+    });
+    el.querySelector('[data-remove]')?.addEventListener('click', async () => {
+      busy(true);
+      try { await A.remove(orgId, own.entry.id); handle.close(); }
+      catch (error) { busy(false); sync(); window.PlatformUI?.toast?.(error.message || T('save_failed', 'Not saved'), { tone: 'error' }); }
+    });
+    const handle = blockPop = D.popover(anchor, el, { width: 260, align: 'end', onClose: () => { if (blockPop === handle) blockPop = null; if (anchor.isConnected) anchor.focus(); } });
+    (own && !own.allDay ? start : all).focus();
+    return handle;
+  }
+
   function renderAvailability(root, { config, context }) {
     const orgId = clean(context.target?.organizationId || context.orgId);
     let date = clean(context.date || config.date);
@@ -231,15 +293,21 @@
     const label = { on: T('on', 'On'), partial: T('partial', 'Part of the day'), off: T('off', 'Off') };
     const why = (row) => {
       if (row.status === 'on' && !row.hours_defined) return '';
+      // Part of the day: the hours they are on.
+      if (row.status === 'partial') return (row.available || []).map((entry) => `${fmtTime(new Date(entry.from))}–${fmtTime(new Date(entry.until))}`).join(', ');
       const blocks = (row.off || []).filter((entry) => entry.source === 'block');
       if (blocks.length) return blocks.map((entry) => entry.reason || A.categoryLabel?.(entry.category) || T('time_off', 'Time off')).filter(Boolean)[0] || '';
       const free = (row.available || []).map((entry) => `${fmtTime(new Date(entry.from))}–${fmtTime(new Date(entry.until))}`);
       return free.length ? free.join(', ') : T('not_working', 'Not working');
     };
     const draw = async () => {
-      let value;
+      let value, blocks = new Map();
       const asked = date;
-      try { value = await A.effective(orgId, { date }); } catch (error) { if (alive && asked === date) root.innerHTML = `<div class="fdv-empty" title="${esc(error.message)}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></div>`; return; }
+      try {
+        value = await A.effective(orgId, { date });
+        // Who has a block of their own on this day (the Block popover edits it).
+        if (A.dayBlock) for (const row of value.rows || []) { const own = await A.dayBlock(orgId, row.assignee_id, date); if (own) blocks.set(row.assignee_id, own); }
+      } catch (error) { if (alive && asked === date) root.innerHTML = `<div class="fdv-empty" title="${esc(error.message)}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></div>`; return; }
       if (!alive || asked !== date) return;
       const rows = (value.rows || []).filter((row) => row.kind !== 'resource_group');
       const counts = { on: 0, partial: 0, off: 0 };
@@ -252,10 +320,11 @@
         <div class="fdv-av-sum" role="group" aria-label="${esc(T('filter', 'Show'))}">${chip('all', T('everyone', 'Everyone'), rows.length)}${chip('on', label.on, counts.on)}${chip('partial', label.partial, counts.partial)}${chip('off', label.off, counts.off)}</div>
         <div class="fdv-av-list">${shown.map((row) => {
           const reason = why(row);
-          const action = row.status === 'off' ? T('unblock', 'Unblock') : T('block', 'Block');
+          const own = blocks.get(row.assignee_id);
+          const action = own ? T('blocked', 'Blocked') : row.status === 'off' ? T('unblock', 'Unblock') : T('block', 'Block');
           return `<div class="fdv-av-row"><span class="fdv-dot ${esc(row.status)}" title="${esc(label[row.status] || '')}"></span>
             <button type="button" class="fdv-av-who" data-fdv-person="${esc(row.assignee_id)}" title="${esc(T('set_availability', 'Set availability'))}"><strong>${esc(row.name)}</strong>${reason ? `<small>${esc(reason)}</small>` : ''}</button>
-            <button type="button" class="fdv-btn" data-fdv-toggle="${esc(row.assignee_id)}" ${busy === row.assignee_id ? 'disabled' : ''} aria-label="${esc(`${action}: ${row.name}`)}">${esc(action)}</button></div>`;
+            <button type="button" class="fdv-btn ${own ? 'is-blocked' : ''}" data-fdv-toggle="${esc(row.assignee_id)}" data-fdv-mode="${own ? 'edit' : row.status === 'off' ? 'unblock' : 'block'}" aria-haspopup="${own || row.status !== 'off' ? 'dialog' : 'false'}" ${busy === row.assignee_id ? 'disabled' : ''} aria-label="${esc(`${action}: ${row.name}`)}">${esc(action)}</button></div>`;
         }).join('') || `<div class="fdv-empty"><i class="fas fa-user-slash" aria-hidden="true"></i></div>`}</div></div>`;
       const list = root.querySelector('.fdv-av-list');
       if (list) list.scrollTop = scroll;
@@ -268,9 +337,15 @@
         A.openWindow?.({ orgId, date, opener: node, target: { kind: 'assignee', id: node.dataset.fdvPerson } });
       }));
       root.querySelectorAll('[data-fdv-toggle]').forEach((node) => node.addEventListener('click', async () => {
-        busy = node.dataset.fdvToggle; node.disabled = true;
-        try { await A.toggleDay(orgId, busy, date); } catch (error) { window.PlatformUI?.toast?.(error.message || T('save_failed', 'Not saved'), { tone: 'error' }); }
-        busy = '';
+        const key = node.dataset.fdvToggle, row = rows.find((candidate) => candidate.assignee_id === key);
+        // Off for another reason (hours, a wider block): Unblock gives them the day.
+        if (node.dataset.fdvMode === 'unblock' || !A.blockDay) {
+          busy = key; node.disabled = true;
+          try { await A.toggleDay(orgId, key, date); } catch (error) { window.PlatformUI?.toast?.(error.message || T('save_failed', 'Not saved'), { tone: 'error' }); }
+          busy = '';
+          return;
+        }
+        openBlock(node, { orgId, key, name: row?.name || '', date, own: blocks.get(key) || null });
       }));
     };
     const onChanged = (event) => { if (!event.detail?.orgId || event.detail.orgId === orgId) draw(); };

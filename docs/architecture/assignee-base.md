@@ -548,7 +548,7 @@ An **entry** has a target and one rule:
 |---|---|
 | `weekly_hours` | `days`: weekday (`"0"` Sunday to `"6"`) to time ranges (`HH:MM`, `24:00` allowed; an end before the start runs past midnight). A weekday left out is not worked. Optional `starts_on` / `ends_on` (seasonal hours) |
 | `day_hours` | `date` and its `ranges`; empty means not working that date |
-| `block` | a day off, holiday or hold: `all_day` with `start_date` / `end_date` (local days), or the exact interval `from` / `until` |
+| `block` | a day off, holiday or hold: `all_day` with `start_date` / `end_date` (local days), or the exact interval `from` / `until`; part of one day is written as `date` with `start` and/or `end` (HH:MM in the organization's zone, a missing one meaning the start or end of the day) and stored as that exact interval |
 | `recurring_block` | `days` (weekday numbers), optional `start` / `end` (else the whole day), `starts_on`, optional `ends_on`, `every_weeks` |
 
 Every entry also has `reason` and `category` (the organization's own word:

@@ -297,7 +297,7 @@ its configuration:
 | Kind | Platform widget | Draws |
 |---|---|---|
 | `day_timeline` | `schedule.day_timeline` | everything on the day by time, all-day items above; an item opens its editor |
-| `day_availability` | `schedule.day_availability` | who is on, on for part of the day, or off ([assignee base](assignee-base.md#availability)); Block/Unblock flips the day, a name opens that person's availability, the ⋯ menu's Set availability opens the window for any target |
+| `day_availability` | `schedule.day_availability` | who is on, on for part of the day, or off ([assignee base](assignee-base.md#availability)); Block opens a popover (All day, or Start and End with the shared time picker, either left open) that saves one block of that day, and a person with one shows Blocked and edits or removes it there; someone off for another reason shows Unblock, which gives them the day; a name opens that person's availability, the ⋯ menu's Set availability opens the window for any target |
 | `day_stats` | `schedule.day_stats` | the day's numbers: the ones Settings picks, else the schedule's own; the standard placeholder when the schedule has none |
 
 The host (Scheduling) supplies what it has loaded: `items(date)`, `openItem(item)`, `stats(date)`,
