@@ -404,9 +404,16 @@
       editor = mountEditor(back.querySelector('[data-editor]'), { orgId, target: next, date });
       drawList();
     };
-    const close = () => { editor?.destroy(); back.remove(); document.removeEventListener('keydown', onKey, true); opener?.focus?.(); };
+    let modalHandle = null;
+    const close = () => {
+      if (!back.isConnected) return;
+      modalHandle?.unregister?.(); modalHandle = null;
+      editor?.destroy(); back.remove(); document.removeEventListener('keydown', onKey, true); opener?.focus?.();
+    };
     const onKey = (event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); } };
-    document.addEventListener('keydown', onKey, true);
+    // On the portal's window stack, Escape closes only the top window (this one over a day window, say).
+    modalHandle = window.Portal?.modals?.register?.(back, { id: 'availability-window', closeOnEscape: true, closeOnBackdrop: true, onClose: () => close() }) || null;
+    if (!modalHandle) document.addEventListener('keydown', onKey, true);
     back.addEventListener('click', (event) => {
       if (event.target === back || event.target.closest('[data-close]')) return close();
       const button = event.target.closest('[data-kind]');
