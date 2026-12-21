@@ -36,7 +36,13 @@
     const out=pins?.pinnedOut?.(CENTER_APP)||new Set();
     if(out.has(state.centerMode))state.centerMode=CENTER_MODES.find(mode=>!out.has(mode)&&(mode!=='manager'||knownManager()))||state.centerMode;
   }
+  // GP-687: on a phone Communications has no header search (its own search is above the inbox list, and History and
+  // Call lists have theirs): the views' tabs sit right under the title bar. Held for the tab, so it applies only while
+  // that tab is the open one (Portal.topbar.hidePhoneSearch), and taken once per tab for the page.
+  const searchHidden=new Set();
+  function hideHeaderSearch(tab){if(!tab||searchHidden.has(tab))return;if(Portal.topbar?.hidePhoneSearch?.(tab))searchHidden.add(tab);}
   function mount(root,options={}){
+    if(!options.projectId)hideHeaderSearch(options.standalone?`chat.${options.standalone}`:'chat');
     const state={root,options,view:options.projectId?'history':options.standalone || window.AppChrome.resolve('communications',route().communicationsView),columns:[],calls:[],personalCalls:[],tasks:[],agents:[],scripts:[],status:null,query:'',filter:route().communicationsFilter||'all',error:'',sequence:0,disposed:false,skipped:new Set(),cursor:'',nextCursor:'',lastEntry:'',inboxHandle:null,callId:'',callView:null,callTicket:0,callViews:0,
       centerMode:'call',centerQuery:'',centerDirection:'all',centerPeriod:'30',centerWrap:'all',centerList:'all',centerDialMode:'manual',centerSeen:new Set(),centerExpandedList:'',centerCursor:'',centerNextCursor:'',centerTotal:0,centerToday:0};
     try{state.centerMode=sessionStorage.getItem(`firstmate:call-center-mode:${ui.org()}:${ui.user()}`)||'call';}catch{}
