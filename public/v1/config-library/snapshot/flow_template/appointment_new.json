@@ -2,7 +2,7 @@
   "kind": "flow_template",
   "id": "appointment_new",
   "revision": 0,
-  "sha256": "3dcef8eaa35da4c9872b21e328893958da8fcbdac9f94da636594b3258934c9f",
+  "sha256": "e83c94b6334eaf0b2bbeac640b3bb2565dc6396adf359206d42037fa216344b1",
   "title": "New appointment",
   "updated_at": "",
   "updated_by": "",
@@ -33,13 +33,16 @@
           "title": "What kind of appointment?",
           "presentation": {
             "progress": "Type",
-            "page": true
+            "page": true,
+            "icon": "fa-shapes"
           },
           "blocks": [
             {
               "id": "type",
+              "label": "",
               "kind": "module",
-              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261129-gp325",
+              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261215-gp643",
+              "selects": [],
               "options": {
                 "part": "type"
               },
@@ -56,13 +59,16 @@
             "page": true,
             "skip_when": [
               "project_locked"
-            ]
+            ],
+            "icon": "fa-house"
           },
           "blocks": [
             {
               "id": "project",
+              "label": "",
               "kind": "module",
-              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261129-gp325",
+              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261215-gp643",
+              "selects": [],
               "options": {
                 "part": "project"
               },
@@ -74,7 +80,6 @@
         {
           "id": "new",
           "title": "New project",
-          "subtitle": "All optional. Add what you have, or tap Next to skip.",
           "presentation": {
             "progress_of": "project",
             "skip_when": [
@@ -84,8 +89,10 @@
           "blocks": [
             {
               "id": "new",
+              "label": "",
               "kind": "module",
-              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261129-gp325",
+              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261215-gp643",
+              "selects": [],
               "options": {
                 "part": "new"
               },
@@ -99,13 +106,17 @@
           "title": "When?",
           "presentation": {
             "progress": "Time",
-            "page": true
+            "page": true,
+            "icon": "fa-clock",
+            "column": "main"
           },
           "blocks": [
             {
               "id": "when",
+              "label": "",
               "kind": "module",
-              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261129-gp325",
+              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261215-gp643",
+              "selects": [],
               "options": {
                 "part": "when"
               },
@@ -123,8 +134,10 @@
           "blocks": [
             {
               "id": "done",
+              "label": "",
               "kind": "module",
-              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261129-gp325",
+              "src": "/libraries/appointment-booking/booking-blocks.js?v=20261215-gp643",
+              "selects": [],
               "options": {
                 "part": "done"
               },

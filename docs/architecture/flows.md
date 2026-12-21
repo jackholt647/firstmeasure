@@ -281,7 +281,7 @@ drawn by that style with no visible change.
 | `stepped_dialog` | hand-built stepped dialogs (F1, F2, F3) | `header:title+divider`, `steps:segments`, `footer:split`, `sheet:dialog-560…760`, `phone:full`, `transition:slide-x\|none` |
 | `rail` | presets by look (decision 20; stored ids in brackets): **Checklist** (`closeout`, B2), **Sheet** (`wizard`, A1's look; what new workflows play), **Stepper** (`stepper`: for general staff workflows, a task done in order with its progress across the top) | `transition:none`. Checklist: lettered steps in a rail with status icons, a window with `header:icon+title+subtitle+divider`, `eyebrow:step x of y`, a tinted footer with compact buttons and a status note, `sheet:wide-1080`, free navigation. Sheet: numbered steps in a rail with a status line, a sheet with a badge (the flow's icon and name) and the step's title large (no title line, GP-223), a bottom sheet on a phone, a white footer with roomy buttons and no note, `sheet:wide-1180`, `back:history`. Stepper: numbered steps along the top with status icons, a titled window, `eyebrow:step x of y`, roomy buttons, no note, `sheet:wide-1080`, `back:history`. Each part is a parameter that follows the preset unless set, in two groups. Steps: `step_list` (left as a rail, top or bottom as a strip of pills with marker, name and status that shows markers only on a narrow window, or hidden), `markers` (letters, numbers, none), `status` (icon, line, none), `eyebrow`, `navigation`. Window: `frame` (window, sheet), `head` (title, badge), `footer` (tint, sheet), `foot_note`, `size`. Every value draws differently; the description edit mode reads carries `presets`, `preset_groups` and `resolved` (every value concrete). A flow opened in its own window (`FirstMateFlows.open`) plays the style that window belongs to, and edit mode's picker offers only that one |
 | `document_stepper` | document workflows (B3, B3a portal, B3b, the operations module, Money invoice) | `steps:rail` (hidden for one step), `steps_phone:strip\|bottom`, `header:title`, `footer:split`, `sheet:host`, `preview:side-44%`, `transition:per-item`, `theme:platform\|portal` |
-| `booking_dialog` | the New appointment pop-up (GP-325, below) | `layout:auto\|steps\|page`, `header:title+actions+x`, `steps:progress`, `footer:split`, `sheet:dialog-920`, `phone:full`, `transition:slide-x\|none` |
+| `booking_dialog` | the New appointment pop-up (GP-325, below) | `layout:auto\|steps\|page`, `header:icon+title+actions+x`, `steps:progress\|panels`, `footer:split+summary`, `sheet:dialog-1120`, `phone:full`, `transition:slide-x\|none` |
 | `full_screen` | onboarding pager (C1), training (C2), sandbox stage card (C3) | `sheet:full`, column 660–680, `steps:dots\|segments` + `count`, `header:kicker+h1`, `close:none`, `footer:split`, `skip:page`, `transition:slide-x` |
 | `call_script` | v1 player in the call panel (D2) | `steps:none`, `theme:call`, `footer:right`, `sheet:host` |
 | `panel` | v1 player in a host pane (D3) | `steps:none`, `sheet:host`, `footer:right`, host extra action |
@@ -1138,8 +1138,17 @@ schedule, the CRM and the assistant) is a flow, so its look can be restyled and 
   plays instead): steps `type`, `project`, `new` (a new project, counted as `project` in the progress), `when` and
   `done`, each with one `module` block over `/libraries/appointment-booking/booking-blocks.js` naming its piece in
   `options.part`. A step's `presentation` says what the style reads: `progress` (its name in the progress),
-  `progress_of`, `page` (shown on the one-page layout), `done` (the finish), `skip_when: ["project_locked"]` (left out
-  when the caller fixed the project). Every other block kind still draws where it is put (a `note` on the time step).
+  `progress_of`, `page` (shown on the one-page layout), `icon` (a Font Awesome name beside its panel's name on a page),
+  `column` (`main`: the page's right-hand column; the rest stack on the left), `done` (the finish),
+  `skip_when: ["project_locked"]` (left out when the caller fixed the project). Every other block kind still draws
+  where it is put (a `note` on the time step).
+- **One design, two layouts (2026-12-20).** A phone and a page draw the same pieces: the type cards in their
+  department's colour, the inline project search with New project and No project, the duration row and the calendar.
+  A phone walks them one step at a time; a page (wider screens) shows them at once: Type and Project on the left,
+  Time on the right, the booking so far as chips in the footer beside Create event (a type that needs a project marks
+  Project and its chip in red until one is chosen), New project and Advanced as sheets from the right, and what was
+  made in place of the panels. A page starts with the type used last. Jack's rule for this pop-up: it explains itself
+  by design (colour, selection, layout), never with instruction text; a control without a label gets a tooltip.
 - **The style** `booking_dialog` (`flows/styles.ts`, `libraries/flows/styles/booking-dialog.js`, the look in
   `appointment-booking/booking.css`): the dialog, the head (the flow's name, a head action a block asks for: Advanced,
   ×), the progress, the step stage with its slide, the status line, the footer (Previous, a step's own actions such as
