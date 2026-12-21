@@ -4,11 +4,11 @@
 #rOverlay.communications-wide .r-right{flex:1;min-width:0;width:100%;max-height:none}
 .fmcp{z-index:2147483300!important}
 .fmchat-mobile-back{display:none}
-.fmcm button,.fmcm-dialog button,.fmcp button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:7px 12px;border:1px solid var(--cm-line);border-radius:8px;background:#fff;color:var(--cm-ink);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
-.fmcm button:hover,.fmcm-dialog button:hover,.fmcp button:hover{background:#f1f4f7;border-color:#b8c2ce}
-.fmcm button:disabled,.fmcm-dialog button:disabled,.fmcp button:disabled{opacity:.45;cursor:not-allowed}
+.fmcm button:where(:not(.fmcm-scripts *)),.fmcm-dialog button,.fmcp button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:7px 12px;border:1px solid var(--cm-line);border-radius:8px;background:#fff;color:var(--cm-ink);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.fmcm button:where(:not(.fmcm-scripts *)):hover,.fmcm-dialog button:hover,.fmcp button:hover{background:#f1f4f7;border-color:#b8c2ce}
+.fmcm button:where(:not(.fmcm-scripts *)):disabled,.fmcm-dialog button:disabled,.fmcp button:disabled{opacity:.45;cursor:not-allowed}
 .fmcm [hidden],.fmcm-dialog [hidden],.fmcp [hidden]{display:none!important}
-.fmcm :focus-visible,.fmcm-dialog :focus-visible,.fmcp :focus-visible{outline:3px solid var(--cm-readable);outline-offset:2px}
+.fmcm :focus-visible:where(:not(.fmcm-scripts *)),.fmcm-dialog :focus-visible,.fmcp :focus-visible{outline:3px solid var(--cm-readable);outline-offset:2px}
 .fmcm .fmcm-primary,.fmcm-dialog .fmcm-primary,.fmcp .fmcm-primary{background:var(--cm-accent);border-color:var(--cm-accent);color:var(--cm-on-accent)}
 .fmcm .fmcm-danger,.fmcm-dialog .fmcm-danger,.fmcp .fmcm-danger{background:#b63340;border-color:#b63340;color:#fff}
 .fmcm{height:100%;min-height:400px;display:flex;flex-direction:column;background:var(--cm-bg);overflow:hidden}
@@ -22,6 +22,11 @@
 .fmcm-inbox{flex:1;min-height:0;overflow:hidden}.fmcm-inbox[hidden],.fmcm-view[hidden]{display:none!important}
 /* Call scripts: Templates' workflows list and editor (documents/studio.js, embed collection call_script). */
 .fmcm-scripts{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}.fmcm-scripts[hidden]{display:none!important}.fmcm-scripts>.fmdx-shell{flex:1;min-height:0}
+/* GP-708: it looks as it does in Templates. Communications' own button, field and table looks stop at it (the
+   :where(:not(.fmcm-scripts *)) on those rules), it has the page's type size, and an open script has the whole space,
+   the header included, as a workspace has in Templates (embed.onEditing in workspace.js). */
+.fmcm-scripts{font-size:16px;line-height:normal}
+.fmcm.is-script-open>:not(.fmcm-scripts){display:none!important}
 .fmcm-inbox .fmchat-head{padding-top:12px;padding-bottom:12px}.fmcm-inbox .fmchat-head h2{display:none}
 .fmcm-inbox .fmchat-head{justify-content:flex-end}.fmcm-inbox .fmchat-channels{display:flex;flex-wrap:wrap;gap:5px}.fmcm-inbox .fmchat-channel{min-width:0;font-size:12px;padding:6px 8px;flex:1}.fmcm-inbox .fmchat-filters{display:flex;gap:4px}.fmcm-inbox .fmchat-filter{padding:5px 7px;font-size:12px;min-width:0;flex:1}.fmcm-inbox .fmchat-main{min-height:0}
 .fmcm-inbox .fmchat-main>*{min-width:0}.fmcm .fmchat-row{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;text-align:left;white-space:normal}.fmcm .fmchat-row-top,.fmcm .fmchat-row-preview{min-width:0}.fmcm .fmchat-row-name{flex:1}.fmcm-inbox .fmchat-thread-head>*{min-width:0}
@@ -35,14 +40,14 @@
 .fmcm .fmcm-phone-status{gap:6px;padding:7px 10px;color:var(--cm-muted)}.fmcm-phone-dot{width:8px;height:8px;border-radius:50%;background:#98a2b3;flex:none}
 .fmcm .fmcm-phone-status[data-phone-status=available]{color:var(--cm-good);background:#e3f4eb;border-color:#b7e1cc}.fmcm-phone-status[data-phone-status=available] .fmcm-phone-dot{background:var(--cm-good)}
 .fmcm .fmcm-phone-status[data-phone-status=away]{color:#93370d;background:#fef6ee;border-color:#f9dbaf}.fmcm-phone-status[data-phone-status=away] .fmcm-phone-dot,.fmcm-phone-status[data-phone-status=connecting] .fmcm-phone-dot{background:#dc6803}
-.fmcm-search{min-width:180px;max-width:340px;flex:1}.fmcm input,.fmcm select,.fmcm textarea,.fmcm-dialog input,.fmcm-dialog select,.fmcm-dialog textarea,.fmcp input,.fmcp select,.fmcp textarea{font:inherit;color:inherit;border:1px solid #cdd5df;border-radius:7px;background:#fff;min-height:38px;padding:8px 10px;max-width:100%}
-.fmcm textarea,.fmcp textarea,.fmcm-dialog textarea{resize:vertical;min-height:90px}
+.fmcm-search{min-width:180px;max-width:340px;flex:1}.fmcm input:where(:not(.fmcm-scripts *)),.fmcm select:where(:not(.fmcm-scripts *)),.fmcm textarea:where(:not(.fmcm-scripts *)),.fmcm-dialog input,.fmcm-dialog select,.fmcm-dialog textarea,.fmcp input,.fmcp select,.fmcp textarea{font:inherit;color:inherit;border:1px solid #cdd5df;border-radius:7px;background:#fff;min-height:38px;padding:8px 10px;max-width:100%}
+.fmcm textarea:where(:not(.fmcm-scripts *)),.fmcp textarea,.fmcm-dialog textarea{resize:vertical;min-height:90px}
 .fmcm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:18px;align-items:start}
 .fmcm-card{border:1px solid var(--cm-line);background:#fff;border-radius:12px;overflow:hidden;min-width:0}.fmcm-card-head{padding:17px 18px;border-bottom:1px solid var(--cm-line);display:flex;align-items:center;gap:12px}.fmcm-card-head h3{margin:0;font-size:15px;flex:1}.fmcm-card-head p{margin:4px 0 0;font-size:12px;color:var(--cm-muted)}
 .fmcm-list-item{display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid #edf0f3}.fmcm-list-item:last-child{border-bottom:0}.fmcm-list-item .fmcm-item-text{flex:1;min-width:0}.fmcm-item-text strong{display:block;font-size:14px}.fmcm-item-text small{display:block;color:var(--cm-muted);margin-top:3px}.fmcm-item-text p{margin:5px 0 0;font-size:13px}
 .fmcm-avatar{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#eef3f8;color:#62758b;flex-shrink:0}.fmcm-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:650;background:#eef2f6;color:#58687a;white-space:nowrap}.fmcm-pill.good{background:#e3f4eb;color:#227257}.fmcm-pill.warn{background:#fff2d4;color:#896719}.fmcm-pill.bad{background:#fbe9e9;color:#a33844}
 .fmcm-empty{padding:50px 24px;text-align:center;color:var(--cm-muted)}.fmcm-empty>i{font-size:28px;color:#a6b1c0;margin-bottom:8px}.fmcm-empty h3{color:var(--cm-ink);font-size:17px;margin:12px 0 5px}.fmcm-empty p{max-width:400px;margin:0 auto 18px}.fmcm-error{padding:12px 15px;border:1px solid #efbec2;border-radius:8px;background:#fff0f1;color:#9c2533;font-size:13px}.fmcm-error[hidden]{display:none}
-.fmcm-table-wrap{overflow:auto;border:1px solid var(--cm-line);border-radius:10px;background:white}.fmcm table{width:100%;border-collapse:collapse;text-align:left}.fmcm th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--cm-muted);background:#f9fafb;padding:12px 16px;border-bottom:1px solid var(--cm-line)}.fmcm td{padding:14px 16px;border-bottom:1px solid #edf0f3;font-size:13px}.fmcm td small{display:block;color:var(--cm-muted);margin-top:3px}.fmcm tbody tr:last-child td{border-bottom:0}.fmcm tbody tr:hover{background:#fcfcf9}
+.fmcm-table-wrap{overflow:auto;border:1px solid var(--cm-line);border-radius:10px;background:white}.fmcm table:where(:not(.fmcm-scripts *)){width:100%;border-collapse:collapse;text-align:left}.fmcm th:where(:not(.fmcm-scripts *)){font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--cm-muted);background:#f9fafb;padding:12px 16px;border-bottom:1px solid var(--cm-line)}.fmcm td:where(:not(.fmcm-scripts *)){padding:14px 16px;border-bottom:1px solid #edf0f3;font-size:13px}.fmcm td:where(:not(.fmcm-scripts *)) small{display:block;color:var(--cm-muted);margin-top:3px}.fmcm tbody:where(:not(.fmcm-scripts *)) tr:last-child td{border-bottom:0}.fmcm tbody:where(:not(.fmcm-scripts *)) tr:hover{background:#fcfcf9}
 .fmcm-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.fmcm-field{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;margin:0 0 14px;min-width:0}.fmcm-field input,.fmcm-field select,.fmcm-field textarea{font-size:14px;font-weight:400;width:100%}.fmcm-help{color:var(--cm-muted);font-size:12px;margin:5px 0 16px}.fmcm-check{display:flex;align-items:flex-start;gap:10px;margin:12px 0;font-size:13px}.fmcm-check input{min-height:0;margin-top:3px}
 .fmcm-dialog{width:min(620px,calc(100vw - 32px));max-height:90vh;border:1px solid var(--cm-line);border-radius:15px;padding:0;background:white;box-shadow:0 24px 80px #14243530}.fmcm-dialog::backdrop{background:#19233465;backdrop-filter:blur(2px)}.fmcm-dialog header,.fmcm-dialog footer{display:flex;align-items:center;gap:10px;padding:17px 22px;border-bottom:1px solid var(--cm-line)}.fmcm-dialog header h2{font-size:18px;flex:1;margin:0}.fmcm-dialog footer{justify-content:flex-end;border-top:1px solid var(--cm-line);border-bottom:0;background:#fafbfc}.fmcm-form-body{padding:22px;overflow:auto;max-height:65vh}
 .fmcm-settings{max-width:1000px;margin:auto}.fmcm-settings section{background:white;border:1px solid var(--cm-line);border-radius:12px;margin-bottom:18px;padding:24px}.fmcm-settings h3{margin:0 0 6px;font-size:17px}.fmcm-settings h4{margin:22px 0 10px;font-size:14px}.fmcm-settings .fmcm-savebar{position:sticky;bottom:0;padding:16px;background:#fffffff2;border:1px solid var(--cm-line);border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:12px;backdrop-filter:blur(10px)}
@@ -222,17 +227,17 @@
 .fmcm-setup .fmcm-setup-note{font-size:12px;color:#667085}.fmcm-setup .fmcm-setup-note:empty{display:none}
 /* GP-12: every click answers at once. Pressed buttons give; one that starts something slow (New call, opening a call)
    shows a spinner until it is done; a view's rows move in when they replace "Loading…", instead of snapping. */
-.fmcm button,.fmcm .fmcm-call-row{transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .12s ease}
-.fmcm button:active:not(:disabled){transform:scale(.96)}
-.fmcm button[aria-busy="true"]{position:relative;color:transparent!important;cursor:progress}
-.fmcm button[aria-busy="true"]::after{content:'';position:absolute;inset:0;margin:auto;width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:2px solid var(--cm-muted,#647182);border-right-color:transparent;animation:fmcm-busy-spin .7s linear infinite}
+.fmcm button:where(:not(.fmcm-scripts *)),.fmcm .fmcm-call-row{transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .12s ease}
+.fmcm button:where(:not(.fmcm-scripts *)):active:not(:disabled){transform:scale(.96)}
+.fmcm button:where(:not(.fmcm-scripts *))[aria-busy="true"]{position:relative;color:transparent!important;cursor:progress}
+.fmcm button:where(:not(.fmcm-scripts *))[aria-busy="true"]::after{content:'';position:absolute;inset:0;margin:auto;width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:2px solid var(--cm-muted,#647182);border-right-color:transparent;animation:fmcm-busy-spin .7s linear infinite}
 .fmcm .fmcm-primary[aria-busy="true"]::after,.fmcm .fmco-btn.primary[aria-busy="true"]::after{border-color:var(--cm-on-accent,#fff);border-right-color:transparent}
 .fmcm-view.fmcm-arrive>*{animation:fmcm-arrive .26s cubic-bezier(.2,.8,.2,1) both}
 .fmcm-view>.fmcm-empty[role=status]{animation:fmcm-fade .3s ease .12s both}
 @keyframes fmcm-busy-spin{to{transform:rotate(360deg)}}
 @keyframes fmcm-arrive{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes fmcm-fade{from{opacity:0}to{opacity:1}}
-@media(prefers-reduced-motion:reduce){.fmcm button:active:not(:disabled){transform:none}.fmcm button[aria-busy="true"]::after{animation:fmcm-busy-spin 1.4s linear infinite!important}}
+@media(prefers-reduced-motion:reduce){.fmcm button:where(:not(.fmcm-scripts *)):active:not(:disabled){transform:none}.fmcm button:where(:not(.fmcm-scripts *))[aria-busy="true"]::after{animation:fmcm-busy-spin 1.4s linear infinite!important}}
 /* GP-79: Settings › Phone Settings (settings/phone.js) mounted in the Settings tab keeps its own buttons, not .fmcm's. */
 .fmcm-phone-settings .ph button{font-weight:400;padding:9px 13px;white-space:normal}.fmcm-phone-settings .ph .ph-nav button{justify-content:flex-start;text-align:left}.fmcm-phone-settings .ph .ph-nav button[aria-current=page]{font-weight:700}
 /* GP-81: a Call Center list whose rows have not arrived yet (its first visit on this page) keeps its place with grey lines. */

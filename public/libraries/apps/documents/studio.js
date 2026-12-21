@@ -271,7 +271,9 @@
     const embedded = !!cleanText(embed.templateId);
     // Communications › Call scripts (params.embed = { collection: 'call_script' }): this same workflows list and editor,
     // with only call scripts in it (comms/calls/script-workflows.ts). The host draws the page's header; there is no
-    // route, no other section and no Documents switch to check: whoever may edit flows edits call scripts.
+    // route, no other section and no Documents switch to check: whoever may edit flows edits call scripts. An open
+    // script has the host's whole space, as a workspace has Templates' (GP-708): embed.onEditing(open) says when the
+    // host's header goes and comes back.
     const scriptsOnly = cleanText(embed.collection) === 'call_script';
     const purpose = scriptsOnly ? { purpose: 'call_script' } : {};
     const st = (key, fallback) => globalThis.PlatformLanguage?.text('documents', key, fallback) ?? fallback;
@@ -1257,7 +1259,7 @@
         sections: () => {
           const filter = filterOf(kind), tags = [...new Set(listRows(kind).flatMap((row) => arrayValue(row.tags).map(cleanText)).filter(Boolean))];
           return [
-            { id: 'types', label: themeText('list_types', 'Types'), icon: 'fa-layer-group', options: listTypes(kind).map((type) => ({ id: type.id, label: type.label || otherType(), icon: type.icon, count: type.count, on: !filter.hiddenTypes.has(type.id) })) },
+            ...(scriptsOnly ? [] : [{ id: 'types', label: themeText('list_types', 'Types'), icon: 'fa-layer-group', options: listTypes(kind).map((type) => ({ id: type.id, label: type.label || otherType(), icon: type.icon, count: type.count, on: !filter.hiddenTypes.has(type.id) })) }]),
             ...(tags.length ? [{ id: 'tags', label: themeText('list_tags', 'Tags'), icon: 'fa-tag', options: [...tags.map((id) => ({ id, label: tagLabel(id), icon: 'fa-tag' })), { id: NO_TAG, label: themeText('list_no_tag', 'No tag'), icon: 'fa-minus' }].map((tag) => ({ ...tag, on: !filter.hiddenTags.has(tag.id) })) }] : []),
             { id: 'archived', options: [{ id: 'archived', label: themeText('list_archived', 'Archived'), icon: 'fa-box-archive', on: filter.archived }] }
           ];
@@ -1452,7 +1454,7 @@
       }
       const picture = card.querySelector('[data-card-picture]');
       if (kind === 'item' && !isDocItem(row)) paintUpload(picture, row);
-      else if (kind === 'workflow') api()?.thumbnails?.icon(picture, row.icon);
+      else if (kind === 'workflow') api()?.thumbnails?.icon(picture, scriptsOnly && (!row.icon || row.icon_source === 'default') ? 'fa-phone-volume' : row.icon);
       else api()?.thumbnails?.paint(picture, orgId(), kind, row);
     }
 
@@ -1466,6 +1468,8 @@
       // One short line: what it is, and what is out of the ordinary about it. An active, published one says only its type.
       const status = cleanText(row.status).toLowerCase(), unpublished = edited ? themeText('theme_widgets_unpublished', 'Unpublished changes') : '';
       const odd = status && status !== 'active' ? { draft: themeText('card_status_draft', 'Draft'), archived: themeText('list_archived', 'Archived') }[status] || status : unpublished;
+      // A call script has no document type (GP-708): its line says what is out of the ordinary, else when it changed.
+      if (scriptsOnly && kind === 'workflow') return details([odd || updated || st('call_scripts_card_kind', 'Call script')]);
       if (kind === 'theme') {
         const colors = objectValue(objectValue((edited ? draft : objectValue(row.definition)).tokens).colors);
         return details([odd], `<span class="fmdx-theme-dots">${['primary', 'accent', 'text'].map((key) => `<i style="background:${esc(tokenColor(colors[key], key === 'text' ? '#111827' : studioBrandColor(key === 'accent' ? 'secondary' : 'primary')))}"></i>`).join('')}</span>`);
@@ -2919,6 +2923,7 @@
     async function openWorkflowEditor(workflow){
       closeScriptWorkspace();
       state.view = 'workflow';
+      if (scriptsOnly) embed.onEditing?.(true);
       requestEditorSidebar();
       state.workflow = objectValue(workflow);
       state.workflowDef = null;
@@ -3010,7 +3015,10 @@
       try { token.flow?.close?.(); } catch (_) {}
     }
     async function openScriptWorkspace(){
-      const token = { workflowId: cleanText(state.workflow?.id) };
+      // The script's name, state and buttons are the workspace's one header row, after the way back (GP-708): the open
+      // layout Templates' workspaces use, with no card, tab row or Agent button of its own over the editor.
+      const bar = (name) => { const el = document.createElement('div'); el.className = name; return el; };
+      const token = { workflowId: cleanText(state.workflow?.id), bar: { name: bar('fmdx-script-bar'), end: bar('fmdx-script-bar-end') } };
       state.scriptWorkspace = token;
       root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-script-workspace" data-script-workspace><div class="fmdx-state" style="margin:auto;border:0;background:transparent"><div class="fmdx-spinner"></div></div></div></div>`;
       const player = await agenticPlayer(CALL_SCRIPT_FLOW);
@@ -3021,9 +3029,10 @@
       host.innerHTML = '';
       try {
         token.flow = player.open(host, {
-          orgId: orgId(), flowId: CALL_SCRIPT_FLOW, subject: { call_script_id: token.workflowId }, open: 'script', card: true, paneFirst: true,
+          orgId: orgId(), flowId: CALL_SCRIPT_FLOW, subject: { call_script_id: token.workflowId }, open: 'script', card: true, canvas: true, paneFirst: true,
           style: { chat_side: 'left', chat_width: 28 },
           back: { label: st('call_scripts_title', 'Call scripts'), run: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); } },
+          bar: { before: token.bar.name, after: token.bar.end },
           tabs: ['script'],
           widgets: { script: {
             label: () => st('call_scripts_script_tab', 'Script'),
@@ -3067,6 +3076,7 @@
       closeScriptWorkspace();
       destroyWorkflowEditorHandle();
       state.view = 'list';
+      if (scriptsOnly) embed.onEditing?.(false);
       releaseEditorSidebar();
       state.tab = 'workflows';
       state.workflow = null;
@@ -3343,29 +3353,37 @@
       if (root.querySelector('[data-studio-workflow-screen]') && !force) return;
       destroyWorkflowEditorHandle();
       const workflow = state.workflow || {};
-      const screen = `
-          <div class="fmdx-studio-editor${inWorkspace ? ' fmdx-script-screen' : ''}" data-studio-workflow-screen>
-            <header class="fmdx-editor-top">
-              ${inWorkspace ? '' : `<button type="button" class="fmdx-icon-btn" data-wf-back title="${(scriptsOnly ? esc(st('call_scripts_back', 'Back to call scripts')) : (globalThis.PlatformLanguage?.htmlText("documents","m_02976e3fab1e2d","Back to workflows") ?? "Back to workflows"))}"><i class="fas fa-arrow-left"></i></button>`}
+      // The name, its state and the buttons: the screen's own header, or the workspace's row (GP-708).
+      const title = `
               <input class="fmdx-doc-title-input" data-wf-name value="${String(esc(firstText(workflow.name, scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow')))}" spellcheck="false">
               ${String(statusChip(workflow.status))}
               <span class="fmdx-chip plain">v${String(Number(workflow.current_version || 0))}</span>
-              <span class="fmdx-save-state" data-wf-save-state></span>
-              <div style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">
+              <span class="fmdx-save-state" data-wf-save-state></span>`;
+      const buttons = `
                 <button type="button" class="fmdx-btn" data-wf-setup><i class="fas fa-sliders"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6b124d14be8596"," Setup") ?? " Setup")}</button>
                 ${String(capabilityEnabled('documents.advanced_definition_editing') ? `<button type="button" class="fmdx-btn" data-wf-definition><i class="fas fa-code"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f2596a5b512721"," Definition") ?? " Definition")}</button>` : '')}
                 ${String(capabilityEnabled('documents.agent') && !inWorkspace ? `<button type="button" class="fmdx-btn" data-wf-agent><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6132f8a9f6606d"," Agent") ?? " Agent")}</button>` : '')}
-                <button type="button" class="fmdx-btn primary" data-wf-publish><i class="fas fa-rocket"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</button>
+                <button type="button" class="fmdx-btn primary" data-wf-publish><i class="fas fa-rocket"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</button>`;
+      const screen = `
+          <div class="fmdx-studio-editor${inWorkspace ? ' fmdx-script-screen' : ''}" data-studio-workflow-screen>
+            ${inWorkspace ? '' : `<header class="fmdx-editor-top">
+              <button type="button" class="fmdx-icon-btn" data-wf-back title="${(scriptsOnly ? esc(st('call_scripts_back', 'Back to call scripts')) : (globalThis.PlatformLanguage?.htmlText("documents","m_02976e3fab1e2d","Back to workflows") ?? "Back to workflows"))}"><i class="fas fa-arrow-left"></i></button>
+              ${title}
+              <div style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">${buttons}
               </div>
-            </header>
+            </header>`}
             <div class="fmdx-editor-main">
               <div class="fmdx-editor-canvas" data-wf-canvas>
                 <div class="fmdx-state" style="margin:20px"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ea1987b091d45d","Opening shared visual editor") ?? "Opening shared visual editor")}</strong></div>
               </div>
             </div>
           </div>`;
-      if (inWorkspace) state.scriptWidgetEl.innerHTML = screen;
-      else root.innerHTML = `<div class="fmdx-shell">${screen}</div>`;
+      if (inWorkspace) {
+        const bar = objectValue(objectValue(state.scriptWorkspace).bar);
+        if (bar.name) bar.name.innerHTML = title;
+        if (bar.end) bar.end.innerHTML = buttons;
+        state.scriptWidgetEl.innerHTML = screen;
+      } else root.innerHTML = `<div class="fmdx-shell">${screen}</div>`;
       root.querySelector('[data-wf-back]')?.addEventListener('click', closeWorkflowEditor);
       root.querySelector('[data-wf-name]')?.addEventListener('change', async (event) => {
         const name = cleanText(event.target.value) || (scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow');

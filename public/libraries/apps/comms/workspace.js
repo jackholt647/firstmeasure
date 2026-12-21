@@ -85,7 +85,7 @@
       state.host.classList.toggle('fmcm-lists-view',view==='lists');
       root.querySelector('[data-subtabs]').hidden=view!=='center';
       const inbox=root.querySelector('[data-inbox]');inbox.hidden=view!=='inbox';state.host.hidden=view==='inbox'||view==='scripts';
-      const scriptsHost=root.querySelector('[data-scripts]');scriptsHost.hidden=view!=='scripts';
+      const scriptsHost=root.querySelector('[data-scripts]');scriptsHost.hidden=view!=='scripts';root.firstElementChild.classList.toggle('is-script-open',view==='scripts'&&!!state.scriptOpen);
       if(view==='scripts'&&!state.scriptsHandle)mountScripts(scriptsHost);
       state.scriptsHandle?.setActive?.(view==='scripts');
       if(view==='inbox'&&!state.inboxHandle&&options.mountInbox)state.inboxHandle=options.mountInbox(inbox,{tab:options.standalone?'chat.inbox':'chat'})||{};
@@ -563,7 +563,10 @@
         await convertFlowScripts().catch(error=>console.warn('Call scripts could not be converted',error));
         if(state.disposed)return;
         host.innerHTML='';
-        state.scriptsHandle=app.mount({root:host,panelRoot:host,roots:{main:host},orgId:ui.org(),instanceId:'call-scripts',params:{embed:{collection:'call_script'}}})||{};
+        state.scriptsHandle=app.mount({root:host,panelRoot:host,roots:{main:host},orgId:ui.org(),instanceId:'call-scripts',params:{embed:{collection:'call_script',
+          // GP-708: an open script takes the whole space, the header included, as a workspace does in Templates; its own
+          // row has the way back to the list.
+          onEditing(open){state.scriptOpen=!!open;root.firstElementChild?.classList.toggle('is-script-open',!!open&&state.view==='scripts');}}}})||{};
         if(state.openScriptId){state.scriptsHandle.open?.(state.openScriptId);state.openScriptId='';}
       }catch(error){state.scriptsHandle=null;host.innerHTML=empty('Call scripts could not load',error.message||'');}
     }
