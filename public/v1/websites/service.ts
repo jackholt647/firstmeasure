@@ -96,6 +96,29 @@ export const PORTAL_SYSTEM_PAGES = [
   { id: "payments", title: "Payments", description: "Invoices, payment schedule, and payment history.", icon: "fa-credit-card" }
 ];
 
+/**
+ * How the customer portal draws itself (Templates › Portal). Stored on the
+ * customer_portal site as settings.portal_style; customer_portal.js applies it
+ * as data attributes its stylesheet reads. Unknown values fall back to the
+ * portal's own look, so an empty record changes nothing.
+ */
+export const PORTAL_STYLE_OPTIONS = {
+  corners: ["soft", "square", "round"],
+  background: ["grey", "white", "tinted"],
+  bar: ["line", "none", "brand"],
+  tabs: ["underline", "pills"]
+} as const;
+
+export function normalizePortalStyle(value: unknown) {
+  const style = asObject(value);
+  const out: Record<string, string> = {};
+  for (const [key, options] of Object.entries(PORTAL_STYLE_OPTIONS)) {
+    const picked = cleanText(style[key]);
+    out[key] = (options as readonly string[]).includes(picked) ? picked : options[0];
+  }
+  return out;
+}
+
 /** Curated documents widgets that make sense on marketing pages. */
 export const WEBSITE_DOC_WIDGET_IDS = ["doc.photo", "doc.photo_grid", "doc.video", "doc.qr", "doc.media_popup"];
 
@@ -459,6 +482,12 @@ export async function patchSite(orgId: string, siteId: string, patch: JsonObject
       chat: { ...asObject(currentSettings.chat), ...asObject(settings.chat) },
       seo: { ...asObject(currentSettings.seo), ...asObject(settings.seo) }
     };
+    if (Object.prototype.hasOwnProperty.call(settings, "portal_style")) {
+      if (cleanText(current.site_kind) !== "customer_portal") {
+        throw badRequest("portal_style_not_supported", "Only the customer portal has a portal style.");
+      }
+      next.settings = { ...asObject(next.settings), portal_style: normalizePortalStyle(settings.portal_style) };
+    }
     next.domains = domains;
   }
   if (Object.prototype.hasOwnProperty.call(patch, "status")) {
@@ -1306,6 +1335,7 @@ export async function portalSiteConfig(orgId: string): Promise<{
   site_key: string;
   portal_defaults: JsonObject;
   portal_tabs: JsonObject;
+  portal_style: Record<string, string>;
   home_page_id: string;
 } | null> {
   if (!(await isCapabilityEnabled(orgId, "web_editor.portal_pages"))) return null;
@@ -1324,6 +1354,7 @@ export async function portalSiteConfig(orgId: string): Promise<{
     site_key: cleanText(site.site_key),
     portal_defaults: asObject(settings.portal_defaults),
     portal_tabs: asObject(settings.portal_tabs),
+    portal_style: normalizePortalStyle(settings.portal_style),
     home_page_id: liveHomePageId
   };
 }

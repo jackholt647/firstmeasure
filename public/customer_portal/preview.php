@@ -1,5 +1,8 @@
 <?php
 $portalId = isset($_GET['id']) ? preg_replace('/[^a-zA-Z0-9_-]/', '', $_GET['id']) : '';
+// ?sample=1&tab=…: the portal with a made-up project (sample.js), for Templates › Portal's pictures and preview.
+$sample = isset($_GET['sample']) && $_GET['sample'] === '1';
+$sampleTab = isset($_GET['tab']) ? preg_replace('/[^a-z0-9_:-]/', '', strtolower((string)$_GET['tab'])) : '';
 $assetVer = max(
     @filemtime(__DIR__ . '/customer_portal.css') ?: 0,
     @filemtime(__DIR__ . '/customer_portal.js') ?: 0,
@@ -54,7 +57,7 @@ $portalJsVer = @md5_file(__DIR__ . '/customer_portal.js') ?: (string)$assetVer;
     window.Portal.ui = window.Portal.ui || {};
     window.Portal.ui.showToast = window.Portal.ui.showToast || function(){};
     window.FirstMateEmbeddableApps = window.FirstMateEmbeddableApps || { registerApp: function(){} };
-    window.__CUSTOMER_PORTAL = { id: <?php echo json_encode($portalId); ?>, preview: true };
+    window.__CUSTOMER_PORTAL = { id: <?php echo json_encode($portalId); ?>, preview: true<?php if ($sample) { ?>, sample: true, tab: <?php echo json_encode($sampleTab); ?><?php } ?> };
   </script>
   <link rel="stylesheet" href="../fonts.css">
   <!-- FontAwesome: the portal originally used text glyphs, but the widget packs
@@ -81,6 +84,9 @@ $portalJsVer = @md5_file(__DIR__ . '/customer_portal.js') ?: (string)$assetVer;
   <script defer src="../libraries/audio-structure/audio-structure.js?v=<?php echo (int)$assetVer; ?>"></script>
   <script defer src="../libraries/platform-language/platform-language.js?v=<?php echo htmlspecialchars(@md5_file(__DIR__ . '/../libraries/platform-language/platform-language.js') ?: $portalJsVer, ENT_QUOTES); ?>"></script>
   <script defer src="../libraries/platform-terminology/platform-terminology.js?v=<?php echo htmlspecialchars($portalJsVer, ENT_QUOTES); ?>"></script>
+<?php if ($sample) { ?>
+  <script defer src="./sample.js?v=<?php echo htmlspecialchars(@md5_file(__DIR__ . '/sample.js') ?: $portalJsVer, ENT_QUOTES); ?>"></script>
+<?php } ?>
   <script defer src="./customer_portal.js?v=<?php echo htmlspecialchars($portalJsVer, ENT_QUOTES); ?>"></script>
   <script defer src="../libraries/date-time-picker/date-time-picker.js?v=<?= (int)filemtime(__DIR__ . '/../libraries/date-time-picker/date-time-picker.js') ?>"></script>
 </head>

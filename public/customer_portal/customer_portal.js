@@ -186,6 +186,18 @@
     document.documentElement.style.setProperty('--cp-secondary', secondary);
     document.documentElement.style.setProperty('--cp-accent', accent);
   }
+  // The company's portal style (Templates › Portal, websites settings.portal_style): attributes on <html> that the
+  // stylesheet reads. A value the stylesheet does not know is left off, so the portal keeps its own look.
+  const PORTAL_STYLE = { corners: ['soft', 'square', 'round'], background: ['grey', 'white', 'tinted'], bar: ['line', 'none', 'brand'], tabs: ['underline', 'pills'] };
+  function applyStyle(payload){
+    const style = payload?.style && typeof payload.style === 'object' ? payload.style : {};
+    Object.entries(PORTAL_STYLE).forEach(([key, options]) => {
+      const value = cleanText(style[key]);
+      const attribute = `data-cp-${key}`;
+      if (options.includes(value) && value !== options[0]) document.documentElement.setAttribute(attribute, value);
+      else document.documentElement.removeAttribute(attribute);
+    });
+  }
   function assetUrl(value){
     const raw = cleanText(value);
     if (!raw || /^data:/i.test(raw)) return raw;
@@ -3558,7 +3570,7 @@
     document.title = ((v0) => globalThis.PlatformLanguage?.text("customer-portal","m_54e5b0a0f75f6f",`${v0} - Customer Portal`,{v0}) ?? `${v0} - Customer Portal`)(orgName);
     const guestAccess = cleanText(state.payload?.access?.mode) === 'guest';
     const tabStripScroll = mount.querySelector('.cp-tabs-list')?.scrollLeft || 0;
-    mount.className = `cp-shell${isPreviewMode() ? ' preview' : ''}${guestAccess ? ' guest' : ''}`;
+    mount.className = `cp-shell${isPreviewMode() && !cfg.sample ? ' preview' : ''}${cfg.sample ? ' sample' : ''}${guestAccess ? ' guest' : ''}`;
     const activeTabHtml = (() => {
       const activeDescriptor = tabList.find((tab) => tab.id === state.activeTab) || {};
       if (activeDescriptor.sourceType === 'document_group') {
@@ -3595,7 +3607,7 @@
       `;
     })();
     mount.innerHTML = `${!guestAccess && (state.payload?.notifications||[]).length ? `<section class="cp-card" aria-label="Notifications">${state.payload.notifications.map(n=>`<article><strong>${escapeHtml(n.title)}</strong><p>${escapeHtml(n.body)}</p></article>`).join('')}</section>` : ''}
-      ${isPreviewMode() ? `<div class="cp-preview-banner" role="status"><span class="cp-preview-banner-full">${(globalThis.PlatformLanguage?.htmlText("customer-portal","preview_banner_read_only","Preview: what your customer sees. Nothing can be signed, accepted or paid here.") ?? "Preview: what your customer sees. Nothing can be signed, accepted or paid here.")}</span><span class="cp-preview-banner-short">${(globalThis.PlatformLanguage?.htmlText("customer-portal","preview_banner_read_only_short","Preview: nothing can be signed, accepted or paid") ?? "Preview: nothing can be signed, accepted or paid")}</span></div>` : ''}
+      ${isPreviewMode() && !cfg.sample ? `<div class="cp-preview-banner" role="status"><span class="cp-preview-banner-full">${(globalThis.PlatformLanguage?.htmlText("customer-portal","preview_banner_read_only","Preview: what your customer sees. Nothing can be signed, accepted or paid here.") ?? "Preview: what your customer sees. Nothing can be signed, accepted or paid here.")}</span><span class="cp-preview-banner-short">${(globalThis.PlatformLanguage?.htmlText("customer-portal","preview_banner_read_only_short","Preview: nothing can be signed, accepted or paid") ?? "Preview: nothing can be signed, accepted or paid")}</span></div>` : ''}
       ${guestAccess ? `<div class="cp-guest-banner"><i class="fa-solid fa-eye" aria-hidden="true"></i><span><strong>${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_7090eed673e7f9","Shared read-only view") ?? "Shared read-only view")}</strong>${state.payload?.access?.label ? ` for ${escapeHtml(state.payload.access.label)}` : ''}</span></div>` : ''}
       <header class="cp-header">
         <div class="cp-header-inner">
@@ -3922,7 +3934,50 @@
     mount.className = 'cp-shell';
     mount.innerHTML = `<div class="cp-error"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(detail)}</p></div>`;
   }
+  // Sample mode (preview.php?sample=1): Templates › Portal shows the portal with a made-up project (sample.js). The
+  // page showing it sends the company, style, settings and tab by postMessage, and every message draws it again.
+  let sampleOptions = {};
+  function sampleThemeVars(organization){
+    const colors = organization?.branding?.colors || {};
+    const branding = organization?.branding || {};
+    const primary = brandColor(colors.primary, branding.primary, colors.accent, branding.accent);
+    const accent = brandColor(colors.accent, branding.accent, primary);
+    const font = cleanText(branding.typography?.document_font_family || branding.typography?.body_font_family);
+    const family = `${font ? `"${font}", ` : ''}"Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif`;
+    return { '--fm-primary': primary, '--fm-color-primary': primary, '--fm-accent': accent, '--fm-color-accent': accent, '--fm-text': '#111827', '--fm-color-text': '#111827',
+      '--fm-color-muted': '#667085', '--fm-color-paper': '#ffffff', '--fm-body-font': family, '--fm-font-body': family, '--fm-display-font': family, '--fm-font-display': family };
+  }
+  function showSample(){
+    const sample = root.CustomerPortalSample;
+    const payload = sample.payload(sampleOptions);
+    const themeVars = sampleThemeVars(payload.organization);
+    ['sample_proposal_token', 'sample_invoice_token'].forEach((token) => {
+      const opened = sample.documentSnapshot(token);
+      if (opened) { opened.snapshot.theme_vars = themeVars; documentSnapshotCache[token] = opened; }
+      documentWorkflowCache[token] = null;
+    });
+    state.payload = payload;
+    state.activeProjectId = cleanText(payload.project?.id);
+    const tab = cleanText(sampleOptions.tab || cfg.tab);
+    if (tab) state.activeTab = tab;
+    if (tab === 'documents' || tab === 'proposals' || tab === 'payments') state.activeDocumentToken = sample.documentFor(tab);
+    applyBranding(payload);
+    applyStyle(payload);
+    render();
+    if (sampleOptions.scrollTop === 0) window.scrollTo(0, 0);
+  }
+  function initSample(){
+    if (!root.CustomerPortalSample) { renderError(new Error('Missing sample.')); return; }
+    window.addEventListener('message', (event) => {
+      if (event.origin !== location.origin || event.data?.type !== 'fm-portal-sample') return;
+      sampleOptions = { ...sampleOptions, ...(event.data.options || {}) };
+      showSample();
+    });
+    showSample();
+    try { window.parent?.postMessage({ type: 'fm-portal-sample-ready' }, location.origin); } catch (error) {}
+  }
   async function init(){
+    if (cfg.sample) { initSample(); return; }
     if (!cfg.id || !api?.customerPortals?.publicGet) {
       renderError(new Error('Missing customer portal link.'));
       return;
@@ -3933,6 +3988,7 @@
     state.payload = payload;
       state.activeProjectId = cleanText(payload?.contact_portal?.active_project_id || payload?.portal?.active_project_id || payload?.project?.id);
       applyBranding(payload);
+      applyStyle(payload);
       render();
       track('viewed');
     } catch (error) {

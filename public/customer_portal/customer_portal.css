@@ -2924,3 +2924,21 @@ html:root .cp-doc-stage .fmdoc-page { border-radius: 6px; box-shadow: 0 1px 2px 
 .cp-financing-button:hover{filter:brightness(.95)}
 .cp-financing-disclosures{margin-top:8px;display:grid;gap:4px}
 .cp-financing-disclosures p{margin:0;color:var(--cp-muted,#5d6676);font-size:11px;line-height:1.4}
+
+/* ── The company's portal style (Templates › Portal; websites settings.portal_style) ───────────────────────────────
+ * customer_portal.js sets these attributes on <html> from payload.style. Absent attributes keep the look above. */
+html:root[data-cp-corners="square"] { --cp-ui-radius: 4px; }
+html:root[data-cp-corners="round"] { --cp-ui-radius: 20px; }
+html:root[data-cp-corners="square"] .cp-shell :is(.cp-btn, .cp-doc-card, .cp-media-tile, .cp-project-switch-btn) { border-radius: 4px; }
+html:root[data-cp-corners="round"] .cp-shell :is(.cp-btn, .cp-doc-card, .cp-project-switch-btn) { border-radius: 16px; }
+html:root[data-cp-corners="round"] .cp-shell .cp-media-tile { border-radius: 14px; }
+html:root[data-cp-background="white"] { --cp-ui-bg: #ffffff; }
+html:root[data-cp-background="tinted"] { --cp-ui-bg: color-mix(in srgb, var(--cp-primary) 7%, #f7f8fa); }
+html:root[data-cp-bar="none"] .cp-header { border-top-color: transparent; }
+html:root[data-cp-bar="brand"] .cp-header { background: var(--cp-primary); border-top-color: var(--cp-primary); }
+html:root[data-cp-bar="brand"] .cp-header :is(.cp-brand strong, .cp-brand span, .cp-project-id strong, .cp-project-address, .cp-project-eyebrow) { color: var(--cp-on-primary); }
+html:root[data-cp-bar="brand"] .cp-header .cp-brand span, html:root[data-cp-bar="brand"] .cp-header .cp-project-address { opacity: .82; }
+html:root[data-cp-bar="brand"] .cp-header-actions { border-left-color: color-mix(in srgb, var(--cp-on-primary) 30%, transparent); }
+html:root[data-cp-tabs="pills"] .cp-tabs-list { gap: 6px; align-items: center; }
+html:root[data-cp-tabs="pills"] .cp-shell .cp-tabs-list button { align-self: center; padding: 7px 14px; border-radius: 999px; box-shadow: none; }
+html:root[data-cp-tabs="pills"] .cp-shell .cp-tabs-list button.active { background: rgba(var(--cp-primary-rgb), .1); box-shadow: none; }

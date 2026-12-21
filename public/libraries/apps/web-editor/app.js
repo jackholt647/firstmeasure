@@ -1165,9 +1165,8 @@
         state.systemPages.forEach((sys) => {
           const editable = cleanText(sys.id) === 'summary' && summary;
           tiles.push(webTileHtml({
-            attrs: editable ? `data-page-tile="${esc(summary.id)}"` : `data-system-tile="${esc(firstText(sys.id, sys.title))}"`,
-            classes: editable ? '' : 'fmwe-tile-locked',
-            icon: firstText(sys.icon, 'fa-file'),
+            attrs: `data-system-tile="${esc(firstText(sys.id, sys.title))}"`,
+            frame: `data-portal-sample="${esc(firstText(sys.id, sys.title))}"`,
             name: firstText(sys.title, 'Portal page'),
             meta: editable ? wt('portal_summary_meta', 'Required · you add below it') : wt('portal_builtin_meta', 'Built in')
           }));
@@ -1189,13 +1188,15 @@
       return tiles.join('');
     }
     function wirePageTiles(container, site, portal, handles = state.thumbHandles){
-      container.querySelectorAll('[data-page-tile]').forEach((tile) => tile.querySelector('[data-tile-open]')?.addEventListener('click', () => gotoEditor(tile.dataset.pageTile)));
-      container.querySelectorAll('[data-system-tile]').forEach((tile) => tile.querySelector('[data-tile-open]')?.addEventListener('click', () => {
-        showToast(wt('portal_title', 'Portal'), wt('tile_builtin_toast', 'Built-in portal pages are managed by FirstMate.'), true);
+      container.querySelectorAll('[data-page-tile]').forEach((tile) => tile.querySelector('[data-tile-open]')?.addEventListener('click', () => {
+        if (portal) openPortalPreview({ pageId: tile.dataset.pageTile });
+        else gotoEditor(tile.dataset.pageTile);
       }));
       const header = state.pages.find((p) => cleanText(p.role) === 'header');
+      container.querySelectorAll('[data-system-tile]').forEach((tile) => tile.querySelector('[data-tile-open]')?.addEventListener('click', () => openPortalPreview({ systemId: tile.dataset.systemTile })));
       requestAnimationFrame(() => {
         if (state.destroyed || state.view !== 'site') return;
+        container.querySelectorAll('[data-portal-sample]').forEach((frame) => mountPortalSample(frame, frame.dataset.portalSample));
         const designPx = designWidthPx();
         const siteId = cleanText(site.id);
         container.querySelectorAll('[data-page-frame]').forEach(async (frame) => {
@@ -1207,6 +1208,175 @@
           paintWebFrame(frame, layers, designPx, handles);
         });
       });
+    }
+
+    // ============================================== PORTAL: SAMPLE PICTURES AND THE PREVIEW WINDOW
+    // A built-in portal page is pictured by the customer portal itself (customer_portal/preview.php?sample=1, a
+    // made-up project from customer_portal/sample.js) in this company's branding, style and settings, so a tile and
+    // the preview show what a customer sees. Style and page settings live on the customer_portal site record
+    // (settings.portal_style, settings.portal_defaults), which the live portal reads (websites/service.ts portalSiteConfig).
+    const PORTAL_SAMPLE_WIDTH = 1180;
+    const PORTAL_STYLE_CHOICES = [
+      { key: 'corners', label: () => wt('pv_style_corners', 'Corners'), options: [['soft', () => wt('pv_corners_soft', 'Soft')], ['square', () => wt('pv_corners_square', 'Square')], ['round', () => wt('pv_corners_round', 'Round')]] },
+      { key: 'background', label: () => wt('pv_style_background', 'Background'), options: [['grey', () => wt('pv_bg_grey', 'Grey')], ['white', () => wt('pv_bg_white', 'White')], ['tinted', () => wt('pv_bg_tinted', 'Tinted')]] },
+      { key: 'bar', label: () => wt('pv_style_bar', 'Top bar'), options: [['line', () => wt('pv_bar_line', 'Colour line')], ['none', () => wt('pv_bar_none', 'Plain')], ['brand', () => wt('pv_bar_brand', 'Full colour')]] },
+      { key: 'tabs', label: () => wt('pv_style_tabs', 'Tabs'), options: [['underline', () => wt('pv_tabs_underline', 'Underline')], ['pills', () => wt('pv_tabs_pills', 'Pills')]] }
+    ];
+    // The settings each built-in page really has: switches over portal_defaults (platform/portal_settings.ts).
+    const PORTAL_PAGE_SETTINGS = {
+      schedule: [{ path: ['scheduling', 'reschedule'], also: ['scheduling', 'enabled'], label: () => wt('pv_set_reschedule', 'Customers can reschedule visits') }],
+      photos: [
+        { path: ['uploads', 'photos'], label: () => wt('pv_set_upload_photos', 'Customers can add photos') },
+        { path: ['comments', 'photos'], label: () => wt('pv_set_comment_photos', 'Customers can comment on photos') }
+      ],
+      documents: [
+        { path: ['uploads', 'documents'], label: () => wt('pv_set_upload_docs', 'Customers can add files') },
+        { path: ['comments', 'documents'], label: () => wt('pv_set_comment_docs', 'Customers can comment on documents') }
+      ]
+    };
+    const portalSiteSettings = () => objectValue(objectValue(state.site).settings);
+    const portalStyle = () => objectValue(portalSiteSettings().portal_style);
+    const portalDefaults = () => objectValue(portalSiteSettings().portal_defaults);
+    const readPath = (source, path) => path.reduce((value, key) => objectValue(value)[key], source);
+    function portalSampleOptions(tab){
+      const defaults = portalDefaults();
+      return {
+        tab, scrollTop: 0,
+        organization: { name: orgName(), branding: orgBranding() },
+        style: portalStyle(),
+        // Only what the sample can show: the customer-write switches, as the portal's settings projection names them.
+        settings: {
+          uploads: { photos: readPath(defaults, ['uploads', 'photos']) === true, documents: readPath(defaults, ['uploads', 'documents']) === true },
+          comments: { photos: readPath(defaults, ['comments', 'photos']) === true, documents: readPath(defaults, ['comments', 'documents']) === true },
+          scheduling: { enabled: readPath(defaults, ['scheduling', 'enabled']) === true, reschedule: readPath(defaults, ['scheduling', 'reschedule']) === true }
+        },
+        tabs: state.systemPages.map((sys) => ({ id: cleanText(sys.id), label: firstText(sys.title, sys.id), icon: cleanText(sys.icon) }))
+      };
+    }
+    const portalSamples = new Set();
+    function sendPortalSample(iframe){
+      try { iframe.contentWindow?.postMessage({ type: 'fm-portal-sample', options: portalSampleOptions(iframe.dataset.tab) }, location.origin); } catch (_) {}
+    }
+    /** The portal with the sample project, drawn at a desktop width and scaled to fit `frame`. */
+    function mountPortalSample(frame, tab, { interactive = false, width = PORTAL_SAMPLE_WIDTH } = {}){
+      if (!frame) return null;
+      const iframe = document.createElement('iframe');
+      iframe.className = 'fmwe-portal-sample';
+      iframe.dataset.tab = cleanText(tab);
+      iframe.title = wt('pv_sample_title', 'Customer portal sample');
+      if (!interactive) { iframe.tabIndex = -1; iframe.setAttribute('aria-hidden', 'true'); iframe.loading = 'lazy'; }
+      iframe.src = `/customer_portal/preview.php?sample=1&tab=${encodeURIComponent(cleanText(tab))}`;
+      const fit = () => {
+        // A narrow preview shows the portal as a phone shows it, at its own size.
+        const shown = interactive && frame.clientWidth && frame.clientWidth < 760 ? frame.clientWidth : width;
+        const scale = Math.min(1, (frame.clientWidth || 240) / shown);
+        iframe.style.width = `${shown}px`;
+        iframe.style.height = `${Math.ceil((frame.clientHeight || 150) / scale)}px`;
+        iframe.style.transform = `scale(${scale})`;
+      };
+      frame.innerHTML = '';
+      frame.appendChild(iframe);
+      frame.classList.add('painted', 'fmwe-portal-frame');
+      fit();
+      const observer = new ResizeObserver(fit);
+      observer.observe(frame);
+      iframe.addEventListener('load', () => sendPortalSample(iframe));
+      portalSamples.add(iframe);
+      return { iframe, destroy(){ observer.disconnect(); portalSamples.delete(iframe); iframe.remove(); } };
+    }
+    window.addEventListener('message', (event) => {
+      if (event.origin !== location.origin || event.data?.type !== 'fm-portal-sample-ready') return;
+      portalSamples.forEach((iframe) => { if (!iframe.isConnected) portalSamples.delete(iframe); else if (iframe.contentWindow === event.source) sendPortalSample(iframe); });
+    });
+    function refreshPortalSamples(){
+      portalSamples.forEach((iframe) => { if (!iframe.isConnected) portalSamples.delete(iframe); else sendPortalSample(iframe); });
+    }
+    async function savePortalSettings(patch){
+      const site = objectValue(state.site);
+      const res = await api().sites.patch(orgId(), state.siteId, withRevision({ settings: patch }, numberValue(site.revision)));
+      const saved = objectValue(res.site || res);
+      state.site = saved.id ? { ...site, ...saved } : { ...site, settings: { ...objectValue(site.settings), ...patch } };
+      refreshPortalSamples();
+    }
+
+    /** The preview window: the page large on the left, what can be set on the right (Templates › Marketing's layout). */
+    function openPortalPreview({ systemId = '', pageId = '' } = {}){
+      const summary = summaryPage();
+      const sys = systemId ? state.systemPages.find((item) => cleanText(item.id) === cleanText(systemId) || cleanText(item.title) === cleanText(systemId)) : null;
+      const page = pageId ? pageById(pageId) : null;
+      // The Summary's own page is the content customers see beneath it: it previews as the Summary.
+      const summaryContent = page && summary && cleanText(page.id) === cleanText(summary.id);
+      const builtIn = sys || (summaryContent ? state.systemPages.find((item) => cleanText(item.id) === 'summary') : null);
+      const tab = builtIn ? cleanText(builtIn.id) : '';
+      const title = builtIn ? firstText(builtIn.title, 'Portal page') : firstText(page?.title, wt('tile_untitled_page', 'Untitled page'));
+      const about = builtIn ? cleanText(builtIn.description) : [wt('pv_custom_page', 'Custom page'), page ? pageStatusText(page) : ''].filter(Boolean).join(' · ');
+      const editable = builtIn ? (tab === 'summary' && summary ? summary : null) : page;
+      const pageSettings = PORTAL_PAGE_SETTINGS[tab === 'proposals' ? 'documents' : tab] || [];
+      const modal = openModal(`
+        <div class="fmwe-pv-stage" data-pv-stage></div>
+        <div class="fmwe-pv-side">
+          <header class="fmwe-pv-head"><h2>${esc(title)}</h2>${about ? `<small>${esc(about)}</small>` : ''}</header>
+          <div class="fmwe-pv-form">
+            <section>
+              <h3>${esc(wt('pv_this_page', 'This page'))}</h3>
+              ${pageSettings.length ? pageSettings.map((setting, index) => `
+                <label class="fmwe-pv-switch"><span>${esc(setting.label())}</span><button type="button" class="fmwe-switch${readPath(portalDefaults(), setting.path) === true ? ' on' : ''}" role="switch" aria-checked="${readPath(portalDefaults(), setting.path) === true}" data-pv-setting="${index}"></button></label>`).join('')
+                : editable ? '' : `<p class="fmwe-pv-none">${esc(wt('pv_no_settings', 'This page has no settings of its own.'))}</p>`}
+              ${editable ? `<button type="button" class="fmwe-btn fmwe-pv-edit" data-pv-edit><i class="fas fa-pen" aria-hidden="true"></i><span>${esc(builtIn ? wt('pv_edit_summary', 'Add your own content below it') : wt('pv_edit_page', 'Edit page'))}</span></button>` : ''}
+            </section>
+            <section>
+              <h3>${esc(wt('pv_portal_style', 'Portal style'))}<small>${esc(wt('pv_every_page', 'Every page'))}</small></h3>
+              ${PORTAL_STYLE_CHOICES.map((choice) => `
+                <div class="fmwe-pv-choice"><span>${esc(choice.label())}</span>
+                  <div class="fmwe-pv-seg" role="radiogroup" aria-label="${esc(choice.label())}">${choice.options.map(([value, name]) => `<button type="button" role="radio" data-pv-style="${esc(choice.key)}" data-value="${esc(value)}" aria-checked="${(cleanText(portalStyle()[choice.key]) || choice.options[0][0]) === value}">${esc(name())}</button>`).join('')}</div>
+                </div>`).join('')}
+            </section>
+          </div>
+          <footer class="fmwe-pv-foot"><button type="button" class="fmwe-btn primary" data-pv-done>${esc(wt('pv_done', 'Done'))}</button></footer>
+        </div>`, { className: 'fmwe-pv', onClose: () => { sample?.destroy(); } });
+      const $ = (selector) => modal.body.querySelector(selector);
+      const stage = $('[data-pv-stage]');
+      let sample = null;
+      if (builtIn) {
+        stage.classList.add('is-portal');
+        sample = mountPortalSample(stage, tab, { interactive: true });
+      } else if (page) {
+        // A custom page shows as its page drawing, at the portal's width.
+        const sheet = document.createElement('div');
+        sheet.className = 'fmwe-pv-sheet fmwe-web-frame';
+        stage.appendChild(sheet);
+        draftOf(state.siteId, page).then((definition) => { if (sheet.isConnected) paintWebFrame(sheet, [definition], designWidthPx()); });
+      }
+      $('[data-pv-done]').addEventListener('click', modal.close);
+      $('[data-pv-edit]')?.addEventListener('click', () => { modal.close(); gotoEditor(editable.id); });
+      modal.body.querySelectorAll('[data-pv-setting]').forEach((button) => button.addEventListener('click', async () => {
+        const setting = pageSettings[Number(button.dataset.pvSetting)];
+        const on = button.getAttribute('aria-checked') !== 'true';
+        const defaults = JSON.parse(JSON.stringify(portalDefaults()));
+        const write = (path, value) => { const [group, key] = path; defaults[group] = { ...objectValue(defaults[group]), [key]: value }; };
+        write(setting.path, on);
+        if (setting.also && on) write(setting.also, true);
+        button.disabled = true;
+        try {
+          await savePortalSettings({ portal_defaults: defaults });
+          button.classList.toggle('on', on);
+          button.setAttribute('aria-checked', String(on));
+        } catch (error) {
+          showToast(wt('portal_title', 'Portal'), errorMessage(error, wt('pv_save_failed', 'Could not save the change.')), false);
+        } finally { button.disabled = false; }
+      }));
+      modal.body.querySelectorAll('[data-pv-style]').forEach((button) => button.addEventListener('click', async () => {
+        if (button.getAttribute('aria-checked') === 'true') return;
+        const group = button.closest('.fmwe-pv-seg');
+        const before = group.querySelector('[aria-checked="true"]');
+        group.querySelectorAll('button').forEach((other) => other.setAttribute('aria-checked', String(other === button)));
+        try {
+          await savePortalSettings({ portal_style: { ...portalStyle(), [button.dataset.pvStyle]: button.dataset.value } });
+        } catch (error) {
+          group.querySelectorAll('button').forEach((other) => other.setAttribute('aria-checked', String(other === before)));
+          showToast(wt('portal_title', 'Portal'), errorMessage(error, wt('pv_save_failed', 'Could not save the change.')), false);
+        }
+      }));
     }
 
     function renderEmbeddedSite(site, portal){
@@ -1426,9 +1596,7 @@
         tile.addEventListener('click', open);
         tile.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
       });
-      body.querySelectorAll('[data-system-tile]').forEach((tile) => tile.addEventListener('click', () => {
-        showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), (globalThis.PlatformLanguage?.text("web-editor","m_83e2d640124d3b","Built-in portal pages are managed by FirstMate.") ?? "Built-in portal pages are managed by FirstMate."), true);
-      }));
+      body.querySelectorAll('[data-system-tile]').forEach((tile) => tile.addEventListener('click', () => openPortalPreview({ systemId: tile.dataset.systemTile })));
     }
 
     function destroyThumbs(){
