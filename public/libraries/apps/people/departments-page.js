@@ -274,7 +274,7 @@
       }
       const entity = data.entityFor('department', id, start.label);
       const modal = People.entityModal.open({
-        label:start.label || singular(), opener:extra.opener, returnFocus:() => list.rowElement(id)?.querySelector('[data-row-open]'), tab:extra.tab,
+        label:start.label || singular(), icon:kit.ICONS.department, opener:extra.opener, returnFocus:() => list.rowElement(id)?.querySelector('[data-row-open]'), tab:extra.tab,
         summary:drawSummary,
         actions:() => editable ? [{ id:'archive', needs:'departments.edit', icon:'fa-box-archive', label:t('archive', 'Archive'), tone:'danger', onClick:async (button) => { if (await archive(current(), button)) modal.close(true); } }] : [],
         tabs:[

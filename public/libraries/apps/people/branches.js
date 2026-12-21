@@ -267,7 +267,7 @@
         <div class="pp-br">${regionSections}${loose.length || !regions.length ? section('none', regions.length ? bt('not_in_region', 'Not in a {w_region}') : branchWord(), 'fa-location-dot', loose.map(branchRow).join('')) : ''}${archivedBranches.length ? section('archived', t('archived', 'Archived'), 'fa-box-archive', archivedBranches.map(branchRow).join(''), '', ' archived') : ''}</div>`, { key:branchesKey });
     }
     const modal = People.entityModal.open({
-      label:branchWord(), opener:options.opener, footer:false,
+      label:branchWord(), icon:'fa-location-dot', opener:options.opener, footer:false,
       summary(summaryHost){ summaryHost.innerHTML = kit.summary({ kind:'list', id:'branches', name:branchWord(), icon:'fa-location-dot', color:'#0e7090', pills:[], facts:[], sections:[] }, 'panel'); },
       actions:() => [],
       tabs:[{ id:'branches', needs:'branches.view', label:branchWord(), icon:'fa-location-dot', mount(panel){ host = panel; draw(); return {}; } }],

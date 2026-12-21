@@ -56,7 +56,7 @@
       }, 'panel');
     };
     modal = People.entityModal.open({
-      label:t('ps_pay_sheets', 'Pay sheets'), opener:options.opener,
+      label:t('ps_pay_sheets', 'Pay sheets'), icon:'fa-file-invoice-dollar', opener:options.opener,
       summary,
       actions:() => [],
       tabs:[{ id:'pay_sheets', needs:'pay_sheets', label:t('ps_pay_sheets', 'Pay sheets'), icon:ICON, mount:(panel, ctx) => mountList(panel, ctx) }]

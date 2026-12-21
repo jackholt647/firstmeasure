@@ -365,7 +365,7 @@
         People.slots.tab('fields', entity, { readOnly:!can.settings })
       ].filter(Boolean);
       const modal = People.entityModal.open({
-        label:start.name || singular(), opener:extra.opener, returnFocus:() => list.rowElement(id)?.querySelector('[data-row-open]'), tab:extra.tab,
+        label:start.name || singular(), icon:kit.ICONS.users, opener:extra.opener, returnFocus:() => list.rowElement(id)?.querySelector('[data-row-open]'), tab:extra.tab,
         summary:drawSummary,
         actions:() => can.settings ? [{ id:'archive', needs:'groups.edit', icon:'fa-box-archive', label:t('archive', 'Archive'), tone:'danger', onClick:async (button) => { if (await archive(current(), button)) modal.close(true); } }] : [],
         tabs,

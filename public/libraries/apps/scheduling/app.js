@@ -5356,7 +5356,8 @@
       loadingHtml:(globalThis.PlatformLanguage?.htmlText("scheduling","m_7a62a2885f694e"," Loading crew settings...") ?? " Loading crew settings..."),
       unavailableHtml:(globalThis.PlatformLanguage?.htmlText("scheduling","m_76aa8eafe399cb","Crew settings are unavailable.") ?? "Crew settings are unavailable."),
       failText:'Could not load crew settings.',
-      params:{ embedded:true, settingsTab:'people', settingsView, settingsEntity }
+      params:{ embedded:true, settingsTab:'people', settingsView, settingsEntity },
+      entityWindow:!!settingsEntity
     });
   }
   /* GP-91: the gear beside the view switch opens Settings › Scheduling (appointment types first) here, in the same
@@ -5377,7 +5378,7 @@
     });
   }
   /* A Settings tab in a window over the schedule (portal.company_settings mounted embedded on one tab). */
-  function openEmbeddedSettingsModal({ modalId, source, label, headHtml, loadingHtml, unavailableHtml, failText, params, onClose = null }){
+  function openEmbeddedSettingsModal({ modalId, source, label, headHtml, loadingHtml, unavailableHtml, failText, params, onClose = null, entityWindow = false }){
     activeCrewSettingsModal?.close?.();
     const back = document.createElement('div');
     back.className = 'dash-modal-backdrop';
@@ -5407,9 +5408,27 @@
       appHandle = null;
       back.remove();
       if (activeCrewSettingsModal?.element === back) activeCrewSettingsModal = null;
+      window.removeEventListener('fm:people-entity-open', onEntityOpen);
+      window.removeEventListener('fm:people-entity-close', onEntityClose);
       onClose?.();
     };
     back.querySelector('[data-modal-close]')?.addEventListener('click', close);
+    /* entityWindow (GP-701): the People page is only the way to its entity window (a person, crew or outside company).
+       Once that window opens this one steps out of sight, and it closes with the last People window; if none opens
+       (no access, or the record is gone) the People page stays here as before. */
+    const onEntityOpen = () => {
+      if (closed) return;
+      back.style.display = 'none';
+      modalHandle?.unregister?.();
+      modalHandle = null;
+    };
+    const onEntityClose = () => setTimeout(() => {
+      if (!closed && back.style.display === 'none' && !window.FirstMatePeople?.entityModal?.current?.()) close();
+    }, 0);
+    if (entityWindow) {
+      window.addEventListener('fm:people-entity-open', onEntityOpen);
+      window.addEventListener('fm:people-entity-close', onEntityClose);
+    }
     document.body.appendChild(back);
     activeCrewSettingsModal = { element:back, close };
     modalHandle = window.Portal?.modals?.register?.(back, {
