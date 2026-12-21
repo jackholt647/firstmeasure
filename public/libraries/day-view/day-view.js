@@ -15,6 +15,8 @@
 (function () {
   'use strict';
   if (window.FirstMateDayView) return;
+  // Scheduled work reads in the company's zone (platform-scheduling/company-time.js), as the calendar does.
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
 
   const NS = 'day-view';
   const T = (key, fallback, vars) => {
@@ -244,8 +246,8 @@
       const signature = JSON.stringify(defs.map((def) => [def.id, def.label, def.icon, figures.format(def.id)]));
       if (signature === drawn) return;
       drawn = signature;
-      if (!figures || !defs.length) { root.innerHTML = `<div class="fdv-empty"><i class="fas fa-chart-simple" aria-hidden="true"></i></div>`; return; }
-      root.innerHTML = `<div class="fdv-st">${defs.map((def) => `<div class="fdv-st-cell"><i class="fas ${esc(def.icon || 'fa-chart-simple')}" aria-hidden="true"></i><span><strong>${esc(figures.format(def.id))}</strong><small>${esc(def.label || def.id)}</small></span></div>`).join('')}</div>`;
+      if (!figures || !defs.length) { root.innerHTML = `<div class="fdv-empty"><i class="fas fa-chart-column" aria-hidden="true"></i></div>`; return; }
+      root.innerHTML = `<div class="fdv-st">${defs.map((def) => `<div class="fdv-st-cell"><i class="fas ${esc(def.icon || 'fa-chart-column')}" aria-hidden="true"></i><span><strong>${esc(figures.format(def.id))}</strong><small>${esc(def.label || def.id)}</small></span></div>`).join('')}</div>`;
     };
     draw();
     const off = host.subscribe?.(draw);
@@ -303,7 +305,7 @@
       mount: mountWidget
     });
     kinds.register('day.stats', {
-      title: () => T('stats', 'Numbers'), icon: 'fa-chart-simple',
+      title: () => T('stats', 'Numbers'), icon: 'fa-chart-column',
       description: () => T('stats_desc', "The day's numbers"),
       span: 12, minSpan: 3,
       settings: (widget, ctx) => ({ fields: [{ key: 'options.stats', type: 'list', label: T('show', 'Show'), choices: (ctx.day?.statChoices?.() || []).map((def) => ({ value: def.id, label: def.label || def.id, default: def.id === 'sales_made' })) }] }),
@@ -419,6 +421,7 @@
       modalHandle?.unregister?.();
       try { workspace?.surface?.destroy?.(); } catch (_) {}
       dash.destroy();
+      lift.remove();
       back.remove();
       if (active?.element === back) active = null;
       if (!quiet) { onClose?.(current); if (opener?.isConnected) opener.focus({ preventScroll: true }); }
@@ -429,6 +432,12 @@
       back.addEventListener('mousedown', (event) => { if (event.target === back) close(); });
       back.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('.fmd-layer *')) close(); });
     }
+    // The dashboard's menus, panels and library are drawn in its own layer, which sits below full-screen windows;
+    // while this window is open that layer is lifted just above it.
+    const lift = document.createElement('style');
+    const z = Number(getComputedStyle(back).zIndex) || 1200;
+    lift.textContent = `.fmd-scrim{z-index:${z + 1}!important}.fmd-lib{z-index:${z + 2}!important}.fmd-layer{z-index:${z + 3}!important}`;
+    document.head.append(lift);
     $('title').focus({ preventScroll: true });
     active = { date: current, element: back, close, dashboard: dash, get current() { return current; }, refresh: () => dash.update(), setAgent };
     return active;
