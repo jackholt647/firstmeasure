@@ -1145,15 +1145,15 @@ body.fmwe-editor-open .fma-drawer { z-index: 2147483350; }
 .fmwe-site-panel-head a:hover { color: var(--fmwe-primary); }
 .fmwe-site-panel-head a i { font-size: 10px; }
 .fmwe-site-panel-tools { display: flex; gap: 6px; margin-left: auto; flex: none; }
-.fmwe-site-panel-row { display: flex; gap: 12px; padding: 12px 16px 16px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
-.fmwe-site-panel-row > .fmdx-tile { flex: none; width: 200px; scroll-snap-align: start; opacity: 0; transform: translateY(6px); animation: fmwe-page-in .28s cubic-bezier(.2,.8,.25,1) forwards; }
+.fmwe-site-panel-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; padding: 12px 16px 16px; }
+.fmwe-site-panel-row > .fmdx-tile { min-width: 0; opacity: 0; transform: translateY(6px); animation: fmwe-page-in .28s cubic-bezier(.2,.8,.25,1) forwards; }
 .fmwe-site-panel-row > .fmdx-tile:nth-child(2) { animation-delay: .04s; }
 .fmwe-site-panel-row > .fmdx-tile:nth-child(3) { animation-delay: .08s; }
 .fmwe-site-panel-row > .fmdx-tile:nth-child(4) { animation-delay: .12s; }
 .fmwe-site-panel-row > .fmdx-tile:nth-child(n+5) { animation-delay: .16s; }
 .fmwe-site-panel.still .fmwe-site-panel-row > .fmdx-tile { animation: none; opacity: 1; transform: none; }
 .fmwe-site-panel-row > .fmwe-tile-wait { min-height: 0; height: 170px; opacity: 1; transform: none; animation: none; background: linear-gradient(90deg, #f2f4f7 0, #fff 50%, #f2f4f7 100%) 0 0 / 200% 100%; animation: fmwe-wait 1.2s linear infinite; }
-.fmwe-add-page { flex: none; width: 150px; display: grid; place-content: center; justify-items: center; gap: 8px; border: 1.5px dashed color-mix(in srgb, var(--fmwe-primary) 40%, #d0d5dd); border-radius: 16px; background: transparent; color: var(--fmwe-primary); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: background .12s ease, border-color .12s ease; }
+.fmwe-add-page { min-height: 150px; display: grid; place-content: center; justify-items: center; gap: 8px; border: 1.5px dashed color-mix(in srgb, var(--fmwe-primary) 40%, #d0d5dd); border-radius: 16px; background: transparent; color: var(--fmwe-primary); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: background .12s ease, border-color .12s ease; }
 .fmwe-add-page i { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: rgba(var(--primary-rgb, 217, 48, 37), .1); font-size: 13px; }
 .fmwe-add-page:hover { border-color: var(--fmwe-primary); background: #fff; }
 @keyframes fmwe-page-in { to { opacity: 1; transform: none; } }

@@ -1052,7 +1052,7 @@
     }
 
     // ---------------------------------------- a website's pages, under its tile
-    // Like a document's earlier versions: a full-width row opens beneath the tile's row (the grid packs the other
+    // Like a document's earlier versions: a full-width panel opens beneath the tile's row (the grid packs the other
     // tiles around it), with a notch pointing at the tile. Its pages sit in one row that scrolls sideways.
     const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     function toggleSite(siteId){
