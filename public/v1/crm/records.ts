@@ -180,6 +180,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       id: text(project.id), project_id: text(project.id),
       title: text(project.title || project.customer_name || project.address) || "Untitled",
       address: text(project.address), branch_id: text(project.branch_id) || "default",
+      ...rowPoint(project),
       created_at: text(project.created_at), updated_at: text(project.updated_at),
       age_days: Number.isFinite(time(project.created_at)) ? Math.max(0, Math.floor((now - time(project.created_at)) / DAY)) : null,
       contact_id: text(project.primary_contact_id || links.find(l => l.primary)?.contact_id || links[0]?.contact_id),
@@ -313,6 +314,22 @@ export function currentPlan(plans: JsonObject[]) {
     || newest(shown, p => text(p.completed_at || p.canceled_at || p.started_at || p.created_at));
 }
 
+/**
+ * Where a project is, for the CRM map (GP-700): its own lat/lng (the server's lookup writes them, public/v1/projects/location.ts)
+ * or its first pin. Null when it has none; the map then looks the address up in the browser.
+ */
+export function projectPoint(project: JsonObject): { lat: number; lng: number } | null {
+  const finite = (value: unknown, limit: number) => { if (value === null || value === undefined || String(value).trim() === "") return null; const n = Number(value); return Number.isFinite(n) && Math.abs(n) <= limit ? n : null; };
+  const candidates: unknown[] = [project, ...list(project.pins)];
+  for (const candidate of candidates) {
+    const c = object(candidate), lat = finite(c.lat ?? c.latitude, 90), lng = finite(c.lng ?? c.longitude, 180);
+    if (lat !== null && lng !== null && !(lat === 0 && lng === 0)) return { lat, lng };
+  }
+  return null;
+}
+
+const rowPoint = (project: JsonObject) => { const point = projectPoint(project); return { lat: point?.lat ?? null, lng: point?.lng ?? null }; };
+
 export const PROJECT_PHASES = [
   { value: "new_lead", label: "New lead", color: "#2563eb" }, { value: "sale", label: "Selling", color: "#f59e0b" },
   { value: "production", label: "In production", color: "#7c3aed" }, { value: "completed", label: "Completed", color: "#16a34a" },
@@ -347,6 +364,7 @@ export async function projectRows(src: CrmSources, ctx: PlatformAuthContext | nu
       id: text(project.id), project_id: text(project.id),
       title: text(project.title || project.customer_name || project.address) || "Untitled",
       address: text(project.address), branch_id: text(project.branch_id) || "default",
+      ...rowPoint(project),
       created_at: text(project.created_at), updated_at: text(project.updated_at),
       age_days: Number.isFinite(time(project.created_at)) ? Math.max(0, Math.floor((now - time(project.created_at)) / DAY)) : null,
       contact_id: text(project.primary_contact_id || links.find(l => l.primary)?.contact_id || links[0]?.contact_id),

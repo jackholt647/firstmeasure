@@ -24,6 +24,8 @@ export const CRM_PROJECT_FIELDS = [
   "primary_contact_id", "primary_contact_name", "primary_contact_phone", "primary_contact_email", "source", "lead_source",
   "lifecycle", "work_projection", "won_at", "lost_at", "lost_reason", "merged_into", "deleted_at", "events", "proposals",
   "active_proposal_id", "feedback", "tags", "custom_field_values", "custom_fields", "custom_field_schema",
+  // Where it is, for the map layout and widget (GP-700, records.ts projectPoint).
+  "lat", "lng", "latitude", "longitude", "pins",
   // rowAccess: branch scope and department access (workforce/department-access.ts DepartmentResource).
   "organization_id", "department_ids", "department_id", "region_id", "branch_ids", "department_access"
 ];

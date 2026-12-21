@@ -117,8 +117,16 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual([created.view.visibility, created.view.owner_user_id], ["private", userId]);
   let views = (await client.request("GET", `${base}/views`)).views;
   // A board per sales pipeline joins these when there are several (list-actions.test.ts covers them).
-  assert.deepEqual(views.filter((v: any) => v.pinned && !v.id.startsWith("view_pipeline_")).map((v: any) => v.name).sort(), ["Follow-ups due", "My follow-ups", "New leads", "Pipeline", "Upcoming appointments"], "the base views install themselves; pinned ones show for everyone");
-  assert.ok(views.some((v: any) => v.name === "Referral partners" && !v.pinned));
+  assert.deepEqual(views.filter((v: any) => v.pinned && !v.id.startsWith("view_pipeline_")).map((v: any) => v.name).sort(), ["Contact list", "Contact tiles", "Follow-ups due", "My follow-ups", "New leads", "Pipeline", "Project stages", "Project tiles", "Projects map", "Upcoming appointments"], "the base views install themselves; pinned ones show for everyone");
+  assert.ok(views.some((v: any) => v.name === "All contacts" && !v.pinned), "a base view that is not pinned is under More views");
+  // GP-700: the map and tiles views that stand in for My Projects and My Contacts.
+  assert.deepEqual(Object.fromEntries(views.filter((v: any) => ["projects_map", "project_stages", "project_tiles", "contact_list", "contact_tiles"].includes(v.preset_key)).map((v: any) => [v.preset_key, `${v.collection}:${v.definition.layout}`])),
+    { projects_map: "projects:map", project_stages: "projects:board", project_tiles: "projects:tiles", contact_list: "contacts:list", contact_tiles: "contacts:tiles" });
+  const { projectPoint } = await import("../crm/records.js");
+  assert.deepEqual([projectPoint({ lat: 39.1, lng: -84.5 }), projectPoint({ latitude: "39.1", longitude: "-84.5" }), projectPoint({ lat: "", lng: "", pins: [{ lat: 0, lng: 0 }, { lat: 40, lng: -80 }] }), projectPoint({ address: "1 Elm St" })],
+    [{ lat: 39.1, lng: -84.5 }, { lat: 39.1, lng: -84.5 }, { lat: 40, lng: -80 }, null], "a project is placed by its own point or its first pin");
+  const mapped = await client.request("POST", `${base}/query`, { collection: "projects", definition: { layout: "map", group_by: "stage_id" } });
+  assert.ok(mapped.rows.every((r: any) => "lat" in r && "lng" in r), "project rows carry where they are");
   await client.request("PUT", `${base}/views/${created.view.id}/preference`, { pinned: false });
   views = (await client.request("GET", `${base}/views`)).views;
   assert.equal(views.find((v: any) => v.id === created.view.id).pinned, false);
