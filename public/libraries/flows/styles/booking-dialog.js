@@ -7,8 +7,10 @@
  *   - `layout: steps` (phones): the progress (each step whose `presentation.progress` names it; a step with
  *     `presentation.progress_of` counts as that one), one step at a time in the stage with the slide, the status line,
  *     and the footer (Previous, the step's own actions, Next / its submit / Done);
- *   - `layout: page` (wider screens): every step the flow shows on the page (`presentation.page`) in one form, no
- *     titles, the status line and the footer with the primary only;
+ *   - `layout: page` (wider screens): every step the flow shows on the page (`presentation.page`) at once, each in a
+ *     panel headed by its progress name and icon (`presentation.icon`), in two columns: the steps whose
+ *     `presentation.column` is `main` on the right (the time), the rest on the left; the footer carries what the
+ *     booking is so far (`summary(html)`) beside the primary, and `done(html)` replaces the panels with what was made;
  *   - sheets over the dialog (`sheet()`: the Advanced settings, a new appointment type) with the scrim;
  *   - the phone's back control (Portal.navigation.steps): an open sheet first, then Previous, then closing.
  *
@@ -20,6 +22,8 @@
  *   frame.nav({ prev, actions: [{ id, label, icon }], primary: { kind: 'next'|'submit'|'finish', label, disabled },
  *               progress: { current, states: { <id>: 'done'|'current'|'todo' }, enabled: { <id>: bool } }, done, busy, behind })
  *   frame.status(text)                             // the line above the footer
+ *   frame.summary(html)                            // page: the footer's line of what is chosen so far
+ *   frame.done(html)                               // page: the panels give way to what was made
  *   frame.headAction({ id, label, icon, controls, onPress }) -> { button, expanded(bool), hidden(bool) }
  *   frame.sheet({ id, title, done | cancel, className, hint, save }) -> { body, status, saveButton, open(), close(), isOpen() }
  */
@@ -27,13 +31,9 @@
   const F = window.FirstMateFlows;
   if (!F?.registerStyle) return;
   const { esc } = F.util;
+  const clean = (value) => String(value ?? '').trim();
   const reduceMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const PAGE_CSS = `#fm-booking-dialog .fm-booking-footer [hidden]{display:none!important}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-footer{padding:12px 0 0;border-top:0;justify-content:flex-end;background:none}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-footer:not(:has(>:is([data-create],[data-finish]):not([hidden]))){display:none}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-nav{height:40px;min-width:140px;font-size:13px}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-nav[data-create]{flex:none}
-#fm-booking-dialog:not(.fm-booking-steps) [data-stage],#fm-booking-dialog .fm-booking-page-step{display:contents}
 #fm-booking-dialog .fm-booking-block{display:contents}`;
 
   F.registerStyle('booking_dialog', {
@@ -48,6 +48,8 @@
       const outline = (ctx.outline || steps.filter((step) => presentation(step).progress).map((step) => step.id))
         .map((id) => steps.find((step) => step.id === id)).filter(Boolean);
       const title = esc(flow.name || '');
+      const faIcon = (name, fallback) => /^fa-[a-z0-9-]+$/.test(String(name || '')) ? name : fallback;
+      const PAGE_ICONS = { type: 'fa-shapes', project: 'fa-house', when: 'fa-clock' };
       const dialog = document.createElement('dialog');
       dialog.id = 'fm-booking-dialog';
       dialog.setAttribute('aria-labelledby', 'fm-booking-title');
@@ -59,12 +61,17 @@
 ${params.progress === 'hidden' ? '' : `<ol class="fm-booking-progress" aria-label="Steps">${outline.map((step) => `<li data-progress="${esc(step.id)}"><button type="button" data-goto="${esc(step.id)}"><span>${esc(presentation(step).progress)}</span></button></li>`).join('')}</ol>`}
 <form class="fm-booking-form" novalidate><div class="fm-booking-stage" data-stage></div><div role="status" data-status></div>${footer}</form>
 <div class="fm-booking-scrim" data-sheet-scrim hidden></div>`
-        : `<div class="fm-booking-head"><h2 id="fm-booking-title">${title}</h2><span data-head-actions></span><button type="button" data-close aria-label="Close appointment booking">×</button></div><form class="fm-booking-form"><div data-stage></div><div role="status" data-status></div>${footer}</form>`;
+        : `<div class="fm-booking-head"><span class="fm-booking-badge" aria-hidden="true"><i class="fas ${faIcon(flow.icon, 'fa-calendar-plus')}"></i></span><h2 id="fm-booking-title">${title}</h2><span data-head-actions></span><button type="button" data-close aria-label="Close appointment booking" title="Close">×</button></div>
+<form class="fm-booking-form fm-booking-page" novalidate><div class="fm-booking-columns" data-stage><div class="fm-booking-col side" data-col="side"></div><div class="fm-booking-col main" data-col="main"></div></div><div class="fm-booking-made" data-made hidden></div>${footer.replace('<footer class="fm-booking-footer">', '<footer class="fm-booking-footer"><div class="fm-booking-bar" data-summary-bar></div><div role="status" data-status></div>')}</form>
+<div class="fm-booking-scrim" data-sheet-scrim hidden></div>`;
       // The head's actions sit before × as the Advanced button always did (no wrapper box of their own).
       const headActions = dialog.querySelector('[data-head-actions]');
       headActions.style.display = 'contents';
       const $ = (selector) => dialog.querySelector(selector);
       const stage = $('[data-stage]'), statusEl = $('[data-status]'), form = $('form'), scrim = $('[data-sheet-scrim]');
+      const summaryBar = $('[data-summary-bar]'), made = $('[data-made]');
+      const pageSteps = stepped ? [] : steps.filter((step) => presentation(step).page === true);
+      const mainColumn = (step) => presentation(step).column ? presentation(step).column === 'main' : step.id === pageSteps[pageSteps.length - 1]?.id;
       const prev = $('[data-prev]'), next = $('[data-next]'), create = $('[data-create]'), finish = $('[data-finish]'), actionsEl = $('[data-actions]');
       actionsEl.style.display = 'contents';
       const sheets = [];
@@ -79,9 +86,13 @@ ${params.progress === 'hidden' ? '' : `<ol class="fm-booking-progress" aria-labe
         if (box) return box;
         const p = presentation(step);
         if (!stepped) {
-          const wrap = document.createElement('div');
-          wrap.className = 'fm-booking-page-step'; wrap.dataset.pageStep = step.id;
-          wrap.append(stepEl); stage.append(wrap);
+          const wrap = document.createElement('section');
+          wrap.className = 'fm-booking-panel'; wrap.dataset.pageStep = step.id; wrap.dataset.step = step.id;
+          const label = clean(p.progress) || clean(step.title);
+          const heading = `fm-booking-panel-${step.id}`;
+          if (label) { wrap.setAttribute('aria-labelledby', heading); wrap.innerHTML = `<h3 class="fm-booking-panel-head" id="${esc(heading)}" tabindex="-1"><i class="fas ${faIcon(p.icon, PAGE_ICONS[step.id] || 'fa-circle')}" aria-hidden="true"></i><span>${esc(label)}</span></h3>`; }
+          wrap.append(stepEl);
+          $(`[data-col="${mainColumn(step) ? 'main' : 'side'}"]`).append(wrap);
           return wrap;
         }
         const section = document.createElement('section');
@@ -204,6 +215,14 @@ ${params.progress === 'hidden' ? '' : `<ol class="fm-booking-progress" aria-labe
           syncBack();
         },
         status(text){ statusEl.textContent = text || ''; },
+        summary(html){ if (summaryBar && summaryBar.dataset.html !== html) { summaryBar.dataset.html = html; summaryBar.innerHTML = html || ''; } },
+        /** Page: what was made in place of the panels, with the check. */
+        done(html){
+          if (!made) return;
+          stage.hidden = true; if (summaryBar) summaryBar.hidden = true;
+          made.innerHTML = `<div class="fm-booking-check" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>${html || ''}`;
+          made.hidden = false;
+        },
         get statusText(){ return statusEl.textContent; },
         /** A button in the head, before ×: a block's own control that is not navigation (Advanced). */
         headAction(spec){
