@@ -114,7 +114,7 @@
 
 /* The body: writing and the previews. Side by side when wide, stacked when not. */
 .fm-social .body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px}
-@container post (min-width:860px){.fm-social .body{grid-template-columns:minmax(300px,.85fr) minmax(0,1.15fr);grid-template-rows:minmax(0,1fr)}.fm-social .editor textarea{max-height:none}.fm-social .compose,.fm-social .editor{height:100%}}
+@container post (min-width:620px){.fm-social .body{grid-template-columns:minmax(260px,1fr) minmax(280px,380px);grid-template-rows:minmax(0,1fr)}.fm-social .editor textarea{max-height:none}.fm-social .compose,.fm-social .editor{height:100%}}
 .fm-social .compose{display:flex;flex-direction:column;gap:8px;min-height:0}
 .fm-social .yt-title{font:inherit;font-weight:600;border:1px solid var(--line-strong);border-radius:10px;padding:8px 12px;min-height:38px;background:var(--sheet);color:inherit;width:100%}
 .fm-social .editor{display:flex;flex-direction:column;min-height:0;border:1px solid var(--line-strong);border-radius:14px;background:var(--sheet);overflow:hidden;transition:box-shadow .3s}
@@ -133,9 +133,15 @@
 .fm-social .tools .count{margin-left:auto;padding:0 8px;color:var(--quiet);font-size:12px;font-variant-numeric:tabular-nums;font-weight:600}
 
 /* Previews: the post as each chosen network shows it */
-.fm-social .previews{display:flex;gap:12px;min-height:250px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 6px;scroll-snap-type:x proximity;align-items:flex-start}
-.fm-social .pv{flex:none;width:260px;max-height:100%;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line);border-radius:14px;background:var(--soft);overflow:hidden;scroll-snap-align:start}
-.fm-social .pv.is-generic{width:100%;max-width:420px}
+.fm-social .viewer{display:flex;flex-direction:column;gap:8px;min-height:260px;min-width:0}
+.fm-social .pv-tabs{flex:none;display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fm-surface-3,#f2f4f7);overflow-x:auto;scrollbar-width:none}
+.fm-social .pv-tabs button{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--quiet);font:inherit;font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer}
+.fm-social .pv-tabs button img{width:15px;height:15px;object-fit:contain}
+.fm-social .pv-tabs button[data-view=x] img{background:#000;border-radius:4px;padding:2px}
+.fm-social .pv-tabs button[aria-selected=true]{background:var(--sheet);color:var(--ink);box-shadow:0 1px 3px rgba(16,24,40,.12)}
+.fm-social .pv-tabs button.bad::after{content:'';width:6px;height:6px;border-radius:50%;background:var(--bad)}
+.fm-social .previews{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start;overflow:hidden}
+.fm-social .pv{width:100%;max-width:380px;max-height:100%;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line);border-radius:14px;background:var(--soft);overflow:hidden}
 .fm-social .pv-head{flex:none;display:flex;align-items:center;gap:7px;padding:7px 10px;font-size:12px;font-weight:650;color:var(--fm-text-2,#344054);border-bottom:1px solid var(--line)}
 .fm-social .pv-head img{width:16px;height:16px;object-fit:contain}
 .fm-social .pv-head .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -174,7 +180,7 @@
 .fm-social .post.yt .tx{padding-top:8px;font-weight:700;font-size:14px}
 .fm-social .post.gb .md{aspect-ratio:4/3}
 .fm-social .post.gb .cta{flex:none;margin:0 12px 10px;padding:6px 0;border:1px solid #dadce0;border-radius:18px;text-align:center;color:#1a73e8;font-weight:600}
-.fm-social .pv.tt{width:190px;align-self:stretch}
+.fm-social .pv.tt{width:auto;height:100%;aspect-ratio:9/16;max-width:100%}
 .fm-social .pv.tt .post{flex:1}
 .fm-social .post.tt{background:#000;color:#fff;position:relative}
 .fm-social .post.tt .md{position:absolute;inset:0;aspect-ratio:auto;background:#161823}
@@ -201,11 +207,23 @@
 .fmaf-pane>:has(>.fm-social){flex:1;min-height:0;display:flex;flex-direction:column}
 .fmaf-pane .fm-social .bar{margin:0 -24px;padding:12px 24px 14px}
 .fm-social .bar{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0 14px;background:var(--sheet);border-top:1px solid var(--line)}
-.fm-social .when{display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:var(--fm-surface-3,#f2f4f7)}
-.fm-social .when>*{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--quiet);font:inherit;font-size:13px;font-weight:650;white-space:nowrap;cursor:pointer}
-.fm-social .when>[aria-pressed=true]{background:var(--sheet);color:var(--ink);box-shadow:0 1px 3px rgba(16,24,40,.12)}
-.fm-social .when input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;border:0;cursor:pointer}
+/* When: one dropdown. It opens on Now and a calendar; the choice is the button's label. */
+.fm-social .when{position:relative}
+.fm-social .when-btn{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--sheet);color:var(--ink);font:inherit;font-size:13.5px;font-weight:650;white-space:nowrap;cursor:pointer}
+.fm-social .when-btn:hover:not(:disabled),.fm-social .when-btn[aria-expanded=true]{background:var(--soft);border-color:var(--brand)}
+.fm-social .when-btn>i:first-child{color:var(--brand)}
+.fm-social .when-btn>i:last-child{color:var(--quiet);font-size:11px;margin-left:2px}
 .fm-social .when .tz{color:var(--quiet);font-weight:600}
+.fm-social .when-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:30;width:min(560px,calc(100cqw - 4px));display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--sheet);box-shadow:0 18px 50px rgba(16,24,40,.18),0 3px 10px rgba(16,24,40,.08)}
+.fm-social .when-now{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--sheet);color:var(--ink);font:inherit;font-size:14px;font-weight:650;text-align:left;cursor:pointer}
+.fm-social .when-now:hover{background:var(--soft)}
+.fm-social .when-now[aria-pressed=true]{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand);background:color-mix(in srgb,var(--brand) 5%,var(--sheet))}
+.fm-social .when-now i{color:var(--brand)}
+.fm-social .when-cal[data-on=true]{border-radius:10px;box-shadow:0 0 0 1px var(--brand);padding:6px}
+.fm-social .when-cal input{width:100%;font:inherit;border:1px solid var(--line-strong);border-radius:10px;padding:8px 11px}
+.fm-social .when-foot{display:flex;align-items:center;gap:8px}
+.fm-social .when-foot select{flex:1;min-width:0;max-width:260px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;font-size:12.5px;background:var(--sheet);color:inherit}
+.fm-social .when-foot .btn{margin-left:auto}
 .fm-social .result{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;font-weight:600;color:var(--quiet);overflow-wrap:anywhere}
 .fm-social .result.ok{color:var(--ok)}
 .fm-social .result.warning{color:var(--bad)}
@@ -386,7 +404,7 @@
               </div>
             </div>
           </div>
-          <div class="previews" data-previews aria-label="Previews"></div>
+          <div class="viewer" data-viewer><div class="pv-tabs" role="tablist" aria-label="Preview" data-pv-tabs></div><div class="previews" data-previews></div></div>
           <div class="graphic" data-design hidden><canvas aria-label="Graphic"></canvas>
             <div class="stack"><label>Headline<input data-headline maxlength="100" placeholder="A new roof before the rains"></label>
               <label>Company<input data-brand maxlength="60"></label>
@@ -396,10 +414,13 @@
         : '';
       const bar = has('delivery')
         ? `<div class="bar">
-          <div class="when" role="group" aria-label="When">
-            <button type="button" data-do="now">${icon('bolt')}<span>Now</span></button>
-            <span data-do="later" aria-pressed="false">${icon('calendar-days')}<span data-when-label></span><span class="tz" data-tz></span>
-              <input type="datetime-local" step="900" required data-when data-future-only data-time-zone="${esc(s.zone)}" aria-label="Post at"></span>
+          <div class="when" data-when-wrap>
+            <button type="button" class="when-btn" data-do="when" aria-haspopup="dialog" aria-expanded="false"><span data-when-icon></span><span data-when-label></span><span class="tz" data-tz></span>${icon('chevron-down')}</button>
+            <div class="when-menu" data-when-menu role="dialog" aria-label="When to post" hidden>
+              <button type="button" class="when-now" data-do="now" aria-pressed="false">${icon('bolt')}<span>Now</span></button>
+              <div class="when-cal" data-when-cal><input type="datetime-local" required data-when data-future-only aria-label="Post at"></div>
+              <div class="when-foot"><select data-zone aria-label="Time zone"></select>${button('when-done', 'Done', null, 'btn primary')}</div>
+            </div>
           </div>
           <div class="result" role="status" aria-live="polite" data-result></div>
           <div class="bar-actions">${save}${button('deliver', 'Schedule', 'calendar-plus', 'btn primary')}</div>
@@ -548,11 +569,23 @@
             .join(''),
         );
         const designing = !$('[data-design]').hidden;
-        $('[data-previews]').hidden = designing;
+        $('[data-viewer]').hidden = designing;
+        if (!selected.some((c) => c.channel === s.view)) s.view = selected[0]?.channel || '';
+        // Which networks get the post is the row of logos; which one you look at is this, one at a time.
+        set(
+          '[data-pv-tabs]',
+          selected.length > 1
+            ? selected
+                .map((c) => `<button type="button" role="tab" data-view="${esc(c.channel)}" aria-selected="${c.channel === s.view}" class="${c.issues.length ? 'bad' : ''}">${mark(c.channel, 15)}<span>${esc(nameOf(c))}</span></button>`)
+                .join('')
+            : '',
+        );
+        $('[data-pv-tabs]').hidden = selected.length < 2;
+        const viewed = selected.find((c) => c.channel === s.view);
         set(
           '[data-previews]',
-          selected.length
-            ? selected.map((c) => previewOf(c, assets)).join('')
+          viewed
+            ? previewOf(viewed, assets)
             : `<article class="pv is-generic"><div class="post">${`<div class="who-row"><span class="av">${esc([...company()][0] || 'F')}</span><span class="nm"><b>${esc(company())}</b><span>Just now</span></span></div>`}<div class="tx">${p.text ? esc(p.text) : '<span class="empty-post">…</span>'}</div>${assets[0] ? `<div class="md">${mediaTag(assets[0], false)}</div>` : ''}</div></article>`,
         );
       }
@@ -571,9 +604,10 @@
       const at = instant(s.when, s.zone),
         future = at > Date.now();
       $('[data-do=now]').setAttribute('aria-pressed', String(!later));
-      $('[data-do=later]').setAttribute('aria-pressed', String(later));
-      $('[data-when-label]').textContent = wallLabel(s.when);
-      $('[data-tz]').textContent = s.zone !== companyZone() ? zoneLabel(s.zone) : '';
+      $('[data-when-cal]').dataset.on = String(later);
+      set('[data-when-icon]', icon(later ? 'calendar-days' : 'bolt'));
+      $('[data-when-label]').textContent = later ? wallLabel(s.when) : 'Now';
+      $('[data-tz]').textContent = later && s.zone !== companyZone() ? zoneLabel(s.zone) : '';
       if (full) $('[data-when]').value = s.when;
 
       const issues = selected.flatMap((c) => c.issues.map((t) => nameOf(c) + ': ' + t));
@@ -763,11 +797,10 @@
         if (!s.busy) void perform(() => connect(link.dataset.connect));
         return;
       }
-      if (e.target.matches('[data-when]')) {
-        if (s.mode !== 'schedule') {
-          s.mode = 'schedule';
-          s.update();
-        }
+      const view = e.target.closest('[data-view]');
+      if (view) {
+        s.view = view.dataset.view;
+        sync();
         return;
       }
       const net = e.target.closest('[data-channel]');
@@ -819,11 +852,19 @@
             await s.inspect();
           });
           break;
+        case 'when':
+          if ($('[data-when-menu]').hidden) openWhen();
+          else closeWhen();
+          break;
+        case 'when-done':
+          closeWhen();
+          break;
         case 'now':
           s.mode = 'now';
           s.message = '';
           s.success = s.shared ? s.success : '';
           s.update();
+          closeWhen();
           break;
         case 'deliver':
           void perform(deliver);
@@ -849,6 +890,67 @@
       }
       if (f.matches('[data-headline],[data-brand],[data-accent]')) paint();
     }
+    // ---- The when dropdown: Now, or a day and time from the shared picker drawn inside it ----
+    let picker = null;
+    function zoneOptions() {
+      let zones = [];
+      try {
+        zones = Intl.supportedValuesOf('timeZone');
+      } catch (_) {}
+      if (!zones.includes(s.zone)) zones = [s.zone, ...zones];
+      return zones.map((z) => `<option value="${esc(z)}"${z === s.zone ? ' selected' : ''}>${esc(z.split('/').pop().replace(/_/g, ' ') + ' (' + zoneLabel(z) + ')')}</option>`).join('');
+    }
+    function openWhen() {
+      const menu = $('[data-when-menu]'),
+        field = $('[data-when]');
+      if (!menu || !menu.hidden) return;
+      const p = partsIn(s.zone, Date.now());
+      field.min = `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour % 24)}:${pad(p.minute)}`;
+      field.value = s.when;
+      $('[data-zone]').innerHTML = zoneOptions();
+      menu.hidden = false;
+      $('[data-do=when]').setAttribute('aria-expanded', 'true');
+      const lib = root.FirstMateDateTimePicker;
+      if (lib?.mount) {
+        field.hidden = true;
+        picker = lib.mount($('[data-when-cal]'), field);
+      }
+      document.addEventListener('pointerdown', outside, true);
+      document.addEventListener('keydown', escape, true);
+    }
+    function closeWhen() {
+      const menu = $('[data-when-menu]');
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', escape, true);
+      try {
+        picker?.destroy?.();
+      } catch (_) {}
+      picker = null;
+      if (!menu || menu.hidden) return;
+      menu.hidden = true;
+      $('[data-do=when]').setAttribute('aria-expanded', 'false');
+    }
+    function outside(e) {
+      const wrap = $('[data-when-wrap]');
+      if (wrap && !e.composedPath().includes(wrap)) closeWhen();
+      // A time picked from the list is a whole choice: close once it is applied.
+      else if (e.composedPath().some((n) => n.dataset?.slot)) setTimeout(closeWhen, 120);
+    }
+    function escape(e) {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeWhen();
+      $('[data-do=when]')?.focus();
+    }
+    function zone(e) {
+      if (!e.target.matches('[data-zone]')) return;
+      s.zone = e.target.value;
+      $('[data-when]').dataset.timeZone = s.zone;
+      s.mode = 'schedule';
+      s.success = s.error = '';
+      s.update();
+    }
     function files(e) {
       if (e.target.matches('[data-files]')) {
         const items = Array.from(e.target.files);
@@ -865,6 +967,7 @@
         el.addEventListener('click', click);
         el.addEventListener('input', input);
         el.addEventListener('change', files);
+        el.addEventListener('change', zone);
       })
       .catch((e) => {
         if (!gone) el.textContent = e.message || 'Could not open your draft.';
@@ -891,6 +994,8 @@
         el.removeEventListener('click', click);
         el.removeEventListener('input', input);
         el.removeEventListener('change', files);
+        el.removeEventListener('change', zone);
+        closeWhen();
       },
     };
   }

@@ -90,7 +90,12 @@ test("compose with live previews, the agent writes in place, design artwork, che
     assert.equal(await page.locator("[data-do=deliver]").isDisabled(), true);
     // A preview per chosen network, live with the text.
     await page.locator("[data-preview=facebook]").filter({ hasText: "Spring roof check" }).waitFor();
+    // One preview at a time: choosing which to look at does not change where it posts.
+    assert.equal(await page.locator("[data-preview]").count(), 1);
+    await page.locator("[data-view=instagram]").click();
     await page.locator("[data-preview=instagram]").waitFor();
+    assert.equal(await page.locator("[data-channel=facebook]").getAttribute("aria-pressed"), "true");
+    await page.locator("[data-view=facebook]").click();
     // The agent writes straight into the post: no suggestion to accept.
     await page.evaluate(() =>
       widget.refresh({ set: { social_caption: "A fresh roof for spring. What would you like to know about a roof replacement?" } }),
@@ -101,6 +106,7 @@ test("compose with live previews, the agent writes in place, design artwork, che
     await page.locator("[data-caption]").fill("A fresh roof for spring.");
     await page.evaluate(() => widget.refresh({ set: { social_caption: "A fresh roof for spring. What would you like to know about a roof replacement?" } }));
     assert.equal(await page.locator("textarea").inputValue(), "A fresh roof for spring.");
+    await page.locator("[data-view=instagram]").click();
     await click("design");
     await page.locator("[data-headline]").fill("A fresh roof for spring");
     await page.locator("[data-brand]").fill("RIDGE ROOFING");
@@ -118,7 +124,11 @@ test("compose with live previews, the agent writes in place, design artwork, che
     await said("Instagram");
     await choose("instagram");
     await page.waitForFunction(() => !document.querySelector("[data-do=deliver]").disabled);
+    // When is one dropdown: Now, or a day and time.
+    await click("when");
     await click("now");
+    assert.ok(await page.locator("[data-when-menu]").isHidden());
+    assert.match(await page.locator("[data-do=when]").innerText(), /Now/);
     assert.match(await page.locator("[data-do=deliver]").innerText(), /Share/);
     await click("deliver");
     assert.match(await page.evaluate(() => window.shared), /fresh roof/);
@@ -128,8 +138,10 @@ test("compose with live previews, the agent writes in place, design artwork, che
         el.value = v;
         el.dispatchEvent(new Event("input", { bubbles: true }));
       }, value);
+    await click("when");
     await when("2001-01-01T09:00");
-    assert.equal(await page.locator("[data-do=later]").getAttribute("aria-pressed"), "true");
+    await click("when-done");
+    assert.doesNotMatch(await page.locator("[data-do=when]").innerText(), /Now/);
     assert.ok(await page.locator("[data-do=deliver]").isDisabled());
     await when(new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10) + "T09:00");
     await click("deliver");

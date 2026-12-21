@@ -582,7 +582,7 @@
     }
 
     // ---- A social post: straight into the post creator with FirstMate (the agentic flow `social_post`) ---------------
-    const AGENTIC_SRC = '/libraries/flows/agentic.js?v=20261220-post4';
+    const AGENTIC_SRC = '/libraries/flows/agentic.js?v=20261220-post5';
     let flowsLoading = null;
     function loadFlows(){
       if (window.FirstMateAgenticFlow?.open) return Promise.resolve();
