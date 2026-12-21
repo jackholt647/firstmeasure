@@ -381,6 +381,7 @@
       const web = state.web = { section, body, host: body.firstElementChild, handle: null };
       const shell = root.querySelector(':scope > [data-studio-lists]');
       // Through the runtime, by the service's id: it loads the editor's files (manifest templates.websites) once.
+      // While a page is open the studio's header hides (documents.css [data-web-editing]).
       Promise.resolve(runtime.prepare?.('templates.websites')).then((app) => {
         if (state.web !== web || state.destroyed) return;
         if (typeof app?.mount !== 'function') throw new Error('The website editor did not load.');
