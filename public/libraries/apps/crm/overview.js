@@ -1234,8 +1234,11 @@
       let head = SB?.headHtml ? SB.headHtml({ name: named, icon: ICON_OK.test(icon) ? icon : "", countHtml: countHtml(s.count, k > 0), below: stats, classes: { head: "crm-ov-bd-head" }, tag: "div" })
         : `<div class="crm-ov-bd-head fm-stage-head"><div class="fm-stage-title-row"><div class="fm-stage-title"><span class="fm-stage-name"><span data-stage-title>${esc(named)}</span></span><b class="fm-stage-count">${countHtml(s.count, k > 0)}</b></div><span class="fm-stage-menu"></span></div><div class="fm-stage-below">${stats}</div></div>`;
       if (naming) head = head.replace(/<span data-stage-title>[\s\S]*?<\/span>/, `<input class="crm-ov-bd-name" data-ov-rename="${esc(`${k}|${s.id}`)}" value="${esc(re.title)}" data-ov-was="${esc(s.title)}" aria-label="${esc(L("ov_stage_name", "Stage name"))}" spellcheck="false">`);
-      return `<div class="crm-ov-bd${k ? " is-linked" : ""}${won ? " is-won" : ""}${busy ? " is-pending" : ""}${endClass(end)}"${endTitle(end)} data-ov-stage="${esc(s.id)}" data-ov-k="${k}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(won ? OUTCOME_COLORS.won : safeColor(s.color))}">${head}${re && !naming ? editStateHtml(s, k) : ""}<div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
+      return `<div class="crm-ov-bd${k ? " is-linked" : ""}${won ? " is-won" : ""}${busy ? " is-pending" : ""}${endClass(end)}"${endTitle(end)} data-ov-stage="${esc(s.id)}" data-ov-col="${esc(stageKey(p, s))}" data-ov-k="${k}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(won ? OUTCOME_COLORS.won : safeColor(s.color))}">${head}${re && !naming ? editStateHtml(s, k) : ""}<div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
     }
+    /** The stage's id as the board groups by it (its column's data-col): "<template>:<stage>" for a scope, the option
+     * value for a field. The CRM's Overview ↔ Board transition matches boards to columns by it (GP-698). */
+    function stageKey(p, s){ const tpl = text(p?.template_id), id = text(s?.id); return tpl && !id.startsWith(`${tpl}:`) ? `${tpl}:${id}` : id; }
     function pipelineName(id){ return [...arr(ctx.map?.pipelines), ...arr(ctx.map?.linked)].find((q) => text(q.template_id) === text(id))?.label || ''; }
     function sourceHtml(s){
       const L = ctx.L, esc = escHtml, n = arr(s.automation_list).length || Number(s.automations) || 0;
@@ -3150,13 +3153,18 @@
   /** A widget as it is saved: the fields the contract knows, span as columns. */
   const saved = (w) => ({ id: w.id, kind: w.kind, style: text(w.style), span: spanOf(w.span), ...(w.minimized ? { minimized: true } : {}), ...(w.options && typeof w.options === 'object' && Object.keys(w.options).length ? { options: w.options } : {}) });
 
+  let lastMap = null;
   function mount(host, options){
     ensureStyles();
     loadSchedule();
     const L = options.L;
-    let map = null, mapKey = '', mapTicket = 0, focus = null;
+    let map = null, mapKey = '', mapTicket = 0, focus = null, reading = Promise.resolve();
     const view = () => obj(options.view());
     const widgets = () => widgetsOf(view().definition);
+    // The map last read for this body (GP-698): drawn at once when the overview is shown again (Board → Overview), and
+    // read again behind it, redrawn only if it changed.
+    const cached = lastMap && lastMap.org === options.orgId && lastMap.key === mapBody().key ? lastMap : null;
+    if (cached) map = cached.map;
     if (!window.FirstMateDashboard?.mount) { host.innerHTML = `<div class="crm-ov-empty"><p>${escHtml(L('ov_widget_failed', 'This widget could not be shown.'))}</p></div>`; return { update(){}, invalidate(){}, edit(){}, destroy(){ host.innerHTML = ''; } }; }
     const dash = window.FirstMateDashboard.mount(host, {
       kinds: crmKinds, widgets, L, className: 'crm-ov', max: MAX_WIDGETS, library: KINDS,
@@ -3188,15 +3196,23 @@
       }
       options.showRows?.(patch);
     }
+    function mapBody(){
+      const v = view(), def = obj(v.definition);
+      const body = { collection: v.collection, definition: { filter: def.filter || { match: 'all', rules: [] }, sort: arr(def.sort), group_by: text(def.group_by), layout: 'list', columns: arr(def.columns) }, search: text(options.search?.()) };
+      return { v, body, key: JSON.stringify([body, obj(options.result()).total]) };
+    }
     // The map is read again only when what it depends on changes (collection, filter, grouping, search).
     function readMapIfNeeded(){
-      const v = view(); if (!v.collection) return Promise.resolve();
-      const def = obj(v.definition);
-      const body = { collection: v.collection, definition: { filter: def.filter || { match: 'all', rules: [] }, sort: arr(def.sort), group_by: text(def.group_by), layout: 'list', columns: arr(def.columns) }, search: text(options.search?.()) };
-      const key = JSON.stringify([body, obj(options.result()).total]);
-      if (key === mapKey) return Promise.resolve(); mapKey = key;
+      const { v, body, key } = mapBody(); if (!v.collection) return Promise.resolve();
+      if (key === mapKey) return reading; mapKey = key;
       const mine = ++mapTicket;
-      return readMap(options.orgId, { ...body, ...(v.id ? { view_id: v.id } : {}) }).then((result) => { if (mine !== mapTicket) return; map = result; dash.update(); });
+      return (reading = readMap(options.orgId, { ...body, ...(v.id ? { view_id: v.id } : {}) }).then((result) => {
+        if (mine !== mapTicket) return;
+        const same = map && result && lastMap?.key === key && lastMap.map === map && JSON.stringify(result) === JSON.stringify(map);
+        if (result) lastMap = { org: options.orgId, key, map: result };
+        if (same) return;
+        map = result; dash.update();
+      }));
     }
     readMapIfNeeded();
     return {
@@ -3205,6 +3221,8 @@
       invalidate(){ mapKey = ''; readMapIfNeeded(); },
       /** Edit mode (View › Edit layout): move, resize, add and remove widgets. */
       edit: (on) => dash.edit(on), editing: () => dash.editing(), openLibrary: () => dash.openLibrary(),
+      /** Resolves once the map being read has arrived and been drawn (the Overview ↔ Board transition waits for it). */
+      ready: () => reading,
       // A map still on its way is dropped with it.
       destroy(){ mapTicket++; dash.destroy(); }
     };
