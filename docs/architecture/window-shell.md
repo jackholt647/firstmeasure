@@ -103,6 +103,18 @@ Project-to-contact navigation goes through the retained window's validated
 contact window, and then closes the source project. Split project panes forward
 through their own bridge. Loading failures preserve the source project.
 
+## People windows
+
+A person, a group (a crew), an outside company, a role, a department and People's list windows are one window,
+`FirstMatePeople.entityModal` (`apps/people/entity-modal.js`), built on the same two libraries (GP-701): FirstMateWindows
+places it (modal by default, docked, floating, full screen, minimized to a bar) and FirstMateWindowShell draws the
+two-row header (title, then tabs, with the window's own action buttons at the end of the tab row) and the summary as a
+collapsible left column behind the title, remembered in this browser (`fm.people.summaryOpen`). A phone gets it full
+screen with the summary at the top of the content, collapsed to who it is. Callers keep the `entityModal.open` contract
+and name the title icon (`icon`). Every open and close dispatches `fm:people-entity-open` / `fm:people-entity-close`.
+Scheduling's resource buttons open the assignee's People window through the embedded People page, which steps out
+of sight once the window is open and closes with it.
+
 ## What a project document loads
 
 A project window or docked pane is `portal/index.php` in a frame (`?projectWindow=<token>`, `?projectPane=<token>`).

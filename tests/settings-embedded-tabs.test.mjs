@@ -35,9 +35,9 @@ test('every embedded Settings tab an app opens is a Settings category', () => {
   for (const { file, tab } of asked) assert.ok(sectionIds.has(tab), `${file} opens embedded Settings on '${tab}', which is not a Settings category`);
 });
 
-test('Scheduling Crew settings opens People on groups or outside companies', () => {
-  assert.match(scheduling, /const settingsView = company \? 'subcontractors' : 'groups';/);
-  assert.match(scheduling, /const settingsEntity = resourceId \? `\$\{company \? 'company' : 'group'\}:\$\{resourceId\}` : '';/);
+test('Scheduling Crew settings opens People on a person, a group or an outside company (GP-701)', () => {
+  assert.match(scheduling, /const settingsView = person \? 'users' : company \? 'subcontractors' : 'groups';/);
+  assert.match(scheduling, /const settingsEntity = resourceId \? `\$\{person \? 'user' : company \? 'company' : 'group'\}:\$\{resourceId\}` : '';/);
   assert.match(scheduling, /params:\{ embedded:true, settingsTab:'people', settingsView, settingsEntity \}/);
 });
 

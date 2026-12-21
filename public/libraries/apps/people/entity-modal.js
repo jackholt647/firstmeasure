@@ -63,7 +63,7 @@
       .pp-win-overlay:not(.window-managed) .pp-win-header{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:36px auto}
       .pp-win-overlay:not(.window-managed) .pp-win-identity{grid-row:1;grid-column:1 / -1;display:flex;align-items:center;gap:8px;padding:0 16px;font-size:16px;font-weight:800}
       .pp-win-overlay:not(.window-managed) .pp-win-header>.pp-tabs{grid-row:2;grid-column:1}
-      .pp-win-content{position:relative;display:flex;flex:1;min-height:0;min-width:0}
+      .pp-win-content{display:flex;flex:1;min-height:0;min-width:0}
       .pp-modal-summary{display:flex;flex-direction:column;flex:0 0 292px;min-height:0;padding:22px 20px 18px;border-right:1px solid var(--pp-line);background:var(--pp-soft);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
       .pp-modal-summary-toggle{display:none}
       .pp-modal-main{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
@@ -107,12 +107,12 @@
         .pp-modal-summary-toggle>i{font-size:9px;transition:transform .16s ease}
         .pp-modal-summary.expanded .pp-modal-summary-toggle>i{transform:rotate(180deg)}
         .pp-modal-summary .pp-sum.panel .pp-sum-head{padding-right:0}
-        .pp-win-header.fm-shell-header[data-window-mobile=true]{grid-template-columns:minmax(0,1fr) auto auto!important;grid-template-rows:48px auto!important;min-height:48px!important}
-        .pp-win-header.fm-shell-header[data-window-mobile=true]>.fm-shell-identity{padding:0 8px 0 14px!important;font-size:16px!important}
-        .pp-win-header.fm-shell-header[data-window-mobile=true]>.pp-modal-actions{grid-row:1;grid-column:2;padding:0}
-        .pp-win-header.fm-shell-header[data-window-mobile=true]>.r-window-bar-actions{grid-row:1;grid-column:3}
-        .pp-win-header.fm-shell-header[data-window-mobile=true] .fm-window-controls{height:48px!important}
-        .pp-win-header.fm-shell-header[data-window-mobile=true] .fm-window-controls button[data-window-action=close]{width:36px!important;height:36px!important;min-height:36px!important;border-radius:11px!important}
+        .pp-win .pp-win-header.fm-shell-header[data-window-mobile=true]{grid-template-columns:minmax(0,1fr) auto auto!important;grid-template-rows:48px auto!important;min-height:48px!important}
+        .pp-win .pp-win-header.fm-shell-header[data-window-mobile=true]>.fm-shell-identity{padding:0 8px 0 14px!important;font-size:16px!important}
+        .pp-win .pp-win-header.fm-shell-header[data-window-mobile=true]>.pp-modal-actions{grid-row:1;grid-column:2;padding:0}
+        .pp-win .pp-win-header.fm-shell-header[data-window-mobile=true]>.r-window-bar-actions{grid-row:1;grid-column:3}
+        .pp-win .pp-win-header.fm-shell-header[data-window-mobile=true] .fm-window-controls{height:48px!important}
+        .pp-win .pp-win-header.fm-shell-header[data-window-mobile=true] .fm-window-controls button[data-window-action=close]{width:36px!important;height:36px!important;min-height:36px!important;border-radius:11px!important}
         .pp-win-header>.pp-tabs{grid-row:2;grid-column:1 / -1}
         .pp-modal-panel{padding:12px 14px}
         .pp-modal-foot{padding:0 14px}
@@ -138,7 +138,7 @@
     const tabs = gate(options.tabs, 'tab');
     const opener = options.opener || document.activeElement;
     const back = document.createElement('div');
-    back.className = 'pp pp-win-overlay';
+    back.className = 'pp pp-win-overlay pp-modal-back';
     back.dataset.settingsAutosave = 'off';
     back.dataset.windowMode = 'modal';
     const uid = `pp_modal_${Math.random().toString(36).slice(2, 8)}`;

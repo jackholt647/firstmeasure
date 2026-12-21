@@ -649,7 +649,12 @@ test('Production Routing opens the selected crew settings inside a route-neutral
   assert.ok(crewSettingsOpener, 'crew settings modal opener should be present');
   // The crew window and the Scheduling settings window (GP-91) share one embedded Settings opener.
   assert.match(crewSettingsOpener[1], /function openEmbeddedSettingsModal\([\s\S]*?runtime\.mount\(host, 'portal\.company_settings'/);
-  assert.match(crewSettingsOpener[1], /params:\{ embedded:true, settingsTab:'crews', settingsView, settingsEntity:resourceId \}/);
+  // GP-701: a person, a crew and an outside company each open their own People window; the embedded page steps aside.
+  assert.match(crewSettingsOpener[1], /const settingsView = person \? 'users' : company \? 'subcontractors' : 'groups';/);
+  assert.match(crewSettingsOpener[1], /params:\{ embedded:true, settingsTab:'people', settingsView, settingsEntity \},\s*entityWindow:!!settingsEntity/);
+  assert.match(crewSettingsOpener[1], /addEventListener\('fm:people-entity-open', onEntityOpen\)/);
+  assert.match(schedulingSource, /function openScheduleResourceSettings\(resource = \{\}\)\{\s*openScheduleWorkResourceSettings\(resource\);/);
+  assert.doesNotMatch(schedulingSource, /PhotoFeed\?\.openUserModal|fm:open-user-settings/);
   assert.match(crewSettingsOpener[1], /modalId:'schedule-crew-settings'/);
   assert.doesNotMatch(crewSettingsOpener[1], /fm:open-crew-settings|navigation\.(?:push|navigate|write)|activateTab/);
   assert.match(companySettingsSource, /const embeddedSettings = context\?\.params\?\.embedded === true/);
