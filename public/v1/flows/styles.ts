@@ -116,6 +116,13 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
     { key: "transition", label: ["flows_param_transition", "Moving between steps"], type: "choice", default: "slide", options: [opt("slide", "flows_param_transition_slide", "Slide"), opt("none", "flows_param_transition_none", "None")] }],
     offers: { width: [320, 920], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] } },
   /**
+   * An appointment's editor (`schedule_event`, flows.md "The appointment editor"): the window beside the item it edits
+   * on the calendar (the bottom tray on a phone), its head with ×, the parts on one page and a footer with the item's
+   * own actions (Delete, View project, Lock) and Save. Played by Scheduling (`libraries/apps/scheduling/app.js`).
+   */
+  event_editor: { id: "event_editor", label: ["flows_style_event_editor", "Appointment editor"], params: [],
+    offers: { width: [320, 420], fill: true, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] } },
+  /**
    * Website forms (phase 3, flows.md "Forms are public flows"): the public page a form is embedded as, on any website,
    * a FirstMate site or its share link (`libraries/flows/styles/public-page.js`, played by the forms embed). Its params
    * are a form's presentation, one for one (`flows/decode/form-v1.ts` `formStyleParams`): the header, the brand's colors

@@ -32,11 +32,16 @@ const playableSchema = { type: ["object", "null"], additionalProperties: false, 
   flow_id: { type: "string" }, name: { type: "string" }, icon: { type: "string" }, color: { type: "string" }, kind: { type: "string" }, window: { type: "boolean" },
   steps: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "title"], properties: { id: { type: "string" }, title: { type: "string" } } } } } };
 /**
- * A flow its app plays in its own window (a host: the booking_dialog style's New appointment and appointment editor)
- * keeps that app's own rules: who may book or edit appointments. Any other flow is played as a run, by whoever may
- * play it (runs.ts `requirePlayer`).
+ * A flow its app plays in its own window (a host: the booking_dialog style's New appointment, the event_editor style's
+ * appointment editor) keeps that app's own rules: who may book appointments, who may see the schedule (the editor is
+ * read-only without schedule editing, and its writers check every save). Any other flow is played as a run, by
+ * whoever may play it (runs.ts `requirePlayer`).
  */
-export const hostedFlow = (definition: { style?: { id?: string } | null }) => definition.style?.id === "booking_dialog";
+const HOSTED: Record<string, { permission: string; capability: string; denied: string }> = {
+  booking_dialog: { permission: "manage_schedule|manage_projects", capability: "scheduling.appointment_slots", denied: "Booking appointments needs schedule or project access." },
+  event_editor: { permission: "view_schedule|manage_schedule|view_projects|manage_projects", capability: "platform.scheduling", denied: "Opening appointments needs schedule or project access." }
+};
+export const hostedFlow = (definition: { style?: { id?: string } | null }) => Object.hasOwn(HOSTED, text(definition.style?.id));
 export async function readPlayableFlow(auth: import("../platform/auth.js").PlatformAuthContext, flowId: string, projectId = "") {
   const { readFlow } = await import("./service.js");
   const flow = await readFlow(auth.orgId, flowId);
@@ -44,8 +49,9 @@ export async function readPlayableFlow(auth: import("../platform/auth.js").Platf
   if (definition.kind === "agentic") throw forbidden("flow_play_agentic", "An agentic flow opens in its own workspace, not here.");
   if (hostedFlow(definition)) {
     const { hasPermission, requireCapability } = await import("../platform/auth.js");
-    if (!hasPermission(auth, "manage_schedule|manage_projects")) throw forbidden("flows_play_denied", "Booking and editing appointments needs schedule or project access.");
-    await requireCapability(auth, "scheduling.appointment_slots");
+    const rule = HOSTED[text(definition.style?.id)];
+    if (!hasPermission(auth, rule.permission)) throw forbidden("flows_play_denied", rule.denied);
+    await requireCapability(auth, rule.capability);
   } else {
     if (definition.audience !== "staff") throw forbidden("flow_play_audience", "Only staff flows are played here.");
     await (await import("./runs.js")).requirePlayer(auth, { definition, project_id: projectId });

@@ -45,11 +45,12 @@
   registerHost('schedule_event', {
     async open(config, callbacks){
       const request = { eventId: clean(config.event_id), projectId: clean(config.project_id), ...callbacks };
-      if (global.FirstMateScheduleEvent?.open) return global.FirstMateScheduleEvent.open(request.eventId, request);
-      (global.__fmScheduleEventQueue ||= []).push(request);
+      // Scheduling comes forward first; an editor asked for before it has loaded opens once its items are in.
       const nav = global.Portal?.navigation;
-      if (nav?.write) nav.write({ tab: 'schedule' }, { history: 'push', source: 'flow-play' });
-      else global.Portal?.openTab?.('schedule');
+      if (nav?.write) nav.write({ tab: 'scheduling' }, { history: 'push', source: 'flow-play' });
+      else global.Portal?.openTab?.('scheduling');
+      if (global.FirstMateScheduleEvent?.open) { await new Promise((resolve) => requestAnimationFrame(resolve)); return global.FirstMateScheduleEvent.open(request.eventId, request); }
+      (global.__fmScheduleEventQueue ||= []).push(request);
       return null;
     }
   });

@@ -58,7 +58,7 @@
     content_blocks: 'documents', payment_schedule: 'documents', review: 'documents', signature: 'documents', payment: 'documents',
     // Public flows (phase 3, website forms): the form's own blocks.
     contact_details: 'public', consent: 'public', appointment: 'public', property_measurement: 'public' };
-  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet', document_stepper: 'document-stepper', booking_dialog: 'booking-dialog', public_page: 'public-page' };
+  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet', document_stepper: 'document-stepper', booking_dialog: 'booking-dialog', event_editor: 'event-editor', public_page: 'public-page' };
   /** What each surface plays when nothing else says (mirrors `SURFACE_DEFAULT_STYLE`, v1/flows/styles.ts). */
   const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel', setup: 'setup_sheet', document: 'document_stepper' };
   const loading = new Map();
@@ -758,6 +758,8 @@
   }
 
   root.FirstMateFlows = { mount, open, preview, reloadFlow, host, newMenu, cachedMenu, api, registerBlock, registerStyle, setPresentationSource, resolvePresentation, presentationOf, frames: { card: cardFrame },
+    /** A style already loaded (by `host`), for a host that draws its frame again without waiting (the appointment editor). */
+    styleOf: (id) => styles.get(id) || null,
     /** Shared helpers for block and style modules. */
     util: { esc, L, clean },
     /** A kind's renderer (`{ mount }`), or null; for the editor's previews and tests. */
