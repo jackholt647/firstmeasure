@@ -37,14 +37,20 @@
       document.head.append(script);
     }))));
   }
-  /** The style's own file, when the page's flow player is one that does not know it yet (a page open across a release). */
+  /** The style's own file at this script's version (it registers over a copy the flow player loaded earlier), once a page. */
+  let styleLoading = null;
   function ensureStyle(){
-    if (window.FirstMateFlows?.styleIds?.includes('booking_dialog')) return Promise.resolve();
-    return new Promise(resolve => {
+    return styleLoading ||= new Promise(resolve => {
       const script = document.createElement('script'); const url = new URL('../flows/styles/booking-dialog.js', source); url.searchParams.set('v', version()); script.src = url.href;
-      script.onload = resolve; script.onerror = resolve;
+      script.onload = resolve; script.onerror = () => { styleLoading = null; resolve(); };
       document.head.append(script);
     });
+  }
+  /** The flow's own blocks (booking-blocks.js) load at this script's version, so a release reaches pages already open. */
+  const BLOCKS_PATH = new URL('booking-blocks.js', source).pathname;
+  function versioned(flow){
+    const steps = (flow.steps || []).map(step => ({ ...step, blocks: (step.blocks || []).map(block => block?.kind === 'module' && String(block.src || '').split('?')[0] === BLOCKS_PATH ? { ...block, src: `${BLOCKS_PATH}?v=${encodeURIComponent(version())}` } : block) }));
+    return { ...flow, steps };
   }
   /** The booking flow as it plays for the organization (its own copy, else the library's), read once a minute. */
   async function readFlow(api, orgId){
@@ -75,7 +81,7 @@
     window.FirstMateAppointmentConfiguration.ensureStyle();
     const layoutAsked = clean(flow.style?.id === 'booking_dialog' ? flow.style.params?.layout : '') || 'auto';
     const stepped = layoutAsked === 'steps' || (layoutAsked !== 'page' && (options.steps ?? !!window.matchMedia?.('(max-width:720px)').matches));
-    return play(flow, { api, orgId, options, layout: stepped ? 'steps' : 'page', typeIds, catalog: typeIds.length ? catalog : null });
+    return play(versioned(flow), { api, orgId, options, layout: stepped ? 'steps' : 'page', typeIds, catalog: typeIds.length ? catalog : null });
   }
 
   /** Plays the booking flow: the style's frame, every step's blocks mounted once, then one step at a time (or the page). */
