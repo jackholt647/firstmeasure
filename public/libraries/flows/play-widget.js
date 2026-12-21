@@ -55,7 +55,7 @@
 
   /* What the card says has been chosen. */
   function facts(answers){
-    const rows = Object.entries(answers || {}).filter(([key, value]) => value !== '' && value !== null && value !== undefined && !/(^|_)id$/.test(key) && !['project', 'type', 'event'].includes(key));
+    const rows = Object.entries(answers || {}).filter(([key, value]) => value !== '' && value !== null && value !== undefined && !/(^|_)(id|at|label)$/.test(key) && !['project', 'type', 'event'].includes(key));
     return rows.slice(0, 6).map(([key, value]) => `<li><span>${esc(key.replace(/_/g, ' '))}</span><b>${esc(typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value)}</b></li>`).join('');
   }
   const CSS = `.fm-flow-play{display:flex;flex-direction:column;gap:10px;font:inherit;color:var(--text,#1d2939);background:var(--panel,#fff);border:1px solid var(--border,#e4e7ec);border-radius:12px;padding:12px 14px;min-width:0}
@@ -96,7 +96,8 @@
           .slice(0, 40).map(([key, value]) => [key, typeof value === 'string' ? value.replace(/[<>]/g, '').slice(0, 300) : value]));
         done = done || finished === true;
         current = { flow_id: flowId, done, summary: clean(summary).replace(/[<>]/g, '').slice(0, 300), answers: plain };
-        list.innerHTML = facts({ ...(config.answers || {}), ...plain });
+        // A host's summary says what was chosen in words; only a flow without one lists its answers.
+        list.innerHTML = current.summary ? '' : facts({ ...(config.answers || {}), ...plain });
         status.textContent = current.summary; status.dataset.done = String(done);
         notifySelection(current, { confirmed: done, label: `${flow.name}: ${current.summary || (done ? L('play_done', 'done') : '')}`.slice(0, 120) });
       };
