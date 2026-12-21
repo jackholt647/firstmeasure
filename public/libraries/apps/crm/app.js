@@ -161,8 +161,9 @@
     /** What /query is sent: an overview reads its rows as a board does (grouped, up to 500); `overview` is the view's alone. */
     function queryDefinition(definition, collection){
       const { overview, ...rest } = definition;
-      const grouped = rest.layout === 'board' || rest.layout === 'overview';
-      return { ...rest, layout: rest.layout === 'overview' ? 'board' : rest.layout, ...(grouped && !rest.group_by ? { group_by: defaultGroup(collection) } : {}) };
+      // The map (GP-700) reads them grouped too: its list has a header per group.
+      const grouped = rest.layout === 'board' || rest.layout === 'overview' || rest.layout === 'map';
+      return { ...rest, layout: rest.layout === 'overview' || rest.layout === 'map' ? 'board' : rest.layout, ...(grouped && !rest.group_by ? { group_by: defaultGroup(collection) } : {}) };
     }
 
     // ---- Loading --------------------------------------------------------------
@@ -262,7 +263,7 @@
       try {
         const result = await api().query(orgId, {
           collection: draft.collection, definition: queryDefinition(definition, draft.collection),
-          search: state.search, offset: options.append ? state.offset : 0, limit: layout === 'list' ? 100 : 500
+          search: state.search, offset: options.append ? state.offset : 0, limit: layout === 'list' || layout === 'tiles' ? 100 : layout === 'map' ? 1000 : 500
         });
         if (ticket !== state.sequence) return;
         if (options.append && state.result) { result.rows = [...state.result.rows, ...result.rows]; }
@@ -365,9 +366,14 @@
       const info = collectionInfo(draft.collection);
       const overviewLayout = ['overview', 'fa-chart-pie', L('ov_layout', 'Overview')];
       const layouts = draft.collection === 'outreach' ? [overviewLayout] : draft.collection === 'appointments' ? [overviewLayout, ['list', 'fa-list', L('list', 'List')], ['calendar', 'fa-calendar-day', L('agenda', 'Agenda')], ['board', 'fa-table-columns', L('board', 'Board')]] : [overviewLayout, ['list', 'fa-list', L('list', 'List')], ['board', 'fa-table-columns', L('board', 'Board')]];
+      // Tiles and the map (GP-700, crm/layouts.js): tiles for projects, leads and contacts; the map for projects and leads.
+      if (['projects', 'opportunities', 'contacts'].includes(draft.collection)) layouts.push(['tiles', 'fa-grip', L('tiles', 'Tiles')]);
+      if (['projects', 'opportunities'].includes(draft.collection)) layouts.push(['map', 'fa-map-location-dot', L('map', 'Map')]);
+      // A map view is fixed on its layout: no layout switch and no search, the header floating over the map.
+      const fixedMap = def.layout === 'map';
       const total = state.result?.total;
       titleSlot.innerHTML = titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total), aiTag(draft));
-      search.hidden = false;
+      search.hidden = fixedMap;
       const input = search.querySelector('input');
       const placeholder = L('search_in_view', 'Search {name}', { name: draft.name });
       if (input.placeholder !== placeholder) input.placeholder = placeholder;
@@ -375,7 +381,7 @@
       actions.className = 'crm-head-actions';
       actions.innerHTML = `
           ${viewButtonHtml()}
-          <div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>
+          ${fixedMap ? '' : `<div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>`}
           <span class="crm-head-listactions" data-crm-actions></span>
           <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
           ${settingsButton()}`;
@@ -502,6 +508,10 @@
       content.querySelector('.crm-loading')?.remove();
       const isOverview = !state.error && !!state.result && normalizedDefinition(state.draft.definition).layout === 'overview';
       if (!isOverview) destroyOverview();
+      // The map (GP-700) draws its own empty state and keeps its map between queries.
+      const isMap = !state.error && normalizedDefinition(state.draft.definition).layout === 'map';
+      if (!isMap) destroyMap();
+      if (isMap) { renderMap(content); return; }
       if (isOverview) { renderOverview(content); renderBulkbar(); return; }
       if (state.error) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('query_failed_title', 'This view could not be loaded'))}</h3><p>${esc(state.error)}</p><button type="button" class="crm-btn" data-requery>${esc(L('try_again', 'Try again'))}</button></div>`; return; }
       const result = state.result; if (!result) { content.innerHTML = '<div class="crm-loading"></div>'; return; }
@@ -516,6 +526,12 @@
       if (def.layout === 'board' && patch && content.querySelector(':scope > .crm-board')) patch(content, boardHtml(result, def), { key: (node) => node.dataset?.row ?? node.dataset?.col ?? null });
       else if (def.layout === 'board') content.innerHTML = boardHtml(result, def);
       else if (def.layout === 'calendar') content.innerHTML = agendaHtml(result);
+      else if (def.layout === 'tiles' && window.FirstMateCrmLayouts) {
+        const html = window.FirstMateCrmLayouts.tilesHtml({ result, def, collection: state.draft.collection, selected: state.selected, openRow: state.openRow, when, fullDate, emptyLabel: emptyGroupLabel, L });
+        // Patched, not redrawn, when it is already there (incremental-refresh.md): tiles keep their nodes and the scroll.
+        if (patch && content.querySelector(':scope > .crm-tiles')) patch(content, html, { key: (node) => node.dataset?.row ?? (node.classList?.contains('crm-tiles') ? 'tiles' : null) });
+        else content.innerHTML = html;
+      }
       else content.innerHTML = listHtml(result, def);
       if (state.loading && !state.quietLoading) renderLoading();
       renderBulkbar();
@@ -748,6 +764,8 @@
         // pipeline draws its compact tiles, so a file that fails to load never stops the overview.
         .then(() => Promise.all([window.FirstMateAutomationMarks ? null : loadScript('automation-marks/marks.js').catch(() => null), window.FirstMateFlowRouter ? null : loadScript('apps/crm/flow-router.js').catch(() => null)]))
         .then(() => window.FirstMateCrmOverview?.mount ? null : loadScript('apps/crm/overview.js'))
+        // The map widget kind (GP-700) registers itself from crm/layouts.js once the overview is there.
+        .then(() => mapLibrary().then(() => window.FirstMateCrmLayouts?.registerWidget?.()).catch(() => null))
         .catch((error) => { overviewPending = null; throw error; });
       return overviewPending;
     }
@@ -805,6 +823,44 @@
       });
       overview = { handle, content, node };
       if (state.loading && !state.quietLoading) renderLoading();
+    }
+    // ---- Map layout (GP-700, crm/layouts.js and crm/map-widget.js) ---------------------------------------------------
+    let mapView = null, mapPending = null;
+    function mapLibrary(){
+      if (window.FirstMateCrmMap?.create && window.FirstMateCrmLayouts) return Promise.resolve();
+      if (!mapPending) mapPending = (window.FirstMateCrmMap?.create ? Promise.resolve() : loadScript('apps/crm/map-widget.js'))
+        .then(() => window.FirstMateCrmLayouts ? null : loadScript('apps/crm/layouts.js'))
+        .catch((error) => { mapPending = null; throw error; });
+      return mapPending;
+    }
+    function renderMap(content){
+      const layouts = window.FirstMateCrmLayouts;
+      if (!window.FirstMateCrmMap?.create || !layouts) {
+        content.innerHTML = '<div class="crm-loading"></div>';
+        mapLibrary().then(() => { if (state.panel === 'view' && normalizedDefinition(state.draft?.definition).layout === 'map') renderView(); },
+          (error) => { content.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3><button type="button" class="crm-btn" data-requery>${esc(L('try_again', 'Try again'))}</button></div>`; });
+        return;
+      }
+      layouts.floatHeader(host, true);
+      if (!mapView || mapView.content !== content || !content.contains(mapView.node)) {
+        destroyMap(); layouts.floatHeader(host, true);
+        const node = document.createElement('div');
+        node.className = 'crm-map-mount';
+        content.replaceChildren(node);
+        mapView = { content, node, handle: window.FirstMateCrmMap.create(node, { mode: 'full' }) };
+      }
+      content.querySelector(':scope > .crm-loading')?.remove();
+      if (state.result) {
+        const def = normalizedDefinition(state.draft.definition);
+        mapView.handle.update(layouts.mapModel({ result: state.result, collection: state.draft.collection, groupBy: def.group_by || defaultGroup(state.draft.collection), viewId: state.draft.id, filtered: !!(arr(def.filter.rules).length || state.search), emptyLabel: emptyGroupLabel('stage_id'), open: (project) => openProjectWindow(project) }));
+      }
+      if (state.loading && !state.quietLoading) renderLoading();
+    }
+    function destroyMap(){
+      window.FirstMateCrmLayouts?.floatHeader(host, false);
+      if (!mapView) return;
+      try { mapView.handle?.destroy?.(); } catch (_) { /* already gone */ }
+      mapView.node.remove(); mapView = null;
     }
     function destroyOverview(){
       if (!overview) return;
@@ -1922,7 +1978,7 @@
 
     // ---- Panels: funnel, duplicates, sources, settings ------------------------------------
     function renderPanel(){
-      destroyOverview();
+      destroyOverview(); destroyMap();
       fieldScope = null;
       host.querySelector('.crm-savebar').hidden = true; host.querySelector('.crm-bulkbar').hidden = true;
       const content = host.querySelector('.crm-content');
@@ -2542,7 +2598,7 @@
     const unregisterListHost = window.FirstMateLists?.registerHost?.({ isActive: () => host.isConnected && host.getClientRects().length > 0, open: (options) => openRunner(options) });
     const onListAction = () => loadLists();
     document.addEventListener('fm:list-actions:done', onListAction);
-    return { destroy(){ destroyOverview(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    return { destroy(){ destroyOverview(); destroyMap(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
