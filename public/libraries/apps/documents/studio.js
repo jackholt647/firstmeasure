@@ -823,11 +823,28 @@
     // Settings (the gear, top right): the organization's document settings, a page like the sections'. Tags first.
     function renderStudioSettings(body){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
-      body.innerHTML = `<div class="fmdx-studio-settings"><header class="fmdx-brand-head"><h2>${esc(lt('studio_settings', 'Settings'))}</h2></header><div data-settings-tags></div></div>`;
-      const host = body.querySelector('[data-settings-tags]');
+      // Laid out like Branding: one card per kind of setting, two to a row where there is room.
+      const card = (key, icon, title, hint = '') => `<section class="fmdx-brand-card fmdx-settings-card-${key}">
+          <h3><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(title)}</span>${hint ? `<button type="button" class="fmdx-settings-hint" aria-label="${esc(hint)}" data-fm-tooltip="${esc(hint)}"><i class="fas fa-circle-info" aria-hidden="true"></i></button>` : ''}</h3>
+          <div class="fmdx-brand-card-body" data-settings-${key}></div>
+        </section>`;
+      const websites = webSectionOn('websites');
+      body.innerHTML = `<div class="fmdx-brand-kit fmdx-studio-settings"><header class="fmdx-brand-head"><h2>${esc(lt('studio_settings', 'Settings'))}</h2></header>
+        <div class="fmdx-brand-grid">
+          ${card('tags', 'fa-tags', lt('tags_title', 'Tags'), lt('tags_settings_hint', 'Tags say what kind of document something is. Documents copy their template’s and workflow’s tags, and automations and notifications can match on them when a document is signed. Renaming keeps a tag’s key, so rules keep working.'))}
+          ${websites ? card('domains', 'fa-globe', lt('settings_domains', 'Domains & Hosting')) : ''}
+        </div></div>`;
+      const tags = body.querySelector('[data-settings-tags]');
       import(documentModuleUrl('./tag-manager.js'))
-        .then(({ mountTagSettings }) => host.isConnected && mountTagSettings(host, orgId()))
-        .catch((error) => { host.textContent = errorMessage(error, 'Tags could not load.'); });
+        .then(({ mountTagSettings }) => tags.isConnected && mountTagSettings(tags, orgId()))
+        .catch((error) => { tags.textContent = errorMessage(error, 'Tags could not load.'); });
+      const domains = body.querySelector('[data-settings-domains]');
+      if (domains) Promise.resolve(runtime.prepare?.('templates.websites'))
+        .then(() => domains.isConnected && window.FirstMateDomainsSettings?.mount({
+          pane: domains, orgId: orgId(), embedded: true, compact: true,
+          onOpenWebsite: (webSite) => window.Portal?.navigation?.navigate?.({ ...studioRouteForTab('websites'), webSite }, { source: 'templates-settings-domains' })
+        }))
+        .catch((error) => { domains.textContent = errorMessage(error, 'Domains could not load.'); });
     }
 
     function renderTemplateList(body){
