@@ -578,3 +578,12 @@ details[data-rt-custom][open]>summary{margin-bottom:10px}
 .crm-subtabs button{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:none;cursor:pointer;font:inherit;font-weight:700;color:var(--crm-muted);margin-bottom:-1px}
 .crm-subtabs button[aria-selected="true"]{color:var(--crm-text);border-bottom-color:var(--crm-accent)}
 .crm-subtabs button:hover{color:var(--crm-text)}
+
+/* Overview ↔ Board transition (GP-698, app.js "Overview ↔ Board transition"): a copy of the old content over the new
+   one, and a stand-in box per shared stage that glides from one to the other. Only opacity and transform animate,
+   except the few stand-ins' own size, each in its own contained box. */
+.crm-morph{position:absolute;z-index:6;pointer-events:none;overflow:hidden;contain:strict}
+.crm-morph>.crm-morph-old{position:absolute;inset:0;margin:0;width:auto;height:auto;flex:none;pointer-events:none}
+.crm-morph-ghost{position:absolute;left:0;top:0;contain:layout style;will-change:transform}
+.crm-morph-ghost>.crm-morph-face{position:absolute;inset:0;width:auto;height:auto;min-width:0;min-height:0;max-width:none;max-height:none;margin:0;flex:none;box-sizing:border-box;transition:none}
+.crm-morph-face .crm-card{transition:none}
