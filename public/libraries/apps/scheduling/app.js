@@ -3586,13 +3586,13 @@
     // A save in flight keeps saying so through any re-render (a click on the
     // draft, a reload), with Cancel disabled.
     if (placementSaveInFlight && placementSavingShown) {
-      return `<div class="dash-placement-banner" data-placement-banner data-saving="1" role="status" aria-busy="true"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving","Saving…") ?? "Saving…")}</span><button type="button" class="dash-placement-cancel" data-placement-cancel disabled title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving_no_cancel_short","Saving — can’t cancel now") ?? "Saving — can’t cancel now")}">Cancel</button></div>`;
+      return `<div class="dash-placement-banner" data-placement-banner data-saving="1" role="status" aria-busy="true"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving","Saving…") ?? "Saving…")}</span><button type="button" class="dash-placement-cancel" data-placement-cancel disabled title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving_no_cancel_short","Saving — can’t cancel now") ?? "Saving — can’t cancel now")}">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button></div>`;
     }
     const past = !!start && placementDateIsPast(start);
     const saveButton = surface === 'gantt' && start && item.kind !== 'vehicle'
-      ? `<button type="button" class="dash-placement-save" data-placement-save title="Save this placement"><i class="fas fa-check" aria-hidden="true"></i>Save</button>`
+      ? `<button type="button" class="dash-placement-save" data-placement-save title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_9e7e19c9e64a14","Save this placement") ?? "Save this placement")}"><i class="fas fa-check" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_5bab3e72de1ebf","Save") ?? "Save")}</button>`
       : '';
-    return `<div class="dash-placement-banner ${past ? 'past' : ''}" data-placement-banner role="status"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span>${text}</span>${start ? placementRosterSlotHtml(item) : ''}${past ? '<span class="dash-placement-banner-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Date is in the past</span>' : ''}${saveButton}<button type="button" class="dash-placement-cancel" data-placement-cancel title="${touch ? 'Stop placing' : 'Stop placing (Esc)'}">Cancel${touch ? '' : ' <span aria-hidden="true">· Esc</span>'}</button></div>`;
+    return `<div class="dash-placement-banner ${past ? 'past' : ''}" data-placement-banner role="status"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span>${text}</span>${start ? placementRosterSlotHtml(item) : ''}${past ? `<span class="dash-placement-banner-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_74a7e43c28372e"," Date is in the past") ?? " Date is in the past")}</span>` : ''}${saveButton}<button type="button" class="dash-placement-cancel" data-placement-cancel title="${touch ? 'Stop placing' : 'Stop placing (Esc)'}">Cancel${touch ? '' : ` <span aria-hidden="true">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f69f05e2099da1","· Esc") ?? "· Esc")}</span>`}</button></div>`;
   }
   function bindPlacementBanner(scope = rootEl){
     scope?.querySelectorAll?.('[data-placement-cancel]').forEach((btn) => btn.addEventListener('click', (event) => {
@@ -3777,7 +3777,7 @@
     // answer re-renders it.
     const focusSelector = scheduleFocusSelector(document.activeElement);
     const discard = !!(await confirmDiscard(item.start ? `${item.label} is placed as a draft but not saved yet. Discard that placement?` : `${item.label} has changes that are not saved yet. Discard them?`, {
-      title:'Discard unsaved placement?',
+      title:(globalThis.PlatformLanguage?.text("scheduling","m_79a5da2157852d","Discard unsaved placement?") ?? "Discard unsaved placement?"),
       okLabel:'Discard',
       cancelLabel:'Keep it',
       danger:true,
@@ -4034,15 +4034,15 @@
   function renderSchedulingRail(){
     const title = window.PlatformScheduleHeader?.columnHeadHtml?.({ className:'dash-rail-title', title:(globalThis.PlatformLanguage?.text("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled") })
       || `<div class="dash-rail-title"><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled")}</span></div>`;
-    if (scheduleInitialLoading()) return `<div class="dash-groups">${title}<div class="dash-rail-loading" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>Loading waiting work…</div></div>`;
+    if (scheduleInitialLoading()) return `<div class="dash-groups">${title}<div class="dash-rail-loading" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f56e0b51fbba19","Loading waiting work…") ?? "Loading waiting work…")}</div></div>`;
     const chunks = [];
     if (scheduleTypeActive('sales')) chunks.push(renderScheduleGroups());
     if (scheduleTypeActive('production')) chunks.push(renderProductionScheduleGroups());
     if (vehicleBankShown()) chunks.push(renderVehicleBank());
-    if (!chunks.length) chunks.push('<div class="dash-empty" style="padding:16px;">Turn on Sales or Production to see work waiting to be scheduled.</div>');
+    if (!chunks.length) chunks.push(`<div class="dash-empty" style="padding:16px;">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f0efcaaf4e06b5","Turn on Sales or Production to see work waiting to be scheduled.") ?? "Turn on Sales or Production to see work waiting to be scheduled.")}</div>`);
     // View-only sessions see what is waiting, but nothing here is actionable.
     const viewOnly = !canEditSchedule();
-    const viewOnlyNote = viewOnly ? '<div class="dash-rail-viewonly" role="note"><i class="fas fa-eye" aria-hidden="true"></i><span>View only — you can see waiting work but not schedule it.</span></div>' : '';
+    const viewOnlyNote = viewOnly ? `<div class="dash-rail-viewonly" role="note"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_a9b0d9bd44a601","View only — you can see waiting work but not schedule it.") ?? "View only — you can see waiting work but not schedule it.")}</span></div>` : '';
     return `<div class="dash-groups ${viewOnly ? 'view-only' : ''}">${title}${viewOnlyNote}${String(chunks.join(''))}</div>`;
   }
   // Scrolls Routing's Production pane so the first crew vehicle lane shows.
@@ -4622,7 +4622,7 @@
       cell.classList.add('dash-key-place');
       cell.tabIndex = 0;
       cell.setAttribute('role', 'button');
-      cell.setAttribute('aria-label', `Place ${item.label} on ${day.toLocaleDateString([], { weekday:'long', month:'long', day:'numeric' })}`);
+      cell.setAttribute('aria-label', ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_e1310df1f3dc43",`Place ${v0} on ${v1}`,{v0,v1}) ?? `Place ${v0} on ${v1}`)(item.label,day.toLocaleDateString([], { weekday:'long', month:'long', day:'numeric' })));
       if (keyPlaceBound.has(cell)) return;
       keyPlaceBound.add(cell);
       cell.addEventListener('keydown', (keyEvent) => {
@@ -4813,7 +4813,7 @@
         `${fixed.length ? `Moving ${subject} breaks a dependency.` : `Moving ${subject} leaves part of it behind.`}${fixedNote}`,
         [
           { value:'cancel', label:(globalThis.PlatformLanguage?.text("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel") },
-          { value:'no', label:'Move anyway', primary:true, danger:true }
+          { value:'no', label:(globalThis.PlatformLanguage?.text("scheduling","m_1beb27943ccbcc","Move anyway") ?? "Move anyway"), primary:true, danger:true }
         ],
         // Enter must not break the dependency: Cancel takes focus.
         { title:fixed.length ? 'Dependency conflict' : 'Locked items stay behind', defaultFocus:'cancel' }
@@ -4874,7 +4874,7 @@
     // running count shows the cascade is progressing.
     const progress = list.length > 1;
     for (const [index, related] of list.entries()) {
-      if (progress) showToast('Moving linked items…', `${index + 1} of ${list.length}: ${clean(related.title) || 'schedule item'}`, { tone:'info', duration:15000 });
+      if (progress) showToast((globalThis.PlatformLanguage?.text("scheduling","m_812cece55bd2b8","Moving linked items…") ?? "Moving linked items…"), ((v0,v1,v2) => globalThis.PlatformLanguage?.text("scheduling","m_8615af9bed16e7",`${v0} of ${v1}: ${v2}`,{v0,v1,v2}) ?? `${v0} of ${v1}: ${v2}`)(index + 1,list.length,clean(related.title) || 'schedule item'), { tone:'info', duration:15000 });
       const relatedProject = eventProject(related)?.id ? eventProject(related) : project;
       const relatedVersion = beginEventRangeSave(related.id);
       try {
@@ -4974,7 +4974,7 @@
       await window.PlatformAPI.projects.updateRecurrenceSeries(orgId(), seriesId, recurrencePayloadForEvent(moved, { scope, hasRecurrenceFields:false }));
       await loadData({ force:true });
       window.dispatchEvent(new CustomEvent('fm:calendar:refresh'));
-      showToast(scope === 'following' ? 'This and following events moved' : 'All events moved', 'Occurrences you changed on their own keep their own changes.', true);
+      showToast(scope === 'following' ? 'This and following events moved' : 'All events moved', (globalThis.PlatformLanguage?.text("scheduling","m_27dda9a550dc57","Occurrences you changed on their own keep their own changes.") ?? "Occurrences you changed on their own keep their own changes."), true);
     } catch (error) {
       showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, 'Could not move the recurring events.'), false);
       refreshActiveScheduleSurface();
@@ -5190,7 +5190,7 @@
       // The item itself was saved; some linked items were not (the view
       // reloads the stored state).
       if (error?.relatedFailures) {
-        showToast('Some linked items were not moved', error.message, false);
+        showToast((globalThis.PlatformLanguage?.text("scheduling","m_55fc0d3f9b2c46","Some linked items were not moved") ?? "Some linked items were not moved"), error.message, false);
         return;
       }
       if (eventRangeSaveVersions.get(String(event.id || '')) === saveVersion) {
@@ -5790,7 +5790,7 @@
       await loadData({ force:true });
       const conflicts = Array.isArray(saved?.equipment_conflicts) ? saved.equipment_conflicts : [];
       const note = `${conflicts.length ? ` ${clean(conflicts[0]?.message) || 'This equipment is booked elsewhere in that window.'}` : ''}${assigneeConflictNote(saved)}`;
-      showToast('Equipment item added', `${name} is now its own item under “${clean(parent.title) || 'this item'}”${scheduled ? ', covering the same time. Drag or resize it to the part it is needed for.' : '. It gets a time when this item is scheduled.'}${note}`, !note);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_26d9e056b279d8","Equipment item added") ?? "Equipment item added"), ((v0,v1,v2,v3) => globalThis.PlatformLanguage?.text("scheduling","m_d7659962c79d05",`${v0} is now its own item under “${v1}”${v2}${v3}`,{v0,v1,v2,v3}) ?? `${v0} is now its own item under “${v1}”${v2}${v3}`)(name,clean(parent.title) || 'this item',scheduled ? ', covering the same time. Drag or resize it to the part it is needed for.' : '. It gets a time when this item is scheduled.',note), !note);
     } catch (error) {
       // The unit goes back on the item when its own item could not be made.
       if (parentSaved) {
@@ -5932,7 +5932,7 @@
       if (!overlapping) return null;
       const until = overlapping.end.toLocaleDateString([], { month:'short', day:'numeric' });
       return {
-        label:`Down until ${until}`,
+        label:((v0) => globalThis.PlatformLanguage?.text("scheduling","m_c0f01c57e4f867",`Down until ${v0}`,{v0}) ?? `Down until ${v0}`)(until),
         reason:`${unit.name || unit.id} is down for service until ${until}, during this event.`,
         blocked:equipmentConflictMode === 'block'
       };
@@ -6019,7 +6019,7 @@
     const partParent = ctx?.kind !== 'floating' && ctx?.editorOnly === true && project?.id
       ? allEvents.find((item) => String(item.id || '') === String(draft.id || '')) || null
       : null;
-    const allocationsHtml = eventEquipmentDetailsOpen ? refs.filter((ref) => ref.kind === 'equipment_unit').map((ref) => `<div class="dash-event-equipment-allocation" data-event-equipment-allocation="${escapeHtml(ref.id)}"><strong>${escapeHtml(equipmentRefLabel(ref))}</strong><span class="dash-event-advanced-note">Held for the whole item.</span>${partParent ? `<button type="button" class="dash-event-equipment-add" data-event-equipment-part="${escapeHtml(ref.id)}"><i class="fas fa-plus" aria-hidden="true"></i>Add for part of this item</button>` : ''}</div>`).join('') : '';
+    const allocationsHtml = eventEquipmentDetailsOpen ? refs.filter((ref) => ref.kind === 'equipment_unit').map((ref) => `<div class="dash-event-equipment-allocation" data-event-equipment-allocation="${escapeHtml(ref.id)}"><strong>${escapeHtml(equipmentRefLabel(ref))}</strong><span class="dash-event-advanced-note">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4270355cef79db","Held for the whole item.") ?? "Held for the whole item.")}</span>${partParent ? `<button type="button" class="dash-event-equipment-add" data-event-equipment-part="${escapeHtml(ref.id)}"><i class="fas fa-plus" aria-hidden="true"></i>Add for part of this item</button>` : ''}</div>`).join('') : '';
     const partItemsHtml = (partParent ? equipmentPartItems(partParent) : []).map((child) => {
       const names = eventEquipRefs(child).map(equipmentRefLabel).filter(Boolean).join(', ');
       const when = eventIsScheduled(child) ? formatEventDraftTime(child) : (globalThis.PlatformLanguage?.text("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled");
@@ -6050,10 +6050,10 @@
       ${eventEquipmentHeadHtml(chips, detailsToggleHtml)}
       ${String(requirementsHtml ? `<div class="dash-event-equipment-chips dash-event-equipment-requirements">${requirementsHtml}</div>` : '')}
       ${String(allocationsHtml)}
-      ${String(partItemsHtml ? `<div class="dash-event-advanced-note" data-event-equipment-parts>For part of this item</div>${partItemsHtml}` : '')}
+      ${String(partItemsHtml ? `<div class="dash-event-advanced-note" data-event-equipment-parts>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_40bd76c4ba8e58","For part of this item") ?? "For part of this item")}</div>${partItemsHtml}` : '')}
       ${String(options.length ? `<details class="dash-equipment-picker" data-equipment-picker>
         <summary class="dash-event-assign-add" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c637d35dfeb2ed","Add equipment…") ?? "Add equipment…")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c637d35dfeb2ed","Add equipment…") ?? "Add equipment…")}"><i class="fas fa-plus" aria-hidden="true"></i></summary>
-        <div class="dash-equipment-options" role="group" aria-label="Equipment to assign">${options.map((unit) => {
+        <div class="dash-equipment-options" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_542b8612dae1ec","Equipment to assign") ?? "Equipment to assign")}">${options.map((unit) => {
           const type = equipmentTypes.find((item) => clean(item.id) === clean(unit.type_id));
           const downDetail = equipmentDownDetail(unit, draft);
           const down = !!downDetail;
@@ -6064,7 +6064,7 @@
           const note = down ? downDetail.label : (conflicted ? equipmentUnitBookingNote(draft, unit.id) : '');
           return `<button type="button" class="dash-equipment-option ${down ? 'down' : ''}" data-event-equipment-add="${escapeHtml(unit.id)}" ${blocked ? `disabled aria-disabled="true" title="${escapeHtml(down ? downDetail.reason : `${note}. This unit can't be booked during this window.`)}"` : ''}><i class="fas ${escapeHtml(equipmentIconClass(unit, type))}" aria-hidden="true"></i><span><strong>${escapeHtml(unit.name || unit.id)}</strong><small>${escapeHtml(equipmentTypeLabel(unit, type))}${note ? ` · ${escapeHtml(note)}` : ''}${blocked ? ' · Unavailable' : ''}</small></span></button>`;
         }).join('')}</div>
-        <div class="dash-equipment-confirm" data-equipment-warning hidden role="alert"><p data-equipment-warning-text></p><button type="button" data-equipment-cancel>Cancel</button><button type="button" data-equipment-confirm>Assign anyway</button></div>
+        <div class="dash-equipment-confirm" data-equipment-warning hidden role="alert"><p data-equipment-warning-text></p><button type="button" data-equipment-cancel>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" data-equipment-confirm>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_df409d3af8ced4","Assign anyway") ?? "Assign anyway")}</button></div>
       </details>` : '')}
       ${String(eventEquipmentDetailsOpen && requirementOptions.length ? `<div class="dash-event-equipment-require">
           <select class="dash-event-equipment-add" data-event-equipment-require-type><option value="">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_9f3d23d05302f4","Required equipment type…") ?? "Required equipment type…")}</option>${requirementOptions.map((type) => `<option value="${escapeHtml(type.id)}">${escapeHtml(type.name || type.id)}</option>`).join('')}</select>
@@ -6146,7 +6146,7 @@
       if (!equipmentDownDetail(unit, eventEditorContext()?.event || draft)) return assignUnit(unit);
       pendingUnit = unit;
       pendingButton = button;
-      section.querySelector('[data-equipment-warning-text]').textContent = `${equipmentDownDetail(unit, eventEditorContext()?.event || draft)?.reason || `${unit.name || unit.id} is down.`} Are you sure you want to assign this equipment to the event?`;
+      section.querySelector('[data-equipment-warning-text]').textContent = ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_2bec0ed8287112",`${v0} Are you sure you want to assign this equipment to the event?`,{v0}) ?? `${v0} Are you sure you want to assign this equipment to the event?`)(equipmentDownDetail(unit, eventEditorContext()?.event || draft)?.reason || `${unit.name || unit.id} is down.`);
       warning.hidden = false;
       section.querySelector('[data-equipment-cancel]').focus();
       section.querySelector('.dash-equipment-options').hidden = true;
@@ -6277,13 +6277,13 @@
       const saved = await persistFloatingEvent(next);
       updateFloatingEvent({ ...next, ...(saved || {}) });
       render();
-      if (patch.project_id) showToast('Project linked', `${clean(next.title) || 'The event'} is now on ${clean(patch.project_title) || 'the new project'}.`, true);
+      if (patch.project_id) showToast((globalThis.PlatformLanguage?.text("scheduling","m_7142a3b1d07f95","Project linked") ?? "Project linked"), ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_55919a4199d793",`${v0} is now on ${v1}.`,{v0,v1}) ?? `${v0} is now on ${v1}.`)(clean(next.title) || 'The event',clean(patch.project_title) || 'the new project'), true);
     } catch (error) {
       if (!sameItem(floatingEvents.find(sameItem))) return;
       floatingEvents = [known, ...floatingEvents.filter((item) => !sameItem(item))];
       render();
       if (isStaleSaveError(error)) { await reloadAfterStaleChange(error); return; }
-      showToast('Project not linked', scheduleSaveErrorMessage(error, 'The new project could not be added to this event. Pick it in the event\'s project search.'), false);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_14ae42747fae7c","Project not linked") ?? "Project not linked"), scheduleSaveErrorMessage(error, 'The new project could not be added to this event. Pick it in the event\'s project search.'), false);
     }
   }
   function floatingEventIsDisposableDraft(event = {}){
@@ -7269,7 +7269,7 @@
     let discard = true;
     try {
       discard = window.PlatformUI?.confirm
-        ? await window.PlatformUI.confirm(`You have unsaved changes to “${label}”. Discard them?`, { title:'Unsaved changes', okLabel:'Discard', cancelLabel:'Keep editing', danger:true, defaultFocus:'cancel' })
+        ? await window.PlatformUI.confirm(((v0) => globalThis.PlatformLanguage?.text("scheduling","m_4d82f3aea25496",`You have unsaved changes to “${v0}”. Discard them?`,{v0}) ?? `You have unsaved changes to “${v0}”. Discard them?`)(label), { title:(globalThis.PlatformLanguage?.text("scheduling","m_b3ebdfc21e717e","Unsaved changes") ?? "Unsaved changes"), okLabel:'Discard', cancelLabel:'Keep editing', danger:true, defaultFocus:'cancel' })
         : true;
     } finally {
       settleEditorAfterRouteChange.pending = false;
@@ -7322,7 +7322,7 @@
     try {
       const label = clean(ctx.event?.title) || 'this event';
       const discard = window.PlatformUI?.confirm
-        ? await window.PlatformUI.confirm(`You have unsaved changes to “${label}”. Discard them?`, { title:'Unsaved changes', okLabel:'Discard', cancelLabel:'Keep editing', danger:true, defaultFocus:'cancel' })
+        ? await window.PlatformUI.confirm(((v0) => globalThis.PlatformLanguage?.text("scheduling","m_4d82f3aea25496",`You have unsaved changes to “${v0}”. Discard them?`,{v0}) ?? `You have unsaved changes to “${v0}”. Discard them?`)(label), { title:(globalThis.PlatformLanguage?.text("scheduling","m_b3ebdfc21e717e","Unsaved changes") ?? "Unsaved changes"), okLabel:'Discard', cancelLabel:'Keep editing', danger:true, defaultFocus:'cancel' })
         : true;
       if (!editorStillShows(id)) return;
       if (discard) cancelEventEditor();
@@ -7360,7 +7360,7 @@
     const id = String(ctx?.event?.id || "");
     // Name the item as saved, not with the title being typed.
     const label = clean(baseEventEditorContext()?.event?.title) || clean(ctx?.event?.title) || "this event";
-    window.PlatformUI.confirm(`You have unsaved changes to “${label}”. Discard them?`, { title:"Unsaved changes", okLabel:"Discard", cancelLabel:"Keep editing", danger:true, defaultFocus:"cancel" }).then((discard) => {
+    window.PlatformUI.confirm(((v0) => globalThis.PlatformLanguage?.text("scheduling","m_4d82f3aea25496",`You have unsaved changes to “${v0}”. Discard them?`,{v0}) ?? `You have unsaved changes to “${v0}”. Discard them?`)(label), { title:(globalThis.PlatformLanguage?.text("scheduling","m_b3ebdfc21e717e","Unsaved changes") ?? "Unsaved changes"), okLabel:"Discard", cancelLabel:"Keep editing", danger:true, defaultFocus:"cancel" }).then((discard) => {
       if (!editorStillShows(id)) return;
       if (!discard) {
         document.querySelector(".dash-event-popover [data-event-title]")?.focus();
@@ -7561,7 +7561,7 @@
     const event = ctx.event || {};
     const api = window.PlatformAPI?.projects;
     if (!api?.updateRecurrenceSeries) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_0c17d9fba77f09","Could not save recurring item") ?? "Could not save recurring item"), 'Recurring series are not available.', false);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_0c17d9fba77f09","Could not save recurring item") ?? "Could not save recurring item"), (globalThis.PlatformLanguage?.text("scheduling","m_1e0aba808770e4","Recurring series are not available.") ?? "Recurring series are not available."), false);
       return;
     }
     const payload = recurrencePayloadForEvent(event, options);
@@ -7596,7 +7596,7 @@
     if (!api?.updateRecurrenceOccurrence) return;
     const label = clean(draft.title || draft.project_title) || 'this occurrence';
     const approved = window.PlatformUI?.confirm
-      ? await window.PlatformUI.confirm(`Skip “${label}” on ${formatEventDraftTime(draft)}? The rest of the series stays as it is.`, { title: 'Skip this occurrence', okLabel: 'Skip', cancelLabel: 'Keep it', danger:true, defaultFocus:'cancel' })
+      ? await window.PlatformUI.confirm(((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_e41dbeb6f22070",`Skip “${v0}” on ${v1}? The rest of the series stays as it is.`,{v0,v1}) ?? `Skip “${v0}” on ${v1}? The rest of the series stays as it is.`)(label,formatEventDraftTime(draft)), { title: (globalThis.PlatformLanguage?.text("scheduling","m_5077e1ccd2528c","Skip this occurrence") ?? "Skip this occurrence"), okLabel: 'Skip', cancelLabel: 'Keep it', danger:true, defaultFocus:'cancel' })
       : true;
     if (!approved) return;
     if (button) button.disabled = true;
@@ -7614,10 +7614,10 @@
       eventDraftProjectQuery = '';
       render();
       await loadData({ force: true });
-      showToast('Occurrence skipped', 'The rest of the series is unchanged.', true);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_47d3ac4604e4e7","Occurrence skipped") ?? "Occurrence skipped"), (globalThis.PlatformLanguage?.text("scheduling","m_a6239fa7d881e6","The rest of the series is unchanged.") ?? "The rest of the series is unchanged."), true);
     } catch (error) {
       if (button) button.disabled = false;
-      showToast('Could not skip occurrence', scheduleSaveErrorMessage(error, 'Try again.'), false);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_03e6d946504c88","Could not skip occurrence") ?? "Could not skip occurrence"), scheduleSaveErrorMessage(error, 'Try again.'), false);
     }
   }
   async function saveEventEditor(recurrenceOptions = {}){
@@ -7832,7 +7832,7 @@
           if (editorStillShows(next.id)) closeEventDraftPopover();
           discardEventEditorDraft(next.id);
           if (editorStillShows(next.id)) eventEditorEventId = '';
-          showToast('Some linked items were not moved', error.message, false);
+          showToast((globalThis.PlatformLanguage?.text("scheduling","m_55fc0d3f9b2c46","Some linked items were not moved") ?? "Some linked items were not moved"), error.message, false);
           await loadData({ force:true });
           return;
         }
@@ -7922,7 +7922,7 @@
     // options.confirmed: the caller already asked (e.g. over the Timeline's
     // Edit section dialog).
     const approved = options.confirmed === true || (window.PlatformUI?.confirm
-      ? await window.PlatformUI.confirm(sectionDeleteMessage(section), { title:'Delete section', okLabel:'Delete section', cancelLabel:'Keep section', danger:true, defaultFocus:'cancel' })
+      ? await window.PlatformUI.confirm(sectionDeleteMessage(section), { title:(globalThis.PlatformLanguage?.text("scheduling","m_7b78fd90e05b38","Delete section") ?? "Delete section"), okLabel:'Delete section', cancelLabel:'Keep section', danger:true, defaultFocus:'cancel' })
       : false);
     if (!approved) return false;
     try {
@@ -7931,12 +7931,12 @@
       allEvents = allEvents.filter((event) => String(event.id || '') !== String(section.id));
       events = visibleEvents();
       await loadData({ force:true });
-      showToast('Section deleted', count ? `${count} item${count === 1 ? ' is' : 's are'} no longer grouped.` : `${clean(section.title) || 'The section'} was removed.`, true);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_63ed89896ca1fd","Section deleted") ?? "Section deleted"), count ? `${count} item${count === 1 ? ' is' : 's are'} no longer grouped.` : `${clean(section.title) || 'The section'} was removed.`, true);
       return true;
     } catch (error) {
       await loadData({ force:true });
       if (isStaleSaveError(error)) { changedElsewhereToast(error); return false; }
-      showToast('Section not deleted', scheduleSaveErrorMessage(error, 'Could not delete the section.'), false);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_2b971ca1f6d266","Section not deleted") ?? "Section not deleted"), scheduleSaveErrorMessage(error, 'Could not delete the section.'), false);
       return false;
     }
   }
@@ -7993,7 +7993,7 @@
         await loadData({ force:true });
         showToast(
           (globalThis.PlatformLanguage?.text("scheduling","m_deleted_elsewhere","Deleted by someone else") ?? "Deleted by someone else"),
-          `“${label}” was already deleted in another window.`,
+          ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_6e7186064bbc75",`“${v0}” was already deleted in another window.`,{v0}) ?? `“${v0}” was already deleted in another window.`)(label),
           true
         );
         return;
@@ -8200,7 +8200,7 @@
     const lockReason = rawLockReason ? `${rawLockReason.replace(/[.\s]+$/, '')}.` : '';
     const titleEdited = (!!eventEditorDraft && String(eventEditorDraft.id || '') === String(draft.id || '') && Object.prototype.hasOwnProperty.call(eventEditorDraft.patch || {}, 'title'))
       // A placement draft's retyped title (even emptied) stays in the field.
-      || (placementContext && draft.title_is_custom === true && typeof draft.title === 'string');
+      || (placementContext && draft.title_is_custom === true && typeof draft.title === (globalThis.PlatformLanguage?.text("scheduling","m_71141eb1007090","string") ?? "string"));
     // A new event's generated title is the field's placeholder, not its text.
     const defaultTitle = disposableFloatingDraft && shouldAutoTitle(draft) ? (clean(draft.title) || defaultEventTitle(draft)) : '';
     const titleValue = defaultTitle ? '' : titleEdited ? clean(draft.title) : clean(draft.title || draft.project_title || '');
@@ -8234,7 +8234,7 @@
     pop.innerHTML = `
       <div class="dash-event-pop-head">
         <input class="dash-event-title-input" data-event-title value="${String(escapeHtml(titleValue))}" placeholder="${disposableFloatingDraft ? escapeHtml(defaultTitle || defaultEventTitle(draft)) : (globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}">
-        <button type="button" class="dash-event-close" data-event-cancel aria-label="${!readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? (globalThis.PlatformLanguage?.htmlText("scheduling","m_close_discard","Close without saving") ?? "Close without saving") : (globalThis.PlatformLanguage?.htmlText("scheduling","m_close","Close") ?? "Close")}" title="${!readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? (globalThis.PlatformLanguage?.htmlText("scheduling","m_close_discard","Close without saving") ?? "Close without saving") : (globalThis.PlatformLanguage?.htmlText("scheduling","m_close","Close") ?? "Close")} (Esc)"><i class="fas fa-xmark"></i></button>
+        <button type="button" class="dash-event-close" data-event-cancel aria-label="${!readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? (globalThis.PlatformLanguage?.htmlText("scheduling","m_close_discard","Close without saving") ?? "Close without saving") : (globalThis.PlatformLanguage?.htmlText("scheduling","m_close","Close") ?? "Close")}" title="${((v4) => globalThis.PlatformLanguage?.text("scheduling","m_29a71fe4dadd97",`${v4} (Esc)`,{v4}) ?? `${v4} (Esc)`)(!readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? (globalThis.PlatformLanguage?.htmlText("scheduling","m_close_discard","Close without saving") ?? "Close without saving") : (globalThis.PlatformLanguage?.htmlText("scheduling","m_close","Close") ?? "Close"))}"><i class="fas fa-xmark"></i></button>
         <div class="dash-event-pop-meta">
           ${String(equipmentWindow ? '' : projectNameRowHtml)}
           ${String(equipmentWindow ? '' : `<div class="dash-event-pop-address">${escapeHtml(projectAddressLabel)}</div>`)}
@@ -8538,7 +8538,7 @@
       const dirty = !readOnly && ((!!eventEditorDraft && String(eventEditorDraft.id || '') === String(current.id || '') && Object.keys(eventEditorDraft.patch || {}).length > 0)
         || (ctx.kind === 'floating' && floatingEventIsDisposableDraft(current)));
       if (dirty && window.PlatformUI?.confirm) {
-        const discard = await window.PlatformUI.confirm('You have unsaved changes to this event. Discard them and open the project?', { title:'Unsaved changes', okLabel:'Discard and open', cancelLabel:'Keep editing', danger:true, defaultFocus:'cancel' });
+        const discard = await window.PlatformUI.confirm((globalThis.PlatformLanguage?.text("scheduling","m_305bbbf2643e91","You have unsaved changes to this event. Discard them and open the project?") ?? "You have unsaved changes to this event. Discard them and open the project?"), { title:(globalThis.PlatformLanguage?.text("scheduling","m_b3ebdfc21e717e","Unsaved changes") ?? "Unsaved changes"), okLabel:'Discard and open', cancelLabel:'Keep editing', danger:true, defaultFocus:'cancel' });
         if (!discard) return;
       }
       cancelEventEditor();
@@ -8589,7 +8589,7 @@
     } else if (lockedTime) {
       pop.querySelectorAll('[data-event-start],[data-event-end],[data-event-allday],[data-event-recurring]').forEach((field) => {
         field.disabled = true;
-        field.title = 'Unlock this item to change its time.';
+        field.title = (globalThis.PlatformLanguage?.text("scheduling","m_c3610f5f3af0f8","Unlock this item to change its time.") ?? "Unlock this item to change its time.");
       });
     }
     if (previousScrollTop) pop.scrollTop = previousScrollTop;
@@ -9200,8 +9200,8 @@
     const cancel = banner.querySelector('[data-placement-cancel]');
     if (cancel) {
       cancel.setAttribute('disabled', '');
-      cancel.title = 'Saving — can’t cancel now';
-      cancel.textContent = 'Cancel';
+      cancel.title = (globalThis.PlatformLanguage?.text("scheduling","m_e76e4878d86c79","Saving — can’t cancel now") ?? "Saving — can’t cancel now");
+      cancel.textContent = (globalThis.PlatformLanguage?.text("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel");
     }
   }
   /* The second click of a double-click on ✓ lands on whatever replaced the
@@ -9274,11 +9274,11 @@
   // -> true when the failure was a timeout / lost connection (toast shown).
   function placementSaveFailureToast(error = null){
     if (placementSaveTimedOut(error)) {
-      showToast('Not saved yet', 'The server didn’t answer in time. Your draft is kept — check your connection, then click ✓ on it to try again.', { tone:'warning', duration:12000 });
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_f916517a1f1eb2","Not saved yet") ?? "Not saved yet"), (globalThis.PlatformLanguage?.text("scheduling","m_58fcdc22aa8983","The server didn’t answer in time. Your draft is kept — check your connection, then click ✓ on it to try again.") ?? "The server didn’t answer in time. Your draft is kept — check your connection, then click ✓ on it to try again."), { tone:'warning', duration:12000 });
       return true;
     }
     if (placementNetworkFailed(error)) {
-      showToast('Not saved', 'Couldn’t reach the server. Your draft is kept — check your connection, then click ✓ on it to try again.', { tone:'warning', duration:12000 });
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_98bdc875e93de4","Not saved") ?? "Not saved"), (globalThis.PlatformLanguage?.text("scheduling","m_52f3cd56e20ee6","Couldn’t reach the server. Your draft is kept — check your connection, then click ✓ on it to try again.") ?? "Couldn’t reach the server. Your draft is kept — check your connection, then click ✓ on it to try again."), { tone:'warning', duration:12000 });
       return true;
     }
     return false;
@@ -9313,7 +9313,7 @@
     clearPlacementSelection();
     await loadData({ force:true });
     render();
-    showToast('Already scheduled by someone else', `${projectTitle(project)} got ${scheduleItemNames(added)} while you were placing it. The calendar now shows it — nothing new was created.`, STALE_TOAST);
+    showToast((globalThis.PlatformLanguage?.text("scheduling","m_726e40e486f63a","Already scheduled by someone else") ?? "Already scheduled by someone else"), ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_a3b2dbc414d7d8",`${v0} got ${v1} while you were placing it. The calendar now shows it — nothing new was created.`,{v0,v1}) ?? `${v0} got ${v1} while you were placing it. The calendar now shows it — nothing new was created.`)(projectTitle(project),scheduleItemNames(added)), STALE_TOAST);
     return true;
   }
   function confirmProductionDraft(draft = productionScheduleDraft){ return runPlacementSave(() => confirmProductionDraftNow(draft)); }
@@ -9479,7 +9479,7 @@
     if (!(await confirmPastPlacement(primaryDraft.start, clean(primary.title) || projectTitle(project, primary)))) return;
     captureScheduleScroll();
     if (eventIsLocked(primary)) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84d1c4fbb42b86","Bundle scheduling failed") ?? "Bundle scheduling failed"), `${primary.title || (globalThis.PlatformLanguage?.text("scheduling","m_ab2a08d55b6265","A schedule item") ?? "A schedule item")} is locked and could not be placed. Nothing was placed.`, false);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84d1c4fbb42b86","Bundle scheduling failed") ?? "Bundle scheduling failed"), ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_9223fd1d01ad28",`${v0} is locked and could not be placed. Nothing was placed.`,{v0}) ?? `${v0} is locked and could not be placed. Nothing was placed.`)(primary.title || (globalThis.PlatformLanguage?.text("scheduling","m_ab2a08d55b6265","A schedule item") ?? "A schedule item")), false);
       return;
     }
     // The children as the save will place them: shown at once, never saved.
@@ -9530,7 +9530,7 @@
     const guardUnload = (event) => { event.preventDefault(); event.returnValue = ''; return ''; };
     window.addEventListener('beforeunload', guardUnload);
     // Stays up (info, not a success tick) until the result toast replaces it.
-    showToast('Placing schedule', `Saving “${clean(placed.title) || 'the item'}”…`, { tone:'info', duration:PLACEMENT_SAVE_TIMEOUT_MS });
+    showToast((globalThis.PlatformLanguage?.text("scheduling","m_00d4dd1a0bf4b8","Placing schedule") ?? "Placing schedule"), ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_fcd2a4ca25df12",`Saving “${v0}”…`,{v0}) ?? `Saving “${v0}”…`)(clean(placed.title) || 'the item'), { tone:'info', duration:PLACEMENT_SAVE_TIMEOUT_MS });
     let saved = null;
     try {
       saved = await placementSaveRequest(Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(placed), schedulingConfig));
@@ -9547,7 +9547,7 @@
         placementSaveFailureToast(error);
         return;
       }
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84d1c4fbb42b86","Bundle scheduling failed") ?? "Bundle scheduling failed"), `${scheduleSaveErrorMessage(error, 'Could not place this schedule item.')} Nothing was placed.`, false);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84d1c4fbb42b86","Bundle scheduling failed") ?? "Bundle scheduling failed"), ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_82ee0192780622",`${v0} Nothing was placed.`,{v0}) ?? `${v0} Nothing was placed.`)(scheduleSaveErrorMessage(error, 'Could not place this schedule item.')), false);
       return;
     }
     try {
@@ -9577,7 +9577,7 @@
       const busyNote = `${assigneeConflictNote(report)}${blockedChildrenNote(report)}`;
       showToast(
         (globalThis.PlatformLanguage?.text("scheduling","m_5f33d082e19857","Project schedule placed") ?? "Project schedule placed"),
-        `“${clean(placed.title) || 'The item'}” was placed${startLabel ? ` on ${startLabel}` : ''}.${followedNote}${movedNote}${outOfOrderNote(conflicts.leftOutOfOrder)}${busyNote}${unassignedNote}`,
+        ((v0,v1,v2,v3,v4,v5,v6) => globalThis.PlatformLanguage?.text("scheduling","m_c5570843975337",`“${v0}” was placed${v1}.${v2}${v3}${v4}${v5}${v6}`,{v0,v1,v2,v3,v4,v5,v6}) ?? `“${v0}” was placed${v1}.${v2}${v3}${v4}${v5}${v6}`)(clean(placed.title) || 'The item',startLabel ? ` on ${startLabel}` : '',followedNote,movedNote,outOfOrderNote(conflicts.leftOutOfOrder),busyNote,unassignedNote),
         !conflicts.leftOutOfOrder && !busyNote && !unassignedNote
       );
     } catch (error) {
@@ -9627,13 +9627,13 @@
     const more = violations.length > 3 ? ` and ${violations.length - 3} more` : '';
     const choices = [
       { value:'cancel', label:(globalThis.PlatformLanguage?.text("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel") },
-      { value:'anyway', label:'Place anyway' },
-      ...(movable.size ? [{ value:'move', label:`Move ${movable.size === 1 ? 'it' : 'them'} too`, primary:true }] : [])
+      { value:'anyway', label:(globalThis.PlatformLanguage?.text("scheduling","m_d365ffcceeefb8","Place anyway") ?? "Place anyway") },
+      ...(movable.size ? [{ value:'move', label:((v0) => globalThis.PlatformLanguage?.text("scheduling","m_1d65c1825d9900",`Move ${v0} too`,{v0}) ?? `Move ${v0} too`)(movable.size === 1 ? 'it' : 'them'), primary:true }] : [])
     ];
     const message = `Placing “${clean(label) || 'this item'}” puts linked work out of order: ${describe.join('; ')}${more}.${movable.size ? ` Move the ${movable.size === 1 ? 'later item' : `${movable.size} later items`} so the order holds?` : ''}`;
     const choice = window.Portal?.ui?.choose
-      ? await window.Portal.ui.choose(message, movable.size ? choices : choices.map((item) => item.value === 'anyway' ? { ...item, danger:true } : item), { title:'Dependency conflict', defaultFocus:'cancel' })
-      : ((await (window.PlatformUI?.confirm?.(message, { title:'Dependency conflict', okLabel:'Place anyway', cancelLabel:'Cancel', danger:true, defaultFocus:'cancel' }))) ? 'anyway' : 'cancel');
+      ? await window.Portal.ui.choose(message, movable.size ? choices : choices.map((item) => item.value === 'anyway' ? { ...item, danger:true } : item), { title:(globalThis.PlatformLanguage?.text("scheduling","m_f7f2316ad1ab84","Dependency conflict") ?? "Dependency conflict"), defaultFocus:'cancel' })
+      : ((await (window.PlatformUI?.confirm?.(message, { title:(globalThis.PlatformLanguage?.text("scheduling","m_f7f2316ad1ab84","Dependency conflict") ?? "Dependency conflict"), okLabel:'Place anyway', cancelLabel:'Cancel', danger:true, defaultFocus:'cancel' }))) ? 'anyway' : 'cancel');
     if (!choice || choice === 'cancel') return { ...none, cancelled:true };
     if (choice === 'move') return { cancelled:false, changes:[...movable.values()], leftOutOfOrder:Math.max(0, violations.length - movable.size) };
     return { cancelled:false, changes:[], leftOutOfOrder:violations.length };
@@ -9837,7 +9837,7 @@
       ? `<time class="dash-routing-date" datetime="${routingDateValue()}">${escapeHtml(routingDateLabel())}</time>`
       : '';
     const vehicleButton = scopeId === 'production' && equipmentSchedulingOn()
-      ? `<button type="button" class="dash-routing-vehicles ${String(productionVehiclesVisible ? 'active' : '')}" data-routing-vehicles aria-pressed="${String(productionVehiclesVisible ? 'true' : 'false')}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_266a463e7e8cbd","Show vehicle assignment lanes") ?? "Show vehicle assignment lanes")}"><i class="fas fa-truck-pickup" aria-hidden="true"></i><span>Vehicles</span></button>`
+      ? `<button type="button" class="dash-routing-vehicles ${String(productionVehiclesVisible ? 'active' : '')}" data-routing-vehicles aria-pressed="${String(productionVehiclesVisible ? 'true' : 'false')}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_266a463e7e8cbd","Show vehicle assignment lanes") ?? "Show vehicle assignment lanes")}"><i class="fas fa-truck-pickup" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_fc1b55cfc4dfbc","Vehicles") ?? "Vehicles")}</span></button>`
       : '';
     return `<div class="dash-schedule-pane" data-routing-pane="${scopeId}">
       <div class="dash-schedule-pane-title"><span class="dash-schedule-pane-heading"><span>${escapeHtml(scope)}</span>${dateLabel}</span><span class="dash-routing-pane-controls">${flagHtml}${autoRouteBtn}${travelBtn}${vehicleButton}${routingScaleButtons(scope, scale)}</span></div>
@@ -10234,7 +10234,7 @@
     // First load: show a loading state rather than empty lanes.
     if (scheduleInitialLoading()) {
       [splitSales, splitProduction].filter(Boolean).forEach((mount) => {
-        mount.innerHTML = '<div class="dash-schedule-loading" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>Loading schedule…</div>';
+        mount.innerHTML = `<div class="dash-schedule-loading" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2f05ff9564e552","Loading schedule…") ?? "Loading schedule…")}</div>`;
       });
       requestAnimationFrame(fitRoutingScheduleHeights);
       return;
@@ -10524,7 +10524,7 @@
           if (unit && staged) {
             const down = typeof equipmentDownDetail === 'function' ? equipmentDownDetail(unit, staged) : null;
             const booked = equipmentUnitConflict(staged, unit.id);
-            if (down || booked) showToast('Vehicle not free then', `${clean(unit.name) || 'This vehicle'} is ${down ? 'out of service' : 'already booked'} at that time. Pick another time or vehicle.`, { tone:'warning', duration:6000 });
+            if (down || booked) showToast((globalThis.PlatformLanguage?.text("scheduling","m_bb8ee09b13e870","Vehicle not free then") ?? "Vehicle not free then"), ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_7503e4e8892296",`${v0} is ${v1} at that time. Pick another time or vehicle.`,{v0,v1}) ?? `${v0} is ${v1} at that time. Pick another time or vehicle.`)(clean(unit.name) || 'This vehicle',down ? 'out of service' : 'already booked'), { tone:'warning', duration:6000 });
           }
           return;
         }
@@ -10552,7 +10552,7 @@
           }
           if (conflicted || downDetail) {
             const confirmBooking = window.Portal?.ui?.confirm || window.PlatformUI?.confirm;
-            if (typeof confirmBooking === 'function' && !(await confirmBooking(`${clean(unit.name) || 'This vehicle'} is ${conflicted ? 'already booked' : 'marked unavailable'} at that time. Book it anyway?`, { title:'Vehicle double-booked', okLabel:'Book anyway', cancelLabel:'Keep editing' }))) return;
+            if (typeof confirmBooking === 'function' && !(await confirmBooking(`${clean(unit.name) || 'This vehicle'} is ${conflicted ? 'already booked' : 'marked unavailable'} at that time. Book it anyway?`, { title:(globalThis.PlatformLanguage?.text("scheduling","m_d4e0a2cef4011f","Vehicle double-booked") ?? "Vehicle double-booked"), okLabel:'Book anyway', cancelLabel:'Keep editing' }))) return;
           }
           const booking = updateFloatingEvent({
             ...vehicleBookingFields(pending),
@@ -10619,7 +10619,7 @@
           const movedType = equipmentTypes.find((type) => clean(type?.id) === clean(movedUnit?.type_id)) || null;
           if (movedUnitId && rangeStart && rangeEnd && equipmentConflictMode === 'block' && movedType?.allow_double_booking !== true
             && equipmentUnitConflict({ id:event.id, start:rangeStart, end:rangeEnd }, movedUnitId)) {
-            showToast(vehicleNotChanged, `${clean(event.title) || 'This vehicle'} is already booked at that time.`, false);
+            showToast(vehicleNotChanged, ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_31bcae20c663ab",`${v0} is already booked at that time.`,{v0}) ?? `${v0} is already booked at that time.`)(clean(event.title) || 'This vehicle'), false);
             renderScheduleLibraryViewPreserveScroll();
             return;
           }
@@ -10627,7 +10627,7 @@
           const next = updateFloatingEvent(vehicleBookingFields({ ...event, ...range, resource_refs:eventEquipRefs(storedBooking), vehicle_crew_id:clean(range.vehicle_crew_id) || event.vehicle_crew_id, status:'scheduled' }));
           renderScheduleLibraryViewPreserveScroll();
           void persistFloatingEvent(next)
-            .then(() => showToast(resized ? 'Vehicle booking resized' : 'Vehicle moved', `${clean(next.title) || 'The vehicle'} booking was updated.`, true))
+            .then(() => showToast(resized ? 'Vehicle booking resized' : 'Vehicle moved', ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_69878b6870022c",`${v0} booking was updated.`,{v0}) ?? `${v0} booking was updated.`)(clean(next.title) || 'The vehicle'), true))
             .catch(async (error) => {
               // A refused move puts the booking back where it was at once.
               if (previousBooking) floatingEvents = floatingEvents.map((item) => String(item.id || '') === String(previousBooking.id || '') ? previousBooking : item);
@@ -10735,7 +10735,7 @@
         mount.querySelectorAll(railAttrSelector('data-prs-event-id', vehiclePlacementDraft.id || '__vehicle_draft')).forEach((chip) => {
           chip.classList.add('dash-double-booked', 'dash-vehicle-draft-conflict');
           chip.setAttribute('title', reason);
-          chip.querySelectorAll('[data-prs-confirm]').forEach((check) => { check.setAttribute('title', reason); check.setAttribute('aria-label', `Can't book: ${reason}`); });
+          chip.querySelectorAll('[data-prs-confirm]').forEach((check) => { check.setAttribute('title', reason); check.setAttribute('aria-label', ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_ff7a9cdc44bd95",`Can't book: ${v0}`,{v0}) ?? `Can't book: ${v0}`)(reason)); });
         });
       }
     }
@@ -11038,7 +11038,7 @@
       value:view.ganttSliderFromZoom(ganttZoomPxPerDay || 60),
       label:globalThis.PlatformLanguage?.text("platform-schedule-view","m_2e8f0246df6a69","Timeline zoom") ?? "Timeline zoom",
       sliderAttrs:'data-gantt-zoom-slider',
-      fit:{ label:'Fit', title:'Fit all scheduled work', on:ganttFitActive, attrs:'data-gantt-fit' }
+      fit:{ label:(globalThis.PlatformLanguage?.text("scheduling","m_2d8510904d5879","Fit") ?? "Fit"), title:(globalThis.PlatformLanguage?.text("scheduling","m_99c5499a328704","Fit all scheduled work") ?? "Fit all scheduled work"), on:ganttFitActive, attrs:'data-gantt-fit' }
     });
   }
   // Group by and Items shown, one dropdown; on a phone or a narrow header the zoom goes in it too.
@@ -11052,8 +11052,8 @@
     const body = [
       `<div${phone ? '' : ' class="psh-when-narrow"'}><div class="psh-pop-head">${escapeHtml(globalThis.PlatformLanguage?.text("platform-schedule-view","m_2e8f0246df6a69","Timeline zoom") ?? "Timeline zoom")}</div><div class="psh-pop-row">${ganttZoomControlHtml()}</div></div>`,
       header.menuSectionHtml({ title:groupTitle, radio:true, items:[
-        { label:'Project', icon:'fa-folder', on:ganttGroupBy !== 'resource', attrs:'data-gantt-group-by="project"' },
-        { label:'Resource', icon:'fa-users', on:ganttGroupBy === 'resource', attrs:'data-gantt-group-by="resource"', title:'One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to.' }
+        { label:(globalThis.PlatformLanguage?.text("scheduling","m_aaebd7ccba0b30","Project") ?? "Project"), icon:'fa-folder', on:ganttGroupBy !== 'resource', attrs:'data-gantt-group-by="project"' },
+        { label:(globalThis.PlatformLanguage?.text("scheduling","m_3b6f930315dd91","Resource") ?? "Resource"), icon:'fa-users', on:ganttGroupBy === 'resource', attrs:'data-gantt-group-by="resource"', title:(globalThis.PlatformLanguage?.text("scheduling","m_b1ff370fe0ed2e","One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to.") ?? "One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to.") }
       ] }),
       productionDetailAvailable ? header.menuSectionHtml({ title:shownTitle, items:GANTT_SHOWN_OPTIONS.map(([id, label, icon]) => ({ label, icon, on:ganttVisibleKinds.has(id), attrs:`data-gantt-kind="${id}"` })) }) : ''
     ].join('');
@@ -11247,7 +11247,7 @@
       events = visibleEvents();
       renderGanttScheduleView();
       if (isStaleSaveError(error)) { await reloadAfterStaleChange(); return; }
-      showToast('Section not saved', scheduleSaveErrorMessage(error, 'Could not save the section.'), false);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_53ae351f59cfcf","Section not saved") ?? "Section not saved"), scheduleSaveErrorMessage(error, 'Could not save the section.'), false);
       scheduleLoad();
     }
   }
@@ -11287,18 +11287,18 @@
       backdrop.dataset.ganttSectionDialog = '1';
       backdrop.innerHTML = `
         <div class="dash-modal dash-section-modal" role="dialog" aria-modal="true" aria-labelledby="dashSectionDialogTitle">
-          <div class="dash-modal-head"><h3 id="dashSectionDialogTitle">Edit section</h3><button type="button" class="dash-modal-close" data-section-cancel aria-label="Close"><i class="fas fa-xmark"></i></button></div>
+          <div class="dash-modal-head"><h3 id="dashSectionDialogTitle">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_373593db262784","Edit section") ?? "Edit section")}</h3><button type="button" class="dash-modal-close" data-section-cancel aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button></div>
           <div class="dash-modal-body">
-            <label class="dash-section-name"><span>Section name</span><input type="text" data-section-name value="${escapeHtml(clean(section.title))}" autocomplete="off"></label>
+            <label class="dash-section-name"><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_59ef362ab40231","Section name") ?? "Section name")}</span><input type="text" data-section-name value="${escapeHtml(clean(section.title))}" autocomplete="off"></label>
             <p class="dash-section-note">${escapeHtml(datesNote)}</p>
-            <div class="dash-section-items-head">Work items in this section</div>
-            <div class="dash-section-items" role="group" aria-label="Work items in this section">${rows || '<div class="dash-section-empty">This project has no work items yet. Add work items to the project first.</div>'}</div>
+            <div class="dash-section-items-head">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_02e5d73573e1b7","Work items in this section") ?? "Work items in this section")}</div>
+            <div class="dash-section-items" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_02e5d73573e1b7","Work items in this section") ?? "Work items in this section")}">${rows || '<div class="dash-section-empty">This project has no work items yet. Add work items to the project first.</div>'}</div>
             <div class="dash-modal-status" data-section-status role="alert"></div>
             <div class="dash-modal-actions">
-              <button type="button" class="dash-btn dash-section-delete" data-section-delete><i class="fas fa-trash"></i> Delete section</button>
+              <button type="button" class="dash-btn dash-section-delete" data-section-delete><i class="fas fa-trash"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_97ea26e2b745cd"," Delete section") ?? " Delete section")}</button>
               <div class="dash-modal-actions-right">
-                <button type="button" class="dash-btn" data-section-cancel>Cancel</button>
-                <button type="button" class="dash-btn active" data-section-save>Save</button>
+                <button type="button" class="dash-btn" data-section-cancel>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>
+                <button type="button" class="dash-btn active" data-section-save>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_5bab3e72de1ebf","Save") ?? "Save")}</button>
               </div>
             </div>
           </div>
@@ -11312,7 +11312,7 @@
         const title = clean(backdrop.querySelector('[data-section-name]')?.value);
         if (!title) {
           const status = backdrop.querySelector('[data-section-status]');
-          if (status) status.textContent = 'A section needs a name.';
+          if (status) status.textContent = (globalThis.PlatformLanguage?.text("scheduling","m_05a530a278e186","A section needs a name.") ?? "A section needs a name.");
           backdrop.querySelector('[data-section-name]')?.focus();
           return;
         }
@@ -11345,7 +11345,7 @@
           const confirmDelete = window.PlatformUI?.confirm || window.Portal?.ui?.confirm;
           if (typeof confirmDelete !== 'function') { finish({ action:'delete' }); return; }
           deleteButton.disabled = true;
-          Promise.resolve(confirmDelete(sectionDeleteMessage(section), { title:'Delete section', okLabel:'Delete section', cancelLabel:'Keep section', danger:true, defaultFocus:'cancel' }))
+          Promise.resolve(confirmDelete(sectionDeleteMessage(section), { title:(globalThis.PlatformLanguage?.text("scheduling","m_7b78fd90e05b38","Delete section") ?? "Delete section"), okLabel:'Delete section', cancelLabel:'Keep section', danger:true, defaultFocus:'cancel' }))
             .then((approved) => {
               if (!backdrop.isConnected) return;
               if (approved) { finish({ action:'delete', confirmed:true }); return; }
@@ -11370,7 +11370,7 @@
     }
     const prompt = window.PlatformUI?.prompt || window.Portal?.ui?.prompt;
     const name = typeof prompt === 'function'
-      ? await prompt('Name the new section. Put work items in it, then set its dates on the Timeline: the items move with it.', 'New Section', { title:'Add section', okLabel:'Add section', cancelLabel:'Cancel' })
+      ? await prompt((globalThis.PlatformLanguage?.text("scheduling","m_135d97ee2b122e","Name the new section. Put work items in it, then set its dates on the Timeline: the items move with it.") ?? "Name the new section. Put work items in it, then set its dates on the Timeline: the items move with it."), 'New Section', { title:(globalThis.PlatformLanguage?.text("scheduling","m_29c41c89d5fb81","Add section") ?? "Add section"), okLabel:'Add section', cancelLabel:'Cancel' })
       : 'New Section';
     try { meta.element?.focus?.({ preventScroll:true }); } catch (error) {}
     if (name == null) return;
@@ -11390,11 +11390,11 @@
       const version = beginEventRangeSave(item.id);
       const saved = await Scheduling.saveProjectEvent(orgId(), project, item, schedulingConfig);
       mergeSavedCalendarEvent(saved, item, version);
-      showToast('Section added', `“${title}” was added to ${projectTitle(project)}.`, true);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_7e40041cb4b04d","Section added") ?? "Section added"), ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_33c913b12ba42f",`“${v0}” was added to ${v1}.`,{v0,v1}) ?? `“${v0}” was added to ${v1}.`)(title,projectTitle(project)), true);
     } catch (error) {
       removeLocalGanttItem(item.id, project.id);
       renderGanttScheduleView();
-      showToast('Section not added', scheduleSaveErrorMessage(error, 'Could not save the section.'), false);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_8f7bd25fc8e34c","Section not added") ?? "Section not added"), scheduleSaveErrorMessage(error, 'Could not save the section.'), false);
     }
   }
   function removeLocalGanttItem(itemId = '', projectId = ''){
@@ -11492,7 +11492,7 @@
     const movingIds = new Set(children.map((event) => String(event.id || '')));
     const followsParent = (event) => !!Scheduling.normalizePlacement?.(event.placement) && movingIds.has(clean(Scheduling.eventParentId?.(event)));
     if (!children.length) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_520e15b9c887fd","Project not moved") ?? "Project not moved"), 'Every scheduled item in this project is locked or completed.', false);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_520e15b9c887fd","Project not moved") ?? "Project not moved"), (globalThis.PlatformLanguage?.text("scheduling","m_d7e76eafafa320","Every scheduled item in this project is locked or completed.") ?? "Every scheduled item in this project is locked or completed."), false);
       renderGanttScheduleView();
       return;
     }
@@ -11516,7 +11516,7 @@
     const stayedNote = stayed ? ` ${stayed} locked or completed item${stayed === 1 ? '' : 's'} stayed in place.` : '';
     try {
       const toSave = changes.filter((change) => !followsParent(previousById.get(String(change.id || '')) || change));
-      if (toSave.length > 1) showToast('Moving project', `Saving ${toSave.length} work items…`, true);
+      if (toSave.length > 1) showToast((globalThis.PlatformLanguage?.text("scheduling","m_aeee8bdaefab0d","Moving project") ?? "Moving project"), ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_e905f3d5f84abc",`Saving ${v0} work items…`,{v0}) ?? `Saving ${v0} work items…`)(toSave.length), true);
       const reports = [];
       for (const change of toSave) {
         const changeProject = eventProject(change)?.id ? eventProject(change) : project;
@@ -11615,7 +11615,7 @@
       const report = combinedSaveReport(saved, linked);
       const reportNote = `${assigneeConflictNote(report)}${blockedChildrenNote(report)}`;
       const followed = Array.isArray(saved?.related_events) ? saved.related_events.length : 0;
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_a1da9bcb050cbb","Schedule updated") ?? "Schedule updated"), `“${clean(next.title) || 'Item'}” is scheduled for ${formatEventDraftTime(next)}.${followed ? ` ${followed} item${followed === 1 ? '' : 's'} under it ${followed === 1 ? 'was' : 'were'} placed with it.` : ''}${conflicts.changes.length ? ` ${conflicts.changes.length} linked item${conflicts.changes.length === 1 ? ' was' : 's were'} moved too.` : ''}${outOfOrderNote(conflicts.leftOutOfOrder)}${reportNote}`, !conflicts.leftOutOfOrder && !reportNote);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_a1da9bcb050cbb","Schedule updated") ?? "Schedule updated"), ((v0,v1,v2,v3,v4,v5) => globalThis.PlatformLanguage?.text("scheduling","m_19b0fb98166c35",`“${v0}” is scheduled for ${v1}.${v2}${v3}${v4}${v5}`,{v0,v1,v2,v3,v4,v5}) ?? `“${v0}” is scheduled for ${v1}.${v2}${v3}${v4}${v5}`)(clean(next.title) || 'Item',formatEventDraftTime(next),followed ? ` ${followed} item${followed === 1 ? '' : 's'} under it ${followed === 1 ? 'was' : 'were'} placed with it.` : '',conflicts.changes.length ? ` ${conflicts.changes.length} linked item${conflicts.changes.length === 1 ? ' was' : 's were'} moved too.` : '',outOfOrderNote(conflicts.leftOutOfOrder),reportNote), !conflicts.leftOutOfOrder && !reportNote);
       // A single click placed it: offer a one-click undo in the toast.
       appendToastAction('Undo', async () => {
         const stored = allEvents.find((item) => String(item.id || '') === String(next.id || ''));
@@ -11664,10 +11664,10 @@
             const saved = await queueEventRangeSave(item.id, () => Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(item), schedulingConfig));
             mergeSavedCalendarEvent(saved, item, linkedVersion);
           }
-          showToast('Scheduling undone', `“${clean(restored.title) || 'Item'}” is waiting to be scheduled again.${linkedRestores.length ? ` ${linkedRestores.length} linked item${linkedRestores.length === 1 ? ' was' : 's were'} moved back.` : ''}`, true);
+          showToast((globalThis.PlatformLanguage?.text("scheduling","m_bfdc1fdb3f0455","Scheduling undone") ?? "Scheduling undone"), ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_8efc96f3923e56",`“${v0}” is waiting to be scheduled again.${v1}`,{v0,v1}) ?? `“${v0}” is waiting to be scheduled again.${v1}`)(clean(restored.title) || 'Item',linkedRestores.length ? ` ${linkedRestores.length} linked item${linkedRestores.length === 1 ? ' was' : 's were'} moved back.` : ''), true);
         } catch (undoError) {
           if (isStaleSaveError(undoError)) changedElsewhereToast(undoError);
-          else showToast('Undo failed', scheduleSaveErrorMessage(undoError, 'Could not undo the scheduling.'), false);
+          else showToast((globalThis.PlatformLanguage?.text("scheduling","m_08791bb06c9b3b","Undo failed") ?? "Undo failed"), scheduleSaveErrorMessage(undoError, 'Could not undo the scheduling.'), false);
           scheduleLoad();
         }
         renderGanttScheduleView();
@@ -11680,7 +11680,7 @@
         return;
       }
       if (error?.relatedFailures) {
-        showToast('Some linked items were not moved', error.message, false);
+        showToast((globalThis.PlatformLanguage?.text("scheduling","m_55fc0d3f9b2c46","Some linked items were not moved") ?? "Some linked items were not moved"), error.message, false);
         return;
       }
       showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, 'Could not update this schedule item.'), false);
@@ -11750,10 +11750,10 @@
       const choice = window.Portal?.ui?.choose
         ? await window.Portal.ui.choose(message, [
           { value:'cancel', label:(globalThis.PlatformLanguage?.text("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel") },
-          { value:'link', label:'Link anyway', primary:!canMove },
-          ...(canMove ? [{ value:'move', label:`Link and move ${clean(target.title) || 'it'} later`, primary:true }] : [])
-        ], { title:'Link out of order' })
-        : ((await window.PlatformUI?.confirm?.(message, { title:'Link out of order', okLabel:'Link anyway', cancelLabel:'Cancel' })) ? 'link' : 'cancel');
+          { value:'link', label:(globalThis.PlatformLanguage?.text("scheduling","m_d8055d301e18f0","Link anyway") ?? "Link anyway"), primary:!canMove },
+          ...(canMove ? [{ value:'move', label:((v0) => globalThis.PlatformLanguage?.text("scheduling","m_6251178cdf890f",`Link and move ${v0} later`,{v0}) ?? `Link and move ${v0} later`)(clean(target.title) || 'it'), primary:true }] : [])
+        ], { title:(globalThis.PlatformLanguage?.text("scheduling","m_392c706a57bff2","Link out of order") ?? "Link out of order") })
+        : ((await window.PlatformUI?.confirm?.(message, { title:(globalThis.PlatformLanguage?.text("scheduling","m_392c706a57bff2","Link out of order") ?? "Link out of order"), okLabel:'Link anyway', cancelLabel:'Cancel' })) ? 'link' : 'cancel');
       if (!choice || choice === 'cancel') { renderGanttScheduleView(); return; }
       if (choice === 'move' && targetStart && targetEnd) {
         const allDay = !ganttItemIsTimed(target);
@@ -11785,8 +11785,8 @@
     const source = allEvents.find((item) => String(item.id || '') === String(dependency?.event_id || ''));
     const message = `Remove the link so “${clean(target.title) || 'this item'}” no longer follows “${clean(source?.title) || 'its predecessor'}”?`;
     const approved = window.PlatformUI?.confirm
-      ? await window.PlatformUI.confirm(message, { title:'Remove dependency', okLabel:'Unlink', cancelLabel:'Keep link', danger:true })
-      : (await window.Portal?.ui?.choose?.(message, [{ value:'cancel', label:'Keep link' }, { value:'unlink', label:'Unlink', primary:true }], { title:'Remove dependency' })) === 'unlink';
+      ? await window.PlatformUI.confirm(message, { title:(globalThis.PlatformLanguage?.text("scheduling","m_20e20e12123c05","Remove dependency") ?? "Remove dependency"), okLabel:'Unlink', cancelLabel:'Keep link', danger:true })
+      : (await window.Portal?.ui?.choose?.(message, [{ value:'cancel', label:(globalThis.PlatformLanguage?.text("scheduling","m_e4eb7cc1c4acdc","Keep link") ?? "Keep link") }, { value:'unlink', label:(globalThis.PlatformLanguage?.text("scheduling","m_9fcf53a8fbd1f1","Unlink") ?? "Unlink"), primary:true }], { title:(globalThis.PlatformLanguage?.text("scheduling","m_20e20e12123c05","Remove dependency") ?? "Remove dependency") })) === 'unlink';
     if (!approved) return;
     await saveGanttDependencies(target, existing.filter((dep) => dep.id !== dependency?.id), 'Items unlinked');
   }
@@ -11950,7 +11950,7 @@
         title:globalThis.PlatformLanguage?.text("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show",
         sections:[
           { title:globalThis.PlatformLanguage?.text("scheduling","m_570d421382fbed","Departments") ?? "Departments", items:departmentFilterItems(), html:departmentGroupButtonsHtml() },
-          { title:globalThis.PlatformLanguage?.text("scheduling","m_4b99865b7d9e8d","Appointment types") ?? "Appointment types", items:appointmentTypeFilterItems() },
+          { title:(globalThis.PlatformLanguage?.text("scheduling","m_4b99865b7d9e8d","Appointment types") ?? "Appointment types"), items:appointmentTypeFilterItems() },
           { items:scheduleLayerToggles() }
         ].filter((section) => section.items.length)
       },
@@ -12205,8 +12205,8 @@
       if (!date) return;
       node.setAttribute('role', 'button');
       node.setAttribute('tabindex', '-1');
-      node.setAttribute('aria-label', `Show everything on ${date.toLocaleDateString([], { weekday:'long', month:'long', day:'numeric' })}`);
-      node.title = 'Show everything on this day';
+      node.setAttribute('aria-label', ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_7b687eb499330d",`Show everything on ${v0}`,{v0}) ?? `Show everything on ${v0}`)(date.toLocaleDateString([], { weekday:'long', month:'long', day:'numeric' })));
+      node.title = (globalThis.PlatformLanguage?.text("scheduling","m_c13764a781fee4","Show everything on this day") ?? "Show everything on this day");
     });
     bound.all('#dashEventCalendarView .prs-month-week').forEach((week) => {
       const nums = [...week.querySelectorAll('.prs-day-num')];
@@ -12297,13 +12297,13 @@
       const eventTypeId = scope === 'production' ? 'project_work' : 'sales_appointment';
       const id = orgId();
       if (!id || btn.disabled) return;
-      if (!canEditSchedule()) { showToast('View only', scheduleReadOnlyMessage(), VIEW_ONLY_TOAST); return; }
+      if (!canEditSchedule()) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_4bf3626be3cad1","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST); return; }
       // Sales auto-route reassigns the day's appointments (including ones
       // already assigned), so it asks first.
       if (scope === 'sales') {
         const ask = window.Portal?.ui?.confirm || window.PlatformUI?.confirm;
         const go = typeof ask === 'function'
-          ? await ask(`Reassign the sales appointments on ${routingDateLabel()} to cut travel? Appointments that are already assigned can move to another salesperson.`, { title:'Auto-route sales appointments?', okLabel:'Auto-route', cancelLabel:'Cancel', defaultFocus:'cancel' })
+          ? await ask(`Reassign the sales appointments on ${routingDateLabel()} to cut travel? Appointments that are already assigned can move to another salesperson.`, { title:(globalThis.PlatformLanguage?.text("scheduling","m_6ec55d8773a9d1","Auto-route sales appointments?") ?? "Auto-route sales appointments?"), okLabel:'Auto-route', cancelLabel:'Cancel', defaultFocus:'cancel' })
           : true;
         if (!go || btn.disabled) return;
       }
@@ -12354,7 +12354,7 @@
             false
           );
         } else if (!routed && !cleared) {
-          showToast('Already routed', `Every appointment on ${routingDateLabel()} already has the salesperson with the least travel; nothing changed.${missingAddressNote}`, !missingAddress);
+          showToast((globalThis.PlatformLanguage?.text("scheduling","m_bf4010451a9318","Already routed") ?? "Already routed"), ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_16a303a7c9343f",`Every appointment on ${v0} already has the salesperson with the least travel; nothing changed.${v1}`,{v0,v1}) ?? `Every appointment on ${v0} already has the salesperson with the least travel; nothing changed.${v1}`)(routingDateLabel(),missingAddressNote), !missingAddress);
         } else {
           showToast(
             missingAddress ? 'Auto-route complete with skipped projects' : 'Auto-route complete',
@@ -12393,7 +12393,7 @@
     bound.all('[data-vehicle-bank-unit]').forEach((btn) => btn.addEventListener('click', async () => {
       const unitId = clean(btn.dataset.vehicleBankUnit);
       const deselecting = vehiclePlacementUnitId === unitId;
-      if (!canEditSchedule()) { showToast('View only', scheduleReadOnlyMessage(), VIEW_ONLY_TOAST); return; }
+      if (!canEditSchedule()) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_4bf3626be3cad1","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST); return; }
       if (!(await confirmDiscardPendingPlacement())) return;
       if (placementSaveBusy()) return;
       clearPlacementSelection();
@@ -12492,7 +12492,7 @@
     bound.all('[data-new-appointment]').forEach(button => button.addEventListener('click', async (event) => {
       if (!canEditSchedule()) return;
       try { await startNewAppointment(event); }
-      catch (error) { showToast('Appointment booking', error.message, false); }
+      catch (error) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_5d03d08c601e54","Appointment booking") ?? "Appointment booking"), error.message, false); }
     }));
     bound.all('[data-calendar-display]').forEach((btn) => btn.addEventListener('click', () => {
       calendarDisplayMode = ENABLE_CALENDAR_DISPLAY_SWITCH ? (btn.dataset.calendarDisplay || 'events') : 'events';
@@ -12527,7 +12527,7 @@
      * draft is only discarded after confirmation. */
     const beginRailSelection = async () => {
       if (!canEditSchedule()) {
-        showToast('View only', scheduleReadOnlyMessage(), VIEW_ONLY_TOAST);
+        showToast((globalThis.PlatformLanguage?.text("scheduling","m_4bf3626be3cad1","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST);
         return false;
       }
       // A placement being saved can't be switched away from mid-save.
