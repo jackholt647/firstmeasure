@@ -771,7 +771,7 @@ function movementRuleEntries(orgId: string, branchId: string, template: ScopeTem
     const from = ruleFromStages(rule, stages);
     const when = ruleFromWords(rule, stages);
     const target = targetLabel(rule.to, stages);
-    const then = [rule.enforce ? `Moves to ${target} only from there` : `Draws an arrow to ${target} from each`];
+    const then = [rule.enforce ? `Refuses a move to ${target} from any other stage` : `Shows where leads reach ${target} from`];
     const to: AutomationMoveTarget = rule.to.kind === "stage" ? { kind: "stage", template_id: template.id, stage_id: rule.to.stage_id, label: `Moves to ${target}` }
       : { kind: rule.to.kind, label: target };
     const stage = rule.to.kind === "stage" ? stages.find((value) => value.id === rule.to.stage_id) : null;

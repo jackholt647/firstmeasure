@@ -188,7 +188,7 @@ function withHandoffs(raw) {
   // Lost as a movement rule makes it (docs/architecture/crm-overview.md "Movement rules"): from every stage before
   // Signed, the rule's ref on each arrow, the rule listed on the board.
   else {
-    const rule = { ref: 'test:rule-lost', title: 'Lost before Signed', when: 'Can come from every stage before “Signed”', then: ['Draws an arrow to Lost from each'], phase: 'enter', source: 'movement_rule', trigger: { kind: 'rule', event: 'movement', label: '' }, topic: 'pipeline', enabled: true, edit: { where: 'project_scopes' } };
+    const rule = { ref: 'test:rule-lost', title: 'Lost before Signed', when: 'Can come from every stage before “Signed”', then: ['Refuses a move to Lost from any other stage'], phase: 'enter', source: 'movement_rule', trigger: { kind: 'rule', event: 'movement', label: '' }, topic: 'pipeline', enabled: true, edit: { where: 'project_scopes' } };
     scope.outcomes.push({ id: `${scope.id}>lost`, kind: 'lost', label: 'Lost', count: 5, value_cents: 0, from: before, auto_from: [], from_refs: Object.fromEntries(before.map((f) => [f, [rule.ref]])), refs: [rule.ref], automation_list: [rule], window_days: 30 });
   }
   if (bigCounts) scope.stages.forEach((st, i) => { st.count = [150, 1240, 87, 312, 64, 9][i % 6]; st.value_cents = st.count * 1_450_000; st.avg_days_in_stage = 3 + i; st.automations = { total: 3 + i, by_topic: { messages: 2, tasks: 1 + i } }; });
