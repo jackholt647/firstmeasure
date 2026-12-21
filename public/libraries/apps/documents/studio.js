@@ -782,7 +782,7 @@
       if (section === 'websites' || section === 'portal') {
         const handle = state.web?.handle;
         const offered = arrayValue(await handle?.makeOptions?.().catch(() => []));
-        return offered.map((option) => ({ ...option, make: async (name) => { await handle.make(option.id, name); return null; } }));
+        return offered.map((option) => ({ ...option, make: async (name, thread) => { await handle.make(option.id, name, { thread }); return null; } }));
       }
       if (section === 'themes') {
         const branding = objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding);
@@ -893,9 +893,9 @@
         token.making = true;
         widget?.busy(option.id, true);
         try {
-          const opened = await option.make(cleanText(name));
-          if (state.maker !== token) return;
           const thread = cleanText(token.ctx?.conversation?.thread?.id);
+          const opened = await option.make(cleanText(name), thread);
+          if (state.maker !== token) return;
           closeMaker({ toList: typeof opened !== 'function' });
           if (typeof opened === 'function') opened(thread);
           void loadLists();
