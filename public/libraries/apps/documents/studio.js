@@ -3352,7 +3352,7 @@
               <div style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">
                 <button type="button" class="fmdx-btn" data-wf-setup><i class="fas fa-sliders"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6b124d14be8596"," Setup") ?? " Setup")}</button>
                 ${String(capabilityEnabled('documents.advanced_definition_editing') ? `<button type="button" class="fmdx-btn" data-wf-definition><i class="fas fa-code"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f2596a5b512721"," Definition") ?? " Definition")}</button>` : '')}
-                ${String(capabilityEnabled('documents.agent') ? `<button type="button" class="fmdx-btn" data-wf-agent><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6132f8a9f6606d"," Agent") ?? " Agent")}</button>` : '')}
+                ${String(capabilityEnabled('documents.agent') && !inWorkspace ? `<button type="button" class="fmdx-btn" data-wf-agent><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6132f8a9f6606d"," Agent") ?? " Agent")}</button>` : '')}
                 <button type="button" class="fmdx-btn primary" data-wf-publish><i class="fas fa-rocket"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</button>
               </div>
             </header>
@@ -3379,12 +3379,9 @@
       });
       root.querySelector('[data-wf-setup]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('setup'));
       root.querySelector('[data-wf-definition]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('definition'));
-      // In the call script workspace the agent is the conversation beside the script: Agent shows or hides it.
-      root.querySelector('[data-wf-agent]')?.addEventListener('click', () => {
-        const flow = inWorkspace ? state.scriptWorkspace?.flow : null;
-        if (flow) flow.setChatHidden(!flow.chatHidden);
-        else state.workflowEditorHandle?.openSidePanel?.('agent');
-      });
+      // In the call script workspace the agent is the conversation beside the script, shown and hidden by the workspace's
+      // own Agent button, so the header has none.
+      root.querySelector('[data-wf-agent]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('agent'));
       root.querySelector('[data-wf-publish]')?.addEventListener('click', (event) => publishWorkflow(event.currentTarget));
       if (state.workflowDef) mountWorkflowCanvas();
       if (state.workflowDirty) setWorkflowSaveState('Unpublished changes', 'dirty');
