@@ -1488,6 +1488,7 @@
     const action = actionAttr ? `<button type="button" class="psv-resource-settings-btn" ${actionAttr} aria-label="${esc(actionLabel)}" title="${esc(actionLabel)}"><i class="fas ${esc(actionIcon)}"></i></button>` : '';
     return `<div class="${className}" style="${css}"><div class="psv-resource-label-main"><span class="psv-resource-label-name">${esc(name)}</span><span class="psv-resource-label-actions">${actionsHtml}${action}</span></div>${sublabel ? `<small>${esc(sublabel)}</small>` : ''}</div>`;
   }
+  const RESOURCE_ICONS_AFTER_FA_6_0 = { 'fa-building-user':'fa-building', 'fa-people-group':'fa-users', 'fa-person-digging':'fa-helmet-safety' };
   function resourceActionPresentation(resource = {}){
     const subjectType = clean(resource.subject_type || resource.resource_kind || resource.kind).toLowerCase();
     const groupKindId = clean(resource.group_kind_id || resource.kind_id).toLowerCase();
@@ -1495,7 +1496,7 @@
     if (subjectType === 'organization_user') {
       return { label:((v0) => globalThis.PlatformLanguage?.text("platform-schedule-view","m_19249f53fdf270",`Open user profile for ${v0}`,{v0}) ?? `Open user profile for ${v0}`)(name), icon:'fa-user' };
     }
-    const configuredIcon = safeIconClass(
+    const configured = safeIconClass(
       resource.icon
       || resource.group_kind_icon
       || resource.kind_icon
@@ -1504,6 +1505,8 @@
       || resource.attributes?.icon,
       ''
     );
+    // GP-701: the portal loads Font Awesome 6.0.0; an icon added later draws nothing on a clickable button.
+    const configuredIcon = RESOURCE_ICONS_AFTER_FA_6_0[configured] || configured;
     if (subjectType === 'resource_group') {
       const groupLabel = clean(resource.group_kind_name || resource.kind_name || resource.group_kind?.name || 'group').toLowerCase();
       return {
@@ -1512,7 +1515,7 @@
       };
     }
     if (subjectType === 'organization_connection') {
-      return { label:((v0) => globalThis.PlatformLanguage?.text("platform-schedule-view","m_365b236bd37982",`Open organization for ${v0}`,{v0}) ?? `Open organization for ${v0}`)(name), icon:configuredIcon || 'fa-building-user' };
+      return { label:((v0) => globalThis.PlatformLanguage?.text("platform-schedule-view","m_365b236bd37982",`Open organization for ${v0}`,{v0}) ?? `Open organization for ${v0}`)(name), icon:configuredIcon || 'fa-building' };
     }
     return { label:((v0) => globalThis.PlatformLanguage?.text("platform-schedule-view","m_7f867384580d1f",`Open settings for ${v0}`,{v0}) ?? `Open settings for ${v0}`)(name), icon:configuredIcon || 'fa-gear' };
   }
