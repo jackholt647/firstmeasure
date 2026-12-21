@@ -509,7 +509,7 @@
 .crm-ov-bedge.is-manual{stroke-dasharray:3 3;opacity:.5}
 .crm-ov-bedge.is-carry{stroke-dasharray:5 4}
 /* An arrow's wide, invisible twin: a click on it opens what makes the arrow (docs/architecture/crm-overview.md, "Arrows"). */
-.crm-ov-bhit{fill:none;stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:pointer}
+.crm-ov-bhit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:pointer}
 .crm-ov-arrows.has-arrow>.crm-ov-bedge,.crm-ov-arrows.has-arrow>.crm-ov-bhead{opacity:.18}
 .crm-ov-pin{position:absolute;width:1px;height:1px;pointer-events:none}
 .crm-ov-arrowpop{padding:6px;border-radius:12px;background:var(--fm-surface,#fff);box-shadow:0 12px 32px rgba(16,24,40,.18),0 0 0 1px var(--fm-border,#eaecf0);transform-origin:top center;animation:crm-ov-drop .18s cubic-bezier(.2,.8,.2,1)}
@@ -1887,9 +1887,12 @@
       const hits = [path, ...under.filter((el) => el !== path)].filter((el, i, all) => all.findIndex((x) => x.dataset.from === el.dataset.from && x.dataset.to === el.dataset.to) === i);
       const whys = hits.map((el) => arrowReasons.get(`${el.dataset.from}>${el.dataset.to}`)).filter(Boolean); if (!whys.length) return;
       const from = path.dataset.from, to = path.dataset.to, froms = [...new Set(hits.map((el) => el.dataset.from))];
-      const why = { refs: [...new Set(whys.flatMap((w) => arr(w.refs)))], steps: whys.flatMap((w) => arr(w.steps)).filter((st, i, all) => all.findIndex((x) => x.node_id === st.node_id) === i) };
+      const why = { templates: [...new Set(whys.map((w) => text(w.template_id)).filter(Boolean))], refs: [...new Set(whys.flatMap((w) => arr(w.refs)))], steps: whys.flatMap((w) => arr(w.steps)).filter((st, i, all) => all.findIndex((x) => x.node_id === st.node_id) === i) };
       const L = ctx.L, esc = escHtml, M = window.FirstMateAutomationMarks, known = automationsOnScreen();
-      const refs = arr(why.refs), items = refs.map((ref) => known.get(ref) || { ref, title: ref });
+      // An automation that only moves the lead is its arrow, listed on no board (/map "An arrow is not an automation"):
+      // it is read from the inventory (cached), and its row fills in when that answers.
+      const refs = arr(why.refs), missing = refs.filter((ref) => !known.has(ref));
+      const itemOf = (ref) => known.get(ref) || { ref, pending: true };
       const surface = host.querySelector('.crm-ov-surface.crm-ov-boards'); if (!surface) return;
       // The arrow alone forward, drawn again in its own layer; the rest fade.
       const svg = surface.querySelector(':scope > .crm-ov-arrows'), R = Router();
@@ -1908,19 +1911,39 @@
       surface.appendChild(arrowPin);
       const name = (key) => { const b = host.querySelector(`[data-ov-board="${CSS.escape(key)}"]`); return text((b?.querySelector('[data-stage-title], .crm-ov-bd-name, .crm-ov-src-title, .crm-ov-bd-title > span') || b?.querySelector('.crm-ov-bd-title'))?.textContent); };
       const head = [froms.length > 1 ? L('ov_arrow_from_n', '{n} stages', { n: froms.length }) : name(from), name(to)].filter(Boolean).join(' → ');
-      let i = 0;
-      const rows = items.map((a) => `<li style="--i:${i++}"><button type="button" data-ov-arrow-ref="${esc(text(a.ref))}">${M && a.trigger ? M.html(a, L, { tips: false }) : '<i class="fas fa-bolt" aria-hidden="true"></i>'}<span><b>${esc(text(a.title) || text(a.when) || text(a.ref))}</b>${arr(a.then).length ? `<small>${esc(arr(a.then).map(text).join(' · '))}</small>` : ''}</span></button></li>`)
-        .concat(arr(why.steps).map((st) => `<li style="--i:${i++}" class="crm-ov-arrow-step"><span><i class="fas fa-square-check" aria-hidden="true"></i><span><b>${esc(text(st.title))}</b><small>${esc(L('ov_arrow_step', 'When people finish it'))}</small></span></span></li>`));
+      const rowsHtml = () => {
+        let i = 0;
+        return refs.map(itemOf).map((a) => a.pending
+          ? `<li style="--i:${i++}" class="is-pending"><span><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><span><b>${esc(L('ov_arrow_reading', 'Reading…'))}</b></span></span></li>`
+          : `<li style="--i:${i++}"><button type="button" data-ov-arrow-ref="${esc(text(a.ref))}">${M && a.trigger ? M.html(a, L, { tips: false }) : '<i class="fas fa-bolt" aria-hidden="true"></i>'}<span><b>${esc(text(a.title) || text(a.when) || text(a.ref))}</b>${arr(a.then).length ? `<small>${esc(arr(a.then).map(text).join(' · '))}</small>` : ''}</span></button></li>`)
+          .concat(arr(why.steps).map((st) => `<li style="--i:${i++}" class="crm-ov-arrow-step"><span><i class="fas fa-square-check" aria-hidden="true"></i><span><b>${esc(text(st.title))}</b><small>${esc(L('ov_arrow_step', 'When people finish it'))}</small></span></span></li>`)).join('');
+      };
       const el = document.createElement('div'); el.className = 'crm-ov-arrowpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', head || L('ov_arrow_title', 'What moves leads here'));
       el.style.setProperty('--stage-color', e?.color || '#667085');
-      el.innerHTML = `<h4><i class="fas fa-arrow-right-long" aria-hidden="true"></i>${esc(head || L('ov_arrow_title', 'What moves leads here'))}</h4><ul>${rows.join('')}</ul>`;
+      el.innerHTML = `<h4><i class="fas fa-arrow-right-long" aria-hidden="true"></i>${esc(head || L('ov_arrow_title', 'What moves leads here'))}</h4><ul>${rowsHtml()}</ul>`;
       el.addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-ov-arrow-ref]'); if (!b) return;
         const ref = b.dataset.ovArrowRef, a = known.get(ref); closeArrow(); openEditor({ ref }, a);
       });
       arrowPop = window.FirstMateDashboard?.popover?.(arrowPin, el, { tray: () => phoneMode, width: 320, from: host, placement: 'below', align: 'center', bounds: boundsOf(host), point: { x: event.clientX, y: event.clientY }, onClose: () => { if (arrowPop) { arrowPop = null; closeArrow(); } } });
-      if (!arrowPop) closeArrow();
-      else el.querySelector('button')?.focus({ preventScroll: true });
+      if (!arrowPop) { closeArrow(); return; }
+      el.querySelector('button')?.focus({ preventScroll: true });
+      if (!missing.length || !ctx.map?.automations_visible) return;
+      const mine = arrowPop, entryItem = (e) => ({ ref: text(e.ref), title: text(e.title), when: text(obj(e.words).when), then: arr(obj(e.words).then), trigger: obj(e.trigger), topic: text(e.topic), source: text(e.source), edit: obj(e.edit) });
+      const fill = (entries) => { for (const e of entries) if (missing.includes(text(e.ref)) && !known.has(text(e.ref))) known.set(text(e.ref), entryItem(e)); };
+      Promise.all(why.templates.map((t) => readInventory(ctx.orgId, t))).then((lists) => {
+        lists.forEach(fill);
+        // A route or another group's entry is not in the pipeline's own list: every entry, once.
+        return missing.some((ref) => !known.has(ref)) ? readInventory(ctx.orgId, '').then(fill) : null;
+      }).then(() => {
+        if (arrowPop !== mine) return;
+        for (const ref of missing) if (!known.has(ref)) known.set(ref, { ref, title: ref });
+        const list = el.querySelector('ul'); if (!list) return;
+        const had = document.activeElement && el.contains(document.activeElement);
+        list.innerHTML = rowsHtml();
+        if (had) el.querySelector('button')?.focus({ preventScroll: true });
+        mine.place?.();
+      });
     }
     /** Hovering a board or a row brings its arrows forward; the others dim. */
     function emphasizeBoard(el){ emphasizeId(el?.closest?.('[data-ov-board]')?.dataset.ovBoard || ''); }
