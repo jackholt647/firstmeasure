@@ -10414,7 +10414,7 @@
         };
         try{
           handle=player.open(host,{
-            orgId:notificationOrgId,flowId:NOTIFICATION_FLOW,card:true,style:{chat_side:'left',chat_width:30},tabs:['notifications'],
+            orgId:notificationOrgId,flowId:NOTIFICATION_FLOW,card:true,style:{chat_side:'left',chat_width:30},tabs:['notifications'],open:'notifications',
             widgets:{notifications:{mount:el=>{
               // The toolbar, the list and the delivery settings move into the card, as they are: their listeners are on the shell.
               const widget=document.createElement('div');widget.className='nc-widget';
