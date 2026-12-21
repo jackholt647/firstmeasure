@@ -2203,6 +2203,9 @@
       closeAgenticWorkspace();
       const pageId = cleanText(state.pageId);
       const ws = state.agentic = { pageId, flow: null, pageEl: null, bar: document.createElement('div'), leaving: false };
+      // Made from Templates' New picker (GP-707): the conversation that asked what to make goes on here.
+      const thread = cleanText(state.carryThread);
+      state.carryThread = '';
       ws.bar.className = 'fmwe-agentic-bar';
       root.innerHTML = `<div class="fmwe-shell fmwe-agentic"><div class="fmwe-agentic-host" data-ed-agentic><div class="fmwe-state" style="margin:auto;border:0;background:transparent"><div class="fmwe-spinner"></div></div></div></div>`;
       markEditorOpen(root, true);
@@ -2215,7 +2218,7 @@
         if (player) {
           try {
             ws.flow = player.open(host, {
-              orgId: orgId(), flowId: WEB_PAGE_FLOW, subject: { page_id: pageId }, open: 'page', card: true, canvas: true, paneFirst: true,
+              orgId: orgId(), flowId: WEB_PAGE_FLOW, subject: { page_id: pageId }, open: 'page', card: true, canvas: true, paneFirst: true, ...(thread ? { thread } : {}),
               style: { chat_side: 'left', chat_width: 26 },
               back: { label: portalSection ? wt('portal_title', 'Portal') : wt('websites_title', 'Websites'), run: back },
               bar: { before: ws.bar },
@@ -3240,11 +3243,13 @@
         if ((state.view === 'sites' || state.view === 'site') && !portalSection) return [{ id: 'website', label: wt('make_website', 'Website'), note: wt('make_website_note', 'A public website with a starter home page'), icon: 'fa-globe' }];
         return [];
       },
-      async make(id, name){
+      // `thread`: the picker's conversation, which the new page's workspace goes on in.
+      async make(id, name, { thread = '' } = {}){
         if (cleanText(id) === 'website') { await createSite(firstText(name, 'New Website')); return; }
         const entry = templateRegistry().find((item) => item.kind === 'page' && item.id === cleanText(id)) || null;
         const title = firstText(name, entry?.defaultTitle, entry?.name, 'New page');
-        await createPage({ title, slug: slugify(title), entry });
+        state.carryThread = cleanText(thread);
+        try { await createPage({ title, slug: slugify(title), entry }); } catch (error) { state.carryThread = ''; throw error; }
       },
       setActive(active){
         state.active = active !== false;
