@@ -51,6 +51,16 @@ A **view** is `{collection, filter, sort, group_by, layout, columns, overview}` 
 they move through, scheduled actions, a summary, the rows) stored as `overview.widgets`; see
 [CRM overview](crm-overview.md), which also describes `POST .../map` (the pipeline map) and boards of contacts.
 
+Two more layouts (GP-700, `libraries/apps/crm/layouts.js`): `tiles`, a card per row (projects, leads, contacts), and
+`map`, projects or leads on a map drawn by `libraries/apps/crm/map-widget.js` (`FirstMateCrmMap`), with a collapsible
+list by stage beside it. A map view is fixed on its layout: the CRM header floats over the map, translucent (as on My
+Projects' map), with the view picker, View, Actions, the view menu and CRM settings, and no layout switch or search.
+The same map is the overview's `map` widget kind (no header, a smaller list). Rows of `projects` and `opportunities`
+carry `lat`/`lng` (`projectPoint` in `crm/records.ts`); a row with only an address is geocoded in the browser. The map
+is a prototype of the one that will replace My Projects' map (`libraries/apps/projects/map-view.js`, unchanged). Every
+organization gets the pinned views Projects map, Project stages, Project tiles, Contact list and Contact tiles
+(`BASE_VIEWS`).
+
 **Collections** (`crm/records.ts`). Each is a list of flat rows built from the
 records, with a field catalog the browser shows as filters, columns and groups:
 

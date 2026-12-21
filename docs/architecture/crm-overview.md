@@ -46,7 +46,7 @@ agent from the same constant, never stored until someone changes it):
 3. `summary`, 6 · `list`, 6 (summary on the left)
 
 Styles: `pipeline`: `board` (default) or `flowchart`; `schedule`: `timeline` (default) or
-`agenda`; `summary`: `stats`; `list`: `compact`; `automations`: `words`. Unknown styles fall
+`agenda`; `summary`: `stats`; `list`: `compact`; `automations`: `words`; `map`: `tray`. Unknown styles fall
 back to the default. Changing a widget is an ordinary unsaved view change (Save for everyone /
 Save as new view / Discard), like changing a filter.
 
@@ -878,6 +878,8 @@ event types are config library data (kind `schedule_layer`); Scheduling shows th
 - **list** (`compact`): the view's rows with its columns, clicking a row opens the drawer.
 - **automations** (`words`): every automation that touches the view's pipeline(s) and its scheduled
   actions, in plain English, grouped by stage; opens the Automations app on a row.
+- **map** (`tray`, GP-700): the rows on a map with a collapsible list by stage beside it, the CRM map
+  (`crm/map-widget.js`) in its widget mode; registered by `crm/layouts.js`. Projects and leads only.
 
 ## Who owns what (2026-12-10 build)
 
