@@ -830,7 +830,7 @@
       .dash-mobile-show{width:32px;padding:0;color:#475467}
       .dash-mobile-popover{position:absolute;top:calc(100% + 6px);left:0;width:190px;max-height:min(420px,calc(100vh - 70px));overflow:auto;padding:6px;border:1px solid rgba(15,23,42,.10);border-radius:12px;background:#fff;box-shadow:0 18px 45px rgba(15,23,42,.18);box-sizing:border-box}
       .dash-mobile-popover.months{width:min(334px,calc(100vw - 16px));padding:10px}
-      .dash-mobile-popover.schedules{left:auto;right:0}
+      .dash-mobile-popover.schedules{left:auto;right:0;width:min(250px,calc(100vw - 24px))}
       .dash-mobile-month-picker{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-height:280px}
       .dash-mobile-month-picker section{min-width:0;overflow:auto;border:1px solid rgba(15,23,42,.08);border-radius:9px;padding:3px}
       .dash-mobile-month-picker button{height:31px;font-size:11px}
@@ -838,6 +838,8 @@
       .dash-mobile-popover button:hover,.dash-mobile-popover button.active{background:rgba(var(--primary-rgb),.08);color:var(--primary-readable,var(--primary,#d93025))}
       .dash-mobile-popover button i{width:15px;text-align:center}
       .dash-mobile-popover button:disabled{opacity:.45;cursor:default;background:transparent}
+      .dash-mobile-popover button.dash-type-chip-child{height:32px;padding-left:28px;font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis}
+      .dash-mobile-popover button.dash-type-chip.mixed{background:rgba(var(--primary-rgb),.04)}
       .dash-body,.dash-body.schedule-mode{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:0;padding:0;overflow-x:hidden;overflow-y:auto;background:#fff}
       .dash-shell{height:100%;background:#fff}
       .dash-left,.dash-body.events-mode .dash-left{overflow:hidden}
@@ -1066,6 +1068,8 @@
         appointmentTypesState.presets = presets;
         // An open editor redraws with the types it did not have yet (or that Settings just changed).
         if (before !== JSON.stringify(presets) && eventDraftPopoverId && document.querySelector('.dash-event-popover')) renderEventDraftPopover(editorAnchorFor(eventDraftPopoverId));
+        // The Show menu lists them (GP-690).
+        else if (before !== JSON.stringify(presets) && !crewMode) render();
         return presets;
       });
     appointmentTypesState.loading = loading;
@@ -1182,6 +1186,7 @@
       if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
       restoreHiddenDepartments(prefs);
       restoreHiddenLayers(prefs);
+      restoreHiddenTypes(prefs);
     }
   }
   /* Saves the signed-in person's own scheduling view settings (their own
@@ -1647,18 +1652,84 @@
   }
   // Crew see only their own work: no schedule filters there.
   function departmentFiltersOffered(){return !crewMode&&schedulingDepartments().length>0;}
-  function noDepartmentFilterOffered(){return departmentFiltersOffered()&&(!showOtherSchedule||allEvents.some(event=>!eventDepartments(event).length)||floatingEvents.some(event=>!eventDepartments(event).length));}
+  function noDepartmentFilterOffered(){return departmentFiltersOffered()&&(!showOtherSchedule||allEvents.some(event=>!eventDepartments(event).length)||floatingEvents.some(event=>!eventDepartments(event).length)||departmentTypes('other').length>0);}
   function departmentVisible(id){if(!departmentFiltersOffered())return true;if(id!=='other'&&!schedulingDepartments().some(d=>d.id===id))return true;return id==='sales'?showSalesSchedule:id==='production'?showProductionSchedule:id==='other'?showOtherSchedule:!hiddenAppointmentDepartments.has(id);}
   function departmentFiltersHtml(){
     if(!departmentFiltersOffered())return '';
-    const button=(id,label)=>`<button type="button" class="dash-type-chip ${departmentVisible(id)?'active':''}" data-appointment-department="${escapeHtml(id)}" aria-pressed="${departmentVisible(id)}">${escapeHtml(label)}</button>`;
-    return schedulingDepartments().map(d=>button(d.id,d.label)).join('')+(noDepartmentFilterOffered()?button('other',(globalThis.PlatformLanguage?.text("scheduling","m_1219b46c201c34","No department") ?? "No department")):'')+(schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" class="dash-btn" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
+    return departmentFilterItems().map(scheduleFilterChipsHtml).join('')+(schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" class="dash-btn" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
+  }
+  // A Show menu row as phone chips: the row, then its types indented under it (GP-690).
+  function scheduleFilterChipsHtml(item){
+    const chip=(row,child)=>`<button type="button" class="dash-type-chip${child?' dash-type-chip-child':''}${row.on?' active':''}${row.on==='mixed'?' mixed':''}" ${row.attrs} aria-pressed="${row.on==='mixed'?'mixed':row.on?'true':'false'}"${row.title?` title="${escapeHtml(row.title)}"`:''}>${row.icon?`<i class="fas ${escapeHtml(row.icon)}" aria-hidden="true"></i> `:''}${escapeHtml(row.label)}</button>`;
+    return chip(item,false)+(item.children||[]).map((row)=>chip(row,true)).join('');
   }
   // The same filters as data for the shared header (GP-479): rows of its Show menu.
   function departmentFilterItems(){
     if(!departmentFiltersOffered())return [];
-    const item=(id,label)=>({label,on:departmentVisible(id),attrs:`data-appointment-department="${escapeHtml(id)}"`});
+    const item=(id,label)=>{const on=departmentVisible(id);const children=scheduleTypeRows(departmentTypes(id),on,`department:${id}`);return {label,on:on&&children.some((child)=>!child.on)?'mixed':on,attrs:`data-appointment-department="${escapeHtml(id)}"`,children};};
     return [...schedulingDepartments().map(d=>item(d.id,d.label)),...(noDepartmentFilterOffered()?[item('other',(globalThis.PlatformLanguage?.text("scheduling","m_1219b46c201c34","No department") ?? "No department"))]:[])];
+  }
+  /* GP-690: each appointment type and each layer's type can be turned off on its own, under its department or layer in
+   * the Show menu (the row above it turns them all off at once). What is off is remembered in the person's own scheduling
+   * preferences (`hidden_types`), by appointment type id (an event's appointment_preset_id) or layer type id. */
+  const hiddenScheduleTypes=new Set();
+  function restoreHiddenTypes(prefs){
+    if(crewMode||!Array.isArray(prefs.hidden_types))return;
+    hiddenScheduleTypes.clear();
+    prefs.hidden_types.map(clean).filter(Boolean).forEach((id)=>hiddenScheduleTypes.add(id));
+  }
+  // The type an event is hidden by: its appointment type, else its layer's type.
+  function eventHiddenType(event){return clean(event?.appointment_preset_id)||(clean(event?.schedule_layer)?eventTypeId(event):'');}
+  // The appointment types filed under a department ('other': the types with no department).
+  function departmentTypes(id){
+    const known=new Set(schedulingDepartments().map((d)=>d.id));
+    return appointmentTypes().filter((preset)=>{const ids=(preset.configuration?.department_ids||[]).filter((d)=>known.has(d));return id==='other'?!ids.length:ids.includes(id);}).map((preset)=>({id:clean(preset.id),label:appointmentTypeTitle(preset)}));
+  }
+  function scheduleTypeRows(types,parentOn,parent){
+    return types.filter((type)=>type.id).map((type)=>({label:type.label,on:parentOn&&!hiddenScheduleTypes.has(type.id),attrs:`data-schedule-type="${escapeHtml(type.id)}" data-schedule-type-parent="${escapeHtml(parent)}"`}));
+  }
+  // An organization with no departments still hides appointment types one by one: a section of its own.
+  function appointmentTypeFilterItems(){
+    if(crewMode||departmentFiltersOffered())return [];
+    return scheduleTypeRows(appointmentTypes().map((preset)=>({id:clean(preset.id),label:appointmentTypeTitle(preset)})),true,'');
+  }
+  // The types under a Show menu row ('department:<id>' or 'layer:<id>').
+  function scheduleParentTypeIds(parent){
+    const [kind,id]=[parent.slice(0,parent.indexOf(':')),parent.slice(parent.indexOf(':')+1)];
+    if(kind==='department')return departmentTypes(id).map((type)=>type.id);
+    if(kind==='layer')return (scheduleLayerList.find((layer)=>clean(layer.id)===id)?.types||[]).map((type)=>clean(type.id)).filter(Boolean);
+    return [];
+  }
+  function scheduleParentOn(parent){
+    const id=parent.slice(parent.indexOf(':')+1);
+    return parent.startsWith('layer:')?!hiddenScheduleLayers.has(id):parent.startsWith('department:')?departmentVisible(id):true;
+  }
+  function setDepartmentShown(id,on){
+    if(id==='sales')showSalesSchedule=on;else if(id==='production')showProductionSchedule=on;else if(id==='other')showOtherSchedule=on;else if(on)hiddenAppointmentDepartments.delete(id);else hiddenAppointmentDepartments.add(id);
+  }
+  /* A row with types under it: some off, it shows them all; all on, it turns off; off, it turns back on as it was (or
+   * with every type, when every one was off). */
+  function toggleScheduleParent(parent){
+    const ids=scheduleParentTypeIds(parent);const on=scheduleParentOn(parent);const someHidden=ids.some((id)=>hiddenScheduleTypes.has(id));
+    const id=parent.slice(parent.indexOf(':')+1);const set=(value)=>parent.startsWith('layer:')?(value?hiddenScheduleLayers.delete(id):hiddenScheduleLayers.add(id)):setDepartmentShown(id,value);
+    if(on&&someHidden)ids.forEach((type)=>hiddenScheduleTypes.delete(type));
+    else if(on)set(false);
+    else {set(true);if(ids.length&&ids.every((type)=>hiddenScheduleTypes.has(type)))ids.forEach((type)=>hiddenScheduleTypes.delete(type));}
+  }
+  // A type whose row is off turns its row on with only that type; otherwise it switches by itself.
+  function toggleScheduleType(id,parent){
+    if(!id)return;
+    if(parent&&!scheduleParentOn(parent)){
+      const id2=parent.slice(parent.indexOf(':')+1);
+      if(parent.startsWith('layer:'))hiddenScheduleLayers.delete(id2);else setDepartmentShown(id2,true);
+      scheduleParentTypeIds(parent).forEach((type)=>{if(type!==id)hiddenScheduleTypes.add(type);});
+      hiddenScheduleTypes.delete(id);
+    } else if(hiddenScheduleTypes.has(id))hiddenScheduleTypes.delete(id);else hiddenScheduleTypes.add(id);
+    rememberScheduleVisibility();
+  }
+  function rememberScheduleVisibility(){
+    rememberShownSchedules();
+    persistSchedulePreference({ hidden_layers:[...hiddenScheduleLayers], hidden_types:[...hiddenScheduleTypes] });
   }
   function departmentGroupButtonsHtml(){
     return (schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
@@ -1681,32 +1752,33 @@
     hiddenScheduleLayers.clear();
     prefs.hidden_layers.map(clean).filter(Boolean).forEach((id)=>hiddenScheduleLayers.add(id));
   }
-  // A layer is offered only while one of its events is on the schedule (GP-679): an organization that plans no posts or
-  // sales actions has nothing to show or hide, like 'No department' above. Its first event brings the row.
+  // Every layer is offered, with its types under it (GP-690: Marketing is there before its first post is planned).
   function scheduleLayerToggles(){
     if(crewMode)return [];
-    const used=new Set([...allEvents,...floatingEvents].map((event)=>clean(event.schedule_layer)).filter(Boolean));
-    return scheduleLayerList.filter((layer)=>used.has(clean(layer.id))).map((layer)=>{
+    return scheduleLayerList.filter((layer)=>clean(layer.id)).map((layer)=>{
       const id=clean(layer.id);const on=!hiddenScheduleLayers.has(id);
       const title=on?(globalThis.PlatformLanguage?.text("scheduling","m_layer_hide","Hide {layer}",{layer:layer.title}) ?? `Hide ${layer.title}`):(globalThis.PlatformLanguage?.text("scheduling","m_layer_show","Show {layer}",{layer:layer.title}) ?? `Show ${layer.title}`);
       const icon=String(layer.icon||'fa-layer-group').split(/\s+/).find((part)=>/^fa-(?!solid$|regular$)/.test(part))||'fa-layer-group';
-      return { label:clean(layer.title), note:clean(layer.description), title, icon, on, attrs:`data-schedule-layer="${escapeHtml(id)}"` };
+      const children=scheduleTypeRows((layer.types||[]).map((type)=>({id:clean(type.id),label:clean(type.title)})),on,`layer:${id}`);
+      return { label:clean(layer.title), note:clean(layer.description), title, icon, on:on&&children.some((child)=>!child.on)?'mixed':on, attrs:`data-schedule-layer="${escapeHtml(id)}"`, children };
     });
   }
   // On a phone the layers are chips in the Schedules to show menu, beside the department chips (no room in the row).
   function scheduleLayerChipsHtml(){
-    return scheduleLayerToggles().map((toggle)=>`<button type="button" class="dash-type-chip ${toggle.on?'active':''}" ${toggle.attrs} aria-pressed="${toggle.on}" title="${escapeHtml(toggle.title)}"><i class="fas ${escapeHtml(toggle.icon)}" aria-hidden="true"></i> ${escapeHtml(toggle.label)}</button>`).join('');
+    return [...appointmentTypeFilterItems(),...scheduleLayerToggles()].map(scheduleFilterChipsHtml).join('');
   }
   function toggleScheduleLayer(id){
     if(!id)return;
-    if(hiddenScheduleLayers.has(id))hiddenScheduleLayers.delete(id);else hiddenScheduleLayers.add(id);
+    toggleScheduleParent(`layer:${id}`);
     scheduleStateTouched=true;
-    persistSchedulePreference({ hidden_layers:[...hiddenScheduleLayers] });
+    persistSchedulePreference({ hidden_layers:[...hiddenScheduleLayers], hidden_types:[...hiddenScheduleTypes] });
     render();
   }
   function eventMatchesMode(event){
     const layer=clean(event?.schedule_layer);
     if(layer&&hiddenScheduleLayers.has(layer))return false;
+    const type=eventHiddenType(event);
+    if(type&&hiddenScheduleTypes.has(type))return false;
     const departments=eventDepartments(event);
     return departments.length?departments.some(departmentVisible):showOtherSchedule;
   }
@@ -11791,7 +11863,7 @@
     const settingsButton = canOpenSchedulingSettings() ? `<span class="dash-segmented dash-settings-group"><button type="button" class="has-icon" data-schedule-settings aria-label="${settingsLabel}" title="${settingsLabel}"><i class="fas fa-gear" aria-hidden="true"></i></button></span>` : '';
     // GP-479: the phone form of the shared header: the same controls after the phone toolbar, in the same order.
     const mobileViewOnly = `${canEditSchedule() || crewMode ? '' : `<button type="button" class="dash-mobile-view-only" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_short","View") ?? "View")}</span></button>`}`;
-    const mobileDepartments = `${departmentChips || scheduleLayerToggles().length ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}`;
+    const mobileDepartments = `${departmentChips || scheduleLayerToggles().length || appointmentTypeFilterItems().length ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}`;
     const mobileToolbarExtras = window.PlatformScheduleHeader?.phoneToolsHtml?.({
       departmentsHtml:mobileDepartments,
       extraHtml:`${mobileViewOnly}${viewMode === 'gantt' ? ganttOptionsMenuHtml(true) : ''}`,
@@ -11878,6 +11950,7 @@
         title:globalThis.PlatformLanguage?.text("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show",
         sections:[
           { title:globalThis.PlatformLanguage?.text("scheduling","m_570d421382fbed","Departments") ?? "Departments", items:departmentFilterItems(), html:departmentGroupButtonsHtml() },
+          { title:globalThis.PlatformLanguage?.text("scheduling","m_4b99865b7d9e8d","Appointment types") ?? "Appointment types", items:appointmentTypeFilterItems() },
           { items:scheduleLayerToggles() }
         ].filter((section) => section.items.length)
       },
@@ -12066,12 +12139,15 @@
     const mobileDepartments=rootEl.querySelector('.dash-mobile-popover.schedules');
     if(mobileDepartments)mobileDepartments.innerHTML=departmentFiltersHtml()+scheduleLayerChipsHtml();
     bound.all('[data-appointment-department]').forEach(button=>button.onclick=()=>{
-      const id=button.dataset.appointmentDepartment;
-      if(id==='sales')showSalesSchedule=!showSalesSchedule;else if(id==='production')showProductionSchedule=!showProductionSchedule;else if(id==='other')showOtherSchedule=!showOtherSchedule;else if(hiddenAppointmentDepartments.has(id))hiddenAppointmentDepartments.delete(id);else hiddenAppointmentDepartments.add(id);
-      rememberShownSchedules();
+      toggleScheduleParent(`department:${button.dataset.appointmentDepartment}`);
+      rememberScheduleVisibility();
       renderWithRowMotion();
     });
     bound.all('[data-schedule-layer]').forEach(button=>button.onclick=()=>toggleScheduleLayer(button.dataset.scheduleLayer));
+    bound.all('[data-schedule-type]').forEach(button=>button.onclick=()=>{
+      toggleScheduleType(button.dataset.scheduleType,button.dataset.scheduleTypeParent||'');
+      renderWithRowMotion();
+    });
     bound.all('[data-department-group]').forEach(button=>button.onclick=()=>{
       const members=schedulingDepartments().filter(d=>d.group_id===button.dataset.departmentGroup);const hide=members.every(d=>departmentVisible(d.id));
       members.forEach(d=>{if(d.id==='sales')showSalesSchedule=!hide;else if(d.id==='production')showProductionSchedule=!hide;else if(hide)hiddenAppointmentDepartments.add(d.id);else hiddenAppointmentDepartments.delete(d.id);});rememberShownSchedules();render();
@@ -13287,6 +13363,7 @@
     if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
     restoreHiddenDepartments(prefs);
     restoreHiddenLayers(prefs);
+    restoreHiddenTypes(prefs);
     loadScheduleLayers();
     const routeNamedValue = scheduleViewFromRoute(route.scheduleView);
     routeNamedView = scheduleViewAllowed(routeNamedValue);

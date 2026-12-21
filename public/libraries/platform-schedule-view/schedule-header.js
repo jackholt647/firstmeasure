@@ -96,6 +96,13 @@
     .psh-pop>button>.fas:not(.fa-check){width:14px;text-align:center;color:var(--fm-text-3,#667085)}
     .psh-pop>button[aria-checked="true"]{color:var(--fm-text,#101828)}
     .psh-check.radio{border-radius:50%}
+    [aria-checked="mixed"]>.psh-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    .psh-check>.fa-minus{display:none;font-size:8px!important}
+    [aria-checked="mixed"]>.psh-check>.fa-check{display:none}
+    [aria-checked="mixed"]>.psh-check>.fa-minus{display:inline}
+    [aria-checked="mixed"]>.psh-check>i{opacity:1}
+    .psh-pop>button.psh-child{min-height:28px;padding-left:33px;font-size:12px;font-weight:500;color:var(--fm-text-2,#475467)}
+    .psh-pop>button.psh-child>.psh-check{width:12px;height:12px}
     .psh-pop-text{display:grid;gap:2px;min-width:0}
     .psh-pop-text>small{width:215px;color:var(--fm-text-3,#667085);font-size:11px;font-weight:500;line-height:1.35}
     .psh-pop>button.noted{align-items:flex-start;padding-top:7px;padding-bottom:7px}
@@ -194,7 +201,8 @@
     const sections = (filters?.sections || []).filter((section) => section?.items?.length || section?.html);
     const items = sections.flatMap((section) => section.items || []);
     if (!items.length) return '';
-    const on = items.filter((item) => item.on).length;
+    // A row with some of its types off (on:'mixed') is not counted as shown.
+    const on = items.filter((item) => item.on === true).length;
     return menuHtml({
       key:filters.key || 'filters',
       label:filters.title || filters.label,
@@ -222,11 +230,17 @@
       : `<summary class="labelled${options.active ? ' active' : ''}" aria-label="${esc(label)}" title="${esc(label)}">${icon(options.icon)}<span class="psh-label">${esc(options.summary || label)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>`;
     return `<details class="psh-menu${options.align === 'left' ? ' left' : ''}" data-psh-menu="${esc(key)}"${openMenus.has(key) ? ' open' : ''}>${summary}<div class="psh-pop" role="group" aria-label="${esc(label)}">${options.body || ''}</div></details>`;
   }
-  /* The rows of a menuHtml body: a heading, then checkable rows ({ label, note, icon, on, attrs, title }); radio:true for a
-   * pick-one list. */
+  /* The rows of a menuHtml body: a heading, then checkable rows ({ label, note, icon, on, attrs, title, children }); radio:true
+   * for a pick-one list. on:'mixed' is a row some of whose children are off; children are the same rows, drawn indented
+   * under it (GP-690: a department's appointment types). */
   function menuSectionHtml(section = {}){
     const role = section.radio ? 'menuitemradio' : 'menuitemcheckbox';
-    return `${section.title ? `<div class="psh-pop-head">${esc(section.title)}</div>` : ''}${(section.items || []).map((item) => `<button type="button"${item.note ? ' class="noted"' : ''} role="${role}" aria-checked="${item.on ? 'true' : 'false'}"${attrs(item.attrs)}${item.title ? ` title="${esc(item.title)}"` : ''}><span class="psh-check${section.radio ? ' radio' : ''}" aria-hidden="true"><i class="fas fa-check"></i></span>${icon(item.icon)}${item.note ? `<span class="psh-pop-text"><span>${esc(item.label)}</span><small>${esc(item.note)}</small></span>` : `<span>${esc(item.label)}</span>`}</button>`).join('')}`;
+    const row = (item, child) => {
+      const classes = [item.note ? 'noted' : '', child ? 'psh-child' : ''].filter(Boolean).join(' ');
+      const checked = item.on === 'mixed' && !section.radio ? 'mixed' : item.on ? 'true' : 'false';
+      return `<button type="button"${classes ? ` class="${classes}"` : ''} role="${role}" aria-checked="${checked}"${attrs(item.attrs)}${item.title ? ` title="${esc(item.title)}"` : ''}><span class="psh-check${section.radio ? ' radio' : ''}" aria-hidden="true"><i class="fas fa-check"></i><i class="fas fa-minus"></i></span>${icon(item.icon)}${item.note ? `<span class="psh-pop-text"><span>${esc(item.label)}</span><small>${esc(item.note)}</small></span>` : `<span>${esc(item.label)}</span>`}</button>`;
+    };
+    return `${section.title ? `<div class="psh-pop-head">${esc(section.title)}</div>` : ''}${(section.items || []).map((item) => row(item, false) + (item.children || []).map((childItem) => row(childItem, true)).join('')).join('')}`;
   }
   /* A timeline's zoom: a 0..100 slider and a Fit button, both carrying the host's attributes (GP-645).
    * options: { value, label, sliderAttrs, fit:{ label, on, attrs, title } } */
@@ -266,7 +280,7 @@
    *   nav:{ prev, today, next } (attribute strings), views:[{ id, label, short, active, attrs }],
    *   extraHtml (a host group drawn after the views: Routing's target, Timeline's Add section),
    *   surfaces:[{ id, label, icon, active, attrs }] (drawn when more than one),
-   *   filters:{ key, label, title, sections:[{ title, items:[{ label, note, icon, on, attrs, title }], html }] },
+   *   filters:{ key, label, title, sections:[{ title, items:[{ label, note, icon, on, attrs, title, children }], html }] },
    *     (the one Show menu: departments, layers; add a row or a section, not a button)
    *   toggles:[{ label, title, icon, on, attrs }] (one switch the host itself needs, not a list of filters),
    *   newEvent:{ label, attrs, title, html },
