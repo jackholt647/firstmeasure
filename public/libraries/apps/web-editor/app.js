@@ -2207,6 +2207,13 @@
       const thread = cleanText(state.carryThread);
       state.carryThread = '';
       ws.bar.className = 'fmwe-agentic-bar';
+      // Publish at the end of the workspace's row, as the theme workspace's: the editor's own row keeps its room.
+      ws.publish = document.createElement('button');
+      ws.publish.type = 'button';
+      ws.publish.className = 'fmwe-btn primary fmwe-agentic-publish';
+      ws.publish.dataset.edPublish = '';
+      ws.publish.disabled = true;
+      ws.publish.addEventListener('click', () => void publishPage());
       root.innerHTML = `<div class="fmwe-shell fmwe-agentic"><div class="fmwe-agentic-host" data-ed-agentic><div class="fmwe-state" style="margin:auto;border:0;background:transparent"><div class="fmwe-spinner"></div></div></div></div>`;
       markEditorOpen(root, true);
       syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
@@ -2221,7 +2228,7 @@
               orgId: orgId(), flowId: WEB_PAGE_FLOW, subject: { page_id: pageId }, open: 'page', card: true, canvas: true, paneFirst: true, ...(thread ? { thread } : {}),
               style: { chat_side: 'left', chat_width: 26 },
               back: { label: portalSection ? wt('portal_title', 'Portal') : wt('websites_title', 'Websites'), run: back },
-              bar: { before: ws.bar },
+              bar: { before: ws.bar, after: ws.publish },
               tabs: ['page'],
               widgets: { page: {
                 label: () => wt('page_workspace_tab', 'Page'),
@@ -2268,6 +2275,8 @@
       const isSummary = isSummaryPage();
       ws.bar.innerHTML = `<input class="fmwe-title-input" data-ed-title value="${esc(isSummary ? 'Summary' : firstText(page.title, state.editorLoading ? '' : 'Untitled page'))}" placeholder="${esc(wt('m_9d6a9a8ec4fce8', 'Page title'))}" spellcheck="false" ${state.editorLoading || isSummary ? 'disabled' : ''}>${state.editorLoading ? '' : pageStatusChips(page)}<span class="fmwe-save-chip saved" data-ed-save-chip></span>`;
       state.editorHeader = ws.bar;
+      ws.publish.innerHTML = `<i class="fas fa-rocket" aria-hidden="true"></i><span>${esc(wt('agentic_publish', 'Publish'))}</span>`;
+      ws.publish.disabled = state.editorLoading || !unpublishedChanges();
       const title = ws.bar.querySelector('[data-ed-title]');
       title.addEventListener('input', () => sizeEditorTitle(title));
       title.addEventListener('change', async () => {
@@ -2551,8 +2560,11 @@
               siteChromePreview: (input) => updateSiteChromePreview(input)
             }),
             pageSettings: () => openPageSettingsModal(),
-            publish: () => publishPage(),
-            canPublish: () => !state.editorLoading && unpublishedChanges(),
+            // In the page workspace Publish is in the workspace's row.
+            ...(state.agentic ? {} : {
+              publish: () => publishPage(),
+              canPublish: () => !state.editorLoading && unpublishedChanges()
+            }),
             versions: () => openHistoryDrawer()
           },
           chrome: {

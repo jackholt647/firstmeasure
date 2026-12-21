@@ -300,7 +300,7 @@
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261219-marketing'),
         versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261124-gp214-markup-styles'),
         versionedBundle('settings/domains.js', '20261221-tiles'),
-        versionedBundle('web-editor/app.js', '20261221-agentic-page2')
+        versionedBundle('web-editor/app.js', '20261221-agentic-page3')
       ]
     },
     {
