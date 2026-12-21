@@ -1,0 +1,10 @@
+import { chromium } from 'playwright-core';
+const exe = (await import('node:fs')).readdirSync('/srv/agents/cache/ms-playwright').filter(d=>d.startsWith('chromium-')).map(d=>`/srv/agents/cache/ms-playwright/${d}/chrome-linux64/chrome`)[0];
+const browser = await chromium.launch({ executablePath: exe });
+const ctx = await browser.newContext({ storageState: process.argv[2], viewport: { width: 1500, height: 950 } });
+const page = await ctx.newPage();
+page.on('response', r => { if (r.status() === 403) console.log('403', r.url().replace(/organizations\/[^/]+/,'organizations/…').slice(0,160)); });
+await page.goto('https://dev.1m8.ai/portal/?tab=chat&communicationsView=scripts', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(15000);
+await page.screenshot({ path: '/tmp/gp706/shots/0-list.png' });
+await browser.close();
