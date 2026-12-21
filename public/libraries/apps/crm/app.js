@@ -493,6 +493,8 @@
 
     // ---- Rendering a view -------------------------------------------------------
     function renderView(){
+      // Anything else drawn during a transition ends it at once (GP-698).
+      if (morph && !morph.rendering) endMorph();
       if (state.panel !== 'view') return;
       renderHeader();
       const content = host.querySelector('.crm-content'); if (!content) return;
@@ -810,6 +812,134 @@
       overview.node.remove(); overview.content.classList.remove('crm-ov-host'); overview = null;
     }
 
+    // ---- Overview ↔ Board transition (GP-698) ---------------------------------------------------------------
+    // Switching a view between Overview and Board morphs the stages the two share: the first pipeline widget's stage
+    // boards and the board's columns, matched by the stage key ("<template>:<stage>", data-ov-col = data-col). Inside
+    // a box the old contents leave first (automations fade; cards slide out to the left, last first), the box glides
+    // to its new place and size, then the new contents flow in (cards, or automations, slide in from the left one after
+    // another, top down). Everything else crossfades. A copy of the old content stays on top while the new one is drawn
+    // underneath, so neither layout knows about the other; the boxes are stand-ins in that layer. Off under reduced
+    // motion, when the switch has to query again, or when no stage is shared.
+    let morph = null;
+    const MORPH = { fade: 220, glide: 420, step: 55, out: 40, slide: 280, cards: 12 };
+    const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    /** The boxes a layout can morph: the board's columns, or the stage boards of the first pipeline widget only. */
+    function morphBoxes(content, layout){
+      if (layout === 'board') return [...content.querySelectorAll(':scope > .crm-board > .crm-col[data-col]')].map((el) => ({ key: el.dataset.col, el }));
+      const widget = content.querySelector('.crm-ov-pipeline'); if (!widget) return [];
+      const seen = new Set();
+      return [...widget.querySelectorAll('.crm-ov-bd[data-ov-col]')].filter((el) => !seen.has(el.dataset.ovCol) && seen.add(el.dataset.ovCol)).map((el) => ({ key: el.dataset.ovCol, el }));
+    }
+    /** What flows in or out inside a box: a column's cards, a stage board's automation lines, those in view, top down. */
+    function morphItems(box, layout, clip){
+      const items = layout === 'board' ? box.querySelectorAll('.crm-card') : box.querySelectorAll('.crm-ov-bd-list .crm-ov-bd-row, .crm-ov-bd-list .crm-ov-bd-none, .crm-ov-bd-list .crm-ov-bd-phase>h6, .crm-ov-bd-list .crm-ov-addauto');
+      const list = box.querySelector(layout === 'board' ? '.crm-col-body' : '.crm-ov-bd-list');
+      const r = list ? list.getBoundingClientRect() : box.getBoundingClientRect();
+      const top = Math.max(r.top, clip.top), bottom = Math.min(r.bottom, clip.bottom), out = [];
+      for (const el of items) { const b = el.getBoundingClientRect(); if (b.height && b.bottom > top && b.top < bottom) out.push(el); if (out.length >= MORPH.cards || b.top >= bottom) break; }
+      return out;
+    }
+    function endMorph(){
+      const m = morph; if (!m) return;
+      morph = null; m.done = true;
+      for (const a of m.anims) { try { a.cancel(); } catch (_) { /* gone */ } }
+      m.layer.remove(); m.content.style.opacity = '';
+    }
+    /** Before the switch: copy what is on screen into a layer over the content. Returns null when this switch does not morph. */
+    function beginMorph(from, to){
+      endMorph();
+      if (!((from === 'overview' && to === 'board') || (from === 'board' && to === 'overview')) || reducedMotion() || typeof Element.prototype.animate !== 'function') return null;
+      const content = host.querySelector('.crm-content'), main = content?.closest('.crm-main');
+      if (!content || !main || !content.offsetWidth) return null;
+      const sources = morphBoxes(content, from).filter((s) => { s.rect = s.el.getBoundingClientRect(); return s.rect.width > 0 && s.rect.height > 0; });
+      if (!sources.length) return null;
+      // Read (scroll offsets the copy has to take over), then write.
+      const all = content.querySelectorAll('*'), scrolled = [];
+      for (let i = 0; i < all.length; i++) if (all[i].scrollTop || all[i].scrollLeft) scrolled.push([i, all[i].scrollTop, all[i].scrollLeft]);
+      const box = { left: content.offsetLeft, top: content.offsetTop, width: content.offsetWidth, height: content.offsetHeight }, keep = [content.scrollTop, content.scrollLeft];
+      sources.forEach((s, i) => s.el.setAttribute('data-crm-morph', String(i)));
+      const old = content.cloneNode(true);
+      sources.forEach((s) => s.el.removeAttribute('data-crm-morph'));
+      old.classList.add('crm-morph-old'); old.removeAttribute('tabindex');
+      const layer = document.createElement('div');
+      layer.className = 'crm-morph'; layer.setAttribute('aria-hidden', 'true');
+      layer.style.cssText = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`;
+      layer.appendChild(old); main.appendChild(layer);
+      old.scrollTop = keep[0]; old.scrollLeft = keep[1];
+      if (scrolled.length) { const copy = old.querySelectorAll('*'); for (const [i, t, l] of scrolled) if (copy[i]) { copy[i].scrollTop = t; copy[i].scrollLeft = l; } }
+      sources.forEach((s, i) => { s.copy = old.querySelector(`[data-crm-morph="${i}"]`); });
+      return (morph = { from, to, content, layer, old, sources, anims: [], done: false });
+    }
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    /** After the switch drew the new layout (hidden under the copy): wait until it has settled, then play. */
+    async function playMorph(m){
+      if (!m || m !== morph) return;
+      const { content, layer, old, from, to } = m;
+      content.style.opacity = '0';
+      if (to === 'overview') await Promise.race([Promise.resolve(overview?.handle?.ready?.()).catch(() => null), new Promise((r) => setTimeout(r, 700))]);
+      let last = '';
+      for (let i = 0; i < 12; i++) {
+        await frame(); if (m.done) return;
+        const sig = morphBoxes(content, to).map((t) => { const r = t.el.getBoundingClientRect(); return `${t.key}@${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`; }).join('|');
+        if (sig && sig === last) break; last = sig;
+      }
+      if (m.done) return;
+      const anim = (el, frames, options) => { const a = el.animate(frames, { fill: 'both', easing: 'cubic-bezier(.2,.7,.2,1)', ...options }); m.anims.push(a); return a; };
+      // Read everything first.
+      const clip = layer.getBoundingClientRect(), targets = new Map(morphBoxes(content, to).map((t) => [t.key, t]));
+      const pairs = m.sources.filter((s) => s.copy && targets.has(s.key)).map((s) => { const t = targets.get(s.key); return { s, t, rect: t.el.getBoundingClientRect(), leaving: morphItems(s.copy, from, clip), arriving: morphItems(t.el, to, clip) }; });
+      const others = to === 'board' ? [...targets.values()].filter((t) => !pairs.some((p) => p.t === t)).map((t) => morphItems(t.el, to, clip)) : [];
+      const bodyScroll = pairs.map((p) => p.s.copy.querySelector('.crm-col-body')?.scrollTop || 0);
+      if (!pairs.length) {
+        // Nothing shared: a plain crossfade.
+        anim(old, [{ opacity: 1 }, { opacity: 0 }], { duration: MORPH.fade });
+        anim(content, [{ opacity: 0 }, { opacity: 1 }], { duration: MORPH.fade, delay: 80 });
+        content.style.opacity = '';
+        Promise.all(m.anims.map((a) => a.finished)).then(() => { if (morph === m) endMorph(); }, () => {});
+        return;
+      }
+      // When the old contents are out: automations fade at once; cards slide out last first, a step apart.
+      const leaveFor = Math.max(...pairs.map((p) => from === 'board' ? (Math.max(p.leaving.length, 1) - 1) * MORPH.out + 200 : 180));
+      const glideAt = Math.min(420, Math.max(120, leaveFor - 100)), landAt = glideAt + MORPH.glide;
+      const glides = [];
+      // Then write: the stand-in boxes, each the old box over the new one, at the old place and size.
+      pairs.forEach((p, i) => {
+        const a = p.s.copy.cloneNode(true), b = p.t.el.cloneNode(true);
+        a.removeAttribute('data-crm-morph'); a.classList.add('crm-morph-face'); b.classList.add('crm-morph-face');
+        if (to === 'board') b.querySelectorAll('.crm-card').forEach((el) => el.remove()); else b.querySelector('.crm-ov-bd-list')?.replaceChildren();
+        const g = document.createElement('div'); g.className = 'crm-morph-ghost';
+        const x0 = p.s.rect.left - clip.left, y0 = p.s.rect.top - clip.top, x1 = p.rect.left - clip.left, y1 = p.rect.top - clip.top;
+        g.style.cssText = `width:${p.s.rect.width}px;height:${p.s.rect.height}px;transform:translate(${x0}px,${y0}px)`;
+        g.append(b, a); layer.appendChild(g);
+        if (bodyScroll[i]) { const body = a.querySelector('.crm-col-body'); if (body) body.scrollTop = bodyScroll[i]; }
+        p.s.copy.style.visibility = 'hidden';
+        // The old contents leave.
+        if (from === 'board') {
+          const cards = [...a.querySelectorAll('.crm-card')].filter((_, k) => k < p.leaving.length);
+          cards.reverse().forEach((card, k) => anim(card, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-22px)' }], { duration: 200, delay: k * MORPH.out, easing: 'ease-in' }));
+        } else {
+          const list = a.querySelector('.crm-ov-bd-list');
+          if (list) anim(list, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(6px)' }], { duration: 180, easing: 'ease-in' });
+        }
+        // The box glides to its new place and size; its face turns into the new one on the way.
+        glides.push(anim(g, [{ transform: `translate(${x0}px,${y0}px)`, width: `${p.s.rect.width}px`, height: `${p.s.rect.height}px` }, { transform: `translate(${x1}px,${y1}px)`, width: `${p.rect.width}px`, height: `${p.rect.height}px` }], { duration: MORPH.glide, delay: glideAt, easing: 'cubic-bezier(.45,0,.2,1)' }));
+        anim(a, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: glideAt + 40, easing: 'linear' });
+        anim(b, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: glideAt, easing: 'linear' });
+        // The real box shows when the stand-in lands; its contents flow in from the left, top down, overlapping.
+        anim(p.t.el, [{ opacity: 0 }, { opacity: 0 }], { duration: landAt, fill: 'none' });
+        p.arriving.forEach((el, k) => anim(el, [{ opacity: 0, transform: 'translateX(-22px)' }, { opacity: 1, transform: 'none' }], { duration: MORPH.slide, delay: landAt - 40 + k * MORPH.step + i * 20, fill: 'backwards' }));
+      });
+      // Columns with no stage board fill in with the rest.
+      others.forEach((items) => items.forEach((el, k) => anim(el, [{ opacity: 0, transform: 'translateX(-22px)' }, { opacity: 1, transform: 'none' }], { duration: MORPH.slide, delay: landAt + k * MORPH.step, fill: 'backwards' })));
+      // Everything else crossfades: the old copy out, the new layout in behind the boxes.
+      anim(old, [{ opacity: 1 }, { opacity: 0 }], { duration: MORPH.fade, easing: 'ease-out' });
+      anim(content, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: Math.max(0, landAt - 220), easing: 'ease-out', fill: 'backwards' });
+      content.style.opacity = '';
+      Promise.all(m.anims.map((a) => a.finished)).then(() => { if (morph === m) endMorph(); }, () => {});
+      // The layer itself goes as the boxes land, so nothing over the page lingers while the contents flow in.
+      Promise.all(glides.map((a) => a.finished)).then(() => { if (morph === m) m.layer.remove(); }, () => {});
+    }
+
     // ---- Events ----------------------------------------------------------------
     function bindShell(){
       host.addEventListener('click', onTip, true);
@@ -926,7 +1056,12 @@
         const apply = (def) => { def.layout = d.layout; if (d.layout === 'board' && !def.group_by) def.group_by = defaultGroup(state.draft.collection); if (d.layout === 'calendar') def.sort = [{ key:'start_at', dir:'asc' }]; };
         const next = clone(state.draft.definition); apply(next);
         const same = state.result && !state.error && before === JSON.stringify(queryDefinition(normalizedDefinition(next), state.draft.collection));
-        return changeDraft(apply, { query: !same });
+        // Overview ↔ Board on the same rows morphs (GP-698).
+        const m = same ? beginMorph(normalizedDefinition(state.draft.definition).layout, d.layout) : null;
+        if (m) m.rendering = true;
+        changeDraft(apply, { query: !same });
+        if (m) { m.rendering = false; void playMorph(m); }
+        return;
       }
       if (d.display !== undefined) return openDisplay(t);
       if (d.viewPop !== undefined) return openViewPop(t);
