@@ -418,6 +418,11 @@ async function openPage(browser, viewport, options = {}){
   for (const setup of [].concat(options.setup || [])) await page.evaluate(setup);
   await page.addScriptTag({ url:'http://people.test/libraries/platform-ui/platform-ui.js' });
   await page.addScriptTag({ url:'http://people.test/libraries/settings-pages/firstmate-settings-pages.js' });
+  // options.windows (GP-701): the portal's shared window libraries and its main area, so People windows are real entity windows.
+  if (options.windows) {
+    await page.evaluate(() => { const main = document.createElement('main'); main.className = 'main'; main.style.cssText = 'position:fixed;inset:0;pointer-events:none'; document.body.append(main); });
+    for (const file of ['window-manager/window-manager.js', 'window-manager/window-shell.js']) await page.addScriptTag({ url:`http://people.test/libraries/${file}` });
+  }
   for (const file of FILES) await page.addScriptTag({ url:`http://people.test/libraries/apps/people/${file}.js` });
   await page.evaluate(hoistSubtabs);
   // The shell activates the pane; People mounts itself into it.
@@ -779,9 +784,11 @@ test('People category at phone width: one column of rows and a full-screen modal
     await page.waitForTimeout(260);
     const box = await page.locator('.pp-modal').boundingBox();
     assert.deepEqual([Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)], [0, 0, 390, 844]);
-    const summaryBottom = await page.locator('.pp-modal-summary').evaluate((element) => element.getBoundingClientRect().bottom);
-    const tabsTop = await page.locator('.pp-tabs').evaluate((element) => element.getBoundingClientRect().top);
-    assert.ok(summaryBottom <= tabsTop + 1, 'the summary sits above the tabs');
+    // GP-701: as in the contact window, the tabs are in the window's header and the summary is the top of its content.
+    const summaryTop = await page.locator('.pp-modal-summary').evaluate((element) => element.getBoundingClientRect().top);
+    const tabsBottom = await page.locator('.pp-tabs').evaluate((element) => element.getBoundingClientRect().bottom);
+    const panelTop = await page.locator('.pp-modal-panel:not([hidden])').evaluate((element) => element.getBoundingClientRect().top);
+    assert.ok(summaryTop >= tabsBottom - 1 && summaryTop < panelTop, 'the summary sits under the header tabs, above the tab content');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     await shot(page, 'user-modal-phone');
     await page.locator('[data-modal-summary-toggle]').click();
@@ -816,6 +823,36 @@ test('People category at phone width: one column of rows and a full-screen modal
     await shot(page, 'roles-list-phone');
     await rolesPhone.locator('[data-modal-close]').click();
     await page.waitForFunction(() => !document.querySelector('.pp-modal-back'));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('GP-701: a People window is a shared entity window: window controls, tabs in its header, a left column its title opens and closes', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await openPage(browser, { width:1400, height:900 }, { windows:true });
+    await page.locator('[data-row-key="u9"] .pp-row-name').first().click();
+    const win = page.locator('.pp-win.fm-entity-window');
+    await win.waitFor();
+    assert.equal(await win.getAttribute('data-window'), 'modal');
+    assert.equal(await page.locator('.pp-win-overlay.window-managed').count(), 1);
+    const controls = await win.locator('.fm-window-controls [data-window-action]').evaluateAll((buttons) => buttons.map((button) => button.dataset.windowAction));
+    for (const action of ['place', 'minimize', 'close']) assert.ok(controls.includes(action), `window control ${action}`);
+    assert.equal(await win.locator('[data-modal-close]').count(), 0, 'the window draws its own Close, not the old modal one');
+    assert.equal(await page.locator('.pp-win-header .pp-tabs.fm-shell-tabs').count(), 1, 'the tabs are in the shared header');
+    assert.equal(await win.evaluate((element) => element.classList.contains('fm-sidebar-open')), true, 'the left column starts open');
+    await win.locator('.fm-shell-sidebar-toggle').click();
+    await page.waitForFunction(() => !document.querySelector('.pp-win').classList.contains('fm-sidebar-open'));
+    assert.equal(await page.evaluate(() => localStorage.getItem('fm.people.summaryOpen')), 'false', 'the choice is remembered');
+    await win.locator('.fm-shell-sidebar-toggle').click();
+    await page.waitForFunction(() => document.querySelector('.pp-win').classList.contains('fm-sidebar-open'));
+    await win.locator('[data-window-action="place"]').click();
+    await page.waitForFunction(() => document.querySelector('.pp-win').dataset.window === 'docked');
+    assert.equal(await page.locator('.pp-win-overlay').evaluate((overlay) => getComputedStyle(overlay).pointerEvents), 'none', 'docked, the page beside it stays usable');
+    await page.evaluate(() => { window.__closed = 0; window.addEventListener('fm:people-entity-close', () => { window.__closed += 1; }); });
+    await win.locator('[data-window-action="close"]').click();
+    await page.waitForFunction(() => !document.querySelector('.pp-win'));
+    assert.equal(await page.evaluate(() => window.__closed), 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
