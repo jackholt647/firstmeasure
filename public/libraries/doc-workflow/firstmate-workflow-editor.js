@@ -96,6 +96,11 @@
         disabled_capability: firstText(item.disabled_capability)
       });
     });
+    // `itemKindsOnly`: the palette is exactly the kinds given (a call script offers only what a call can ask).
+    if (options.itemKindsOnly) {
+      const given = new Set(arrayValue(options.itemKinds).map((raw) => firstText(objectValue(raw).id)));
+      return Array.from(byId.values()).filter((item) => given.has(item.id));
+    }
     return Array.from(byId.values());
   }
 
