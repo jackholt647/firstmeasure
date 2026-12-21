@@ -464,6 +464,7 @@
         state.site = site;
         state.pages = arrayValue(res.pages || site.pages).map(objectValue);
         state.systemPages = arrayValue(res.system_pages || site.system_pages).map(objectValue);
+        state.portalBrand = objectValue(res.portal_brand);
         state.siteError = null;
       } catch (error) {
         state.siteError = error;
@@ -1242,7 +1243,8 @@
       const defaults = portalDefaults();
       return {
         tab, scrollTop: 0,
-        organization: { name: orgName(), branding: orgBranding() },
+        // The brand the live portal shows (GET site portal_brand), else what the app knows.
+        organization: { name: firstText(objectValue(state.portalBrand).name, orgName()), branding: Object.keys(objectValue(objectValue(state.portalBrand).branding)).length ? objectValue(state.portalBrand).branding : orgBranding() },
         style: portalStyle(),
         // Only what the sample can show: the customer-write switches, as the portal's settings projection names them.
         settings: {
@@ -1988,6 +1990,7 @@
           state.site = objectValue(siteRes.site || siteRes);
           state.pages = arrayValue(siteRes.pages || state.site.pages).map(objectValue);
           state.systemPages = arrayValue(siteRes.system_pages || state.site.system_pages).map(objectValue);
+          state.portalBrand = objectValue(siteRes.portal_brand);
         }
         const [pageRes, , resolveRes] = await Promise.all([
           api().pages.get(orgId(), state.siteId, state.pageId),

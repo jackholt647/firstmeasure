@@ -8112,6 +8112,13 @@ async function findReadableCustomerPortal(uuid: string, preview: boolean, authOr
 }
 
 /** What the portal's loading screen shows: the organization's name, logo and colours, with the same access as the portal. */
+/** The company name and branding a customer portal shows, for its default branch: Templates › Portal's sample. */
+export async function customerPortalOrgBrand(orgId: string) {
+  const org = await portalOrgView(orgId);
+  const branding = await publicCustomerPortalBranding(orgId, {}, org, "");
+  return { name: cleanText(org.name), branding };
+}
+
 async function publicCustomerPortalBrand(uuid: string, preview: boolean, authOrgId: string, apiBaseUrl: string) {
   const found = await findReadableCustomerPortal(uuid, preview, authOrgId);
   const projectId = cleanText(asObject(found.document.data).project_id);
