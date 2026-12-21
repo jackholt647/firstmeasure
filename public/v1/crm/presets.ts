@@ -46,7 +46,21 @@ export const BASE_VIEWS: PresetView[] = [
     filter: all({ field: "customer", operator: "equals", value: true }), sort: [{ key: "last_activity_at", dir: "desc" }], icon: "fa-user-check" } },
   { key: "referral_partners", name: "Who sent you leads", collection: "contacts", definition: {
     filter: all({ field: "leads_referred", operator: "greater_or_equal", value: 1 }), sort: [{ key: "leads_referred", dir: "desc" }],
-    columns: ["name", "phone", "leads_referred", "value_won_cents", "last_activity_at"], icon: "fa-handshake", description: "Everyone who has sent you a lead." } }
+    columns: ["name", "phone", "leads_referred", "value_won_cents", "last_activity_at"], icon: "fa-handshake", description: "Everyone who has sent you a lead." } },
+  // The views that stand in for My Projects and My Contacts (GP-700): every project on a map, by stage and as tiles, and
+  // every contact as a list and as tiles. Pinned for everyone, after the views above.
+  { key: "projects_map", name: "Projects map", collection: "projects", pinned: true, definition: {
+    layout: "map", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
+    icon: "fa-map-location-dot", description: "Every project on the map, with the list by stage beside it." } },
+  { key: "project_stages", name: "Project stages", collection: "projects", pinned: true, definition: {
+    layout: "board", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
+    icon: "fa-table-columns", description: "Every project by stage. Drag a card to move it." } },
+  { key: "project_tiles", name: "Project tiles", collection: "projects", pinned: true, definition: {
+    layout: "tiles", sort: [{ key: "created_at", dir: "desc" }], icon: "fa-grip", description: "Every project as a tile." } },
+  { key: "contact_list", name: "Contact list", collection: "contacts", pinned: true, definition: {
+    layout: "list", sort: [{ key: "name", dir: "asc" }], icon: "fa-address-book", description: "Every contact." } },
+  { key: "contact_tiles", name: "Contact tiles", collection: "contacts", pinned: true, definition: {
+    layout: "tiles", sort: [{ key: "name", dir: "asc" }], icon: "fa-id-card", description: "Every contact as a tile." } }
 ];
 
 type SourceSeed = { id: string; label: string; channel: string; parent_id?: string; rules?: JsonObject };

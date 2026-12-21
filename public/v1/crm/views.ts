@@ -100,7 +100,9 @@ export function crmViewStore() {
 const sortSchema = z.object({ key: z.string().trim().min(1).max(200), dir: z.enum(["asc", "desc"]).default("asc") }).strict();
 /** The overview's widget kinds and the styles each draws (docs/architecture/crm-overview.md). "" = the kind's default. */
 export const OVERVIEW_WIDGET_STYLES = {
-  pipeline: ["board", "flowchart"], schedule: ["timeline", "agenda"], summary: ["stats"], list: ["compact"], automations: ["words"]
+  pipeline: ["board", "flowchart"], schedule: ["timeline", "agenda"], summary: ["stats"], list: ["compact"], automations: ["words"],
+  /** The rows on a map with a collapsible list beside it (GP-700, libraries/apps/crm/map-widget.js); projects and leads. */
+  map: ["tray"]
 } as const;
 export type OverviewWidgetKind = keyof typeof OVERVIEW_WIDGET_STYLES;
 export const OVERVIEW_WIDGET_KINDS = Object.keys(OVERVIEW_WIDGET_STYLES) as OverviewWidgetKind[];
@@ -136,7 +138,8 @@ export const viewDefinitionSchema = z.object({
   filter: z.object({}).passthrough().default({ match: "all", rules: [] }),
   sort: z.array(sortSchema).max(4).default([]),
   group_by: z.string().trim().max(200).default(""),
-  layout: z.enum(["list", "board", "calendar", "overview"]).default("list"),
+  /** `map` (projects and leads on a map, the CRM header floating over it) and `tiles` (a card per row): GP-700. */
+  layout: z.enum(["list", "board", "calendar", "overview", "map", "tiles"]).default("list"),
   /** The overview layout's widgets (docs/architecture/crm-overview.md); kept when the layout changes. */
   overview: overviewSchema.default({ widgets: [] }),
   columns: z.array(z.string().trim().min(1).max(200)).max(40).default([]),
