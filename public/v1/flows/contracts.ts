@@ -229,9 +229,10 @@ export const agentSchema = z.object({
    * The conversation is one per person per subject (`document`: one per document, `project`, `form`: one per website
    * form, GP-584's form builder, `automation`: the person's own about one automation, the automation editor, `blast`:
    * the person's own about one text or email blast, docs/architecture/blasts.md, `connection`: the person's own about one
-   * custom connection, docs/architecture/external-connections.md "Custom connections", or `none`: one only).
+   * custom connection, docs/architecture/external-connections.md "Custom connections", `person`: the person's own, one
+   * each, GP-680's notification settings, or `none`: one only).
    */
-  subject: z.enum(["document", "project", "form", "theme", "template", "automation", "blast", "connection", "none"]).default("none")
+  subject: z.enum(["document", "project", "form", "theme", "template", "automation", "blast", "connection", "person", "none"]).default("none")
 }).strict();
 export type AgenticFlowAgent = z.infer<typeof agentSchema>;
 /** A flow cannot chain into itself (`agent.next`); the definition has no id of its own, so its save checks this. */
