@@ -95,7 +95,15 @@ html.fm-qt-capturing .fm-qt,html.fm-qt-capturing .fm-qt-backdrop{visibility:hidd
 }
 @media (prefers-reduced-motion:reduce){.fm-qt{transition:none}.fm-qt-spin i{animation:none}}
 .fm-qt-pending .fm-qt-row{cursor:default;opacity:.75}.fm-qt-pending .fm-qt-key{color:var(--qt-accent)}
-.fm-qt-reply{margin:12px 0 10px;padding:10px;border:1px solid var(--qt-line);border-radius:12px;background:#fcfcfd}
-.fm-qt-reply .fm-qt-text{min-height:56px;font-size:15px}
-.fm-qt-send{min-width:44px;font-size:15px}
-.fm-qt-reply .fm-qt-opts{margin-top:6px}
+/* Adding to an issue: the box says whose it is; the issue fills the space below it. */
+.fm-qt-for{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:4px 4px 4px 12px;border-radius:10px;background:#f4f3ff;color:var(--qt-accent);min-width:0}
+.fm-qt-for[hidden]{display:none}
+.fm-qt-for .fm-qt-key{color:var(--qt-accent)}
+.fm-qt-for-ttl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--qt-ink);font-weight:600}
+.fm-qt-for .fm-qt-icon{color:var(--qt-accent)}
+.fm-qt-adding .fm-qt-text{border-color:#bdb4fe}
+.fm-qt-context{padding-top:6px;font-size:14.5px;line-height:1.45}
+.fm-qt-context .fm-qt-img{max-width:min(100%,360px);max-height:280px}
+.fm-qt-detail-acts{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
+.fm-qt-addto{height:40px;padding:0 16px;border-color:var(--qt-accent);color:var(--qt-accent)}
+.fm-qt-addto:hover{background:#f4f3ff}
