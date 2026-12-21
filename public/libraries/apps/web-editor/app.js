@@ -760,10 +760,14 @@
       render();
     }
 
+    // Tells Templates which view is drawn: the page editor takes the whole tab, the others sit under its header.
+    function announceView(view){
+      try { embed.onView?.(view); } catch (_) {}
+    }
+
     // ------------------------------------------------------ render dispatch
     function render(){
       if (state.destroyed) return;
-      try { embed.onView?.(state.view); } catch (_) {}
       destroyThumbs();
       if (state.view === 'domains') { renderDomains(); return; }
       if (state.view === 'editor') { renderEditor(); return; }
@@ -784,6 +788,7 @@
 
     // ============================================================ SITE LIST
     function renderSiteList(){
+      announceView('sites');
       // In Templates the studio's header is the title and its New makes a website; Domains stays here.
       const domainsButton = `<button type="button" class="fmwe-btn" data-we-add-domain><i class="fas fa-globe"></i>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_eae8d33522f723"," Domains & Hosting") ?? " Domains & Hosting")}</button>`;
       root.innerHTML = section ? `
@@ -856,6 +861,7 @@
     }
 
     function renderDomains(){
+      announceView('domains');
       root.innerHTML = `
         <div class="fmwe-shell">
           <header class="fmwe-top" data-app-header>
@@ -944,6 +950,7 @@
 
     // ============================================================ SITE VIEW
     function renderSiteView(){
+      announceView('site');
       const site = objectValue(state.site);
       const portal = isPortalSite(site);
       root.innerHTML = `
@@ -1582,6 +1589,7 @@
     }
 
     function renderEditor(){
+      announceView('editor');
       // Some host actions rebuild the editor shell. Capture before replacing
       // its DOM so publishing/settings/device fallbacks cannot reset the
       // document viewport to the top.
