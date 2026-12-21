@@ -394,7 +394,7 @@ function createSession(hub){
       saving = false; stage.inert = false; done = true; frame.status('');
       picker?.destroy(); picker = null;
       if (page) {
-        frame.done(`<div class="fm-booking-created"><h3 role="status" tabindex="-1">Event created</h3>${details}</div>`);
+        frame.done(`<div class="fm-booking-created" role="status"><h3 tabindex="-1">Event created</h3>${details}</div>`);
         setProjectDisabled(true);
         sync();
         dialog.querySelector('[data-finish]')?.focus({ preventScroll:true });
