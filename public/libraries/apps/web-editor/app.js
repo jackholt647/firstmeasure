@@ -280,7 +280,8 @@
       siteLoading: false,
       siteError: null,
       siteViewMode: localStorage.getItem('fm_web_editor_view') === 'list' ? 'list' : 'grid',
-      siteDetails: {},               // inside Templates: site id -> { site, pages } for the list's thumbnails
+      siteDetails: {},
+      sitePanel: null,               // inside Templates › Websites: the open site's pages, under its tile               // inside Templates: site id -> { site, pages } for the list's thumbnails
       domainsHandle: null,
       thumbHandles: [],
       // editor
@@ -770,6 +771,7 @@
     // ------------------------------------------------------ render dispatch
     function render(){
       if (state.destroyed) return;
+      if (state.view === 'site' && section === 'websites' && state.sitePanel?.isConnected && state.sitePanel.dataset.sitePanel === state.siteId) { fillSitePanel(); return; }
       destroyThumbs();
       if (state.view === 'domains') { renderDomains(); return; }
       if (state.view === 'editor') { renderEditor(); return; }
@@ -966,7 +968,7 @@
         </div>`;
     }
     /** Draws page definitions, one under the other (a website's header, then the page), into a tile's frame. */
-    function paintWebFrame(frame, definitions, designPx){
+    function paintWebFrame(frame, definitions, designPx, handles = state.thumbHandles){
       if (!frame || !window.FMDocRenderer?.render) return;
       const views = definitions.map(objectValue).filter(isViewDefinition);
       if (!views.length) return;
@@ -978,7 +980,7 @@
         stage.className = 'fmwe-web-layer';
         frame.appendChild(stage);
         try {
-          state.thumbHandles.push(window.FMDocRenderer.render(stage, {
+          handles.push(window.FMDocRenderer.render(stage, {
             document: clone(definition), mode: 'static', widgetData: {}, widgetContext: { preview: true },
             themeContext: { branding: orgBranding(), overrides: {} }, mediaUrl: mediaUrlResolver(), scale
           }));
@@ -1002,9 +1004,12 @@
     const siteDesignPx = (site) => (numberValue(objectValue(objectValue(site).settings).design_width_pt) || 720) * PT_TO_PX;
     const addressOf = (site) => liveSiteUrl(site).replace(/^https?:\/\//, '').replace(/\/$/, '');
 
+    // On Websites a site opens under its own tile, so the list is still what is shown.
+    const listShown = () => state.view === 'sites' || (state.view === 'site' && section === 'websites');
     function renderSiteTiles(body, sites){
       destroyThumbs();
-      body.innerHTML = `<div class="fmdx-tile-grid fmwe-tiles">${sites.map((site) => {
+      closeSitePanel(false);
+      body.innerHTML = `<div class="fmdx-tile-grid fmwe-tiles fmwe-site-tiles">${sites.map((site) => {
         const count = numberValue(site.page_count) || 0;
         const url = liveSiteUrl(site);
         return webTileHtml({
@@ -1018,7 +1023,9 @@
       }).join('')}</div>`;
       body.querySelectorAll('[data-site-tile]').forEach((tile) => {
         const site = sites.find((s) => cleanText(s.id) === tile.dataset.siteTile);
-        tile.querySelector('[data-tile-open]')?.addEventListener('click', () => gotoSite(site.id));
+        const open = tile.querySelector('[data-tile-open]');
+        open?.setAttribute('aria-expanded', 'false');
+        open?.addEventListener('click', () => toggleSite(site.id));
         tile.querySelector('[data-site-copy]')?.addEventListener('click', async () => {
           const ok = await copyText(liveSiteUrl(site));
           showToast(wt('websites_title', 'Websites'), ok ? wt('link_copied', 'Live site link copied.') : wt('link_copy_failed', 'Could not copy the link.'), ok);
@@ -1032,15 +1039,113 @@
           try { const res = await api().sites.get(orgId(), id); detail = state.siteDetails[id] = { site: objectValue(res.site || res), pages: arrayValue(res.pages).map(objectValue) }; }
           catch (_) { return; }
         }
-        if (state.destroyed || state.view !== 'sites') return;
+        if (state.destroyed || !listShown()) return;
         const pages = detail.pages;
         const home = pages.find((p) => cleanText(p.id) === cleanText(detail.site.home_page_id)) || pages.find((p) => (cleanText(p.role) || 'page') === 'page');
         const header = pages.find((p) => cleanText(p.id) === cleanText(detail.site.header_page_id)) || pages.find((p) => cleanText(p.role) === 'header');
         if (!home) return;
         const layers = await Promise.all([header, home].filter(Boolean).map((p) => draftOf(id, p)));
-        if (state.destroyed || state.view !== 'sites') return;
+        if (state.destroyed || !listShown()) return;
         paintWebFrame(body.querySelector(`[data-site-frame="${CSS.escape(id)}"]`), layers, siteDesignPx(detail.site));
       });
+      if (state.view === 'site' && state.siteId) openSitePanel(state.siteId, { animate: false });
+    }
+
+    // ---------------------------------------- a website's pages, under its tile
+    // Like a document's earlier versions: a full-width row opens beneath the tile's row (the grid packs the other
+    // tiles around it), with a notch pointing at the tile. Its pages sit in one row that scrolls sideways.
+    const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    function toggleSite(siteId){
+      siteId = cleanText(siteId);
+      if (state.view === 'site' && state.siteId === siteId) { collapseSite(); return; }
+      state.view = 'site';
+      state.siteId = siteId;
+      state.pageId = '';
+      const cached = state.siteDetails[siteId];
+      if (cleanText(objectValue(state.site).id) !== siteId) {
+        state.site = cached ? cached.site : null;
+        state.pages = cached ? cached.pages : [];
+        state.systemPages = [];
+      }
+      syncRoute({ site: siteId, page: '', view: '', domainSettings: '' });
+      openSitePanel(siteId, { animate: true });
+      loadSite(siteId, { silent: true });
+    }
+    function collapseSite(){
+      state.view = 'sites';
+      state.siteId = '';
+      state.site = null;
+      syncRoute({ site: '', page: '', view: '', domainSettings: '' });
+      closeSitePanel(true);
+    }
+    function closeSitePanel(animate){
+      const panel = state.sitePanel;
+      if (!panel) return;
+      state.sitePanel = null;
+      (panel._handles || []).forEach((h) => { try { h?.destroy?.(); } catch (_) {} });
+      const tile = panel.previousElementSibling;
+      tile?.classList.remove('fmwe-site-open');
+      tile?.querySelector('[data-tile-open]')?.setAttribute('aria-expanded', 'false');
+      if (!animate || calm()) { panel.remove(); return; }
+      panel.classList.remove('open');
+      setTimeout(() => panel.remove(), 260);
+    }
+    function openSitePanel(siteId, { animate }){
+      const tile = root.querySelector(`[data-site-tile="${CSS.escape(siteId)}"]`);
+      if (!tile) return;
+      closeSitePanel(animate);
+      const panel = document.createElement('div');
+      panel.className = 'fmwe-site-panel';
+      panel.dataset.sitePanel = siteId;
+      panel._handles = [];
+      panel.innerHTML = `<div class="fmwe-site-panel-clip"><section class="fmwe-site-panel-box" aria-label="${esc(wt('site_pages', 'Pages'))}">
+          <header class="fmwe-site-panel-head" data-panel-head></header>
+          <div class="fmwe-site-panel-row" data-panel-pages></div>
+        </section></div>`;
+      tile.after(panel);
+      tile.classList.add('fmwe-site-open');
+      tile.querySelector('[data-tile-open]')?.setAttribute('aria-expanded', 'true');
+      state.sitePanel = panel;
+      placeNotch(panel, tile);
+      fillSitePanel(panel);
+      if (!animate || calm()) { panel.classList.add('open', 'still'); return; }
+      void panel.offsetHeight;
+      panel.classList.add('open');
+      setTimeout(() => { if (state.sitePanel === panel) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 260);
+    }
+    function placeNotch(panel, tile){
+      const grid = tile.parentElement.getBoundingClientRect(), box = tile.getBoundingClientRect();
+      panel.style.setProperty('--fmwe-notch', `${Math.round(box.left - grid.left + box.width / 2)}px`);
+    }
+    /** The open site's pages as they are now: a loading row until its pages are here. Run again when they change. */
+    function fillSitePanel(panel = state.sitePanel){
+      if (!panel?.isConnected) return;
+      const siteId = panel.dataset.sitePanel;
+      const site = objectValue(state.site);
+      const ready = cleanText(site.id) === siteId;
+      const listed = objectValue(arrayValue(state.sites).find((s) => cleanText(s.id) === siteId));
+      const shown = ready ? site : listed;
+      const url = liveSiteUrl(shown);
+      panel.querySelector('[data-panel-head]').innerHTML = `
+        <strong>${esc(firstText(shown.name, wt('untitled_site', 'Untitled site')))}</strong>
+        ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(addressOf(shown))} <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : ''}
+        <span class="fmwe-site-panel-tools">
+          <button type="button" class="fmdx-icon-btn" data-panel-settings ${ready ? '' : 'disabled'} aria-label="${esc(wt('tile_site_settings', 'Site settings'))}" data-fm-tooltip="${esc(wt('tile_site_settings', 'Site settings'))}"><i class="fas fa-gear" aria-hidden="true"></i></button>
+          <button type="button" class="fmdx-icon-btn" data-panel-close aria-label="${esc(wt('site_close', 'Close'))}" data-fm-tooltip="${esc(wt('site_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+        </span>`;
+      panel.querySelector('[data-panel-settings]')?.addEventListener('click', () => openSiteSettings());
+      panel.querySelector('[data-panel-close]')?.addEventListener('click', () => { const tile = panel.previousElementSibling; collapseSite(); tile?.querySelector('[data-tile-open]')?.focus({ preventScroll: true }); });
+      const row = panel.querySelector('[data-panel-pages]');
+      (panel._handles || []).forEach((h) => { try { h?.destroy?.(); } catch (_) {} });
+      panel._handles = [];
+      if (!ready || !state.pages.length) {
+        row.innerHTML = '<div class="fmdx-tile fmwe-tile fmwe-tile-wait"><span class="fmdx-thumb fmwe-web-thumb"></span></div>'.repeat(3);
+        return;
+      }
+      row.innerHTML = `${pageTilesHtml(site, false)}
+        <button type="button" class="fmwe-add-page" data-panel-new><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(wt('site_new_page', 'New page'))}</span></button>`;
+      row.querySelector('[data-panel-new]')?.addEventListener('click', () => openNewPageModal());
+      wirePageTiles(row, site, false, panel._handles);
     }
 
     function pageStatusText(page){
@@ -1049,36 +1154,8 @@
       return page.has_unpublished_changes ? wt('tile_live_edited', 'Live · edited') : wt('tile_live', 'Live');
     }
 
-    function renderEmbeddedSite(site, portal){
-      destroyThumbs();
-      // The Portal section is the portal site itself: no bar. A website shows the way back, its name and address.
-      const url = liveSiteUrl(site);
-      root.innerHTML = `
-        <div class="fmwe-shell fmwe-embedded">
-          ${portal ? '' : `<div class="fmwe-embed-bar">
-            <button type="button" class="fmdx-icon-btn" data-we-back aria-label="${esc(wt('tile_all_sites', 'All sites'))}" data-fm-tooltip="${esc(wt('tile_all_sites', 'All sites'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
-            <strong>${esc(firstText(site.name, 'Site'))}</strong>
-            ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(addressOf(site))} <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : ''}
-            <button type="button" class="fmdx-icon-btn" data-we-settings aria-label="${esc(wt('tile_site_settings', 'Site settings'))}" data-fm-tooltip="${esc(wt('tile_site_settings', 'Site settings'))}"><i class="fas fa-gear" aria-hidden="true"></i></button>
-          </div>`}
-          <div class="fmwe-body" data-we-body></div>
-        </div>`;
-      markEditorOpen(root, false);
-      syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
-      root.querySelector('[data-we-back]')?.addEventListener('click', () => gotoSites());
-      root.querySelector('[data-we-settings]')?.addEventListener('click', () => openSiteSettings());
-      const body = root.querySelector('[data-we-body]');
-      if (state.siteLoading && !state.site) {
-        body.innerHTML = `<div class="fmdx-tile-grid fmwe-tiles">${'<div class="fmdx-tile fmwe-tile fmwe-tile-wait"><span class="fmdx-thumb fmwe-web-thumb"></span></div>'.repeat(4)}</div>`;
-        return;
-      }
-      if (state.siteError && !state.site) {
-        body.innerHTML = stateHtml({ icon: 'fa-cloud-bolt', title: wt('tile_site_failed', 'Couldn’t load this site'), message: errorMessage(state.siteError, ''), retry: true });
-        body.querySelector('[data-we-retry]')?.addEventListener('click', () => loadSite(state.siteId));
-        return;
-      }
+    function pageTilesHtml(site, portal){
       const summary = summaryPage();
-      const header = state.pages.find((p) => cleanText(p.role) === 'header');
       const isChrome = (p) => ['header', 'footer'].includes(cleanText(p.role));
       const homeId = cleanText(site.home_page_id);
       const regular = state.pages.filter((p) => !isChrome(p) && cleanText(p.id) !== cleanText(summary?.id))
@@ -1109,24 +1186,59 @@
         name: firstText(page.title, cleanText(page.role) === 'header' ? wt('site_header', 'Header') : wt('site_footer', 'Footer')),
         meta: [cleanText(page.role) === 'header' ? wt('site_header', 'Header') : wt('site_footer', 'Footer'), pageStatusText(page)].join(' · ')
       })));
-      body.innerHTML = `<div class="fmdx-tile-grid fmwe-tiles">${tiles.join('')}</div>`;
-      body.querySelectorAll('[data-page-tile]').forEach((tile) => tile.querySelector('[data-tile-open]')?.addEventListener('click', () => gotoEditor(tile.dataset.pageTile)));
-      body.querySelectorAll('[data-system-tile]').forEach((tile) => tile.querySelector('[data-tile-open]')?.addEventListener('click', () => {
+      return tiles.join('');
+    }
+    function wirePageTiles(container, site, portal, handles = state.thumbHandles){
+      container.querySelectorAll('[data-page-tile]').forEach((tile) => tile.querySelector('[data-tile-open]')?.addEventListener('click', () => gotoEditor(tile.dataset.pageTile)));
+      container.querySelectorAll('[data-system-tile]').forEach((tile) => tile.querySelector('[data-tile-open]')?.addEventListener('click', () => {
         showToast(wt('portal_title', 'Portal'), wt('tile_builtin_toast', 'Built-in portal pages are managed by FirstMate.'), true);
       }));
+      const header = state.pages.find((p) => cleanText(p.role) === 'header');
       requestAnimationFrame(() => {
         if (state.destroyed || state.view !== 'site') return;
         const designPx = designWidthPx();
         const siteId = cleanText(site.id);
-        body.querySelectorAll('[data-page-frame]').forEach(async (frame) => {
+        container.querySelectorAll('[data-page-frame]').forEach(async (frame) => {
           const page = pageById(frame.dataset.pageFrame);
           if (!page) return;
           const pages = (cleanText(page.role) || 'page') === 'page' && !portal && header ? [header, page] : [page];
           const layers = await Promise.all(pages.map((p) => draftOf(siteId, p)));
           if (state.destroyed || state.view !== 'site' || !frame.isConnected) return;
-          paintWebFrame(frame, layers, designPx);
+          paintWebFrame(frame, layers, designPx, handles);
         });
       });
+    }
+
+    function renderEmbeddedSite(site, portal){
+      destroyThumbs();
+      // The Portal section is the portal site itself: no bar. A website shows the way back, its name and address.
+      const url = liveSiteUrl(site);
+      root.innerHTML = `
+        <div class="fmwe-shell fmwe-embedded">
+          ${portal ? '' : `<div class="fmwe-embed-bar">
+            <button type="button" class="fmdx-icon-btn" data-we-back aria-label="${esc(wt('tile_all_sites', 'All sites'))}" data-fm-tooltip="${esc(wt('tile_all_sites', 'All sites'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+            <strong>${esc(firstText(site.name, 'Site'))}</strong>
+            ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(addressOf(site))} <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : ''}
+            <button type="button" class="fmdx-icon-btn" data-we-settings aria-label="${esc(wt('tile_site_settings', 'Site settings'))}" data-fm-tooltip="${esc(wt('tile_site_settings', 'Site settings'))}"><i class="fas fa-gear" aria-hidden="true"></i></button>
+          </div>`}
+          <div class="fmwe-body" data-we-body></div>
+        </div>`;
+      markEditorOpen(root, false);
+      syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
+      root.querySelector('[data-we-back]')?.addEventListener('click', () => gotoSites());
+      root.querySelector('[data-we-settings]')?.addEventListener('click', () => openSiteSettings());
+      const body = root.querySelector('[data-we-body]');
+      if (state.siteLoading && !state.site) {
+        body.innerHTML = `<div class="fmdx-tile-grid fmwe-tiles">${'<div class="fmdx-tile fmwe-tile fmwe-tile-wait"><span class="fmdx-thumb fmwe-web-thumb"></span></div>'.repeat(4)}</div>`;
+        return;
+      }
+      if (state.siteError && !state.site) {
+        body.innerHTML = stateHtml({ icon: 'fa-cloud-bolt', title: wt('tile_site_failed', 'Couldn’t load this site'), message: errorMessage(state.siteError, ''), retry: true });
+        body.querySelector('[data-we-retry]')?.addEventListener('click', () => loadSite(state.siteId));
+        return;
+      }
+      body.innerHTML = `<div class="fmdx-tile-grid fmwe-tiles">${pageTilesHtml(site, portal)}</div>`;
+      wirePageTiles(body, site, portal);
     }
 
     // ============================================================ SITE VIEW
@@ -1134,6 +1246,11 @@
       announceView('site');
       const site = objectValue(state.site);
       const portal = isPortalSite(site);
+      if (section === 'websites') {
+        if (state.sites === null && !state.sitesLoading) loadSites({ silent: true }).then(() => { if (state.view === 'site') render(); });
+        renderSiteList();
+        return;
+      }
       if (section) { renderEmbeddedSite(site, portal); return; }
       root.innerHTML = `
         <div class="fmwe-shell${section ? ' fmwe-embedded' : ''}">
@@ -2744,8 +2861,9 @@
     return {
       // Templates' New: a website on the list, a page inside a site.
       create(){
-        if (state.view === 'site') openNewPageModal();
-        else if (state.view === 'sites' && !portalSection) openNewSiteModal();
+        // On Websites, Templates' New is always a new website (an open site has its own New page tile).
+        if (state.view === 'site' && section !== 'websites') openNewPageModal();
+        else if ((state.view === 'sites' || state.view === 'site') && !portalSection) openNewSiteModal();
       },
       setActive(active){
         state.active = active !== false;
