@@ -117,25 +117,39 @@ test('dev tray in the app: shake, sign in, see issues, screenshot without the tr
   const created=JSON.parse(tracker.filter(c=>c.method==='POST'&&c.path==='/issues').at(-1).body.toString());
   assert.equal(created.project,'w-gpw');assert.equal(created.status,'Ready');assert.equal('title' in created,false,'what is typed is the description; Tracker titles it');
   assert.match(created.description,/^Map pin is offset\n\n!\[Screenshot\]\(https:\/\/tracker\.1m8\.ai\/uploads\/shot\.jpg\)\n\n!\[Screenshot\]\(https:\/\/tracker\.1m8\.ai\/uploads\/shot\.jpg\)\n\n_Filed from the dev tray\. Page: \/ · Screen: 390×844 · App: FirstMate android 1\.0\.9_$/);
-  // A queued issue, opened: what is sent (words and a new screenshot) is added to its description.
-  if(!(await tab.locator('.fm-qt-detail .fm-qt-reply').count()))await tab.click('[data-qt-issue="FM-1"]');
-  const reply=tab.locator('.fm-qt-detail .fm-qt-reply');await reply.waitFor();
-  await reply.locator('.fm-qt-reply-text').fill('Also the label');
-  await reply.locator('.fm-qt-reply-shot').click();await reply.locator('.fm-qt-thumb').waitFor();
-  await reply.locator('.fm-qt-send').click();
-  await tab.waitForFunction(()=>!document.querySelector('.fm-qt-reply .fm-qt-thumb'));
+  // A queued issue, opened: Add turns the box into the issue's, the issue fills the space below, and a new issue's
+  // half-written text waits. What is sent (words and a new screenshot) is added to its description; the box goes back.
+  await tab.fill('.fm-qt-compose .fm-qt-text','Half a thought');
+  if(!(await tab.locator('.fm-qt-detail .fm-qt-addto').count()))await tab.click('[data-qt-issue="FM-1"]');
+  await tab.click('.fm-qt-detail .fm-qt-addto');
+  await tab.locator('.fm-qt-compose .fm-qt-for',{hasText:'FM-1'}).waitFor();
+  assert.equal(await tab.locator('.fm-qt-compose .fm-qt-text').inputValue(),'');
+  assert.equal(await tab.locator('.fm-qt-compose .fm-qt-text').getAttribute('placeholder'),'Add to FM-1');
+  assert.equal(await tab.locator('.fm-qt-compose .fm-qt-go').innerText(),'Send');
+  assert.equal(await tab.locator('.fm-qt-list .fm-qt-group').count(),0,'the issue, not the list');
+  await tab.locator('.fm-qt-context .fm-qt-comment',{hasText:'Fixed on dev'}).waitFor();
+  await tab.fill('.fm-qt-compose .fm-qt-text','Also the label');
+  await tab.click('.fm-qt-compose .fm-qt-shot');await tab.locator('.fm-qt-compose .fm-qt-thumb').waitFor();
+  await tab.click('.fm-qt-compose .fm-qt-go');
+  await tab.locator('.fm-qt-compose .fm-qt-for').waitFor({state:'hidden'});
+  assert.equal(await tab.locator('.fm-qt-compose .fm-qt-text').inputValue(),'Half a thought','back to the new issue');
+  await tab.locator('.fm-qt-list .fm-qt-group').first().waitFor();
   const patched=tracker.filter(c=>c.method==='PATCH'&&c.path==='/issues/FM-1');
   assert.equal(patched.length,1);
   assert.equal(JSON.parse(patched[0].body.toString()).description,'Steps here\n\n![Screenshot](https://tracker.1m8.ai/uploads/x.jpg)\n\nAlso the label\n\n![Screenshot](https://tracker.1m8.ai/uploads/shot.jpg)');
-  // One an agent has: a reply it sees, as the main app's reply box sends.
+  // One an agent has: a reply it sees, as the main app's reply box sends. The × goes back without sending.
   await tab.click('[data-qt-issue="FM-2"]');
-  const running=tab.locator('.fm-qt-detail .fm-qt-reply');await running.waitFor();
-  await running.locator('.fm-qt-reply-text').fill('Make it darker');
-  await running.locator('.fm-qt-send').click();
-  await tab.waitForFunction(()=>true);
-  await (async()=>{for(let i=0;i<50&&!tracker.some(c=>c.path==='/issues/FM-2/reply');i++)await tab.waitForTimeout(100);})();
+  await tab.click('.fm-qt-detail .fm-qt-addto');
+  assert.equal(await tab.locator('.fm-qt-compose .fm-qt-text').getAttribute('placeholder'),'Reply to the agent');
+  await tab.click('.fm-qt-compose .fm-qt-unfor');
+  assert.equal(await tab.locator('.fm-qt-compose .fm-qt-text').inputValue(),'Half a thought');
+  await tab.click('.fm-qt-detail .fm-qt-addto');
+  await tab.fill('.fm-qt-compose .fm-qt-text','Make it darker');
+  await tab.click('.fm-qt-compose .fm-qt-go');
+  await tab.locator('.fm-qt-compose .fm-qt-for').waitFor({state:'hidden'});
   assert.deepEqual(JSON.parse(tracker.find(c=>c.path==='/issues/FM-2/reply').body.toString()),{body:'Make it darker'});
   assert.equal(tracker.some(c=>c.method==='PATCH'&&c.path==='/issues/FM-2'),false,'a running issue is never rewritten');
+  await tab.fill('.fm-qt-compose .fm-qt-text','');
   // Closed from outside the tray (the page closing its dialog, the phone's back): the next shake still opens it.
   await tab.evaluate(()=>document.querySelector('.fm-qt-layer').close());
   await tab.waitForTimeout(1700);
