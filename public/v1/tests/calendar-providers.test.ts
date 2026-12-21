@@ -531,3 +531,22 @@ test("Graph: events translate both ways and bodies Outlook turns into HTML read 
   assert.equal(graphColor("#2563eb"), "lightBlue");
   assert.equal(graphColor("#0891b2"), "lightTeal");
 });
+
+test("Microsoft's keys are entered on the provider keys page and make Outlook sign-in ready", async () => {
+  const { providerAppKeysStatus } = await import("../integrations/provider-app-keys.js");
+  const before = (await providerAppKeysStatus()).find((app) => app.id === "microsoft")!;
+  assert.deepEqual(before.fields.map((f) => [f.key, f.set]), [["microsoft_client_id", false], ["microsoft_client_secret", false]]);
+  assert.equal(before.configured, false);
+  const { saveInternalDocument } = await import("../internal/storage.js");
+  for (const key of ["microsoft_client_id", "microsoft_client_secret"]) await saveInternalDocument("server_config", key, { data: { key, value: `test-${key}` } }, { replace: true });
+  process.env.CONNECTIONS_PUBLIC_ORIGIN = "https://dev.example.test";
+  try {
+    const after = (await providerAppKeysStatus()).find((app) => app.id === "microsoft")!;
+    assert.equal(after.configured, true);
+    assert.equal(after.redirect_uri, "https://dev.example.test/v1/integrations/outlook-calendar/oauth/callback");
+    assert.ok(!JSON.stringify(after).includes("test-microsoft_client_secret"), "a saved secret is never shown");
+  } finally {
+    delete process.env.CONNECTIONS_PUBLIC_ORIGIN;
+    for (const key of ["microsoft_client_id", "microsoft_client_secret"]) await saveInternalDocument("server_config", key, { data: { key, value: "" } }, { replace: true });
+  }
+});

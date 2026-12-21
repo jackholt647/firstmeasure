@@ -47,7 +47,11 @@ made in one service is never brought in again from another: an unlinked event th
   "accounts in any organizational directory and personal Microsoft accounts" (the `common` endpoints), with the
   delegated Graph permissions `offline_access`, `User.Read` and `Calendars.ReadWrite`, and the redirect URI
   `<origin>/v1/integrations/outlook-calendar/oauth/callback` for each host. Without it Settings offers only the sample
-  calendar or says sign-in is not set up.
+  calendar or says sign-in is not set up. A platform administrator enters the keys on the provider keys page
+  (`/v1/integrations/provider-keys`, "Microsoft (Outlook)"), which never shows them again.
+- **The app (2026-12-21).** "FirstMate" in the Entra directory of Jack's Microsoft account, application (client) ID
+  `7cb433db-fe63-4889-a3a2-96082eed69e5`, any Entra tenant plus personal accounts, redirect URIs for `app.1m8.ai` and
+  `dev.1m8.ai`, delegated `Calendars.ReadWrite`, `offline_access`, `User.Read`. No verified publisher yet.
 - **Business accounts.** Most work tenants let a person consent to an app only if its publisher is verified (a
   Microsoft partner account linked to the app). Until then a work account may need its administrator to approve the
   app; personal Outlook.com accounts work either way.

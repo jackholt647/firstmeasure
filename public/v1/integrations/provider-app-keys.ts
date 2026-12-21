@@ -14,6 +14,15 @@ import { PROVIDER_APPS, providerAppConfig, serverConfig, type ProviderApp } from
 
 type Field = { key: string; label: string; options?: { value: string; label: string }[] };
 type Entry = { app: ProviderApp; title: string; note?: string; fields: Field[] };
+/**
+ * An app that signs in through its own code rather than the provider-app framework (Microsoft: Outlook calendar sync,
+ * integrations/outlook-calendar.ts). Its keys are entered here like any other; `config` says whether they are set.
+ */
+type Standalone = { id: string; name: string; idKey: string; secretKey: string; config: () => Promise<{ redirectUri: string; oauthConfigured: boolean }> };
+const STANDALONE: Record<string, Standalone> = {
+  microsoft: { id: "microsoft", name: "Microsoft", idKey: "microsoft_client_id", secretKey: "microsoft_client_secret",
+    config: async () => (await import("./outlook-calendar.js")).outlookCalendarConfig() },
+};
 
 /** Google is left out: its client is also Gmail's and Google Calendar's sign-in, so it is not changed from here. */
 const LISTED: { id: string; title: string; note?: string; labels?: Record<string, string>; extra?: Field[] }[] = [
@@ -28,10 +37,14 @@ const LISTED: { id: string; title: string; note?: string; labels?: Record<string
   { id: "tiktok", title: "TikTok", labels: { tiktok_client_key: "Client key" } },
   { id: "meta", title: "Meta (Facebook and Instagram)", labels: { meta_app_id: "App ID", meta_app_secret: "App secret", meta_login_config_id: "Login configuration ID", meta_webhook_verify_token: "Webhook verify token" } },
   { id: "threads", title: "Threads", labels: { threads_app_id: "App ID", threads_app_secret: "App secret" } },
+  { id: "microsoft", title: "Microsoft (Outlook)", note: "The FirstMate app in Microsoft Entra. Outlook calendar sync signs in through it.", labels: { microsoft_client_id: "Application (client) ID", microsoft_client_secret: "Client secret value" } },
 ];
 
 function entryOf(listed: (typeof LISTED)[number]): Entry {
-  const app = PROVIDER_APPS[listed.id]!;
+  const own = STANDALONE[listed.id];
+  const app: ProviderApp = own
+    ? { id: own.id, name: own.name, authorizationUrl: "", tokenUrl: "", tokenAuth: "body", pkce: true, scopes: [], config: { clientId: [own.idKey], clientSecret: [own.secretKey] }, context: [] } as unknown as ProviderApp
+    : PROVIDER_APPS[listed.id]!;
   const declared: [string | undefined, string][] = [
     [app.config.clientId[0], "Client ID"],
     [app.config.clientSecret[0], "Client secret"],
@@ -56,7 +69,8 @@ async function requireKeysAdministrator(request: Parameters<typeof requirePlatfo
 
 /** Which keys are set. A choice (sandbox or production) is not a key and is shown. */
 async function appStatus(entry: Entry) {
-  const config = await providerAppConfig(entry.app.id);
+  const own = STANDALONE[entry.app.id];
+  const config = own ? await own.config().then((c) => ({ configured: c.oauthConfigured, redirectUri: c.redirectUri, webhookUrl: "" })) : await providerAppConfig(entry.app.id);
   return {
     id: entry.app.id,
     title: entry.title,
