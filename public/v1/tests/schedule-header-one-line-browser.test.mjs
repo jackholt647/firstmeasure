@@ -65,18 +65,69 @@ test('departments and layers are rows of one menu that stays open and counts wha
   await page.close();
 });
 
-test('only what the organization uses is offered: its own active departments, and a layer with an event on the schedule', async () => {
+test('what the organization has is offered: its own active departments with their appointment types, and every layer', async () => {
   const source = (await readFile(new URL('../../libraries/apps/scheduling/app.js', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
   const take = (name) => source.match(new RegExp(`\\n  function ${name}\\([^)]*\\)\\{(?:[^\\n]*\\}(?=\\n)|[\\s\\S]*?\\n  \\})`))[0];
   const scope = vm.createContext({ clean: (value) => String(value ?? '').trim(), escapeHtml: String });
-  vm.runInContext(`var crewMode=false, schedulingConfig=null, allEvents=[], floatingEvents=[], showSalesSchedule=false, showProductionSchedule=true, showOtherSchedule=true;
-    var hiddenAppointmentDepartments=new Set(), hiddenScheduleLayers=new Set(), scheduleLayerList=[{id:'sales',title:'Sales actions'},{id:'marketing',title:'Marketing'}];
-    var eventDepartments=(event)=>event.department_ids||[];
-    ${['schedulingDepartments', 'departmentFiltersOffered', 'noDepartmentFilterOffered', 'departmentVisible', 'departmentFilterItems', 'scheduleLayerToggles'].map(take).join('')}`, scope);
-  const rows = () => vm.runInContext('JSON.stringify([departmentFilterItems().map((item)=>item.label),scheduleLayerToggles().map((item)=>item.label)])', scope);
-  assert.equal(rows(), '[[],[]]');
-  vm.runInContext("schedulingConfig={appointment_catalog:{departments:[{id:'sales',label:'Sales',status:'archived'},{id:'service',label:'Service',status:'active'}]}}; floatingEvents=[{schedule_layer:'marketing',department_ids:['service']}]", scope);
-  assert.equal(rows(), '[["Service"],["Marketing"]]');
+  vm.runInContext(`var crewMode=false, schedulingConfig=null, allEvents=[], floatingEvents=[], showSalesSchedule=false, showProductionSchedule=true, showOtherSchedule=true, presets=[];
+    var hiddenAppointmentDepartments=new Set(), hiddenScheduleLayers=new Set(), hiddenScheduleTypes=new Set(), scheduleLayerList=[{id:'sales',title:'Sales actions'},{id:'marketing',title:'Marketing',types:[{id:'marketing_post',title:'Post'},{id:'marketing_text',title:'Text blast'}]}];
+    var eventDepartments=(event)=>event.department_ids||[], appointmentTypes=()=>presets, appointmentTypeTitle=(preset)=>preset.label, eventTypeId=(event)=>event.type_id||'';
+    var rememberShownSchedules=()=>{}, persistSchedulePreference=()=>{};
+    ${['schedulingDepartments', 'departmentFiltersOffered', 'noDepartmentFilterOffered', 'departmentVisible', 'departmentFilterItems', 'scheduleLayerToggles',
+      'eventHiddenType', 'departmentTypes', 'scheduleTypeRows', 'appointmentTypeFilterItems', 'scheduleParentTypeIds', 'scheduleParentOn', 'setDepartmentShown',
+      'toggleScheduleParent', 'toggleScheduleType', 'rememberScheduleVisibility', 'eventMatchesMode'].map(take).join('')}`, scope);
+  const rows = () => vm.runInContext(`JSON.stringify([...departmentFilterItems(),...appointmentTypeFilterItems(),...scheduleLayerToggles()].map((item)=>[item.label,item.on,...(item.children||[]).map((child)=>child.label+':'+child.on)]))`, scope);
+  // GP-690: layers are offered before any of their events is planned, with their types under them.
+  assert.equal(rows(), '[["Sales actions",true],["Marketing",true,"Post:true","Text blast:true"]]');
+  // An organization with no departments hides appointment types one by one.
+  vm.runInContext("presets=[{id:'apt_repair',label:'Repair',configuration:{department_ids:[]}}]", scope);
+  assert.equal(JSON.parse(rows())[0].join(), 'Repair,true');
+  vm.runInContext(`schedulingConfig={appointment_catalog:{departments:[{id:'sales',label:'Sales',status:'archived'},{id:'service',label:'Service',status:'active'}]}};
+    presets=[{id:'apt_repair',label:'Repair',configuration:{department_ids:['service']}},{id:'apt_warranty',label:'Warranty',configuration:{department_ids:['service']}},{id:'apt_walk',label:'Walkthrough',configuration:{department_ids:[]}}]`, scope);
+  assert.equal(rows(), '[["Service",true,"Repair:true","Warranty:true"],["No department",true,"Walkthrough:true"],["Sales actions",true],["Marketing",true,"Post:true","Text blast:true"]]');
   // A department nobody can switch back on never hides its events.
   assert.equal(vm.runInContext("departmentVisible('sales')", scope), true);
+  const shown = (event) => vm.runInContext(`eventMatchesMode(${JSON.stringify(event)})`, scope);
+  const repair = { department_ids: ['service'], appointment_preset_id: 'apt_repair' };
+  const warranty = { department_ids: ['service'], appointment_preset_id: 'apt_warranty' };
+  const post = { schedule_layer: 'marketing', type_id: 'marketing_post', department_ids: ['service'] };
+  // One type off: the department is partly shown, and only that type's events go.
+  vm.runInContext("toggleScheduleType('apt_repair','department:service')", scope);
+  assert.equal(JSON.parse(rows())[0].join(), 'Service,mixed,Repair:false,Warranty:true');
+  assert.deepEqual([shown(repair), shown(warranty)], [false, true]);
+  // The partly shown department turns every type back on; again, the whole department goes.
+  vm.runInContext("toggleScheduleParent('department:service')", scope);
+  assert.equal(JSON.parse(rows())[0].join(), 'Service,true,Repair:true,Warranty:true');
+  vm.runInContext("toggleScheduleParent('department:service')", scope);
+  assert.equal(JSON.parse(rows())[0].join(), 'Service,false,Repair:false,Warranty:false');
+  assert.deepEqual([shown(repair), shown(warranty)], [false, false]);
+  // A type of a department that is off brings the department back with only that type.
+  vm.runInContext("toggleScheduleType('apt_warranty','department:service')", scope);
+  assert.equal(JSON.parse(rows())[0].join(), 'Service,mixed,Repair:false,Warranty:true');
+  assert.deepEqual([shown(repair), shown(warranty)], [false, true]);
+  // A layer's type is hidden the same way.
+  assert.equal(shown(post), true);
+  vm.runInContext("toggleScheduleType('marketing_post','layer:marketing')", scope);
+  assert.equal(shown(post), false);
+  assert.equal(JSON.parse(rows()).at(-1).join(), 'Marketing,mixed,Post:false,Text blast:true');
+});
+
+test('a row with types draws them indented under it, and a partly shown row is mixed and not counted as shown', async () => {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 700 } });
+  await page.setContent('<main></main>');
+  await page.addScriptTag({ content: library });
+  await page.evaluate(() => {
+    document.querySelector('main').innerHTML = window.PlatformScheduleHeader.html({ title: 'Week', filters: { key: 'show', label: 'Show', title: 'Schedules to show', sections: [
+      { title: 'Departments', items: [{ label: 'Service', on: 'mixed', attrs: 'data-row="service"', children: [{ label: 'Repair', on: false, attrs: 'data-row="repair"' }, { label: 'Warranty', on: true, attrs: 'data-row="warranty"' }] }, { label: 'Sales', on: true, attrs: 'data-row="sales"' }] }
+    ] } });
+  });
+  const summary = page.locator('[data-psh-menu="show"]>summary');
+  assert.equal((await summary.innerText()).trim(), 'Show · 1/2');
+  await summary.click();
+  assert.equal(await page.locator('[data-row="service"]').getAttribute('aria-checked'), 'mixed');
+  assert.equal(await page.locator('[data-row="repair"]').getAttribute('class'), 'psh-child');
+  const left = (selector) => page.locator(selector).locator('.psh-check').evaluate((node) => node.getBoundingClientRect().left);
+  assert.ok(await left('[data-row="repair"]') > await left('[data-row="service"]') + 10, 'types are indented under their department');
+  assert.deepEqual(await page.locator('.psh-pop [data-row]').evaluateAll((nodes) => nodes.map((node) => node.dataset.row)), ['service', 'repair', 'warranty', 'sales']);
+  await page.close();
 });
