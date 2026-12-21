@@ -5064,7 +5064,11 @@
       // as the website's header and footer are: the renderer lays it out at surface / zoom = the design width.
       if (viewIsFill()) return openShell ? Math.min(1, currentViewSurfaceWidth() / (siteDesignWidthPt() * PX_PER_PT)) : 1;
       const pad = openShell ? (state.openSize === "small" ? 10 : 26) : 96; // the stage's padding, and 2 for a fraction of a pixel
-      const availW = Math.max(120, dom.canvas.clientWidth - (gliding ? gliding.room : 0) - pad);
+      // A website page beside the agent is fitted to the surface its sections are laid out on, so it is laid out at
+      // exactly its design width (surface / zoom) and nothing in it is cut off.
+      const availW = openShell && isViewDoc()
+        ? Math.max(120, currentViewSurfaceWidth() - (gliding ? gliding.room : 0))
+        : Math.max(120, dom.canvas.clientWidth - (gliding ? gliding.room : 0) - pad);
       // View docs fit against their actual design width (the root frame may
       // be wider than settings.paper); paged docs keep the paper width.
       const wZoom = availW / ((isViewDoc() ? viewDesignWidthPt() : paper.w_pt) * PX_PER_PT);
