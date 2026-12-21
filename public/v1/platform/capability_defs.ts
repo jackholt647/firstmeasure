@@ -14,7 +14,7 @@ const NEW_BUTTON_WORKFLOW_ITEMS: Array<[string, string]> = [
   ["report", "New Report"],
   ["document", "New Document"],
   ["payment", "New Payment"],
-  ["appointment", "New Appointment"]
+  ["appointment", "New event"]
 ];
 const NEW_BUTTON_DOC_TYPE_ITEMS: Array<[string, string]> = listDocumentTypes()
   .filter((type) => type.id !== "generic")

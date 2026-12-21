@@ -2345,7 +2345,7 @@ ob_start('portalDocumentFilter');
           <button type="button" class="new-menu-item" role="menuitem" data-new-workflow="report"><i class="fas fa-file-lines"></i><span>New Report</span></button>
           <button type="button" class="new-menu-item" role="menuitem" data-new-workflow="document"><i class="fas fa-file-medical"></i><span>Document</span></button>
           <button type="button" class="new-menu-item" role="menuitem" data-new-workflow="payment"><i class="fas fa-money-check-dollar"></i><span>Payment</span></button>
-          <button type="button" class="new-menu-item" role="menuitem" data-new-workflow="appointment"><i class="fas fa-calendar-plus"></i><span>Appointment</span></button>
+          <button type="button" class="new-menu-item" role="menuitem" data-new-workflow="appointment"><i class="fas fa-calendar-plus"></i><span>New event</span></button>
         </div>
       </div>
 
@@ -2816,7 +2816,7 @@ ob_start('portalDocumentFilter');
         // fa-file-circle-plus needs FA 6.1+; the portal ships FA 6.0.
         document: { label: 'New Document', icon: 'fa-file-medical', workflow: 'document' },
         payment: { label: 'New Payment', icon: 'fa-money-check-dollar', workflow: 'payment' },
-        appointment: { label: 'New Appointment', icon: 'fa-calendar-plus', workflow: 'appointment' }
+        appointment: { get label() { return globalThis.PlatformLanguage?.text('platform-schedule-view', 'm_b33a6c1de6132d', 'New event') ?? 'New event'; }, icon: 'fa-calendar-plus', workflow: 'appointment' }
       };
       /* Data-driven document actions: every registered document type is a
          "doc:<type_id>" mode ("New Proposal" = start the create wizard with
@@ -2928,7 +2928,7 @@ ob_start('portalDocumentFilter');
         if (raw === 'off' || raw === 'none' || raw === 'hidden' || raw === 'disabled') return 'off';
         return modes[raw] ? raw : 'report';
       };
-      // The default New menu: Project, Contact, Report, Appointment (leads setup and Settings › Company reorder it; flows
+      // The default New menu: Project, Contact, Report, Event (leads setup and Settings › Company reorder it; flows
       // join below).
       const DEFAULT_MENU_ITEMS = ['project', 'contact', 'report', 'appointment'];
       /* Ordering a report needs order_reports (1M8-227). Until the session's permissions arrive nothing is hidden. */
@@ -2972,7 +2972,7 @@ ob_start('portalDocumentFilter');
           .filter((entry) => entry.config);
         if (!items.length) return;
         menu.innerHTML = items.map(({ id, config }) => {
-          const short = config.label.replace(/^New\s+/i, '');
+          const short = id === 'appointment' ? config.label : config.label.replace(/^New\s+/i, '');
           return `<button type="button" class="new-menu-item" role="menuitem" data-new-workflow="${escText(id)}"><i class="fas ${escText(config.icon)}"></i><span>${escText(short)}</span></button>`;
         }).join('');
       };
@@ -3294,13 +3294,13 @@ ob_start('portalDocumentFilter');
         renderIntake();
         void loadPaymentProjects().then((loaded) => { projects = loaded; renderSearch(); renderMethods(); });
       };
-      /* New appointment is the platform's booking dialog, the one Scheduling's own button opens (GP-677). */
+      /* New event is the platform's booking dialog, the one Scheduling's own button opens (GP-677). */
       const openNewAppointment = async () => {
         try {
           if (!window.FirstMateBooking?.open) throw new Error('Could not open booking.');
           await window.FirstMateBooking.open({ orgId: paymentOrgId() });
         } catch (error) {
-          window.Portal?.ui?.showToast?.('New appointment', error?.message || 'Could not open booking.', false);
+          window.Portal?.ui?.showToast?.(modes.appointment.label, error?.message || 'Could not open booking.', false);
         }
       };
       const runMode = (mode) => {
@@ -3370,7 +3370,7 @@ ob_start('portalDocumentFilter');
       window.addEventListener('fm:perms:updated', setButtonMode);
       window.addEventListener('fm:app-entitlements:updated', setButtonMode);
       window.addEventListener('fm:language:updated', setButtonMode);
-      Promise.resolve(window.PlatformLanguage?.ensure?.(['platform'])).then(setButtonMode).catch(() => null);
+      Promise.resolve(window.PlatformLanguage?.ensure?.(['platform', 'platform-schedule-view'])).then(setButtonMode).catch(() => null);
       setButtonMode();
     })();
 
