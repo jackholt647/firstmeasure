@@ -367,6 +367,31 @@ test('an edit is saved as the draft, published on Publish, and a change from els
   });
 });
 
+test('a phone has Doc and Visual, Publish is its icon, and it asks before publishing (GP-686)', async () => {
+  await withStudio({ viewport: { width: 433, height: 870 } }, async (page) => {
+    await page.evaluate(() => { window.__asked = []; window.PlatformUI = { confirm: (message, options) => { window.__asked.push(options.title); return Promise.resolve(window.__answer); } }; });
+    assert.deepEqual(await page.locator('.fmde-modebtn').allTextContents(), ['Doc', 'Visual'], 'no Preview on a phone');
+    const publish = page.locator('[data-tpl-publish]');
+    assert.equal(await publish.locator('span').evaluate((span) => getComputedStyle(span).display), 'none', 'Publish is its icon alone');
+    assert.equal(await publish.getAttribute('aria-label'), 'Publish');
+    assert.ok((await box(page, '[data-tpl-publish]')).width <= 36);
+    await page.evaluate(() => window.__elsewhere((doc) => { doc.pages[0].children[0].children[2].props.blocks[0].runs[0].text = 'Work starts on Monday.'; }));
+    await page.locator('[data-tpl-save-state][data-state=draft]').waitFor();
+    await page.evaluate(() => { window.__answer = false; });
+    await page.locator('[data-tpl-publish]:not([disabled])').click();
+    await page.waitForFunction(() => window.__asked.length === 1);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.__server.publishes.length), 0, 'Not yet publishes nothing');
+    await page.evaluate(() => { window.__answer = true; });
+    await page.locator('[data-tpl-publish]:not([disabled])').click();
+    await page.waitForFunction(() => window.__server.publishes.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.__asked), ['Publish this template?', 'Publish this template?']);
+  });
+  await withStudio({ viewport: { width: 1440, height: 900 } }, async (page) => {
+    assert.deepEqual(await page.locator('.fmde-modebtn').allTextContents(), ['Doc', 'Visual', 'Preview'], 'a desktop keeps Preview');
+  });
+});
+
 test('without the agent the editor fills the page with its way back', async () => {
   await withStudio({ agent: false, viewport: { width: 1180, height: 800 } }, async (page, { shot }) => {
     assert.equal(await page.locator('.fma-ws-chat').count(), 0);
