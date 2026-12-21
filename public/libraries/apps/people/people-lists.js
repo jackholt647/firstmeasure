@@ -67,7 +67,7 @@
         </div>`).join('') || `<div class="pp-state"><i class="fas ${esc(options.icon || 'fa-list')}" aria-hidden="true"></i><strong>${esc(options.empty || t('nothing_here', 'Nothing here yet'))}</strong>${options.onNew ? `<button type="button" class="pp-btn" data-list-new>${esc(options.newLabel || t('new', 'New'))}</button>` : ''}</div>`}</div>`, { key:(node) => node.dataset?.typeId ?? null });
     };
     const modal = People.entityModal.open({
-      label:options.title, opener:options.opener, footer:false,
+      label:options.title, icon:options.icon || 'fa-list', opener:options.opener, footer:false,
       summary(summaryHost){ summaryHost.innerHTML = kit.summary({ kind:'list', id:options.title, name:options.title, icon:options.icon || 'fa-list', color:options.color || '#475467', pills:[], facts:[], sections:[] }, 'panel'); },
       actions:() => [],
       tabs:[{ id:'list', needs:null, label:options.title, icon:options.icon || 'fa-list', mount(panel){ host = panel; draw(); return {}; } }],
@@ -144,7 +144,7 @@
     }
     const entity = data.entityFor(forGroups ? 'resource_group_kind' : 'organization_connection_type', id, current().name);
     const modal = People.entityModal.open({
-      label:current().name || id, opener:options.opener,
+      label:current().name || id, icon:forGroups ? kit.ICONS.users : kit.ICONS.company, opener:options.opener,
       summary:drawSummary,
       actions:() => can.settings ? [{ id:'archive', needs:(forGroups ? 'groups.edit' : 'companies.edit'), icon:'fa-box-archive', label:t('archive', 'Archive'), tone:'danger', disabled:data.typeUsage(kind, id).length > 0, onClick:async (button) => { if (await archiveConfirm(button, current().name)) guarded(async () => { await data.saveType({ kind, id, name:current().name, status:'archived' }); modal.close(true); }, t('not_archived', 'Not archived')); } }] : [],
       tabs:[
