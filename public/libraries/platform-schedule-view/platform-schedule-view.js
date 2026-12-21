@@ -932,8 +932,8 @@
       .prs-day.muted .prs-day-num{color:#98a2b3}
       .prs-day-top{display:flex;align-items:center;gap:0;height:18px;margin-bottom:2px;min-width:0}
       .prs-day-top .prs-day-num{margin-bottom:0}
-      .prs-day-open{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:0;height:18px;margin:0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--fm-text-muted,#667085);font-size:10px;line-height:1;opacity:0;overflow:hidden;cursor:pointer;pointer-events:none;transition:width .16s ease,margin .16s ease,opacity .16s ease,background .12s ease,color .12s ease}
-      .prs-day-hover .prs-day-open,.prs-day-open:focus-visible{width:20px;margin-left:4px;opacity:1;pointer-events:auto}
+      .prs-day-open{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:20px;height:18px;margin:0 -24px 0 4px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--fm-text-muted,#667085);font-size:10px;line-height:1;opacity:0;cursor:pointer;transition:margin .16s ease,opacity .16s ease,background .12s ease,color .12s ease}
+      .prs-day-hover .prs-day-open,.prs-day-open:focus-visible,.prs-day-open:hover{margin-right:0;opacity:1}
       .prs-day-open:hover,.prs-day-open:focus-visible{background:rgba(15,23,42,.08);color:var(--primary-readable,var(--primary,#d93025));outline:none}
       .prs-day-open:focus-visible{box-shadow:0 0 0 2px var(--primary-readable,var(--primary,#d93025))}
       @media (prefers-reduced-motion:reduce){.prs-day-open{transition:none}}
