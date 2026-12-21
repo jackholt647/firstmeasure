@@ -170,7 +170,12 @@
     const settings = merge(SETTINGS, options.settings);
     const project = { id: 'sample_project', display_name: CUSTOMER, title: PROJECT, project_title: PROJECT, name: PROJECT, address: ADDRESS, summary: 'Roof replacement with new gutters' };
     const portal = { id: 'sample_portal', status: 'active', public_uuid: '', preview_uuid: 'sample', customer: { name: CUSTOMER, email: 'jordan.rivera@example.com', phone: '9375550142' }, active_project_id: project.id };
-    const resources = { proposals: [], schedule_events: scheduleEvents, appointment: null, documents, checklists, punch_lists: [], payments: [], signatures: [] };
+    const payments = [
+      { id: 'sample_due_deposit', kind: 'obligation', label: 'Deposit', status: 'due', amount_cents: 613500, amount_remaining_cents: 613500, invoice_number: 'INV-1042', document_token: INVOICE },
+      { id: 'sample_due_final', kind: 'obligation', label: 'Final payment', status: 'scheduled', amount_cents: 1431500, amount_remaining_cents: 1431500, due_at: at(9) },
+      { id: 'sample_paid_inspection', kind: 'payment', label: 'Inspection fee', status: 'paid', amount_cents: 15000, paid_at: at(-12, 12) }
+    ];
+    const resources = { proposals: [], schedule_events: scheduleEvents, appointment: null, documents, checklists, punch_lists: [], payments, signatures: [] };
     const bundle = { portal, project, media, resources, settings, tabs, portal_pages: null, feedback: null, sharing: null, customer_uploads: [], media_comments: [] };
     return {
       ok: true, sample: true, preview: true, online_payments: true,
