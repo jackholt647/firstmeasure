@@ -91,6 +91,11 @@ test("a flow that ensures a project: opened without one, the project found, the 
   await show.execute(showing, { widget: "order_type", set: { property_type: "commercial" } }, "w1");
   // A part of the order's left column (GP-364) is always a card in the conversation, never the right side.
   assert.deepEqual(showing.renders[0], { type: "agentic_widget", widget: "order_type", inline: true, set: { property_type: "commercial" } });
+  // Templates' New (GP-707, flow studio_new): the agent picks what to make, and its name, in the picker beside it.
+  assert.ok((show.parameters as any).properties.set.properties.make && (show.parameters as any).properties.set.properties.name);
+  const picking2 = run(owner, "agentic-flow:studio_new:~u1");
+  agentic.pushWidgetRender(picking2, { widget: "make", open: true, set: { make: "Proposal", name: "Roof replacement proposal" } });
+  assert.deepEqual(picking2.renders[0], { type: "agentic_widget", widget: "make", open: true, set: { make: "Proposal", name: "Roof replacement proposal" } });
 
   // From the global assistant: the flow opens over the page, about a project, a contact or neither.
   const start = agentic.agenticFlowTools.find((tool) => tool.name === "agentic_flow_start")!;
