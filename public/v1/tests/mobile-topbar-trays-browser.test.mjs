@@ -456,6 +456,33 @@ test('phone: an app takes the header search over while its tab is open, and give
   } finally { await browser.close(); }
 });
 
+test('phone: a screen with no room hides the header search while its tab holds it, and gives it back', async () => {
+  const studio = await read('libraries/apps/documents/studio.js');
+  assert.match(studio, /hidePhoneSearch\?\.\('documents_studio'\)/, 'an open template hides the header search (GP-685)');
+  const browser = await launch();
+  try {
+    const { context, page, errors } = await openShell(browser, { width: 433, height: 814 });
+    const search = page.locator('#mobilePlatformGlobalSearch'), bar = page.locator('.mobile-topbar');
+    const before = (await bar.boundingBox()).height;
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('fm:portal-tab:activated', { detail: { id: 'documents_studio' } }));
+      window.releaseHidden = window.Portal.topbar.hidePhoneSearch('documents_studio');
+    });
+    assert.equal(await search.isVisible(), false, 'no header search');
+    assert.ok((await bar.boundingBox()).height < before - 30, 'the bar is one row');
+    // Another tab has its search; back on this one it is hidden again until released.
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('fm:portal-tab:activated', { detail: { id: 'projects' } })));
+    assert.equal(await search.isVisible(), true);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('fm:portal-tab:activated', { detail: { id: 'documents_studio' } })));
+    assert.equal(await search.isVisible(), false);
+    await page.evaluate(() => { window.releaseHidden(); window.releaseHidden(); });
+    assert.equal(await search.isVisible(), true, 'released: the search is back');
+    assert.equal((await bar.boundingBox()).height, before);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally { await browser.close(); }
+});
+
 test('phone: two header actions or fewer show as icon buttons instead of More, a third brings More back', async () => {
   const browser = await launch();
   try {
