@@ -229,7 +229,8 @@ button.fm-booking-chip{cursor:pointer;transition:background .15s}button.fm-booki
 
 /* ── The page (wider screens, 2026-12-20): the type and the project on the left, the time on the right, the booking so
    far in the footer. Every piece is the phone's own (type cards, inline project search, sheets), side by side. ── */
-#fm-booking-dialog:not(.fm-booking-steps){--fm-bk-accent:var(--primary,#d93025);--fm-bk-ease:cubic-bezier(.22,1,.36,1);container:fmbk/inline-size;width:min(1120px,calc(100vw - 48px));height:min(800px,calc(100dvh - 48px));max-height:none;padding:0;border:0;border-radius:18px;overflow:hidden;box-shadow:0 32px 90px #10182847}
+#fm-booking-dialog:not(.fm-booking-steps){--fm-bk-accent:var(--primary,#d93025);--fm-bk-ease:cubic-bezier(.22,1,.36,1);container:fmbk/inline-size;padding:0;overflow:hidden}
+@media(min-width:721px){#fm-booking-dialog:not(.fm-booking-steps){width:min(1120px,calc(100vw - 48px));height:min(800px,calc(100dvh - 48px));max-height:none;border:0;border-radius:18px;box-shadow:0 32px 90px #10182847}}
 #fm-booking-dialog:not(.fm-booking-steps)[open]{display:flex;flex-direction:column}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-booking-head{flex:none;display:flex;align-items:center;gap:12px;margin:0;padding:14px 18px 14px 20px;border-bottom:1px solid #eaecf0;background:linear-gradient(100deg,rgba(var(--primary-rgb,217,48,37),.09),rgba(var(--primary-rgb,217,48,37),0) 55%)}
 #fm-booking-dialog .fm-booking-badge{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--fm-bk-accent);color:var(--on-primary,#fff);font-size:16px;box-shadow:0 6px 14px rgba(var(--primary-rgb,217,48,37),.28)}

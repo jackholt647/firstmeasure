@@ -54,21 +54,28 @@ test('presets request a named assignee up front; advanced changes become Custom 
       return FirstMateBooking.open({orgId:'org',projectId:'project',lockProject:true});
     });
     await page.locator('[data-preset-button=consultation]').first().click();
-    assert.equal(await page.locator('[data-advanced]').getAttribute('open'),null);
-    await page.locator('.fm-ap-quick [data-people-picker] summary').click();await page.locator('.fm-ap-quick [data-specific]').check();await page.locator('.fm-ap-quick [data-people-picker] summary').click();
-    await page.locator('[data-advanced]>summary').click();
+    // A page shows the type, the project and the time side by side; Advanced is a sheet over it.
+    assert.equal(await page.locator('[data-col=side] [data-page-step]').evaluateAll(els=>els.map(el=>el.dataset.pageStep)).then(ids=>ids.join()),'type,project');
+    assert.equal(await page.locator('[data-col=main] [data-page-step]').evaluateAll(els=>els.map(el=>el.dataset.pageStep)).then(ids=>ids.join()),'when');
+    assert.equal(await page.locator('#fm-booking-sheet').isVisible(),false);
+    await page.locator('.fm-ap-step-quick [data-people-picker] summary').click();await page.locator('.fm-ap-step-quick [data-specific]').check();await page.locator('.fm-ap-step-quick [data-people-picker] summary').click();
+    const advanced=async()=>{await page.locator('.fm-booking-advanced').click();await page.locator('#fm-booking-sheet.open').waitFor();};
+    const doneSheet=async()=>{await page.locator('#fm-booking-sheet [data-sheet-done]').click();await page.locator('#fm-booking-sheet').waitFor({state:'hidden'});};
+    await advanced();
     await page.locator('label:has(>[data-delivery])').click();
     await page.locator('label:has(>[data-department][value=production])').click();await page.locator('label:has(>[data-window-toggle])').click();
     await page.locator('[data-window]').fill('240');await page.locator('[data-window]').press('Tab');
     await page.locator('label:has(>[data-recurring])').click();
+    await doneSheet();
     assert.equal(await page.locator('[data-preset-button=""]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('[data-manage],[data-save-preset]').count(),0);
     const selected=await page.evaluate(()=>window.requests.at(-1).configuration);
     assert.deepEqual(selected.department_ids,['sales','production']);assert.equal(selected.delivery,true);assert.equal(selected.recurrence.frequency,'weekly');assert.equal(selected.window_minutes,240);assert.equal(selected.duration_minutes,60);
     assert.deepEqual(selected.requirements[0].subject_keys,['organization_user:person']);
     assert.equal(await page.locator('[data-project] input').isDisabled(),true);
-    await page.locator('[data-timing]').selectOption('days');
+    await advanced();await page.locator('[data-timing]').selectOption('days');await doneSheet();
     assert.equal(await page.locator('[data-duration]').count(),0);
     await page.locator('[data-duration-preset="3"]').click();
+    await advanced();
     await page.getByLabel('Location presets',{exact:true}).click();await page.locator('[data-location-preset="1"]').click();
     assert.equal(await page.locator('[data-address]').getAttribute('placeholder'),'Company office address');
     const days=await page.evaluate(()=>window.requests.at(-1).configuration);assert.equal(days.timing_mode,'days');assert.equal(days.duration_days,3);assert.equal(days.location.mode,'company_office');
@@ -94,7 +101,7 @@ test('direct Scheduling entry loads booking without the app manifest', async () 
     await page.addScriptTag({content:scheduling.slice(scheduling.indexOf('  const bookingScriptUrl'),scheduling.indexOf('  const cfg =')) + '\nwindow.openBookingWidget = openBookingWidget;'});
     await page.evaluate(() => window.openBookingWidget());
     assert.equal(await page.getByRole('dialog').isVisible(),true);
-    assert.equal(await page.locator('.fm-ap-project').isVisible(),true);assert.equal(await page.locator('[data-save-preset]').count(),0);
+    assert.equal(await page.locator('[data-step=project] [data-project] input').isVisible(),true);assert.equal(await page.locator('[data-save-preset]').count(),0);
   } finally { await browser.close(); }
 });
 test('shared picker rejects stale responses, books once, and public embeds retain their calendar styling', async () => {
@@ -138,7 +145,8 @@ test('shared picker rejects stale responses, books once, and public embeds retai
     await page.setViewportSize({width:1100,height:850});
     if (process.env.BOOKING_SCREENSHOT) await page.screenshot({path:process.env.BOOKING_SCREENSHOT});
     await page.getByRole('button',{name:'Create event',exact:true}).click();
-    await page.getByText('Event created.',{exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Event created'}).waitFor();
+    assert.equal(await page.locator('.fm-booking-columns').isVisible(),false,'what was made takes the panels\' place');
     assert.equal(await page.evaluate(() => window.bookings.length),1);
     assert.equal(await page.evaluate(() => window.bookings[0].start_at),'2026-10-05T15:00:00Z');
     assert.equal(await page.evaluate(() => 'project_id' in window.bookings[0]),false);
@@ -227,7 +235,7 @@ test('versioned booking loads the new UI when old lazy scripts remain in the bro
   res.end(name==='booking.css'?styles:scripts[name]||'');
  });await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${server.address().port}`;
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- try{const page=await bookingPage(browser,);await page.goto(base+'/warm');assert.equal(await page.evaluate(()=>FirstMateBooking.old),true);await page.goto(base+'/new');await page.evaluate(async()=>{window.PlatformAPI={projects:{list:async()=>({documents:[]})},appointments:{catalog:async()=>({catalog:{departments:[],groups:[],presets:[]},resources:[]}),preview:async()=>({slots:[]}),book:async()=>({ok:true})}};await FirstMateBooking.open({orgId:'org'});});await page.locator('.fm-ap-presets').waitFor();assert.equal(await page.locator('[data-advanced]>summary').innerText(),'Advanced');assert.equal(await page.locator('[data-manage]').count(),0);for(const name of ['configuration.js','availability.js','booking.css'])assert.ok(requests.some(url=>url.endsWith(name+'?v=release-new')),name);assert.equal(requests.filter(url=>url==='/libraries/appointment-booking/configuration.js').length,1);
+ try{const page=await bookingPage(browser,);await page.goto(base+'/warm');assert.equal(await page.evaluate(()=>FirstMateBooking.old),true);await page.goto(base+'/new');await page.evaluate(async()=>{window.PlatformAPI={projects:{list:async()=>({documents:[]})},appointments:{catalog:async()=>({catalog:{departments:[],groups:[],presets:[]},resources:[]}),preview:async()=>({slots:[]}),book:async()=>({ok:true})}};await FirstMateBooking.open({orgId:'org'});});await page.locator('[data-step=type] .fm-ap-step-types').waitFor();assert.equal(await page.locator('.fm-booking-advanced').innerText(),'Advanced');assert.equal(await page.locator('[data-manage]').count(),0);for(const name of ['configuration.js','availability.js','booking.css'])assert.ok(requests.some(url=>url.endsWith(name+'?v=release-new')),name);assert.equal(requests.filter(url=>url==='/libraries/appointment-booking/configuration.js').length,1);
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
 // GP-471: with previewDays the calendar asks for a month in one request and never one day at a time; the answers are the same.
@@ -237,19 +245,29 @@ for(const batch of [false,true])test(`multi-day ranges cross months, exclude cre
  await page.evaluate(async(batch)=>{window.singles=0;window.batches=[];const base={title:'Installation',department_ids:[],delivery:false,timing_mode:'days',duration_days:2,location:{mode:'none',address:''},duration_minutes:60,window_minutes:60,slot_minutes:30,requirements:[],recurrence:null};window.booked=[];window.PlatformAPI={projects:{list:async()=>({documents:[]})},appointments:{catalog:async()=>({catalog:{departments:[],groups:[],presets:[{id:'installation',label:'Installation',configuration:base}]},resources:[]}),preview:async(org,input)=>{window.singles++;const start=new Date(input.date+'T00:00:00Z'),end=new Date(+start+input.configuration.duration_days*86400000),blocked=new Date('2026-11-03T00:00:00Z');return {slots:[{start_at:start.toISOString(),available:!(start<=blocked&&end>blocked),window_end_at:end.toISOString()}]};},...(batch?{previewDays:async(org,input)=>{window.batches.push(input.requests.length);const one=window.PlatformAPI.appointments.preview;const days=[];for(const r of input.requests){days.push({date:r.date,duration_days:r.duration_days,slots:(await one(org,{date:r.date,configuration:{...input.configuration,duration_days:r.duration_days}})).slots});window.singles--;}return {staffing:[],days};}}:{}),book:async(org,input)=>window.booked.push(input)}};await FirstMateBooking.open({orgId:'org',date:'2026-10-30'});},batch);
  await page.evaluate(()=>{window.singles=0;});await page.locator('[data-preset-button=installation]').first().click();assert.equal(await page.locator('.fmle-time-panel').count(),0);assert.equal(await page.locator('[data-duration-preset="7"]').innerText(),'1 week');await page.locator('[data-range-date="2026-10-30"]').click();await page.waitForFunction(()=>!document.querySelector('.fm-booking-footer [data-create]').disabled);assert.match(await page.locator('[data-range-end]').innerText(),/Oct 31/);
  await page.locator('[data-range-field=end]').click();await page.locator('[data-range-month="1"]').click();await page.locator('[data-range-date="2026-11-02"]').click();await page.waitForFunction(()=>!document.querySelector('.fm-booking-footer [data-create]').disabled);assert.match(await page.locator('[data-range-end]').innerText(),/Nov 2/);assert.equal(await page.locator('[data-days]').inputValue(),'4');assert.equal(await page.locator('[data-range-date="2026-11-03"]').isDisabled(),true);assert.equal(await page.locator('[data-range-date="2026-11-01"]').evaluate(el=>el.classList.contains('in-range')),true);
- await page.setViewportSize({width:390,height:844});assert.ok(await page.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight+1));await page.locator('.fm-booking-footer [data-create]').click();await page.getByText('Event created.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.booked[0].configuration.duration_days),4);assert.equal(await page.evaluate(()=>window.booked[0].start_at),'2026-10-30T00:00:00.000Z');
+ await page.setViewportSize({width:390,height:844});assert.ok(await page.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight+1));await page.locator('.fm-booking-footer [data-create]').click();await page.getByRole('heading',{name:'Event created'}).waitFor();assert.equal(await page.evaluate(()=>window.booked[0].configuration.duration_days),4);assert.equal(await page.evaluate(()=>window.booked[0].start_at),'2026-10-30T00:00:00.000Z');
  if(batch){assert.equal(await page.evaluate(()=>window.singles),0,'no day is asked for on its own');assert.ok(await page.evaluate(()=>window.batches.length&&window.batches.every(n=>n>1)),'each month is one request');}
  }finally{await browser.close();}
 });
-test('project defaults supply the title, manual names survive, and project popovers fully dismiss',async()=>{
+test('project defaults supply the title, manual names survive, and chosen results fold away',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{const page=await bookingPage(browser,);await page.route('http://localhost/**',r=>r.fulfill({body:'<body style="font-family:Georgia"></body>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
  await page.evaluate(async()=>{window.requests=[];window.PlatformAPI={search:{projectsAndContacts:async()=>({results:[{id:'a',title:'Oak roof project'},{id:'b',title:'Pine siding project'}]})},projects:{get:async(org,id)=>({document:{id,data:{title:id==='a'?'Oak roof project':'Pine siding project',address:'123 Street'}}})},appointments:{catalog:async()=>({catalog:{departments:[],groups:[],presets:[{id:'sales',label:'Sales',configuration:{title:'Sales appointment'}}]},resources:[]}),preview:async(org,input)=>{window.requests.push(input);return {slots:[]};},book:async()=>({ok:true})}};await FirstMateBooking.open({orgId:'org'});});
- // GP-183: the appointment's name comes first, then the project, then the address, left to right.
- const row=await page.locator('.fm-ap-context>*').evaluateAll(els=>els.map(el=>({part:el.matches('.fm-ap-name')?'name':el.matches('[data-project-slot]')?'project':el.matches('.fm-ap-location')?'address':el.className,left:el.getBoundingClientRect().left})));assert.deepEqual(row.map(item=>item.part),['name','project','address']);assert.ok(row[0].left<row[1].left&&row[1].left<row[2].left);
- const summary=page.locator('.fm-ap-project>summary');await summary.click();await page.getByRole('option',{name:'Oak roof project',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-title-label]').textContent==='Oak roof project');assert.equal(await page.locator('.fm-ap-project').getAttribute('open'),null);assert.equal(await page.locator('.fm-ap-project .fm-ap-popover').isVisible(),false);
- await summary.click();await page.getByRole('heading',{name:'New appointment'}).click();assert.equal(await page.locator('.fm-ap-project .fm-ap-popover').isVisible(),false);await summary.click();await page.keyboard.press('Escape');assert.equal(await page.locator('dialog').isVisible(),true);assert.equal(await page.locator('.fm-ap-project .fm-ap-popover').isVisible(),false);
- await page.locator('.fm-ap-name>summary').click();await page.locator('[data-title]').fill('Roof walk');await page.locator('[data-title]').press('Tab');await summary.click();await page.getByRole('combobox').fill('Pine');await page.getByRole('option',{name:'Pine siding project',exact:true}).click();await page.locator('[data-preset-button=sales]').first().click();assert.equal(await page.locator('[data-title-label]').innerText(),'Roof walk');await page.locator('.fm-ap-name>summary').click();await page.locator('[data-title]').fill('');await page.locator('[data-title]').press('Tab');assert.equal(await page.locator('[data-title]').inputValue(),'Pine siding project');assert.equal(await page.locator('[data-title]').evaluate(el=>el.checkValidity()),true);assert.equal(await page.locator('#fm-booking-title').evaluate(el=>getComputedStyle(el).fontFamily),await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily));
+ // The appointment is named after the project chosen; a name typed survives another project; cleared, it is the project's again.
+ const search=page.getByRole('combobox',{name:'Search projects or type an address'});
+ const advanced=async()=>{await page.locator('.fm-booking-advanced').click();await page.locator('#fm-booking-sheet.open').waitFor();};
+ const doneSheet=async()=>{await page.locator('#fm-booking-sheet [data-sheet-done]').click();await page.locator('#fm-booking-sheet').waitFor({state:'hidden'});};
+ await search.fill('Oak');await page.getByRole('option',{name:'Oak roof project',exact:true}).click();
+ // Once chosen, the results fold away and the footer names the project.
+ await page.waitForFunction(()=>!document.querySelector('.fm-project-results')?.checkVisibility?.());
+ await page.waitForFunction(()=>/Oak roof project/.test(document.querySelector('[data-summary-bar]').textContent));
+ await advanced();await page.waitForFunction(()=>document.querySelector('[data-title]').value==='Oak roof project');
+ await page.locator('[data-title]').fill('Roof walk');await page.locator('[data-title]').press('Tab');await doneSheet();
+ await search.fill('Pine');await page.getByRole('option',{name:'Pine siding project',exact:true}).click();await page.locator('[data-preset-button=sales]').first().click();
+ await advanced();assert.equal(await page.locator('[data-title]').inputValue(),'Roof walk');
+ await page.locator('[data-title]').fill('');await page.locator('[data-title]').press('Tab');assert.equal(await page.locator('[data-title]').inputValue(),'Pine siding project');assert.equal(await page.locator('[data-title]').evaluate(el=>el.checkValidity()),true);
+ await doneSheet();assert.equal(await page.locator('dialog').isVisible(),true);
+ assert.equal(await page.locator('#fm-booking-title').evaluate(el=>getComputedStyle(el).fontFamily),await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily));
  }finally{await browser.close();}
 });
 
@@ -446,7 +464,6 @@ test('a type that needs a project hides No project; the New project step uses Go
   await page.locator('.fm-ap-type[data-preset-button=sales]').click();
   await page.waitForFunction(()=>document.querySelector('[data-step=project]:not([hidden])'));
   assert.equal(await none.isVisible(),false,'a sales appointment cannot be booked without a project');
-  assert.equal(await page.locator('[data-needs-project]').innerText(),'“Sales appointment” needs a project.');
   await search.fill('42 Unknown Road');await page.waitForTimeout(400);
   assert.equal(await page.getByRole('option',{name:/Use “42 Unknown Road”/}).count(),0,'nor with just an address');
   // The footer does not stretch: Previous on the left, New project and a narrow Next together on the right.
@@ -564,14 +581,14 @@ test('a company with no crews or subcontractors is told they are not added yet, 
   });
   await page.locator('.fm-ap-type[data-preset-button=install]').click();
   const note=page.locator('[data-staffing-note]');await note.waitFor();
-  assert.equal(await note.locator('strong').innerText(),'No one is set up to do these yet.');
-  assert.equal(await note.locator('small').innerText(),'It will be marked unassigned.');
+  assert.equal(await note.locator('strong').innerText(),'No one to assign');
+  assert.equal(await note.locator('small').count(),0);
   // Once there are crews but none can go, the note says none is available.
   await page.evaluate(()=>{window.teams={groups:2,companies:0};});const seen=await page.evaluate(()=>window.previews);
   await page.locator('[data-step=when] [data-duration-preset="30"]').first().click();
   await page.waitForFunction(n=>window.previews>n&&document.querySelector('[data-staffing-note]')?.dataset.staffingNote==='groups',seen);
   assert.equal(await note.locator('strong').innerText(),'No crews or subcontractors available');
-  assert.equal(await note.locator('small').innerText(),'It will be marked unassigned.');
+  assert.equal(await note.locator('small').count(),0);
  }finally{await browser.close();}
 });
 
@@ -595,8 +612,8 @@ test('every note with a Set up says the same short thing: nobody yet, marked una
    },role);
    await page.locator('.fm-ap-type[data-preset-button=visit]').click();
    const note=page.locator('[data-staffing-note]');await note.waitFor();
-   assert.equal(await note.locator('strong').innerText(),'No one is set up to do these yet.',role);
-   assert.equal(await note.locator('small').innerText(),'It will be marked unassigned.',role);
+   assert.equal(await note.locator('strong').innerText(),'No one to assign',role);
+   assert.equal(await note.locator('small').count(),0,role);
    assert.equal(await note.locator('[data-staffing-setup]').count(),1,role);
    await page.getByRole('button',{name:'Close appointment booking'}).click();await page.locator('dialog').waitFor({state:'detached'});
   }
@@ -726,12 +743,11 @@ test('typeIds limits the types: one opens on the next step (no type step, no Bac
   await page.locator('[data-prev]').click();assert.equal(await visibleStep(page),'type');
   await page.close();
 
-  // One type on a page: the type line is locked to it, with no Custom and no More.
+  // One type on a page: its card alone, chosen, with no Custom, New type or More.
   page=await open({width:1100,height:900},{typeIds:['replacement']});
   await page.waitForFunction(()=>window.previews.length);
-  assert.equal(await page.locator('.fm-ap-presets [data-preset-button]').count(),0);
-  assert.equal(await page.locator('.fm-ap-presets [data-type-locked]').innerText(),'Roof replacement');
-  assert.equal(await page.locator('.fm-ap-more').count(),0);
+  assert.deepEqual(await page.locator('[data-step=type] [data-preset-button]').evaluateAll(els=>els.map(el=>[el.dataset.presetButton,el.getAttribute('aria-pressed')])),[['replacement','true']]);
+  assert.equal(await page.locator('.fm-ap-type-custom,[data-new-type],[data-more-types]').count(),0);
   assert.equal(await page.evaluate(()=>window.previews.at(-1).configuration.preset_id),'replacement');
   await page.close();
 
