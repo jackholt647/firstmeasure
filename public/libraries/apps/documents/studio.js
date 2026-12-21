@@ -858,7 +858,7 @@
       token.host?.remove();
       window.PlatformAssistant?.dock?.syncButton?.();
       if (!toList) return;
-      root.querySelector(':scope > [data-studio-lists]')?.removeAttribute('hidden');
+      root.querySelector(':scope > [data-studio-lists]')?.style.removeProperty('display');
       state.view = 'list';
       releaseEditorSidebar();
       render();
@@ -875,7 +875,7 @@
       const title = titles[section] || titles.templates;
       // Over the section: its list stays as it is under the workspace, so the way back finds it unchanged.
       const lists = root.querySelector(':scope > [data-studio-lists]');
-      lists?.setAttribute('hidden', '');
+      lists?.style.setProperty('display', 'none');
       token.host = document.createElement('div');
       token.host.className = 'fmdx-shell';
       token.host.dataset.studioMake = section;
