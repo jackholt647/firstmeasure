@@ -5351,6 +5351,12 @@
     }
     window.dispatchEvent(new CustomEvent('fm:open-user-settings', { detail: { user: profile, userId: id } }));
   }
+  /* A resource row's button: a person opens their profile, a crew or outside company its People settings
+   * (GP-701: Production Routing sent people to People › Groups, which showed the list, not the person). */
+  function openScheduleResourceSettings(resource = {}, meta = {}){
+    if (clean(resource?.subject_type || resource?.resource_kind || resource?.kind).toLowerCase() === 'organization_user') openScheduleUserSettings(resource, meta);
+    else openScheduleWorkResourceSettings(resource, meta);
+  }
   function openScheduleWorkResourceSettings(resource = {}){
     const resourceId = clean(resource?.id);
     const resourceKind = clean(resource?.resource_kind || resource?.kind || resource?.resource_type).toLowerCase();
@@ -10016,10 +10022,7 @@
       return { user, assignment:user ? assignmentPayloadForSubject(user, next) : assignmentPayloadForEvent(next) };
     };
     // Lane settings (profile, crew settings) are for schedule managers only.
-    const openAssignmentResourceSettings = scheduleEditable ? (resource, meta = {}) => {
-      if (clean(resource?.subject_type || resource?.resource_kind) === 'organization_user') openScheduleUserSettings(resource, meta);
-      else openScheduleWorkResourceSettings(resource, meta);
-    } : undefined;
+    const openAssignmentResourceSettings = scheduleEditable ? openScheduleResourceSettings : undefined;
     if (salesRoutingScale === 'daily' && window.PlatformScheduleView.renderResourceDayScheduler) {
       const duration = Number(selectedEvent?.duration_minutes || schedulingConfig?.event_types?.sales_appointment?.duration_minutes || 60);
       const draftStart = appointmentScheduleDraft?.start ? new Date(appointmentScheduleDraft.start) : null;
@@ -10491,7 +10494,7 @@
         if (laneKind === 'vehicle_lane') return 'Vehicle lanes hold vehicle bookings only. Drop work in the crew’s own row.';
         return '';
       },
-      ...(scheduleEditable ? { onResourceSettings(resource, meta){ if (clean(resource?.id) !== materialsResourceId) openScheduleWorkResourceSettings(resource, meta); } } : {}),
+      ...(scheduleEditable ? { onResourceSettings(resource, meta){ if (clean(resource?.id) !== materialsResourceId) openScheduleResourceSettings(resource, meta); } } : {}),
       onNavigate(nextDate){ anchorDate = validDate(nextDate) || anchorDate; syncScheduleRoute({ date:routeDate() }, { history:'replace', source:'production-routing-date', ownedKeys:['date'] }); render(); },
       onDraftChange(next){
         recordPlacementHistory();
