@@ -29,7 +29,7 @@
   const DEFAULT_WIDGETS = () => [
     { id: 'timeline', kind: 'day.timeline', span: 7 },
     { id: 'availability', kind: 'day.availability', span: 5 },
-    { id: 'stats', kind: 'day.stats', span: 12, options: { stats: ['sales_made'] } }
+    { id: 'stats', kind: 'day.stats', span: 12 }
   ];
   const KIND_WIDGET = { 'day.timeline': 'schedule.day_timeline', 'day.availability': 'schedule.day_availability', 'day.stats': 'schedule.day_stats' };
 
@@ -53,13 +53,14 @@
     .fdv-btn[aria-pressed=true]{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
     .fdv-nav{display:inline-flex;gap:4px}
     .fdv-body{flex:1 1 auto;min-height:0;display:flex}
-    .fdv-main{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;padding:12px}
+    .fdv-main{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;padding:0}
     .fdv-dash{min-height:100%}
+    .fdv-dash>.fmd.fdv-dashboard{padding:12px}
     @container (max-width:640px){.fdv-btn .fdv-label{display:none}.fdv-title{font-size:15px}}
     @media (max-width:720px){.fdv-back{padding:0}.fdv{border-radius:0}}
     /* Timeline */
     .fdv-tl{height:100%;display:flex;flex-direction:column;min-height:0}
-    .fdv-tl-all{display:flex;flex-direction:column;gap:4px;padding:0 0 8px;border-bottom:1px solid var(--fdv-line,rgba(15,23,42,.1));margin-bottom:6px}
+    .fdv-tl-all{flex:0 1 auto;max-height:45%;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:0 0 8px;border-bottom:1px solid var(--fdv-line,rgba(15,23,42,.1));margin-bottom:6px}
     .fdv-tl-scroll{flex:1 1 auto;min-height:0;overflow:auto;position:relative}
     .fdv-tl-grid{position:relative;margin-left:52px}
     .fdv-tl-hour{position:absolute;left:-52px;right:0;border-top:1px solid var(--fm-border,rgba(15,23,42,.08));font-size:11px;color:var(--fm-text-muted,#667085)}
@@ -130,11 +131,26 @@
     return out;
   }
 
+  /**
+   * Tells the host what the content can use and the least it needs, worked out from the content alone (never from
+   * the height the widget was given or its scrollbars), and only when it changed.
+   */
+  function sizeReporter(context) {
+    let last = '';
+    return (preferred, min) => {
+      const key = `${Math.ceil(preferred)}:${Math.ceil(min)}`;
+      if (key === last) return;
+      last = key;
+      context.onSize?.({ preferred: Math.ceil(preferred), min: Math.ceil(min) });
+    };
+  }
+
   function renderTimeline(root, { config, context }) {
-    const host = context.day || {};
-    const date = clean(config.date);
+    let host = context.day || {};
+    let date = clean(context.date || config.date);
     const HOUR = 52;
     let scrolled = false, drawn = null;
+    let report = sizeReporter(context);
     const draw = () => {
       const day = dateOf(date), next = dateOf(shift(date, 1));
       const items = (typeof host.items === 'function' ? host.items(date) : []) || [];
@@ -151,6 +167,7 @@
       }
       if (!items.length) {
         root.innerHTML = `<div class="fdv-empty" role="img" aria-label="${esc(T('nothing', 'Nothing on this day'))}"><i class="fas fa-calendar-day" aria-hidden="true"></i></div>`;
+        report(120, 120);
         return;
       }
       const hourOf = (ms) => (ms - day.getTime()) / 3600000;
@@ -171,6 +188,9 @@
         const item = items.find((entry) => String(entry.id) === node.dataset.fdvItem);
         if (item) host.openItem?.(item);
       }));
+      // The all-day list's own height (it does not depend on the widget's), then the hours.
+      const allDayHeight = allDay.length ? (root.querySelector('.fdv-tl-all')?.scrollHeight || 0) + 6 : 0;
+      report(allDayHeight + (last - first) * HOUR + 12, Math.min(allDayHeight, 130) + 4 * HOUR);
       if (!scrolled) {
         // The first draw shows the first timed item, once the widget has its height.
         const firstItem = timed.slice().sort((a, b) => a.start - b.start)[0];
@@ -186,12 +206,25 @@
     };
     draw();
     const off = host.subscribe?.(draw);
-    return { destroy() { off?.(); }, serialize: () => ({}) };
+    return {
+      // Another day in the same widget: drawn again in place, scrolled to that day's first item.
+      refresh({ context: next } = {}) {
+        const nextDate = clean(next?.date || config.date);
+        if (next?.day) host = next.day;
+        if (next?.onSize && next.onSize !== context.onSize) { context = next; report = sizeReporter(next); }
+        if (nextDate === date) return draw();
+        date = nextDate; drawn = null; scrolled = false;
+        draw();
+      },
+      destroy() { off?.(); },
+      serialize: () => ({})
+    };
   }
 
   function renderAvailability(root, { config, context }) {
     const orgId = clean(context.target?.organizationId || context.orgId);
-    const date = clean(config.date);
+    let date = clean(context.date || config.date);
+    let report = sizeReporter(context);
     const A = window.FirstMateAvailability;
     let filter = 'all', alive = true, busy = '';
     if (!A) { root.innerHTML = `<div class="fdv-empty"><i class="fas fa-user-clock" aria-hidden="true"></i></div>`; return {}; }
@@ -205,8 +238,9 @@
     };
     const draw = async () => {
       let value;
-      try { value = await A.effective(orgId, { date }); } catch (error) { if (alive) root.innerHTML = `<div class="fdv-empty" title="${esc(error.message)}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></div>`; return; }
-      if (!alive) return;
+      const asked = date;
+      try { value = await A.effective(orgId, { date }); } catch (error) { if (alive && asked === date) root.innerHTML = `<div class="fdv-empty" title="${esc(error.message)}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></div>`; return; }
+      if (!alive || asked !== date) return;
       const rows = (value.rows || []).filter((row) => row.kind !== 'resource_group');
       const counts = { on: 0, partial: 0, off: 0 };
       rows.forEach((row) => { counts[row.status] = (counts[row.status] || 0) + 1; });
@@ -225,6 +259,10 @@
         }).join('') || `<div class="fdv-empty"><i class="fas fa-user-slash" aria-hidden="true"></i></div>`}</div></div>`;
       const list = root.querySelector('.fdv-av-list');
       if (list) list.scrollTop = scroll;
+      // Rows have one height whatever the widget is given: the chips, then every row (at least four when compact).
+      const head = root.querySelector('.fdv-av-sum')?.offsetHeight || 26;
+      const rowHeight = root.querySelector('.fdv-av-row')?.offsetHeight || 41;
+      report(head + 6 + Math.max(1, shown.length) * rowHeight + 2, head + 6 + Math.min(Math.max(1, shown.length), 4) * rowHeight + 2);
       root.querySelectorAll('[data-fdv-filter]').forEach((node) => node.addEventListener('click', () => { filter = node.dataset.fdvFilter; draw(); }));
       root.querySelectorAll('[data-fdv-person]').forEach((node) => node.addEventListener('click', () => {
         A.openWindow?.({ orgId, date, opener: node, target: { kind: 'assignee', id: node.dataset.fdvPerson } });
@@ -238,26 +276,46 @@
     const onChanged = (event) => { if (!event.detail?.orgId || event.detail.orgId === orgId) draw(); };
     window.addEventListener('fm:availability:changed', onChanged);
     draw();
-    return { destroy() { alive = false; window.removeEventListener('fm:availability:changed', onChanged); }, serialize: () => ({}) };
+    return {
+      refresh({ context: next } = {}) {
+        const nextDate = clean(next?.date || config.date);
+        if (next?.onSize && next.onSize !== context.onSize) { context = next; report = sizeReporter(next); }
+        if (nextDate !== date) { date = nextDate; const list = root.querySelector('.fdv-av-list'); if (list) list.scrollTop = 0; }
+        return draw();
+      },
+      destroy() { alive = false; window.removeEventListener('fm:availability:changed', onChanged); },
+      serialize: () => ({})
+    };
   }
 
   function renderStats(root, { config, context }) {
-    const host = context.day || {};
-    const date = clean(config.date);
+    let host = context.day || {};
+    let date = clean(context.date || config.date);
     let drawn = null;
     const draw = () => {
       const figures = host.stats?.(date);
-      const wanted = Array.isArray(config.stats) && config.stats.length ? config.stats : ['sales_made'];
-      const defs = (figures?.defs || []).filter((def) => wanted.includes(def.id)).sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
+      // The numbers chosen for this widget, else the ones the schedule itself shows.
+      const all = figures?.defs || [];
+      const chosen = Array.isArray(config.stats) ? config.stats.filter((id) => all.some((def) => def.id === id)) : [];
+      const defs = chosen.length ? chosen.map((id) => all.find((def) => def.id === id)) : all.slice(0, 6);
       const signature = JSON.stringify(defs.map((def) => [def.id, def.label, def.icon, figures.format(def.id)]));
       if (signature === drawn) return;
       drawn = signature;
-      if (!figures || !defs.length) { root.innerHTML = `<div class="fdv-empty"><i class="fas fa-chart-column" aria-hidden="true"></i></div>`; return; }
+      if (!figures || !defs.length) { window.FirstMateDashboard?.placeholder ? window.FirstMateDashboard.placeholder(root, { icon: 'fa-chart-column', title: T('stats_none', 'No numbers for the schedule yet') }) : (root.innerHTML = `<div class="fdv-empty"><i class="fas fa-chart-column" aria-hidden="true"></i></div>`); return; }
       root.innerHTML = `<div class="fdv-st">${defs.map((def) => `<div class="fdv-st-cell"><i class="fas ${esc(def.icon || 'fa-chart-column')}" aria-hidden="true"></i><span><strong>${esc(figures.format(def.id))}</strong><small>${esc(def.label || def.id)}</small></span></div>`).join('')}</div>`;
     };
     draw();
     const off = host.subscribe?.(draw);
-    return { destroy() { off?.(); }, serialize: () => ({}) };
+    return {
+      refresh({ context: next } = {}) {
+        if (next?.day) host = next.day;
+        const nextDate = clean(next?.date || config.date);
+        if (nextDate !== date) { date = nextDate; drawn = null; }
+        draw();
+      },
+      destroy() { off?.(); },
+      serialize: () => ({})
+    };
   }
 
   let renderersAttached = false;
@@ -279,35 +337,40 @@
     kinds = window.FirstMateDashboard.registry();
     const mountWidget = (host, ctx) => {
       attachRenderers();
-      const reference = (c) => ({ id: KIND_WIDGET[c.kind], version: '1', target: { scope: 'organization', organizationId: c.orgId }, config: { date: c.date, ...(c.kind === 'day.stats' ? { stats: c.options?.stats || ['sales_made'] } : {}) } });
-      const widgetContext = (c) => ({ surface: 'dashboard', orgId: c.orgId, day: c.day, target: { scope: 'organization', organizationId: c.orgId } });
+      // What the widget is (its kind and chosen numbers); the day is the host's and changes in place.
+      const own = (c) => (c.kind === 'day.stats' && Array.isArray(c.options?.stats) && c.options.stats.length ? { stats: c.options.stats } : {});
+      const reference = (c) => ({ id: KIND_WIDGET[c.kind], version: '1', target: { scope: 'organization', organizationId: c.orgId }, config: { date: c.date, ...own(c) } });
+      let size = null, relayout = ctx.relayout;
+      const onSize = (next) => { size = next; relayout?.(); };
+      const widgetContext = (c) => ({ surface: 'dashboard', orgId: c.orgId, date: c.date, day: c.day, onSize, target: { scope: 'organization', organizationId: c.orgId } });
       // Growing kinds fill the row they are given; the numbers keep their natural height.
       if (ctx.kind !== 'day.stats') host.style.height = '100%';
-      let ref = reference(ctx);
-      let handle = window.FirstMateWidgets.mount(host, ref, widgetContext(ctx));
+      let ownKey = JSON.stringify(own(ctx)), date = ctx.date;
+      let handle = window.FirstMateWidgets.mount(host, reference(ctx), widgetContext(ctx));
       return {
         update(next) {
-          const nextRef = reference(next);
-          if (JSON.stringify(nextRef) === JSON.stringify(ref)) return;
-          ref = nextRef;
-          handle?.destroy?.();
-          host.replaceChildren();
-          handle = window.FirstMateWidgets.mount(host, ref, widgetContext(next));
+          relayout = next.relayout || relayout;
+          const nextOwn = JSON.stringify(own(next));
+          if (nextOwn !== ownKey) { ownKey = nextOwn; date = next.date; handle?.configure?.(reference(next).config); return; }
+          if (next.date !== date) { date = next.date; }
+          handle?.refresh?.(widgetContext(next));
         },
+        preferredHeight: () => size?.preferred || 0,
+        minHeight: () => size?.min || 0,
         destroy() { handle?.destroy?.(); handle = null; }
       };
     };
     kinds.register('day.timeline', {
       title: () => T('timeline', 'The day'), icon: 'fa-timeline',
       description: () => T('timeline_desc', 'Everything on this day, by time'),
-      span: 7, minSpan: 4, height: { grow: 2, min: 320 },
+      span: 7, minSpan: 4, height: { grow: 2, min: 200 },
       key: (ctx) => String((ctx.day?.items?.(ctx.date) || []).length),
       mount: mountWidget
     });
     kinds.register('day.availability', {
       title: () => T('availability', "Who's on"), icon: 'fa-user-clock',
       description: () => T('availability_desc', 'Who is on and off, block and unblock'),
-      span: 5, minSpan: 3, height: { grow: 1, min: 240 },
+      span: 5, minSpan: 3, height: { grow: 1, min: 160 },
       menu: (widget, ctx) => [{ icon: 'fa-calendar-check', label: T('set_availability', 'Set availability'), run: (anchor) => window.FirstMateAvailability?.openWindow?.({ orgId: ctx.orgId, date: ctx.date, opener: anchor }) }],
       mount: mountWidget
     });
@@ -315,7 +378,8 @@
       title: () => T('stats', 'Numbers'), icon: 'fa-chart-column',
       description: () => T('stats_desc', "The day's numbers"),
       span: 12, minSpan: 3,
-      settings: (widget, ctx) => ({ fields: [{ key: 'options.stats', type: 'list', label: T('show', 'Show'), choices: (ctx.day?.statChoices?.() || []).map((def) => ({ value: def.id, label: def.label || def.id, default: def.id === 'sales_made' })) }] }),
+      settings: (widget, ctx) => ({ fields: [{ key: 'options.stats', type: 'list', label: T('show', 'Show'), choices: (ctx.day?.statChoices?.() || []).map((def) => ({ value: def.id, label: def.label || def.id })) }] }),
+      unbound: (widget, ctx) => ((ctx.day?.statChoices?.() || []).length ? null : { icon: 'fa-chart-column', title: T('stats_none', 'No numbers for the schedule yet') }),
       mount: mountWidget
     });
     return kinds;

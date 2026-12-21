@@ -3215,7 +3215,7 @@
     "sizing": {
       "mode": "fill",
       "minWidth": 260,
-      "minHeight": 320,
+      "minHeight": 120,
       "aspectRatio": null
     },
     "configSchema": {
@@ -3246,7 +3246,7 @@
     "sizing": {
       "mode": "fill",
       "minWidth": 240,
-      "minHeight": 240,
+      "minHeight": 120,
       "aspectRatio": null
     },
     "configSchema": {

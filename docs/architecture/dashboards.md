@@ -295,10 +295,15 @@ Each kind mounts a [platform widget](platform-widgets.md) with a `date` in its c
 |---|---|---|
 | `day.timeline` | `schedule.day_timeline` | everything on the day by time, all-day items above; an item opens its editor |
 | `day.availability` | `schedule.day_availability` | who is on, on for part of the day, or off ([assignee base](assignee-base.md#availability)); Block/Unblock flips the day, a name opens that person's availability, the ⋯ menu's Set availability opens the window for any target |
-| `day.stats` | `schedule.day_stats` | the day's numbers, Sales by default; Settings picks which |
+| `day.stats` | `schedule.day_stats` | the day's numbers: the ones Settings picks, else the schedule's own; the standard placeholder when the schedule has none |
 
 The host (Scheduling) supplies what it has loaded: `items(date)`, `openItem(item)`, `stats(date)`,
-`statChoices()` and `subscribe(fn)`; a refresh that changes nothing on the day draws nothing. The layout is the
+`statChoices()` and `subscribe(fn)`; a refresh that changes nothing on the day draws nothing. Moving to another day
+refreshes each widget in place (the runtime's `refresh`, the date in its context); nothing is mounted again. Each
+widget reports what its content can use and the least it needs from the content alone (the hours its items span
+plus the all-day list; the chips plus one row per person), never from the height it was given, and the rows share
+the window: the frame has no padding of its own (the dashboard root carries it), so the widgets fit with no outer
+scroll. The layout is the
 person's (`dashboard_layouts.schedule_day`), default the timeline (7 columns) beside Who's on (5) and the numbers
 below. **Agent** docks the shared assistant on the left inside the window (`PlatformAssistant.workspace`) with
 `surface: 'schedule_day'` and the date as its context.
@@ -314,5 +319,6 @@ itself when it loads (`pool.ready`; a page may set `window.__FM_DASHBOARD_POOL` 
 `tests/dashboard-pool.test.ts` (pool.json, the scope resolver, the picker filter, the agent tools and the hosts' saves
 of foreign kinds), `public/v1/tests/platform-dashboard-browser.test.mjs` (the library on its own: rows, fill, no remount, move,
 insert from the library, resize with snap, remove, settings, minimize, read-only, a standalone tile, bands, no
-loops, popovers above tiles) and each host's own browser tests (`tests/crm-overview-browser.test.mjs`). `DASH_SCREENSHOTS=<dir>` saves
+loops, popovers above tiles) and each host's own browser tests (`tests/crm-overview-browser.test.mjs`; the day window's
+`tests/day-view-browser.test.mjs` flips through ten days and checks the heights hold). `DASH_SCREENSHOTS=<dir>` saves
 pictures.
