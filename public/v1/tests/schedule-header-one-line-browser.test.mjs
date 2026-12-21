@@ -131,3 +131,24 @@ test('a row with types draws them indented under it, and a partly shown row is m
   assert.deepEqual(await page.locator('.psh-pop [data-row]').evaluateAll((nodes) => nodes.map((node) => node.dataset.row)), ['service', 'repair', 'warranty', 'sales']);
   await page.close();
 });
+
+test('a row\'s note is its tooltip, not a line under it, and a long menu runs down to the window\'s bottom', async () => {
+  // GP-692: no grey subtitles in the Show menu, and no small box that scrolls while the window has room.
+  const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+  await page.setContent('<main></main>');
+  await page.addScriptTag({ content: library });
+  await page.evaluate(() => {
+    const items = Array.from({ length: 22 }, (_, index) => ({ label: `Row ${index}`, on: true, attrs: `data-row="${index}"` }));
+    items[0] = { ...items[0], note: 'Texts and emails planned for contacts.', title: 'Hide Row 0' };
+    items[1] = { ...items[1], title: 'Hide Row 1' };
+    document.querySelector('main').innerHTML = window.PlatformScheduleHeader.html({ title: 'Week', filters: { key: 'show', label: 'Show', title: 'Schedules to show', sections: [{ title: 'Layers', items }] } });
+  });
+  await page.locator('[data-psh-menu="show"]>summary').click();
+  assert.equal(await page.locator('[data-row="0"]').getAttribute('title'), 'Texts and emails planned for contacts.');
+  assert.equal(await page.locator('[data-row="1"]').getAttribute('title'), 'Hide Row 1');
+  assert.equal(await page.locator('.psh-pop small').count(), 0);
+  const pop = await page.locator('.psh-pop').evaluate((node) => ({ height: node.getBoundingClientRect().height, scrolls: node.scrollHeight > node.clientHeight + 1 }));
+  assert.ok(pop.height > 600, `the menu grows past the old 420px cap (${pop.height}px)`);
+  assert.equal(pop.scrolls, false);
+  await page.close();
+});
