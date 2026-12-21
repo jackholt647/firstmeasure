@@ -30,7 +30,7 @@
     return loads.get(file);
   }
   async function ensure(){
-    await Promise.all([!global.FirstMateAppointmentConfiguration ? load('configuration.js') : null, !global.FirstMateAvailability ? load('availability.js') : null]);
+    await Promise.all([!global.FirstMateAppointmentConfiguration ? load('configuration.js') : null, !global.FirstMateTimePicker ? load('availability.js') : null]);
     global.FirstMateAppointmentConfiguration.ensureStyle();
   }
   /* The device's zone: the server shows times in it when the organization has none of its own (FM-504). */
@@ -60,7 +60,7 @@
    */
   const slots = {
     mount(el, { configuration, load: loadDates, loadOne, date, pick, onChange, onSlots, onDurationChange } = {}){
-      const A = global.FirstMateAvailability;
+      const A = global.FirstMateTimePicker;
       const value = configuration || {};
       const dayMode = value.timing_mode === 'days';
       el.innerHTML = dayMode ? A.rangeMarkup({ submitLabel: '' }) : A.markup({ submitLabel: '' });

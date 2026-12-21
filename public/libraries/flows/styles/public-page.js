@@ -54,7 +54,7 @@
   }
   let pickerLoading = null;
   function ensurePicker(){
-    if (root.FirstMateAvailability) return Promise.resolve();
+    if (root.FirstMateTimePicker) return Promise.resolve();
     return pickerLoading ||= new Promise((resolve, reject) => {
       const script = document.createElement('script');
       try { script.src = new URL('../../appointment-booking/availability.js', SCRIPT_SRC || new URL('/libraries/flows/styles/public-page.js', location.href)).href; } catch { script.src = '/libraries/appointment-booking/availability.js'; }
@@ -447,12 +447,12 @@
       if (!host) return;
       try { await ensurePicker(); } catch (error) { host.innerHTML = `<div class="ff-note">${esc(error.message)}</div>`; return; }
       if (destroyed || !host.isConnected) return;
-      host.innerHTML = root.FirstMateAvailability.markup();
+      host.innerHTML = root.FirstMateTimePicker.markup();
       // Inline so it outranks the picker's own default accent.
       host.style.setProperty('--fmle-primary', 'var(--ff-primary)');
       host.style.setProperty('--fmle-text', 'var(--ff-text)');
       const selected = state.answers[block.key];
-      picker = root.FirstMateAvailability.mount(host, {
+      picker = root.FirstMateTimePicker.mount(host, {
         date: selected?.start_at ? `${new Date(selected.start_at).getFullYear()}-${String(new Date(selected.start_at).getMonth() + 1).padStart(2, '0')}-${String(new Date(selected.start_at).getDate()).padStart(2, '0')}` : undefined,
         loadAvailability: (date) => transport.availability(item(block), date, addressFor(item(block))),
         onChange: (slot) => {

@@ -259,5 +259,5 @@
     wrap.querySelectorAll('[data-range-month]').forEach(b=>b.onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()+Number(b.dataset.rangeMonth),1);void render();});
     const ready=render();return {ready,get value(){return {date:start,days};},refresh(){cache.clear();return picked?select(field==='end'?end():start):render();},destroy(){disposed=true;epoch++;selectionEpoch++;options.onChange?.(null);}};
   }
-  window.FirstMateAvailability = { markup, mount, rangeMarkup, mountRange };
+  window.FirstMateTimePicker = { markup, mount, rangeMarkup, mountRange };
 })();

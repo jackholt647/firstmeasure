@@ -5,8 +5,8 @@ slots. Hosts supply transport and submission; the picker never saves a booking.
 
 ```js
 target.classList.add('fm-availability');
-target.innerHTML = FirstMateAvailability.markup({ submitLabel: 'Create event' });
-const picker = FirstMateAvailability.mount(target, {
+target.innerHTML = FirstMateTimePicker.markup({ submitLabel: 'Create event' });
+const picker = FirstMateTimePicker.mount(target, {
   loadAvailability: async date => ({ slots: await fetchSlots(date) }),
   onChange: slot => { /* null clears a stale selection */ }
 });
