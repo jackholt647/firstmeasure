@@ -177,7 +177,7 @@
 .fm-social .pv.tt{width:190px;align-self:stretch}
 .fm-social .pv.tt .post{flex:1}
 .fm-social .post.tt{background:#000;color:#fff;position:relative}
-.fm-social .post.tt .md{position:absolute;inset:0;background:#161823}
+.fm-social .post.tt .md{position:absolute;inset:0;aspect-ratio:auto;background:#161823}
 .fm-social .post.tt .md.none.need{background:#2a0d0b}
 .fm-social .post.tt .ov{position:absolute;left:0;right:34px;bottom:0;padding:10px;background:linear-gradient(transparent,rgba(0,0,0,.65))}
 .fm-social .post.tt .ov b{display:block;font-size:13px;margin-bottom:3px}
@@ -206,7 +206,7 @@
 .fm-social .when>[aria-pressed=true]{background:var(--sheet);color:var(--ink);box-shadow:0 1px 3px rgba(16,24,40,.12)}
 .fm-social .when input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;border:0;cursor:pointer}
 .fm-social .when .tz{color:var(--quiet);font-weight:600}
-.fm-social .result{flex:1 1 0;min-width:0;font-size:12.5px;font-weight:600;color:var(--quiet);overflow-wrap:anywhere}
+.fm-social .result{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;font-weight:600;color:var(--quiet);overflow-wrap:anywhere}
 .fm-social .result.ok{color:var(--ok)}
 .fm-social .result.warning{color:var(--bad)}
 .fm-social .bar-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
@@ -584,7 +584,7 @@
           : !selected.length
             ? 'Pick where to post'
             : issues.length
-              ? issues.join(' · ')
+              ? selected.filter((c) => c.issues.length).map(nameOf).join(' · ')
               : later && !future
                 ? 'Pick a time in the future'
                 : !later && !posting && hand.length && !navigator.share
@@ -602,7 +602,8 @@
       else deliver.removeAttribute('data-fm-tooltip');
       deliver.disabled = !!(s.busy || blocker || (later && s.success));
       const warn = !s.pending && s.report && selected.length && blocker ? blocker : '';
-      result.textContent = s.error || s.success || s.message || warn;
+      result.innerHTML = s.error || s.success || s.message ? esc(s.error || s.success || s.message) : warn ? icon('triangle-exclamation') + ' ' + esc(warn) : '';
+      result.title = result.textContent.trim();
       result.classList.toggle('warning', !!(s.error || (!s.success && !s.message && warn)));
       result.classList.toggle('ok', !s.error && !!s.success);
     }
