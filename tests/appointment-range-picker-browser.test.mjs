@@ -20,9 +20,9 @@ test('two clicks place a start and an end; the edge buttons still choose by hand
     await page.addScriptTag({ content: SOURCE });
     await page.evaluate(async () => {
       const wrap = document.getElementById('wrap');
-      wrap.innerHTML = window.FirstMateAvailability.rangeMarkup();
+      wrap.innerHTML = window.FirstMateTimePicker.rangeMarkup();
       window.durations = [];
-      window.picker = window.FirstMateAvailability.mountRange(wrap, {
+      window.picker = window.FirstMateTimePicker.mountRange(wrap, {
         date: '2026-03-10', days: 2,
         loadAvailability: async () => ({ slots: [{ available: true, start: 'x' }] }),
         onDurationChange: (days) => window.durations.push(days),
@@ -77,9 +77,9 @@ test('a placed range never blocks placing a new start inside it', async () => {
     await page.addScriptTag({ content: SOURCE });
     await page.evaluate(async () => {
       const wrap = document.getElementById('wrap');
-      wrap.innerHTML = window.FirstMateAvailability.rangeMarkup();
+      wrap.innerHTML = window.FirstMateTimePicker.rangeMarkup();
       const weekday = (date, days) => Array.from({ length: days }, (_, i) => { const [y, m, d] = date.split('-').map(Number); return new Date(y, m - 1, d + i).getDay(); }).every((day) => day !== 0 && day !== 6);
-      window.picker = window.FirstMateAvailability.mountRange(wrap, {
+      window.picker = window.FirstMateTimePicker.mountRange(wrap, {
         date: '2026-11-24', days: 4,
         loadAvailability: async (date, days) => ({ slots: [{ available: weekday(date, days), start: date }] }),
       });

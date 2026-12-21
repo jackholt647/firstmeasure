@@ -32,10 +32,10 @@
   let loading, active, flowCache = null;
 
   async function ensureLibraries(){
-    if (window.FirstMateAvailability && window.FirstMateProjectSelector && window.FirstMateAppointmentConfiguration && window.FirstMateAppointmentWidgets && window.FirstMateFlows?.host) return;
+    if (window.FirstMateTimePicker && window.FirstMateProjectSelector && window.FirstMateAppointmentConfiguration && window.FirstMateAppointmentWidgets && window.FirstMateFlows?.host) return;
     // The steps mount the appointment.type and appointment.slots widgets' inline mounts (widgets.js) and the project
     // picker's selector (project-selector.js, the project.picker widget's).
-    await (loading ||= Promise.all([!window.FirstMateAppointmentConfiguration ? 'configuration.js' : '', !window.FirstMateAvailability ? 'availability.js' : '', !window.FirstMateAppointmentWidgets ? 'widgets.js' : '', !window.FirstMateProjectSelector ? '../project-selector/project-selector.js' : '', !window.FirstMateFlows?.host ? '../flows/flow-player.js' : ''].filter(Boolean).map(path => new Promise((resolve, reject) => {
+    await (loading ||= Promise.all([!window.FirstMateAppointmentConfiguration ? 'configuration.js' : '', !window.FirstMateTimePicker ? 'availability.js' : '', !window.FirstMateAppointmentWidgets ? 'widgets.js' : '', !window.FirstMateProjectSelector ? '../project-selector/project-selector.js' : '', !window.FirstMateFlows?.host ? '../flows/flow-player.js' : ''].filter(Boolean).map(path => new Promise((resolve, reject) => {
       const script = document.createElement('script'); const url = new URL(path, source); url.searchParams.set('v', version()); script.src = url.href;
       script.onload = resolve;
       script.onerror = () => { loading = null; script.remove(); reject(new Error('Could not load the appointment calendar.')); };
