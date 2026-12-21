@@ -285,7 +285,7 @@
       tab: scriptsOnly ? 'workflows' : 'templates', // 'templates' | 'workflows' | 'themes' | 'websites' | 'portal' | 'brand-kit' | 'folder:<id>'
       brandKit: null,
       web: null,                     // the web editor shown in Websites or Portal: { section, body, host, handle }
-      view: 'list',                  // 'list' | 'template' | 'workflow' | 'theme' | 'folder_item'
+      view: 'list',                  // 'list' | 'make' | 'template' | 'workflow' | 'theme' | 'folder_item'
       workflows: null,
       // folders (Marketing + custom tabs) and their items
       folders: null,
@@ -324,6 +324,8 @@
       // template editor
       template: null,
       pendingAgentBrief: null,       // "Describe it" kickoff from the New modals
+      maker: null,                   // New's workspace (openMaker, GP-707): what to make, beside the agent
+      carryThread: '',               // the conversation New's workspace hands to the editor it opens (GP-707)
       templateEditor: null,          // the open template workspace (renderTemplateEditor): its flow, store and editor
       // theme editor
       theme: null,
@@ -602,6 +604,7 @@
       if (state.destroyed) return;
       if (state.view === 'workflow' && !canWorkflows()) { state.view = 'list'; state.tab = 'templates'; }
       if (state.view === 'theme' && !capabilityEnabled('documents.theme_authoring')) { state.view = 'list'; state.tab = 'templates'; }
+      if (state.view === 'make') return;
       if (state.view === 'template') { renderTemplateEditor(); return; }
       if (state.view === 'workflow') { renderWorkflowEditor(); return; }
       if (state.view === 'theme') { renderThemeEditor(); return; }
@@ -741,17 +744,209 @@
     function openStudioNew(trigger){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       if (isFolderTab()) { const folder = currentFolder(); if (folder) openNewFolderItemModal(folder); return; }
-      if (state.tab === 'websites' || state.tab === 'portal') { state.web?.handle?.create?.(); return; }
-      if (state.tab === 'workflows' && canWorkflows()) { openNewWorkflowModal(); return; }
-      if (state.tab === 'themes' && capabilityEnabled('documents.theme_authoring')) { openNewThemeModal(); return; }
-      if (state.tab !== 'brand-kit' && state.tab !== 'settings') { openNewTemplateModal(); return; }
+      if (state.tab === 'websites' || state.tab === 'portal') { void openMaker(state.tab); return; }
+      if (state.tab === 'workflows' && canWorkflows()) { if (scriptsOnly) openNewWorkflowModal(); else void openMaker('workflows'); return; }
+      if (state.tab === 'themes' && capabilityEnabled('documents.theme_authoring')) { void openMaker('themes'); return; }
+      if (state.tab !== 'brand-kit' && state.tab !== 'settings') { void openMaker('templates'); return; }
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       openFloatingMenu(trigger, [
-        { icon:'fa-file-invoice', label:lt('studio_new_document', 'Document'), onSelect:() => openNewTemplateModal() },
-        ...(canWorkflows() ? [{ icon:'fa-list-check', label:lt('studio_new_workflow', 'Workflow'), onSelect:() => openNewWorkflowModal() }] : []),
-        ...(capabilityEnabled('documents.theme_authoring') ? [{ icon:'fa-palette', label:lt('studio_new_theme', 'Theme'), onSelect:() => openNewThemeModal() }] : []),
+        { icon:'fa-file-invoice', label:lt('studio_new_document', 'Document'), onSelect:() => void openMaker('templates') },
+        ...(canWorkflows() ? [{ icon:'fa-list-check', label:lt('studio_new_workflow', 'Workflow'), onSelect:() => void openMaker('workflows') }] : []),
+        ...(capabilityEnabled('documents.theme_authoring') ? [{ icon:'fa-palette', label:lt('studio_new_theme', 'Theme'), onSelect:() => void openMaker('themes') }] : []),
         ...folders.map((folder) => ({ icon:firstText(folder.icon, 'fa-folder'), label:firstText(folder.label, 'Folder'), onSelect:() => openNewFolderItemModal(folder) }))
       ]);
+    }
+
+    // ------------------------------------------------- New: what to make (GP-707)
+    // New opens the agentic workspace `studio_new` (config flow_template/studio_new) over the section, with no editor yet:
+    // the agent asks what to make and the picker beside it (the host widget `make`) lists what this section makes (the
+    // kinds of document, themes or workflows to start from, a website, the portal's page templates). A tap, or the agent
+    // (agentic_flow_show { widget: 'make', set: { make, name } }), makes it, and its editor opens in the same place: the
+    // template and theme workspaces go on in the same conversation (`thread`); workflows, websites and portal pages open
+    // their own editors. Without the agent (or the flow) New opens the dialogs as before. Call scripts never come here.
+    const MAKE_FLOW = 'studio_new';
+    const makeText = (key, fallback, vars) => themeText(key, fallback, vars);
+    /** The section's old dialog: what New opened before, and still opens without the agent. */
+    function openNewDialog(section){
+      if (section === 'websites' || section === 'portal') state.web?.handle?.create?.();
+      else if (section === 'workflows') openNewWorkflowModal();
+      else if (section === 'themes') openNewThemeModal();
+      else openNewTemplateModal();
+    }
+    /** What the section makes: { id, label, note?, icon?, html?, make(name) -> Promise<() => void> } (the opener of its editor). */
+    async function makeOptions(section){
+      if (section === 'websites' || section === 'portal') {
+        const handle = state.web?.handle;
+        const offered = arrayValue(await handle?.makeOptions?.().catch(() => []));
+        return offered.map((option) => ({ ...option, make: async (name) => { await handle.make(option.id, name); return null; } }));
+      }
+      if (section === 'themes') {
+        const branding = objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding);
+        const sources = arrayValue(state.themes).filter((theme) => cleanText(theme.status).toLowerCase() !== 'archived');
+        const theme = (source) => ({
+          id: source ? cleanText(source.id) : 'default',
+          label: source ? firstText(source.name, 'Theme') : makeText('studio_make_theme_default', 'Engine default'),
+          html: themeCardHtml({ definition: source ? objectValue(source.definition) : defaultThemeDefinition(), branding, attr: 'data-make-option', value: source ? cleanText(source.id) : 'default', name: source ? firstText(source.name, 'Theme') : makeText('studio_make_theme_default', 'Engine default'), sub: source ? `v${Number(source.current_version || 0)}` : makeText('studio_make_theme_default_note', 'Minimal starting tokens') }),
+          make: async (name) => {
+            const definition = source ? ((await themeDefinition(source)) || defaultThemeDefinition()) : defaultThemeDefinition();
+            const res = await api().themes.create(orgId(), { name: firstText(name, source ? `${firstText(source.name, 'Theme')} (copy)` : 'New Theme'), definition });
+            const made = objectValue(res.theme || res);
+            const detail = objectValue(await api().themes.get(orgId(), made.id).catch(() => null));
+            const record = objectValue(detail.theme || detail);
+            return (thread) => { state.carryThread = thread; void openThemeEditor({ ...made, ...record, definition: record.definition || made.definition || definition }); };
+          }
+        });
+        return [...sources.map(theme), theme(null)];
+      }
+      if (section === 'workflows') {
+        const sources = arrayValue(state.workflows).filter((workflow) => cleanText(workflow.status).toLowerCase() !== 'archived');
+        const workflow = (source) => ({
+          id: source ? cleanText(source.id) : 'blank',
+          label: source ? firstText(source.name, 'Workflow') : makeText('m_2416f559649d73', 'Blank workflow'),
+          note: source ? makeText('studio_make_copy_note', 'Start from a copy') : makeText('studio_make_blank_note', 'Start from scratch'),
+          icon: source ? firstText(source.icon, 'fa-list-check') : 'fa-file',
+          make: async (name) => {
+            const named = firstText(name, source ? `${firstText(source.name, 'Workflow')} (copy)` : 'New Workflow');
+            const definition = source ? ((await workflowDefinition(source)) || blankWorkflowDefinition(named)) : blankWorkflowDefinition(named);
+            definition.name = named;
+            const res = await api().workflows.create(orgId(), { ...purpose, name: named, tags: arrayValue(source?.tags), definition });
+            const made = objectValue(res.workflow || res);
+            return () => { void openWorkflowEditor({ ...made, definition: made.definition || definition }); };
+          }
+        });
+        return [workflow(null), ...sources.map(workflow)];
+      }
+      await loadCatalog();
+      const types = arrayValue(state.catalog?.types).length
+        ? state.catalog.types
+        : Object.keys(TYPE_ICONS).filter((key) => key !== 'receipt').map((id) => ({ id, label: typeLabel(id), icon: TYPE_ICONS[id] }));
+      return types.map((type) => {
+        const id = firstText(type.id, type.type);
+        return {
+          id, label: typeLabel(id, types), icon: typeIcon(id, types),
+          make: async (name) => {
+            const seeded = arrayValue(type.seeded_templates)[0];
+            const definition = objectValue(seeded?.definition).pages ? clone(seeded.definition) : blankDefinition(id);
+            if (!objectValue(seeded?.definition).pages) await applyFontToBlankDocument(definition);
+            definition.metadata = { ...objectValue(definition.metadata), document_type: id };
+            const res = await api().templates.create(orgId(), { name: firstText(name, `${typeLabel(id, types)} Template`), document_type: id, definition });
+            const made = objectValue(res.template || res);
+            return (thread) => { state.carryThread = thread; void openTemplateEditor({ ...made, definition: made.definition || definition }); };
+          }
+        };
+      }).filter((option) => option.id);
+    }
+    /** The option the agent named (set.make): its id or name, else the one whose name holds it. */
+    function makeOptionNamed(options, value){
+      const wanted = cleanText(value).toLowerCase();
+      if (!wanted) return null;
+      return options.find((option) => cleanText(option.id).toLowerCase() === wanted || cleanText(option.label).toLowerCase() === wanted)
+        || options.find((option) => cleanText(option.label).toLowerCase().includes(wanted) || wanted.includes(cleanText(option.label).toLowerCase()))
+        || null;
+    }
+    function closeMaker({ toList = true } = {}){
+      const token = state.maker;
+      state.maker = null;
+      if (!token) return;
+      token.closed = true;
+      try { token.releaseDock?.(); } catch (_) {}
+      try { token.flow?.close?.(); } catch (_) {}
+      token.host?.remove();
+      window.PlatformAssistant?.dock?.syncButton?.();
+      if (!toList) return;
+      root.querySelector(':scope > [data-studio-lists]')?.removeAttribute('hidden');
+      state.view = 'list';
+      releaseEditorSidebar();
+      render();
+    }
+    async function openMaker(section){
+      if (state.maker) return;
+      const token = { section };
+      state.maker = token;
+      const fallback = () => { if (state.maker === token) state.maker = null; openNewDialog(section); };
+      const [player, options] = await Promise.all([agenticPlayer(MAKE_FLOW), makeOptions(section).catch((error) => { console.warn('[documents] what New makes', error); return []; })]);
+      if (state.maker !== token || state.destroyed) return;
+      if (!player || !options.length) { fallback(); return; }
+      const titles = { templates: makeText('studio_make_document', 'New document'), workflows: makeText('m_71fab9f4454614', 'New workflow').trim(), themes: makeText('m_015bb33b569839', 'New theme').trim(), websites: makeText('studio_make_website', 'New website'), portal: makeText('studio_make_portal_page', 'New portal page') };
+      const title = titles[section] || titles.templates;
+      // Over the section: its list stays as it is under the workspace, so the way back finds it unchanged.
+      const lists = root.querySelector(':scope > [data-studio-lists]');
+      lists?.setAttribute('hidden', '');
+      token.host = document.createElement('div');
+      token.host.className = 'fmdx-shell';
+      token.host.dataset.studioMake = section;
+      token.host.innerHTML = '<div class="fmdx-studio-editor fmdx-make-workspace" data-studio-make-screen></div>';
+      root.append(token.host);
+      state.view = 'make';
+      requestEditorSidebar();
+      const titleBar = document.createElement('div');
+      titleBar.className = 'fmdx-make-title';
+      titleBar.textContent = title;
+      let widget = null;
+      /** Makes the option and opens its editor here, the conversation going on there; the picker says while it works. */
+      async function make(option, name){
+        if (!option || token.making || token.closed) return;
+        token.making = true;
+        widget?.busy(option.id, true);
+        try {
+          const opened = await option.make(cleanText(name));
+          if (state.maker !== token) return;
+          const thread = cleanText(token.ctx?.conversation?.thread?.id);
+          closeMaker({ toList: typeof opened !== 'function' });
+          if (typeof opened === 'function') opened(thread);
+          void loadLists();
+        } catch (error) {
+          token.making = false;
+          widget?.busy(option.id, false);
+          showToast(toastTitle(), errorMessage(error, makeText('studio_make_failed', 'That could not be made.')), false);
+        }
+      }
+      const fromAgent = (render) => {
+        const set = objectValue(render?.set);
+        const option = makeOptionNamed(options, set.make);
+        if (option) void make(option, set.name);
+      };
+      try {
+        token.flow = player.open(token.host.firstElementChild, {
+          orgId: orgId(), flowId: MAKE_FLOW, subject: {}, open: 'make', card: true, canvas: true, title,
+          style: { chat_side: 'left', chat_width: 30 },
+          back: { label: toastTitle(), run: () => closeMaker() },
+          // A phone's header is the title already.
+          ...(window.matchMedia?.('(max-width: 900px)').matches ? {} : { bar: { before: titleBar } }),
+          widgets: { make: {
+            label: () => title,
+            mount(el, ctx){
+              token.ctx = ctx;
+              el.classList.add('fmdx-make');
+              el.innerHTML = `<div class="fmdx-pick-grid fmdx-make-grid${section === 'themes' ? ' is-themes' : ''}">${options.map((option) => option.html || `<button type="button" class="fmdx-pick-card" data-make-option="${esc(option.id)}">
+                  <span class="fmdx-pick-icon"><i class="fas ${esc(firstText(option.icon, 'fa-file'))}" aria-hidden="true"></i></span>
+                  <strong>${esc(option.label)}</strong>${option.note ? `<small>${esc(option.note)}</small>` : ''}
+                </button>`).join('')}</div>${section === 'templates' ? `<button type="button" class="fmdx-make-more" data-make-more><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(makeText('studio_make_more', 'Upload examples or more options'))}</button>` : ''}`;
+              el.addEventListener('click', (event) => {
+                const card = event.target.closest('[data-make-option]');
+                if (card && el.contains(card)) { void make(options.find((option) => option.id === card.dataset.makeOption), ''); return; }
+                if (event.target.closest('[data-make-more]')) { closeMaker(); openNewDialog(section); }
+              });
+              widget = {
+                busy(id, on){
+                  el.querySelectorAll('[data-make-option]').forEach((card) => { card.disabled = on; card.classList.toggle('is-making', on && card.dataset.makeOption === id); });
+                }
+              };
+              fromAgent(ctx.render);
+              return { refresh: fromAgent, destroy(){ widget = null; } };
+            }
+          } },
+          // What the picker offers, so the agent can make one by name (set.make).
+          getContext: () => ({ make_section: section, make_options: options.map((option) => option.label).join(', ').slice(0, 200) }),
+          onClose: () => { if (state.maker === token) closeMaker(); }
+        });
+        const handle = token.flow;
+        token.releaseDock = window.PlatformAssistant?.dock?.host?.(handle.element, { tray: true, isOpen: () => !handle.chatHidden, toggle: () => handle.setChatHidden(!handle.chatHidden) }) || null;
+      } catch (error) {
+        console.warn('[documents] the New workspace could not open; the dialog instead', error);
+        closeMaker();
+        openNewDialog(section);
+      }
     }
 
     function renderLists(){
@@ -2507,6 +2702,9 @@
       // "Describe it" in New: told to the workspace's agent.
       let brief = firstText(state.pendingAgentBrief);
       state.pendingAgentBrief = null;
+      // Made in New's workspace (GP-707): its conversation goes on here.
+      const thread = cleanText(state.carryThread);
+      state.carryThread = '';
 
       const player = await agenticPlayer(TEMPLATE_FLOW);
       if (state.templateEditor !== token) return;
@@ -2514,7 +2712,7 @@
       if (player) {
         try {
           token.flow = player.open(host, {
-            orgId: orgId(), flowId: TEMPLATE_FLOW, subject: { template_id: templateId }, open: 'template', card: true, canvas: true, paneFirst: true,
+            orgId: orgId(), flowId: TEMPLATE_FLOW, subject: { template_id: templateId }, open: 'template', card: true, canvas: true, paneFirst: true, ...(thread ? { thread } : {}),
             style: { chat_side: 'left', chat_width: 26 },
             back: { label: backLabel, run: back },
             tabs: ['template'],
@@ -3183,6 +3381,9 @@
       }
       const token = {};
       state.themeEditor = token;
+      // Made in New's workspace (GP-707): its conversation goes on here.
+      const thread = cleanText(state.carryThread);
+      state.carryThread = '';
       // A theme that has nothing to edit yet starts from the default theme, as its draft.
       try {
         const editing = await api().themes.editing(orgId(), themeId);
@@ -3255,7 +3456,7 @@
       if (player) {
         try {
           token.flow = player.open(host, {
-            orgId: orgId(), flowId: THEME_FLOW, subject: { theme_id: themeId }, open: 'theme', card: true, canvas: true,
+            orgId: orgId(), flowId: THEME_FLOW, subject: { theme_id: themeId }, open: 'theme', card: true, canvas: true, ...(thread ? { thread, title: themeText('theme_widgets_tab', 'Theme') } : {}),
             style: { chat_side: 'left', chat_width: 30 },
             back: { label: backLabel, run: back },
             bar: { before: nameBar, after: publishButton },
@@ -3329,6 +3530,7 @@
           clearTimeout(cardsTimer);
           closeFloatingMenu();
           clearTimeout(state.listRetryTimer);
+          closeMaker({ toList: false });
           destroyWorkflowEditorHandle();
           releaseEditorSidebar();
           root.innerHTML = '';
