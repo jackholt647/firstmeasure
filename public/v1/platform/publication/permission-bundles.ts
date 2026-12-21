@@ -47,7 +47,7 @@ const bundles: Record<string, { actions?: readonly string[]; data?: readonly str
   takeover_calls: { actions: ["customer-calls.supervision.takeover"] },
   analyze_call_recordings: { actions: ["customer-calls.analysis.generate", "customer-calls.analysis.ask"] },
   view_call_recordings: { actions:["phone-settings.voicemail.handle"],data: ["phone-settings.voicemail","customer-calls.transcripts", "customer-calls.recordings", "customer-call-analysis.notes"] },
-  view_comms: { actions: ["comms.project.feed"], data: ["comms.records", "customer-calls.record", "comms-sms-groups.conversations", "comms-sms-groups.messages", "customer-call-conference.participants"] },
+  view_comms: { actions: ["comms.project.feed", "comms.inbox.list", "comms.inbox.search", "comms.conversation.read"], data: ["comms.records", "customer-calls.record", "comms-sms-groups.conversations", "comms-sms-groups.messages", "customer-call-conference.participants"] },
   send_communications: { actions: ["comms.project.sendSms", "comms.project.sendEmail", "comms.smsGroup.create", "comms.smsGroup.send", "comms.smsGroup.replyPrivately"] },
   view_live_chat: { actions: ["chat.inbox"], data: ["chat.records"] },
   send_live_chat: { actions: ["chat.conversation.claim", "chat.conversation.release", "chat.conversation.send"] },

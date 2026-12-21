@@ -452,7 +452,19 @@
       "format": "icu"
     },
     "m_4b0a902bd57893": "Phone setup",
-    "m_9ab26fbc6d51de": "App layout"
+    "m_9ab26fbc6d51de": "App layout",
+    "m_4b42b00b75e758": "No text in this message",
+    "m_e5442e3247f2c2": "All conversations",
+    "m_7204ef2a7c4dcf": {
+      "message": "No conversations match “{v0}”.",
+      "format": "icu"
+    },
+    "m_11197a3d6e553c": "Matching messages",
+    "m_7812bba394b201": "Search conversations",
+    "m_2b1cc27589fe13": "Clear search",
+    "m_7742d76a3cd8f9": "Show conversations",
+    "m_8d4eaa0da004be": "Call",
+    "m_27136d1254783a": "Open project"
   },
   "checklists": {
     "m_892c2703c8b0d7": "Complete item",

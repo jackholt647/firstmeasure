@@ -84,7 +84,7 @@ test('calling runtime: the call panel is patched, and polls and phone updates re
 test('Chat: the inbox list and the open thread are patched; the composer survives', () => {
   const list = body(chat, 'updateList');
   assert.doesNotMatch(list, /innerHTML/);
-  assert.match(list, /patchRegion\(list, html, bindListRows, \(node\) => node\.dataset\?\.conversation \|\| null\)/);
+  assert.match(list, /patchRegion\(list, html, bindListRows, \(node\) => node\.dataset\?\.conversation \|\| node\.dataset\?\.searchHit \|\| node\.dataset\?\.listKey \|\| null\)/);
   const shell = body(chat, 'renderThreadShell');
   assert.match(shell, /if \(drawn && patchHelper\(\) && col\.dataset\.thread === shown\) \{\s*patchRegion\(drawn, top, wireThreadActions\);\s*renderMessages\(false\);\s*return;/);
   assert.doesNotMatch(body(chat, 'wireThreadActions'), /fmchat-input/, 'patching the header never rewires the composer');
