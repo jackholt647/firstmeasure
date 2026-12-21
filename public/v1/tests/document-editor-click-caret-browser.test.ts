@@ -108,3 +108,48 @@ test("an empty line at the end of the text prints nothing", async () => {
     assert.equal(await page.locator('.fmde-stage [data-node-id="nd_empty"]').count(), 0, "what the customer gets does not");
   });
 });
+
+// Insert › Widget puts the widget where the caret is (GP-689, Financing went in above the signature): on the empty line
+// after the signature and payment boxes, not after the words the caret was last in; in a paragraph, right after that paragraph, not after the rest of
+// its text box. One step each.
+const around = (page: Page, id: string) => page.evaluate((id) => { const M = (window as any).FMDocModel, at = M.findNode((window as any).handle.editor.getDocument(), id); return at.parent.children.map((node: any) => node.type === "widget" && /^doc\.photo_grid@/.test(String(node.props.widget)) && !/^nd_(e0|proposal)/.test(node.id) ? "photos" : node.type === "text" && !/^nd_(e0|proposal|three$)/.test(node.id) ? "text:" + JSON.stringify(node.props.blocks.map((b: any) => b.runs.map((r: any) => r.text).join(""))) : node.id); }, id);
+async function insertWidget(page: Page, name: string) {
+  await page.evaluate(() => (window as any).handle.editor.menuButton().click());
+  await page.locator(".fmde-menu-item", { hasText: /^Insert/ }).first().click();
+  await page.locator(".fmde-menu-item", { hasText: /^Widget/ }).first().click();
+  await page.locator(".fmde-submenu .fmde-menu-item", { hasText: name }).last().click();
+  await settled(page);
+}
+test("Insert › Widget goes where the caret is: after the boxes, or right after the caret's paragraph", async () => {
+  const definition: any = await libraryTemplate("tpl_instant_roofing_detailed");
+  const body = (function find(nodes: any[]): any { for (const node of nodes || []) { if (node.id === "nd_e0uezmqb4s4kd") return node; const found = find(node.children); if (found) return found; } })(definition.pages);
+  body.children.unshift({ id: "nd_three", type: "text", anchor: "flow", frame: { x: 0, y: 0, w: 0, h: "auto", z: 0, layout: "flow" }, props: { blocks: ["One", "Two", "Three"].map((text, i) => ({ id: "b" + i, type: "paragraph", runs: [{ text }] })) }, children: [] });
+  await open(definition, async (page, shot) => {
+    await teach(page);
+    const before = await doc(page);
+    // Words first, then the empty line below the boxes: the caret last in words must not decide where it goes.
+    const words = await box(page, "nd_proposal_approve_words");
+    await page.mouse.click(words.x + 20, words.y + 6); await settled(page);
+    const row = await box(page, ROW);
+    await page.mouse.click(row.x - 12, row.y + row.height / 2); await settled(page);
+    assert.deepEqual(await caret(page), { slot: "after", after: "" }, "on the empty line after the boxes");
+    await insertWidget(page, "Photos");
+    const list = await around(page, ROW);
+    assert.equal(list[list.indexOf(ROW) + 1], "photos", "right after the signature and payment boxes");
+    assert.equal(list.filter((item: string) => item === "photos").length, 1);
+    await shot("widget-after-signature");
+    await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page);
+    assert.equal(await doc(page), before, "one undo takes it away");
+
+    // In the middle paragraph of a text box: after that paragraph, the rest of the box after the widget.
+    const three = page.locator('.fmde-stage [data-node-id="nd_three"] .fmdoc-block').nth(1);
+    await three.scrollIntoViewIfNeeded(); const two = (await three.boundingBox())!;
+    await page.mouse.click(two.x + 4, two.y + two.height / 2); await settled(page);
+    await insertWidget(page, "Photos");
+    const split = await around(page, "nd_three"), at = split.indexOf("nd_three");
+    assert.deepEqual(split.slice(at, at + 3), ["nd_three", "photos", 'text:["Three"]']);
+    assert.deepEqual(await page.evaluate(() => { const M = (window as any).FMDocModel; return M.findNode((window as any).handle.editor.getDocument(), "nd_three").node.props.blocks.map((b: any) => b.runs.map((r: any) => r.text).join("")); }), ["One", "Two"]);
+    await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page);
+    assert.equal(await doc(page), before, "the split and the widget are one step");
+  });
+});

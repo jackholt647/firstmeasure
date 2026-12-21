@@ -10520,20 +10520,45 @@
         if (formatting.underline && !document.queryCommandState("underline")) format("underline");
       }
 
-      /** Insert a flow-anchored node after the caret's block node (source
-       *  position — the renderer repaginates it into place). */
+      /** Where something put in the flow goes: the empty line the caret is on (a slot, which is not in any words, so
+       *  the last caret remembered would be somewhere else: GP-689), else the caret. Menus take it when they open. */
+      function insertionPlace() {
+        const slot = liveSlot();
+        return slot ? { chain_id: null, slot: { container: slot.container, index: slot.index } } : caretTarget();
+      }
+      /** Insert flow-anchored nodes at the caret (source position; the renderer repaginates them into place): on its
+       *  empty line, or right after the caret's paragraph. A text node with more paragraphs after the caret's is split
+       *  there, so they come after what is put in (as a page break does). */
       function insertFlowNode(node, caretOverride) { return insertFlowNodes([node], caretOverride); }
       function insertFlowNodes(nodes, caretOverride) {
         if (!isActive() || !nodes.length) return null;
         fillPlaceholder("");
-        const caret = caretOverride !== undefined ? caretOverride : caretTarget();
+        const caret = caretOverride !== undefined ? caretOverride : insertionPlace();
         let parentId = null;
         let index = null;
-        if (caret) {
+        const before = [], after = [];
+        if (caret && caret.slot && state.nodeIndex.has(caret.slot.container)) {
+          if (liveSlot()) closeSlot();
+          parentId = caret.slot.container;
+          index = Math.min(Math.max(0, Number(caret.slot.index) || 0), (state.nodeIndex.get(parentId).node.children || []).length);
+        } else if (caret && caret.node_id) {
           const info = state.nodeIndex.get(caret.node_id);
           if (info && info.parentId) {
             parentId = info.parentId;
             index = info.index + 1;
+            const inFlow = nodes.every(function (node) { return node.anchor !== "inline"; });
+            const blocks = inFlow && info.node.type === "text" && caret.block_id && !lockBlocked(info.node, "content") ? parseBlocksFromParts(info.node.id) : null;
+            const at = blocks ? blockIndexIn(blocks, caret.block_id) : -1;
+            if (at >= 0 && at < blocks.length - 1) {
+              const tailNode = M.deepClone(info.node);
+              tailNode.id = M.generateId("nd");
+              tailNode.name = info.node.name ? info.node.name + " continuation" : "Text continuation";
+              if (!tailNode.props) tailNode.props = {};
+              tailNode.props.blocks = blocks.slice(at + 1);
+              P.dirty.delete(info.node.id);
+              before.push({ type: "text.edit", node_id: info.node.id, blocks: blocks.slice(0, at + 1) });
+              after.push({ type: "node.insert", node: tailNode, parent_id: parentId, index: index + nodes.length });
+            }
           }
         }
         if (!parentId) {
@@ -10545,7 +10570,7 @@
           parentId = frame.id;
           index = (frame.children || []).length;
         }
-        return commitNow("insert", nodes.map(function (node, offset) { return { type: "node.insert", node: node, parent_id: parentId, index: index + offset }; }), caret || null);
+        return commitNow("insert", before.concat(nodes.map(function (node, offset) { return { type: "node.insert", node: node, parent_id: parentId, index: index + offset }; }), after), caret && caret.node_id ? caret : null);
       }
 
       function splitRunsAt(runs, offset) {
@@ -10624,6 +10649,7 @@
       function insertPageBreak(caretOverride) {
         if (!isActive()) return null;
         if (caretOverride === undefined && liveSlot()) return breakAtSlot();
+        if (caretOverride && caretOverride.slot) return breakAtSlot(caretOverride.slot);
         const caret = caretOverride !== undefined ? caretOverride : caretTarget();
         if (!caret || !caret.node_id || !caret.block_id) {
           hintMsg("Click into the document text first");
@@ -10895,10 +10921,10 @@
         return commitNow("new-line", [{ type: "node.insert", node: node, parent_id: slot.container, index: slot.index }], { chain_id: null, node_id: node.id, block_id: last.id, offset: last === blocks[0] ? String(words || "").length : 0 });
       }
       /** A page break where the empty line is: what follows starts the next page, and the caret goes there. */
-      function breakAtSlot() {
-        const slot = liveSlot();
-        if (!slot) return null;
-        closeSlot();
+      function breakAtSlot(place) {
+        const slot = place || liveSlot();
+        if (!slot || !state.nodeIndex.has(slot.container)) return null;
+        if (liveSlot()) closeSlot();
         const boundary = M.createNode("page_break", { name: "Page break", anchor: "flow", frame: { x: 0, y: 0, w: 0, h: 0, z: 0 } });
         const box = state.nodeIndex.get(slot.container), rest = ((box && box.node.children) || []).slice(slot.index).filter(function (node) { return !isSpacer(node.id); });
         if (rest.length) {
@@ -11110,6 +11136,7 @@
         currentChainId: currentChainId,
         serializeCaret: serializeCaret,
         caretTarget: caretTarget,
+        insertionPlace: insertionPlace,
         annotationTarget: annotationTarget,
         syncTypingFormatFromCaret: syncTypingFormatFromCaret,
         transformSelectionText: transformSelectionText,
@@ -14943,7 +14970,7 @@
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_8c751c81403a14","Media…") ?? "Media…"), icon: "image", onClick: function () { showDocInsertMenu(dom.menubar.querySelector('[data-menu-name="Insert"]'), "media"); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_d48d96e38bceb3","Widget") ?? "Widget"), icon: "widget", children: function () { return widgetMenuItems(); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_82b1d793f02583","Table") ?? "Table"), icon: "table", submenuClass: "fmde-table-picker-menu", children: function () {
-            const caret = docProjection.caretTarget();
+            const caret = docProjection.insertionPlace();
             return [{ render: function () { return tableSizePicker(function (rows, columns) { docProjection.insertFlowNode(createTableNode(rows, columns, "flow"), caret); }); } }];
           } },
           modesAvailable().indexOf("visual") !== -1 ? { label: (globalThis.PlatformLanguage?.text("doc-editor","m_cc716752648335","Drawing") ?? "Drawing"), onClick: function () { setMode("visual"); showStatus("Visual mode opened for drawing"); } } : null,
@@ -15025,7 +15052,7 @@
     }
 
     function widgetMenuItems() {
-      const caret = docProjection.caretTarget();
+      const caret = docProjection.insertionPlace();
       const defs = catalogWidgets().filter(function (def) { return def.id !== "doc.video"; });
       if (!defs.length) return [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_a3604588bc0aa7","No widgets available") ?? "No widgets available"), disabled: true }];
       return defs.map(function (def) { return { label: def.title || def.id, icon: def.icon || "fa-puzzle-piece", onClick: function () { const defaults = def.defaults || {}; docProjection.insertFlowNode(M.createNode("widget", { name: def.title || def.id, anchor: "flow", frame: { x: 0, y: 0, w: (defaults.frame && defaults.frame.w) || 300, h: (defaults.frame && defaults.frame.h) || 120, z: 0, layout: "flow" }, props: { widget: def.id + "@" + (def.version || 1), config: M.deepClone(defaults.config || {}), object_layout: "flow" } }), caret); } }; });
@@ -15103,7 +15130,7 @@
 
     function showDocInsertMenu(anchor, kind) {
       // Capture the caret BEFORE the menu interaction moves focus.
-      const caretAtOpen = docProjection.caretTarget();
+      const caretAtOpen = docProjection.insertionPlace();
       const insertAtCaret = function (node) { docProjection.insertFlowNode(node, caretAtOpen); };
       const flowFrame = { x: 0, y: 0, w: 0, h: "auto", z: 0 };
       const items = [];
