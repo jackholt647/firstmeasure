@@ -78,6 +78,16 @@ test('Template Studio header keeps one New and New Folder on every section and a
   assert.doesNotMatch(documentStudio, /module-editor|data-document-modules|Document modules/);
 });
 
+test('Template Studio lists leave room above the first row for a hovered tile (GP-704)', () => {
+  // A tile lifts on hover and an open site adds a ring; the lists scroll and a scroller clips at its own edge. Each
+  // scroller under a header reaches 8px into the header's bottom space and gives it back as padding.
+  assert.match(documentStudioCss, /\.fmdx-tile:hover\{transform:translateY\(-2px\)/);
+  assert.match(documentStudioCss, /\.fmdx-studio>\[data-app-header\]\+\.fmdx-body\{margin-top:-8px;padding-top:8px\}/);
+  assert.match(documentStudioCss, /\.fmdx-web-host>\.fmwe-shell\.fmwe-embedded>\.fmwe-body:first-child\{padding-top:8px\}/);
+  assert.match(documentStudioCss, /\.fmdx-studio\[data-web-editing\]>\.fmdx-body\{margin-top:0\}/);
+  assert.match(webEditorCss, /\.fmwe-shell\.fmwe-embedded > \.fmwe-embed-bar \+ \.fmwe-body \{ margin-top: -8px; padding-top: 8px; \}/);
+});
+
 test('Doc Studio opens folder items in the editor mode matching their document type', () => {
   assert.match(documentStudio, /const isVisualDocument = cleanText\(state\.folderItem\?\.item_type\) === 'visual_document'/);
   assert.match(documentStudio, /mode: isVisualDocument \? 'visual' : 'doc'/);

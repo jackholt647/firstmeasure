@@ -87,6 +87,8 @@
 .fmdx-tile:is(:hover, :focus-within) > :is(.fmwe-tile-copy, .fmwe-tile-live) { opacity: 1; }
 @media (hover: none) { .fmdx-tile > :is(.fmwe-tile-copy, .fmwe-tile-live) { opacity: 1; } }
 .fmwe-embed-bar { display: flex; align-items: center; gap: 10px; padding: 2px 22px 14px; min-width: 0; }
+/* GP-704: room for a hovered tile's lift above the first row (see documents.css): the scroller reaches into the bar's bottom space. */
+.fmwe-shell.fmwe-embedded > .fmwe-embed-bar + .fmwe-body { margin-top: -8px; padding-top: 8px; }
 .fmwe-embed-bar strong { font-size: 15px; color: #101828; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fmwe-embed-bar a { min-width: 0; color: #667085; font-size: 12px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fmwe-embed-bar a:hover { color: var(--fmwe-primary); }
