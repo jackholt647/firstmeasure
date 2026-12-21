@@ -114,7 +114,7 @@
 
 /* The body: writing and the previews. Side by side when wide, stacked when not. */
 .fm-social .body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px}
-@container post (min-width:620px){.fm-social .body{grid-template-columns:minmax(260px,1fr) minmax(280px,380px);grid-template-rows:minmax(0,1fr)}.fm-social .editor>textarea{max-height:none}.fm-social .compose,.fm-social .editor{height:100%}}
+@container post (min-width:620px){.fm-social .body{grid-template-columns:minmax(260px,1fr) minmax(280px,380px);grid-template-rows:minmax(0,1fr)}.fm-social .editor>textarea[data-caption]{max-height:none}.fm-social .compose,.fm-social .editor{height:100%}}
 .fm-social .compose{display:flex;flex-direction:column;gap:8px;min-height:0}
 .fm-social .yt-title{font:inherit;font-weight:600;border:1px solid var(--line-strong);border-radius:10px;padding:8px 12px;min-height:38px;background:var(--sheet);color:inherit;width:100%}
 .fm-social .editor{display:flex;flex-direction:column;min-height:0;border:1px solid var(--line-strong);border-radius:14px;background:var(--sheet);overflow:hidden;transition:box-shadow .3s}
