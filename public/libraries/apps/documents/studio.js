@@ -2931,6 +2931,7 @@
           definition: clone(state.workflowDef),
           name: firstText(state.workflow?.name),
           itemKinds: workflowItemKinds(),
+          itemKindsOnly: scriptsOnly,
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),
           theme: arrayValue(state.catalog?.themes)[0]?.definition || null,
