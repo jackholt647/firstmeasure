@@ -61,6 +61,15 @@ is a prototype of the one that will replace My Projects' map (`libraries/apps/pr
 organization gets the pinned views Project map, Project stages, Project tiles, Contact list and Contact tiles
 (`BASE_VIEWS`).
 
+What a tile shows is the view's `tiles` setting (`{ image, pills, text }`, Display › Group, sort and tiles): the
+picture (`cover`, the project's cover photo from `cover_photo`, carried on rows as `cover_media_id`; `icon`; `initials`,
+a round avatar that is a contact's profile photo, `profile_media_id`, when there is one), up to four select or multi
+fields as pills, and one field as text (none by default on Project tiles; days in stage is the default elsewhere). A
+view without it gets its collection's defaults (`TILE_DEFAULTS` in `layouts.js`). In the full view tiles and boards
+sit on the page's grey (`crm-bare`); as widgets they keep their card. Every layout but the overview is also an
+overview widget kind: `list`, `board` (`columns`, read-only, empty columns left out past six), `tiles` (`cards`) and
+`map`.
+
 **Collections** (`crm/records.ts`). Each is a list of flat rows built from the
 records, with a field catalog the browser shows as filters, columns and groups:
 
@@ -593,8 +602,11 @@ The tab:
   pin loads the CRM bundle and the list is kept on the device). Dragged from the views
   menu or the title onto the left column it is its own tab with the view's icon; opened
   from its pin the CRM shows that view alone, titled with no picker and no settings, and
-  elsewhere leaves it out of the menu and the default view until it is unpinned
-  ([left-column pins](app-experience.md)). Settings › CRM's styles are scoped to
+  elsewhere leaves it out of the default view until it is unpinned
+  ([left-column pins](app-experience.md)). The views menu still lists it: each view has a
+  pin at its right (GP-700), upright in the brand colour when the view is on the left
+  column and faint otherwise; tapping it pins or unpins (`FirstMateLeftColumnPins.setPinned`),
+  and pinning the view on screen keeps it on screen. Settings › CRM's styles are scoped to
   `.crm-settings`: an unscoped `.crm-head` rule there once hid the picker.
 - **View header**: name and count, layout switch, filter chips and Add filter,
   Display (group, sort, columns), search, the view's action button, the view menu (pin, rename,

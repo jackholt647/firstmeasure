@@ -22,6 +22,14 @@
 .crm-rail-item[aria-current="true"] i{color:var(--crm-accent-ink)}
 .crm-rail-item .crm-rail-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-rail-item .crm-rail-count{font-size:12px;font-weight:600;color:var(--crm-muted);font-variant-numeric:tabular-nums}
+/* The pin at the right of a view (GP-700): on the left column it is upright in the brand colour, otherwise faint and
+   tilted until the row is pointed at. */
+.crm-rail-item .crm-rail-pin{flex:none;display:grid;place-items:center;width:24px;height:24px;margin:-4px -6px -4px 0;border-radius:6px;cursor:pointer}
+.crm-rail-item .crm-rail-pin i{width:auto;font-size:11.5px;color:var(--crm-faint,#98a2b3);opacity:.55;transform:rotate(45deg);transition:transform .15s ease,opacity .15s ease,color .15s ease}
+.crm-rail-item:hover .crm-rail-pin i{opacity:1}
+.crm-rail-item .crm-rail-pin:hover{background:var(--crm-line)}
+.crm-rail-item .crm-rail-pin:hover i{color:var(--crm-soft)}
+.crm-rail-item .crm-rail-pin.is-on i,.crm-rail-item[aria-current="true"] .crm-rail-pin.is-on i{opacity:1;transform:none;color:var(--primary-readable,var(--crm-accent-ink))}
 .crm-rail-add{color:var(--crm-muted);font-weight:600}
 .crm-rail-foot{border-top:1px solid var(--crm-line);padding:8px}
 @media (min-width:821px){

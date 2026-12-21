@@ -883,6 +883,11 @@ event types are config library data (kind `schedule_layer`); Scheduling shows th
   actions, in plain English, grouped by stage; opens the Automations app on a row.
 - **map** (`tray`, GP-700): the rows on a map with a collapsible list by stage beside it, the CRM map
   (`crm/map-widget.js`) in its widget mode; registered by `crm/layouts.js`. Projects and leads only.
+- **tiles** (`cards`, GP-700): a card per row as the view's tile setting draws it (picture, pills, text; see
+  [CRM](crm.md) "Views"), smaller, without checkboxes, ungrouped; the stage focus narrows it. A click opens the row's
+  drawer on the CRM's own overview, and the project elsewhere.
+- **board** (`columns`, GP-700): the rows in a column per stage (or the view's grouping), read-only cards; with more
+  than six columns the empty ones are left out.
 
 ## Who owns what (2026-12-10 build)
 

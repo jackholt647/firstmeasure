@@ -156,7 +156,9 @@
 
     function normalizedDefinition(def = {}){
       const widgets = arr(def.overview?.widgets);
-      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: text(def.layout) || 'list', columns: arr(def.columns), ...(widgets.length ? { overview: { widgets } } : {}) };
+      // `tiles` (GP-700): what a tile shows; kept only when the view sets it, so a view without it is unchanged.
+      const tiles = def.tiles && typeof def.tiles === 'object' ? def.tiles : null;
+      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: text(def.layout) || 'list', columns: arr(def.columns), ...(widgets.length ? { overview: { widgets } } : {}), ...(tiles ? { tiles } : {}) };
     }
     /** What /query is sent: an overview reads its rows as a board does (grouped, up to 500); `overview` is the view's alone. */
     function queryDefinition(definition, collection){
@@ -316,12 +318,21 @@
       const rail = host.querySelector('.crm-rail'); if (!rail) return;
       const focused = rail.contains(document.activeElement) ? document.activeElement : null;
       const focusKey = focused && (focused.dataset.openView ? `[data-open-view="${CSS.escape(focused.dataset.openView)}"]` : focused.dataset.openPanel ? `[data-open-panel="${CSS.escape(focused.dataset.openPanel)}"]` : focused.matches('[data-new-view]') ? '[data-new-view]' : '');
-      const shown = shownViews();
+      // Every view is listed, those on the left column too (GP-700): the pin at the right of each says whether it is
+      // there and puts it there or takes it off.
+      const shown = state.views;
       const pinned = shown.filter((v) => v.pinned);
       const others = shown.filter((v) => !v.pinned && !v.hidden);
-      // A view can be dragged from here onto the left column (left-column-pins.js, GP-508).
+      const onLeft = new Set(arr(pins()?.pinnedKeys?.()));
+      const pinHtml = (v) => {
+        if (typeof pins()?.setPinned !== 'function') return '';
+        const on = onLeft.has(`${APP_ID}:${v.id.toLowerCase()}`);
+        const label = on ? L('unpin_left', 'Take off the left column') : L('pin_left', 'Pin to the left column');
+        return `<span class="crm-rail-pin${on ? ' is-on' : ''}" role="button" data-pin-view="${esc(v.id)}" aria-pressed="${on}" aria-label="${esc(label)}" title="${esc(label)}"><i class="fas fa-thumbtack" aria-hidden="true"></i></span>`;
+      };
+      // A view can be dragged from here onto the left column (left-column-pins.js, GP-508), or pinned with its pin.
       const viewItem = (v) => `<button type="button" class="crm-rail-item" data-open-view="${esc(v.id)}" data-app-subview="${esc(`${APP_ID}:${v.id.toLowerCase()}`)}" aria-current="${state.panel === 'view' && state.draft?.id === v.id}">
-          <i class="fas ${esc(v.definition?.icon || collectionInfo(v.collection).icon || 'fa-list')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span>${aiTag(v)}<span class="crm-rail-count">${state.counts[v.id] ?? ''}</span></button>`;
+          <i class="fas ${esc(v.definition?.icon || collectionInfo(v.collection).icon || 'fa-list')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span>${aiTag(v)}<span class="crm-rail-count">${state.counts[v.id] ?? ''}</span>${pinHtml(v)}</button>`;
       const panelItem = (panel, icon, label, visible = true) => visible ? `<button type="button" class="crm-rail-item" data-open-panel="${panel}" aria-current="${state.panel === panel}"><i class="fas ${icon}" aria-hidden="true"></i><span class="crm-rail-name">${esc(label)}</span></button>` : '';
       rail.innerHTML = `
         <div class="crm-rail-head"><h1>${esc(term('crm.portal_tab', 'CRM'))}</h1><button type="button" class="crm-btn icon ghost crm-rail-close" data-rail-toggle aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
@@ -445,6 +456,22 @@
     /** The filters panel from the View button (F, the command menu, a new view). */
     function openFilters(options){ const button = host.querySelector('.crm-head [data-view-pop]'); if (button) openFiltersPanel(button, options); }
     /** The View menu: Filters, Display and (on an overview) Widgets › Edit layout and Add widget. */
+    /** The view pinned from the menu while it was on screen: it stays on screen (onSubviews). */
+    let keepOnScreen = '';
+    /** Puts a view on the left column or takes it off (left-column-pins.js); the menu shows the change at once. */
+    function toggleLeftPin(id){
+      const api = pins(); if (!api?.setPinned) return;
+      const key = `${APP_ID}:${id.toLowerCase()}`, on = !!api.isPinned?.(key);
+      // Pinning the view on screen keeps it on screen (a view pinned out is otherwise left for the default view).
+      if (!on && state.panel === 'view' && state.draft?.id === id) {
+        keepOnScreen = id;
+        if (!navigation?.applying) navigation?.replace?.({ tab:'crm', crmView:id }, { source:'crm-view', ownedKeys:['crmView'] });
+      }
+      const done = api.setPinned(key, !on);
+      api.refresh?.(); renderRail();
+      Promise.resolve(done).then(() => { if (host.isConnected) renderRail(); }, () => { if (host.isConnected) { renderRail(); toast(L('pin_failed', 'That could not be saved. Try again.'), false); } });
+    }
+
     function openViewPop(anchor){
       if (state.pop?.viewPop || state.pop?.filters) { closePop(); renderFilters(); return; }
       const def = normalizedDefinition(state.draft.definition), n = arr(def.filter.rules).length;
@@ -453,7 +480,7 @@
       const el = openPop(anchor, `<h5>${esc(L('ov_filters', 'Filters'))}</h5>
         ${item('filters', 'fa-filter', n ? (n === 1 ? L('ov_filter_on_one', '1 filter on') : L('ov_filters_on_n', '{n} filters on', { n })) : L('ov_add_filters', 'Filter the rows'), 'F')}
         <h5>${esc(L('display', 'Display'))}</h5>
-        ${item('display', 'fa-table-columns', L('ov_display_options', 'Group, sort and columns'))}
+        ${item('display', 'fa-table-columns', def.layout === 'tiles' ? L('ov_display_tiles', 'Group, sort and tiles') : L('ov_display_options', 'Group, sort and columns'))}
         ${widgets ? `<h5>${esc(L('ov_widgets', 'Widgets'))}</h5>${item('edit', 'fa-pen-ruler', L('dash_edit_layout', 'Edit layout'))}${item('add', 'fa-plus', L('dash_add_widget', 'Add widget'))}` : ''}
         <h5>${esc(L('vp_this_view', 'This view'))}</h5>
         ${item('details', 'fa-pen', L('vd_menu', 'Name, icon and description'))}
@@ -506,6 +533,9 @@
       const content = host.querySelector('.crm-content'); if (!content) return;
       content.classList.remove('crm-fill');
       content.querySelector('.crm-loading')?.remove();
+      // Tiles and boards sit on the page's grey in the full view (GP-700); their widgets keep a background.
+      const bare = !state.error && ['tiles', 'board'].includes(normalizedDefinition(state.draft.definition).layout);
+      if (content.classList.contains('crm-bare') !== bare) content.classList.toggle('crm-bare', bare);
       const isOverview = !state.error && !!state.result && normalizedDefinition(state.draft.definition).layout === 'overview';
       if (!isOverview) destroyOverview();
       // The map (GP-700) draws its own empty state and keeps its map between queries.
@@ -527,7 +557,7 @@
       else if (def.layout === 'board') content.innerHTML = boardHtml(result, def);
       else if (def.layout === 'calendar') content.innerHTML = agendaHtml(result);
       else if (def.layout === 'tiles' && window.FirstMateCrmLayouts) {
-        const html = window.FirstMateCrmLayouts.tilesHtml({ result, def, collection: state.draft.collection, selected: state.selected, openRow: state.openRow, when, fullDate, emptyLabel: emptyGroupLabel, L });
+        const html = window.FirstMateCrmLayouts.tilesHtml({ result, def, collection: state.draft.collection, orgId, selected: state.selected, openRow: state.openRow, when, fullDate, emptyLabel: emptyGroupLabel, L });
         // Patched, not redrawn, when it is already there (incremental-refresh.md): tiles keep their nodes and the scroll.
         if (patch && content.querySelector(':scope > .crm-tiles')) patch(content, html, { key: (node) => node.dataset?.row ?? (node.classList?.contains('crm-tiles') ? 'tiles' : null) });
         else content.innerHTML = html;
@@ -1103,6 +1133,7 @@
       if (!t || !host.contains(t)) return;
       const d = t.dataset;
       if (d.railToggle !== undefined) { setRailOpen(!host.classList.contains('rail-open')); return; }
+      if (d.pinView) { event.preventDefault(); event.stopPropagation(); return toggleLeftPin(d.pinView); }
       if (d.openView) return openView(d.openView);
       if (d.openPanel) return openPanel(d.openPanel);
       if (d.newView !== undefined) return openNewView(t);
@@ -1278,18 +1309,39 @@
           <div class="crm-pop-row"><select data-dgroup aria-label="${esc(L('group_by', 'Group by'))}"><option value="">${esc(L('no_grouping', 'No grouping'))}</option>${fieldOptionsHtml(current.group_by, (f) => f.groupable !== false && ['select', 'bool', 'user', 'text'].includes(f.type))}</select></div>
           <h5>${esc(L('sort_by', 'Sort by'))}</h5>
           <div class="crm-pop-row"><select data-dsort aria-label="${esc(L('sort_by', 'Sort by'))}"><option value="">${esc(L('default', 'Default'))}</option>${fieldOptionsHtml(sort.key)}</select><select data-ddir aria-label="${esc(L('direction', 'Direction'))}" style="width:110px"><option value="asc" ${sort.dir !== 'desc' ? 'selected' : ''}>${esc(L('ascending', 'Ascending'))}</option><option value="desc" ${sort.dir === 'desc' ? 'selected' : ''}>${esc(L('descending', 'Descending'))}</option></select></div>
-          <h5>${esc(L('columns', 'Columns'))}</h5>
+          ${current.layout === 'tiles' && window.FirstMateCrmLayouts?.tileSettings ? tilesSettingsHtml(current) : `<h5>${esc(L('columns', 'Columns'))}</h5>
           <div class="crm-options">${[...columns.map(fieldByKey), ...fields().filter((f) => !columns.includes(f.key))].filter(Boolean).map((f) => {
             const on = columns.includes(f.key), i = columns.indexOf(f.key);
             return `<div class="crm-option"><input type="checkbox" data-dcol="${esc(f.key)}" ${on ? 'checked' : ''} id="crm-col-${esc(f.key)}"><label for="crm-col-${esc(f.key)}" style="flex:1">${esc(term(f.term, f.label))}</label>${on ? `<button type="button" class="crm-btn icon ghost small" data-dup="${i}" aria-label="${esc(L('move_up', 'Move up'))}" ${i === 0 ? 'disabled' : ''}><i class="fas fa-chevron-up"></i></button>` : ''}</div>`;
-          }).join('')}</div>`;
+          }).join('')}</div>`}`;
       };
+      // Tiles (GP-700): the picture, up to four pills and one text value, saved as the view's `tiles` setting.
+      const tileNow = () => window.FirstMateCrmLayouts.tileSettings(normalizedDefinition(state.draft.definition), state.draft.collection);
+      function tilesSettingsHtml(current){
+        const t = window.FirstMateCrmLayouts.tileSettings(current, state.draft.collection);
+        const contact = state.draft.collection === 'contacts';
+        const imageLabel = { cover: L('tile_image_cover', 'Cover photo'), icon: L('tile_image_icon', 'Icon'), initials: contact ? L('tile_image_photo', 'Photo, else initials') : L('tile_image_initials', 'Initials') };
+        const images = window.FirstMateCrmLayouts.TILE_IMAGES[state.draft.collection] || ['icon'];
+        const pillFields = fields().filter((f) => ['select', 'multi'].includes(f.type));
+        const ordered = [...t.pills.map(fieldByKey).filter(Boolean), ...pillFields.filter((f) => !t.pills.includes(f.key))];
+        const full = t.pills.length >= 4;
+        return `<h5>${esc(L('tile_picture', 'Picture'))}</h5>
+          <div class="crm-pop-row"><select data-dtile-image aria-label="${esc(L('tile_picture', 'Picture'))}">${images.map((v) => `<option value="${v}" ${v === t.image ? 'selected' : ''}>${esc(imageLabel[v])}</option>`).join('')}</select></div>
+          <h5>${esc(L('tile_text', 'Text'))}</h5>
+          <div class="crm-pop-row"><select data-dtile-text aria-label="${esc(L('tile_text', 'Text'))}"><option value="">${esc(L('tile_text_none', 'None'))}</option>${fieldOptionsHtml(t.text)}</select></div>
+          <h5>${esc(L('tile_pills', 'Pills'))}</h5>
+          <div class="crm-options">${ordered.map((f) => { const on = t.pills.includes(f.key); return `<div class="crm-option"><input type="checkbox" data-dtile-pill="${esc(f.key)}" ${on ? 'checked' : ''} ${!on && full ? 'disabled' : ''} id="crm-tp-${esc(f.key)}"><label for="crm-tp-${esc(f.key)}" style="flex:1">${esc(term(f.term, f.label))}</label></div>`; }).join('')}</div>`;
+      }
+      const setTiles = (patch) => changeDraft((d) => { d.tiles = { ...tileNow(), ...patch }; }, { query:false });
       render();
       el.addEventListener('change', async (e) => {
         const t = e.target;
         if (t.matches('[data-dcollection]')) { ensurePickerStyles(); t.disabled = true; switchNote = await switchCollection(t.value); await state.pending; if (el.isConnected) render(); return; }
         if (t.matches('[data-dgroup]')) changeDraft((d) => { d.group_by = t.value; }); else if (t.matches('[data-dsort], [data-ddir]')) { const key = el.querySelector('[data-dsort]').value, dir = el.querySelector('[data-ddir]').value; changeDraft((d) => { d.sort = key ? [{ key, dir }] : []; }); }
         else if (t.matches('[data-dcol]')) { const now = visibleColumns(normalizedDefinition(state.draft.definition)); changeDraft((d) => { d.columns = t.checked ? [...now, t.dataset.dcol] : now.filter((k) => k !== t.dataset.dcol); }, { query:false }); }
+        else if (t.matches('[data-dtile-image]')) setTiles({ image: t.value });
+        else if (t.matches('[data-dtile-text]')) setTiles({ text: t.value });
+        else if (t.matches('[data-dtile-pill]')) { const now = tileNow().pills; setTiles({ pills: t.checked ? [...now, t.dataset.dtilePill].slice(0, 4) : now.filter((k) => k !== t.dataset.dtilePill) }); }
         render();
       });
       el.addEventListener('click', (e) => { const b = e.target.closest('[data-dup]'); if (!b) return; const i = Number(b.dataset.dup); const now = visibleColumns(normalizedDefinition(state.draft.definition)); if (i <= 0) return; [now[i - 1], now[i]] = [now[i], now[i - 1]]; changeDraft((d) => { d.columns = now; }, { query:false }); render(); });
@@ -1982,7 +2034,7 @@
       fieldScope = null;
       host.querySelector('.crm-savebar').hidden = true; host.querySelector('.crm-bulkbar').hidden = true;
       const content = host.querySelector('.crm-content');
-      content.classList.remove('crm-fill');
+      content.classList.remove('crm-fill', 'crm-bare');
       content.innerHTML = '<div class="crm-loading"></div>';
       if (state.panel === 'reports') return renderReports(content);
       if (state.panel === 'duplicates') return renderDuplicates(content);
@@ -2588,7 +2640,7 @@
       if (!state.meta || !host.isConnected) return;
       const alone = aloneView();
       if (alone && (state.panel !== 'view' || state.draft?.id !== alone.id)) { openView(alone.id, { history:false }); return; }
-      if (!alone && state.panel === 'view' && state.draft?.id && pinnedOut().has(state.draft.id.toLowerCase()) && !text(navigation?.read?.()?.crmView)) {
+      if (!alone && state.panel === 'view' && state.draft?.id && state.draft.id !== keepOnScreen && pinnedOut().has(state.draft.id.toLowerCase()) && !text(navigation?.read?.()?.crmView)) {
         const next = defaultView(); if (next && next.id !== state.draft.id) { openView(next.id, { history:false }); return; }
       }
       renderRail(); renderHeader();

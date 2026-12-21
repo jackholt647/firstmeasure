@@ -19,7 +19,7 @@
   const T = (key, fallback) => (L) => L(key, fallback);
   const MAX_WIDGETS = 12;
   // map: the CRM map in a tile (GP-700), registered by crm/layouts.js.
-  const KINDS = ['pipeline', 'schedule', 'summary', 'list', 'automations', 'map'];
+  const KINDS = ['pipeline', 'schedule', 'summary', 'list', 'automations', 'map', 'tiles', 'board'];
   /** The default arrangement (an empty `widgets`); the agent computes the same from the contract. */
   const DEFAULT_WIDGETS = Object.freeze([
     { id: 'w1', kind: 'pipeline', style: 'board', span: 12 },
