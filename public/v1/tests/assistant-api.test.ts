@@ -142,20 +142,40 @@ test("payment setup tool delivers a browser widget without provider links or per
   }
 });
 
-test('assistant opens the shared booking widget without creating an appointment', async () => {
+test('assistant plays the New appointment flow with answers filled in and books nothing', async () => {
   const client = createSessionClient(); const {orgId} = await register(client);
   const {saveCapabilityValues} = await import('../platform/capabilities.js');
   await saveCapabilityValues(orgId, {'platform.scheduling':true,'scheduling.appointment_slots':true});
   const created = await client.request('POST', `/v1/assistant/organizations/${orgId}/threads`, {});
   const mock = mockOpenAI([
-    {output:[functionCall('open_scheduling_widget',{},'booking_open')]},
-    {output:[functionCall('report_result',{status:'success',summary:'Choose an appointment time in the widget.'},'booking_report'),messageOutput('Choose an appointment time.')]},
+    {output:[functionCall('flows_play',{flow_id:'appointment_new',display:'inline',answers:{date:'2027-01-05',time:'09:00'}},'booking_open')]},
+    {output:[functionCall('report_result',{status:'success',summary:'Choose an appointment time.'},'booking_report'),messageOutput('Choose an appointment time.')]},
     {output:[messageOutput('Choose an appointment time.')]}
   ]);
   try {
-    const result = await client.request('POST', `/v1/assistant/organizations/${orgId}/threads/${created.thread.id}/messages`, {message:'Pop up the scheduling widget so I can schedule a new appointment'});
-    assert.deepEqual(result.renders,[{type:'appointment_booking',title:'Book an appointment'}]);
+    const result = await client.request('POST', `/v1/assistant/organizations/${orgId}/threads/${created.thread.id}/messages`, {message:'Pop up the scheduling widget so I can schedule an appointment on January 5 at 9'});
+    assert.equal(result.renders.length,1);
+    const widget = result.renders[0].widgets[0].widget;
+    assert.equal(widget.id,'flow.play');
+    // A flow its app plays in its own window opens as that window, whatever was asked.
+    assert.equal(widget.config.display,'window');
+    assert.deepEqual(widget.config.answers,{date:'2027-01-05',time:'09:00'});
     assert.deepEqual(result.assistant_message.data.renders,result.renders);
+    assert.equal(result.renders.some((render:any)=>render.type==='appointment_booking'),false);
+  } finally { mock.restore(); }
+});
+
+test('assistant cannot play a flow the person may not open, or with answers that carry markup', async () => {
+  const client = createSessionClient(); const {orgId} = await register(client);
+  const created = await client.request('POST', `/v1/assistant/organizations/${orgId}/threads`, {});
+  const mock = mockOpenAI([
+    {output:[functionCall('flows_play',{flow_id:'appointment_new'},'no_slots'),functionCall('flows_play',{flow_id:'flow_missing',answers:{note:'<script>'}},'bad_answers')]},
+    {output:[messageOutput('I could not open that.')]},
+    {output:[messageOutput('I could not open that.')]}
+  ]);
+  try {
+    const result = await client.request('POST', `/v1/assistant/organizations/${orgId}/threads/${created.thread.id}/messages`, {message:'Open the booking pop-up'});
+    assert.deepEqual(result.renders||[],[]);
   } finally { mock.restore(); }
 });
 

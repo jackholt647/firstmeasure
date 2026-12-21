@@ -81,10 +81,11 @@ domain-writer concurrency guarantees apply; this adds no distributed booking loc
 
 The same operation is published as `scheduling.appointment.book` with a project
 or organization target and typed `event_id`/`start_at` input. The assistant's
-`open_scheduling_widget` tool only opens the dialog; it does not invoke a booking.
+`flows_play` tool (flow `appointment_new`, docs/architecture/flows.md "Playing a flow
+from the assistant") only opens the dialog, filled in; it does not invoke a booking.
 
 Verification: `appointment-booking.test.ts`, `appointment-booking-browser.test.mjs`,
-the booking case in `assistant-api.test.ts`, and the publication suite.
+the flows_play cases in `assistant-api.test.ts`, `appointment-widgets.test.ts`, and the publication suite.
 
 The shared `FirstMateProjectSelector.mount(host, {orgId, projectId?, onChange})`
 component lives in `libraries/project-selector/project-selector.js`. It uses the

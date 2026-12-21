@@ -44,6 +44,28 @@ Limits: only the global assistant sends screen context, so shared agent chat can
 
 First-party pickers (`picker-widgets.js`): `media.picker` (the Photos picker, `Portal.PhotoFeed.mountProjectMediaPicker`, which the `openProjectMediaPicker` modal also mounts; data from `media.library`), `datetime.picker` (FirstMateDateTimePicker; date, time, datetime or date range), `color.picker` (FirstMateColorPicker) and `project.picker` (FirstMateProjectSelector; data from `project-widgets.directory`).
 
+### Appointment widgets
+
+The New appointment pop-up's pieces are widgets too (2026-12-21), so a step, a dashboard or the assistant can mount
+them alone:
+
+- `appointment.type` (selection `{ type_id }`): the organization's appointment types as the pop-up's type cards, in
+  their department's colour; `config.type_id` preselects one. Data from `appointment-booking.types`.
+- `appointment.slots` (selection `{ type_id, start_at, end_at, project_id?, resource_keys }`): the pop-up's day and
+  time picker for one type (`config.type_id`, `project_id`, `date`, `duration_minutes`, `duration_days`); its times
+  come from `appointment-booking.availability` (`type_id`, `dates`, ...), which previews through the appointments
+  domain as the person (`previewAppointmentDays`) and books nothing. `start_at` is the slot as the booking takes it.
+
+Both publications (`appointments/widgets.ts`) need schedule or project access and the appointment slots switch, and
+filter types by department access exactly as the pop-up's catalog does. The renderers and the pop-up's own steps call
+the same inline mounts (`libraries/appointment-booking/widgets.js`, `FirstMateAppointmentWidgets.type.mount` and
+`.slots.mount`); the project step uses `FirstMateProjectSelector`, which `project.picker` mounts. A booking is still
+made only by the pop-up's Create event, through the appointments writer. Public forms keep their own credential-free
+path (`availability.js` with the form's endpoints) and never read these publications.
+
+`flow.play` (selection `{ flow_id, done, summary?, answers? }`) is a flow played for the person
+(`libraries/flows/play-widget.js`); the assistant shows it only through `flows_play` (flows.md).
+
 ### Adding a picker widget
 
 1. Give the shared picker one inline mount that the existing modal or popup also uses; do not copy its markup into the renderer.

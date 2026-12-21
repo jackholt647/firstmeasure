@@ -109,10 +109,14 @@ answered is taken out and said again, so they never stack.
 
 ## API and UI
 
-The `open_scheduling_widget` tool opens `FirstMateBooking.open()` through an
-`appointment_booking` render. It requires an interactive user with schedule or
-project editing permission and the appointment-slots capability. Opening only
-displays the picker; the human selects a project and confirms the appointment.
+The assistant pulls up a flow with one generic tool, `flows_play` (flows.md,
+"Playing a flow from the assistant"): the New appointment pop-up
+(`appointment_new`, answers `type`, `project`, `date`, `time`), an appointment's
+editor (`schedule_event` with `event_id`) or any workflow the person may run, with
+answers filled in. It shows the `flow.play` widget in a panel; a flow its app plays
+in its own window opens as that window. There is no bespoke booking render or
+booking tool. Playing books and saves nothing: the person checks and confirms, and
+what they choose comes back as the widget's selection (confirmed when they finish).
 Scheduling's far-left **+ Appointment** button opens the same dialog. The public
 lead form and this dialog share `libraries/appointment-booking/availability.js`.
 Public embeds retain their credential-free form endpoints and contact intake;

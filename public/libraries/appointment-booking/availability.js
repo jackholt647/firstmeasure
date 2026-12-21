@@ -82,6 +82,7 @@
     const noteEl = wrap.querySelector('[data-schedule-note]');
     if (!hidden || !slotsEl) return;
     let selectedDate = options.date || localDateInput();
+    let pick = cleanText(options.pick);
     let generation = 0;
     let destroyed = false;
     const notify = slot => { hidden.value = slot?.start || slot?.start_at || ''; options.onChange?.(slot || null); };
@@ -191,6 +192,13 @@
             centerSelectedSlot('smooth');
           });
         });
+        // A time asked for ahead (options.pick: an ISO instant, or HH:MM on the shown day) is chosen once, when it is offered.
+        if (pick) {
+          const wanted = pick; pick = '';
+          const at = (slot) => { const date = new Date(slot.start); return Number.isFinite(date.getTime()) ? `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}` : ''; };
+          const match = available.find((slot) => slot.start === wanted || (/^\d{2}:\d{2}$/.test(wanted) && at(slot) === wanted) || (!/^\d{2}:\d{2}$/.test(wanted) && new Date(slot.start).getTime() === new Date(wanted).getTime()));
+          if (match) slotsEl.querySelector(`.fmle-slot[data-start="${CSS.escape(match.start)}"]`)?.click();
+        }
       } catch (error) {
         if (destroyed || request !== generation) return;
         slotsEl.innerHTML = `<button type="button" disabled>${(globalThis.PlatformLanguage?.htmlText("lead-embed","m_f7267d11b3a3b7","Times unavailable") ?? "Times unavailable")}</button>`;

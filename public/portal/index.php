@@ -2516,6 +2516,8 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/platform-widgets/payroll-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/payroll-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/project-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/project-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/picker-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/picker-widgets.js') ?>"></script>
+  <script src="../libraries/appointment-booking/widgets.js?v=<?= portalAssetVersion('../libraries/appointment-booking/widgets.js') ?>"></script>
+  <script src="../libraries/flows/play-widget.js?v=<?= portalAssetVersion('../libraries/flows/play-widget.js') ?>"></script>
   <script src="../libraries/app-runtime/firstmate-embeddable-apps.js?v=<?= portalAssetVersion('../libraries/app-runtime/firstmate-embeddable-apps.js') ?>"></script>
   <script src="../libraries/app-runtime/app-chrome.js?v=<?= portalAssetVersion('../libraries/app-runtime/app-chrome.js') ?>"></script>
   <script src="../libraries/conditions/conditions.js?v=<?= portalAssetVersion('../libraries/conditions/conditions.js') ?>"></script>

@@ -159,3 +159,53 @@ test('icon picker edits icon and color in one confirmed selection',async()=>{
  await page.getByRole('button',{name:'Apply',exact:true}).click();assert.deepEqual(await page.evaluate(()=>icon.selection()),{value:'fa-truck',color:'#abcdef'});assert.equal(await page.evaluate(()=>picks.at(-1).confirmed),true);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+test('appointment.type, appointment.slots and flow.play report bounded selections and book nothing',async()=>{
+ const browser=await launch();try{
+  const {page,errors}=await open(browser);await mkdir(output,{recursive:true});
+  for(const file of ['appointment-booking/widgets.js','flows/play-widget.js'])await page.addScriptTag({url:'/libraries/'+file});
+  const day=await page.evaluate(()=>{const d=new Date(Date.now()+86400000);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;});
+  await page.evaluate((day)=>{
+   window.booked=0;
+   const configuration=(minutes)=>({timing_mode:'timed',duration_minutes:minutes,duration_days:1,requirements:[],department_ids:[],requires_project:false});
+   window.PlatformAPI.appointments={book:async()=>{booked++;return {};},catalog:async()=>({can_manage:false,resources:[],unstaffed:[],catalog:{presets:[{id:'sales',label:'Sales appointment',configuration:configuration(60)},{id:'inspection',label:'Inspection',configuration:configuration(30)}],departments:[],resources:[]}})};
+   const types=[{id:'sales',label:'Sales appointment',color:'',duration:'1 hour',timing_mode:'timed',duration_minutes:60,duration_days:1,requires_project:false,department_ids:[]},{id:'inspection',label:'Inspection',color:'',duration:'30 min',timing_mode:'timed',duration_minutes:30,duration_days:1,requires_project:false,department_ids:[]}];
+   const base=context.read;window.appointmentReads=[];
+   window.bookingContext={...context,surface:'assistant',target:{scope:'organization',organizationId:'org'},read:async(source,target)=>{
+    appointmentReads.push({provider:source.provider,export:source.export,args:source.args||null});
+    if(source.provider==='appointment-booking'&&source.export==='types')return {status:'ready',value:{types}};
+    if(source.provider==='appointment-booking'&&source.export==='availability')return {status:'ready',value:{type_id:'sales',timezone:'UTC',days:(source.args?.dates||[]).map(date=>({date,slots:date===day?[{start_at:`${day}T15:00:00.000Z`,end_at:`${day}T16:00:00.000Z`,label:'10:00 AM',available:true,free:2,resource_keys:['user:u1']}]:[]}))}};
+    if(source.provider==='flows'&&source.export==='playable')return {status:'ready',value:{flow_id:source.args?.flow_id,name:'Demo booking',icon:'fa-calendar-plus',color:'#2563eb',kind:'workflow',window:true,steps:[]}};
+    return base(source,target);}};
+  },day);
+  // The type cards: choosing one reports { type_id }, the confirm marks it confirmed.
+  await page.evaluate(async()=>{window.typePick=FirstMateWidgets.mount(document.querySelector('#a'),{id:'appointment.type',version:'1',config:{prompt:'What kind of appointment?'}},bookingContext);await typePick.ready;});
+  await page.locator('#a [data-preset-button="sales"]').first().click();
+  assert.deepEqual(await page.evaluate(()=>typePick.selection()),{type_id:'sales'});
+  await page.locator('#a .fpw-appointment footer button').click();assert.equal(await page.evaluate(()=>picks.at(-1).confirmed&&picks.at(-1).id==='appointment.type'),true);
+  assert.equal(await page.locator('#a [data-new-type]').count(),0,'a picker offers no New type');
+  // The calendar: a time reads the published availability and reports the slot.
+  await page.evaluate(async(day)=>{window.slotPick=FirstMateWidgets.mount(document.querySelector('#b'),{id:'appointment.slots',version:'1',config:{type_id:'sales',date:day}},bookingContext);await slotPick.ready;},day);
+  await page.locator('#b .fmle-slot').first().click();
+  assert.deepEqual(await page.evaluate(()=>slotPick.selection()),{type_id:'sales',start_at:`${day}T15:00:00.000Z`,end_at:`${day}T16:00:00.000Z`,resource_keys:['user:u1']});
+  assert.ok(await page.evaluate(()=>appointmentReads.some(read=>read.export==='availability'&&read.args.type_id==='sales')));
+  await page.screenshot({path:shot('appointment-widgets.png')});
+  // flow.play: a window flow opens once through its host, follows what is chosen and is confirmed when finished.
+  await page.evaluate(async()=>{
+   typePick.destroy();window.hostCalls=[];FirstMateFlowPlay.registerHost('demo_booking',{open(config,callbacks){hostCalls.push(config.answers);window.demoCallbacks=callbacks;return null;}});
+   window.played=FirstMateWidgets.mount(document.querySelector('#a'),{id:'flow.play',version:'1',config:{flow_id:'demo_booking',display:'window',answers:{date:'2027-01-05'},requested_at:new Date().toISOString()}},bookingContext);await played.ready;
+   await new Promise(resolve=>setTimeout(resolve,50));
+  });
+  assert.deepEqual(await page.evaluate(()=>hostCalls),[{date:'2027-01-05'}],'opened once, filled in');
+  await page.evaluate(()=>demoCallbacks.onProgress({answers:{type:'sales',where:'12 Maple St'},done:false,summary:'Sales appointment'}));
+  assert.deepEqual(await page.evaluate(()=>played.selection()),{flow_id:'demo_booking',done:false,summary:'Sales appointment',answers:{type:'sales',where:'12 Maple St'}});
+  assert.equal(await page.evaluate(()=>FirstMateWidgets.visibleInstances().find(entry=>entry.widget.id==='flow.play').selection_confirmed),false);
+  await page.evaluate(()=>demoCallbacks.onProgress({answers:{type:'sales',event_id:'e1'},done:true,summary:'Booked Tue 10:00'}));
+  assert.equal(await page.evaluate(()=>picks.at(-1).confirmed&&picks.at(-1).id==='flow.play'),true);
+  // Drawn again (an old conversation), the window does not open by itself; Open opens it.
+  await page.evaluate(async()=>{played.destroy();window.again=FirstMateWidgets.mount(document.querySelector('#a'),{id:'flow.play',version:'1',config:{flow_id:'demo_booking',display:'window',requested_at:new Date(Date.now()-600000).toISOString()}},bookingContext);await again.ready;await new Promise(r=>setTimeout(r,50));});
+  assert.equal(await page.evaluate(()=>hostCalls.length),1);await page.locator('#a [data-flow-play-open]').click();assert.equal(await page.evaluate(()=>hostCalls.length),2);
+  assert.equal(await page.evaluate(()=>booked),0,'nothing is booked by a widget');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});

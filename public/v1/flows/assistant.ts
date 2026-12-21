@@ -94,8 +94,66 @@ export const flowsTools: AgentTool[] = [
     run.changeLog.push(cleanText(args.change_note) || `Updated the flow "${saved.name}".`);
     return { ok: true, flow_id: saved.id, version: saved.version };
   }),
-  ...authoringTools
+  ...authoringTools,
+  playFlowTool()
 ];
+
+/** Answers asked for ahead: plain values by answer key, bounded like a widget selection. */
+function playAnswers(value: unknown): JsonObject | string {
+  if (value === undefined || value === null) return {};
+  const answers = typeof value === "string" ? parseJsonArg(value, "answers") : value;
+  if (!answers || typeof answers !== "object" || Array.isArray(answers)) return "answers is an object of answer keys and plain values.";
+  const entries = Object.entries(answers as JsonObject);
+  if (entries.length > 40) return "Fill in at most 40 answers.";
+  for (const [key, item] of entries) {
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(key)) return `"${key}" is not an answer key (lowercase snake_case).`;
+    if (!["string", "number", "boolean"].includes(typeof item) || (typeof item === "string" && (item.length > 512 || /[<>]/.test(item))) || (typeof item === "number" && !Number.isFinite(item))) return `The answer for "${key}" must be a short plain value.`;
+  }
+  return answers as JsonObject;
+}
+
+/**
+ * flows_play: plays any flow this person may play, with answers filled in, inline in the chat or as its own window
+ * (docs/architecture/flows.md, "Playing a flow from the assistant"). It shows the flow.play widget; nothing is saved
+ * or booked by playing: the person finishes the flow themselves, and what they choose comes back as that widget's
+ * selection (platform_visible_widgets), confirmed when they finish.
+ */
+function playFlowTool(): AgentTool {
+  return {
+    name: "flows_play",
+    description: "Play a flow for the person, with answers filled in: the New appointment pop-up (flow_id appointment_new; answers: type (an id from appointment-booking.types), project (a project id), date (YYYY-MM-DD), time (HH:MM), duration_minutes), an appointment's editor (flow_id schedule_event with event_id, plus project_id for a project's appointment), or any workflow they may run (answers by the flow's answer keys, see flows_get). display inline puts it in the chat, window opens it as it opens in the app; a flow its app plays in its own window (New appointment, the appointment editor) always opens as that window. Playing books, saves or sends nothing: the person checks it and confirms. Then end your turn; what they pick comes back through platform_visible_widgets (widget flow.play), and when they finish you get a message.",
+    parameters: { type: "object", properties: {
+      flow_id: { type: "string", description: "The flow to play: appointment_new, schedule_event, or a flow id from flows_list." },
+      display: { type: "string", enum: ["inline", "window"], description: "inline: in the chat; window: its own window (default)." },
+      project_id: { type: "string", description: "The project the flow is about, when there is one." },
+      event_id: { type: "string", description: "The appointment to open (schedule_event)." },
+      answers: { type: "object", description: "Answers filled in ahead, by answer key: plain strings, numbers or booleans." }
+    }, required: ["flow_id"], additionalProperties: false },
+    gate: (run: AgentRun) => run.ctx ? true : "Playing a flow needs a signed-in person looking at the screen.",
+    async execute(run, args) {
+      try {
+        const ctx = auth(run);
+        const flowId = cleanText(args.flow_id), projectId = cleanText(args.project_id), eventId = cleanText(args.event_id);
+        const answers = playAnswers(args.answers);
+        if (typeof answers === "string") return toolError(answers);
+        const { readPlayableFlow } = await import("./publication.js");
+        const playable = await readPlayableFlow(ctx, flowId, projectId);
+        if (flowId === "schedule_event" && !eventId) return toolError("Name the appointment to open with event_id.");
+        const display = playable.window ? "window" : cleanText(args.display) === "inline" ? "inline" : "window";
+        const config: JsonObject = { flow_id: flowId, display, ...(projectId ? { project_id: projectId } : {}), ...(eventId ? { event_id: eventId } : {}),
+          ...(Object.keys(answers).length ? { answers } : {}), requested_at: new Date().toISOString() };
+        const { authorizePanelWidget } = await import("../agents/platform_tools.js");
+        const { MAX_PANELS_PER_TURN, panelEnvelope, panelsFrom } = await import("../agents/panels.js");
+        const widget = await authorizePanelWidget(run, { id: "flow.play", version: "1", target: { scope: "organization", organizationId: ctx.orgId }, config });
+        if (panelsFrom(run.renders).length >= MAX_PANELS_PER_TURN) return toolError("Display at most four panels per response.");
+        const panel = panelEnvelope({ title: playable.name }, [{ ...widget, title: playable.name }]);
+        run.renders.push(panel);
+        return { ok: true, status: "playing", flow_id: flowId, name: playable.name, display, panel_id: panel.id,
+          message: `${playable.name} is open for the person${display === "inline" ? " in the chat" : " in its own window"}, filled in as asked. Nothing is ${playable.window ? "booked or saved" : "saved"} until they finish it themselves.` };
+      } catch (error) { return toolError(errorMessage(error)); }
+    }
+  };
+}
 
 /** One private assistant conversation per user and flow, like the form editor's. */
 export async function ensureFlowConversation(ctx: PlatformAuthContext, flowId: string) {

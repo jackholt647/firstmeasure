@@ -19,7 +19,7 @@ const navigation = await readFile(new URL('../../libraries/navigation/portal-nav
  */
 const flowDefinition = JSON.parse(await readFile(new URL('../config-library/snapshot/flow_template/appointment_new.json', import.meta.url), 'utf8')).data.definition;
 const publicRoot = new URL('../../', import.meta.url);
-const flowFile = pathname => /^\/libraries\/(flows\/[a-z0-9/_-]+\.js|appointment-booking\/booking-blocks\.js)$/.test(pathname);
+const flowFile = pathname => /^\/libraries\/(flows\/[a-z0-9/_-]+\.js|appointment-booking\/(booking-blocks|widgets)\.js)$/.test(pathname);
 async function bookingPage(browser, options){
   const page = await browser.newPage(options);
   await page.addInitScript(definition => {

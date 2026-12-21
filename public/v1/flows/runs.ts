@@ -47,7 +47,7 @@ export function fieldPlayable(definition: FlowDefinition) {
   if (definition.audience !== "staff" || definition.kind === "agentic") return false;
   return definition.steps.every((step) => stepBlocks(step).every(({ block }) => !FIELD_REFUSED_FAMILIES.has(text(blockKind(block.kind)?.family))));
 }
-async function requirePlayer(auth: PlatformAuthContext, subject?: { definition: FlowDefinition; project_id: string; event_id?: string }) {
+export async function requirePlayer(auth: PlatformAuthContext, subject?: { definition: FlowDefinition; project_id: string; event_id?: string }) {
   if (canPlayFlows(auth)) return;
   if (subject && subject.project_id && fieldPlayable(subject.definition)
     && await (await import("../workforce/assignment_scope.js")).userAssignedToProject(auth.orgId, auth.userId, subject.project_id, subject.event_id || "")) return;
