@@ -2,7 +2,7 @@
  * The overview's schedule widget: a mini week calendar of action events (docs/architecture/schedule-events.md,
  * "Action events and layers"; docs/architecture/crm-overview.md, "Schedule widget").
  * Styles: `week` (Monday to Sunday, the full width of the widget) and `agenda` (the next four weeks, by date).
- * - Click a day to place an action on it: pick what (the schedule layers' types: text, email or a to-do for the leads
+ * - Click a day to place an action on it: pick what (the schedule layers' types: text, email or a to-do for the contacts
  *   of this view, a social media post), its time, whether it repeats, and what it says.
  * - Drag an item to another day to move it; click it to change, pause or delete it.
  * - Previous and next week (they slide), swipe or scroll sideways to page, a date picker, and "Repeating" in the tile's
@@ -61,12 +61,12 @@
 .crm-sch-wday:hover{background:color-mix(in srgb,var(--primary-readable,#d93025) 4%,transparent)}
 .crm-sch-wday:hover .crm-sch-add{opacity:1}
 .crm-sch-wday.is-drop{background:color-mix(in srgb,var(--primary-readable,#d93025) 10%,transparent);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--primary-readable,#d93025) 40%,transparent)}
-.crm-sch-wday.is-past{cursor:default}
-.crm-sch-wday.is-past:hover{background:none}
+/* A day that has gone by takes no new actions: hatched, dimmed, no hover (GP-688) */
+.crm-sch-wday.is-past{cursor:not-allowed;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--fm-text,#101828) 4%,transparent) 0 6px,transparent 6px 12px)}
 .crm-sch-wday-head{display:flex;align-items:baseline;gap:5px;padding:0 4px 2px;font-size:11px;font-weight:700;color:var(--crm-muted,#667085);white-space:nowrap}
 .crm-sch-wday-head b{font-size:13px;font-weight:800;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums}
 .crm-sch-wday.is-today .crm-sch-wday-head b{padding:0 6px;border-radius:99px;background:var(--primary,#d93025);color:var(--on-primary,#fff)}
-.crm-sch-wday.is-past .crm-sch-wday-head{opacity:.6}
+.crm-sch-wday.is-past .crm-sch-wday-head{opacity:.4}
 .crm-sch-add{position:absolute;top:4px;right:4px;width:20px;height:20px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--crm-muted,#667085);font-size:11px;opacity:0;cursor:pointer}
 .crm-sch-add:focus-visible{opacity:1;outline:2px solid var(--primary-readable,#d93025)}
 .crm-sch-wday-items{display:flex;flex-direction:column;gap:3px;min-width:0}
@@ -78,7 +78,12 @@
 .crm-sch-chip.is-off,.crm-sch-chip.is-ran{background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);border-left-color:var(--crm-faint,#98a2b3)}
 .crm-sch-chip.is-off>i,.crm-sch-chip.is-ran>i{color:var(--crm-faint,#98a2b3)}
 .crm-sch-chip.is-off>span{text-decoration:line-through}
-.crm-sch-chip.is-failed{border-left-color:#b42318}
+.crm-sch-chip.is-failed{border-left-color:#b42318;background:color-mix(in srgb,#b42318 10%,var(--fm-surface,#fff));color:#b42318}
+.crm-sch-chip.is-failed>i:first-child{color:#b42318}
+/* What is over (a past day, or already ran) reads as done: faded, grey, no hover; a failed run stays loud */
+.crm-sch-wday.is-past .crm-sch-chip:not(.is-failed),.crm-sch-wday .crm-sch-chip.is-ran:not(.is-failed){opacity:.5;filter:grayscale(1);cursor:default}
+.crm-sch-wday.is-past .crm-sch-chip:not(.is-failed):hover,.crm-sch-wday .crm-sch-chip.is-ran:not(.is-failed):hover{box-shadow:none}
+.crm-sch-wday.is-past .crm-sch-more{opacity:.6}
 .crm-sch-chip.is-light{background:none;border:1px dashed var(--crm-line-strong,#d0d5dd);color:var(--crm-muted,#667085);font-weight:600;cursor:default;touch-action:auto}
 .crm-sch-chip.is-light>i{color:var(--crm-faint,#98a2b3)}
 .crm-sch-chip.is-light:hover{box-shadow:none}
@@ -454,7 +459,7 @@
     function audienceWords(item){
       const a = obj(item.action?.audience);
       if (a.kind === 'view') return item.action.audience_name ? L('ov_sch_aud_view', 'Everyone in “{name}”', { name: item.action.audience_name }) : L('ov_sch_aud_view_gone', 'A view you cannot see');
-      if (a.kind === 'project') return item.project_title || L('ov_sch_aud_lead', 'One lead');
+      if (a.kind === 'project') return item.project_title || L('ov_sch_aud_lead', 'One contact');
       if (a.kind === 'broadcast') return a.channel === 'email' ? L('ov_sch_aud_email_blast', 'A prepared email blast') : L('ov_sch_aud_text_blast', 'A prepared text blast');
       return L('ov_sch_aud_none', 'No one is messaged');
     }
@@ -684,7 +689,7 @@
         if (who && who !== me) options.push([who, who.replace(/^(user|role):/, ''), 'fa-user-tag']);
         return `<label class="crm-sch-field"><span>${esc(L('ov_sch_todo_title', 'What needs doing?'))}</span><input class="crm-sch-input" type="text" name="title" maxlength="160" value="${esc(input.title || '')}" placeholder="${esc(L('ov_sch2_todo_ph', 'Call to check in'))}"></label>
           <fieldset class="crm-sch-field"><legend>${esc(L('ov_sch2_todo_for', 'Who does it'))}</legend><div class="crm-sch-seg">${options.map(([value, label, icon]) => `<label><input type="radio" name="who" value="${esc(value)}" ${value === who ? 'checked' : ''}><span><i class="fas ${icon}" aria-hidden="true"></i>${esc(label)}</span></label>`).join('')}</div></fieldset>
-          <p class="crm-sch-hint"><span>${esc(L('ov_sch2_todo_rules', 'Adds one to-do for each lead in the view at that time.'))}</span></p>`;
+          <p class="crm-sch-hint"><span>${esc(L('ov_sch2_todo_rules', 'Adds one to-do for each contact in the view at that time.'))}</span></p>`;
       }
       if (action === 'post') {
         const chosen = arr(input.channels).map((key) => String(key).toLowerCase());
@@ -716,7 +721,7 @@
       const frequency = existing ? text(repeat.frequency) : repeating ? 'weekly' : '';
       const locked = !!item?.recurring;
       const audience = action === 'post' ? L('ov_sch2_post_sub', 'Social media post')
-        : existing?.audience?.kind === 'project' ? (item.project_title || L('ov_sch_aud_lead', 'One lead'))
+        : existing?.audience?.kind === 'project' ? (item.project_title || L('ov_sch_aud_lead', 'One contact'))
         : L('ov_sch2_to_view', 'Everyone in “{name}” at that time', { name: existing ? text(existing.audience_name) : text(obj(ctx.view).name) });
       const freqs = REPEATS.map((value) => [value, value ? { daily: L('ov_sch2_daily', 'Daily'), weekly: L('ov_sch2_weekly', 'Weekly'), monthly: L('ov_sch2_monthly', 'Monthly'), yearly: L('ov_sch2_yearly', 'Yearly') }[value] : L('ov_sch_once', 'Once')]);
       const cannot = action === 'text' && !arr(setup?.senders).length;
