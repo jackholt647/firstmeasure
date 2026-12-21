@@ -30,7 +30,7 @@ test('Communications workspace: every view is patched, keyed by row', () => {
   assert.match(body(workspace, 'paint'), /key:node=>node\.dataset\?\.row/);
   const render = body(workspace, 'render');
   assert.doesNotMatch(render, /state\.host\.innerHTML/, 'render patches the view');
-  assert.match(render, /paint\(state\.host,toolbar\('Call lists'/);
+  assert.match(render, /paint\(state\.host,listsToolbar\(\)/);
   assert.doesNotMatch(body(workspace, 'renderCenter'), /state\.host\.innerHTML/);
   assert.match(body(workspace, 'projectCalls'), /paint\(column,list\)/);
   for (const row of ['fmcc-history-row', 'fmcc-lead', 'fmcc-agent', 'fmcc-manager-list', 'fmcm-list-card', 'fmcm-list-item fmcm-call-row', 'fmco-call-row']) {

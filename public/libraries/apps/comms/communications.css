@@ -250,17 +250,19 @@
 .fmcm>[data-app-header] .app-header-tools>.fmcm-settings-btn{width:48px;min-width:48px;height:auto;min-height:0;align-self:stretch;border:0;border-radius:0;background:transparent;color:#475467;font-size:16px}
 .fmcm>[data-app-header] .app-header-tools>.fmcm-settings-btn:active{background:#f2f4f7}
 }
-/* GP-693: the call lists' one header: the Show menu (PlatformScheduleHeader's, sized as the buttons beside it), New list, New call. */
-.fmcm-lists-toolbar>.psh-menu{flex:none}
-.fmcm-lists-toolbar>.psh-menu>summary{height:36px;padding:0 12px;border:1px solid var(--cm-line);border-radius:8px;background:#fff;color:var(--cm-ink);font-size:14px;gap:8px}
-.fmcm-lists-toolbar>.psh-menu>summary.active{border-color:color-mix(in srgb,var(--cm-accent) 40%,#fff);color:var(--cm-readable)}
+/* GP-693: the one header of Call lists, Follow-ups, History and Call scripts: the Show menu (PlatformScheduleHeader's, sized as the buttons beside it), New list, New call. */
+.fmcm-view-toolbar>.psh-menu{flex:none}
+.fmcm-view-toolbar>.fmcm-view-actions{display:inline-flex;gap:8px;flex:none;margin-left:auto}
+.fmcm-view-toolbar>.fmcm-view-actions>.fmcm-call-actions{margin:0}
+.fmcm-view-toolbar>.psh-menu>summary{height:36px;padding:0 12px;border:1px solid var(--cm-line);border-radius:8px;background:#fff;color:var(--cm-ink);font-size:14px;gap:8px}
+.fmcm-view-toolbar>.psh-menu>summary.active{border-color:color-mix(in srgb,var(--cm-accent) 40%,#fff);color:var(--cm-readable)}
 .fmcm .psh-pop>button{justify-content:flex-start;min-height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;font-size:12.5px;white-space:normal;text-align:left}
 .fmcm .psh-pop>button:hover{background:#f2f4f7;border-color:transparent}
 .fmcm-list-pills{display:none}
 /* GP-693: on a phone one list at a time: the board scrolls a list at a time (like the CRM board) and a pill per list
    under it says which one is showing (like a project's Stages). */
 @media(max-width:820px){
-.fmcm-lists-view>.fmcm-toolbar{flex-wrap:nowrap}
+.fmcm-view-toolbar{flex-wrap:nowrap}.fmcm-view-toolbar>.fmcm-search{flex:1 1 auto;min-width:0;max-width:none}
 .fmcm-lists-view .fmcm-new-call{width:36px;padding:0}.fmcm-lists-view .fmcm-new-call>.fmcm-button-words{display:none}
 .fmcm-lists-view .fmcm-phone-status>span{display:none}
 .fmcm-lists-view .fmcm-list-board{position:relative;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
@@ -275,3 +277,9 @@
 .fmcm .fmcm-list-pills>button[aria-selected="true"]{border-color:color-mix(in srgb,var(--cm-accent) 45%,var(--cm-line));background:color-mix(in srgb,var(--cm-accent) 10%,#fff);color:var(--cm-readable)}
 .fmcm-list-pill-count{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:rgba(15,23,42,.08);font-size:10px}
 }
+/* GP-693: a follow-up row: what kind it is, then its words, then its buttons stacked on the right, at every width. */
+.fmcm-followup-place{display:block;margin-top:2px;font-size:13px;color:var(--cm-ink);overflow-wrap:anywhere}
+.fmcm-overdue{color:#b42318;font-weight:600}
+.fmcm-row-actions{display:flex;gap:6px;flex:none;margin-left:auto}
+.fmcm .fmcm-row-actions>button{width:36px;padding:0}
+@media(max-width:600px){.fmcm .fmcm-list-item.fmcm-followup-row{flex-wrap:nowrap;align-items:center}.fmcm-followup-row .fmcm-item-text{flex:1 1 0}.fmcm-row-actions{flex-direction:column}}
