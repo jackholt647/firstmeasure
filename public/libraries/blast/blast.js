@@ -479,7 +479,7 @@
       state.phase = 'sending'; draw();
       try {
         const sender = state.senders.find((s) => s.id === state.senderId) || state.senders[0];
-        const label = isSms ? L('label_sms', '{crm} text, {date}', { crm: term('crm.portal_tab', 'CRM'), date: new Date().toLocaleDateString() }) : L('label_email', '{crm} email, {date}', { crm: term('crm.portal_tab', 'CRM'), date: new Date().toLocaleDateString() });
+        const label = isSms ? L('label_sms', '{crm} text, {date}', { crm: term('crm.settings_tab', 'CRM'), date: new Date().toLocaleDateString() }) : L('label_email', '{crm} email, {date}', { crm: term('crm.settings_tab', 'CRM'), date: new Date().toLocaleDateString() });
         const launched = await (options.launch || launch)({ orgId, channel, contacts: recipients.map((r) => ({ project_id: text(r.project_id), contact_id: text(r.contact_id) })), message: { subject: text(state.message.subject), body: text(state.message.body) }, scheduledFor, sender, label });
         state.launched = { ...launched, scheduledFor, recipients: recipients.length };
         state.phase = 'done'; draw();

@@ -335,7 +335,7 @@
           <i class="fas ${esc(v.definition?.icon || collectionInfo(v.collection).icon || 'fa-list')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span>${aiTag(v)}<span class="crm-rail-count">${state.counts[v.id] ?? ''}</span>${pinHtml(v)}</button>`;
       const panelItem = (panel, icon, label, visible = true) => visible ? `<button type="button" class="crm-rail-item" data-open-panel="${panel}" aria-current="${state.panel === panel}"><i class="fas ${icon}" aria-hidden="true"></i><span class="crm-rail-name">${esc(label)}</span></button>` : '';
       rail.innerHTML = `
-        <div class="crm-rail-head"><h1>${esc(term('crm.portal_tab', 'CRM'))}</h1><button type="button" class="crm-btn icon ghost crm-rail-close" data-rail-toggle aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
+        <div class="crm-rail-head"><h1>${esc(term('crm.portal_tab', 'Views'))}</h1><button type="button" class="crm-btn icon ghost crm-rail-close" data-rail-toggle aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
         <div class="crm-rail-scroll">
           <div class="crm-rail-section"><span>${esc(term('crm.views', 'Views'))}</span></div>
           ${pinned.map(viewItem).join('') || `<p class="crm-dim" style="padding:4px 10px">${esc(L('no_pinned', 'Pin a view to keep it here.'))}</p>`}
@@ -2668,7 +2668,7 @@
 
   runtime.registerApp({
     id:'portal.crm', package:'crm', kind:'portal_tab',
-    title: globalThis.PlatformTerminology?.get?.('crm.portal_tab', 'CRM') || 'CRM', label: globalThis.PlatformTerminology?.get?.('crm.portal_tab', 'CRM') || 'CRM',
+    title: globalThis.PlatformTerminology?.get?.('crm.portal_tab', 'Views') || 'Views', label: globalThis.PlatformTerminology?.get?.('crm.portal_tab', 'Views') || 'Views',
     icon:'fa-filter', surfaces:['portal_tab'], regions:['main'], visible:true, fullBleed:true,
     access:{ capability:'apps.crm' },
     mount

@@ -117,7 +117,7 @@ const APP_SOURCE: AppSource[] = [
     terminology_key: "projects.portal_tab", description: "The project workspace.", capabilities: ["apps.projects"],
     options: [{ key: "map_first", label: "Open on the map", description: "My Projects opens on the map, and Map comes first among its views. Needs the Project Map feature.", default: false, param: "map_first" }]
   }),
-  tab("portal.crm", "CRM", "fa-filter", 25, { terminology_key: "crm.portal_tab", description: "Views over contacts, leads, follow-ups and appointments.", capabilities: ["apps.crm"] }),
+  tab("portal.crm", "Views", "fa-gauge-high", 25, { terminology_key: "crm.portal_tab", description: "Views over contacts, leads, follow-ups and appointments.", capabilities: ["apps.crm"] }),
   tab("portal.contacts", "My Contacts", "fa-address-book", 20, { terminology_key: "contacts.portal_tab", description: "Organization contacts and customer records.", capabilities: ["platform.contacts"] }),
   tab("portal.photos_feed", "Feed", "fa-images", 30, { terminology_key: "photos.portal_tab", description: "Recent project photos across the organization.", capabilities: ["platform.photos_feed"] }),
   tab("portal.proposals", "Proposals", "fa-file-signature", 40, { terminology_key: "proposals.portal_tab", description: "Organization-wide proposal workspace.", capabilities: ["platform.proposals"] }),
