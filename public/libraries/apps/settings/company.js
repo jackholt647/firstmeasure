@@ -10044,9 +10044,8 @@
     const NOTIFICATION_FLOW='notifications';
     async function notificationAgentPlayer(orgId){
       try {
-        // The assistant's switch as the flow player reads it (forms.js does the same): flags not read yet count as on.
-        const flags=window.Portal?.appFlags||window.PlatformAPI?.appFlags;
-        if(flags?.current?.()&&flags.has?.('apps','assistant')!==true&&flags.value?.('apps','assistant',false)!==true)return null;
+        // The assistant's capability, as the top bar reads it (topbar.js assistantAllowed): the agentic conversation needs it.
+        if(window.Portal?.can&&window.Portal?.capabilities?.can&&window.Portal.can('apps.assistant')===false)return null;
       } catch (_) {}
       try {
         // The assistant's file waits until something needs it (docs/architecture/lazy-apps.md).
