@@ -65,9 +65,14 @@ export const availabilityEntryInputSchema = z.discriminatedUnion("kind", [
     /** The times worked that date. Empty means not working that date. */
     ranges: z.array(timeRange).max(6) }).strict(),
   z.object({ ...common, kind: z.literal("block"),
-    /** Whole local days, `start_date` through `end_date`. Otherwise the exact interval `from` to `until`. */
+    /**
+     * Whole local days, `start_date` through `end_date`. Otherwise the exact interval `from` to `until`, or part of one
+     * local `date`: from `start` (left out: the start of the day) to `end` (left out: the end of the day), in the
+     * organization's time zone. Part of a day is stored as the exact interval.
+     */
     all_day: z.boolean(),
-    start_date: day.optional(), end_date: day.optional(), from: instant.optional(), until: instant.optional() }).strict(),
+    start_date: day.optional(), end_date: day.optional(), from: instant.optional(), until: instant.optional(),
+    date: day.optional(), start: clock.optional(), end: clock.optional() }).strict(),
   z.object({ ...common, kind: z.literal("recurring_block"),
     days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
     /** Left out: the whole day. */
@@ -81,6 +86,10 @@ export const availabilityEntryInputSchema = z.discriminatedUnion("kind", [
     if (entry.all_day) {
       if (!entry.start_date) fail("Give the first day off.");
       else if (entry.end_date && entry.end_date < entry.start_date) fail("The last day off cannot come before the first.");
+    } else if (entry.date) {
+      if (entry.from || entry.until) fail("Give part of a day (date, start, end) or an exact interval (from, until), not both.");
+      else if (entry.start && entry.end && entry.end !== "24:00" && entry.end <= entry.start) fail("Time off must end after it starts.");
+      else if (entry.start === "24:00" || entry.end === "00:00") fail("Time off must end after it starts.");
     } else if (!entry.from || !entry.until) fail("Give when the time off starts and ends.");
     else if (Date.parse(entry.from) >= Date.parse(entry.until)) fail("Time off must end after it starts.");
   }
@@ -183,7 +192,14 @@ export async function saveAvailabilityEntry(orgId: string, input: unknown, actor
     if (current) await assertTargetManageable(orgId, current.target, actor);
   }
   await assertTargetManageable(orgId, parsed.target, actor);
-  return storeAvailabilityEntry(orgId, parsed, text(actor.userId));
+  return storeAvailabilityEntry(orgId, await exactBlock(orgId, parsed), text(actor.userId));
+}
+/** Part of one local day becomes the exact interval it covers, in the organization's time zone. */
+async function exactBlock(orgId: string, entry: AvailabilityEntryInput): Promise<AvailabilityEntryInput> {
+  if (entry.kind !== "block" || entry.all_day || !entry.date) return entry;
+  const { date, start, end, ...rest } = entry;
+  const timezone = await resolveOrganizationTimezone(orgId, "default");
+  return { ...rest, from: new Date(localInstant(date, start ? minuteOf(start) : 0, timezone)).toISOString(), until: new Date(localInstant(date, end ? minuteOf(end) : 24 * 60, timezone)).toISOString() };
 }
 export const availabilityRemoveInputSchema = z.object({ id: z.string().trim().min(1).max(120) }).strict();
 export async function removeAvailabilityEntry(orgId: string, input: unknown, actor: Actor) {

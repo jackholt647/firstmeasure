@@ -112,6 +112,43 @@
     return save(orgId, { kind: 'block', target: { kind: 'assignee', id: key }, all_day: true, start_date: date, end_date: date, category: 'day_off', reason: T('day_off', 'Day off') });
   }
 
-  const api = window.FirstMateAvailability = { entries, effective, rowOn, save, remove, toggleDay, forget, changed, T };
+  // ---- One person's block on one day: all day, or part of it, in the company's time zone ----
+  const pad = (n) => String(n).padStart(2, '0');
+  const companyDate = (value) => new (window.FirstMateCompanyTime?.Date || Date)(value);
+  const localKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const clockOf = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const nextDay = (date) => { const d = companyDate(`${date}T12:00:00`); d.setDate(d.getDate() + 1); return localKey(d); };
+  /**
+   * The assignee's own block of one local day, as the Block popover edits it: { entry, allDay, start, end } (start ''
+   * from the start of the day, end '' to its end), or null. A wider block (several days, a group's) is not one.
+   */
+  async function dayBlock(orgId, key, date) {
+    const own = (await entries(orgId)).filter((entry) => entry.kind === 'block' && entry.target.kind === 'assignee' && entry.target.id === key);
+    for (const entry of own) {
+      if (entry.all_day) { if (entry.start_date === date && (entry.end_date || entry.start_date) === date) return { entry, allDay: true, start: '', end: '' }; continue; }
+      const from = companyDate(entry.from), until = companyDate(entry.until);
+      if (localKey(from) !== date) continue;
+      const endsAtMidnight = localKey(until) === nextDay(date) && clockOf(until) === '00:00';
+      if (localKey(until) !== date && !endsAtMidnight) continue;
+      return { entry, allDay: false, start: clockOf(from) === '00:00' ? '' : clockOf(from), end: endsAtMidnight ? '' : clockOf(until) };
+    }
+    return null;
+  }
+  /**
+   * Blocks one assignee for one local day: all day, or from `start` (empty: the start of the day) to `end` (empty: its
+   * end). Saved as one entry (the server stores part of a day as its exact interval); `id` and `revision` change one.
+   */
+  async function blockDay(orgId, key, date, { allDay = true, start = '', end = '', id = '', revision = 0 } = {}) {
+    const own = (await entries(orgId)).filter((entry) => entry.kind === 'day_hours' && entry.target.kind === 'assignee' && entry.target.id === key && entry.date === date);
+    for (const entry of own) await remove(orgId, entry.id);
+    const whole = allDay || (!start && !end);
+    return save(orgId, {
+      ...(id ? { id, ...(revision ? { expected_revision: revision } : {}) } : {}),
+      kind: 'block', target: { kind: 'assignee', id: key }, category: 'day_off', reason: T('day_off', 'Day off'),
+      ...(whole ? { all_day: true, start_date: date, end_date: date } : { all_day: false, date, ...(start ? { start } : {}), ...(end ? { end } : {}) })
+    });
+  }
+
+  const api = window.FirstMateAvailability = { entries, effective, rowOn, save, remove, toggleDay, dayBlock, blockDay, forget, changed, T };
   window.dispatchEvent(new CustomEvent('fm:availability:ready'));
 })();

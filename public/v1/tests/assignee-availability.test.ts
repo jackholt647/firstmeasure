@@ -97,6 +97,42 @@ test("writes check the target, schedule permission and branch scope; reads resol
   assert.deepEqual(unavailable.map((entry) => [entry.assignee_id, entry.source]), [["organization_user:ben", "block"]], "the roster hears about people and companies, not groups");
 });
 
+test("part of a day: all day, start only, end only, start and end, in the company's time zone", async () => {
+  const ZONED = "org_availability_zoned";
+  const s = await import("../platform/storage.js");
+  await s.createOrganization({ id: ZONED, name: "Zoned" });
+  await s.saveGlobal(ZONED, { data: { timezone: "America/New_York", app_flags: { platform: { expanded_access: true } } } }, { replace: false });
+  await enableExpandedPlatformFixture(ZONED, {});
+  await s.upsertDocument(ZONED, "users", { id: "cy", data: { name: "Cy", status: "active" } });
+  const avail = await import("../assignees/availability.js");
+  const ctx = owner(ZONED), target = { kind: "assignee", id: "organization_user:cy" };
+  const save = (extra: Record<string, unknown>) => avail.saveAvailabilityEntry(ZONED, { kind: "block", target, category: "day_off", ...extra }, ctx);
+  const row = async (date: string) => (await avail.effectiveAvailability(ZONED, { date })).rows.find((r) => r.assignee_id === "organization_user:cy")!;
+  // Eastern standard time is UTC-5 on these dates.
+  const allDay = await save({ all_day: true, start_date: "2027-01-11", end_date: "2027-01-11" });
+  assert.equal((await row("2027-01-11")).status, "off");
+  const startOnly = await save({ all_day: false, date: "2027-01-12", start: "13:00" });
+  assert.deepEqual([startOnly.from, startOnly.until], ["2027-01-12T18:00:00.000Z", "2027-01-13T05:00:00.000Z"], "from that time to the end of the day");
+  const endOnly = await save({ all_day: false, date: "2027-01-13", end: "10:30" });
+  assert.deepEqual([endOnly.from, endOnly.until], ["2027-01-13T05:00:00.000Z", "2027-01-13T15:30:00.000Z"], "from the start of the day until that time");
+  const both = await save({ all_day: false, date: "2027-01-14", start: "09:00", end: "11:00" });
+  assert.deepEqual([both.from, both.until], ["2027-01-14T14:00:00.000Z", "2027-01-14T16:00:00.000Z"]);
+  assert.equal((both as any).date, undefined, "stored as the exact interval only");
+  for (const date of ["2027-01-12", "2027-01-13", "2027-01-14"]) {
+    const r = await row(date);
+    assert.equal(r.status, "partial", `${date} is part of the day`);
+    assert.ok(r.off.some((entry: any) => entry.source === "block"), `${date} names the block`);
+  }
+  assert.deepEqual((await row("2027-01-14")).available, [{ from: "2027-01-14T05:00:00.000Z", until: "2027-01-14T14:00:00.000Z" }, { from: "2027-01-14T16:00:00.000Z", until: "2027-01-15T05:00:00.000Z" }]);
+  // Editing keeps the entry; a start after the end, or a day with an interval too, is refused.
+  const edited = await save({ id: both.id, expected_revision: both.revision, all_day: false, date: "2027-01-14", start: "09:00", end: "12:00" });
+  assert.equal(edited.id, both.id);
+  assert.equal(edited.until, "2027-01-14T17:00:00.000Z");
+  await assert.rejects(() => save({ all_day: false, date: "2027-01-14", start: "12:00", end: "09:00" }), /end after it starts/);
+  await assert.rejects(() => save({ all_day: false, date: "2027-01-14", from: "2027-01-14T14:00:00Z", until: "2027-01-14T15:00:00Z" }), /not both/);
+  for (const entry of [allDay, startOnly, endOnly, both]) await avail.removeAvailabilityEntry(ZONED, { id: entry.id }, ctx);
+});
+
 test("the three old stores move in once and leave the scheduling settings", async () => {
   const s = await import("../platform/storage.js");
   await s.createOrganization({ id: LEGACY, name: "Legacy" });

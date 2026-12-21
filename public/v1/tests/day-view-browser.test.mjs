@@ -43,16 +43,55 @@ window.host = {
 <script src="/libraries/day-view/day-view.js"></script>
 </head><body></body></html>`;
 
+// The real availability library and shared time picker against an in-memory stand-in for the publication layer: the
+// stand-in turns part of a day into its exact interval the way the server does (the page runs in New York time).
+const BLOCK_HARNESS = HARNESS.replace(/window\.FirstMateAvailability = [^\n]*\n/, '').replace('<script src="/libraries/platform-dashboard/dashboard.js"></script>', `<script>
+window.store = []; window.invoked = [];
+const local = (date, clock) => { const [h, m] = (clock || '00:00').split(':').map(Number); const d = new Date(date + 'T00:00:00'); d.setHours(h, m, 0, 0); return d; };
+const nextDay = (date) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + 1); return key(d); };
+window.PlatformAPI.publication = {
+  async read(orgId, { export: name, args }) {
+    if (name === 'entries') return { status: 'ready', value: window.store.slice() };
+    const dayStart = local(args.date), dayEnd = local(nextDay(args.date));
+    const rows = ['ana', 'ben'].map((id) => {
+      const k = 'organization_user:' + id, off = [], spans = [];
+      for (const e of window.store) {
+        if (e.target.id !== k || e.kind !== 'block') continue;
+        const from = e.all_day ? local(e.start_date) : new Date(e.from), until = e.all_day ? local(nextDay(e.end_date)) : new Date(e.until);
+        if (until <= dayStart || from >= dayEnd) continue;
+        off.push({ source: 'block', reason: e.reason, entry_id: e.id }); spans.push([Math.max(from, dayStart), Math.min(until, dayEnd)]);
+      }
+      const covered = spans.reduce((n, [a, b]) => n + (b - a), 0), whole = dayEnd - dayStart;
+      const available = spans.length && covered < whole ? [[dayStart.getTime(), spans[0][0]], [spans[0][1], dayEnd.getTime()]].filter(([a, b]) => b > a).map(([a, b]) => ({ from: new Date(a).toISOString(), until: new Date(b).toISOString() })) : [];
+      return { assignee_id: k, name: id.toUpperCase(), kind: 'organization_user', status: !spans.length ? 'on' : covered >= whole ? 'off' : 'partial', off, available, hours_defined: false };
+    });
+    return { status: 'ready', value: { rows } };
+  },
+  async invoke(orgId, action, target, input) {
+    window.invoked.push({ action, input });
+    if (action.endsWith('.remove')) { window.store = window.store.filter((e) => e.id !== input.id); return { status: 'succeeded', value: { id: input.id, removed: true } }; }
+    const { date, start, end, expected_revision, ...rest } = input;
+    const entry = { ...rest, id: input.id || 'e' + (window.store.length + window.invoked.length), revision: (expected_revision || 0) + 1 };
+    if (date) Object.assign(entry, { from: local(date, start).toISOString(), until: (end ? local(date, end) : local(nextDay(date))).toISOString() });
+    window.store = window.store.filter((e) => e.id !== entry.id).concat(entry);
+    return { status: 'succeeded', value: entry };
+  }
+};
+</script>
+<script src="/libraries/availability/firstmate-availability.js"></script>
+<script src="/libraries/date-time-picker/date-time-picker.js"></script>
+<script src="/libraries/platform-dashboard/dashboard.js"></script>`);
+
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true }); });
 after(async () => { await browser?.close(); });
 
-async function open(width, height) {
-  const page = await browser.newPage({ viewport: { width, height } });
+async function open(width, height, harness = HARNESS) {
+  const page = await browser.newPage({ viewport: { width, height }, timezoneId: 'America/New_York' });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/h.html') return route.fulfill({ status: 200, contentType: 'text/html', body: HARNESS });
+    if (url.pathname === '/h.html') return route.fulfill({ status: 200, contentType: 'text/html', body: harness });
     const type = url.pathname.endsWith('.json') ? 'application/json' : 'application/javascript';
     try { return route.fulfill({ status: 200, contentType: type, body: await readFile(path.join(PUBLIC, url.pathname)) }); }
     catch { return route.fulfill({ status: 404, body: '' }); }
@@ -76,9 +115,10 @@ const measure = (page) => page.evaluate(() => {
   };
 });
 
-for (const [width, height] of [[1280, 800], [1600, 1000]]) {
+for (const [width, height] of [[1280, 720], [1280, 800], [1920, 1080]]) {
   test(`day window at ${width}x${height}: flipping through days keeps every tile's height, no outer scroll`, async () => {
     const page = await open(width, height);
+    await page.waitForTimeout(600);
     const first = await measure(page);
     assert.equal(first.tiles.length, 3);
     assert.ok(first.outerScroll <= 1, `the three widgets fit the window (outer scroll ${first.outerScroll}px)`);
@@ -117,5 +157,83 @@ test('the numbers show the schedule\'s stats, or the standard placeholder when i
   await page.evaluate(() => { window.host.statChoices = () => []; window.FirstMateDayView.active()?.refresh?.(); });
   await page.click('.fdv [aria-label="Next day"]');
   await page.waitForSelector('.fdv .fmd-placeholder');
+  await page.close();
+});
+
+async function block(page, name, { allDay, start, end }) {
+  await page.click(`.fdv [data-fdv-toggle="organization_user:${name}"]`);
+  await page.waitForSelector('.fdv-pop');
+  if (allDay !== undefined) await page.setChecked('.fdv-pop [data-all]', allDay);
+  if (start) await page.fill('.fdv-pop [data-start]', start);
+  if (end) await page.fill('.fdv-pop [data-end]', end);
+  await page.click('.fdv-pop [data-save]');
+  await page.waitForSelector('.fdv-pop', { state: 'detached' });
+  await page.waitForTimeout(200);
+  return page.evaluate(() => window.invoked.at(-1).input);
+}
+const rowOf = (page, name) => page.$eval(`.fdv [data-fdv-toggle="organization_user:${name}"]`, (b) => { const row = b.closest('.fdv-av-row'); return { status: row.querySelector('.fdv-dot').className.replace('fdv-dot', '').trim(), why: row.querySelector('small')?.textContent || '', button: b.textContent.trim() }; });
+
+test('Block opens a popover: all day, start only, end only, start and end; a blocked person can be edited or unblocked', async () => {
+  const page = await open(1280, 800, BLOCK_HARNESS);
+  // All day.
+  const all = await block(page, 'ana', { allDay: true });
+  assert.deepEqual([all.all_day, all.start_date, all.end_date], [true, '2026-12-10', '2026-12-10']);
+  assert.deepEqual(await rowOf(page, 'ana'), { status: 'off', why: 'Day off', button: 'Blocked' });
+  // Clicking the blocked person's button edits that block: start only, from 1 PM to the end of the day.
+  const startOnly = await block(page, 'ana', { start: '13:00' });
+  assert.deepEqual([startOnly.id, startOnly.all_day, startOnly.date, startOnly.start, startOnly.end], [all.id || startOnly.id, false, '2026-12-10', '13:00', undefined]);
+  assert.equal(await page.evaluate(() => window.store.length), 1, 'one entry, edited in place');
+  let row = await rowOf(page, 'ana');
+  assert.equal(row.status, 'partial');
+  assert.match(row.why, /12:00\sAM.1:00\sPM/, 'Part of the day shows their hours');
+  // The popover shows what is saved.
+  await page.click('.fdv [data-fdv-toggle="organization_user:ana"]');
+  await page.waitForSelector('.fdv-pop');
+  assert.deepEqual(await page.$eval('.fdv-pop', (el) => [el.querySelector('[data-all]').checked, el.querySelector('[data-start]').value, el.querySelector('[data-end]').value]), [false, '13:00', '']);
+  // The shared time picker opens inside the popover and does not close it.
+  await page.click('.fdv-pop [data-start]');
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => !!document.querySelector('.fdv-pop fm-date-time-picker')), true, 'the shared picker');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  if (await page.$('.fdv-pop')) await page.keyboard.press('Escape');
+  await page.waitForSelector('.fdv-pop', { state: 'detached' });
+  // End only: from the start of the day until 10:30.
+  const endOnly = await block(page, 'ben', { allDay: false, end: '10:30' });
+  assert.deepEqual([endOnly.all_day, endOnly.date, endOnly.start, endOnly.end], [false, '2026-12-10', undefined, '10:30']);
+  row = await rowOf(page, 'ben');
+  assert.equal(row.status, 'partial');
+  assert.match(row.why, /^10:30\sAM/);
+  // Start and end; an end before the start cannot be saved.
+  await page.click('.fdv [data-fdv-toggle="organization_user:ben"]');
+  await page.waitForSelector('.fdv-pop');
+  await page.fill('.fdv-pop [data-start]', '15:00');
+  await page.fill('.fdv-pop [data-end]', '09:00');
+  assert.equal(await page.$eval('.fdv-pop [data-save]', (b) => b.disabled), true);
+  await page.fill('.fdv-pop [data-end]', '17:00');
+  await page.click('.fdv-pop [data-save]');
+  await page.waitForSelector('.fdv-pop', { state: 'detached' });
+  await page.waitForTimeout(200);
+  const both = await page.evaluate(() => window.invoked.at(-1).input);
+  assert.deepEqual([both.id, both.start, both.end], [endOnly.id || both.id, '15:00', '17:00']);
+  const saved = await page.evaluate(() => window.store.find((e) => e.target.id === 'organization_user:ben'));
+  assert.deepEqual([saved.from, saved.until], ['2026-12-10T20:00:00.000Z', '2026-12-10T22:00:00.000Z'], 'the exact interval in New York time');
+  // Remove.
+  await page.click('.fdv [data-fdv-toggle="organization_user:ben"]');
+  await page.click('.fdv-pop [data-remove]');
+  await page.waitForSelector('.fdv-pop', { state: 'detached' });
+  await page.waitForTimeout(200);
+  assert.deepEqual(await rowOf(page, 'ben'), { status: 'on', why: '', button: 'Block' });
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('the Block popover fits a phone', async () => {
+  const page = await open(375, 740, BLOCK_HARNESS);
+  await page.click('.fdv [data-fdv-toggle="organization_user:ana"]');
+  await page.waitForSelector('.fdv-pop');
+  const box = await page.$eval('.fdv-pop', (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+  assert.ok(box.left >= 0 && box.right <= 375 && box.top >= 0 && box.bottom <= 740, JSON.stringify(box));
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'day-view-block-phone.png') });
   await page.close();
 });

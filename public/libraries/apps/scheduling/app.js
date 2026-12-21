@@ -12097,7 +12097,7 @@
    * dashboard of widgets (everything on it by time, who's on, its numbers), opened from a day's button in every
    * calendar view and from a month's date number. Its route is day=YYYY-MM-DD, as the day list's was; the list
    * (openDayListModal) is what shows if the window cannot load. */
-  const DAY_VIEW_FILES = ['/libraries/platform-dashboard/dashboard.js?v=20261215-pop2', '/libraries/day-view/day-view.js?v=20261221-day7'];
+  const DAY_VIEW_FILES = ['/libraries/platform-dashboard/dashboard.js?v=20261215-pop2', '/libraries/day-view/day-view.js?v=20261221-day8'];
   const dayViewSubscribers = new Set();
   let dayViewNotify = 0;
   function notifyDayView(){
