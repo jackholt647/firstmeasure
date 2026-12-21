@@ -5333,37 +5333,20 @@
     window.Portal?.modals?.register?.(modal, { id: 'schedule-settings', closeOnEscape: true, closeOnBackdrop: true, onClose: close });
     modal.querySelector('input,select,textarea')?.focus?.();
   }
-  function openScheduleUserSettings(userOrResource = {}){
-    const user = userOrResource.user || userOrResource.raw || userOrResource;
-    const id = clean(user.id || userOrResource.id);
-    if (!id) return;
-    const profile = {
-      id,
-      name: clean(user.name || user.display_name || user.full_name || userOrResource.name || user.email || id),
-      email: clean(user.email || user.email_address || ''),
-      avatar: clean(user.avatar || user.avatar_url || user.photo_url || user.profile_photo_url || user.image_url || ''),
-      raw: user
-    };
-    const opener = window.Portal?.PhotoFeed?.openUserModal;
-    if (typeof opener === 'function') {
-      opener(profile, []);
-      return;
-    }
-    window.dispatchEvent(new CustomEvent('fm:open-user-settings', { detail: { user: profile, userId: id } }));
-  }
-  /* A resource row's button: a person opens their profile, a crew or outside company its People settings
-   * (GP-701: Production Routing sent people to People › Groups, which showed the list, not the person). */
-  function openScheduleResourceSettings(resource = {}, meta = {}){
-    if (clean(resource?.subject_type || resource?.resource_kind || resource?.kind).toLowerCase() === 'organization_user') openScheduleUserSettings(resource, meta);
-    else openScheduleWorkResourceSettings(resource, meta);
+  /* A resource row's button opens that assignee in People: a person, a crew or an outside company, each in the same
+   * entity window with its left column (GP-701: people opened People › Groups, or the Photos user modal, which is
+   * missing until Photos has loaded, so the button did nothing). */
+  function openScheduleResourceSettings(resource = {}){
+    openScheduleWorkResourceSettings(resource);
   }
   function openScheduleWorkResourceSettings(resource = {}){
     const resourceId = clean(resource?.id);
-    const resourceKind = clean(resource?.resource_kind || resource?.kind || resource?.resource_type).toLowerCase();
-    // People › Groups or People › outside companies, opened on this one when there is one (GP-120: the retired `crews` tab opened My settings).
-    const company = resourceKind.includes('connection') || resourceKind.includes('organization');
-    const settingsView = company ? 'subcontractors' : 'groups';
-    const settingsEntity = resourceId ? `${company ? 'company' : 'group'}:${resourceId}` : '';
+    const resourceKind = clean(resource?.subject_type || resource?.resource_kind || resource?.kind || resource?.resource_type).toLowerCase();
+    // People › Users, Groups or outside companies, opened on this one when there is one (GP-120: the retired `crews` tab opened My settings).
+    const person = resourceKind === 'organization_user';
+    const company = !person && (resourceKind.includes('connection') || resourceKind.includes('organization'));
+    const settingsView = person ? 'users' : company ? 'subcontractors' : 'groups';
+    const settingsEntity = resourceId ? `${person ? 'user' : company ? 'company' : 'group'}:${resourceId}` : '';
     const resourceName = clean(resource?.name || resource?.display_name || resource?.label || 'crew');
     openEmbeddedSettingsModal({
       modalId:'schedule-crew-settings',
