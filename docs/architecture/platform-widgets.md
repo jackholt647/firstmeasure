@@ -61,6 +61,14 @@ First-party pickers (`picker-widgets.js`): `media.picker` (the Photos picker, `P
 
 The initial migration covers Scope, Reports, shared agent chat, the global assistant and the document-registry bridge. Other app features can adopt this shared host without being rewritten into widgets all at once.
 
+## Day widgets
+
+`schedule.day_timeline`, `schedule.day_availability` and `schedule.day_stats` (version 1, app `scheduling`, surface
+`dashboard`) take `{ date: 'YYYY-MM-DD' }` and an organization target; `day_stats` also takes `stats` (ids, in order).
+Their renderers are in `libraries/day-view/day-view.js`. The timeline and the numbers draw what the host has loaded
+(`context.day`); Who's on reads `assignee-availability.effective` through `FirstMateAvailability`. They are drawn in
+[the day window](dashboards.md#the-day-window).
+
 ## Project workspace widgets
 
 `project-trays.js` registers `project.notes`, `project.todo`, `project.activity`,

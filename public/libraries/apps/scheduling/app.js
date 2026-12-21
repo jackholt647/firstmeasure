@@ -8750,6 +8750,7 @@
     showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST);
   }
   function renderEventCalendarView(){
+    notifyDayView();
     const mount = rootEl?.querySelector('#dashEventCalendarView');
     if (!mount || !window.PlatformScheduleView?.renderProjectRangeScheduler || !schedulingConfig) return;
     const draft = selectedEventCalendarDraft();
@@ -8855,6 +8856,7 @@
       },
       expandedMonthDates,
       onMonthExpansionChange(nextDates){ expandedMonthDates = Array.isArray(nextDates) ? nextDates : []; },
+      onDayOpen(date, { element } = {}){ openDayModal(`${date}T12:00:00`, { opener:element }); },
       onDraftChange(next, meta = {}){
         if (next?.floating_event === true || String(next?.id || '').startsWith('floating_') || !placementWaitingItem()) {
           applyEventCalendarDraft(next);
@@ -11955,7 +11957,117 @@
     }) || '';
     return `${String(mobileToolbarMarkup)}${headerHtml}`;
   }
+  /* The day's own window (libraries/day-view, docs/architecture/dashboards.md "The day window"): the day as a
+   * dashboard of widgets (everything on it by time, who's on, its numbers), opened from a day's button in every
+   * calendar view and from a month's date number. Its route is day=YYYY-MM-DD, as the day list's was; the list
+   * (openDayListModal) is what shows if the window cannot load. */
+  const dayViewSubscribers = new Set();
+  let dayViewNotify = 0;
+  function notifyDayView(){
+    if (!dayViewSubscribers.size || dayViewNotify) return;
+    dayViewNotify = requestAnimationFrame(() => { dayViewNotify = 0; dayViewSubscribers.forEach((fn) => { try { fn(); } catch (_) {} }); });
+  }
+  function dayEventsOn(day){
+    const dayStart = startOfDay(day);
+    const dayEnd = addDays(dayStart, 1);
+    const touchesDay = (event) => {
+      const start = eventStart(event);
+      if (!start || !eventIsScheduled(event)) return false;
+      const end = eventEnd(event) || start;
+      return start < dayEnd && (end > dayStart || (end.getTime() === start.getTime() && start >= dayStart));
+    };
+    const vehicleBookings = showProductionSchedule
+      ? floatingEvents.filter((event) => isVehicleBooking(event) && !['cancelled', 'canceled'].includes(clean(event.status).toLowerCase())).map(decorateFloatingEvent)
+      : [];
+    return [...eventCalendarItems(), ...vehicleBookings].filter(touchesDay);
+  }
+  function dayItemFor(event, day){
+    const dayStart = startOfDay(day);
+    const dayEnd = addDays(dayStart, 1);
+    const start = eventStart(event);
+    const end = eventEnd(event) || start;
+    const allDay = event.all_day === true || clean(event.schedule_granularity) === 'date' || start < dayStart || end > dayEnd;
+    const time = event.all_day === true || clean(event.schedule_granularity) === 'date'
+      ? (globalThis.PlatformLanguage?.text("scheduling","m_42b02bf1587e27","All day") ?? "All day")
+      : start < dayStart && end > dayEnd ? (globalThis.PlatformLanguage?.text("scheduling","m_all_day_continues","All day (continues)") ?? "All day (continues)")
+      : start < dayStart ? `${(globalThis.PlatformLanguage?.text("scheduling","m_until","Until") ?? "Until")} ${fmtTime(end)}`
+      : end > dayEnd ? `${fmtTime(start)} ${(globalThis.PlatformLanguage?.text("scheduling","m_onward","onward") ?? "onward")}`
+      : `${fmtTime(start)} – ${fmtTime(end)}`;
+    const project = event.project_id ? eventProject(event) : {};
+    const meta = isVehicleBooking(event)
+      ? eventEquipRefs(event).map((ref) => clean(ref.name || equipmentUnits.find((unit) => clean(unit.id) === clean(ref.id))?.name)).filter((name) => name && name !== clean(event.title))
+      : [project?.id ? projectTitle(project, event) : '', event.assignee_label || (currentAssignmentId(event) ? assignedLabel(event) : '')].map(clean).filter((value) => value && value !== 'Assign later' && !(value === 'Unassigned' && !event.assignee_label));
+    const category = isVehicleBooking(event) ? 'other' : calendarEventCategory(event);
+    return {
+      id: String(event.id || ''),
+      title: clean(event.title) || eventTypeMeta(eventTypeId(event)).title,
+      start, end, allDay, time, meta: meta.join(' · '),
+      color: clean(event.color) || ({ sales:'#16a34a', production:'#d97706' }[category] || '#64748b'),
+      event
+    };
+  }
+  function dayViewHost(){
+    return {
+      items: (date) => { const day = new Date(`${date}T12:00:00`); return dayEventsOn(day).map((event) => dayItemFor(event, day)); },
+      openItem: (item) => {
+        const dayKey = activeDayModal?.day || '';
+        closeDayView({ skipFocusReturn:true });
+        window.PlatformUI?.hideTooltip?.();
+        openPlacedCalendarEvent(item.event, { element:editorAnchorFor(item.event.id), fromDayList:dayKey });
+      },
+      statChoices: () => statDefs(),
+      stats: (date) => {
+        const start = startOfDay(new Date(`${date}T12:00:00`));
+        const values = statsFor(start, addDays(start, 1));
+        return { defs: statDefs(), format: (id) => statValueText({ id }, values) };
+      },
+      subscribe: (fn) => { dayViewSubscribers.add(fn); return () => dayViewSubscribers.delete(fn); }
+    };
+  }
+  function closeDayView(closeOptions = {}){
+    const view = activeDayModal;
+    if (!view) return;
+    activeDayModal = null;
+    view.view?.close?.({ quiet:true });
+    if (!closeOptions.skipFocusReturn) {
+      pendingDayNumberFocus = view.day;
+      focusPendingDayNumber();
+      setTimeout(() => { pendingDayNumberFocus = ''; }, 1500);
+    }
+    if (!closeOptions.fromRoute && !window.Portal?.navigation?.applying) {
+      window.Portal?.navigation?.backOrClose?.(['day'], { day:null }, { source:'schedule-day-close' });
+    }
+  }
   function openDayModal(dayIso, options = {}){
+    const day = new Date(dayIso);
+    if (!Number.isFinite(day.getTime())) return;
+    const dayKey = routeDate(day);
+    if (activeDayModal?.day === dayKey && (activeDayModal.pending || activeDayModal.element?.isConnected)) return;
+    activeDayModal?.close?.({ fromRoute:true });
+    const opener = options.opener || null;
+    const handle = { day:dayKey, pending:true, element:null, view:null, close:(closeOptions = {}) => { if (activeDayModal === handle) closeDayView(closeOptions); else handle.view?.close?.({ quiet:true }); } };
+    activeDayModal = handle;
+    if (!options.fromRoute) syncScheduleRoute({ day:dayKey }, { history:'push', source:'schedule-day-open', ownedKeys:['day'] });
+    const ready = window.FirstMateDayView?.open ? Promise.resolve() : (window.FirstMateEmbeddableApps?.need?.('FirstMateDayView') || Promise.reject(new Error('unavailable')));
+    Promise.resolve(ready).catch(() => null).then(() => window.FirstMateDayView?.open?.({
+      orgId: orgId(),
+      date: dayKey,
+      host: dayViewHost(),
+      opener,
+      onClose: () => { if (activeDayModal === handle) closeDayView({ skipFocusReturn:!!opener }); },
+      onDate: (date) => {
+        handle.day = date;
+        syncScheduleRoute({ day:date }, { history:'replace', source:'schedule-day-open', ownedKeys:['day'] });
+      }
+    })).then((view) => {
+      handle.pending = false;
+      if (activeDayModal !== handle) { view?.close?.({ quiet:true }); return; }
+      if (!view) { activeDayModal = null; openDayListModal(dayIso, { ...options, fromRoute:true }); return; }
+      handle.view = view;
+      handle.element = view.element;
+    });
+  }
+  function openDayListModal(dayIso, options = {}){
     const day = new Date(dayIso);
     if (!Number.isFinite(day.getTime())) return;
     const dayKey = routeDate(day);

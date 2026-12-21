@@ -606,6 +606,17 @@ the settings; booking settings in `resource_availability` stay.
 per day, saves and removes, and `fm:availability:changed` after each write.
 The scheduling resource rows' day switch (`toggleDay`) removes a one-day block
 of the assignee's own, or adds one.
+`libraries/availability/firstmate-availability-editor.js` is the one editor:
+`mountEditor(host, { orgId, target })` (weekly hours with where inherited hours
+come from, upcoming time off from every target that reaches the target, and an
+add form for whole days, part of a day or repeating time off; each change saves
+itself) and `openWindow({ orgId, target, date })`, the same editor beside a
+picker of every target (everyone, branches, departments, roles, group and
+company types, groups, outside companies, people). People shows it as the
+Availability tab of a person, group, outside company, role, group type, company
+type and department (the `availability` slot, which needs `view_schedule`), and
+the Users list's Availability button opens the window. The schedule's
+[day window](dashboards.md#the-day-window) shows who is on that day.
 
 **Agents** use the published export and actions through `platform_read` /
 `platform_invoke`; the how-to `set_availability` says how.

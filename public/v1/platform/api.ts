@@ -403,6 +403,34 @@ function overviewLayouts(current: unknown, patch?: unknown): JsonObject {
   const value = "project" in next ? next.project : base.project;
   return value && !overviewLayoutProblems(value).length ? { project: value as JsonObject } : {};
 }
+// A person's own layout of a dashboard window that has no record of its own (the schedule's day window,
+// docs/architecture/dashboards.md "Personal layouts"): the widget list FirstMateDashboard writes, by window key.
+// null puts the window's default back.
+const DASHBOARD_LAYOUT_KEY_PATTERN = /^[a-z][a-z0-9_.-]{0,63}$/;
+const DASHBOARD_LAYOUT_LIMIT = 20;
+const dashboardWidgetSchema = z.object({
+  id: z.string().min(1).max(80),
+  kind: z.string().min(1).max(80),
+  span: z.number().int().min(1).max(12).optional(),
+  style: z.string().max(40).optional(),
+  minimized: z.boolean().optional(),
+  title: z.string().max(120).optional(),
+  options: z.record(z.unknown()).optional()
+}).strict();
+const dashboardLayoutSchema = z.object({ widgets: z.array(dashboardWidgetSchema).max(24) }).strict();
+const dashboardLayoutsSchema = z.record(z.string().regex(DASHBOARD_LAYOUT_KEY_PATTERN), dashboardLayoutSchema.nullable())
+  .refine((value) => Object.keys(value).length <= DASHBOARD_LAYOUT_LIMIT, "Too many layouts.");
+/** A patch replaces the windows it names; null removes one; a stored layout that no longer checks out is dropped. */
+function dashboardLayouts(current: unknown, patch?: unknown): JsonObject {
+  const merged: JsonObject = { ...asObject(current), ...asObject(patch) };
+  const out: JsonObject = {};
+  for (const [key, value] of Object.entries(merged)) {
+    if (!DASHBOARD_LAYOUT_KEY_PATTERN.test(key) || value == null) continue;
+    const parsed = dashboardLayoutSchema.safeParse(value);
+    if (parsed.success) out[key] = parsed.data as JsonObject;
+  }
+  return Object.fromEntries(Object.entries(out).slice(-DASHBOARD_LAYOUT_LIMIT));
+}
 const userPreferencesSchema = z.object({
   interface_locale: localeSchema.nullable().optional(),
   language: z.union([z.enum(TRANSLATION_CODES), z.literal("en")]).nullable().optional(),
@@ -427,6 +455,7 @@ const userPreferencesSchema = z.object({
   seen_tutorials: z.array(z.string().trim().toLowerCase().regex(SEEN_ID_PATTERN)).max(SEEN_ID_LIMIT).optional(),
   window_views: windowViewsSchema.optional(),
   overview_layouts: overviewLayoutsSchema.optional(),
+  dashboard_layouts: dashboardLayoutsSchema.optional(),
   assistant_open: z.record(z.string().trim().toLowerCase().regex(ASSISTANT_OPEN_ID_PATTERN), z.boolean())
     .refine((value) => Object.keys(value).length <= ASSISTANT_OPEN_LIMIT, "Too many apps.").optional(),
   feed_presets: z.record(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN), z.array(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN)).max(FEED_PRESET_ACTIVITY_LIMIT).nullable())
@@ -1211,6 +1240,7 @@ app.get("/auth/google/config", async () => ({
         seen_tutorials: seenIds(preferences.seen_tutorials),
         window_views: windowViews(preferences.window_views),
         overview_layouts: overviewLayouts(preferences.overview_layouts),
+        dashboard_layouts: dashboardLayouts(preferences.dashboard_layouts),
         assistant_open: assistantOpen(preferences.assistant_open),
         feed_presets: feedPresets(preferences.feed_presets),
         projects_map_collapsed: projectsMapCollapsed(preferences.projects_map_collapsed),
@@ -1251,6 +1281,7 @@ app.get("/auth/google/config", async () => ({
       seen_tutorials: seenIds(patch.seen_tutorials ?? current.seen_tutorials),
       window_views: windowViews(current.window_views, patch.window_views),
       overview_layouts: overviewLayouts(current.overview_layouts, patch.overview_layouts),
+      dashboard_layouts: dashboardLayouts(current.dashboard_layouts, patch.dashboard_layouts),
       assistant_open: assistantOpen(current.assistant_open, patch.assistant_open),
       feed_presets: feedPresets(current.feed_presets, patch.feed_presets),
       projects_map_collapsed: projectsMapCollapsed(current.projects_map_collapsed, patch.projects_map_collapsed),

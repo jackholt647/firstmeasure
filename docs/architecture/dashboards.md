@@ -202,6 +202,35 @@ its anchor is inside that popover (a card for an item of its own menu).
 A host's agent tools edit the same definition the editor writes (the CRM's `crm_update_view`, Stats'
 `update_widget`): anything the editor can do, the assistant can do by writing `widgets`.
 
+## Personal layouts
+
+A dashboard window that has no record of its own keeps the person's layout in their preferences:
+`dashboard_layouts.<key>` on `/me/preferences` is the widget list the library hands to `onChange` (`id`, `kind`,
+`span`, `style`, `minimized`, `title`, `options`; at most 24 widgets and 20 keys). A patch replaces the keys it names;
+`null` puts the window's default back; a stored list that no longer checks out is dropped (`platform/api.ts`).
+
+## The day window
+
+`libraries/day-view/day-view.js` (`FirstMateDayView.open({ orgId, date, host, onClose, onDate, opener })`) draws one
+day of the schedule on this renderer. Scheduling opens it from the button that fades in after a day's title or
+number while the pointer is over that day's column or cell (month, week, 4-day and day views; the schedule view's
+`onDayOpen` option, always reachable with Tab) and from a month's date number. Its route is `day=YYYY-MM-DD`; the old
+day list (`openDayListModal`) shows only if the window cannot load.
+
+Each kind mounts a [platform widget](platform-widgets.md) with a `date` in its configuration:
+
+| Kind | Platform widget | Draws |
+|---|---|---|
+| `day.timeline` | `schedule.day_timeline` | everything on the day by time, all-day items above; an item opens its editor |
+| `day.availability` | `schedule.day_availability` | who is on, on for part of the day, or off ([assignee base](assignee-base.md#availability)); Block/Unblock flips the day, a name opens that person's availability, the ⋯ menu's Set availability opens the window for any target |
+| `day.stats` | `schedule.day_stats` | the day's numbers, Sales by default; Settings picks which |
+
+The host (Scheduling) supplies what it has loaded: `items(date)`, `openItem(item)`, `stats(date)`,
+`statChoices()` and `subscribe(fn)`; a refresh that changes nothing on the day draws nothing. The layout is the
+person's (`dashboard_layouts.schedule_day`), default the timeline (7 columns) beside Who's on (5) and the numbers
+below. **Agent** docks the shared assistant on the left inside the window (`PlatformAssistant.workspace`) with
+`surface: 'schedule_day'` and the date as its context.
+
 ## Loading
 
 `libraries/platform-dashboard/dashboard.js` has a tag in `portal/index.php` and waits ([lazy apps](lazy-apps.md));
