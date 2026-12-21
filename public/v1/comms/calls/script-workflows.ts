@@ -19,6 +19,18 @@ const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 export const workflowPurpose = (workflow: unknown) => text(object(workflow).purpose) === CALL_SCRIPT_PURPOSE ? CALL_SCRIPT_PURPOSE : "document";
 export const isCallScript = (workflow: unknown) => workflowPurpose(workflow) === CALL_SCRIPT_PURPOSE;
 
+/**
+ * Whether a documents route that names no workflow is about call scripts: the list or a new one
+ * (`/organizations/:orgId/workflows` with `purpose=call_script`) or the editor's catalog read for one. `route` is
+ * Fastify's route url, which carries the plugin's `/v1/documents` prefix (GP-705: compared without it, no request
+ * ever matched and an organization without the Documents app was refused its call scripts).
+ */
+export function isCallScriptListRequest(route: string, query: unknown, body: unknown) {
+  const path = text(route).replace(/^\/v1\/documents(?=\/)/, "");
+  const asked = (value: unknown) => text(object(value).purpose) === CALL_SCRIPT_PURPOSE;
+  return (path === "/organizations/:orgId/workflows" && (asked(query) || asked(body))) || (path === "/organizations/:orgId/catalog" && asked(query));
+}
+
 /** Who edits call scripts: whoever may edit flows (company settings or communications access), as before they moved. */
 export async function canEditCallScripts(ctx: PlatformAuthContext) {
   return (await import("../../flows/service.js")).canEditFlows(ctx);

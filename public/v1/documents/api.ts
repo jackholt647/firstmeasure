@@ -223,10 +223,8 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const workflow = workflowId && !documentId && !templateId ? await readDocumentWorkflow(orgId, workflowId) : null;
     // Call scripts are workflows that belong to Communications, not the Documents app (comms/calls/script-workflows.ts):
     // their routes, and the editor's catalog read for them, need only a signed-in member; each route checks who edits.
-    const path = String(request.routeOptions?.url || "");
     const callScript = workflow ? cleanText(workflow.purpose) === "call_script"
-      : (path === "/organizations/:orgId/workflows" && (cleanText(asObject(request.query).purpose) === "call_script" || cleanText(asObject(request.body).purpose) === "call_script"))
-        || (path === "/organizations/:orgId/catalog" && cleanText(asObject(request.query).purpose) === "call_script");
+      : (await import("../comms/calls/script-workflows.js")).isCallScriptListRequest(String(request.routeOptions?.url || ""), request.query, request.body);
     const ctx = callScript ? member
       : await requirePlatformAuth(request, { orgId, capability: DOCUMENT_CAPABILITIES.app, app: ["project.documents", "project.docs", "documents.studio", "portal.proposals", "project.proposal", "portal.documents"] });
     const resource = documentId ? await readDocumentInstance(orgId, documentId) : templateId ? await readDocumentTemplate(orgId, templateId) : workflow;
