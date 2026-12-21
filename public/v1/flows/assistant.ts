@@ -148,7 +148,7 @@ function playFlowTool(): AgentTool {
         if (panelsFrom(run.renders).length >= MAX_PANELS_PER_TURN) return toolError("Display at most four panels per response.");
         const panel = panelEnvelope({ title: playable.name }, [{ ...widget, title: playable.name }]);
         run.renders.push(panel);
-        return { ok: true, status: "playing", flow_id: flowId, name: playable.name, display, panel_id: panel.id,
+        return { ok: true, status: "presentation_requested", flow_id: flowId, name: playable.name, display, panel_id: panel.id,
           message: `${playable.name} is open for the person${display === "inline" ? " in the chat" : " in its own window"}, filled in as asked. Nothing is ${playable.window ? "booked or saved" : "saved"} until they finish it themselves.` };
       } catch (error) { return toolError(errorMessage(error)); }
     }
