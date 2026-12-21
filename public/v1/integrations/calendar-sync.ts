@@ -73,7 +73,8 @@ export type OAuthSettings = {
   params: Record<string, string>;
   /** Whether the token answer granted the calendar scope. */
   granted(scope: string): boolean;
-  config(): Promise<{ clientId: string; clientSecret: string; origin: string; redirectUri: string; oauthConfigured: boolean }>;
+  /** `credentials`, when given, proves the app to the token endpoint in place of the client secret (a certificate). */
+  config(): Promise<{ clientId: string; clientSecret: string; origin: string; redirectUri: string; oauthConfigured: boolean; credentials?: (tokenUrl: string) => Record<string, string> }>;
 };
 export type CalendarProvider = {
   id: ProviderId;
@@ -416,6 +417,9 @@ export async function beginAuthorization(p: CalendarProvider, ctx: PlatformAuthC
   return { url: url.href };
 }
 
+/** How the app proves itself at the token endpoint: its certificate when it has one, otherwise its secret. */
+const clientAuth = (config: Awaited<ReturnType<OAuthSettings["config"]>>, tokenUrl: string) =>
+  config.credentials ? config.credentials(tokenUrl) : { client_secret: config.clientSecret };
 const oauthExpired = (p: CalendarProvider) => forbidden("oauth_state", `This ${p.brand} authorization expired or is already used. Start again from Settings.`);
 /** The organization a callback's state belongs to, before the session is checked against it. */
 export async function authorizationOrganization(p: CalendarProvider, state: string) {
@@ -435,7 +439,7 @@ export async function completeAuthorization(p: CalendarProvider, ctx: PlatformAu
   if (!code) throw badRequest("oauth_code", `${p.brand} did not return an authorization code.`);
   const config = await oauth.config();
   const response = await requestExternal(oauth.tokenUrl, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: text(claimed.redirectUri), code_verifier: text(claimed.verifier), client_id: config.clientId, client_secret: config.clientSecret, ...(p.id === "google" ? {} : { scope: oauth.scopes.join(" ") }) }).toString() });
+    body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: text(claimed.redirectUri), code_verifier: text(claimed.verifier), client_id: config.clientId, ...clientAuth(config, oauth.tokenUrl), ...(p.id === "google" ? {} : { scope: oauth.scopes.join(" ") }) }).toString() });
   if (response.status !== 200) throw conflict("oauth_exchange", `${p.brand} refused the authorization. Start again from Settings.`);
   const token = object(JSON.parse(response.body));
   if (typeof token.access_token !== "string") throw conflict("oauth_exchange", `${p.brand} did not return an access token.`);
@@ -462,7 +466,7 @@ export async function oauthAccessToken(p: CalendarProvider, org: string, key: st
     if (!stored.refreshToken) throw conflict("oauth_reconnect", `Reconnect your ${p.name}.`);
     const config = await oauth.config();
     const response = await requestExternal(oauth.tokenUrl, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: text(stored.refreshToken), client_id: config.clientId, client_secret: config.clientSecret, ...(p.id === "google" ? {} : { scope: oauth.scopes.join(" ") }) }).toString() });
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: text(stored.refreshToken), client_id: config.clientId, ...clientAuth(config, oauth.tokenUrl), ...(p.id === "google" ? {} : { scope: oauth.scopes.join(" ") }) }).toString() });
     if (response.status !== 200) throw conflict("oauth_reconnect", `Reconnect your ${p.name}.`);
     const token = object(JSON.parse(response.body));
     if (typeof token.access_token !== "string") throw conflict("oauth_reconnect", `Reconnect your ${p.name}.`);

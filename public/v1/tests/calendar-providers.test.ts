@@ -550,3 +550,40 @@ test("Microsoft's keys are entered on the provider keys page and make Outlook si
     for (const key of ["microsoft_client_id", "microsoft_client_secret"]) await saveInternalDocument("server_config", key, { data: { key, value: "" } }, { replace: true });
   }
 });
+
+test("Outlook signs in with the server's certificate when it has one, never needing a secret", async (t) => {
+  const { execFileSync } = await import("node:child_process");
+  const { readFileSync } = await import("node:fs");
+  const { createVerify, X509Certificate } = await import("node:crypto");
+  const dir = await mkdtemp(path.join(os.tmpdir(), "ms-cert-"));
+  try {
+    try {
+      execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=test", "-keyout", path.join(dir, "k.pem"), "-out", path.join(dir, "c.pem")], { stdio: "ignore" });
+    } catch { t.skip("openssl is not installed"); return; }
+    const certificate = readFileSync(path.join(dir, "c.pem"), "utf8"), key = readFileSync(path.join(dir, "k.pem"), "utf8");
+    const { saveInternalDocument } = await import("../internal/storage.js");
+    const values: Record<string, string> = { microsoft_client_id: "test-client", microsoft_client_certificate: certificate, microsoft_client_key: key };
+    for (const [name, value] of Object.entries(values)) await saveInternalDocument("server_config", name, { data: { key: name, value } }, { replace: true });
+    process.env.CONNECTIONS_PUBLIC_ORIGIN = "https://dev.example.test";
+    try {
+      const { outlookCalendarConfig } = await import("../integrations/outlook-calendar.js");
+      const config = await outlookCalendarConfig();
+      assert.equal(config.clientSecret, "");
+      assert.equal(config.oauthConfigured, true);
+      const tokenUrl = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
+      const sent = config.credentials!(tokenUrl);
+      assert.equal(sent.client_assertion_type, "urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
+      assert.ok(!("client_secret" in sent));
+      const [head, body, signature] = sent.client_assertion!.split(".");
+      const header = JSON.parse(Buffer.from(head!, "base64url").toString()), claims = JSON.parse(Buffer.from(body!, "base64url").toString());
+      assert.equal(header.alg, "RS256");
+      assert.equal(header.x5t, Buffer.from(new X509Certificate(certificate).fingerprint.replace(/:/g, ""), "hex").toString("base64url"));
+      assert.deepEqual([claims.aud, claims.iss, claims.sub], [tokenUrl, "test-client", "test-client"]);
+      assert.ok(claims.exp > claims.nbf && claims.jti);
+      assert.ok(createVerify("RSA-SHA256").update(`${head}.${body}`).verify(certificate, Buffer.from(signature!, "base64url")), "signed by the certificate's key");
+    } finally {
+      delete process.env.CONNECTIONS_PUBLIC_ORIGIN;
+      for (const name of Object.keys(values)) await saveInternalDocument("server_config", name, { data: { key: name, value: "" } }, { replace: true });
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
