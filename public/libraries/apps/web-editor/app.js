@@ -986,7 +986,19 @@
       });
       frame.classList.add('painted');
     }
-    const draftOf = (page) => objectValue(objectValue(objectValue(page).draft).definition);
+    // A listing leaves out each page's content: fetch the draft once per page revision for its picture.
+    const pageDrafts = new Map();
+    function draftOf(siteId, page){
+      page = objectValue(page);
+      const own = objectValue(objectValue(page.draft).definition);
+      if (isViewDefinition(own)) return Promise.resolve(own);
+      if (!cleanText(page.id)) return Promise.resolve({});
+      const key = `${cleanText(page.id)}:${cleanText(page.revision)}:${cleanText(page.updated_at)}`;
+      if (!pageDrafts.has(key)) pageDrafts.set(key, Promise.resolve(api().pages.get(orgId(), siteId, page.id))
+        .then((res) => objectValue(objectValue(objectValue(res.page || res).draft).definition))
+        .catch(() => { pageDrafts.delete(key); return {}; }));
+      return pageDrafts.get(key);
+    }
     const siteDesignPx = (site) => (numberValue(objectValue(objectValue(site).settings).design_width_pt) || 720) * PT_TO_PX;
     const addressOf = (site) => liveSiteUrl(site).replace(/^https?:\/\//, '').replace(/\/$/, '');
 
@@ -1024,7 +1036,10 @@
         const pages = detail.pages;
         const home = pages.find((p) => cleanText(p.id) === cleanText(detail.site.home_page_id)) || pages.find((p) => (cleanText(p.role) || 'page') === 'page');
         const header = pages.find((p) => cleanText(p.id) === cleanText(detail.site.header_page_id)) || pages.find((p) => cleanText(p.role) === 'header');
-        paintWebFrame(body.querySelector(`[data-site-frame="${CSS.escape(id)}"]`), [draftOf(header), draftOf(home)], siteDesignPx(detail.site));
+        if (!home) return;
+        const layers = await Promise.all([header, home].filter(Boolean).map((p) => draftOf(id, p)));
+        if (state.destroyed || state.view !== 'sites') return;
+        paintWebFrame(body.querySelector(`[data-site-frame="${CSS.escape(id)}"]`), layers, siteDesignPx(detail.site));
       });
     }
 
@@ -1102,10 +1117,13 @@
       requestAnimationFrame(() => {
         if (state.destroyed || state.view !== 'site') return;
         const designPx = designWidthPx();
-        body.querySelectorAll('[data-page-frame]').forEach((frame) => {
+        const siteId = cleanText(site.id);
+        body.querySelectorAll('[data-page-frame]').forEach(async (frame) => {
           const page = pageById(frame.dataset.pageFrame);
           if (!page) return;
-          const layers = (cleanText(page.role) || 'page') === 'page' && !portal && header ? [draftOf(header), draftOf(page)] : [draftOf(page)];
+          const pages = (cleanText(page.role) || 'page') === 'page' && !portal && header ? [header, page] : [page];
+          const layers = await Promise.all(pages.map((p) => draftOf(siteId, p)));
+          if (state.destroyed || state.view !== 'site' || !frame.isConnected) return;
           paintWebFrame(frame, layers, designPx);
         });
       });
