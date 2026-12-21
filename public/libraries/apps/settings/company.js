@@ -10128,7 +10128,7 @@
           .cs-wrap.notifications-agentic .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
           #csPaneNotifications .nc-agentic{flex:1;min-height:0;display:flex}
           #csPaneNotifications .nc-agentic>.fmaf{flex:1;min-width:0;height:auto}
-          #csPaneNotifications .nc-agentic :is(.fmaf-close,.fmaf-chips){display:none}
+          #csPaneNotifications .nc-agentic .fmaf-cardhead{display:none}
           #csPaneNotifications .nc-widget{display:flex;flex-direction:column;gap:12px;height:100%;min-height:0;box-sizing:border-box}
           #csPaneNotifications .nc-shell.is-agentic .nc-body{grid-template-columns:minmax(0,1fr)}
 
