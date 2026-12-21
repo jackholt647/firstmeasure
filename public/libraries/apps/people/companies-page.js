@@ -231,6 +231,7 @@
         } } : null,
         draft.permissions ? { id:'permissions', needs:'companies.permissions', label:t('permissions', 'Permissions'), icon:kit.ICONS.permissions, mount(panel){ permissionsHost = panel; mountPermissions(); return { destroy:() => permissions?.destroy() }; } } : null,
         People.slots.tab('compensation', entity, { readOnly:!can.settings }),
+        People.slots.tab('availability', entity),
         People.slots.tab('pay_sheets', entity, { readOnly:!can.settings }),
         People.slots.tab('fields', entity, { readOnly:!can.settings })
       ].filter(Boolean);

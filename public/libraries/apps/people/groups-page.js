@@ -360,6 +360,7 @@
           return { destroy:() => grid.destroy() };
         } } : null,
         People.slots.tab('compensation', entity, { readOnly:!can.settings }),
+        People.slots.tab('availability', entity),
         People.slots.tab('pay_sheets', entity, { readOnly:!can.settings }),
         People.slots.tab('fields', entity, { readOnly:!can.settings })
       ].filter(Boolean);

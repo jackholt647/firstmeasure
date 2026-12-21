@@ -98,6 +98,8 @@
     manage_company_settings:() => hasPerm('manage_company_settings'),
     manage_payroll:() => hasPerm('manage_payroll'),
     view_projects:() => hasPerm('view_projects'),
+    view_schedule:() => hasPerm('view_schedule') || hasPerm('manage_schedule'),
+    availability_lib:() => typeof window.FirstMateAvailability?.mountEditor === 'function',
     /* payroll.contractor.worker.update asks for manage_company_users or manage_company_settings. */
     payroll_and_users:() => hasPerm('manage_payroll') && hasPerm('manage_company_users'),
     /* Collaboration: inviting an outside company to link its own organization (collaboration/api.ts partner-invitations). */
@@ -153,6 +155,8 @@
     /* How a person is paid: employee or independent contractor. Seen and changed with Compensation. */
     'users.classification_view':{ all:['expanded_access', 'payroll_app'], any:['manage_payroll', 'manage_company_settings'], server:'GET /v1/workforce/organizations/:org/users (worker_classification)' },
     'users.classification':{ all:['expanded_access', 'payroll_app'], any:['manage_company_settings', 'payroll_and_users'], server:'payroll.contractor.worker.update (manage_company_users | manage_company_settings)' },
+    /* Working hours and time off for anyone, or for a whole role, type, department, branch or everyone (v1/assignees/availability.ts). Changing it needs manage_schedule. */
+    'availability':{ all:['expanded_access', 'view_schedule', 'availability_lib'], server:'assignee-availability.entries/.effective, assignees.availability.save/.remove' },
     'fields':{ all:['expanded_access', 'custom_fields'], any:['manage_company_settings', 'manage_company_users'], server:'/v1/publication custom-fields-* and custom-fields.* actions' },
     'home.view':{ all:['people_access'], server:'(reads only what the pages read)' },
     'home.wording':{ all:['people_access', 'expanded_access', 'manage_company_settings'], server:'PUT /v1/workforce/.../configuration, PUT /v1/workforce/.../departments' },

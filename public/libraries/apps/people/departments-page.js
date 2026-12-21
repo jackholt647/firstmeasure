@@ -285,6 +285,7 @@
             return { destroy:() => grid.destroy() };
           } },
           { id:'scoped', needs:'departments.view', label:t('roles_in', 'Roles in {place}', { place:start.label || singular() }), icon:kit.ICONS.role, tooltip:t('roles_in_department_tab_tip', 'Roles these people hold only for work in {place}. Roles on a user apply everywhere.', { place:start.label || singular() }), mount(panel){ scoped = mountScoped(panel); return scoped; } },
+          People.slots.tab('availability', entity),
           People.slots.tab('fields', entity, { readOnly:!can.settings })
         ],
         async onSave(){

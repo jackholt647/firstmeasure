@@ -218,6 +218,7 @@
       filters:{ items:[{ id:'all', label:t('filter_all', 'All') }], value:filter, onChange(next){ filter = next; renderList(); } },
       actions:[
         { id:'roles', needs:'roles.view', label:t('roles', 'Roles'), icon:kit.ICONS.role, onClick:openRolesMenu },
+        { id:'availability', needs:'availability', label:t('availability', 'Availability'), icon:'fa-calendar-check', onClick:(button) => window.FirstMateAvailability.openWindow({ orgId:data.orgId(), opener:button }) },
         can.users ? { id:'invite', needs:'users.invite', label:t('new', 'New'), name:t('invite_user', 'Invite user'), tooltip:t('invite_user', 'Invite user'), icon:'fa-user-plus', primary:true, onClick:openInvite } : null
       ].filter(Boolean),
       empty:{ icon:kit.ICONS.users, title:t('no_users', 'No users') },
@@ -587,6 +588,7 @@
           } },
           { id:'apps', needs:'users.apps', label:t('app_experience', 'App experience'), icon:kit.ICONS.apps, mount(panel){ appsPanel = panel; mountApps(); return { destroy:() => apps?.destroy() }; } },
           compensationTab(entity),
+          People.slots.tab('availability', entity),
           People.slots.tab('pay_sheets', entity, { readOnly:!can.settings }),
           People.slots.tab('fields', entity, { readOnly:!can.users }),
           window.PlatformAPI?.userActivity?.list ? { id:'activity', needs:'users.activity', label:t('activity', 'Activity'), icon:'fa-clock-rotate-left', mount(panel){
@@ -775,6 +777,7 @@
           { id:'members', needs:'roles.view', label:t('members', 'Members'), icon:kit.ICONS.users, mount(panel, ctx){ members = mountMembers(panel, id, ctx.modal); return members; } },
           { id:'apps', needs:'roles.view', label:t('app_experience', 'App experience'), icon:kit.ICONS.apps, mount(panel){ appsPanel = panel; mountApps(); return { destroy:() => apps?.destroy() }; } },
           People.slots.tab('compensation', entity, { readOnly:!can.settings }),
+          People.slots.tab('availability', entity),
           People.slots.tab('fields', entity, { readOnly:!can.settings })
         ],
         async onSave(){
