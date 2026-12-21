@@ -407,7 +407,8 @@
           root: web.host,
           panelRoot: web.host,
           roots: { main: web.host },
-          embed: { section, onView: (view) => shell?.toggleAttribute('data-web-editing', view === 'editor') }
+          // A page opens as the page workspace, with the same agentic player as a template or a theme.
+          embed: { section, agentic: agenticPlayer, onView: (view) => shell?.toggleAttribute('data-web-editing', view === 'editor') }
         });
       }).catch((error) => {
         if (state.web !== web) return;
@@ -3507,7 +3508,7 @@
         if (!window.FirstMateAgenticFlow?.open) {
           agenticScript ||= new Promise((resolve, reject) => {
             const tag = document.createElement('script');
-            tag.src = '/libraries/flows/agentic.js?v=20261221-gp706';
+            tag.src = '/libraries/flows/agentic.js?v=20261221-web-page';
             tag.onload = () => window.FirstMateAgenticFlow?.open ? resolve() : reject(new Error('agentic.js'));
             tag.onerror = () => { agenticScript = null; reject(new Error('agentic.js')); };
             document.head.append(tag);

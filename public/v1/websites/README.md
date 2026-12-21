@@ -56,6 +56,26 @@ slug; published-only, 404 for disabled), and the portal injection routes
 preview_uuid; `?source=draft` works only via preview_uuid; gated on the org
 capability `web_editor.portal_pages`).
 
+## The page workspace and the assistant
+
+Inside Templates › Websites and Templates › Portal a page (a website page, its
+header or footer, a portal custom page or the portal Summary's own content)
+opens as the agentic flow `web_page_edit` (config library
+`flow_template/web_page_edit`, subject `web_page`, one conversation per page;
+`page-flow.ts`): the agent on the left and the page in the shared visual editor
+beside it as the one host widget `page`, played by the same player as Templates'
+document template and theme workspaces (studio.js hands its loader to the web
+editor as `embed.agentic`; `apps/web-editor/app.js` openAgenticWorkspace).
+Without the assistant, or without the flow, the editor fills the screen as
+before. The shared assistant edits any page with `website_pages_list`,
+`website_page_read`, `_edit_text`, `_layout`, `_replace`, `_settings` and
+`_publish` (only when asked) (`page-assistant.ts`): each saves the page's draft
+on the revision it read; in the workspace a tool's render
+`{ widget: "page", set: { revision } }` and every reply make the editor read the
+new draft. Opening the conversation and every turn need `manage_company_settings`
+and the site kind's capability (`requireWebPageEditing`). Test:
+`tests/website-page-assistant.test.ts`.
+
 ## Contracts consumed elsewhere
 
 - `listPortalPages(orgId)` → `{ site_key, pages: [{ id, slug, title, order }] } | null`

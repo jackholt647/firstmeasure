@@ -94,7 +94,7 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     // `reopen`: the workspace opening it (not refreshing it), so the agent asks how it can help (GP-331).
     // `restart` (development tools audience, GP-363): the conversation is set aside, so it starts again from the opening.
     // `switch` (GP-390): the carried conversation switched to another document flow, so it takes that flow's title.
-    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional(), form_id: z.string().trim().max(160).optional(), theme_id: z.string().trim().max(160).optional(), template_id: z.string().trim().max(160).optional(), call_script_id: z.string().trim().max(160).optional(), automation_key: z.string().trim().max(120).optional(), blast_key: z.string().trim().max(120).optional(), connection_key: z.string().trim().max(120).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional(), restart: z.boolean().optional(), switch: z.boolean().optional() }).strict().parse(request.body ?? {});
+    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional(), form_id: z.string().trim().max(160).optional(), theme_id: z.string().trim().max(160).optional(), template_id: z.string().trim().max(160).optional(), call_script_id: z.string().trim().max(160).optional(), page_id: z.string().trim().max(160).optional(), automation_key: z.string().trim().max(120).optional(), blast_key: z.string().trim().max(120).optional(), connection_key: z.string().trim().max(120).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional(), restart: z.boolean().optional(), switch: z.boolean().optional() }).strict().parse(request.body ?? {});
     const ctx = await auth(request);
     const { ensureAgenticFlowConversation, AUTOMATION_CONVERSATION_PERMISSION } = await import("./agentic.js");
     if (input.document_id) {
@@ -123,6 +123,8 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     }
     // A call script's (comms/calls/script-agent.ts, GP-706): whoever may edit call scripts, about one of this organization's.
     if (input.call_script_id) await (await import("../comms/calls/script-agent.js")).requireCallScriptEditing(ctx, input.call_script_id);
+    // A website or portal page's (websites/page-flow.ts): whoever may change the company's websites, about one of its pages.
+    if (input.page_id) await (await import("../websites/page-flow.js")).requireWebPageEditing(ctx, input.page_id);
     // The automation editor's (automation-editor.md): whoever may change the company's automations, and whoever may see
     // leads, to ask about one read only (its fill tool needs manage_company_settings and refuses a read-only editor).
     if (input.automation_key && !hasPermission(ctx, AUTOMATION_CONVERSATION_PERMISSION)) throw forbidden("permission_denied", "Project access is required.");
@@ -150,7 +152,7 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
   });
   app.get("/organizations/:orgId/agentic/:flowId/beginning", access, async (request) => {
     const ctx = await auth(request);
-    const about = Object.fromEntries(["document_id", "project_id", "contact_id", "form_id", "theme_id", "template_id", "call_script_id"].map((key) => [key, query(request, key).slice(0, 160)]).filter(([, value]) => value));
+    const about = Object.fromEntries(["document_id", "project_id", "contact_id", "form_id", "theme_id", "template_id", "call_script_id", "page_id"].map((key) => [key, query(request, key).slice(0, 160)]).filter(([, value]) => value));
     if (about.project_id && !hasPermission(ctx, "view_projects|manage_projects")) throw forbidden("permission_denied", "Project access is required.");
     const { agenticBeginning } = await import("./agentic-editor.js");
     return { ok: true, beginning: await agenticBeginning(ctx, param(request, "flowId"), about) };

@@ -278,7 +278,7 @@
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
         versionedBundle('../brand-kit/brand-kit.js', '20261006-firstmeasure-localization-v1'),
         versionedBundle('documents/template-editor.js', '20261219-marketing'),
-        versionedBundle('documents/studio.js', '20261221-gp706')
+        versionedBundle('documents/studio.js', '20261221-agentic-page')
       ]
     },
     {
@@ -300,7 +300,7 @@
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261219-marketing'),
         versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261124-gp214-markup-styles'),
         versionedBundle('settings/domains.js', '20261221-tiles'),
-        versionedBundle('web-editor/app.js', '20261221-portal-previews2')
+        versionedBundle('web-editor/app.js', '20261221-agentic-page')
       ]
     },
     {
