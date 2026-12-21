@@ -230,7 +230,8 @@ function createSession(hub){
     const day = at && Number.isFinite(at.getTime()) ? at.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }) : '';
     const time = value.timing_mode === 'days' ? `${value.duration_days || 1} day${(value.duration_days || 1) === 1 ? '' : 's'}` : clean(selected?.label);
     return chip(`<span class="fm-booking-dot" style="--fm-dot:${esc(color)}" aria-hidden="true"></span>`, configuration.presetLabel || 'Custom', ' type')
-      + chip(`<i class="fas ${projectId() ? 'fa-house' : addressOverride ? 'fa-location-dot' : 'fa-ban'}" aria-hidden="true"></i>`, whereText(), projectId() || addressOverride ? '' : ' muted')
+      + (needsProject() && !projectId() ? chip('<i class="fas fa-house" aria-hidden="true"></i>', 'Project', ' needed')
+        : chip(`<i class="fas ${projectId() ? 'fa-house' : addressOverride ? 'fa-location-dot' : 'fa-ban'}" aria-hidden="true"></i>`, whereText(), projectId() || addressOverride ? '' : ' muted'))
       + (day ? chip('<i class="fas fa-calendar-day" aria-hidden="true"></i>', [day, time].filter(Boolean).join(' · '), ' when') : '');
   }
   /** The availability picker for the type and project as they are now (the time step, or the page). */
@@ -470,7 +471,7 @@ function createSession(hub){
       select = window.FirstMateProjectSelector.mount(el.querySelector('[data-project]'), { orgId, projectId:options.projectId, inline:true, recent:false,
         extraRows:(query) => query.length >= 4 && configuration && !needsProject() ? [{ title:`Use “${query}”`, onSelect:() => useAddress(query) }] : [],
         onChange:useProject,
-        onSelect:(value) => { noProject = !value && !needsProject(); sync(); hub.go('when'); } });
+        onSelect:(value) => { noProject = !value && !needsProject(); sync(); if (page && el.contains(document.activeElement)) document.activeElement.blur(); hub.go('when'); } });
       /* Typing undoes the last choice (No project, or an address), so Next waits for a new one. */
       select.input.addEventListener('input', () => { noProject = false; if (addressOverride && configuration) { configuration.setLocation(addressOverride.before, false); addressOverride = null; changed(); } else sync(); });
       select.ready.then(() => { if (dialog.isConnected) sync(); });
@@ -494,6 +495,8 @@ function createSession(hub){
           const none = el.querySelector('[data-no-project]'), required = needsProject();
           none.hidden = required; none.setAttribute('aria-pressed', String(noProject));
           el.classList.toggle('fm-booking-project-locked', !!lockedProject);
+          el.closest('.fm-booking-panel')?.classList.toggle('needed', page && required && !projectId());
+          el.classList.toggle('fm-booking-project-chosen', !!(projectId() || noProject || addressOverride));
           if (lockedProject) choices.hidden = true;
         },
         focus(){ if (!select?.value) { select?.input?.focus({ preventScroll:true }); return true; } return false; },
