@@ -80,7 +80,7 @@ await owner.req("POST", "/v1/platform/auth/register", {
 });
 await owner.req("POST", `/v1/platform/organizations/${orgId}/capabilities/presets/full_platform/apply`, {});
 await owner.req("PUT", `/v1/platform/organizations/${orgId}/capabilities`, {
-  values: { "apps.web_editor": true, "web_editor.custom_domains": true }
+  values: { "platform.documents": true, "documents.templates_studio": true, "apps.web_editor": true, "web_editor.custom_domains": true }
 });
 check("seed: org registered with web editor + custom domains", true, orgId);
 

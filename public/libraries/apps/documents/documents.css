@@ -507,6 +507,11 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
    container: its tools and Brand Kit lay out by the room the studio has, not the screen. */
 .fmdx-shell.fmdx-studio{container:fmdx-studio/inline-size;background:var(--bg,#f0f2f5)}
 .fmdx-studio>.fmdx-body{padding:0 22px 22px}
+/* Websites and Portal: the web editor (apps/web-editor) fills the section; its page editor takes the whole tab. */
+.fmdx-studio>.fmdx-body.fmdx-body-web{padding:0;overflow:hidden;display:flex;flex-direction:column}
+.fmdx-web-host{flex:1;min-height:0;display:flex;flex-direction:column}
+.fmdx-web-host>.fmwe-shell{flex:1}
+.fmdx-studio[data-web-editing]>[data-app-header],.fmdx-studio[data-web-editing]>header{display:none}
 /* Every header tool is one height, the shared tab strip's (38px beside it on a desktop), so New is no taller than the
    rest. A tool that does not apply to the open section (a custom folder's actions) slides shut instead of vanishing. */
 .fmdx-studio .app-header-tools>button.fmdx-studio-tool{box-sizing:border-box;height:38px;min-height:38px;min-width:38px;justify-content:center;padding-block:0;gap:7px;white-space:nowrap;line-height:1;overflow:hidden;max-width:240px;transition:max-width .24s ease,min-width .24s ease,opacity .18s ease,padding .24s ease,margin .24s ease,border-width .24s ease,background-color .12s ease,color .12s ease,border-color .12s ease}

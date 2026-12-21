@@ -332,7 +332,7 @@ const definitions: CapabilityDefinition[] = [
     kind: "feature",
     parent: "platform.documents",
     label: "Templates",
-    description: "The Templates app: design and publish the templates the organization works from. Documents and Marketing are always in it; the Templates features below add Workflows, Themes, custom folders and advanced editing."
+    description: "The Templates app: design and publish the templates the organization works from. Documents and Marketing are always in it; the Templates features below add Workflows, Themes, Websites and Portal, custom folders and advanced editing."
   },
   // Flows phase 4 (docs/architecture/flows.md, "What phase 4 built"; decisions 18 and 19): off by default everywhere.
   {
@@ -1405,16 +1405,15 @@ const definitions: CapabilityDefinition[] = [
     options: [["bottom", "Bottom sheet"], ["top", "Dropdown at the top right"]]
   },
 
-  // --- Web Editor (website builder) ----------------------------------------
+  // --- Websites (the website builder) --------------------------------------
+  // A part of Templates (apps/documents/studio.js: the Websites and Portal sections), still its own switch. The key
+  // keeps its old name: organizations' stored values and the websites routes read it.
   {
     key: "apps.web_editor",
-    kind: "app",
-    icon: "fa-globe",
-    category: "Platform & Appearance",
-    label: "Web Editor",
-    description: "Visual website builder: host public websites and design custom customer-portal pages.",
-    catalog_stub: "Build and host customer websites.",
-    runtime_app_id: "web-editor"
+    kind: "feature",
+    parent: "documents.templates_studio",
+    label: "Websites",
+    description: "Adds Websites and Portal to Templates: build and host public websites and design the customer portal's own pages."
   },
   {
     key: "web_editor.public_sites",

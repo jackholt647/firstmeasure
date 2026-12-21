@@ -454,7 +454,7 @@ test("org tab config renames, reorders, and hides blessed tabs", async () => {
   const client = createSessionClient();
   const { orgId } = await registerOrg(client);
   await (await operatorFixtureClient(app, orgId)).request("PUT", `/v1/platform/organizations/${orgId}/capabilities`, {
-    values: { "apps.web_editor": true }
+    values: { "platform.documents": true, "documents.templates_studio": true, "apps.web_editor": true }
   });
   await seedProject(orgId, "proj_tab_config");
   const portal = await portalFor(client, orgId, "proj_tab_config");
@@ -486,7 +486,7 @@ test("unknown keys in tab config cannot inject tabs", async () => {
   const client = createSessionClient();
   const { orgId } = await registerOrg(client);
   await (await operatorFixtureClient(app, orgId)).request("PUT", `/v1/platform/organizations/${orgId}/capabilities`, {
-    values: { "apps.web_editor": true }
+    values: { "platform.documents": true, "documents.templates_studio": true, "apps.web_editor": true }
   });
   await seedProject(orgId, "proj_tab_inject");
   const portal = await portalFor(client, orgId, "proj_tab_inject");
@@ -513,7 +513,7 @@ test("targeted portal pages are filtered by project audience on both routes", as
   const client = createSessionClient();
   const { orgId } = await registerOrg(client);
   await (await operatorFixtureClient(app, orgId)).request("PUT", `/v1/platform/organizations/${orgId}/capabilities`, {
-    values: { "apps.web_editor": true }
+    values: { "platform.documents": true, "documents.templates_studio": true, "apps.web_editor": true }
   });
 
   await seedProject(orgId, "proj_roofing", { tags: ["Roofing"] });
@@ -563,7 +563,7 @@ test("untargeted pages stay visible to every project", async () => {
   const client = createSessionClient();
   const { orgId } = await registerOrg(client);
   await (await operatorFixtureClient(app, orgId)).request("PUT", `/v1/platform/organizations/${orgId}/capabilities`, {
-    values: { "apps.web_editor": true }
+    values: { "platform.documents": true, "documents.templates_studio": true, "apps.web_editor": true }
   });
   await seedProject(orgId, "proj_any", { tags: ["Whatever"] });
   const portal = await portalFor(client, orgId, "proj_any");

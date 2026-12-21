@@ -11,8 +11,10 @@
  *     autosave, Draft/Live preview, device toggle, publish + version history,
  *     and a faithful customer-portal chrome preview for portal-site pages.
  *
- * Registered as runtime app id "portal.web_editor" (portalTabId "web_editor",
- * manifest-declared). Contracts: docs/web-builder-spec.md §7.
+ * It is not a tab of its own: the Templates app (apps/documents/studio.js) shows it as two sections,
+ * Websites (public sites) and Portal (the customer-portal site), mounting the service "templates.websites"
+ * with context.embed = { section: 'websites' | 'portal', onView(view) }. Its files are that service's bundles
+ * in the manifest. Contracts: docs/web-builder-spec.md §7.
  */
 (function(){
   const runtime = window.FirstMateEmbeddableApps;
@@ -254,6 +256,12 @@
     if (!root) return { destroy(){} };
 
     const host = context.host || {};
+    // Inside Templates: which section shows it, and its route keys (prefixed, beside the studio's own).
+    const embed = objectValue(context.embed);
+    const section = ['websites', 'portal'].includes(cleanText(embed.section)) ? cleanText(embed.section) : '';
+    const portalSection = section === 'portal';
+    const ROUTE_KEYS = { site: 'webSite', page: 'webPage', view: 'webView', domainSettings: 'webDomains' };
+    const routeKey = (key) => (section ? ROUTE_KEYS[key] || key : key);
     const state = {
       destroyed: false,
       active: true,
@@ -391,14 +399,17 @@
 
     // Route values come from the navigation router, not context.params — the
     // mount context carries the param definitions, not resolved values.
-    const routeValue = (key) => {
+    const routeValue = (name) => {
+      const key = routeKey(name);
       const fromNav = cleanText(objectValue(window.Portal?.navigation?.read?.())[key]);
       if (fromNav) return fromNav;
       const fromContext = objectValue(context.params)[key];
       return typeof fromContext === 'string' ? cleanText(fromContext) : '';
     };
     function syncRoute(params){
-      try { host.setRoute && host.setRoute(params); } catch (e) {}
+      const mapped = {};
+      Object.keys(objectValue(params)).forEach((key) => { mapped[routeKey(key)] = params[key]; });
+      try { host.setRoute && host.setRoute(mapped); } catch (e) {}
     }
 
     const isPortalSite = (site) => cleanText(objectValue(site || state.site).site_kind) === 'customer_portal';
@@ -513,11 +524,12 @@
       const navigation = window.Portal?.navigation;
       if (!navigation?.urlFor || !cleanText(pageId)) return '';
       const url = navigation.urlFor({
-        tab: 'web_editor',
-        site: state.siteId,
-        page: cleanText(pageId),
-        view: '',
-        domainSettings: ''
+        tab: 'documents_studio',
+        studioSection: 'websites',
+        webSite: state.siteId,
+        webPage: cleanText(pageId),
+        webView: '',
+        webDomains: ''
       });
       return url?.href || String(url || '');
     }
@@ -692,6 +704,7 @@
 
     // ---------------------------------------------------------- navigation
     function gotoSites(){
+      if (portalSection) { openPortalSite(); return; }
       releaseEditorSidebar();
       destroyEditor();
       destroyThumbs();
@@ -734,9 +747,23 @@
       openEditor();
     }
 
+    // The Portal section has no list: it is the organization's customer-portal site.
+    async function openPortalSite(){
+      releaseEditorSidebar();
+      destroyEditor();
+      destroyThumbs();
+      state.view = 'sites';
+      if (state.sites === null) await loadSites({ silent: true });
+      if (state.destroyed) return;
+      const portal = arrayValue(state.sites).find((site) => isPortalSite(site) && cleanText(site.status) !== 'archived');
+      if (portal) { gotoSite(portal.id); return; }
+      render();
+    }
+
     // ------------------------------------------------------ render dispatch
     function render(){
       if (state.destroyed) return;
+      try { embed.onView?.(state.view); } catch (_) {}
       destroyThumbs();
       if (state.view === 'domains') { renderDomains(); return; }
       if (state.view === 'editor') { renderEditor(); return; }
@@ -757,7 +784,13 @@
 
     // ============================================================ SITE LIST
     function renderSiteList(){
-      root.innerHTML = `
+      // In Templates the studio's header is the title and its New makes a website; Domains stays here.
+      const domainsButton = `<button type="button" class="fmwe-btn" data-we-add-domain><i class="fas fa-globe"></i>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_eae8d33522f723"," Domains & Hosting") ?? " Domains & Hosting")}</button>`;
+      root.innerHTML = section ? `
+        <div class="fmwe-shell fmwe-embedded">
+          ${portalSection ? '' : `<div class="fmwe-top fmwe-embed-top"><div class="fmwe-top-actions">${domainsButton}</div></div>`}
+          <div class="fmwe-body" data-we-body></div>
+        </div>` : `
         <div class="fmwe-shell">
           <header class="fmwe-top" data-app-header>
             <div class="fmwe-top-title">
@@ -790,7 +823,12 @@
         body.querySelector('[data-we-retry]')?.addEventListener('click', () => loadSites());
         return;
       }
-      const sites = arrayValue(state.sites).filter((s) => cleanText(s.status) !== 'archived');
+      const sites = arrayValue(state.sites).filter((s) => cleanText(s.status) !== 'archived'
+        && (section === 'websites' ? !isPortalSite(s) : true));
+      if (portalSection) {
+        body.innerHTML = stateHtml({ icon: 'fa-id-badge', title: (globalThis.PlatformLanguage?.htmlText("web-editor","portal_site_missing","No customer portal site") ?? "No customer portal site") });
+        return;
+      }
       if (!sites.length) {
         body.innerHTML = stateHtml({
           hero: true, icon: 'fa-globe',
@@ -909,9 +947,9 @@
       const site = objectValue(state.site);
       const portal = isPortalSite(site);
       root.innerHTML = `
-        <div class="fmwe-shell">
+        <div class="fmwe-shell${section ? ' fmwe-embedded' : ''}">
           <header class="fmwe-top" data-app-header>
-            <button type="button" class="fmwe-icon-btn" data-we-back title="${(globalThis.PlatformLanguage?.htmlText("web-editor","m_21b1e372c7ce19","All sites") ?? "All sites")}"><i class="fas fa-chevron-left"></i></button>
+            ${portalSection ? '' : `<button type="button" class="fmwe-icon-btn" data-we-back title="${(globalThis.PlatformLanguage?.htmlText("web-editor","m_21b1e372c7ce19","All sites") ?? "All sites")}"><i class="fas fa-chevron-left"></i></button>`}
             <div class="fmwe-top-title" style="min-width:0">
               <strong style="min-width:0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${String(esc(firstText(site.name, 'Site')))}</span>
                 <span class="fmwe-chip ${String(portal ? 'portal' : 'website')}">${String(esc(siteKindLabel(site)))}</span>
@@ -2507,11 +2545,18 @@
       state.view = 'site';
       state.siteId = initialSite;
       loadSite(initialSite);
+    } else if (portalSection) {
+      openPortalSite();
     } else {
       loadSites();
     }
 
     return {
+      // Templates' New: a website on the list, a page inside a site.
+      create(){
+        if (state.view === 'site') openNewPageModal();
+        else if (state.view === 'sites' && !portalSection) openNewSiteModal();
+      },
       setActive(active){
         state.active = active !== false;
         if (!state.active) releaseEditorSidebar();
@@ -2537,18 +2582,12 @@
     };
   }
 
+  // Not a tab: Templates loads these files through this service when Websites or Portal first opens.
   runtime.registerApp({
-    id: 'portal.web_editor',
-    kind: 'portal_tab',
-    portalTabId: 'web_editor',
-    title: (globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"),
-    label: (globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"),
-    visible: true,
-    icon: 'fa-globe',
-    order: 59,
-    fullBleed: true,
-    surfaces: ['portal_tab'],
-    regions: ['main'],
+    id: 'templates.websites',
+    kind: 'service',
+    surfaces: ['service'],
+    title: (globalThis.PlatformLanguage?.text("web-editor","websites_title","Websites") ?? "Websites"),
     mount: (context = {}) => mountWebEditor(context)
   });
 })();

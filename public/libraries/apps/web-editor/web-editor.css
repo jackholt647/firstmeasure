@@ -32,6 +32,10 @@
 .fmwe-shell button, .fmwe-modal-back button, .fmwe-drawer-back button { font: inherit; }
 .fmwe-modal-back, .fmwe-drawer-back { color: #101828; font-size: 13px; }
 
+/* Inside Templates (apps/documents/studio.js): the studio's header is the title. */
+.fmwe-shell.fmwe-embedded { background: transparent; }
+.fmwe-top.fmwe-embed-top { padding: 4px 22px 0; justify-content: flex-end; }
+
 /* ------------------------------------------------------------ scaffolding */
 .fmwe-top {
   display: flex;

@@ -102,7 +102,7 @@ async function setCapabilities(client: ReturnType<typeof createSessionClient>, o
 /** Registers an org with the web editor on and returns the two seeded sites. */
 async function setupOrg(client: ReturnType<typeof createSessionClient>) {
   const { orgId } = await registerOrg(client);
-  await setCapabilities(client, orgId, { "apps.web_editor": true });
+  await setCapabilities(client, orgId, { "platform.documents": true, "documents.templates_studio": true, "apps.web_editor": true });
   const listing = await client.request("GET", `/v1/websites/organizations/${orgId}/sites`);
   const publicSite = listing.sites.find((site: any) => site.site_kind === "public");
   const portalSite = listing.sites.find((site: any) => site.site_kind === "customer_portal");
@@ -483,7 +483,7 @@ test("public serving: manifest, ~role payloads, nav_menu resolution, and capabil
   assert.equal(hidden.statusCode, 404, "public serving is gated on web_editor.public_sites");
   const hiddenHost = await client.raw("GET", `/v1/websites/public/host/${customHostname}/resolve`);
   assert.equal(hiddenHost.statusCode, 404, "hostname serving uses the same capability gate");
-  await setCapabilities(client, orgId, { "apps.web_editor": true });
+  await setCapabilities(client, orgId, { "platform.documents": true, "documents.templates_studio": true, "apps.web_editor": true });
 });
 
 test("portal pages: listPortalPages contract, capability gate, and public portal routes", async () => {
@@ -520,7 +520,7 @@ test("portal pages: listPortalPages contract, capability gate, and public portal
   assert.ok(payload.widget_data !== undefined && payload.theme_vars["--fm-primary"], "payload carries widget data + theme vars");
 
   // Capability off -> null listing (feature flag, not the whole app).
-  await setCapabilities(client, orgId, { "apps.web_editor": true, "web_editor.portal_pages": false });
+  await setCapabilities(client, orgId, { "platform.documents": true, "documents.templates_studio": true, "apps.web_editor": true, "web_editor.portal_pages": false });
   assert.equal(await service.listPortalPages(orgId), null, "portal listing is capability-gated");
   await setCapabilities(client, orgId, { "web_editor.portal_pages": true });
 

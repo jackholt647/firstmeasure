@@ -874,7 +874,7 @@ test('website chrome files do not render or offer nested header and footer previ
 });
 
 test('selecting a website header or footer preview reveals its edit-in-new-tab control', () => {
-  assert.match(webEditor, /function siteChromeEditorUrl\(pageId\)[\s\S]*?navigation\.urlFor\(\{[\s\S]*?tab: 'web_editor'[\s\S]*?site: state\.siteId[\s\S]*?page: cleanText\(pageId\)/);
+  assert.match(webEditor, /function siteChromeEditorUrl\(pageId\)[\s\S]*?navigation\.urlFor\(\{[\s\S]*?tab: 'documents_studio'[\s\S]*?studioSection: 'websites'[\s\S]*?webSite: state\.siteId[\s\S]*?webPage: cleanText\(pageId\)/);
   assert.match(webEditor, /fmwe-site-chrome-shell[\s\S]*?tabindex', '0'[\s\S]*?target = '_blank'[\s\S]*?rel = 'noopener'[\s\S]*?Edit \$\{role\}/);
   assert.match(webEditor, /if \(role === 'header'\) canvas\.insertBefore\(shell, stage\);[\s\S]*?stage\.insertAdjacentElement\('afterend', shell\)/);
   assert.match(webEditorCss, /\.fmwe-site-header-shell \.fmwe-site-chrome-edit\s*\{[\s\S]*?top:\s*100%/);
