@@ -8649,6 +8649,20 @@
     refreshProjectFromServer({ render:true });
   });
 
+  /* One of this project's items opened in its editor by id, the same as its details popover's Edit: another surface's
+     shortcut to it (Canvassing's door, GP-683). Read again from the server when this copy does not hold it yet. Answers
+     whether the editor opened. */
+  async function editEvent(eventId){
+    const id = String(eventId || '');
+    if (!id || !state.mounted || !activeBaseProject?.id) return false;
+    const find = () => scheduleProjectEvents().find((item) => String(item.id || '') === id) || null;
+    let event = find();
+    if (!event) { await refreshProjectFromServer({ render:state.active }); event = find(); }
+    if (!event) return false;
+    await openScheduleDialog(scheduleEventTypeId(event), null, { event });
+    return true;
+  }
+
   function invoke(name, args = []){
     const fn = api[name];
     return typeof fn === 'function' ? fn(...(Array.isArray(args) ? args : [])) : undefined;
@@ -8670,13 +8684,14 @@
     startAppointmentScheduling,
     updateScheduleChoiceCard,
     openScheduleDialog,
+    editEvent,
     saveCalendarAppointment,
     ensureSchedulingProject,
     ensureRemoteSchedulingProject,
     hasDraft,
     prepareFromEvent,
     focusMaterialDelivery: focusMaterialDeliveryFromMaterials,
-    context: () => ({ mounted: state.mounted, active: state.active, mode: materialScheduleModeActive ? 'materials' : scheduleViewMode, hasDraft: hasDraft() || !!materialScheduleDraft?.start })
+    context: () => ({ mounted: state.mounted, active: state.active, projectId: String(activeBaseProject?.id || ''), mode: materialScheduleModeActive ? 'materials' : scheduleViewMode, hasDraft: hasDraft() || !!materialScheduleDraft?.start })
   };
 
   const definition = {

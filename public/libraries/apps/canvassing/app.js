@@ -943,6 +943,7 @@
         door: current.door, knocks: current.knocks, knocksLoaded: current.knocksLoaded, outcomes: S.outcomes, you: S.you,
         people: S.people, territory: territoryAt(current.door),
         onKnock, onSaveDetails, onPromote, onArchive: archiveDoor, onOpenProject: openProject,
+        appointment: current.appointment || null, onOpenAppointment: openAppointment,
         listEntry: listEntryFor(current.door?.id), listBusy: S.dlBusy, onListEntry: setListEntryState,
         onNextDoor: goNextDoor, hasNextDoor: !!(S.dl && nextPendingId()),
         sameAddress: sameAddressDoor(current.door), onOpenDoor: (id) => openDoorById(id)
@@ -1029,6 +1030,7 @@
         if (String(S.current?.door?.id || '') !== String(id)) return;
         S.current.door = result.door;
         S.current.knocks = Array.isArray(result.knocks) ? result.knocks : [];
+        S.current.appointment = result.appointment || null;
         S.current.knocksLoaded = true;
         S.current.sheet?.update(sheetContext());
         if (options.pan) S.map.panTo(result.door, 18);
@@ -1223,6 +1225,54 @@
       if (!projectId) return;
       if (window.FirstMateProjectWindows?.open) window.FirstMateProjectWindows.open(projectId);
       else window.Portal?.navigation?.push?.({ tab: 'projects', project: projectId }, { source: 'canvassing-open-lead' });
+    }
+
+    /**
+     * The door's appointment, opened in the platform's own event editor (GP-683): the lead's window on its Schedule tab,
+     * then that tab's editor on the event (ProjectScheduleApp.editEvent, what the item's own Edit opens). Nothing here
+     * edits an event. Once the window is put away the door is read again, so a moved appointment shows its new time.
+     */
+    async function openAppointment(appointment){
+      const projectId = String(appointment?.project_id || ''), eventId = String(appointment?.event_id || '');
+      if (!projectId || !eventId) return;
+      const record = window.FirstMateProjectWindows?.open?.({ id: projectId }, { tab: 'schedule' });
+      if (!record) { openProject(projectId); return; }
+      try {
+        await record.ready;
+        const app = await scheduleAppIn(record.frame?.contentWindow, projectId);
+        if (!app || !(await app.editEvent(eventId))) throw new Error((globalThis.PlatformLanguage?.text("canvassing","ui_appt_open_failed_hint","It is on the lead's Schedule tab.") ?? "It is on the lead's Schedule tab."));
+      } catch (error) {
+        toast((globalThis.PlatformLanguage?.text("canvassing","ui_appt_open_failed","The appointment could not be opened") ?? "The appointment could not be opened"), error?.message || '', false);
+      }
+    }
+
+    /* A project window's schedule saved (relayed up as fm:calendar:refresh): the open door with an appointment is read
+       again, so an appointment moved or canceled there shows its new time here (GP-683). */
+    function onCalendarRefresh(){
+      const current = S.current;
+      const id = String(current?.door?.id || '');
+      if (!id || !current.door.project_id || !(current.appointment || (current.knocks || []).some((knock) => knock?.event_id))) return;
+      clearTimeout(S.appointmentTimer);
+      S.appointmentTimer = setTimeout(() => { if (String(S.current?.door?.id || '') === id) refreshDoor(id); }, 400);
+    }
+    window.addEventListener('fm:calendar:refresh', onCalendarRefresh);
+
+    /** The Schedule tab's app in a project window once it shows that project, or null after a few seconds. */
+    function scheduleAppIn(child, projectId, ms = 10000){
+      const read = () => {
+        const app = child?.Portal?.ProjectScheduleApp;
+        const context = typeof app?.editEvent === 'function' ? app.context?.() : null;
+        return context?.mounted && String(context.projectId || '') === projectId ? app : null;
+      };
+      const now = read();
+      if (now || !child?.document?.body) return Promise.resolve(now);
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = () => { if (done) return; done = true; observer.disconnect(); clearTimeout(timer); resolve(read()); };
+        const observer = new child.MutationObserver(() => { if (read()) finish(); });
+        observer.observe(child.document.body, { childList: true, subtree: true });
+        const timer = setTimeout(finish, ms);
+      });
     }
 
     async function archiveDoor(){
@@ -1962,6 +2012,8 @@
         clearTimeout(S.cameraTimer);
         finishClosing();
         window.removeEventListener('fm:canvassing:open-door-list', onOpenListEvent);
+        window.removeEventListener('fm:calendar:refresh', onCalendarRefresh);
+        clearTimeout(S.appointmentTimer);
         root.removeEventListener('click', onClick);
         root.removeEventListener('change', onFilterChange);
         S.map?.destroy();
