@@ -104,7 +104,7 @@ organization switch (`canvassing.app`). Writes need CSRF. The branch is `branch_
 | `GET /config` | app | `{ outcomes, settings: { enabled, appointment_type_ids, appointment_types_default }, you: { user_id, can_manage, can_configure } }` |
 | `PUT /config` | `manage_company_settings` | `{ outcomes?, appointment_type_ids? }` → the branch module |
 | `GET /doors?bbox=s,w,n,e` | app | doors in the area, max 2,000 (`truncated: true` past that); filters `outcome`, `user`, `territory_id`, `since`, `due=1` (revisit due), `include_archived=1` (managers) |
-| `GET /doors/:id` | app | `{ door, knocks }` (latest 100 knocks, newest first) |
+| `GET /doors/:id` | app | `{ door, knocks, appointment }` (latest 100 knocks, newest first; `appointment` is the event the newest knock with an `event_id` booked, as it stands on the door's project: `{ event_id, project_id, start_at, end_at, all_day, status, title }`, or null) |
 | `POST /knocks` | app | `{ door_id? , door?: { lat, lng, address, place_id }, outcome_id, note?, contact?: { name, phone, email }, device?: { lat, lng, accuracy_m }, at?, idempotency_key }` → `{ door, knock, duplicate }`; finds or makes the door |
 | `POST /doors` | app | `{ door: { lat, lng, address?, place_id? } }` → `{ door, created }` (201 when made): the door at that spot, found as a knock finds it or made there with no knock; the app saves a door this way before booking an appointment at it |
 | `PATCH /doors/:id` | the door's creator or `manage_canvassing` | `{ address?, notes?, do_not_knock?, revisit_after?, contact?: { name, phone, email }, expected_revision? }`; empty strings clear; a contact is matched or made and linked (`contact_id` in the answer) |
@@ -171,6 +171,12 @@ without an `event_id` (`appointment_event_required`) or whose event is not in th
 appointment itself: confirmations are the appointments domain's (`appointments/README.md`, per branch and type,
 off unless the organization turns them on); a message on `canvassing.knock.recorded` with `appointment: true` is an
 organization rule.
+
+**Changing it from the door (GP-683).** A door with an appointment shows an Appointment card (its date and time, struck
+through when canceled) above Open lead. A tap opens the lead's project window on its Schedule tab and calls
+`Portal.ProjectScheduleApp.editEvent(event_id)` there: the same editor the item's own Edit opens, never a canvassing
+editor. When that window's schedule saves (relayed up as `fm:calendar:refresh`), the open door is read again, so a
+moved or canceled appointment shows as it now is.
 
 ## Offline
 

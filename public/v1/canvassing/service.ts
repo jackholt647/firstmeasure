@@ -256,7 +256,27 @@ async function visibleDoor(ctx: PlatformAuthContext, doorId: string, branchId?: 
 export async function readDoor(ctx: PlatformAuthContext, doorId: string) {
   const door = await visibleDoor(ctx, doorId);
   const config = await requireCanvassing(ctx.orgId, door.branch_id);
-  return { door: publicDoor(door, config), knocks: (await knocksForDoor(ctx.orgId, door.id)).map(publicKnock) };
+  const knocks = await knocksForDoor(ctx.orgId, door.id);
+  return { door: publicDoor(door, config), knocks: knocks.map(publicKnock), appointment: await doorAppointment(ctx.orgId, door, knocks) };
+}
+
+/**
+ * The door's appointment, for the sheet's shortcut to it (GP-683): the event the newest knock that names one booked,
+ * as it stands on the door's project now (it may have been moved or canceled since). Null when no knock names an
+ * event or the event is no longer on the project.
+ */
+async function doorAppointment(orgId: string, door: Door, knocks: Knock[]) {
+  const eventId = knocks.find((knock) => knock.event_id)?.event_id || "";
+  if (!eventId || !door.project_id) return null;
+  const project = await readDocument(orgId, "projects", door.project_id).catch(() => null);
+  const events = Array.isArray(project?.data?.events) ? project.data.events as JsonObject[] : [];
+  const event = asObject(events.find((entry) => cleanText(asObject(entry).id) === eventId));
+  if (!event.id) return null;
+  const start = cleanText(event.start_at || event.start);
+  return {
+    event_id: eventId, project_id: door.project_id, start_at: start, end_at: cleanText(event.end_at || event.end) || start,
+    all_day: event.all_day === true, status: cleanText(event.status).toLowerCase(), title: cleanText(event.title)
+  };
 }
 
 export function publicKnock(knock: Knock) {

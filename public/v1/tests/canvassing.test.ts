@@ -479,6 +479,15 @@ test("an appointment set at the door names an event on the door's project (GP-64
   const again = await client.request("POST", `${base}/knocks`, knockBody({ door_id: door.id, outcome_id: "appointment_set", event_id: "evt_at_the_door", idempotency_key: "appt:evt_at_the_door" }));
   assert.equal(again.duplicate, true, "recording the same booking twice is one knock");
   assert.equal(again.door.knock_count, 2);
+
+  // GP-683: the door read names its appointment as it stands on the project, for the sheet's shortcut to its editor.
+  const read = await client.request("GET", `${base}/doors/${door.id}`);
+  assert.equal(read.appointment.event_id, "evt_at_the_door");
+  assert.equal(read.appointment.project_id, promoted.project.id);
+  assert.equal(read.appointment.status, "scheduled");
+  assert.ok(Date.parse(read.appointment.start_at) > Date.now(), "its start time");
+  const plain = (await client.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.65, lng: -122.36, address: "9 Quiet Lane, Seattle" } }))).door;
+  assert.equal((await client.request("GET", `${base}/doors/${plain.id}`)).appointment, null, "a door with no appointment has none");
 });
 
 test("knocks made offline arrive once: a door made on the device is found or made from its place (GP-643)", async () => {
