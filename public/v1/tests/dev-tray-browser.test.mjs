@@ -136,6 +136,16 @@ test('dev tray in the app: shake, sign in, see issues, screenshot without the tr
   await (async()=>{for(let i=0;i<50&&!tracker.some(c=>c.path==='/issues/FM-2/reply');i++)await tab.waitForTimeout(100);})();
   assert.deepEqual(JSON.parse(tracker.find(c=>c.path==='/issues/FM-2/reply').body.toString()),{body:'Make it darker'});
   assert.equal(tracker.some(c=>c.method==='PATCH'&&c.path==='/issues/FM-2'),false,'a running issue is never rewritten');
+  // Closed from outside the tray (the page closing its dialog, the phone's back): the next shake still opens it.
+  await tab.evaluate(()=>document.querySelector('.fm-qt-layer').close());
+  await tab.waitForTimeout(1700);
+  await tab.evaluate(()=>window.dispatchEvent(new CustomEvent('fm:native:shake')));
+  await tab.locator('.fm-qt.fm-qt-in').waitFor();assert.equal(await tab.locator('.fm-qt-layer').evaluate(d=>d.open),true,'shaken open again');
+  await tab.evaluate(()=>{history.pushState({},'',location.href);history.back();});
+  await tab.waitForFunction(()=>!document.querySelector('.fm-qt').classList.contains('fm-qt-in'));
+  await tab.waitForTimeout(1700);
+  await tab.evaluate(()=>window.dispatchEvent(new CustomEvent('fm:native:shake')));
+  await tab.locator('.fm-qt.fm-qt-in').waitFor();
   // Another workspace can be chosen; the menu button opens the full console.
   await tab.selectOption('.fm-qt-target select','w-other');
   await tab.waitForFunction(()=>true);
