@@ -93,16 +93,24 @@ test('dev tray in the app: shake, sign in, see issues, screenshot without the tr
   await tab.locator('.fm-qt-thumb img').waitFor();
   assert.deepEqual(await tab.evaluate(()=>window.shots),[{tray:'hidden',backdrop:'hidden'}]);
   assert.equal(await tab.locator('.fm-qt').evaluate(el=>getComputedStyle(el).visibility),'visible','shown again');
+  // Another screenshot, and a picture chosen from the phone: three thumbnails; one removed leaves two.
+  await tab.click('.fm-qt-shot');
+  await tab.locator('.fm-qt-thumb').nth(1).waitFor();
+  await tab.setInputFiles('.fm-qt-add input',{name:'board.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71])});
+  await tab.locator('.fm-qt-thumb').nth(2).waitFor();
+  await tab.click('.fm-qt-thumb:nth-child(2) .fm-qt-unshot');
+  assert.equal(await tab.locator('.fm-qt-thumb').count(),2);
   // Go: upload, then the issue, straight to Ready in General platform work; the tray closes.
   await tab.click('.fm-qt-compose .fm-qt-go');
   await tab.locator('.fm-dc-toast',{hasText:'Filed FM-9'}).waitFor();
   await tab.waitForTimeout(250);
   assert.equal(await tab.locator('.fm-qt').isVisible(),false,'closed on Go');
-  const upload=tracker.find(c=>c.path==='/uploads');
+  const uploads=tracker.filter(c=>c.path==='/uploads'),upload=uploads[0];
+  assert.deepEqual(uploads.map(u=>u.headers['content-type']),['image/jpeg','image/png'],'each picture uploaded, in order');
   assert.equal(upload.headers['content-type'],'image/jpeg');assert.equal(upload.headers['x-filename'],undefined);
   const created=JSON.parse(tracker.filter(c=>c.method==='POST'&&c.path==='/issues').at(-1).body.toString());
-  assert.equal(created.project,'w-gpw');assert.equal(created.status,'Ready');assert.equal(created.title,'Map pin is offset');
-  assert.match(created.description,/^!\[Screenshot\]\(https:\/\/tracker\.1m8\.ai\/uploads\/shot\.jpg\)\n\n_Filed from the dev tray\. Page: \/ · Screen: 390×844 · App: FirstMate android 1\.0\.9_$/);
+  assert.equal(created.project,'w-gpw');assert.equal(created.status,'Ready');assert.equal('title' in created,false,'what is typed is the description; Tracker titles it');
+  assert.match(created.description,/^Map pin is offset\n\n!\[Screenshot\]\(https:\/\/tracker\.1m8\.ai\/uploads\/shot\.jpg\)\n\n!\[Screenshot\]\(https:\/\/tracker\.1m8\.ai\/uploads\/shot\.jpg\)\n\n_Filed from the dev tray\. Page: \/ · Screen: 390×844 · App: FirstMate android 1\.0\.9_$/);
   // Opened again: empty box, no screenshot, other workspace can be chosen; the menu button opens the full console.
   await tab.evaluate(()=>window.dispatchEvent(new CustomEvent('fm:native:shake')));
   await tab.waitForTimeout(1700);
