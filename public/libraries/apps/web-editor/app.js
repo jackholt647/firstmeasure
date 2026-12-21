@@ -922,6 +922,15 @@
         </div>`;
     }
 
+    /** A new website with its starter page, then its site open (New, and Templates' New picker, GP-707). */
+    async function createSite(name){
+      const res = await api().sites.create(orgId(), { name });
+      const site = objectValue(res.site || res);
+      showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), ((v0) => globalThis.PlatformLanguage?.text("web-editor","m_41233ac28bf7ec",`"${v0}" created.`,{v0}) ?? `"${v0}" created.`)(name), true);
+      state.sites = null;
+      gotoSite(firstText(site.id));
+    }
+
     function openNewSiteModal(){
       const modal = openModal(`
         <h2><i class="fas fa-globe"></i>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_307225fe5b0057"," New website") ?? " New website")}</h2>
@@ -937,12 +946,8 @@
         const button = modal.body.querySelector('[data-ns-create]');
         if (button) { button.disabled = true; button.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Creating…'; }
         try {
-          const res = await api().sites.create(orgId(), { name });
-          const site = objectValue(res.site || res);
+          await createSite(name);
           modal.close();
-          showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), ((v0) => globalThis.PlatformLanguage?.text("web-editor","m_41233ac28bf7ec",`"${v0}" created.`,{v0}) ?? `"${v0}" created.`)(name), true);
-          state.sites = null;
-          gotoSite(firstText(site.id));
         } catch (error) {
           if (button) { button.disabled = false; button.innerHTML = '<i class="fas fa-plus"></i> Create website'; }
           showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), errorMessage(error, 'Could not create the website.'), false);
@@ -1857,6 +1862,25 @@
     }
 
     // ------------------------------------------------------------ new page
+    /** A new page of the open site, from a page template (`entry`) or blank, then open in the editor (New, and Templates' New picker, GP-707). */
+    async function createPage({ title, slug = '', entry = null }){
+      const body = { title };
+      if (slug) body.slug = slug;
+      const res = await api().pages.create(orgId(), state.siteId, body);
+      let page = objectValue(res.page || res);
+      if (entry) {
+        try {
+          const definition = templatePreviewDoc(entry.build());
+          const saved = await api().pages.saveDraft(orgId(), state.siteId, page.id, withRevision({ definition }, numberValue(page.revision)));
+          page = objectValue(saved.page || saved);
+        } catch (templateError) {
+          showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), (globalThis.PlatformLanguage?.text("web-editor","m_554db703cf3ec9","The page was created, but its template could not be applied. You can apply it from Templates in the editor.") ?? "The page was created, but its template could not be applied. You can apply it from Templates in the editor."), false);
+        }
+      }
+      state.pages.push(page);
+      gotoEditor(firstText(page.id));
+    }
+
     async function openNewPageModal(){
       const portal = isPortalSite();
       await loadCatalog(state.siteId);
@@ -1937,24 +1961,8 @@
         const button = modal.body.querySelector('[data-np-create]');
         if (button) { button.disabled = true; button.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Creating…'; }
         try {
-          const body = { title };
-          const slug = slugify(slugInput?.value);
-          if (slug) body.slug = slug;
-          const res = await api().pages.create(orgId(), state.siteId, body);
-          let page = objectValue(res.page || res);
-          const entry = pageTemplates.find((item) => item.id === selectedTemplateId);
-          if (entry) {
-            try {
-              const definition = templatePreviewDoc(entry.build());
-              const saved = await api().pages.saveDraft(orgId(), state.siteId, page.id, withRevision({ definition }, numberValue(page.revision)));
-              page = objectValue(saved.page || saved);
-            } catch (templateError) {
-              showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), (globalThis.PlatformLanguage?.text("web-editor","m_554db703cf3ec9","The page was created, but its template could not be applied. You can apply it from Templates in the editor.") ?? "The page was created, but its template could not be applied. You can apply it from Templates in the editor."), false);
-            }
-          }
+          await createPage({ title, slug: slugify(slugInput?.value), entry: pageTemplates.find((item) => item.id === selectedTemplateId) });
           modal.close();
-          state.pages.push(page);
-          gotoEditor(firstText(page.id));
         } catch (error) {
           if (button) { button.disabled = false; button.innerHTML = '<i class="fas fa-plus"></i> Create &amp; design'; }
           showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), errorMessage(error, 'Could not create the page.'), false);
@@ -3035,6 +3043,26 @@
         // On Websites, Templates' New is always a new website (an open site has its own New page tile).
         if (state.view === 'site' && section !== 'websites') openNewPageModal();
         else if ((state.view === 'sites' || state.view === 'site') && !portalSection) openNewSiteModal();
+      },
+      // Templates' New picker beside the agent (studio.js openMaker, GP-707): what New would make here, as
+      // [{ id, label, note, icon }] (none: New opens its dialog), and making one by its id, named `name` or its default.
+      async makeOptions(){
+        if (state.view === 'site' && section !== 'websites') {
+          await loadCatalog(state.siteId);
+          const pages = templateRegistry().filter((entry) => entry.kind === 'page');
+          return [
+            ...pages.map((entry) => ({ id: entry.id, label: entry.name, note: firstText(entry.defaultTitle, entry.name), icon: entry.group === 'portal' ? 'fa-id-badge' : 'fa-file-lines' })),
+            { id: 'blank', label: wt('make_blank_page', 'Blank page'), note: wt('make_blank_page_note', 'Start from scratch'), icon: 'fa-file' }
+          ];
+        }
+        if ((state.view === 'sites' || state.view === 'site') && !portalSection) return [{ id: 'website', label: wt('make_website', 'Website'), note: wt('make_website_note', 'A public website with a starter home page'), icon: 'fa-globe' }];
+        return [];
+      },
+      async make(id, name){
+        if (cleanText(id) === 'website') { await createSite(firstText(name, 'New Website')); return; }
+        const entry = templateRegistry().find((item) => item.kind === 'page' && item.id === cleanText(id)) || null;
+        const title = firstText(name, entry?.defaultTitle, entry?.name, 'New page');
+        await createPage({ title, slug: slugify(title), entry });
       },
       setActive(active){
         state.active = active !== false;
