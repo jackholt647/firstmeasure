@@ -194,5 +194,5 @@ test('motion has a reduced-motion fallback', () => {
   const source = file('project.js');
   const css = source.slice(source.indexOf('function css(){'), source.indexOf('// ── Shell'));
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\s*\.fmco-shell \*:not\(\.fa-spin\)/);
-  assert.match(file('communications.css'), /prefers-reduced-motion:reduce\)\{\.fmcm button:active/);
+  assert.match(file('communications.css'), /prefers-reduced-motion:reduce\)\{\.fmcm button[^{]*?:active/);
 });

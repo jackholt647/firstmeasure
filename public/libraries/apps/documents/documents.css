@@ -1310,3 +1310,6 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-script-bar-end .fmdx-btn{height:36px;box-sizing:border-box}
 .fmdx-script-workspace{background:var(--fm-bg,#f8fafc)}
 .fmdx-script-screen{border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden;background:var(--fm-surface,#fff);box-shadow:0 10px 28px rgba(15,23,42,.06)}
+/* A phone: the row has the name, so Setup and Definition are their icons (Publish keeps its word). */
+.fmaf.is-phone .fmdx-script-bar-end .fmdx-btn:not(.primary){font-size:0;gap:0;width:36px;padding:0;justify-content:center}.fmaf.is-phone .fmdx-script-bar-end .fmdx-btn:not(.primary) i{font-size:13px}
+.fmaf.is-phone .fmdx-script-bar .fmdx-doc-title-input{font-size:15px;max-width:100%}.fmaf.is-phone .fmdx-script-bar .fmdx-chip{display:none}
