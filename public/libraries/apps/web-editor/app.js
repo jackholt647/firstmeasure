@@ -924,11 +924,18 @@
     }
 
     /** A new website with its starter page, then its site open (New, and Templates' New picker, GP-707). */
-    async function createSite(name){
+    async function createSite(name, { openHome = false } = {}){
       const res = await api().sites.create(orgId(), { name });
       const site = objectValue(res.site || res);
       showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), ((v0) => globalThis.PlatformLanguage?.text("web-editor","m_41233ac28bf7ec",`"${v0}" created.`,{v0}) ?? `"${v0}" created.`)(name), true);
       state.sites = null;
+      // From the New picker: its starter home page opens in the page workspace, where the conversation goes on.
+      if (openHome && cleanText(site.home_page_id)) {
+        state.siteId = cleanText(site.id);
+        state.site = null;
+        gotoEditor(cleanText(site.home_page_id));
+        return;
+      }
       gotoSite(firstText(site.id));
     }
 
@@ -1151,7 +1158,7 @@
       }
       row.innerHTML = `${pageTilesHtml(site, false)}
         <button type="button" class="fmwe-add-page" data-panel-new><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(wt('site_new_page', 'New page'))}</span></button>`;
-      row.querySelector('[data-panel-new]')?.addEventListener('click', () => openNewPageModal());
+      row.querySelector('[data-panel-new]')?.addEventListener('click', () => newPage());
       wirePageTiles(row, site, false, panel._handles);
     }
 
@@ -1457,7 +1464,7 @@
       syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
       root.querySelector('[data-we-back]')?.addEventListener('click', () => gotoSites());
       root.querySelector('[data-we-settings]')?.addEventListener('click', () => openSiteSettings());
-      root.querySelector('[data-we-new-page]')?.addEventListener('click', () => openNewPageModal());
+      root.querySelector('[data-we-new-page]')?.addEventListener('click', () => newPage());
       root.querySelectorAll('[data-we-view]').forEach((btn) => btn.addEventListener('click', () => {
         state.siteViewMode = btn.dataset.weView === 'list' ? 'list' : 'grid';
         try { localStorage.setItem('fm_web_editor_view', state.siteViewMode); } catch (_) {}
@@ -1593,7 +1600,7 @@
           <div class="fmwe-tile-grid">${regular.map((p) => pageTileHtml(p)).join('')}</div>`);
       }
       body.innerHTML = sections.join('');
-      body.querySelector('[data-we-state-action]')?.addEventListener('click', () => openNewPageModal());
+      body.querySelector('[data-we-state-action]')?.addEventListener('click', () => newPage());
       wireTiles(body);
       renderThumbnails(body);
     }
@@ -1651,7 +1658,7 @@
       const summarySection = portal && summary ? `<p class="fmwe-micro-label"><i class="fas fa-house"></i>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_c540fb4647cefa"," Required portal page") ?? " Required portal page")}</p><div class="fmwe-tile-grid">${String(systemTileHtml({ id: 'summary', title: (globalThis.PlatformLanguage?.htmlText("web-editor","m_9b03ccb29ba168","Summary") ?? "Summary"), icon: 'fa-house' }))}</div>` : '';
       if (!regular.length) {
         body.innerHTML = `${summarySection}${chrome}${stateHtml({ hero: true, icon: 'fa-file-circle-plus', title: (globalThis.PlatformLanguage?.htmlText("web-editor","m_89b2a9e024a7f2","Create your first page") ?? "Create your first page"), message: portal ? 'Custom pages you publish here appear as extra tabs in every customer portal.' : 'Pages you publish become part of your live website.', actionLabel: 'New page', actionIcon: 'fa-plus' })}`;
-        body.querySelector('[data-we-state-action]')?.addEventListener('click', () => openNewPageModal());
+        body.querySelector('[data-we-state-action]')?.addEventListener('click', () => newPage());
         wireTiles(body);
         renderThumbnails(body);
         return;
@@ -1863,6 +1870,12 @@
     }
 
     // ------------------------------------------------------------ new page
+    /** New page: inside Templates, its New workspace (the agent with the page templates beside it, GP-707); else the dialog. */
+    function newPage(){
+      if (typeof embed.onNewPage === 'function' && embed.onNewPage() !== false) return;
+      openNewPageModal();
+    }
+
     /** A new page of the open site, from a page template (`entry`) or blank, then open in the editor (New, and Templates' New picker, GP-707). */
     async function createPage({ title, slug = '', entry = null }){
       const body = { title };
@@ -3246,8 +3259,11 @@
       },
       // Templates' New picker beside the agent (studio.js openMaker, GP-707): what New would make here, as
       // [{ id, label, note, icon }] (none: New opens its dialog), and making one by its id, named `name` or its default.
-      async makeOptions(){
-        if (state.view === 'site' && section !== 'websites') {
+      /** The open site's New page dialog (Templates' New workspace could not open). */
+      newPageDialog(){ if (state.view === 'site' && cleanText(state.siteId)) openNewPageModal(); },
+      // `{ kind: 'page' }`: a page of the open site (its New page button), wherever Templates' New would make a website.
+      async makeOptions({ kind = '' } = {}){
+        if (state.view === 'site' && cleanText(state.siteId) && (section !== 'websites' || kind === 'page')) {
           await loadCatalog(state.siteId);
           const pages = templateRegistry().filter((entry) => entry.kind === 'page');
           return [
@@ -3260,11 +3276,13 @@
       },
       // `thread`: the picker's conversation, which the new page's workspace goes on in.
       async make(id, name, { thread = '' } = {}){
-        if (cleanText(id) === 'website') { await createSite(firstText(name, 'New Website')); return; }
-        const entry = templateRegistry().find((item) => item.kind === 'page' && item.id === cleanText(id)) || null;
-        const title = firstText(name, entry?.defaultTitle, entry?.name, 'New page');
         state.carryThread = cleanText(thread);
-        try { await createPage({ title, slug: slugify(title), entry }); } catch (error) { state.carryThread = ''; throw error; }
+        try {
+          if (cleanText(id) === 'website') { await createSite(firstText(name, 'New Website'), { openHome: true }); return; }
+          const entry = templateRegistry().find((item) => item.kind === 'page' && item.id === cleanText(id)) || null;
+          const title = firstText(name, entry?.defaultTitle, entry?.name, 'New page');
+          await createPage({ title, slug: slugify(title), entry });
+        } catch (error) { state.carryThread = ''; throw error; }
       },
       setActive(active){
         state.active = active !== false;
