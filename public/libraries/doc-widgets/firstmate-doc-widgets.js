@@ -100,6 +100,16 @@
 .fmdoc-pay-now--bold .fmdoc-pay-now-label, .fmdoc-pay-now--bold .fmdoc-pay-now-amount, .fmdoc-pay-now--bold .fmdoc-pay-now-note { color: #fff; }
 .fmdoc-pay-now--bold .fmdoc-pay-now-button { background: #fff; color: var(--fmdoc-primary); }
 .fmdoc-pay-now--bold .fmdoc-pay-now-qr { background: #fff; border-radius: 4pt; padding: 6pt; }
+.fmdoc-pay-now.fmdoc-pay-now--slot { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8pt; align-items: center; }
+.fmdoc-pay-now-copy { display: flex; flex-direction: column; gap: 4pt; min-width: 0; overflow-wrap: anywhere; }
+.fmdoc-pay-now-slot { box-sizing: border-box; width: 60pt; height: 70pt; margin: 0; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3pt; border-radius: 5pt; overflow: hidden; }
+.fmdoc-pay-now-slot.fmdoc-pay-now-qr { padding: 2pt; background: #fff; }
+.fmdoc-pay-now-slot.fmdoc-pay-now-qr svg { width: 52pt; height: 52pt; display: block; flex: none; }
+.fmdoc-pay-now-slot .fmdoc-pay-now-qr-hint { font-size: 6pt; line-height: 1.1; text-align: center; color: #475467; }
+.fmdoc-pay-now-slot.fmdoc-pay-now-button { padding: 4pt; font-size: 9pt; line-height: 1.1; text-align: center; }
+.fmdoc-pay-now-slot.fmdoc-pay-now-button svg { width: 22pt; height: 22pt; display: block; flex: none; }
+.fmdoc-pay-now-slot.fmdoc-pay-now-button span { max-width: 100%; overflow-wrap: anywhere; }
+.fmdoc-pay-now--bold .fmdoc-pay-now-slot.fmdoc-pay-now-qr { padding: 2pt; }
 .fmdoc-signature--box { border: .75pt solid var(--fmdoc-border, #d0d5dd); border-radius: 5pt; padding: 8pt 10pt; box-sizing: border-box; }
 .fmdoc-financing-wrap { box-sizing: border-box; width: 100%; container-type: inline-size; break-inside: avoid; }
 .fmdoc-financing { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8pt; align-items: start; padding: 10pt; border: 1px solid #d0d5dd; border-radius: 8pt; background: #fff; }
@@ -1403,6 +1413,48 @@
     return box;
   }
 
+  // What is still owed and can be paid online keeps one square beside the amount (GP-691): the QR code to scan on
+  // paper, in the template editor and in its preview, and a Pay button of exactly the same size online, so the box is
+  // the same size in every version and the template shows the spacing the customer gets.
+  const PAY_NOW_SAMPLE_URL = "https://1m8.ai/sample";
+
+  /** Where scanning the code goes: the document's portal page, a sample while a template is edited, none with payments off. */
+  function payNowUrl(ctx) {
+    if (ctx.paymentsOff) return "";
+    const url = cleanText((ctx.api || {}).portalUrl || (ctx.data && (ctx.data.portal_url || ctx.data.url)));
+    return url || (ctx.authoring === true || ctx.preview === true ? PAY_NOW_SAMPLE_URL : "");
+  }
+
+  /** The QR code square, or null when there is nowhere to pay online. */
+  function payNowCode(url) {
+    if (!url) return null;
+    const svgMarkup = QR.svg(url, { color: "#111111" });
+    if (!svgMarkup) return null;
+    const slot = h("div", "fmdoc-pay-now-slot fmdoc-pay-now-qr");
+    slot.innerHTML = svgMarkup;
+    slot.appendChild(h("div", "fmdoc-pay-now-qr-hint", "Scan to pay"));
+    return slot;
+  }
+
+  /** The Pay button, the same square the QR code takes. */
+  function payNowTile(label) {
+    const button = h("button", "fmdoc-button fmdoc-pay-now-button fmdoc-pay-now-slot");
+    button.type = "button";
+    button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>';
+    button.appendChild(h("span", null, label));
+    return button;
+  }
+
+  /** The amount box with its square beside the words. */
+  function payNowWithSlot(box, slot) {
+    const copy = h("div", "fmdoc-pay-now-copy");
+    while (box.firstChild) copy.appendChild(box.firstChild);
+    box.classList.add("fmdoc-pay-now--slot");
+    box.appendChild(copy);
+    box.appendChild(slot);
+    return box;
+  }
+
   /** The paid state of a Pay box, or null while the payment is still due. */
   function payNowPaidBox(ctx) {
     const value = currentOutput(ctx, payNowKey(ctx)) || (ctx.preview === true && ctx.data && ctx.data.sample_output);
@@ -1442,17 +1494,8 @@
       if (paidBox) { el.appendChild(paidBox); return; }
       const box = payNowSummary(ctx);
       // With payments off there is nowhere to pay online: the amount due only (FM-608).
-      const portalUrl = ctx.paymentsOff ? "" : cleanText((ctx.api || {}).portalUrl || (ctx.data && (ctx.data.portal_url || ctx.data.url)));
-      if (portalUrl) {
-        const svgMarkup = QR.svg(portalUrl, { color: "#111111" });
-        if (svgMarkup) {
-          const qrWrap = h("div", "fmdoc-pay-now-qr");
-          qrWrap.innerHTML = svgMarkup;
-          qrWrap.appendChild(h("div", "fmdoc-pay-now-qr-hint", "Scan to pay online"));
-          box.appendChild(qrWrap);
-        }
-      }
-      el.appendChild(box);
+      const code = payNowCode(payNowUrl(ctx));
+      el.appendChild(code ? payNowWithSlot(box, code) : box);
     },
     renderInteractive(el, ctx) {
       clearEl(el);
@@ -1467,11 +1510,25 @@
 
       // A host that cannot take online payments (or has no checkout at all)
       // shows what is due and where to pay; nothing here records a payment.
-      if ((ctx.api || {}).onlinePayments === false || typeof (ctx.api || {}).openPayment !== "function") {
+      // A template being edited is a document: it shows the QR code every printed copy carries (GP-691).
+      if (ctx.authoring === true) {
         const box = payNowSummary(ctx);
-        box.appendChild(h("div", "fmdoc-pay-now-note", (ctx.api || {}).onlinePayments === false
-          ? "Online payment isn't available for this document yet. Contact the company to pay."
-          : "Pay online from your customer portal."));
+        const code = payNowCode(payNowUrl(ctx));
+        el.appendChild(code ? payNowWithSlot(box, code) : box);
+        return {};
+      }
+      if ((ctx.api || {}).onlinePayments === false) {
+        const box = payNowSummary(ctx);
+        box.appendChild(h("div", "fmdoc-pay-now-note", "Online payment isn't available for this document yet. Contact the company to pay."));
+        el.appendChild(box);
+        return {};
+      }
+      if (typeof (ctx.api || {}).openPayment !== "function") {
+        // Somewhere that cannot open checkout itself: the code that leads to the portal, where it can.
+        const box = payNowSummary(ctx);
+        const code = payNowCode(payNowUrl(ctx));
+        if (code) payNowWithSlot(box, code);
+        else box.appendChild(h("div", "fmdoc-pay-now-note", "Pay online from your customer portal."));
         el.appendChild(box);
         return {};
       }
@@ -1480,8 +1537,7 @@
       // remotely "sent" request.
       if (typeof (ctx.api || {}).openPayment === "function") {
         const box = payNowSummary(ctx);
-        const button = h("button", "fmdoc-button fmdoc-pay-now-button", buttonLabel);
-        button.type = "button";
+        const button = payNowTile(buttonLabel);
         button.addEventListener("click", async () => {
           button.disabled = true;
           try {
@@ -1495,8 +1551,7 @@
             button.disabled = false;
           }
         });
-        box.appendChild(button);
-        el.appendChild(box);
+        el.appendChild(payNowWithSlot(box, button));
         return {};
       }
 
@@ -1538,8 +1593,7 @@
       // Fallback hosts still open checkout. A click alone never records a
       // payment or claims that a request was sent somewhere.
       const box = payNowSummary(ctx);
-      const button = h("button", "fmdoc-button fmdoc-pay-now-button", buttonLabel);
-      button.type = "button";
+      const button = payNowTile(buttonLabel);
       button.addEventListener("click", () => {
         if (!intake || typeof intake.open !== "function") return;
         intake.open({
@@ -1561,8 +1615,7 @@
         });
       });
       if (!intake || typeof intake.open !== "function") button.disabled = true;
-      box.appendChild(button);
-      el.appendChild(box);
+      el.appendChild(payNowWithSlot(box, button));
       return {};
     }
   });
