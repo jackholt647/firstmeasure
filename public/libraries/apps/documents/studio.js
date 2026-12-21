@@ -570,7 +570,7 @@
         return;
       }
       const shared=window.PlatformBrandKit;
-      body.innerHTML = `<div class="fmdx-brand-kit"><header class="fmdx-brand-head"><h2>${globalThis.PlatformLanguage?.htmlText("documents","branding_title","Branding") ?? "Branding"}</h2><button type="button" class="company-settings-card-help" title="Shared company styles used as the starting point for new documents and themes. Changes save automatically." aria-label="${globalThis.PlatformLanguage?.htmlText("documents","branding_about","About branding") ?? "About branding"}">ⓘ</button></header>${shared.markup({prefix:'ds',advancedLogos:true,extendedPalette:true})}</div>`;
+      body.innerHTML = `<div class="fmdx-brand-kit"><header class="fmdx-brand-head"><h2>${globalThis.PlatformLanguage?.htmlText("documents","branding_title","Branding") ?? "Branding"}</h2></header>${shared.markup({prefix:'ds',advancedLogos:true,extendedPalette:true})}</div>`;
       const brandingTitle=globalThis.PlatformLanguage?.text("documents","branding_title","Branding") ?? "Branding";
       const fail=(error)=>showToast(brandingTitle,errorMessage(error,globalThis.PlatformLanguage?.text("documents","branding_save_failed","Could not save branding.") ?? "Could not save branding."),false);
       const scheduleSave=()=>{

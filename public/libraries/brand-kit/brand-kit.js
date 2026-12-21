@@ -45,6 +45,19 @@
     if (SCRIPT_URL.includes('?')) url.search = SCRIPT_URL.slice(SCRIPT_URL.indexOf('?'));
     link.href = url.toString(); document.head.appendChild(link);
   }
+  // GP-684: a card's ⓘ (Company font, Logo) is the page's shared tooltip, which opens on hover or keyboard focus only.
+  // A touch has neither, so a tap (any click) on one shows its tip; the next press anywhere closes it.
+  if (typeof document !== 'undefined' && !root.__fmBrandKitTipTaps) {
+    root.__fmBrandKitTipTaps = true;
+    document.addEventListener('click', (event) => {
+      const tip = event.target?.closest?.('.fm-brand-kit .company-settings-card-help');
+      const ui = root.PlatformUI;
+      if (!tip || typeof ui?.showTooltip !== 'function') return;
+      // The shared tooltip moves a native title into data-fm-tooltip when the button is drawn; do it here if not yet.
+      if (!tip.hasAttribute('data-fm-tooltip') && tip.getAttribute('title')) { tip.setAttribute('data-fm-tooltip', tip.getAttribute('title')); tip.removeAttribute('title'); }
+      ui.showTooltip(tip, { force: true });
+    });
+  }
   function markup(options = {}){
     ensureStyles();
     const prefix = /^[a-z][a-z0-9]*$/i.test(options.prefix || '') ? options.prefix : 'brand';
@@ -56,7 +69,7 @@
       <div class="company-brand-row">
         <div class="company-brand-stack">
         <section class="company-settings-card">
-          <div class="company-settings-card-head"><strong>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_6bb25348173069","Color palette") ?? "Color palette")}</strong><button type="button" class="company-settings-card-help" title="${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_6cac172119f732","Primary and secondary style the interface. Supporting colors are available in visual editors.") ?? "Primary and secondary style the interface. Supporting colors are available in visual editors.")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_490cbf5945b3f8","About the company color palette") ?? "About the company color palette")}">ⓘ</button></div>
+          <div class="company-settings-card-head"><strong>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_6bb25348173069","Color palette") ?? "Color palette")}</strong></div>
           <div class="company-settings-card-body">
             <div class="brand-color-main">
               <div class="brand-color-control"><input type="color" class="cs-color" id="${id('Primary')}"><div class="brand-color-copy"><label for="${id('PrimaryHex')}">${(globalThis.PlatformLanguage?.htmlText("brand-kit","palette_primary","Primary") ?? "Primary")}</label><span class="cs-chip" id="${id('PrimaryChip')}"><span class="hash">#</span><input id="${id('PrimaryHex')}" maxlength="6" autocomplete="off" spellcheck="false"></span></div></div>
@@ -71,7 +84,7 @@
           <div class="company-settings-card-head"><strong>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_a63c5a4c25569b","Logo") ?? "Logo")}</strong><button type="button" class="company-settings-card-help" title="${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_b8391ad75bc163","Manage primary and alternate logos and their appearance. Transparent PNG or SVG works best.") ?? "Manage primary and alternate logos and their appearance. Transparent PNG or SVG works best.")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_85de3f0cdfc46a","About company logos") ?? "About company logos")}">ⓘ</button></div>
           <div class="company-settings-card-body">
             <div class="logo-editor"><div class="logo-stage" id="${id('LogoStage')}"><img id="${id('LogoPreviewImg')}" data-company-logo-preview alt="${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_fc3b468d1ec4eb","Current company logo") ?? "Current company logo")}"></div><div class="logo-main-controls"><strong>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_2c8fc5e11eaf62","Current logo") ?? "Current logo")}</strong><div class="cs-file"><label class="cs-btn ghost" for="${id('LogoFile')}"><i class="fas fa-upload"></i>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_ac8bf335945352"," Replace logo") ?? " Replace logo")}</label><input type="file" id="${id('LogoFile')}" accept="image/*"></div></div></div>
-            ${advancedLogos ? `<div class="alternate-logos"><div class="alternate-logos-head"><span class="alternate-logos-title">${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_c0838c60ccd34f","Alternate logos ") ?? "Alternate logos ")}<button type="button" class="company-settings-card-help" title="${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_57f5beffb19542","Reusable logo variations for proposals, web pages, and other branded media.") ?? "Reusable logo variations for proposals, web pages, and other branded media.")}">ⓘ</button></span><label class="alternate-logo-add" for="${id('AlternateLogoFiles')}"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_8803dece55359d"," Add") ?? " Add")}<input type="file" id="${id('AlternateLogoFiles')}" accept="image/*" multiple></label></div><div class="alternate-logo-list" id="${id('AlternateLogoList')}"><span class="alternate-logo-empty">${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_036dda0aa72306","No alternate logos yet.") ?? "No alternate logos yet.")}</span></div></div>
+            ${advancedLogos ? `<div class="alternate-logos"><div class="alternate-logos-head"><span class="alternate-logos-title">${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_c0838c60ccd34f","Alternate logos ") ?? "Alternate logos ")}</span><label class="alternate-logo-add" for="${id('AlternateLogoFiles')}"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_8803dece55359d"," Add") ?? " Add")}<input type="file" id="${id('AlternateLogoFiles')}" accept="image/*" multiple></label></div><div class="alternate-logo-list" id="${id('AlternateLogoList')}"><span class="alternate-logo-empty">${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_036dda0aa72306","No alternate logos yet.") ?? "No alternate logos yet.")}</span></div></div>
               <details open class="company-advanced" id="${id('LogoAdvanced')}"><summary>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_e3681835cc6b25","Advanced logo appearance") ?? "Advanced logo appearance")}</summary><div class="company-advanced-body"><div class="logo-advanced-grid"><label class="cs-field"><span>${(globalThis.PlatformLanguage?.htmlText("brand-kit","logo_fill","Logo fill") ?? "Logo fill")}</span><div class="logo-background"><input type="color" id="${id('LogoBackground')}"><input type="text" id="${id('LogoBackgroundHex')}" maxlength="7" spellcheck="false" autocomplete="off"></div></label><div class="cs-field"><span>${(globalThis.PlatformLanguage?.htmlText("brand-kit","logo_shape","Logo shape") ?? "Logo shape")}</span><div class="logo-options" role="radiogroup" aria-label="${(globalThis.PlatformLanguage?.htmlText("brand-kit","logo_shape","Logo shape") ?? "Logo shape")}">${[['square','Square'],['rounded_square','Rounded square'],['circle','Circle']].map(([value,label])=>`<label class="logo-choice"><input type="radio" name="${id('LogoShape')}" value="${value}"><span>${label}</span></label>`).join('')}</div></div></div></div></details>` : ''}
           </div>
         </section>

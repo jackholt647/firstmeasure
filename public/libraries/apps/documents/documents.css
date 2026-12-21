@@ -563,8 +563,23 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-tag-status{font-size:11px;color:var(--fm-text-3,#667085);margin-top:4px}
 .fmdx-tag-status:empty{display:none}
 @container fmdx-studio (max-width:520px){.fmdx-studio-tool .fmdx-studio-tool-label{display:none}}
-/* The shared header ends in its tab strip on a phone (its own 800px rule), so the list gets the gap under it there. */
-@media(max-width:800px){.fmdx-studio>.fmdx-body{padding:12px 14px 14px}}
+/* GP-684: on a phone the sections are not the shared full-width strip under the title (its 800px rule): they are an
+   icon-only switcher at the top left, on the same row as the tools (New Folder, New, Settings) at the top right, and
+   every button there is the tools' 38px square. More sections than fit scroll sideways inside the switcher. */
+@media(max-width:800px){
+  .fmdx-studio>.fmdx-body{padding:12px 14px 14px}
+  /* The portal shows the title in the phone top bar; where the heading is drawn, it takes a row of its own above. */
+  .fmdx-studio [data-app-header="shared"]{flex-wrap:wrap}
+  .fmdx-studio [data-app-header="shared"]>.app-heading{flex:1 0 100%}
+  .fmdx-studio [data-app-header="shared"]>.app-header-strip{order:0;flex:0 1 auto;min-width:0;margin:0}
+  .fmdx-studio [data-app-header="shared"]>.app-header-tools{flex:none;width:auto;margin-left:auto;flex-wrap:nowrap}
+  .fmdx-studio [data-app-header="shared"] app-tab-strip.app-tabstrip{width:auto;max-width:100%;align-items:stretch;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);overflow-x:auto}
+  .fmdx-studio [data-app-header="shared"] app-tab-strip.app-tabstrip>button{flex:none;flex-direction:row;gap:0;box-sizing:border-box;width:40px;min-width:40px;height:36px;min-height:36px;padding:0;border:0;border-right:1px solid var(--fm-border,#eaecf0);border-radius:0;background:transparent;box-shadow:none;color:var(--fm-text-3,#667085)}
+  .fmdx-studio [data-app-header="shared"] app-tab-strip.app-tabstrip>button:last-child{border-right:0}
+  .fmdx-studio [data-app-header="shared"] app-tab-strip.app-tabstrip>button>i{font-size:15px}
+  .fmdx-studio [data-app-header="shared"] app-tab-strip.app-tabstrip>button .app-tab-label{display:none}
+  .fmdx-studio [data-app-header="shared"] app-tab-strip.app-tabstrip>button[aria-current=page]{background:var(--fm-brand-soft,rgba(var(--primary-rgb,217,48,37),.1));color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}
+}
 .fmdx-brand-kit{padding:20px;max-width:980px;margin:auto;width:100%;overflow:auto}
 .fmdx-brand-head{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:10px}
 .fmdx-brand-head h2{font-size:22px;margin:0;color:#101828}
