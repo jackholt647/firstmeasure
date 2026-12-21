@@ -210,6 +210,7 @@
   "libraries/apps/channels/app.js",
   "libraries/apps/chat/app.js",
   "libraries/apps/checklists/app.js",
+  "libraries/apps/comms/call-tray.js",
   "libraries/apps/comms/calling-runtime.js",
   "libraries/apps/comms/communications-ui.js",
   "libraries/apps/comms/phone-modal.js",

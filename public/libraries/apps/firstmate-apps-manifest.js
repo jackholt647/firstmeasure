@@ -406,7 +406,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../comms-api/comms-api.js', '20261204-shared-reads'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('comms/communications-ui.js', '20261215-gp659'), versionedBundle('comms/phone-tray.js', '20261215-gp659'), versionedBundle('comms/calling-runtime.js', '20261205-audio-player'), versionedBundle('comms/phone-modal.js', '20261207-gp583'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('comms/workspace.js', '20261215-gp659'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261207-gp623')]
+      bundles: [versionedBundle('../comms-api/comms-api.js', '20261204-shared-reads'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('comms/communications-ui.js', '20261215-gp659'), versionedBundle('comms/phone-tray.js', '20261221-gp694'), versionedBundle('comms/calling-runtime.js', '20261205-audio-player'), versionedBundle('comms/phone-modal.js', '20261207-gp583'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('comms/workspace.js', '20261215-gp659'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261207-gp623')]
     },
     {
       id: 'project.measurements',
@@ -640,7 +640,8 @@
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('comms/communications-ui.js', '20261215-gp659'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
-        versionedBundle('comms/phone-tray.js', '20261215-gp659'), versionedBundle('comms/calling-runtime.js', '20261205-audio-player'), versionedBundle('comms/phone-modal.js', '20261207-gp583'),
+        versionedBundle('comms/phone-tray.js', '20261221-gp694'), versionedBundle('comms/calling-runtime.js', '20261205-audio-player'), versionedBundle('comms/phone-modal.js', '20261207-gp583'),
+        versionedBundle('comms/call-tray.js', '20261221-gp694'),
         versionedBundle('comms/workspace.js', '20261215-gp659'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'),
         versionedBundle('chat/app.js', '20261215-gp659')
       ]
