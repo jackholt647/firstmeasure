@@ -654,7 +654,9 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const { ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
     const body = publishWorkflowSchema.parse(request.body ?? {});
-    const workflow = await publishDocumentWorkflow(orgId, getParam(request.params, "workflowId"), body, ctx);
+    let workflow = await publishDocumentWorkflow(orgId, getParam(request.params, "workflowId"), body, ctx);
+    // What was being edited is now the published version (GP-706: a call script's draft).
+    if (asObject(workflow).draft) workflow = await patchDocumentWorkflow(orgId, getParam(request.params, "workflowId"), { draft: null }, ctx);
     await (await callScripts()).publishCallScriptFlow(ctx, workflow);
     reply.code(201);
     return { ok: true, workflow };

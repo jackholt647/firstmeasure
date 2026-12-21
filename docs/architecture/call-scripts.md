@@ -46,4 +46,21 @@ changes both pages, because both run the same code (`apps/documents/studio.js`).
   and published as the owner (so its call flow is compiled), an untouched one follows the
   library, an edited one is kept. Edit their words with `tools/config-library/cli.mjs`.
 
+## Writing a script with the agent (GP-706)
+
+- **New script has no dialog.** It makes a blank call script named "Untitled script" (`metadata.untitled: true`) and
+  opens it in its workspace: the agentic flow `call_script_edit` (config library `flow_template/call_script_edit`,
+  subject `call_script`, one conversation per script), the conversation on the left and the script's editor as its
+  host widget `script` (`apps/documents/studio.js`). Without the assistant it opens the editor alone.
+- **The conversation is data.** The flow's opening line asks what to call the script; its steps say to name it, ask what
+  the call is for, write it, and tell the person to publish. `comms/calls/script-agent.ts` only says a named script's
+  opening line and what the agent knows each turn.
+- **Tools** (in the workspace only): `call_script_read` (pages of `{ say }` and `{ ask, answer, options?, required? }`
+  lines), `call_script_rename` (clears `untitled`, recompiles the call flow's name) and `call_script_write` (replaces the
+  pages). Naming the script by hand in the editor also clears `untitled`.
+- **Draft.** What is being edited is the workflow's `draft` until it is published: the editor saves `{ definition }` a
+  moment after each change and before each message to the agent; `call_script_write` saves `{ pages }`, which the editor
+  lays out with `FMWorkflowEditor.stepFromLines` and saves as the definition. Publishing clears it. The agent never
+  publishes: calls play a script only after the person presses Publish.
+
 Tests: `tests/call-script-workflows.test.ts`.

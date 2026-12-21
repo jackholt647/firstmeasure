@@ -127,3 +127,59 @@ test("the library's call scripts are copied into an organization as call scripts
   assert.ok(SANDBOX_SETUP_ACTION_IDS.includes("sandbox.communications.seedCallScripts"), "a sandbox configuration can ask for them");
   library.applyLibraryChange({ kind: "document_workflow", id: "wfl_test_library_call", revision: 1, deleted: true });
 });
+
+// GP-706: New script opens a blank, untitled script beside its agent (the agentic flow call_script_edit), which asks
+// what to call it and what it should do, and names and writes it with its tools; the editor keeps what it writes as the
+// script's draft until it is published.
+test("the call script agent names a new script and writes its pages as a draft, only in the script's workspace", async () => {
+  const signup = await import("../signup-sandbox/service.js");
+  await signup.ensureSeedData();
+  const { authContext } = await signup.createTestInstance("swf_instant_full_org");
+  const ctx = await (await import("../platform/auth.js")).buildAuthContext(authContext.sessionId, authContext.session), orgId = ctx.orgId;
+  const store = await import("../documents/storage.js"), agent = await import("../comms/calls/script-agent.js");
+  const { agenticSubject } = await import("../flows/agentic.js");
+  const { agentSchema } = await import("../flows/contracts.js") as Json;
+
+  const blank = { schema_version: 1, name: "Untitled script", contract: { params: {}, outputs: {} }, steps: [{ id: "st_page_1", title: "Page 1", audience: ["internal"], sections: [{ id: "sec_page_1", items: [] }] }] };
+  const created = await store.createDocumentWorkflow(orgId, { purpose: "call_script", name: "Untitled script", metadata: { untitled: true }, definition: blank }, ctx) as Json;
+  const id = String(created.id);
+
+  // The conversation is one per call script.
+  if (agentSchema) assert.equal(agentSchema.shape.subject.safeParse("call_script").success, true);
+  assert.equal(agenticSubject({ agent: { subject: "call_script", widgets: [], ensure: [], opening: [] } } as any, "call_script_edit", { call_script_id: id } as any), `agentic-flow:call_script_edit:${id}`);
+
+  // A new script keeps the flow's own opening (data: it asks for the name); a named one says what it is.
+  const { agenticOpeningLines } = await import("../flows/agentic.js");
+  const asked = [{ content: "What do you want to call it?" }] as any;
+  assert.deepEqual(await agenticOpeningLines(ctx, "call_script_edit", { call_script_id: id } as any, asked), asked);
+
+  const run = (subject: string) => ({ ctx, orgId, subjectId: subject, scratch: { threadSubjectId: subject }, settings: {}, changeLog: [], renders: [], actions: [] }) as any;
+  const inWorkspace = run(`${agent.CALL_SCRIPT_EDIT_SUBJECT}${id}`), elsewhere = run("thread_dock");
+  const tool = (name: string) => agent.callScriptTools.find((entry) => entry.name === name)!;
+  assert.notEqual(tool("call_script_write").gate!(elsewhere), true, "only in the script's workspace");
+  assert.equal(tool("call_script_write").gate!(inWorkspace), true);
+
+  assert.deepEqual(await tool("call_script_rename").execute(inWorkspace, { name: "New lead first call" }), { ok: true, name: "New lead first call" });
+  const named = await store.readDocumentWorkflow(orgId, id) as Json;
+  assert.deepEqual([named.name, named.metadata.untitled], ["New lead first call", false]);
+  const opening = await agenticOpeningLines(ctx, "call_script_edit", { call_script_id: id } as any, asked) as Json[];
+  assert.match(String(opening[0]!.content), /What should New lead first call do on the call\?/, "named and empty: it asks what the script should do");
+
+  const refused = await tool("call_script_write").execute(inWorkspace, { pages: JSON.stringify([{ title: "Hi", lines: [{ ask: "When?", answer: "select", options: ["Now"] }] }]) }) as Json;
+  assert.equal(refused.ok, false, "a choice needs two options");
+  const written = await tool("call_script_write").execute(inWorkspace, { pages: JSON.stringify([{ title: "Greeting", lines: [
+    { say: "Hi, this is Sam from Acme Roofing." }, { ask: "What can we help you with?", answer: "paragraph", required: true },
+    { ask: "Best time for a visit?", answer: "select", options: ["Morning", "Afternoon"] }] }]), change_note: "Wrote the first call." }) as Json;
+  assert.deepEqual([written.ok, written.pages, written.lines], [true, 1, 3]);
+
+  const draft = (await store.readDocumentWorkflow(orgId, id) as Json).draft;
+  const lines = draft.pages[0].lines;
+  assert.deepEqual(lines[0], { say: "Hi, this is Sam from Acme Roofing." });
+  assert.deepEqual([lines[1].item.kind, lines[1].item.presentation, lines[1].item.writes, lines[1].item.required], ["text", { multiline: true }, "params.what_can_we_help_you_with", true]);
+  assert.deepEqual(lines[2].item.options, [{ value: "morning", label: "Morning" }, { value: "afternoon", label: "Afternoon" }]);
+  assert.equal(Number((await store.readDocumentWorkflow(orgId, id) as Json).current_version), 1, "nothing is published by the agent");
+
+  const read = await tool("call_script_read").execute(inWorkspace, {}) as Json;
+  assert.deepEqual([read.name, read.unpublished_changes, read.pages[0].lines[1]], ["New lead first call", true, { ask: "What can we help you with?", answer: "paragraph", required: true }]);
+  assert.match(await agent.callScriptContext(ctx, id), /"New lead first call".*with changes not published yet/s);
+});

@@ -149,7 +149,9 @@ export const patchWorkflowSchema = jsonObject.extend({
   description: z.string().trim().max(2000).optional(),
   tags: z.array(z.string().trim()).optional(),
   status: assetStatusSchema.optional(),
-  metadata: jsonObject.optional()
+  metadata: jsonObject.optional(),
+  /** The unpublished working copy (a call script's, GP-706: what its editor and agent are changing); null clears it. */
+  draft: z.union([z.null(), z.object({ definition: workflowDefinitionSchema, saved_at: z.string().trim().max(40).optional() }).strict()]).optional()
 }).passthrough();
 
 export const publishWorkflowSchema = jsonObject.extend({
