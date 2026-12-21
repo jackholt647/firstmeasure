@@ -3222,7 +3222,7 @@
       /** Edit mode (View › Edit layout): move, resize, add and remove widgets. */
       edit: (on) => dash.edit(on), editing: () => dash.editing(), openLibrary: () => dash.openLibrary(),
       /** Resolves once the map being read has arrived and been drawn (the Overview ↔ Board transition waits for it). */
-      ready: () => reading,
+      ready: () => map ? Promise.resolve() : reading,
       // A map still on its way is dropped with it.
       destroy(){ mapTicket++; dash.destroy(); }
     };
