@@ -1057,7 +1057,8 @@
     }
     function onOutside(event){
       if (!event.target.closest?.('[data-crm-tip]')) closeTips();
-      if (host.classList.contains('rail-open') && !host.contains(event.target)) setRailOpen(false);
+      // The CRM's pinned views in the left column are part of the open menu (GP-700): dragging or unpinning one keeps it open.
+      if (host.classList.contains('rail-open') && !host.contains(event.target) && !event.target.closest?.('.fm-link-subview.is-pin-editable')) setRailOpen(false);
       if (!state.pop) return;
       if (state.pop.el.contains(event.target) || state.pop.anchor?.contains?.(event.target)) return;
       closePop();
@@ -1106,6 +1107,8 @@
         }
       }
       host.classList.toggle('rail-open', open);
+      // While the menu is open the views pinned from it show in the left column with a grip and their pin (GP-700).
+      pins()?.editApp?.(APP_ID, open && !phone());
       host.querySelectorAll('.crm-view-pick').forEach((b) => b.setAttribute('aria-expanded', String(open)));
       if (open && !phone()) { const rail = host.querySelector('.crm-rail'); (rail?.querySelector('.crm-rail-item[aria-current="true"]') || rail?.querySelector('.crm-rail-item'))?.focus({ preventScroll:true }); }
     }
@@ -2650,7 +2653,7 @@
     const unregisterListHost = window.FirstMateLists?.registerHost?.({ isActive: () => host.isConnected && host.getClientRects().length > 0, open: (options) => openRunner(options) });
     const onListAction = () => loadLists();
     document.addEventListener('fm:list-actions:done', onListAction);
-    return { destroy(){ destroyOverview(); destroyMap(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    return { destroy(){ pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
@@ -2669,7 +2672,7 @@
   runtime.registerApp({
     id:'portal.crm', package:'crm', kind:'portal_tab',
     title: globalThis.PlatformTerminology?.get?.('crm.portal_tab', 'Views') || 'Views', label: globalThis.PlatformTerminology?.get?.('crm.portal_tab', 'Views') || 'Views',
-    icon:'fa-filter', surfaces:['portal_tab'], regions:['main'], visible:true, fullBleed:true,
+    icon:'fa-gauge-high', surfaces:['portal_tab'], regions:['main'], visible:true, fullBleed:true,
     access:{ capability:'apps.crm' },
     mount
   });

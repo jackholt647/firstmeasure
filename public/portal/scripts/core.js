@@ -4883,15 +4883,17 @@
       @keyframes fmAdvancedAppsReveal{from{opacity:0}to{opacity:1}}
       @keyframes fmAdvancedAppsPanelIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
       @keyframes fmAdvancedAppsDismiss{to{opacity:0}}
-      @keyframes fmSidebarPinIn{from{opacity:0;transform:translate(-10px,-50%) rotate(-18deg)}to{opacity:1;transform:translate(0,-50%) rotate(0)}}
+      @keyframes fmSidebarPinIn{from{opacity:0;transform:translate(10px,-50%) rotate(-18deg)}to{opacity:1;transform:translate(0,-50%) rotate(0)}}
       @media(min-width:821px){.sidebar.sidebar-compact:not(.sidebar-manual).sidebar-advanced-apps-open{width:var(--sidebar);margin-right:0}.sidebar.sidebar-compact.sidebar-compact-overlap.sidebar-advanced-apps-open{margin-right:0}}
-      .fm-sidebar-app-pin{position:absolute;top:50%;left:0;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:#98a2b3;opacity:0;pointer-events:none;cursor:pointer;transform:translate(-10px,-50%) rotate(-18deg);transition:opacity .16s ease,background .16s ease,color .16s ease,transform .22s ease}
-      .sidebar-advanced-apps-open .fm-link{padding-left:32px}
-      .sidebar-advanced-apps-open .fm-sidebar-app-pin{opacity:1;pointer-events:auto;animation:fmSidebarPinIn .28s cubic-bezier(.2,.9,.25,1) both}
+      .fm-sidebar-app-pin{position:absolute;top:50%;right:2px;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:#98a2b3;opacity:0;pointer-events:none;cursor:pointer;transform:translate(10px,-50%) rotate(-18deg);transition:opacity .16s ease,background .16s ease,color .16s ease,transform .22s ease}
+      /* Editing the left column (More apps open, GP-700): a grip on the left of what can be dragged, the pin on the right. */
+      .sidebar-advanced-apps-open .fm-link{padding-left:18px;padding-right:32px}
+      .sidebar-advanced-apps-open .fm-link[data-sidebar-app]::before{content:'';position:absolute;left:4px;top:50%;width:8px;height:14px;transform:translateY(-50%);background-image:radial-gradient(circle,#98a2b3 1.25px,transparent 1.6px);background-size:4px 4px;pointer-events:none}
+      .sidebar-advanced-apps-open .fm-sidebar-app-pin{opacity:1;pointer-events:auto;transform:translate(0,-50%);animation:fmSidebarPinIn .28s cubic-bezier(.2,.9,.25,1) both}
       .fm-sidebar-app-home,.fm-sidebar-app-move{display:none}
-      .sidebar-advanced-apps-open .fm-link[data-sidebar-app]{padding-right:4px}
+      .sidebar-advanced-apps-open .fm-link[data-sidebar-app]{padding-right:32px}
       .sidebar-advanced-apps-open .fm-sidebar-app-home{display:inline-grid;place-items:center;flex:0 0 auto;width:20px;height:20px;margin-left:auto;border-radius:6px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:10px}
-      .sidebar-advanced-apps-open .fm-sidebar-app-move{position:absolute;top:50%;right:2px;display:flex;gap:2px;padding:2px;border-radius:8px;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.14);opacity:0;pointer-events:none;transform:translateY(-50%);transition:opacity .14s ease}
+      .sidebar-advanced-apps-open .fm-sidebar-app-move{position:absolute;top:50%;right:32px;display:flex;gap:2px;padding:2px;border-radius:8px;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.14);opacity:0;pointer-events:none;transform:translateY(-50%);transition:opacity .14s ease}
       .sidebar-advanced-apps-open .fm-link[data-sidebar-app]:hover .fm-sidebar-app-move,.sidebar-advanced-apps-open .fm-link[data-sidebar-app]:focus-within .fm-sidebar-app-move{opacity:1;pointer-events:auto}
       .fm-sidebar-app-move button{width:22px;height:22px;padding:0;border:0;border-radius:6px;background:transparent;color:#667085;font-size:10px;cursor:pointer}
       .fm-sidebar-app-move button:hover,.fm-sidebar-app-move button:focus-visible{background:#f1f3f5;color:var(--primary-readable,var(--primary,#d93025));outline:none}

@@ -409,7 +409,11 @@ views move up and down the left column like apps (mouse or pen, Alt+Up/Down
 on the link): each keeps the place it was dropped in, after the app link
 above it or at the top (`left_column_pin_places`, pin key -> tab id or ""),
 and pins with the same place keep the pins' order. A pin with no place
-follows its app. Unpinning drops its place.
+follows its app. Unpinning drops its place. While More apps is open every movable link
+shows a grip on its left and its pin on its right (GP-700). An app's own views
+menu can ask for the same on its pinned views alone while it is open
+(`editApp(appId, on)`, the CRM's views menu): they can be dragged and unpinned
+there, in a column wide enough for names; the column never widens for it.
 
 `public/libraries/left-column-pins/left-column-pins.js` owns this: the
 subview list, the personal pins, the subview links in the left column, the
