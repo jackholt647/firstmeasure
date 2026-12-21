@@ -2728,7 +2728,7 @@
 
     // ── Workflow editor: thin host around the shared visual editor ────────────
     // What a call can ask (comms/calls/script-workflows.ts INPUTS): a call script's Fields offer only these.
-    const CALL_SCRIPT_KINDS = new Set(['text', 'textarea', 'number', 'currency', 'percent', 'date', 'select', 'multi_select', 'boolean', 'choice_group']);
+    const CALL_SCRIPT_KINDS = new Set(['text', 'number', 'currency', 'percent', 'date', 'select', 'multi_select', 'boolean', 'choice_group']);
     function workflowItemKinds(){
       const kinds = allWorkflowItemKinds();
       return scriptsOnly ? kinds.filter((kind) => CALL_SCRIPT_KINDS.has(kind.id)) : kinds;
