@@ -135,6 +135,7 @@ async function openCanvassing(browser, viewport, options = {}){
       return json({ doors: [...doors.values()].filter((d) => !ids || ids.split(',').includes(d.id)), truncated: false });
     }
     const one = path.match(/^\/doors\/([^/]+)$/);
+    if (one && request.method() === 'GET' && options.appointment && one[1] === 'd3') return json({ door: doors.get('d3'), knocks: [{ id: 'k_appt', door_id: 'd3', user_id: 'u_me', at: '2026-12-01T15:00:00Z', outcome_id: 'appointment_set', event_id: 'evt_1' }], appointment: options.appointment });
     if (one && request.method() === 'GET') return json({ door: doors.get(one[1]) || (lists && one[1] === 'd4' ? lists.far : undefined), knocks: [{ id: 'k_old', door_id: one[1], user_id: 'u_me', at: '2026-12-01T15:00:00Z', outcome_id: 'not_home', note: 'Dog in the yard', distance_m: 6 }] });
     if (lists && path === '/door-lists' && request.method() === 'GET') return json({ lists: [{ ...lists.list, progress: lists.progress() }] });
     if (lists && path === '/door-lists/dl1' && request.method() === 'GET') return json(listRead());
@@ -286,6 +287,43 @@ test('phone: a door tapped while a dropped pin\'s sheet is open leaves no empty 
     await page.waitForFunction(() => !document.querySelector('.cv-sheet-window'));
     const left = await page.evaluate(() => { const el = document.querySelector('[data-cv-panel]'), box = el.getBoundingClientRect(); return { hidden: el.hidden, visible: !el.hidden && box.height > 0 && box.top < innerHeight }; });
     assert.deepEqual(left, { hidden: true, visible: false });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('phone: a door whose appointment was set at the door opens it in the lead\'s Schedule editor, and shows its new time once saved there (GP-683)', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const appointment = { event_id: 'evt_1', project_id: 'p_appt', start_at: '2030-03-05T22:00:00Z', end_at: '2030-03-05T23:00:00Z', all_day: false, status: 'scheduled', title: 'Sales appointment' };
+    const { page, errors, doors, calls } = await openCanvassing(browser, { width: 433, height: 870 }, { appointment });
+    doors.set('d3', { ...doors.get('d3'), outcome_id: 'appointment_set', project_id: 'p_appt' });
+    // The platform's project window, its Schedule tab and its editor: what the shortcut asks of them is recorded.
+    await page.evaluate(() => {
+      window.__opened = []; window.__edited = [];
+      window.Portal.ProjectScheduleApp = { context: () => ({ mounted: true, projectId: 'p_appt' }), async editEvent(id){ window.__edited.push(id); return true; } };
+      window.FirstMateProjectWindows = { open(project, options){ window.__opened.push([project.id, options.tab]); return { ready: Promise.resolve(), frame: { contentWindow: window } }; } };
+    });
+    await mount(page);
+    await page.locator('.cv-pin[data-door-id=d3]').dispatchEvent('click');
+    const card = page.locator('[data-cv-open-appointment]');
+    await card.waitFor();
+    const shown = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('[data-cv-lead-row] .cv-lead-card')];
+      const appt = document.querySelector('[data-cv-open-appointment]');
+      return { order: cards.map((el) => el.querySelector('strong').textContent), sub: appt.querySelector('small').textContent, width: appt.getBoundingClientRect().width, overflow: appt.scrollWidth > appt.clientWidth + 1 };
+    });
+    assert.deepEqual(shown.order, ['Appointment', 'Open lead'], 'the appointment sits above the lead');
+    assert.match(shown.sub, /Mar 5, 2030 · \d{1,2}:00/, `its date and time (${shown.sub})`);
+    assert.ok(!shown.overflow && shown.width > 300, 'one card the sheet\'s width on a phone');
+    await card.click();
+    await page.waitForFunction(() => window.__edited.length === 1);
+    assert.deepEqual(await page.evaluate(() => [window.__opened, window.__edited]), [[['p_appt', 'schedule']], ['evt_1']], 'the lead\'s window opens on Schedule and its editor on the event');
+    // Saved there (moved): the project window relays the schedule's change; the door is read again and shows the new time.
+    appointment.start_at = '2030-03-06T22:00:00Z';
+    const reads = calls.filter((call) => call.path === '/doors/d3').length;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('fm:calendar:refresh')));
+    await page.waitForFunction(() => /Mar 6, 2030/.test(document.querySelector('[data-cv-open-appointment] small')?.textContent || ''));
+    assert.equal(calls.filter((call) => call.path === '/doors/d3').length, reads + 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
