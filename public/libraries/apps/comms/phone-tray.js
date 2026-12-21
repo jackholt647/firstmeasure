@@ -225,9 +225,12 @@
   function deviceNumber(panel){const value=panel?.querySelector('[name=customer_number]')?.value.trim()||'';if(!value||/[A-Za-z]/.test(value))return '';const digits=value.replace(/\D/g,'');return value.startsWith('+')?value:digits?`${panel.querySelector('[name=country_code]')?.value||'+1'}${digits}`:'';}
   function update(state){
     if(!shell)return;
+    // GP-694: where the panel is decides what it gets: a focused host (the call tray, call-tray.js) is one call with
+    // one person, so no dialer, keypad of digits to type or recent calls are added there.
+    placeCall();const focused=!!projectHost?.focused;
     const c=state.call,ended=c&&['ended','failed','canceled','no_answer','busy','rejected'].includes(c.state);
     const conferenceActive=!!c&&!ended&&state.detail?.participants?.some(p=>['connected','held','holding','resuming'].includes(p.state));state.panel.dataset.conference=String(!!conferenceActive);
-    if(!c){const body=state.panel.querySelector('.fmcp-body');if(body){audioTools(body);let recent=body.querySelector('[data-phone-recent]');if(!recent){recent=document.createElement('section');recent.className='fm-phone-recent';recent.dataset.phoneRecent='';recent.innerHTML=`<div class="fm-phone-recent-head"><strong>Recent calls</strong></div><div data-recent-items role="status"></div>`;body.append(recent);void loadMiniHistory(recent);}else if(recentCallId!==state.lastCallId){void loadMiniHistory(recent);}watchRecent(recent);recentCallId=state.lastCallId||'';}}
+    if(!c&&!focused){const body=state.panel.querySelector('.fmcp-body');if(body){audioTools(body);let recent=body.querySelector('[data-phone-recent]');if(!recent){recent=document.createElement('section');recent.className='fm-phone-recent';recent.dataset.phoneRecent='';recent.innerHTML=`<div class="fm-phone-recent-head"><strong>Recent calls</strong></div><div data-recent-items role="status"></div>`;body.append(recent);void loadMiniHistory(recent);}else if(recentCallId!==state.lastCallId){void loadMiniHistory(recent);}watchRecent(recent);recentCallId=state.lastCallId||'';}}
     if(heading)heading.textContent=c&&!ended?(c.customer_name||formatPhone(c.customer_number)||'Phone'):'Phone';
     if(!title.firstChild)title.innerHTML=icon('phone');title.setAttribute('aria-label',ended&&c.wrap_up_state!=='saved'&&state.status?.settings?.require_disposition?'Phone, call outcome ready':c?`Phone, ${ui.label(c.state)}`:'Phone');
     // GP-401: the minimized controls (and their level meter's canvas) are redrawn only when they change.
@@ -236,7 +239,7 @@
     win.setMinimizedWidth(c&&!ended?360:264);
     if(state.minimized&&win.state.mode!=='minimized')win.setMode('minimized');else if(!state.minimized&&win.state.mode==='minimized')win.restore();
     placeCall();
-    if(!c){
+    if(!c&&!focused){
       const field=state.panel.querySelector('[name=customer_number]');
       if(field&&!state.panel.querySelector('.fm-phone-pad')){
         const body=state.panel.querySelector('.fmcp-body'),number=field.closest('label'),start=state.panel.querySelector('[data-phone=start]');
@@ -283,6 +286,7 @@
     syncTabs();
     syncTrayMini();
     Portal.PhoneModal?.syncCall?.();
+    if(projectHost?.update)try{projectHost.update(state);}catch(error){console.error(error);}
   }
   function levels(call){
     const peer=call?.peer?.instance;
@@ -295,10 +299,14 @@
     function draw(){const canvas=compact.querySelector('canvas'),ctx=canvas?.getContext('2d');if(ctx){ctx.clearRect(0,0,110,40);ctx.strokeStyle='#98a2b344';for(const y of [10,30]){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(110,y);ctx.stroke();}for(const i of sources){i.analyser.getByteTimeDomainData(i.data);ctx.strokeStyle=i.receive?getComputedStyle(shell).getPropertyValue('--phone-accent').trim()||'#d93025':'#667085';ctx.beginPath();i.data.forEach((v,n)=>{const x=n*110/255,y=(i.receive?10:30)+(v-128)/128*9;n?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}}if(sources.length&&!shell.hidden)frame=requestAnimationFrame(draw);}
     draw();
   }
-  async function sync(){const slot=document.getElementById('platformPhoneSlot');if(!slot)return;slot.hidden=true;if(!ui.org()||!ui.user()||!Portal.appFlags?.has?.('apps','comms'))return;try{const s=await Portal.CustomerPhone.refreshStatus();slot.hidden=!s.settings?.enabled;}catch{}}
+  // GP-694: the phone is FirstMate calling. Without it (comms.voice off, GP-659) there is no phone to open from anywhere:
+  // calls are made from the person's own phone and logged in the call tray (call-tray.js).
+  const voiceOff=()=>Portal.CommunicationsUI?.voiceOn?.()===false;
+  const phoneOn=status=>status?.settings?.enabled===true&&status.voice_feature!==false;
+  async function sync(){const slot=document.getElementById('platformPhoneSlot');if(!slot)return;slot.hidden=true;if(!ui.org()||!ui.user()||!Portal.appFlags?.has?.('apps','comms'))return;try{const s=await Portal.CustomerPhone.refreshStatus();slot.hidden=!phoneOn(s);}catch{}}
   document.addEventListener('click',e=>{if(e.target.closest('#platformPhoneBtn'))void Portal.CustomerPhone.open().catch(()=>{});});
   window.addEventListener('fm:platform-session:updated',sync);window.addEventListener('fm:app-flags:updated',sync);document.addEventListener('DOMContentLoaded',sync);
-  window.addEventListener('fm:customer-calls:changed',()=>{const slot=document.getElementById('platformPhoneSlot');if(slot)slot.hidden=!Portal.CustomerPhone.status?.settings?.enabled;});
+  window.addEventListener('fm:customer-calls:changed',()=>{const slot=document.getElementById('platformPhoneSlot');if(slot)slot.hidden=!phoneOn(Portal.CustomerPhone.status);});
   // Development onboarding is a dev console control (dev-console/sections/comms.js), not part of the page, so dev
   // looks like production. A page that adapts to it (settings, the SMS registration wizard) still hears about it here:
   // once now when this organization is already onboarded, and again when the console completes it.
@@ -326,19 +334,22 @@
     const panel=runtime?.panel();if(!panel||!callPane)return;
     if(panel.hidden)projectHosts.forEach(host=>host.claimed=0);
     let next=null;
-    if(!modalCallHost&&!panel.hidden)for(const host of [...projectHosts]){if(!hostShowing(host)){if(!host.node.isConnected)projectHosts.delete(host);continue;}if(host.claimed&&(!next||host.claimed>next.claimed))next=host;}
+    if(!modalCallHost&&!panel.hidden)for(const host of [...projectHosts]){if(!hostShowing(host)){if(!host.node.isConnected)projectHosts.delete(host);continue;}if(host.accepts&&!host.accepts())continue;if(host.claimed&&(!next||host.claimed>next.claimed))next=host;}
+    if(!next&&!modalCallHost&&!panel.hidden&&Portal.CallTray?.adopt?.(Portal.CustomerPhone?.state))return;
     const moved=next!==projectHost||!!next&&panel.parentNode!==next.node;
     if(moved){
       const was=projectHost;projectHost=next;
       if(next)next.node.append(panel);
       else if(!modalCallHost){callPane.append(panel);if(was&&Portal.CustomerPhone?.state?.minimized){runtime.minimized(false);if(win?.state.mode==='minimized')win.restore();}}
     }
-    win?.setVisible(!modalCallHost&&!projectHost&&!panel.hidden);
+    win?.setVisible(!modalCallHost&&!projectHost&&!panel.hidden&&!(voiceOff()&&Portal.CallTray));
     clearInterval(hostTimer);hostTimer=projectHosts.size&&!panel.hidden?setInterval(placeCall,1000):0;
     if(moved||panel.hidden!==toldHidden){toldHidden=panel.hidden;tellHosts();}
   }
   function projectCallHost(options){
-    const host={node:options.node,showing:options.showing,placed:options.placed||(()=>{}),claimed:0};projectHosts.add(host);
+    // focused: one call with one person (the call tray): no dialer. accepts(): whether it takes the call showing now.
+    // update(state): told every render while it has the panel.
+    const host={node:options.node,showing:options.showing,placed:options.placed||(()=>{}),focused:options.focused===true,accepts:options.accepts,update:options.update,claimed:0};projectHosts.add(host);
     return {claim(){host.claimed=++hostSequence;placeCall();return projectHost===host;},release(){if(!projectHosts.delete(host))return;placeCall();},
       get hosting(){return projectHost===host;},check:placeCall};
   }
