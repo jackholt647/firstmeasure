@@ -250,3 +250,28 @@
 .fmcm>[data-app-header] .app-header-tools>.fmcm-settings-btn{width:48px;min-width:48px;height:auto;min-height:0;align-self:stretch;border:0;border-radius:0;background:transparent;color:#475467;font-size:16px}
 .fmcm>[data-app-header] .app-header-tools>.fmcm-settings-btn:active{background:#f2f4f7}
 }
+/* GP-693: the call lists' one header: the Show menu (PlatformScheduleHeader's, sized as the buttons beside it), New list, New call. */
+.fmcm-lists-toolbar>.psh-menu{flex:none}
+.fmcm-lists-toolbar>.psh-menu>summary{height:36px;padding:0 12px;border:1px solid var(--cm-line);border-radius:8px;background:#fff;color:var(--cm-ink);font-size:14px;gap:8px}
+.fmcm-lists-toolbar>.psh-menu>summary.active{border-color:color-mix(in srgb,var(--cm-accent) 40%,#fff);color:var(--cm-readable)}
+.fmcm .psh-pop>button{justify-content:flex-start;min-height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;font-size:12.5px;white-space:normal;text-align:left}
+.fmcm .psh-pop>button:hover{background:#f2f4f7;border-color:transparent}
+.fmcm-list-pills{display:none}
+/* GP-693: on a phone one list at a time: the board scrolls a list at a time (like the CRM board) and a pill per list
+   under it says which one is showing (like a project's Stages). */
+@media(max-width:820px){
+.fmcm-lists-view>.fmcm-toolbar{flex-wrap:nowrap}
+.fmcm-lists-view .fmcm-new-call{width:36px;padding:0}.fmcm-lists-view .fmcm-new-call>.fmcm-button-words{display:none}
+.fmcm-lists-view .fmcm-phone-status>span{display:none}
+.fmcm-lists-view .fmcm-list-board{position:relative;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.fmcm-lists-view .fmcm-list-board::-webkit-scrollbar{display:none}
+.fmcm-lists-view .fmcm-list-board>.fmcm-grid{display:flex;gap:12px;height:100%;align-items:stretch;padding:0}
+.fmcm-lists-view .fmcm-list-card{flex:0 0 100%;height:100%;max-height:none;scroll-snap-align:center;scroll-snap-stop:always}
+.fmcm-lists-view .fmcm-list-entries{flex:1 1 auto;overscroll-behavior:contain}
+.fmcm-list-pills{display:flex;flex-shrink:0;gap:6px;overflow-x:auto;padding:10px 2px 2px;scrollbar-width:none;justify-content:safe center}
+.fmcm-list-pills::-webkit-scrollbar{display:none}
+.fmcm .fmcm-list-pills>button{flex:0 0 auto;max-width:70%;min-height:34px;gap:7px;padding:6px 12px;border-radius:999px;font-size:12px;color:#425466}
+.fmcm-list-pills>button>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.fmcm .fmcm-list-pills>button[aria-selected="true"]{border-color:color-mix(in srgb,var(--cm-accent) 45%,var(--cm-line));background:color-mix(in srgb,var(--cm-accent) 10%,#fff);color:var(--cm-readable)}
+.fmcm-list-pill-count{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:rgba(15,23,42,.08);font-size:10px}
+}
