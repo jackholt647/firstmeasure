@@ -16,7 +16,7 @@
             ${choice('choAi', 'fa-wand-magic-sparkles', 'FirstMate AI', 'Let the assistant answer questions, summarize conversations, and help draft messages.')}
             ${choice('choRecording', 'fa-record-vinyl', 'Retain huddle recordings', 'Save recorded huddles and transcripts back to the channel.', false)}
             ${choice('choVideo', 'fa-video', 'Include video and shared screens', 'When recording is on, retain cameras and screen shares too.', false)}
-            ${choice('choExternal', 'fa-building-user', 'External guests', 'Allow approved people outside your company into explicitly shared conversations.', false)}
+            ${choice('choExternal', 'fa-building', 'External guests', 'Allow approved people outside your company into explicitly shared conversations.', false)}
           </div></div>
         </div>
         <div class="cho-actions"><button class="cho-primary" id="choContinue">Save defaults <i class="fa-solid fa-arrow-right"></i></button></div></div>`;
