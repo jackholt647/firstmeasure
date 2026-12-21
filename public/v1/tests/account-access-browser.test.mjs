@@ -86,7 +86,7 @@ test('without order_reports the New button and the mobile + do not offer a repor
   assert.ok(/if \(workflow === 'report' && Object\.keys\(window\.Portal\?\.currentUser\?\.permissions \|\| \{\}\)\.length && !hasPerm\('order_reports'\)\) \{/.test(request), 'the order window refuses with a reason');
 });
 
-test('New event opens Scheduling booking from the configured New menu when appointment slots are available', async () => {
+test('Event opens Scheduling booking from the configured New menu when appointment slots are available', async () => {
   const index = await read(portal, 'index.php');
   const start = index.indexOf('    (function initNewMenu(){');
   const menu = index.slice(start, index.indexOf('    })();', start) + 9);
@@ -102,8 +102,8 @@ test('New event opens Scheduling booking from the configured New menu when appoi
     });
     await page.addScriptTag({ content: menu });
     await page.locator('#btnNewReq').click();
-    assert.deepEqual(await page.locator('#newMenuPopout button').allTextContents(), ['Report', 'Project', 'Contact', 'New event']);
-    await page.getByRole('menuitem', { name: 'New event' }).click();
+    assert.deepEqual(await page.locator('#newMenuPopout button').allTextContents(), ['Report', 'Project', 'Contact', 'Event']);
+    await page.getByRole('menuitem', { name: 'Event', exact: true }).click();
     assert.deepEqual(await page.evaluate(() => window.bookings), ['test-org']);
     await page.evaluate(() => {
       window.Portal.util.mayUse = () => false;

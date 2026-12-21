@@ -2345,7 +2345,7 @@ ob_start('portalDocumentFilter');
           <button type="button" class="new-menu-item" role="menuitem" data-new-workflow="report"><i class="fas fa-file-lines"></i><span>New Report</span></button>
           <button type="button" class="new-menu-item" role="menuitem" data-new-workflow="document"><i class="fas fa-file-medical"></i><span>Document</span></button>
           <button type="button" class="new-menu-item" role="menuitem" data-new-workflow="payment"><i class="fas fa-money-check-dollar"></i><span>Payment</span></button>
-          <button type="button" class="new-menu-item" role="menuitem" data-new-workflow="appointment"><i class="fas fa-calendar-plus"></i><span>New event</span></button>
+          <button type="button" class="new-menu-item" role="menuitem" data-new-workflow="appointment"><i class="fas fa-calendar-plus"></i><span>Event</span></button>
         </div>
       </div>
 
@@ -2972,7 +2972,9 @@ ob_start('portalDocumentFilter');
           .filter((entry) => entry.config);
         if (!items.length) return;
         menu.innerHTML = items.map(({ id, config }) => {
-          const short = id === 'appointment' ? config.label : config.label.replace(/^New\s+/i, '');
+          const short = id === 'appointment'
+            ? (globalThis.PlatformLanguage?.text('project-schedule', 'm_0b0eba838f2956', 'Event') ?? 'Event')
+            : config.label.replace(/^New\s+/i, '');
           return `<button type="button" class="new-menu-item" role="menuitem" data-new-workflow="${escText(id)}"><i class="fas ${escText(config.icon)}"></i><span>${escText(short)}</span></button>`;
         }).join('');
       };
@@ -3370,7 +3372,7 @@ ob_start('portalDocumentFilter');
       window.addEventListener('fm:perms:updated', setButtonMode);
       window.addEventListener('fm:app-entitlements:updated', setButtonMode);
       window.addEventListener('fm:language:updated', setButtonMode);
-      Promise.resolve(window.PlatformLanguage?.ensure?.(['platform', 'platform-schedule-view'])).then(setButtonMode).catch(() => null);
+      Promise.resolve(window.PlatformLanguage?.ensure?.(['platform', 'platform-schedule-view', 'project-schedule'])).then(setButtonMode).catch(() => null);
       setButtonMode();
     })();
 
