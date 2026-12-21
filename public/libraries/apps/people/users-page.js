@@ -554,6 +554,7 @@
       const entity = data.entityFor('organization_user', id, user.name || user.email);
       const modal = People.entityModal.open({
         label:user.name || user.email || t('user', 'User'),
+        icon:kit.ICONS.user,
         opener:extra.opener,
         returnFocus:() => list.rowElement(id)?.querySelector('[data-row-open]'),
         tab:extra.tab,
@@ -760,6 +761,7 @@
       const entity = data.entityFor('access_role', id, start.name);
       const modal = People.entityModal.open({
         label:start.name || t('role', 'Role'),
+        icon:kit.ICONS.role,
         opener:extra.opener,
         tab:extra.tab,
         summary:drawSummary,
