@@ -297,14 +297,14 @@ function seenIds(value: unknown): string[] {
 }
 // The window view editor (GP-336, docs/architecture/window-view-editor.md): per window kind, the apps a person pinned
 // to or unpinned from its tab strip, their order and the header buttons they turned on or off. Personal, over App experience's
-// defaults; ids only, never what an app may do.
-const WINDOW_VIEW_KINDS = ["project", "contact"] as const;
+// defaults; ids only, never what an app may do. People windows (GP-703): a person, a group, an outside company.
+const WINDOW_VIEW_KINDS = ["project", "contact", "person", "group", "company"] as const;
 const WINDOW_VIEW_ID_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,119}$/;
 const WINDOW_VIEW_LIST_LIMIT = 60;
 const WINDOW_VIEW_LISTS = ["pinned", "unpinned", "header_on", "header_off", "order"] as const;
 const windowViewIdsSchema = z.array(z.string().trim().toLowerCase().regex(WINDOW_VIEW_ID_PATTERN)).max(WINDOW_VIEW_LIST_LIMIT).optional();
 const windowViewSchema = z.object({ pinned: windowViewIdsSchema, unpinned: windowViewIdsSchema, header_on: windowViewIdsSchema, header_off: windowViewIdsSchema, order: windowViewIdsSchema }).strict();
-const windowViewsSchema = z.object({ project: windowViewSchema.optional(), contact: windowViewSchema.optional() }).strict();
+const windowViewsSchema = z.object({ project: windowViewSchema.optional(), contact: windowViewSchema.optional(), person: windowViewSchema.optional(), group: windowViewSchema.optional(), company: windowViewSchema.optional() }).strict();
 function windowViewIds(value: unknown): string[] {
   const ids = Array.isArray(value) ? value.map((id) => String(id ?? "").trim().toLowerCase()).filter((id) => WINDOW_VIEW_ID_PATTERN.test(id)) : [];
   return [...new Set(ids)].slice(0, WINDOW_VIEW_LIST_LIMIT);
