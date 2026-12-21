@@ -1183,9 +1183,9 @@ a view of panels is a dashboard; the assistant gets generic verbs, never a rende
 is `flows_play` (`flows/assistant.ts`):
 
 - **What it plays**: any flow the person may play (`flows.playable`, `flows/publication.ts`: the same check as a run,
-  `requirePlayer`; agentic flows are opened by their own hosts), and the flows an app plays in its own window (style
-  `booking_dialog`: `appointment_new`, `schedule_event`), which need schedule or project editing and the appointment
-  slots switch.
+  `requirePlayer`; agentic flows are opened by their own hosts), and the flows an app plays in its own window: style
+  `booking_dialog` (`appointment_new`, needs schedule or project editing and the appointment slots switch) and style
+  `event_editor` (`schedule_event`, needs schedule or project viewing and Scheduling; `event_id` is required).
 - **With answers filled in**: `answers` by answer key, plain values only (40 at most, no markup). The flow player takes
   them as `prefill` (`FirstMateFlows.mount/open`); the booking host as its `prefill`.
 - **Where**: `display: inline` mounts the flow player in the chat; `window` opens it as it opens in the app. A flow its
@@ -1199,6 +1199,31 @@ is `flows_play` (`flows/assistant.ts`):
 
 `open_scheduling_widget` and the `appointment_booking` render are gone. Run `tests/assistant-api.test.ts` (the
 `flows_play` cases) and `tests/appointment-widgets.test.ts` for changes here.
+
+## The appointment editor (2026-12-21)
+
+The editor that opens when someone clicks an item on the calendar is the library flow `schedule_event`
+(`flow_template/schedule_event`), played by Scheduling (`apps/scheduling/app.js`, `renderEventDraftPopover`):
+
+- **Its parts are blocks.** Each step holds one `module` block over `apps/scheduling/event-blocks.js` whose
+  `options.part` names the part: `title`, `when`, `recurrence` (steps with `presentation.region: head`, drawn in the
+  head), `details`, `customer`, `who`, `project`. Their order is the flow's. A block of any other kind an organization
+  adds is drawn by its renderer in its place. The parts' markup and their binders stay Scheduling's, because they read
+  and write the item being edited.
+- **Its window is the style `event_editor`** (`flows/styles/event-editor.js`): the head with its close button, the
+  page of parts, and a footer with the item's own actions (Delete, View project, Lock) and Save, which the host
+  passes as `nav`. It plays only on the `modal` surface, for staff.
+- **One page everywhere.** On a desktop it sits beside the item as before; on a phone the same page is the event
+  tray (`PlatformScheduleView.presentEventTray`). An edit is usually one field, so the phone does not step through it.
+- **Saves are unchanged.** Save, Delete and Lock call `saveEventEditor`, `deleteEventEditor` and the lock toggle, the
+  same domain writers with their overlap and roster warnings. The flow records no run.
+- **Loaded once.** Scheduling reads the flow and loads the style and blocks when it mounts, then draws the editor
+  synchronously on every render; the flow is read again after a minute.
+- **From the assistant.** `flows_play` with `schedule_event` and `event_id` opens Scheduling at the item's day and its
+  editor, as a click would (`FirstMateScheduleEvent.open`). What was saved comes back as the `flow.play` selection.
+
+Run `tests/flows.test.ts`, `tests/scheduling-ui-contract.test.mjs`, `tests/scheduling-new-event-title-browser.test.mjs`
+and `tests/scheduling-equipment-picker-browser.test.mjs` for changes here.
 
 ## Document flows: `produces`
 

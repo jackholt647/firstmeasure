@@ -924,7 +924,7 @@
       .dash-schedule-split.mobile-routing .prs-resource-time-head{font-size:9px;line-height:1.05}
       .dash-event-popover:not(.prs-event-tray){z-index:2147483000!important;top:0!important;right:0!important;bottom:0!important;left:0!important;width:100%!important;height:100dvh!important;max-width:none!important;max-height:none!important;border:0;border-radius:0;box-shadow:none;padding:16px;padding-top:max(16px,env(safe-area-inset-top));gap:12px}
       .dash-event-time-options{gap:10px 14px}.dash-event-switch{white-space:normal;min-width:0}
-      .dash-event-pop-head>.dash-event-time-fields,.dash-event-pop-head>.dash-event-time-options,.dash-event-pop-head>.dash-event-recurrence-fields{grid-column:1/-1}
+      .dash-event-pop-head .dash-event-time-fields,.dash-event-pop-head .dash-event-time-options,.dash-event-pop-head .dash-event-recurrence-fields{grid-column:1/-1}
 
       .dash-mobile-toolbar-placeholder{height:50px;background:#fff}
       .dash-event-pop-head{display:grid;grid-template-columns:minmax(0,1fr) 38px;column-gap:8px;align-items:center;padding-right:0}
@@ -7723,6 +7723,7 @@
           __activeDraft: false,
           status: 'scheduled'
         });
+        reportEditorSaved(savedId, { ...next, ...saved });
         // No success toast: the event is on the calendar, and on a phone a
         // toast covers the calendar it just landed on (GP-146).
         render();
@@ -7804,6 +7805,7 @@
         discardEventEditorDraft(next.id);
         const linked = related.changes?.length ? await saveRelatedRescheduleChanges(ctx.project, related.changes) : null;
         const report = combinedSaveReport(saved, linked);
+        reportEditorSaved(next.id, next);
         const reportNote = `${assigneeConflictNote(report)}${blockedChildrenNote(report)}`;
         // Only reset the editor if it still shows this item: the user may
         // have opened another one while the save was running.
@@ -8092,9 +8094,116 @@
       <div class="dash-event-assign-menu" data-event-assign-menu hidden>${String(options || `<div class="dash-event-assignee-empty" style="padding:7px 9px;">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0a906f5bfd87a7","Nobody else is eligible for this event type.") ?? "Nobody else is eligible for this event type.")}</div>`)}</div>
     </div>`;
   }
+  /* The appointment editor is the flow `schedule_event` (config library `flow_template/schedule_event`, flows.md
+   * "The appointment editor"): its parts are module blocks over event-blocks.js, its window the `event_editor` style.
+   * Loaded once a page (when Scheduling opens, read again after a minute), then drawn synchronously on every render:
+   * the style's frame, each step's blocks in the flow's order (our parts from `partsHtml`, any other block kind the
+   * organization added through its renderer), and the footer the host says. The writers stay saveEventEditor's. */
+  const eventEditorFlow = (() => {
+    const FLOW_ID = 'schedule_event', BLOCKS = '/libraries/apps/scheduling/event-blocks.js';
+    const here = document.currentScript?.src || new URL('/libraries/apps/scheduling/app.js', location.href).href;
+    const version = new URL(here).searchParams.get('v') || '';
+    let loaded = null, pending = null;
+    const flowsBase = () => new URL((clean(window.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows'), location.href).href.replace(/\/$/, '');
+    function script(src){
+      return new Promise((resolve, reject) => {
+        const tag = document.createElement('script'); tag.src = src;
+        tag.onload = resolve; tag.onerror = () => { tag.remove(); reject(new Error('The event editor could not be loaded.')); };
+        document.head.append(tag);
+      });
+    }
+    async function load(){
+      if (loaded && Date.now() - loaded.at < 60_000 && loaded.orgId === orgId()) return loaded;
+      return pending ||= (async () => {
+        if (!window.FirstMateFlows?.host) await script(new URL('../../flows/flow-player.js', here).href);
+        const answer = await window.PlatformAPI.request(`${flowsBase()}/organizations/${encodeURIComponent(orgId())}/flows/${FLOW_ID}`);
+        const flow = answer?.flow?.definition;
+        if (!flow || !Array.isArray(flow.steps)) throw new Error('The event editor could not be loaded.');
+        const played = await window.FirstMateFlows.host({ flow, style:'event_editor', surface:'modal' });
+        played.frame.destroy();
+        const module = await import(`${BLOCKS}${version ? `?v=${encodeURIComponent(version)}` : ''}`);
+        loaded = { flow, style:window.FirstMateFlows.styleOf('event_editor'), renderer:played.renderer, module, at:Date.now(), orgId:orgId() };
+        return loaded;
+      })().finally(() => { pending = null; });
+    }
+    window.addEventListener('fm:flows:changed', () => { if (loaded) loaded.at = 0; });
+    return { load, ready: () => loaded?.style ? loaded : null, BLOCKS };
+  })();
+  function playEventEditor(editor, { label, parts, nav, handlers }){
+    const frame = editor.style.mount(null, { flow:editor.flow, label, handlers });
+    const services = { event:{ part:(name) => String(parts[name] || '') } };
+    for (const step of editor.flow.steps || []) {
+      const el = document.createElement('div');
+      frame.add(el, { step });
+      for (const block of step.blocks || []) {
+        const ours = block?.kind === 'module' && clean(block.src).split('?')[0] === eventEditorFlow.BLOCKS;
+        const ctx = { block, step, options:block.options || {}, value:undefined, answers:{}, orgId:orgId(), where:'event_editor', surface:'modal', audience:'staff', preview:false,
+          place:null, services, change(){}, navChanged(){}, advance(){}, live:() => ({}), mount:() => null, busy:() => false,
+          L:(key, fallback) => window.FirstMateFlows?.util?.L?.(key, fallback) ?? fallback, esc:escapeHtml };
+        try {
+          if (ours) { editor.module.mount(el, ctx); continue; }
+          const box = document.createElement('div');
+          el.append(box);
+          editor.renderer(block.kind)?.mount(box, ctx);
+        } catch (failure) { console.warn('[scheduling] an editor part failed to draw', block?.kind, failure); }
+      }
+    }
+    frame.nav(nav);
+    return frame.dialog;
+  }
+  /* Opens an appointment's editor from outside the calendar (the assistant's flows_play, schedule_event): the calendar
+   * goes to the item's day and its editor opens as a click on it would. `onProgress` / `onDone` hear what is saved. */
+  let editorPlayCallbacks = null;
+  async function openScheduleEventEditor(eventId = '', { projectId = '', onProgress = null, onDone = null } = {}){
+    const id = clean(eventId);
+    if (!id) return false;
+    const known = () => floatingEvents.find((item) => clean(item.id) === id) || allEvents.find((item) => clean(item.id) === id) || null;
+    let event = known();
+    if (!event) {
+      const stored = await fetchStoredScheduleEvent({ id, project_id:clean(projectId), ...(clean(projectId) ? {} : { floating_event:true }) }).catch(() => null);
+      if (stored && (stored.floating_event === true || id.startsWith('floating_')) && !known()) floatingEvents.push(stored);
+      event = known() || null;
+    }
+    if (!event) {
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_event_not_found","Event not found") ?? "Event not found"), (globalThis.PlatformLanguage?.text("scheduling","m_event_not_found_detail","It may have been deleted, or it is not on a schedule you can see.") ?? "It may have been deleted, or it is not on a schedule you can see."), false);
+      return false;
+    }
+    editorPlayCallbacks = { id, onProgress, onDone };
+    const start = validDate(eventStart(event));
+    if (start && !editorAnchorFor(id)) {
+      anchorDate = startOfDay(start) || anchorDate;
+      syncScheduleRoute({ date:routeDate() }, { history:'replace', source:'scheduling-date', ownedKeys:['date'] });
+      render();
+    }
+    openPlacedCalendarEvent(event, { element:editorAnchorFor(id) || null });
+    onProgress?.({ answers:{ event_id:id, title:clean(event.title) }, done:false, summary:clean(event.title) });
+    return true;
+  }
+  /* What was saved, for whoever played the editor (flows_play). */
+  function reportEditorSaved(eventId = '', event = null){
+    const play = editorPlayCallbacks;
+    if (!play || play.id !== clean(eventId)) return;
+    editorPlayCallbacks = null;
+    const summary = [clean(event?.title), event ? formatEventDraftTime(event) : ''].filter(Boolean).join(' · ');
+    play.onProgress?.({ answers:{ event_id:play.id, ...(event?.title ? { title:clean(event.title) } : {}) }, done:true, summary });
+    play.onDone?.(summary);
+  }
+  /* Requests made before Scheduling was open (flows_play navigated here) open once its items are loaded. */
+  function openQueuedScheduleEvents(){
+    if (crewMode) return;
+    const queued = Array.isArray(window.__fmScheduleEventQueue) ? window.__fmScheduleEventQueue.splice(0) : [];
+    for (const request of queued) void openScheduleEventEditor(request.eventId, request);
+  }
   function renderEventDraftPopover(anchor = null, renderOptions = {}){
     const ctx = eventEditorContext();
     if (!ctx) return;
+    // The first editor of a page waits for its flow (loaded when Scheduling opens); every later one draws at once.
+    const editorFlow = eventEditorFlow.ready();
+    if (!editorFlow) {
+      eventEditorFlow.load().then(() => { if (eventEditorContext()) renderEventDraftPopover(anchor, renderOptions); },
+        (error) => showToast((globalThis.PlatformLanguage?.text("scheduling","m_event_editor_load_failed","The event could not be opened") ?? "The event could not be opened"), error?.message || '', false));
+      return;
+    }
     const draft = ctx.event || {};
     const project = ctx.project || {};
     // Re-rendering the same editor keeps its scroll position so a change
@@ -8103,11 +8212,6 @@
     const previousScrollTop = previousPop && previousPop.dataset.eventId === String(draft.id || '') ? previousPop.scrollTop : 0;
     closeEventDraftPopover();
     const rect = anchor?.getBoundingClientRect?.() || editorAnchorFor(draft.id)?.getBoundingClientRect?.();
-    const pop = document.createElement('div');
-    pop.className = 'dash-event-popover';
-    pop.dataset.eventId = String(draft.id || '');
-    pop.setAttribute('role', 'dialog');
-    pop.setAttribute('aria-label', (globalThis.PlatformLanguage?.text("scheduling","m_event_editor","Event details") ?? "Event details"));
     // A cancelled item (shown greyed on the Timeline) is history: read-only.
     const cancelledItem = ['cancelled', 'canceled'].includes(clean(draft.status).toLowerCase());
     const readOnly = !canEditSchedule() || cancelledItem;
@@ -8123,7 +8227,6 @@
     // A rail placement edits an unsaved draft: it never offers Delete/Lock of
     // the stored record behind it.
     const placementContext = ctx.kind !== 'floating' && ctx.editorOnly !== true;
-    if (readOnly) pop.classList.add('read-only');
     const activeType = eventTypeId(draft);
     const typeButton = (id, label) => `<button type="button" class="dash-event-type-btn ${activeType === id ? 'active' : ''}" data-event-type="${escapeHtml(id)}">${escapeHtml(label)}</button>`;
     // GP-91: the organization's appointment types, then Other for an event that is none of them. An event of a type
@@ -8231,20 +8334,25 @@
       ? `<div class="dash-event-recurrence-note" data-event-recurrence-summary><i class="fas fa-repeat" aria-hidden="true"></i> ${escapeHtml(recurrenceSummaryText(draftRecurrence))}. ${(globalThis.PlatformLanguage?.htmlText("scheduling","m_series_save_hint","Saving asks whether to change this event, this and following, or all events.") ?? "Saving asks whether to change this event, this and following, or all events.")}</div>${canEditSchedule() && !clean(draft.id).startsWith('__') ? `<button type="button" class="dash-event-view-btn" data-event-occurrence-skip style="grid-column:1/-1;justify-self:start"><i class="fas fa-forward" aria-hidden="true"></i> ${(globalThis.PlatformLanguage?.htmlText("scheduling","m_skip_occurrence","Skip this occurrence") ?? "Skip this occurrence")}</button>` : ''}`
       : '';
     const assigneeSectionHtml = eventAssigneeSectionHtml(ctx, draft);
-    pop.innerHTML = `
-      <div class="dash-event-pop-head">
+    // The editor is the flow `schedule_event` (flows.md, "The appointment editor"): each part below is one of its
+    // blocks (event-blocks.js), the window, × and the footer are its style's (event_editor).
+    const partsHtml = {
+      title:`
         <input class="dash-event-title-input" data-event-title value="${String(escapeHtml(titleValue))}" placeholder="${disposableFloatingDraft ? escapeHtml(defaultTitle || defaultEventTitle(draft)) : (globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}">
-        <button type="button" class="dash-event-close" data-event-cancel aria-label="${!readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? (globalThis.PlatformLanguage?.htmlText("scheduling","m_close_discard","Close without saving") ?? "Close without saving") : (globalThis.PlatformLanguage?.htmlText("scheduling","m_close","Close") ?? "Close")}" title="${((v4) => globalThis.PlatformLanguage?.text("scheduling","m_29a71fe4dadd97",`${v4} (Esc)`,{v4}) ?? `${v4} (Esc)`)(!readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? (globalThis.PlatformLanguage?.htmlText("scheduling","m_close_discard","Close without saving") ?? "Close without saving") : (globalThis.PlatformLanguage?.htmlText("scheduling","m_close","Close") ?? "Close"))}"><i class="fas fa-xmark"></i></button>
         <div class="dash-event-pop-meta">
           ${String(equipmentWindow ? '' : projectNameRowHtml)}
           ${String(equipmentWindow ? '' : `<div class="dash-event-pop-address">${escapeHtml(projectAddressLabel)}</div>`)}
           <div class="dash-event-pop-time-row"><div class="dash-event-pop-time">${String(escapeHtml(formatEventDraftTime(draft)))}</div>${String(equipmentWindow && !editorAllDay ? '' : `<label class="dash-event-switch"><input type="checkbox" data-event-allday ${String(editorAllDay ? 'checked' : '')}><span class="dash-event-switch-track" aria-hidden="true"></span><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_42b02bf1587e27","All day") ?? "All day")}</span></label>`)}</div>
         </div>
+      `,
+      when:`
         <div class="dash-event-time-fields">
           <label class="dash-event-time-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_5a35275926b722","Start") ?? "Start")}<input type="${String(timeInputType)}" data-event-start value="${String(escapeHtml(timeValue(eventStart(draft))))}"></label>
           <label class="dash-event-time-field">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_80cfdb09a78f4b","End") ?? "End")}<input type="${String(timeInputType)}" data-event-end value="${String(escapeHtml(timeValue(editorDisplayEnd(draft))))}"></label>
         </div>
         ${String(ctx.kind === 'floating' && !equipmentWindow ? `<div class="dash-event-time-options"><label class="dash-event-switch"><input type="checkbox" data-event-recurring ${recurrenceEnabled ? 'checked' : ''}><span class="dash-event-switch-track" aria-hidden="true"></span><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_14bec9b094ca21","Recurring") ?? "Recurring")}</span></label></div>` : '')}
+      `,
+      recurrence:`
         ${String(ctx.kind === 'floating' ? `<div class="dash-event-recurrence-fields ${recurrenceEnabled ? 'open' : ''}" data-event-recurrence-fields>
           <label>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_477ebb1c6c5f83","Repeats") ?? "Repeats")}<select data-event-recurrence-frequency><option value="weekly" ${recurrenceFrequency === 'weekly' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_093d55e6272fc0","Weekly") ?? "Weekly")}</option><option value="monthly" ${recurrenceFrequency === 'monthly' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d7014f792d2583","Monthly") ?? "Monthly")}</option><option value="quarterly" ${recurrenceFrequency === 'quarterly' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_03e59d03617275","Quarterly") ?? "Quarterly")}</option><option value="yearly" ${recurrenceFrequency === 'yearly' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_ef289ba5429ef5","Yearly") ?? "Yearly")}</option><option value="daily" ${recurrenceFrequency === 'daily' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_aa2628166dd6f2","Daily") ?? "Daily")}</option></select></label>
           <label>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_b25bba33f32e79","Every") ?? "Every")}<input type="number" min="1" max="120" value="${escapeHtml(recurrenceInterval)}" data-event-recurrence-interval></label>
@@ -8256,12 +8364,15 @@
             <label>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_1afa80926cecc4","Cost per visit") ?? "Cost per visit")}<input type="number" min="0" step="0.01" placeholder="$0.00" data-event-expense-amount></label>` : `<div class="dash-event-recurrence-note">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_50ffa923d4cef5","Assign a project to add recurring billing and per-visit costs.") ?? "Assign a project to add recurring billing and per-visit costs.")}</div>`}
           ${recurrenceSeriesInfoHtml}
         </div>` : (recurrenceSeriesInfoHtml ? `<div class="dash-event-recurrence-fields open" data-event-recurrence-series>${recurrenceSeriesInfoHtml}</div>` : ''))}
-      </div>
+      `,
+      details:`
       ${String(noticeHtml)}
       ${String(ctx.kind === 'floating' && !equipmentWindow ? `<div class="dash-event-type-row" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_event_type","Event type") ?? "Event type")}">
           ${typeButtonsHtml}
         </div>` : `${equipmentWindowHtml}${String(equipmentWindow ? typePillsRowHtml : '')}`)}
       <textarea class="dash-event-desc" data-event-description placeholder="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_aa136ecb65672f","Description") ?? "Description")}">${String(escapeHtml(draft.description || draft.notes || ''))}</textarea>
+      `,
+      customer:`
       ${String(project?.id && customerPortalOn() ? `<div class="dash-event-customer-panel">
           <div class="dash-event-customer-head">
             <label class="dash-event-customer-share">
@@ -8279,9 +8390,13 @@
         </div>` : '')}
       ${String(confirmationEditorHtml(ctx, draft, project))}
       ${String(customerSchedulingEditorHtml(ctx, draft, project))}
+      `,
+      who:`
       ${String(requirementAlertHtml(draft, { assigneeShown:!!assigneeSectionHtml }))}
       ${String(assigneeSectionHtml)}
       ${String(eventEquipmentSectionHtml(ctx, draft, project))}
+      `,
+      project:`
       ${String(ctx.kind === 'floating' && !equipmentWindow && !readOnly ? `<div class="dash-event-project-picker"><div class="dash-event-project-picker-row"><input class="dash-event-search" data-event-project-search value="${escapeHtml(eventDraftProjectQuery)}" placeholder="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_90a374781263be","Search to assign a project") ?? "Search to assign a project")}" autocomplete="off"><button type="button" class="dash-event-project-create" data-event-project-create aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_89250227eee734","Create a new project") ?? "Create a new project")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_89250227eee734","Create a new project") ?? "Create a new project")}"><i class="fas fa-plus"></i></button></div>
         <div class="dash-event-project-list" data-event-project-results ${clean(eventDraftProjectQuery) ? '' : 'hidden'}>
           ${results.map((project) => `<button type="button" class="dash-event-project-option" data-event-project-id="${escapeHtml(project.id || '')}">
@@ -8289,11 +8404,35 @@
             <span>${escapeHtml([project.address, project.customer_phone || project.phone].map(clean).filter(Boolean).join(' - ') || 'No address')}</span>
           </button>`).join('') || (clean(eventDraftProjectQuery) ? `<div class="dash-empty" style="padding:12px;">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0e31fa9fe147f8","No matching projects.") ?? "No matching projects.")}</div>` : '')}
         </div></div>` : '')}
-      <div class="dash-event-pop-actions">
-        <span style="display:flex;gap:7px">${String(canDelete && !readOnly ? `<button type="button" class="dash-event-delete" data-event-delete><i class="fas fa-trash"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_90e27d705bee80"," Delete") ?? " Delete")}</button>` : '')}${String(project?.id ? `<button type="button" class="dash-event-view-btn" data-event-view-project>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_438062886ff2f5","View Project") ?? "View Project")}</button>` : '')}${String(canToggleLock && !readOnly ? `<button type="button" class="dash-event-view-btn" data-event-lock-toggle aria-pressed="${eventIsLocked(draft) ? 'true' : 'false'}" title="${eventIsLocked(draft) ? 'Unlock to allow time changes' : 'Protect the scheduled time from changes'}"><i class="fas fa-${eventIsLocked(draft) ? 'lock' : 'lock-open'}"></i> ${eventIsLocked(draft) ? 'Unlock' : 'Lock'}</button>` : '')}</span>
-        ${String(readOnly ? '' : `<button type="button" class="dash-event-save" data-event-save ${String(canSave ? '' : 'disabled')}>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_5bab3e72de1ebf","Save") ?? "Save")}</button>`)}
-      </div>
-    `;
+      `
+    };
+    const closeLabel = !readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? (globalThis.PlatformLanguage?.text("scheduling","m_close_discard","Close without saving") ?? "Close without saving") : (globalThis.PlatformLanguage?.text("scheduling","m_close","Close") ?? "Close");
+    const itemLocked = eventIsLocked(draft);
+    const editorActions = {
+      delete:(button) => deleteEventEditor(ctx, draft, button),
+      'view-project':() => viewProjectFromEditor(),
+      'lock-toggle':(button) => toggleLockFromEditor(button)
+    };
+    const pop = playEventEditor(editorFlow, {
+      label:(globalThis.PlatformLanguage?.text("scheduling","m_event_editor","Event details") ?? "Event details"),
+      parts:partsHtml,
+      nav:{
+        close:{ label:closeLabel, title:((v4) => globalThis.PlatformLanguage?.text("scheduling","m_29a71fe4dadd97",`${v4} (Esc)`,{v4}) ?? `${v4} (Esc)`)(closeLabel) },
+        actions:[
+          canDelete && !readOnly ? { id:'delete', tone:'danger', icon:'fa-trash', label:(globalThis.PlatformLanguage?.text("scheduling","m_90e27d705bee80"," Delete") ?? " Delete") } : null,
+          project?.id ? { id:'view-project', label:(globalThis.PlatformLanguage?.text("scheduling","m_438062886ff2f5","View Project") ?? "View Project") } : null,
+          canToggleLock && !readOnly ? { id:'lock-toggle', icon:`fa-${itemLocked ? 'lock' : 'lock-open'}`, pressed:itemLocked, title:itemLocked ? 'Unlock to allow time changes' : 'Protect the scheduled time from changes', label:itemLocked ? 'Unlock' : 'Lock' } : null
+        ].filter(Boolean),
+        primary:readOnly ? null : { label:(globalThis.PlatformLanguage?.text("scheduling","m_5bab3e72de1ebf","Save") ?? "Save"), disabled:!canSave }
+      },
+      handlers:{
+        close:() => cancelEventEditor({ restoreFocus:true }),
+        next:() => saveEventEditor(eventRecurrenceOptions(pop)),
+        action:(id, button) => editorActions[id]?.(button)
+      }
+    });
+    pop.dataset.eventId = String(draft.id || '');
+    if (readOnly) pop.classList.add('read-only');
     document.body.appendChild(pop);
     // Phones: on the calendar the editor is the shared bottom tray, and the
     // calendar scrolls so the event clears it (PlatformScheduleView).
@@ -8531,7 +8670,7 @@
     });
     // View Project opens the project window on this item's week and closes
     // the editor (it would otherwise stay open underneath and catch Escape).
-    pop.querySelector('[data-event-view-project]')?.addEventListener('click', async () => {
+    async function viewProjectFromEditor(){
       window.PlatformUI?.hideTooltip?.();
       if (!project?.id) return;
       const current = eventEditorContext()?.event || draft;
@@ -8543,11 +8682,10 @@
       }
       cancelEventEditor();
       openProjectFromEvent({ ...current, project_id:project.id });
-    });
+    }
     // Lock/unlock applies to the stored item right away and keeps the editor
     // (and any unsaved edits on its draft) open with the new lock state.
-    pop.querySelector('[data-event-lock-toggle]')?.addEventListener('click', async (event) => {
-      const button = event.currentTarget;
+    async function toggleLockFromEditor(button){
       const stored = floatingEvents.find((item) => String(item.id || '') === String(draft.id || ''))
         || allEvents.find((item) => String(item.id || '') === String(draft.id || ''))
         || draft;
@@ -8557,8 +8695,7 @@
       if (document.querySelector('.dash-event-popover') === pop || !document.querySelector('.dash-event-popover')) {
         renderEventDraftPopover(editorAnchorFor(draft.id));
       }
-    });
-    pop.querySelector('[data-event-delete]')?.addEventListener('click', (event) => deleteEventEditor(ctx, draft, event.currentTarget));
+    }
     pop.querySelector('[data-event-recurring]')?.addEventListener('change', (event) => {
       const enabled = event.target.checked === true;
       const current = eventEditorContext()?.event || draft;
@@ -8572,12 +8709,6 @@
       const countField = pop.querySelector('[data-event-recurrence-end-count]');
       if (dateField) dateField.hidden = mode !== 'date';
       if (countField) countField.hidden = mode !== 'count';
-    });
-    pop.querySelector('[data-event-save]')?.addEventListener('click', () => saveEventEditor(eventRecurrenceOptions(pop)));
-    pop.querySelector('[data-event-cancel]')?.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      cancelEventEditor({ restoreFocus:true });
     });
     if (readOnly) {
       // View-only sessions see every field but can't change any of them.
@@ -13385,6 +13516,7 @@
     } finally {
       loading = false;
       if (!scheduleLoadError) dataLoaded = true;
+      if (dataLoaded) openQueuedScheduleEvents();
       if (schedulePointerHeld()) {
         if (patchOnly) patchAfterRelease = true;
         else renderAfterRelease = true;
@@ -13400,6 +13532,11 @@
   }
   function mount(el){
     rootEl = el;
+    if (!crewMode) {
+      // An appointment's editor opened from outside the calendar (the assistant's flows_play) opens here.
+      window.FirstMateScheduleEvent = { open:(eventId, options = {}) => openScheduleEventEditor(eventId, options) };
+      void eventEditorFlow.load().catch(() => {});
+    }
     void loadAppointmentSetupStatus(true);
     syncAppWidth();
     mobileLayout = isMobileScheduleLayout();

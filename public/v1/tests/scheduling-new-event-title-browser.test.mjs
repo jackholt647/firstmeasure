@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test, { after, before } from 'node:test';
 import { chromium } from 'playwright-core';
+import { installEventEditorFlow } from './helpers/event-editor-flow.mjs';
 
 /* A new event's default title ("New Event", or its type's) is the title
  * field's placeholder, never text to type after. Left empty, the event is
@@ -15,7 +16,7 @@ function fn(name) {
 }
 const CODE = ['clean', 'norm', 'validDate', 'eventTypeMeta', 'defaultEventTitles', 'shouldAutoTitle', 'defaultEventTitle', 'appointmentTypeTitle', 'appointmentTypeButtonLabel',
   'decorateFloatingEvent', 'updateFloatingEvent', 'floatingEventIsDisposableDraft', 'editorUsesDraftCopy', 'eventEditorContext', 'stageEditorEdit', 'discardEventEditorDraft', 'editorStillShows',
-  'baseEventEditorContext', 'updateEditorTitle', 'redrawTypedDraft', 'closeEventDraftPopover', 'renderEventDraftPopover', 'saveEventEditor'].map(fn).join('\n');
+  'baseEventEditorContext', 'updateEditorTitle', 'redrawTypedDraft', 'closeEventDraftPopover', 'playEventEditor', 'renderEventDraftPopover', 'saveEventEditor'].map(fn).join('\n');
 
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true }); });
@@ -25,11 +26,14 @@ async function open(event, types = []) {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   await page.setContent('<main id="app"></main>');
+  // The editor is the flow schedule_event: its style and blocks, as Scheduling plays them.
+  await installEventEditorFlow(page);
   await page.evaluate(({ code, event, types }) => {
     const card = () => { document.querySelector('#app').innerHTML = scope.floatingEvents.map((item) => `<div data-prs-event-id="${item.id}">${scope.escapeHtml(item.title)}</div>`).join(''); };
     const scope = window.app = {
       rootEl: document.querySelector('#app'), floatingEvents: [], events: [], allEvents: [], projects: [], equipmentUnits: [], workforceResources: [], schedulingConfig: {},
       eventDraftPopoverId: event.id, eventEditorEventId: '', eventEditorDraft: null, eventDraftProjectQuery: '', eventDraftDocHandler: null, eventDraftKeyHandler: null,
+      eventEditorFlow: { ready: () => window.__eventEditorFlow, load: async () => window.__eventEditorFlow, BLOCKS: '/libraries/apps/scheduling/event-blocks.js' },
       productionScheduleDraft: null, appointmentScheduleDraft: null, ganttPendingNewItem: null, saved: [], toasts: [], expose: (api) => { window.editor = api; },
       escapeHtml: (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
       eventTypeId: (item) => item?.event_type_default_id || '', eventKind: (item) => item?.event_type_default_id || '',

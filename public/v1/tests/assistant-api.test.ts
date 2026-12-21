@@ -165,6 +165,28 @@ test('assistant plays the New appointment flow with answers filled in and books 
   } finally { mock.restore(); }
 });
 
+test('assistant opens an appointment in its editor through flows_play, and needs the appointment', async () => {
+  const client = createSessionClient(); const {orgId} = await register(client);
+  await (await import('../platform/capabilities.js')).saveCapabilityValues(orgId, {'platform.scheduling':true});
+  const created = await client.request('POST', `/v1/assistant/organizations/${orgId}/threads`, {});
+  const mock = mockOpenAI([
+    {output:[functionCall('flows_play',{flow_id:'schedule_event'},'no_event'),functionCall('flows_play',{flow_id:'schedule_event',event_id:'evt_1',project_id:'prj_1',display:'inline'},'editor_open')]},
+    {output:[functionCall('report_result',{status:'success',summary:'Opened the appointment.'},'editor_report'),messageOutput('Opened the appointment.')]},
+    {output:[messageOutput('Opened the appointment.')]}
+  ]);
+  try {
+    const result = await client.request('POST', `/v1/assistant/organizations/${orgId}/threads/${created.thread.id}/messages`, {message:'Open my Tuesday appointment'});
+    // Without an appointment there is nothing to open; with one, the editor opens as its window.
+    assert.equal(result.renders.length,1);
+    const widget = result.renders[0].widgets[0].widget;
+    assert.equal(widget.id,'flow.play');
+    assert.equal(widget.config.flow_id,'schedule_event');
+    assert.equal(widget.config.event_id,'evt_1');
+    assert.equal(widget.config.project_id,'prj_1');
+    assert.equal(widget.config.display,'window');
+  } finally { mock.restore(); }
+});
+
 test('assistant cannot play a flow the person may not open, or with answers that carry markup', async () => {
   const client = createSessionClient(); const {orgId} = await register(client);
   const created = await client.request('POST', `/v1/assistant/organizations/${orgId}/threads`, {});
