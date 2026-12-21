@@ -111,7 +111,7 @@
       // GP-155: in a project window a call opens in that window's Call tray (comms/project-call-tray.js).
       const dial=input=>options.projectId&&Portal.ProjectCallTray?Portal.ProjectCallTray.open(input):phone.open(input);
       // GP-694: a call with one known person (a follow-up, a call back, a call from the history) opens in the call tray.
-      const callOne=input=>options.projectId&&Portal.ProjectCallTray?Portal.ProjectCallTray.open(input):Portal.CallTray?Portal.CallTray.open(input):phone.open(input);
+      const callOne=async input=>{if(options.projectId&&Portal.ProjectCallTray)return Portal.ProjectCallTray.open(input);const tray=Portal.CallTray||await Portal.PhoneTray?.ensureCallTray?.();return tray?tray.open(input):phone.open(input);};
       try{
         if(action==='new-call')await dial({project_id:options.projectId||''});
         else if(action==='center-record')await phone.open({call_id:target.dataset.id},{artifacts:true});
@@ -169,7 +169,8 @@
       finally{clearTimeout(slow);target.removeAttribute('aria-busy');if(target.isConnected)target.disabled=false;}
     }
     // GP-694: a call-list entry opens in the call tray (comms/call-tray.js): this person, this call, no dialer.
-    const openOne=(input,openOptions)=>Portal.CallTray?Portal.CallTray.open(input,openOptions):phone.open(input,openOptions);
+    const openOne=async(input,openOptions)=>{const tray=Portal.CallTray||await Portal.PhoneTray?.ensureCallTray?.();return tray?tray.open(input,openOptions):phone.open(input,openOptions);};
+    if(!options.projectId)void Portal.PhoneTray?.ensureCallTray?.();
     async function openEntry(entry,fromRoute=false){
       const column=state.columns.find(c=>c.tasks.some(t=>t.id===entry.id));
       if(await openOne({entry,project_id:entry.project_id,entry_id:entry.id},{fromRoute,list:column?.title||''})===false)return;
