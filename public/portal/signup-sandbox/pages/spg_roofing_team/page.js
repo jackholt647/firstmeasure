@@ -2,7 +2,7 @@
   'use strict';
   window.SignupSandboxPages=window.SignupSandboxPages||{};
   const GROUPS=[
-    {id:'office',title:'Who works in the office?',hint:'People answering phones, scheduling, and running the back office.',icon:'fa-building-user',roles:['Office manager','Secretary','Inside sales','Manager']},
+    {id:'office',title:'Who works in the office?',hint:'People answering phones, scheduling, and running the back office.',icon:'fa-building',roles:['Office manager','Secretary','Inside sales','Manager']},
     {id:'sales',title:'Who sells your jobs?',hint:'People who run appointments and close deals.',icon:'fa-handshake',roles:['Salesperson'],terms:['Salespeople','Estimators','Project consultants']},
     {id:'field',title:'Who works in the field?',hint:'Supervisors, inspectors, and technicians — not installation crews.',icon:'fa-clipboard-check',roles:['Supervisor','Inspector','Repair tech','Maintenance tech']},
     {id:'crews',title:'Who leads your crews?',hint:'Add crew leads who need access to the field app.',icon:'fa-people-group',roles:['Crew lead']}

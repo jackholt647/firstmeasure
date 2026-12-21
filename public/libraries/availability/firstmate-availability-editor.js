@@ -133,7 +133,7 @@
         for (const type of (types || []).filter((row) => row.status !== 'archived')) list.push({ kind: type.kind === 'resource_group' ? 'group_type' : 'company_type', id: type.id, name: type.name || type.id, group: type.kind === 'resource_group' ? T('group_types', 'Group types') : T('company_types', 'Company types') });
         const people = (rows || []).filter((row) => row.status !== 'archived').sort((a, b) => a.name.localeCompare(b.name));
         for (const row of people.filter((r) => r.kind === 'resource_group')) list.push({ kind: 'assignee', id: row.id, name: row.name, group: T('groups', 'Groups'), icon: 'fa-users' });
-        for (const row of people.filter((r) => r.kind === 'organization_connection')) list.push({ kind: 'assignee', id: row.id, name: row.name, group: T('companies', 'Outside companies'), icon: 'fa-building-user' });
+        for (const row of people.filter((r) => r.kind === 'organization_connection')) list.push({ kind: 'assignee', id: row.id, name: row.name, group: T('companies', 'Outside companies'), icon: 'fa-building' });
         for (const row of people.filter((r) => r.kind === 'organization_user')) list.push({ kind: 'assignee', id: row.id, name: row.name, group: T('people', 'People'), icon: 'fa-user' });
         return list;
       });
@@ -147,7 +147,7 @@
     const found = (await targets(orgId).catch(() => [])).find((entry) => sameTarget(entry, target));
     return found?.name || target.id;
   }
-  const iconOf = (target) => target.kind === 'assignee' ? (String(target.id).startsWith('resource_group:') ? 'fa-users' : String(target.id).startsWith('organization_connection:') ? 'fa-building-user' : 'fa-user') : KIND_ICON[target.kind] || 'fa-circle';
+  const iconOf = (target) => target.kind === 'assignee' ? (String(target.id).startsWith('resource_group:') ? 'fa-users' : String(target.id).startsWith('organization_connection:') ? 'fa-building' : 'fa-user') : KIND_ICON[target.kind] || 'fa-circle';
 
   // ---- Describing an entry ----
   function whenText(entry) {
