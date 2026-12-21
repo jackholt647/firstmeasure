@@ -359,7 +359,8 @@
 
     // Websites and Portal: the web editor (apps/web-editor/app.js), loaded when one of them first opens. Websites are
     // their own switch (apps.web_editor) under Templates; Portal is the customer-portal site's pages.
-    const webSectionOn = (section) => capabilityEnabled('apps.web_editor') && (section === 'websites'
+    // Desktop only, as the Web Editor tab was: the page editor needs a desktop.
+    const webSectionOn = (section) => runtime.device?.()?.type !== 'mobile' && capabilityEnabled('apps.web_editor') && (section === 'websites'
       ? capabilityEnabled('web_editor.public_sites')
       : capabilityEnabled('web_editor.portal_pages') && capabilityEnabled('platform.customer_portal'));
 
