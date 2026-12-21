@@ -10201,7 +10201,10 @@
   }
   function fitRoutingScheduleHeights(){
     const split = rootEl?.querySelector('.dash-schedule-split');
-    const panes = split ? [...split.querySelectorAll('.dash-schedule-pane')] : [];
+    // GP-696: only the panes on screen. A pane just turned off in Show leaves a fading copy of itself in the split
+    // (PlatformScheduleView.animateRowChange, .psv-motion-ghost) for the length of the motion; counted, it kept its
+    // share and the panes left stayed short, with blank space below them, until something else fitted again.
+    const panes = split ? [...split.children].filter((node) => node.matches('.dash-schedule-pane') && !node.classList.contains('psv-motion-ghost')) : [];
     if (!split || !panes.length) return;
     panes.forEach((pane) => { pane.style.height = ''; });
     if (isMobileScheduleLayout() && split.classList.contains('mobile-routing')) return;

@@ -1865,3 +1865,13 @@ test('the project window has no sales appointment pill in its left column (GP-62
   }
   assert.doesNotMatch(projectScheduleSource, /appointmentSummaryLabel/);
 });
+
+test('GP-696: the Routing height fit skips the fading copy of a pane just turned off in Show', () => {
+  // animateRowChange leaves a clone of the removed pane (same .dash-schedule-pane class) in the split while it folds away.
+  assert.match(scheduleViewSource, /ghost\.classList\.add\('psv-motion-ghost'\)/);
+  const fit = schedulingSource.slice(schedulingSource.indexOf('function fitRoutingScheduleHeights()'), schedulingSource.indexOf('function renderScheduleLibraryView()'));
+  assert.ok(fit.length > 0);
+  // Counted, it kept its share and the panes left stayed short with blank space below them.
+  assert.match(fit, /const panes = [^;]*!node\.classList\.contains\('psv-motion-ghost'\)/);
+  assert.doesNotMatch(fit, /split\.querySelectorAll\('\.dash-schedule-pane'\)/);
+});
