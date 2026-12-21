@@ -2509,7 +2509,7 @@
           mode: 'visual',
           // In the page workspace: the editor's open layout (floating cards on the page, its panel folding away when
           // the page has little room), as the template workspace's document.
-          ...(state.agentic ? { shell: 'open' } : {}),
+          ...(state.agentic ? { shell: 'open', siteDesignWidthPt: designWidthPt } : {}),
           agentEnabled: !state.agentic && webAgentEnabled(),
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),
