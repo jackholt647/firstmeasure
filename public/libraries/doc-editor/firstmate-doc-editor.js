@@ -5052,8 +5052,10 @@
         // min(1, …) mirrors the site runtime, which never magnifies.
         return Math.min(1, state.viewportWidth / (viewDesignWidthPt() * PX_PER_PT));
       }
-      // Fluid pages already span the canvas — fitting is a no-op at 100%.
-      if (viewIsFill()) return 1;
+      // Fluid pages already span the canvas — fitting is a no-op at 100%. In the open shell (the page beside the
+      // agent) the room can be far narrower than the site, so the page keeps its design width and is scaled to fit,
+      // as the website's header and footer are: the renderer lays it out at surface / zoom = the design width.
+      if (viewIsFill()) return openShell ? Math.min(1, currentViewSurfaceWidth() / (viewDesignWidthPt() * PX_PER_PT)) : 1;
       const pad = openShell ? (state.openSize === "small" ? 10 : 26) : 96; // the stage's padding, and 2 for a fraction of a pixel
       const availW = Math.max(120, dom.canvas.clientWidth - (gliding ? gliding.room : 0) - pad);
       // View docs fit against their actual design width (the root frame may
