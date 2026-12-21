@@ -27,13 +27,17 @@ async function page(browser,{width=390,height=844,app=true,scale=1}={}){
  });
  await tab.route('https://tracker.1m8.ai/**',async route=>{
   const r=route.request(),url=new URL(r.url()),p=url.pathname.replace('/api/v1',''),json=(status,body)=>route.fulfill({status,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(body)});
-  tracker.push({method:r.method(),path:p+url.search,headers:r.headers(),body:r.method()==='POST'?r.postDataBuffer():null});
+  tracker.push({method:r.method(),path:p+url.search,headers:r.headers(),body:['POST','PATCH'].includes(r.method())?r.postDataBuffer():null});
   if(p==='/auth/login')return JSON.parse(r.postData()).password==='pw'?json(200,{token:'fts_t',user:{name:'Jack',email:'jack@test'}}):json(401,{error:'Wrong email or password'});
   if(p==='/projects')return json(200,[{id:'w-other',name:'Exteriors',kind:'workspace'},{id:'w-gpw',name:'General platform work',kind:'workspace'}]);
   if(p==='/issues'&&r.method()==='GET')return json(200,ISSUES);
   if(p==='/uploads')return json(201,{url:'https://tracker.1m8.ai/uploads/shot.jpg'});
   if(p==='/issues')return json(201,{id:'i9',key:'FM-9',...JSON.parse(r.postData()),status:{name:'Ready',category:'unstarted'},updated_at:NOW});
   if(p==='/issues/FM-1')return json(200,{...ISSUES[0],description:'Steps here\n\n![Screenshot](https://tracker.1m8.ai/uploads/x.jpg)'});
+  if(p==='/issues/FM-1'&&r.method()==='PATCH')return json(200,{...ISSUES[0],...JSON.parse(r.postData())});
+  if(p==='/issues/FM-2/reply')return json(201,{comment:{body:JSON.parse(r.postData()).body},woke:true});
+  if(p==='/issues/FM-2')return json(200,{...ISSUES[1],description:'Make it blue'});
+  if(p==='/issues/FM-2/comments')return json(200,[]);
   if(p==='/issues/FM-1/comments')return json(200,[{body:'Fixed on dev',author:{name:'Agent · FM-1'},created_at:NOW}]);
   return json(404,{error:'nope'});
  });
@@ -62,13 +66,13 @@ test('dev tray in the app: shake, sign in, see issues, screenshot without the tr
   const box=await tab.locator('.fm-qt').boundingBox();
   assert.ok(Math.round(box.width)===390&&Math.abs(box.y+box.height-844)<=1,'across the bottom '+JSON.stringify(box));
   assert.ok(box.height>=380&&box.height<=500,'about half the screen: '+box.height);
-  const go=await tab.locator('.fm-qt-go').first().boundingBox(),text=await tab.locator('.fm-qt-text').boundingBox();
+  const go=await tab.locator('.fm-qt-go').first().boundingBox(),text=await tab.locator('.fm-qt-compose .fm-qt-text').boundingBox();
   assert.ok(text.width>=box.width*0.65,'the box takes most of the width');
   assert.ok(Math.abs((go.y)-(text.y))<=1&&go.x>text.x+text.width,'Go beside the box');
   const menu=await tab.locator('.fm-qt-menu').boundingBox();
   assert.ok(menu.x+menu.width>=box.width-12&&menu.y<box.y+50&&menu.width<=36,'a small menu button in the top right');
   // Signed out: Go asks to sign in; the sign-in sits where the list goes.
-  await tab.fill('.fm-qt-text','Map pin is offset');
+  await tab.fill('.fm-qt-compose .fm-qt-text','Map pin is offset');
   await tab.click('.fm-qt-compose .fm-qt-go');
   assert.match(await tab.locator('.fm-qt-error').innerText(),/Sign in to Tracker/);
   await tab.fill('.fm-qt-signin [name=tracker-email]','jack@test');await tab.fill('.fm-qt-signin [name=tracker-password]','bad');
@@ -76,7 +80,7 @@ test('dev tray in the app: shake, sign in, see issues, screenshot without the tr
   await tab.locator('.fm-qt-error',{hasText:'Wrong email or password'}).waitFor();
   await tab.fill('.fm-qt-signin [name=tracker-password]','pw');await tab.click('.fm-qt-signin button');
   await tab.locator('.fm-qt-group h3',{hasText:'In progress'}).waitFor();
-  assert.deepEqual((await tab.locator('.fm-qt-group h3').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')),['IN PROGRESS 1','READY 2'],'grouped, in progress first');
+  assert.deepEqual((await tab.locator('.fm-qt-group h3').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')),['QUEUED 2','IN PROGRESS 1'],'what is queued first, then in progress');
   assert.equal(await tab.locator('.fm-qt-target select').inputValue(),'w-gpw','General platform work by default');
   assert.equal(await tab.locator('[data-qt-issue="FM-2"] em').innerText(),'Titling…');
   assert.equal(await tab.locator('[data-qt-issue="FM-2"] .fm-qt-agent').count(),1);
@@ -90,34 +94,49 @@ test('dev tray in the app: shake, sign in, see issues, screenshot without the tr
   assert.equal(await tab.locator('.fm-qt-detail img.fm-qt-img').getAttribute('src'),'https://tracker.1m8.ai/uploads/x.jpg');
   // Screenshot: taken from the app with the tray and its backdrop hidden, then shown as a thumbnail.
   await tab.click('.fm-qt-shot');
-  await tab.locator('.fm-qt-thumb img').waitFor();
+  await tab.locator('.fm-qt-compose .fm-qt-thumb img').waitFor();
   assert.deepEqual(await tab.evaluate(()=>window.shots),[{tray:'hidden',backdrop:'hidden'}]);
   assert.equal(await tab.locator('.fm-qt').evaluate(el=>getComputedStyle(el).visibility),'visible','shown again');
   // Another screenshot, and a picture chosen from the phone: three thumbnails; one removed leaves two.
   await tab.click('.fm-qt-shot');
-  await tab.locator('.fm-qt-thumb').nth(1).waitFor();
-  await tab.setInputFiles('.fm-qt-add input',{name:'board.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71])});
-  await tab.locator('.fm-qt-thumb').nth(2).waitFor();
-  await tab.click('.fm-qt-thumb:nth-child(2) .fm-qt-unshot');
-  assert.equal(await tab.locator('.fm-qt-thumb').count(),2);
-  // Go: upload, then the issue, straight to Ready in General platform work; the tray closes.
+  await tab.locator('.fm-qt-compose .fm-qt-thumb').nth(1).waitFor();
+  await tab.setInputFiles('.fm-qt-compose .fm-qt-add input',{name:'board.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71])});
+  await tab.locator('.fm-qt-compose .fm-qt-thumb').nth(2).waitFor();
+  await tab.click('.fm-qt-compose .fm-qt-thumb:nth-child(2) .fm-qt-unshot');
+  assert.equal(await tab.locator('.fm-qt-compose .fm-qt-thumb').count(),2);
+  // Go: the issue shows in Queued at once, newest on top, and the box is free; the pictures upload, then the issue
+  // goes straight to Ready in General platform work. The tray stays open.
   await tab.click('.fm-qt-compose .fm-qt-go');
-  await tab.locator('.fm-dc-toast',{hasText:'Filed FM-9'}).waitFor();
-  await tab.waitForTimeout(250);
-  assert.equal(await tab.locator('.fm-qt').isVisible(),false,'closed on Go');
+  assert.equal(await tab.locator('.fm-qt-group').first().locator('li').first().innerText().then(t=>t.trim()),'Map pin is offset','in Queued at once');
+  assert.equal(await tab.locator('.fm-qt-compose .fm-qt-text').inputValue(),'');assert.equal(await tab.locator('.fm-qt-compose .fm-qt-thumb').count(),0);
+  await tab.locator('.fm-qt-group').first().locator('li').first().locator('[data-qt-issue="FM-9"]').waitFor();
+  assert.equal(await tab.locator('.fm-qt').isVisible(),true,'open after Go');
   const uploads=tracker.filter(c=>c.path==='/uploads'),upload=uploads[0];
   assert.deepEqual(uploads.map(u=>u.headers['content-type']),['image/jpeg','image/png'],'each picture uploaded, in order');
   assert.equal(upload.headers['content-type'],'image/jpeg');assert.equal(upload.headers['x-filename'],undefined);
   const created=JSON.parse(tracker.filter(c=>c.method==='POST'&&c.path==='/issues').at(-1).body.toString());
   assert.equal(created.project,'w-gpw');assert.equal(created.status,'Ready');assert.equal('title' in created,false,'what is typed is the description; Tracker titles it');
   assert.match(created.description,/^Map pin is offset\n\n!\[Screenshot\]\(https:\/\/tracker\.1m8\.ai\/uploads\/shot\.jpg\)\n\n!\[Screenshot\]\(https:\/\/tracker\.1m8\.ai\/uploads\/shot\.jpg\)\n\n_Filed from the dev tray\. Page: \/ · Screen: 390×844 · App: FirstMate android 1\.0\.9_$/);
-  // Opened again: empty box, no screenshot, other workspace can be chosen; the menu button opens the full console.
-  await tab.evaluate(()=>window.dispatchEvent(new CustomEvent('fm:native:shake')));
-  await tab.waitForTimeout(1700);
-  await tab.evaluate(()=>window.dispatchEvent(new CustomEvent('fm:native:shake')));
-  await tab.locator('.fm-qt.fm-qt-in').waitFor();
-  assert.equal(await tab.locator('.fm-qt-text').inputValue(),'');
-  assert.equal(await tab.locator('.fm-qt-thumb').isVisible(),false);
+  // A queued issue, opened: what is sent (words and a new screenshot) is added to its description.
+  if(!(await tab.locator('.fm-qt-detail .fm-qt-reply').count()))await tab.click('[data-qt-issue="FM-1"]');
+  const reply=tab.locator('.fm-qt-detail .fm-qt-reply');await reply.waitFor();
+  await reply.locator('.fm-qt-reply-text').fill('Also the label');
+  await reply.locator('.fm-qt-reply-shot').click();await reply.locator('.fm-qt-thumb').waitFor();
+  await reply.locator('.fm-qt-send').click();
+  await tab.waitForFunction(()=>!document.querySelector('.fm-qt-reply .fm-qt-thumb'));
+  const patched=tracker.filter(c=>c.method==='PATCH'&&c.path==='/issues/FM-1');
+  assert.equal(patched.length,1);
+  assert.equal(JSON.parse(patched[0].body.toString()).description,'Steps here\n\n![Screenshot](https://tracker.1m8.ai/uploads/x.jpg)\n\nAlso the label\n\n![Screenshot](https://tracker.1m8.ai/uploads/shot.jpg)');
+  // One an agent has: a reply it sees, as the main app's reply box sends.
+  await tab.click('[data-qt-issue="FM-2"]');
+  const running=tab.locator('.fm-qt-detail .fm-qt-reply');await running.waitFor();
+  await running.locator('.fm-qt-reply-text').fill('Make it darker');
+  await running.locator('.fm-qt-send').click();
+  await tab.waitForFunction(()=>true);
+  await (async()=>{for(let i=0;i<50&&!tracker.some(c=>c.path==='/issues/FM-2/reply');i++)await tab.waitForTimeout(100);})();
+  assert.deepEqual(JSON.parse(tracker.find(c=>c.path==='/issues/FM-2/reply').body.toString()),{body:'Make it darker'});
+  assert.equal(tracker.some(c=>c.method==='PATCH'&&c.path==='/issues/FM-2'),false,'a running issue is never rewritten');
+  // Another workspace can be chosen; the menu button opens the full console.
   await tab.selectOption('.fm-qt-target select','w-other');
   await tab.waitForFunction(()=>true);
   await tab.click('.fm-qt-menu');
@@ -146,11 +165,11 @@ test('dev tray in a phone browser: devicemotion opens it, the screenshot is draw
   await tab.fill('.fm-qt-signin [name=tracker-email]','jack@test');await tab.fill('.fm-qt-signin [name=tracker-password]','pw');await tab.click('.fm-qt-signin button');
   await tab.locator('.fm-qt-group').first().waitFor();
   await tab.click('.fm-qt-shot');
-  await tab.locator('.fm-qt-thumb img').waitFor({timeout:15000});
-  const size=await tab.evaluate(async()=>{const img=document.querySelector('.fm-qt-thumb img');await img.decode();return [img.naturalWidth,img.naturalHeight];});
+  await tab.locator('.fm-qt-compose .fm-qt-thumb img').waitFor({timeout:15000});
+  const size=await tab.evaluate(async()=>{const img=document.querySelector('.fm-qt-compose .fm-qt-thumb img');await img.decode();return [img.naturalWidth,img.naturalHeight];});
   assert.ok(size[0]>=390&&size[1]>=844,'the whole screen: '+size);
   // The drawn page has the page's colour at the bottom, where the tray is: the tray is not in it.
-  const bottom=await tab.evaluate(async()=>{const img=document.querySelector('.fm-qt-thumb img'),c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d');g.drawImage(img,0,0);return [...g.getImageData(10,img.naturalHeight-20,1,1).data].slice(0,3);});
+  const bottom=await tab.evaluate(async()=>{const img=document.querySelector('.fm-qt-compose .fm-qt-thumb img'),c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d');g.drawImage(img,0,0);return [...g.getImageData(10,img.naturalHeight-20,1,1).data].slice(0,3);});
   assert.ok(Math.abs(bottom[0]-0xe8)<8&&Math.abs(bottom[2]-0xff)<8,'page colour under the tray: '+bottom);
   // FM-475: the page's CSS uses color-mix() (Chrome reports color(srgb ...), which html2canvas 1.4 could not parse),
   // and an open project window is a same-origin iframe: it is drawn as it is on screen, over its backdrop, from its
@@ -165,15 +184,15 @@ test('dev tray in a phone browser: devicemotion opens it, the screenshot is draw
    frame.contentDocument.body.style.background='#10c060';
   });
   await tab.click('.fm-qt-shot');
-  await tab.locator('.fm-qt-thumb img').waitFor({timeout:15000});
-  const drawn=await tab.evaluate(async()=>{const img=document.querySelector('.fm-qt-thumb img');await img.decode();const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d');g.drawImage(img,0,0);const k=img.naturalWidth/innerWidth,at=y=>[...g.getImageData(20*k,y*k,1,1).data].slice(0,3);return {backdrop:at(150),window:at(450),global:typeof window.html2canvas};});
+  await tab.locator('.fm-qt-compose .fm-qt-thumb img').waitFor({timeout:15000});
+  const drawn=await tab.evaluate(async()=>{const img=document.querySelector('.fm-qt-compose .fm-qt-thumb img');await img.decode();const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d');g.drawImage(img,0,0);const k=img.naturalWidth/innerWidth,at=y=>[...g.getImageData(20*k,y*k,1,1).data].slice(0,3);return {backdrop:at(150),window:at(450),global:typeof window.html2canvas};});
   assert.ok(drawn.backdrop[0]<0x80&&drawn.backdrop[2]<0x90,'the page is dimmed behind the window: '+drawn.backdrop);
   assert.ok(Math.abs(drawn.window[0]-0x10)<24&&Math.abs(drawn.window[1]-0xc0)<24&&Math.abs(drawn.window[2]-0x60)<24,'the window as it is on screen: '+drawn.window);
   assert.equal(drawn.global,'undefined','the page keeps its own window.html2canvas (none here)');
   await tab.evaluate(()=>document.querySelector('.fm-project-window-layer').remove());
-  await tab.fill('.fm-qt-text','Long note\nwith two lines');
+  await tab.fill('.fm-qt-compose .fm-qt-text','Long note\nwith two lines');
   await tab.click('.fm-qt-compose .fm-qt-go');
-  await tab.locator('.fm-dc-toast',{hasText:'Filed FM-9'}).waitFor();
+  await tab.locator('[data-qt-issue="FM-9"]').waitFor();
   const created=JSON.parse(tracker.filter(c=>c.method==='POST'&&c.path==='/issues').at(-1).body.toString());
   assert.equal('title' in created,false,'a long note is titled by Tracker');
   assert.match(created.description,/^Long note\nwith two lines\n\n!\[Screenshot\]/);

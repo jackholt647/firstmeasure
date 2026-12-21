@@ -94,3 +94,8 @@ html.fm-qt-capturing .fm-qt,html.fm-qt-capturing .fm-qt-backdrop{visibility:hidd
   .fm-qt-text{min-height:96px}
 }
 @media (prefers-reduced-motion:reduce){.fm-qt{transition:none}.fm-qt-spin i{animation:none}}
+.fm-qt-pending .fm-qt-row{cursor:default;opacity:.75}.fm-qt-pending .fm-qt-key{color:var(--qt-accent)}
+.fm-qt-reply{margin:12px 0 10px;padding:10px;border:1px solid var(--qt-line);border-radius:12px;background:#fcfcfd}
+.fm-qt-reply .fm-qt-text{min-height:56px;font-size:15px}
+.fm-qt-send{min-width:44px;font-size:15px}
+.fm-qt-reply .fm-qt-opts{margin-top:6px}

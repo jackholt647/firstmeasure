@@ -2,7 +2,8 @@
  *
  * The dev tray (docs/architecture/dev-console.md, "Quick tray"): on a phone, a shake opens a tray over the bottom half
  * of the page whose job is filing Tracker issues fast. A small header (target workspace, the full dev menu), a box for
- * the next issue with Go (straight to Ready in General platform work unless switched; Go closes the tray), a
+ * the next issue with Go (straight to Ready in General platform work unless switched; it shows in Queued at once and the
+ * tray stays open), an open issue's reply box (more words and pictures: added to a queued issue, a reply to a running one), a
  * screenshots of the page as it looks without the tray (as many as are taken) and pictures chosen from the device, and the
  * workspace's issues. Mounted by dev-console.js for the
  * dev console's audience only, so production never loads it. Everything it draws is data-fmr-ignore. Its 20-second
@@ -12,14 +13,14 @@
 const NS = 'dev-console';
 const T = (key, fallback) => window.PlatformLanguage?.text?.(NS, key, fallback) ?? fallback;
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-import { trackerClient, composeIssue, groupIssues, DEFAULT_WORKSPACE, TRACKER } from './tracker-client.js?v=20261221-shots';
+import { trackerClient, composeIssue, groupIssues, isQueued, DEFAULT_WORKSPACE, TRACKER } from './tracker-client.js?v=20261221-queue';
 import { watchShake, requestMotionPermission } from './shake.js?v=20261201-gp441';
 
-const VERSION = '20261221-shots';
+const VERSION = '20261221-queue';
 const DRAFT = 'fm-dev-tray-draft';
 const REFRESH_MS = 20000;
 const tracker = trackerClient();
-const state = { open: false, workspaces: [], workspace: null, view: 'open', issues: [], expanded: '', shots: [], busy: false, error: '', loading: false, loadedAt: 0 };
+const state = { open: false, workspaces: [], workspace: null, view: 'open', issues: [], expanded: '', shots: [], reply: { key: '', shots: [], busy: false, error: '' }, detail: null, busy: false, error: '', loading: false, loadedAt: 0 };
 let root, backdrop, layer = null, timer = 0, ctx = {};
 
 const draft = { get() { try { return localStorage.getItem(DRAFT) || ''; } catch (_) { return ''; } }, set(v) { try { v ? localStorage.setItem(DRAFT, v) : localStorage.removeItem(DRAFT); } catch (_) {} } };
@@ -139,7 +140,8 @@ async function refresh({ quiet = false } = {}) {
       state.workspaces = await tracker.workspaces();
       state.workspace = state.workspaces.find((w) => w.name === DEFAULT_WORKSPACE) || state.workspaces[0] || null;
     }
-    if (state.workspace) state.issues = await tracker.issues(state.workspace.id, state.view);
+    // Rows still being filed stay on top of what Tracker returns.
+    if (state.workspace) { const fetched = await tracker.issues(state.workspace.id, state.view); state.issues = [...state.issues.filter((i) => i.pending), ...fetched]; }
     state.error = ''; state.loadedAt = Date.now();
   } catch (error) { state.error = error.message; }
   state.loading = false;
@@ -152,14 +154,17 @@ const drawnKey = () => JSON.stringify([state.error, state.workspaces.map((w) => 
 async function submit() {
   const text = root.querySelector('.fm-qt-text');
   const body = text.value.trim();
-  if (state.busy) return;
   if (!body) { text.focus(); return; }
   if (!tracker.signedIn) { state.error = T('dc_tray_sign_in_first', 'Sign in to Tracker below first.'); render(); return; }
   if (!state.workspace) { state.error = T('dc_tray_no_workspace', 'No Tracker workspace to file into.'); render(); return; }
-  state.busy = true; state.error = ''; render();
+  // The issue shows in Queued at once, while its pictures upload and Tracker files it; the box is free for the next.
+  const shots = state.shots, local = `local-${Date.now()}`;
+  const pending = { key: local, pending: true, title: '', description: body, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+  state.shots = []; text.value = ''; draft.set('');
+  state.issues = [pending, ...state.issues]; state.error = ''; render();
   try {
     const screenshotUrls = [];
-    for (const shot of state.shots) { const url = (await tracker.upload(shot.blob))?.url; if (url) screenshotUrls.push(url); }
+    for (const shot of shots) { const url = (await tracker.upload(shot.blob))?.url; if (url) screenshotUrls.push(url); }
     const info = window.PhoneFeatures?.info?.();
     const issue = await tracker.create(composeIssue(body, {
       workspaceId: state.workspace.id, screenshotUrls,
@@ -169,24 +174,24 @@ async function submit() {
       editMode: (() => { try { return window.FirstMateEditMode?.where?.() || null; } catch (_) { return null; } })(),
       app: info ? `FirstMate ${info.platform} ${info.version}` : navigator.userAgent.slice(0, 160)
     }));
-    text.value = ''; draft.set(''); clearShots();
-    state.busy = false;
-    close();
-    ctx.toast?.(T('dc_tray_filed', 'Filed {key}').replace('{key}', issue?.key || ''));
+    for (const shot of shots) URL.revokeObjectURL(shot.url);
     window.PhoneFeatures?.haptic?.().catch?.(() => {});
-    state.issues = [issue, ...state.issues.filter((i) => i.id !== issue?.id)];
+    state.issues = [{ ...issue, created_at: issue?.created_at || pending.created_at }, ...state.issues.filter((i) => i.key !== local && i.id !== issue?.id)];
+    render();
   } catch (error) {
-    state.busy = false; state.error = error.message; render();
+    // Not filed: the row goes and what was typed and taken comes back to the box.
+    state.issues = state.issues.filter((i) => i.key !== local);
+    if (!text.value.trim()) { text.value = body; draft.set(body); }
+    state.shots = [...shots, ...state.shots]; state.error = error.message; render();
   }
 }
 
 // ---------------------------------------------------------------- screenshot
 
 /** The page as it looks with the tray closed: the app captures its web view; a browser renders the page. */
-async function takeShot() {
-  const button = root.querySelector('.fm-qt-shot');
+async function takeShot(button = root.querySelector('.fm-qt-shot'), list = state.shots) {
   button.disabled = true;
-  try { addShot(await capture()); }
+  try { addShot(await capture(), list); }
   catch (error) { state.error = error.message || T('dc_tray_screenshot_failed', 'The screenshot could not be taken.'); render(); }
   finally { button.disabled = false; }
 }
@@ -264,7 +269,7 @@ function script(src) {
   return new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(T('dc_tray_screenshot_failed', 'The screenshot could not be taken.'))); document.head.append(s); });
 }
 /** The pictures the next issue carries, in the order taken or chosen: screenshots and uploads alike. */
-function addShot(blob) { state.shots.push({ blob, url: URL.createObjectURL(blob) }); render(); }
+function addShot(blob, list = state.shots) { list.push({ blob, url: URL.createObjectURL(blob) }); list === state.shots ? render() : drawReplyShots(); }
 function removeShot(index) { const [gone] = state.shots.splice(index, 1); if (gone) URL.revokeObjectURL(gone.url); render(); }
 function clearShots() { for (const shot of state.shots) URL.revokeObjectURL(shot.url); state.shots = []; }
 
@@ -282,7 +287,7 @@ function render() {
   if (select.fmQtOptions !== choices) { select.innerHTML = choices; select.fmQtOptions = choices; }
   select.disabled = !state.workspaces.length;
   const go = $('.fm-qt-go');
-  go.disabled = state.busy; go.textContent = state.busy ? T('dc_tray_filing', 'Filing…') : T('dc_tray_go', 'Go');
+  go.disabled = false; go.textContent = T('dc_tray_go', 'Go');
   const thumbs = $('.fm-qt-thumbs');
   const drawn = state.shots.map((shot) => shot.url).join(' ');
   if (thumbs.fmQtShots !== drawn) {
@@ -316,35 +321,113 @@ function renderList(list) {
   list.querySelectorAll('[data-qt-view]').forEach((b) => { b.onclick = () => { state.view = b.dataset.qtView; state.issues = []; render(); refresh(); }; });
   list.querySelector('.fm-qt-refresh').onclick = () => refresh();
   list.querySelector('.fm-qt-signout').onclick = async () => { await tracker.signOut(); Object.assign(state, { workspaces: [], workspace: null, issues: [] }); render(); };
-  list.querySelectorAll('[data-qt-issue]').forEach((b) => { b.onclick = () => toggle(b.dataset.qtIssue, b.closest('li')); });
+  list.querySelectorAll('[data-qt-issue]').forEach((b) => { b.onclick = () => toggle(b.dataset.qtIssue); });
+  const open = state.expanded && list.querySelector(`[data-qt-issue="${CSS.escape(state.expanded)}"]`)?.parentElement?.querySelector('.fm-qt-detail');
+  if (open && !open.childElementCount && !open.dataset.qtLoading) loadDetail(state.expanded);
 }
 
 function row(issue) {
   const agent = issue.agent?.live ? `<span class="fm-qt-agent" title="${esc(T('dc_tray_agent_working', 'An agent is working on it'))}"><i class="fas fa-robot" aria-hidden="true"></i></span>` : '';
   const needs = issue.needs_input ? `<span class="fm-qt-badge">${esc(T('dc_tray_needs_input', 'Needs input'))}</span>` : '';
+  if (issue.pending) return `<li data-qt-key="${esc(issue.key)}" class="fm-qt-pending"><div class="fm-qt-row"><span class="fm-qt-key"><i class="fas fa-circle-notch fa-spin" aria-label="${esc(T('dc_tray_filing', 'Filing…'))}"></i></span><span class="fm-qt-ttl"><em>${esc(firstLine(issue.description))}</em></span></div></li>`;
   return `<li data-qt-key="${esc(issue.key)}"${state.expanded === issue.key ? ' class="fm-qt-open"' : ''}><button type="button" class="fm-qt-row" data-qt-issue="${esc(issue.key)}" aria-expanded="${state.expanded === issue.key}">
       <span class="fm-qt-key">${esc(issue.key)}</span>
-      <span class="fm-qt-ttl">${issue.title ? esc(issue.title) : `<em>${esc(T('dc_tray_titling', 'Titling…'))}</em>`}</span>
+      <span class="fm-qt-ttl">${issue.title ? esc(issue.title) : `<em>${esc(firstLine(issue.description) || T('dc_tray_titling', 'Titling…'))}</em>`}</span>
       ${needs}${agent}<time datetime="${esc(issue.updated_at || '')}">${esc(ago(issue.updated_at))}</time>
     </button>${state.expanded === issue.key ? '<div class="fm-qt-detail" data-patch-opaque></div>' : ''}</li>`;
 }
 
-async function toggle(key, li) {
+async function toggle(key) {
   state.expanded = state.expanded === key ? '' : key;
   render();
-  if (!state.expanded) return;
+  if (state.expanded) await loadDetail(key);
+}
+/** The open issue: its description, latest comments and the reply box. A redraw that moves rows (a new one filed above)
+ * can leave the detail empty; renderList then loads it again. */
+async function loadDetail(key) {
   const detail = root.querySelector(`[data-qt-issue="${CSS.escape(key)}"]`)?.parentElement?.querySelector('.fm-qt-detail');
   if (!detail) return;
+  detail.dataset.qtLoading = '1';
   detail.innerHTML = `<p class="fm-qt-empty">${esc(T('dc_tray_loading_issue', 'Loading…'))}</p>`;
   try {
     const [issue, comments] = await Promise.all([tracker.issue(key), tracker.comments(key).catch(() => [])]);
     if (state.expanded !== key) return;
     const latest = (comments || []).slice(-3);
+    state.detail = issue;
+    if (state.reply.key !== key) { clearReply(); state.reply.key = key; }
     detail.innerHTML = `${markdown(issue.description) || `<p class="fm-qt-empty">${esc(T('dc_tray_no_description', 'No description.'))}</p>`}
       ${latest.length ? `<h4>${esc(T('dc_tray_latest', 'Latest'))}</h4>${latest.map((c) => `<div class="fm-qt-comment"><b>${esc(c.author?.name || c.user?.name || '')}</b> <time>${esc(ago(c.created_at))}</time>${markdown(c.body, 600)}</div>`).join('')}` : ''}
+      ${replyForm(issue)}
       <a class="fm-qt-link" href="${esc(`${TRACKER}/issue/${issue.key}`)}" target="_blank" rel="noopener">${esc(T('dc_tray_open_in_tracker', 'Open {key} in Tracker').replace('{key}', issue.key))}</a>`;
+    wireReply(detail, issue);
   } catch (error) { detail.innerHTML = `<p class="fm-qt-error">${esc(error.message)}</p>`; }
+  finally { delete detail.dataset.qtLoading; }
 }
+
+// ---------------------------------------------------------------- changing an issue from the tray
+
+/** The reply box under an open issue: what to change, more screenshots or pictures, and Send. Queued, it is added to the
+ * issue's description (the worker has not read it yet); picked up, it goes to the agent as the main app's reply does. */
+function replyForm(issue) {
+  const queued = isQueued(issue);
+  return `<form class="fm-qt-reply" novalidate>
+      <div class="fm-qt-box">
+        <textarea class="fm-qt-text fm-qt-reply-text" rows="2" aria-label="${esc(queued ? T('dc_tray_add_to_issue', 'Add to this issue') : T('dc_tray_reply_agent', 'Reply to the agent'))}" placeholder="${esc(queued ? T('dc_tray_add_to_issue', 'Add to this issue') : T('dc_tray_reply_agent', 'Reply to the agent'))}"></textarea>
+        <button type="submit" class="fm-qt-go fm-qt-send" aria-label="${esc(T('dc_tray_send', 'Send'))}" title="${esc(T('dc_tray_send', 'Send'))}"><i class="fas fa-arrow-up" aria-hidden="true"></i></button>
+      </div>
+      <div class="fm-qt-opts">
+        <span class="fm-qt-thumbs fm-qt-reply-thumbs"></span>
+        <button type="button" class="fm-qt-chip fm-qt-pic fm-qt-reply-shot" aria-label="${esc(T('dc_tray_take_screenshot', 'Take a screenshot'))}" title="${esc(T('dc_tray_take_screenshot', 'Take a screenshot'))}"><i class="fas fa-camera" aria-hidden="true"></i></button>
+        <label class="fm-qt-chip fm-qt-pic fm-qt-add" title="${esc(T('dc_tray_add_pictures', 'Add pictures'))}"><i class="fas fa-image" aria-hidden="true"></i><input type="file" class="fm-qt-reply-add" accept="image/*" multiple aria-label="${esc(T('dc_tray_add_pictures', 'Add pictures'))}"></label>
+      </div>
+      <p class="fm-qt-error" role="alert" hidden></p>
+    </form>`;
+}
+function wireReply(detail, issue) {
+  const form = detail.querySelector('.fm-qt-reply');
+  if (!form) return;
+  form.querySelector('.fm-qt-reply-shot').onclick = (event) => takeShot(event.currentTarget, state.reply.shots);
+  form.querySelector('.fm-qt-reply-add').onchange = (event) => { for (const file of event.target.files || []) if (/^image\//.test(file.type)) addShot(file, state.reply.shots); event.target.value = ''; };
+  form.querySelector('.fm-qt-reply-thumbs').addEventListener('click', (event) => {
+    const remove = event.target.closest('.fm-qt-unshot');
+    if (!remove) return;
+    const [gone] = state.reply.shots.splice(Number(remove.dataset.qtShot), 1);
+    if (gone) URL.revokeObjectURL(gone.url);
+    drawReplyShots();
+  });
+  form.onsubmit = (event) => { event.preventDefault(); sendReply(form, issue); };
+  form.querySelector('.fm-qt-reply-text').addEventListener('keydown', (event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); sendReply(form, issue); } });
+  drawReplyShots();
+}
+function drawReplyShots() {
+  const box = root?.querySelector('.fm-qt-reply-thumbs');
+  if (box) box.innerHTML = state.reply.shots.map((shot, index) => `<span class="fm-qt-thumb"><img src="${esc(shot.url)}" alt="${esc(T('dc_tray_screenshot_alt', 'Screenshot to attach'))}"><button type="button" class="fm-qt-unshot" data-qt-shot="${index}" aria-label="${esc(T('dc_tray_screenshot_remove', 'Remove the screenshot'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></span>`).join('');
+}
+function clearReply() { for (const shot of state.reply.shots) URL.revokeObjectURL(shot.url); state.reply = { key: '', shots: [], busy: false, error: '' }; }
+async function sendReply(form, issue) {
+  const text = form.querySelector('.fm-qt-reply-text'), send = form.querySelector('.fm-qt-send'), error = form.querySelector('.fm-qt-error');
+  const words = text.value.trim();
+  if (state.reply.busy || (!words && !state.reply.shots.length)) { text.focus(); return; }
+  state.reply.busy = true; send.disabled = true; error.hidden = true;
+  send.innerHTML = '<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>';
+  try {
+    const urls = [];
+    for (const shot of state.reply.shots) { const url = (await tracker.upload(shot.blob))?.url; if (url) urls.push(url); }
+    const body = [words, ...urls.map((url) => `![Screenshot](${url})`)].filter(Boolean).join('\n\n');
+    // Read again first: a worker may have picked it up since it was opened.
+    const now = await tracker.issue(issue.key).catch(() => issue);
+    if (isQueued(now)) await tracker.update(issue.key, { description: [String(now.description || '').trim(), body].filter(Boolean).join('\n\n') });
+    else await tracker.reply(issue.key, body);
+    window.PhoneFeatures?.haptic?.().catch?.(() => {});
+    clearReply();
+    await loadDetail(issue.key);
+    refresh({ quiet: true });
+  } catch (failure) {
+    state.reply.busy = false; send.disabled = false; send.innerHTML = '<i class="fas fa-arrow-up" aria-hidden="true"></i>';
+    error.hidden = false; error.textContent = failure.message;
+  }
+}
+const firstLine = (text) => String(text || '').split('\n').map((line) => line.trim()).find((line) => line && !/^!\[/.test(line)) || '';
 
 /** Enough Markdown for a glance: paragraphs, Tracker's uploaded images as thumbnails, links as text. */
 function markdown(source, max = 1500) {

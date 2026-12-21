@@ -156,10 +156,10 @@ test('composeIssue: what is typed is the description, untitled for the titler; s
   assert.equal('title' in composeIssue('x'.repeat(121), { workspaceId: 'w' }), false);
 });
 
-test('groupIssues: in progress first, then ready, then backlog; newest first within a stage', () => {
-  const issue = (key, name, category, updated) => ({ key, status: { name, category, color: '#000' }, updated_at: updated });
-  const groups = groupIssues([issue('A', 'Ready', 'unstarted', '2026-11-01'), issue('B', 'In progress', 'started', '2026-11-02'), issue('C', 'Ready', 'unstarted', '2026-11-03'), issue('D', 'Draft', 'backlog', '2026-11-04')]);
-  assert.deepEqual(groups.map((g) => [g.name, g.issues.map((i) => i.key)]), [['In progress', ['B']], ['Ready', ['C', 'A']], ['Draft', ['D']]]);
+test('groupIssues: Queued first, newest filed on top (one still filing too), then in progress, then backlog', () => {
+  const issue = (key, name, category, updated, created) => ({ key, status: { name, category, color: '#000' }, updated_at: updated, created_at: created });
+  const groups = groupIssues([issue('A', 'Ready', 'unstarted', '2026-11-09', '2026-11-01'), issue('B', 'In progress', 'started', '2026-11-02'), issue('C', 'Ready', 'unstarted', '2026-11-03', '2026-11-03'), issue('D', 'Draft', 'backlog', '2026-11-04'), { key: 'local-1', pending: true, created_at: '2026-11-05' }]);
+  assert.deepEqual(groups.map((g) => [g.name, g.issues.map((i) => i.key)]), [['Queued', ['local-1', 'C', 'A']], ['In progress', ['B']], ['Draft', ['D']]]);
 });
 
 test('PhoneFeatures.screenshot: only with the screenshot capability; returns the image the app sent', async () => {
