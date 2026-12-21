@@ -2,14 +2,16 @@
 // The New appointment pop-up's blocks (GP-325, docs/architecture/flows.md): the flow `appointment_new` (config library
 // `flow_template/appointment_new`) names each piece as a `module` block over this file, `options.part` saying which:
 //
-//   type     the appointment type (the type cards on a phone; the whole settings row, with the project in it, on a page),
-//            its Advanced settings and New type sheets (the style's sheets), the Advanced head button
-//   project  which project, a new one, an address, or No project (a phone); on a page, the project in the settings row
+//   type     the appointment type cards, its Advanced settings and New type sheets (the style's sheets), the Advanced
+//            head button
+//   project  which project, a new one, an address, or No project; on a page New project opens its fields in a sheet
 //   new      the new project's fields (all optional); its Next makes the project (projects API, create only)
 //   when     the time: the summary, duration, the availability picker (availability.js) and who can go; its submit
 //            books through PlatformAPI.appointments.book (the appointments writer), with the type's configuration
 //   done     what was booked
 //
+// A phone and a page draw the same pieces: a phone one step at a time, a page side by side (the style's panels), with
+// the booking so far in the footer (`frame.summary`) and what was made in place of the panels (`frame.done`).
 // The style (`booking_dialog`, flows/styles/booking-dialog.js) draws the dialog, the progress and the footer; the host
 // (booking.js, FirstMateBooking.open) plays the flow and moves between steps. The pieces share one booking (the type's
 // configuration, the project, the slot), kept here per host: the host hands `ctx.services.booking` to every block.
@@ -33,6 +35,7 @@ function createdDetails(configuration, slot, where){
   return `${title && title !== clean(where) && title !== type ? `<p class="fm-booking-created-title">${esc(title)}</p>` : ''}<dl class="fm-booking-created-details">${row(STEP_LABELS.type, type)}${row(STEP_LABELS.project, where)}${row(STEP_LABELS.when, day, configuration.value.timing_mode === 'days' ? '' : slot?.label)}</dl>`;
 }
 /* The New project step's fields. Name and phone share a row with email under them, as in the project's details tray (FM-557). */
+const NEW_FIELDS_HTML = () => `<div class="fm-booking-fields">${newField('address', 'Address', 'text', '')}<div class="fm-booking-contact"><span class="fm-booking-caption">Customer</span><div class="fm-booking-contact-row">${newField('name', 'Name', 'text', '')}${newField('phone', 'Phone', 'tel', '')}</div>${newField('email', 'Email', 'email', '')}</div></div>`;
 const newField = (key, label, type, placeholder) => `<label class="fm-booking-field"><span>${label}</span><input type="${type}" data-new-field="${key}" autocomplete="off"${type === 'tel' ? ' inputmode="tel"' : type === 'email' ? ' inputmode="email" autocapitalize="off" spellcheck="false"' : ''} placeholder="${placeholder}" enterkeyhint="next"></label>`;
 const addressParts = (components) => {
   const out = { street_number:'', route:'', city:'', state:'', state_short:'', zip:'', country:'' };
@@ -164,12 +167,12 @@ function staffingNote(target, configuration, { dialog, workforceAnswer, runSetup
     if (!key) return;
     const crews = term('workforce.resource_group_plural', 'Crews'), subs = term('workforce.organization_connection_plural', 'Subcontractors');
     // One short note wherever there is a Setup (GP-184): nobody yet, or crews and subcontractors but none free.
-    const text = key === 'groups' ? `No ${crews.toLowerCase()} or ${subs.toLowerCase()} available` : 'No one is set up to do these yet.';
-    const blurb = 'It will be marked unassigned.';
+    const text = key === 'groups' ? `No ${crews.toLowerCase()} or ${subs.toLowerCase()} available` : 'No one to assign';
     const setup = staffSetup(groups ? 'teams' : role, { department_id: gap?.department_id, preset_id: config.preset_id });
     const note = document.createElement('div');
     note.className = 'fm-booking-staffing'; note.dataset.staffingNote = key; note.setAttribute('role', 'note');
-    note.innerHTML = `<span><strong>${esc(text)}</strong><small>${esc(blurb)}</small></span>${setup ? `<button type="button" class="fm-booking-staffing-setup" data-staffing-setup><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc('Set up')}</button>` : ''}`;
+    note.title = 'Booked unassigned';
+    note.innerHTML = `<i class="fas fa-user-slash" aria-hidden="true"></i><span><strong>${esc(text)}</strong></span>${setup ? `<button type="button" class="fm-booking-staffing-setup" data-staffing-setup><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc('Set up')}</button>` : ''}`;
     host.after(note);
     note.querySelector('[data-staffing-setup]')?.addEventListener('click', () => runSetup(setup));
   };
@@ -195,10 +198,10 @@ function createSession(hub){
   let configuration = null, select = null, picker = null, selected = null, saving = false, done = false, stale = true, started = false;
   let addressOverride = null, noProject = false, draft = null, creating = false, place = null, places = null;
   let advanceTimer = 0, sheetAdvances = false, advanced = null, advancedButton = null, typeSheet = null, typeEditor = null, savingType = false;
-  let projectControl = null, eventId = newEventId();
+  let eventId = newEventId(), newSheet = null;
   const newEvent = () => { eventId = newEventId(); };
   // The project popover greys out while its search is disabled (a class instead of a rule that searches the popover for a disabled input, GP-447).
-  const setProjectDisabled = (disabled) => { select?.setDisabled(disabled); projectControl?.classList.toggle('fm-ap-project-disabled', !!disabled); };
+  const setProjectDisabled = (disabled) => { select?.setDisabled(disabled); els.project?.classList.toggle('fm-ap-project-disabled', !!disabled); };
   const projectId = () => lockedProject || select?.value || '';
   const chosen = () => !!(projectId() || addressOverride || noProject);
   /* A type that needs a project (FM-557) offers neither No project nor a bare address. */
@@ -217,6 +220,18 @@ function createSession(hub){
     const type = configuration.presetLabel || 'Custom', where = whereText();
     const chip = (goto, icon, text) => goto ? `<button type="button" class="fm-booking-chip" data-goto="${goto}"><span aria-hidden="true">${icon}</span><span>${esc(text)}</span></button>` : `<span class="fm-booking-chip"><span aria-hidden="true">${icon}</span><span>${esc(text)}</span></span>`;
     return chip(hub.fixedType ? '' : 'type', '◆', type) + chip(lockedProject || !hub.parts.includes('project') ? '' : 'project', projectId() ? '▱' : '⌖', where);
+  }
+  /** A page's footer: the booking so far, as chips (the type in its colour, where, when). */
+  function pageSummary(){
+    if (!configuration) return '';
+    const value = configuration.value, color = configuration.typeColor || 'var(--primary,#d93025)';
+    const chip = (icon, text, cls = '') => text ? `<span class="fm-booking-chip${cls}">${icon}<span>${esc(text)}</span></span>` : '';
+    const at = selected ? new Date(selected.start_at || selected.start) : null;
+    const day = at && Number.isFinite(at.getTime()) ? at.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }) : '';
+    const time = value.timing_mode === 'days' ? `${value.duration_days || 1} day${(value.duration_days || 1) === 1 ? '' : 's'}` : clean(selected?.label);
+    return chip(`<span class="fm-booking-dot" style="--fm-dot:${esc(color)}" aria-hidden="true"></span>`, configuration.presetLabel || 'Custom', ' type')
+      + chip(`<i class="fas ${projectId() ? 'fa-house' : addressOverride ? 'fa-location-dot' : 'fa-ban'}" aria-hidden="true"></i>`, whereText(), projectId() || addressOverride ? '' : ' muted')
+      + (day ? chip('<i class="fas fa-calendar-day" aria-hidden="true"></i>', [day, time].filter(Boolean).join(' · '), ' when') : '');
   }
   /** The availability picker for the type and project as they are now (the time step, or the page). */
   function refresh(){
@@ -268,7 +283,7 @@ function createSession(hub){
   /* New appointment type: a type name and the type's settings in their own sheet. Save type adds it to the catalog
      for everyone, then this booking continues with it chosen (FM-558). */
   async function openTypeSheet(){
-    if (!configuration || done || saving || hub.current() !== 'type' || !typeSheet) return;
+    if (!configuration || done || saving || (!page && hub.current() !== 'type') || !typeSheet) return;
     clearTimeout(advanceTimer); sheetAdvances = false;
     typeEditor?.destroy(); typeEditor = null;
     const slot = typeSheet.body;
@@ -298,6 +313,20 @@ function createSession(hub){
     }
   }
 
+  /* The new project's fields in `el` (the New project step, or a page's sheet); Enter moves on, the last one submits. */
+  function mountNewFields(el, submit){
+    els.new = el;
+    el.innerHTML = NEW_FIELDS_HTML();
+    const fields = [...el.querySelectorAll('[data-new-field]')], addressInput = el.querySelector('[data-new-field="address"]');
+    places = placesAutocomplete(dialog, addressInput, (picked) => { place = picked; });
+    addressInput.addEventListener('input', () => { if (place && clean(addressInput.value) !== place.address) place = null; });
+    fields.forEach((input, index) => input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.isComposing || (input === addressInput && places?.open)) return;
+      event.preventDefault();
+      if (fields[index + 1]) fields[index + 1].focus(); else submit();
+    }));
+    return fields;
+  }
   /* New project: a fresh form each time, started from what was typed in the search. */
   function startNewProject(){
     if (saving || creating || !configuration || !els.new) return;
@@ -306,6 +335,7 @@ function createSession(hub){
     fields.forEach((field) => { field.value = ''; }); place = null;
     const typed = select?.value ? '' : clean(select?.input?.value);
     if (typed) els.new.querySelector(`[data-new-field="${/^\d/.test(typed) ? 'address' : 'name'}"]`).value = typed;
+    if (page) { newSheet.status.textContent = ''; newSheet.open(); setTimeout(() => (fields.find((field) => !field.value) || fields[0]).focus({ preventScroll:true }), 60); return; }
     hub.go('new');
   }
   /* Creates the project through the projects API (create only: the server starts its scope, projects/create.ts),
@@ -314,8 +344,9 @@ function createSession(hub){
     if (creating || saving || !draft) return false;
     const field = (key) => clean(els.new.querySelector(`[data-new-field="${key}"]`)?.value);
     const address = field('address'), name = field('name'), phone = field('phone'), email = field('email');
-    const section = els.new.closest('[data-step]') || els.new;
-    creating = true; section.inert = true; frame.status('Creating project…'); sync();
+    const section = page ? newSheet.scroller : els.new.closest('[data-step]') || els.new;
+    const say = (text) => { if (page) newSheet.status.textContent = text; else frame.status(text); };
+    creating = true; section.inert = true; say('Creating project…'); sync();
     try {
       if (!api.projects?.save) throw new Error('Projects are unavailable in this session.');
       if (!draft.created) {
@@ -335,11 +366,11 @@ function createSession(hub){
       window.dispatchEvent(new CustomEvent('fm:projects:refresh', { detail:{ redraw:true } }));
       select.setValue({ id, title:name || address || 'New Project' });
       useProject(id);
-      creating = false; section.inert = false; frame.status('');
+      creating = false; section.inert = false; say('');
       return 'when';
     } catch (error) {
       creating = false; section.inert = false; sync();
-      frame.status(error.message || 'Could not create the project.');
+      say(error.message || 'Could not create the project.');
       return false;
     }
   }
@@ -357,14 +388,15 @@ function createSession(hub){
       window.dispatchEvent(new CustomEvent('fm:calendar:refresh'));
       // What was booked, for a caller that records it (canvassing's knock names the event, GP-643).
       options.onBooked?.({ event_id:eventId, project_id:projectId(), event:booked?.event || null });
-      const where = page ? (select?.value ? clean(projectControl?.querySelector('input')?.value) || configuration.project.title : configuration.value.location?.address) : whereText();
+      const where = whereText();
       const details = createdDetails(configuration, selected, where);
       saving = false; stage.inert = false; done = true; frame.status('');
       picker?.destroy(); picker = null;
       if (page) {
-        els.when.querySelector('.fm-availability').innerHTML = `<div class="fm-booking-created fm-booking-created-inline"><p role="status">Event created.</p>${details}</div>`;
+        frame.done(`<div class="fm-booking-created"><h3 role="status" tabindex="-1">Event created</h3>${details}</div>`);
         setProjectDisabled(true);
         sync();
+        dialog.querySelector('[data-finish]')?.focus({ preventScroll:true });
         return true;
       }
       if (els.done) els.done.querySelector('[data-done-summary]').innerHTML = details;
@@ -384,11 +416,7 @@ function createSession(hub){
     if (started) return;
     started = true;
     try {
-      if (page) {
-        configuration = await window.FirstMateAppointmentConfiguration.mount(els.type.querySelector('[data-configuration]'), { orgId, projectControl, projectId:options.projectId,
-          typeIds:hub.typeIds, catalogAnswer:hub.catalog,
-          onChange:() => { newEvent(); refresh(); } });
-      } else {
+      {
         configuration = await window.FirstMateAppointmentConfiguration.mount(null, { orgId, projectId:lockedProject || options.projectId,
           typeIds:hub.typeIds, catalogAnswer:hub.catalog,
           slots:{ type:els.type.querySelector('[data-slot-type]'), quick:els.when?.querySelector('[data-slot-quick]') || document.createElement('div'), advanced:advanced.body },
@@ -402,7 +430,9 @@ function createSession(hub){
           } });
       }
       if (!dialog.isConnected) { configuration.destroy(); configuration = null; return; }
-      if (page) { setProjectDisabled(!!options.lockProject); refresh(); }
+      // A page starts with the type used last (or the first), so its times show at once; Custom stays one click away.
+      if (page && !configuration.value.preset_id && configuration.firstType) configuration.choose(configuration.firstType);
+      if (page) { setProjectDisabled(!!lockedProject); refresh(); }
       // The type chosen already (one type offered) and the time step first: its times start now that the type is here.
       else if (hub.current() === 'when') refresh();
       sync();
@@ -418,15 +448,11 @@ function createSession(hub){
   const PARTS = {
     type(el){
       els.type = el;
-      if (page) {
-        el.innerHTML = '<div data-configuration></div>';
-        return registered('type', { valid: () => true, destroy(){} });
-      }
       el.innerHTML = '<div data-slot-type></div>';
       // Advanced: the appointment's own settings in the style's sheet, opened from the head; New type in its own.
       advanced = frame.sheet({ id:'fm-booking-sheet', titleId:'fm-booking-sheet-title', title:'Advanced', done:'Done',
         onClose:({ focus }) => { if (sheetAdvances) { sheetAdvances = false; advanceFromType(); } else if (focus) advancedButton?.button.focus({ preventScroll:true }); } });
-      typeSheet = frame.sheet({ id:'fm-booking-type-sheet', titleId:'fm-booking-type-title', className:'fm-booking-type-sheet', title:'New appointment type', cancel:'Cancel', hint:'Saved for everyone. You book one next.', save:'Save type',
+      typeSheet = frame.sheet({ id:'fm-booking-type-sheet', titleId:'fm-booking-type-title', className:'fm-booking-type-sheet', title:'New appointment type', cancel:'Cancel', save:'Save type',
         onSave:() => void saveNewType(),
         onClose:({ focus }) => { setTimeout(() => { if (!typeSheet.isOpen()) { typeEditor?.destroy(); typeEditor = null; } }, reduceMotion() ? 0 : 280); if (focus) els.type.querySelector('[data-new-type]')?.focus({ preventScroll:true }); } });
       advancedButton = frame.headAction({ id:'advanced', data:'advancedOpen', label:'Advanced', icon:'sliders', controls:'fm-booking-sheet', onPress:() => openAdvanced() });
@@ -438,30 +464,24 @@ function createSession(hub){
     },
     project(el){
       els.project = el;
-      if (page) {
-        // On a page the project is a popover in the settings row (configuration.js puts it there).
-        projectControl = document.createElement('details'); projectControl.className = 'fm-ap-picker fm-ap-project';
-        projectControl.innerHTML = '<summary title="Optional project. Search existing projects, or leave unassigned and type an address."><span class="fm-ap-icon" aria-hidden="true">▱</span><span data-project-label>Project</span><span class="fm-ap-chevron"></span></summary><div class="fm-ap-popover"><div data-project></div></div>';
-        select = window.FirstMateProjectSelector.mount(projectControl.querySelector('[data-project]'), { orgId, projectId:options.projectId, onChange:() => {
-          newEvent();
-          projectControl.querySelector('[data-project-label]').textContent = projectControl.querySelector('input').value || 'Project';
-          configuration?.setProject(select.value); if (configuration) refresh();
-        }, onSelect:() => { projectControl.open = false; projectControl.querySelector('summary').focus(); } });
-        projectControl.addEventListener('toggle', () => { if (projectControl.open) projectControl.querySelector('input')?.focus(); });
-        select.ready.then(() => { projectControl.querySelector('[data-project-label]').textContent = projectControl.querySelector('input')?.value || 'Project'; });
-        return registered('project', { valid: () => true, destroy(){ select?.destroy(); } });
-      }
-      el.innerHTML = `<p class="fm-booking-hint" data-needs-project hidden></p><div data-project></div><div class="fm-booking-choices" data-choices><button type="button" class="fm-booking-choice new" data-new-project><span class="fm-booking-choice-icon" aria-hidden="true"></span><span>New project</span></button><button type="button" class="fm-booking-choice none" data-no-project aria-pressed="false"><span class="fm-booking-choice-icon" aria-hidden="true"></span><span>No project</span></button></div>`;
+      el.innerHTML = `<div data-project></div><div class="fm-booking-choices" data-choices><button type="button" class="fm-booking-choice new" data-new-project><span class="fm-booking-choice-icon" aria-hidden="true"></span><span>New project</span></button><button type="button" class="fm-booking-choice none" data-no-project aria-pressed="false"><span class="fm-booking-choice-icon" aria-hidden="true"></span><span>No project</span></button></div>`;
       el.querySelector('[data-new-project]').addEventListener('click', startNewProject);
       el.querySelector('[data-no-project]').addEventListener('click', chooseNoProject);
       select = window.FirstMateProjectSelector.mount(el.querySelector('[data-project]'), { orgId, projectId:options.projectId, inline:true, recent:false,
-        extraRows:(query) => query.length >= 4 && configuration && !needsProject() ? [{ title:`Use “${query}”`, subtitle:'Just the address — link a project later', onSelect:() => useAddress(query) }] : [],
+        extraRows:(query) => query.length >= 4 && configuration && !needsProject() ? [{ title:`Use “${query}”`, onSelect:() => useAddress(query) }] : [],
         onChange:useProject,
         onSelect:(value) => { noProject = !value && !needsProject(); sync(); hub.go('when'); } });
       /* Typing undoes the last choice (No project, or an address), so Next waits for a new one. */
       select.input.addEventListener('input', () => { noProject = false; if (addressOverride && configuration) { configuration.setLocation(addressOverride.before, false); addressOverride = null; changed(); } else sync(); });
       select.ready.then(() => { if (dialog.isConnected) sync(); });
       const choices = el.querySelector('[data-choices]');
+      // A page has no New project step: its fields open in a sheet, and Create project makes it.
+      if (page) {
+        newSheet = frame.sheet({ id:'fm-booking-new-sheet', titleId:'fm-booking-new-title', className:'fm-booking-new-sheet', title:'New project', cancel:'Cancel', save:'Create project',
+          onSave:async () => { if (await createProject()) newSheet.close({ focus:false }); },
+          onClose:({ focus }) => { draft = null; if (focus) el.querySelector('[data-new-project]')?.focus({ preventScroll:true }); } });
+        mountNewFields(newSheet.body, () => newSheet.saveButton.click());
+      }
       return registered('project', {
         valid: () => chosen(),
         nav: () => ({ actions:[{ id:'new-project', label:'New project', icon:'plus' }] }),
@@ -471,25 +491,17 @@ function createSession(hub){
         },
         refresh(){
           choices.hidden = !!clean(select?.input?.value);
-          const none = el.querySelector('[data-no-project]'), required = needsProject(), note = el.querySelector('[data-needs-project]');
+          const none = el.querySelector('[data-no-project]'), required = needsProject();
           none.hidden = required; none.setAttribute('aria-pressed', String(noProject));
-          note.hidden = !required; note.textContent = required ? (configuration.presetLabel ? `“${configuration.presetLabel}” needs a project.` : 'This appointment needs a project.') : '';
+          el.classList.toggle('fm-booking-project-locked', !!lockedProject);
+          if (lockedProject) choices.hidden = true;
         },
         focus(){ if (!select?.value) { select?.input?.focus({ preventScroll:true }); return true; } return false; },
         destroy(){ select?.destroy(); }
       });
     },
     new(el){
-      els.new = el;
-      el.innerHTML = `<div class="fm-booking-fields">${newField('address', 'Address', 'text', 'Start typing an address')}<div class="fm-booking-contact"><span class="fm-booking-caption">Customer</span><div class="fm-booking-contact-row">${newField('name', 'Name', 'text', 'Name')}${newField('phone', 'Phone', 'tel', 'Phone')}</div>${newField('email', 'Email', 'email', 'Email')}</div></div>`;
-      const fields = [...el.querySelectorAll('[data-new-field]')], addressInput = el.querySelector('[data-new-field="address"]');
-      places = placesAutocomplete(dialog, addressInput, (picked) => { place = picked; });
-      addressInput.addEventListener('input', () => { if (place && clean(addressInput.value) !== place.address) place = null; });
-      fields.forEach((input, index) => input.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' || event.isComposing || (input === addressInput && places?.open)) return;
-        event.preventDefault();
-        if (fields[index + 1]) fields[index + 1].focus(); else hub.advance();
-      }));
+      const fields = mountNewFields(el, () => hub.advance());
       return registered('new', {
         valid: () => !creating,
         // Previous goes back to the project's choices; Next makes the project.
@@ -501,13 +513,13 @@ function createSession(hub){
     },
     when(el){
       els.when = el;
-      el.innerHTML = page ? '<div class="fm-availability"></div>' : '<div class="fm-booking-summary" data-summary></div><div data-slot-quick></div><div class="fm-availability"></div>';
+      el.innerHTML = page ? '<div data-slot-quick></div><div class="fm-availability"></div>' : '<div class="fm-booking-summary" data-summary></div><div data-slot-quick></div><div class="fm-availability"></div>';
       return registered('when', {
-        valid: () => !!selected && !saving && (page || chosen()),
+        valid: () => !!selected && !saving && (page ? !needsProject() || !!projectId() : chosen()),
         nav: () => done ? { finish:true } : { submit:'Create event' },
         commit: () => book(),
         enter(){ if (stale) refresh(); },
-        refresh(){ const box = el.querySelector('[data-summary]'); if (box) box.innerHTML = summary(); },
+        refresh(){ const box = el.querySelector('[data-summary]'); if (box) box.innerHTML = summary(); if (page && !done) frame.summary?.(pageSummary()); },
         destroy(){ picker?.destroy(); }
       });
     },
