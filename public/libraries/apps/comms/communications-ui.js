@@ -173,5 +173,9 @@
   // organization's flags; unknown reads as on, as before the switch existed. Off: no Call center, no voicemail, no
   // browser phone; every call is dialed from the person's own phone and logged as an external call.
   const voiceOn=()=>{const known=Portal.CustomerPhone?.status?.voice_feature;if(typeof known==='boolean')return known;const flag=Portal.appFlags?.value?.('comms','voice',null);return typeof flag==='boolean'?flag:true;};
-  Portal.CommunicationsUI={voiceOn,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,empty,setupPanel,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};
+  // GP-695: whether FirstMate calling works right now: the switch is on and the company's browser calling is set up
+  // (the phone status reads settings.enabled false while comms.voice is off). Not known yet reads as off, so nothing that
+  // needs our phone (Auto dial, power dialing, taking incoming calls) shows until the status says it works.
+  const callingReady=()=>voiceOn()&&Portal.CustomerPhone?.status?.settings?.enabled===true;
+  Portal.CommunicationsUI={voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,empty,setupPanel,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};
 })();
