@@ -949,7 +949,7 @@
       input?.addEventListener('keydown', (event) => { if (event.key === 'Enter') create(); });
     }
 
-    // ============================================== INSIDE TEMPLATES: TILES
+    // ============================================== INSIDE TEMPLATES: TILES (web-editor.css is cached by this file's contents)
     // The studio's own tiles (documents.css .fmdx-tile, the same as Documents and Workflows): a picture of the page
     // drawn by the document renderer, the name, and one line of what matters (address, status). Templates' New makes
     // what the section holds, so nothing here repeats it.
