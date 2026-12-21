@@ -421,7 +421,7 @@ async function openPage(browser, viewport, options = {}){
   // options.windows (GP-701): the portal's shared window libraries and its main area, so People windows are real entity windows.
   if (options.windows) {
     await page.evaluate(() => { const main = document.createElement('main'); main.className = 'main'; main.style.cssText = 'position:fixed;inset:0;pointer-events:none'; document.body.append(main); });
-    for (const file of ['window-manager/window-manager.js', 'window-manager/window-shell.js']) await page.addScriptTag({ url:`http://people.test/libraries/${file}` });
+    for (const file of ['window-manager/window-manager.js', 'window-manager/window-shell.js', 'window-view-editor/window-view-editor.js']) await page.addScriptTag({ url:`http://people.test/libraries/${file}` });
   }
   for (const file of FILES) await page.addScriptTag({ url:`http://people.test/libraries/apps/people/${file}.js` });
   await page.evaluate(hoistSubtabs);
@@ -853,6 +853,76 @@ test('GP-701: a People window is a shared entity window: window controls, tabs i
     await win.locator('[data-window-action="close"]').click();
     await page.waitForFunction(() => !document.querySelector('.pp-win'));
     assert.equal(await page.evaluate(() => window.__closed), 1);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// GP-703: the window view editor in People windows: personal preferences, as the project and contact windows keep theirs.
+function stubWindowViews(){
+  window.__viewPatches = [];
+  window.Portal.currentUser = { permissions:{ manage_company_settings:true }, identity:{ preferences:{} } };
+  window.PlatformAPI.preferences = { patch:async (patch) => {
+    window.__viewPatches.push(JSON.parse(JSON.stringify(patch)));
+    const views = { ...(window.Portal.currentUser.identity.preferences.window_views || {}) };
+    for (const [kind, lists] of Object.entries(patch.window_views || {})) views[kind] = { ...(views[kind] || {}), ...lists };
+    return { preferences:{ window_views:views } };
+  } };
+}
+
+test('GP-703: People windows: the + edits the view, tabs unpin and reorder, and the choice is kept per person', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await openPage(browser, { width:1400, height:900 }, { windows:true, setup:stubWindowViews });
+    const shownTabs = () => page.locator('.pp-win .pp-tabs > [data-modal-tab]:not([hidden])').evaluateAll((buttons) => buttons.map((button) => button.dataset.modalTab));
+    await page.locator('[data-row-key="u9"] .pp-row-name').first().click();
+    const win = page.locator('.pp-win.fm-entity-window');
+    await win.waitFor();
+    await page.locator('.pp-win .pp-tabs > [data-wve-add]').waitFor();
+    assert.equal(await page.locator('.pp-win .pp-tabs > :last-child').getAttribute('data-wve-add'), '', 'the + is the last tab');
+    const start = await shownTabs();
+    assert.ok(start.length >= 3, `a person window has tabs to arrange: ${start}`);
+
+    await page.locator('.pp-win .pp-tabs > [data-wve-add]').click();
+    await page.locator('.pp-modal-panels > .fm-wve-overlay[data-window-view-editor="person"]').waitFor();
+    await page.waitForFunction(() => !document.querySelector('.pp-win').classList.contains('fm-sidebar-open'));
+    assert.equal(await page.locator('.fm-wve-tile[data-wve-app]').count(), start.length, 'one tile per tab');
+
+    // Unpin the second tab with its pin on the strip.
+    await page.locator(`.pp-win .pp-tabs > [data-modal-tab="${start[1]}"] .fm-wve-tab-pin`).click();
+    await page.waitForFunction(() => window.__viewPatches.some((patch) => patch.window_views?.person?.unpinned));
+    assert.deepEqual((await page.evaluate(() => window.__viewPatches)).find((patch) => patch.window_views.person.unpinned).window_views.person.unpinned, [`person.${start[1]}`]);
+
+    // Drag the last tab to the front.
+    const last = start[start.length - 1];
+    await page.locator(`.pp-win .pp-tabs > [data-modal-tab="${last}"]`).dragTo(page.locator(`.pp-win .pp-tabs > [data-modal-tab="${start[0]}"]`), { targetPosition:{ x:4, y:10 } });
+    await page.waitForFunction(() => window.__viewPatches.some((patch) => patch.window_views?.person?.order));
+    const order = (await page.evaluate(() => window.__viewPatches)).filter((patch) => patch.window_views?.person?.order).pop().window_views.person.order;
+    assert.equal(order[0], `person.${last}`, `the dragged tab leads the saved order: ${order}`);
+    assert.equal(order.length, start.length, 'every tab keeps a place');
+
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.fm-wve-overlay:not(.closing)'));
+    assert.equal(await win.count(), 1, 'Escape closes the editor, not the window');
+    await page.waitForFunction(() => document.querySelector('.pp-win').classList.contains('fm-sidebar-open'));
+    const now = await shownTabs();
+    assert.equal(now[0], last);
+    assert.ok(!now.includes(start[1]) || await page.locator(`[data-modal-tab="${start[1]}"]`).getAttribute('aria-selected') === 'true', 'an unpinned tab shows only while open');
+
+    // Closed and opened again, the window keeps the person's view; another kind is not touched.
+    await win.locator('[data-window-action="close"]').click();
+    await page.waitForFunction(() => !document.querySelector('.pp-win'));
+    await page.locator('[data-row-key="u9"] .pp-row-name').first().click();
+    await win.waitFor();
+    await page.locator('.pp-win .pp-tabs > [data-wve-add]').waitFor();
+    const again = await shownTabs();
+    assert.equal(again[0], last, 'the order is kept');
+    assert.ok(!again.includes(start[1]), 'the unpinned tab is not a tab');
+    assert.equal(await page.locator('.pp-win .pp-tabs > [aria-selected="true"]').getAttribute('data-modal-tab'), last, 'it opens on the first tab in the person\'s order');
+    // The unpinned tab still opens from the editor, and shows while it is open.
+    await page.locator('.pp-win .pp-tabs > [data-wve-add]').click();
+    await page.locator(`.fm-wve-open[data-wve-open="person.${start[1]}"]`).click();
+    await page.waitForFunction((id) => { const button = document.querySelector(`.pp-win .pp-tabs > [data-modal-tab="${id}"]`); return button && !button.hidden && button.getAttribute('aria-selected') === 'true'; }, start[1]);
+    assert.ok(!(await page.evaluate(() => window.__viewPatches)).some((patch) => Object.keys(patch.window_views || {}).some((kind) => kind !== 'person')));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

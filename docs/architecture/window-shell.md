@@ -114,6 +114,8 @@ screen with the summary at the top of the content, collapsed to who it is. Calle
 and name the title icon (`icon`). Every open and close dispatches `fm:people-entity-open` / `fm:people-entity-close`.
 Scheduling's resource buttons open the assignee's People window through the embedded People page, which steps out
 of sight once the window is open and closes with it.
+A person, group or outside company window (`viewKind` `person`, `group`, `company`) has the
+[window view editor](window-view-editor.md): the `+` at the end of its tabs, pins and the person's tab order (GP-703).
 
 ## What a project document loads
 
