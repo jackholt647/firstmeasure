@@ -10,6 +10,17 @@
   const locale = () => window.PlatformLanguage?.formatLocale?.() || document.documentElement.lang || navigator.language;
   const text = value => window.PlatformLanguage?.text?.('date-time-picker', value, value) ?? value;
   let active = null;
+  const deviceZone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { return 'UTC'; } })();
+  let zoneOptions = null;
+  function zoneSelect(current) {
+    if (!zoneOptions) {
+      let zones = [];
+      try { zones = Intl.supportedValuesOf('timeZone'); } catch (_) {}
+      zoneOptions = zones.map(z => { let short = ''; try { short = new Intl.DateTimeFormat(locale(),{timeZone:z,timeZoneName:'short'}).formatToParts(Date.now()).find(p=>p.type==='timeZoneName')?.value || ''; } catch (_) {} return [z, z.split('/').pop().replace(/_/g,' ') + (short ? ` (${short})` : '')]; });
+    }
+    const list = zoneOptions.some(([z]) => z === current) ? zoneOptions : [[current, current], ...zoneOptions];
+    return `<select class="zone" data-zone aria-label="${text('Time zone')}">${list.map(([z,label]) => `<option value="${esc(z)}"${z===current?' selected':''}>${esc(label)}</option>`).join('')}</select>`;
+  }
   const style = document.createElement('style');
   style.textContent = `${selector}{cursor:pointer} ${selector}::-webkit-calendar-picker-indicator{opacity:.6;pointer-events:none}`;
   document.head.append(style);
@@ -23,6 +34,8 @@
     .footer{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}.footer .spacer{flex:1}.primary{background:var(--accent);color:var(--on-accent);font-weight:600}.primary:hover{background:var(--accent);filter:brightness(.93)}.error{font-size:12px;color:#b42318;margin-top:10px}.error:empty{display:none}
     .time input{padding-inline:0;text-align:center;appearance:textfield;-moz-appearance:textfield}.time input::-webkit-inner-spin-button,.time input::-webkit-outer-spin-button{-webkit-appearance:none;appearance:none;display:none;margin:0}
     .custom-time{margin:8px 5px 0 3px}.custom-time summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:#f3f5fa;color:#202638;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;list-style:none}.custom-time summary::-webkit-details-marker{display:none}.custom-time summary::after{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 2px 3px 0}.custom-time[open] summary::after{transform:rotate(225deg);margin-bottom:0}.custom-time .time{margin:6px 0 0}.custom-time small{display:block;color:#788196;font-size:11px;line-height:1.4;margin:5px 2px 0}
+    .combined .time-section{display:flex;flex-direction:column}.combined .slots{flex:1 1 194px;min-height:0;contain:size}.combined .time-title{margin-bottom:6px}
+    .zone{min-width:0;max-width:220px;height:32px;border:1px solid var(--line);border-radius:8px;padding:0 6px;color:inherit;background:#fff;font-size:12px}
     .reminder-layout .year{font-weight:700}.reminder-layout .time-section{display:flex;flex-direction:column}.reminder-layout .slots{flex:1 1 194px;min-height:0;contain:size}
     @media(max-width:520px){.picker{padding:12px}.combined .layout{grid-template-columns:minmax(0,1fr) 128px;gap:10px}.combined .time-section{padding-left:9px}.quick{flex-wrap:wrap;gap:3px}.quick button{font-size:10px;padding:6px}.navigation{gap:2px}.navigation button{padding:6px}.month{font-size:12px}.year{width:53px;font-size:12px;padding:4px}.days{gap:1px}.days button{font-size:11px;height:32px}.slots{height:194px;padding-right:5px}.slots button{font-size:12px;padding:8px 2px}.time-date{font-size:10px}}
   `;
@@ -75,6 +88,8 @@
     let chosenDate = hasDate && parts[0] ? parts[0] : dateKey(now);
     let chosenTime = (kind === 'time' ? parts[0] : parts[1]) || `${pad(now.getHours())}:${pad(now.getMinutes())}`;
     let customExpanded = false;
+    // `data-time-zone` on a date/time field adds a time zone choice; Apply writes it back to that attribute.
+    let zone = hasTime && input.hasAttribute('data-time-zone') ? input.dataset.timeZone || deviceZone : null;
     let month = localDate(chosenDate); month.setDate(1);
     const seconds = hasTime && (Number(input.step) > 0 && Number(input.step) % 60 !== 0 || chosenTime.split(':').length > 2 || input.step === 'any');
     const fractional = seconds && (input.step === 'any' || (Number(input.step) > 0 && Number(input.step) < 1) || chosenTime.includes('.'));
@@ -113,8 +128,9 @@
     }
     function commit(value, refresh = true) {
       if (!validateCandidate(value)) return false;
-      const changed = input.value !== value;
+      const changed = input.value !== value || (zone != null && input.dataset.timeZone !== zone);
       input.value = value;
+      if (zone != null) input.dataset.timeZone = zone;
       if (!options.mount) close();
       else if (refresh) render();
       if (changed) { input.dispatchEvent(new Event('input',{bubbles:true})); input.dispatchEvent(new Event('change',{bubbles:true})); }
@@ -162,8 +178,8 @@
       }
       const custom = hasTime ? `<div class="time" role="group" aria-label="${text('Custom time')}"><label><input aria-label="${text('Hour')}" data-time="hour" type="number" inputmode="numeric" min="${hour12?1:0}" max="${hour12?12:23}" value="${pad(hour12?Number(h)%12||12:Number(h))}"></label><span>:</span><label><input aria-label="${text('Minute')}" data-time="minute" type="number" inputmode="numeric" min="0" max="59" value="${m}"></label>${seconds?`<span>:</span><label><input aria-label="${text('Second')}" data-time="second" type="number" inputmode="decimal" min="0" max="59.999" step="${fractional?'0.001':'1'}" value="${s}"></label>`:''}${hour12?`<button type="button" class="period" data-period aria-label="${text('Toggle AM/PM')}">${Number(h)>=12?'PM':'AM'}</button>`:''}</div>` : '';
       const customControl = options.customTimeDropdown && hasTime ? `<details class="custom-time" ${customExpanded?'open':''}><summary>${text('Custom time')}</summary>${custom}<small>${text('Enter an exact hour and minute.')}</small></details>` : custom;
-      const times = hasTime ? `<section class="time-section"><span class="time-title">${text('Select a time')}</span>${hasDate?`<span class="time-date">${esc(new Intl.DateTimeFormat(locale(),{month:'short',day:'numeric'}).format(localDate(chosenDate)))}</span>`:''}<div class="slots" role="group" aria-label="${text('Available times')}">${slotMarkup}</div>${customControl}</section>` : '';
-      shadow.innerHTML = `<style>${css}</style><div class="picker ${hasDate&&hasTime?'combined':hasTime?'time-only':''} ${options.reminderLayout?'reminder-layout':''}" role="dialog" aria-label="${esc(name)}"><div class="heading"><strong>${text(hasDate?hasTime?'Select date & time':'Choose date':'Choose time')}</strong><button type="button" data-close aria-label="${text('Close picker')}">×</button></div><div class="layout">${hasDate?`<section class="calendar">${calendar}</section>`:''}${times}</div><div class="error" role="alert"></div><div class="footer"><button type="button" data-clear ${input.required?'disabled':''}>${text('Clear')}</button><span class="spacer"></span><button type="button" data-close>${text('Cancel')}</button><button type="button" class="primary" data-apply>${text('Apply')}</button></div></div>`;
+      const times = hasTime ? `<section class="time-section"><span class="time-title">${hasDate?esc(new Intl.DateTimeFormat(locale(),{weekday:'short',month:'short',day:'numeric'}).format(localDate(chosenDate))):text('Select a time')}</span><div class="slots" role="group" aria-label="${text('Available times')}">${slotMarkup}</div>${customControl}</section>` : '';
+      shadow.innerHTML = `<style>${css}</style><div class="picker ${hasDate&&hasTime?'combined':hasTime?'time-only':''} ${options.reminderLayout?'reminder-layout':''}" role="dialog" aria-label="${esc(name)}"><div class="heading"><strong>${text(hasDate?hasTime?'Select date & time':'Choose date':'Choose time')}</strong><button type="button" data-close aria-label="${text('Close picker')}">×</button></div><div class="layout">${hasDate?`<section class="calendar">${calendar}</section>`:''}${times}</div><div class="error" role="alert"></div><div class="footer">${input.required?'':`<button type="button" data-clear>${text('Clear')}</button>`}${zone!=null?zoneSelect(zone):''}<span class="spacer"></span><button type="button" data-close>${text('Cancel')}</button><button type="button" class="primary" data-apply>${text('Apply')}</button></div></div>`;
       if (options.mount) {
         shadow.querySelector('style').textContent += ':host{position:static!important;display:block;z-index:auto!important}.picker{width:100%!important;max-width:none;max-height:none;box-shadow:none;border:0;padding:0}.heading,.footer{display:none}';
         shadow.querySelector('.picker').setAttribute('role','group');
@@ -234,6 +250,7 @@
       shadow.querySelector(b.hasAttribute('data-period')?'[data-period]':`[data-slot="${b.dataset.slot}"]`)?.focus();
     });
     shadow.addEventListener('change', event => {
+      if (event.target.matches('[data-zone]')) { zone = event.target.value; if (options.mount && readTime()) commit(candidate(), false); return; }
       // Preserve the custom fields while tabbing between them; rebuilding on
       // blur detaches the next field before the user can finish their time.
       if(options.mount && event.target.matches('[data-time]') && readTime()) commit(candidate(), false);

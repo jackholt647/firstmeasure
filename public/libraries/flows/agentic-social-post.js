@@ -1,5 +1,9 @@
-// Shared agentic Flow source. The host owns navigation and chat. Only a human gesture
-// can open the OS share sheet. Network rules and permission checks live on the server.
+// Shared agentic Flow source: the social post composer. The host owns navigation and chat; the agent
+// writes straight into the post (set.social_caption / set.social_title). Only a human gesture can open
+// the OS share sheet. Network rules and permission checks live on the server (social/publication.ts).
+//
+// One screen, no scrolling: the networks to post to, the post being written, how it looks on each
+// chosen network, and when it goes out. Text that explains the UI lives in tooltips, never in the layout.
 (function (root) {
   'use strict';
   const sessions = new WeakMap();
@@ -13,154 +17,198 @@
     threads: 'threads.svg',
     x: 'x.svg',
   };
-  function destinationMark(key) {
-    const file = icons[key];
-    if (!file) return '';
-    return file.includes('.')
-      ? `<img alt="" width="22" height="22" src="/libraries/service-icons/${file}">`
-      : `<i class="fas fa-${file}" aria-hidden="true"></i>`;
-  }
+  const mark = (key, size = 22) =>
+    icons[key] ? `<img alt="" width="${size}" height="${size}" src="/libraries/service-icons/${icons[key]}">` : '';
   const esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const icon = (name) => '<i aria-hidden="true" class="fas fa-' + name + '"></i>';
   const empty = () => ({ text: '', title: '', channels: [], media_ids: [] });
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  function local(date) {
-    return new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const button = (id, label, symbol, cls = '', tip = '') =>
+    `<button type="button" class="${cls}" data-do="${id}"${tip ? ` aria-label="${esc(tip)}" data-fm-tooltip="${esc(tip)}"` : ''}>${symbol ? icon(symbol) : ''}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
+
+  // ---- Time: the post goes out at a wall-clock time in a zone (the company's unless changed in the picker) ----
+  const deviceZone = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch (_) {
+      return 'UTC';
+    }
+  })();
+  const companyZone = () => root.FirstMateCompanyTime?.zone?.() || deviceZone;
+  const pad = (n) => String(n).padStart(2, '0');
+  function partsIn(zone, ms) {
+    const p = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+      .formatToParts(new Date(ms))
+      .forEach((x) => (p[x.type] = Number(x.value)));
+    return p;
   }
-  function tomorrow() {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    d.setHours(9, 0, 0, 0);
-    return local(d);
+  const offsetIn = (zone, ms) => {
+    const p = partsIn(zone, ms);
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second) - (ms - (ms % 1000));
+  };
+  /** The instant a wall clock in `zone` reads `wall` ("2026-12-24T09:00"). */
+  function instant(wall, zone) {
+    const guess = Date.parse(wall + ':00Z');
+    if (!Number.isFinite(guess)) return NaN;
+    try {
+      const first = guess - offsetIn(zone, guess);
+      return guess - offsetIn(zone, first);
+    } catch (_) {
+      return NaN;
+    }
   }
-  const button = (id, label, symbol, cls = '') =>
-    '<button type="button" class="' +
-    cls +
-    '" data-do="' +
-    id +
-    '">' +
-    (symbol ? icon(symbol) : '') +
-    esc(label) +
-    '</button>';
+  function tomorrowAtNine(zone) {
+    const p = partsIn(zone, Date.now() + 86400000);
+    return `${p.year}-${pad(p.month)}-${pad(p.day)}T09:00`;
+  }
+  const wallLabel = (wall) => {
+    const ms = Date.parse(wall + ':00Z');
+    return Number.isFinite(ms)
+      ? new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(ms)
+      : 'Pick a time';
+  };
+  const zoneLabel = (zone) => {
+    try {
+      return new Intl.DateTimeFormat(undefined, { timeZone: zone, timeZoneName: 'short' }).formatToParts(Date.now()).find((p) => p.type === 'timeZoneName')?.value || zone;
+    } catch (_) {
+      return zone;
+    }
+  };
+
+  // ---- How each network shows a post: limits on what is visible before "more", and the frame around it ----
+  const FOLD = { facebook: 240, instagram: 125, linkedin: 210, tiktok: 90, google: 280, youtube: 0, x: 0, threads: 0 };
+
   function styles() {
     if (document.getElementById('fm-social-css')) return;
     const css = document.createElement('style');
     css.id = 'fm-social-css';
     css.textContent = `
-.fm-social{--line:var(--fm-border,#e4e7ec);--line-strong:var(--fm-border-strong,#d0d5dd);--sheet:var(--fm-surface,#fff);--soft:var(--fm-surface-2,#f9fafb);--ink:var(--fm-text,#101828);--quiet:var(--fm-text-3,#667085);--faint:#98a2b3;--brand:var(--primary-readable,#b42318);--ok:#067647;container:post / inline-size;color:var(--ink);font:inherit;font-size:14px;line-height:1.45;max-width:1080px;margin:0 auto;padding:0;text-align:left;display:flex;flex-direction:column;gap:0;min-height:100%}
+.fm-social{--line:var(--fm-border,#e4e7ec);--line-strong:var(--fm-border-strong,#d0d5dd);--sheet:var(--fm-surface,#fff);--soft:var(--fm-surface-2,#f9fafb);--ink:var(--fm-text,#101828);--quiet:var(--fm-text-3,#667085);--brand:var(--primary-readable,#b42318);--ok:#067647;--bad:var(--fm-danger,#b42318);container:post / inline-size;color:var(--ink);font:inherit;font-size:14px;line-height:1.45;text-align:left;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0;height:100%}
 .fm-social *{box-sizing:border-box}
 .fm-social [hidden]{display:none!important}
 .fm-social :is(h2,h3,p){margin:0}
-.fm-social :is(input,textarea,select){font:inherit;color:inherit;max-width:100%;border-radius:10px;background:var(--sheet);border:1px solid var(--line-strong);padding:9px 12px;min-height:42px}
-.fm-social :is(input,textarea,select):focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent)}
-.fm-social :is(button,a):focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.fm-social small,.fm-social .note{color:var(--quiet);font-size:12.5px;font-weight:500;overflow-wrap:anywhere}
-.fm-social .warning{color:var(--fm-danger,#b42318)}
+.fm-social :is(button,a,[tabindex]):focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.fm-social .warning{color:var(--bad)}
 
 /* Buttons */
-.fm-social .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:0 13px;border:1px solid var(--line-strong);border-radius:10px;background:var(--sheet);color:var(--fm-text-2,#344054);font:inherit;font-size:13px;font-weight:650;white-space:nowrap;cursor:pointer;text-decoration:none}
+.fm-social .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--sheet);color:var(--fm-text-2,#344054);font:inherit;font-size:13px;font-weight:650;white-space:nowrap;cursor:pointer;text-decoration:none}
 .fm-social .btn:hover:not(:disabled){background:var(--soft)}
 .fm-social .btn:disabled{opacity:.5;cursor:default}
 .fm-social .btn.quiet{border-color:transparent;background:transparent}
 .fm-social .btn.quiet:hover:not(:disabled){background:var(--fm-surface-3,#f2f4f7)}
-.fm-social .btn.link{border-color:transparent;background:transparent;color:var(--brand);padding:0 8px}
-.fm-social .btn.link:hover:not(:disabled){background:color-mix(in srgb,var(--brand) 7%,transparent)}
-.fm-social .btn.primary{min-height:42px;padding:0 18px;border-color:transparent;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:14px;font-weight:700}
-.fm-social .btn.primary:hover:not(:disabled){background:var(--primary,#d93025);filter:brightness(.94)}
-.fm-social .btn.small{min-height:30px;padding:0 10px;font-size:12.5px;border-radius:8px}
-.fm-social .btn i{font-size:.95em}
+.fm-social .btn.icon{width:32px;min-height:32px;padding:0;border-color:transparent;background:transparent;color:var(--quiet)}
+.fm-social .btn.icon:hover:not(:disabled){background:var(--fm-surface-3,#f2f4f7);color:var(--ink)}
+.fm-social .btn.primary{min-height:40px;padding:0 18px;border-color:transparent;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:14px;font-weight:700}
+.fm-social .btn.primary:hover:not(:disabled){filter:brightness(.94)}
 
-/* Layout: the post on the left, where and when on the right; one column when the widget is narrow */
-.fm-social .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 36px;align-items:start}
-.fm-social .side{display:flex;flex-direction:column;min-width:0}
-@container post (min-width:900px){.fm-social .grid{grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr)}.fm-social .side>.card:first-child{border-top:0;padding-top:6px}.fm-social .side .nets{grid-template-columns:minmax(0,1fr)}}
-/* Sections are flat: a heading and its content, divided by a hairline. Only the editor and the network tiles are boxes. */
-.fm-social .card{min-width:0;display:flex;flex-direction:column;gap:12px;padding:22px 0;border-top:1px solid var(--line)}
-.fm-social>.card:first-child,.fm-social .grid>.card:first-child,.fm-social>.card-head+.card{border-top:0;padding-top:6px}
-.fm-social .card-head{display:flex;align-items:center;gap:10px;min-height:32px}
-.fm-social .card-head h3{flex:1;min-width:0;margin:0;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--quiet)}
-.fm-social .status:empty{display:none}
-.fm-social .status{padding:10px 14px;border-radius:12px;background:var(--soft);font-size:13px;font-weight:600}
+/* Networks: one logo each. Chosen ones are in colour; a green dot means FirstMate posts there itself. */
+.fm-social .nets{display:flex;flex-wrap:wrap;gap:6px;flex:none}
+.fm-social .net{position:relative;width:40px;height:40px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:11px;background:var(--sheet);cursor:pointer}
+.fm-social .net img{width:22px;height:22px;object-fit:contain;filter:grayscale(1);opacity:.45;transition:filter .12s,opacity .12s}
+.fm-social .net[data-channel=x] img,.fm-social .pv-head img[data-x]{background:#000;border-radius:5px;padding:4px}
+.fm-social .net:hover img{opacity:.8}
+.fm-social .net[aria-pressed=true]{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand);background:color-mix(in srgb,var(--brand) 5%,var(--sheet))}
+.fm-social .net[aria-pressed=true] img{filter:none;opacity:1}
+.fm-social .net.on::after{content:'';position:absolute;right:3px;bottom:3px;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px var(--sheet)}
 
-/* Write / Preview */
-.fm-social .tabs{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--fm-surface-3,#f2f4f7)}
-.fm-social .tabs button{min-height:28px;padding:0 11px;border:0;border-radius:8px;background:transparent;color:var(--quiet);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
-.fm-social .tabs button[aria-pressed=true]{background:var(--sheet);color:var(--ink);box-shadow:0 1px 3px rgba(16,24,40,.12)}
-
-/* The post */
-.fm-social .editor{border:1px solid var(--line-strong);border-radius:14px;background:var(--sheet);overflow:hidden}
+/* The body: writing and the previews. Side by side when wide, stacked when not. */
+.fm-social .body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px}
+@container post (min-width:860px){.fm-social .body{grid-template-columns:minmax(300px,.85fr) minmax(0,1.15fr);grid-template-rows:minmax(0,1fr)}.fm-social .editor textarea{max-height:none}.fm-social .compose,.fm-social .editor{height:100%}}
+.fm-social .compose{display:flex;flex-direction:column;gap:8px;min-height:0}
+.fm-social .yt-title{font:inherit;font-weight:600;border:1px solid var(--line-strong);border-radius:10px;padding:8px 12px;min-height:38px;background:var(--sheet);color:inherit;width:100%}
+.fm-social .editor{display:flex;flex-direction:column;min-height:0;border:1px solid var(--line-strong);border-radius:14px;background:var(--sheet);overflow:hidden;transition:box-shadow .3s}
 .fm-social .editor:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent)}
-.fm-social .editor.is-drop{border-color:var(--brand);border-style:dashed;background:color-mix(in srgb,var(--brand) 4%,var(--sheet))}
-.fm-social .editor textarea{display:block;width:100%;min-height:150px;max-height:440px;padding:16px;border:0;border-radius:0;box-shadow:none;resize:none;font-size:15px;line-height:1.6;field-sizing:content}
-.fm-social .editor textarea:focus{box-shadow:none}
-.fm-social .tiles{display:flex;gap:10px;overflow-x:auto;padding:0 16px 14px}
+.fm-social .editor.is-drop{border-color:var(--brand);border-style:dashed}
+.fm-social .editor.is-written{box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 30%,transparent)}
+.fm-social .editor textarea{flex:1;display:block;width:100%;min-height:96px;max-height:200px;padding:14px 16px;border:0;outline:0;resize:none;font:inherit;font-size:15px;line-height:1.55;color:inherit;background:transparent;field-sizing:content}
+.fm-social .tiles{display:flex;gap:8px;overflow-x:auto;padding:0 14px 10px;flex:none}
 .fm-social .tiles:empty{display:none}
 .fm-social figure{position:relative;margin:0;flex:none}
-.fm-social figure :is(img,video){display:block;width:96px;aspect-ratio:1;object-fit:cover;border-radius:10px;background:var(--soft)}
-.fm-social figure button{position:absolute;top:5px;right:5px;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:rgba(16,24,40,.72);color:#fff;font-size:12px;cursor:pointer}
-.fm-social .tools{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:8px 10px;border-top:1px solid var(--line);background:var(--soft)}
-.fm-social .tools .count{margin-left:auto;padding:0 6px;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
-.fm-social .yt-title{width:100%}
-.fm-social .idea{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:12px;background:color-mix(in srgb,var(--brand) 5%,var(--sheet));border:1px solid color-mix(in srgb,var(--brand) 25%,var(--line))}
-.fm-social .idea strong{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--brand)}
-.fm-social .idea-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
-.fm-social .idea .row{display:flex;gap:8px}
-.fm-social .preview{display:flex;flex-direction:column;gap:12px;min-height:200px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
-.fm-social .preview .bubble{padding:16px;border-radius:14px;background:var(--sheet);box-shadow:0 1px 3px rgba(16,24,40,.08);white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px;line-height:1.55}
-.fm-social .preview .bubble strong{display:block;margin-bottom:6px}
-.fm-social .preview :is(img,video){display:block;width:100%;max-height:340px;margin-top:12px;object-fit:contain;border-radius:10px;background:var(--soft)}
-.fm-social .graphic{display:grid;grid-template-columns:minmax(120px,1fr) 1.2fr;gap:16px;align-items:start;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.fm-social figure :is(img,video){display:block;width:64px;height:64px;object-fit:cover;border-radius:9px;background:var(--soft)}
+.fm-social figure :is(button,a){position:absolute;top:3px;width:20px;height:20px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:rgba(16,24,40,.72);color:#fff;font-size:10px;cursor:pointer;opacity:0;transition:opacity .12s}
+.fm-social figure button{right:3px}.fm-social figure a{left:3px}
+.fm-social figure:hover :is(button,a),.fm-social figure :is(button,a):focus-visible{opacity:1}
+.fm-social .tools{display:flex;align-items:center;gap:2px;padding:4px 6px;border-top:1px solid var(--line);flex:none}
+.fm-social .tools .count{margin-left:auto;padding:0 8px;color:var(--quiet);font-size:12px;font-variant-numeric:tabular-nums;font-weight:600}
+
+/* Previews: the post as each chosen network shows it */
+.fm-social .previews{display:flex;gap:12px;min-height:250px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 6px;scroll-snap-type:x proximity;align-items:stretch}
+.fm-social .pv{flex:none;width:260px;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line);border-radius:14px;background:var(--soft);overflow:hidden;scroll-snap-align:start}
+.fm-social .pv.is-generic{width:100%;max-width:420px}
+.fm-social .pv-head{flex:none;display:flex;align-items:center;gap:7px;padding:7px 10px;font-size:12px;font-weight:650;color:var(--fm-text-2,#344054);border-bottom:1px solid var(--line)}
+.fm-social .pv-head img{width:16px;height:16px;object-fit:contain}
+.fm-social .pv-head .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-social .pv-head .who.on{color:var(--ok)}
+.fm-social .pv-head .len{font-variant-numeric:tabular-nums;color:var(--quiet);font-weight:600}
+.fm-social .pv-head .len.over{color:var(--bad)}
+.fm-social .connect{padding:0;border:0;background:none;color:var(--brand);font:inherit;font-weight:700;cursor:pointer}
+.fm-social .connect:hover{text-decoration:underline}
+.fm-social .pv-issue{flex:none;padding:6px 10px;background:#fef3f2;color:var(--bad);font-size:12px;font-weight:600;border-top:1px solid #fecdca}
+.fm-social .post{flex:1;min-height:0;display:flex;flex-direction:column;background:#fff;color:#050505;font:13px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+.fm-social .post .who-row{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px 8px}
+.fm-social .post .av{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-weight:700;font-size:13px}
+.fm-social .post .nm{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.fm-social .post .nm b{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-social .post .nm span{color:#65676b;font-size:11.5px}
+.fm-social .post .tx{flex:none;padding:0 12px 8px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden}
+.fm-social .post .tx .more{color:#65676b;font-weight:600}
+.fm-social .post .tx mark{background:#fecdca;color:inherit}
+.fm-social .post .tx:empty{display:none}
+.fm-social .post .md{flex:1 1 0;min-height:70px;position:relative;background:#f0f2f5;overflow:hidden}
+.fm-social .post .md :is(img,video){position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fm-social .post .md .n{position:absolute;right:8px;top:8px;padding:2px 7px;border-radius:10px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700}
+.fm-social .post .md.none{display:grid;place-items:center;color:#98a2b3;font-size:22px}
+.fm-social .post .md.none.need{color:var(--bad);background:#fef3f2}
+.fm-social .post .bar-row{flex:none;display:flex;justify-content:space-around;gap:8px;padding:8px 12px;color:#65676b;font-size:12px;font-weight:600;border-top:1px solid #e4e6eb}
+.fm-social .post .bar-row.left{justify-content:flex-start;gap:14px;font-size:16px;border:0;color:#262626}
+.fm-social .post .bar-row.left .end{margin-left:auto}
+.fm-social .post.ig .tx{padding-top:0}
+.fm-social .post.x .tx,.fm-social .post.th .tx{padding-left:52px}
+.fm-social .post.x .md,.fm-social .post.th .md{margin:0 12px 6px 52px;border-radius:14px;border:1px solid #e1e8ed}
+.fm-social .post.x .bar-row,.fm-social .post.th .bar-row{border:0;padding-left:52px;justify-content:space-between;font-size:13px}
+.fm-social .post.x .av{background:#0f1419;color:#fff}
+.fm-social .post.yt .md{flex:0 0 auto;aspect-ratio:16/9;min-height:0}
+.fm-social .post.yt .tx{padding-top:8px;font-weight:700;font-size:14px}
+.fm-social .post.gb .md{flex:0 0 auto;aspect-ratio:4/3;min-height:0;max-height:55%}
+.fm-social .post.gb .cta{flex:none;margin:0 12px 10px;padding:6px 0;border:1px solid #dadce0;border-radius:18px;text-align:center;color:#1a73e8;font-weight:600}
+.fm-social .pv.tt{width:190px}
+.fm-social .post.tt{background:#000;color:#fff;position:relative}
+.fm-social .post.tt .md{position:absolute;inset:0;background:#161823}
+.fm-social .post.tt .md.none.need{background:#2a0d0b}
+.fm-social .post.tt .ov{position:absolute;left:0;right:34px;bottom:0;padding:10px;background:linear-gradient(transparent,rgba(0,0,0,.65))}
+.fm-social .post.tt .ov b{display:block;font-size:13px;margin-bottom:3px}
+.fm-social .post.tt .tx{padding:0;color:#fff;font-size:12px}
+.fm-social .post.tt .tx .more{color:#ddd}
+.fm-social .post.tt .rail{position:absolute;right:8px;bottom:14px;display:flex;flex-direction:column;gap:14px;font-size:18px}
+.fm-social .previews .empty-post{color:#98a2b3}
+
+/* The graphic maker sits where the previews are while it is open */
+.fm-social .graphic{display:grid;grid-template-columns:minmax(120px,240px) minmax(180px,1fr);gap:14px;align-items:start;align-content:start;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--soft);min-height:0;overflow:auto}
 .fm-social canvas{width:100%;border-radius:10px}
 .fm-social .stack{display:flex;flex-direction:column;gap:10px;min-width:0}
-.fm-social .stack label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:650}
+.fm-social .stack label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:650}
 .fm-social .stack label.inline{flex-direction:row;align-items:center;gap:10px}
+.fm-social .stack input{font:inherit;border:1px solid var(--line-strong);border-radius:10px;padding:8px 11px;min-height:38px;background:var(--sheet);color:inherit}
 .fm-social .stack input[type=color]{width:44px;min-height:34px;padding:2px}
 .fm-social .stack .row{display:flex;gap:8px}
 
-/* Where: each network with its mark and whether FirstMate posts there */
-.fm-social .nets{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
-.fm-social .net{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:56px;padding:8px 30px 8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--sheet);font:inherit;text-align:left;cursor:pointer;color:var(--ink)}
-.fm-social .net:hover:not(:disabled){border-color:var(--line-strong);background:var(--soft)}
-.fm-social .net[aria-pressed=true]{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 5%,var(--sheet));box-shadow:inset 0 0 0 1px var(--brand)}
-.fm-social .net .mark{flex:none;width:30px;height:30px;display:grid;place-items:center}
-.fm-social .net .mark img{width:26px;height:26px;object-fit:contain}
-.fm-social .net[data-channel=x] .mark img{background:#000;border-radius:6px;padding:5px}
-.fm-social .net-text{flex:1;min-width:0;display:flex;flex-direction:column}
-.fm-social .net-text b{font-size:14px;font-weight:650}
-.fm-social .net-text small{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fm-social .net-text small.on{color:var(--ok);font-weight:600}
-.fm-social .net-text small.on::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok)}
-.fm-social .net .check{position:absolute;top:8px;right:8px;width:18px;height:18px;display:grid;place-items:center;border:1.5px solid var(--line-strong);border-radius:50%;color:transparent;font-size:9px}
-.fm-social .net[aria-pressed=true] .check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
-.fm-social .net .connect{flex:none;padding:0;border:0;background:none;color:var(--brand);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
-.fm-social .net .connect:hover{text-decoration:underline}
-.fm-social .issues{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:12px;background:#fffaeb;border:1px solid #fedf89;color:#93370d;font-size:12.5px}
-.fm-social .issues:empty{display:none}
-
-/* When */
-.fm-social .mode{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--fm-surface-3,#f2f4f7)}
-.fm-social .mode button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;border:0;border-radius:9px;background:transparent;color:var(--quiet);font:inherit;font-size:13px;font-weight:650;cursor:pointer}
-.fm-social .mode button[aria-pressed=true]{background:var(--sheet);color:var(--ink);box-shadow:0 1px 3px rgba(16,24,40,.12)}
-.fm-social .when{display:flex;flex-direction:column;gap:6px}
-.fm-social .when input{width:100%}
-.fm-social .when small{display:flex;align-items:center;gap:6px}
-.fm-social .downloads{display:flex;flex-wrap:wrap;gap:6px}
-
-/* The bar at the bottom: what will happen, the confirmation and the one button */
-/* The footer sits on the window's bottom edge: the pane's own bottom padding would leave a strip where the form shows under it. */
-.fmaf-pane:has(>.fm-social),.fmaf-pane:has(>*>.fm-social){padding:10px 28px 0!important}
-.fm-social .bar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:auto -28px 0;padding:14px 28px 18px;background:var(--sheet);border-top:1px solid var(--line);box-shadow:0 -12px 16px -12px rgba(16,24,40,.12)}
-.fm-social .summary{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px}
-.fm-social .summary b{font-size:14px;font-weight:700;overflow-wrap:anywhere}
-.fm-social .summary span{color:var(--quiet);font-size:12.5px;overflow-wrap:anywhere}
-.fm-social .summary.warning b{color:var(--fm-danger,#b42318)}
-.fm-social .bar-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
-.fm-social .consent{display:flex;gap:10px;align-items:flex-start;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;font-weight:500;color:var(--fm-text-2,#344054);cursor:pointer}
-.fm-social .consent input{flex:none;width:17px;height:17px;min-height:0;margin:1px 0 0;padding:0;accent-color:var(--primary,#d93025)}
-.fm-social .result:empty{display:none}
-.fm-social .result{flex-basis:100%;font-size:13px;font-weight:600}
+/* The bar: when, what happened, and the buttons */
+.fmaf-pane:has(>.fm-social),.fmaf-pane:has(>*>.fm-social){display:flex!important;flex-direction:column;padding:12px 24px 0!important}
+.fmaf-pane>:has(>.fm-social){flex:1;min-height:0;display:flex;flex-direction:column}
+.fmaf-pane .fm-social .bar{margin:0 -24px;padding:12px 24px 14px}
+.fm-social .bar{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0 14px;background:var(--sheet);border-top:1px solid var(--line)}
+.fm-social .when{display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:var(--fm-surface-3,#f2f4f7)}
+.fm-social .when>*{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--quiet);font:inherit;font-size:13px;font-weight:650;white-space:nowrap;cursor:pointer}
+.fm-social .when>[aria-pressed=true]{background:var(--sheet);color:var(--ink);box-shadow:0 1px 3px rgba(16,24,40,.12)}
+.fm-social .when input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;border:0;cursor:pointer}
+.fm-social .when .tz{color:var(--quiet);font-weight:600}
+.fm-social .result{flex:1 1 160px;min-width:0;font-size:12.5px;font-weight:600;color:var(--quiet);overflow-wrap:anywhere}
 .fm-social .result.ok{color:var(--ok)}
+.fm-social .result.warning{color:var(--bad)}
+.fm-social .bar-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
+.fm-social .saved{font-size:12px;color:var(--quiet);white-space:nowrap}
+@container post (max-width:520px){.fm-social .bar-actions{flex:1 1 100%}.fm-social .bar-actions .primary{flex:1}.fm-social .graphic{grid-template-columns:1fr}.fm-social canvas{max-width:200px}}
 
 /* Connecting a network without leaving the post */
 .fm-social-connect{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--fm-surface,#fff)}
@@ -171,7 +219,6 @@
 .fm-social-connect>header button{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:9px;background:none;color:#667085;font-size:15px;cursor:pointer}
 .fm-social-connect>header button:hover{background:#f2f4f7}
 .fm-social-connect>div{flex:1;min-height:0;overflow:auto;padding:16px}
-@container post (max-width:520px){.fm-social .card{padding:18px 0}.fm-social .graphic{grid-template-columns:1fr}.fm-social canvas{max-width:220px}.fm-social .bar-actions{flex:1 1 100%}.fm-social .bar-actions .primary{flex:1}}
 `;
     document.head.append(css);
   }
@@ -191,6 +238,7 @@
       );
       return result.value;
     };
+    const zone = companyZone();
     const s = {
       call,
       slot,
@@ -199,18 +247,18 @@
       org,
       api,
       views: new Set(),
-      when: ctx.initialDate || tomorrow(),
-      mode: ctx.widget.config?.timing || 'schedule',
+      zone,
+      when: ctx.initialDate || tomorrowAtNine(zone),
+      mode: ctx.widget.config?.timing === 'now' ? 'now' : 'schedule',
       pending: false,
       dirty: false,
       busy: false,
-      consent: false,
       attempt: null,
       seq: 0,
       success: '',
       error: '',
       message: '',
-      idea: null,
+      written: '',
       report: null,
     };
     sessions.set(ctx.conversation, s);
@@ -221,9 +269,7 @@
       s.update();
       try {
         const report = await call('inspect', s.post);
-        if (seq === s.seq) {
-          s.report = report;
-        }
+        if (seq === s.seq) s.report = report;
       } catch (e) {
         if (seq === s.seq) {
           s.report = null;
@@ -244,7 +290,6 @@
       s.dirty = true;
       s.pending = true;
       s.error = s.success = s.message = '';
-      s.consent = false;
       s.update(full);
       s.timer = setTimeout(s.inspect, 260);
     };
@@ -258,15 +303,11 @@
           .map((k) => k.trim().replace(/^google business profile$/, 'google'));
         s.post.channels = Object.keys(icons).filter((k) => requested.includes(k));
         s.dirty = !!s.post.channels.length;
-        if (requested.some((k) => k && !s.post.channels.includes(k)))
-          s.message = 'Check your destinations. Some names were not recognized.';
       }
       if (ctx.initialCaption?.trim()) {
-        if (d.revision) s.idea = { text: ctx.initialCaption };
-        else {
-          s.post.text = ctx.initialCaption;
-          s.dirty = true;
-        }
+        s.post.text = ctx.initialCaption;
+        s.written = ctx.initialCaption;
+        s.dirty = true;
       }
       return s.inspect();
     });
@@ -311,82 +352,66 @@
       }
     }
   }
+
   function mount(el, ctx) {
     styles();
     const s = model(ctx),
       opt = ctx.widget.config || {},
       section = opt.section || 'all';
-    if (opt.timing === 'now' && !s.hasDelivery && ['all', 'delivery'].includes(section)) s.mode = 'now';
-    if (['all', 'delivery'].includes(section)) s.hasDelivery = true;
     const has = (key) => section === 'all' || section === key;
     const url = (id) => s.api.media.fileUrl(s.org, id, 'original');
     const $ = (sel) => el.querySelector(sel);
+    const company = () => String(root.__APP?.userCompany || '').trim() || 'Your company';
     let gone = false;
     el.innerHTML = '<div class="fm-social" role="status">Opening your post…</div>';
+
     function render() {
       if (gone) return;
-      const save = `<small data-dirty></small>${button('save', 'Save draft', 'bookmark', 'btn quiet small')}`;
-      const compose = has('compose')
-        ? `<section class="card">
-          <div class="card-head"><h3>${esc(section === 'compose' ? ctx.widget.label || 'Post' : 'Post')}</h3>
-            <div class="tabs" role="group" aria-label="Write or preview">${button('tab-write', 'Write', null, '')}${button('tab-preview', 'Preview', null, '')}</div></div>
-          <input class="yt-title" data-title maxlength="100" placeholder="YouTube video title" aria-label="YouTube video title">
-          <div data-idea class="idea" hidden></div>
-          <div data-write>
+      const save = `<small class="saved" data-dirty></small>${button('save', 'Save draft', 'bookmark', 'btn quiet')}`;
+      const nets = has('destinations') ? `<div class="nets" data-targets role="group" aria-label="Post to"></div>` : '';
+      const body = has('compose')
+        ? `<div class="body">
+          <div class="compose">
+            <input class="yt-title" data-title maxlength="100" placeholder="YouTube title" aria-label="YouTube title">
             <div class="editor">
-              <textarea data-caption id="caption-${esc(ctx.widget.id)}" maxlength="5000" aria-label="Caption" placeholder="What would you like to share? Drop photos or a video here.">${esc(s.post.text)}</textarea>
+              <textarea data-caption maxlength="5000" aria-label="Post" placeholder="Write your post…">${esc(s.post.text)}</textarea>
               <div class="tiles" data-tiles></div>
               <div class="tools">
-                ${button('file', 'Photo or video', 'image', 'btn quiet small')}${button('design', 'Graphic', 'palette', 'btn quiet small')}${button('write', 'Write with FirstMate', 'wand-magic-sparkles', 'btn link small')}
+                ${button('file', '', 'image', 'btn icon', 'Add photos or a video')}${button('design', '', 'palette', 'btn icon', 'Make a graphic')}${button('copy', '', 'copy', 'btn icon', 'Copy text')}
                 <input type="file" hidden multiple accept="image/jpeg,image/png,video/mp4" data-files>
                 <small class="count" data-length></small>
               </div>
             </div>
           </div>
-          <div class="preview" data-preview hidden></div>
-          <div class="graphic" data-design hidden><canvas aria-label="Square graphic preview"></canvas>
+          <div class="previews" data-previews aria-label="Previews"></div>
+          <div class="graphic" data-design hidden><canvas aria-label="Graphic"></canvas>
             <div class="stack"><label>Headline<input data-headline maxlength="100" placeholder="A new roof before the rains"></label>
-              <label>Company<input data-brand maxlength="60" placeholder="Your company name"></label>
+              <label>Company<input data-brand maxlength="60"></label>
               <label class="inline">Accent<input type="color" data-accent value="#dc553b"></label>
-              <div class="row">${button('attach', 'Add graphic', 'plus', 'btn primary')}${button('cancel', 'Cancel', null, 'btn quiet')}</div></div></div>
-        </section>`
-        : '';
-      const where = has('destinations')
-        ? `<section class="card">
-          <div class="card-head"><h3>Where</h3><small data-count></small></div>
-          <div class="nets" data-targets></div>
-          <div class="issues" data-notes></div>
-        </section>`
-        : '';
-      const when = has('delivery')
-        ? `<section class="card">
-          <div class="card-head"><h3>When</h3></div>
-          <div class="mode">${button('schedule', 'Schedule', 'calendar-days')}${button('now', 'Post now', 'paper-plane')}</div>
-          <div data-future class="when"><input type="datetime-local" step="900" data-when aria-label="Publish at"><small><i class="fas fa-globe" aria-hidden="true"></i>${esc(zone)}</small></div>
-          <div data-now class="stack"><p class="note" data-now-note></p>
-            <div class="downloads">${button('copy', 'Copy caption', 'copy', 'btn small')}<span data-downloads class="downloads"></span></div></div>
-          <p class="note" data-future-note></p>
-          <label class="consent"><input type="checkbox" data-consent>I’ve reviewed this post and have permission to share it, and the people and property in it.</label>
-        </section>`
-        : '';
-      el.innerHTML = `<div class="fm-social">
-        <div class="status" data-status role="status" aria-live="polite"></div>
-        ${has('delivery') ? '' : `<div class="card-head" style="justify-content:flex-end">${save}</div>`}
-        ${compose && (where || when) ? `<div class="grid">${compose}<div class="side">${where}${when}</div></div>` : compose + where + when}
-        ${
-          has('delivery')
-            ? `<div class="bar">
-          <div data-summary class="summary" role="status"></div>
-          <div class="bar-actions">${save}${button('deliver', 'Schedule', 'calendar-plus', 'btn primary')}</div>
-          <div class="result" role="status" data-result></div>
+              <div class="row">${button('attach', 'Add to post', 'plus', 'btn primary')}${button('cancel', 'Cancel', null, 'btn quiet')}</div></div></div>
         </div>`
-            : ''
-        }</div>`;
+        : '';
+      const bar = has('delivery')
+        ? `<div class="bar">
+          <div class="when" role="group" aria-label="When">
+            <button type="button" data-do="now">${icon('bolt')}<span>Now</span></button>
+            <span data-do="later" aria-pressed="false">${icon('calendar-days')}<span data-when-label></span><span class="tz" data-tz></span>
+              <input type="datetime-local" step="900" required data-when data-future-only data-time-zone="${esc(s.zone)}" aria-label="Post at"></span>
+          </div>
+          <div class="result" role="status" aria-live="polite" data-result></div>
+          <div class="bar-actions">${save}${button('deliver', 'Schedule', 'calendar-plus', 'btn primary')}</div>
+        </div>`
+        : `<div class="bar"><div class="result" role="status" data-result></div><div class="bar-actions">${save}</div></div>`;
+      el.innerHTML = `<div class="fm-social">${nets}${body}${bar}</div>`;
       if ($('[data-title]')) $('[data-title]').value = s.post.title;
       if ($('[data-when]')) $('[data-when]').value = s.when;
+      if ($('[data-brand]')) $('[data-brand]').value = root.__APP?.userCompany || '';
       const editor = $('.editor');
       if (editor) {
-        editor.ondragover = (e) => { e.preventDefault(); editor.classList.add('is-drop'); };
+        editor.ondragover = (e) => {
+          e.preventDefault();
+          editor.classList.add('is-drop');
+        };
         editor.ondragleave = () => editor.classList.remove('is-drop');
         editor.ondrop = (e) => {
           e.preventDefault();
@@ -394,12 +419,13 @@
           if (!s.busy) void perform(() => upload(Array.from(e.dataTransfer.files)));
         };
       }
-      sync();
+      sync(true);
     }
-    function media(a, preview) {
+
+    function mediaTag(a, controls) {
       const src = esc(url(a.id));
       return a.type === 'video/mp4'
-        ? `<video ${preview ? 'controls' : ''} preload="metadata" src="${src}" aria-label="${esc(a.name)}"></video>`
+        ? `<video ${controls ? 'controls' : 'muted'} preload="metadata" src="${src}" aria-label="${esc(a.name)}"></video>`
         : `<img alt="${esc(a.name)}" src="${src}">`;
     }
     const linkOf = (channel) => (s.report?.connections || []).find((l) => l.channel === channel) || null;
@@ -408,11 +434,68 @@
       const link = linkOf(c.channel);
       return link?.connected ? { ...c, delivery: 'connected', account: link.account || '' } : { ...c, delivery: 'manual' };
     }
+
+    // ---- The previews ----
+    function caption(text, fold, limit) {
+      const chars = [...text];
+      if (limit && chars.length > limit) return esc(chars.slice(0, limit).join('')) + '<mark>' + esc(chars.slice(limit).join('')) + '</mark>';
+      if (fold && chars.length > fold) return esc(chars.slice(0, fold).join('').trimEnd()) + '<span class="more">… more</span>';
+      return esc(text);
+    }
+    function previewOf(c, assets) {
+      const p = s.post,
+        key = c.channel,
+        link = linkOf(key),
+        name = link?.connected && link.account ? link.account : company(),
+        initial = esc([...name][0]?.toUpperCase() || 'F'),
+        first = assets[0],
+        video = assets.find((a) => a.type === 'video/mp4'),
+        hero = key === 'youtube' ? video : first;
+      const media = (cls = '') =>
+        hero
+          ? `<div class="md ${cls}">${mediaTag(hero, false)}${assets.length > 1 && key !== 'youtube' ? `<span class="n">1/${assets.length}</span>` : ''}</div>`
+          : `<div class="md none ${c.needsMedia ? 'need' : ''} ${cls}" ${c.needsMedia ? `data-fm-tooltip="${esc(key === 'youtube' ? 'Needs a video' : 'Needs a photo or video')}"` : ''}>${icon(key === 'youtube' || key === 'tiktok' ? 'film' : 'image')}</div>`;
+      const who = (sub) => `<div class="who-row"><span class="av">${initial}</span><span class="nm"><b>${esc(name)}</b><span>${sub}</span></span></div>`;
+      const text = p.text;
+      let post = '';
+      switch (key) {
+        case 'facebook':
+          post = `<div class="post fb">${who('Just now · ' + icon('earth-americas'))}<div class="tx">${caption(text, FOLD.facebook)}</div>${assets.length ? media() : ''}<div class="bar-row"><span>${icon('thumbs-up')} Like</span><span>${icon('comment')} Comment</span><span>${icon('share')} Share</span></div></div>`;
+          break;
+        case 'instagram':
+          post = `<div class="post ig">${who('')}${media()}<div class="bar-row left">${icon('heart')}${icon('comment')}${icon('paper-plane')}<span class="end">${icon('bookmark')}</span></div><div class="tx"><b>${esc(name.toLowerCase().replace(/\s+/g, ''))}</b> ${caption(text, FOLD.instagram)}</div></div>`;
+          break;
+        case 'tiktok':
+          post = `<div class="post tt">${media()}<div class="ov"><b>@${esc(name.toLowerCase().replace(/\s+/g, ''))}</b><div class="tx">${caption(text, FOLD.tiktok)}</div></div><div class="rail">${icon('heart')}${icon('comment-dots')}${icon('share')}</div></div>`;
+          break;
+        case 'x':
+        case 'threads':
+          post = `<div class="post ${key === 'x' ? 'x' : 'th'}">${who(key === 'x' ? '@' + esc(name.toLowerCase().replace(/\s+/g, '')) + ' · now' : 'now')}<div class="tx">${caption(text, 0, c.limit)}</div>${assets.length ? media() : ''}<div class="bar-row">${icon('comment')}${icon('retweet')}${icon('heart')}${icon(key === 'x' ? 'chart-simple' : 'paper-plane')}</div></div>`;
+          break;
+        case 'linkedin':
+          post = `<div class="post li">${who('Now · ' + icon('earth-americas'))}<div class="tx">${caption(text, FOLD.linkedin)}</div>${assets.length ? media() : ''}<div class="bar-row"><span>${icon('thumbs-up')} Like</span><span>${icon('comment')} Comment</span><span>${icon('retweet')} Repost</span></div></div>`;
+          break;
+        case 'google':
+          post = `<div class="post gb">${who('Update · now')}${assets.length ? media() : ''}<div class="tx">${caption(text, FOLD.google)}</div><div class="cta">Learn more</div></div>`;
+          break;
+        case 'youtube':
+          post = `<div class="post yt">${media()}<div class="tx">${esc(p.title) || '<span class="more">Title</span>'}</div><div class="who-row"><span class="av">${initial}</span><span class="nm"><b>${esc(name)}</b><span>Just now</span></span></div></div>`;
+          break;
+        default:
+          post = `<div class="post">${who('')}<div class="tx">${esc(text)}</div></div>`;
+      }
+      const n = [...text].length;
+      const status = link?.connected
+        ? `<span class="who on" data-fm-tooltip="FirstMate posts this for you">${esc(link.account || 'Connected')}</span>`
+        : `<span class="who"><button type="button" class="connect" data-connect="${esc(key)}" data-fm-tooltip="Not connected: you get a reminder to post it yourself">${link?.reconnect ? 'Reconnect' : 'Connect'}</button></span>`;
+      const issues = c.issues;
+      return `<article class="pv ${key === 'tiktok' ? 'tt' : ''}" data-preview="${esc(key)}"><div class="pv-head">${mark(key, 16).replace('<img', key === 'x' ? '<img data-x' : '<img')}${status}<span class="len ${n > c.limit ? 'over' : ''}">${n > c.limit * 0.8 ? n.toLocaleString() + '/' + c.limit.toLocaleString() : ''}</span></div>${post}${issues.length ? `<div class="pv-issue">${esc(issues.join(' · '))}</div>` : ''}</article>`;
+    }
+
     function sync(full = false) {
-      if (gone || !$('[data-status]')) return;
+      if (gone || !$('.fm-social .bar')) return;
       const p = s.post,
         checks = s.report?.checks || [],
-        // The inspect report's `connections` says which networks post through FirstMate (social/publishers.ts).
         selected = checks.filter((c) => p.channels.includes(c.channel)).map((c) => withLink(c)),
         assets = s.report?.assets || [];
       const set = (sel, html) => {
@@ -422,156 +505,105 @@
           node._html = html;
         }
       };
-      const tab = s.tab || 'write';
-      $('[data-status]').textContent = has('delivery') ? s.message : s.error || s.message;
-      $('[data-status]').classList.toggle('warning', !has('delivery') && !!s.error);
-      $('[data-dirty]').textContent = s.busy ? 'Working…' : s.dirty ? 'Unsaved changes' : s.revision ? 'Draft saved' : '';
+      $('[data-dirty]').textContent = s.busy ? 'Working…' : s.dirty ? '' : s.revision ? 'Saved' : '';
       el.querySelectorAll('button,input,textarea').forEach((b) => (b.disabled = s.busy));
       $('[data-do=save]').disabled = s.busy || !s.dirty;
+
       if ($('[data-targets]')) {
-        set('[data-count]', p.channels.length ? p.channels.length + ' selected' : '');
+        const list = checks.length ? checks : Object.keys(icons).map((channel) => ({ channel, name: channel }));
         set(
           '[data-targets]',
-          checks
+          list
             .map((c) => {
               const link = linkOf(c.channel),
                 on = p.channels.includes(c.channel);
-              const tip = [c.note, (c.needsMedia ? (c.channel === 'youtube' ? 'Needs one video' : 'Needs a photo or video') : 'Text, photos or video') + ' · up to ' + c.limit.toLocaleString() + ' characters'].filter(Boolean).join(' · ');
-              const status = link?.connected
-                ? `<small class="on">${esc(link.account || 'Connected')}</small>`
-                : `<small><button type="button" class="connect" data-connect="${esc(c.channel)}">${link?.reconnect ? 'Reconnect' : 'Connect'}</button></small>`;
-              return `<div class="net" role="button" tabindex="0" data-channel="${esc(c.channel)}" aria-pressed="${on}" data-fm-tooltip="${esc(tip + (link?.connected ? '' : ' · Not connected: at its time you get a to-do to share it yourself.'))}"><span class="mark">${destinationMark(c.channel)}</span><span class="net-text"><b>${esc(nameOf(c))}</b>${status}</span><span class="check" aria-hidden="true"><i class="fas fa-check"></i></span></div>`;
+              const tip = nameOf(c) + (link?.connected ? ' · ' + (link.account || 'Connected') : ' · Not connected');
+              return `<button type="button" class="net ${link?.connected ? 'on' : ''}" data-channel="${esc(c.channel)}" aria-pressed="${on}" aria-label="${esc(nameOf(c))}" data-fm-tooltip="${esc(tip)}">${mark(c.channel)}</button>`;
             })
             .join(''),
         );
-        set('[data-notes]', selected.flatMap((c) => c.issues.map((t) => `<div><strong>${esc(nameOf(c))}</strong> · ${esc(t)}</div>`)).join(''));
       }
+
       if ($('[data-caption]')) {
         if (full) {
-          $('[data-caption]').value = p.text;
+          if ($('[data-caption]').value !== p.text) $('[data-caption]').value = p.text;
           $('[data-title]').value = p.title;
         }
-        $('[data-title]').hidden = !p.channels.includes('youtube') || tab === 'preview';
-        for (const id of ['write', 'preview']) $('[data-do=tab-' + id + ']').setAttribute('aria-pressed', String(tab === id));
-        $('[data-write]').hidden = tab === 'preview';
-        $('[data-preview]').hidden = tab !== 'preview';
+        $('[data-title]').hidden = !p.channels.includes('youtube');
         const limit = Math.min(5000, ...selected.map((c) => c.limit));
         const n = [...p.text].length;
-        const tightest = selected.find((c) => c.limit === limit);
-        $('[data-length]').textContent = n.toLocaleString() + ' / ' + limit.toLocaleString() + (tightest && selected.length > 1 ? ' (' + nameOf(tightest) + ')' : '');
+        $('[data-length]').textContent = n ? n.toLocaleString() + (selected.length ? ' / ' + limit.toLocaleString() : '') : '';
         $('[data-length]').classList.toggle('warning', n > limit);
-        $('[data-idea]').hidden = !s.idea;
-        set(
-          '[data-idea]',
-          s.idea
-            ? `<strong><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>FirstMate suggests</strong><div class="idea-text">${esc([s.idea.title, s.idea.text].filter(Boolean).join('\n\n'))}</div><div class="row">${button('accept', 'Use this', 'check', 'btn small')}${button('dismiss', 'Dismiss', null, 'btn quiet small')}</div>`
-            : '',
-        );
+        $('[data-do=copy]').disabled = s.busy || !p.text;
         set(
           '[data-tiles]',
           p.media_ids
             .map((id, i) => {
               const a = assets.find((a) => a.id === id);
-              return `<figure>${a ? media(a, false) : '<small>Attachment ' + (i + 1) + '</small>'}<button aria-label="Remove attachment ${i + 1}" type="button" data-remove="${i}"><i class="fas fa-xmark" aria-hidden="true"></i></button></figure>`;
+              return `<figure>${a ? mediaTag(a, false) : ''}${a ? `<a download="${esc(a.name)}" href="${esc(url(a.id))}" aria-label="Download" data-fm-tooltip="Download">${icon('download')}</a>` : ''}<button aria-label="Remove" type="button" data-remove="${i}">${icon('xmark')}</button></figure>`;
             })
             .join(''),
         );
-        if (tab === 'preview')
-          set(
-            '[data-preview]',
-            p.text || p.title || assets.length
-              ? `<div class="bubble">${p.title ? `<strong>${esc(p.title)}</strong>` : ''}${esc(p.text)}${assets.map((a) => media(a, true)).join('')}</div>`
-              : '<p class="note">Write something to see how it reads.</p>',
-          );
+        const designing = !$('[data-design]').hidden;
+        $('[data-previews]').hidden = designing;
+        set(
+          '[data-previews]',
+          selected.length
+            ? selected.map((c) => previewOf(c, assets)).join('')
+            : `<article class="pv is-generic"><div class="post">${`<div class="who-row"><span class="av">${esc([...company()][0] || 'F')}</span><span class="nm"><b>${esc(company())}</b><span>Just now</span></span></div>`}<div class="tx">${p.text ? esc(p.text) : '<span class="empty-post">…</span>'}</div>${assets[0] ? `<div class="md">${mediaTag(assets[0], false)}</div>` : ''}</div></article>`,
+        );
       }
-      const issues = selected.flatMap((c) => c.issues.map((t) => nameOf(c) + ' · ' + t));
-      const valid = !s.pending && s.report?.ready;
+
+      const result = $('[data-result]');
       if (!has('delivery')) {
-        if (!s.error && !s.message && issues.length && !$('[data-notes]')) $('[data-status]').textContent = issues.join(' ');
+        result.textContent = s.error || s.message;
+        result.classList.toggle('warning', !!s.error);
         return;
       }
+
       const later = s.mode === 'schedule';
-      // Networks the organization connected post through FirstMate (social/publishers.ts); the rest stay manual.
       const auto = selected.filter((c) => c.delivery === 'connected'),
-        // After posting, what is left to share by hand is every network that did not take the post.
         hand = selected.filter((c) => (s.shared ? !s.shared.published.some((r) => r.channel === c.channel) : c.delivery !== 'connected')),
-        names = (list) => list.map((c) => nameOf(c) + (c.account ? ' (' + c.account + ')' : '')).join(', '),
         posting = !later && auto.length && !s.shared;
-      set(
-        '[data-future-note]',
-        esc(
-          !selected.length
-            ? ''
-            : auto.length
-              ? 'FirstMate posts to ' + names(auto) + ' at this time' + (hand.length ? ' and gives you a to-do to share it to ' + hand.map(nameOf).join(', ') + ' yourself.' : '.')
-              : 'At this time you get a to-do with the post, ready to share yourself.',
-        ),
-      );
-      $('[data-future-note]').hidden = !later || !selected.length;
-      set(
-        '[data-now-note]',
-        esc(
-          posting
-            ? 'FirstMate posts to ' + names(auto) + ' as soon as you confirm.' + (hand.length ? ' Then share it to ' + hand.map(nameOf).join(', ') + ' from your device.' : '')
-            : 'Pick the app in your device’s share sheet, then check the account and post there. Or copy the caption and download the media.',
-        ),
-      );
-      const date = new Date(s.when),
-        future = +date > Date.now() && local(date) === s.when;
-      $('[data-future]').hidden = !later;
-      $('[data-now]').hidden = later;
-      for (const id of ['now', 'schedule']) $('[data-do=' + id + ']').setAttribute('aria-pressed', String(s.mode === id));
+      const at = instant(s.when, s.zone),
+        future = at > Date.now();
+      $('[data-do=now]').setAttribute('aria-pressed', String(!later));
+      $('[data-do=later]').setAttribute('aria-pressed', String(later));
+      $('[data-when-label]').textContent = wallLabel(s.when);
+      $('[data-tz]').textContent = s.zone !== companyZone() ? zoneLabel(s.zone) : '';
       if (full) $('[data-when]').value = s.when;
-      $('[data-consent]').checked = s.consent;
-      const summary = $('[data-summary]');
-      const problem = issues.join(' · ') || (later && !future ? 'Choose a time in the future.' : '');
-      const when = date.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-      const [head, detail] = s.pending
-        ? ['Checking the post…', '']
+
+      const issues = selected.flatMap((c) => c.issues.map((t) => nameOf(c) + ': ' + t));
+      const blocker = s.pending
+        ? 'Checking the post…'
         : !s.report
-          ? ['The post could not be checked.', 'Try again in a moment.']
-          : !p.channels.length
-            ? ['Choose where to post', 'Pick one or more networks.']
-            : problem
-              ? ['Fix this first', problem]
-              : [
-                  later ? when : posting ? 'Ready to post' : 'Ready to share',
-                  (auto.length ? 'FirstMate posts to ' + names(auto) : '') +
-                    (auto.length && hand.length ? ' · ' : '') +
-                    (hand.length ? 'You share to ' + hand.map(nameOf).join(', ') : ''),
-                ];
-      const ask = !s.pending && s.report && p.channels.length && !problem && !s.consent && !s.success ? 'Confirm you may share it, under When.' : '';
-      set('[data-summary]', `<b>${esc(head)}</b>${detail || ask ? `<span>${esc([detail, ask].filter(Boolean).join(' · '))}</span>` : ''}`);
-      summary.classList.toggle('warning', !!problem && !!p.channels.length && !s.pending);
+          ? 'The post could not be checked. Try again in a moment.'
+          : !selected.length
+            ? 'Pick where to post'
+            : issues.length
+              ? issues.join(' · ')
+              : later && !future
+                ? 'Pick a time in the future'
+                : !later && !posting && hand.length && !navigator.share
+                  ? 'This device cannot share. Copy the text and download the media instead.'
+                  : '';
       const deliver = $('[data-do=deliver]');
-      const label = later ? (auto.length ? 'Schedule post' : 'Schedule reminder') : posting ? 'Post now' : p.media_ids.length && !s.files ? 'Prepare files' : 'Open share sheet';
+      const label = later ? (auto.length ? 'Schedule' : 'Schedule reminder') : posting ? 'Post now' : p.media_ids.length && !s.files ? 'Prepare to share' : 'Share';
       const symbol = later ? 'calendar-plus' : posting ? 'paper-plane' : 'share-nodes';
+      const tip = blocker || (later ? (hand.length ? 'You get a reminder for ' + hand.map(nameOf).join(', ') : '') : posting && hand.length ? 'Then share to ' + hand.map(nameOf).join(', ') + ' yourself' : '');
       if (deliver.dataset.label !== label) {
         deliver.dataset.label = label;
-        deliver.innerHTML = icon(symbol) + esc(label);
+        deliver.innerHTML = icon(symbol) + '<span>' + esc(label) + '</span>';
       }
-      deliver.disabled = !!(
-        s.busy ||
-        !valid ||
-        !s.consent ||
-        (later && s.success) ||
-        (later ? !future : !posting && (!hand.length || !navigator.share))
-      );
-      const result = $('[data-result]');
-      result.textContent =
-        s.error ||
-        s.success ||
-        (!later && !posting && hand.length && !navigator.share ? 'Sharing is not available on this device. Copy the caption and download the media instead.' : '');
-      result.classList.toggle('warning', !!s.error);
+      if (tip) deliver.setAttribute('data-fm-tooltip', tip);
+      else deliver.removeAttribute('data-fm-tooltip');
+      deliver.disabled = !!(s.busy || blocker || (later && s.success));
+      const warn = !s.pending && s.report && selected.length && blocker ? blocker : '';
+      result.textContent = s.error || s.success || s.message || warn;
+      result.classList.toggle('warning', !!(s.error || (!s.success && !s.message && warn)));
       result.classList.toggle('ok', !s.error && !!s.success);
-      $('[data-do=copy]').disabled = s.busy || !p.text;
-      set(
-        '[data-downloads]',
-        assets
-          .map((a, i) => `<a download="${esc(a.name)}" class="btn small" href="${esc(url(a.id))}"><i class="fas fa-download" aria-hidden="true"></i>Media ${i + 1}</a>`)
-          .join(''),
-      );
     }
+
     // Connecting a network in place: the connection's own panel (Settings › Connections) over the post, then a fresh check.
     async function connect(channel) {
       const check = (s.report?.checks || []).find((c) => c.channel === channel);
@@ -588,7 +620,7 @@
       const panel = document.createElement('div');
       panel.className = 'fm-social-connect';
       Object.assign(panel.style, { position: 'fixed', top: box.top + 'px', left: box.left + 'px', width: box.width + 'px', height: box.height + 'px', zIndex: 2147483550 });
-      panel.innerHTML = `<header>${destinationMark(channel)}<b>Connect ${esc(name)}</b><button type="button" aria-label="Back to the post"><i class="fas fa-xmark" aria-hidden="true"></i></button></header><div></div>`;
+      panel.innerHTML = `<header>${mark(channel, 24)}<b>Connect ${esc(name)}</b><button type="button" aria-label="Back to the post">${icon('xmark')}</button></header><div></div>`;
       // Inside the flow's window: everything outside an open modal is inert.
       (el.closest('.fmaf-overlay, .fmaf') || document.body).append(panel);
       let handle = null;
@@ -603,7 +635,7 @@
       try {
         handle = await root.FirstMateConnections.mountConnection(panel.lastElementChild, { orgId: s.org, connection: 'social_' + channel });
       } catch (e) {
-        panel.lastElementChild.innerHTML = `<p class="note">${esc(e.message || 'Could not open the connection.')}</p>`;
+        panel.lastElementChild.innerHTML = `<p>${esc(e.message || 'Could not open the connection.')}</p>`;
       }
     }
     async function perform(fn) {
@@ -623,18 +655,12 @@
     async function upload(files) {
       if (!files.length) return;
       if (files.length + s.post.media_ids.length > 10) throw Error('Use up to 10 attachments.');
-      if (files.some((f) => !['image/jpeg', 'image/png', 'video/mp4'].includes(f.type) || !f.size))
-        throw Error('Choose JPEG, PNG or MP4 files.');
+      if (files.some((f) => !['image/jpeg', 'image/png', 'video/mp4'].includes(f.type) || !f.size)) throw Error('Choose JPEG, PNG or MP4 files.');
       const uid = root.__APP?.userId || root.Portal?.currentUser?.id;
       if (!uid) throw Error('Sign in again to attach media.');
       try {
         for (const f of files) {
-          const item = await s.api.media.upload(s.org, f, {
-            ownerType: 'user',
-            ownerId: uid,
-            slot: 'social_post',
-            scope: 'marketing',
-          });
+          const item = await s.api.media.upload(s.org, f, { ownerType: 'user', ownerId: uid, slot: 'social_post', scope: 'marketing' });
           if (!item?.media?.id) throw Error('Upload failed.');
           s.post.media_ids.push(item.media.id);
         }
@@ -645,11 +671,22 @@
     function paint() {
       poster($('canvas'), $('[data-headline]').value || 'Your headline', $('[data-brand]').value, $('[data-accent]').value);
     }
-    function suggest(render) {
+    // The agent writes into the post itself: whatever it last sent replaces the caption and title, once.
+    function written(render) {
       const set = render?.set;
-      if (set && (set.social_caption || set.social_title)) {
-        s.idea = { text: set.social_caption, title: set.social_title };
-        s.update();
+      if (!set) return;
+      const text = typeof set.social_caption === 'string' ? set.social_caption : null,
+        title = typeof set.social_title === 'string' ? set.social_title : null;
+      const stamp = JSON.stringify([text, title]);
+      if ((text == null && title == null) || s.written === stamp || s.written === text) return;
+      s.written = stamp;
+      if (text != null) s.post.text = text;
+      if (title != null) s.post.title = title;
+      s.change(true);
+      const editor = $('.editor');
+      if (editor) {
+        editor.classList.add('is-written');
+        setTimeout(() => editor.classList.remove('is-written'), 900);
       }
     }
     async function write(action, input) {
@@ -658,20 +695,19 @@
       return s.call(action, input, s.attempt.key);
     }
     async function deliver() {
-      if (!s.report?.ready || s.pending || !s.consent || (s.mode === 'schedule' && s.success)) return;
+      if (!s.report?.ready || s.pending || (s.mode === 'schedule' && s.success)) return;
+      const name = (k) => {
+        const c = (s.report.checks || []).find((c) => c.channel === k);
+        return c ? nameOf(c) : k;
+      };
       if (s.mode === 'schedule') {
-        const date = new Date(s.when);
-        if (!(+date > Date.now()) || local(date) !== s.when) throw Error('Choose a valid future time.');
-        const result = await write('schedule', { post: s.post, start_at: date.toISOString(), time_zone: zone });
+        const at = instant(s.when, s.zone);
+        if (!(at > Date.now())) throw Error('Pick a time in the future.');
+        const result = await write('schedule', { post: s.post, start_at: new Date(at).toISOString(), time_zone: s.zone });
         if (!result?.event_id) throw Error('Could not confirm this event. Check the calendar.');
         const chosen = (s.report.checks || []).filter((c) => s.post.channels.includes(c.channel)).map(withLink),
           auto = chosen.filter((c) => c.delivery === 'connected').length;
-        s.success =
-          auto && auto === chosen.length
-            ? 'Scheduled for ' + date.toLocaleString() + '. FirstMate posts it then.'
-            : auto
-              ? 'Scheduled for ' + date.toLocaleString() + '. FirstMate posts to your connected networks then and sends you a to-do for the rest.'
-              : 'Reminder scheduled for ' + date.toLocaleString() + '. You’ll publish it yourself.';
+        s.success = (auto ? 'Scheduled for ' : 'Reminder set for ') + wallLabel(s.when) + '.';
         root.dispatchEvent(new CustomEvent('fm:social-scheduled', { detail: { orgId: s.org } }));
       } else if (!s.shared && (s.report.checks || []).some((c) => s.post.channels.includes(c.channel) && withLink(c).delivery === 'connected')) {
         const outcomes = (await write('publish', { post: s.post }))?.outcomes || [];
@@ -680,11 +716,10 @@
           failed: outcomes.filter((o) => o.delivery === 'failed').map((o) => ({ channel: o.channel, message: o.error || 'The network refused the post.' })),
           manual: outcomes.filter((o) => o.delivery === 'manual').map((o) => o.channel),
         };
-        const name = (k) => (s.report.checks || []).find((c) => c.channel === k)?.name || k;
         s.success = [
           s.shared.published.length ? 'Posted to ' + s.shared.published.map((r) => name(r.channel)).join(', ') + '.' : '',
           ...s.shared.failed.map((f) => name(f.channel) + ': ' + f.message),
-          s.shared.manual.length ? 'Now share it to ' + s.shared.manual.map(name).join(', ') + ' from your device.' : '',
+          s.shared.manual.length ? 'Now share to ' + s.shared.manual.map(name).join(', ') + '.' : '',
         ]
           .filter(Boolean)
           .join(' ');
@@ -701,16 +736,14 @@
               if (blob.type !== a.type) throw Error('Attachment format changed. Check the file.');
               files.push(new File([blob], a.name, { type: a.type }));
             }
-            if (!navigator.canShare?.({ ...data, files }))
-              throw Error('These files cannot be shared together on this device. Download them instead.');
+            if (!navigator.canShare?.({ ...data, files })) throw Error('These files cannot be shared together on this device. Download them instead.');
             s.files = files;
-            s.message = 'Files ready. Open the share sheet to choose an app.';
             return;
           }
           data.files = s.files;
         }
         await navigator.share(data);
-        s.message = 'Handed off to the share sheet. Check the destination to confirm publication.';
+        s.message = 'Sent to the share sheet.';
       }
     }
     function toggle(channel) {
@@ -720,16 +753,17 @@
       p.channels = p.channels.includes(channel) ? p.channels.filter((k) => k !== channel) : [...p.channels, channel];
       s.change();
     }
-    function key(e) {
-      const net = e.target.closest?.('[data-channel]');
-      if (!net || e.target !== net || (e.key !== 'Enter' && e.key !== ' ')) return;
-      e.preventDefault();
-      toggle(net.dataset.channel);
-    }
     function click(e) {
       const link = e.target.closest('[data-connect]');
       if (link) {
         if (!s.busy) void perform(() => connect(link.dataset.connect));
+        return;
+      }
+      if (e.target.matches('[data-when]')) {
+        if (s.mode !== 'schedule') {
+          s.mode = 'schedule';
+          s.update();
+        }
         return;
       }
       const net = e.target.closest('[data-channel]');
@@ -744,62 +778,33 @@
         return;
       }
       switch (cmd) {
-        case 'write':
-          ctx.say(
-            'Help me write this post. Suggest a caption in the post creator for me to review. Ask for any facts you need. Current draft: ' +
-              JSON.stringify({
-                text: p.text,
-                title: p.title,
-                channels: p.channels,
-                media: s.report?.assets.map((a) => a.type),
-              }),
-          );
-          break;
-        case 'accept':
-          if (s.idea) {
-            p.text = s.idea.text || p.text;
-            p.title = s.idea.title || p.title;
-            s.idea = null;
-            s.change(true);
-          }
-          break;
-        case 'dismiss':
-          s.idea = null;
-          s.update();
-          break;
         case 'file':
           $('[data-files]').click();
           break;
-        case 'tab-write':
-        case 'tab-preview':
-          s.tab = cmd.slice(4);
-          sync();
-          if (s.tab === 'write') $('[data-caption]')?.focus();
-          break;
         case 'design':
-          s.tab = 'write';
-          sync();
           $('[data-design]').hidden = false;
           $('[data-headline]').value = (p.title || p.text.split('\n')[0]).slice(0, 100);
+          sync();
           paint();
           $('[data-headline]').focus();
           break;
         case 'cancel':
           $('[data-design]').hidden = true;
+          sync();
           break;
         case 'attach':
           void perform(async () => {
             if (!$('[data-headline]').value.trim()) throw Error('Enter a headline for the graphic.');
             const blob = await new Promise((resolve) => $('canvas').toBlob(resolve, 'image/jpeg', 0.94));
             if (!blob) throw Error('The image could not be created.');
-            await upload([new File([blob], 'social-graphic.jpg', { type: 'image/jpeg' })]);
             $('[data-design]').hidden = true;
+            await upload([new File([blob], 'social-graphic.jpg', { type: 'image/jpeg' })]);
           });
           break;
         case 'copy':
           void perform(async () => {
             await navigator.clipboard.writeText(p.text);
-            s.message = 'Caption copied.';
+            s.message = 'Copied.';
           });
           break;
         case 'save':
@@ -810,11 +815,10 @@
             await s.inspect();
           });
           break;
-        case 'schedule':
         case 'now':
-          s.mode = cmd;
-          s.consent = false;
+          s.mode = 'now';
           s.message = '';
+          s.success = s.shared ? s.success : '';
           s.update();
           break;
         case 'deliver':
@@ -833,14 +837,10 @@
         s.change();
       }
       if (f.matches('[data-when]')) {
-        s.when = f.value;
-        s.consent = false;
-        s.success = '';
-        s.error = '';
-        s.update();
-      }
-      if (f.matches('[data-consent]')) {
-        s.consent = f.checked;
+        s.when = f.value || s.when;
+        s.zone = f.dataset.timeZone || s.zone;
+        s.mode = 'schedule';
+        s.success = s.error = '';
         s.update();
       }
       if (f.matches('[data-headline],[data-brand],[data-accent]')) paint();
@@ -857,9 +857,8 @@
         if (gone) return;
         s.views.add(sync);
         render();
-        suggest(ctx.render);
+        written(ctx.render);
         el.addEventListener('click', click);
-        el.addEventListener('keydown', key);
         el.addEventListener('input', input);
         el.addEventListener('change', files);
       })
@@ -867,7 +866,7 @@
         if (!gone) el.textContent = e.message || 'Could not open your draft.';
       });
     return {
-      refresh: suggest,
+      refresh: written,
       context: () => ({
         social_post: JSON.stringify({
           caption: s.post.text,
@@ -878,7 +877,7 @@
           issues: s.report?.checks.filter((c) => s.post.channels.includes(c.channel)).map((c) => c.issues),
           delivery: s.mode,
           local_time: s.when,
-          time_zone: zone,
+          time_zone: s.zone,
           status: s.success,
         }),
       }),
@@ -886,7 +885,6 @@
         gone = true;
         s.views.delete(sync);
         el.removeEventListener('click', click);
-        el.removeEventListener('keydown', key);
         el.removeEventListener('input', input);
         el.removeEventListener('change', files);
       },
