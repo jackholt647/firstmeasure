@@ -37,5 +37,13 @@ changes both pages, because both run the same code (`apps/documents/studio.js`).
   (`convertFlowScripts`, using `FMWorkflowEditor.stepFromLines` to lay out its lines): same id when
   the id is already a valid workflow id, so lists and rules naming it keep working; otherwise the
   old flow is archived.
+- **Default call scripts (GP-705).** A config library `document_workflow` entry with
+  `purpose: "call_script"` (and `seeding: "on_request"`, the only seeding a call script may have)
+  is a default call script: `wfl_call_new_lead` (New lead call) and `wfl_call_customer_welcome`
+  (Customer welcome call). Nothing copies one into every organization; a sandbox configuration
+  asks for them with the setup step `sandbox.communications.seedCallScripts` (`ids` to pick some),
+  which runs `ensureLibraryCallScripts` (`documents/library-copies.ts`): a missing copy is made
+  and published as the owner (so its call flow is compiled), an untouched one follows the
+  library, an edited one is kept. Edit their words with `tools/config-library/cli.mjs`.
 
 Tests: `tests/call-script-workflows.test.ts`.

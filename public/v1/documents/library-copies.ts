@@ -1,4 +1,5 @@
 import type { PlatformAuthContext } from "../platform/auth.js";
+import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import type { LibraryEntry, OrgCopyStatus } from "../config-library/contracts.js";
 import { libraryEntries, libraryEntry, libraryStamp, type LibraryStamp } from "../config-library/library.js";
@@ -167,17 +168,24 @@ async function writeCopy(asset: Asset, orgId: string, entry: AnyEntry, existing:
     create(org: string, input: JsonObject, ctx: PlatformAuthContext | null, options: { systemPreset?: boolean }): Promise<JsonObject>;
     publish(org: string, id: string, input: JsonObject, ctx: PlatformAuthContext | null, options: { systemPreset?: boolean }): Promise<JsonObject>;
   };
+  const callScript = asset === "workflow" && data.purpose === "call_script";
+  let copy: JsonObject;
   if (!existing) {
-    return await store.create(orgId, {
+    copy = await store.create(orgId, {
       id: entry.id, name: data.name, description: data.description || "",
       ...(asset === "template" ? { document_type: data.document_type } : {}),
+      ...(callScript ? { purpose: "call_script" } : {}),
       status: asset === "theme" ? "active" : data.status || "active",
       definition, metadata: { ...obj(clone(data.initial_metadata || {})), ...metadata }
     }, ctx, { systemPreset: true });
+  } else {
+    const given = text(existing.name) !== text(data.name) && !options.reset ? await libraryGivenName(asset, orgId, existing) : "";
+    const published = await store.publish(orgId, entry.id, { definition, expected_version: Number(existing.current_version || 0), metadata }, ctx, { systemPreset: true });
+    copy = await followLibraryName(asset, orgId, entry, published, ctx, { reset: options.reset, given });
   }
-  const given = text(existing.name) !== text(data.name) && !options.reset ? await libraryGivenName(asset, orgId, existing) : "";
-  const published = await store.publish(orgId, entry.id, { definition, expected_version: Number(existing.current_version || 0), metadata }, ctx, { systemPreset: true });
-  return await followLibraryName(asset, orgId, entry, published, ctx, { reset: options.reset, given });
+  // A call script's copy plays in calls: its published version compiled into the call flow under its id.
+  if (callScript && ctx) await (await import("../comms/calls/script-workflows.js")).publishCallScriptFlow(ctx, copy);
+  return copy;
 }
 
 /**
@@ -369,6 +377,26 @@ export async function ensureLibraryTemplate(orgId: string, templateId: string, c
   if (entry.data.seeding !== "on_request" && !(options.asked && await pricebookReady(orgId, entry.data.requires_pricebook_items))) return null;
   await ensureTemplateWorkflow(orgId, entry, ctx);
   return await ensureCopy("template", orgId, entry, ctx);
+}
+
+/**
+ * The library's call scripts (`purpose: call_script`, docs/architecture/call-scripts.md) copied into an organization,
+ * as `person`: each one missing is made and published (which compiles the call flow it plays as), an untouched one
+ * is brought up to the library, and one the organization edited is kept. `ids` limits it to those entries.
+ */
+export async function ensureLibraryCallScripts(person: PlatformAuthContext, ids: string[] = []) {
+  const wanted = new Set(ids.map(text).filter(Boolean));
+  const entries = libraryEntries<DocumentWorkflowEntry>(DOCUMENT_WORKFLOW_KIND)
+    .filter((entry) => entry.data.purpose === "call_script" && entry.data.status !== "archived" && (!wanted.size || wanted.has(entry.id)));
+  const missing = [...wanted].filter((id) => !entries.some((entry) => entry.id === id));
+  if (missing.length) throw badRequest("call_script_not_in_library", `The library has no call script ${missing.join(", ")}.`);
+  const installed: JsonObject[] = [];
+  for (const entry of entries) {
+    const before = copyState(entry, await readCopy("workflow", person.orgId, entry.id));
+    const copy = await ensureCopy("workflow", person.orgId, entry, person);
+    installed.push({ id: entry.id, name: text(obj(copy).name) || entry.data.name, was: before });
+  }
+  return installed;
 }
 
 /** Repair user themes created at v1 by preset revision 23, which used the third palette swatch as Accent. */

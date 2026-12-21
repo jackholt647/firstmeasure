@@ -14,6 +14,11 @@ export { DOCUMENT_WORKFLOW_KIND };
  * organization, or together with the template that names it as its `default_workflow_id`. A workflow whose last
  * step presents names the deck's module (`preset_presentation_<deck>`); the deck is copied to the organization
  * before the workflow is.
+ *
+ * `purpose: "call_script"` makes the entry a call script (docs/architecture/call-scripts.md): its copy is listed in
+ * Communications › Call scripts, never with Templates' workflows, and publishing it compiles the call flow calls play.
+ * A call script is made only when something asks for it (`seeding: on_request`): a sandbox configuration's
+ * `sandbox.communications.seedCallScripts` step.
  */
 const workflowShapeSchema = z.object({
   schema_version: z.number().int().positive(),
@@ -29,7 +34,9 @@ export const documentWorkflowEntrySchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: plainText(2000).default(""),
   status: z.enum(["active", "archived"]).default("active"),
-  seeding: z.enum(["every_organization", "with_template"]),
+  seeding: z.enum(["every_organization", "with_template", "on_request"]),
+  /** Absent for a document workflow. */
+  purpose: z.literal("call_script").optional(),
   definition: workflowShapeSchema,
   metadata: z.object({
     customer_presentation: z.object({
@@ -58,6 +65,8 @@ export const documentWorkflowKind: LibraryKind<DocumentWorkflowEntry> = {
   schema: entrySchema(documentWorkflowEntrySchema),
   validate(data, ctx) {
     const errors: string[] = [];
+    if (data.purpose === "call_script" && data.seeding !== "on_request") errors.push("seeding: a call script is made only when something asks for it (on_request).");
+    if (data.purpose !== "call_script" && data.seeding === "on_request") errors.push("seeding: on_request is for call scripts; a document workflow arrives with every organization or with its template.");
     const parsed = workflowDefinitionSchema.safeParse(data.definition);
     if (!parsed.success) errors.push(...parsed.error.issues.slice(0, 20).map((issue) => `definition.${issue.path.join(".")}: ${issue.message}`));
     if (data.definition.completion !== undefined) {
