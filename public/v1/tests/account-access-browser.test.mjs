@@ -85,3 +85,30 @@ test('without order_reports the New button and the mobile + do not offer a repor
   const request = await read(libraries, 'apps/project-request/app.js');
   assert.ok(/if \(workflow === 'report' && Object\.keys\(window\.Portal\?\.currentUser\?\.permissions \|\| \{\}\)\.length && !hasPerm\('order_reports'\)\) \{/.test(request), 'the order window refuses with a reason');
 });
+
+test('New event opens Scheduling booking from the configured New menu when appointment slots are available', async () => {
+  const index = await read(portal, 'index.php');
+  const start = index.indexOf('    (function initNewMenu(){');
+  const menu = index.slice(start, index.indexOf('    })();', start) + 9);
+  await withPage(async (page) => {
+    await page.setContent('<aside class="sidebar"><div id="newMenuWrap"><button id="btnNewReq"><span>New</span><i></i></button><div id="newMenuPopout"></div></div></aside>');
+    await page.evaluate(() => {
+      window.sidebar = document.querySelector('.sidebar');
+      window.__APP = { userOrgId: 'test-org' };
+      window.bookings = [];
+      window.FirstMateBooking = { open: ({ orgId }) => window.bookings.push(orgId) };
+      const flags = { new_button_mode: 'selector', new_button_items: 'report,project,contact,appointment', scheduling: true, appointment_slots: true };
+      window.Portal = { appFlags: { value: (_, key) => flags[key] }, util: { mayUse: () => true } };
+    });
+    await page.addScriptTag({ content: menu });
+    await page.locator('#btnNewReq').click();
+    assert.deepEqual(await page.locator('#newMenuPopout button').allTextContents(), ['Report', 'Project', 'Contact', 'New event']);
+    await page.getByRole('menuitem', { name: 'New event' }).click();
+    assert.deepEqual(await page.evaluate(() => window.bookings), ['test-org']);
+    await page.evaluate(() => {
+      window.Portal.util.mayUse = () => false;
+      window.dispatchEvent(new CustomEvent('fm:perms:updated'));
+    });
+    assert.equal(await page.locator('[data-new-workflow="appointment"]').count(), 0);
+  });
+});
