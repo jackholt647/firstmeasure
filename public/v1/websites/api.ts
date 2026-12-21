@@ -220,7 +220,13 @@ export const registerWebsitesApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, ...READ_AUTH });
     await ensureDefaultWebsites(orgId, ctx);
     const detail = await siteDetail(orgId, getParam(request.params, "siteId"));
-    return { ok: true, site: detail.site, pages: detail.pages, system_pages: detail.system_pages };
+    // The portal's own name and branding, so Templates › Portal pictures the portal as customers see it.
+    const portalBrand = cleanText(asObject(detail.site).site_kind) === "customer_portal"
+      ? await import(("../platform/api.js") as string)
+        .then((platform: { customerPortalOrgBrand?: (orgId: string) => Promise<unknown> }) => platform.customerPortalOrgBrand?.(orgId) ?? null)
+        .catch(() => null)
+      : null;
+    return { ok: true, site: detail.site, pages: detail.pages, system_pages: detail.system_pages, ...(portalBrand ? { portal_brand: portalBrand } : {}) };
   });
 
   app.patch("/organizations/:orgId/sites/:siteId", async (request) => {
