@@ -132,6 +132,15 @@ const STEPS: Step[] = [
     async run(_ctx, owner) { await (await import("../development/roofing-people.js")).seedRoofingPeople(owner); return { seeded: true }; }
   },
   {
+    id: "sandbox.communications.seedCallScripts",
+    description: "Copies the library's call scripts (document workflows marked call_script) into Communications › Call scripts and publishes each, so calls can play it. `ids` limits it to those scripts; an edited copy is kept.",
+    input: { ids: { type: "array", items: { type: "string", pattern: "^[a-z0-9][a-z0-9_-]{0,95}$" }, maxItems: 40 } },
+    async run(_ctx, owner, input) {
+      const ids = Array.isArray(input.ids) ? input.ids.map(text) : [];
+      return { scripts: await (await import("../documents/library-copies.js")).ensureLibraryCallScripts(owner, ids) };
+    }
+  },
+  {
     id: "sandbox.communications.completeOnboarding",
     description: "Finishes development phone onboarding with the development host's one verified transport. Without one, setup stays pending: no number or carrier approval is ever made up.",
     input: {},

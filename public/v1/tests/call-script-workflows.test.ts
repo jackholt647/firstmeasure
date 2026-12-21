@@ -89,3 +89,41 @@ test("call scripts are listed apart from Templates' workflows and publishing one
   await scripts.archiveCallScriptFlow(ctx, published, true);
   assert.equal((await flows.listFlows(ctx)).some((flow: Json) => flow.id === created.id), false, "an archived script is no longer offered");
 });
+
+test("the library's call scripts are copied into an organization as call scripts that calls play (GP-705)", async () => {
+  const library = await import("../config-library/library.js"), { contentHash } = await import("../config-library/canonical.js");
+  const { documentWorkflowKind } = await import("../config-library/kinds/document-workflow.js");
+  const data = { name: "Library call", description: "A default call script.", status: "active", seeding: "on_request", purpose: "call_script", definition: SCRIPT, metadata: {}, pricebook_defaults: [] };
+  const parsed = documentWorkflowKind.schema.parse(data) as Json;
+  assert.equal(parsed.purpose, "call_script");
+  const ctxFor = { registries: { action: () => true }, entry: () => null } as any;
+  assert.deepEqual(documentWorkflowKind.validate?.(parsed as any, ctxFor) ?? [], []);
+  assert.match(String(documentWorkflowKind.validate?.({ ...parsed, seeding: "every_organization" } as any, ctxFor)), /on_request/, "a call script is never made for every organization");
+  assert.match(String(documentWorkflowKind.validate?.({ ...parsed, purpose: undefined } as any, ctxFor)), /on_request is for call scripts/);
+  library.applyLibraryChange({ kind: "document_workflow", id: "wfl_test_library_call", revision: 1, sha256: contentHash(data), title: data.name, data, updated_at: new Date().toISOString(), updated_by: "test" } as any);
+
+  const signup = await import("../signup-sandbox/service.js");
+  await signup.ensureSeedData();
+  const { authContext } = await signup.createTestInstance("swf_instant_full_org");
+  const ctx = await (await import("../platform/auth.js")).buildAuthContext(authContext.sessionId, authContext.session), orgId = ctx.orgId;
+  const store = await import("../documents/storage.js"), flows = await import("../flows/service.js"), copies = await import("../documents/library-copies.js");
+  await copies.ensureDefaultDocumentAssets(orgId, ctx, { refresh: true });
+  assert.equal((await store.listDocumentWorkflows(orgId, { purpose: "call_script" })).some((row: Json) => row.id === "wfl_test_library_call"), false, "made only when asked for");
+
+  const [installed] = await copies.ensureLibraryCallScripts(ctx, ["wfl_test_library_call"]);
+  assert.deepEqual([installed!.id, installed!.was], ["wfl_test_library_call", "missing"]);
+  const copy = await store.readDocumentWorkflow(orgId, "wfl_test_library_call") as Json;
+  assert.deepEqual([copy.purpose, copy.metadata.preset, copy.current_version], ["call_script", true, 1]);
+  assert.deepEqual((await store.listDocumentWorkflows(orgId, { purpose: "call_script" })).map((row: Json) => row.id).filter((id: string) => id === "wfl_test_library_call"), ["wfl_test_library_call"], "listed in Call scripts");
+  assert.equal((await store.listDocumentWorkflows(orgId)).some((row: Json) => row.id === "wfl_test_library_call"), false, "never with Templates' workflows");
+  const played = await flows.readFlow(orgId, "wfl_test_library_call") as Json;
+  assert.deepEqual([played.kind, played.definition.steps.length, played.definition.metadata.call_script_workflow.id], ["call", 2, "wfl_test_library_call"], "published into the call flow");
+
+  const [again] = await copies.ensureLibraryCallScripts(ctx);
+  assert.equal(again!.was, "library", "asking again keeps the copy");
+  assert.equal(Number((await store.readDocumentWorkflow(orgId, "wfl_test_library_call") as Json).current_version), 1);
+  await assert.rejects(copies.ensureLibraryCallScripts(ctx, ["wfl_nope"]), /no call script wfl_nope/);
+  const { SANDBOX_SETUP_ACTION_IDS } = await import("../signup-sandbox/setup-actions.js");
+  assert.ok(SANDBOX_SETUP_ACTION_IDS.includes("sandbox.communications.seedCallScripts"), "a sandbox configuration can ask for them");
+  library.applyLibraryChange({ kind: "document_workflow", id: "wfl_test_library_call", revision: 1, deleted: true });
+});
