@@ -180,7 +180,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       id: text(project.id), project_id: text(project.id),
       title: text(project.title || project.customer_name || project.address) || "Untitled",
       address: text(project.address), branch_id: text(project.branch_id) || "default",
-      ...rowPoint(project),
+      ...rowPoint(project), cover_media_id: projectCover(project),
       created_at: text(project.created_at), updated_at: text(project.updated_at),
       age_days: Number.isFinite(time(project.created_at)) ? Math.max(0, Math.floor((now - time(project.created_at)) / DAY)) : null,
       contact_id: text(project.primary_contact_id || links.find(l => l.primary)?.contact_id || links[0]?.contact_id),
@@ -328,6 +328,10 @@ export function projectPoint(project: JsonObject): { lat: number; lng: number } 
   return null;
 }
 
+/** The project's cover photo (the custom field cover_photo: one a person chose, or the satellite image set until then), for tiles. */
+export function projectCover(project: JsonObject) {
+  return text(object(object(project.custom_field_values).cover_photo).media_id || object(object(project.custom_fields).cover_photo).media_id);
+}
 const rowPoint = (project: JsonObject) => { const point = projectPoint(project); return { lat: point?.lat ?? null, lng: point?.lng ?? null }; };
 
 export const PROJECT_PHASES = [
@@ -364,7 +368,7 @@ export async function projectRows(src: CrmSources, ctx: PlatformAuthContext | nu
       id: text(project.id), project_id: text(project.id),
       title: text(project.title || project.customer_name || project.address) || "Untitled",
       address: text(project.address), branch_id: text(project.branch_id) || "default",
-      ...rowPoint(project),
+      ...rowPoint(project), cover_media_id: projectCover(project),
       created_at: text(project.created_at), updated_at: text(project.updated_at),
       age_days: Number.isFinite(time(project.created_at)) ? Math.max(0, Math.floor((now - time(project.created_at)) / DAY)) : null,
       contact_id: text(project.primary_contact_id || links.find(l => l.primary)?.contact_id || links[0]?.contact_id),
@@ -442,7 +446,7 @@ export async function contactRows(src: CrmSources, ctx: PlatformAuthContext | nu
     const nextAppointment = mine.flatMap(projectEvents).filter(e => time(e.start_at) >= now).map(e => text(e.start_at)).sort()[0] || "";
     rows.push({
       id: c.id, contact_id: c.id, name: c.name || c.email || c.phone || "Unnamed", kind: c.contact_kind,
-      email: c.email, phone: c.phone, address: c.address, company: c.company, tags: c.tags, branch_ids: c.branch_ids,
+      email: c.email, phone: c.phone, address: c.address, company: c.company, tags: c.tags, branch_ids: c.branch_ids, profile_media_id: c.profile_media_id,
       created_at: c.created_at, updated_at: c.updated_at,
       project_count: mine.length, open_opportunities: open.length,
       lead: open.length > 0,

@@ -58,7 +58,7 @@ Projects' map), with the view picker, View, Actions, the view menu and CRM setti
 The same map is the overview's `map` widget kind (no header, a smaller list). Rows of `projects` and `opportunities`
 carry `lat`/`lng` (`projectPoint` in `crm/records.ts`); a row with only an address is geocoded in the browser. The map
 is a prototype of the one that will replace My Projects' map (`libraries/apps/projects/map-view.js`, unchanged). Every
-organization gets the pinned views Projects map, Project stages, Project tiles, Contact list and Contact tiles
+organization gets the pinned views Project map, Project stages, Project tiles, Contact list and Contact tiles
 (`BASE_VIEWS`).
 
 **Collections** (`crm/records.ts`). Each is a list of flat rows built from the

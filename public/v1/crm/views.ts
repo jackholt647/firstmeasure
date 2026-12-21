@@ -103,7 +103,9 @@ const sortSchema = z.object({ key: z.string().trim().min(1).max(200), dir: z.enu
 export const OVERVIEW_WIDGET_STYLES = {
   pipeline: ["board", "flowchart"], schedule: ["timeline", "agenda"], summary: ["stats"], list: ["compact"], automations: ["words"],
   /** The rows on a map with a collapsible list beside it (GP-700, libraries/apps/crm/map-widget.js); projects and leads. */
-  map: ["tray"]
+  map: ["tray"],
+  /** The rows as tiles, as the view's tiles setting draws them, and as a board of stage columns (GP-700). */
+  tiles: ["cards"], board: ["columns"]
 } as const;
 export type OverviewWidgetKind = keyof typeof OVERVIEW_WIDGET_STYLES;
 export const OVERVIEW_WIDGET_KINDS = Object.keys(OVERVIEW_WIDGET_STYLES) as OverviewWidgetKind[];
@@ -147,6 +149,15 @@ export const viewDefinitionSchema = z.object({
   /** The overview layout's widgets (docs/architecture/crm-overview.md); kept when the layout changes. */
   overview: overviewSchema.default({ widgets: [] }),
   columns: z.array(z.string().trim().min(1).max(200)).max(40).default([]),
+  /**
+   * What a tile shows (GP-700, crm/layouts.js): its picture (the project's cover photo, an icon, or initials), up to four
+   * fields as pills and one field as a line of text. Left out, the collection's defaults.
+   */
+  tiles: z.object({
+    image: z.enum(["cover", "icon", "initials"]).optional(),
+    pills: z.array(z.string().trim().min(1).max(200)).max(4).optional(),
+    text: z.string().trim().max(200).optional()
+  }).strict().optional(),
   search: z.string().max(200).default(""),
   description: z.string().max(1000).default(""),
   icon: z.string().max(60).default(""),
@@ -292,6 +303,40 @@ export async function setViewPreference(ctx: PlatformAuthContext, id: string, va
 export type PresetView = { key: string; name: string; collection: CrmCollection; definition: Partial<ViewDefinition>; pinned?: boolean; default_role_ids?: string[];
   /** Where it sits among the views; defaults to its place in the list installed. */
   position?: number };
+
+/**
+ * A preset view's default name changed: views installed under the old name take the new one. A view someone renamed
+ * (its name is no longer the old default) is left as they named it.
+ */
+export async function renamePresetViews(orgId: string, renames: { key: string; from: string; to: string }[]) {
+  let renamed = 0;
+  for (const rename of renames) {
+    const result = await crmViewStore().prepare("UPDATE crm_views SET name=?,revision=revision+1,updated_at=? WHERE organization_id=? AND preset_key=? AND name=? AND deleted_at=''")
+      .run(rename.to, now(), orgId, rename.key, rename.from);
+    renamed += result.changes;
+  }
+  return renamed;
+}
+
+/**
+ * A setting added to a preset view after organizations had it: views of that preset that do not have the setting get
+ * it. A view that has its own value keeps it.
+ */
+export async function addToPresetViews(orgId: string, additions: { key: string; definition: Partial<ViewDefinition> }[]) {
+  let changed = 0;
+  const db = crmViewStore();
+  for (const addition of additions) {
+    for (const row of await db.prepare("SELECT id,definition_json FROM crm_views WHERE organization_id=? AND preset_key=? AND deleted_at=''").all(orgId, addition.key)) {
+      const stored = object(parse(row.definition_json, {}));
+      const missing = Object.fromEntries(Object.entries(addition.definition).filter(([key]) => stored[key] === undefined));
+      if (!Object.keys(missing).length) continue;
+      const definition = viewDefinitionSchema.parse({ ...stored, ...missing });
+      await db.prepare("UPDATE crm_views SET definition_json=?,revision=revision+1,updated_at=? WHERE organization_id=? AND id=?").run(JSON.stringify(definition), now(), orgId, text(row.id));
+      changed++;
+    }
+  }
+  return changed;
+}
 
 /** Adds the preset views an organization does not have yet. A preset someone deleted stays deleted. */
 export async function installPresetViews(orgId: string, presets: PresetView[]) {
