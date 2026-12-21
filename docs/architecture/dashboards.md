@@ -2,14 +2,70 @@
 
 A dashboard is a list of widgets drawn on a 12-column grid. There is **one renderer**,
 `public/libraries/platform-dashboard/dashboard.js` (`window.FirstMateDashboard`), and every dashboard in the
-platform uses it: the CRM overview ([crm-overview.md](crm-overview.md)) and Stats. A host supplies the **kinds**
-(what a widget draws) and owns the data and the saving; the library owns the layout, the height, minimize, the
+platform uses it: the CRM overview ([crm-overview.md](crm-overview.md)) and Stats. Every **kind** (what a widget
+draws) is in one shared pool and may sit on every dashboard (below, "The pool and scope"); a host declares the scope it
+provides and owns its data and its saving; the library owns the layout, the height, minimize, the
 ⋯ menu, the settings panel, edit mode and the widget library. Do not write a second layout engine, grid, drag code
 or widget menu in an app: add a kind, or extend the library.
 
 [Platform widgets](platform-widgets.md) are a different thing: versioned content units with their own catalog,
-publication data and agent display (`platform_show_widget`). A dashboard kind may mount a platform widget inside
-itself; the dashboard does not replace that runtime.
+publication data and agent display (`platform_show_widget`). The `platform_widget` kind mounts one on a dashboard
+(below); the dashboard does not replace that runtime.
+
+## The pool and scope
+
+**One pool.** `public/libraries/platform-dashboard/pool.json` declares every kind once: its family's files, its picker
+group and its scope. The browser's `FirstMateDashboard.pool` and the assistant's tools (`v1/platform/dashboards/pool.ts`,
+which refuses to start on a malformed declaration) read the same file. A kind's file registers its drawing with
+`FirstMateDashboard.pool.register(kind, def)`; a dashboard that draws a widget whose kind is not registered yet loads
+its family's files (through the apps runtime on the portal: content versions, language namespace) and shows
+"Loading…" until it registers. Kind ids are platform-wide. Families today: `crm` (pipeline, schedule, summary, list,
+automations, map), `stats` (kpi, progress, line, area, bar, stacked_bar, donut, table, leaderboard, funnel, heatmap) and
+`platform` (`platform_widget`, in dashboard.js).
+
+**Scope** is declared, never inferred from tags. The vocabulary (`FirstMateDashboard.SCOPES`, pool.json `scopes`; extend
+it only by adding to it):
+
+| scope | value |
+|---|---|
+| `organization` | the organization id; every dashboard provides it and every widget gets it |
+| `branch` | a branch id |
+| `period` | a period preset (`this_month`, `last_12_months`…) or `{ from, through }` (`YYYY-MM-DD`); a day is a range of one day |
+| `project` | a project id |
+| `contact` | a contact id |
+| `assignee` | a user, crew or company id (who the work is assigned to) |
+| `crm_view` | a saved CRM view id |
+
+- A **dashboard** provides scope: `mount(el, { scope: () => ({ organization, crm_view }) })` (values; `provides: [...]`
+  when a scope is provided but may be empty). CRM overview: organization, crm_view. Stats: organization, period.
+- A **kind** declares in pool.json what it `takes` from the dashboard, what it `needs` (cannot draw without), and `own`:
+  where a widget carries its own value instead (`{ "crm_view": "options.view_id" }`, `{ "period": "time_preset" }`).
+- **Resolving** (`FirstMateDashboard.resolveScope(decl, widget, hostScope)`, the same in `pool.ts`): organization,
+  then the host's values for what the kind takes, then the widget's own values; the widget's options win. ctx gets
+  `scope`, `scopeFrom` (`host` or `own` per scope), `scopeMissing` and `hostScope`. A widget missing something it
+  needs shows the standard "Not connected yet" placeholder with its settings, unless its `unbound` says otherwise.
+  Stats' rule is this rule: a chart without `time_preset` follows the dashboard's period, one with it keeps its own.
+- **The picker** (Add widgets) offers a kind only when it takes at least one scope the dashboard provides
+  (organization does not count) and needs nothing the dashboard lacks (`FirstMateDashboard.offers`). Groups (Sales,
+  Production, Money, Charts, Content; keys `dash_group_<id>`) only arrange the cards. A host's explicit `library` list
+  overrides the filter; hosts on the pool do not pass one.
+- **Placement**: any kind is legal on any dashboard. The library draws, moves, resizes and removes a kind the picker
+  would not have offered exactly like any other; the hosts' saves keep it (a CRM view keeps a stats chart's fields, a
+  Stats view keeps a pipeline's options).
+- **Away from its own host** a kind gets its own data: a Stats chart queries its metric with the scope's period (a
+  range works) and branch (a `branch_id` filter); a CRM kind reads the view it names (`viewSource` in overview.js).
+- A kind's own labels use its `L` when it gives one (`def.L`, e.g. the CRM's `crm` namespace); the library's own
+  (`dash_*`) stay the host's.
+
+**Adding a kind**: add it (and its family's files if new) to pool.json with `family, group, title, takes, needs, own,
+about` (`about` is the assistant's line), then `pool.register` its drawing in that file. **Adding a host**: provide
+`scope`, and give the assistant's tools an adapter (`DashboardHost` in `v1/platform/dashboards/tools.ts`: provides,
+list, read, write through the host's own save path, who may).
+
+**`platform_widget`** mounts a [platform widget](platform-widgets.md) by `options.widget` (`"id@version"`) and
+`options.config`. Its target is its scope: the project when it has one (the dashboard's, or its own
+`options.project_id`) and the catalog entry takes projects, else the organization. Its settings list catalog entries
+whose `surfaces` include `dashboard` and whose `targets` (a catalog field) fit what the dashboard gives.
 
 ## The definition
 
@@ -32,8 +88,8 @@ Layout is the order of the list plus each widget's `span` and `minimized`.
 ## Kinds
 
 ```js
-const kinds = FirstMateDashboard.registry();
-kinds.register('summary', {
+FirstMateDashboard.pool.register('summary', {   // declared in pool.json first
+  L,                        // optional: the kind's own text function (its language namespace)
   title, icon,              // a string or (L) => string; a Font Awesome class
   description,              // a line on the library card
   thumbnail,                // an SVG string, or (style, L) => SVG string, for the library card
@@ -46,8 +102,10 @@ kinds.register('summary', {
   create: ({ kind, style }) => ({ ...extra fields for a new widget }),
   mount(host, ctx) { ...; return handle; }
 });
-kinds.onChange(fn); kinds.get(kind); kinds.list();
+pool.onChange(fn); pool.get(kind); pool.list(); pool.load(kinds); pool.offered(provides); pool.declaration(kind);
 ```
+
+`FirstMateDashboard.registry()` still makes a private registry with the same API, for the library's own tests.
 
 A kind registered after the dashboard is drawn (a lazily loaded file) is picked up: its tiles show "Loading…"
 until then.
@@ -104,14 +162,15 @@ empty states look alike everywhere.
 
 ```js
 const dash = FirstMateDashboard.mount(element, {
-  kinds,                         // the registry
+  scope: () => ({ organization: orgId, period: 'this_month' }), // what this dashboard provides (above)
+  kinds,                         // optional: a private registry (the library's tests); default the shared pool
   widgets: () => view.widgets,   // read on every draw
   onChange(nextWidgets, { action }) { /* save or draft, then */ dash.update(); },
   context: (widget) => ({ data, orgId, ... }), // merged into ctx
   frame: () => scrollingArea,    // optional: the rows share its height (below); none: natural heights
   L,                             // (key, fallback, vars) => text; new keys are dash_*
   readOnly: false,               // no menu, no edit mode
-  library: ['kpi', 'line'],      // or () => ids: which kinds the library offers (default all)
+  library: ['kpi', 'line'],      // optional, overrides the scope filter (default: what fits the scope)
   max: 24, newId(list), className, onEdit(on)
 });
 dash.update();          // draw again from widgets() (data arrived, the host saved): patches, never rebuilds
@@ -123,7 +182,7 @@ dash.relayout(); dash.band(); dash.destroy();
 
 `onChange` actions: `move`, `resize`, `add`, `remove`, `style`, `minimize`, `restore`, `settings`, `widget`.
 
-**One tile on its own** (a chat message): `FirstMateDashboard.tile(element, { kind: kinds.get(k), widget, context, L })`
+**One tile on its own** (a chat message): `FirstMateDashboard.tile(element, { kind: pool.get(k), widget, scope, context, L })`
 draws the same chrome with no menu or edit controls and returns `{ update(widget, context), destroy() }`.
 
 ## Rows, widths and height
@@ -199,8 +258,21 @@ its anchor is inside that popover (a card for an item of its own menu).
 
 ## The assistant
 
-A host's agent tools edit the same definition the editor writes (the CRM's `crm_update_view`, Stats'
-`update_widget`): anything the editor can do, the assistant can do by writing `widgets`.
+One tool family works on every dashboard (`v1/platform/dashboards/tools.ts`), and the assistant sees the whole pool
+whatever a picker offers:
+
+- `dashboard_kinds`: every kind with its scope (takes, needs, own) and what each host's picker offers.
+- `dashboard_list`, `dashboard_read`: the dashboards the person can open (CRM views, Stats views), and one's widgets
+  with where each widget's scope comes from and what it still needs.
+- `dashboard_add_widget`, `dashboard_update_widget`, `dashboard_remove_widget`: through each host's own save path and
+  permission checks (a CRM view through `saveView`: its owner, or who manages shared views; a Stats view through the
+  Stats save path under `manage_stats`, with the run's baseline so a failed run puts it back).
+- `dashboard_show_widget`: any kind once in the conversation. A stats chart is drawn as `render_widget` draws it and
+  its numbers come back; any other kind is the platform widget `dashboard.widget` (catalog.json), which draws the kind
+  with `FirstMateDashboard.tile` and its own data (the renderer is in `platform-widgets/extended-widgets.js`).
+
+The CRM's `crm_show_view` / `crm_save_view` and Stats' `render_widget`, `add_widget_to_view` and `update_widget` keep
+working beside them and edit the same definitions: anything the editor can do, the assistant can do.
 
 ## Personal layouts
 
@@ -233,12 +305,14 @@ below. **Agent** docks the shared assistant on the left inside the window (`Plat
 
 ## Loading
 
-`libraries/platform-dashboard/dashboard.js` has a tag in `portal/index.php` and waits ([lazy apps](lazy-apps.md));
-an app that draws a dashboard lists it first in its manifest `bundles`.
+`libraries/platform-dashboard/dashboard.js` is a bundle: an app that draws a dashboard lists it first in its manifest
+`bundles` ([lazy apps](lazy-apps.md)); the `dashboard.widget` renderer loads it for a chat. It reads `pool.json` beside
+itself when it loads (`pool.ready`; a page may set `window.__FM_DASHBOARD_POOL` first instead).
 
 ## Tests
 
-`public/v1/tests/platform-dashboard-browser.test.mjs` (the library on its own: rows, fill, no remount, move,
+`tests/dashboard-pool.test.ts` (pool.json, the scope resolver, the picker filter, the agent tools and the hosts' saves
+of foreign kinds), `public/v1/tests/platform-dashboard-browser.test.mjs` (the library on its own: rows, fill, no remount, move,
 insert from the library, resize with snap, remove, settings, minimize, read-only, a standalone tile, bands, no
 loops, popovers above tiles) and each host's own browser tests (`tests/crm-overview-browser.test.mjs`). `DASH_SCREENSHOTS=<dir>` saves
 pictures.

@@ -1,0 +1,332 @@
+{
+  "about": "The shared dashboard widget pool (docs/architecture/dashboards.md, \"The pool and scope\"). Every dashboard kind is declared here once: the files that register it (loaded when a dashboard needs it), the picker group, and its scope: what it takes from the dashboard it sits on (takes), what it cannot draw without (needs), and where a widget carries its own value instead (own: scope -> field path in the widget). The browser (FirstMateDashboard.pool) and the assistant's dashboard tools (v1/platform/dashboards/pool.ts) both read this file. Extend the scope vocabulary only by adding to it.",
+  "scopes": {
+    "organization": {
+      "label": "Organization",
+      "about": "The organization. Every dashboard provides it and every widget gets it; it never decides what the picker offers."
+    },
+    "branch": {
+      "label": "Branch",
+      "about": "One branch id."
+    },
+    "period": {
+      "label": "Period",
+      "about": "A date range: a period preset (this_month, last_12_months, ...) or { from, through } as YYYY-MM-DD. A day is a range of one day."
+    },
+    "project": {
+      "label": "Project",
+      "about": "One project id."
+    },
+    "contact": {
+      "label": "Contact",
+      "about": "One contact id."
+    },
+    "assignee": {
+      "label": "Assignee",
+      "about": "Who the work is assigned to: one user, crew or company id."
+    },
+    "crm_view": {
+      "label": "CRM view",
+      "about": "One saved CRM view id (its collection, filter and grouping)."
+    }
+  },
+  "groups": {
+    "sales": {
+      "label": "Sales"
+    },
+    "production": {
+      "label": "Production"
+    },
+    "money": {
+      "label": "Money"
+    },
+    "charts": {
+      "label": "Charts"
+    },
+    "content": {
+      "label": "Content"
+    }
+  },
+  "families": {
+    "crm": {
+      "files": [
+        "libraries/stage-board/stage-board.js",
+        "libraries/apps/crm/actions.js",
+        "libraries/automation-marks/marks.js",
+        "libraries/apps/crm/flow-router.js",
+        "libraries/apps/crm/overview.js",
+        "libraries/apps/crm/overview-schedule.js",
+        "libraries/apps/crm/map-widget.js",
+        "libraries/apps/crm/layouts.js"
+      ]
+    },
+    "stats": {
+      "files": [
+        "libraries/stats-api/stats-api.js",
+        "libraries/apps/stats/app.js"
+      ]
+    },
+    "platform": {
+      "files": []
+    }
+  },
+  "kinds": {
+    "pipeline": {
+      "family": "crm",
+      "group": "sales",
+      "title": "Pipeline",
+      "takes": [
+        "crm_view"
+      ],
+      "needs": [
+        "crm_view"
+      ],
+      "own": {
+        "crm_view": "options.view_id"
+      },
+      "about": "A CRM view's rows stage by stage and where they go next. Styles: board, flowchart."
+    },
+    "schedule": {
+      "family": "crm",
+      "group": "production",
+      "title": "Schedule",
+      "takes": [
+        "crm_view"
+      ],
+      "needs": [
+        "crm_view"
+      ],
+      "own": {
+        "crm_view": "options.view_id"
+      },
+      "about": "What is scheduled for a CRM view's rows this week. Styles: timeline, agenda."
+    },
+    "summary": {
+      "family": "crm",
+      "group": "sales",
+      "title": "Summary",
+      "takes": [
+        "crm_view"
+      ],
+      "needs": [
+        "crm_view"
+      ],
+      "own": {
+        "crm_view": "options.view_id"
+      },
+      "about": "The numbers for a CRM view. Style: stats."
+    },
+    "list": {
+      "family": "crm",
+      "group": "sales",
+      "title": "List",
+      "takes": [
+        "crm_view"
+      ],
+      "needs": [
+        "crm_view"
+      ],
+      "own": {
+        "crm_view": "options.view_id"
+      },
+      "about": "A CRM view's rows. Style: compact."
+    },
+    "automations": {
+      "family": "crm",
+      "group": "sales",
+      "title": "Automations",
+      "takes": [
+        "crm_view"
+      ],
+      "needs": [
+        "crm_view"
+      ],
+      "own": {
+        "crm_view": "options.view_id"
+      },
+      "about": "What runs on a CRM view's rows, in words. Style: words."
+    },
+    "map": {
+      "family": "crm",
+      "group": "sales",
+      "title": "Map",
+      "takes": [
+        "crm_view"
+      ],
+      "needs": [
+        "crm_view"
+      ],
+      "own": {
+        "crm_view": "options.view_id"
+      },
+      "about": "A CRM view's rows on a map, with the list by stage beside it. Style: tray."
+    },
+    "kpi": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Number",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "One stats number, with its change or a goal. Fields: title, format, metric | metrics, time_preset?, goal?, unit?, compare?."
+    },
+    "progress": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Goal progress",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "A stats number against its goal. Fields as kpi."
+    },
+    "line": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Line chart",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "A stats trend over time (time.bucket)."
+    },
+    "area": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Area chart",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "A stats trend with its volume filled in."
+    },
+    "bar": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Bar chart",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "Stats groups or periods compared."
+    },
+    "stacked_bar": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Stacked bars",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "Stats bars split into their parts (split_by)."
+    },
+    "donut": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Donut",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "Stats shares of a whole."
+    },
+    "table": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Table",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "Stats rows and columns."
+    },
+    "leaderboard": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Leaderboard",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "People or groups ranked by a stat."
+    },
+    "funnel": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Funnel",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "Stats steps and how many make it through."
+    },
+    "heatmap": {
+      "family": "stats",
+      "group": "charts",
+      "title": "Heatmap",
+      "takes": [
+        "period",
+        "branch"
+      ],
+      "needs": [],
+      "own": {
+        "period": "time_preset"
+      },
+      "about": "Two stats breakdowns shaded by value."
+    },
+    "platform_widget": {
+      "family": "platform",
+      "group": "content",
+      "title": "Widget",
+      "takes": [
+        "project"
+      ],
+      "needs": [],
+      "own": {
+        "project": "options.project_id"
+      },
+      "about": "A platform widget (platform_widgets) whose catalog entry lists the dashboard surface and a target this dashboard can give (targets). Options: widget_id, widget_version, config, project_id?."
+    }
+  }
+}

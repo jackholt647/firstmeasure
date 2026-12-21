@@ -231,19 +231,64 @@ export function statsVisualization(render: StatsRender): JsonObject | string {
   return normalizeVisualizationWidget({ ...base, kind, labels: labels.length ? labels : [title], series: labels.length ? withGoal : series.map((entry) => ({ ...entry, values: [0] })) });
 }
 
+/** Shows a stats widget in the conversation and returns its numbers (render_widget; dashboard_show_widget for a stats kind). */
+export async function presentStatsWidget(run: AgentRun, widget: JsonObject, legacyRenders = false): Promise<JsonObject> {
+  const rendered = legacyRenders ? run.renders.length : panelsFrom(run.renders).length;
+  if (rendered >= MAX_RENDERS_PER_TURN) return toolError("Too many rendered widgets in one reply; consolidate.");
+  const result = await executeStatsWidget(run.orgId, widget);
+  if (typeof result === "string") return toolError(result);
+  if (legacyRenders) {
+    run.renders.push(result as unknown as JsonObject);
+  } else {
+    const visualization = statsVisualization(result);
+    if (typeof visualization === "string") return toolError(visualization);
+    // The dashboard widget rides along, so the Stats page can draw it its own way and it can be added to a view.
+    run.renders.push(panelEnvelope({ title: cleanText(result.widget.title) || "Stat" }, [{ ...visualization, stats_widget: JSON.parse(truncateJson(result, 40_000)) }]));
+  }
+  return { ok: true, rendered: true, data: JSON.parse(truncateJson(result.data, 20_000)) };
+}
+
+/**
+ * The Stats save path for the shared dashboard tools (platform/dashboards): a view's whole widget list, validated as
+ * save_view validates it, with the run's baseline (a failed run puts the view back) and its change log.
+ */
+export async function saveStatsViewWidgets(run: AgentRun, viewId: string, widgets: JsonObject[], note: string): Promise<{ ok: true; view_id: string; title: string } | { ok: false; errors: string[] }> {
+  const view = await readViewRecord(run.orgId, viewId);
+  if (!view) return { ok: false, errors: ["That Stats view was not found."] };
+  const definition = { ...asObject(view.definition), title: cleanText(asObject(view.definition).title) || view.title, widgets: widgets.map(normalizeWidgetLayout) };
+  const validation = validateViewDefinition(definition);
+  if (!validation.ok) return { ok: false, errors: validation.errors };
+  // A stats chart being bound is checked against the warehouse first, as update_widget does.
+  for (const widget of definition.widgets) {
+    if (!WIDGET_TYPES.includes(cleanText(widget.type) as never) || !isBound(widget)) continue;
+    const before = asArray(asObject(view.definition).widgets).map(asObject).find((entry) => cleanText(entry.id) === cleanText(widget.id));
+    if (before && JSON.stringify([before.metric, before.metrics, before.time_preset, before.type]) === JSON.stringify([widget.metric, widget.metrics, widget.time_preset, widget.type])) continue;
+    const rendered = await executeStatsWidget(run.orgId, widget);
+    if (typeof rendered === "string") return { ok: false, errors: [`${cleanText(widget.title) || cleanText(widget.id)}: ${rendered}`] };
+  }
+  await recordViewBaseline(run, viewId);
+  await saveViewRecord(run.orgId, { id: viewId, title: view.title, icon: view.icon, color: view.color, description: view.description, sort_order: view.sort_order, preset_id: view.preset_id, definition });
+  touchView(run, viewId);
+  run.changeLog.push(note);
+  return { ok: true, view_id: viewId, title: cleanText(view.title) };
+}
+
 // ── Tools ──────────────────────────────────────────────────────────────────
+
+/** A stats chart with no metric yet. Another dashboard kind on the view (a CRM pipeline) has no metric to wait for. */
+const waitsForMetric = (widget: JsonObject) => WIDGET_TYPES.includes(cleanText(widget.type) as never) && !isBound(widget);
 
 /** One line per widget for the agent: id, type, title, columns, minimized, and whether it is set up yet. */
 export function describeWidgetLayout(raw: unknown) {
   const widget = asObject(raw);
   const flags = [`${cleanText(widget.type) || "?"}`, `${widgetSpan(widget)}/${GRID_COLUMNS} columns`];
   if (widget.minimized === true) flags.push("minimized");
-  if (!isBound(widget)) flags.push("NOT SET UP: no metric yet");
+  if (waitsForMetric(widget)) flags.push("NOT SET UP: no metric yet");
   return `${cleanText(widget.title) || "(untitled)"} [${cleanText(widget.id)}] (${flags.join(", ")})`;
 }
 
 /** The widgets with no metric yet, for the agent to notice (a table added by hand). */
-const unboundWidgets = (definition: JsonObject) => asArray(definition.widgets).map(asObject).filter((widget) => !isBound(widget)).map((widget) => cleanText(widget.id));
+const unboundWidgets = (definition: JsonObject) => asArray(definition.widgets).map(asObject).filter(waitsForMetric).map((widget) => cleanText(widget.id));
 
 /** Fields of a widget the agent may change in place with update_widget (null removes one). */
 const UPDATABLE_FIELDS = ["title", "type", "format", "metric", "metrics", "span", "minimized", "goal", "unit", "compare", "subtitle", "time_preset"] as const;
@@ -266,20 +311,7 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
       description: "Show the user a stats chart or table right in this conversation (kpi, line, area, bar, stacked_bar, donut, table, leaderboard, funnel, heatmap, progress), from live warehouse numbers. Provide a dashboard widget object with title, type, format (number|money|percent|days|hours|decimal), and metric (or metrics [{key, spec}] for multi-series; compare: true on a kpi with two metrics shows the change; goal on progress). Any source (projects, events, schedule, assignments, payments, invoices, expenses, documents, labor, materials, time_entries, payroll, tasks, stages, calls, messages, photos, contacts, reviews, checklist_items) and any period (last_17_days, from/through, offsets). The data is executed and displayed; you also get it back to narrate. The same widget object can be added to a dashboard with add_widget_to_view.",
       parameters: { type: "object", properties: { widget: { type: "string", description: "The widget as a JSON string: {type, title, format, metric | metrics}." } }, required: ["widget"], additionalProperties: false },
       async execute(run, args) {
-        const widget = parseJsonArg(args.widget, "widget");
-        const rendered = options.legacyRenders ? run.renders.length : panelsFrom(run.renders).length;
-        if (rendered >= MAX_RENDERS_PER_TURN) return toolError("Too many rendered widgets in one reply; consolidate.");
-        const result = await executeStatsWidget(run.orgId, widget);
-        if (typeof result === "string") return toolError(result);
-        if (options.legacyRenders) {
-          run.renders.push(result as unknown as JsonObject);
-        } else {
-          const visualization = statsVisualization(result);
-          if (typeof visualization === "string") return toolError(visualization);
-          // The dashboard widget rides along, so the Stats page can draw it its own way and it can be added to a view.
-          run.renders.push(panelEnvelope({ title: cleanText(result.widget.title) || "Stat" }, [{ ...visualization, stats_widget: JSON.parse(truncateJson(result, 40_000)) }]));
-        }
-        return { ok: true, rendered: true, data: JSON.parse(truncateJson(result.data, 20_000)) };
+        return presentStatsWidget(run, parseJsonArg(args.widget, "widget"), options.legacyRenders === true);
       }
     }),
     read({

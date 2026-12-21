@@ -575,9 +575,13 @@ for changes here.
 
 Read [dashboards](docs/architecture/dashboards.md) before drawing widgets in a grid, changing a dashboard's
 layout, height sharing, widget menu, settings panel, edit mode or widget library, or adding a dashboard to an app.
-There is one renderer, `public/libraries/platform-dashboard/dashboard.js`; the CRM overview and Stats are hosts
-that supply kinds (`registry().register(kind, { mount, height, styles, settings, unbound, thumbnail })`) and save
-what `onChange` hands back. Never write a second grid, drag, resize or widget menu in an app. `span` is columns
+There is one renderer, `public/libraries/platform-dashboard/dashboard.js`, and one pool of kinds,
+`FirstMateDashboard.pool`, declared in `platform-dashboard/pool.json` (files, picker group, scope). A kind registers
+once (`pool.register(kind, { mount, height, styles, settings, unbound, thumbnail })`) and may sit on every dashboard;
+hosts never build their own registry or `library` list. A host declares the scope it provides (`scope: () => ({
+organization, crm_view | period | project | … })`); a kind declares what it takes, needs and carries in its own
+options (pool.json), and the picker offers only kinds that fit. Hosts save what `onChange` hands back, and the
+assistant's `dashboard_*` tools (`v1/platform/dashboards/tools.ts`) write through each host's adapter. Never write a second grid, drag, resize or widget menu in an app. `span` is columns
 (1..12; saved `full`/`half` read as 12/6), and every change returns the whole widget with the host's own fields
 untouched. Same layout redrawn must not recreate a tile. Run `tests/platform-dashboard-browser.test.mjs` in
 `public/v1`, and the host's browser tests, for changes here.

@@ -208,6 +208,9 @@
 @keyframes fmd-lib-out{to{opacity:0;transform:translateY(6px) scale(.98)}}
 .fmd-lib>header{display:flex;align-items:center;gap:8px;padding:12px 12px 8px 16px}
 .fmd-lib>header b{flex:1;font-size:14px}
+.fmd-lib-body{flex:1 1 auto;min-height:0;overflow:auto}
+.fmd-lib-body>.fmd-cards{overflow:visible;padding-bottom:6px}
+.fmd-group{margin:0;padding:8px 16px 4px;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--fm-text-3,#667085)}
 .fmd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;padding:4px 16px 12px;overflow:auto}
 .fmd-card{position:relative;display:flex;flex-direction:column;gap:6px;padding:8px;border:1.5px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);text-align:left;font:inherit;color:inherit;cursor:pointer;transition:border-color .14s ease-out,transform .14s ease-out,box-shadow .14s ease-out}
 .fmd-card:hover,.fmd-card:focus-visible{border-color:var(--fm-border-strong,#d0d5dd);transform:translateY(-1px);box-shadow:var(--fm-shadow-sm,0 1px 2px rgba(16,24,40,.06));outline:none}
@@ -245,10 +248,98 @@
       get: (kind) => kinds.get(text(kind)) || null,
       has: (kind) => kinds.has(text(kind)),
       list: () => [...kinds.values()],
-      onChange(fn){ listeners.add(fn); return () => listeners.delete(fn); }
+      onChange(fn){ listeners.add(fn); return () => listeners.delete(fn); },
+      _emit(id){ for (const fn of listeners) { try { fn(id); } catch (_) {} } }
     };
   }
+
+  // ---- The shared pool and scope (docs/architecture/dashboards.md, "The pool and scope") ---------------------------
+  // Every kind registers once, here, and is available to every dashboard. pool.json declares each kind's files (loaded
+  // when a dashboard needs the kind), its picker group and its scope: what it takes from the dashboard (takes), what it
+  // cannot draw without (needs) and where a widget carries its own value (own). A kind registered without a pool.json
+  // entry may declare the same as `scope: { takes, needs, own }` and `group` on its definition.
+  const SCRIPT_SRC = document.currentScript?.src || '';
+  /** The scope vocabulary; extend it only by adding to it (pool.json "scopes" is the source). */
+  const SCOPES = ['organization', 'branch', 'period', 'project', 'contact', 'assignee', 'crm_view'];
+  const ALWAYS = 'organization';
+  const present = (v) => v !== undefined && v !== null && !(typeof v === 'string' && !v.trim()) && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
+  /** A kind's scope declaration from pool.json, else its own definition's `scope`. */
+  function declOf(kind, def, manifest){
+    const entry = obj(obj(manifest?.kinds)[text(kind)]), own = obj(def?.scope);
+    const src = Object.keys(entry).length ? entry : own;
+    return { takes: arr(src.takes).map(text).filter(Boolean), needs: arr(src.needs).map(text).filter(Boolean), own: obj(src.own), group: text(entry.group || def?.group) };
+  }
+  /**
+   * The scope a widget draws with: the host's values for what the kind takes (organization always), then the widget's
+   * own values (its options win). → { scope, from: { <scope>: 'host' | 'own' }, missing: [needed scopes with no value] }
+   */
+  function resolveScope(decl, widget, host){
+    const h = obj(host), d = obj(decl), scope = {}, from = {};
+    if (present(h[ALWAYS])) { scope[ALWAYS] = h[ALWAYS]; from[ALWAYS] = 'host'; }
+    for (const s of arr(d.takes)) if (present(h[s])) { scope[s] = h[s]; from[s] = 'host'; }
+    for (const [s, path] of Object.entries(obj(d.own))) { const v = getPath(obj(widget), path); if (present(v)) { scope[s] = v; from[s] = 'own'; } }
+    return { scope, from, missing: arr(d.needs).filter((s) => !present(scope[s])) };
+  }
+  /** The picker's rule: the kind takes at least one scope the host provides (organization does not count) and needs
+   *  nothing the host lacks. Tags (groups) never decide it. */
+  function offers(decl, provides){
+    const p = new Set(arr(provides));
+    return arr(decl?.takes).some((s) => s !== ALWAYS && p.has(s)) && arr(decl?.needs).every((s) => p.has(s));
+  }
+
+  const pool = (() => {
+    const base = registry();
+    let manifest = window.__FM_DASHBOARD_POOL && typeof window.__FM_DASHBOARD_POOL === 'object' ? window.__FM_DASHBOARD_POOL : null;
+    const loads = new Map();
+    const poolUrl = () => { try { return new URL('pool.json', SCRIPT_SRC || document.baseURI).href; } catch (_) { return 'pool.json'; } };
+    const ready = manifest ? Promise.resolve(manifest) : (typeof fetch === 'function'
+      ? fetch(poolUrl(), { cache: 'no-cache', credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).catch(() => null)
+      : Promise.resolve(null)).then((m) => { if (m && !manifest) { manifest = m; base._emit('*'); } return manifest; });
+    /** The address of a public file (libraries/...): through the apps runtime on the portal (its content version, its
+     *  language namespace), else beside this file. */
+    const fileUrl = (path) => { try { return new URL(`../../${path}`, SCRIPT_SRC || document.baseURI).href; } catch (_) { return path; } };
+    function loadScript(path){
+      const url = fileUrl(path), bare = url.split('?')[0];
+      if ([...document.scripts].some((s) => s.src && s.src.split('?')[0] === bare)) return Promise.resolve();
+      return new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = url; s.async = false; s.onload = () => resolve(); s.onerror = () => { s.remove(); reject(new Error(`Could not load ${path}`)); }; document.head.appendChild(s); });
+    }
+    async function loadFamily(name){
+      const fam = obj(obj(manifest?.families)[name]);
+      const files = arr(fam.files);
+      if (!files.length) return;
+      const runtime = window.FirstMateEmbeddableApps;
+      if (typeof runtime?.ensureFiles === 'function') { await runtime.ensureFiles(files.map((f) => `/${f}`)); return; }
+      for (const f of files) await loadScript(f);
+    }
+    return {
+      ...base,
+      register(kind, def = {}){ base.register(kind, def); },
+      /** Every kind pool.json declares and every kind registered, loaded or not. */
+      known: (kind) => base.has(kind) || !!obj(manifest?.kinds)[text(kind)],
+      ids: () => [...new Set([...Object.keys(obj(manifest?.kinds)), ...base.list().map((d) => d.kind)])],
+      /** A kind's scope declaration: { takes, needs, own, group }. */
+      declaration: (kind) => declOf(kind, base.get(kind), manifest),
+      manifest: () => manifest,
+      ready,
+      /** Loads the files of these kinds (once); resolves when they are registered or their files failed. */
+      load(kinds){
+        return ready.then(() => Promise.all([].concat(kinds).map(text).filter((k) => k && !base.has(k)).map((k) => {
+          const fam = text(obj(obj(manifest?.kinds)[k]).family);
+          if (!fam) return null;
+          if (!loads.has(fam)) loads.set(fam, loadFamily(fam).catch((error) => { loads.delete(fam); console.warn('[dashboard] kind files', fam, error); }));
+          return loads.get(fam);
+        }))).then(() => undefined);
+      },
+      /** The kinds a host's picker offers for the scopes it provides (registered or declared). */
+      offered: (provides) => [...new Set([...Object.keys(obj(manifest?.kinds)), ...base.list().map((d) => d.kind)])].filter((k) => offers(declOf(k, base.get(k), manifest), provides)),
+      groupLabel: (id, L) => (L || plainL)(`dash_group_${id}`, text(obj(obj(manifest?.groups)[id]).label) || id),
+      scopeLabel: (id, L) => (L || plainL)(`dash_scope_${id}`, text(obj(obj(manifest?.scopes)[id]).label) || id)
+    };
+  })();
+
   const labelText = (value, L) => typeof value === 'function' ? text(value(L)) : text(value);
+  /** A kind's own labels go through its L (its language namespace) when it has one; the library's own (dash_*) stay the host's. */
+  const kindL = (def, L) => typeof def?.L === 'function' ? (key, fallback, vars) => (/^dash_/.test(String(key)) ? L : def.L)(key, fallback, vars) : L;
   const styleIds = (def) => arr(def?.styles).map((s) => s.id);
   function styleOf(def, widget){
     if (!def) return text(widget.style);
@@ -282,6 +373,26 @@
     return `<header class="fmd-head">${edit ? `<button type="button" class="fmd-ib fmd-grip" data-fmd-grip aria-label="${esc(L('dash_move_name', 'Move {name}', { name: title }))}" title="${esc(L('dash_drag_to_move', 'Drag to move'))}"><i class="fas fa-grip-vertical" aria-hidden="true"></i></button>` : ''}<span class="fmd-icon"><i class="fas ${esc(def?.icon || 'fa-square')}" aria-hidden="true"></i></span><h3>${esc(title)}</h3><span class="fmd-key" data-fmd-key></span><div class="fmd-tools" data-fmd-head></div>${menu ? `<button type="button" class="fmd-ib fmd-restore" data-fmd-restore aria-label="${esc(L('dash_restore_name', 'Restore {name}', { name: title }))}" title="${esc(L('dash_restore', 'Restore'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button><button type="button" class="fmd-ib fmd-dots" data-fmd-menu aria-haspopup="menu" aria-expanded="false" aria-label="${esc(L('dash_widget_menu', '{name} options', { name: title }))}" title="${esc(L('dash_widget_options', 'Widget options'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>` : ''}${edit ? `<button type="button" class="fmd-ib fmd-x" data-fmd-remove aria-label="${esc(L('dash_remove_name', 'Remove {name}', { name: title }))}" title="${esc(L('dash_remove', 'Remove'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</header><div class="fmd-body"></div>${edit ? `<button type="button" class="fmd-resize" data-fmd-resize aria-label="${esc(L('dash_resize_name', 'Width of {name}', { name: title }))}" title="${esc(L('dash_drag_to_resize', 'Drag to change the width'))}"></button><span class="fmd-size" aria-hidden="true"></span>` : ''}`;
   }
 
+  /** Whether a widget has settings now: a kind's settings function may return none for a widget (an empty list). */
+  function hasSettings(def, widget, ctx){
+    const spec = def?.settings;
+    if (!spec) return false;
+    if (typeof spec === 'function') { try { return arr(spec(widget, ctx)).length > 0; } catch (_) { return false; } }
+    if (typeof spec.fields === 'function') { try { return arr(spec.fields(widget, ctx)).length > 0; } catch (_) { return false; } }
+    return true;
+  }
+
+  /** The standard state of a widget that needs a scope neither its dashboard nor its own options give: what it needs, and
+   *  its settings (where it can carry its own) when it has any. */
+  function missingScope(def, ctx){
+    const missing = arr(ctx?.scopeMissing); if (!missing.length) return null;
+    const L = ctx.L || plainL;
+    const what = missing.map((s) => pool.scopeLabel(s, L).toLowerCase()).join(', ');
+    const canSet = typeof ctx.openSettings === 'function' && hasSettings(def, ctx.widget, ctx);
+    return { icon: 'fa-link-slash', title: L('dash_scope_missing_title', 'Not connected yet'), text: L('dash_scope_missing_text', 'This widget needs a {what}.', { what }),
+      action: canSet ? { label: L('dash_scope_missing_action', 'Choose one'), icon: 'fa-sliders', run: () => ctx.openSettings() } : undefined };
+  }
+
   /**
    * Draws a widget's body: the kind's mount, or its not-set-up state. Shared by the dashboard and a standalone tile.
    * Returns { sync(ctx) } which mounts, updates or swaps to the placeholder as the widget changes.
@@ -291,7 +402,7 @@
     return {
       get handle(){ return handle; },
       sync(ctx){
-        const unbound = typeof def?.unbound === 'function' ? def.unbound(ctx.widget, ctx) : null;
+        const unbound = (typeof def?.unbound === 'function' ? def.unbound(ctx.widget, ctx) : null) || missingScope(def, ctx);
         if (unbound) {
           if (handle) { try { handle.destroy?.(); } catch (_) {} handle = null; }
           const key = JSON.stringify([unbound.icon, unbound.title, unbound.text, unbound.action?.label]);
@@ -328,10 +439,14 @@
     wrap.className = 'fmd fmd-standalone';
     const section = document.createElement('section');
     section.className = 'fmd-tile'; section.dataset.kind = widget.kind || '';
-    section.innerHTML = headHtml(def, widget, L, { menu: false, edit: false });
+    section.innerHTML = headHtml(def, widget, kindL(def, L), { menu: false, edit: false });
     wrap.appendChild(section); element.replaceChildren(wrap);
     const body = section.querySelector('.fmd-body'), ctl = bodyController(body, def);
-    const ctx = () => { const r = body.getBoundingClientRect(); return { ...context, widget, id: widget.id, kind: widget.kind, style: styleOf(def, widget), span: span(widget.span), options: obj(widget.options), size: { width: Math.round(r.width), height: Math.round(r.height) }, width: Math.round(r.width), head: section.querySelector('[data-fmd-head]'), L, esc, editing: false, relayout(){}, change(){}, placeholder: (spec) => placeholder(body, spec) }; };
+    const ctx = () => {
+      const r = body.getBoundingClientRect(), host = obj(typeof options.scope === 'function' ? options.scope() : options.scope);
+      const resolved = resolveScope(def?.kind && pool.get(def.kind) === def ? pool.declaration(def.kind) : declOf(widget.kind, def, pool.manifest()), widget, host);
+      return { ...context, widget, id: widget.id, kind: widget.kind, style: styleOf(def, widget), span: span(widget.span), options: obj(widget.options), size: { width: Math.round(r.width), height: Math.round(r.height) }, width: Math.round(r.width), scope: resolved.scope, scopeFrom: resolved.from, scopeMissing: resolved.missing, hostScope: host, head: section.querySelector('[data-fmd-head]'), L: kindL(def, L), esc, editing: false, relayout(){}, change(){}, placeholder: (spec) => placeholder(body, spec) };
+    };
     ctl.sync(ctx());
     let lastWidth = 0;
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const w = Math.round(body.clientWidth); if (w === lastWidth) return; lastWidth = w; ctl.resize({ width: w, height: Math.round(body.clientHeight) }); }) : null;
@@ -352,8 +467,13 @@
    */
   function mount(element, options = {}){
     ensureStyles();
-    const kinds = options.kinds || registry();
-    const L = typeof options.L === 'function' ? options.L : plainL;
+    const kinds = options.kinds || pool;
+    const hostL = typeof options.L === 'function' ? options.L : plainL, L = hostL;
+    /** The scope this dashboard provides (values), and which scopes it provides (the picker's filter). */
+    const hostScope = () => obj(typeof options.scope === 'function' ? options.scope() : options.scope);
+    const provides = () => { const p = typeof options.provides === 'function' ? options.provides() : options.provides; return Array.isArray(p) ? p.map(text) : Object.keys(hostScope()).filter((k) => present(hostScope()[k])); };
+    const declFor = (kind) => typeof kinds.declaration === 'function' ? kinds.declaration(kind) : declOf(kind, kinds.get(kind), pool.manifest());
+    const asked = new Set();
     const max = Number(options.max) || 24;
     const readOnly = options.readOnly === true;
     const instances = new Map(); // id -> { kind, tile, body, ctl, titled }
@@ -366,7 +486,7 @@
     const current = () => arr(typeof options.widgets === 'function' ? options.widgets() : options.widgets).map((w) => ({ ...w }));
     const listNow = () => preview || current();
     const defOf = (kind) => kinds.get(kind);
-    const titleOf = (w) => text(w.title) || labelText(defOf(w.kind)?.title, L) || w.kind;
+    const titleOf = (w) => text(w.title) || labelText(defOf(w.kind)?.title, kindL(defOf(w.kind), L)) || w.kind;
     const change = (next, action) => { if (!menu?.settings) closeMenu(); if (/^(add|remove|minimize|restore)$/.test(action)) flipNext = true; options.onChange?.(next.map((w) => ({ ...w })), { action }); };
     const newId = (list) => {
       if (typeof options.newId === 'function') return options.newId(list);
@@ -376,11 +496,16 @@
     function ctxFor(w, inst){
       const r = inst.body.getBoundingClientRect();
       const def = defOf(w.kind);
+      const host = hostScope(), resolved = resolveScope(declFor(w.kind), w, host);
       return {
         ...obj(typeof options.context === 'function' ? options.context(w) : options.context),
         widget: w, id: w.id, kind: w.kind, style: styleOf(def, w), span: span(w.span), options: obj(w.options),
         size: { width: Math.round(r.width), height: Math.round(r.height) }, width: Math.round(r.width),
-        head: inst.tile.querySelector('[data-fmd-head]'), L, esc, editing,
+        /** The widget's scope (host values for what the kind takes, its own options over them), where each came from,
+         *  what it needs and has not got, and the host's whole scope. */
+        scope: resolved.scope, scopeFrom: resolved.from, scopeMissing: resolved.missing, hostScope: host,
+        openSettings: () => { if (readOnly) return; const t = inst.tile; openSettings(t.querySelector('[data-fmd-menu]') || t, w.id); },
+        head: inst.tile.querySelector('[data-fmd-head]'), L: kindL(def, L), esc, editing,
         relayout: () => scheduleRows('widget'),
         /** A widget changes its own fields (merged; unknown fields kept). */
         change: (patch) => { const list = current(), at = list.findIndex((x) => x.id === w.id); if (at < 0) return; list[at] = { ...list[at], ...obj(patch) }; change(list, 'widget'); },
@@ -405,7 +530,7 @@
         if (!inst) {
           const tileEl = document.createElement('section');
           tileEl.className = 'fmd-tile'; tileEl.dataset.fmdWidget = w.id;
-          tileEl.innerHTML = headHtml(def, w, L, { menu: !readOnly, edit: !readOnly });
+          tileEl.innerHTML = headHtml(def, w, kindL(def, L), { menu: !readOnly, edit: !readOnly });
           inst = { kind: w.kind, tile: tileEl, body: tileEl.querySelector('.fmd-body'), ctl: null, titled: !!def, title: titleOf(w) };
           instances.set(w.id, inst);
           if (entering.delete(w.id) && !still()) { tileEl.classList.add('is-entering'); setTimeout(() => tileEl.classList.remove('is-entering'), 300); }
@@ -423,9 +548,11 @@
         const title = titleOf(w);
         if ((def && !inst.titled) || inst.title !== title) {
           inst.titled = !!def; inst.title = title;
-          const fresh = document.createElement('div'); fresh.innerHTML = headHtml(def, w, L, { menu: !readOnly, edit: !readOnly });
+          const fresh = document.createElement('div'); fresh.innerHTML = headHtml(def, w, kindL(def, L), { menu: !readOnly, edit: !readOnly });
           t.querySelector('.fmd-head').replaceWith(fresh.querySelector('.fmd-head'));
         }
+        // A kind not registered yet loads its files (pool.json) once; its tile shows Loading… until it registers.
+        if (!def && !asked.has(w.kind) && typeof kinds.load === 'function') { asked.add(w.kind); kinds.load(w.kind); }
         if (!def) { if (!inst.waiting) { placeholder(inst.body, { icon: 'fa-hourglass', text: L('dash_widget_loading', 'Loading…') }); inst.waiting = true; } return; }
         if (inst.waiting) { inst.waiting = false; inst.body.innerHTML = ''; }
         if (!inst.ctl) inst.ctl = bodyController(inst.body, def);
@@ -864,7 +991,7 @@
     function openMenu(button, id){
       closeMenu();
       const list = current(), i = list.findIndex((w) => w.id === id), w = list[i]; if (!w) return;
-      const def = defOf(w.kind);
+      const def = defOf(w.kind), L = kindL(def, hostL);
       const el = document.createElement('div');
       el.className = 'fmd-pop fmd-menu'; el.setAttribute('role', 'menu');
       const item = (attrs, icon, label, cls = '', hint = '') => `<button type="button" class="fmd-item${cls}" role="menuitem" ${attrs}><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span>${hint ? `<small class="fmd-hint">${esc(hint)}</small>` : ''}</button>`;
@@ -880,7 +1007,7 @@
         ${picksHtml}
         <h5>${esc(L('dash_widget', 'Widget'))}</h5>
         ${w.minimized ? item('data-fmd-minimize="0"', 'fa-chevron-down', L('dash_restore', 'Restore')) : item('data-fmd-minimize="1"', 'fa-chevron-up', L('dash_minimize', 'Minimize'))}
-        ${def?.settings ? item('data-fmd-settings', 'fa-sliders', L('dash_settings', 'Settings…')) : ''}
+        ${hasSettings(def, w, inst ? ctxFor(w, inst) : {}) ? item('data-fmd-settings', 'fa-sliders', L('dash_settings', 'Settings…')) : ''}
         ${own.map((x, k) => item(`data-fmd-own="${k}"`, x.icon || 'fa-circle-info', labelText(x.label, L))).join('')}
         ${i > 0 ? item('data-fmd-move="-1"', 'fa-arrow-up', L('dash_move_up', 'Move up')) : ''}
         ${i < list.length - 1 ? item('data-fmd-move="1"', 'fa-arrow-down', L('dash_move_down', 'Move down')) : ''}
@@ -919,7 +1046,7 @@
     function openSettings(anchor, id){
       closeMenu();
       const list = current(), w = list.find((x) => x.id === id); if (!w) return;
-      const def = defOf(w.kind), inst = instances.get(id);
+      const def = defOf(w.kind), inst = instances.get(id), L = kindL(def, hostL);
       const el = document.createElement('div');
       el.className = 'fmd-pop fmd-settings'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', L('dash_settings_name', '{name} settings', { name: titleOf(w) }));
       el.dataset.fmdSettingsFor = id;
@@ -974,9 +1101,25 @@
 
     // ---- The widget library ----
     let lib = null;
+    /** The kinds the picker offers: the host's own list when it gives one, else (the pool) every kind that takes a scope
+     *  this dashboard provides and needs nothing it lacks; a private registry offers all its kinds. */
+    function offeredIds(){
+      const own = arr(typeof options.library === 'function' ? options.library() : options.library);
+      if (own.length) return own.map(text);
+      if (typeof kinds.offered === 'function') return kinds.offered(provides());
+      return kinds.list().map((d) => d.kind);
+    }
     function openLibrary(at){
+      const ids = offeredIds(), waiting = ids.filter((k) => !defOf(k));
+      if (waiting.length && typeof kinds.load === 'function') { kinds.load(waiting).then(() => { if (!destroyed) drawLibrary(at, ids); }); return; }
+      drawLibrary(at, ids);
+    }
+    function drawLibrary(at, ids){
       closeLibrary(true); closeMenu();
-      const offered = arr(typeof options.library === 'function' ? options.library() : options.library).length ? arr(typeof options.library === 'function' ? options.library() : options.library).map(defOf).filter(Boolean) : kinds.list();
+      const offered = ids.map(defOf).filter(Boolean);
+      // Grouped by the pool's groups (Sales, Charts…) when there are several; the order within a group is the offer's.
+      const groupOf = (def) => declFor(def.kind).group;
+      const groups = [...new Set(offered.map(groupOf))];
       const picked = new Map(); // kind -> style
       const scrim = document.createElement('div'); scrim.className = 'fmd-scrim';
       const el = document.createElement('div');
@@ -986,11 +1129,12 @@
       const left = Math.max(16, Math.min(vw - width - 16, Math.max(r.left, 0) + (Math.min(r.right, vw) - Math.max(r.left, 0) - width) / 2));
       Object.assign(el.style, { width: `${width}px`, left: `${left}px`, top: `${Math.max(16, Math.min(Math.max(r.top, 0) + 16, vh / 4))}px` });
       const card = (def) => {
+        const L = kindL(def, hostL);
         const styles = arr(def.styles), title = labelText(def.title, L), desc = labelText(def.description, L);
         const style = def.defaultStyle || styles[0]?.id || '';
         return `<div class="fmd-card" role="button" tabindex="0" aria-pressed="false" data-fmd-kind="${esc(def.kind)}" data-fmd-pick-style="${esc(style)}"><span class="fmd-check"><i class="fas fa-check" aria-hidden="true"></i></span><span class="fmd-thumb" data-fmd-thumb>${thumbnailOf(def, style, L) || `<i class="fas ${esc(def.icon || 'fa-square')}" style="font-size:26px" aria-hidden="true"></i>`}</span><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ''}${styles.length > 1 ? `<span class="fmd-styles" role="group" aria-label="${esc(L('dash_style', 'Style'))}">${styles.map((s) => `<button type="button" class="fmd-style" data-fmd-card-style="${esc(s.id)}" aria-pressed="${s.id === style}">${esc(labelText(s.label, L) || s.id)}</button>`).join('')}</span>` : ''}</div>`;
       };
-      el.innerHTML = `<header><b>${esc(L('dash_library', 'Add widgets'))}</b><button type="button" class="fmd-ib" data-fmd-lib-close aria-label="${esc(L('dash_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header><div class="fmd-cards">${offered.map(card).join('')}</div><footer><span data-fmd-lib-count></span><button type="button" class="fmd-btn is-ghost" data-fmd-lib-close>${esc(L('dash_cancel', 'Cancel'))}</button><button type="button" class="fmd-btn is-primary" data-fmd-lib-add disabled>${esc(L('dash_add', 'Add'))}</button></footer>`;
+      el.innerHTML = `<header><b>${esc(L('dash_library', 'Add widgets'))}</b><button type="button" class="fmd-ib" data-fmd-lib-close aria-label="${esc(L('dash_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>${groups.length > 1 ? '<div class="fmd-lib-body">' + groups.map((g) => `<h4 class="fmd-group">${esc(g ? pool.groupLabel(g, L) : L('dash_group_other', 'More'))}</h4><div class="fmd-cards">${offered.filter((d) => groupOf(d) === g).map(card).join('')}</div>`).join('') + '</div>' : `<div class="fmd-cards">${offered.map(card).join('')}</div>`}<footer><span data-fmd-lib-count></span><button type="button" class="fmd-btn is-ghost" data-fmd-lib-close>${esc(L('dash_cancel', 'Cancel'))}</button><button type="button" class="fmd-btn is-primary" data-fmd-lib-add disabled>${esc(L('dash_add', 'Add'))}</button></footer>`;
       document.body.append(scrim, el);
       const sync = () => {
         const n = picked.size, room = Math.max(0, max - current().length);
@@ -1304,5 +1448,49 @@
     return handle;
   }
 
-  window.FirstMateDashboard = Object.freeze({ mount, tile, registry, placeholder, span, pack, resizeIn, bandOf, popover, COLS, STOPS, BANDS: Object.freeze({ stack: STACK_AT, mid: MID_AT }) });
+  // ---- platform_widget: a platform widget (platform-widgets.md) on a dashboard ----------------------------------------
+  // options.widget is "id@version" of a catalog entry that lists the dashboard surface and the targets it can show;
+  // the target is the widget's scope (its project when it has one and the entry takes a project, else the organization).
+  let platformCatalog = null, platformList = [];
+  function platformEntries(){
+    if (!platformCatalog && window.FirstMateWidgets?.list) platformCatalog = window.FirstMateWidgets.list().then((list) => { platformList = arr(list).filter((d) => arr(d.surfaces).includes('dashboard') && arr(d.targets).length); pool._emit('platform_widget'); return platformList; }).catch(() => { platformCatalog = null; return []; });
+    return platformList;
+  }
+  const platformTarget = (entry, scope) => {
+    const targets = arr(entry?.targets), org = text(scope.organization), project = text(scope.project);
+    if (project && (!entry || targets.includes('project'))) return { scope: 'project', organizationId: org, projectId: project };
+    return { scope: 'organization', organizationId: org };
+  };
+  pool.register('platform_widget', {
+    title: (L) => L('dash_pw_title', 'Widget'), icon: 'fa-puzzle-piece',
+    description: (L) => L('dash_pw_description', 'A form, a to-do list or another widget from the library'),
+    span: 6, minSpan: 4, height: { grow: 1, min: 200 },
+    settings: (widget, ctx) => {
+      const provided = new Set([ALWAYS, ...Object.keys(obj(ctx?.hostScope)).filter((k) => present(obj(ctx?.hostScope)[k])), ...(present(obj(widget?.options).project_id) ? ['project'] : [])]);
+      const entries = platformEntries().filter((d) => arr(d.targets).some((t) => provided.has(t)));
+      const L = ctx?.L || plainL;
+      return [{ key: 'title', type: 'text', label: L('dash_title', 'Title') },
+        { key: 'options.widget', type: 'select', label: L('dash_pw_pick', 'Widget'), options: [{ value: '', label: '—' }, ...entries.map((d) => ({ value: `${d.id}@${d.version}`, label: d.title }))] }];
+    },
+    unbound: (widget, ctx) => text(obj(widget?.options).widget) ? null : { icon: 'fa-puzzle-piece', title: (ctx?.L || plainL)('dash_pw_unbound_title', 'Choose a widget'), text: (ctx?.L || plainL)('dash_pw_unbound_text', 'Pick what this shows in its settings.'), action: typeof ctx?.openSettings === 'function' ? { label: (ctx?.L || plainL)('dash_scope_missing_action', 'Choose one'), icon: 'fa-sliders', run: () => ctx.openSettings() } : undefined },
+    mount(host, ctx){
+      let handle = null, key = '';
+      const draw = (c) => {
+        platformEntries();
+        const [id, version = '1'] = text(obj(c.options).widget).split('@');
+        const entry = platformList.find((d) => d.id === id && String(d.version) === version) || null;
+        const target = platformTarget(entry, obj(c.scope)), config = obj(obj(c.options).config);
+        const k = JSON.stringify([id, version, target, config]); if (k === key) return; key = k;
+        try { handle?.destroy?.(); } catch (_) {}
+        handle = null; host.innerHTML = '';
+        if (!window.FirstMateWidgets?.mount) { placeholder(host, { icon: 'fa-triangle-exclamation', text: c.L('dash_widget_failed', 'This widget could not be shown.') }); return; }
+        const el = document.createElement('div'); el.style.cssText = 'height:100%;min-height:0'; host.appendChild(el);
+        handle = window.FirstMateWidgets.mount(el, { id, version, target, config: { ...config } }, { surface: 'dashboard', target });
+      };
+      draw(ctx);
+      return { update: draw, destroy(){ try { handle?.destroy?.(); } catch (_) {} handle = null; host.innerHTML = ''; } };
+    }
+  });
+
+  window.FirstMateDashboard = Object.freeze({ mount, tile, registry, pool, SCOPES: Object.freeze(SCOPES.slice()), resolveScope, offers, placeholder, span, pack, resizeIn, bandOf, popover, COLS, STOPS, BANDS: Object.freeze({ stack: STACK_AT, mid: MID_AT }) });
 })();

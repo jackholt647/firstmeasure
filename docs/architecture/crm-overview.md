@@ -57,7 +57,10 @@ The agent (`crm/assistant.ts`) documents and validates `layout: "overview"` and
 ## Layout of the overview
 
 The overview is a host of the shared dashboard ([dashboards](dashboards.md)): `overview.js` registers the CRM's kinds
-and gives them the view, the result and the map through the dashboard's `context`; the library draws the 12-column
+into the shared pool, provides the scope `crm_view` (the view on screen), and gives the kinds the view, the result and
+the map through the dashboard's `context`. A CRM kind that names another view (`options.view_id`, its "CRM view"
+setting), or that sits on another dashboard, reads that view, its rows and its map itself (`viewSource` in
+`overview.js`); the overview may hold any kind of the pool (a Stats chart keeps its own fields); the library draws the 12-column
 grid, shares the height, minimizes, and owns the ⋯ menu, the settings panel, edit mode and the widget library. There
 is no grid, menu or height code in `overview.js`. Every change the library hands back is an ordinary unsaved view
 change (`definition.overview.widgets`).

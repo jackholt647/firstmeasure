@@ -112,7 +112,9 @@ function definitionFrom(value: unknown, collection: CrmCollection, fields: CrmFi
   if (definition.layout === "map" && collection !== "projects" && collection !== "opportunities") errors.push("layout: the map is only for projects and opportunities.");
   if (definition.layout === "tiles" && !["projects", "opportunities", "contacts"].includes(collection)) errors.push("layout: tiles are only for projects, opportunities and contacts.");
   for (const widget of definition.overview.widgets) {
-    const styles: readonly string[] = OVERVIEW_WIDGET_STYLES[widget.kind];
+    // Another family's kind (a stats chart) has its own fields; its style is checked where that family draws it.
+    const styles: readonly string[] | undefined = (OVERVIEW_WIDGET_STYLES as Record<string, readonly string[]>)[widget.kind];
+    if (!styles) continue;
     if (widget.style && !styles.includes(widget.style)) errors.push(`overview: a ${widget.kind} widget's style is one of ${styles.map(style => `"${style}"`).join(", ")}, not "${widget.style}".`);
   }
   if (definition.layout === "overview" && collection === "contacts" && definition.overview.widgets.some(widget => widget.kind === "pipeline")) {

@@ -203,7 +203,7 @@
       .st-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:14px;border:1px solid #fedf89;background:#fffaeb;color:#93370d;border-radius:10px;font-weight:600;}
       /* The dashboard is the shared renderer (platform-dashboard, docs/architecture/dashboards.md); Stats draws the bodies. */
       .st-dash .st-wbody{min-width:0;}
-      .st-dash .st-wbody-scroll,.fmd-standalone .st-wbody-scroll{max-height:420px;overflow:auto;overscroll-behavior:contain;}
+      .st-dash .st-wbody-scroll,.fmd .st-wbody-scroll{max-height:420px;overflow:auto;overscroll-behavior:contain;}
       /* A widget's own period shares the header with its title: it truncates first, and never takes more than 40%. */
       .st-dash .fmd-tools{flex:0 1 auto;min-width:30px;max-width:40%;}
       .st-dash .fmd-tools .st-period{margin:0;max-width:100%;}
@@ -742,7 +742,10 @@
       if (own && timeBound(time)) {
         node.time = own === 'all_time' ? withoutRange(time) : { ...withoutRange(time), preset: own };
       } else if (!own && time.field && !time.preset && !time.from) {
-        node.time = preset === 'all_time' ? { field: time.field, ...(time.bucket ? { bucket: time.bucket } : {}) } : { ...time, preset };
+        const range = object(preset);
+        node.time = clean(range.from)
+          ? { ...time, from: clean(range.from), through: clean(range.through) || clean(range.from) }
+          : preset === 'all_time' ? { field: time.field, ...(time.bucket ? { bucket: time.bucket } : {}) } : { ...time, preset };
       }
       Object.keys(object(node.inputs)).forEach((key) => apply(object(node.inputs)[key]));
     };
@@ -887,8 +890,45 @@
     return formatValue(first.reduce((sum, row) => sum + (Number(row?.value) || 0), 0), clean(ctx.widget?.format) || 'number');
   }
 
+  // Away from the Stats page (another dashboard, a chat) a Stats kind reads its own numbers: its metric with the
+  // dashboard's period (scope period: a preset or { from, through }) unless it has its own (time_preset), and the
+  // dashboard's branch (scope branch) as a filter.
+  const labelsByOrg = new Map();
+  function statsLabelsFor(orgId){
+    if (!labelsByOrg.has(orgId)) labelsByOrg.set(orgId, Promise.resolve(window.StatsAPI?.schema?.(orgId)).then((result) => {
+      const schema = object(object(result).schema);
+      return { users: new Map(array(schema.users).map((user) => [clean(user.id), clean(user.name) || clean(user.email)])), templates: new Map(array(schema.templates).map((tpl) => [clean(tpl.id), clean(tpl.name)])) };
+    }).catch(() => { labelsByOrg.delete(orgId); return { users: new Map(), templates: new Map() }; }));
+    return labelsByOrg.get(orgId);
+  }
+  function scopedQueries(widget, scope){
+    const period = object(scope).period, branch = clean(object(scope).branch);
+    const { queries, mapping } = widgetQueries({ definition: { widgets: [{ ...widget, id: 'w' }] } }, typeof period === 'string' ? clean(period) || 'this_month' : (clean(object(period).from) ? period : 'this_month'));
+    if (branch) Object.values(queries).forEach((spec) => { spec.filters = [...array(spec.filters), { field: 'branch_id', op: 'eq', value: branch }]; });
+    return { queries, mapping };
+  }
+
   function mountKind(host, initial){
     let ctx = initial, drawn = '', width = 0;
+    injectCss();
+    // The Stats page hands every card its numbers (statsData); anywhere else the card reads its own.
+    let ownKey = '', own = null;
+    const readOwn = () => {
+      const widget = { ...object(ctx.widget), type: clean(ctx.kind || object(ctx.widget).type) };
+      const orgId = clean(object(ctx.scope).organization) || clean(ctx.orgId);
+      if (!hasMetric(widget) || !orgId || !window.StatsAPI?.query) return;
+      const { queries, mapping } = scopedQueries(widget, ctx.scope);
+      const key = JSON.stringify([orgId, queries]);
+      if (key === ownKey) return;
+      ownKey = key; own = null;
+      Promise.all([window.StatsAPI.query(orgId, queries), statsLabelsFor(orgId)]).then(([result, labels]) => {
+        if (key !== ownKey) return;
+        const data = {};
+        mapping.forEach((entry) => { data[entry.seriesKey] = array(object(object(object(result).results)[entry.queryKey]).rows); });
+        own = { data, labels };
+        draw(); ctx.relayout?.();
+      }).catch((error) => { if (key === ownKey) { own = { data: {}, labels: null, error: clean(error && error.message) || 'error' }; draw(); } });
+    };
     const contentWidth = () => {
       const style = getComputedStyle(host);
       return Math.max(0, host.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0));
@@ -900,11 +940,14 @@
         const button = ctx.periodButton(widget);
         if (head.dataset.stHead !== hashOf(button)) { head.innerHTML = button; head.dataset.stHead = hashOf(button); }
       }
-      const data = object(object(ctx.statsData)[clean(ctx.id)]);
+      const hosted = ctx.statsData !== undefined;
+      if (!hosted) readOwn();
+      const data = hosted ? object(object(ctx.statsData)[clean(ctx.id)]) : object(own?.data);
       width = contentWidth() || Number(ctx.width) || 0;
-      const html = ctx.statsLoading && !Object.keys(data).length
+      const html = (hosted ? ctx.statsLoading && !Object.keys(data).length : !own)
         ? `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_d2da77452877dd","Loading…") ?? "Loading…")}</div>`
-        : renderWidgetBody(widget, data, ctx.statsLabels || { users: new Map(), templates: new Map() }, width);
+        : !hosted && own.error ? `<div class="st-empty">${esc(T('m_stdash_own_failed', 'Could not load these numbers.'))}</div>`
+        : renderWidgetBody(widget, data, (hosted ? ctx.statsLabels : own.labels) || { users: new Map(), templates: new Map() }, width);
       const next = `<div class="st-wbody${SCROLLING_KINDS.has(widget.type) ? ' st-wbody-scroll' : ''}">${html}</div>`;
       if (next === drawn) return;
       drawn = next;
@@ -919,13 +962,17 @@
     };
   }
 
-  let kindsRegistry = null;
+  // Each Stats kind registers once in the shared pool (docs/architecture/dashboards.md, "The pool and scope"); its
+  // scope (it takes the period and the branch, and time_preset is its own period) is declared in pool.json.
+  let kindsRegistered = false;
   function statsKinds(){
-    if (kindsRegistry) return kindsRegistry;
-    kindsRegistry = window.FirstMateDashboard.registry();
+    const pool = window.FirstMateDashboard?.pool;
+    if (!pool) return null;
+    if (kindsRegistered) return pool;
+    kindsRegistered = true;
     for (const id of STATS_KIND_IDS) {
       const meta = KIND_META[id];
-      kindsRegistry.register(id, {
+      pool.register(id, {
         title: () => T(`m_stdash_kind_${id}`, meta.label),
         icon: meta.icon,
         description: () => T(`m_stdash_desc_${id}`, meta.description),
@@ -945,8 +992,11 @@
         mount: mountKind
       });
     }
-    return kindsRegistry;
+    return pool;
   }
+  // The pool loads this file for a Stats kind on another dashboard: the kinds are there once it has run.
+  statsKinds();
+  window.FirstMateStatsKinds = Object.freeze({ ids: () => STATS_KIND_IDS.slice(), register: statsKinds });
 
   // The portal loads the dashboard library with Stats (its manifest bundles); a page that did not gets it here.
   let dashboardLoad = null;
@@ -1469,12 +1519,13 @@
       dash = window.FirstMateDashboard.mount(dashHost, {
         kinds: statsKinds(),
         className: 'st-dash',
+        // The view provides its organization and its period: the picker offers the kinds that take a period.
+        scope: () => ({ organization: state.orgId, period: currentRange() }),
         widgets: () => array(object(activeView()?.definition).widgets).map(toDashWidget),
         onChange: onDashChange,
         context: () => ({ statsData: state.widgetData, statsLoading: state.loading, statsLabels: state.labels, periodButton, setUp: askToSetUp }),
         L: dashL,
         max: 24,
-        library: STATS_KIND_IDS,
         // Ids the assistant can be told about: the kind and a number ("table_2").
         newId: (list) => {
           const ids = new Set(list.map((widget) => clean(widget.id)));

@@ -40,20 +40,131 @@
   const STACK_BODY = 240, STACK_HYST = 24, ACROSS_GAP = 44;
   const spanOf = (v) => { if (v === 'half') return 6; if (v === 'full') return 12; const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(12, n) : 12; };
 
-  // ---- The registry ----------------------------------------------------------------------------------------------
-  const registry = new Map();
-  const listeners = new Set();
+  // ---- The CRM's kinds in the shared pool (docs/architecture/dashboards.md, "The pool and scope") ---------------------
+  // Each CRM kind registers once in FirstMateDashboard.pool and so can sit on any dashboard. It takes the CRM view
+  // (scope crm_view) from the dashboard, or carries its own in options.view_id. On the CRM overview showing that view
+  // it draws the overview's own data; anywhere else (another dashboard, or a widget naming another view) it reads the
+  // view, its rows and its map itself (viewSource).
+  const crmL = (key, fallback, values) => {
+    const message = globalThis.PlatformLanguage?.text?.('crm', key, fallback, values) ?? fallback;
+    return values ? String(message).replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match) : message;
+  };
+  const SPAN_DEFAULT = { pipeline: 12, schedule: 12 };
+  const pool = () => window.FirstMateDashboard?.pool || null;
+  const pending = [];
   function registerWidget(kind, definition = {}){
     const id = text(kind);
     if (!id || typeof definition.mount !== 'function') return;
-    registry.set(id, { styles: [], defaultStyle: '', icon: 'fa-square', ...definition, kind: id });
-    for (const fn of listeners) { try { fn(id); } catch (_) { /* one overview failing never stops another */ } }
+    // The schedule widget's file says no more than its title and styles: its card gets a drawing and a line here.
+    const def = { span: SPAN_DEFAULT[id] || 6, ...(id === 'schedule' ? { minSpan: 6, thumbnail: () => THUMBS.timeline, description: T('ov_d_schedule', 'What is scheduled for these rows this week') } : {}), L: crmL, ...definition };
+    const pooled = { ...def, settings: withViewSetting(def.settings), mount: crmMount(def.mount) };
+    if (pool()) pool().register(id, pooled); else pending.push([id, pooled]);
   }
-  /** The widgets a definition shows: its own, else the default arrangement; unknown kinds and extras dropped. */
+  /** Registered before the dashboard library arrived (another load order): into the pool once it is here. */
+  function flushPending(){ if (!pool()) return; while (pending.length) { const [id, d] = pending.shift(); pool().register(id, d); } }
+  const known = (kind) => pool() ? pool().known(text(kind)) : KINDS.includes(text(kind));
+  /** The widgets a definition shows: its own, else the default arrangement. Any kind of the pool may sit here; fields
+   *  this file does not know (another family's: a stats metric) are kept. */
   function widgetsOf(definition){
-    const own = arr(obj(obj(definition).overview).widgets).filter((w) => KINDS.includes(text(w?.kind))).slice(0, MAX_WIDGETS);
+    const own = arr(obj(obj(definition).overview).widgets).filter((w) => known(w?.kind)).slice(0, MAX_WIDGETS);
     const list = own.length ? own : DEFAULT_WIDGETS;
-    return list.map((w, i) => ({ id: text(w.id) || `w${i + 1}`, kind: text(w.kind), style: text(w.style), span: spanOf(w.span), ...(w.minimized === true ? { minimized: true } : {}), ...(w.options && typeof w.options === 'object' ? { options: w.options } : {}) }));
+    return list.map((w, i) => {
+      const { minimized, options, ...rest } = obj(w);
+      return { ...rest, id: text(w.id) || `w${i + 1}`, kind: text(w.kind), style: text(w.style), span: spanOf(w.span), ...(minimized === true ? { minimized: true } : {}), ...(options && typeof options === 'object' ? { options } : {}) };
+    });
+  }
+
+  // ---- A CRM view read for a widget away from its overview ---------------------------------------------------------
+  const sources = new Map();
+  /** One read per organization and view, shared by every widget showing it: the view, its rows and its map. */
+  function viewSource(orgId, viewId){
+    const key = `${orgId}|${viewId}`;
+    let src = sources.get(key);
+    if (src) return src;
+    const api = () => window.PlatformAPI?.crm;
+    src = {
+      data: null, promise: null,
+      load(){
+        if (this.promise) return this.promise;
+        this.promise = (async () => {
+          try {
+            const listed = await api().views(orgId);
+            const view = arr(listed?.views || listed).find((v) => text(v?.id) === viewId);
+            if (!view) return { missing: true };
+            const def = obj(view.definition);
+            const definition = { filter: def.filter || { match: 'all', rules: [] }, sort: arr(def.sort), group_by: text(def.group_by), layout: 'list', columns: arr(def.columns) };
+            const [result, map] = await Promise.all([
+              api().query(orgId, { collection: view.collection, definition, limit: 200 }).catch(() => ({ rows: [], total: 0 })),
+              readMap(orgId, { collection: view.collection, definition, search: '', view_id: view.id })
+            ]);
+            return { view, result: obj(result), map };
+          } catch (_) { return { failed: true }; }
+        })().then((data) => { this.data = data; return data; });
+        return this.promise;
+      },
+      reload(){ this.promise = null; return this.load(); }
+    };
+    sources.set(key, src);
+    return src;
+  }
+  let viewList = null, viewListOrg = '';
+  /** The organization's saved views, for the "CRM view" setting (read once; the panel draws again when they arrive). */
+  function viewChoices(orgId){
+    if (orgId && (viewListOrg !== orgId || !viewList)) {
+      viewListOrg = orgId; viewList = [];
+      Promise.resolve(window.PlatformAPI?.crm?.views?.(orgId)).then((r) => { if (viewListOrg === orgId) { viewList = arr(r?.views || r).map((v) => ({ value: text(v.id), label: text(v.name) || text(v.id) })); pool()?._emit?.('crm'); } }).catch(() => {});
+    }
+    return viewList || [];
+  }
+  /** Every CRM kind can show another view than its dashboard's: a "CRM view" setting before its own. */
+  function withViewSetting(settings){
+    if (settings && typeof settings === 'object' && typeof settings.render === 'function') return settings;
+    return (widget, ctx) => {
+      const own = typeof settings === 'function' ? settings(widget, ctx) : settings;
+      const fields = Array.isArray(own) ? own : arr(obj(own).fields);
+      const hasHost = !!text(obj(ctx?.hostScope).crm_view);
+      // On its own overview, showing the overview's view, a widget needs no view setting (the assistant can still
+      // point it at another); elsewhere, or once it names another view, the setting is there.
+      if (hasHost && !text(obj(widget?.options).view_id)) return fields;
+      const field = { key: 'options.view_id', type: 'select', label: T('ov_set_view_source', 'CRM view'), options: [{ value: '', label: hasHost ? T('ov_set_view_this', 'This view') : '—' }, ...viewChoices(text(obj(ctx?.scope).organization) || text(ctx?.orgId))] };
+      return [field, ...fields];
+    };
+  }
+  /** A CRM kind's mount, wherever it sits: the overview's own data for the overview's view, else the view it names. */
+  function crmMount(mountKind){
+    return (host, first) => {
+      let mode = '', inner = null, src = null, last = first, waiting = false, destroyed = false;
+      const elsewhere = (c) => !c.view || (c.scopeFrom?.crm_view === 'own' && text(obj(c.scope).crm_view) !== text(obj(c.hostScope).crm_view));
+      const clearInner = () => { try { inner?.destroy?.(); } catch (_) {} inner = null; host.innerHTML = ''; };
+      const sync = (c) => {
+        if (destroyed) return;
+        last = c;
+        const m = elsewhere(c) ? `view:${text(obj(c.scope).crm_view)}` : 'host';
+        if (m !== mode) { clearInner(); mode = m; src = m === 'host' ? null : viewSource(text(obj(c.scope).organization) || text(c.orgId), text(obj(c.scope).crm_view)); waiting = false; }
+        if (!src) { if (!inner) inner = mountKind(host, c) || {}; else inner.update?.(c); return; }
+        const data = src.data;
+        if (!data) {
+          if (!waiting) { waiting = true; c.placeholder?.({ icon: 'fa-hourglass', text: c.L('dash_widget_loading', 'Loading…') }); src.load().then(() => { waiting = false; sync(last); c.relayout?.(); }); }
+          return;
+        }
+        if (data.missing || data.failed) { inner = null; c.placeholder?.({ icon: 'fa-link-slash', text: data.missing ? c.L('ov_view_missing', 'That CRM view is not there any more, or you cannot open it.') : c.L('ov_widget_failed', 'This widget could not be shown.') }); return; }
+        const orgId = text(obj(c.scope).organization) || text(c.orgId);
+        const cc = { ...c, orgId, view: data.view, result: data.result, map: data.map, focus: null, api: window.PlatformAPI,
+          listActions: window.FirstMateListActions || null,
+          openDrawer: () => {}, showRows: () => {}, showLost: () => {}, stageMenu: () => null, clearFocus: () => {},
+          openAutomations: (scope) => window.FirstMateCrmAutomations?.open?.(scope),
+          reloadMap: () => src.reload().then(() => sync(last)), refresh: () => src.reload().then(() => sync(last)) };
+        if (!inner) { host.innerHTML = ''; inner = mountKind(host, cc) || {}; } else inner.update?.(cc);
+      };
+      sync(first);
+      return {
+        update: sync,
+        resize: (size) => inner?.resize?.(size),
+        preferredHeight: () => inner?.preferredHeight?.(),
+        minHeight: () => inner?.minHeight?.(),
+        destroy(){ destroyed = true; clearInner(); }
+      };
+    };
   }
 
   // ---- Styles and the schedule widget's file -------------------------------------------------------------------------
@@ -652,7 +763,7 @@
   }
   let schedulePending = null;
   function loadSchedule(){
-    if (registry.has('schedule') || schedulePending) return schedulePending || Promise.resolve();
+    if (pool()?.has('schedule') || schedulePending) return schedulePending || Promise.resolve();
     if (window.FirstMateEmbeddableApps?.ensureFiles && window.__FM_APP_FILES) { schedulePending = Promise.resolve(window.FirstMateEmbeddableApps.ensureFiles([`/${SCHEDULE_FILE}`])).catch(() => {}); return schedulePending; }
     schedulePending = new Promise((resolve) => {
       const tag = document.createElement('script'); tag.src = scheduleUrl();
@@ -3136,28 +3247,17 @@
    * The overview is a dashboard (docs/architecture/dashboards.md): the library draws the grid, shares the height and
    * owns the menus and edit mode; this supplies the CRM's kinds and their data, and hands changes to the app's draft.
    */
-  const SPAN_DEFAULT = { pipeline: 12, schedule: 12 };
-  const adapted = new Map();
-  /** The CRM's registry seen as dashboard kinds (a widget file registered later is picked up). */
-  const crmKinds = {
-    get(kind){
-      const def = registry.get(text(kind)); if (!def) return null;
-      let a = adapted.get(def);
-      // The schedule widget's file says no more than its title and styles: its card gets a drawing and a line here.
-      if (!a) { a = { span: SPAN_DEFAULT[def.kind] || 6, ...(def.kind === 'schedule' ? { minSpan: 6, thumbnail: () => THUMBS.timeline, description: T('ov_d_schedule', 'What is scheduled for these rows this week') } : {}), ...def }; adapted.set(def, a); }
-      return a;
-    },
-    has: (kind) => registry.has(text(kind)),
-    list(){ return KINDS.filter((k) => registry.has(k)).map((k) => crmKinds.get(k)); },
-    onChange(fn){ listeners.add(fn); return () => listeners.delete(fn); }
+  /** A widget as it is saved: span as columns; the fields of another family's kind (a stats metric) are kept. */
+  const saved = (w) => {
+    const { minimized, options, title, ...rest } = obj(w);
+    return { ...rest, id: w.id, kind: w.kind, style: text(w.style), span: spanOf(w.span), ...(text(title) ? { title: text(title) } : {}), ...(minimized ? { minimized: true } : {}), ...(options && typeof options === 'object' && Object.keys(options).length ? { options } : {}) };
   };
-  /** A widget as it is saved: the fields the contract knows, span as columns. */
-  const saved = (w) => ({ id: w.id, kind: w.kind, style: text(w.style), span: spanOf(w.span), ...(w.minimized ? { minimized: true } : {}), ...(w.options && typeof w.options === 'object' && Object.keys(w.options).length ? { options: w.options } : {}) });
 
   let lastMap = null;
   function mount(host, options){
     ensureStyles();
     loadSchedule();
+    flushPending();
     const L = options.L;
     let map = null, mapKey = '', mapTicket = 0, focus = null, reading = Promise.resolve();
     const view = () => obj(options.view());
@@ -3168,7 +3268,9 @@
     if (cached) map = cached.map;
     if (!window.FirstMateDashboard?.mount) { host.innerHTML = `<div class="crm-ov-empty"><p>${escHtml(L('ov_widget_failed', 'This widget could not be shown.'))}</p></div>`; return { update(){}, invalidate(){}, edit(){}, destroy(){ host.innerHTML = ''; } }; }
     const dash = window.FirstMateDashboard.mount(host, {
-      kinds: crmKinds, widgets, L, className: 'crm-ov', max: MAX_WIDGETS, library: KINDS,
+      widgets, L, className: 'crm-ov', max: MAX_WIDGETS,
+      // The overview provides its organization and its view: the picker offers what takes a CRM view.
+      scope: () => ({ organization: options.orgId, crm_view: text(view().id) || 'draft' }),
       frame: () => host.closest('.crm-content'),
       onChange: (next) => options.change(next.map(saved)),
       onEdit: (on) => options.onEdit?.(on),

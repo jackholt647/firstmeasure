@@ -45,4 +45,17 @@
  W.attachRenderer('secure.input','1',async(root,{config,reference,context,notifySelection})=>{
   if(!global.FirstMateConnections)await load('../apps/settings/connections.js');const abort=new AbortController();await global.FirstMateConnections.mountCredential(root,(reference.target||context.target).organizationId,config.requestId,{signal:abort.signal,allowFile:true,valueType:config.valueType||'string',onSaved:receipt=>notifySelection(receipt,{confirmed:true,label:'Credentials stored securely'})});return {serialize:()=>({protected:true}),destroy(){abort.abort();root.replaceChildren();}};
  });
+ // Any kind of the dashboard widget pool on its own (dashboard_show_widget, docs/architecture/dashboards.md): the dashboard
+ // library and the kind's files load when one is shown; the widget is drawn as on a dashboard, with its own data.
+ W.attachRenderer('dashboard.widget','1',async(root,{config,context,reference})=>{
+  const target=reference.target||context.target||{},runtime=global.FirstMateEmbeddableApps;
+  if(!global.FirstMateDashboard?.pool){if(runtime?.ensureFiles)await runtime.ensureFiles(['/libraries/platform-dashboard/dashboard.js']);else await load('../platform-dashboard/dashboard.js');}
+  const D=global.FirstMateDashboard;if(!D?.pool)throw Error('The dashboard library is unavailable');
+  const kind=String(config.kind||config.widget?.kind||'');await D.pool.load(kind);const def=D.pool.get(kind);if(!def)throw Error('This kind of widget is unavailable');
+  const scope={...(config.scope&&typeof config.scope==='object'?config.scope:{}),organization:target.organizationId||''};
+  const widget={id:'chat',...config.widget,kind};
+  const host=el('div');root.replaceChildren(host);
+  const tile=D.tile(host,{kind:def,widget,scope,context:{orgId:target.organizationId||'',api:global.PlatformAPI}});
+  return {destroy(){tile.destroy();root.replaceChildren();}};
+ });
 })(window);
