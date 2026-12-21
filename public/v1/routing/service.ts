@@ -19,12 +19,10 @@ import {
 } from "../platform/storage.js";
 import { assignmentPolicyForEventType } from "../workforce/assignability.js";
 import { resolveAssignableSubjects } from "../workforce/service.js";
-import {
-  normalizeSchedulingAvailabilitySettings,
-  subjectUnavailableOnDate
-} from "../appointments/availability.js";
+import { normalizeSchedulingAvailabilitySettings } from "../appointments/availability.js";
+import { loadAvailabilityContext, resolveFor } from "../assignees/availability.js";
 import { assigneeCapacities } from "../scheduling/occupancy.js";
-import { resolveOrganizationTimezone, zonedInstant, zonedParts } from "../platform/timezone.js";
+import { resolveOrganizationTimezone, zonedInstant } from "../platform/timezone.js";
 import { eventAssignees, eventEquipment, eventIsSpan, eventPrimaryAssignee, type ResourceRef } from "../scheduling/event-model.js";
 import { optimizeRoutes, type RoutingStop } from "./optimizer.js";
 import { addProjectTravelTimes, travelConfigFromScheduling, travelLegMinutes, type TravelConfig } from "./travel_legs.js";
@@ -163,16 +161,9 @@ export async function optimizeDayRouting(orgId: string, input: OptimizeDayInput)
   const travelConfig: TravelConfig = travelConfigFromScheduling(schedulingData);
 
 
-  /* Per-day unavailability lives in the scheduling module as
-   * unavailability: { "<subject_id>": ["YYYY-MM-DD", ...] } — subject-type
-   * agnostic, toggled from the routing view's resource column. */
-  const windowDates: string[] = [];
-  for (let day = new Date(windowStart); day < windowEnd; day = new Date(day.getTime() + 24 * 60 * 60_000)) {
-    const parts = zonedParts(day, timezone);
-    const key = `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
-    if (!windowDates.includes(key)) windowDates.push(key);
-  }
-  const subjectUnavailable = (subjectId: string) => windowDates.some((date) => subjectUnavailableOnDate(schedulingData, subjectId, date));
+  /* Availability (assignees/availability.ts): a subject with no available time in the window is left out. */
+  const availability = await loadAvailabilityContext(orgId, branchId, timezone);
+  const routingWindow = { from: windowStart.toISOString(), until: windowEnd.toISOString() };
 
   const resolved = await resolveAssignableSubjects(orgId, branchId, policy);
   const allSubjects = (resolved.subjects as JsonObject[])
@@ -183,8 +174,12 @@ export async function optimizeDayRouting(orgId: string, input: OptimizeDayInput)
       subject_type: cleanText(subject.subject_type)
     }))
     .filter((subject) => subject.id);
-  const unavailableSubjects = allSubjects.filter((subject) => subjectUnavailable(subject.id));
-  const subjects = allSubjects.filter((subject) => !subjectUnavailable(subject.id));
+  const subjectUnavailable = (subject: { id: string; subject_type: string }) => {
+    const resolved = resolveFor(availability, `${subject.subject_type}:${subject.id}`, routingWindow);
+    return !!resolved && !resolved.available.length;
+  };
+  const unavailableSubjects = allSubjects.filter((subject) => subjectUnavailable(subject));
+  const subjects = allSubjects.filter((subject) => !subjectUnavailable(subject));
   if (!subjects.length) {
     throw new PlatformError("routing_no_subjects", 400, "No assignable people or resources satisfy this event type's assignment policy.");
   }

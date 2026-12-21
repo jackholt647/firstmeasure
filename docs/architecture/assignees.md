@@ -24,7 +24,7 @@ new records and published data say `assignee`.
 What every assignee has (name, status, types, tags, departments and its
 structural **traits**: has members, has a login, can be linked, splits pay), the
 roles a group type gives its members when they join, the directory that
-publishes one row per assignee, who is actually on a piece of work, time off and
+publishes one row per assignee, who is actually on a piece of work, availability and
 **staffing requirements** are in
 [the assignee base and the roster](assignee-base.md). `labor/assignees.ts` is a
 thin user of that contract. The traits are not capabilities: a capability is

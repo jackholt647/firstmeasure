@@ -1,13 +1,12 @@
 import { z } from "zod";
 import { badRequest } from "../platform/errors.js";
-import { listDocuments, readBranchModule, type JsonObject } from "../platform/storage.js";
-import { resolveOrganizationTimezone, zonedInstant } from "../platform/timezone.js";
+import { listDocuments, type JsonObject } from "../platform/storage.js";
+import { resolveOrganizationTimezone } from "../platform/timezone.js";
 import { contentHash } from "../platform/publication/validation.js";
 import { listAssigneeBases } from "./base.js";
 import { ASSIGNEE_KIND_BY_NAME, assigneeKey, assigneeRefSchema, parseAssigneeKey, type AssigneeKind } from "./contract.js";
 import { loadAssigneeDirectory, type DirectoryRow } from "./directory.js";
 import { describeInterval, evaluateStaffingRequirements, staffingRequirementListSchema, type StaffingRequirementResult, type SourcedStaffingRequirement } from "./staffing-requirements.js";
-import { listTimeOff } from "./time-off.js";
 
 /**
  * Who is actually on a piece of work. See docs/architecture/assignee-base.md.
@@ -60,7 +59,8 @@ export type RosterDirectory = {
   people: Map<string, RosterPersonFacts>;
 };
 /** One stretch in which an assignee cannot work, and where that is recorded. */
-export type Unavailability = Interval & { assignee_id: string; reason: string; source: "time_off" | "schedule_exception"; source_id: string };
+/** Time someone is not available (availability.ts): a block, or time outside their working hours. */
+export type Unavailability = Interval & { assignee_id: string; reason: string; source: "block" | "outside_hours"; source_id: string };
 /** Another piece of work that holds people during the window. */
 export type OtherWork = { id: string; title: string; project_id: string; from: string; until: string; assignment: AssignmentEntry[] };
 
@@ -297,45 +297,20 @@ export async function scheduledWork(orgId: string, window: Interval, excludeIds:
   for (const document of sources.calendar) add({ ...obj(document.data), id: document.id }, "", "");
   return found;
 }
-/**
- * Whole days marked unavailable in the scheduling settings (`resource_availability["<kind>:<id>"].exceptions`, each
- * `{ date, available: false }`), as the exact interval that local day covers. Reads only.
- */
-export async function scheduleExceptions(orgId: string, branchId: string, window: Interval): Promise<Unavailability[]> {
-  const module = await readBranchModule(orgId, branchId || "default", "scheduling").catch(() => null);
-  const rules = obj(obj(obj(module).data).resource_availability);
-  if (!Object.keys(rules).length) return [];
-  const timezone = await resolveOrganizationTimezone(orgId, branchId || "default");
-  const found: Unavailability[] = [];
-  for (const [key, rule] of Object.entries(rules)) {
-    const ref = parseAssigneeKey(key);
-    if (!ref) continue;
-    for (const exception of (Array.isArray(obj(rule).exceptions) ? obj(rule).exceptions as unknown[] : []).map(obj)) {
-      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(exception.date));
-      if (!match || exception.available !== false) continue;
-      const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-      const next = new Date(Date.UTC(year, month - 1, day + 1));
-      const from = zonedInstant(year, month, day, 0, 0, timezone).toISOString(), until = zonedInstant(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, timezone).toISOString();
-      if (from < window.until && window.from < until) found.push({ assignee_id: assigneeKey(ref), from, until, reason: text(exception.reason || exception.note) || "Day off", source: "schedule_exception", source_id: `${key}:${text(exception.date)}` });
-    }
-  }
-  return found;
-}
-
 export const rosterInputSchema = z.object({
   assignment: assignmentSchema,
   from: instant,
   until: instant,
   /** Events that are this work itself or its family, which it can never conflict with. */
   exclude_event_ids: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
-  /** The branch whose scheduling settings hold day-off exceptions. */
+  /** The branch whose time zone local days and working hours are read in. */
   branch_id: z.string().trim().max(120).optional()
 }).strict();
 export type RosterSources = { other_work?: OtherWork[]; unavailable?: Unavailability[] };
 
 /**
- * Resolves the roster from the stores: the assignee directory, the fields of the people involved, recorded time off,
- * the scheduling settings' day-off exceptions and everything else on the schedule in the window. Reads only. A caller
+ * Resolves the roster from the stores: the assignee directory, the fields of the people involved, their availability
+ * (availability.ts: blocks and time outside working hours) and everything else on the schedule in the window. Reads only. A caller
  * that already holds the schedule as it will be after a save passes it as `sources.other_work`.
  */
 export async function loadRoster(orgId: string, input: unknown, sources: RosterSources = {}): Promise<{ roster: Roster; rows: DirectoryRow[]; timezone: string }> {
@@ -352,16 +327,12 @@ export async function loadRoster(orgId: string, input: unknown, sources: RosterS
     return [...named];
   } });
   const branchId = parsed.branch_id || "default";
-  const [timeOff, exceptions, otherWork, timezone] = await Promise.all([
-    sources.unavailable ? [] : listTimeOff(orgId, window),
-    sources.unavailable ? [] : scheduleExceptions(orgId, branchId, window),
+  const [availability, otherWork, timezone] = await Promise.all([
+    sources.unavailable ? [] : (await import("./availability.js")).availabilityUnavailability(orgId, window, branchId),
     sources.other_work || scheduledWork(orgId, window, parsed.exclude_event_ids),
     resolveOrganizationTimezone(orgId, branchId)
   ]);
-  const unavailable: Unavailability[] = sources.unavailable || [
-    ...timeOff.map((entry): Unavailability => ({ assignee_id: entry.assignee_id, from: entry.from, until: entry.until, reason: entry.reason || "Time off", source: "time_off", source_id: entry.id })),
-    ...exceptions
-  ];
+  const unavailable: Unavailability[] = sources.unavailable || availability;
   return { roster: resolveRoster({ assignment: parsed.assignment, window, directory: rosterDirectory(rows), unavailable, other_work: otherWork }), rows, timezone };
 }
 

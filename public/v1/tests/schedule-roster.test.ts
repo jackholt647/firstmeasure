@@ -45,7 +45,7 @@ function setup() {
     await s.upsertDocument(ORG, "users", { id: "gus", data: { name: "Gus", email: "gus@example.test", status: "inactive" } });
     const base = await import("../assignees/base.js");
     await base.setGroupStaffingRequirements(ORG, { assignee: { type: "resource_group", id: crewA }, staffing_requirements: [{ id: "cdl", label: "CDL driver", count: 1, where: { rules: [{ field: "fields.has_cdl", operator: "equals", value: true }] } }] }, owner);
-    await (await import("../assignees/time-off.js")).saveTimeOff(ORG, { assignee: { type: "organization_user", id: "ana" }, from: DAY.from, until: "2026-10-20T12:00:00.000Z", reason: "Dentist" }, owner);
+    await (await import("../assignees/availability.js")).saveAvailabilityEntry(ORG, { kind: "block", target: { kind: "assignee", id: "organization_user:ana" }, all_day: false, from: DAY.from, until: "2026-10-20T12:00:00.000Z", reason: "Dentist" }, owner);
     await s.upsertDocument(ORG, "projects", { id: "oak", data: { title: "12 Oak St", events: [
       { id: "roof", title: "Roof", status: "scheduled", start_at: DAY.from, end_at: DAY.until, resource_refs: [crewRef(crewA, "Crew A"), crewRef(crewB, "Crew B")] },
       { id: "roof_cleanup", title: "Cleanup", status: "scheduled", parent_event_id: "roof", placement: { anchor: "span" }, start_at: DAY.from, end_at: DAY.until, resource_refs: [crewRef(crewC, "Crew C")] }

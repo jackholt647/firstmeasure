@@ -2067,29 +2067,27 @@
     });
     return cache;
   }
-  function subjectUnavailabilityMap(){
-    const map = schedulingConfig?.scheduling?.unavailability;
-    return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+  /* Availability is one model (v1/assignees/availability.ts) read through FirstMateAvailability: working hours,
+   * days off, holds and recurring time off for a person, group, type, role, department, branch or everyone. A
+   * resource row is off for a day when nothing of that day is available to it. */
+  let availabilityRenderQueued = false;
+  function renderWhenAvailabilityLands(){
+    if (availabilityRenderQueued) return;
+    availabilityRenderQueued = true;
+    requestAnimationFrame(() => { availabilityRenderQueued = false; render(); });
   }
-  /* One availability model: an optional weekly default per subject
-   * (availability_weekdays: { "<id>": [1,2,3,4,5] }, missing = every day),
-   * and per-date toggles (unavailability) that FLIP the default for that day.
-   * So a weekday person toggled on a Saturday becomes available, and an
-   * every-day person toggled on a Tuesday becomes unavailable. */
-  function subjectUnavailableOn(subjectId, dateValue){
+  if (!window.__fmSchedulingAvailabilityListener) {
+    window.__fmSchedulingAvailabilityListener = true;
+    window.addEventListener('fm:availability:changed', () => renderWhenAvailabilityLands());
+  }
+  function subjectAvailabilityRow(subjectId, dateValue){
     const id = clean(subjectId);
     const date = clean(dateValue);
-    if (!id || !date) return false;
-    const weekdayMap = schedulingConfig?.scheduling?.availability_weekdays;
-    const days = weekdayMap && typeof weekdayMap === 'object' ? weekdayMap[id] : null;
-    let base = false;
-    if (Array.isArray(days)) {
-      const [year, month, day] = date.split('-').map(Number);
-      base = !days.map(Number).includes(new Date(year, month - 1, day).getDay());
-    }
-    const list = subjectUnavailabilityMap()[id];
-    const flipped = Array.isArray(list) && list.map(clean).includes(date);
-    return flipped ? !base : base;
+    if (!id || !date || !window.FirstMateAvailability || !orgId()) return null;
+    return window.FirstMateAvailability.rowOn(orgId(), id, date, renderWhenAvailabilityLands) || null;
+  }
+  function subjectUnavailableOn(subjectId, dateValue){
+    return subjectAvailabilityRow(subjectId, dateValue)?.status === 'off';
   }
   function schedulerResourcesForDay(resources, dateValue){
     return (resources || []).map((resource) => ({ ...resource, unavailable: subjectUnavailableOn(resource.id, dateValue) }));
@@ -2102,17 +2100,11 @@
       showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST);
       return;
     }
-    const map = { ...subjectUnavailabilityMap() };
-    const list = Array.isArray(map[id]) ? map[id].map(clean).filter(Boolean) : [];
-    const next = list.includes(date) ? list.filter((entry) => entry !== date) : [...list, date].sort();
-    if (next.length) map[id] = next; else delete map[id];
-    if (schedulingConfig?.scheduling) schedulingConfig.scheduling.unavailability = map;
-    render();
+    const key = subjectAvailabilityRow(id, date)?.assignee_id || (id.includes(':') ? id : `organization_user:${id}`);
     try {
-      await window.PlatformAPI?.branchModules?.patch?.(orgId(), branchId(), 'scheduling', { unavailability: map });
+      await window.FirstMateAvailability.toggleDay(orgId(), key, date);
     } catch (error) {
       showToast((globalThis.PlatformLanguage?.text("scheduling","m_6ac7483c379968","Availability update failed") ?? "Availability update failed"), error?.message || 'Could not save the availability change.', false);
-      await loadData({ force: true });
     }
   }
   function projectMatchesAddress(project, address){

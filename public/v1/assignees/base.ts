@@ -31,14 +31,15 @@ export function requireActor(orgId: string, actor: Actor, permission: string, co
 // ---- Store ----
 let database: SqlStore | null = null;
 let databasePath = "";
-/** One small database for what belongs to assignees in general: base records and time off. SQLite locally, PostgreSQL in cluster mode. */
+/** One small database for what belongs to assignees in general: base records and availability. SQLite locally, PostgreSQL in cluster mode. */
 export function getAssigneeDatabase() {
   const filename = path.resolve(process.cwd(), env.platformStorageRoot, "assignees.sqlite");
   if (database && databasePath === filename) return database;
   void database?.close();
   databasePath = filename;
   // 3: assignee_type_history (when an assignee's types actually changed, recorded at the write).
-  database = openSqlStore({ id: "assignees", filename, schemaVersion: 3, initialize: async (db) => {
+  // 4: assignee_availability, the one availability store (availability.ts); time off rows move into it and their table goes.
+  database = openSqlStore({ id: "assignees", filename, schemaVersion: 4, initialize: async (db) => {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS assignee_base (
         organization_id TEXT NOT NULL,
@@ -52,22 +53,27 @@ export function getAssigneeDatabase() {
         updated_by_user_id TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (organization_id, assignee_kind, assignee_id)
       );
-      CREATE TABLE IF NOT EXISTS assignee_time_off (
+      CREATE TABLE IF NOT EXISTS assignee_availability (
         organization_id TEXT NOT NULL,
         id TEXT NOT NULL,
-        assignee_kind TEXT NOT NULL,
-        assignee_id TEXT NOT NULL,
-        starts_at TEXT NOT NULL,
-        ends_at TEXT NOT NULL,
+        target_kind TEXT NOT NULL,
+        target_id TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL,
+        rule_json TEXT NOT NULL DEFAULT '{}',
         reason TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT '',
         revision INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         updated_by_user_id TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (organization_id, id)
       );
-      CREATE INDEX IF NOT EXISTS assignee_time_off_range_idx ON assignee_time_off (organization_id, ends_at, starts_at);
-      CREATE INDEX IF NOT EXISTS assignee_time_off_assignee_idx ON assignee_time_off (organization_id, assignee_kind, assignee_id, ends_at);
+      CREATE INDEX IF NOT EXISTS assignee_availability_target_idx ON assignee_availability (organization_id, target_kind, target_id);
+      CREATE TABLE IF NOT EXISTS assignee_availability_migrations (
+        organization_id TEXT NOT NULL PRIMARY KEY,
+        migrated_at TEXT NOT NULL,
+        entries INTEGER NOT NULL DEFAULT 0
+      );
       CREATE TABLE IF NOT EXISTS assignee_type_history (
         organization_id TEXT NOT NULL,
         assignee_kind TEXT NOT NULL,
@@ -79,6 +85,13 @@ export function getAssigneeDatabase() {
         PRIMARY KEY (organization_id, assignee_kind, assignee_id, type_id, active_from)
       );
     `);
+    // Time off recorded before version 4 becomes block entries, once, and its table goes.
+    await db.exec(`CREATE TABLE IF NOT EXISTS assignee_time_off (organization_id TEXT NOT NULL, id TEXT NOT NULL, assignee_kind TEXT NOT NULL, assignee_id TEXT NOT NULL, starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by_user_id TEXT NOT NULL DEFAULT '', PRIMARY KEY (organization_id, id))`);
+    for (const row of await db.prepare("SELECT * FROM assignee_time_off").all()) {
+      await db.prepare("INSERT INTO assignee_availability (organization_id, id, target_kind, target_id, kind, rule_json, reason, category, revision, created_at, updated_at, updated_by_user_id) VALUES (?, ?, 'assignee', ?, 'block', ?, ?, 'time_off', 1, ?, ?, ?) ON CONFLICT (organization_id, id) DO NOTHING")
+        .run(text(row.organization_id), text(row.id), `${text(row.assignee_kind)}:${text(row.assignee_id)}`, JSON.stringify({ kind: "block", all_day: false, from: text(row.starts_at), until: text(row.ends_at) }), text(row.reason), text(row.created_at), text(row.updated_at), text(row.updated_by_user_id));
+    }
+    await db.exec("DROP TABLE assignee_time_off");
     // A database made before these columns existed gets them here.
     await ensureSqlColumn(db, "assignee_base", "type_ids_json", "TEXT NOT NULL DEFAULT '[]'");
     await ensureSqlColumn(db, "assignee_base", "staffing_requirements_json", "TEXT NOT NULL DEFAULT '[]'");
@@ -424,7 +437,7 @@ export function registerAssigneeCleanup(name: string, run: Cleanup) { cleanups.s
  * skipped because nothing had imported its module yet. Add a module here when it starts keeping records by assignee.
  */
 const cleanupOwners: Array<() => Promise<unknown>> = [() => import("../labor/assignees.js"), () => import("../payroll/assignee-cleanup.js")];
-export async function assigneeCleanupNames() { await Promise.all(cleanupOwners.map((load) => load())); return ["assignee-base", "assignee-time-off", ...cleanups.keys()]; }
+export async function assigneeCleanupNames() { await Promise.all(cleanupOwners.map((load) => load())); return ["assignee-base", "assignee-availability", ...cleanups.keys()]; }
 /**
  * Removes what hangs off a reference to an assignee that has been archived or no longer exists. Each step reports
  * what it removed and what it had to keep; one step failing does not stop the others. An assignee that is still
@@ -437,7 +450,8 @@ export async function cleanupAssignee(orgId: string, refValue: unknown, actor: A
   if (record && record.status !== "archived") throw badRequest("assignee_still_active", `${record.name} has not been removed. Archive it first.`);
   const own: [string, Cleanup][] = [
     ["assignee-base", async () => ({ removed: (await getAssigneeDatabase().prepare("DELETE FROM assignee_base WHERE organization_id=? AND assignee_kind=? AND assignee_id=?").run(orgId, ref.type, ref.id)).changes })],
-    ["assignee-time-off", async () => ({ removed: (await getAssigneeDatabase().prepare("DELETE FROM assignee_time_off WHERE organization_id=? AND assignee_kind=? AND assignee_id=?").run(orgId, ref.type, ref.id)).changes })]
+    // Entries naming the assignee itself. Entries for its group, role or department reach other people and stay.
+    ["assignee-availability", async () => ({ removed: await (await import("./availability.js")).removeAvailabilityForAssignee(orgId, assigneeKey(ref)) })]
   ];
   await Promise.all(cleanupOwners.map((load) => load()));
   const steps: CleanupResult[] = [];

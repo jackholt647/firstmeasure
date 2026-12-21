@@ -124,13 +124,19 @@ test("policy precedence remains data driven", async () => {
   assert.equal(normalizeCustomerSchedulingPolicy({ reschedule_approval:"required", reschedule_staff_notification:true, reschedule_customer_notification:"sms" }).reschedule_approval, "required");
 });
 
-test("routing and slot calculation share weekly and date-specific subject availability", async () => {
-  const { subjectUnavailableOnDate } = await import("../appointments/availability.js");
-  const scheduling = {
-    availability_weekdays:{ rep_one:[1, 2, 3, 4, 5] },
-    unavailability:{ rep_one:["2027-01-08", "2027-01-09"] }
-  };
-  assert.equal(subjectUnavailableOnDate(scheduling, "rep_one", "2027-01-08"), true, "a weekday override marks the subject off");
-  assert.equal(subjectUnavailableOnDate(scheduling, "rep_one", "2027-01-09"), false, "a weekend override makes the subject available");
-  assert.equal(subjectUnavailableOnDate(scheduling, "rep_one", "2027-01-10"), true, "weekly availability remains authoritative without an override");
+test("routing and slot calculation share one availability resolver: weekly hours and dated overrides", async () => {
+  const { resolveAvailability, addDays } = await import("../assignees/availability.js");
+  const subject = { key:"organization_user:rep_one", kind:"organization_user" as const, name:"Rep", status:"active", type_ids:["sales"], department_ids:[], branch_ids:["default"], group_ids:[], group_type_ids:[] };
+  const meta = { target:{ kind:"assignee" as const, id:"organization_user:rep_one" }, reason:"", category:"", revision:1, updated_at:"", updated_by_user_id:"" };
+  const whole = [{ start:"00:00", end:"24:00" }];
+  const entries = [
+    { ...meta, id:"week", kind:"weekly_hours" as const, days:{ "1":whole, "2":whole, "3":whole, "4":whole, "5":whole } },
+    { ...meta, id:"off", kind:"block" as const, all_day:true, start_date:"2027-01-08", end_date:"2027-01-08" },
+    { ...meta, id:"sat", kind:"day_hours" as const, date:"2027-01-09", ranges:whole }
+  ];
+  const works = (date: string) => resolveAvailability(entries, subject, { from:`${date}T00:00:00.000Z`, until:`${addDays(date, 1)}T00:00:00.000Z` }, "UTC").available.length > 0;
+  assert.equal(works("2027-01-08"), false, "a day off on a weekday takes the subject off");
+  assert.equal(works("2027-01-09"), true, "hours for a date make a weekend day a working day");
+  assert.equal(works("2027-01-10"), false, "weekly hours hold without an override");
+  assert.equal(works("2027-01-11"), true);
 });

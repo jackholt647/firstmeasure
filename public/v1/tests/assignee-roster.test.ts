@@ -72,14 +72,14 @@ test("an entry limited to part of the work changes the roster for exactly that p
 test("time off is compared as exact intervals, so part of a day is part of a day", () => {
   const morning = { from: "2026-10-13T08:00:00.000Z", until: "2026-10-13T12:00:00.000Z" };
   const unavailable: Unavailability[] = [
-    { assignee_id: "organization_user:ana", ...morning, reason: "Dentist", source: "time_off", source_id: "t1" },
-    { assignee_id: "organization_user:ben", from: "2026-10-01T00:00:00.000Z", until: "2026-10-31T00:00:00.000Z", reason: "Leave", source: "time_off", source_id: "t2" },
-    { assignee_id: "organization_user:eve", ...morning, reason: "Not on this work", source: "time_off", source_id: "t3" }
+    { assignee_id: "organization_user:ana", ...morning, reason: "Dentist", source: "block", source_id: "t1" },
+    { assignee_id: "organization_user:ben", from: "2026-10-01T00:00:00.000Z", until: "2026-10-31T00:00:00.000Z", reason: "Leave", source: "block", source_id: "t2" },
+    { assignee_id: "organization_user:eve", ...morning, reason: "Not on this work", source: "block", source_id: "t3" }
   ];
   const roster = resolveRoster({ assignment: [add("resource_group", "a")], window, directory, unavailable });
   const ana = roster.people.find((entry) => entry.name === "Ana")!;
   assert.deepEqual(ana.present, [{ from: window.from, until: morning.from }, { from: morning.until, until: window.until }], "Ana is off for the morning and on either side of it");
-  assert.deepEqual(ana.unavailable, [{ ...morning, reason: "Dentist", source: "time_off", source_id: "t1" }], "with the exact overlap and where it is recorded");
+  assert.deepEqual(ana.unavailable, [{ ...morning, reason: "Dentist", source: "block", source_id: "t1" }], "with the exact overlap and where it is recorded");
   const ben = roster.absent.find((entry) => entry.name === "Ben")!;
   assert.deepEqual([ben.reason, ben.unavailable.map((entry) => [entry.from, entry.until])], ["unavailable", [[window.from, window.until]]], "time off is cut to the part that overlaps the work");
   assert.deepEqual(roster.timeline.map((segment) => segment.person_ids.length), [2, 1, 2]);
@@ -114,7 +114,7 @@ test("a staffing requirement is a count and a condition, checked at every moment
 
   // The crew's only CDL driver is off for a morning.
   const morning = { from: "2026-10-13T08:00:00.000Z", until: "2026-10-13T12:00:00.000Z" };
-  const off: Unavailability[] = [{ assignee_id: "organization_user:ana", ...morning, reason: "Dentist", source: "time_off", source_id: "t1" }];
+  const off: Unavailability[] = [{ assignee_id: "organization_user:ana", ...morning, reason: "Dentist", source: "block", source_id: "t1" }];
   const roster = resolveRoster({ assignment: [add("resource_group", "a")], window, directory, unavailable: off });
   const [unmet] = evaluateStaffingRequirements(roster, [requirement({ where: cdl, source: { kind: "assignee", id: "resource_group:a", name: "Crew A" } })]);
   assert.equal(unmet!.met, false);
