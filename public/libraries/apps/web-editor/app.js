@@ -2485,6 +2485,9 @@
           document: window.FMDocModel?.normalizeViewHorizontalPositions?.(clone(state.draftDefinition || {}), { parent_width_pt: designWidthPt() }) || clone(state.draftDefinition || {}),
           profile,
           mode: 'visual',
+          // In the page workspace: the editor's open layout (floating cards on the page, its panel folding away when
+          // the page has little room), as the template workspace's document.
+          ...(state.agentic ? { shell: 'open' } : {}),
           agentEnabled: !state.agentic && webAgentEnabled(),
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),
