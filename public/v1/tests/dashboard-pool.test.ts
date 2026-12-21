@@ -96,7 +96,7 @@ test("the scope resolver merges the host's scope and the widget's own wins; the 
 
   // The picker: takes at least one provided scope (organization does not count), needs nothing missing.
   const crm = offeredKinds(["organization", "crm_view"]), stats = offeredKinds(["organization", "period"]);
-  assert.deepEqual(crm.sort(), ["automations", "list", "pipeline", "schedule", "summary"]);
+  assert.deepEqual(crm.sort(), ["automations", "list", "map", "pipeline", "schedule", "summary"]);
   assert.ok(stats.includes("kpi") && stats.includes("heatmap") && !stats.includes("pipeline") && !stats.includes("platform_widget"));
   assert.deepEqual(offeredKinds(["organization"]), []);
   assert.ok(offeredKinds(["organization", "project"]).includes("platform_widget"));
