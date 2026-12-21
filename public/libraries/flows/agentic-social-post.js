@@ -151,7 +151,7 @@
 .fm-social .post .nm{display:flex;flex-direction:column;min-width:0;line-height:1.2}
 .fm-social .post .nm b{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fm-social .post .nm span{color:#65676b;font-size:11.5px}
-.fm-social .post .tx{flex:none;padding:0 12px 8px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden}
+.fm-social .post .tx{flex:0 6 auto;min-height:2.9em;padding:0 12px 8px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden}
 .fm-social .post .tx .more{color:#65676b;font-weight:600}
 .fm-social .post .tx mark{background:#fecdca;color:inherit}
 .fm-social .post .tx:empty{display:none}
