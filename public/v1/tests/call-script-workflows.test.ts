@@ -183,3 +183,14 @@ test("the call script agent names a new script and writes its pages as a draft, 
   assert.deepEqual([read.name, read.unpublished_changes, read.pages[0].lines[1]], ["New lead first call", true, { ask: "What can we help you with?", answer: "paragraph", required: true }]);
   assert.match(await agent.callScriptContext(ctx, id), /"New lead first call".*with changes not published yet/s);
 });
+
+test("the documents gate knows a call script list or catalog request by its full route url (GP-705)", async () => {
+  const { isCallScriptListRequest } = await import("../comms/calls/script-workflows.js");
+  const q = { purpose: "call_script" };
+  assert.equal(isCallScriptListRequest("/v1/documents/organizations/:orgId/workflows", q, undefined), true, "Fastify's route url carries the plugin prefix");
+  assert.equal(isCallScriptListRequest("/v1/documents/organizations/:orgId/workflows", {}, q), true, "a new call script says so in its body");
+  assert.equal(isCallScriptListRequest("/v1/documents/organizations/:orgId/catalog", q, undefined), true);
+  assert.equal(isCallScriptListRequest("/organizations/:orgId/workflows", q, undefined), true);
+  assert.equal(isCallScriptListRequest("/v1/documents/organizations/:orgId/workflows", {}, undefined), false, "Templates' workflows stay the Documents app's");
+  assert.equal(isCallScriptListRequest("/v1/documents/organizations/:orgId/templates", q, undefined), false);
+});
