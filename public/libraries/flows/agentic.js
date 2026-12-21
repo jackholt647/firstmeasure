@@ -500,8 +500,8 @@
     if (!orgId) throw new Error('An organization is required.');
     if (!flowId) throw new Error('A flow is required.');
     // `contact_id` (GP-342): a flow that ensures a project, opened from a contact, asks about that contact's projects.
-    // `form_id` (GP-584): the form builder's conversation is about one website form; `theme_id` and `template_id`, the theme and template workspaces' about one document theme or template; `call_script_id` (GP-706), the call script workspace's about one call script.
-    const subjectOf = (value) => Object.fromEntries(['document_id', 'project_id', 'contact_id', 'form_id', 'theme_id', 'template_id', 'call_script_id', 'automation_key', 'blast_key', 'connection_key'].map((key) => [key, text(value?.[key])]).filter(([, entry]) => entry));
+    // `form_id` (GP-584): the form builder's conversation is about one website form; `theme_id` and `template_id`, the theme and template workspaces' about one document theme or template; `call_script_id` (GP-706), the call script workspace's about one call script; `page_id`, the page workspace's about one website or portal page.
+    const subjectOf = (value) => Object.fromEntries(['document_id', 'project_id', 'contact_id', 'form_id', 'theme_id', 'template_id', 'call_script_id', 'page_id', 'automation_key', 'blast_key', 'connection_key'].map((key) => [key, text(value?.[key])]).filter(([, entry]) => entry));
     let subject = subjectOf(options.subject);
     const baseWidgets = options.widgets && typeof options.widgets === 'object' ? options.widgets : {};
     let hostWidgets = baseWidgets;
@@ -1321,7 +1321,7 @@
 
     // ---- Dev mode (flows.md "Dev mode"): the dev console's Agentic flows section learns the open workspace from these
     // events, asks with fm:agentic-flow:query when it loads late, and after a save hands back the definition to reload.
-    const keyOf = () => `${flowId}:${subject.document_id || subject.project_id || subject.form_id || subject.theme_id || subject.template_id || subject.call_script_id || ''}:${Math.random().toString(36).slice(2, 8)}`;
+    const keyOf = () => `${flowId}:${subject.document_id || subject.project_id || subject.form_id || subject.theme_id || subject.template_id || subject.call_script_id || subject.page_id || ''}:${Math.random().toString(36).slice(2, 8)}`;
     let key = keyOf();
     const announce = () => {
       if (state.closed || !state.flow) return;

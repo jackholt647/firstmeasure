@@ -370,6 +370,7 @@
     }
 
     function syncEditorHeaderHost(){
+      if (state.agentic) return;
       const header = state.editorHeader;
       const screen = root.querySelector('.fmwe-editor');
       const body = screen?.querySelector('.fmwe-editor-body');
@@ -1974,7 +1975,7 @@
 
     // ============================================================== EDITOR
     async function openEditor(){
-      destroyEditor();
+      destroyEditor({ keepWorkspace: !!state.agentic && cleanText(state.agentic.pageId) === cleanText(state.pageId) });
       requestEditorSidebar();
       state.page = null;
       state.draftDefinition = null;
@@ -2038,6 +2039,7 @@
       state.mountedEditorSiteId = '';
       state.mountedEditorPageId = '';
       if (!options.preserveHeader) state.editorHeader = null;
+      if (!options.preserveHeader && !options.keepWorkspace) closeAgenticWorkspace();
     }
 
     function unpublishedChanges(){
@@ -2067,6 +2069,7 @@
     }
 
     function renderEditor(){
+      if (agenticOn()) { renderAgenticEditor(); return; }
       announceView('editor');
       // Some host actions rebuild the editor shell. Capture before replacing
       // its DOM so publishing/settings/device fallbacks cannot reset the
@@ -2117,6 +2120,185 @@
         }
       });
       syncEditorHeaderHost();
+    }
+
+    // ------------------------------------------------- the page workspace
+    // Inside Templates a page opens as the page workspace: the agentic flow `web_page_edit` (websites/page-flow.ts) about
+    // the page, played by the same player as a document template or a theme (Templates hands its loader over as
+    // embed.agentic): the agent on the left, and the page in the shared visual editor beside it, with its own floating
+    // panels, as the one widget `page`. Its bar holds the title, the page's state and the save state. The agent changes
+    // the page with the shared assistant's website_page_* tools, which save the draft; the editor reads it after each
+    // reply (and when a tool says the page changed). Without the agent the editor fills the screen as it always did.
+    const WEB_PAGE_FLOW = 'web_page_edit';
+    const agenticOn = () => typeof embed.agentic === 'function' && state.agenticOff !== true;
+
+    function closeAgenticWorkspace(){
+      const ws = state.agentic;
+      state.agentic = null;
+      if (!ws) return;
+      try { ws.releaseDock?.(); } catch (e) {}
+      try { ws.flow?.close?.(); } catch (e) {}
+      window.PlatformAssistant?.dock?.syncButton?.();
+    }
+
+    /** Back to the page's site (on Websites, the list with its pages open under the site's tile): edits are saved first. */
+    async function leaveAgenticEditor(ws){
+      if (ws.leaving || state.agentic !== ws) return;
+      ws.leaving = true;
+      try {
+        const pending = state.saveTimer || state.saveState === 'dirty' || state.pendingSave;
+        clearTimeout(state.saveTimer);
+        state.saveTimer = 0;
+        if (pending) await performSave();
+        if (state.agentic !== ws || !(await editorLeaveGuard())) return;
+        destroyEditor();
+        gotoSite(state.siteId, { keepData: true });
+      } finally { ws.leaving = false; }
+    }
+
+    /** What is on screen goes to the server before the agent reads it. */
+    function flushForAgent(){
+      const pending = state.saveTimer || state.saveState === 'dirty' || state.pendingSave;
+      clearTimeout(state.saveTimer);
+      state.saveTimer = 0;
+      if (pending) void performSave();
+    }
+
+    /** The draft as the agent left it: read again when the server's revision is newer than the one on screen. */
+    function reloadAgentDraft(revision = 0){
+      if (state.view !== 'editor' || !state.page || state.editorLoading) return Promise.resolve();
+      if (revision && numberValue(state.revision) !== null && revision <= numberValue(state.revision)) return Promise.resolve();
+      if (state.agentReload) return state.agentReload;
+      const pageId = cleanText(state.pageId);
+      state.agentReload = (async () => {
+        try {
+          if (state.saving) await new Promise((resolve) => setTimeout(resolve, 400));
+          const pageRes = await api().pages.get(orgId(), state.siteId, pageId);
+          if (state.destroyed || state.view !== 'editor' || cleanText(state.pageId) !== pageId) return;
+          const page = objectValue(pageRes.page || pageRes);
+          const next = numberValue(pageRes.revision, page.revision);
+          if (next === null || next === numberValue(state.revision) || state.saving) return;
+          clearTimeout(state.saveTimer);
+          state.saveTimer = 0;
+          state.pendingSave = false;
+          state.page = { ...objectValue(state.page), ...page };
+          state.revision = next;
+          state.draftDefinition = clone(objectValue(objectValue(page.draft).definition));
+          window.FMDocModel?.normalizeViewHorizontalPositions?.(state.draftDefinition, { parent_width_pt: designWidthPt() });
+          state.editorHandle?.setDocument?.(clone(state.draftDefinition), { source: 'agent' });
+          state.saveState = 'saved';
+          state.savedSinceLoad = true;
+          mergePage(state.page);
+          renderAgenticHeader();
+          updateSaveChip();
+          scheduleSiteChromePreview();
+        } catch (error) {
+          console.warn('[web-editor] could not read the page the agent changed', error);
+        } finally { state.agentReload = null; }
+      })();
+      return state.agentReload;
+    }
+
+    function openAgenticWorkspace(){
+      closeAgenticWorkspace();
+      const pageId = cleanText(state.pageId);
+      const ws = state.agentic = { pageId, flow: null, pageEl: null, bar: document.createElement('div'), leaving: false };
+      ws.bar.className = 'fmwe-agentic-bar';
+      root.innerHTML = `<div class="fmwe-shell fmwe-agentic"><div class="fmwe-agentic-host" data-ed-agentic><div class="fmwe-state" style="margin:auto;border:0;background:transparent"><div class="fmwe-spinner"></div></div></div></div>`;
+      markEditorOpen(root, true);
+      syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
+      const host = root.querySelector('[data-ed-agentic]');
+      const back = () => void leaveAgenticEditor(ws);
+      Promise.resolve().then(() => embed.agentic(WEB_PAGE_FLOW)).catch(() => null).then((player) => {
+        if (state.agentic !== ws || state.destroyed) return;
+        host.innerHTML = '';
+        if (player) {
+          try {
+            ws.flow = player.open(host, {
+              orgId: orgId(), flowId: WEB_PAGE_FLOW, subject: { page_id: pageId }, open: 'page', card: true, canvas: true, paneFirst: true,
+              style: { chat_side: 'left', chat_width: 26 },
+              back: { label: portalSection ? wt('portal_title', 'Portal') : wt('websites_title', 'Websites'), run: back },
+              bar: { before: ws.bar },
+              tabs: ['page'],
+              widgets: { page: {
+                label: () => wt('page_workspace_tab', 'Page'),
+                layout: 'expanded', phone: 'pane',
+                mount(el){
+                  ws.pageEl = el;
+                  el.classList.add('fmwe-agentic-page');
+                  renderEditor();
+                  if (state.page && !state.editorLoading && !state.editorError) mountEditorCanvas();
+                  return {
+                    // A tool saved the page: its new revision.
+                    refresh(render){ const revision = Number(objectValue(render?.set).revision) || 0; if (revision) void reloadAgentDraft(revision); },
+                    destroy(){ if (ws.pageEl === el) ws.pageEl = null; destroyEditor({ preserveHeader: true }); }
+                  };
+                }
+              } },
+              getContext: () => ({ page_id: pageId, device: state.device }),
+              // The agent reads the draft: what is on screen is saved before it answers, and read again after.
+              onTurn: (phase) => { if (phase === 'sent') flushForAgent(); },
+              onReply: () => { if (state.agentic === ws) void reloadAgentDraft(); },
+              onClose: () => { if (state.agentic === ws) back(); }
+            });
+            const handle = ws.flow;
+            ws.releaseDock = window.PlatformAssistant?.dock?.host?.(handle.element, { tray: true, isOpen: () => !handle.chatHidden, toggle: () => handle.setChatHidden(!handle.chatHidden) }) || null;
+            return;
+          } catch (error) {
+            console.warn('[web-editor] the page agent could not open; the editor without it', error);
+            try { ws.flow?.close?.(); } catch (_) {}
+          }
+        }
+        // Without the agent: the editor as it always was.
+        state.agentic = null;
+        state.agenticOff = true;
+        renderEditor();
+        if (state.page && !state.editorLoading && !state.editorError) mountEditorCanvas();
+      });
+    }
+
+    /** The workspace's bar: the page's title, its state and the save state. */
+    function renderAgenticHeader(){
+      const ws = state.agentic;
+      if (!ws) return;
+      const page = objectValue(state.page);
+      const isSummary = isSummaryPage();
+      ws.bar.innerHTML = `<input class="fmwe-title-input" data-ed-title value="${esc(isSummary ? 'Summary' : firstText(page.title, state.editorLoading ? '' : 'Untitled page'))}" placeholder="${esc(wt('m_9d6a9a8ec4fce8', 'Page title'))}" spellcheck="false" ${state.editorLoading || isSummary ? 'disabled' : ''}>${state.editorLoading ? '' : pageStatusChips(page)}<span class="fmwe-save-chip saved" data-ed-save-chip></span>`;
+      state.editorHeader = ws.bar;
+      const title = ws.bar.querySelector('[data-ed-title]');
+      title.addEventListener('input', () => sizeEditorTitle(title));
+      title.addEventListener('change', async () => {
+        const value = firstText(title.value, 'Untitled page');
+        title.value = value;
+        sizeEditorTitle(title);
+        try { await patchPage(state.page, { title: value }); }
+        catch (error) { showToast(wt('m_e4dceacd1d07d0', 'Web Editor'), errorMessage(error, 'Could not rename the page.'), false); }
+      });
+      requestAnimationFrame(() => sizeEditorTitle(title));
+    }
+
+    /** The editor inside the workspace's page widget (the workspace opens first, then draws it there). */
+    function renderAgenticEditor(){
+      announceView('editor');
+      const ws = state.agentic;
+      if (!ws || cleanText(ws.pageId) !== cleanText(state.pageId)) { openAgenticWorkspace(); return; }
+      if (!ws.pageEl) return;
+      rememberEditorViewport();
+      renderAgenticHeader();
+      ws.pageEl.innerHTML = `
+        <div class="fmwe-editor fmwe-editor-agentic">
+          <div class="fmwe-editor-body" data-ed-body>
+            ${isSummaryPage() ? summaryNoteHtml() : ''}
+            <div class="fmwe-editor-main">
+              <div class="fmwe-editor-canvas" data-ed-canvas>
+                ${state.editorLoading ? '<div class="fmwe-state" style="margin:22px;border:0;background:transparent"><div class="fmwe-spinner"></div></div>' : ''}
+                ${state.editorError ? stateHtml({ icon: 'fa-cloud-bolt', title: wt('m_9d086cd5a7a42c', 'Couldn’t open this page'), message: errorMessage(state.editorError, ''), retry: true }) : ''}
+              </div>
+            </div>
+          </div>
+        </div>`;
+      ws.pageEl.querySelector('[data-we-retry]')?.addEventListener('click', () => openEditor());
+      updateSaveChip();
     }
 
     function webAgentEnabled(){
@@ -2300,14 +2482,14 @@
           document: window.FMDocModel?.normalizeViewHorizontalPositions?.(clone(state.draftDefinition || {}), { parent_width_pt: designWidthPt() }) || clone(state.draftDefinition || {}),
           profile,
           mode: 'visual',
-          agentEnabled: webAgentEnabled(),
+          agentEnabled: !state.agentic && webAgentEnabled(),
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),
           widgetData: objectValue(state.resolveInfo).widget_data || {},
           themeContext: { branding: orgBranding(), overrides: themeVarOverrides() },
           viewportWidth: state.device === 'mobile' ? 390 : null,
           resolveScope: editorResolveScope(),
-          sidePanels: webAgentEnabled()
+          sidePanels: !state.agentic && webAgentEnabled()
             ? [{ id: 'agent', label: (globalThis.PlatformLanguage?.text("web-editor","m_b8071e017821d8","Agent") ?? "Agent"), render: mountWebAgent }]
             : [],
           media: {

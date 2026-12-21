@@ -5,6 +5,7 @@ import { leadTools } from '../../leads/assistant.js';
 import { formsTools, formsInstructions, formConversationContext } from '../../forms/assistant.js';
 import { themeTools, themeInstructions } from '../../documents/theme-assistant.js';
 import { documentTemplateEditingInstructions, documentTemplateEditingTools } from '../../documents/template-assistant.js';
+import { websitePageInstructions, websitePageTools } from '../../websites/page-assistant.js';
 import { callScriptInstructions, callScriptTools } from '../../comms/calls/script-agent.js';
 import { marketingInstructions, marketingTools } from '../../documents/marketing/assistant.js';
 import { documentThumbnailTools } from '../../documents/thumbnail-assistant.js';
@@ -210,6 +211,8 @@ const TOOLS: AgentTool[] = [
   ...themeTools,
   // Document templates: open one in its editor, change its wording, layout and data (documents/template-assistant.ts).
   ...documentTemplateEditingTools,
+  // Website and portal pages: read one, change its wording, sections and settings, publish it (websites/page-assistant.ts).
+  ...websitePageTools,
   // Call scripts: named and written in their workspace, the agentic flow call_script_edit (comms/calls/script-agent.ts).
   ...callScriptTools,
   ...documentThumbnailTools,
@@ -868,6 +871,7 @@ ${formsInstructions}
 ${run.scratch.formContext || ''}
 ${themeInstructions}
 ${documentTemplateEditingInstructions}
+${websitePageInstructions}
 ${callScriptInstructions}
 ${flowsInstructions}
 ${run.scratch.flowContext || ''}

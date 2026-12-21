@@ -1197,3 +1197,16 @@ body.fmwe-editor-open .fma-drawer { z-index: 2147483350; }
 @keyframes fmwe-page-in { to { opacity: 1; transform: none; } }
 @keyframes fmwe-wait { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .fmwe-site-panel, .fmwe-site-panel-row > .fmdx-tile { transition: none; animation: none; opacity: 1; transform: none; } }
+
+/* The page workspace (app.js openAgenticWorkspace): the agentic flow web_page_edit in the player's open layout, as
+   Templates' template and theme workspaces. The agent on the left; the page in the visual editor floats beside it on the
+   page background, with the title, the page's state and the save state in one row over it. */
+.fmwe-shell.fmwe-agentic { position: absolute; inset: 0; z-index: 5; background: var(--fm-bg, #f2f4f7); }
+.fmwe-agentic-host { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fmwe-agentic-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fmwe-agentic-bar .fmwe-title-input { font-size: 15px; font-weight: 750; padding: 6px 8px; min-width: 60px; max-width: 100%; flex: 0 1 auto; text-overflow: ellipsis; }
+.fmwe-agentic-bar .fmwe-save-chip { flex: 0 0 auto; }
+.fmwe-agentic-page { height: 100%; min-height: 0; padding: 0; display: flex; flex-direction: column; }
+.fmwe-editor.fmwe-editor-agentic { flex: 1; min-height: 0; height: auto; border-radius: 14px; overflow: hidden; background: #fbfbfd; box-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 0 0 1px rgba(16, 24, 40, .06); }
+/* One widget (the page): no tab strip for it. */
+.fmwe-agentic [data-fmaf-chips] { display: none; }
