@@ -671,11 +671,18 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
     assert.equal(await page.locator('.crm-head [data-rail-toggle], .crm-head .crm-pick-caret').count(), 0, 'no views menu');
     assert.equal(await page.locator('.crm-head [data-open-panel="settings"]').count(), 0, 'no settings');
     await shot(page, '17-pinned-view-alone');
-    // Leaving the pin for the CRM itself: the pinned view gives way to the default and is not in the menu.
+    // Leaving the pin for the CRM itself: the pinned view gives way to the default. The menu still lists it, its pin on
+    // (GP-700), and the other views' pins are off.
     await page.evaluate(() => { window.__route = { tab: 'crm' }; window.dispatchEvent(new CustomEvent('fm:route-state:updated')); });
     await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'New leads');
     await settle(page);
-    assert.equal(await page.locator('.crm-rail [data-open-view="view_pipeline"]').count(), 0, 'the pinned view is left out of the menu');
+    assert.equal(await page.locator('.crm-rail [data-open-view="view_pipeline"] .crm-rail-pin.is-on').count(), 1, 'the pinned view is in the menu with its pin on');
+    assert.equal(await page.locator('.crm-rail [data-open-view="view_new_leads"] .crm-rail-pin.is-on').count(), 0, 'a view not on the left column has its pin off');
+    const pinClick = () => page.evaluate(() => document.querySelector('.crm-rail [data-open-view="view_new_leads"] .crm-rail-pin').click());
+    await pinClick();
+    assert.deepEqual(await page.evaluate(() => ({ pinned: window.FirstMateLeftColumnPins.isPinned('portal.crm:view_new_leads'), on: !!document.querySelector('.crm-rail [data-open-view="view_new_leads"] .crm-rail-pin.is-on'), name: document.querySelector('.crm-pick-name')?.textContent })), { pinned: true, on: true, name: 'New leads' }, 'its pin puts the view on the left column and the view stays on screen');
+    await pinClick();
+    assert.equal(await page.evaluate(() => window.FirstMateLeftColumnPins.isPinned('portal.crm:view_new_leads')), false, 'and takes it off');
     assert.equal(await page.locator('.crm-rail [data-open-view="view_new_leads"]').getAttribute('data-app-subview'), 'portal.crm:view_new_leads', 'menu views can be dragged onto the left column');
     assert.equal(await page.locator('.crm-head [data-open-panel="settings"]').isVisible(), true, 'settings is back, at the right');
     // Settings › CRM injects its styles (fmCrmSettingsCss); they apply only inside .crm-settings.

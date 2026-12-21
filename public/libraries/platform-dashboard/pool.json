@@ -161,6 +161,36 @@
       },
       "about": "A CRM view's rows on a map, with the list by stage beside it. Style: tray."
     },
+    "tiles": {
+      "family": "crm",
+      "group": "sales",
+      "title": "Tiles",
+      "takes": [
+        "crm_view"
+      ],
+      "needs": [
+        "crm_view"
+      ],
+      "own": {
+        "crm_view": "options.view_id"
+      },
+      "about": "A CRM view's rows as cards with their picture (a project's cover, a contact's photo), pills and text as the view's tile setting says. Style: cards."
+    },
+    "board": {
+      "family": "crm",
+      "group": "sales",
+      "title": "Board",
+      "takes": [
+        "crm_view"
+      ],
+      "needs": [
+        "crm_view"
+      ],
+      "own": {
+        "crm_view": "options.view_id"
+      },
+      "about": "A CRM view's rows in a column per stage (or the view's grouping), read-only. Style: columns."
+    },
     "kpi": {
       "family": "stats",
       "group": "charts",
