@@ -54,8 +54,9 @@ test('global Gantt keeps editing and visibility controls recoverable', () => {
   assert.doesNotMatch(schedulingSource, /toolbarLeadingHtml/);
   assert.match(scheduleViewSource, /\.psv-gantt-flush>\.psv-gantt-scroll\{border:0;border-radius:0\}/);
   assert.match(scheduleHeaderSource, /menuHtml, menuSectionHtml, zoomHtml/);
-  // Turning Sales, Production or a department off or on animates rows in the Timeline and panes in Routing.
-  assert.equal((schedulingSource.match(/renderWithRowMotion\(\);/g) || []).length, 2);
+  // Turning Sales, Production, a department or one of its appointment types (GP-690) off or on animates rows in the
+  // Timeline and panes in Routing.
+  assert.equal((schedulingSource.match(/renderWithRowMotion\(\);/g) || []).length, 3);
   assert.match(scheduleViewSource, /prefers-reduced-motion: reduce\)'\)\.matches === true;\s*const canAnimate/);
   assert.match(schedulingSource, /eventCalendarItems\(\)\.find[\s\S]*?\|\| allEvents\.find\(\(event\) => String\(event\.id \|\| ''\) === String\(eventEditorEventId \|\| ''\)\)/);
   assert.match(schedulingSource, /const canSave = ctx\.kind === 'floating' \|\| ctx\.editorOnly === true/);
@@ -1763,7 +1764,10 @@ test('GP-494: view, Show chips and the waiting column are remembered per person,
   assert.match(schedulingSource, /persistSchedulePreference\(\{ rail_collapsed:rail \}\);/);
   // The department chips (Sales / Production / departments) are remembered too, in the link and the account.
   assert.match(schedulingSource, /persistSchedulePreference\(\{ types:typesValue \|\| '', hidden_departments:\[\.\.\.hiddenAppointmentDepartments\] \}\);/);
-  assert.match(schedulingSource, /else hiddenAppointmentDepartments\.add\(id\);\n\s*rememberShownSchedules\(\);/);
+  // GP-690: a department row and an appointment or layer type row save the departments, layers and types turned off.
+  assert.match(schedulingSource, /toggleScheduleParent\(`department:\$\{button\.dataset\.appointmentDepartment\}`\);\n\s*rememberScheduleVisibility\(\);/);
+  assert.match(schedulingSource, /function rememberScheduleVisibility\(\)\{\n\s*rememberShownSchedules\(\);\n\s*persistSchedulePreference\(\{ hidden_layers:\[\.\.\.hiddenScheduleLayers\], hidden_types:\[\.\.\.hiddenScheduleTypes\] \}\);/);
+  assert.match(schedulingSource, /restoreHiddenLayers\(prefs\);\n\s*restoreHiddenTypes\(prefs\);\n\s*loadScheduleLayers\(\);/);
   // The account copy is read from the session user the portal already holds, so the first paint uses it.
   assert.match(schedulingSource, /const session = window\.Portal\?\.currentUser\?\.user\?\.preferences\?\.scheduling;/);
   // A save sends the whole scheduling object built from every known copy (the server merges per top-level key).

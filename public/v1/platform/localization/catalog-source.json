@@ -10982,7 +10982,8 @@
     "m_99c5499a328704": "Fit all scheduled work",
     "m_aaebd7ccba0b30": "Project",
     "m_3b6f930315dd91": "Resource",
-    "m_b1ff370fe0ed2e": "One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to."
+    "m_b1ff370fe0ed2e": "One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to.",
+    "m_4b99865b7d9e8d": "Appointment types"
   },
   "settings": {
     "m_a54bc20fe42cea": " Loading your board…",
