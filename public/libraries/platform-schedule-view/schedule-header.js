@@ -83,7 +83,8 @@
     .psh-menu>summary::-webkit-details-marker{display:none}
     .psh-menu[open]>summary{border-color:rgba(15,23,42,.24);background:#f2f4f7;color:#101828}
     .psh-menu>summary .fa-chevron-down{font-size:9px;opacity:.7}
-    .psh-pop{position:absolute;z-index:60;top:calc(100% + 6px);right:0;display:grid;gap:2px;min-width:200px;max-height:min(420px,70vh);overflow:auto;padding:6px;border:1px solid rgba(15,23,42,.10);border-radius:12px;background:#fff;box-shadow:0 18px 45px rgba(15,23,42,.18)}
+    /* As tall as the room below it allows (GP-692: fitPop sets --psh-pop-room when it opens), so a long Show menu does not scroll in a small box. */
+    .psh-pop{position:absolute;z-index:60;top:calc(100% + 6px);right:0;display:grid;gap:2px;width:max-content;min-width:240px;max-width:min(380px,calc(100vw - 24px));max-height:var(--psh-pop-room,calc(100vh - 140px));overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid rgba(15,23,42,.10);border-radius:12px;background:#fff;box-shadow:0 18px 45px rgba(15,23,42,.18)}
     .psh-pop>button{display:flex;align-items:center;gap:9px;width:100%;min-height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:12.5px;font-weight:600;text-align:left;cursor:pointer}
     .psh-pop>button:hover{background:#f2f4f7}
     .psh-pop>hr{width:100%;margin:4px 0;border:0;border-top:1px solid rgba(15,23,42,.08)}
@@ -103,9 +104,6 @@
     [aria-checked="mixed"]>.psh-check>i{opacity:1}
     .psh-pop>button.psh-child{min-height:28px;padding-left:33px;font-size:12px;font-weight:500;color:var(--fm-text-2,#475467)}
     .psh-pop>button.psh-child>.psh-check{width:12px;height:12px}
-    .psh-pop-text{display:grid;gap:2px;min-width:0}
-    .psh-pop-text>small{width:215px;color:var(--fm-text-3,#667085);font-size:11px;font-weight:500;line-height:1.35}
-    .psh-pop>button.noted{align-items:flex-start;padding-top:7px;padding-bottom:7px}
     .psh-pop-row{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px}
     .psh-pop-row .psh-zoom{flex:1}
     /* The timeline's zoom (zoomHtml): a slider and Fit, beside the title. */
@@ -135,7 +133,7 @@
     .psh-phone-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
     .psh-menu>summary.psh-phone-btn{width:34px;height:34px;min-width:34px;padding:0;border:0;border-radius:8px;background:transparent;font-size:14px}
     .psh-menu[open]>summary.psh-phone-btn{background:var(--fm-hover,#f2f4f7)}
-    .psh-phone-tools .psh-pop{position:fixed;top:auto;right:8px;left:8px;margin-top:6px;min-width:0;max-width:420px;margin-left:auto}
+    .psh-phone-tools .psh-pop{position:fixed;top:auto;right:8px;left:8px;margin-top:6px;width:auto;min-width:0;max-width:420px;margin-left:auto}
     .psh-phone-btn.active,.psh-phone-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--primary,#d93025) 10%,#fff);color:var(--primary-readable,var(--primary,#d93025))}
     .psh-phone-new{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin-left:2px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:14px;cursor:pointer}
     /* The right-hand column's head and the phone sheet. */
@@ -170,7 +168,7 @@
     doc.addEventListener('toggle', (event) => {
       const menu = event.target;
       if (!menu?.matches?.('details.psh-menu[data-psh-menu]')) return;
-      if (menu.open) openMenus.add(menu.dataset.pshMenu);
+      if (menu.open) { openMenus.add(menu.dataset.pshMenu); fitPop(menu); }
       else openMenus.delete(menu.dataset.pshMenu);
     }, true);
     const closeOutside = (event) => {
@@ -186,6 +184,14 @@
     doc.addEventListener('keydown', closeOutside, true);
   }
 
+  /* An open menu's popover may run down to the bottom of the window (GP-692); it scrolls only past that. */
+  function fitPop(menu){
+    const pop = menu.querySelector(':scope > .psh-pop');
+    const view = menu.ownerDocument?.defaultView;
+    if (!pop || !view) return;
+    const top = pop.getBoundingClientRect().top;
+    if (top > 0) pop.style.setProperty('--psh-pop-room', `${Math.max(240, Math.floor(view.innerHeight - top - 12))}px`);
+  }
   // A view button's word, with its short form for a narrow header ("Week" / "W").
   function viewLabel(view){
     const label = esc(view.label);
@@ -232,13 +238,14 @@
   }
   /* The rows of a menuHtml body: a heading, then checkable rows ({ label, note, icon, on, attrs, title, children }); radio:true
    * for a pick-one list. on:'mixed' is a row some of whose children are off; children are the same rows, drawn indented
-   * under it (GP-690: a department's appointment types). */
+   * under it (GP-690: a department's appointment types). A row's note is its hover tooltip, never a line under it (GP-692). */
   function menuSectionHtml(section = {}){
     const role = section.radio ? 'menuitemradio' : 'menuitemcheckbox';
     const row = (item, child) => {
-      const classes = [item.note ? 'noted' : '', child ? 'psh-child' : ''].filter(Boolean).join(' ');
+      const classes = child ? 'psh-child' : '';
+      const tip = item.note || item.title;
       const checked = item.on === 'mixed' && !section.radio ? 'mixed' : item.on ? 'true' : 'false';
-      return `<button type="button"${classes ? ` class="${classes}"` : ''} role="${role}" aria-checked="${checked}"${attrs(item.attrs)}${item.title ? ` title="${esc(item.title)}"` : ''}><span class="psh-check${section.radio ? ' radio' : ''}" aria-hidden="true"><i class="fas fa-check"></i><i class="fas fa-minus"></i></span>${icon(item.icon)}${item.note ? `<span class="psh-pop-text"><span>${esc(item.label)}</span><small>${esc(item.note)}</small></span>` : `<span>${esc(item.label)}</span>`}</button>`;
+      return `<button type="button"${classes ? ` class="${classes}"` : ''} role="${role}" aria-checked="${checked}"${attrs(item.attrs)}${tip ? ` title="${esc(tip)}"` : ''}><span class="psh-check${section.radio ? ' radio' : ''}" aria-hidden="true"><i class="fas fa-check"></i><i class="fas fa-minus"></i></span>${icon(item.icon)}<span>${esc(item.label)}</span></button>`;
     };
     return `${section.title ? `<div class="psh-pop-head">${esc(section.title)}</div>` : ''}${(section.items || []).map((item) => row(item, false) + (item.children || []).map((childItem) => row(childItem, true)).join('')).join('')}`;
   }
