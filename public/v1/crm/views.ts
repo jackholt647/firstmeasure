@@ -1,3 +1,4 @@
+import { isPoolKind } from "../platform/dashboards/pool.js";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -113,9 +114,12 @@ export const DEFAULT_OVERVIEW_WIDGETS = [
   { id: "w3", kind: "summary", style: "stats", span: 6 },
   { id: "w4", kind: "list", style: "compact", span: 6 }
 ] as const;
+/** A widget of the overview: any kind of the shared dashboard pool (docs/architecture/dashboards.md). A CRM kind's
+ *  fields are the ones below; another family's (a stats chart's metric, format, time_preset) are kept as written. */
 export const overviewWidgetSchema = z.object({
   id: z.string().trim().regex(/^[A-Za-z0-9_-]{1,40}$/),
-  kind: z.enum(OVERVIEW_WIDGET_KINDS as [OverviewWidgetKind, ...OverviewWidgetKind[]]),
+  kind: z.string().trim().refine(isPoolKind, { message: "Unknown widget kind: use dashboard_kinds for the kinds." }),
+  title: z.string().trim().max(120).optional(),
   /** Unknown styles fall back to the kind's default when drawn; stored as written. */
   style: z.string().trim().max(40).default(""),
   /** Columns of 12 (docs/architecture/dashboards.md); views saved before columns say "full" (12) or "half" (6). */
@@ -124,7 +128,7 @@ export const overviewWidgetSchema = z.object({
   /** Collapsed to its header bar; its height goes to the other rows. */
   minimized: z.boolean().optional(),
   options: z.record(z.unknown()).optional()
-}).strict();
+}).passthrough().refine((widget) => JSON.stringify(widget).length <= 20_000, { message: "A widget is at most 20 KB." });
 export const overviewSchema = z.object({
   widgets: z.array(overviewWidgetSchema).max(12).default([])
 }).strict().superRefine((value, issue) => {
@@ -232,7 +236,9 @@ export async function readView(ctx: PlatformAuthContext, id: string) {
 }
 
 export async function saveView(ctx: PlatformAuthContext, id: string, value: unknown) {
-  const input = viewInputSchema.parse(value);
+  const parsed = viewInputSchema.safeParse(value);
+  if (!parsed.success) throw badRequest("crm_view_invalid", parsed.error.issues.map(issue => issue.message).join(" "), { errors: parsed.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`) });
+  const input = parsed.data;
   assertFilter(input.definition);
   if (input.visibility !== "private" && !canManageSharedViews(ctx)) throw forbidden("crm_view_share_denied", "Only someone who manages company settings can share a view.");
   if (input.default_role_ids.length && !canManageSharedViews(ctx)) throw forbidden("crm_view_default_denied", "Only someone who manages company settings can make a view a role's default.");

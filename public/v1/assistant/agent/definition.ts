@@ -35,6 +35,7 @@ import { feedbackTools, feedbackInstructions } from '../../feedback/assistant.js
 import { supplierTools, supplierInstructions } from '../../materials/suppliers-assistant.js';
 import { smsSetupTools, smsSetupInstructions } from '../../comms/sms-assistant.js';
 import { isStatsSubject, revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
+import { dashboardInstructions, dashboardTools } from '../../platform/dashboards/tools.js';
 import { conversationPlaceContext } from '../project-context.js';
 import { threadMoveTools, threadMoveInstructions } from '../thread-move.js';
 import { navigationTools, navigationInstructions } from '../navigation.js';
@@ -195,6 +196,9 @@ async function currentLocalTime(run: AgentRun) {
 
 /** What the Stats Agent keeps where the company-wide assistant is off (allowTool): stats, pointing, its tour. */
 const STATS_ONLY_TOOLS = new Set(["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "update_widget", "set_widget_period", "create_view_from_preset", "delete_view", "run_stats_queries", "platform_navigate", "tutorial_go"]);
+/** Stats under the person's data scope and the company's Stats Agent switch (stats tools and the shared dashboard tools). */
+const statsGate = (run: AgentRun): true | string => !dataScope(run).stats ? scopeDisabled("stats") : run.scratch.statsAgentAllowed === false ? "The stats assistant is turned off for this company (Stats › Stats Agent). You can still run stats queries." : true;
+
 const TOOLS: AgentTool[] = [
   ...connectionTools,
   // The QuickBooks workspace points its own widgets (integrations/quickbooks/flow.ts).
@@ -242,7 +246,9 @@ const TOOLS: AgentTool[] = [
   // Templates first (GP-616): every template it can use, the library's unshown ones too, then starting or building one.
   ...documentTemplateTools.map((tool): AgentTool => ({ ...tool, gate: (run) => dataScope(run).documents ? true : scopeDisabled("documents") })),
   // Stats everywhere (GP-312): the former stats agent's tools, under the same switches as run_stats_queries.
-  ...statsTools({ gate: (run) => !dataScope(run).stats ? scopeDisabled("stats") : run.scratch.statsAgentAllowed === false ? "The stats assistant is turned off for this company (Stats › Stats Agent). You can still run stats queries." : true }),
+  ...statsTools({ gate: statsGate }),
+  // Every dashboard's widgets, one pool of kinds (docs/architecture/dashboards.md): CRM overviews, Stats dashboards.
+  ...dashboardTools({ statsGate }),
   ...navigationTools,
   // The conversation goes where the person goes (GP-559): portal, project window, contact window.
   ...threadMoveTools,
@@ -899,6 +905,8 @@ ${supplierInstructions}
 ${smsSetupInstructions}
 ${run.scratch.crmContext || ''}
 ${statsInstructions}
+
+${dashboardInstructions}
 ${run.scratch.statsContext || ''}
 ${notificationAssistantInstructions}
 ${notificationCheckInstructions}

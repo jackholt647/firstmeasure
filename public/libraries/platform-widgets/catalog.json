@@ -27,7 +27,10 @@
         "export": "report"
       }
     ],
-    "actions": []
+    "actions": [],
+    "targets": [
+      "project"
+    ]
   },
   {
     "id": "reports.photo",
@@ -180,6 +183,9 @@
         "version": "1",
         "key": "measurements"
       }
+    ],
+    "targets": [
+      "project"
     ]
   },
   {
@@ -214,7 +220,10 @@
         "export": "catalog"
       }
     ],
-    "actions": []
+    "actions": [],
+    "targets": [
+      "organization"
+    ]
   },
   {
     "id": "forms.submissions",
@@ -248,7 +257,10 @@
         "export": "catalog"
       }
     ],
-    "actions": []
+    "actions": [],
+    "targets": [
+      "organization"
+    ]
   },
   {
     "id": "leads.source",
@@ -528,6 +540,10 @@
     "actions": [
       "work.todos.patch",
       "work.todos.transition"
+    ],
+    "targets": [
+      "organization",
+      "project"
     ]
   },
   {
@@ -578,6 +594,9 @@
       "payroll.artifact.generate",
       "payroll.earnings.refresh",
       "payroll.offCycle.record"
+    ],
+    "targets": [
+      "organization"
     ]
   },
   {
@@ -1546,6 +1565,9 @@
     ],
     "types": [
       "summary.project"
+    ],
+    "targets": [
+      "project"
     ]
   },
   {
@@ -2689,7 +2711,10 @@
         ],
         "additionalProperties": false
       }
-    }
+    },
+    "targets": [
+      "project"
+    ]
   },
   {
     "id": "flow.run_view",
@@ -3274,6 +3299,44 @@
           }
         }
       },
+      "additionalProperties": false
+    },
+    "sources": [],
+    "actions": []
+  },
+  {
+    "id": "dashboard.widget",
+    "version": "1",
+    "title": "Dashboard widget",
+    "description": "Any kind of the dashboard widget pool drawn on its own (dashboard_show_widget), with the same look and data as on a dashboard.",
+    "app": "platform",
+    "surfaces": [
+      "assistant"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 280,
+      "minHeight": 0,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "widget": {
+          "type": "object"
+        },
+        "scope": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "widget"
+      ],
       "additionalProperties": false
     },
     "sources": [],

@@ -1,6 +1,7 @@
 // Stats service: the schema catalog (what the UI builder and the agent can
 // see), dashboard-view validation and CRUD, and preset instantiation.
 
+import { isPoolKind } from "../platform/dashboards/pool.js";
 import { badRequest, notFound } from "../platform/errors.js";
 import { listDocuments } from "../platform/storage.js";
 import { resolveOrganizationStructure } from '../workforce/organization-structure.js';
@@ -132,7 +133,14 @@ export function validateViewDefinition(definitionValue: unknown) {
     else if (seenIds.has(id)) errors.push(`${label}: duplicate widget id '${id}'.`);
     seenIds.add(id);
     if (!WIDGET_TYPES.includes(cleanText(widget.type) as never)) {
-      errors.push(`${label}: unknown widget type '${cleanText(widget.type)}'. Use: ${WIDGET_TYPES.join(", ")}.`);
+      // Any kind of the shared dashboard pool may sit on a Stats view (docs/architecture/dashboards.md): a CRM
+      // pipeline naming its view in options. Its own fields are its family's; only the layout is checked here.
+      if (isPoolKind(widget.type)) {
+        if (widget.span !== undefined && widget.span !== null && parseSpan(widget.span) === null) errors.push(`${label}: span is a whole number of columns from 1 to ${GRID_COLUMNS}.`);
+        if (JSON.stringify(widget).length > 20_000) errors.push(`${label}: a widget is at most 20 KB.`);
+        return;
+      }
+      errors.push(`${label}: unknown widget type '${cleanText(widget.type)}'. Use: ${WIDGET_TYPES.join(", ")}, or another dashboard kind (dashboard_kinds).`);
     }
     if (widget.size !== undefined && !WIDGET_SIZES.includes(cleanText(widget.size) as never)) {
       errors.push(`${label}: unknown size '${cleanText(widget.size)}'. Use span (1-${GRID_COLUMNS} columns) instead.`);

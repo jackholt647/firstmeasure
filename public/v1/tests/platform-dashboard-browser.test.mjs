@@ -418,3 +418,84 @@ test('popovers: drawn above every tile, flip at the bottom, take the host\'s tok
   assert.deepEqual(page.errors, []);
   await page.close();
 });
+
+// ---- The shared pool and scope (docs/architecture/dashboards.md, "The pool and scope") ----------------------------
+const POOL = {
+  scopes: { organization: { label: 'Organization' }, period: { label: 'Period' }, assignee: { label: 'Assignee' }, crm_view: { label: 'CRM view' }, project: { label: 'Project' } },
+  groups: { production: { label: 'Production' }, sales: { label: 'Sales' }, charts: { label: 'Charts' }, content: { label: 'Content' } },
+  families: { demo: { files: ['libraries/demo/kinds.js'] }, platform: { files: [] } },
+  kinds: {
+    day_tasks: { family: 'demo', group: 'production', takes: ['period', 'assignee'], needs: ['period'], own: { period: 'options.period' } },
+    chart: { family: 'demo', group: 'charts', takes: ['period'], needs: [], own: { period: 'time_preset' } },
+    view_board: { family: 'demo', group: 'sales', takes: ['crm_view'], needs: ['crm_view'], own: { crm_view: 'options.view_id' } },
+    platform_widget: { family: 'platform', group: 'content', takes: ['project'], needs: [], own: { project: 'options.project_id' } }
+  }
+};
+const DEMO_KINDS = `window.demoLoads = (window.demoLoads || 0) + 1;
+for (const kind of ['day_tasks', 'chart', 'view_board']) FirstMateDashboard.pool.register(kind, { title: kind, icon: 'fa-square', span: 6,
+  settings: { fields: [{ key: 'options.view_id', type: 'text', label: 'View' }] },
+  mount(host, ctx){ const draw = (c) => { host.innerHTML = '<pre class="scope">' + JSON.stringify({ scope: c.scope, from: c.scopeFrom }) + '</pre>'; }; draw(ctx); return { update: draw }; } });`;
+const POOL_HARNESS = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;font-family:Arial}</style>
+<script>window.__FM_DASHBOARD_POOL = ${JSON.stringify(POOL)};</script>
+<script src="/libraries/platform-dashboard/dashboard.js"></script></head><body><div id="dash"></div><div id="solo"></div>
+<script>
+const D = window.FirstMateDashboard;
+window.widgets = [
+  { id: 'a', kind: 'day_tasks', span: 6 },
+  { id: 'b', kind: 'chart', span: 6, time_preset: 'last_12_months' },
+  { id: 'c', kind: 'view_board', span: 6 },
+  { id: 'd', kind: 'view_board', span: 6, options: { view_id: 'v9' } }
+];
+window.dash = D.mount(document.getElementById('dash'), { scope: () => ({ organization: 'o1', period: { from: '2026-12-21', through: '2026-12-21' } }), widgets: () => window.widgets,
+  onChange(next){ window.widgets = next; window.dash.update(); } });
+</script></body></html>`;
+
+test("the pool: kinds load lazily, scope resolves with the widget's own winning, the picker filters by scope and groups, and any kind may stay", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/p.html') return route.fulfill({ status: 200, contentType: 'text/html', body: POOL_HARNESS });
+    if (url.pathname === '/libraries/demo/kinds.js') return route.fulfill({ status: 200, contentType: 'application/javascript', body: DEMO_KINDS });
+    try { return route.fulfill({ status: 200, contentType: 'application/javascript', body: await readFile(path.join(PUBLIC, url.pathname)) }); }
+    catch { return route.fulfill({ status: 404, body: '' }); }
+  });
+  await page.goto('http://dash.test/p.html');
+  await page.waitForSelector('[data-fmd-widget="a"] .scope');
+  const scopeOf = (id) => page.$eval(`[data-fmd-widget="${id}"] .scope`, (el) => JSON.parse(el.textContent));
+  assert.equal(await page.evaluate(() => window.demoLoads), 1, 'the family file loads once for every kind in it');
+  // The host's day reaches what takes a period; a chart's own period wins; organization always passes.
+  assert.deepEqual(await scopeOf('a'), { scope: { organization: 'o1', period: { from: '2026-12-21', through: '2026-12-21' } }, from: { organization: 'host', period: 'host' } });
+  assert.deepEqual((await scopeOf('b')).scope.period, 'last_12_months');
+  assert.equal((await scopeOf('b')).from.period, 'own');
+  // A kind the picker would not offer here still draws: with its own view, and without one its "not connected" state.
+  assert.deepEqual(await scopeOf('d'), { scope: { organization: 'o1', crm_view: 'v9' }, from: { organization: 'host', crm_view: 'own' } });
+  assert.match(await page.textContent('[data-fmd-widget="c"] .fmd-placeholder'), /Not connected yet.*needs a crm view/is);
+  // Its "Choose one" opens its settings; giving it a view draws it.
+  await page.click('[data-fmd-widget="c"] [data-fmd-placeholder-action]');
+  await page.fill('.fmd-settings input[data-fmd-field="0"]', 'v3');
+  await page.dispatchEvent('.fmd-settings input[data-fmd-field="0"]', 'change');
+  await page.waitForSelector('[data-fmd-widget="c"] .scope');
+  assert.equal((await scopeOf('c')).scope.crm_view, 'v3');
+  await page.keyboard.press('Escape');
+
+  // The picker: what takes this dashboard's period, grouped; nothing that needs a CRM view or takes only a project.
+  await page.evaluate(() => { window.dash.edit(true); window.dash.openLibrary(); });
+  await page.waitForSelector('.fmd-lib .fmd-card');
+  assert.deepEqual(await page.$$eval('.fmd-lib .fmd-card', (cs) => cs.map((c) => c.dataset.fmdKind).sort()), ['chart', 'day_tasks']);
+  assert.deepEqual(await page.$$eval('.fmd-lib .fmd-group', (gs) => gs.map((g) => g.textContent)), ['Production', 'Charts']);
+  await page.click('.fmd-lib [data-fmd-lib-close]');
+  // Placement: the unoffered one moves and goes like any other.
+  await page.click('[data-fmd-widget="d"] [data-fmd-remove]');
+  await page.waitForFunction(() => !window.widgets.some((w) => w.id === 'd'));
+  assert.deepEqual(await page.evaluate(() => window.widgets.map((w) => w.id)), ['a', 'b', 'c']);
+  assert.equal(await page.evaluate(() => window.widgets.find((w) => w.id === 'c').options.view_id), 'v3', 'its own scope is saved on the widget');
+
+  // One tile on its own (a chat) resolves the same way.
+  await page.evaluate(() => { window.solo = FirstMateDashboard.tile(document.getElementById('solo'), { kind: FirstMateDashboard.pool.get('chart'), widget: { id: 's', kind: 'chart' }, scope: { organization: 'o1', period: 'this_week' } }); });
+  assert.deepEqual(JSON.parse(await page.textContent('#solo .scope')).scope, { organization: 'o1', period: 'this_week' });
+  // The library's helpers say the same as the server's pool.ts.
+  assert.deepEqual(await page.evaluate(() => [FirstMateDashboard.offers({ takes: ['period'], needs: [] }, ['organization', 'period']), FirstMateDashboard.offers({ takes: ['organization'], needs: [] }, ['organization']), FirstMateDashboard.SCOPES.length]), [true, false, 7]);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
