@@ -1,0 +1,200 @@
+{
+  "kind": "flow_template",
+  "id": "schedule_event",
+  "revision": 1,
+  "sha256": "e3e74e4f12f5017eee26c3c8d54bdc6dedc520546775ad52e9179b53dbf2907f",
+  "title": "Appointment editor",
+  "updated_at": "2026-12-21T19:08:58.425Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
+  "data": {
+    "name": "Appointment editor",
+    "description": "An appointment's editor on the calendar (Scheduling): its parts as data, each a block, drawn by the event_editor style. Opened from the calendar, and by the assistant (flows_play).",
+    "category": "Workflows",
+    "sort_order": 61,
+    "plays": true,
+    "definition": {
+      "schema_version": 2,
+      "name": "Appointment editor",
+      "description": "Change an appointment: its name and details, who goes, when, how it repeats, and the customer's view of it.",
+      "icon": "fa-calendar-day",
+      "color": "#d93025",
+      "kind": "workflow",
+      "audience": "staff",
+      "style": {
+        "id": "event_editor",
+        "params": {}
+      },
+      "start": "title",
+      "steps": [
+        {
+          "id": "title",
+          "title": "Event",
+          "presentation": {
+            "page": true,
+            "region": "head"
+          },
+          "blocks": [
+            {
+              "id": "title",
+              "label": "",
+              "kind": "module",
+              "src": "/libraries/apps/scheduling/event-blocks.js",
+              "selects": [],
+              "options": {
+                "part": "title"
+              },
+              "required": false
+            }
+          ],
+          "next": "when"
+        },
+        {
+          "id": "when",
+          "title": "When",
+          "presentation": {
+            "page": true,
+            "region": "head"
+          },
+          "blocks": [
+            {
+              "id": "when",
+              "label": "",
+              "kind": "module",
+              "src": "/libraries/apps/scheduling/event-blocks.js",
+              "selects": [],
+              "options": {
+                "part": "when"
+              },
+              "required": false
+            }
+          ],
+          "next": "recurrence"
+        },
+        {
+          "id": "recurrence",
+          "title": "Repeats",
+          "presentation": {
+            "page": true,
+            "region": "head"
+          },
+          "blocks": [
+            {
+              "id": "recurrence",
+              "label": "",
+              "kind": "module",
+              "src": "/libraries/apps/scheduling/event-blocks.js",
+              "selects": [],
+              "options": {
+                "part": "recurrence"
+              },
+              "required": false
+            }
+          ],
+          "next": "details"
+        },
+        {
+          "id": "details",
+          "title": "Details",
+          "presentation": {
+            "page": true
+          },
+          "blocks": [
+            {
+              "id": "details",
+              "label": "",
+              "kind": "module",
+              "src": "/libraries/apps/scheduling/event-blocks.js",
+              "selects": [],
+              "options": {
+                "part": "details"
+              },
+              "required": false
+            }
+          ],
+          "next": "customer"
+        },
+        {
+          "id": "customer",
+          "title": "Customer",
+          "presentation": {
+            "page": true
+          },
+          "blocks": [
+            {
+              "id": "customer",
+              "label": "",
+              "kind": "module",
+              "src": "/libraries/apps/scheduling/event-blocks.js",
+              "selects": [],
+              "options": {
+                "part": "customer"
+              },
+              "required": false
+            }
+          ],
+          "next": "who"
+        },
+        {
+          "id": "who",
+          "title": "Who goes",
+          "presentation": {
+            "page": true
+          },
+          "blocks": [
+            {
+              "id": "who",
+              "label": "",
+              "kind": "module",
+              "src": "/libraries/apps/scheduling/event-blocks.js",
+              "selects": [],
+              "options": {
+                "part": "who"
+              },
+              "required": false
+            }
+          ],
+          "next": "project"
+        },
+        {
+          "id": "project",
+          "title": "Project",
+          "presentation": {
+            "page": true
+          },
+          "blocks": [
+            {
+              "id": "project",
+              "label": "",
+              "kind": "module",
+              "src": "/libraries/apps/scheduling/event-blocks.js",
+              "selects": [],
+              "options": {
+                "part": "project"
+              },
+              "required": false
+            }
+          ],
+          "next": null
+        }
+      ],
+      "outcomes": [],
+      "entry": {},
+      "metadata": {
+        "code_files": [
+          {
+            "label": "Host (Scheduling, renderEventDraftPopover)",
+            "path": "public/libraries/apps/scheduling/app.js"
+          },
+          {
+            "label": "Blocks (title, when, recurrence, details, customer, who, project)",
+            "path": "public/libraries/apps/scheduling/event-blocks.js"
+          },
+          {
+            "label": "Style event_editor",
+            "path": "public/libraries/flows/styles/event-editor.js"
+          }
+        ]
+      }
+    }
+  }
+}

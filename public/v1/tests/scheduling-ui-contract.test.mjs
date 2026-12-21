@@ -947,7 +947,7 @@ test('appointment editor separates event, project, address, and all-day time', (
 test('appointment editor keeps all-day beside the time line and recurrence after the non-overlapping time row', () => {
   // FM-506: All day sits beside the time line under the address; Start and End
   // share one row; Recurring (new items only) follows them.
-  assert.match(schedulingSource, /<div class="dash-event-pop-time-row"><div class="dash-event-pop-time">[^\n]*?data-event-allday[^\n]*?<\/div>\n\s*<\/div>\n\s*<div class="dash-event-time-fields">[\s\S]*?data-event-start[\s\S]*?data-event-end[\s\S]*?class="dash-event-time-options"><label class="dash-event-switch"><input type="checkbox" data-event-recurring[\s\S]*?data-event-recurrence-fields/);
+  assert.match(schedulingSource, /<div class="dash-event-pop-time-row"><div class="dash-event-pop-time">[^\n]*?data-event-allday[^\n]*?<\/div>\n\s*<\/div>\n\s*`,\n\s*when:`\n\s*<div class="dash-event-time-fields">[\s\S]*?data-event-start[\s\S]*?data-event-end[\s\S]*?class="dash-event-time-options"><label class="dash-event-switch"><input type="checkbox" data-event-recurring[\s\S]*?data-event-recurrence-fields/);
   // Phones keep Start and End on one line too (no single-column override).
   assert.doesNotMatch(schedulingSource, /\.dash-event-time-fields\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(schedulingSource, /\.dash-event-time-fields\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\);[^}]*min-width:0/);
