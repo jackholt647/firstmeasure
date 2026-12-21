@@ -5,6 +5,7 @@ import { leadTools } from '../../leads/assistant.js';
 import { formsTools, formsInstructions, formConversationContext } from '../../forms/assistant.js';
 import { themeTools, themeInstructions } from '../../documents/theme-assistant.js';
 import { documentTemplateEditingInstructions, documentTemplateEditingTools } from '../../documents/template-assistant.js';
+import { callScriptInstructions, callScriptTools } from '../../comms/calls/script-agent.js';
 import { marketingInstructions, marketingTools } from '../../documents/marketing/assistant.js';
 import { documentThumbnailTools } from '../../documents/thumbnail-assistant.js';
 import { workflowIconTools } from '../../documents/workflows/icon.js';
@@ -209,6 +210,8 @@ const TOOLS: AgentTool[] = [
   ...themeTools,
   // Document templates: open one in its editor, change its wording, layout and data (documents/template-assistant.ts).
   ...documentTemplateEditingTools,
+  // Call scripts: named and written in their workspace, the agentic flow call_script_edit (comms/calls/script-agent.ts).
+  ...callScriptTools,
   ...documentThumbnailTools,
   ...workflowIconTools,
   // Marketing: postcards, flyers, door hangers, business cards and more, for the company, a job or people.
@@ -865,6 +868,7 @@ ${formsInstructions}
 ${run.scratch.formContext || ''}
 ${themeInstructions}
 ${documentTemplateEditingInstructions}
+${callScriptInstructions}
 ${flowsInstructions}
 ${run.scratch.flowContext || ''}
 ${run.scratch.materialsSettingsContext || ''}

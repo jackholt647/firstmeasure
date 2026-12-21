@@ -307,6 +307,9 @@
       workflowDirty: false,
       workflowEditorHandle: null,    // FMWorkflowEditor (thin FMVisualEditor wrapper)
       workflowAgent: null,           // FMDocAgentPanel handle
+      workflowDraftPending: false,   // a call script's draft changed since it was last saved (GP-706)
+      scriptWorkspace: null,         // the call script workspace: null not opened yet, false unavailable, else its token
+      scriptWidgetEl: null,          // where the workspace draws the script's editor
       catalog: null,
       templates: null,
       themes: null,
@@ -2847,7 +2850,28 @@
       }
     }
 
+    // New script (GP-706): no modal. A blank, untitled call script opens in its workspace, where the agent asks what to
+    // call it and what it should do (the agentic flow call_script_edit, comms/calls/script-agent.ts).
+    let creatingScript = false;
+    async function createCallScript(){
+      if (creatingScript) return;
+      creatingScript = true;
+      const name = st('call_scripts_untitled', 'Untitled script');
+      try {
+        const definition = blankWorkflowDefinition(name);
+        const res = await api().workflows.create(orgId(), { ...purpose, name, metadata: { untitled: true }, definition });
+        const workflow = objectValue(res.workflow || res);
+        await loadLists();
+        await openWorkflowEditor({ ...workflow, definition: workflow.definition || definition });
+      } catch (error) {
+        showToast(toastTitle(), errorMessage(error, 'Could not create the script.'), false);
+      } finally {
+        creatingScript = false;
+      }
+    }
+
     function openNewWorkflowModal(){
+      if (scriptsOnly) { void createCallScript(); return; }
       const sources = arrayValue(state.workflows).filter((w) => cleanText(w.status).toLowerCase() !== 'archived');
       let sourceId = '';
       const modal = openModal(`<h2><i class="fas fa-list-check"></i>${(scriptsOnly ? esc(st('call_scripts_new_title', ' New call script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow"))}</h2><div data-wf-body></div>`, { className: 'narrow' });
@@ -2890,6 +2914,7 @@
     }
 
     async function openWorkflowEditor(workflow){
+      closeScriptWorkspace();
       state.view = 'workflow';
       requestEditorSidebar();
       state.workflow = objectValue(workflow);
@@ -2897,9 +2922,130 @@
       state.workflowDirty = false;
       renderWorkflowEditor(true);
       await loadCatalog();
-      state.workflowDef = (await workflowDefinition(state.workflow)) || blankWorkflowDefinition(state.workflow.name);
+      const draft = scriptsOnly ? await readScriptDraft(state.workflow) : null;
+      state.workflowDef = draft || (await workflowDefinition(state.workflow)) || blankWorkflowDefinition(state.workflow.name);
       if (state.destroyed || state.view !== 'workflow') return;
+      if (draft) state.workflowDirty = true;
       renderWorkflowEditor(true);
+    }
+
+    // ── A call script's draft (GP-706) ───────────────────────────────────────
+    // What its editor and its agent are changing, kept on the server (the workflow's `draft`) until it is published: the
+    // editor saves it a moment after each change, and the agent's call_script_write leaves pages of lines that the editor
+    // lays out here (FMWorkflowEditor.stepFromLines) and saves as the definition.
+    /** The script's draft definition (read fresh), or null when it has none. Pages the agent wrote are laid out and saved. */
+    async function readScriptDraft(workflow){
+      const id = cleanText(workflow?.id);
+      if (!id) return null;
+      let record = objectValue(workflow);
+      try { const detail = objectValue(await api().workflows.get(orgId(), id)); record = objectValue(detail.workflow || detail); } catch (error) { return null; }
+      if (cleanText(state.workflow?.id) === id) state.workflow = { ...state.workflow, ...record, draft: undefined };
+      const draft = objectValue(record.draft);
+      if (arrayValue(objectValue(draft.definition).steps).length) return clone(draft.definition);
+      const pages = arrayValue(draft.pages);
+      if (!pages.length || !window.FMWorkflowEditor?.stepFromLines) return null;
+      const base = arrayValue(objectValue(record.definition).steps).length ? clone(record.definition) : blankWorkflowDefinition(record.name);
+      const steps = pages.map((page, index) => window.FMWorkflowEditor.stepFromLines({ id: `page_${index + 1}`, title: firstText(objectValue(page).title), lines: arrayValue(objectValue(page).lines) }));
+      const definition = { ...base, name: firstText(record.name, base.name), steps };
+      state.workflowDraftPending = true;
+      return definition;
+    }
+
+    let draftTimer = 0;
+    function scheduleScriptDraft(){
+      if (!scriptsOnly) return;
+      state.workflowDraftPending = true;
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(() => void saveScriptDraft(), 800);
+    }
+    /** Saves the script's draft now when something changed since the last save. */
+    function saveScriptDraft(){
+      clearTimeout(draftTimer);
+      draftTimer = 0;
+      const id = cleanText(state.workflow?.id);
+      if (!scriptsOnly || !id || !state.workflowDraftPending) return Promise.resolve();
+      const definition = currentWorkflowDefinition();
+      if (!definition) return Promise.resolve();
+      state.workflowDraftPending = false;
+      return api().workflows.patch(orgId(), id, { draft: { definition: clone(definition), saved_at: new Date().toISOString() } })
+        .then((res) => { const updated = objectValue(res?.workflow || res); if (cleanText(state.workflow?.id) === id) state.workflow = { ...state.workflow, revision: updated.revision, updated_at: updated.updated_at }; })
+        .catch((error) => { console.warn('[call scripts] the draft was not saved', error); });
+    }
+    /** After the agent answers: its new name and pages, when it changed them. */
+    async function reloadScriptDraft(){
+      const id = cleanText(state.workflow?.id);
+      if (!id || state.view !== 'workflow') return;
+      const before = { name: cleanText(state.workflow.name), revision: Number(state.workflow.revision || 0) };
+      let record;
+      try { const detail = objectValue(await api().workflows.get(orgId(), id)); record = objectValue(detail.workflow || detail); } catch (_) { return; }
+      if (cleanText(state.workflow?.id) !== id || state.view !== 'workflow') return;
+      if (Number(record.revision || 0) === before.revision) return;
+      state.workflow = { ...state.workflow, name: record.name, metadata: record.metadata, revision: record.revision, updated_at: record.updated_at, current_version: record.current_version };
+      const nameInput = root.querySelector('[data-wf-name]');
+      if (nameInput && document.activeElement !== nameInput) nameInput.value = firstText(record.name);
+      const draft = objectValue(record.draft);
+      if (!arrayValue(draft.pages).length) return;
+      const definition = await readScriptDraft(record);
+      if (!definition || cleanText(state.workflow?.id) !== id) return;
+      state.workflowDef = definition;
+      state.workflowEditorHandle?.setDefinition?.(definition);
+      markWorkflowDirty();
+      void saveScriptDraft();
+    }
+
+    // ── The call script workspace (GP-706) ───────────────────────────────────
+    // A call script opens beside its agent: the agentic flow call_script_edit (comms/calls/script-agent.ts), the
+    // conversation on the left and the script's editor (the screen below) as its host widget. Without the agent it is
+    // the editor alone.
+    const CALL_SCRIPT_FLOW = 'call_script_edit';
+    function closeScriptWorkspace(){
+      const token = state.scriptWorkspace;
+      state.scriptWorkspace = null;
+      state.scriptWidgetEl = null;
+      if (!token || typeof token !== 'object') return;
+      try { token.releaseDock?.(); } catch (_) {}
+      try { token.flow?.close?.(); } catch (_) {}
+    }
+    async function openScriptWorkspace(){
+      const token = { workflowId: cleanText(state.workflow?.id) };
+      state.scriptWorkspace = token;
+      root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-script-workspace" data-script-workspace><div class="fmdx-state" style="margin:auto;border:0;background:transparent"><div class="fmdx-spinner"></div></div></div></div>`;
+      const player = await agenticPlayer(CALL_SCRIPT_FLOW);
+      if (state.scriptWorkspace !== token || state.view !== 'workflow') return;
+      const host = root.querySelector('[data-script-workspace]');
+      const fallback = () => { if (state.scriptWorkspace !== token) return; closeScriptWorkspace(); state.scriptWorkspace = false; renderWorkflowEditor(true); };
+      if (!player || !host) { fallback(); return; }
+      host.innerHTML = '';
+      try {
+        token.flow = player.open(host, {
+          orgId: orgId(), flowId: CALL_SCRIPT_FLOW, subject: { call_script_id: token.workflowId }, open: 'script', card: true, paneFirst: true,
+          style: { chat_side: 'left', chat_width: 28 },
+          back: { label: st('call_scripts_title', 'Call scripts'), run: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); } },
+          tabs: ['script'],
+          widgets: { script: {
+            label: () => st('call_scripts_script_tab', 'Script'),
+            layout: 'padded', phone: 'pane',
+            mount(el){
+              state.scriptWidgetEl = el;
+              renderWorkflowEditor(true);
+              return {
+                refresh(){ void reloadScriptDraft(); },
+                destroy(){ if (state.scriptWidgetEl === el) { destroyWorkflowEditorHandle(); state.scriptWidgetEl = null; } }
+              };
+            }
+          } },
+          // The agent reads the draft: what is on screen is saved before it answers, and what it changed comes back after.
+          onTurn: (phase) => { if (phase === 'sent') void saveScriptDraft(); },
+          onReply: () => { void reloadScriptDraft(); },
+          onError: () => fallback(),
+          onClose: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); }
+        });
+        const handle = token.flow;
+        token.releaseDock = window.PlatformAssistant?.dock?.host?.(handle.element, { tray: true, isOpen: () => !handle.chatHidden, toggle: () => handle.setChatHidden(!handle.chatHidden) }) || null;
+      } catch (error) {
+        console.warn('[call scripts] the script agent could not open; the editor without it', error);
+        fallback();
+      }
     }
 
     function destroyWorkflowAgent(){
@@ -2914,6 +3060,8 @@
     }
 
     function closeWorkflowEditor(){
+      void saveScriptDraft();
+      closeScriptWorkspace();
       destroyWorkflowEditorHandle();
       state.view = 'list';
       releaseEditorSidebar();
@@ -2962,6 +3110,7 @@
     function markWorkflowDirty(message){
       state.workflowDirty = true;
       setWorkflowSaveState(message || 'Unpublished changes', 'dirty');
+      scheduleScriptDraft();
     }
 
     function currentWorkflowDefinition(){
@@ -3155,7 +3304,7 @@
                 state.workflowDef = definition; state.workflowEditorHandle?.setDefinition?.(definition); markWorkflowDirty();
               } });
             } },
-            ...(capabilityEnabled('documents.agent') ? [{ id: 'agent', label: (globalThis.PlatformLanguage?.text("documents","m_b8071e017821d8","Agent") ?? "Agent"), render: mountWorkflowAgent }] : [])
+            ...(capabilityEnabled('documents.agent') && !state.scriptWidgetEl ? [{ id: 'agent', label: (globalThis.PlatformLanguage?.text("documents","m_b8071e017821d8","Agent") ?? "Agent"), render: mountWorkflowAgent }] : [])
           ],
           chrome: {
             orgId: orgId(),
@@ -3184,14 +3333,17 @@
     function renderWorkflowEditor(force){
       if (state.view !== 'workflow') return;
       if (!canWorkflows()) { closeWorkflowEditor(); return; }
+      // A call script opens in its workspace, which draws this screen as its widget (GP-706).
+      if (scriptsOnly && state.scriptWorkspace == null) { void openScriptWorkspace(); return; }
+      const inWorkspace = scriptsOnly && !!state.scriptWidgetEl;
+      if (scriptsOnly && state.scriptWorkspace && !inWorkspace) return;
       if (root.querySelector('[data-studio-workflow-screen]') && !force) return;
       destroyWorkflowEditorHandle();
       const workflow = state.workflow || {};
-      root.innerHTML = `
-        <div class="fmdx-shell">
-          <div class="fmdx-studio-editor" data-studio-workflow-screen>
+      const screen = `
+          <div class="fmdx-studio-editor${inWorkspace ? ' fmdx-script-screen' : ''}" data-studio-workflow-screen>
             <header class="fmdx-editor-top">
-              <button type="button" class="fmdx-icon-btn" data-wf-back title="${(scriptsOnly ? esc(st('call_scripts_back', 'Back to call scripts')) : (globalThis.PlatformLanguage?.htmlText("documents","m_02976e3fab1e2d","Back to workflows") ?? "Back to workflows"))}"><i class="fas fa-arrow-left"></i></button>
+              ${inWorkspace ? '' : `<button type="button" class="fmdx-icon-btn" data-wf-back title="${(scriptsOnly ? esc(st('call_scripts_back', 'Back to call scripts')) : (globalThis.PlatformLanguage?.htmlText("documents","m_02976e3fab1e2d","Back to workflows") ?? "Back to workflows"))}"><i class="fas fa-arrow-left"></i></button>`}
               <input class="fmdx-doc-title-input" data-wf-name value="${String(esc(firstText(workflow.name, scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow')))}" spellcheck="false">
               ${String(statusChip(workflow.status))}
               <span class="fmdx-chip plain">v${String(Number(workflow.current_version || 0))}</span>
@@ -3208,14 +3360,17 @@
                 <div class="fmdx-state" style="margin:20px"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ea1987b091d45d","Opening shared visual editor") ?? "Opening shared visual editor")}</strong></div>
               </div>
             </div>
-          </div>
-        </div>`;
+          </div>`;
+      if (inWorkspace) state.scriptWidgetEl.innerHTML = screen;
+      else root.innerHTML = `<div class="fmdx-shell">${screen}</div>`;
       root.querySelector('[data-wf-back]')?.addEventListener('click', closeWorkflowEditor);
       root.querySelector('[data-wf-name]')?.addEventListener('change', async (event) => {
         const name = cleanText(event.target.value) || (scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow');
         try {
-          await api().workflows.patch(orgId(), state.workflow.id, { name });
-          state.workflow = { ...state.workflow, name };
+          // A call script named by hand is no longer new: its agent stops asking for a name (GP-706).
+          const res = await api().workflows.patch(orgId(), state.workflow.id, { name, ...(scriptsOnly ? { metadata: { untitled: false } } : {}) });
+          const updated = objectValue(res?.workflow || res);
+          state.workflow = { ...state.workflow, name, ...(updated.revision ? { revision: updated.revision, metadata: updated.metadata } : {}) };
           if (state.workflowDef) state.workflowDef.name = name;
         } catch (error) {
           showToast(toastTitle(), errorMessage(error, `Could not rename the ${scriptsOnly ? 'script' : 'workflow'}.`), false);
@@ -3223,7 +3378,12 @@
       });
       root.querySelector('[data-wf-setup]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('setup'));
       root.querySelector('[data-wf-definition]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('definition'));
-      root.querySelector('[data-wf-agent]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('agent'));
+      // In the call script workspace the agent is the conversation beside the script: Agent shows or hides it.
+      root.querySelector('[data-wf-agent]')?.addEventListener('click', () => {
+        const flow = inWorkspace ? state.scriptWorkspace?.flow : null;
+        if (flow) flow.setChatHidden(!flow.chatHidden);
+        else state.workflowEditorHandle?.openSidePanel?.('agent');
+      });
       root.querySelector('[data-wf-publish]')?.addEventListener('click', (event) => publishWorkflow(event.currentTarget));
       if (state.workflowDef) mountWorkflowCanvas();
       if (state.workflowDirty) setWorkflowSaveState('Unpublished changes', 'dirty');
@@ -3347,7 +3507,7 @@
         if (!window.FirstMateAgenticFlow?.open) {
           agenticScript ||= new Promise((resolve, reject) => {
             const tag = document.createElement('script');
-            tag.src = '/libraries/flows/agentic.js?v=20261219-own-row-2';
+            tag.src = '/libraries/flows/agentic.js?v=20261221-gp706';
             tag.onload = () => window.FirstMateAgenticFlow?.open ? resolve() : reject(new Error('agentic.js'));
             tag.onerror = () => { agenticScript = null; reject(new Error('agentic.js')); };
             document.head.append(tag);
@@ -3525,6 +3685,7 @@
         update(){},
         destroy(){
           state.destroyed = true;
+          closeScriptWorkspace();
           closeVersions();
           state.listTools?.destroy();
           clearTimeout(cardsTimer);

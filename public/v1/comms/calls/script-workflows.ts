@@ -31,7 +31,7 @@ const ID = /[^A-Za-z0-9_.-]+/g;
 const flowId = (value: string, fallback: string) => (text(value).replace(ID, "_").replace(/^_+|_+$/g, "").slice(0, 80) || fallback);
 
 /** A field's answer: text inputs by kind; kinds a call cannot ask (signature, payment, media...) are left out. */
-const INPUTS: Record<string, string> = {
+export const INPUTS: Record<string, string> = {
   text: "text", textarea: "paragraph", number: "number", currency: "money", percent: "percent", date: "date",
   select: "select", choice_group: "select", multi_select: "multi", boolean: "yes_no"
 };
@@ -41,10 +41,10 @@ function nodeText(node: JsonObject) {
   return array(object(node.props).blocks).map((block) => array(object(block).runs).map((run) => text(object(run).text)).join("")).filter(Boolean).join("\n");
 }
 
-type Line = { say: string } | { item: JsonObject };
+export type Line = { say: string } | { item: JsonObject };
 
 /** The page's lines in reading order: its sections top to bottom, and inside each, top to bottom then left to right. */
-function pageLines(step: JsonObject): Line[] {
+export function pageLines(step: JsonObject): Line[] {
   const design = object(step.design);
   const root = object(design.root);
   if (text(design.kind) === "view" && array(root.children).length) {
