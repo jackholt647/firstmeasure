@@ -405,12 +405,12 @@
     item.setAttribute('tabindex', '0');
     item.setAttribute('aria-label', fullLabel);
     item.innerHTML = `
-      ${options.showUnpin ? `<button type="button" class="fm-sidebar-app-pin is-pinned" data-sidebar-subview-pin="${escapeHtml(subview.key)}" aria-label="${escapeHtml(((v0) => globalThis.PlatformLanguage?.text("left-column-pins","lcp_unpin_from_left_column",`Unpin ${v0} from the left column`,{v0}) ?? `Unpin ${v0} from the left column`)(fullLabel))}" title="${escapeHtml(globalThis.PlatformLanguage?.text("left-column-pins","lcp_unpin_title","Unpin from the left column") ?? "Unpin from the left column")}"><i class="fas fa-thumbtack" aria-hidden="true"></i></button>` : ''}
       <div class="ic"><i class="fas ${escapeHtml(subview.icon)}"></i></div>
       <div class="tx">${escapeHtml(subview.label)}</div>`;
+    if (options.showUnpin) item.prepend(unpinButton(subview, fullLabel));
     item.addEventListener('click', () => open(subview));
     item.addEventListener('keydown', (event) => {
-      if (event.target === item && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && item.closest('.sidebar-advanced-apps-open')) {
+      if (event.target === item && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && editable(item)) {
         event.preventDefault();
         moveLinkByKey(item, event.key === 'ArrowUp');
         return;
@@ -419,10 +419,22 @@
       event.preventDefault();
       open(subview);
     });
-    item.querySelector('[data-sidebar-subview-pin]')?.addEventListener('click', async (event) => {
+    markEditable(item);
+    return item;
+  }
+
+  /** The pin that takes a pinned view off the left column. */
+  function unpinButton(subview, fullLabel){
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'fm-sidebar-app-pin is-pinned';
+    button.dataset.sidebarSubviewPin = subview.key;
+    button.setAttribute('aria-label', ((v0) => globalThis.PlatformLanguage?.text("left-column-pins","lcp_unpin_from_left_column",`Unpin ${v0} from the left column`,{v0}) ?? `Unpin ${v0} from the left column`)(fullLabel));
+    button.title = globalThis.PlatformLanguage?.text("left-column-pins","lcp_unpin_title","Unpin from the left column") ?? "Unpin from the left column";
+    button.innerHTML = '<i class="fas fa-thumbtack" aria-hidden="true"></i>';
+    button.addEventListener('click', async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      const button = event.currentTarget;
       button.disabled = true;
       try {
         await setPinned(subview.key, false);
@@ -432,7 +444,29 @@
         toast(error?.message || (globalThis.PlatformLanguage?.text("left-column-pins","lcp_save_failed","Could not update the left column.") ?? "Could not update the left column."));
       }
     });
-    return item;
+    return button;
+  }
+
+  /* ---------- One app's pinned views, editable while its views menu is open (GP-700) ---------- */
+  // An app that lists its views in a menu (the CRM's views menu) calls editApp(appId, true) while the menu is open: its
+  // pinned views in the left column then look as they do while More apps is open (a grip on the left, the pin on the
+  // right) and can be dragged to another place or unpinned there. Only those views; the column keeps its width.
+  let editingApp = '';
+  const editable = (link) => !!link?.closest?.('.sidebar-advanced-apps-open') || !!link?.classList?.contains('is-pin-editable');
+  function markEditable(link){
+    const key = clean(link.dataset.subviewKey).toLowerCase();
+    const on = !!editingApp && appOfKey(key) === editingApp;
+    if (link.classList.contains('is-pin-editable') !== on) link.classList.toggle('is-pin-editable', on);
+    if (!on || link.querySelector('[data-sidebar-subview-pin]')) return;
+    const subview = subviewByKey(key);
+    if (subview) link.prepend(unpinButton(subview, link.getAttribute('aria-label') || subview.label));
+  }
+  function editApp(appId, on){
+    const id = clean(appId).toLowerCase();
+    if (on) editingApp = id;
+    else if (editingApp === id) editingApp = '';
+    else return;
+    document.querySelectorAll('#sidebarMainLinks .fm-link-subview[data-subview-key]').forEach(markEditable);
   }
 
   /* ---------- Apps overlay: subviews roll out of their app's tile ---------- */
@@ -1016,7 +1050,7 @@
   function onColumnPointerDown(event){
     if (drag || columnDrag || event.button !== 0 || event.pointerType === 'touch' || event.isPrimary === false) return;
     const link = event.target.closest?.('#sidebarMainLinks .fm-link-subview[data-subview-key]');
-    if (!link || !link.closest('.sidebar-advanced-apps-open') || event.target.closest('button')) return;
+    if (!link || !editable(link) || event.target.closest('button')) return;
     columnDrag = { link, pointerId:event.pointerId, startY:event.clientY, grabY:event.clientY - link.getBoundingClientRect().top, started:false };
     root.addEventListener('pointermove', moveColumnDrag, true);
     root.addEventListener('pointerup', finishColumnDrag, true);
@@ -1116,11 +1150,12 @@
       .fm-link.fm-pin-landed{animation:fmPinLanded .8s cubic-bezier(.2,.9,.25,1) both}
       .fm-link.fm-pin-arriving{opacity:0}
       .fm-link.fm-pin-drop-target{background:rgba(var(--primary-rgb,217,48,37),.1);box-shadow:inset 0 0 0 1.5px rgba(var(--primary-rgb,217,48,37),.45)}
-      /* The thin column widens while the apps overlay is open so each pin sits beside its icon. */
+      /* The thin column widens while the apps overlay is open so each pin sits beside its icon: the grip, the icon, then
+         the pin on the right, as in the wide column (GP-700). */
       @media(min-width:821px){
         .sidebar.sidebar-compact.sidebar-manual.sidebar-advanced-apps-open:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded){width:calc(var(--sidebar-compact,48px) + var(--fm-pin-rail,30px))}
-        .sidebar.sidebar-compact.sidebar-manual.sidebar-advanced-apps-open:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded) #sidebarMainLinks .fm-link{padding-left:36px}
-        .sidebar.sidebar-compact.sidebar-manual.sidebar-advanced-apps-open:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded) #sidebarMainLinks .fm-sidebar-app-pin{left:3px}
+        .sidebar.sidebar-compact.sidebar-manual.sidebar-advanced-apps-open:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded) #sidebarMainLinks .fm-link{padding-left:14px;padding-right:0}
+        .sidebar.sidebar-compact.sidebar-manual.sidebar-advanced-apps-open:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded) #sidebarMainLinks .fm-sidebar-app-pin{left:auto;right:0}
         .sidebar.sidebar-compact.sidebar-manual.sidebar-advanced-apps-open:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded) #sidebarMainLinks .fm-link .ic{transform:none}
       }
       /* Drop target and landing slot */
@@ -1177,6 +1212,11 @@
       ${SWITCH_SELECTOR}.is-reordering > [data-app-subview].is-reordering{position:relative;z-index:1;cursor:grabbing;background:var(--fm-surface,#fff);box-shadow:inset 0 0 0 2px rgba(var(--primary-rgb,217,48,37),.4),0 4px 12px rgba(15,23,42,.16)}
       .fm-link-subview.is-reordering{z-index:3;cursor:grabbing;background:#fff;box-shadow:0 8px 20px rgba(15,23,42,.18)}
       .sidebar-advanced-apps-open .fm-link-subview{cursor:grab}
+      /* An app's pinned views while its views menu is open (GP-700): only in a column wide enough to show names. */
+      :is(.sidebar:not(.sidebar-compact),.sidebar.sidebar-compact-expanded,.sidebar.sidebar-hover-expanded,.sidebar.sidebar-compact-edge-held) .fm-link-subview.is-pin-editable{padding-left:18px;padding-right:32px;cursor:grab}
+      :is(.sidebar:not(.sidebar-compact),.sidebar.sidebar-compact-expanded,.sidebar.sidebar-hover-expanded,.sidebar.sidebar-compact-edge-held) .fm-link-subview.is-pin-editable .fm-sidebar-app-pin{opacity:1;pointer-events:auto;transform:translate(0,-50%);animation:fmSidebarPinIn .28s cubic-bezier(.2,.9,.25,1) both}
+      .sidebar-advanced-apps-open .fm-link-subview::before,:is(.sidebar:not(.sidebar-compact),.sidebar.sidebar-compact-expanded,.sidebar.sidebar-hover-expanded,.sidebar.sidebar-compact-edge-held) .fm-link-subview.is-pin-editable::before{content:'';position:absolute;left:4px;top:50%;width:8px;height:14px;transform:translateY(-50%);background-image:radial-gradient(circle,#98a2b3 1.25px,transparent 1.6px);background-size:4px 4px;pointer-events:none}
+      @media(prefers-reduced-motion:reduce){.fm-link-subview.is-pin-editable .fm-sidebar-app-pin{animation:none}}
       .fm-advanced-subview-pin{display:grid;place-items:center;width:26px;height:26px;margin-left:2px;padding:0;border:0;border-radius:7px;background:transparent;color:#98a2b3;font-size:11px;cursor:pointer;transform:rotate(-12deg);transition:transform .18s cubic-bezier(.2,.9,.2,1),background .16s ease,color .16s ease,box-shadow .16s ease}
       .fm-advanced-subview-pin:hover,.fm-advanced-subview-pin:focus-visible{color:#344054;outline:none;transform:rotate(-12deg) scale(1.12)}
       .fm-advanced-subview-pin.is-pinned{background:#344054;color:#fff;box-shadow:0 3px 8px rgba(15,23,42,.22)}
@@ -1253,6 +1293,7 @@
     routeMatches,
     syncActive,
     sidebarLink,
+    editApp,
     overlayTileExtras,
     bindOverlay,
     ensureStyles

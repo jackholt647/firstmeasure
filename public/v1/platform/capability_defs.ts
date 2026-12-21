@@ -280,7 +280,7 @@ const definitions: CapabilityDefinition[] = [
   {
     key: "apps.crm",
     kind: "app",
-    icon: "fa-filter",
+    icon: "fa-gauge-high",
     category: "Sales & Customers",
     label: "CRM",
     description: "Leads, contacts, follow-ups and appointments as views and worklists, with sources, the funnel and CRM settings.",

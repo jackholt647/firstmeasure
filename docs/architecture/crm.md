@@ -606,7 +606,12 @@ The tab:
   ([left-column pins](app-experience.md)). The views menu still lists it: each view has a
   pin at its right (GP-700), upright in the brand colour when the view is on the left
   column and faint otherwise; tapping it pins or unpins (`FirstMateLeftColumnPins.setPinned`),
-  and pinning the view on screen keeps it on screen. Settings › CRM's styles are scoped to
+  and pinning the view on screen keeps it on screen.
+  While the menu is open, the CRM's views on the left column look as they do while More
+  apps is open: a grip on the left and their pin on the right, so they can be dragged to
+  another place or unpinned there (`FirstMateLeftColumnPins.editApp(appId, on)`, only in a
+  column wide enough for names; it never widens the column). The tab itself is called
+  Views (terminology default `crm.portal_tab`) with a dashboard icon (`fa-gauge-high`). Settings › CRM's styles are scoped to
   `.crm-settings`: an unscoped `.crm-head` rule there once hid the picker.
 - **View header**: name and count, layout switch, filter chips and Add filter,
   Display (group, sort, columns), search, the view's action button, the view menu (pin, rename,

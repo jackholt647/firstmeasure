@@ -472,7 +472,7 @@ test('a view switch that follows the person\'s order reorders sideways in place,
   }
 });
 
-test('the collapsed column widens while the apps overlay is open so pins sit beside icons', async () => {
+test('the collapsed column widens while the apps overlay is open so pins sit beside icons, on their right (GP-700)', async () => {
   const browser = await launch();
   try {
     const { context, page } = await openPage(browser, {});
@@ -481,6 +481,7 @@ test('the collapsed column widens while the apps overlay is open so pins sit bes
       const link = document.querySelector('#sidebarMainLinks [data-tab="viewer"]');
       return {
         width: Math.round(sidebar.getBoundingClientRect().width),
+        pinLeft: Math.round(link.querySelector('.fm-sidebar-app-pin').getBoundingClientRect().left),
         pinRight: Math.round(link.querySelector('.fm-sidebar-app-pin').getBoundingClientRect().right),
         iconLeft: Math.round(link.querySelector('.ic').getBoundingClientRect().left),
         iconRight: Math.round(link.querySelector('.ic').getBoundingClientRect().right)
@@ -492,8 +493,8 @@ test('the collapsed column widens while the apps overlay is open so pins sit bes
     await page.evaluate(() => document.getElementById('mainSidebar').classList.add('sidebar-advanced-apps-open'));
     const open = await measure();
     assert.equal(open.width, 78);
-    assert.ok(open.pinRight <= open.iconLeft, `pin (${open.pinRight}) must not overlap the icon (${open.iconLeft})`);
-    assert.ok(open.iconRight <= open.width, 'the icon stays inside the column');
+    assert.ok(open.pinLeft >= open.iconRight, `pin (${open.pinLeft}) must not overlap the icon (${open.iconRight})`);
+    assert.ok(open.pinRight <= open.width, `the pin stays inside the column (${JSON.stringify(open)})`);
     await page.evaluate(() => document.getElementById('mainSidebar').classList.remove('sidebar-manual'));
     assert.equal((await measure()).width, 250, 'an adaptive column still opens fully');
     await context.close();
