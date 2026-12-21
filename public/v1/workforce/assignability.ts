@@ -132,11 +132,13 @@ export function defaultAssignmentPolicy(eventTypeIdValue: unknown): AssignmentPo
           tag_match: "all",
           capability_scope_ids: []
         },
+        // People who work on their own. Crew members are scheduled through their crew (GP-697);
+        // an organization that assigns them one by one adds their role or names them.
         {
           id: "field_people",
           subject_types: ["organization_user"],
           subject_ids: [],
-          role_ids: ["crew_member", "repairman", "crew_foreman", "supervisor"],
+          role_ids: ["repairman"],
           group_kind_ids: [],
           kind_ids: [],
           assignment_tag_ids: [],
@@ -149,6 +151,22 @@ export function defaultAssignmentPolicy(eventTypeIdValue: unknown): AssignmentPo
   return { schema_version: 1, mode: "any", allow_unassigned: true, rules: [] };
 }
 
+/* Until GP-697 the default for project work also let in every user with a crew member, crew foreman or
+ * supervisor role, so each crew's members were offered one by one beside the crew. Opening Scheduling stores that
+ * default in the organization's module, so a stored copy of exactly the old people rule (those four roles and
+ * nothing else) is read as today's default. Any other rule is the organization's own. The browser reads it the
+ * same way (libraries/platform-scheduling/platform-scheduling.js). */
+const OLD_DEFAULT_FIELD_ROLES = ["crew_foreman", "crew_member", "repairman", "supervisor"];
+
+function readOldDefaultRule(rule: AssignmentRule): AssignmentRule {
+  const roles = [...rule.role_ids].sort();
+  const oldDefault = rule.subject_types.length === 1 && rule.subject_types[0] === "organization_user"
+    && !rule.subject_ids.length && !rule.group_kind_ids.length && !rule.kind_ids.length
+    && !rule.assignment_tag_ids.length && !rule.capability_scope_ids.length
+    && roles.length === OLD_DEFAULT_FIELD_ROLES.length && roles.every((id, index) => id === OLD_DEFAULT_FIELD_ROLES[index]);
+  return oldDefault ? { ...rule, role_ids: ["repairman"] } : rule;
+}
+
 export function normalizeAssignmentPolicy(
   value: unknown,
   options: { eventTypeId?: unknown; legacyRoleIds?: unknown; allowUnassigned?: unknown } = {}
@@ -158,7 +176,7 @@ export function normalizeAssignmentPolicy(
     || Object.prototype.hasOwnProperty.call(input, "any_of")
     || Object.prototype.hasOwnProperty.call(input, "allow");
   const rawRules = asArray(input.rules || input.any_of || input.allow);
-  let rules = rawRules.map(normalizedRule).filter((rule): rule is AssignmentRule => !!rule);
+  let rules = rawRules.map(normalizedRule).filter((rule): rule is AssignmentRule => !!rule).map(readOldDefaultRule);
   if (!rules.length && !hasExplicitRules) {
     const legacyRoleIds = uniqueIds(options.legacyRoleIds);
     if (legacyRoleIds.length) {
