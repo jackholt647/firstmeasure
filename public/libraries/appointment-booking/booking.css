@@ -238,7 +238,7 @@ button.fm-booking-chip{cursor:pointer;transition:background .15s}button.fm-booki
 #fm-booking-dialog:not(.fm-booking-steps) [data-close]{flex:none;width:36px;height:36px;font-size:22px;border-radius:10px}
 #fm-booking-dialog:not(.fm-booking-steps) form.fm-booking-page{flex:1;min-height:0;display:flex;flex-direction:column}
 #fm-booking-dialog:not(.fm-booking-steps) form.fm-booking-page>.fm-booking-columns[data-stage]{flex:1;min-height:0;display:grid;grid-template-columns:minmax(310px,390px) minmax(0,1fr)}
-#fm-booking-dialog :is(.fm-booking-columns,.fm-booking-made,.fm-booking-bar,.fm-booking-choice,.fm-booking-choices)[hidden]{display:none!important}
+#fm-booking-dialog :is(.fm-booking-columns,.fm-booking-made,.fm-booking-bar,.fm-booking-choice,.fm-booking-choices,.fm-booking-sheet,.fm-booking-scrim)[hidden]{display:none!important}
 #fm-booking-dialog .fm-booking-col{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:22px;padding:18px 20px 22px}
 #fm-booking-dialog .fm-booking-col.side{background:#f9fafb;border-right:1px solid #eaecf0}
 #fm-booking-dialog .fm-booking-panel{display:grid;gap:10px;min-width:0}
