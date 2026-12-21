@@ -277,7 +277,7 @@
   };
 
   const catalog = {
-    get(orgId){ return request(`/organizations/${enc(orgId)}/catalog`); }
+    get(orgId, filters = {}){ return request(`/organizations/${enc(orgId)}/catalog${query(filters)}`); }
   };
 
   // Document history (docs/architecture/document-history.md). Revisions are

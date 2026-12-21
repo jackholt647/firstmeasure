@@ -1272,3 +1272,5 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-icon-dialog{width:min(440px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);box-sizing:border-box;padding:0;border:0;border-radius:12px;background:transparent;overflow:auto}
 .fmdx-icon-dialog::backdrop{background:rgba(16,24,40,.45)}
 .fmdx-icon-dialog>[data-icon-close]{position:absolute;top:8px;right:8px;z-index:1}
+/* Communications › Call scripts: the workflows list with New beside its search (studio.js scriptsOnly). */
+.fmdx-call-scripts .fmdx-list-toolsrow{display:flex;align-items:center;gap:10px}.fmdx-call-scripts .fmdx-list-toolsrow>[data-list-tools]{flex:1;min-width:0}.fmdx-call-scripts .fmdx-list-toolsrow>.fmdx-btn{flex:none;height:38px;white-space:nowrap}

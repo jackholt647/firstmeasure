@@ -269,13 +269,20 @@
     // what was changed first, and onClose({ template, published }) says whether a version was published there.
     const embed = objectValue(objectValue(context.params).embed);
     const embedded = !!cleanText(embed.templateId);
+    // Communications › Call scripts (params.embed = { collection: 'call_script' }): this same workflows list and editor,
+    // with only call scripts in it (comms/calls/script-workflows.ts). The host draws the page's header; there is no
+    // route, no other section and no Documents switch to check: whoever may edit flows edits call scripts.
+    const scriptsOnly = cleanText(embed.collection) === 'call_script';
+    const purpose = scriptsOnly ? { purpose: 'call_script' } : {};
+    const st = (key, fallback) => globalThis.PlatformLanguage?.text('documents', key, fallback) ?? fallback;
+    const toastTitle = () => scriptsOnly ? st('call_scripts_title', 'Call scripts') : (globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates");
     let embedVersion = 0;
 
     const state = {
       destroyed: false,
       active: true,
       sidebarCompactRelease: null,
-      tab: 'templates',              // 'templates' | 'workflows' | 'themes' | 'websites' | 'portal' | 'brand-kit' | 'folder:<id>'
+      tab: scriptsOnly ? 'workflows' : 'templates', // 'templates' | 'workflows' | 'themes' | 'websites' | 'portal' | 'brand-kit' | 'folder:<id>'
       brandKit: null,
       web: null,                     // the web editor shown in Websites or Portal: { section, body, host, handle }
       view: 'list',                  // 'list' | 'template' | 'workflow' | 'theme' | 'folder_item'
@@ -326,6 +333,9 @@
     const orgId = () => firstText(context.orgId, window.Portal?.cfg?.userOrgId, window.__APP?.userOrgId, window.__APP?.orgId);
     const api = () => window.DocumentsAPI;
     const folderItemTopbarOwner = `documents.studio.folder-item.${context.instanceId || 'main'}`;
+
+    /** Workflows are offered: Documents' workflow authoring, or always among call scripts (the server checks who edits). */
+    function canWorkflows(){ return scriptsOnly || capabilityEnabled('documents.workflow_authoring'); }
 
     function capabilityEnabled(key){
       const caps = context.capabilities?.current?.() || window.Portal?.capabilities?.current?.() || null;
@@ -420,7 +430,7 @@
     async function loadCatalog(){
       if (state.catalog) return state.catalog;
       try {
-        const res = await api().catalog.get(orgId());
+        const res = await api().catalog.get(orgId(), purpose);
         const data = objectValue(res.catalog) && Object.keys(objectValue(res.catalog)).length ? res.catalog : res;
         state.catalog = {
           widgets: arrayValue(data.widgets),
@@ -490,6 +500,7 @@
       }
       state.loading = true;
       render();
+      if (scriptsOnly) { await loadCallScripts(loadToken); return; }
       try {
         let themeLoadError = null;
         const [tplRes, themeRes, workflowRes, folders, filed, docSettings] = await Promise.all([
@@ -535,6 +546,31 @@
       }
     }
 
+    /** Call scripts only: the organization's call scripts, and whether this person may edit them. */
+    async function loadCallScripts(loadToken){
+      try {
+        const res = objectValue(await api().workflows.list(orgId(), purpose));
+        if (loadToken !== state.listLoadToken || state.destroyed) return;
+        state.templates = []; state.themes = []; state.folders = [];
+        state.workflows = arrayValue(res.workflows || res.items).map(objectValue);
+        if (Array.isArray(res.icon_choices)) state.workflowIconChoices = res.icon_choices;
+        state.canEditScripts = res.can_edit !== false;
+        state.loadError = null;
+        state.listRetryAttempt = 0;
+      } catch (error) {
+        if (loadToken !== state.listLoadToken || state.destroyed) return;
+        state.loadError = error;
+        state.templates = state.templates || [];
+        scheduleListRetry();
+      } finally {
+        if (loadToken === state.listLoadToken && !state.destroyed) {
+          state.loading = false;
+          render();
+          refreshVersions();
+        }
+      }
+    }
+
     async function templateDefinition(template){
       if (objectValue(template?.definition).pages || objectValue(template?.definition).root) return clone(template.definition);
       try {
@@ -564,7 +600,7 @@
     // -------------------------------------------------------------- render
     function render(){
       if (state.destroyed) return;
-      if (state.view === 'workflow' && !capabilityEnabled('documents.workflow_authoring')) { state.view = 'list'; state.tab = 'templates'; }
+      if (state.view === 'workflow' && !canWorkflows()) { state.view = 'list'; state.tab = 'templates'; }
       if (state.view === 'theme' && !capabilityEnabled('documents.theme_authoring')) { state.view = 'list'; state.tab = 'templates'; }
       if (state.view === 'template') { renderTemplateEditor(); return; }
       if (state.view === 'workflow') { renderWorkflowEditor(); return; }
@@ -706,13 +742,13 @@
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       if (isFolderTab()) { const folder = currentFolder(); if (folder) openNewFolderItemModal(folder); return; }
       if (state.tab === 'websites' || state.tab === 'portal') { state.web?.handle?.create?.(); return; }
-      if (state.tab === 'workflows' && capabilityEnabled('documents.workflow_authoring')) { openNewWorkflowModal(); return; }
+      if (state.tab === 'workflows' && canWorkflows()) { openNewWorkflowModal(); return; }
       if (state.tab === 'themes' && capabilityEnabled('documents.theme_authoring')) { openNewThemeModal(); return; }
       if (state.tab !== 'brand-kit' && state.tab !== 'settings') { openNewTemplateModal(); return; }
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       openFloatingMenu(trigger, [
         { icon:'fa-file-invoice', label:lt('studio_new_document', 'Document'), onSelect:() => openNewTemplateModal() },
-        ...(capabilityEnabled('documents.workflow_authoring') ? [{ icon:'fa-list-check', label:lt('studio_new_workflow', 'Workflow'), onSelect:() => openNewWorkflowModal() }] : []),
+        ...(canWorkflows() ? [{ icon:'fa-list-check', label:lt('studio_new_workflow', 'Workflow'), onSelect:() => openNewWorkflowModal() }] : []),
         ...(capabilityEnabled('documents.theme_authoring') ? [{ icon:'fa-palette', label:lt('studio_new_theme', 'Theme'), onSelect:() => openNewThemeModal() }] : []),
         ...folders.map((folder) => ({ icon:firstText(folder.icon, 'fa-folder'), label:firstText(folder.label, 'Folder'), onSelect:() => openNewFolderItemModal(folder) }))
       ]);
@@ -721,7 +757,7 @@
     function renderLists(){
       // A deleted/archived folder can leave a stale folder tab selected.
       if (isFolderTab() && Array.isArray(state.folders) && !currentFolder()) state.tab = 'templates';
-      const canAuthorWorkflows = capabilityEnabled('documents.workflow_authoring');
+      const canAuthorWorkflows = canWorkflows();
       const canAuthorThemes = capabilityEnabled('documents.theme_authoring');
       if (state.tab === 'workflows' && !canAuthorWorkflows) state.tab = 'templates';
       if (state.tab === 'themes' && !canAuthorThemes) state.tab = 'templates';
@@ -763,6 +799,13 @@
       // the body; the header is drawn again only when what it holds changes (sections, folders, switches).
       const signature = JSON.stringify([sections.map((item) => [item.id, item.title, item.icon]), canCreateFolders(), !!chrome]);
       let shell = root.querySelector(':scope > [data-studio-lists]');
+      if (scriptsOnly) {
+        if (!shell) {
+          root.innerHTML = `<div class="fmdx-shell fmdx-studio fmdx-call-scripts" data-studio-lists><div class="fmdx-body" data-studio-body></div></div>`;
+          shell = root.querySelector(':scope > [data-studio-lists]');
+        }
+        shell.dataset.signature = signature;
+      }
       const previousTab = state.listsTab;
       state.listsTab = state.tab;
       if (shell && shell.dataset.signature === signature) {
@@ -923,7 +966,10 @@
         closeVersions();
         state.listTools?.destroy();
         state.listTools = null;
-        body.innerHTML = `<div class="fmdx-list" data-list="${kind}">${FILTERED[kind] ? '<div class="fmdx-list-tools" data-list-tools></div>' : ''}
+        const tools = !FILTERED[kind] ? '' : scriptsOnly
+          ? `<div class="fmdx-list-toolsrow"><div class="fmdx-list-tools" data-list-tools></div>${state.canEditScripts ? `<button type="button" class="fmdx-btn primary" data-scripts-new><i class="fas fa-plus"></i>${esc(st('call_scripts_new', 'New script'))}</button>` : ''}</div>`
+          : '<div class="fmdx-list-tools" data-list-tools></div>';
+        body.innerHTML = `<div class="fmdx-list" data-list="${kind}">${tools}
           <div class="${gridClass(kind)}" data-list-group="pinned"></div><div class="fmdx-list-divider" data-list-divider role="separator"></div>
           <div class="${gridClass(kind)}" data-list-group="rest"></div>
           <div class="fmdx-state" data-list-none hidden><strong>${esc(themeText('list_none', 'Nothing matches'))}</strong><button type="button" class="fmdx-btn" data-list-reset>${esc(themeText('list_show_all', 'Show everything'))}</button></div></div>`;
@@ -935,6 +981,7 @@
           list.querySelector('[data-list-tools] input')?.focus({ preventScroll: true });
         });
         wirePinDrag(list.querySelector('[data-list-group="pinned"]'));
+        list.querySelector('[data-scripts-new]')?.addEventListener('click', () => openNewWorkflowModal());
         mountListTools(list, kind);
       }
       const cardsOf = () => [...list.querySelectorAll('[data-card]')];
@@ -1287,10 +1334,10 @@
           document_type: cleanText(tpl.document_type) || 'generic',
           definition
         });
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_a8cfd2d4eacb65","Template duplicated.") ?? "Template duplicated."), true);
+        showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_a8cfd2d4eacb65","Template duplicated.") ?? "Template duplicated."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not duplicate the template.'), false);
+        showToast(toastTitle(), errorMessage(error, 'Could not duplicate the template.'), false);
       } finally {
         if (button) button.disabled = false;
       }
@@ -1302,10 +1349,10 @@
       if (!confirmed) return;
       try {
         await api().templates.archive(orgId(), tpl.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_1da828e5f6c1ce","Template archived.") ?? "Template archived."), true);
+        showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_1da828e5f6c1ce","Template archived.") ?? "Template archived."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not archive the template.'), false);
+        showToast(toastTitle(), errorMessage(error, 'Could not archive the template.'), false);
       }
     }
 
@@ -1323,10 +1370,10 @@
         for (const peer of peers) {
           await api().templates.patch(orgId(), peer.id, { metadata: { ...objectValue(peer.metadata), default_for_type: false } }).catch(() => {});
         }
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_86def4c38d5939",`"${v0}" is now the default ${v1} template.`,{v0,v1}) ?? `"${v0}" is now the default ${v1} template.`)(firstText(tpl.name, 'Template'),typeLabel(tpl.document_type, state.catalog?.types).toLowerCase()), true);
+        showToast(toastTitle(), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_86def4c38d5939",`"${v0}" is now the default ${v1} template.`,{v0,v1}) ?? `"${v0}" is now the default ${v1} template.`)(firstText(tpl.name, 'Template'),typeLabel(tpl.document_type, state.catalog?.types).toLowerCase()), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not set the default template.'), false);
+        showToast(toastTitle(), errorMessage(error, 'Could not set the default template.'), false);
       } finally {
         if (button) button.disabled = false;
       }
@@ -1417,10 +1464,10 @@
           definition,
           use_company_defaults: false
         });
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_bf5db74076b288","Theme duplicated.") ?? "Theme duplicated."), true);
+        showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_bf5db74076b288","Theme duplicated.") ?? "Theme duplicated."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not duplicate the theme.'), false);
+        showToast(toastTitle(), errorMessage(error, 'Could not duplicate the theme.'), false);
       }
     }
 
@@ -1430,10 +1477,10 @@
       if (!confirmed) return;
       try {
         await api().themes.archive(orgId(), theme.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_4e2391e59d5a56","Theme archived.") ?? "Theme archived."), true);
+        showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_4e2391e59d5a56","Theme archived.") ?? "Theme archived."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not archive the theme.'), false);
+        showToast(toastTitle(), errorMessage(error, 'Could not archive the theme.'), false);
       }
     }
 
@@ -1473,7 +1520,7 @@
           modal.close();
         } catch (error) {
           button.disabled = false;
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Something went wrong.'), false);
+          showToast(toastTitle(), errorMessage(error, 'Something went wrong.'), false);
         }
       };
       modal.el.querySelector('[data-name-save]').addEventListener('click', save);
@@ -1491,7 +1538,7 @@
         onSave: async (label) => {
           const res = await api().folders.create(orgId(), { label });
           const folder = objectValue(res.folder || res);
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_41233ac28bf7ec",`"${v0}" created.`,{v0}) ?? `"${v0}" created.`)(firstText(folder.label, label)), true);
+          showToast(toastTitle(), ((v0) => globalThis.PlatformLanguage?.text("documents","m_41233ac28bf7ec",`"${v0}" created.`,{v0}) ?? `"${v0}" created.`)(firstText(folder.label, label)), true);
           await loadLists();
           state.tab = `folder:${cleanText(folder.id)}`;
           render();
@@ -1518,12 +1565,12 @@
       if (!confirmed) return;
       try {
         await api().folders.archive(orgId(), folder.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_98c741a42741d1","Folder deleted.") ?? "Folder deleted."), true);
+        showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_98c741a42741d1","Folder deleted.") ?? "Folder deleted."), true);
         if (state.tab === `folder:${cleanText(folder.id)}`) state.tab = 'templates';
         await loadLists();
         render();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not delete the folder.'), false);
+        showToast(toastTitle(), errorMessage(error, 'Could not delete the folder.'), false);
       }
     }
 
@@ -1534,7 +1581,7 @@
         state.folderItems[cleanText(folderId)] = arrayValue(res.items).map(objectValue);
       } catch (error) {
         state.folderItems[cleanText(folderId)] = [];
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not load this folder.'), false);
+        showToast(toastTitle(), errorMessage(error, 'Could not load this folder.'), false);
       }
     }
 
@@ -1627,11 +1674,11 @@
       if (!confirmed) return;
       try {
         await api().folders.items.archive(orgId(), item.folder_id, item.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_0ecc664a17a7a0","Item archived.") ?? "Item archived."), true);
+        showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_0ecc664a17a7a0","Item archived.") ?? "Item archived."), true);
         invalidateFolderItems(item.folder_id);
         render();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not archive the item.'), false);
+        showToast(toastTitle(), errorMessage(error, 'Could not archive the item.'), false);
       }
     }
 
@@ -1643,7 +1690,7 @@
         return;
       }
       const url = mediaRefUrl(item.media_ref, 'original');
-      if (!url) { showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_4dd57512381b98","This file has no stored media.") ?? "This file has no stored media."), false); return; }
+      if (!url) { showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_4dd57512381b98","This file has no stored media.") ?? "This file has no stored media."), false); return; }
       const anchor = document.createElement('a');
       anchor.href = url;
       anchor.download = firstText(objectValue(item.media_ref).file_name, item.name, 'download');
@@ -1731,7 +1778,7 @@
 
     async function uploadFolderItemFiles(folder, files, itemType){
       if (!window.PlatformAPI?.media?.upload) {
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_56c94155d45b25","Media uploads are unavailable in this session.") ?? "Media uploads are unavailable in this session."), false);
+        showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_56c94155d45b25","Media uploads are unavailable in this session.") ?? "Media uploads are unavailable in this session."), false);
         return;
       }
       let uploaded = 0;
@@ -1755,10 +1802,10 @@
           });
           uploaded += 1;
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, `Could not upload ${file.name}.`), false);
+          showToast(toastTitle(), errorMessage(error, `Could not upload ${file.name}.`), false);
         }
       }
-      if (uploaded) showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_8a29dd87263426",`${v0} ${v1} added.`,{v0,v1}) ?? `${v0} ${v1} added.`)(uploaded,uploaded === 1 ? 'item' : 'items'), true);
+      if (uploaded) showToast(toastTitle(), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_8a29dd87263426",`${v0} ${v1} added.`,{v0,v1}) ?? `${v0} ${v1} added.`)(uploaded,uploaded === 1 ? 'item' : 'items'), true);
       invalidateFolderItems(folder.id);
       render();
     }
@@ -1828,7 +1875,7 @@
             openFolderItemEditor(item, folder);
           } catch (error) {
             button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not create the item.'), false);
+            showToast(toastTitle(), errorMessage(error, 'Could not create the item.'), false);
           }
         };
         body.querySelector('[data-nfi-create]')?.addEventListener('click', create);
@@ -1891,7 +1938,7 @@
           : (cleanText(full.item_type) === 'visual_document' ? (blankViewDefinition() || blankDefinition('generic')) : blankDefinition('generic'));
       } catch (error) {
         if (openToken !== state.folderItemOpenToken) return;
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not open the item.'), false);
+        showToast(toastTitle(), errorMessage(error, 'Could not open the item.'), false);
         closeFolderItemEditor({ fromRoute:options.fromRoute });
         return;
       }
@@ -1975,7 +2022,7 @@
           state.folderItem = { ...state.folderItem, name };
           invalidateFolderItems(state.folderItem.folder_id);
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not rename the item.'), false);
+          showToast(toastTitle(), errorMessage(error, 'Could not rename the item.'), false);
         }
       });
       syncFolderItemHeader(item, meta);
@@ -2029,13 +2076,13 @@
           const res = await api().folders.items.create(orgId(), state.folderItem.folder_id, { item_type: state.folderItem.item_type, name: `${firstText(state.folderItem.name, 'Document')} (copy)`, definition });
           const item = objectValue(res.item || res);
           invalidateFolderItems(state.folderItem.folder_id);
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_a571fd03354b1f","Copy created.") ?? "Copy created."), true);
+          showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_a571fd03354b1f","Copy created.") ?? "Copy created."), true);
           if (item.id) openFolderItemEditor(item, currentFolder());
         },
         share: async () => {
           const data = { title: firstText(state.folderItem?.name, 'Document'), url: currentUrl() };
           if (navigator.share) await navigator.share(data);
-          else { await navigator.clipboard?.writeText?.(data.url); showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_83b3cddc831f9d","Document link copied.") ?? "Document link copied."), true); }
+          else { await navigator.clipboard?.writeText?.(data.url); showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_83b3cddc831f9d","Document link copied.") ?? "Document link copied."), true); }
         },
         email: () => { window.location.href = `mailto:?subject=${encodeURIComponent(firstText(state.folderItem?.name, 'Document'))}&body=${encodeURIComponent(currentUrl())}`; },
         download: async ({ format = 'pdf', document: documentDef } = {}) => { await saveFolderItem(); if (format === 'pdf') downloadFolderItem(state.folderItem); else downloadDocumentData(documentDef || state.folderItemDef, format, state.folderItem?.name); },
@@ -2050,7 +2097,7 @@
             await saveFolderItem();
             const res = await api().folders.items.patch(orgId(), state.folderItem.folder_id, state.folderItem.id, { folder_id: folderId });
             state.folderItem = { ...state.folderItem, ...objectValue(res.item || res), folder_id: folderId };
-            invalidateFolderItems(folderId); modal.close(); showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_a6b49c975dfdae","Document moved.") ?? "Document moved."), true);
+            invalidateFolderItems(folderId); modal.close(); showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_a6b49c975dfdae","Document moved.") ?? "Document moved."), true);
           });
         },
         versions: async () => {
@@ -2215,10 +2262,10 @@
       } catch (error) {
         if (Number(error?.status) === 409) {
           setItemSaveState('Conflict — reopen to continue', 'error');
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_8fb661900ff3cb","Someone else saved this item. Go back and reopen it to continue.") ?? "Someone else saved this item. Go back and reopen it to continue."), false);
+          showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_8fb661900ff3cb","Someone else saved this item. Go back and reopen it to continue.") ?? "Someone else saved this item. Go back and reopen it to continue."), false);
         } else {
           setItemSaveState('Save failed — retrying on next change', 'error');
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not save the item.'), false);
+          showToast(toastTitle(), errorMessage(error, 'Could not save the item.'), false);
         }
       } finally {
         state.folderItemSaving = false;
@@ -2287,7 +2334,7 @@
                   document_type: selectedType
                 });
                 const draft = objectValue(res.draft);
-                if (firstText(draft.notes)) showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), cleanText(draft.notes), true);
+                if (firstText(draft.notes)) showToast(toastTitle(), cleanText(draft.notes), true);
                 created = await api().templates.create(orgId(), {
                   name: firstText(name, draft.name),
                   document_type: firstText(draft.document_type, selectedType),
@@ -2348,7 +2395,7 @@
                 files
               });
               const template = objectValue(res.template);
-              if (firstText(res.notes)) showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), cleanText(res.notes), true);
+              if (firstText(res.notes)) showToast(toastTitle(), cleanText(res.notes), true);
               modal.close();
               await loadLists();
               openTemplateEditor(template);
@@ -2369,7 +2416,7 @@
           } catch (error) {
             button.disabled = false;
             button.innerHTML = originalHtml;
-            showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not create the template.'), false);
+            showToast(toastTitle(), errorMessage(error, 'Could not create the template.'), false);
           }
         });
       }
@@ -2417,7 +2464,7 @@
       const store = state.templateEditor?.store;
       if (store?.changedHere && (store.dirty || store.hasDraft)) {
         if (!(await store.publish())) {
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), firstText(store.error, 'Could not publish the template.'), false);
+          showToast(toastTitle(), firstText(store.error, 'Could not publish the template.'), false);
           return;
         }
       }
@@ -2518,7 +2565,7 @@
       way.addEventListener('click', back);
       host.innerHTML = '<div class="fmdx-template-solo"></div>';
       token.editor = TE.mountEditor(host.firstChild, { store, at, editTheme, start: way });
-      if (brief) showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","template_editor_brief_no_agent","The assistant is not available, so your description was not used.") ?? "The assistant is not available, so your description was not used."), false);
+      if (brief) showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","template_editor_brief_no_agent","The assistant is not available, so your description was not used.") ?? "The assistant is not available, so your description was not used."), false);
     }
 
     // ----------------------------------------------------------- workflows
@@ -2532,8 +2579,13 @@
     }
 
     function renderWorkflowList(body){
+      if (scriptsOnly && !arrayValue(state.workflows).length && !filterOf('workflow').archived) {
+        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-phone-volume"></i><strong>${esc(st('call_scripts_empty', 'No call scripts yet'))}</strong>${state.canEditScripts ? `<button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${esc(st('call_scripts_new', 'New script'))}</button>` : ''}</div>`;
+        body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewWorkflowModal());
+        return;
+      }
       if (!arrayValue(state.workflows).length && !filterOf('workflow').archived) {
-        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-list-check"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_a5f2d1a7c197e8","No workflows yet") ?? "No workflows yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_010acc914dcb68","Workflows are the guided steppers reps and customers walk through — they fill the same params and outputs the document renders.") ?? "Workflows are the guided steppers reps and customers walk through — they fill the same params and outputs the document renders.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow")}</button></div>`;
+        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-list-check"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_a5f2d1a7c197e8","No workflows yet") ?? "No workflows yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_010acc914dcb68","Workflows are the guided steppers reps and customers walk through — they fill the same params and outputs the document renders.") ?? "Workflows are the guided steppers reps and customers walk through — they fill the same params and outputs the document renders.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(scriptsOnly ? esc(st('call_scripts_new_title', ' New call script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow"))}</button></div>`;
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewWorkflowModal());
         return;
       }
@@ -2573,44 +2625,45 @@
       if (button) button.disabled = true;
       try {
         const definition = (await workflowDefinition(workflow)) || blankWorkflowDefinition(workflow.name);
-        await api().workflows.create(orgId(), { name: `${firstText(workflow.name, 'Workflow')} (copy)`, tags:arrayValue(workflow.tags), definition });
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_93bd678bd4a810","Workflow duplicated.") ?? "Workflow duplicated."), true);
+        await api().workflows.create(orgId(), { ...purpose, name: `${firstText(workflow.name, 'Workflow')} (copy)`, tags:arrayValue(workflow.tags), definition });
+        showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_93bd678bd4a810","Workflow duplicated.") ?? "Workflow duplicated."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not duplicate the workflow.'), false);
+        showToast(toastTitle(), errorMessage(error, `Could not duplicate the ${scriptsOnly ? 'script' : 'workflow'}.`), false);
       } finally {
         if (button) button.disabled = false;
       }
     }
 
     async function archiveWorkflow(workflow){
-      const prompt = `Archive "${firstText(workflow.name, 'this workflow')}"? Documents keep the version they were issued with.`;
+      const prompt = scriptsOnly ? st('call_scripts_archive', 'Archive "{name}"? Calls keep the version they started on.').replace('{name}', firstText(workflow.name, 'this script'))
+        : `Archive "${firstText(workflow.name, 'this workflow')}"? Documents keep the version they were issued with.`;
       const confirmed = window.Portal?.ui?.confirm ? await window.Portal.ui.confirm(prompt) : window.confirm(prompt);
       if (!confirmed) return;
       try {
         await api().workflows.archive(orgId(), workflow.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), (globalThis.PlatformLanguage?.text("documents","m_f7c07108755d43","Workflow archived.") ?? "Workflow archived."), true);
+        showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_f7c07108755d43","Workflow archived.") ?? "Workflow archived."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not archive the workflow.'), false);
+        showToast(toastTitle(), errorMessage(error, `Could not archive the ${scriptsOnly ? 'script' : 'workflow'}.`), false);
       }
     }
 
     function openNewWorkflowModal(){
       const sources = arrayValue(state.workflows).filter((w) => cleanText(w.status).toLowerCase() !== 'archived');
       let sourceId = '';
-      const modal = openModal(`<h2><i class="fas fa-list-check"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow")}</h2><div data-wf-body></div>`, { className: 'narrow' });
+      const modal = openModal(`<h2><i class="fas fa-list-check"></i>${(scriptsOnly ? esc(st('call_scripts_new_title', ' New call script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow"))}</h2><div data-wf-body></div>`, { className: 'narrow' });
       const body = modal.el.querySelector('[data-wf-body]');
       function renderBody(){
         body.innerHTML = `
           <p class="fmdx-section-label">${(globalThis.PlatformLanguage?.htmlText("documents","m_1ceddb8b63f512","Start from") ?? "Start from")}</p>
           <div class="fmdx-filter-chips" style="margin-bottom:14px">
-            <button type="button" class="fmdx-filter-chip ${String(sourceId ? '' : 'active')}" data-wf-source="">${(globalThis.PlatformLanguage?.htmlText("documents","m_2416f559649d73","Blank workflow") ?? "Blank workflow")}</button>
+            <button type="button" class="fmdx-filter-chip ${String(sourceId ? '' : 'active')}" data-wf-source="">${(scriptsOnly ? esc(st('call_scripts_blank', 'Blank script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_2416f559649d73","Blank workflow") ?? "Blank workflow"))}</button>
             ${String(sources.map((workflow) => `<button type="button" class="fmdx-filter-chip ${sourceId === cleanText(workflow.id) ? 'active' : ''}" data-wf-source="${esc(workflow.id)}">${esc(firstText(workflow.name, 'Workflow'))}</button>`).join(''))}
           </div>
-          <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_ae07d3959ed6a0","Workflow name") ?? "Workflow name")}</span><input type="text" data-wf-name placeholder="${(globalThis.PlatformLanguage?.htmlText("documents","m_72a0e216fbae38","e.g. HVAC Start-Work Signature") ?? "e.g. HVAC Start-Work Signature")}" value="${String(esc(sourceId ? `${firstText(sources.find((w) => cleanText(w.id) === sourceId)?.name, 'Workflow')} (copy)` : ''))}"></label>
-          <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_552be4c8c79e7c","Describe it to the copilot (optional)") ?? "Describe it to the copilot (optional)")}</span><textarea data-wf-brief rows="3" placeholder="${(globalThis.PlatformLanguage?.htmlText("documents","m_cf3ea4c7e55f21","e.g. Field rep measures the roof, picks line items, customer reviews, signs, and pays a 25% deposit — the agent builds the steps and you refine together") ?? "e.g. Field rep measures the roof, picks line items, customer reviews, signs, and pays a 25% deposit — the agent builds the steps and you refine together")}"></textarea></label>
-          <div class="fmdx-modal-foot"><button type="button" class="fmdx-btn primary" data-wf-create><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_b784be7d40f6fd"," Create workflow") ?? " Create workflow")}</button></div>`;
+          <label class="fmdx-field"><span>${(scriptsOnly ? esc(st('call_scripts_name', 'Script name')) : (globalThis.PlatformLanguage?.htmlText("documents","m_ae07d3959ed6a0","Workflow name") ?? "Workflow name"))}</span><input type="text" data-wf-name placeholder="${(scriptsOnly ? esc(st('call_scripts_name_example', 'e.g. First call')) : (globalThis.PlatformLanguage?.htmlText("documents","m_72a0e216fbae38","e.g. HVAC Start-Work Signature") ?? "e.g. HVAC Start-Work Signature"))}" value="${String(esc(sourceId ? `${firstText(sources.find((w) => cleanText(w.id) === sourceId)?.name, 'Workflow')} (copy)` : ''))}"></label>
+          <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_552be4c8c79e7c","Describe it to the copilot (optional)") ?? "Describe it to the copilot (optional)")}</span><textarea data-wf-brief rows="3" placeholder="${(scriptsOnly ? esc(st('call_scripts_brief_example', 'e.g. Greet the caller, ask what they need and when they are free, then book a visit')) : (globalThis.PlatformLanguage?.htmlText("documents","m_cf3ea4c7e55f21","e.g. Field rep measures the roof, picks line items, customer reviews, signs, and pays a 25% deposit — the agent builds the steps and you refine together") ?? "e.g. Field rep measures the roof, picks line items, customer reviews, signs, and pays a 25% deposit — the agent builds the steps and you refine together"))}"></textarea></label>
+          <div class="fmdx-modal-foot"><button type="button" class="fmdx-btn primary" data-wf-create><i class="fas fa-plus"></i>${(scriptsOnly ? esc(st('call_scripts_create', ' Create script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_b784be7d40f6fd"," Create workflow") ?? " Create workflow"))}</button></div>`;
         body.querySelectorAll('[data-wf-source]').forEach((btn) => btn.addEventListener('click', () => {
           sourceId = btn.dataset.wfSource || '';
           renderBody();
@@ -2623,7 +2676,7 @@
             const name = firstText(body.querySelector('[data-wf-name]')?.value, source ? `${firstText(source.name, 'Workflow')} (copy)` : 'New Workflow');
             const definition = source ? ((await workflowDefinition(source)) || blankWorkflowDefinition(name)) : blankWorkflowDefinition(name);
             definition.name = name;
-            const res = await api().workflows.create(orgId(), { name, tags:arrayValue(source?.tags), definition });
+            const res = await api().workflows.create(orgId(), { ...purpose, name, tags:arrayValue(source?.tags), definition });
             const workflow = objectValue(res.workflow || res);
             state.pendingAgentBrief = firstText(body.querySelector('[data-wf-brief]')?.value) || null;
             modal.close();
@@ -2631,7 +2684,7 @@
             openWorkflowEditor({ ...workflow, definition: workflow.definition || definition });
           } catch (error) {
             button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not create the workflow.'), false);
+            showToast(toastTitle(), errorMessage(error, `Could not create the ${scriptsOnly ? 'script' : 'workflow'}.`), false);
           }
         });
       }
@@ -2674,7 +2727,13 @@
     }
 
     // ── Workflow editor: thin host around the shared visual editor ────────────
+    // What a call can ask (comms/calls/script-workflows.ts INPUTS): a call script's Fields offer only these.
+    const CALL_SCRIPT_KINDS = new Set(['text', 'textarea', 'number', 'currency', 'percent', 'date', 'select', 'multi_select', 'boolean', 'choice_group']);
     function workflowItemKinds(){
+      const kinds = allWorkflowItemKinds();
+      return scriptsOnly ? kinds.filter((kind) => CALL_SCRIPT_KINDS.has(kind.id)) : kinds;
+    }
+    function allWorkflowItemKinds(){
       const kinds = arrayValue(state.catalog?.itemKinds)
         .map((entry) => ({
           ...objectValue(entry),
@@ -2717,7 +2776,7 @@
       if (!host) return;
       const definition = objectValue(currentWorkflowDefinition());
       host.innerHTML = `
-        <div class="fmdx-data-head"><strong><i class="fas fa-code"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_cb3ffee428ed81"," Workflow definition") ?? " Workflow definition")}</strong></div>
+        <div class="fmdx-data-head"><strong><i class="fas fa-code"></i>${(scriptsOnly ? esc(st('call_scripts_definition', ' Script definition')) : (globalThis.PlatformLanguage?.htmlText("documents","m_cb3ffee428ed81"," Workflow definition") ?? " Workflow definition"))}</strong></div>
         <div class="fmdx-data-body">
           <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_2b7026aa5bda31","The shared visual editor owns page and element design. This JSON contains the same workflow contract, conditions, and the visual page documents.") ?? "The shared visual editor owns page and element design. This JSON contains the same workflow contract, conditions, and the visual page documents.")}</p>
           <textarea class="fmdx-wf-json" data-wf-definition-json spellcheck="false" style="min-height:420px">${String(esc(JSON.stringify(definition, null, 2)))}</textarea>
@@ -2732,7 +2791,7 @@
           state.workflowEditorHandle?.setDefinition?.(next);
           markWorkflowDirty('Definition changes staged — publish to go live');
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'The definition is not valid JSON.'), false);
+          showToast(toastTitle(), errorMessage(error, 'The definition is not valid JSON.'), false);
         }
       });
     }
@@ -2776,7 +2835,7 @@
     /** The app's searchable icon list (the icon.picker widget), with the icons a workflow is offered. */
     function chooseWorkflowIcon(value, onPick){
       const widgets = window.FirstMateWidgets;
-      if (!widgets?.mount) { showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), 'The icon list is not loaded.', false); return; }
+      if (!widgets?.mount) { showToast(toastTitle(), 'The icon list is not loaded.', false); return; }
       const dialog = document.createElement('dialog');
       dialog.className = 'fmdx-icon-dialog';
       const label = globalThis.PlatformLanguage?.text('documents', 'workflow_icon_close', 'Close') ?? 'Close';
@@ -2810,7 +2869,7 @@
         subjectId: firstText(state.workflow?.id),
         title: (globalThis.PlatformLanguage?.text("documents","m_5bf6eed0ca7dde","Workflow copilot") ?? "Workflow copilot"),
         initialMessage: kickoffBrief,
-        placeholder: (globalThis.PlatformLanguage?.text("documents","m_6a6106ad2dc7f1","Describe the workflow change…") ?? "Describe the workflow change…"),
+        placeholder: (scriptsOnly ? st('call_scripts_agent_placeholder', 'Describe the script change…') : (globalThis.PlatformLanguage?.text("documents","m_6a6106ad2dc7f1","Describe the workflow change…") ?? "Describe the workflow change…")),
         welcome: 'Tell me what this workflow should collect. Changes land directly in the shared visual editor.',
         suggestions: [
           'Add a customer page with a signature and a deposit payment',
@@ -2846,14 +2905,14 @@
         state.workflow = { ...state.workflow, ...updated, current_version: Number(updated.current_version || (Number(state.workflow.current_version || 0) + 1)) };
         state.workflowDef = definition;
         state.workflowDirty = false;
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version), true);
+        showToast(toastTitle(), (scriptsOnly ? st('call_scripts_published', 'Published as v{v0}. New calls play it.').replace('{v0}', String(state.workflow.current_version)) : ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version)), true);
         renderWorkflowEditor(true);
       } catch (error) {
         const issues = arrayValue(objectValue(error?.body || error?.data).issues || error?.issues);
         const detail = issues.length
           ? issues.slice(0, 3).map((issue) => `${arrayValue(objectValue(issue).path).join('.')}: ${cleanText(objectValue(issue).message)}`).join(' · ')
-          : errorMessage(error, 'Could not publish the workflow.');
-        showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), detail, false);
+          : errorMessage(error, `Could not publish the ${scriptsOnly ? 'script' : 'workflow'}.`);
+        showToast(toastTitle(), detail, false);
         button.disabled = false;
         button.innerHTML = '<i class="fas fa-rocket"></i> Publish';
       }
@@ -2884,7 +2943,7 @@
           collaboration: { actor: editorActor() },
           sidePanels: [
             { id: 'setup', label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), render: (host) => {
-              host.innerHTML = `<div class="fmdx-data-head"><strong><i class="fas fa-sliders"></i> ${esc(globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}</strong></div><div class="fmdx-data-body"><div data-wf-icon-field></div><div data-wf-tags-field></div></div>`;
+              host.innerHTML = `<div class="fmdx-data-head"><strong><i class="fas fa-sliders"></i> ${esc(scriptsOnly ? st('call_scripts_setup_title', 'Script setup') : globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}</strong></div><div class="fmdx-data-body"><div data-wf-icon-field></div><div data-wf-tags-field></div></div>`;
               mountWorkflowIconField(host.querySelector('[data-wf-icon-field]'));
               TE.mountAssetTagField(host.querySelector('[data-wf-tags-field]'), orgId(), state.workflow, 'workflows');
             } },
@@ -2925,7 +2984,7 @@
 
     function renderWorkflowEditor(force){
       if (state.view !== 'workflow') return;
-      if (!capabilityEnabled('documents.workflow_authoring')) { closeWorkflowEditor(); return; }
+      if (!canWorkflows()) { closeWorkflowEditor(); return; }
       if (root.querySelector('[data-studio-workflow-screen]') && !force) return;
       destroyWorkflowEditorHandle();
       const workflow = state.workflow || {};
@@ -2933,8 +2992,8 @@
         <div class="fmdx-shell">
           <div class="fmdx-studio-editor" data-studio-workflow-screen>
             <header class="fmdx-editor-top">
-              <button type="button" class="fmdx-icon-btn" data-wf-back title="${(globalThis.PlatformLanguage?.htmlText("documents","m_02976e3fab1e2d","Back to workflows") ?? "Back to workflows")}"><i class="fas fa-arrow-left"></i></button>
-              <input class="fmdx-doc-title-input" data-wf-name value="${String(esc(firstText(workflow.name, 'Untitled workflow')))}" spellcheck="false">
+              <button type="button" class="fmdx-icon-btn" data-wf-back title="${(scriptsOnly ? esc(st('call_scripts_back', 'Back to call scripts')) : (globalThis.PlatformLanguage?.htmlText("documents","m_02976e3fab1e2d","Back to workflows") ?? "Back to workflows"))}"><i class="fas fa-arrow-left"></i></button>
+              <input class="fmdx-doc-title-input" data-wf-name value="${String(esc(firstText(workflow.name, scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow')))}" spellcheck="false">
               ${String(statusChip(workflow.status))}
               <span class="fmdx-chip plain">v${String(Number(workflow.current_version || 0))}</span>
               <span class="fmdx-save-state" data-wf-save-state></span>
@@ -2954,13 +3013,13 @@
         </div>`;
       root.querySelector('[data-wf-back]')?.addEventListener('click', closeWorkflowEditor);
       root.querySelector('[data-wf-name]')?.addEventListener('change', async (event) => {
-        const name = cleanText(event.target.value) || 'Untitled workflow';
+        const name = cleanText(event.target.value) || (scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow');
         try {
           await api().workflows.patch(orgId(), state.workflow.id, { name });
           state.workflow = { ...state.workflow, name };
           if (state.workflowDef) state.workflowDef.name = name;
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not rename the workflow.'), false);
+          showToast(toastTitle(), errorMessage(error, `Could not rename the ${scriptsOnly ? 'script' : 'workflow'}.`), false);
         }
       });
       root.querySelector('[data-wf-setup]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('setup'));
@@ -3025,7 +3084,7 @@
             openThemeEditor({ ...theme, ...createdTheme, definition: createdTheme.definition || theme.definition || definition });
           } catch (error) {
             button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not create the theme.'), false);
+            showToast(toastTitle(), errorMessage(error, 'Could not create the theme.'), false);
           }
         });
       }
@@ -3157,7 +3216,7 @@
         await store.publish();
         if (store.status === 'published') {
           state.theme = { ...state.theme, ...objectValue(store.theme) };
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(store.theme?.current_version), true);
+          showToast(toastTitle(), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(store.theme?.current_version), true);
         }
       });
       nameBar.querySelector('[data-theme-name]').addEventListener('change', async (event) => {
@@ -3166,7 +3225,7 @@
           await api().themes.patch(orgId(), themeId, { name });
           state.theme = { ...state.theme, name };
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates"), errorMessage(error, 'Could not rename the theme.'), false);
+          showToast(toastTitle(), errorMessage(error, 'Could not rename the theme.'), false);
         }
       });
       const backLabel = state.themeFrom ? firstText(state.themeFrom.template?.name, globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template') : themeText('theme_widgets_back', 'Themes');
@@ -3250,6 +3309,31 @@
     }
 
     // ---------------------------------------------------------------- boot
+    if (scriptsOnly) {
+      loadCatalog();
+      loadLists();
+      return {
+        /** Opens one call script in the editor (the Call Center's "Open script"). */
+        async open(id){
+          let row = arrayValue(state.workflows).find((workflow) => cleanText(workflow.id) === cleanText(id));
+          if (!row) row = objectValue(objectValue(await api().workflows.get(orgId(), id).catch(() => null)).workflow);
+          if (cleanText(row.id) && !state.destroyed) openWorkflowEditor(row);
+        },
+        setActive(active){ state.active = active !== false; if (!state.active) { closeFloatingMenu(); releaseEditorSidebar(); } else if (state.view === 'list') loadLists(); },
+        update(){},
+        destroy(){
+          state.destroyed = true;
+          closeVersions();
+          state.listTools?.destroy();
+          clearTimeout(cardsTimer);
+          closeFloatingMenu();
+          clearTimeout(state.listRetryTimer);
+          destroyWorkflowEditorHandle();
+          releaseEditorSidebar();
+          root.innerHTML = '';
+        }
+      };
+    }
     if (embedded) {
       root.innerHTML = `<div class="fmdx-state" style="margin:48px auto"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_dbcfeaabac54d0","Opening template") ?? "Opening template")}</strong></div>`;
       api().templates.get(orgId(), cleanText(embed.templateId))

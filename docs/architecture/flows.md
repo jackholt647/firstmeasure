@@ -1972,6 +1972,9 @@ the run keeps `call_id`. `comms/calls/flow-runs.ts` owns the link.
   dropped) and dropped the table. `script_answers`, the `call-scripts` routes and
   the Comms Scripts editor are gone; Comms › Scripts lists call flows and opens
   them in the flow editor (`FirstMateFlowEditor.open`) or a preview.
+- **Call scripts are workflows (2026-12-21).** Comms › Call scripts is now Templates' workflows
+  list and editor showing only call scripts; publishing one compiles the `call` flow calls play,
+  under the script's id. See [call scripts](call-scripts.md).
 
 ### The New menu
 
