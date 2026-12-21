@@ -339,7 +339,10 @@
     };
   })();
 
-  const labelText = (value, L) => typeof value === 'function' ? text(value(L)) : text(value);
+  /** A kind's title may be a function of the language and the widget (a platform_widget is titled by its entry). */
+  const labelText = (value, L, widget) => typeof value === 'function' ? text(value(L, widget)) : text(value);
+  /** A kind's icon for one widget: its iconFor(widget), else its icon. */
+  const iconOf = (def, widget) => text(widget && typeof def?.iconFor === 'function' ? def.iconFor(widget) : '') || def?.icon || 'fa-square';
   /** A kind's own labels go through its L (its language namespace) when it has one; the library's own (dash_*) stay the host's. */
   const kindL = (def, L) => typeof def?.L === 'function' ? (key, fallback, vars) => (/^dash_/.test(String(key)) ? L : def.L)(key, fallback, vars) : L;
   const styleIds = (def) => arr(def?.styles).map((s) => s.id);
@@ -371,8 +374,8 @@
 
   // ---- One tile's chrome -----------------------------------------------------------------------------------------
   function headHtml(def, widget, L, { menu = true, edit = true } = {}){
-    const title = text(widget.title) || labelText(def?.title, L) || widget.kind;
-    return `<header class="fmd-head">${edit ? `<button type="button" class="fmd-ib fmd-grip" data-fmd-grip aria-label="${esc(L('dash_move_name', 'Move {name}', { name: title }))}" title="${esc(L('dash_drag_to_move', 'Drag to move'))}"><i class="fas fa-grip-vertical" aria-hidden="true"></i></button>` : ''}<span class="fmd-icon"><i class="fas ${esc(def?.icon || 'fa-square')}" aria-hidden="true"></i></span><h3>${esc(title)}</h3><span class="fmd-key" data-fmd-key></span><div class="fmd-tools" data-fmd-head></div>${menu ? `<button type="button" class="fmd-ib fmd-restore" data-fmd-restore aria-label="${esc(L('dash_restore_name', 'Restore {name}', { name: title }))}" title="${esc(L('dash_restore', 'Restore'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button><button type="button" class="fmd-ib fmd-dots" data-fmd-menu aria-haspopup="menu" aria-expanded="false" aria-label="${esc(L('dash_widget_menu', '{name} options', { name: title }))}" title="${esc(L('dash_widget_options', 'Widget options'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>` : ''}${edit ? `<button type="button" class="fmd-ib fmd-x" data-fmd-remove aria-label="${esc(L('dash_remove_name', 'Remove {name}', { name: title }))}" title="${esc(L('dash_remove', 'Remove'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</header><div class="fmd-body"></div>${edit ? `<button type="button" class="fmd-resize" data-fmd-resize aria-label="${esc(L('dash_resize_name', 'Width of {name}', { name: title }))}" title="${esc(L('dash_drag_to_resize', 'Drag to change the width'))}"></button><span class="fmd-size" aria-hidden="true"></span>` : ''}`;
+    const title = text(widget.title) || labelText(def?.title, L, widget) || widget.kind;
+    return `<header class="fmd-head">${edit ? `<button type="button" class="fmd-ib fmd-grip" data-fmd-grip aria-label="${esc(L('dash_move_name', 'Move {name}', { name: title }))}" title="${esc(L('dash_drag_to_move', 'Drag to move'))}"><i class="fas fa-grip-vertical" aria-hidden="true"></i></button>` : ''}<span class="fmd-icon"><i class="fas ${esc(iconOf(def, widget))}" aria-hidden="true"></i></span><h3>${esc(title)}</h3><span class="fmd-key" data-fmd-key></span><div class="fmd-tools" data-fmd-head></div>${menu ? `<button type="button" class="fmd-ib fmd-restore" data-fmd-restore aria-label="${esc(L('dash_restore_name', 'Restore {name}', { name: title }))}" title="${esc(L('dash_restore', 'Restore'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button><button type="button" class="fmd-ib fmd-dots" data-fmd-menu aria-haspopup="menu" aria-expanded="false" aria-label="${esc(L('dash_widget_menu', '{name} options', { name: title }))}" title="${esc(L('dash_widget_options', 'Widget options'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>` : ''}${edit ? `<button type="button" class="fmd-ib fmd-x" data-fmd-remove aria-label="${esc(L('dash_remove_name', 'Remove {name}', { name: title }))}" title="${esc(L('dash_remove', 'Remove'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</header><div class="fmd-body"></div>${edit ? `<button type="button" class="fmd-resize" data-fmd-resize aria-label="${esc(L('dash_resize_name', 'Width of {name}', { name: title }))}" title="${esc(L('dash_drag_to_resize', 'Drag to change the width'))}"></button><span class="fmd-size" aria-hidden="true"></span>` : ''}`;
   }
 
   /** Whether a widget has settings now: a kind's settings function may return none for a widget (an empty list). */
@@ -490,7 +493,9 @@
     const current = () => arr(typeof options.widgets === 'function' ? options.widgets() : options.widgets).map((w) => ({ ...w }));
     const listNow = () => preview || current();
     const defOf = (kind) => kinds.get(kind);
-    const titleOf = (w) => text(w.title) || labelText(defOf(w.kind)?.title, kindL(defOf(w.kind), L)) || w.kind;
+    /** A widget's height spec: its kind's, with what its handle gives for this widget (handle.height() → { grow, min }). */
+    const heightOf = (w) => { const own = instances.get(w.id)?.ctl?.handle?.height?.(); return own && typeof own === 'object' ? { ...obj(defOf(w.kind)?.height), ...own } : obj(defOf(w.kind)?.height); };
+    const titleOf = (w) => text(w.title) || labelText(defOf(w.kind)?.title, kindL(defOf(w.kind), L), w) || w.kind;
     const change = (next, action) => { if (!menu?.settings) closeMenu(); if (/^(add|remove|minimize|restore)$/.test(action)) flipNext = true; options.onChange?.(next.map((w) => ({ ...w })), { action }); };
     const newId = (list) => {
       if (typeof options.newId === 'function') return options.newId(list);
@@ -548,7 +553,8 @@
         if (t.dataset.style !== style) t.dataset.style = style;
         const s = String(span(w.span)); if (t.dataset.span !== s) t.dataset.span = s;
         if (t.classList.contains('is-min') !== !!w.minimized) t.classList.toggle('is-min', !!w.minimized);
-        if (t.classList.contains('is-grow') !== Number(obj(def?.height).grow) > 0) t.classList.toggle('is-grow', Number(obj(def?.height).grow) > 0);
+        const grows = Number(heightOf(w).grow) > 0;
+        if (t.classList.contains('is-grow') !== grows) t.classList.toggle('is-grow', grows);
         if (expanding.delete(w.id)) { t.classList.add('is-expanding'); setTimeout(() => t.classList.remove('is-expanding'), 220); }
         if (grid.children[i] !== t) grid.insertBefore(t, grid.children[i] || null);
         // A tile drawn before its kind registered, or retitled, gets its chrome once (the body is kept).
@@ -590,7 +596,7 @@
           const shared = row.items.length > 1, part = span(it.widget.span) < COLS;
           if (t.classList.contains('is-shared') !== shared) t.classList.toggle('is-shared', shared);
           if (t.classList.contains('is-part') !== part) t.classList.toggle('is-part', part);
-          const h = `${Math.max(176, Number(obj(defOf(it.widget.kind)?.height).min) || 0)}px`;
+          const h = `${Math.max(176, Number(heightOf(it.widget).min) || 0)}px`;
           if (t.style.getPropertyValue('--fmd-h') !== h) t.style.setProperty('--fmd-h', h);
         }
       });
@@ -708,11 +714,11 @@
         const avail = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - (editing && bar ? bar.offsetHeight + 10 : 0);
         let fixed = (rows.length - 1) * GAP;
         const spec = rows.map((row) => {
-          const live = row.items.map((it) => it.widget).filter((w) => !w.minimized && Number(obj(defOf(w.kind)?.height).grow) > 0);
+          const live = row.items.map((it) => it.widget).filter((w) => !w.minimized && Number(heightOf(w).grow) > 0);
           if (!live.length) { const h = Math.max(0, ...row.items.map((it) => naturalHeight(instances.get(it.widget.id)))); fixed += h; return { natural: h }; }
           let min = 0, cap = 0, weight = 0;
           for (const w of live) {
-            const h = obj(defOf(w.kind).height), inst = instances.get(w.id), handle = inst?.ctl?.handle;
+            const h = heightOf(w), inst = instances.get(w.id), handle = inst?.ctl?.handle;
             const over = inst ? inst.tile.offsetHeight - inst.body.offsetHeight : 0;
             const wantMin = Number(handle?.minHeight?.()) || 0, wantMax = Number(handle?.preferredHeight?.()) || 0;
             min = Math.max(min, Number(h.min) || 120, wantMin ? Math.ceil(over + wantMin) : 0);
@@ -1491,8 +1497,19 @@
     if (project && (!entry || targets.includes('project'))) return { scope: 'project', organizationId: org, projectId: project };
     return { scope: 'organization', organizationId: org };
   };
+  /** The catalog entry a platform_widget shows (options.widget "id@version"), once the catalog has loaded. */
+  const platformEntryOf = (widget) => { const [id, version = '1'] = text(obj(widget?.options).widget).split('@'); return platformEntries().find((d) => d.id === id && String(d.version) === version) || null; };
+  /** The mounted widgets by dashboard and widget id, for their menu items. */
+  const platformMounted = new Map();
+  const platformMountKey = (ctx, widget) => `${text(ctx?.hostId)}|${text(widget?.id || ctx?.id)}`;
+  /** A value the host's context names by path ("day.statChoices"): called when it is a function. */
+  const fromHost = (context, path) => {
+    const parts = text(path).split('.'), name = parts.pop(), owner = parts.length ? getPath(obj(context), parts.join('.')) : obj(context), v = owner?.[name];
+    return typeof v === 'function' ? v.call(owner) : v;
+  };
   pool.register('platform_widget', {
-    title: (L) => L('dash_pw_title', 'Widget'), icon: 'fa-puzzle-piece',
+    title: (L, widget) => text(platformEntryOf(widget)?.title) || L('dash_pw_title', 'Widget'), icon: 'fa-puzzle-piece',
+    iconFor: (widget) => text(platformEntryOf(widget)?.icon),
     description: (L) => L('dash_pw_description', 'A form, a to-do list or another widget from the library'),
     span: 6, minSpan: 4, height: { grow: 1, min: 200 },
     settings: (widget, ctx) => {
@@ -1500,17 +1517,41 @@
       const scope = { ...obj(ctx?.hostScope), ...obj(ctx?.scope) };
       const entries = platformEntries().filter((d) => platformFits(d, scope, provided, ctx?.hostId));
       const L = ctx?.L || plainL;
+      // The entry's own settings fill its config: a field's choices come from the host's context (choicesFrom names a
+      // value there, [{ value | id, label }]) or from the configSchema's enum.
+      const entry = platformEntryOf(widget), schema = obj(obj(entry?.configSchema).properties);
+      const own = arr(entry?.settings).filter((f) => f?.key).map((f) => {
+        const enumOf = arr(obj(schema[f.key]).enum).length ? arr(obj(schema[f.key]).enum) : arr(obj(obj(schema[f.key]).items).enum);
+        const choices = (f.choicesFrom ? arr(fromHost(ctx?.hostContext, f.choicesFrom)) : enumOf).map((c) => (c && typeof c === 'object' ? { value: c.value ?? c.id, label: c.label || c.title || String(c.value ?? c.id) } : { value: c, label: String(c) }));
+        const label = f.labelKey ? L(f.labelKey, f.label || f.key) : (f.label || f.key);
+        const key = `options.config.${f.key}`;
+        return f.type === 'multi' || f.type === 'list' ? { key, type: 'list', label, choices } : f.type === 'select' ? { key, type: 'select', label, options: [{ value: '', label: '—' }, ...choices] } : { key, type: 'text', label };
+      });
       return [{ key: 'title', type: 'text', label: L('dash_title', 'Title') },
-        { key: 'options.widget', type: 'select', label: L('dash_pw_pick', 'Widget'), options: [{ value: '', label: '—' }, ...entries.map((d) => ({ value: `${d.id}@${d.version}`, label: d.title }))] }];
+        { key: 'options.widget', type: 'select', label: L('dash_pw_pick', 'Widget'), options: [{ value: '', label: '—' }, ...entries.map((d) => ({ value: `${d.id}@${d.version}`, label: d.title }))] }, ...own];
     },
+    // The entry's menu items are data ({ id, label, labelKey?, icon }); running one asks the widget (its renderer's action).
+    menu: (widget, ctx) => arr(platformEntryOf(widget)?.menu).filter((m) => m?.id).map((m) => ({
+      icon: m.icon || 'fa-circle', label: m.labelKey ? (ctx?.L || plainL)(m.labelKey, m.label || m.id) : (m.label || m.id),
+      run: (anchor) => platformMounted.get(platformMountKey(ctx, widget))?.()?.action?.(m.id, { anchor })
+    })),
     unbound: (widget, ctx) => text(obj(widget?.options).widget) ? null : { icon: 'fa-puzzle-piece', title: (ctx?.L || plainL)('dash_pw_unbound_title', 'Choose a widget'), text: (ctx?.L || plainL)('dash_pw_unbound_text', 'Pick what this shows in its settings.'), action: typeof ctx?.openSettings === 'function' ? { label: (ctx?.L || plainL)('dash_scope_missing_action', 'Choose one'), icon: 'fa-sliders', run: () => ctx.openSettings() } : undefined },
     mount(host, ctx){
-      let handle = null, key = '', sameRef = '', last = ctx, gone = false;
+      let handle = null, key = '', sameRef = '', last = ctx, gone = false, size = null, entryNow = null;
+      // A widget that says what its content can use and needs ({ preferred, min }, from its content alone) is sized by
+      // that; one that never says keeps the kind's height.
+      const onSize = (next) => {
+        const value = { preferred: Math.max(0, Number(next?.preferred) || 0), min: Math.max(0, Number(next?.min) || 0) };
+        if (size && size.preferred === value.preferred && size.min === value.min) return;
+        size = value; last?.relayout?.();
+      };
+      const mountKey = platformMountKey(ctx, ctx.widget);
+      platformMounted.set(mountKey, () => handle);
       const draw = (c) => {
         last = c;
         platformEntries();
         const [id, version = '1'] = text(obj(c.options).widget).split('@');
-        const entry = platformList.find((d) => d.id === id && String(d.version) === version) || null;
+        const entry = entryNow = platformList.find((d) => d.id === id && String(d.version) === version) || null;
         // Its entry says what the scope fills in: wait for the catalog rather than mount it without (once).
         if (!entry && platformCatalog && !platformList.length) {
           if (key !== 'waiting') { key = 'waiting'; host.innerHTML = ''; placeholder(host, { icon: 'fa-hourglass', text: c.L('dash_widget_loading', 'Loading…') }); platformCatalog.then(() => { if (!gone && key === 'waiting') draw(last); }); }
@@ -1520,15 +1561,15 @@
         // The scope fills what the entry maps (a day as its date); the widget's own config wins.
         const filled = scopeConfigOf(entry, { ...obj(c.hostScope), ...obj(c.scope) }), config = { ...filled.config, ...obj(obj(c.options).config) };
         const gaps = filled.missing.filter((path) => !present(config[Object.keys(obj(entry?.scopeConfig)).find((k) => obj(entry.scopeConfig)[k] === path)]));
-        const widgetContext = { ...obj(c.hostContext), surface: 'dashboard', target };
+        const widgetContext = { ...obj(c.hostContext), surface: 'dashboard', target, onSize };
         const same = JSON.stringify([id, version, target]), k = JSON.stringify([id, version, target, config, gaps]); if (k === key) return;
         // Only its configuration changed (the window moved to another day): the runtime updates it in place.
         if (handle && !gaps.length && key && sameRef === same && typeof handle.configure === 'function') {
           key = k;
-          Promise.resolve(handle.configure({ ...config })).then(() => handle?.refresh?.(widgetContext)).catch(() => {});
+          Promise.resolve(handle.configure({ ...config }, { inPlace: true, context: widgetContext })).catch(() => {});
           return;
         }
-        key = k; sameRef = same;
+        key = k; sameRef = same; size = null;
         try { handle?.destroy?.(); } catch (_) {}
         handle = null; host.innerHTML = '';
         if (gaps.length) {
@@ -1542,7 +1583,15 @@
         handle = window.FirstMateWidgets.mount(el, { id, version, target, config: { ...config } }, widgetContext);
       };
       draw(ctx);
-      return { update: draw, destroy(){ gone = true; try { handle?.destroy?.(); } catch (_) {} handle = null; host.innerHTML = ''; } };
+      return {
+        update: draw,
+        // A widget its entry sizes by content (sizing.mode "content") is a natural row; one that reports its size may be
+        // as small as it says.
+        height: () => (obj(entryNow?.sizing).mode === 'content' ? { grow: 0 } : size ? { min: 80 } : null),
+        preferredHeight: () => size?.preferred || 0,
+        minHeight: () => size?.min || 0,
+        destroy(){ gone = true; if (platformMounted.get(mountKey)?.() === handle) platformMounted.delete(mountKey); try { handle?.destroy?.(); } catch (_) {} handle = null; host.innerHTML = ''; }
+      };
     }
   });
 

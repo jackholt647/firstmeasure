@@ -128,7 +128,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261221-hosts'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-hosts'), versionedBundle('crm/overview-schedule.js', '20261219-sch2'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261221-gp700'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261215-stage-head2')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261221-pw'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-hosts'), versionedBundle('crm/overview-schedule.js', '20261219-sch2'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261221-gp700'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261215-stage-head2')]
     },
     {
       id: 'portal.contacts',
@@ -447,7 +447,7 @@
       portalTabId: 'scheduling',
       settingsTabId: 'scheduling',
       // The day window (libraries/day-view) draws a day on the one dashboard renderer.
-      bundles: [bookingBundle, versionedBundle('../platform-dashboard/dashboard.js', '20261221-hosts'), versionedBundle('../day-view/day-view.js', '20261221-hosts'), schedulingAppBundle]
+      bundles: [bookingBundle, versionedBundle('../platform-dashboard/dashboard.js', '20261221-pw'), versionedBundle('../day-view/day-view.js', '20261221-pw'), schedulingAppBundle]
     },
     {
       id: 'portal.training',
@@ -601,7 +601,7 @@
       },
       bundles: [
         versionedBundle('../stats-api/stats-api.js', '20260722-stats-v10'),
-        versionedBundle('../platform-dashboard/dashboard.js', '20261221-hosts'),
+        versionedBundle('../platform-dashboard/dashboard.js', '20261221-pw'),
         versionedBundle('stats/app.js', '20261221-hosts')
       ]
     },

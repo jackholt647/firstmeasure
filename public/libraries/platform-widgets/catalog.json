@@ -3494,7 +3494,8 @@
       "additionalProperties": false
     },
     "sources": [],
-    "actions": []
+    "actions": [],
+    "icon": "fa-timeline"
   },
   {
     "id": "schedule.day_availability",
@@ -3531,7 +3532,16 @@
       "additionalProperties": false
     },
     "sources": [],
-    "actions": []
+    "actions": [],
+    "icon": "fa-user-clock",
+    "menu": [
+      {
+        "id": "set_availability",
+        "label": "Set availability",
+        "labelKey": "dash_set_availability",
+        "icon": "fa-calendar-check"
+      }
+    ]
   },
   {
     "id": "schedule.day_stats",
@@ -3579,7 +3589,17 @@
       "additionalProperties": false
     },
     "sources": [],
-    "actions": []
+    "actions": [],
+    "icon": "fa-chart-column",
+    "settings": [
+      {
+        "key": "stats",
+        "type": "multi",
+        "label": "Show",
+        "labelKey": "dash_show",
+        "choicesFrom": "day.statChoices"
+      }
+    ]
   },
   {
     "id": "dashboard.widget",

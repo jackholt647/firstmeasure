@@ -513,19 +513,37 @@ const HOSTED_POOL = {
 const CATALOG = [
   { id: 'sched.day', version: '1', title: 'The day', surfaces: ['dashboard'], targets: ['organization'], scopeConfig: { date: 'period.day' }, hosts: ['schedule_day'] },
   { id: 'who.on', version: '1', title: 'Who is on', surfaces: ['dashboard'], targets: ['organization'], scopeConfig: { date: 'period.day' } },
-  { id: 'forms.preview', version: '1', title: 'Form', surfaces: ['dashboard'], targets: ['organization'] }
+  { id: 'forms.preview', version: '1', title: 'Form', surfaces: ['dashboard'], targets: ['organization'] },
+  // A full tile from data alone: its icon, a menu item the renderer runs, and settings whose choices the host gives.
+  { id: 'day.numbers', version: '1', title: 'Numbers', icon: 'fa-chart-column', surfaces: ['dashboard'], targets: ['organization'], scopeConfig: { date: 'period.day' },
+    configSchema: { type: 'object', properties: { date: { type: 'string' }, stats: { type: 'array', items: { type: 'string' } }, look: { type: 'string', enum: ['tiles', 'row'] } } },
+    menu: [{ id: 'export', label: 'Export', icon: 'fa-download' }],
+    settings: [{ key: 'stats', type: 'multi', label: 'Show', choicesFrom: 'day.statChoices' }, { key: 'look', type: 'select', label: 'Look' }] }
 ];
-const hostedHarness = (host, period) => `<!doctype html><html><head><meta charset="utf-8">
+const hostedHarness = (host, period, { widget = 'who.on@1', context = "{ day: 'the loaded day' }", frame = false } = {}) => `<!doctype html><html><head><meta charset="utf-8">
 <script>window.__FM_DASHBOARD_POOL = ${JSON.stringify(HOSTED_POOL)};
 window.mounted = [];
-window.FirstMateWidgets = { list: async () => ${JSON.stringify(CATALOG)}, mount(el, ref, context){ window.mounted.push({ ref, day: context.day, surface: context.surface }); el.textContent = 'mounted ' + ref.id; return { configure(config){ window.configured.push(config); }, refresh(context){ window.refreshed.push(context.day); }, destroy(){} }; } };
-window.configured = []; window.refreshed = []; window.period = ${JSON.stringify(period)};</script>
-<script src="/libraries/platform-dashboard/dashboard.js"></script></head><body><div id="dash"></div>
+window.FirstMateWidgets = { list: async () => ${JSON.stringify(CATALOG)}, mount(el, ref, context){ window.mounted.push({ ref, day: typeof context.day === 'string' ? context.day : 'day', surface: context.surface }); window.widgetContext = window.widgetContext || context; el.textContent = 'mounted ' + ref.id; return { configure(config, how){ window.configured.push(config); if (how?.inPlace) window.refreshed.push(how.context.day); }, refresh(context){ window.refreshed.push(context.day); }, action(id, detail){ window.actions.push([id, !!detail?.anchor]); }, destroy(){} }; } };
+window.configured = []; window.refreshed = []; window.actions = []; window.period = ${JSON.stringify(period)};</script>
+<script src="/libraries/platform-dashboard/dashboard.js"></script></head><body style="margin:0">${frame ? '<div id="frame" style="height:600px;overflow:hidden"><div id="dash"></div></div>' : '<div id="dash"></div>'}
 <script>
-window.widgets = [{ id: 'w', kind: 'platform_widget', span: 6, options: { widget: 'who.on@1' } }];
+window.widgets = [{ id: 'w', kind: 'platform_widget', span: 12, options: { widget: ${JSON.stringify(widget)} } }];
 window.dash = FirstMateDashboard.mount(document.getElementById('dash'), { host: ${JSON.stringify(host)}, scope: () => ({ organization: 'o1', period: window.period }),
-  context: () => ({ day: 'the loaded day' }), widgets: () => window.widgets, onChange(next){ window.widgets = next; window.dash.update(); } });
+  ${frame ? "frame: () => document.getElementById('frame'), " : ''}context: () => (${context}), widgets: () => window.widgets, onChange(next){ window.widgets = next; window.dash.update(); } });
 </script></body></html>`;
+
+const openHosted = async (host, period, options) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.errors = []; page.on('pageerror', (e) => page.errors.push(e.message));
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/h.html') return route.fulfill({ status: 200, contentType: 'text/html', body: hostedHarness(host, period, options) });
+      try { return route.fulfill({ status: 200, contentType: 'application/javascript', body: await readFile(path.join(PUBLIC, url.pathname)) }); }
+      catch { return route.fulfill({ status: 404, body: '' }); }
+    });
+    await page.goto('http://dash.test/h.html');
+    return page;
+};
 
 test("hosts: host-bound kinds stay in their host's picker; platform_widget fills config from scope and passes the host's context", async () => {
   const open = async (host, period) => {
@@ -552,7 +570,7 @@ test("hosts: host-bound kinds stay in their host's picker; platform_widget fills
   await day.evaluate(() => window.dash.edit(true));
   await day.click('[data-fmd-widget="w"] [data-fmd-menu]');
   await day.click('[data-fmd-settings]');
-  assert.deepEqual(await day.$$eval('.fmd-settings select option', (os) => os.map((o) => o.value)), ['', 'sched.day@1', 'who.on@1', 'forms.preview@1']);
+  assert.deepEqual(await day.$$eval('.fmd-settings select option', (os) => os.map((o) => o.value)), ['', 'sched.day@1', 'who.on@1', 'forms.preview@1', 'day.numbers@1']);
   assert.deepEqual(day.errors, []);
   await day.close();
 
@@ -568,4 +586,45 @@ test("hosts: host-bound kinds stay in their host's picker; platform_widget fills
   assert.deepEqual(await stats.$$eval('.fmd-settings select option', (os) => os.map((o) => o.value)), ['', 'forms.preview@1']);
   assert.deepEqual(stats.errors, []);
   await stats.close();
+});
+
+test('platform_widget: the widget sizes its tile with onSize, its entry adds menu items and settings, and titles the tile', async () => {
+  const page = await openHosted('schedule_day', { from: '2026-12-21', through: '2026-12-21' }, { widget: 'day.numbers@1', frame: true,
+    context: "{ day: { statChoices(){ return this.defs; }, defs: [{ id: 'sales', label: 'Sales' }, { id: 'jobs', label: 'Jobs' }] } }" });
+  await page.waitForFunction(() => window.mounted.length > 0);
+  // Title and icon are the entry's.
+  assert.deepEqual(await page.$eval('[data-fmd-widget="w"]', (t) => [t.querySelector('h3').textContent, t.querySelector('.fmd-icon i').className]), ['Numbers', 'fas fa-chart-column']);
+  // Size: beside a row that can use any height, it shares the frame until it says; then it is what its content can use.
+  await page.evaluate(() => { window.widgets = [...window.widgets, { id: 'open', kind: 'platform_widget', span: 12, options: { widget: 'who.on@1' } }]; window.dash.update(); });
+  await page.waitForFunction(() => window.mounted.length === 2);
+  const body = () => page.$eval('[data-fmd-widget="w"] .fmd-body', (b) => Math.round(b.getBoundingClientRect().height));
+  await page.waitForTimeout(200);
+  assert.ok(await body() > 200, `shares the frame before it reports, got ${await body()}`);
+  assert.equal(typeof await page.evaluate(() => typeof window.widgetContext.onSize), 'string');
+  await page.evaluate(() => window.widgetContext.onSize({ preferred: 150, min: 90 }));
+  await page.waitForFunction(() => document.querySelector('[data-fmd-widget="w"] .fmd-body').getBoundingClientRect().height < 200);
+  assert.ok(Math.abs(await body() - 150) <= 2, `150 tall, got ${await body()}`);
+  // Menu: the entry's item runs the widget's action with its anchor.
+  await page.click('[data-fmd-widget="w"] [data-fmd-menu]');
+  const item = await page.locator('.fmd-pop [role="menuitem"]', { hasText: 'Export' });
+  await item.click();
+  assert.deepEqual(await page.evaluate(() => window.actions), [['export', true]]);
+  if (await page.$('.fmd-pop')) await page.keyboard.press('Escape');
+  await page.waitForSelector('.fmd-pop', { state: 'detached' });
+  // Settings: choices from the host's context (choicesFrom), else the schema's enum; they write options.config.
+  await page.evaluate(() => window.dash.edit(true));
+  await page.waitForSelector('[data-fmd-widget="w"] [data-fmd-grip]');
+  await page.waitForTimeout(300);
+  await page.click('[data-fmd-widget="w"] [data-fmd-menu]');
+  await page.click('[data-fmd-settings]');
+  const text = await page.textContent('.fmd-settings');
+  assert.ok(/Show/.test(text) && /Sales/.test(text) && /Jobs/.test(text), text);
+  assert.deepEqual(await page.$$eval('.fmd-settings select', (ss) => ss.map((s) => [...s.options].map((o) => o.value))), [['', 'sched.day@1', 'who.on@1', 'forms.preview@1', 'day.numbers@1'], ['', 'tiles', 'row']]);
+  await page.selectOption('.fmd-settings select >> nth=1', 'row');
+  await page.waitForFunction(() => window.widgets[0].options?.config?.look === 'row');
+  // A configuration change updates the widget in place with its scope's date kept.
+  await page.waitForFunction(() => window.configured.length > 0);
+  assert.deepEqual(await page.evaluate(() => [window.mounted.length, window.configured.at(-1)]), [2, { date: '2026-12-21', look: 'row' }]);
+  assert.deepEqual(page.errors, []);
+  await page.close();
 });
