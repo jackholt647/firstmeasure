@@ -26,7 +26,7 @@
   };
   const bookingBundle = versionedBundle('../appointment-booking/booking.js', '20261124-gp181');
   // Scheduling's calendar, also drawn by Crew's Schedule tab in its crew mode (GP-564).
-  const schedulingAppBundle = versionedBundle('scheduling/app.js', '20261221-day3');
+  const schedulingAppBundle = versionedBundle('scheduling/app.js', '20261221-day4');
   const priorityFieldsBundle = versionedBundle('../priority-fields/priority-fields.js', '20261015-ready-event');
   const gifDisplayBundle=versionedBundle('../platform-widgets/gifs.js','20261012-composer-media-fixes-v1');
   // What the project Financials tab and each of its versions load besides its own file.
@@ -443,7 +443,7 @@
       portalTabId: 'scheduling',
       settingsTabId: 'scheduling',
       // The day window (libraries/day-view) draws a day on the one dashboard renderer.
-      bundles: [bookingBundle, versionedBundle('../platform-dashboard/dashboard.js', '20261215-pop2'), versionedBundle('../day-view/day-view.js', '20261221-day3'), schedulingAppBundle]
+      bundles: [bookingBundle, versionedBundle('../platform-dashboard/dashboard.js', '20261215-pop2'), versionedBundle('../day-view/day-view.js', '20261221-day4'), schedulingAppBundle]
     },
     {
       id: 'portal.training',
