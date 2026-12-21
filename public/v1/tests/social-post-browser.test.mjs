@@ -4,12 +4,12 @@ import { chromium } from "playwright-core";
 import { fileURLToPath } from "node:url";
 import { assess, postSchema } from "../social/posts.ts";
 const file = (name) => fileURLToPath(new URL("../../" + name, import.meta.url));
-test("compose, accept suggestions, design artwork, check restrictions, share and schedule", async () => {
+test("compose with live previews, the agent writes in place, design artwork, check restrictions, share and schedule", async () => {
   const b = await chromium.launch({
     executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe",
   });
   try {
-    const page = await b.newPage({ viewport: { width: 840, height: 1040 } });
+    const page = await b.newPage({ viewport: { width: 900, height: 700 } });
     page.setDefaultTimeout(4000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -67,6 +67,7 @@ test("compose, accept suggestions, design artwork, check restrictions, share and
       };
     });
     await page.addScriptTag({ path: file("libraries/flows/agentic-social-post.js") });
+    await page.addStyleTag({ content: "main{height:660px;display:flex;flex-direction:column}" });
     await page.evaluate(() => {
       window.widget = source.mount(document.querySelector("main"), {
         conversation: {},
@@ -78,49 +79,65 @@ test("compose, accept suggestions, design artwork, check restrictions, share and
     });
     const click = (id) => page.locator("[data-do=" + id + "]").click();
     const choose = (k) => page.locator("[data-channel=" + k + "]").click();
-    const wait = (text) => page.locator("[data-summary]").filter({ hasText: text }).waitFor();
+    const said = (text) => page.locator("[data-result]").filter({ hasText: text }).waitFor();
+    // Networks are logos; nothing asks for consent; the button says what will happen.
+    assert.equal(await page.locator("[data-consent]").count(), 0);
+    assert.equal(await page.getByText("Write with FirstMate").count(), 0);
     await choose("facebook");
     await choose("instagram");
-    await page.locator("[data-account=facebook]").fill("Ridge Roofing");
     await page.locator("[data-caption]").fill("Spring roof check");
-    await wait("Add a photo");
+    await said("Instagram");
     assert.equal(await page.locator("[data-do=deliver]").isDisabled(), true);
-    await click("write");
-    assert.match(await page.evaluate(() => window.said), /Spring roof/);
+    // A preview per chosen network, live with the text.
+    await page.locator("[data-preview=facebook]").filter({ hasText: "Spring roof check" }).waitFor();
+    await page.locator("[data-preview=instagram]").waitFor();
+    // The agent writes straight into the post: no suggestion to accept.
     await page.evaluate(() =>
-      widget.refresh({
-        set: { social_caption: "A fresh roof for spring. What would you like to know about a roof replacement?" },
-      }),
+      widget.refresh({ set: { social_caption: "A fresh roof for spring. What would you like to know about a roof replacement?" } }),
     );
-    assert.equal(await page.locator("textarea").inputValue(), "Spring roof check");
-    await click("accept");
+    assert.match(await page.locator("textarea").inputValue(), /fresh roof for spring/);
+    await page.locator("[data-preview=facebook]").filter({ hasText: "fresh roof" }).waitFor();
+    // The same render shown again does not undo what the person typed since.
+    await page.locator("[data-caption]").fill("A fresh roof for spring.");
+    await page.evaluate(() => widget.refresh({ set: { social_caption: "A fresh roof for spring. What would you like to know about a roof replacement?" } }));
+    assert.equal(await page.locator("textarea").inputValue(), "A fresh roof for spring.");
     await click("design");
     await page.locator("[data-headline]").fill("A fresh roof for spring");
     await page.locator("[data-brand]").fill("RIDGE ROOFING");
     await click("attach");
-    await wait("Facebook · Instagram");
+    await page.locator("[data-preview=instagram] .md img").waitFor();
+    await page.waitForFunction(() => !document.querySelector("[data-do=deliver]").disabled);
+    assert.match(await page.locator("[data-do=deliver]").innerText(), /Schedule reminder/);
     await click("save");
     await page.getByText("Saved", { exact: true }).waitFor();
-    await click("preview");
-    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/post.png", fullPage: true });
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/post.png" });
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.evaluate(() => (document.documentElement.dataset.fmTheme = "dark"));
-    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/phone.png", fullPage: true });
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/phone.png" });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.locator("[data-remove]").click();
-    await wait("Add a photo");
+    await page.locator("[data-remove]").click({ force: true });
+    await said("Instagram");
     await choose("instagram");
-    await wait("Facebook");
+    await page.waitForFunction(() => !document.querySelector("[data-do=deliver]").disabled);
     await click("now");
-    await page.locator("[data-consent]").check();
+    assert.match(await page.locator("[data-do=deliver]").innerText(), /Share/);
     await click("deliver");
     assert.match(await page.evaluate(() => window.shared), /fresh roof/);
-    await click("schedule");
+    // Later: a past time cannot be scheduled; a future one sets a reminder.
+    const when = async (value) =>
+      page.locator("[data-when]").evaluate((el, v) => {
+        el.value = v;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }, value);
+    await when("2001-01-01T09:00");
+    assert.equal(await page.locator("[data-do=later]").getAttribute("aria-pressed"), "true");
     assert.ok(await page.locator("[data-do=deliver]").isDisabled());
-    await page.locator("[data-consent]").check();
+    await when(new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10) + "T09:00");
     await click("deliver");
-    await page.getByText(/Reminder scheduled for/).waitFor();
-    assert.equal(await page.evaluate(() => calls.filter((c) => c.action.endsWith("schedule")).length), 1);
+    await said(/Reminder set for/);
+    const scheduled = await page.evaluate(() => calls.filter((c) => c.action.endsWith("schedule")));
+    assert.equal(scheduled.length, 1);
+    assert.ok(Date.parse(scheduled[0].p.start_at) > Date.now());
+    assert.ok(scheduled[0].p.time_zone);
     assert.deepEqual(errors, []);
   } finally {
     await b.close();

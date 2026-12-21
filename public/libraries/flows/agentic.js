@@ -111,7 +111,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261219-sch2';
+  const VERSION = '20261220-post1';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -294,6 +294,8 @@
       .fmaf-chips{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:#f2f4f7;min-width:0;max-width:60%;overflow-x:auto;scrollbar-width:none}
       .fmaf-chips::-webkit-scrollbar{display:none}
       .fmaf-chips:empty,.fmaf-break{display:none}
+      /* One tab is not a choice: no tab strip for a lone widget that is already showing. */
+      .fmaf:not(.is-phone) .fmaf-chips:has(>.fmaf-chip:only-child[aria-selected="true"]){display:none}
       @media(max-width:900px){.fmaf-break{display:block}}
       .fmaf-chip{display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
       .fmaf-chip i{font-size:11px}
