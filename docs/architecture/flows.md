@@ -670,7 +670,8 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
   or the agent (`agentic_flow_show { widget: "make", set: { make, name } }`, matched against the picker's names, which
   the page sends as ui_context `make_options`), makes it, and its editor opens in the same place: the template, theme
   and page workspaces open with `thread`, so the same conversation goes on there (their opening line follows the
-  question). Workflows still open their own editor (not agentic yet). Without the assistant or the flow, New opens the
+  question). A new website opens its starter home page there; a site's own New page buttons ask the same way (the web
+  editor's `embed.onNewPage`, with the site's page templates). Workflows still open their own editor (not agentic yet). Without the assistant or the flow, New opens the
   old dialogs; "Upload examples or more options" under the document kinds opens the document dialog. Call scripts
   (`scriptsOnly`) never come here: their New opens a blank script beside its agent (GP-706). Marketing and custom
   folders keep their own New.

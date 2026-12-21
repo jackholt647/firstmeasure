@@ -408,7 +408,8 @@
           panelRoot: web.host,
           roots: { main: web.host },
           // A page opens as the page workspace, with the same agentic player as a template or a theme.
-          embed: { section, agentic: agenticPlayer, onView: (view) => shell?.toggleAttribute('data-web-editing', view === 'editor') }
+          // A site's New page asks in New's workspace too (GP-707): false when it cannot open, so the dialog opens instead.
+          embed: { section, agentic: agenticPlayer, onNewPage: () => { if (state.maker) return true; void openMaker(section, { kind: 'page' }); return true; }, onView: (view) => shell?.toggleAttribute('data-web-editing', view === 'editor') }
         });
       }).catch((error) => {
         if (state.web !== web) return;
@@ -778,10 +779,10 @@
       else openNewTemplateModal();
     }
     /** What the section makes: { id, label, note?, icon?, html?, make(name) -> Promise<() => void> } (the opener of its editor). */
-    async function makeOptions(section){
+    async function makeOptions(section, { kind = '' } = {}){
       if (section === 'websites' || section === 'portal') {
         const handle = state.web?.handle;
-        const offered = arrayValue(await handle?.makeOptions?.().catch(() => []));
+        const offered = arrayValue(await handle?.makeOptions?.({ kind }).catch(() => []));
         return offered.map((option) => ({ ...option, make: async (name, thread) => { await handle.make(option.id, name, { thread }); return null; } }));
       }
       if (section === 'themes') {
@@ -863,16 +864,17 @@
       releaseEditorSidebar();
       render();
     }
-    async function openMaker(section){
+    async function openMaker(section, { kind = '' } = {}){
       if (state.maker) return;
       const token = { section };
       state.maker = token;
-      const fallback = () => { if (state.maker === token) state.maker = null; openNewDialog(section); };
-      const [player, options] = await Promise.all([agenticPlayer(MAKE_FLOW), makeOptions(section).catch((error) => { console.warn('[documents] what New makes', error); return []; })]);
+      // `kind: 'page'` (a site's New page button): its dialog is the web editor's own.
+      const fallback = () => { if (state.maker === token) state.maker = null; if (kind === 'page') state.web?.handle?.newPageDialog?.(); else openNewDialog(section); };
+      const [player, options] = await Promise.all([agenticPlayer(MAKE_FLOW), makeOptions(section, { kind }).catch((error) => { console.warn('[documents] what New makes', error); return []; })]);
       if (state.maker !== token || state.destroyed) return;
       if (!player || !options.length) { fallback(); return; }
       const titles = { templates: makeText('studio_make_document', 'New document'), workflows: makeText('m_71fab9f4454614', 'New workflow').trim(), themes: makeText('m_015bb33b569839', 'New theme').trim(), websites: makeText('studio_make_website', 'New website'), portal: makeText('studio_make_portal_page', 'New portal page') };
-      const title = titles[section] || titles.templates;
+      const title = kind === 'page' && section === 'websites' ? makeText('studio_make_page', 'New page') : titles[section] || titles.templates;
       // Over the section: its list stays as it is under the workspace, so the way back finds it unchanged.
       const lists = root.querySelector(':scope > [data-studio-lists]');
       lists?.style.setProperty('display', 'none');
