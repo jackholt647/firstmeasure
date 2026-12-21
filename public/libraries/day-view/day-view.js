@@ -66,7 +66,7 @@
     .fdv-tl-hour{position:absolute;left:-52px;right:0;border-top:1px solid var(--fm-border,rgba(15,23,42,.08));font-size:11px;color:var(--fm-text-muted,#667085)}
     .fdv-tl-hour span{display:inline-block;width:46px;text-align:right;transform:translateY(-50%);background:var(--fm-surface,#fff);padding-right:4px}
     .fdv-tl-item{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;min-width:0;overflow:hidden;padding:4px 7px;border:0;border-left:3px solid var(--fdv-c,#2563eb);border-radius:7px;background:color-mix(in srgb,var(--fdv-c,#2563eb) 12%,var(--fm-surface,#fff));color:var(--fm-text,#101828);font:inherit;font-size:12px;text-align:left;cursor:pointer}
-    .fdv-tl-item.flat{position:relative;inset:auto;width:100%}
+    .fdv-tl-item.flat{position:relative;inset:auto;width:100%;flex:none}
     .fdv-tl-item:hover,.fdv-tl-item:focus-visible{filter:brightness(.97);outline:2px solid color-mix(in srgb,var(--fdv-c,#2563eb) 45%,transparent);outline-offset:0}
     .fdv-tl-item strong{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .fdv-tl-item small{color:var(--fm-text-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

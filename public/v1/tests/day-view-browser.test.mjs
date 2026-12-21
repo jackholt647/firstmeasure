@@ -71,6 +71,7 @@ const measure = (page) => page.evaluate(() => {
     tiles: [...document.querySelectorAll('.fdv .fmd-tile')].map((t) => Math.round(t.getBoundingClientRect().height)),
     held: !!document.querySelector('[data-fmd-held]'),
     outerScroll: main.scrollHeight - main.clientHeight,
+    allDay: [...document.querySelectorAll('.fdv-tl-item.flat')].map((b) => b.scrollHeight - b.clientHeight),
     title: document.querySelector('.fdv-title')?.textContent || ''
   };
 });
@@ -91,8 +92,10 @@ for (const [width, height] of [[1280, 800], [1600, 1000]]) {
       assert.equal(now.held, false, `no held layout on ${now.title}`);
       assert.ok(now.outerScroll <= 1, `no outer scroll on ${now.title}`);
       assert.ok(now.tiles[2] > 40, `the numbers are shown on ${now.title}`);
+      assert.ok(now.allDay.every((h) => h <= 1), `all-day items are not squashed on ${now.title} (${now.allDay})`);
     }
     // The window's size does not change with the day, so neither do the rows.
+    assert.ok(seen.some((s) => s.allDay.length), 'a day with all-day work was seen');
     const rows = new Set(seen.map((s) => s.tiles.join(',')));
     assert.ok(rows.size <= 2, `tile heights hold across days (saw ${[...rows].join(' | ')})`);
     const top = seen.map((s) => s.tiles[0]);
