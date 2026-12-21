@@ -26,9 +26,17 @@
  *   modal.setStatus('saving'|'saved'|'error'|'notice'|'', text)   modal.refreshSummary()   modal.refreshActions()
  *   modal.setTabBadge(id, text)   modal.el
  *
- * Behaviour: focus is trapped and restored, Escape closes (after confirming
- * unsaved changes), tabs follow the arrow keys. Below 760px the modal is the
- * whole screen with the summary on top, collapsed to who it is.
+ *   icon: 'fa-user',                        // the window's title icon (also its minimized bar)
+ *
+ * GP-701: it is a shared entity window (docs/architecture/window-shell.md), the same kind as the project and contact
+ * windows: FirstMateWindows places it (modal by default, docked, floating, full screen, minimized) and
+ * FirstMateWindowShell draws its header (title row, tabs under it) and its left column, which the title opens and
+ * closes (remembered in this browser, `fm.people.summaryOpen`). Person, group, outside company, role and department
+ * windows are all this one window.
+ *
+ * Behaviour: in modal and full screen focus is trapped and restored and Escape closes (after confirming unsaved
+ * changes); docked or floating it is a window beside the page. Tabs follow the arrow keys. Below 760px it is the
+ * whole screen with the summary on top, collapsed to who it is. Every close dispatches `fm:people-entity-close`.
  */
 (function(){
   'use strict';
@@ -42,23 +50,30 @@
     const style = document.createElement('style');
     style.id = 'pp_modal_css';
     style.textContent = `
-      .pp-modal-back{position:fixed;inset:0;z-index:2147483300;display:grid;place-items:center;padding:24px;background:rgba(16,24,40,.46);opacity:0;transition:opacity .16s ease}
-      .pp-modal-back.open{opacity:1}
-      .pp-modal{position:relative;display:grid;grid-template-columns:292px minmax(0,1fr);width:min(1120px,100%);height:min(720px,100%);border-radius:16px;background:var(--pp-panel);box-shadow:0 32px 80px rgba(16,24,40,.32);overflow:hidden;transform:translateY(8px) scale(.985);transition:transform .2s cubic-bezier(.2,.8,.2,1)}
-      .pp-modal-back.open .pp-modal{transform:none}
-      .pp-modal-summary{display:flex;flex-direction:column;min-height:0;padding:26px 20px 18px;border-right:1px solid var(--pp-line);background:var(--pp-soft);overflow-y:auto;overscroll-behavior:contain}
+      /* The overlay is the window's stack element: a scrim in modal and full screen, nothing (and no pointer) docked or floating. */
+      .pp-win-overlay{position:fixed;inset:0;z-index:2147483300;display:flex;align-items:center;justify-content:center;background:rgba(11,16,24,.58);opacity:0;transition:opacity .16s ease}
+      .pp-win-overlay.open{opacity:1}
+      .pp-win-overlay.window-managed:not([data-window-mode="modal"]):not([data-window-mode="fullscreen"]){background:transparent;pointer-events:none}
+      .pp-win{position:relative;display:flex;flex-direction:column;width:min(1480px,94vw);height:min(940px,90vh);background:var(--pp-panel);box-shadow:0 36px 120px rgba(15,23,42,.28);overflow:hidden;pointer-events:auto}
+      .pp-win-overlay:not(.window-managed) .pp-win{border-radius:14px}
+      .pp-win[data-window="minimized"] .pp-win-content{display:none}
+      .pp-win-header{background:var(--pp-panel)}
+      .pp-win-identity>i{color:var(--primary-readable,var(--primary,#d93025));font-size:14px}
+      .pp-win-header>.pp-modal-actions{grid-row:2;grid-column:3;align-self:center;padding:0 6px}
+      .pp-win-overlay:not(.window-managed) .pp-win-header{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:36px auto}
+      .pp-win-overlay:not(.window-managed) .pp-win-identity{grid-row:1;grid-column:1 / -1;display:flex;align-items:center;gap:8px;padding:0 16px;font-size:16px;font-weight:800}
+      .pp-win-overlay:not(.window-managed) .pp-win-header>.pp-tabs{grid-row:2;grid-column:1}
+      .pp-win-content{position:relative;display:flex;flex:1;min-height:0;min-width:0}
+      .pp-modal-summary{display:flex;flex-direction:column;flex:0 0 292px;min-height:0;padding:22px 20px 18px;border-right:1px solid var(--pp-line);background:var(--pp-soft);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
       .pp-modal-summary-toggle{display:none}
-      .pp-modal-main{display:flex;flex-direction:column;min-width:0;min-height:0}
-      .pp-modal-top{display:flex;align-items:center;gap:12px;flex:none;min-height:58px;padding:0 14px 0 18px;border-bottom:1px solid var(--pp-line)}
-      .pp-tabs{display:flex;align-items:stretch;gap:2px;flex:1;min-width:0;align-self:stretch;overflow-x:auto;scrollbar-width:none}
+      .pp-modal-main{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+      .pp-tabs{display:flex;align-items:stretch;gap:0;min-width:0;height:32px;overflow-x:auto;scrollbar-width:none}
       .pp-tabs::-webkit-scrollbar{display:none}
-      .pp-tab{position:relative;display:inline-flex;align-items:center;gap:7px;flex:none;padding:0 11px;border:0;background:transparent;color:var(--pp-muted);font-size:13px;font-weight:650;white-space:nowrap;cursor:pointer;transition:color .12s ease}
-      .pp-tab>i{font-size:12px;opacity:.85}
-      .pp-tab::after{content:'';position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--pp-accent);transform:scaleX(0);transition:transform .16s ease}
+      .pp-tab{position:relative;display:inline-flex;align-items:center;gap:7px;flex:none;padding:0 12px;border:0;background:transparent;color:#667085;font-family:inherit;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer;transition:color .12s ease}
+      .pp-tab>i{font-size:11px;opacity:.85}
       .pp-tab:hover{color:var(--pp-text)}
-      .pp-tab[aria-selected="true"]{color:var(--pp-accent)}
-      .pp-tab[aria-selected="true"]::after{transform:scaleX(1)}
-      .pp-tab:focus-visible{outline-offset:-3px;border-radius:8px}
+      .pp-tab[aria-selected="true"]{color:var(--primary-readable,var(--primary,#d93025));box-shadow:inset 0 -3px 0 var(--primary,#d93025)}
+      .pp-tab:focus-visible{outline-offset:-3px;border-radius:6px}
       .pp-tab-badge{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:var(--pp-warn-bg);color:var(--pp-warn);font-size:10px;font-weight:700;font-variant-numeric:tabular-nums}
       .pp-tab-badge:empty{display:none}
       .pp-modal-actions{display:flex;align-items:center;gap:2px;flex:none}
@@ -77,9 +92,9 @@
       .pp-modal-status>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
       @media (max-width:760px){
-        .pp-modal-back{padding:0}
-        .pp-modal{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);width:100%;height:100%;border-radius:0}
-        .pp-modal-summary{padding:12px 14px;border-right:0;border-bottom:1px solid var(--pp-line);max-height:58vh}
+        .pp-win{width:100%;height:100%;border-radius:0!important}
+        .pp-win-content{flex-direction:column}
+        .pp-modal-summary{flex:0 0 auto;padding:12px 14px;border-right:0;border-bottom:1px solid var(--pp-line);max-height:58vh}
         .pp-modal-summary .pp-sum.panel{gap:10px}
         .pp-modal-summary .pp-sum.panel .pp-sum-head{grid-template-columns:auto minmax(0,1fr) auto;justify-items:start;align-items:center;text-align:left;gap:12px;padding-right:var(--pp-modal-actions-width,118px)}
         .pp-modal-summary .pp-sum.panel .pp-sum-edit{position:static;order:3}
@@ -91,15 +106,26 @@
         .pp-modal-summary-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;align-self:center;height:22px;margin:6px 0 -6px;padding:0 10px;border:0;border-radius:999px;background:transparent;color:var(--pp-muted);font-size:11px;font-weight:650;cursor:pointer}
         .pp-modal-summary-toggle>i{font-size:9px;transition:transform .16s ease}
         .pp-modal-summary.expanded .pp-modal-summary-toggle>i{transform:rotate(180deg)}
-        .pp-modal-top{min-height:46px;padding:0 6px 0 8px}
-        .pp-modal-actions{position:absolute;top:10px;right:8px}
+        .pp-modal-summary .pp-sum.panel .pp-sum-head{padding-right:0}
+        .pp-win-header.fm-shell-header[data-window-mobile=true]{grid-template-columns:minmax(0,1fr) auto auto!important;grid-template-rows:48px auto!important;min-height:48px!important}
+        .pp-win-header.fm-shell-header[data-window-mobile=true]>.fm-shell-identity{padding:0 8px 0 14px!important;font-size:16px!important}
+        .pp-win-header.fm-shell-header[data-window-mobile=true]>.pp-modal-actions{grid-row:1;grid-column:2;padding:0}
+        .pp-win-header.fm-shell-header[data-window-mobile=true]>.r-window-bar-actions{grid-row:1;grid-column:3}
+        .pp-win-header.fm-shell-header[data-window-mobile=true] .fm-window-controls{height:48px!important}
+        .pp-win-header.fm-shell-header[data-window-mobile=true] .fm-window-controls button[data-window-action=close]{width:36px!important;height:36px!important;min-height:36px!important;border-radius:11px!important}
+        .pp-win-header>.pp-tabs{grid-row:2;grid-column:1 / -1}
         .pp-modal-panel{padding:12px 14px}
         .pp-modal-foot{padding:0 14px}
       }
-      @media (prefers-reduced-motion:reduce){.pp-modal-back,.pp-modal,.pp-tab::after{transition:none}.pp-modal-panel{animation:none}}
+      @media (prefers-reduced-motion:reduce){.pp-win-overlay,.pp-tab{transition:none}.pp-modal-panel{animation:none}}
     `;
     document.head.appendChild(style);
   }
+
+  // The left column's open state on a desktop, the person's last choice in this browser (as fm.contacts.detailsOpen).
+  const SUMMARY_OPEN_KEY = 'fm.people.summaryOpen';
+  function summaryStartsOpen(){ try { return localStorage.getItem(SUMMARY_OPEN_KEY) !== 'false'; } catch (_) { return true; } }
+  function rememberSummaryOpen(open){ try { localStorage.setItem(SUMMARY_OPEN_KEY, String(!!open)); } catch (_) {} }
 
   const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
   let current = null;
@@ -112,22 +138,33 @@
     const tabs = gate(options.tabs, 'tab');
     const opener = options.opener || document.activeElement;
     const back = document.createElement('div');
-    back.className = 'pp pp-modal-back';
+    back.className = 'pp pp-win-overlay';
     back.dataset.settingsAutosave = 'off';
+    back.dataset.windowMode = 'modal';
     const uid = `pp_modal_${Math.random().toString(36).slice(2, 8)}`;
-    back.innerHTML = `<div class="pp-modal" role="dialog" aria-modal="true" aria-label="${esc(options.label || '')}">
-      <aside class="pp-modal-summary"><div data-modal-summary></div><button type="button" class="pp-modal-summary-toggle" data-modal-summary-toggle aria-expanded="false"><span>${esc(t('details', 'Details'))}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button></aside>
-      <section class="pp-modal-main">
-        <header class="pp-modal-top">
-          <div class="pp-tabs" role="tablist" aria-label="${esc(options.label || '')}">${tabs.map((tab) => `<button type="button" class="pp-tab" role="tab" id="${uid}_tab_${esc(tab.id)}" aria-controls="${uid}_panel_${esc(tab.id)}" aria-selected="false" tabindex="-1" data-modal-tab="${esc(tab.id)}"${tip(tab.tooltip)}>${tab.icon ? `<i class="fas ${esc(tab.icon)}" aria-hidden="true"></i>` : ''}<span>${esc(tab.label)}</span><span class="pp-tab-badge" data-tab-badge></span></button>`).join('')}</div>
-          <div class="pp-modal-actions" data-modal-actions></div>
-        </header>
-        <div class="pp-modal-panels">${tabs.map((tab) => `<div class="pp-modal-panel" role="tabpanel" id="${uid}_panel_${esc(tab.id)}" aria-labelledby="${uid}_tab_${esc(tab.id)}" data-modal-panel="${esc(tab.id)}" tabindex="-1" hidden></div>`).join('')}</div>
-        <footer class="pp-modal-foot"><span class="pp-modal-status" role="status" aria-live="polite" data-state=""><span></span></span><button type="button" class="pp-btn quiet" data-modal-discard hidden>${esc(t('discard', 'Discard'))}</button><button type="button" class="pp-btn primary" data-modal-save disabled>${esc(t('save', 'Save'))}</button></footer>
-      </section>
+    const icon = String(options.icon || 'fa-id-badge').replace(/[^a-z0-9 -]/gi, '');
+    back.innerHTML = `<div class="pp-win pp-modal" role="dialog" aria-modal="true" aria-label="${esc(options.label || '')}">
+      <div class="pp-win-header">
+        <div class="pp-win-identity"><i class="fas ${icon}" aria-hidden="true"></i><span data-modal-title>${esc(options.label || '')}</span></div>
+        <div class="r-window-bar-actions"></div>
+        <div class="pp-tabs" role="tablist" aria-label="${esc(options.label || '')}">${tabs.map((tab) => `<button type="button" class="pp-tab" role="tab" id="${uid}_tab_${esc(tab.id)}" aria-controls="${uid}_panel_${esc(tab.id)}" aria-selected="false" tabindex="-1" data-tab="${esc(tab.id)}" data-modal-tab="${esc(tab.id)}"${tip(tab.tooltip)}>${tab.icon ? `<i class="fas ${esc(tab.icon)}" aria-hidden="true"></i>` : ''}<span class="pv-tab-label">${esc(tab.label)}</span><span class="pp-tab-badge" data-tab-badge></span></button>`).join('')}</div>
+        <div class="pp-modal-actions" data-modal-actions></div>
+      </div>
+      <div class="pp-win-content">
+        <aside class="pp-modal-summary"><div data-modal-summary></div><button type="button" class="pp-modal-summary-toggle" data-modal-summary-toggle aria-expanded="false"><span>${esc(t('details', 'Details'))}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button></aside>
+        <section class="pp-modal-main">
+          <div class="pp-modal-panels">${tabs.map((tab) => `<div class="pp-modal-panel" role="tabpanel" id="${uid}_panel_${esc(tab.id)}" aria-labelledby="${uid}_tab_${esc(tab.id)}" data-modal-panel="${esc(tab.id)}" tabindex="-1" hidden></div>`).join('')}</div>
+          <footer class="pp-modal-foot"><span class="pp-modal-status" role="status" aria-live="polite" data-state=""><span></span></span><button type="button" class="pp-btn quiet" data-modal-discard hidden>${esc(t('discard', 'Discard'))}</button><button type="button" class="pp-btn primary" data-modal-save disabled>${esc(t('save', 'Save'))}</button></footer>
+        </section>
+      </div>
     </div>`;
     if (options.footer === false) back.querySelector('.pp-modal-foot').hidden = true;
-    const dialog = back.querySelector('.pp-modal');
+    const dialog = back.querySelector('.pp-win');
+    const header = back.querySelector('.pp-win-header');
+    let win = null;
+    let shell = null;
+    const windowMode = () => win?.state?.mode || 'modal';
+    const covering = () => ['modal', 'fullscreen'].includes(windowMode());
     const summaryHost = back.querySelector('[data-modal-summary]');
     const summaryColumn = back.querySelector('.pp-modal-summary');
     const actionsHost = back.querySelector('[data-modal-actions]');
@@ -141,6 +178,49 @@
     let saving = false;
     let statusTimer = 0;
     let actionList = [];
+    let modalHandle = null;
+
+    /* The shared window (GP-701): placement and controls from FirstMateWindows, header, tabs and the collapsible left
+       column from FirstMateWindowShell, as the contact window (apps/contacts/modal.js ensureContactWindow/Shell). */
+    const pageHost = () => document.querySelector('main.main') || document.querySelector('.main');
+    function placeOverlay(mode){
+      back.dataset.windowMode = mode;
+      const parent = ['modal', 'fullscreen'].includes(mode) ? document.body : (pageHost() || document.body);
+      if (back.parentElement !== parent) parent.append(back);
+    }
+    function mountWindow(){
+      const Windows = window.FirstMateWindows, Shell = window.FirstMateWindowShell, host = pageHost();
+      if (!Windows?.attach || !Shell?.mount || !host) return;
+      try {
+        win = Windows.attach({
+          element:dialog, host, stackElement:back, menuHost:back, header,
+          controlsHost:header.querySelector('.r-window-bar-actions'),
+          title:header.querySelector('.pp-win-identity'),
+          contentTarget:document.getElementById('mainPanels'),
+          customChrome:true, titleMenu:false, presentationModes:true, mobileFullscreen:true, viewportCoordinates:true, nativeModalLayout:true,
+          name:'people', label:options.label || t('details', 'Details'), mode:'modal', width:1100, height:760,
+          dockWidth:720, minWidth:360, minimizedHeight:32,
+          topInset:() => document.getElementById('platformTopbar')?.offsetHeight || 0,
+          onClose:() => modal.close(),
+          minimizedTooltip:() => ({ name:options.label || '' }),
+          onChange:({ mode }) => placeOverlay(mode)
+        });
+        back.classList.add('window-managed');
+        shell = Shell.mount({
+          element:dialog, header, identity:header.querySelector('.pp-win-identity'), tabs:header.querySelector('.pp-tabs'),
+          sidebar:back.querySelector('.pp-modal-summary'), panes:{ available:() => [], apply(){} }, headerRows:2,
+          sidebarToggle:{ open:summaryStartsOpen(), onChange:rememberSummaryOpen }
+        });
+        placeOverlay(win.state?.mode || 'modal');
+      } catch (error) {
+        console.warn('People window fell back to a plain modal', error);
+        try { win?.destroy?.(); } catch (_) {}
+        win = null; shell = null;
+        back.classList.remove('window-managed');
+        if (!back.isConnected) document.body.append(back);
+        if (!dialog.isConnected) back.append(dialog);
+      }
+    }
 
     const modal = {
       el:back,
@@ -169,7 +249,9 @@
       },
       refreshActions(){
         actionList = gate(typeof options.actions === 'function' ? options.actions(modal) : options.actions, 'modal');
-        actionsHost.innerHTML = `${actionList.map((action, index) => `<button type="button" class="pp-icon-btn ${action.tone === 'danger' ? 'danger' : ''}" data-modal-action="${index}" aria-label="${esc(action.label)}"${tip(action.label)} ${action.disabled ? 'disabled' : ''}><i class="fas ${esc(action.icon)}" aria-hidden="true"></i></button>`).join('')}${actionList.length ? '<span class="pp-modal-sep" aria-hidden="true"></span>' : ''}<button type="button" class="pp-icon-btn" data-modal-close aria-label="${esc(t('close', 'Close'))}"${tip(t('close', 'Close'))}><i class="fas fa-xmark" aria-hidden="true"></i></button>`;
+        // The window's own controls (minimize, dock, close) are in its title row; without the window manager a Close is drawn here.
+        const closeButton = win ? '' : `${actionList.length ? '<span class="pp-modal-sep" aria-hidden="true"></span>' : ''}<button type="button" class="pp-icon-btn" data-modal-close aria-label="${esc(t('close', 'Close'))}"${tip(t('close', 'Close'))}><i class="fas fa-xmark" aria-hidden="true"></i></button>`;
+        actionsHost.innerHTML = `${actionList.map((action, index) => `<button type="button" class="pp-icon-btn ${action.tone === 'danger' ? 'danger' : ''}" data-modal-action="${index}" aria-label="${esc(action.label)}"${tip(action.label)} ${action.disabled ? 'disabled' : ''}><i class="fas ${esc(action.icon)}" aria-hidden="true"></i></button>`).join('')}${closeButton}`;
       },
       selectTab(id, focus = false){
         const tab = tabs.find((entry) => entry.id === id) || tabs[0];
@@ -233,16 +315,20 @@
       async close(force = false){
         if (closed) return true;
         if (!force && dirty.size) {
-          const leave = await kit.confirm(back.querySelector('[data-modal-close]') || saveButton, { title:t('discard_changes', 'Discard unsaved changes?'), confirmLabel:t('discard', 'Discard'), cancelLabel:t('keep_editing', 'Keep editing'), tone:'danger' });
+          if (windowMode() === 'minimized') win?.restore?.();
+          const leave = await kit.confirm(back.querySelector('[data-modal-close],[data-window-action="close"]') || saveButton, { title:t('discard_changes', 'Discard unsaved changes?'), confirmLabel:t('discard', 'Discard'), cancelLabel:t('keep_editing', 'Keep editing'), tone:'danger' });
           if (!leave) return false;
         }
         closed = true;
         window.clearTimeout(statusTimer);
         document.removeEventListener('keydown', onKey, true);
         handles.forEach((handle) => { try { handle?.destroy?.(); } catch (_) {} });
+        modalHandle?.unregister?.();
+        modalHandle = null;
         back.classList.remove('open');
-        window.setTimeout(() => back.remove(), 170);
+        window.setTimeout(() => { try { win?.destroy?.(); } catch (_) {} back.remove(); }, 170);
         if (current === modal) current = null;
+        window.dispatchEvent(new CustomEvent('fm:people-entity-close', { detail:{ label:options.label || '' } }));
         const back2 = (typeof options.returnFocus === 'function' && options.returnFocus()) || (opener?.isConnected ? opener : null);
         back2?.focus?.({ preventScroll:true });
         options.onClose?.(modal);
@@ -260,6 +346,8 @@
       if (closed || !back.isConnected) return;
       // An open menu or confirmation owns the keyboard until it closes.
       if (document.querySelector('.pp-layer')) return;
+      // Docked, floating or minimized it is a window beside the page: the page keeps its keys (Escape, Tab).
+      if (!covering()) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); modal.close(); return; }
       if (event.key !== 'Tab') return;
       const focusable = Array.from(back.querySelectorAll(FOCUSABLE)).filter((node) => node.getClientRects().length && !node.closest('[hidden]'));
@@ -282,7 +370,7 @@
       if (toggle) { const expanded = summaryColumn.classList.toggle('expanded'); toggle.setAttribute('aria-expanded', String(expanded)); }
     });
     let downOnBackdrop = false;
-    back.addEventListener('pointerdown', (event) => { downOnBackdrop = event.target === back; });
+    back.addEventListener('pointerdown', (event) => { downOnBackdrop = event.target === back && windowMode() === 'modal'; });
     back.addEventListener('pointerup', (event) => { if (downOnBackdrop && event.target === back) modal.close(); downOnBackdrop = false; });
     back.querySelector('.pp-tabs').addEventListener('keydown', (event) => {
       if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
@@ -296,7 +384,9 @@
     const font = kit.uiFont(opener);
     if (font) back.style.fontFamily = font;
     document.body.appendChild(back);
+    mountWindow();
     current = modal;
+    window.dispatchEvent(new CustomEvent('fm:people-entity-open', { detail:{ label:options.label || '' } }));
     modal.refreshSummary();
     modal.refreshActions();
     modal.selectTab(options.tab || tabs[0]?.id);
