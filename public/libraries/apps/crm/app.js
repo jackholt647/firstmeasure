@@ -907,7 +907,7 @@
         const a = p.s.copy.cloneNode(true), b = p.t.el.cloneNode(true);
         a.removeAttribute('data-crm-morph'); a.classList.add('crm-morph-face'); b.classList.add('crm-morph-face');
         if (to === 'board') b.querySelectorAll('.crm-card').forEach((el) => el.remove()); else b.querySelector('.crm-ov-bd-list')?.replaceChildren();
-        const g = document.createElement('div'); g.className = 'crm-morph-ghost';
+        const g = document.createElement('div'); g.className = 'crm-morph-ghost'; g.dataset.key = p.s.key;
         const x0 = p.s.rect.left - clip.left, y0 = p.s.rect.top - clip.top, x1 = p.rect.left - clip.left, y1 = p.rect.top - clip.top;
         g.style.cssText = `width:${p.s.rect.width}px;height:${p.s.rect.height}px;transform:translate(${x0}px,${y0}px)`;
         g.append(b, a); layer.appendChild(g);

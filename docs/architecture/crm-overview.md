@@ -109,6 +109,19 @@ down as a panel, a sheet on a phone, in the one condition contract; Display; and
 the number of filters on), the layout switch (Overview, List, Board), Actions, the view menu and settings. Its buttons become icons when the header's own width is under ~1100 px; when
 even that does not fit, the picker takes a line of its own. Overview is the default layout of a new view.
 
+**Overview ↔ Board transition (GP-698).** Switching a view between Overview and Board, on the same rows, animates.
+The stages the two share glide from one to the other: the stage boards of the **first** pipeline widget only (others
+just fade) and the board's columns, matched by the stage key (`data-ov-col` on a stage board, "<template>:<stage>" or a
+field's option value, equal to the column's `data-col`). Inside each box the old contents leave first (automations
+fade; cards slide out to the left, last first), the box moves to its new place and size, then the new contents flow in
+from the left one after another, top down (cards on the board, automation lines on the overview). Everything else
+crossfades. With no shared stage it is a plain crossfade; under reduced motion, or when the switch has to query again,
+it switches at once. It lives in `app.js` ("Overview ↔ Board transition"): a copy of the old content is kept over the
+new one while it is drawn underneath, and stand-in boxes in that layer do the moving, so the dashboard renderer and the
+board know nothing of it. The overview keeps the last map it read (`lastMap`) so coming back draws the pipeline at once,
+and its handle's `ready()` says when a map still on its way has arrived. Test: `tests/crm-app-browser.test.mjs`
+(GP-698).
+
 ## Pipeline widget
 
 Reads `POST /v1/crm/organizations/:orgId/map` with the draft view

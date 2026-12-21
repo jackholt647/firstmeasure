@@ -807,3 +807,55 @@ test('New view starts from suggestions, pins one, makes a Projects board; Displa
     throw error;
   } finally { await browser.close(); }
 });
+
+test('Overview ↔ Board morphs the stages the pipeline widget and the board share, both ways; not under reduced motion (GP-698)', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  let current = null;
+  try {
+    const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
+    current = page;
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board .crm-col');
+    await settle(page);
+    const columns = await page.locator('.crm-board > .crm-col[data-col]').evaluateAll((cols) => cols.map((c) => c.dataset.col));
+    await page.locator('.crm-seg [data-layout="overview"]').click();
+    await page.waitForSelector('.crm-ov-pipeline .crm-ov-bd[data-ov-col]');
+    await page.waitForFunction(() => !document.querySelector('.crm-morph'));
+    const stages = await page.locator('.crm-ov-pipeline').first().locator('.crm-ov-bd[data-ov-col]').evaluateAll((els) => els.map((el) => el.dataset.ovCol));
+    const shared = [...new Set(stages)].filter((key) => columns.includes(key));
+    assert.ok(shared.length >= 2, `the first pipeline widget's stage boards are keyed like the board's columns: ${JSON.stringify({ stages, columns })}`);
+    // Slow the animations down so the transition can be looked at while it plays.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 });
+    const during = async () => {
+      await page.waitForSelector('.crm-morph .crm-morph-ghost', { timeout: 5000 });
+      return page.evaluate(() => ({ ghosts: [...document.querySelectorAll('.crm-morph .crm-morph-ghost')].map((g) => g.dataset.key), faces: document.querySelectorAll('.crm-morph-ghost > .crm-morph-face').length }));
+    };
+    const settled = () => page.waitForFunction(() => !document.querySelector('.crm-morph') && !document.querySelector('.crm-content').style.opacity && !document.getAnimations().some((a) => a.playState === 'running'), null, { timeout: 30000 });
+    // Overview → Board: a stand-in per shared stage; afterwards every card is there, nothing hidden.
+    await page.locator('.crm-seg [data-layout="board"]').click();
+    const toBoard = await during();
+    assert.deepEqual([...toBoard.ghosts].sort(), [...shared].sort(), 'one stand-in box per shared stage');
+    assert.equal(toBoard.faces, toBoard.ghosts.length * 2, 'each box carries the old face over the new one');
+    await settled();
+    const board = await page.evaluate(() => ({ cols: document.querySelectorAll('.crm-board > .crm-col').length, hidden: [...document.querySelectorAll('.crm-board .crm-col, .crm-board .crm-card')].filter((el) => Number(getComputedStyle(el).opacity) < 1 || getComputedStyle(el).transform !== 'none').length }));
+    assert.equal(board.cols, columns.length);
+    assert.equal(board.hidden, 0, 'after the transition every column and card is fully shown in place');
+    // Board → Overview: the same boxes back.
+    await page.locator('.crm-seg [data-layout="overview"]').click();
+    const toOverview = await during();
+    assert.deepEqual([...toOverview.ghosts].sort(), [...shared].sort());
+    await settled();
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('.crm-ov-bd, .crm-ov-bd-row')].filter((el) => Number(getComputedStyle(el).opacity) < 1).length), 0, 'the stage boards and their automations are fully shown');
+    // Reduced motion: switches at once.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('.crm-seg [data-layout="board"]').click();
+    await page.waitForSelector('.crm-board .crm-col');
+    assert.equal(await page.locator('.crm-morph').count(), 0, 'no transition under reduced motion');
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    if (current && SHOTS) await current.screenshot({ path: path.join(SHOTS, 'failure-morph.png') }).catch(() => {});
+    throw error;
+  } finally { await browser.close(); }
+});
