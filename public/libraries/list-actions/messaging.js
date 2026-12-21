@@ -211,7 +211,7 @@
     };
     const review = async (values) => {
       const saved = await invoke(orgId, 'phone-marketing.broadcast.save', draft.id, {
-        label: L('text_label', '{crm} text, {date}', { crm: term('crm.portal_tab', 'CRM'), date: new Date().toLocaleDateString() }), sender_identity_id: values.sender, template: values.message,
+        label: L('text_label', '{crm} text, {date}', { crm: term('crm.settings_tab', 'CRM'), date: new Date().toLocaleDateString() }), sender_identity_id: values.sender, template: values.message,
         ...(values.schedule ? { schedule: values.schedule } : {}), timezone_mode: 'contact', unknown_timezone: 'fallback', scheduled_for: values.scheduledFor, revision: draft.revision
       });
       draft.revision = saved.revision;
@@ -285,7 +285,7 @@
       handle.body.querySelector('input[name=subject]').focus();
     };
     const review = async (values) => {
-      const saved = await comms(orgId, runPath(), { method: 'PUT', body: { label: L('email_label', '{crm} email, {date}', { crm: term('crm.portal_tab', 'CRM'), date: new Date().toLocaleDateString() }), subject: values.subject, body: values.message, footer: L('email_footer', 'To stop getting marketing email from us, use this link:'), scheduled_for: values.scheduledFor, revision: draft.revision } });
+      const saved = await comms(orgId, runPath(), { method: 'PUT', body: { label: L('email_label', '{crm} email, {date}', { crm: term('crm.settings_tab', 'CRM'), date: new Date().toLocaleDateString() }), subject: values.subject, body: values.message, footer: L('email_footer', 'To stop getting marketing email from us, use this link:'), scheduled_for: values.scheduledFor, revision: draft.revision } });
       draft.revision = saved.run.revision;
       if (!draft.audienceAdded) {
         const reached = await audience(orgId, subjects); draft.unresolved = reached.unresolved;
@@ -350,7 +350,7 @@
     const draw = (state) => `<div class="flm-soon" data-flm-soon>
       <p class="flm-soon-tag">${esc(L('soon_tag', 'Coming soon'))}</p>
       <h3>${esc(L('direct_mail_title', 'Direct mail'))}</h3>
-      <p>${esc(L('direct_mail_body', 'Soon the {crm} will send postcards, letters and other print to your prospects and customers by itself, from the same sets and automations you use for texts and email.', { crm: term('crm.portal_tab', 'CRM') }))}</p>
+      <p>${esc(L('direct_mail_body', 'Soon the {crm} will send postcards, letters and other print to your prospects and customers by itself, from the same sets and automations you use for texts and email.', { crm: term('crm.settings_tab', 'CRM') }))}</p>
       ${state.joined
         ? `<p class="flm-soon-joined" role="status"><i class="fas fa-circle-check" aria-hidden="true"></i> ${esc(L('waitlist_joined', 'You are on the waitlist. We will tell you when it is ready.'))}</p>`
         : `<p class="flm-error" role="alert" ${state.error ? '' : 'hidden'}>${esc(state.error || '')}</p><button type="button" class="flm-btn flm-primary" data-flm-join ${state.loading ? 'disabled' : ''}>${esc(L('waitlist_join', 'Join the waitlist'))}</button>`}
