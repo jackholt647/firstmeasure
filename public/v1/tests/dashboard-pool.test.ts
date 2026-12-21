@@ -103,7 +103,7 @@ test("the scope resolver merges the host's scope and the widget's own wins; the 
   // Kinds that list hosts draw with what only those hosts give them: other pickers leave them out.
   assert.ok(!stats.some((kind) => kind.startsWith("day_")));
   const day = offeredKinds(["organization", "period"], "schedule_day");
-  assert.ok(["day_timeline", "day_availability", "day_stats", "kpi"].every((kind) => day.includes(kind)));
+  assert.ok(["platform_widget", "kpi"].every((kind) => day.includes(kind)));
   assert.equal(offers({ takes: ["period"], needs: [], hosts: ["schedule_day"] }, ["organization", "period"]), false);
   assert.ok(validatePool({ scopes: { organization: { label: "", about: "" }, period: { label: "", about: "" } }, groups: { g: { label: "" } }, families: { f: { files: [] } }, kinds: { k: { family: "f", group: "g", title: "", about: "", takes: ["period"], needs: [], own: {}, hosts: ["Bad host"] } } } as any).some((e) => e.includes("hosts")));
   assert.deepEqual(offeredKinds(["organization"]), []);

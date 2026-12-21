@@ -77,6 +77,19 @@ is updated in place (`configure`, then `refresh` with the new context), never mo
 entries whose `surfaces` include `dashboard`, whose `targets` fit what the dashboard gives, whose `scopeConfig` the
 scope fills and, when they list `hosts`, that include this dashboard's.
 
+Three more catalog fields make a platform widget a full tile, with no kind of its own:
+- **Size.** The widget's context has `onSize({ preferred, min })`. A widget that calls it with what its content can use
+  and the least it needs (from its content alone, never from the height it was given) is sized by that, and the
+  dashboard lays out again only when the values change. One that never calls it keeps the kind's height; an entry with
+  `sizing.mode: "content"` is a natural-height row.
+- **Menu.** `"menu": [{ id, label, labelKey?, icon }]` adds items to the tile's ⋯ menu. They are data: running one
+  calls the renderer's `action(id, { anchor })` (the runtime handle's `action`).
+- **Settings.** `"settings": [{ key, type: "multi" | "select" | "text", label, labelKey?, choicesFrom? }]` adds fields
+  that write `options.config.<key>`. `choicesFrom` names a value or function in the host's context (`"day.statChoices"`)
+  that gives `[{ value | id, label }]`; without it, the choices are the `configSchema` enum.
+
+The tile's title and icon are the entry's `title` and `icon`.
+
 ## The definition
 
 ```js
@@ -300,25 +313,26 @@ number while the pointer is over that day's column or cell (month, week, 4-day a
 `onDayOpen` option, always reachable with Tab) and from a month's date number. Its route is `day=YYYY-MM-DD`; the old
 day list (`openDayListModal`) shows only if the window cannot load.
 
-The window's dashboard provides the scope `{ organization, period: { from: day, through: day } }`, so its picker offers
-every kind that takes a period (the Stats charts draw that day). Its own kinds are in the pool (family `day`); each
-takes the period, draws it when it is one day, and mounts a [platform widget](platform-widgets.md) with that `date` in
-its configuration:
+The window's dashboard (host `schedule_day`) provides the scope `{ organization, period: { from: day, through: day } }`,
+so its picker offers every kind that takes a period (the Stats charts draw that day). Its own tiles are
+[platform widgets](platform-widgets.md) on the `platform_widget` kind; each entry's `scopeConfig` fills `date` from the
+one-day period, and `hosts: ["schedule_day"]` keeps the timeline and the numbers, which draw the schedule's loaded day,
+to this window:
 
-| Kind | Platform widget | Draws |
-|---|---|---|
-| `day_timeline` | `schedule.day_timeline` | everything on the day by time, all-day items above; an item opens its editor |
-| `day_availability` | `schedule.day_availability` | who is on, on for part of the day, or off ([assignee base](assignee-base.md#availability)); Block opens a popover (All day, or Start and End with the shared time picker, either left open) that saves one block of that day, and a person with one shows Blocked and edits or removes it there; someone off for another reason shows Unblock, which gives them the day; a name opens that person's availability, the ⋯ menu's Set availability opens the window for any target |
-| `day_stats` | `schedule.day_stats` | the day's numbers: the ones Settings picks, else the schedule's own; the standard placeholder when the schedule has none |
+| Platform widget | Draws |
+|---|---|
+| `schedule.day_timeline` | everything on the day by time, all-day items above; an item opens its editor |
+| `schedule.day_availability` | who is on, on for part of the day, or off ([assignee base](assignee-base.md#availability)); Block opens a popover (All day, or Start and End with the shared time picker, either left open) that saves one block of that day, and a person with one shows Blocked and edits or removes it there; someone off for another reason shows Unblock, which gives them the day; a name opens that person's availability, the ⋯ menu's Set availability (its catalog `menu`) opens the window for any target |
+| `schedule.day_stats` | the day's numbers: the ones Settings picks (its catalog `settings`, choices from the host's `statChoices`), else the schedule's own; the standard placeholder when the schedule has none |
 
 The host (Scheduling) supplies what it has loaded: `items(date)`, `openItem(item)`, `stats(date)`,
 `statChoices()` and `subscribe(fn)`; a refresh that changes nothing on the day draws nothing. Moving to another day
 refreshes each widget in place (the runtime's `refresh`, the date in its context); nothing is mounted again. Each
-widget reports what its content can use and the least it needs from the content alone (the hours its items span
+widget reports through `onSize` what its content can use and the least it needs from the content alone (the hours its items span
 plus the all-day list; the chips plus one row per person), never from the height it was given, and the rows share
 the window: the frame has no padding of its own (the dashboard root carries it), so the widgets fit with no outer
 scroll. The layout is the
-person's (`dashboard_layouts["schedule.day"]`), default the timeline (7 columns) beside Who's on (5) and the numbers
+person's (`dashboard_layouts["schedule_day"]`), default the timeline (7 columns) beside Who's on (5) and the numbers
 below. **Agent** docks the shared assistant on the left inside the window (`PlatformAssistant.workspace`) with
 `surface: 'schedule_day'` and the date as its context.
 

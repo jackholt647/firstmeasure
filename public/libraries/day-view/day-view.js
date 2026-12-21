@@ -25,13 +25,13 @@
   };
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clean = (value) => String(value ?? '').trim();
-  const LAYOUT_KEY = 'schedule.day';
+  const LAYOUT_KEY = 'schedule_day';
+  // Platform widgets on the dashboard; each takes its day from the window's period (its catalog entry's scopeConfig).
   const DEFAULT_WIDGETS = () => [
-    { id: 'timeline', kind: 'day_timeline', span: 7 },
-    { id: 'availability', kind: 'day_availability', span: 5 },
-    { id: 'stats', kind: 'day_stats', span: 12 }
+    { id: 'timeline', kind: 'platform_widget', span: 7, options: { widget: 'schedule.day_timeline@1' } },
+    { id: 'availability', kind: 'platform_widget', span: 5, options: { widget: 'schedule.day_availability@1' } },
+    { id: 'stats', kind: 'platform_widget', span: 12, options: { widget: 'schedule.day_stats@1' } }
   ];
-  const KIND_WIDGET = { day_timeline: 'schedule.day_timeline', day_availability: 'schedule.day_availability', day_stats: 'schedule.day_stats' };
 
   const dateOf = (key) => { const [y, m, d] = String(key).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
   const keyOf = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -358,6 +358,8 @@
         if (nextDate !== date) { date = nextDate; const list = root.querySelector('.fdv-av-list'); if (list) list.scrollTop = 0; }
         return draw();
       },
+      // Its catalog entry's menu item: Set availability opens the window on this day.
+      action(id, { anchor } = {}) { if (id === 'set_availability') A.openWindow?.({ orgId, date, opener: anchor }); },
       destroy() { alive = false; window.removeEventListener('fm:availability:changed', onChanged); },
       serialize: () => ({})
     };
@@ -404,79 +406,6 @@
   }
   attachRenderers();
 
-  // ── Dashboard kinds: each mounts its platform widget ─────────────────────────────────────────────────────
-
-  // Kinds of the shared pool (platform-dashboard/pool.json, family "day"): each takes the dashboard's period and draws
-  // its one day; the schedule's day window provides it, and its own loaded schedule as `day`.
-  /** The one day a widget draws: its period when that is a single day ({ from, through } or a date). */
-  function dayOf(ctx) {
-    const period = ctx?.scope?.period;
-    const from = clean(typeof period === 'string' ? period : period?.from), through = clean(typeof period === 'string' ? period : period?.through || period?.from);
-    return /^\d{4}-\d{2}-\d{2}$/.test(from) && from === through ? from : '';
-  }
-  const orgOf = (ctx) => clean(ctx?.scope?.organization || ctx?.orgId);
-  const oneDay = (widget, ctx) => (dayOf(ctx) ? null : { icon: 'fa-calendar-day', title: T('one_day', 'Shows one day') });
-  const scheduleDay = (widget, ctx) => oneDay(widget, ctx) || (ctx?.day ? null : { icon: 'fa-calendar-day', title: T('schedule_only', "Shows the schedule's day") });
-  let registered = false;
-  function registerKinds() {
-    const pool = window.FirstMateDashboard?.pool;
-    if (registered || !pool?.register) return;
-    registered = true;
-    const mountWidget = (host, raw) => {
-      const at = (c) => ({ ...c, orgId: orgOf(c), date: dayOf(c) });
-      const ctx = at(raw);
-      attachRenderers();
-      // What the widget is (its kind and chosen numbers); the day is the host's and changes in place.
-      const own = (c) => (c.kind === 'day_stats' && Array.isArray(c.options?.stats) && c.options.stats.length ? { stats: c.options.stats } : {});
-      const reference = (c) => ({ id: KIND_WIDGET[c.kind], version: '1', target: { scope: 'organization', organizationId: c.orgId }, config: { date: c.date, ...own(c) } });
-      let size = null, relayout = ctx.relayout;
-      const onSize = (next) => { size = next; relayout?.(); };
-      const widgetContext = (c) => ({ surface: 'dashboard', orgId: c.orgId, date: c.date, day: c.day, onSize, target: { scope: 'organization', organizationId: c.orgId } });
-      // Growing kinds fill the row they are given; the numbers keep their natural height.
-      if (ctx.kind !== 'day_stats') host.style.height = '100%';
-      let ownKey = JSON.stringify(own(ctx)), date = ctx.date;
-      let handle = window.FirstMateWidgets.mount(host, reference(ctx), widgetContext(ctx));
-      return {
-        update(rawNext) {
-          const next = at(rawNext);
-          relayout = next.relayout || relayout;
-          const nextOwn = JSON.stringify(own(next));
-          if (nextOwn !== ownKey) { ownKey = nextOwn; date = next.date; handle?.configure?.(reference(next).config); return; }
-          if (next.date !== date) { date = next.date; }
-          handle?.refresh?.(widgetContext(next));
-        },
-        preferredHeight: () => size?.preferred || 0,
-        minHeight: () => size?.min || 0,
-        destroy() { handle?.destroy?.(); handle = null; }
-      };
-    };
-    pool.register('day_timeline', {
-      title: () => T('timeline', 'The day'), icon: 'fa-timeline',
-      description: () => T('timeline_desc', 'Everything on this day, by time'),
-      span: 7, minSpan: 4, height: { grow: 2, min: 200 },
-      key: (ctx) => String((ctx.day?.items?.(dayOf(ctx)) || []).length),
-      unbound: scheduleDay,
-      mount: mountWidget
-    });
-    pool.register('day_availability', {
-      title: () => T('availability', "Who's on"), icon: 'fa-user-clock',
-      description: () => T('availability_desc', 'Who is on and off, block and unblock'),
-      span: 5, minSpan: 3, height: { grow: 1, min: 160 },
-      menu: (widget, ctx) => [{ icon: 'fa-calendar-check', label: T('set_availability', 'Set availability'), run: (anchor) => window.FirstMateAvailability?.openWindow?.({ orgId: orgOf(ctx), date: dayOf(ctx), opener: anchor }) }],
-      unbound: oneDay,
-      mount: mountWidget
-    });
-    pool.register('day_stats', {
-      title: () => T('stats', 'Numbers'), icon: 'fa-chart-column',
-      description: () => T('stats_desc', "The day's numbers"),
-      span: 12, minSpan: 3,
-      settings: (widget, ctx) => ({ fields: [{ key: 'options.stats', type: 'list', label: T('show', 'Show'), choices: (ctx.day?.statChoices?.() || []).map((def) => ({ value: def.id, label: def.label || def.id })) }] }),
-      unbound: (widget, ctx) => scheduleDay(widget, ctx) || ((ctx.day?.statChoices?.() || []).length ? null : { icon: 'fa-chart-column', title: T('stats_none', 'No numbers for the schedule yet') }),
-      mount: mountWidget
-    });
-  }
-  registerKinds();
-
   // ── Layout: the person's own, else the default ───────────────────────────────────────────────────────────
 
   let layoutCache = null;
@@ -504,7 +433,6 @@
 
   let active = null;
   async function open({ orgId, date, host = {}, onClose, onDate, opener } = {}) {
-    registerKinds();
     if (!orgId || !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) return null;
     if (active?.date === date && active.element.isConnected) return active;
     active?.close({ quiet: true });
