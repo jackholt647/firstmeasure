@@ -1,6 +1,6 @@
 # Window view editor
 
-How a person arranges an entity window (the project window, the contact window): which of its apps are tabs, and
+How a person arranges an entity window (the project window, the contact window, a People window): which of its apps are tabs, and
 which buttons show in its top right (GP-336). One library, `public/libraries/window-view-editor/window-view-editor.js`
 (`window.FirstMateWindowViewEditor`, loaded by `portal/index.php`), draws it for every window; a window only says
 which apps and buttons it has. It is never an access decision: a window lists only the apps the person has
@@ -43,7 +43,9 @@ the listed app it follows by default, or first when none comes before it (`sortB
 ## Where the choices live
 
 Personal, in the person's preferences: `window_views` on `/v1/platform/me/preferences`,
-`{ project: { pinned, unpinned, header_on, header_off, order }, contact: { ... } }`, lists of ids. Pins and buttons
+`{ project: { pinned, unpinned, header_on, header_off, order }, contact: { ... }, person: { ... }, group: { ... },
+company: { ... } }`, lists of ids (a kind the server does not list is refused: add it to `WINDOW_VIEW_KINDS` and
+`windowViewsSchema` in `platform/api.ts` first). Pins and buttons
 keep only differences from the window's defaults: an app's default is App experience's "Project window tab" option (`show_as_tab`;
 every other app is a tab), a button's default is the window's (project trays on unless App experience's `project_button_<id>` option says
 otherwise, `headerDefault`; the contact Agent off).
@@ -60,6 +62,10 @@ redraw.
 (the project window through `ProjectViewer`'s `onRender`). Project: `projectModalAppIsTab` and
 `syncProjectViewEditor` in `apps/project-request/app.js`, buttons in `project-trays/project-trays.js` `renderTabs`.
 Contact: `contactViewPinned` and `ensureContactViewEditor` in `apps/contacts/modal.js`.
+People (GP-703): `FirstMatePeople.entityModal.open({ viewKind })` in `apps/people/entity-modal.js` (`syncViewTabs`,
+`ensureViewEditor`); a person window is kind `person` (`users-page.js`), a group or crew `group` (`groups-page.js`), an
+outside company `company` (`companies-page.js`), app ids `<kind>.<tab id>`, every tab pinned by default and no top-right
+buttons. Roles and departments pass no `viewKind` and keep fixed tabs. Tabs stay what their `needs` gates allow.
 
 Run `node --test tests/window-view-editor.test.mjs` and the `window view editor` test in
 `public/v1/tests/capabilities.test.ts` for changes here.
