@@ -7669,7 +7669,7 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
   return out;
 }
 
-type PortalSiteSettings = { portal_defaults: JsonObject; portal_tabs: JsonObject; home_page_id: string };
+type PortalSiteSettings = { portal_defaults: JsonObject; portal_tabs: JsonObject; portal_style: JsonObject; home_page_id: string };
 
 async function loadPortalSiteSettings(orgId: string): Promise<PortalSiteSettings | null> {
   try {
@@ -7680,6 +7680,7 @@ async function loadPortalSiteSettings(orgId: string): Promise<PortalSiteSettings
     return {
       portal_defaults: asObject(configObject.portal_defaults),
       portal_tabs: asObject(configObject.portal_tabs),
+      portal_style: asObject(configObject.portal_style),
       home_page_id: cleanText(configObject.home_page_id)
     };
   } catch {
@@ -8273,6 +8274,8 @@ async function publicCustomerPortalPayload(uuid: string, preview: boolean, baseU
       branding,
       contact: found.access_mode === "guest" ? {} : asObject(org.contact)
     },
+    // The portal's look from Templates › Portal (websites/service.ts normalizePortalStyle).
+    style: portalSiteSettings?.portal_style || {},
     project: activeBundle.project,
     media: activeBundle.media,
     resources: activeBundle.resources,
