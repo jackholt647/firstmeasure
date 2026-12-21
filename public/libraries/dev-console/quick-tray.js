@@ -13,10 +13,10 @@
 const NS = 'dev-console';
 const T = (key, fallback) => window.PlatformLanguage?.text?.(NS, key, fallback) ?? fallback;
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-import { trackerClient, composeIssue, groupIssues, isQueued, DEFAULT_WORKSPACE, TRACKER } from './tracker-client.js?v=20261221-queue';
+import { trackerClient, composeIssue, groupIssues, isQueued, DEFAULT_WORKSPACE, TRACKER } from './tracker-client.js?v=20261221-reopen';
 import { watchShake, requestMotionPermission } from './shake.js?v=20261201-gp441';
 
-const VERSION = '20261221-queue';
+const VERSION = '20261221-reopen';
 const DRAFT = 'fm-dev-tray-draft';
 const REFRESH_MS = 20000;
 const tracker = trackerClient();
@@ -66,6 +66,9 @@ export function mountQuickTray(options = {}) {
     layer = document.createElement('dialog');
     layer.className = 'fm-qt-layer'; layer.setAttribute('data-fmr-ignore', '');
     layer.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
+    // Closed by something other than the tray (the page closing its dialogs on the phone's back): the tray is closed
+    // too, so the next shake opens it. A tray that still thought it was open ignored every shake until a reload.
+    layer.addEventListener('close', () => { if (state.open) close(); });
     layer.append(backdrop, root);
     document.documentElement.append(layer);
   } else document.documentElement.append(backdrop, root);
@@ -86,7 +89,9 @@ export function mountQuickTray(options = {}) {
   $('.fm-qt-target select').onchange = (event) => { state.workspace = state.workspaces.find((w) => w.id === event.target.value) || state.workspace; state.issues = []; render(); refresh(); };
   swipeToClose($('.fm-qt-grab'), $('.fm-qt-head'));
   document.addEventListener('keydown', (event) => { if (state.open && event.key === 'Escape') close(); });
-  watchShake(() => (state.open ? null : open()));
+  watchShake(() => (state.open && showing() ? null : open()));
+  // The phone's back (the app goes back in the page's history) closes the tray first.
+  window.addEventListener('popstate', () => { if (state.open) close(); });
   // An on-screen keyboard that overlays the page (iOS) would hide the tray: lift it above the keyboard.
   const vv = window.visualViewport;
   if (vv) { const lift = () => root.style.setProperty('--qt-kb', `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`); vv.addEventListener('resize', lift); vv.addEventListener('scroll', lift); }
@@ -95,8 +100,10 @@ export function mountQuickTray(options = {}) {
 
 const api = { open: () => open(), close: () => close(), isOpen: () => state.open, tracker };
 
+/** Whether the tray is on screen: open, and its top-layer dialog (when it has one) still showing. */
+const showing = () => !!root && !root.hidden && (!layer || layer.open);
 async function open() {
-  if (!root || state.open) return;
+  if (!root || (state.open && showing())) return;
   // iOS Safari reports motion only after a tap asks; opening from a tap is the chance to ask.
   requestMotionPermission().catch(() => {});
   state.open = true; state.error = '';
