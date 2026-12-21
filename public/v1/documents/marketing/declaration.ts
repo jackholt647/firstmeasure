@@ -166,17 +166,38 @@ export function lookChanges(base: JsonObject, look: JsonObject): JsonObject[] {
   const index = (holder: unknown, parent: string) => list(holder).map(obj).forEach((node) => { where.set(text(node.id), { node, parent }); index(node.children, text(node.id)); });
   list(base.pages).map(obj).forEach((page) => index(page.children, text(page.id)));
   const seen = new Set<string>();
-  // In the look's own order, so a part added after another lands after it.
+  // In the look's own order, so a part added after another lands after it. Parts that keep their order stay; one
+  // drawn in another order among them (above or below where it was) is taken out and put in again at its place.
+  const staying = (nodes: JsonObject[], parent: string): Set<string> => {
+    const order = (holder: unknown) => list(holder).map((entry) => text(obj(entry).id));
+    const at = new Map(order(where.get(parent)?.node.children ?? list(base.pages).map(obj).find((page) => text(page.id) === parent)?.children).map((id, index) => [id, index]));
+    const kept = nodes.map((node) => text(node.id)).filter((id) => where.get(id)?.parent === parent && at.has(id));
+    // The longest run that is still in order (patience sorting), so as few parts as possible move.
+    const tails: number[] = [], back: number[] = [];
+    kept.forEach((id, index) => {
+      const value = at.get(id)!; let low = 0, high = tails.length;
+      while (low < high) { const mid = (low + high) >> 1; if (at.get(kept[tails[mid]!]!)! < value) low = mid + 1; else high = mid; }
+      back[index] = low ? tails[low - 1]! : -1; tails[low] = index;
+    });
+    const out = new Set<string>();
+    for (let index = tails.length ? tails[tails.length - 1]! : -1; index >= 0; index = back[index]!) out.add(kept[index]!);
+    return out;
+  };
   const walk = (holder: unknown, parent: string) => {
     let before = "";
-    for (const node of list(holder).map(obj)) {
+    const nodes = list(holder).map(obj), stay = staying(nodes, parent);
+    for (const node of nodes) {
       const id = text(node.id), was = where.get(id);
-      if (was && was.parent === parent) {
+      if (was && was.parent === parent && stay.has(id)) {
         seen.add(id);
         const d = delta(was.node, node);
         if (d) sets.push({ node: id, set: d as JsonObject });
         walk(node.children, id);
-      } else adds.push({ add: structuredClone(node), ...(before ? { after: before } : { inside: parent }) });
+      } else {
+        // The first of its holder goes before the first part that stays there, so it is drawn under it.
+        const next = nodes.find((entry) => stay.has(text(entry.id)));
+        adds.push({ add: structuredClone(node), ...(before ? { after: before } : next ? { before: text(next.id) } : { inside: parent }) });
+      }
       before = id;
     }
   };

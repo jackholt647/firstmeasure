@@ -42,6 +42,11 @@ code.
   design as it is drawn and changes nothing. Every other look is only what differs from it, as changes: set or clear
   (`null`) fields of a part or a page, remove a part, add a part (a `component_ref` reuses one of the design's
   `components`), or change an option's default. A design with one look keeps no list and shows no Style.
+  `lookChanges(base, look)` writes those changes from two drawings of the design: a part moved above or below others
+  is taken out and put back in its place, so a look can be a different layout (photo band, split, headline first),
+  not only other colors. A look is named for what it is ("Split", "Photo first"; a color sibling "Split, dark"), and
+  every look of a design draws the same options, so changing look never loses what was typed or chosen. FirstMate's
+  own designs each have at least one look that is another layout; a mirror of a layout is not one.
 
 A piece is a copy of its design in the look chosen (`applyVariant`): the copy keeps its look's id
 (`metadata.marketing.variant`), not the list. It is pinned to the version it was made from, so its Setup offers that

@@ -98,6 +98,13 @@ test("the declaration: options and looks from the design's own data, and looks a
   for (const look of ["light", "dark"]) assert.deepEqual((declaration.applyVariant(rebased, look) as any).pages, (declaration.applyVariant(definition, look) as any).pages, look);
   assert.equal(rebased.pages[0].style.fill.color, "#0b1220");
 
+  // Another layout: parts drawn in another order and a new part under all of them come back exactly from the changes.
+  const base: any = declaration.applyVariant(definition, "light", { keepDeclaration: true }), layout: any = structuredClone(base);
+  const parts = layout.pages[0].children; parts.push(parts.shift()); parts.unshift({ id: "band", type: "shape", frame: { x: 0, y: 0, w: 10, h: 10 }, style: {}, props: { shape: "rect" } });
+  const changes = declaration.lookChanges(base, layout), redrawn = { ...base, metadata: { ...base.metadata, marketing: { ...base.metadata.marketing, variants: [{ id: "a", name: "A", changes: [] }, { id: "b", name: "B", changes }] } } };
+  assert.deepEqual((declaration.applyVariant(redrawn, "b") as any).pages, layout.pages, "a part drawn in another order, and one put first, land where they were drawn");
+  assert.ok(changes.filter((change: any) => change.remove).length <= 1, "only the part that moved is taken out and put back");
+
   const cleared: any = declaration.applyVariant({ ...definition, metadata: { ...definition.metadata, marketing: { ...definition.metadata.marketing, variants: [definition.metadata.marketing.variants[0], { id: "plain", name: "Plain", about: "", changes: [{ node: "offer_gutters", set: { bind: null } }] }] } } }, "plain");
   assert.equal(cleared.pages[0].children.find((entry: any) => entry.id === "offer_gutters").bind, undefined, "null clears");
 
