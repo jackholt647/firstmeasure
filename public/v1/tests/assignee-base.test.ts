@@ -249,10 +249,10 @@ test("the directory is one selectable row per assignee, with people's fields and
   assert.deepEqual(staffing.status === "ready" && (staffing.value as any[]).map((entry) => [entry.id, entry.staffing_requirements.map((requirement: any) => requirement.id)]), [[`resource_group:${crew}`, ["cdl"]]]);
 });
 
-test("the roster and its check read time off, the schedule and the group's own staffing requirements, and only warn", async () => {
+test("the roster and its check read availability, the schedule and the group's own staffing requirements, and only warn", async () => {
   const { crew, second, sub } = await setup();
   const s = await import("../platform/storage.js");
-  const off = await import("../assignees/time-off.js");
+  const avail = await import("../assignees/availability.js");
   const roster = await import("../assignees/roster.js");
   const { initializePublication } = await import("../platform/publication/bootstrap.js");
   const { userPublicationContext } = await import("../platform/publication/context.js");
@@ -265,16 +265,15 @@ test("the roster and its check read time off, the schedule and the group's own s
   const morning = { from: "2026-10-13T08:00:00.000Z", until: "2026-10-13T12:00:00.000Z" };
   const assignment = [{ op: "add", assignee: { type: "resource_group", id: crew } }];
 
-  // Time off is an exact interval per person, recorded through the published action.
-  const entry = (await invokeAction(command, { action: "assignees.time-off.save", target }, { assignee: user("ana"), ...morning, reason: "Dentist" }, { idempotencyKey: "time-off-ana-1" })).value as any;
-  assert.deepEqual([entry.assignee_id, entry.from, entry.until, entry.reason, entry.revision], ["organization_user:ana", morning.from, morning.until, "Dentist", 1]);
-  await assert.rejects(() => off.saveTimeOff(ORG, { assignee: { type: "resource_group", id: crew }, ...morning }, owner), /people in a group/);
-  await assert.rejects(() => off.saveTimeOff(ORG, { assignee: user("ana"), from: morning.until, until: morning.from }, owner), /end after it starts/);
-  await assert.rejects(() => off.saveTimeOff(ORG, { assignee: user("ana"), ...morning }, member({ manage_schedule: false })), /schedule management access/);
-  assert.deepEqual((await off.listTimeOff(ORG, { from: "2026-10-13T12:00:00.000Z", until: "2026-10-14T00:00:00.000Z" })).length, 0, "an interval that ends when the range starts does not touch it");
-  assert.deepEqual((await off.listTimeOff(ORG, { from: "2026-10-13T11:59:00.000Z", until: "2026-10-14T00:00:00.000Z" })).map((row) => row.id), [entry.id]);
-  // The scheduling settings' older whole-day exception is read as that whole local day.
-  await s.saveBranchModule(ORG, "default", "scheduling", { data: { resource_availability: { "organization_user:cy": { exceptions: [{ date: "2026-10-13", available: false, reason: "Holiday" }, { date: "2026-10-14", available: true }] } } } });
+  // A block is an exact interval or whole local days, recorded through the published action.
+  const ana = { kind: "assignee", id: "organization_user:ana" } as const;
+  const entry = (await invokeAction(command, { action: "assignees.availability.save", target }, { kind: "block", target: ana, all_day: false, ...morning, reason: "Dentist" }, { idempotencyKey: "availability-ana-1" })).value as any;
+  assert.deepEqual([entry.target.id, entry.from, entry.until, entry.reason, entry.revision], ["organization_user:ana", morning.from, morning.until, "Dentist", 1]);
+  await assert.rejects(() => avail.saveAvailabilityEntry(ORG, { kind: "block", target: ana, all_day: false, from: morning.until, until: morning.from }, owner), /end after it starts/);
+  await assert.rejects(() => avail.saveAvailabilityEntry(ORG, { kind: "block", target: ana, all_day: false, ...morning }, member({ manage_schedule: false })), /schedule management access/);
+  await assert.rejects(() => avail.saveAvailabilityEntry(ORG, { kind: "block", target: { kind: "assignee", id: "organization_user:nobody" }, all_day: true, start_date: "2026-10-13" }, owner), /not available in this organization/);
+  // Cy has the whole local day off.
+  await avail.saveAvailabilityEntry(ORG, { kind: "block", target: { kind: "assignee", id: "organization_user:cy" }, all_day: true, start_date: "2026-10-13", category: "holiday", reason: "Holiday" }, owner);
   // Other work on the schedule: crew B (Cy and Eve) is on another project that afternoon, and Ben has an appointment of his own.
   await s.upsertDocument(ORG, "projects", { id: "elm", data: { title: "9 Elm St", events: [
     { id: "ev_b", title: "Install", start_at: "2026-10-13T13:00:00.000Z", end_at: "2026-10-13T18:00:00.000Z", resource_refs: [{ kind: "resource_group", id: second, name: "Crew B", role: "crew" }] },
@@ -290,7 +289,7 @@ test("the roster and its check read time off, the schedule and the group's own s
     ["Ana", [{ from: morning.until, until: window.until }], { has_cdl: true, years: 9 }, ["crew_foreman"]],
     ["Ben", [window], { has_cdl: false, years: 2 }, ["viewer"]]
   ]);
-  assert.deepEqual(value.absent.map((person: any) => [person.name, person.reason, person.unavailable[0].source, person.unavailable[0].reason]), [["Cy", "unavailable", "schedule_exception", "Holiday"]]);
+  assert.deepEqual(value.absent.map((person: any) => [person.name, person.reason, person.unavailable[0].source, person.unavailable[0].reason]), [["Cy", "unavailable", "block", "Holiday"]]);
   assert.deepEqual(value.conflicts.map((conflict: any) => [conflict.name, conflict.work.id, conflict.work.title, conflict.work.project_id, conflict.intervals]), [["Ben", "cal_ben", "Sales call", "", [{ from: "2026-10-13T09:00:00.000Z", until: "2026-10-13T09:30:00.000Z" }]]], "Cy is off, so is not double booked; the work itself and a cancelled event hold no one");
   assert.deepEqual([value.facts.count, value.facts.min_count, value.facts.max_count, value.facts.person_hours, value.facts.fields, value.facts.type_ids], [2, 1, 2, 14, { has_cdl: [true, false], years: [9, 2] }, ["crew_foreman", "viewer"]]);
   assert.deepEqual(value.timeline.map((segment: any) => segment.person_ids.length), [1, 2]);
@@ -327,9 +326,11 @@ test("the roster and its check read time off, the schedule and the group's own s
 
   assert.equal((await readPublishedData(userPublicationContext(member({ view_schedule: false }) as any), { provider: "assignment-roster", export: "check", target, args })).status, "denied");
   assert.equal((await readPublishedData(ctx, { provider: "assignment-roster", export: "roster", target, args: { assignment, from: window.until, until: window.from } })).status, "error", "a window that ends before it starts is refused, not answered");
-  const timeOff = await readPublishedData(ctx, { provider: "assignee-directory", export: "time-off", target });
-  assert.deepEqual(timeOff.status === "ready" && (timeOff.value as any[]).map((row) => [row.assignee_id, row.from, row.until]), [["organization_user:ana", morning.from, morning.until]]);
-  assert.deepEqual((await invokeAction(command, { action: "assignees.time-off.remove", target }, { id: entry.id }, { idempotencyKey: "time-off-ana-remove" })).value, { id: entry.id, removed: true });
+  const entries = await readPublishedData(ctx, { provider: "assignee-availability", export: "entries", target });
+  assert.deepEqual(entries.status === "ready" && (entries.value as any[]).map((row) => [row.target.id, row.from || row.start_date, row.until || row.end_date]), [["organization_user:ana", morning.from, morning.until], ["organization_user:cy", "2026-10-13", "2026-10-13"]]);
+  const effective = await readPublishedData(ctx, { provider: "assignee-availability", export: "effective", target, args: { ...window, assignees: ["organization_user:ana", "organization_user:ben"] } });
+  assert.deepEqual(effective.status === "ready" && (effective.value as any).rows.map((row: any) => [row.assignee_id, row.status, row.available]), [["organization_user:ana", "partial", [{ from: morning.until, until: window.until }]], ["organization_user:ben", "on", [window]]]);
+  assert.deepEqual((await invokeAction(command, { action: "assignees.availability.remove", target }, { id: entry.id }, { idempotencyKey: "availability-ana-remove" })).value, { id: entry.id, removed: true });
   assert.equal((await roster.checkAssignment(ORG, { assignment, ...window, exclude_event_ids: ["ev_self"] })).staffing_requirements[0]!.met, true);
 });
 
@@ -342,9 +343,9 @@ test("the published actions set types, profiles and defaults with the permission
   initializePublication();
   const target = { scope: "organization" as const, organizationId: ORG };
   const command = userPublicationContext(owner, { mode: "command" });
-  assert.deepEqual(["assignees.type.save", "assignees.type.member-roles.set", "assignees.profile.set", "assignees.staffing-requirements.set", "assignees.permission-defaults.set", "assignees.time-off.save", "assignees.time-off.remove"].map(publishedActionPermission),
+  assert.deepEqual(["assignees.type.save", "assignees.type.member-roles.set", "assignees.profile.set", "assignees.staffing-requirements.set", "assignees.permission-defaults.set", "assignees.availability.save", "assignees.availability.remove"].map(publishedActionPermission),
     ["manage_company_settings", "manage_company_user_permissions", "manage_company_settings", "manage_company_settings", "manage_company_user_permissions", "manage_schedule", "manage_schedule"]);
-  assert.deepEqual(["assignee-directory.assignees", "assignee-directory.types", "assignee-directory.time-off", "assignee-directory.staffing-requirements", "assignment-roster.roster", "assignment-roster.check"].map(publishedDataPermission), Array(6).fill("view_schedule"));
+  assert.deepEqual(["assignee-directory.assignees", "assignee-directory.types", "assignee-availability.entries", "assignee-availability.effective", "assignee-directory.staffing-requirements", "assignment-roster.roster", "assignment-roster.check"].map(publishedDataPermission), Array(7).fill("view_schedule"));
   // An outside company's permission set is read by permission administrators, by the company's key, and is not in the directory row.
   const { readPublishedData } = await import("../platform/publication/providers.js");
   const { selectPublishedData } = await import("../platform/publication/select.js");
@@ -376,11 +377,11 @@ test("the published actions set types, profiles and defaults with the permission
 test("removing an assignee cleans up what was kept against it, and never strips one that is still active", async () => {
   const { second, sub } = await setup();
   const base = await import("../assignees/base.js");
-  const off = await import("../assignees/time-off.js");
+  const avail = await import("../assignees/availability.js");
   const s = await import("../platform/storage.js");
   const group = { type: "resource_group" as const, id: second }, company = { type: "organization_connection" as const, id: sub };
   // The steps this module and labor own. Other modules (payroll) register their own and are tested there.
-  const ours = ["assignee-base", "assignee-time-off", "labor-pay-sheets", "assignee-units", "assignee-capabilities", "labor-delivery-settings"];
+  const ours = ["assignee-base", "assignee-availability", "labor-pay-sheets", "assignee-units", "assignee-capabilities", "labor-delivery-settings"];
   const own = <T extends { name: string }>(steps: T[]) => steps.filter((step) => ours.includes(step.name));
   assert.deepEqual((await base.assigneeCleanupNames()).filter((name) => ours.includes(name)), ours);
   await assert.rejects(() => base.cleanupAssignee(ORG, group, owner), /has not been removed/);
@@ -388,7 +389,7 @@ test("removing an assignee cleans up what was kept against it, and never strips 
 
   // Things kept against the group and the company, in the base and in labor.
   await base.setGroupStaffingRequirements(ORG, { assignee: group, staffing_requirements: [{ id: "any", label: "person", count: 1, where: { rules: [{ field: "id", operator: "is_present" }] } }] }, owner);
-  await off.saveTimeOff(ORG, { assignee: company, from: "2026-12-24T00:00:00.000Z", until: "2026-12-26T00:00:00.000Z", reason: "Closed" }, owner);
+  await avail.saveAvailabilityEntry(ORG, { kind: "block", target: { kind: "assignee", id: `organization_connection:${sub}` }, all_day: false, from: "2026-12-24T00:00:00.000Z", until: "2026-12-26T00:00:00.000Z", reason: "Closed" }, owner);
   const commitments = await import("../labor/commitments.js");
   const parent = await commitments.saveUnit(ORG, { assignee: group, name: "North" }, owner);
   await commitments.saveUnit(ORG, { assignee: group, name: "North 1", parent_unit_id: parent.id }, owner);
@@ -399,15 +400,15 @@ test("removing an assignee cleans up what was kept against it, and never strips 
   const workforce = await import("../workforce/storage.js");
   await workforce.archiveResourceGroup(ORG, second, Number((await workforce.readResourceGroup(ORG, second)).revision));
   const cleaned = await base.cleanupAssignee(ORG, group, owner);
-  assert.deepEqual(own(cleaned.steps).map((step) => [step.name, step.removed, step.kept, step.error]), [["assignee-base", 1, 0, ""], ["assignee-time-off", 0, 0, ""], ["labor-pay-sheets", 0, 0, ""], ["assignee-units", 2, 0, ""], ["assignee-capabilities", 1, 0, ""], ["labor-delivery-settings", 1, 0, ""]]);
+  assert.deepEqual(own(cleaned.steps).map((step) => [step.name, step.removed, step.kept, step.error]), [["assignee-base", 1, 0, ""], ["assignee-availability", 0, 0, ""], ["labor-pay-sheets", 0, 0, ""], ["assignee-units", 2, 0, ""], ["assignee-capabilities", 1, 0, ""], ["labor-delivery-settings", 1, 0, ""]]);
   assert.deepEqual([(await base.readAssigneeBase(ORG, group)).revision, (await commitments.listUnits(ORG, group)).length, (await commitments.listDeliverySettings(ORG)).map((setting) => setting.subject.type)], [0, 0, ["organization_connection"]], "another assignee's records are untouched");
   assert.deepEqual(own((await base.cleanupAssignee(ORG, group, owner)).steps).map((step) => [step.removed, step.error]), Array(6).fill([0, ""]), "running it again finds nothing and fails nothing");
 
   const connections = await import("../connections/storage.js");
   await connections.archiveOrganizationConnection(ORG, sub, Number((await connections.readOrganizationConnection(ORG, sub)).revision));
   const gone = await base.cleanupAssignee(ORG, company, owner);
-  assert.deepEqual(own(gone.steps).filter((step) => step.removed).map((step) => [step.name, step.removed]), [["assignee-base", 1], ["assignee-time-off", 1], ["labor-delivery-settings", 1]]);
-  assert.deepEqual([await off.listTimeOff(ORG, { assignee: company }), (await base.readAssigneeBase(ORG, company)).type_ids], [[], []], "its types and its permission set go with its base record");
+  assert.deepEqual(own(gone.steps).filter((step) => step.removed).map((step) => [step.name, step.removed]), [["assignee-base", 1], ["assignee-availability", 1], ["labor-delivery-settings", 1]]);
+  assert.deepEqual([(await avail.listAvailabilityEntries(ORG)).filter((row) => row.target.id === `organization_connection:${sub}`), (await base.readAssigneeBase(ORG, company)).type_ids], [[], []], "its types and its permission set go with its base record");
   // An assignee that was never in a store at all can be cleaned up after too.
   assert.equal(own((await base.cleanupAssignee(ORG, user("never_was"), owner)).steps).every((step) => !step.error), true);
   assert.equal((await s.readDocument(ORG, "users", "ana")).data.name, "Ana");

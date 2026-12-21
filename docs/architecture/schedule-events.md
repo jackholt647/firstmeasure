@@ -179,7 +179,12 @@ about units and pooled quantities, not people.
 
 Offering times to book (`appointments/availability.ts`) is the overlap rule
 above turned around: which assignees are free for each slot of a range, with
-working hours, buffers, holds, travel and reserved capacity. It is one engine
+working hours, buffers, holds, travel and reserved capacity. When an assignee
+works is availability ([assignee base](assignee-base.md#availability)): the
+preparation loads every entry once (`loadAvailabilityContext`) and a slot is
+offered only when it lies wholly inside the assignee's available time.
+`resource_availability["<kind>:<id>"]` in the scheduling settings keeps only
+booking settings (enabled, buffer, travel, overlap). It is one engine
 in two steps (GP-471):
 
 - `prepareAppointmentAvailability` reads everything once: settings, the event
@@ -296,8 +301,9 @@ and does not put it on the event objects it saves.
   `assigned_user_ids` with `assignmentFromEvent` (an entry's `op`, `from` and
   `until` are honoured if a writer ever stores them). Equipment is skipped.
 - **The roster** is the assignee base's: the people the groups and named people
-  put on the event over its range, minus removals and anyone off (time off and
-  the scheduling settings' days off). A person in two of the event's groups is
+  put on the event over its range, minus removals and anyone off: blocks and
+  time outside their working hours, from the one availability resolver
+  ([assignee base](assignee-base.md#availability)). A person in two of the event's groups is
   one person. An outside company is one party.
 - **The check** adds the standing staffing requirements of every group on the
   event to the event's own `staffing_requirements` and those of the scope piece

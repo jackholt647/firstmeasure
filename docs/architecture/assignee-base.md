@@ -1,7 +1,8 @@
 # The assignee base and the roster
 
 Read this before changing what every assignee has, the assignee directory, who
-is on a piece of work, time off, or staffing requirements. The code is
+is on a piece of work, availability (working hours, days off, holds, time off),
+or staffing requirements. The code is
 `public/v1/assignees/`. [Assignees](assignees.md) covers units, commitments and
 delivery; [schedule events](schedule-events.md) covers what an event stores.
 
@@ -183,7 +184,7 @@ with `registerAssigneeCleanup` and is listed in `cleanupOwners` in `base.ts`.
 
 | Wired | What it does |
 |---|---|
-| `assignee-base`, `assignee-time-off` | deletes the base record and time off |
+| `assignee-base`, `assignee-availability` | deletes the base record and the availability entries that name the assignee itself (entries for its group, role, department or branch reach others and stay) |
 | `labor-pay-sheets` | archives the assignee's pay sheets |
 | `assignee-units` | archives units from the bottom up; one that holds committed work is kept and reported |
 | `assignee-capabilities`, `labor-delivery-settings` | deletes the record |
@@ -204,7 +205,8 @@ Everything here reads only. Reads need `view_schedule`, except the one noted.
 |---|---|
 | `assignee-directory.assignees` | One row per assignee, selectable with `selectPublishedData` |
 | `assignee-directory.types` | The group types and the company types |
-| `assignee-directory.time-off` | Time off as exact intervals |
+| `assignee-availability.entries` | Every availability entry (see [Availability](#availability)) |
+| `assignee-availability.effective` | Each assignee's resolved availability for a day or a window |
 | `assignee-directory.staffing-requirements` | Each group's standing staffing requirements |
 | `assignee-directory.permission-defaults` | One outside company's permission set, `{ assignee, permission_defaults, revision }`. The target `id` is the company's key (`organization_connection:<id>`). Needs `manage_company_user_permissions`, not `view_schedule`: it is kept out of the directory row on purpose |
 | `assignment-roster.roster` | Who is on a piece of work (arguments: the assignment and the window) |
@@ -214,7 +216,7 @@ Everything here reads only. Reads need `view_schedule`, except the one noted.
 |---|---|
 | `assignees.type.save`, `assignees.profile.set` (types and tags), `assignees.staffing-requirements.set` | `manage_company_settings` |
 | `assignees.type.member-roles.set`, `assignees.permission-defaults.set` (outside companies only) | `manage_company_user_permissions` |
-| `assignees.time-off.save`, `assignees.time-off.remove` | `manage_schedule` |
+| `assignees.availability.save`, `assignees.availability.remove` | `manage_schedule`, and every branch the entry reaches must be one the person manages |
 
 A directory row:
 
@@ -280,10 +282,11 @@ plus the people added, minus the people removed, minus anyone who is off.
   by the day or by the hour is a screen's choice.
 - **A person in two assigned groups is one person.** `via` lists both.
 - **An outside company is one party.** Nothing is known about who it sends.
-- **Unavailable people come off the roster.** Time off comes from
-  `assignee_time_off` and from the scheduling settings' whole-day exceptions
-  (`resource_availability["<kind>:<id>"].exceptions`, `available: false`), read
-  as that whole local day. Working hours are not treated as time off.
+- **Unavailable people come off the roster.** What is unavailable comes from
+  the one resolver ([Availability](#availability)): every block that reaches the
+  person and the time outside their working hours (`source` `block` or
+  `outside_hours`). Someone with no working hours set anywhere is never off
+  for hours.
 - **Being promised twice is a conflict, and the person stays on the roster.**
   Other work is every scheduled event in the window: a group on another event
   holds its members.
@@ -298,7 +301,7 @@ Oct 13. Ana has time off 8:00 to 12:00. The assignment is `[add Crew A]`:
   "people": [
     { "id": "organization_user:ana", "name": "Ana", "type_ids": ["crew_foreman"], "fields": { "has_cdl": true }, "via": ["resource_group:rg_1"], "whole_window": false,
       "present": [{ "from": "2026-10-13T12:00:00.000Z", "until": "2026-10-13T17:00:00.000Z" }], "removed": [],
-      "unavailable": [{ "from": "2026-10-13T08:00:00.000Z", "until": "2026-10-13T12:00:00.000Z", "reason": "Dentist", "source": "time_off", "source_id": "time_off_1" }] },
+      "unavailable": [{ "from": "2026-10-13T08:00:00.000Z", "until": "2026-10-13T12:00:00.000Z", "reason": "Dentist", "source": "block", "source_id": "availability_1" }] },
     { "id": "organization_user:ben", "name": "Ben", "present": [{ "from": "2026-10-13T08:00:00.000Z", "until": "2026-10-13T17:00:00.000Z" }], "whole_window": true },
     { "id": "organization_user:cy", "name": "Cy", "present": ["..."], "whole_window": true } ],
   "absent": [], "parties": [], "conflicts": [], "unknown": [],
@@ -383,7 +386,7 @@ through every catalog save and published wherever the color is, which is the
 Scheduling reads the roster and the check for what it shows: `schedule-roster.events`
 (`scheduling/roster.ts`, see [schedule events](schedule-events.md#roster-and-warnings))
 calls `assignmentFromEvent` and `checkAssignment` for each event and each draft
-being placed, passing the schedule it read once as `other_work` and the time off
+being placed, passing the schedule it read once as `other_work` and the unavailability
 for the window as `unavailable`, and limited to the reader's branches. The
 answer is derived and never stored on the event.
 
@@ -416,10 +419,7 @@ What is left:
 4. **Per-person booking.** `roster.conflicts` is the answer to "a person who
    belongs to a group is not treated as booked when the group is". It does not
    replace capacity by units, which stays in `occupancy.ts`.
-5. **Time off** is stored here (`assignee_time_off`, `assignees.time-off.save`)
-   as exact intervals for a user or an outside company. The whole-day
-   `exceptions` in the scheduling settings are still read. If scheduling wants
-   one home, move the exceptions here; do not add a third.
+5. **Availability** has one home here ([Availability](#availability)).
 6. `assignee_scheduling_settings` should register a cleanup step with
    `registerAssigneeCleanup` and be added to `cleanupOwners`.
 
@@ -428,16 +428,10 @@ What is left:
 Each of these is a place where two parts of the platform answer the same
 question. None is resolved in this module; each needs the other owner.
 
-**One home for time off.** Time off is recorded in two places: the scheduling
-settings hold whole-day exceptions per assignee
-(`resource_availability["<kind>:<id>"].exceptions`), and this module holds
-exact intervals (`assignee_time_off`). The roster reads both, so nothing is
-missed today, but a person can be marked off in one place and not show in the
-other's screen, and only one of them can say "the morning". Proposed: this
-module's exact-interval record is the home. Scheduling writes a day off as an
-interval covering that local day through `assignees.time-off.save`, existing
-exceptions are converted once, and the settings stop holding them. Working
-hours stay in the scheduling settings; they are not time off.
+**One home for time off.** Resolved (December 2026): see [Availability](#availability).
+Working hours, days off, holds and time off are one store and one resolver; the
+scheduling settings' weekday lists, per-date flips, working hours and exceptions
+and the old `assignee_time_off` table were moved in once and removed.
 
 **One conflict check.** Scheduling's `assessAssigneeOverlap` and this module's
 roster both decide whether an assignee is already promised. For what scheduling
@@ -501,7 +495,7 @@ the status they had (active, invited or suspended). People lists them under
 Archived with a Restore action.
 
 Archiving also runs the [assignee cleanup](#removal) for them, as the platform:
-what was kept against them as an assignee (their base record, time off, pay
+what was kept against them as an assignee (their base record, availability entries, pay
 sheets, units, declared capabilities and delivery setting) is removed, and
 payroll pays them through the day they were archived and closes their pay
 ([pay rules](pay-rules.md#when-a-payee-is-removed)). Restoring them does not
@@ -526,8 +520,100 @@ Any interface of this module's own (scheduling shows the roster and the check on
 events; see [schedule events](schedule-events.md#roster-and-warnings)). Applying an outside company's permission set. Exposing
 selections, and therefore the directory, to the module sandbox. An index: the
 directory reads every assignee, and each user's fields one at a time, on every
-read; the roster's conflict check reads every project's events. Working hours
-as unavailability. Recurring time off.
+read; the roster's conflict check reads every project's events. Availability
+loads every entry of the organization on each read (it is small); an index by
+target would come before a large one.
+
+## Availability
+
+When an assignee can be given work. One store (`assignee_availability`, schema
+version 4 of the assignees database) and one resolver
+(`assignees/availability.ts`). The appointment slot engine, routing, the
+roster and the scheduling screens all read it; nothing else says when someone
+works.
+
+An **entry** has a target and one rule:
+
+| Target `kind` | `id` | Reaches |
+|---|---|---|
+| `organization` | empty | everyone |
+| `branch` | branch id | assignees in that branch (an outside company with no branch: every branch) |
+| `department` | department id | assignees in it, however they got there (directly, a role, a group type, a group) |
+| `role` | access role id | people with that role (a person's types) |
+| `group_type` | group type id | groups of that type and the people in them |
+| `company_type` | company type id | outside companies of that type |
+| `assignee` | assignee key | that person, group or company; a group also reaches its active members |
+
+| Rule `kind` | Fields |
+|---|---|
+| `weekly_hours` | `days`: weekday (`"0"` Sunday to `"6"`) to time ranges (`HH:MM`, `24:00` allowed; an end before the start runs past midnight). A weekday left out is not worked. Optional `starts_on` / `ends_on` (seasonal hours) |
+| `day_hours` | `date` and its `ranges`; empty means not working that date |
+| `block` | a day off, holiday or hold: `all_day` with `start_date` / `end_date` (local days), or the exact interval `from` / `until` |
+| `recurring_block` | `days` (weekday numbers), optional `start` / `end` (else the whole day), `starts_on`, optional `ends_on`, `every_weeks` |
+
+Every entry also has `reason` and `category` (the organization's own word:
+`day_off`, `holiday`, `hold`, `vacation`; free text, never a fixed list).
+
+**Resolution**, for one assignee over a window, by local day in the
+organization's (branch's) time zone:
+
+1. **Working hours** come from the most specific target that says anything
+   about that day: the assignee itself, then a group they are in, then a
+   group or company type, then a role, then a department, then a branch, then
+   the organization. A `day_hours` entry beats `weekly_hours` of the same or a
+   less specific target. Two entries equally specific (someone in two groups
+   with their own hours) add up. Nothing said: the whole day is working time.
+2. **Blocks** from every target that reaches the assignee take the time they
+   cover away. "All crews off Friday" is one block for the group type; "this
+   sales team off" one block for that group; "everyone in production" one for
+   the department.
+
+`resolveAvailability(entries, subject, window, timezone)` is pure and returns
+`working`, `available` (working minus blocks), `off` (each block with its entry
+and target, and the time outside working hours), `hours` (each day's ranges
+and the entry that set them) and `hours_defined`. `loadAvailabilityContext`
+reads the entries and the directory once; `resolveFor` answers one assignee.
+The effective export adds `status`: `off` (nothing available), `partial` (a
+block takes part of it) or `on`.
+
+A group as an assignee is resolved by its own targets (itself, its type, its
+departments, branch, organization); a block for one of its people does not
+take the group off. The roster takes the people off instead.
+
+**Writes** (`assignees.availability.save` / `.remove`, also through
+`saveAvailabilityEntry`) need `manage_schedule`. With branch scope, an entry
+must reach only branches the person manages; one that reaches every branch
+(organization, role, group type, company type, a company with no branch) needs
+someone who manages every branch. An assignee target must exist and not be
+archived; a department or branch must exist.
+
+**Moving the old stores in.** Before December 2026 there were three: the
+scheduling settings' `availability_weekdays` and `unavailability` (per-subject
+weekday lists and per-date flips by bare subject id),
+`resource_availability["<kind>:<id>"].working_hours` / `.exceptions`, and
+`assignee_time_off`. Time off rows move in the store's version 4 upgrade (as
+`block` entries with their ids, category `time_off`) and the table is dropped.
+The scheduling settings move the first time an organization's availability is
+read (`migrateLegacyAvailability`, recorded in
+`assignee_availability_migrations`): weekday lists become whole-day
+`weekly_hours`, a flip on a worked day becomes a one-day block and on a day not
+worked a whole-day `day_hours`, working hours become `weekly_hours` and
+`available: false` exceptions become blocks. Those keys are then removed from
+the settings; booking settings in `resource_availability` stay.
+
+**Screens.** Browser code reaches it through `FirstMateAvailability`
+(`libraries/availability/firstmate-availability.js`): effective reads cached
+per day, saves and removes, and `fm:availability:changed` after each write.
+The scheduling resource rows' day switch (`toggleDay`) removes a one-day block
+of the assignee's own, or adds one.
+
+**Agents** use the published export and actions through `platform_read` /
+`platform_invoke`; the how-to `set_availability` says how.
+
+Run `tests/assignee-availability.test.ts`, `tests/assignee-base.test.ts`,
+`tests/assignee-roster.test.ts`, `tests/assignee-base-store.test.ts`,
+`tests/schedule-roster.test.ts` and `tests/appointment-rescheduling.test.ts`
+for changes here.
 
 Run `tests/assignee-base.test.ts`, `tests/assignee-roster.test.ts` and
 `tests/assignee-base-store.test.ts` (also through

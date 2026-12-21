@@ -22,6 +22,7 @@ import { connectOutsideAgent } from "./entries/connect_outside_agent.js";
 import { makeMarketing } from "./entries/make_marketing.js";
 import { marketingDesignLooks } from "./entries/marketing_design_looks.js";
 import { workCanvassing } from "./entries/work_canvassing.js";
+import { setAvailability } from "./entries/set_availability.js";
 
 export type { HowToEntry, HowToRefs, HowToStep } from "./types.js";
 
@@ -44,7 +45,8 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   connectOutsideAgent,
   workCanvassing,
   makeMarketing,
-  marketingDesignLooks
+  marketingDesignLooks,
+  setAvailability
 ];
 
 const PLANNED_WARNING = "NOT BUILT YET. Do not attempt this step, do not substitute another feature for it, and tell the user it is not available yet.";

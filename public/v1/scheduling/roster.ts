@@ -4,9 +4,9 @@ import { readDocument, type JsonObject } from "../platform/storage.js";
 import { resolveOrganizationTimezone, zonedInstant, zonedParts } from "../platform/timezone.js";
 import { contentHash } from "../platform/publication/validation.js";
 import { listAssigneeRecords } from "../assignees/base.js";
-import { assignmentFromEvent, checkAssignment, eventWindow as rosterWindow, scheduleExceptions, type AssignmentCheck, type AssignmentEntry, type Interval, type OtherWork, type Unavailability } from "../assignees/roster.js";
+import { assignmentFromEvent, checkAssignment, eventWindow as rosterWindow, type AssignmentCheck, type AssignmentEntry, type Interval, type OtherWork, type Unavailability } from "../assignees/roster.js";
 import { describeInterval, staffingRequirementSchema, type StaffingRequirement } from "../assignees/staffing-requirements.js";
-import { listTimeOff } from "../assignees/time-off.js";
+import { availabilityUnavailability } from "../assignees/availability.js";
 import { assessAssigneeOverlap, type AssigneeConflict, type OverlapMode, type OverlapSubject } from "./occupancy.js";
 import { eventDescendants, eventFamilyIds, eventParentId, isAssigneeKind, resourceRefKind } from "./event-model.js";
 import { placeChildren } from "./placement.js";
@@ -213,11 +213,8 @@ export async function readEventRosters(orgId: string, auth: PlatformAuthContext 
       for (const event of events) touch(event, document.id, projectTitle(data));
     }
     for (const document of sources.calendar) touch({ ...obj(document.data), id: document.id }, "", "");
-    const [timeOff, exceptions] = await Promise.all([listTimeOff(orgId, span), scheduleExceptions(orgId, branchId, span)]);
-    unavailable = [
-      ...timeOff.map((entry): Unavailability => ({ assignee_id: entry.assignee_id, from: entry.from, until: entry.until, reason: entry.reason || "Time off", source: "time_off", source_id: entry.id })),
-      ...exceptions
-    ];
+    // Blocks and time outside working hours, from the one availability resolver.
+    unavailable = await availabilityUnavailability(orgId, span, branchId);
   }
 
   // ---- The roster and the check of each event ----

@@ -8,7 +8,7 @@ import { ASSIGNEE_TYPE_KINDS, assigneeProfileInputSchema, assigneeTypeInputSchem
 import { ASSIGNEE_KINDS, assigneeKey } from "./contract.js";
 import { loadAssigneeDirectory } from "./directory.js";
 import { checkAssignment, loadRoster, rosterInputSchema } from "./roster.js";
-import { listTimeOff, removeTimeOff, saveTimeOff, timeOffInputSchema } from "./time-off.js";
+import { availabilityEntryInputSchema, effectiveAvailability, effectiveInputSchema, listAvailabilityEntries, removeAvailabilityEntry, saveAvailabilityEntry, type AvailabilityEntry } from "./availability.js";
 
 /**
  * What the assignee base publishes. See docs/architecture/assignee-base.md.
@@ -36,7 +36,20 @@ export const assigneeRowSchema: JsonSchema = {
   additionalProperties: false
 };
 const typeSchema = { type: "object", required: ["id", "name", "description", "status", "kind", "member_role_ids"], properties: { id: { type: "string" }, name: { type: "string" }, description: { type: "string" }, status: { enum: ["active", "archived"] }, kind: { enum: [...ASSIGNEE_TYPE_KINDS] }, member_role_ids: strings, onboarding_requirements: { type: "array", items: { type: "object", required: ["id", "label", "kind", "expires", "required"], properties: { id: { type: "string" }, label: { type: "string" }, kind: { enum: ["document", "date", "check"] }, expires: { type: "boolean" }, required: { type: "boolean" } }, additionalProperties: false } } }, additionalProperties: false };
-const timeOffSchema = { type: "object", required: ["id", "assignee_id", "assignee", "from", "until", "reason", "revision"], properties: { id: { type: "string" }, assignee_id: { type: "string" }, assignee: { type: "object" }, from: { type: "string" }, until: { type: "string" }, reason: { type: "string" }, revision: { type: "integer" } }, additionalProperties: false };
+const availabilityTarget = { type: "object", required: ["kind", "id"], properties: { kind: { enum: ["organization", "branch", "department", "role", "group_type", "company_type", "assignee"] }, id: { type: "string" } }, additionalProperties: false };
+const timeRange = { type: "object", required: ["start", "end"], properties: { start: { type: "string" }, end: { type: "string" } }, additionalProperties: false };
+// One row per entry; which rule fields are present depends on `kind` (availability.ts).
+const availabilityEntrySchema = { type: "object", required: ["id", "target", "kind", "reason", "category", "revision", "updated_at", "updated_by_user_id"], properties: {
+  id: { type: "string" }, target: availabilityTarget, kind: { enum: ["weekly_hours", "day_hours", "block", "recurring_block"] }, reason: { type: "string" }, category: { type: "string" }, revision: { type: "integer" }, updated_at: { type: "string" }, updated_by_user_id: { type: "string" },
+  days: { anyOf: [{ type: "object", additionalProperties: { type: "array", items: timeRange } }, { type: "array", items: { type: "integer" } }] }, starts_on: { type: "string" }, ends_on: { type: "string" }, date: { type: "string" }, ranges: { type: "array", items: timeRange },
+  all_day: { type: "boolean" }, start_date: { type: "string" }, end_date: { type: "string" }, from: { type: "string" }, until: { type: "string" },
+  start: { type: "string" }, end: { type: "string" }, every_weeks: { type: "integer" }
+}, additionalProperties: false };
+const offSchema = { type: "object", required: ["from", "until", "reason", "category", "source", "entry_id", "target"], properties: { from: { type: "string" }, until: { type: "string" }, reason: { type: "string" }, category: { type: "string" }, source: { enum: ["block", "outside_hours"] }, entry_id: { type: "string" }, target: { anyOf: [availabilityTarget, { type: "null" }] } }, additionalProperties: false };
+const effectiveSchema = { type: "object", required: ["timezone", "window", "rows"], properties: { timezone: { type: "string" }, window: interval, rows: { type: "array", items: { type: "object", required: ["assignee_id", "name", "kind", "status", "hours_defined", "working", "available", "off", "hours", "available_minutes", "window_minutes"], properties: {
+  assignee_id: { type: "string" }, name: { type: "string" }, kind: { enum: [...ASSIGNEE_KINDS] }, status: { enum: ["on", "partial", "off"] }, hours_defined: { type: "boolean" }, working: intervals, available: intervals, off: { type: "array", items: offSchema },
+  hours: { type: "array", items: { type: "object", required: ["date", "ranges", "entry_id", "target"], properties: { date: { type: "string" }, ranges: { type: "array", items: timeRange }, entry_id: { type: "string" }, target: { anyOf: [availabilityTarget, { type: "null" }] } }, additionalProperties: false } },
+  type_ids: strings, department_ids: strings, branch_ids: strings, group_ids: strings, available_minutes: { type: "integer" }, window_minutes: { type: "integer" } }, additionalProperties: false } } }, additionalProperties: false };
 // Conditions nest, which JSON Schema here cannot say without references; the domain function validates them in full.
 const staffingRequirementSchema = { type: "object", required: ["id", "label", "count", "where"], properties: { id: { type: "string" }, label: { type: "string" }, count: { type: "integer", minimum: 1 }, where: { type: "object", required: ["rules"], properties: { match: { enum: ["all", "any"] }, rules: { type: "array", items: { type: "object" } } }, additionalProperties: false } }, additionalProperties: false };
 const assigneeArg = { type: "object", required: ["type", "id"], properties: { type: { enum: [...ASSIGNEE_KINDS] }, id: { type: "string" } }, additionalProperties: false };
@@ -92,11 +105,6 @@ export function registerAssigneePublication() {
       schema: { type: "array", items: typeSchema }, schemaVersion: "1", access: read,
       read: async (ctx) => { const value = (await listAssigneeTypes(ctx.organizationId)).types; return { value, revision: revision(value) }; }
     },
-    "time-off": {
-      description: "When people and outside companies are off, as exact intervals: `from` is the first instant they are off and `until` the instant they are back. Select by period on `from` or `until`. Whole days marked unavailable in the scheduling settings are not listed here; the roster reads those too.",
-      schema: { type: "array", items: timeOffSchema }, schemaVersion: "1", access: read,
-      read: async (ctx) => { const value = await listTimeOff(ctx.organizationId); return { value, revision: revision(value.map((entry) => [entry.id, entry.revision])) }; }
-    },
     "permission-defaults": {
       description: "The permission set one outside company carries: the roles and overrides its own people get on this organization's projects, with the revision to save against. Name the company by its assignee key as the target id (`organization_connection:<id>`). It is for permission administrators and is not part of the directory row. A company with nothing saved reads as empty roles and overrides at revision 0.",
       schema: { type: "object", required: ["assignee", "permission_defaults", "revision"], properties: { assignee: assigneeArg, permission_defaults: { type: "object", required: ["access_role_ids", "permission_overrides"], properties: { access_role_ids: strings, permission_overrides: { type: "object", additionalProperties: { type: "boolean" } } }, additionalProperties: false }, revision: { type: "integer" } }, additionalProperties: false },
@@ -107,6 +115,43 @@ export function registerAssigneePublication() {
       description: "Who each group of users should always have when it is given work: each staffing requirement is a count and a condition over the people on the work (at least N people for whom the condition holds).",
       schema: { type: "array", items: groupStaffingRequirementRow }, schemaVersion: "1", access: read,
       read: async (ctx) => { const value = (await listAssigneeBases(ctx.organizationId)).filter((base) => base.staffing_requirements.length).map((base) => ({ id: assigneeKey(base.assignee), assignee_id: assigneeKey(base.assignee), staffing_requirements: base.staffing_requirements, revision: base.revision })); return { value, revision: revision(value) }; }
+    }
+  } });
+
+  registerDataProvider({ id: "assignee-availability", version: "1", apps: ["settings", "scheduling", "crew", "sales"], exports: {
+    entries: {
+      description: "Every availability entry: who it is for (`target`: the whole organization, a branch, a department, an access role, a group type, a company type, or one assignee by key; a group reaches the group and its people) and its rule (`kind`): `weekly_hours` (weekday 0 Sunday to 6 Saturday to time ranges; a weekday left out is not worked; optional `starts_on`/`ends_on`), `day_hours` (one `date` and its `ranges`; empty means not working), `block` (a day off, holiday or hold: whole days `start_date` to `end_date` when `all_day`, otherwise the exact interval `from` to `until`), `recurring_block` (weekdays `days`, optional `start`/`end` times, from `starts_on`, every `every_weeks` weeks). Working hours come from the most specific target; any block that reaches someone takes them off. A person limited to some branches sees entries that reach their branches.",
+      schema: { type: "array", items: availabilityEntrySchema }, schemaVersion: "1", access: read,
+      read: async (ctx) => {
+        let value: AvailabilityEntry[] = await listAvailabilityEntries(ctx.organizationId);
+        if (ctx.auth) {
+          const [{ branchScope, canSeeBranches }, { resolveOrganizationStructure }] = await Promise.all([import("../workforce/branch-scope.js"), import("../workforce/organization-structure.js")]);
+          const scope = branchScope(ctx.auth);
+          if (scope.restricted_view) {
+            const structure = await resolveOrganizationStructure(ctx.organizationId);
+            const directory = await loadAssigneeDirectory(ctx.organizationId);
+            value = value.filter((entry) => entry.target.kind === "branch" ? canSeeBranches(scope, [entry.target.id])
+              : entry.target.kind === "department" ? canSeeBranches(scope, structure.catalog.departments.filter((row) => row.id === entry.target.id).map((row) => row.branch_id))
+              : entry.target.kind === "assignee" ? (() => { const row = directory.rows.find((candidate) => candidate.id === entry.target.id); return !!row && canSeeBranches(scope, row.branch_ids, row.kind === "organization_connection"); })()
+              : true);
+          }
+        }
+        return { value, revision: revision(value.map((entry) => [entry.id, entry.revision])) };
+      }
+    },
+    effective: {
+      description: "Each assignee's effective availability over a window, resolved from every entry that reaches them: `working` (their hours), `available` (hours minus blocks), `off` (each block with its reason and the entry and target it came from, and time outside their hours), `hours` (each local day's working ranges and which entry set them) and `status` on, partial or off. Pass `date` for one local day, or `from` and `until` (at most 93 days); `assignees` (keys) or `target` to narrow it. Use it for who is on and who is off.",
+      schema: effectiveSchema, schemaVersion: "1", argsSchema: args(effectiveInputSchema), access: read,
+      read: async (ctx, ref) => {
+        let visible: ((subject: { branch_ids: string[]; kind: string }) => boolean) | undefined;
+        if (ctx.auth) {
+          const { branchScope, canSeeBranches } = await import("../workforce/branch-scope.js");
+          const scope = branchScope(ctx.auth);
+          visible = (subject) => canSeeBranches(scope, subject.branch_ids, subject.kind === "organization_connection");
+        }
+        const value = await effectiveAvailability(ctx.organizationId, ref.args || {}, visible);
+        return { value, revision: revision(value) };
+      }
     }
   } });
 
@@ -135,6 +180,6 @@ export function registerAssigneePublication() {
   registerAction({ ...write, id: "assignees.staffing-requirements.set", description: "replace who a group of users should always have when it is given work: each staffing requirement is a count and a condition over the people on the work.", inputSchema: { type: "object", required: ["assignee", "staffing_requirements"], properties: { assignee: assigneeArg, staffing_requirements: { type: "array", items: staffingRequirementSchema }, expected_revision: { type: "integer", minimum: 0 } }, additionalProperties: false }, outputSchema: { type: "object", required: ["assignee", "staffing_requirements", "revision"], properties: { assignee: { type: "object" }, staffing_requirements: { type: "array", items: staffingRequirementSchema }, revision: { type: "integer" } }, additionalProperties: false }, policy: settings, execute: (ctx, _target, input) => setGroupStaffingRequirements(ctx.organizationId, input, actor(ctx)) });
   registerAction({ ...write, id: "assignees.permission-defaults.set", description: "set the permission set an outside company carries: the roles and overrides its own people get on this organization's projects. It is stored only and changes no one's permissions.", inputSchema: args(permissionDefaultsInputSchema), outputSchema: { type: "object", required: ["assignee", "applies_to", "access_role_ids", "permission_overrides", "revision"], properties: { assignee: { type: "object" }, applies_to: { enum: ["external_people"] }, access_role_ids: strings, permission_overrides: { type: "object", additionalProperties: { type: "boolean" } }, revision: { type: "integer" } }, additionalProperties: false }, policy: permissions, execute: (ctx, _target, input) => setPermissionDefaults(ctx.organizationId, input, actor(ctx)) });
   const schedule = { scopes: ["organization"] as const, permissions: ["manage_schedule"] };
-  registerAction({ ...write, id: "assignees.time-off.save", description: "record that a person or an outside company is off for an exact interval, or change an entry. Part of a day is allowed.", inputSchema: args(timeOffInputSchema), outputSchema: timeOffSchema as Obj, policy: schedule, execute: (ctx, _target, input) => saveTimeOff(ctx.organizationId, input, actor(ctx)) });
-  registerAction({ ...write, id: "assignees.time-off.remove", description: "Remove a time off entry (by its id) from an assignee, so the scheduler treats that time as available again.", inputSchema: { type: "object", required: ["id"], properties: { id: { type: "string" } }, additionalProperties: false }, outputSchema: { type: "object", required: ["id", "removed"], properties: { id: { type: "string" }, removed: { type: "boolean" } }, additionalProperties: false }, policy: schedule, execute: (ctx, _target, input) => removeTimeOff(ctx.organizationId, input, actor(ctx)) });
+  registerAction({ ...write, id: "assignees.availability.save", description: "set availability for anyone: weekly working hours, the hours of one date, a block (day off, holiday, hold; whole days or an exact interval, with a reason) or recurring time off, for one person, group or outside company, or for a whole group type, company type, access role, department, branch or the organization (every group of one type off on Friday: target group_type). Pass `id` with `expected_revision` to change an entry. Needs schedule management, and the people it reaches must be in branches you manage.", inputSchema: args(availabilityEntryInputSchema), outputSchema: availabilityEntrySchema as Obj, policy: schedule, execute: (ctx, _target, input) => saveAvailabilityEntry(ctx.organizationId, input, actor(ctx)) });
+  registerAction({ ...write, id: "assignees.availability.remove", description: "remove an availability entry by its id (lift a block, drop working hours so the next most general hours apply).", inputSchema: { type: "object", required: ["id"], properties: { id: { type: "string" } }, additionalProperties: false }, outputSchema: { type: "object", required: ["id", "removed"], properties: { id: { type: "string" }, removed: { type: "boolean" } }, additionalProperties: false }, policy: schedule, execute: (ctx, _target, input) => removeAvailabilityEntry(ctx.organizationId, input, actor(ctx)) });
 }

@@ -9,6 +9,7 @@ import { normalizeAssignmentPolicy } from "../workforce/assignability.js";
 import { readScopeTemplate } from "../scopes/storage.js";
 import { eventAssigneeKeys, eventEquipment } from "../scheduling/event-model.js";
 import { assigneeCapacities } from "../scheduling/occupancy.js";
+import { availableThroughout, loadAvailabilityContext, resolveFor, type ResolvedAvailability } from "../assignees/availability.js";
 import {
   createSlotHold,
   deleteSlotHold,
@@ -197,6 +198,10 @@ export function subjectMemberIds(subjectValue: unknown) {
     .map((member) => cleanText(member.user_id || asObject(member.user).id)).filter(Boolean);
 }
 
+/**
+ * An assignee's booking settings: whether it can be booked at all, the buffer around its appointments and whether
+ * travel time applies. When it works is availability (assignees/availability.ts), not these settings.
+ */
 export function resourceAvailabilityRule(settings: ReturnType<typeof normalizeSchedulingAvailabilitySettings>, subjectValue: unknown) {
   const subject = asObject(subjectValue);
   const key = subjectKey(subject);
@@ -205,36 +210,9 @@ export function resourceAvailabilityRule(settings: ReturnType<typeof normalizeSc
   const raw = { ...embedded, ...direct };
   return {
     enabled: raw.enabled !== false,
-    working_hours: asArray(raw.working_hours),
-    exceptions: asArray(raw.exceptions).map(asObject),
     buffer_minutes: clamp(raw.buffer_minutes, 0, 240, 0),
     travel_enabled: raw.travel_enabled !== false
   };
-}
-
-/** Shared weekly + per-date availability model used by slot calculation and auto-routing. */
-export function subjectUnavailableOnDate(schedulingValue: unknown, subjectIdValue: unknown, dateKey: string) {
-  const scheduling = asObject(schedulingValue);
-  const subjectId = cleanText(subjectIdValue);
-  if (!subjectId || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false;
-  const weekdayMap = asObject(scheduling.availability_weekdays);
-  const configuredDays = weekdayMap[subjectId];
-  let unavailable = false;
-  if (Array.isArray(configuredDays)) unavailable = !configuredDays.map(Number).includes(localDayNumber(dateKey));
-  const overrides = asObject(scheduling.unavailability)[subjectId];
-  const flipped = Array.isArray(overrides) && overrides.map(cleanText).includes(dateKey);
-  return flipped ? !unavailable : unavailable;
-}
-
-function resourceWorking(subjectRule: ReturnType<typeof resourceAvailabilityRule>, dateKey: string, startMinute: number, endMinute: number) {
-  const exception = subjectRule.exceptions.find((entry) => cleanText(entry.date) === dateKey);
-  if (exception?.available === false) return false;
-  const rows = subjectRule.working_hours.map(asObject);
-  if (!rows.length) return true;
-  const day = localDayNumber(dateKey);
-  return rows.some((entry) => asArray(entry.days).map(Number).includes(day)
-    && startMinute >= minutes(entry.start || entry.start_time, 0)
-    && endMinute <= minutes(entry.end || entry.end_time, 24 * 60));
 }
 
 function coordinates(value: unknown) {
@@ -303,7 +281,7 @@ export async function prepareAppointmentAvailability(orgId: string, branchIdValu
       : []
   });
   // Holds are few and short-lived: every active one is read and each evaluation keeps those in its range.
-  const [scopeTemplate, resolved, projectDocs, calendarDocs, allHolds, capacityOf, travelEnabled] = await Promise.all([
+  const [scopeTemplate, resolved, projectDocs, calendarDocs, allHolds, capacityOf, travelEnabled, availability] = await Promise.all([
     scopeTemplateId ? Promise.resolve().then(async () => (await readScopeTemplate(orgId, branchId, scopeTemplateId))).catch(() => null).then((template) => asObject(template?.definition)) : {},
     // Availability reads only who someone is, never their access profile (lean users, GP-471).
     resolveAssignableSubjects(orgId, branchId, assignmentPolicy, { scope_template_id: scopeTemplateId, lean_users: true }),
@@ -311,7 +289,9 @@ export async function prepareAppointmentAvailability(orgId: string, branchIdValu
     listDocuments(orgId, "calendar_events"),
     listActiveSlotHolds(orgId, branchId, new Date(0), new Date("9999-12-31T23:59:59.999Z")),
     assigneeCapacities(orgId),
-    isCapabilityEnabled(orgId, "scheduling.travel_time").catch(() => false)
+    isCapabilityEnabled(orgId, "scheduling.travel_time").catch(() => false),
+    // Working hours, days off, holds and recurring time off: the one availability model.
+    loadAvailabilityContext(orgId, branchId, timezone)
   ]);
   const scopePolicy = asObject(asObject(scopeTemplate).customer_scheduling);
   const policy = effectiveCustomerSchedulingPolicy({ ...sourceEvent, customer_scheduling:{ ...scopePolicy, ...asObject(sourceEvent.customer_scheduling), ...(options.min_notice_minutes == null ? {} : { min_notice_minutes:options.min_notice_minutes }) } }, eventType, scheduling);
@@ -388,6 +368,7 @@ export async function prepareAppointmentAvailability(orgId: string, branchIdValu
     holds,
     targetLocation: options.address || project,
     travelEnabled,
+    availability,
     label: new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
   };
 }
@@ -411,8 +392,11 @@ export function evaluateAppointmentAvailability(prepared: PreparedAvailability, 
   const holds = prepared.holds.filter((hold) => hold.start_at < toText && hold.end_at > fromText);
   const unassignedHolds = holds.filter((hold) => !hold.resource_key);
   const unassigned = prepared.unassigned.filter(inRange);
+  const range = { from: new Date(from).toISOString(), until: new Date(to).toISOString() };
   const subjects = prepared.subjects.map((entry) => ({
     ...entry,
+    // An assignee the directory does not know (equipment, say) has no availability entries: always available.
+    availability: resolveFor(prepared.availability, entry.key, range) as ResolvedAvailability | null,
     events: entry.events.filter(inRange),
     holds: holds.filter((hold) => !hold.resource_key || hold.resource_key === entry.key)
   }));
@@ -426,15 +410,15 @@ export function evaluateAppointmentAvailability(prepared: PreparedAvailability, 
       const bookingMinutes = fullDay ? window.end - window.start : durationMinutes;
       const dayStart = fullDay ? instantFor(dateKey, 0, timezone).getTime() : 0;
       const dayEnd = fullDay ? instantFor(addLocalDays(dateKey, 1), 0, timezone).getTime() : 0;
-      const working = subjects.filter((entry) => entry.rule.enabled && !subjectUnavailableOnDate(scheduling, entry.subject.id || entry.subject.resource_id, dateKey));
+      const working = subjects.filter((entry) => entry.rule.enabled);
       for (let minute = window.start; minute + bookingMinutes <= window.end; minute += fullDay ? bookingMinutes : slotMinutes) {
         const startAt = instantFor(dateKey, minute, timezone);
         const start = startAt.getTime();
         const end = new Date(start + bookingMinutes * 60_000).getTime();
         if (start < Date.now() + policy.min_notice_minutes * 60_000) continue;
         const candidateRows: JsonObject[] = [];
-        for (const { subject, key, rule, capacity, events, holds: subjectHolds } of working) {
-          if (!resourceWorking(rule, dateKey, minute, minute + bookingMinutes)) continue;
+        for (const { subject, key, rule, capacity, events, holds: subjectHolds, availability } of working) {
+          if (availability && !availableThroughout(availability, start, end)) continue;
           const padding = (bufferMinutes + rule.buffer_minutes) * 60_000;
           const expandedStart = fullDay ? dayStart : new Date(start - padding).getTime();
           const expandedEnd = fullDay ? dayEnd : new Date(end + padding).getTime();
