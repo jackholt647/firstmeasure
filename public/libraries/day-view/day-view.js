@@ -343,8 +343,6 @@
     if (active?.date === date && active.element.isConnected) return active;
     active?.close({ quiet: true });
     ensureStyles();
-    if (!window.FirstMateDashboard && window.FirstMateEmbeddableApps?.need) await window.FirstMateEmbeddableApps.need('FirstMateDashboard').catch(() => null);
-    if (!window.FirstMateWidgets && window.FirstMateEmbeddableApps?.need) await window.FirstMateEmbeddableApps.need('FirstMateWidgets').catch(() => null);
     if (!window.FirstMateDashboard || !window.FirstMateWidgets) return null;
     await window.FirstMateWidgets.ready?.catch?.(() => null);
     attachRenderers();

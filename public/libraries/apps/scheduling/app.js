@@ -11961,6 +11961,7 @@
    * dashboard of widgets (everything on it by time, who's on, its numbers), opened from a day's button in every
    * calendar view and from a month's date number. Its route is day=YYYY-MM-DD, as the day list's was; the list
    * (openDayListModal) is what shows if the window cannot load. */
+  const DAY_VIEW_FILES = ['/libraries/platform-dashboard/dashboard.js?v=20261215-pop2', '/libraries/day-view/day-view.js?v=20261221-day2'];
   const dayViewSubscribers = new Set();
   let dayViewNotify = 0;
   function notifyDayView(){
@@ -12048,7 +12049,8 @@
     const handle = { day:dayKey, pending:true, element:null, view:null, close:(closeOptions = {}) => { if (activeDayModal === handle) closeDayView(closeOptions); else handle.view?.close?.({ quiet:true }); } };
     activeDayModal = handle;
     if (!options.fromRoute) syncScheduleRoute({ day:dayKey }, { history:'push', source:'schedule-day-open', ownedKeys:['day'] });
-    const ready = window.FirstMateDayView?.open ? Promise.resolve() : (window.FirstMateEmbeddableApps?.need?.('FirstMateDayView') || Promise.reject(new Error('unavailable')));
+    // The window's files load the first time a day is opened (lazy-apps.md: the runtime's one loader).
+    const ready = window.FirstMateDayView?.open ? Promise.resolve() : (window.FirstMateEmbeddableApps?.ensureFiles?.(DAY_VIEW_FILES) || Promise.reject(new Error('unavailable')));
     Promise.resolve(ready).catch(() => null).then(() => window.FirstMateDayView?.open?.({
       orgId: orgId(),
       date: dayKey,
