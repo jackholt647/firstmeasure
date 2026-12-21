@@ -1053,8 +1053,8 @@
       .ct-top{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 0 14px;border:0;background:transparent}
       .ct-title{min-width:0;display:flex;align-items:center;gap:11px}
       .ct-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
-      .ct-title>div{display:grid;gap:2px}
-      .ct-title h2{margin:0;color:#101828;font-size:18px;font-weight:1000;letter-spacing:0;line-height:1.2}
+      .ct-title>div{display:grid;gap:1px}
+      .ct-title h2{margin:0;color:#101828;font-size:26px;font-weight:1000;letter-spacing:-.3px;line-height:1.2}
       .ct-title span{font-size:12px;font-weight:400;color:#667085;white-space:nowrap}
       .ct-tools{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;min-width:0}
       .ct-select{height:38px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;font:inherit;font-size:12px;font-weight:900;padding:0 10px}
@@ -1083,8 +1083,9 @@
       .ct-sort-popover .fm-sharing-fields{margin:8px 4px 4px;padding-top:10px}
       .ct-icon:hover,.ct-open-contact:hover,.ct-project-row:hover,.ct-chip:hover{border-color:rgba(var(--primary-rgb,217,48,37),.28);color:var(--primary-readable,var(--primary,#d93025))}
       /* GP-497: the results never scroll sideways (a sideways scroll here used to drag the docked assistant with it); rows and tiles fit the width they get. */
-      .ct-body{flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior-x:contain;padding:0 2px 16px;container:ct-results/inline-size}
-      .ct-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;align-items:start}
+      .ct-body{flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior-x:contain;padding:2px 2px 16px;container:ct-results/inline-size}
+      /* GP-699: the same header and tile measures as My Projects (projects/viewer.js .v-title h1, .v-grid). */
+      .ct-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:16px;align-items:start}
       .ct-card{border:1px solid #eaecf0;border-radius:13px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
       .ct-avatar-photo{object-fit:cover}
       .ct-card:hover{border-color:#d0d5dd;box-shadow:0 12px 28px rgba(15,23,42,.07)}
@@ -1191,7 +1192,7 @@
       @media(max-width:960px){
         .ct-top{align-items:stretch;flex-direction:column;padding:0 0 14px}
         .ct-tools{flex-wrap:wrap;justify-content:flex-start}
-        .ct-body{padding:0 2px 16px}
+        .ct-body{padding:2px 2px 16px}
       }
       @media(max-width:820px){
         .ct-grid{grid-template-columns:1fr}
