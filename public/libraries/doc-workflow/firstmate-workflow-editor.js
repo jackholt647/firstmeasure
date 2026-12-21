@@ -811,9 +811,35 @@
     };
   }
 
+  /**
+   * A page from lines read top to bottom: `{ say }` is a text element, `{ item }` a field (Communications turns a call
+   * script that was a flow into a workflow page with this). Returns the step with its design and sections.
+   */
+  function stepFromLines(source) {
+    const M = model();
+    const step = { id: firstText(source?.id, M.generateId('page')), title: firstText(source?.title), audience: ['internal'] };
+    const document_ = blankPageDesign({ sections: [{ id: `sec_${step.id}`, title: firstText(source?.title, 'Section'), items: [] }] });
+    const section = document_.root.children[0];
+    const width = WORKFLOW_WIDTH_PT - FIELD_MARGIN_PT * 2;
+    let y = FIELD_MARGIN_PT;
+    arrayValue(source?.lines).forEach((line, index) => {
+      const say = cleanText(objectValue(line).say);
+      const node = say
+        ? M.createNode('text', { name: say.slice(0, 40), frame: { x: FIELD_MARGIN_PT, y, w: width, h: Math.max(24, Math.ceil(say.length / 70) * 18 + 8), z: index + 1, layout: 'absolute' },
+          props: { blocks: say.split(/\n+/).map((text) => ({ id: M.generateId('blk'), type: 'paragraph', style_ref: 'Normal text', runs: [{ text }] })), valign: 'top', auto_fit: false, line_height: 1.4, letter_spacing: 0 } })
+        : createFieldNode(objectValue(line).item);
+      if (!say) node.frame = { ...node.frame, x: FIELD_MARGIN_PT, y, w: width, z: index + 1 };
+      section.children.push(node);
+      y += Number(node.frame.h || 82) + FIELD_GUTTER_PT;
+    });
+    section.frame.h = Math.max(Number(section.frame.h) || 230, y - FIELD_GUTTER_PT + FIELD_MARGIN_PT);
+    return syncStepFromDesign(step, constrainWorkflowDesign(document_));
+  }
+
   global.FMWorkflowEditor = {
     version: 1,
     mount,
+    stepFromLines,
     createFieldNode,
     createFieldSection,
     blankPageDesign,

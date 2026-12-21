@@ -213,6 +213,8 @@ async function createAsset(orgId: string, asset: VersionedAssetOptions, input: J
     organization_id: orgId,
     name: cleanText(input.name) || "Untitled",
     ...(asset.kind === "document_template" ? { document_type: cleanText(input.document_type || "generic") || "generic" } : {}),
+    // A workflow is a document workflow or a call script (comms/calls/script-workflows.ts); set once, when it is made.
+    ...(asset.kind === "document_workflow" && cleanText(input.purpose) === "call_script" ? { purpose: "call_script" } : {}),
     description: cleanText(input.description),
     tags: documentTags(input.tags),
     status: cleanText(input.status || "draft") || "draft",
@@ -438,9 +440,12 @@ export async function readDocumentThemeVersion(orgId: string, themeId: string, v
 
 // --- workflow façade (same versioned-asset engine as templates/themes) -------
 
-export async function listDocumentWorkflows(orgId: string, filter: { status?: string } = {}) {
+/** Document workflows unless `purpose` says call scripts: a call script is never listed with Templates' workflows. */
+export async function listDocumentWorkflows(orgId: string, filter: { status?: string; purpose?: "document" | "call_script" } = {}) {
   const workflows = await listAssets(orgId, WORKFLOW_ASSET);
+  const purpose = filter.purpose || "document";
   return workflows.filter((workflow) => {
+    if ((cleanText(workflow.purpose) === "call_script" ? "call_script" : "document") !== purpose) return false;
     if (filter.status && cleanText(workflow.status) !== cleanText(filter.status)) return false;
     if (!filter.status && cleanText(workflow.status) === "archived") return false;
     return true;

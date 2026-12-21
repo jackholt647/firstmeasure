@@ -1,0 +1,41 @@
+# Call scripts
+
+Decided 2026-12-21: a call script is a **workflow**: the same versioned record, list and editor as
+Templates › Workflows, marked as a call script. Communications › Call scripts is Templates'
+workflows list and editor showing only call scripts; Templates › Workflows never shows one.
+Nothing on the Call scripts page calls them workflows. A change to the workflow list or editor
+changes both pages, because both run the same code (`apps/documents/studio.js`).
+
+## Where things are
+
+- **Record.** A document workflow asset (`documents/storage.ts`, `docwfl_…`) with
+  `purpose: "call_script"`, set when it is made and never changed. `listDocumentWorkflows` lists
+  document workflows unless asked for `purpose: "call_script"`, so every existing list (Templates,
+  the catalog, library copies, notifications, the assistant's workflow tools) leaves call scripts out.
+- **Routes.** The ordinary workflow routes (`/v1/documents/organizations/:orgId/workflows…`, with
+  `?purpose=call_script` on the list). A call script belongs to Communications, not the Documents
+  app: the documents plugin's gate lets its routes (and `catalog?purpose=call_script`, which the
+  editor reads) through for any signed-in member, and each write needs `canEditFlows` (company
+  settings or communications access) instead of Documents' workflow authoring. The list answers
+  `can_edit`.
+- **Page.** `apps/comms/workspace.js` mounts the `documents.studio` app with
+  `params.embed = { collection: "call_script" }` in its own `[data-scripts]` host. The studio then
+  shows only its workflows list and editor, without its header, sections or route; the list's
+  New script button sits beside its search; the editor's Fields offer only what a call can ask.
+- **What calls play.** Calls, call lists, the CRM worklist and automations play flows of kind
+  `call` (see [flows](flows.md), "The call surface"). Publishing a call script (create with a
+  definition, publish, rename) compiles its published version into that flow under the workflow's
+  own id (`comms/calls/script-workflows.ts`, `compileCallScript`, pure): each page a step in page
+  order, text elements `say` lines and fields `ask` blocks, read top to bottom; the last page ends
+  the script. Kinds a call cannot ask (signature, payment, media…) are left out. Archiving a call
+  script archives its flow; restoring it restores it. The flow is output: edit the call script.
+- **No outcomes yet.** A workflow has no branches or outcomes, so a compiled script runs its pages
+  in order and the person picks the call's outcome at wrap-up. When the workflow editor gains
+  branching and outcomes, the compiler maps them to the flow's `next` and `outcomes`.
+- **Older scripts.** A `call` flow that no call script compiled (made in the flow editor before
+  this) becomes a call script the first time someone who may edit them opens Call scripts
+  (`convertFlowScripts`, using `FMWorkflowEditor.stepFromLines` to lay out its lines): same id when
+  the id is already a valid workflow id, so lists and rules naming it keep working; otherwise the
+  old flow is archived.
+
+Tests: `tests/call-script-workflows.test.ts`.

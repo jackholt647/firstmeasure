@@ -20,6 +20,8 @@
 .fmcm-nav button[aria-current=page]{border-bottom-color:var(--cm-accent);color:var(--cm-readable)}
 .fmcm-nav .fmcm-spacer{flex:1}.fmcm-view{min-height:0;flex:1;overflow:auto;padding:24px 28px}
 .fmcm-inbox{flex:1;min-height:0;overflow:hidden}.fmcm-inbox[hidden],.fmcm-view[hidden]{display:none!important}
+/* Call scripts: Templates' workflows list and editor (documents/studio.js, embed collection call_script). */
+.fmcm-scripts{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}.fmcm-scripts[hidden]{display:none!important}.fmcm-scripts>.fmdx-shell{flex:1;min-height:0}
 .fmcm-inbox .fmchat-head{padding-top:12px;padding-bottom:12px}.fmcm-inbox .fmchat-head h2{display:none}
 .fmcm-inbox .fmchat-head{justify-content:flex-end}.fmcm-inbox .fmchat-channels{display:flex;flex-wrap:wrap;gap:5px}.fmcm-inbox .fmchat-channel{min-width:0;font-size:12px;padding:6px 8px;flex:1}.fmcm-inbox .fmchat-filters{display:flex;gap:4px}.fmcm-inbox .fmchat-filter{padding:5px 7px;font-size:12px;min-width:0;flex:1}.fmcm-inbox .fmchat-main{min-height:0}
 .fmcm-inbox .fmchat-main>*{min-width:0}.fmcm .fmchat-row{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;text-align:left;white-space:normal}.fmcm .fmchat-row-top,.fmcm .fmchat-row-preview{min-width:0}.fmcm .fmchat-row-name{flex:1}.fmcm-inbox .fmchat-thread-head>*{min-width:0}

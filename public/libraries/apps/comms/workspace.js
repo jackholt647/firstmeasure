@@ -63,7 +63,7 @@
         strip:centerAlone?subtabs:options.standalone?'':chrome.tabs('communications',state.view,'data-view',{},{strip:true}),
         actions:`<button type="button" class="fmcm-settings-btn" data-comms-settings aria-label="${esc(settingsLabel)}" title="${esc(settingsLabel)}">${icon('gear')}</button>`});
     }
-    root.innerHTML=`<div class="fmcm">${options.projectId?'':header()}${centerAlone?'':subtabs}<div class="fmcm-inbox" data-inbox hidden></div><main class="fmcm-view" data-content></main></div>`;
+    root.innerHTML=`<div class="fmcm">${options.projectId?'':header()}${centerAlone?'':subtabs}<div class="fmcm-inbox" data-inbox hidden></div><div class="fmcm-scripts" data-scripts hidden></div><main class="fmcm-view" data-content></main></div>`;
     ui.whenStyled?.(root.firstElementChild);// GP-8: a styled "Loading…" until communications.css has loaded
 
     state.host=root.querySelector('[data-content]');
@@ -84,7 +84,10 @@
       root.querySelector('[data-view][aria-current="page"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
       state.host.classList.toggle('fmcm-lists-view',view==='lists');
       root.querySelector('[data-subtabs]').hidden=view!=='center';
-      const inbox=root.querySelector('[data-inbox]');inbox.hidden=view!=='inbox';state.host.hidden=view==='inbox';
+      const inbox=root.querySelector('[data-inbox]');inbox.hidden=view!=='inbox';state.host.hidden=view==='inbox'||view==='scripts';
+      const scriptsHost=root.querySelector('[data-scripts]');scriptsHost.hidden=view!=='scripts';
+      if(view==='scripts'&&!state.scriptsHandle)mountScripts(scriptsHost);
+      state.scriptsHandle?.setActive?.(view==='scripts');
       if(view==='inbox'&&!state.inboxHandle&&options.mountInbox)state.inboxHandle=options.mountInbox(inbox,{tab:options.standalone?'chat.inbox':'chat'})||{};
       if(!fromRoute&&!options.projectId&&!options.standalone&&!Portal.navigation?.applying)Portal.navigation?.push?.({tab:'chat',communicationsView:view});
       if(view==='inbox')state.inboxHandle?.activate?.();
@@ -151,7 +154,6 @@
         else if(action==='task-snooze')snooze(target.dataset.id);
         else if(action==='reload')await load();
         else if(action==='more'){state.cursor=state.nextCursor;await load(true);}
-        else if(action==='new-script')await newScript();
         else if(action==='edit-script')openScript(target.dataset.id);
         else if(action==='development-onboard'){await request('voice/development/onboard',{});await window.AppChrome?.load?.();await load();}
         else if(action==='provision'){await request('voice/provision',{});await load();}
@@ -195,6 +197,7 @@
       state.sessionScope=`${ui.org()}:${ui.user()}`;
       if(!state.view){state.host.innerHTML=empty('No grouped apps','Use Communications settings to choose tabs.');return;}
       if(state.view==='inbox'){void phone.refreshStatus().then(updatePhone).catch(()=>{});return;}
+      if(state.view==='scripts')return;
       const reuseLists=state.view==='lists'&&state.listScope===state.sessionScope,center=state.view==='center';
       if(reuseLists)render();
       if(center&&!append&&!silent){
@@ -239,7 +242,6 @@
           state.status=status;
           if(state.centerMode==='manager'&&!canManage(status)){state.centerMode='call';return load(false,silent);}
         }
-        else if(view==='scripts'){result=await callScripts();state.canEditScripts=result.can_edit;}
         if(sequence!==state.sequence||state.disposed)return;
         if(result.department_context)state.departmentContext=result.department_context;
         state.canManageDepartments=!!result.can_manage_departments;
@@ -457,11 +459,6 @@
         const alone=setup&&!state.calls.length&&state.filter==='all'&&!state.departmentId;
         if(options.projectId&&!alone){projectCalls(setup);}else
         paint(state.host,(alone?'':options.projectId?toolbar('','',true):viewToolbar({menu:showMenu('Calls to show',whoseSection('Calls')),search:searchBox()}))+setup+(setup&&!state.calls.length?'':historyTable(state.calls))+(state.nextCursor?`<div style="text-align:center;margin-top:20px"><button data-action="more">${(globalThis.PlatformLanguage?.htmlText("comms","m_167eca98b30dd7","Load more calls") ?? "Load more calls")}</button></div>`:''));
-      }else if(state.view==='scripts'){
-        // Call scripts are flows of kind `call` (docs/architecture/flows.md): edited in the flow editor, played in calls.
-        paint(state.host,(state.canEditScripts?viewToolbar({actions:'<button class="fmcm-primary" data-action="new-script">'+icon('plus')+' New script</button>'}):'')+
-          `<p class="fmcm-help">${esc(globalThis.PlatformLanguage?.text("comms","call_scripts_are_flows","Call scripts are flows: published ones can be picked in a call, and a call's outcome comes from where its script ends. Every call keeps the version it started on.") ?? "Call scripts are flows: published ones can be picked in a call, and a call's outcome comes from where its script ends. Every call keeps the version it started on.")}</p>`+
-          ((state.scripts||[]).length?`<div class="fmcm-grid">${state.scripts.map(s=>`<section class="fmcm-card"><header class="fmcm-card-head"><h3>${String(esc(s.name))}</h3><span class="fmcm-pill">${s.published_version?`v${String(s.published_version)}`:'Draft'}${s.latest_version>s.published_version&&s.published_version?' · unpublished changes':''}</span></header><div style="padding:18px"><p>${String(esc(s.description||''))}</p><button data-action="edit-script" data-id="${String(esc(s.id))}">${esc(state.canEditScripts?'Edit script':'Preview')}</button></div></section>`).join('')}</div>`:empty('Support a natural conversation','Create a script with what to say, what to ask and how the call can end.',state.canEditScripts?`<button data-action="new-script">${(globalThis.PlatformLanguage?.htmlText("comms","m_933c94351d5ffc","Create a script") ?? "Create a script")}</button>`:'')));
       }
       root.querySelectorAll('[data-list-scroll]').forEach(el=>{el.scrollTop=listScroll.get(el.dataset.listScroll)||0;});
       if(searchActive&&document.activeElement!==active){const input=root.querySelector('[data-search]');input?.focus();try{input?.setSelectionRange(cursor,cursor);}catch{}}
@@ -551,23 +548,66 @@
       const result=await flows.api('/flows');
       return {scripts:(result.flows||[]).filter(f=>f.kind==='call'&&!f.archived),can_edit:!!result.can_edit};
     }
-    /** Opens a script in the flow editor when it is on the page, else plays its published version in preview. */
+    /**
+     * Call scripts are workflows (comms/calls/script-workflows.ts): this view is Templates' workflows list and editor with
+     * only call scripts in it (documents/studio.js, embed collection call_script). Scripts that were flows before become
+     * workflows the first time someone who may edit them opens it.
+     */
+    async function mountScripts(host){
+      state.scriptsHandle={setActive(){},destroy(){}};
+      host.innerHTML=`<div class="fmcm-empty" role="status">${esc(globalThis.PlatformLanguage?.text("comms","call_scripts_loading","Loading call scripts…") ?? "Loading call scripts…")}</div>`;
+      try{
+        const app=await window.FirstMateEmbeddableApps?.prepare?.('documents.studio');
+        if(state.disposed)return;
+        if(typeof app?.mount!=='function')throw new Error('The script editor did not load.');
+        await convertFlowScripts().catch(error=>console.warn('Call scripts could not be converted',error));
+        if(state.disposed)return;
+        host.innerHTML='';
+        state.scriptsHandle=app.mount({root:host,panelRoot:host,roots:{main:host},orgId:ui.org(),instanceId:'call-scripts',params:{embed:{collection:'call_script'}}})||{};
+        if(state.openScriptId){state.scriptsHandle.open?.(state.openScriptId);state.openScriptId='';}
+      }catch(error){state.scriptsHandle=null;host.innerHTML=empty('Call scripts could not load',error.message||'');}
+    }
+    /** A call script made in the flow editor (a `call` flow no workflow compiled) becomes a call script workflow under its id. */
+    async function convertFlowScripts(){
+      const flows=window.FirstMateFlows,docs=window.DocumentsAPI,editor=window.FMWorkflowEditor;
+      if(!flows?.api||!docs?.workflows||!editor?.stepFromLines)return;
+      const [list,scripts]=await Promise.all([flows.api('/flows'),docs.workflows.list(ui.org(),{purpose:'call_script'})]);
+      if(!list?.can_edit||!scripts?.can_edit)return;
+      const made=new Set((scripts.workflows||[]).map(w=>String(w.id)));
+      for(const head of (list.flows||[]).filter(f=>f.kind==='call'&&!f.archived&&!made.has(String(f.id)))){
+        const flow=(await flows.api(`/flows/${encodeURIComponent(head.id)}?latest=1`).catch(()=>null))?.flow;
+        const def=flow?.definition;
+        if(!def||def.metadata?.call_script_workflow)continue;
+        const id=String(head.id).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').slice(0,96);
+        if(made.has(id))continue;
+        const INPUT={text:'text',paragraph:'textarea',number:'number',money:'currency',percent:'percent',date:'date',select:'select',multi:'multi_select',yes_no:'boolean',phone:'text',email:'text',address:'text'};
+        const item=(block,kind)=>({kind,label:block.label||block.key,writes:`params.${String(block.key||block.id).replace(/[^A-Za-z0-9_]/g,'_')}`,required:block.required===true,
+          ...(block.placeholder?{placeholder:block.placeholder}:{}),...(block.description?{description:block.description}:{}),
+          ...((block.options||[]).length?{options:block.options.map(o=>({value:String(o.value??o.id),label:o.label||String(o.id)}))}:{})});
+        const lines=block=>block.kind==='say'||block.kind==='note'?(block.text?[{say:block.text}]:[])
+          :block.kind==='ask'?[{item:item(block,INPUT[block.input]||'text')}]
+          :block.kind==='choice'?[{item:item(block,'select')}]
+          :block.kind==='group'?(block.blocks||[]).flatMap(lines):[];
+        // The flow's steps in the order a call meets them (from its start), then any it never reaches.
+        const byId=new Map((def.steps||[]).map(step=>[step.id,step])),order=[];
+        for(let at=def.start;at&&byId.has(at)&&!order.includes(at);){order.push(at);const next=byId.get(at).next;at=typeof next==='string'?next:'';}
+        for(const step of def.steps||[])if(!order.includes(step.id))order.push(step.id);
+        const steps=order.map(stepId=>byId.get(stepId)).map(step=>editor.stepFromLines({id:step.id,title:step.title||'',lines:(step.blocks||[]).flatMap(lines)}));
+        await docs.workflows.create(ui.org(),{purpose:'call_script',id,name:def.name||head.name||'Call script',description:def.description||'',
+          definition:{schema_version:1,name:def.name||head.name||'Call script',contract:{params:{},outputs:{}},steps}});
+        // Published under another id: the old flow stops being offered in calls.
+        if(id!==String(head.id))await flows.api(`/flows/${encodeURIComponent(head.id)}/archive`,{method:'POST',body:{archived:true}}).catch(()=>null);
+        made.add(id);
+      }
+    }
+    /** Opens a script: in Call scripts for whoever may edit them, else plays its published version in preview. */
     async function openScript(id){
       if(!id)return;
+      if(state.canEditScripts&&!options.projectId&&!options.standalone){state.openScriptId=id;if(state.scriptsHandle?.open){state.scriptsHandle.open(id);state.openScriptId='';}nav('scripts');return;}
       // The flow editor waits until one opens (docs/architecture/lazy-apps.md); if it cannot load, the preview below.
-      const editor=window.FirstMateFlowEditor||await Promise.resolve(window.FirstMateEmbeddableApps?.need('FirstMateFlowEditor')).catch(()=>null);
-      if(editor?.open){editor.open(id,{orgId:ui.org(),readOnly:!state.canEditScripts});return;}
       const result=await window.FirstMateFlows.api(`/flows/${encodeURIComponent(id)}${state.canEditScripts?'?latest=1':''}`);
       const el=dialog(result.flow.name,'<div data-flow-preview></div>',async()=>{},{submit:'Close'});
       window.FirstMateFlows.preview(el.querySelector('[data-flow-preview]'),result.flow.definition);
-    }
-    /** A new call script starts as a short draft flow (an opening line and one question), then opens for editing. */
-    async function newScript(){
-      const definition={name:'New call script',kind:'call',start:'opening',steps:[{id:'opening',title:'Opening',blocks:[
-        {id:'hello',kind:'say',text:'Hi {{contact.first_name}}, this is {{user.first_name}} with {{organization.name}}.'},
-        {id:'q_1',kind:'ask',key:'q_1',label:'What can we help you with?',input:'paragraph'}],next:null}]};
-      const result=await window.FirstMateFlows.api('/flows',{method:'POST',body:{definition,publish:false}});
-      await load();await openScript(result.flow.id);
     }
     function phoneMenu(){
       const el=dialog('Your phone',`<p>Calls connect when you place them. Take incoming calls to have customers' calls ring here while this page is open.</p><div class="fmcm-actions"><button type="button" data-menu="open">Open phone</button><button type="button" data-menu="availability">${phone.takingCalls?'Stop taking calls':'Take incoming calls'}</button><button type="button" data-menu="devices">Audio devices</button><button type="button" data-menu="setup">Phone setup</button></div><p data-menu-error role="alert"></p>`,null);
@@ -645,7 +685,7 @@
     nav(state.view,true);
     if(!options.projectId&&!options.standalone&&SETTINGS_TABS.some(tab=>tab.id===route().communicationsView))nav(route().communicationsView,true);
     function search(query){query=String(query||'');if(query===state.query)return;state.query=query;state.cursor='';clearTimeout(state.searchTimer);state.searchTimer=setTimeout(()=>{if(!state.disposed)void load(false,true);},240);}
-    return {refresh:load,search,redraw(){if(!state.disposed&&state.view==='history')render();},setActive(value){active=!!value;if(active&&state.view==='inbox')state.inboxHandle?.activate?.();},destroy(){if(phone.dialer?.active)phone.pauseDialer('Automatic dialing paused when you left the workspace.');window.removeEventListener('fm:app-placements:updated',onLayout);window.removeEventListener('fm:app-subviews:updated',onLayout);state.disposed=true;state.sequence++;state.settingsWindow?.close();clearInterval(timer);clearTimeout(state.searchTimer);clearTimeout(state.changeTimer);state.inboxHandle?.destroy?.();instances.delete(state);root.removeEventListener('click',onClick);root.removeEventListener('input',onInput);root.removeEventListener('change',onChange);window.removeEventListener('fm:platform-session:updated',onSession);window.removeEventListener('fm:comms:setup-changed',onSetup);window.removeEventListener('fm:customer-calls:next',onNext);window.removeEventListener('fm:customer-calls:changed',updatePhone);}};
+    return {refresh:load,search,redraw(){if(!state.disposed&&state.view==='history')render();},setActive(value){active=!!value;if(active&&state.view==='inbox')state.inboxHandle?.activate?.();},destroy(){if(phone.dialer?.active)phone.pauseDialer('Automatic dialing paused when you left the workspace.');window.removeEventListener('fm:app-placements:updated',onLayout);window.removeEventListener('fm:app-subviews:updated',onLayout);state.disposed=true;state.sequence++;state.settingsWindow?.close();clearInterval(timer);clearTimeout(state.searchTimer);clearTimeout(state.changeTimer);state.inboxHandle?.destroy?.();state.scriptsHandle?.destroy?.();instances.delete(state);root.removeEventListener('click',onClick);root.removeEventListener('input',onInput);root.removeEventListener('change',onChange);window.removeEventListener('fm:platform-session:updated',onSession);window.removeEventListener('fm:comms:setup-changed',onSetup);window.removeEventListener('fm:customer-calls:next',onNext);window.removeEventListener('fm:customer-calls:changed',updatePhone);}};
   }
   Portal.navigation?.registerHandler?.('communications-workspace',{priority:420,apply:route=>{for(const state of instances){
     // A Call Center sub-tab (pinned, or from the Apps menu) switches the open Call Center's view.

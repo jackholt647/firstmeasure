@@ -6,7 +6,7 @@ import { registerDocumentWidgetRoutes } from "./widgets/api.js";
 import { registerMarketingRoutes } from "./marketing/api.js";
 import { widgetCatalogEntries } from "./widgets/samples.js";
 import { registerDocumentTagRoutes } from "./tag-catalog.js";
-import type { FastifyPluginAsync, FastifyReply } from "fastify";
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { ZodError } from "zod";
 
 import { PlatformError, badRequest, forbidden, notFound } from "../platform/errors.js";
@@ -215,12 +215,21 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", async (request) => {
     const orgId = getParam(request.params, "orgId");
     if (!orgId) return;
-    const ctx = await requirePlatformAuth(request, { orgId, capability: DOCUMENT_CAPABILITIES.app, app: ["project.documents", "project.docs", "documents.studio", "portal.proposals", "project.proposal", "portal.documents"] });
+    const member = await requirePlatformAuth(request, { orgId });
     const documentId = getParam(request.params, "documentId");
     const templateId = getParam(request.params, "templateId");
     const workflowId = getParam(request.params, "workflowId");
     if (templateId || workflowId) await ensureDefaultDocumentAssets(orgId);
-    const resource = documentId ? await readDocumentInstance(orgId, documentId) : templateId ? await readDocumentTemplate(orgId, templateId) : workflowId ? await readDocumentWorkflow(orgId, workflowId) : null;
+    const workflow = workflowId && !documentId && !templateId ? await readDocumentWorkflow(orgId, workflowId) : null;
+    // Call scripts are workflows that belong to Communications, not the Documents app (comms/calls/script-workflows.ts):
+    // their routes, and the editor's catalog read for them, need only a signed-in member; each route checks who edits.
+    const path = String(request.routeOptions?.url || "");
+    const callScript = workflow ? cleanText(workflow.purpose) === "call_script"
+      : (path === "/organizations/:orgId/workflows" && (cleanText(asObject(request.query).purpose) === "call_script" || cleanText(asObject(request.body).purpose) === "call_script"))
+        || (path === "/organizations/:orgId/catalog" && cleanText(asObject(request.query).purpose) === "call_script");
+    const ctx = callScript ? member
+      : await requirePlatformAuth(request, { orgId, capability: DOCUMENT_CAPABILITIES.app, app: ["project.documents", "project.docs", "documents.studio", "portal.proposals", "project.proposal", "portal.documents"] });
+    const resource = documentId ? await readDocumentInstance(orgId, documentId) : templateId ? await readDocumentTemplate(orgId, templateId) : workflow;
     if (resource && (!canAccessDepartmentResource(ctx, resource, "view_projects") || !hasResourcePermission(ctx, "view_projects", resource))) throw forbidden("document_department_denied", "This document is outside your department access.");
     if (resource && request.method === "PATCH" && !hasResourcePermission(ctx, "view_projects", {...resource, ...asObject(request.body)})) throw forbidden("document_department_denied", "The destination department is outside your access.");
   });
@@ -552,22 +561,41 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   // Workflows (versioned intake definitions — same asset family as templates)
   // -------------------------------------------------------------------------
 
+  // A workflow record is a document workflow or a call script (comms/calls/script-workflows.ts). Call scripts are edited
+  // by whoever may edit flows, without Documents' workflow authoring; publishing one compiles the call flow calls play.
+  const callScripts = () => import("../comms/calls/script-workflows.js");
+  async function requireWorkflowAuthor(request: FastifyRequest, orgId: string, purpose: string) {
+    if (purpose !== "call_script") return requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.workflowAuthoring });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true });
+    await (await callScripts()).requireCallScriptEditor(ctx);
+    return ctx;
+  }
+  async function existingWorkflowAuthor(request: FastifyRequest, orgId: string, workflowId: string) {
+    await requirePlatformAuth(request, { orgId });
+    const current = await readDocumentWorkflow(orgId, workflowId);
+    return { current, ctx: await requireWorkflowAuthor(request, orgId, (await callScripts()).workflowPurpose(current)) };
+  }
+
   app.get("/organizations/:orgId/workflows", async (request) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
     await ensureDefaultDocumentAssets(orgId);
     const query = asObject(request.query);
+    const purpose = cleanText(query.purpose) === "call_script" ? "call_script" : "document";
     const departmentCtx = await requirePlatformAuth(request, { orgId });
-    const workflows = (await listDocumentWorkflows(orgId, { status: cleanText(query.status) || undefined })).filter(row => canAccessDepartmentResource(departmentCtx, row) && hasResourcePermission(departmentCtx, "view_projects", row) && matchesDepartmentFilter(departmentCtx, row, cleanText(query.department_id)));
+    const workflows = (await listDocumentWorkflows(orgId, { status: cleanText(query.status) || undefined, purpose })).filter(row => canAccessDepartmentResource(departmentCtx, row) && hasResourcePermission(departmentCtx, "view_projects", row) && matchesDepartmentFilter(departmentCtx, row, cleanText(query.department_id)));
     const icons = await import("./workflows/icon.js");
-    return { ok: true, workflows: await icons.withWorkflowIcons(orgId, workflows), count: workflows.length, icon_choices: icons.WORKFLOW_ICON_CHOICES };
+    return { ok: true, workflows: await icons.withWorkflowIcons(orgId, workflows), count: workflows.length, icon_choices: icons.WORKFLOW_ICON_CHOICES,
+      ...(purpose === "call_script" ? { can_edit: await (await callScripts()).canEditCallScripts(departmentCtx) } : {}) };
   });
 
   app.post("/organizations/:orgId/workflows", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.workflowAuthoring });
     const body = createWorkflowSchema.parse(request.body ?? {});
-    const workflow = await createDocumentWorkflow(orgId, body, ctx);
+    const purpose = cleanText(asObject(body).purpose) === "call_script" ? "call_script" : "document";
+    const ctx = await requireWorkflowAuthor(request, orgId, purpose);
+    const workflow = await createDocumentWorkflow(orgId, { ...body, purpose }, ctx);
+    if (purpose === "call_script") await (await callScripts()).publishCallScriptFlow(ctx, workflow);
     reply.code(201);
     return { ok: true, workflow };
   });
@@ -584,16 +612,21 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
 
   app.patch("/organizations/:orgId/workflows/:workflowId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.workflowAuthoring });
+    const { current, ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
     const body = patchWorkflowSchema.parse(request.body ?? {});
     const workflow = await patchDocumentWorkflow(orgId, getParam(request.params, "workflowId"), body, ctx);
+    // A call script restored from the archive is offered in calls again; one archived here is no longer.
+    const was = cleanText(current.status) === "archived", is = cleanText(workflow.status) === "archived";
+    if (was !== is) await (await callScripts()).archiveCallScriptFlow(ctx, workflow, is);
+    if (Object.prototype.hasOwnProperty.call(body, "name") && cleanText(current.name) !== cleanText(workflow.name)) await (await callScripts()).publishCallScriptFlow(ctx, workflow);
     return { ok: true, workflow };
   });
 
   app.delete("/organizations/:orgId/workflows/:workflowId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.workflowAuthoring });
+    const { ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
     const workflow = await archiveDocumentWorkflow(orgId, getParam(request.params, "workflowId"), ctx);
+    await (await callScripts()).archiveCallScriptFlow(ctx, workflow, true);
     return { ok: true, workflow };
   });
 
@@ -619,9 +652,10 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/workflows/:workflowId/publish", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.workflowAuthoring });
+    const { ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
     const body = publishWorkflowSchema.parse(request.body ?? {});
     const workflow = await publishDocumentWorkflow(orgId, getParam(request.params, "workflowId"), body, ctx);
+    await (await callScripts()).publishCallScriptFlow(ctx, workflow);
     reply.code(201);
     return { ok: true, workflow };
   });
