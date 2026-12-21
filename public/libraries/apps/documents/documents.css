@@ -511,6 +511,14 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-studio>.fmdx-body.fmdx-body-web{padding:0;overflow:hidden;display:flex;flex-direction:column}
 .fmdx-web-host{flex:1;min-height:0;display:flex;flex-direction:column}
 .fmdx-web-host>.fmwe-shell{flex:1}
+/* GP-704: a tile lifts 2px on hover (.fmdx-tile:hover) and an open site adds a 3px ring. The lists scroll, and a scroller
+   clips at its own edge, so a tile in the first row lost its top border under the header. The scroller starts 8px higher,
+   in the header's own bottom space, and gives the 8px back as padding: nothing moves, and the lift has room. */
+.fmdx-studio>[data-app-header]+.fmdx-body{margin-top:-8px;padding-top:8px}
+.fmdx-studio>[data-app-header]+.fmdx-body.fmdx-body-web{padding-top:0}
+.fmdx-web-host>.fmwe-shell.fmwe-embedded>.fmwe-body:first-child{padding-top:8px}
+.fmdx-web-host>.fmwe-shell.fmwe-embedded>.fmwe-embed-bar:first-child{margin-top:8px}
+.fmdx-studio[data-web-editing]>.fmdx-body{margin-top:0}
 /* The shared header is display:flex !important (app chrome), so hiding it needs the same weight. */
 .fmdx-studio[data-web-editing]>[data-app-header],.fmdx-studio[data-web-editing]>header{display:none!important}
 /* Every header tool is one height, the shared tab strip's (38px beside it on a desktop), so New is no taller than the
@@ -575,6 +583,7 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
    every button there is the tools' 38px square. More sections than fit scroll sideways inside the switcher. */
 @media(max-width:800px){
   .fmdx-studio>.fmdx-body{padding:12px 14px 14px}
+  .fmdx-studio>[data-app-header]+.fmdx-body:not(.fmdx-body-web){padding-top:20px}
   /* The portal shows the title in the phone top bar; where the heading is drawn, it takes a row of its own above. */
   .fmdx-studio [data-app-header="shared"]{flex-wrap:wrap}
   .fmdx-studio [data-app-header="shared"]>.app-heading{flex:1 0 100%}
