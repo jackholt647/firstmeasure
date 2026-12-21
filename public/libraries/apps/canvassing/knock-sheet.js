@@ -24,7 +24,8 @@
   /**
    * render(body, ctx) → { update(ctx), setBusy(on), details(), destroy() }
    * ctx: { door, knocks, outcomes, you, people, territory, onKnock(outcome, details), onSaveDetails(details),
-   *        onPromote(details), onArchive(), onOpenProject(id), onClose(),
+   *        onPromote(details), onArchive(), onOpenProject(id), onOpenAppointment(appointment), onClose(),
+   *        appointment: { event_id, project_id, start_at, end_at, all_day, status } | null (the door read's, GP-683),
    *        listEntry: { list_name, position, label, state } | null, onListEntry(state), onNextDoor(), hasNextDoor }
    */
   /** The calling codes the platform offers (the signup options, as Settings' company phone reads them), once a page. */
@@ -240,14 +241,38 @@
       if (width && Math.abs(width - fitWidth) > 1) fitOutcomes();
     }) : null;
 
+    /* The door's appointment (GP-683): the door read's, or, before it arrives (or from a server without it), the newest
+       knock that names a booked event on the door's lead. */
+    function appointmentOf(door){
+      const given = ctx.appointment;
+      if (given?.event_id && door.project_id && String(given.project_id || door.project_id) === String(door.project_id)) return given;
+      const knock = door.project_id && (Array.isArray(ctx.knocks) ? ctx.knocks : []).find((item) => item?.event_id);
+      return knock ? { event_id: knock.event_id, project_id: door.project_id } : null;
+    }
+    function appointmentWhen(appointment){
+      const date = new Date(appointment.start_at || '');
+      if (!appointment.start_at || Number.isNaN(date.getTime())) return '';
+      const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+      const day = date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year });
+      return appointment.all_day ? day : `${day} · ${date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    }
+    const CANCELED = new Set(['canceled', 'cancelled', 'no_show', 'declined', 'deleted']);
+
     function drawLead(){
       const door = ctx.door || {};
       const outcome = outcomeById(door.outcome_id);
       const row = $('[data-cv-lead-row]');
       let html = '';
-      const card = (attr, icon, label, extra = '') => `<button type="button" class="cv-lead-card${extra}" ${attr}><span class="cv-info-icon" aria-hidden="true"><i class="fas ${icon}"></i></span><span class="cv-info-title"><strong>${esc(label)}</strong></span><i class="fas fa-chevron-right cv-info-chev" aria-hidden="true"></i></button>`;
-      if (door.project_id) html = card('data-cv-open-project', 'fa-star', (globalThis.PlatformLanguage?.text("canvassing","m_f9d8e7d0b34c79","Open lead") ?? "Open lead"));
-      else if (door.id && outcome?.lead_eligible) html = card('data-cv-promote', 'fa-plus', (globalThis.PlatformLanguage?.text("canvassing","m_e4a20c313e6511","Create lead") ?? "Create lead"), ' is-create');
+      const card = (attr, icon, label, extra = '', sub = '', style = '') => `<button type="button" class="cv-lead-card${extra}" ${attr}${style ? ` style="${style}"` : ''}><span class="cv-info-icon" aria-hidden="true"><i class="fas ${icon}"></i></span><span class="cv-info-title"><strong>${esc(label)}</strong>${sub ? `<small>${esc(sub)}</small>` : ''}</span><i class="fas fa-chevron-right cv-info-chev" aria-hidden="true"></i></button>`;
+      const appointment = appointmentOf(door);
+      if (appointment) {
+        const canceled = CANCELED.has(String(appointment.status || '').toLowerCase());
+        const sub = [appointmentWhen(appointment), canceled ? (globalThis.PlatformLanguage?.text("canvassing","ui_appt_canceled","Canceled") ?? "Canceled") : ''].filter(Boolean).join(' · ');
+        const color = (ctx.outcomes || []).find((item) => item?.appointment && !item.retired)?.color;
+        html += card(`data-cv-open-appointment="${esc(appointment.event_id)}"`, 'fa-calendar-check', (globalThis.PlatformLanguage?.text("canvassing","ui_appt_open","Appointment") ?? "Appointment"), ` is-appointment${canceled ? ' is-canceled' : ''}`, sub, color ? `--cv-appt:${safeColor(color)}` : '');
+      }
+      if (door.project_id) html += card('data-cv-open-project', 'fa-star', (globalThis.PlatformLanguage?.text("canvassing","m_f9d8e7d0b34c79","Open lead") ?? "Open lead"));
+      else if (door.id && outcome?.lead_eligible) html += card('data-cv-promote', 'fa-plus', (globalThis.PlatformLanguage?.text("canvassing","m_e4a20c313e6511","Create lead") ?? "Create lead"), ' is-create');
       if (row.dataset.html !== html) { row.dataset.html = html; row.innerHTML = html; }
       row.hidden = !html;
       const save = $('[data-cv-save-details]');
@@ -299,6 +324,7 @@
       if (event.target.closest('[data-cv-save-details]')) { if (check()) Promise.resolve(ctx.onSaveDetails?.(details())).then((ok) => { if (ok) clearDetails(); }); return; }
       if (event.target.closest('[data-cv-promote]')) { if (check()) ctx.onPromote?.(details()); return; }
       if (event.target.closest('[data-cv-open-project]')) { ctx.onOpenProject?.(ctx.door?.project_id); return; }
+      if (event.target.closest('[data-cv-open-appointment]')) { const appointment = appointmentOf(ctx.door || {}); if (appointment) ctx.onOpenAppointment?.(appointment); return; }
       if (event.target.closest('[data-cv-archive]')) { ctx.onArchive?.(); return; }
       const same = event.target.closest('[data-cv-open-same]');
       if (same) { ctx.onOpenDoor?.(same.dataset.cvOpenSame); return; }
