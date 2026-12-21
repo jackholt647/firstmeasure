@@ -661,6 +661,19 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
   draws that row itself: `var(--fmaf-lead-room,0px)` at its left, `margin-left:var(--fmaf-chat-room,0px)` on what is
   under it, and its height through `setHeadHeight(px)`. Phones and openers without `canvas` are unchanged.
 
+- **Templates' New** (GP-707, Jack 2026-12-21), `flow_template/studio_new` (config library, `subject: "person"`: the
+  person's own conversation until something is made): New in Templates (Documents, Workflows, Themes, Websites, Portal,
+  and the Branding/Settings menu) opens this workspace over the section in the open layout, with the way back and "New
+  <thing>" where the editor's name will be, and no editor yet. The agent asks "What do you want to make?" and the host
+  widget `make` (`apps/documents/studio.js` `openMaker`) is the picker beside it: the kinds of document, the themes and
+  workflows to start from, a website, the portal's page templates (`web-editor/app.js` `makeOptions()`/`make()`). A tap,
+  or the agent (`agentic_flow_show { widget: "make", set: { make, name } }`, matched against the picker's names, which
+  the page sends as ui_context `make_options`), makes it, and its editor opens in the same place: the template, theme
+  and page workspaces open with `thread`, so the same conversation goes on there (their opening line follows the
+  question). Workflows still open their own editor (not agentic yet). Without the assistant or the flow, New opens the
+  old dialogs; "Upload examples or more options" under the document kinds opens the document dialog. Call scripts
+  (`scriptsOnly`) never come here: their New opens a blank script beside its agent (GP-706). Marketing and custom
+  folders keep their own New.
 - **The agentic SMS setup** (GP-676), `flow_template/sms_setup`: business texting set up in a conversation, carrier
   registration (10DLC) in small pieces, the number, the plan and the carriers' review. Widgets `sms`
   (`agentic-sms-widgets.js`), launch point `comms.texting.setup`, where it is the platform's default. The agent has no
