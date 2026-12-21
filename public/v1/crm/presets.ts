@@ -1,7 +1,7 @@
 import type { JsonObject } from "../platform/storage.js";
 import { readBranchModule, saveBranchModule } from "../platform/storage.js";
 import { PlatformError } from "../platform/errors.js";
-import { installPresetViews, type PresetView } from "./views.js";
+import { addToPresetViews, installPresetViews, renamePresetViews, type PresetView } from "./views.js";
 import { readSourceCatalog, saveSourceCatalog } from "./sources.js";
 import { DEFAULT_FUNNEL, FUNNEL_MODULE, saveFunnel } from "./funnel.js";
 import { RESCISSION_MODULE, saveRescission } from "./rescission.js";
@@ -14,6 +14,9 @@ import { RESCISSION_MODULE, saveRescission } from "./rescission.js";
 
 const any = (field: string, value: unknown[]) => ({ field, operator: "in", value });
 const all = (...rules: JsonObject[]) => ({ match: "all", rules });
+
+/** Project tiles show each project's cover photo, its stage and where it is, and no line of text (GP-700). */
+const PROJECT_TILES = { image: "cover" as const, pills: ["stage_id", "phase"], text: "" };
 
 /** The views every organization starts with. Pinned ones show in everyone's rail. */
 export const BASE_VIEWS: PresetView[] = [
@@ -49,14 +52,14 @@ export const BASE_VIEWS: PresetView[] = [
     columns: ["name", "phone", "leads_referred", "value_won_cents", "last_activity_at"], icon: "fa-handshake", description: "Everyone who has sent you a lead." } },
   // The views that stand in for My Projects and My Contacts (GP-700): every project on a map, by stage and as tiles, and
   // every contact as a list and as tiles. Pinned for everyone, after the views above.
-  { key: "projects_map", name: "Projects map", collection: "projects", pinned: true, definition: {
+  { key: "projects_map", name: "Project map", collection: "projects", pinned: true, definition: {
     layout: "map", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
     icon: "fa-map-location-dot", description: "Every project on the map, with the list by stage beside it." } },
   { key: "project_stages", name: "Project stages", collection: "projects", pinned: true, definition: {
     layout: "board", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
     icon: "fa-table-columns", description: "Every project by stage. Drag a card to move it." } },
   { key: "project_tiles", name: "Project tiles", collection: "projects", pinned: true, definition: {
-    layout: "tiles", sort: [{ key: "created_at", dir: "desc" }], icon: "fa-grip", description: "Every project as a tile." } },
+    layout: "tiles", sort: [{ key: "created_at", dir: "desc" }], tiles: PROJECT_TILES, icon: "fa-grip", description: "Every project as a tile." } },
   { key: "contact_list", name: "Contact list", collection: "contacts", pinned: true, definition: {
     layout: "list", sort: [{ key: "name", dir: "asc" }], icon: "fa-address-book", description: "Every contact." } },
   { key: "contact_tiles", name: "Contact tiles", collection: "contacts", pinned: true, definition: {
@@ -253,11 +256,17 @@ async function hasModule(orgId: string, moduleId: string) {
   catch (error) { if (error instanceof PlatformError && error.statusCode === 404) return false; throw error; }
 }
 
+/** Base views whose default name changed after organizations had them (GP-700: "Projects map" is "Project map"). */
+export const RENAMED_BASE_VIEWS = [{ key: "projects_map", from: "Projects map", to: "Project map" }];
+/** Settings added to base views after organizations had them (GP-700: Project tiles' tile setting). */
+export const ADDED_TO_BASE_VIEWS = [{ key: "project_tiles", definition: { tiles: PROJECT_TILES } }];
 const baseInstalled = new Set<string>();
 /** Installs the base views once per organization (cheap after the first call in a process). */
 export async function ensureBaseViews(orgId: string) {
   if (baseInstalled.has(orgId)) return 0;
   const installed = await installPresetViews(orgId, BASE_VIEWS);
+  await renamePresetViews(orgId, RENAMED_BASE_VIEWS);
+  await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS);
   baseInstalled.add(orgId);
   return installed;
 }
