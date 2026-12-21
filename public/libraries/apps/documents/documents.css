@@ -1298,4 +1298,15 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-icon-dialog::backdrop{background:rgba(16,24,40,.45)}
 .fmdx-icon-dialog>[data-icon-close]{position:absolute;top:8px;right:8px;z-index:1}
 /* Communications › Call scripts: the workflows list with New beside its search (studio.js scriptsOnly). */
-.fmdx-call-scripts .fmdx-list-toolsrow{display:flex;align-items:center;gap:10px}.fmdx-call-scripts .fmdx-list-toolsrow>[data-list-tools]{flex:1;min-width:0}.fmdx-call-scripts .fmdx-list-toolsrow>.fmdx-btn{flex:none;height:38px;white-space:nowrap}
+/* GP-708: New script sits in the row of the search and Shown, the same height and on the same line (the row keeps the
+   tools' space under it, so the button is not centred on it). */
+.fmdx-call-scripts .fmdx-list-toolsrow{display:flex;align-items:center;gap:8px;margin:0 0 14px}.fmdx-call-scripts .fmdx-list-toolsrow>[data-list-tools]{flex:1;min-width:0;margin:0}.fmdx-call-scripts .fmdx-list-toolsrow>.fmdx-btn{flex:none;height:38px;box-sizing:border-box;white-space:nowrap}
+/* The call script workspace (studio.js openScriptWorkspace, GP-708): the agentic flow's open layout (`canvas`), as
+   Templates' workspaces. One header row: the way back, the script's name, state and version, then Setup, Definition and
+   Publish at its end; under it the agent and the script's editor in a card of its own. */
+.fmdx-script-bar,.fmdx-script-bar-end{display:flex;align-items:center;gap:8px;min-width:0}
+.fmdx-script-bar .fmdx-doc-title-input{field-sizing:content;font-family:inherit;font-size:17px;font-weight:700;line-height:1.2;margin-left:-8px;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:8px;padding:5px 8px;background:transparent;min-width:80px;max-width:min(320px,30vw);width:auto}
+.fmdx-script-bar .fmdx-doc-title-input:hover,.fmdx-script-bar .fmdx-doc-title-input:focus{border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}
+.fmdx-script-bar-end .fmdx-btn{height:36px;box-sizing:border-box}
+.fmdx-script-workspace{background:var(--fm-bg,#f8fafc)}
+.fmdx-script-screen{border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden;background:var(--fm-surface,#fff);box-shadow:0 10px 28px rgba(15,23,42,.06)}
