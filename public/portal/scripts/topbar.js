@@ -157,6 +157,7 @@
     toggle.hidden = !icon;
     toggle.setAttribute('aria-label', phrase('ptb_search', 'Search'));
     syncPhoneSearchTakeover();
+    syncPhoneSearchHidden();
   }
 
   // GP-666: an app whose main search belongs in the header (Settings, Canvassing) takes the header search over
@@ -212,6 +213,40 @@
       if (phoneSearchTakeovers.get(id) !== entry) return;
       phoneSearchTakeovers.delete(id);
       syncPhoneSearchTakeover();
+    };
+  }
+
+  // GP-685: a screen too short for the header search (a template open in the template editor) hides it while its tab
+  // is open on a phone: Portal.topbar.hidePhoneSearch(tabId) returns the release. The bar is one row (56px) meanwhile.
+  const phoneSearchHidden = new Map();
+
+  function syncPhoneSearchHidden(){
+    const topbar = $('.mobile-topbar');
+    if (!topbar) return;
+    const hidden = !!phoneSearchTabId && (phoneSearchHidden.get(phoneSearchTabId) || 0) > 0;
+    if (topbar.classList.contains('search-hidden') === hidden) return;
+    if (hidden) { setPhoneSearchOpen(false); closeSearchResults(); }
+    topbar.classList.toggle('search-hidden', hidden);
+  }
+
+  function hidePhoneSearch(tabId){
+    const id = cleanText(tabId);
+    if (!id) return () => {};
+    if (!document.getElementById('ptbSearchHiddenStyles')) {
+      const style = document.createElement('style');
+      style.id = 'ptbSearchHiddenStyles';
+      style.textContent = '@media (max-width: 820px){.mobile-topbar.topbar-enabled.search-hidden.search-hidden{grid-template-rows:40px;height:56px}.mobile-topbar.topbar-enabled.search-hidden :is(.mobile-platform-search,.mob-search-toggle){display:none}}';
+      document.head.append(style);
+    }
+    phoneSearchHidden.set(id, (phoneSearchHidden.get(id) || 0) + 1);
+    syncPhoneSearchHidden();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const left = (phoneSearchHidden.get(id) || 1) - 1;
+      if (left > 0) phoneSearchHidden.set(id, left); else phoneSearchHidden.delete(id);
+      syncPhoneSearchHidden();
     };
   }
 
@@ -745,7 +780,9 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     isPhone: phoneLayout,
     phoneSheet,
     // GP-666: an app's own search takes the phone header search over while its tab is open (see above).
-    takeOverPhoneSearch
+    takeOverPhoneSearch,
+    // GP-685: no header search on a phone while the tab holds this (a screen with no room for it).
+    hidePhoneSearch
   };
 
   // --- Messages dropdown (personal channels inbox) --------------------------

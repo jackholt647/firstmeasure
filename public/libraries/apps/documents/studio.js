@@ -2329,6 +2329,7 @@
       const handle = state.templateEditor;
       state.templateEditor = null;
       try { handle?.releaseWidth?.(); } catch (e) {}
+      try { handle?.releaseSearch?.(); } catch (e) {}
       try { handle?.releaseDock?.(); } catch (e) {}
       try { handle?.flow?.close?.(); } catch (e) {}
       try { handle?.editor?.destroy?.(); } catch (e) {}
@@ -2369,6 +2370,8 @@
       const templateId = cleanText(state.template?.id);
       const token = { store: TE.store(orgId(), templateId) };
       state.templateEditor = token;
+      // A phone has no room for the header search over an open template (GP-685).
+      if (!embedded) token.releaseSearch = window.Portal?.topbar?.hidePhoneSearch?.('documents_studio') || null;
       const { store } = token, at = state.templateAt, editTheme = embedded ? undefined : (theme) => void editThemeFrom(theme);
       state.templateAt = null;
       if (embedded) void store.ready.then(() => { embedVersion = Number(store.template.current_version || 0); }, () => {});
@@ -2398,7 +2401,9 @@
               label: () => globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template',
               layout: 'padded', phone: 'pane',
               mount(el){
-                token.editor = TE.mountEditor(el, { store, at, editTheme, onHead: (height) => token.flow?.setHeadHeight(height), agent: {
+                // A phone (GP-685): the template's name and version are the title of the workspace's row.
+                const title = el.closest('.fmaf.is-phone')?.querySelector(':scope>.fmaf-head .fmaf-titles') || undefined;
+                token.editor = TE.mountEditor(el, { store, at, editTheme, title, onHead: (height) => token.flow?.setHeadHeight(height), agent: {
                   // The menu's agent items: the conversation comes up, and what one asks for is said in it.
                   ask(task){ const flow = token.flow; if (!flow) return; flow.setChatHidden(false); if (task) flow.say(task); }
                 } });
