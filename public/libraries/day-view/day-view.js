@@ -172,10 +172,16 @@
         if (item) host.openItem?.(item);
       }));
       if (!scrolled) {
-        scrolled = true;
+        // The first draw shows the first timed item, once the widget has its height.
         const firstItem = timed.slice().sort((a, b) => a.start - b.start)[0];
         const scroller = root.querySelector('.fdv-tl-scroll');
-        if (scroller && firstItem) scroller.scrollTop = Math.max(0, top(firstItem.start) - HOUR / 2);
+        const place = (tries) => {
+          if (!scroller?.isConnected || !firstItem) return;
+          if (!scroller.clientHeight && tries > 0) { requestAnimationFrame(() => place(tries - 1)); return; }
+          scrolled = true;
+          scroller.scrollTop = Math.max(0, top(firstItem.start) - HOUR / 2);
+        };
+        requestAnimationFrame(() => place(30));
       }
     };
     draw();
@@ -275,7 +281,8 @@
       attachRenderers();
       const reference = (c) => ({ id: KIND_WIDGET[c.kind], version: '1', target: { scope: 'organization', organizationId: c.orgId }, config: { date: c.date, ...(c.kind === 'day.stats' ? { stats: c.options?.stats || ['sales_made'] } : {}) } });
       const widgetContext = (c) => ({ surface: 'dashboard', orgId: c.orgId, day: c.day, target: { scope: 'organization', organizationId: c.orgId } });
-      host.style.height = '100%';
+      // Growing kinds fill the row they are given; the numbers keep their natural height.
+      if (ctx.kind !== 'day.stats') host.style.height = '100%';
       let ref = reference(ctx);
       let handle = window.FirstMateWidgets.mount(host, ref, widgetContext(ctx));
       return {
