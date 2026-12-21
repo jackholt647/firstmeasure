@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 export type Scope = string;
-export type KindDeclaration = { id: string; family: string; group: string; title: string; about: string; takes: Scope[]; needs: Scope[]; own: Record<string, string> };
+export type KindDeclaration = { id: string; family: string; group: string; title: string; about: string; takes: Scope[]; needs: Scope[]; own: Record<string, string>; hosts: string[] };
 type PoolFile = {
   scopes: Record<string, { label: string; about: string }>;
   groups: Record<string, { label: string }>;
@@ -30,7 +30,7 @@ const record = (value: unknown): Record<string, unknown> => (value && typeof val
 
 const KINDS = new Map<string, KindDeclaration>(Object.entries(raw.kinds).map(([id, entry]) => [id, {
   id, family: text(entry.family), group: text(entry.group), title: text(entry.title), about: text(entry.about),
-  takes: list(entry.takes), needs: list(entry.needs), own: Object.fromEntries(Object.entries(record(entry.own)).map(([scope, at]) => [scope, text(at)]))
+  takes: list(entry.takes), needs: list(entry.needs), hosts: list(entry.hosts), own: Object.fromEntries(Object.entries(record(entry.own)).map(([scope, at]) => [scope, text(at)]))
 }]));
 
 /** Checked when the server starts: a malformed declaration never reaches the picker or the assistant. */
@@ -43,6 +43,7 @@ export function validatePool(file: PoolFile = raw): string[] {
     if (!file.families?.[text(entry.family)]) errors.push(`pool.json: kind "${id}" names an unknown family "${entry.family}".`);
     if (!file.groups?.[text(entry.group)]) errors.push(`pool.json: kind "${id}" names an unknown group "${entry.group}".`);
     for (const s of [...list(entry.takes), ...list(entry.needs), ...Object.keys(record(entry.own))]) if (!scopes.has(s)) errors.push(`pool.json: kind "${id}" uses an unknown scope "${s}".`);
+    if (entry.hosts !== undefined && (!Array.isArray(entry.hosts) || list(entry.hosts).some((h) => !/^[a-z][a-z0-9_]{0,39}$/.test(h)))) errors.push(`pool.json: kind "${id}" hosts is a list of host ids (lower case letters, digits and _).`);
     for (const s of list(entry.needs)) if (!list(entry.takes).includes(s) && !(s in record(entry.own))) errors.push(`pool.json: kind "${id}" needs "${s}" but neither takes it nor carries its own.`);
   }
   return errors;
@@ -71,17 +72,19 @@ export function resolveScope(decl: Pick<KindDeclaration, "takes" | "needs" | "ow
 }
 
 /** The picker's rule: a kind takes at least one scope the host provides (organization does not count) and needs
- *  nothing the host lacks. Groups never decide it. */
-export function offers(decl: Pick<KindDeclaration, "takes" | "needs"> | null, provides: readonly Scope[]) {
+ *  nothing the host lacks; a kind that lists hosts (it draws with what only they give it) is offered only on those.
+ *  Groups never decide it. */
+export function offers(decl: Pick<KindDeclaration, "takes" | "needs"> & { hosts?: string[] } | null, provides: readonly Scope[], host = "") {
   const given = new Set(provides);
+  if (decl?.hosts?.length && !decl.hosts.includes(host)) return false;
   return !!decl && decl.takes.some((s) => s !== ALWAYS && given.has(s)) && decl.needs.every((s) => given.has(s));
 }
-export const offeredKinds = (provides: readonly Scope[]) => poolKinds().filter((decl) => offers(decl, provides)).map((decl) => decl.id);
+export const offeredKinds = (provides: readonly Scope[], host = "") => poolKinds().filter((decl) => offers(decl, provides, host)).map((decl) => decl.id);
 
 /** The pool as the assistant reads it. */
 export function describePool() {
   return {
     scopes: Object.entries(raw.scopes).map(([id, entry]) => ({ id, about: entry.about })),
-    kinds: poolKinds().map((decl) => ({ kind: decl.id, title: decl.title, group: decl.group, family: decl.family, takes: decl.takes, needs: decl.needs, own: decl.own, about: decl.about }))
+    kinds: poolKinds().map((decl) => ({ kind: decl.id, title: decl.title, group: decl.group, family: decl.family, takes: decl.takes, needs: decl.needs, own: decl.own, ...(decl.hosts.length ? { hosts: decl.hosts } : {}), about: decl.about }))
   };
 }

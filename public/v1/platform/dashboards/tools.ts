@@ -170,7 +170,7 @@ export function dashboardTools(options: { statsGate?: AgentTool["gate"] } = {}):
       description: "Every kind of dashboard widget there is (one pool for all dashboards: CRM overviews, Stats dashboards and others), with its scope: takes (what it takes from the dashboard it sits on), needs (what it cannot draw without) and own (the widget field where it carries its own value instead, e.g. a pipeline's options.view_id, a chart's time_preset). Any kind may go on any dashboard; a person's add-widget picker only offers the kinds whose scope fits (offered_by_host). Stats chart kinds take their fields as render_widget describes.",
       parameters: { type: "object", properties: {}, additionalProperties: false },
       async execute() {
-        return { ...describePool(), offered_by_host: Object.fromEntries(HOSTS.map((host) => [host.id, { provides: host.provides, offered: offeredKinds(host.provides) }])) };
+        return { ...describePool(), offered_by_host: Object.fromEntries(HOSTS.map((host) => [host.id, { provides: host.provides, offered: offeredKinds(host.provides, host.id) }])) };
       }
     }),
     read({

@@ -3465,6 +3465,15 @@
     "surfaces": [
       "dashboard"
     ],
+    "targets": [
+      "organization"
+    ],
+    "scopeConfig": {
+      "date": "period.day"
+    },
+    "hosts": [
+      "schedule_day"
+    ],
     "sizing": {
       "mode": "fill",
       "minWidth": 260,
@@ -3496,6 +3505,12 @@
     "surfaces": [
       "dashboard"
     ],
+    "targets": [
+      "organization"
+    ],
+    "scopeConfig": {
+      "date": "period.day"
+    },
     "sizing": {
       "mode": "fill",
       "minWidth": 240,
@@ -3526,6 +3541,15 @@
     "app": "scheduling",
     "surfaces": [
       "dashboard"
+    ],
+    "targets": [
+      "organization"
+    ],
+    "scopeConfig": {
+      "date": "period.day"
+    },
+    "hosts": [
+      "schedule_day"
     ],
     "sizing": {
       "mode": "content",

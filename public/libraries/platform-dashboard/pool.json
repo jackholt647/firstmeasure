@@ -325,13 +325,14 @@
       "group": "content",
       "title": "Widget",
       "takes": [
-        "project"
+        "project",
+        "period"
       ],
       "needs": [],
       "own": {
         "project": "options.project_id"
       },
-      "about": "A platform widget (platform_widgets) whose catalog entry lists the dashboard surface and a target this dashboard can give (targets). Options: widget_id, widget_version, config, project_id?."
+      "about": "A platform widget (platform_widgets) whose catalog entry lists the dashboard surface and a target this dashboard can give (targets); the entry's scopeConfig fills config from the dashboard's scope (a one-day period as date). Options: widget (\"id@version\"), config (its own values win), project_id?."
     },
     "day_timeline": {
       "family": "day",
@@ -344,7 +345,10 @@
         "period"
       ],
       "own": {},
-      "about": "Everything on the schedule for one day, by time (a period of one day). Needs the schedule's day window, which provides what is loaded."
+      "about": "Everything on the schedule for one day, by time (a period of one day). Needs the schedule's day window, which provides what is loaded.",
+      "hosts": [
+        "schedule_day"
+      ]
     },
     "day_availability": {
       "family": "day",
@@ -357,7 +361,10 @@
         "period"
       ],
       "own": {},
-      "about": "Who is on, on for part of the day, or off for one day (a period of one day), with Block/Unblock per person."
+      "about": "Who is on, on for part of the day, or off for one day (a period of one day), with Block/Unblock per person.",
+      "hosts": [
+        "schedule_day"
+      ]
     },
     "day_stats": {
       "family": "day",
@@ -370,7 +377,10 @@
         "period"
       ],
       "own": {},
-      "about": "The schedule's numbers for one day (a period of one day). Options: stats (ids of the schedule's stats; none: the schedule's own)."
+      "about": "The schedule's numbers for one day (a period of one day). Options: stats (ids of the schedule's stats; none: the schedule's own).",
+      "hosts": [
+        "schedule_day"
+      ]
     }
   }
 }

@@ -3270,7 +3270,7 @@
     const dash = window.FirstMateDashboard.mount(host, {
       widgets, L, className: 'crm-ov', max: MAX_WIDGETS,
       // The overview provides its organization and its view: the picker offers what takes a CRM view.
-      scope: () => ({ organization: options.orgId, crm_view: text(view().id) || 'draft' }),
+      host: 'crm', scope: () => ({ organization: options.orgId, crm_view: text(view().id) || 'draft' }),
       frame: () => host.closest('.crm-content'),
       onChange: (next) => options.change(next.map(saved)),
       onEdit: (on) => options.onEdit?.(on),

@@ -267,7 +267,7 @@
   function declOf(kind, def, manifest){
     const entry = obj(obj(manifest?.kinds)[text(kind)]), own = obj(def?.scope);
     const src = Object.keys(entry).length ? entry : own;
-    return { takes: arr(src.takes).map(text).filter(Boolean), needs: arr(src.needs).map(text).filter(Boolean), own: obj(src.own), group: text(entry.group || def?.group) };
+    return { takes: arr(src.takes).map(text).filter(Boolean), needs: arr(src.needs).map(text).filter(Boolean), own: obj(src.own), group: text(entry.group || def?.group), hosts: arr(src.hosts).map(text).filter(Boolean) };
   }
   /**
    * The scope a widget draws with: the host's values for what the kind takes (organization always), then the widget's
@@ -282,8 +282,10 @@
   }
   /** The picker's rule: the kind takes at least one scope the host provides (organization does not count) and needs
    *  nothing the host lacks. Tags (groups) never decide it. */
-  function offers(decl, provides){
-    const p = new Set(arr(provides));
+  function offers(decl, provides, host){
+    const p = new Set(arr(provides)), hosts = arr(decl?.hosts);
+    // A kind that lists hosts draws only with what those hosts give it (beyond scope): only their pickers offer it.
+    if (hosts.length && !hosts.includes(text(host))) return false;
     return arr(decl?.takes).some((s) => s !== ALWAYS && p.has(s)) && arr(decl?.needs).every((s) => p.has(s));
   }
 
@@ -331,7 +333,7 @@
         }))).then(() => undefined);
       },
       /** The kinds a host's picker offers for the scopes it provides (registered or declared). */
-      offered: (provides) => [...new Set([...Object.keys(obj(manifest?.kinds)), ...base.list().map((d) => d.kind)])].filter((k) => offers(declOf(k, base.get(k), manifest), provides)),
+      offered: (provides, host) => [...new Set([...Object.keys(obj(manifest?.kinds)), ...base.list().map((d) => d.kind)])].filter((k) => offers(declOf(k, base.get(k), manifest), provides, host)),
       groupLabel: (id, L) => (L || plainL)(`dash_group_${id}`, text(obj(obj(manifest?.groups)[id]).label) || id),
       scopeLabel: (id, L) => (L || plainL)(`dash_scope_${id}`, text(obj(obj(manifest?.scopes)[id]).label) || id)
     };
@@ -445,7 +447,7 @@
     const ctx = () => {
       const r = body.getBoundingClientRect(), host = obj(typeof options.scope === 'function' ? options.scope() : options.scope);
       const resolved = resolveScope(def?.kind && pool.get(def.kind) === def ? pool.declaration(def.kind) : declOf(widget.kind, def, pool.manifest()), widget, host);
-      return { ...context, widget, id: widget.id, kind: widget.kind, style: styleOf(def, widget), span: span(widget.span), options: obj(widget.options), size: { width: Math.round(r.width), height: Math.round(r.height) }, width: Math.round(r.width), scope: resolved.scope, scopeFrom: resolved.from, scopeMissing: resolved.missing, hostScope: host, head: section.querySelector('[data-fmd-head]'), L: kindL(def, L), esc, editing: false, relayout(){}, change(){}, placeholder: (spec) => placeholder(body, spec) };
+      return { ...context, hostContext: context, hostId: text(options.host), widget, id: widget.id, kind: widget.kind, style: styleOf(def, widget), span: span(widget.span), options: obj(widget.options), size: { width: Math.round(r.width), height: Math.round(r.height) }, width: Math.round(r.width), scope: resolved.scope, scopeFrom: resolved.from, scopeMissing: resolved.missing, hostScope: host, head: section.querySelector('[data-fmd-head]'), L: kindL(def, L), esc, editing: false, relayout(){}, change(){}, placeholder: (spec) => placeholder(body, spec) };
     };
     ctl.sync(ctx());
     let lastWidth = 0;
@@ -463,7 +465,9 @@
    * options: kinds (a registry), widgets() (the current list), onChange(nextWidgets, { action }), context(widget)
    * (host fields merged into each widget's ctx), frame() (the scrolling area whose height the rows share; none: natural
    * heights), L(key, fallback, vars), readOnly, max (widgets, default 24), newId(list), className, onEdit(on),
-   * library (kind ids offered; default every registered kind).
+   * library (kind ids offered; default: the pool's kinds that fit), scope() (the scope values it provides), provides
+   * (scope ids, default the keys of scope() with values), host (its id: kinds and catalog entries that list hosts are
+   * offered only on those).
    */
   function mount(element, options = {}){
     ensureStyles();
@@ -497,8 +501,11 @@
       const r = inst.body.getBoundingClientRect();
       const def = defOf(w.kind);
       const host = hostScope(), resolved = resolveScope(declFor(w.kind), w, host);
+      const hostContext = obj(typeof options.context === 'function' ? options.context(w) : options.context);
       return {
-        ...obj(typeof options.context === 'function' ? options.context(w) : options.context),
+        ...hostContext,
+        /** The host's own context as it gave it (kinds that pass it on, like platform_widget), and its id (options.host). */
+        hostContext, hostId: text(options.host),
         widget: w, id: w.id, kind: w.kind, style: styleOf(def, w), span: span(w.span), options: obj(w.options),
         size: { width: Math.round(r.width), height: Math.round(r.height) }, width: Math.round(r.width),
         /** The widget's scope (host values for what the kind takes, its own options over them), where each came from,
@@ -1106,7 +1113,7 @@
     function offeredIds(){
       const own = arr(typeof options.library === 'function' ? options.library() : options.library);
       if (own.length) return own.map(text);
-      if (typeof kinds.offered === 'function') return kinds.offered(provides());
+      if (typeof kinds.offered === 'function') return kinds.offered(provides(), text(options.host));
       return kinds.list().map((d) => d.kind);
     }
     function openLibrary(at){
@@ -1127,7 +1134,9 @@
       const r = element.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
       const width = Math.min(760, Math.max(300, Math.min(r.width, vw) - 32));
       const left = Math.max(16, Math.min(vw - width - 16, Math.max(r.left, 0) + (Math.min(r.right, vw) - Math.max(r.left, 0) - width) / 2));
-      Object.assign(el.style, { width: `${width}px`, left: `${left}px`, top: `${Math.max(16, Math.min(Math.max(r.top, 0) + 16, vh / 4))}px` });
+      // Opened below the top of the screen, it may only be as tall as the room under it: the footer's Add stays in view.
+      const top = Math.max(16, Math.min(Math.max(r.top, 0) + 16, vh / 4));
+      Object.assign(el.style, { width: `${width}px`, left: `${left}px`, top: `${top}px`, maxHeight: `${Math.round(vh - top - 16)}px` });
       const card = (def) => {
         const L = kindL(def, hostL);
         const styles = arr(def.styles), title = labelText(def.title, L), desc = labelText(def.description, L);
@@ -1456,6 +1465,27 @@
     if (!platformCatalog && window.FirstMateWidgets?.list) platformCatalog = window.FirstMateWidgets.list().then((list) => { platformList = arr(list).filter((d) => arr(d.surfaces).includes('dashboard') && arr(d.targets).length); pool._emit('platform_widget'); return platformList; }).catch(() => { platformCatalog = null; return []; });
     return platformList;
   }
+  /** A catalog entry's scopeConfig fills config keys from the dashboard's scope: "<scope>", or "period.day" (only
+   *  when the period is one day), "period.from", "period.through". → { config, missing: [paths with no value] } */
+  function scopeValue(scope, path){
+    const [name, part] = text(path).split('.'), value = obj(scope)[name];
+    if (!present(value)) return undefined;
+    if (!part) return value;
+    if (name !== 'period' || !value || typeof value !== 'object') return undefined;
+    const from = text(value.from), through = text(value.through || value.to);
+    if (part === 'from') return from || undefined;
+    if (part === 'through') return through || undefined;
+    if (part === 'day') return from && from === through ? from : undefined;
+    return undefined;
+  }
+  function scopeConfigOf(entry, scope){
+    const config = {}, missing = [];
+    for (const [key, path] of Object.entries(obj(entry?.scopeConfig))) { const v = scopeValue(scope, path); if (v === undefined) missing.push(text(path)); else config[key] = v; }
+    return { config, missing };
+  }
+  /** Whether a catalog entry can draw on this dashboard: a target it takes, every scopeConfig value, and its hosts. */
+  const platformFits = (entry, scope, provided, host) => arr(entry.targets).some((t) => provided.has(t))
+    && !scopeConfigOf(entry, scope).missing.length && (!arr(entry.hosts).length || arr(entry.hosts).includes(text(host)));
   const platformTarget = (entry, scope) => {
     const targets = arr(entry?.targets), org = text(scope.organization), project = text(scope.project);
     if (project && (!entry || targets.includes('project'))) return { scope: 'project', organizationId: org, projectId: project };
@@ -1467,28 +1497,52 @@
     span: 6, minSpan: 4, height: { grow: 1, min: 200 },
     settings: (widget, ctx) => {
       const provided = new Set([ALWAYS, ...Object.keys(obj(ctx?.hostScope)).filter((k) => present(obj(ctx?.hostScope)[k])), ...(present(obj(widget?.options).project_id) ? ['project'] : [])]);
-      const entries = platformEntries().filter((d) => arr(d.targets).some((t) => provided.has(t)));
+      const scope = { ...obj(ctx?.hostScope), ...obj(ctx?.scope) };
+      const entries = platformEntries().filter((d) => platformFits(d, scope, provided, ctx?.hostId));
       const L = ctx?.L || plainL;
       return [{ key: 'title', type: 'text', label: L('dash_title', 'Title') },
         { key: 'options.widget', type: 'select', label: L('dash_pw_pick', 'Widget'), options: [{ value: '', label: '—' }, ...entries.map((d) => ({ value: `${d.id}@${d.version}`, label: d.title }))] }];
     },
     unbound: (widget, ctx) => text(obj(widget?.options).widget) ? null : { icon: 'fa-puzzle-piece', title: (ctx?.L || plainL)('dash_pw_unbound_title', 'Choose a widget'), text: (ctx?.L || plainL)('dash_pw_unbound_text', 'Pick what this shows in its settings.'), action: typeof ctx?.openSettings === 'function' ? { label: (ctx?.L || plainL)('dash_scope_missing_action', 'Choose one'), icon: 'fa-sliders', run: () => ctx.openSettings() } : undefined },
     mount(host, ctx){
-      let handle = null, key = '';
+      let handle = null, key = '', sameRef = '', last = ctx, gone = false;
       const draw = (c) => {
+        last = c;
         platformEntries();
         const [id, version = '1'] = text(obj(c.options).widget).split('@');
         const entry = platformList.find((d) => d.id === id && String(d.version) === version) || null;
-        const target = platformTarget(entry, obj(c.scope)), config = obj(obj(c.options).config);
-        const k = JSON.stringify([id, version, target, config]); if (k === key) return; key = k;
+        // Its entry says what the scope fills in: wait for the catalog rather than mount it without (once).
+        if (!entry && platformCatalog && !platformList.length) {
+          if (key !== 'waiting') { key = 'waiting'; host.innerHTML = ''; placeholder(host, { icon: 'fa-hourglass', text: c.L('dash_widget_loading', 'Loading…') }); platformCatalog.then(() => { if (!gone && key === 'waiting') draw(last); }); }
+          return;
+        }
+        const target = platformTarget(entry, obj(c.scope));
+        // The scope fills what the entry maps (a day as its date); the widget's own config wins.
+        const filled = scopeConfigOf(entry, { ...obj(c.hostScope), ...obj(c.scope) }), config = { ...filled.config, ...obj(obj(c.options).config) };
+        const gaps = filled.missing.filter((path) => !present(config[Object.keys(obj(entry?.scopeConfig)).find((k) => obj(entry.scopeConfig)[k] === path)]));
+        const widgetContext = { ...obj(c.hostContext), surface: 'dashboard', target };
+        const same = JSON.stringify([id, version, target]), k = JSON.stringify([id, version, target, config, gaps]); if (k === key) return;
+        // Only its configuration changed (the window moved to another day): the runtime updates it in place.
+        if (handle && !gaps.length && key && sameRef === same && typeof handle.configure === 'function') {
+          key = k;
+          Promise.resolve(handle.configure({ ...config })).then(() => handle?.refresh?.(widgetContext)).catch(() => {});
+          return;
+        }
+        key = k; sameRef = same;
         try { handle?.destroy?.(); } catch (_) {}
         handle = null; host.innerHTML = '';
+        if (gaps.length) {
+          const what = gaps.map((path) => path === 'period.day' ? c.L('dash_scope_day', 'day') : pool.scopeLabel(path.split('.')[0], c.L)).join(', ');
+          placeholder(host, { icon: 'fa-link-slash', title: c.L('dash_scope_missing_title', 'Not connected yet'), text: c.L('dash_scope_missing_text', 'This widget needs a {what}.', { what }) });
+          return;
+        }
         if (!window.FirstMateWidgets?.mount) { placeholder(host, { icon: 'fa-triangle-exclamation', text: c.L('dash_widget_failed', 'This widget could not be shown.') }); return; }
         const el = document.createElement('div'); el.style.cssText = 'height:100%;min-height:0'; host.appendChild(el);
-        handle = window.FirstMateWidgets.mount(el, { id, version, target, config: { ...config } }, { surface: 'dashboard', target });
+        // The host's own context goes with it (what the host has loaded, e.g. the schedule's day), under the dashboard's.
+        handle = window.FirstMateWidgets.mount(el, { id, version, target, config: { ...config } }, widgetContext);
       };
       draw(ctx);
-      return { update: draw, destroy(){ try { handle?.destroy?.(); } catch (_) {} handle = null; host.innerHTML = ''; } };
+      return { update: draw, destroy(){ gone = true; try { handle?.destroy?.(); } catch (_) {} handle = null; host.innerHTML = ''; } };
     }
   });
 

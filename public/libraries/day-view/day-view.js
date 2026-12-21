@@ -541,7 +541,7 @@
     const dash = window.FirstMateDashboard.mount($('dash'), {
       widgets: () => widgets,
       // The day (a period of one day) is the scope this dashboard gives its widgets; the picker offers what takes it.
-      scope: () => ({ organization: orgId, period: { from: current, through: current } }),
+      host: 'schedule_day', scope: () => ({ organization: orgId, period: { from: current, through: current } }),
       onChange(next) { widgets = next.map((widget) => ({ ...widget })); saveLayout(widgets); dash.update(); },
       context: () => ({ orgId, date: current, day: host }),
       frame: () => $('main'),
