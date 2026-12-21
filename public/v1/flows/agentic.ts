@@ -86,6 +86,8 @@ export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: s
     record = key ? `${cleanText(userId)}.${key}` : "";
   }
   if (!record && ensuresProject(flow) && cleanText(userId)) record = personalRecord(cleanText(userId), cleanText(subject.contact_id));
+  // `person` (GP-680, notification settings): each person has one conversation of their own, never shared.
+  if (kind === "person" && cleanText(userId)) record = personalRecord(cleanText(userId));
   if (kind !== "none" && !record) throw badRequest("agentic_flow_subject_required", `This flow works on a ${kind}: say which.`);
   return `${AGENTIC_SUBJECT}${flowId}${record ? `:${record}` : ""}`;
 }
@@ -431,6 +433,11 @@ const safeJson = (value: unknown) => { try { return JSON.parse(String(value || "
 async function requireConversationAccess(ctx: PlatformAuthContext, flow: AgenticFlow, record: string) {
   if (flow.definition.agent?.widgets.some(w=>w.source==="social_post") && flow.definition.agent.subject==="none" &&
       personalParts(record)?.userId!==ctx.userId) throw forbidden("private_post_thread");
+  // A person's own conversation (GP-680): theirs alone.
+  if (flow.definition.agent!.subject === "person") {
+    if (personalParts(record)?.userId !== ctx.userId) throw forbidden("permission_denied", "This conversation is someone else's.");
+    return;
+  }
   // The automation editor's conversation: the person's own, for those who may change automations or see leads (read only:
   // the fill tool needs manage_company_settings, automations/editor.ts).
   if (flow.definition.agent!.subject === "automation") {

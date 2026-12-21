@@ -9981,6 +9981,7 @@
       if (settingsWrap) settingsWrap.classList.toggle('forms-wide', which === 'forms');
       if (settingsWrap) settingsWrap.classList.toggle('materials-wide', which === 'materials');
       if (settingsWrap) settingsWrap.classList.toggle('notifications-wide', which === 'notifications');
+      if (which !== 'notifications') paneNotifications?.__notificationAgent?.close();
       if (settingsWrap) settingsWrap.classList.toggle('automations-wide', which === 'automations');
       panel.querySelectorAll('[data-settings-section]').forEach((button) => {
         const selected = navSelected(button.dataset.settingsSection, which);
@@ -10039,9 +10040,30 @@
       stopOfflineSettings = window.PlatformOfflineUI?.mountSettings?.($('#csPaneOffline',panel)) || null;
     }
 
+    /** GP-680: the agentic flow player when the assistant is on here and the flow `notifications` plays; null otherwise. */
+    const NOTIFICATION_FLOW='notifications';
+    async function notificationAgentPlayer(orgId){
+      try {
+        // The assistant's switch as the flow player reads it (forms.js does the same): flags not read yet count as on.
+        const flags=window.Portal?.appFlags||window.PlatformAPI?.appFlags;
+        if(flags?.current?.()&&flags.has?.('apps','assistant')!==true&&flags.value?.('apps','assistant',false)!==true)return null;
+      } catch (_) {}
+      try {
+        // The assistant's file waits until something needs it (docs/architecture/lazy-apps.md).
+        if(!window.PlatformAssistant?.workspace)await window.FirstMateEmbeddableApps?.need?.('PlatformAssistant');
+        if(!window.PlatformAssistant?.workspace)return null;
+        if(!window.FirstMateAgenticFlow?.open)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/flows/agentic.js';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});
+        if(!window.FirstMateAgenticFlow?.open)return null;
+        const base=(String(window.PlatformAPI?.baseUrl?.()||'').trim()||`${location.origin}/v1/platform`).replace(/\/platform\/?$/,'/flows');
+        const url=`${base}/organizations/${encodeURIComponent(orgId)}/flows/${NOTIFICATION_FLOW}`;
+        const answer=window.PlatformAPI?.request?await window.PlatformAPI.request(url):await fetch(url,{credentials:'include'}).then(response=>response.ok?response.json():null);
+        return answer?.flow?.definition?.kind==='agentic'&&answer.flow.definition.agent?.subject==='person'?window.FirstMateAgenticFlow:null;
+      } catch (_) { return null; }
+    }
     async function renderNotificationSettings(){
       if (!paneNotifications) return;
       paneNotifications.__notificationResize?.disconnect();
+      paneNotifications.__notificationAgent?.close();
       paneNotifications.innerHTML=`<div class="my-settings-status" role="status">${(globalThis.PlatformLanguage?.htmlText("settings","m_09f5582d192f36","Loading notification preferences…") ?? "Loading notification preferences…")}</div>`;
       const notificationOrgId=currentOrgId(),notificationBranchId=currentBranchId();
       try {
@@ -10104,6 +10126,12 @@
           #csPaneNotifications .nc-toolbar select,#csPaneNotifications [data-nc-add]{height:38px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:8px;padding:0 12px;font:inherit;font-size:12px;background:#fff;color:#344054;white-space:nowrap;cursor:pointer}
           #csPaneNotifications .nc-toolbar{flex-shrink:0}
           @container(max-width:740px){#csPaneNotifications .nc-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(200px,1fr) minmax(240px,.7fr);overflow:auto}#csPaneNotifications .nc-assistant{display:flex}}
+          .cs-wrap.notifications-agentic .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
+          #csPaneNotifications .nc-agentic{flex:1;min-height:0;display:flex}
+          #csPaneNotifications .nc-agentic>.fmaf{flex:1;min-width:0;height:auto}
+          #csPaneNotifications .nc-agentic :is(.fmaf-close,.fmaf-chips){display:none}
+          #csPaneNotifications .nc-widget{display:flex;flex-direction:column;gap:12px;height:100%;min-height:0;box-sizing:border-box}
+          #csPaneNotifications .nc-shell.is-agentic .nc-body{grid-template-columns:minmax(0,1fr)}
 
           #csPaneNotifications .nc-body[hidden],#csPaneNotifications .nc-settings[hidden],#csPaneNotifications .nc-search[hidden]{display:none}
           #csPaneNotifications [data-nc-settings]{margin-left:auto;white-space:nowrap;height:38px;border-radius:9px}
@@ -10341,7 +10369,7 @@
             prompt.value=message;resizePrompt();
           }finally{chat.pending=false;chat.render?.();}
         });
-        void (async()=>{
+        const startClassicChat=()=>void (async()=>{
           if(chat.ready){renderChat();return;}
           try{
             // Basic portal pages do not preload the expanded assistant assets.
@@ -10360,6 +10388,49 @@
         })();
         const resize=()=>{const next=Math.max(1,Math.min(3,Math.floor(shell.querySelector('.nc-results').clientWidth/440)));if(next!==columns){columns=next;draw();}};
         paneNotifications.__notificationResize=new ResizeObserver(resize);paneNotifications.__notificationResize.observe(shell);draw();resize();
+        // GP-680: the assistant is the agentic workspace (FirstMateAgenticFlow's card, the flow `notifications`): the
+        // conversation floats on the left on the page's own background, with no panel or divider, and the notifications sit
+        // in a card beside it. It is the person's own conversation (agent.subject `person`) and the top bar's assistant
+        // button opens and closes it. Without the assistant app or that flow, the panel on the right as before.
+        const player=await notificationAgentPlayer(notificationOrgId);
+        if(!player||paneNotifications.querySelector('.nc-shell')!==shell){if(shell.isConnected)startClassicChat();return;}
+        const toolbar=shell.querySelector('.nc-toolbar'),host=document.createElement('div');
+        host.className='nc-agentic';host.hidden=true;
+        toolbar.before(host);
+        let handle=null,releaseDock=null,mounted=false,closed=false;
+        const closeAgent=()=>{
+          if(closed)return;closed=true;
+          if(paneNotifications.__notificationAgent===agent)delete paneNotifications.__notificationAgent;
+          releaseDock?.();releaseDock=null;
+          try{handle?.close({quiet:true});}catch{}
+          settingsWrap?.classList.remove('notifications-agentic');
+          window.PlatformAssistant?.dock?.syncButton?.();
+        };
+        const agent={close:closeAgent};
+        paneNotifications.__notificationAgent=agent;
+        const fallBack=error=>{
+          if(mounted||closed)return;
+          console.warn('[notifications] the agentic workspace could not open; the panel instead',error);
+          closeAgent();host.remove();if(shell.isConnected)startClassicChat();
+        };
+        try{
+          handle=player.open(host,{
+            orgId:notificationOrgId,flowId:NOTIFICATION_FLOW,card:true,style:{chat_side:'left',chat_width:30},tabs:['notifications'],
+            widgets:{notifications:{mount:el=>{
+              // The toolbar, the list and the delivery settings move into the card, as they are: their listeners are on the shell.
+              const widget=document.createElement('div');widget.className='nc-widget';
+              widget.append(toolbar,body,deliveryPanel);el.append(widget);
+              mounted=true;host.hidden=false;shell.classList.add('is-agentic');shell.querySelector('.nc-assistant')?.remove();
+              settingsWrap?.classList.add('notifications-agentic');resize();
+              return {refresh(){void refreshNotifications().catch(()=>{});}};
+            }}},
+            // What the agent saved shows in the list.
+            onReply:()=>{void refreshNotifications().catch(()=>{});},
+            onError:fallBack
+          });
+          if(closed){handle.close({quiet:true});return;}
+          releaseDock=window.PlatformAssistant?.dock?.host?.(handle.element,{tray:true,isOpen:()=>!handle.chatHidden,toggle:()=>handle.setChatHidden(!handle.chatHidden)})||null;
+        }catch(error){fallBack(error);}
       }catch(error){paneNotifications.innerHTML=`<div class="my-settings-status" role="alert">${escapeHtml(error?.message||'Notification settings could not be loaded.')}</div>`;}
     }
     window.Portal?.navigation?.registerHandler?.('company-settings', {
