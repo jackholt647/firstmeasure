@@ -2654,6 +2654,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/contacts/modal.js?v=<?= portalAssetVersion('../libraries/apps/contacts/modal.js') ?>"></script>
   <script src="../libraries/apps/contacts/app.js?v=<?= portalAssetVersion('../libraries/apps/contacts/app.js') ?>"></script>
   <script src="../libraries/availability/firstmate-availability.js?v=<?= portalAssetVersion('../libraries/availability/firstmate-availability.js') ?>"></script>
+  <script src="../libraries/availability/firstmate-availability-editor.js?v=<?= portalAssetVersion('../libraries/availability/firstmate-availability-editor.js') ?>"></script>
   <script src="../libraries/apps/scheduling/app.js?v=<?= portalAssetVersion('../libraries/apps/scheduling/app.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
   <script src="../libraries/apps/financials/app.js?v=<?= portalAssetVersion('../libraries/apps/financials/app.js') ?>"></script>

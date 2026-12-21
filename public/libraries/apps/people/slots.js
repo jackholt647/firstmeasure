@@ -7,6 +7,7 @@
  * Declared slots
  *   'compensation'   how this entity is paid          (pay sheets and pay rules own it)
  *   'fields'         this entity's custom fields      (custom fields own it)
+ *   'availability'   working hours and time off       (libraries/availability owns it)
  *
  * To fill a slot, from any script loaded with Settings:
  *
@@ -46,7 +47,9 @@
     compensation:{ label:() => t('compensation', 'Compensation'), icon:kit.ICONS.compensation },
     fields:{ label:() => t('fields', 'Fields'), icon:kit.ICONS.fields },
     /* Pay sheets: how an assignee prices each kind of work (pay-sheets-editor.js fills it). */
-    pay_sheets:{ label:() => t('pay_sheets', 'Pay sheets'), icon:'fa-file-invoice-dollar' }
+    pay_sheets:{ label:() => t('pay_sheets', 'Pay sheets'), icon:'fa-file-invoice-dollar' },
+    /* When this entity works and its time off (libraries/availability fills it). */
+    availability:{ label:() => t('availability', 'Availability'), icon:'fa-calendar-check' }
   };
 
   function ensureStyles(){

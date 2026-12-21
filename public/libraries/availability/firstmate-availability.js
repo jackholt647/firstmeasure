@@ -112,5 +112,6 @@
     return save(orgId, { kind: 'block', target: { kind: 'assignee', id: key }, all_day: true, start_date: date, end_date: date, category: 'day_off', reason: T('day_off', 'Day off') });
   }
 
-  window.FirstMateAvailability = { entries, effective, rowOn, save, remove, toggleDay, forget, changed, T };
+  const api = window.FirstMateAvailability = { entries, effective, rowOn, save, remove, toggleDay, forget, changed, T };
+  window.dispatchEvent(new CustomEvent('fm:availability:ready'));
 })();

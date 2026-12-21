@@ -162,6 +162,7 @@
         } },
         forGroups ? null : People.onboarding?.requirementsTab(id),
         People.slots.tab('compensation', entity, { readOnly:!can.settings }),
+        People.slots.tab('availability', entity),
         People.slots.tab('fields', entity, { readOnly:!can.settings })
       ].filter(Boolean),
       async onSave(){
