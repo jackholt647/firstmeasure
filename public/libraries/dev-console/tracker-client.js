@@ -66,7 +66,12 @@ export function trackerClient({ fetch: doFetch = (...a) => fetch(...a), storage 
     comments: (key) => call('GET', `/issues/${encodeURIComponent(key)}/comments`),
     /** Uploads one image; X-Filename is not allowed cross-origin, so Tracker names it from the type. */
     upload: (blob) => call('POST', '/uploads', { raw: blob, type: blob.type || 'image/jpeg' }),
-    create: (input) => call('POST', '/issues', { body: input })
+    create: (input) => call('POST', '/issues', { body: input }),
+    /** Fields of an issue (a queued issue's description, before a worker has read it). */
+    update: (key, fields) => call('PATCH', `/issues/${encodeURIComponent(key)}`, { body: fields }),
+    /** What the main Tracker app's reply box sends: a comment its agent always sees (added to a live run, or the last
+     * session continues with it). */
+    reply: (key, body) => call('POST', `/issues/${encodeURIComponent(key)}/reply`, { body: { body } })
   };
 }
 
@@ -86,12 +91,23 @@ export function composeIssue(text, { workspaceId, screenshotUrl = '', screenshot
   return { project: workspaceId, status: 'Ready', description: parts.join('\n\n') };
 }
 
-/** Issues grouped by stage: started first, then unstarted, backlog, anything else; most recently changed first within one. */
+/** Issues filed and not yet picked up (Ready, or one the tray is still filing). */
+export const isQueued = (issue) => !!issue?.pending || issue?.status?.category === 'unstarted';
+export const QUEUED = 'Queued';
+/**
+ * Issues grouped by stage: Queued first (what was just filed, newest filed first, so the latest is on top), then
+ * started, backlog, anything else, most recently changed first within one.
+ */
 export function groupIssues(issues) {
-  const rank = { started: 0, unstarted: 1, backlog: 2 };
+  const rank = (issue) => (isQueued(issue) ? 0 : ({ started: 1, backlog: 2 }[issue.status?.category] ?? 3));
   const groups = new Map();
-  const order = (a, b) => (rank[a.status?.category] ?? 3) - (rank[b.status?.category] ?? 3) || String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+  const order = (a, b) => rank(a) - rank(b)
+    || (rank(a) === 0 ? String(b.created_at || b.updated_at || '').localeCompare(String(a.created_at || a.updated_at || '')) : String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
   for (const issue of [...issues].sort(order)) {
+    if (isQueued(issue)) {
+      if (!groups.has(QUEUED)) groups.set(QUEUED, { name: QUEUED, color: '#2e90fa', issues: [] });
+      groups.get(QUEUED).issues.push(issue); continue;
+    }
     const name = issue.status?.name || 'No stage';
     if (!groups.has(name)) groups.set(name, { name, color: issue.status?.color || '', issues: [] });
     groups.get(name).issues.push(issue);
