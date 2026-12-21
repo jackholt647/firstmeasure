@@ -800,6 +800,8 @@
 /* One size control, the toolbar's, in every mode. */
 .fmte :is([data-ch-zoom-fit],[data-ch-zoom],[data-ch-zoom-readout]){display:none!important}
 .fmde-open-trail .fmte-actions{margin:0;gap:6px}.fmde-open-trail .fmte-btn{height:32px}
+/* A phone (GP-686): Publish is its rocket alone in the toolbar; its name stays its label and tooltip. */
+@media (max-width:900px){.fmde-open-trail .fmte-btn[data-tpl-publish]{width:34px;padding:0;justify-content:center}.fmde-open-trail .fmte-btn[data-tpl-publish] span{display:none}}
 .fmte-theme{height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border:0;border-radius:9px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer}
 .fmte-theme:is(:hover,[aria-expanded=true]){background:var(--fm-hover,#f2f4f7)}.fmte-theme:focus-visible{outline:2px solid var(--primary-readable,#b42318);outline-offset:1px}
 .fmte-theme-list{position:fixed;z-index:10050;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 36px rgba(16,24,40,.2);font-size:13px}
@@ -881,7 +883,22 @@
     return version ? ['published', lt('template_editor_published', 'Published v{v}', { v: version })] : ['draft', lt('template_editor_never_published', 'Draft, never published')];
   }
 
+  // The width at which the studio opens a template as a phone's workspace (studio.js renderTemplateEditor).
+  const isPhone = () => !!window.matchMedia?.('(max-width: 900px)').matches;
+  /** On a phone Publish is a lone icon, so a tap asks first (GP-686). */
+  async function confirmPublish(){
+    if (!isPhone()) return true;
+    const ask = window.Portal?.confirm || window.PlatformUI?.confirm;
+    const message = lt('template_editor_publish_confirm_body', 'New documents will start from this version of the template. Documents already made keep theirs.');
+    if (!ask) return window.confirm(message);
+    return !!(await ask(message, {
+      title: lt('template_editor_publish_confirm_title', 'Publish this template?'),
+      okLabel: lt('template_editor_publish_confirm_yes', 'Publish'),
+      cancelLabel: lt('template_editor_publish_confirm_no', 'Not yet')
+    }));
+  }
   async function publish(s){
+    if (!(await confirmPublish()) || !mayPublish(s)) return false;
     const ok = await s.publish();
     showToast(studioTitle(), ok ? ((v0) => globalThis.PlatformLanguage?.text("documents","m_d5de6f28071537",`Template published as v${v0}.`,{v0}) ?? `Template published as v${v0}.`)(s.template.current_version) : s.error, ok);
     return ok;
@@ -954,6 +971,7 @@
     });
     name.addEventListener('keydown', (event) => { if (event.key === 'Enter') name.blur(); });
     saveButton.addEventListener('click', () => void s.save());
+    publishButton.setAttribute('aria-label', lt('template_editor_menu_publish', 'Publish'));
     publishButton.addEventListener('click', () => void publish(s));
     const off = s.subscribe(draw);
     draw();
@@ -1151,7 +1169,8 @@
         profile: designer ? 'designer' : 'document',
         // Templates are document definitions, so start on the word-processor surface; a printed piece is designed.
         mode: isMarketing(s) ? 'visual' : 'doc',
-        allowedModes: designer ? ['doc', 'visual', 'preview'] : ['doc', 'preview'],
+        // A phone has no room for Preview (GP-686): Doc and Visual, or Doc alone without the designer.
+        allowedModes: isPhone() ? (designer ? ['doc', 'visual'] : ['doc']) : designer ? ['doc', 'visual', 'preview'] : ['doc', 'preview'],
         // The menu's agent items go to the agent beside the document; without one there are none.
         agentEnabled: !!options.agent && s.can('documents.agent'),
         editPolicy: { features: {
