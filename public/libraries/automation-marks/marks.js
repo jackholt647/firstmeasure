@@ -7,7 +7,7 @@
  * inventory entry ({ trigger, topic, words: { then } }); both read the same.
  *
  *   FirstMateAutomationMarks.trigger(a) -> key        enter | delivered | viewed | signed | reply | timer | schedule |
- *                                                       arrives | form | done | exit | event
+ *                                                       arrives | form | done | exit | event | rule
  *   FirstMateAutomationMarks.topic(a)   -> key        text | email | call | todo | list | task | notify | document | payment |
  *                                                       move | feedback | post | other
  *   FirstMateAutomationMarks.html(a, L, { tips }) -> '<span class="fam-marks">…</span>' (two marks, trigger then topic;
@@ -43,7 +43,9 @@
     form: { icon: 'fa-rectangle-list', label: ['am_t_form', 'A form or flow is finished'] },
     done: { icon: 'fa-circle-check', label: ['am_t_done', 'A work item is completed'] },
     exit: { icon: 'fa-right-from-bracket', label: ['am_t_exit', 'Leaving the stage, or a move'] },
-    event: { icon: 'fa-bolt', label: ['am_t_event', 'Something else happens'] }
+    event: { icon: 'fa-bolt', label: ['am_t_event', 'Something else happens'] },
+    // A movement rule (work/movement-rules.ts) runs nothing: it says where a lead may come from.
+    rule: { icon: 'fa-filter', label: ['am_t_rule', 'A rule on where leads may come from'] }
   };
   // What it does.
   const TOPICS = {
@@ -66,6 +68,7 @@
   /** What starts it: the trigger's kind and event first, then its phase in the stage. */
   function trigger(a){
     const t = a?.trigger || {}, kind = text(t.kind), event = text(t.event).toLowerCase(), label = text(t.label).toLowerCase();
+    if (kind === 'rule' || a?.source === 'movement_rule') return 'rule';
     if (kind === 'timer') return 'timer';
     if (kind === 'schedule') return 'schedule';
     if (kind === 'routing' || event === 'lead.received') return 'arrives';

@@ -146,15 +146,17 @@ Reads `POST /v1/crm/organizations/:orgId/map` with the draft view
       automations: { total: number; by_topic: Record<string, number> };
       depends_on: string[];   // stage ids this one follows (the template's own order)
     }>;
-    edges: Array<{ from: string; to: string; kind: "order" | "automatic"; refs: string[]; label: string }>;
-    exits: Array<{ from: string; to: { kind: "won" | "lost" | "pipeline" | "new_leads" | "field"; id?: string; label: string }; refs: string[]; label: string }>;
+    // Only where something moves a lead ("Arrows come from what moves a lead"): an automation or a call script's
+    // outcome (automatic), a movement rule (rule), or people finishing a stage's to-dos (step, `steps` names them).
+    edges: Array<{ from: string; to: string; kind: "automatic" | "rule" | "step"; refs: string[]; label: string; steps?: Array<{ node_id: string; title: string }> }>;
+    exits: Array<{ from: string; to: { kind: "won" | "lost" | "cancelled" | "pipeline" | "new_leads" | "field"; id?: string; label: string }; kind: "automatic" | "rule"; refs: string[]; label: string }>;
     entry?: { count: number; automations: number; label: string }; // new leads before any stage, opportunities only
     lost?: {                  // sales pipelines only (the template has the built-in `sales` category): the Lost lane
       window_days: 30;
       total: number; value_cents: number;     // sales plans of this template marked lost in the window
       by_stage: Array<{ stage_id: string | null; count: number; value_cents: number }>; // stage order, null last
       reasons: Array<{ reason: string; label: string; count: number }>;              // top 5 recorded reasons
-      refs: string[];         // this pipeline's automations that mark lost (empty without automations_visible)
+      refs: string[];         // this pipeline's automations and rules that move to lost (empty without automations_visible)
     };
   }>;
   linked: Array<Pipeline>;     // scope pipelines the ones above hand off to (an exit { kind: "pipeline", id }), and
@@ -174,7 +176,8 @@ Reads `POST /v1/crm/organizations/:orgId/map` with the draft view
   So a stage's column is one more than the furthest stage it waits for (`crm/map.ts` `stageColumns`), and stages
   without `depends_on` are all in column 0. Every library sales template chains its stages with `depends_on`.
   Stages in the same column are parallel.
-- **Order edges** are the template's own order; **automatic edges** come from stage transitions.
+- **Edges** are only what moves a lead along them: see "Arrows come from what moves a lead". The template's order alone
+  draws none (it still sets the columns).
 - **Counts** of automations are per stage from the inventory (`group.stage_id`), for anyone who
   can query the view; the entries themselves (hover detail) come from
   `GET /v1/automations/organizations/:orgId/inventory?template_id&stage` and only when
@@ -193,7 +196,7 @@ and `view_id`. Details as built:
   "the scopes sold on the proposal", which is how a sale reaches production).
 - `next_stage` from the last stage (nothing depends on it) draws no edge: the plan simply finishes.
 - **Field pipelines** (contacts grouped by a select field): stages are the options in order, `column` their index,
-  `depends_on` the option before, order edges between neighbours. `value_cents` sums the contacts' `value_won_cents`;
+  `depends_on` the option before (columns only: arrows are the contact rules that set the field). `value_cents` sums the contacts' `value_won_cents`;
   `avg_days_in_stage` is always `null` (when a field changed is not kept on the row). A stage's automation count is
   the contact automations whose conditions pin the field to that value (`contact.cf.<field>` equals it).
   An automatic edge from `""` means *from no value* (a rule that sets the field on a contact without one, such as on
@@ -267,16 +270,16 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   not the won stage, so the overview places its column after that stage. Nothing is per trade. That stage is the pipeline's won end (Jack, 2026-12-14: there is no separate won status,
   Signed is won) and carries `won: { count_30d, value_cents }`: the view's rows in this pipeline with `won_at` in the
   last 30 days, the same count as the Summary widget's "Won in 30 days".
-- **`outcomes[]`**: the ends, `{ id, kind, label, count, value_cents, from, auto_from, refs, automation_list,
-  pipeline_id?, field_key?, window_days? }`, ordered won, cancelled, lost, pipelines, fields. `auto_from` are the
-  stages an automation moves there from (the `exits`). With a won stage there is no `won` outcome; a `won` outcome
-  stands in only for a scope with no won stage (a sales one: `from` every stage, counted like `stages[].won`). A sales
-  pipeline (built-in `sales` category) always has Lost: `from` is every stage before the won stage (by column; every
-  stage when there is none), since a person marks a sale lost there, plus any stage an automation moves to lost from.
-  Lost counts the Lost lane's losses less the cancelled ones. **Cancelled** exists only when the scope has a
-  cancellation-window step (a stage, or work in it, running `sales.startRescission.v1`): it counts losses that left
-  that stage or carry the cancellation reason (`CANCELLED_IN_WINDOW_REASON`, what `cancelSaleInWindow` records),
-  `from` is that stage, and its refs are the automations that start the window. A hand-off (`kind: "pipeline"`, the
+- **`outcomes[]`**: the ends, `{ id, kind, label, count, value_cents, from, auto_from, from_refs, refs,
+  automation_list, pipeline_id?, field_key?, window_days? }`, ordered won, cancelled, lost, pipelines, fields. An
+  outcome exists only when something moves a lead there (an exit: an automation, a call script's outcome or a movement
+  rule); nothing is assumed of a sales pipeline (Jack, 2026-12-21: no built-in Lost, Cancelled or Won). `from` are the
+  stages its exits leave from, `auto_from` those an automation or call outcome moves from (a rule's are not), and
+  `from_refs` the refs behind each one (what a click on that arrow lists). With a won stage there is no `won` outcome.
+  Lost counts the Lost lane's losses less the cancelled ones. **Cancelled** counts losses that left a stage something
+  moves to Cancelled from, or that carry the cancellation reason (`CANCELLED_IN_WINDOW_REASON`, what
+  `cancelSaleInWindow` records). A rule or an automation into Lost or Cancelled is listed on that board
+  (`automation_list`), a rule in the `enter` phase. A hand-off (`kind: "pipeline"`, the
   template's name, `from` the stages that start it, usually the won stage) counts the view's rows in that pipeline,
   like a linked pipeline. A move back to new leads is not an end and is only in `exits`. `lost` and `exits` are
   unchanged (the lane still counts every loss; the won exit stays in `exits`).
@@ -539,7 +542,14 @@ was there before it. `GET /v1/crm/organizations/:orgId/config/:kind/versions` an
   by bus. Lines may cross lines, never boards.
 - Counts read "1 automation", "3 automations" (`ov_automation_one`, `ov_automation_count`).
 - Colour is the destination's: the stage's own, the won stage and Won green, lost red, cancelled amber, a hand-off its
-  pipeline's. Moves by hand (`from` not in `auto_from`) are dashed and lighter.
+  pipeline's. Arrows a movement rule or people finishing to-dos make (`from` not in `auto_from`, edge kind `rule` or
+  `step`) are dashed and lighter.
+- **A click on an arrow** (Jack, 2026-12-21) drops down, animated, what makes it: each automation, call outcome or
+  movement rule (its marks, title and what it does; a click opens it in the automation editor) and the to-dos people
+  finish. Every arrow under the pointer counts, so a click on the shared stretch into Lost lists them all. Those rows
+  light on their boards (`data-ov-refs`; a call lights for its script's outcomes too), the arrow is drawn again on
+  top and the others fade; Escape or a click outside closes it. Each drawn arrow has a wide invisible twin
+  (`.crm-ov-bhit`) that takes the click.
 - **Colours and icons** come from /map (`color`, `icon` on pipelines, stages and outcomes): a stage board's top edge
   and title icon, a hand-off's tint and icon, an opened level's seam and its label. Won, lost and cancelled are always
   the overview's own (green, red, amber). A pipeline /map gives no colour gets one of a fixed palette (no red or green)
@@ -772,6 +782,44 @@ the widget, which asks the dashboard for its whole height (the page scrolls).
   every phone line against every board.
 - Panels (removing a stage) and the dashboard's ⋯ menu open as **bottom trays** (`FirstMateDashboard.popover`'s
   `tray`, decided from the container's width). Open hand-offs (right/below) is not offered: below is the only way.
+
+## Arrows come from what moves a lead
+
+Jack, 2026-12-21: every arrow on the map is there because something moves leads along it, and a click on it says
+what. There are no order arrows (the template's `depends_on` still sets the columns) and no arrows drawn by hand.
+An arrow comes from one of:
+
+- **An automation** whose `moves` go there (a trigger, binding, timer, sequence, rule or routing).
+- **A call script's outcome.** An automation that adds a lead to a call list carries `plays: [{ flow_id, list_key }]`
+  (the list's call script, `input.list.flow_id`, else the stored list's). Each outcome of that flow with a move
+  (`flow_effect` entries, `edit.flow_id`) is an arrow from the stage the automation acts in, and is listed under the
+  call (`outcomes` on its row; the board shows a count, its popover the outcomes and where each goes).
+- **People finishing a stage.** When nothing finishes a stage by itself, but its actionable to-dos do
+  (`crm/map.ts stageFinish`, the same roll-up as the engine), it draws a `step` arrow to the stages after it, named
+  for those to-dos ("When “Inspect the roof” is done"). When several triggers finish a stage only together, each is a
+  reason for the arrow. A stage nothing finishes draws none.
+- **A movement rule** (below).
+
+### Movement rules
+
+A movement rule sits on the board a lead moves **to** and says where it may come from. It runs nothing: it draws the
+arrows into that board and, when `enforce` is on, refuses a move from anywhere else. Rules are data on the scope
+template, `work_plan.metadata.movement_rules` (`work/movement-rules.ts`, checked by `scopes/schemas.ts`):
+
+```ts
+{ id: string; title?: string; description?: string; explainer?: string;
+  to: { kind: "lost" | "cancelled" | "won" | "stage"; stage_id?: string };
+  from?: { stages?: string[]; before?: string; from_stage?: string };  // none: any stage
+  enforce?: boolean; enabled?: boolean }
+```
+
+`before` is every stage in an earlier column than that stage; `from_stage` that stage and every one after it; `stages`
+names them. The inventory lists each rule as an entry (source `movement_rule`, trigger kind `rule`, its own mark in
+`automation-marks`), with a move from each stage it allows, so it is listed, edited and shown like any automation.
+Lost and Cancelled are not built in: the library sales templates bring their rules as data ("Lost before Signed",
+"Cancelled once Signed"). Enforcement is in `setOpportunityOutcome` (`work/opportunities.ts`): marking lost (or
+cancelling in the window, for Cancelled) is refused with `movement_refused` and the rule's words when the lead's stage
+(a manual stage set, else its active stage) is not one the rule allows. A merge is never refused.
 
 ## Stage transitions (inventory)
 

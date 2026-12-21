@@ -18,6 +18,11 @@ const entry = (ref: string, group: Partial<AutomationEntry["group"]>, extra: Par
   group: { id: "", kind: "pipeline", label: "", ...group } as AutomationEntry["group"], topic: "pipeline", origin: "unknown", enabled: true, active: true, inactive_reason: "",
   edit: { where: "project_scopes" }, revision: 1, ...extra
 });
+/** A movement rule's inventory entry: where a lead may come from, one move per stage it allows. */
+const rule = (ref: string, templateId: string, to: "lost" | "cancelled", from: string[]) => entry(ref, { id: `pipeline:${templateId}` }, {
+  source: "movement_rule", trigger: { kind: "rule", event: "movement", label: "" },
+  moves: from.map(stageId => ({ from_stage_id: stageId, to: { kind: to, label: to === "lost" ? "Lost" : "Cancelled" } }))
+});
 const base = (over: Partial<MapInput>): MapInput => ({
   collection: "opportunities", result: { rows: [], fields: [], labels: {} }, rows: [], definition: { group_by: "", filter: {} },
   templates: [], salesTemplateIds: [], entries: [], automationsVisible: true, ...over
@@ -36,7 +41,7 @@ test("columns follow depends_on the way the engine readies stages", async () => 
   assert.deepEqual(["a", "b", "c", "d", "e"].map(column), [0, 1, 1, 2, 0]);
 });
 
-test("a scope pipeline counts the view's rows and draws order and automatic edges", () => {
+test("a scope pipeline counts the view's rows and draws an arrow only where something moves a lead", () => {
   const sale = template("sale", [stage("new", undefined), stage("visit", ["new"]), stage("close", ["visit"])]);
   const rows = [
     { id: "p1", scope_template_id: "sale", stage_id: "sale:new", value_cents: 100, days_in_stage: 2, state: "open" },
@@ -60,7 +65,8 @@ test("a scope pipeline counts the view's rows and draws order and automatic edge
   assert.deepEqual(pipeline!.stages[0]!.automations, { total: 1, by_topic: { messages: 1 } });
   assert.deepEqual(pipeline!.stages[0]!.automation_list.map(a => a.ref), ["A-2"]);
   assert.deepEqual(pipeline!.stages[1]!.depends_on, ["sale:new"]);
-  assert.deepEqual(pipeline!.edges.filter(e => e.kind === "order").map(e => `${e.from}>${e.to}`), ["sale:new>sale:visit", "sale:visit>sale:close"]);
+  // No arrow for the stage order alone: visit > close has nothing that moves a lead along it.
+  assert.deepEqual(pipeline!.edges.map(e => `${e.from}>${e.to}:${e.kind}`), ["sale:new>sale:visit:automatic"]);
   const automatic = pipeline!.edges.filter(e => e.kind === "automatic");
   assert.deepEqual(automatic.map(e => [e.from, e.to, e.refs, e.label]), [["sale:new", "sale:visit", ["A-1"], "T A-1"]]);
   assert.deepEqual(pipeline!.exits.map(e => [e.from, e.to.kind, e.refs]), [["sale:close", "won", ["A-3"]]]);
@@ -140,7 +146,7 @@ test("each stage lists its automations by phase: entering, during, leaving", () 
   assert.deepEqual(listed("sale:new"), [["during", "E-child"], ["during", "E-timer"]]);
   assert.deepEqual(pipeline!.stages[1]!.automation_list[0]!.then, ["Order the materials"]);
   const item = pipeline!.stages[1]!.automation_list[0]!;
-  assert.deepEqual(Object.keys(item).sort(), ["edit", "enabled", "phase", "ref", "then", "title", "topic", "trigger", "when"]);
+  assert.deepEqual(Object.keys(item).sort(), ["edit", "enabled", "phase", "ref", "source", "then", "title", "topic", "trigger", "when"]);
   // Hidden inventory: counts only.
   const hidden = buildCrmMap(base({ templates: [sale], entries, salesTemplateIds: ["sale"], automationsVisible: false })).pipelines[0]!;
   assert.deepEqual(hidden.stages.map(s => [s.automations.total, s.automation_list.length]), [[2, 0], [4, 0]]);
@@ -227,7 +233,7 @@ test("pipelines, stages and hand-offs carry a colour and an icon: their own, els
   const own = { ...template("roofing", [stage("build")]), color: "#0891b2", icon: "fa-house-chimney" };
   const ids = ["a_scope", "b_scope", "c_scope", "d_scope"];
   const bare = ids.map(id => template(id, [stage("x")]));
-  const entries = [own, ...bare].map(t => entry(`H-${t.id}`, { id: "pipeline:sale", stage_id: "signed" }, { moves: [{ from_stage_id: "signed", to: { kind: "pipeline", template_id: t.id, label: "Starts" } }] }));
+  const entries = [...[own, ...bare].map(t => entry(`H-${t.id}`, { id: "pipeline:sale", stage_id: "signed" }, { moves: [{ from_stage_id: "signed", to: { kind: "pipeline", template_id: t.id, label: "Starts" } }] })), rule("R-lost", "sale", "lost", ["new"])];
   const pipeline = buildCrmMap(base({ templates: [sale, own, ...bare], salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], entries })).pipelines[0]!;
   assert.deepEqual([pipeline.color, pipeline.icon], ["#175cd3", "fa-handshake"]);
   // A stage's own colour or icon, else its pipeline's.
@@ -244,7 +250,7 @@ test("pipelines, stages and hand-offs carry a colour and an icon: their own, els
   assert.deepEqual(pipeline.outcomes.filter(o => o.kind === "lost").map(o => [o.color, o.icon]), [["lost", "lost"]]);
 });
 
-test("outcomes: the won stage is the won end; lost before it; cancelled with a cancellation window; hand-offs", () => {
+test("outcomes: only what something moves a lead to; the won stage is the won end; rules make Lost and Cancelled", () => {
   const rescind = { automation_bindings: { onReady: [{ id: "r", automation: "sales.startRescission.v1", input: {} }] } };
   const sale = template("sale", [stage("new"), stage("close", ["new"]), stage("window", ["close"], rescind)]);
   const roofing = template("roofing", [stage("build")]);
@@ -254,7 +260,9 @@ test("outcomes: the won stage is the won end; lost before it; cancelled with a c
   const entries = [
     entry("O-won", { id: "pipeline:sale", stage_id: "close" }, { moves: [{ from_stage_id: "close", to: { kind: "won", label: "Won" } }] }),
     entry("O-hand", { id: "pipeline:sale", stage_id: "window" }, { moves: [{ from_stage_id: "window", to: { kind: "pipeline", template_id: "roofing", label: "Starts “roofing”" } }] }),
-    entry("O-r", { id: "pipeline:sale", stage_id: "window" }, { actions: [{ automation: "sales.startRescission.v1", title: "Start" }], trigger: { kind: "hook", event: "work.node.ready", label: "" }, edit: { where: "project_scopes", node_id: "window" } })
+    entry("O-r", { id: "pipeline:sale", stage_id: "window" }, { actions: [{ automation: "sales.startRescission.v1", title: "Start" }], trigger: { kind: "hook", event: "work.node.ready", label: "" }, edit: { where: "project_scopes", node_id: "window" } }),
+    // The pipeline's rules: lost only before Closing, cancelled only from the window on.
+    rule("R-lost", "sale", "lost", ["new"]), rule("R-cancel", "sale", "cancelled", ["window"])
   ];
   const rows = [
     { id: "h", scope_template_id: "roofing", stage_id: "roofing:build", state: "won", value_cents: 50 },
@@ -263,46 +271,84 @@ test("outcomes: the won stage is the won end; lost before it; cancelled with a c
     { id: "w2", scope_template_id: "sale", stage_id: "sale:window", state: "won", value_cents: 400, won_at: new Date(now - 40 * day).toISOString() }
   ];
   const input = base({ rows, templates: [sale, roofing], salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], losses, entries, now,
-    cancelledReason: "Cancelled in the cancellation window", rescissionAutomation: "sales.startRescission.v1",
+    cancelledReason: "Cancelled in the cancellation window",
     definition: { group_by: "", filter: { match: "all", rules: [{ field: "scope_template_id", operator: "equals", value: "sale" }] } } });
   const pipeline = buildCrmMap(input).pipelines[0]!;
-  const all = ["sale:new", "sale:close", "sale:window"];
   // Closing marks the sale won: it is the won end, with its leads won in 30 days, and there is no separate Won.
   assert.equal(pipeline.won_stage_id, "sale:close");
   assert.deepEqual(pipeline.stages.map(s => s.won), [undefined, { count_30d: 1, value_cents: 900 }, undefined]);
   assert.deepEqual(pipeline.outcomes.map(o => [o.id, o.kind, o.label, o.count, o.value_cents, o.from, o.auto_from, o.refs, o.pipeline_id]), [
-    // Left the window step, or lost with the cancellation reason: cancelled. Lost counts the rest.
-    ["pipeline:sale>cancelled", "cancelled", "Cancelled", 2, 700, ["sale:window"], [], ["O-r"], undefined],
-    // Lost by hand only before the won stage.
-    ["pipeline:sale>lost", "lost", "Lost", 1, 100, ["sale:new"], [], [], undefined],
+    // Left a stage the cancel rule allows, or lost with the cancellation reason: cancelled. Lost counts the rest.
+    ["pipeline:sale>cancelled", "cancelled", "Cancelled", 2, 700, ["sale:window"], [], ["R-cancel"], undefined],
+    // A rule's arrows are not automatic.
+    ["pipeline:sale>lost", "lost", "Lost", 1, 100, ["sale:new"], [], ["R-lost"], undefined],
     ["pipeline:sale>pipeline:roofing", "pipeline", "roofing", 1, 50, ["sale:window"], ["sale:window"], ["O-hand"], "roofing"]
   ]);
+  assert.deepEqual(pipeline.outcomes.map(o => o.from_refs), [{ "sale:window": ["R-cancel"] }, { "sale:new": ["R-lost"] }, { "sale:window": ["O-hand"] }]);
+  assert.deepEqual(pipeline.exits.filter(x => x.to.kind === "lost" || x.to.kind === "cancelled").map(x => [x.from, x.to.kind, x.kind]), [["sale:new", "lost", "rule"], ["sale:window", "cancelled", "rule"]]);
   assert.equal(pipeline.outcomes[0]!.window_days, 30);
+  // The rule is listed on the board it guards.
+  assert.deepEqual(pipeline.outcomes[1]!.automation_list.map(a => [a.ref, a.phase, a.source]), [["R-lost", "enter", "movement_rule"]]);
   // A hand-off lists nothing: what happens on entering Roofing is on its first stage.
   assert.deepEqual(pipeline.outcomes.find(o => o.kind === "pipeline")!.automation_list, []);
-  // An automation that moves to lost after the won stage still draws its arrow.
+  // An automation that moves to lost after the won stage draws its arrow too, beside the rule's.
   const lostLate = entry("O-late", { id: "pipeline:sale", stage_id: "window" }, { moves: [{ from_stage_id: "window", to: { kind: "lost", label: "Lost" } }] });
-  assert.deepEqual(buildCrmMap({ ...input, entries: [...entries, lostLate] }).pipelines[0]!.outcomes.find(o => o.kind === "lost")!.from, ["sale:new", "sale:window"]);
+  const late = buildCrmMap({ ...input, entries: [...entries, lostLate] }).pipelines[0]!.outcomes.find(o => o.kind === "lost")!;
+  assert.deepEqual([late.from, late.auto_from], [["sale:new", "sale:window"], ["sale:window"]]);
   assert.equal(pipeline.won_stage_by, "marks_won");
   // Won only by hand: the first stage that hands off to another pipeline is the won stage.
   const byHand = buildCrmMap({ ...input, entries: entries.filter(e => e.ref !== "O-won") }).pipelines[0]!;
   assert.deepEqual([byHand.won_stage_id, byHand.won_stage_by, byHand.outcomes.map(o => o.kind)], ["sale:window", "hands_off", ["cancelled", "lost", "pipeline"]]);
-  assert.deepEqual(byHand.outcomes.find(o => o.kind === "lost")!.from, ["sale:new", "sale:close"]);
-  // No stage marks won or hands off: a Won outcome stands in, by hand from every stage, counted the same way; Lost from every stage.
+  // Nothing marks won or hands off: no Won is assumed.
   const unmarked = buildCrmMap({ ...input, entries: entries.filter(e => e.ref !== "O-won" && e.ref !== "O-hand") }).pipelines[0]!;
   assert.equal(unmarked.won_stage_id, undefined);
-  assert.deepEqual(unmarked.outcomes.filter(o => o.kind === "won" || o.kind === "lost").map(o => [o.kind, o.count, o.value_cents, o.from]), [["won", 1, 900, all], ["lost", 1, 100, all]]);
+  assert.deepEqual(unmarked.outcomes.map(o => o.kind), ["cancelled", "lost"]);
   // The Lost lane is as it was: every loss.
   assert.equal(pipeline.lost!.total, 3);
-  // No cancellation step: no Cancelled; Lost counts every loss.
-  const plain = buildCrmMap({ ...input, templates: [template("sale", [stage("new"), stage("close", ["new"])]), roofing] }).pipelines[0]!;
-  assert.deepEqual(plain.outcomes.map(o => [o.kind, o.count]), [["lost", 3]]);
-  // Not a sales pipeline: only its automatic ends (its won stage still stands for won).
-  const other = buildCrmMap({ ...input, salesCategoryIds: [] }).pipelines[0]!;
-  assert.deepEqual([other.won_stage_id, other.outcomes.map(o => [o.kind, o.from])], ["sale:close", [["pipeline", ["sale:window"]]]]);
+  // No rule into Cancelled: no Cancelled; Lost counts every loss.
+  const plain = buildCrmMap({ ...input, entries: entries.filter(e => e.ref !== "R-cancel") }).pipelines[0]!;
+  assert.deepEqual(plain.outcomes.map(o => [o.kind, o.count]), [["lost", 3], ["pipeline", 1]]);
+  // No rules at all: nothing is assumed of a sales pipeline, no Lost or Cancelled end.
+  const bare = buildCrmMap({ ...input, entries: entries.filter(e => e.source !== "movement_rule") }).pipelines[0]!;
+  assert.deepEqual(bare.outcomes.map(o => o.kind), ["pipeline"]);
   // Hidden inventory: counts and arrows stay, refs and lists do not.
   const hidden = buildCrmMap({ ...input, automationsVisible: false }).pipelines[0]!;
   assert.deepEqual(hidden.outcomes.map(o => [o.kind, o.count, o.refs.length, o.automation_list.length]), [["cancelled", 2, 0, 0], ["lost", 1, 0, 0], ["pipeline", 1, 0, 0]]);
+});
+
+test("a call script's outcomes are arrows from the stage that plays it, listed under its call", () => {
+  const sale = template("sale", [stage("call"), stage("visit", ["call"]), stage("signed", ["visit"])]);
+  const entries = [
+    entry("C-call", { id: "pipeline:sale", stage_id: "call" }, { title: "First call", trigger: { kind: "hook", event: "work.node.ready", label: "" },
+      actions: [{ automation: "crm.callLists.add.v1", title: "" }], plays: [{ flow_id: "flow_first_call", list_key: "first_call" }] }),
+    entry("F-booked", { id: "flows", kind: "flows" }, { source: "flow_effect", title: "Booked", trigger: { kind: "outcome", event: "flow.run.outcome", label: "" },
+      edit: { where: "flows", flow_id: "flow_first_call" }, moves: [{ to: { kind: "next_stage", template_id: "sale", label: "Moves on" } }] }),
+    entry("F-no", { id: "flows", kind: "flows" }, { source: "flow_effect", title: "Not interested", trigger: { kind: "outcome", event: "flow.run.outcome", label: "" },
+      edit: { where: "flows", flow_id: "flow_first_call" }, moves: [{ to: { kind: "lost", label: "Lost" } }] }),
+    entry("F-other", { id: "flows", kind: "flows" }, { source: "flow_effect", title: "Other script", edit: { where: "flows", flow_id: "flow_other" }, moves: [{ to: { kind: "lost", label: "Lost" } }] })
+  ];
+  const pipeline = buildCrmMap(base({ templates: [sale], entries, salesTemplateIds: ["sale"], salesCategoryIds: ["sale"] })).pipelines[0]!;
+  assert.deepEqual(pipeline.edges.map(e => [e.from, e.to, e.kind, e.refs]), [["sale:call", "sale:visit", "automatic", ["F-booked"]]]);
+  assert.deepEqual(pipeline.exits.map(x => [x.from, x.to.kind, x.refs]), [["sale:call", "lost", ["F-no"]]]);
+  const call = pipeline.stages[0]!.automation_list.find(a => a.ref === "C-call")!;
+  assert.deepEqual(call.outcomes!.map(o => [o.ref, o.phase]), [["F-booked", "exit"], ["F-no", "exit"]]);
+  // A script's outcome is listed under its call, not again on the board it leads to.
+  assert.deepEqual(pipeline.outcomes.find(o => o.kind === "lost")!.automation_list, []);
+});
+
+test("a stage people finish by doing its to-dos draws a step arrow naming them", async () => {
+  const { stageFinish } = await mapModule();
+  const todo = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: id, terminology_key: "work.task", actionable: true, ...extra });
+  const claim = { id: "claim", terminology_key: "work.stage", children: [todo("file_claim"), todo("hidden", { metadata: { background: true } })] };
+  assert.deepEqual(stageFinish(claim)!.steps, [{ node_id: "file_claim", title: "file_claim" }]);
+  // A trigger that finishes the stage is preferred over people.
+  const auto = { ...claim, external_triggers: [{ event: "document.signed", transition: "completed" }] };
+  assert.deepEqual([[...stageFinish(auto)!.nodes], stageFinish(auto)!.steps], [["claim"], []]);
+  // Nothing finishes it: no arrow.
+  assert.equal(stageFinish({ id: "x", terminology_key: "work.stage", children: [{ id: "note", terminology_key: "work.task" }] }), null);
+  const sale = template("sale", [stage("inspect", undefined, { children: [todo("inspect_roof")] }), stage("claim", ["inspect"])]);
+  const pipeline = buildCrmMap(base({ templates: [sale], salesTemplateIds: ["sale"] })).pipelines[0]!;
+  assert.deepEqual(pipeline.edges.map(e => [e.from, e.to, e.kind, e.steps, e.label]), [["sale:inspect", "sale:claim", "step", [{ node_id: "inspect_roof", title: "inspect_roof" }], "When “inspect_roof” is done"]]);
 });
 
 test("hand-offs part-way: exits from a middle stage, a chain, one pipeline reached from two stages, a source into a middle stage", () => {
@@ -316,7 +362,8 @@ test("hand-offs part-way: exits from a middle stage, a chain, one pipeline reach
     entry("S-fix", { id: "pipeline:sale", stage_id: "visit" }, { moves: [{ from_stage_id: "visit", to: to("fix", "Repair") }] }),
     entry("S-fix2", { id: "pipeline:sale", stage_id: "signed" }, { moves: [{ from_stage_id: "signed", to: to("fix", "Repair") }] }),
     entry("S-roof", { id: "pipeline:sale", stage_id: "signed" }, { moves: [{ from_stage_id: "signed", to: to("roofing", "Roofing") }] }),
-    entry("C-roof", { id: "pipeline:claim", stage_id: "approved" }, { moves: [{ from_stage_id: "approved", to: to("roofing", "Roofing") }] })
+    entry("C-roof", { id: "pipeline:claim", stage_id: "approved" }, { moves: [{ from_stage_id: "approved", to: to("roofing", "Roofing") }] }),
+    rule("S-lost", "sale", "lost", ["call", "visit", "quote"]), rule("C-lost", "claim", "lost", ["contingency"])
   ];
   const rows = [{ id: "l1", scope_template_id: "sale", stage_id: "sale:visit", state: "open", source_id: "inspect" }];
   const map = buildCrmMap(base({ templates: [sale, claim, fix, roofing], rows, entries, salesTemplateIds: ["sale", "claim"], salesCategoryIds: ["sale", "claim"],
@@ -324,7 +371,7 @@ test("hand-offs part-way: exits from a middle stage, a chain, one pipeline reach
     intake: { rule: (context: any) => context.source === "inspect" ? { id: "r1", entry: "scope", template_id: "sale", stage_id: "visit" } : null, fallback: { entry: "scope", template_id: "sale" } },
     losses: [] }));
   const selling = map.pipelines[0]!;
-  // The won stage is the last one that hands off; an earlier hand-off is an exit, so Lost still reaches every stage before signing.
+  // The won stage is the last one that hands off; an earlier hand-off is an exit. Lost is where its rule allows.
   assert.deepEqual([selling.won_stage_id, selling.won_stage_by], ["sale:signed", "hands_off"]);
   assert.deepEqual(selling.outcomes.find(o => o.kind === "lost")!.from, ["sale:call", "sale:visit", "sale:quote"]);
   assert.deepEqual(selling.outcomes.filter(o => o.kind === "pipeline").map(o => [o.pipeline_id, o.from]),
@@ -346,7 +393,7 @@ test("hand-offs part-way: exits from a middle stage, a chain, one pipeline reach
   // The claim's own lost column is "Denied": the arrow says so. Not a sales pipeline, the column is still its lost end.
   (claim.definition.work_plan as any).metadata = { canceled_column: { id: "cancelled", title: "Denied" } };
   const denied = buildCrmMap(base({ templates: [sale, claim, fix, roofing], rows, entries, salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], losses: [] })).pipelines[0]!;
-  assert.deepEqual(denied.outcomes.find(o => o.pipeline_id === "claim")!.exits!.map(e => [e.via, e.label]), [["handoff", "roofing"], ["lost", "Denied"]]);
+  assert.deepEqual(denied.outcomes.find(o => o.pipeline_id === "claim")!.exits!.map(e => [e.via, e.label]), [["lost", "Denied"], ["handoff", "roofing"]]);
   // An end that lands on nothing shown here is left out: without Roofing on this map, the claim only has its Lost.
   const noRoof = buildCrmMap(base({ templates: [sale, claim, fix, roofing], rows, entries: entries.filter(e => e.ref !== "S-roof"), salesTemplateIds: ["sale", "claim"], salesCategoryIds: ["sale", "claim"], losses: [] })).pipelines[0]!;
   assert.deepEqual(noRoof.outcomes.find(o => o.pipeline_id === "claim")!.exits!.map(e => e.via), ["lost"]);
@@ -592,7 +639,13 @@ test("the inventory derives stage transitions, and /map draws them", async () =>
   const client = createSessionClient();
   const { orgId, userId } = await register(client);
   const { saveScopeTemplate } = await import("../scopes/storage.js");
-  await saveScopeTemplate(orgId, "default", salesTemplate() as any, { publicationAuthorId: userId });
+  // Its movement rules: lost only before Closing, cancelled only from the window; both refuse anything else.
+  const ruled = salesTemplate() as any;
+  ruled.work_plan.metadata = { movement_rules: [
+    { id: "lost_before_close", title: "Lost before Closing", to: { kind: "lost" }, from: { before: "close" }, enforce: true },
+    { id: "cancelled_in_window", title: "Cancelled in the window", to: { kind: "cancelled" }, from: { from_stage: "window" }, enforce: true }
+  ] };
+  await saveScopeTemplate(orgId, "default", ruled, { publicationAuthorId: userId });
 
   const inventory = await client.request("GET", `/v1/automations/organizations/${orgId}/inventory?template_id=map_sale`);
   const moves = (node: string, event?: string) => inventory.entries.filter((e: any) => e.edit.node_id === node && (!event || e.trigger.event === event)).flatMap((e: any) => e.moves || []);
@@ -607,6 +660,12 @@ test("the inventory derives stage transitions, and /map draws them", async () =>
   assert.deepEqual(moves("signed").map((m: any) => m.to.kind).sort(), ["next_stage", "won"]);
   // A timer's finishItem on the window's only child moves the lead out of the last stage.
   assert.deepEqual(moves("wait").map((m: any) => [m.from_stage_id, m.to.kind, m.to.label]), [["window", "next_stage", "Moves to the end of the pipeline"]]);
+  // Each rule is an entry of its own, with a move from every stage it allows.
+  const rules = inventory.entries.filter((e: any) => e.source === "movement_rule");
+  assert.deepEqual(rules.map((e: any) => [e.title, e.trigger.kind, e.words.when, e.moves.map((m: any) => `${m.from_stage_id}>${m.to.kind}`)]), [
+    ["Lost before Closing", "rule", "Can come from every stage before “Closing”", ["lead>lost", "visit>lost", "claim>lost"]],
+    ["Cancelled in the window", "rule", "Can come from “Window” and every stage after it", ["window>cancelled"]]
+  ]);
 
   const map = await client.request("POST", `/v1/crm/organizations/${orgId}/map`, { collection: "opportunities", definition: { filter: { match: "all", rules: [{ field: "scope_template_id", operator: "in", value: ["map_sale"] }] }, layout: "overview" } });
   assert.equal(map.automations_visible, true);
@@ -615,10 +674,13 @@ test("the inventory derives stage transitions, and /map draws them", async () =>
   assert.deepEqual(pipeline.stages.map((s: any) => [s.id, s.column]), [["map_sale:lead", 0], ["map_sale:visit", 1], ["map_sale:claim", 2], ["map_sale:close", 3], ["map_sale:window", 4]]);
   const automatic = pipeline.edges.filter((e: any) => e.kind === "automatic").map((e: any) => `${e.from}>${e.to}:${e.refs.length}`);
   assert.deepEqual(automatic, ["map_sale:lead>map_sale:visit:1", "map_sale:visit>map_sale:claim:2", "map_sale:close>map_sale:window:1"]);
-  assert.deepEqual(pipeline.exits.map((e: any) => [e.from, e.to.kind]), [["map_sale:close", "won"]]);
+  assert.deepEqual(pipeline.exits.filter((e: any) => e.kind === "automatic").map((e: any) => [e.from, e.to.kind]), [["map_sale:close", "won"]]);
+  // Claim is finished by signing and then filing, which nothing does by itself and no one is asked to: no arrow on.
+  assert.equal(pipeline.edges.some((e: any) => e.from === "map_sale:claim"), false);
   // Closing's automations only finish work and mark won: they are its arrows, so its ⚡ count is 0.
   assert.equal(pipeline.stages.find((s: any) => s.id === "map_sale:close").automations.total, 0);
-  assert.deepEqual(pipeline.lost, { window_days: 30, total: 0, value_cents: 0, by_stage: [], reasons: [], refs: [] });
+  // The lane names what declares how leads are lost: here, the rule.
+  assert.deepEqual(pipeline.lost, { window_days: 30, total: 0, value_cents: 0, by_stage: [], reasons: [], refs: [rules[0].ref] });
 
   // Two leads lost: one from its first stage, one after it moved on to Visit. Read from the work events.
   const { createProject } = await import("../projects/create.js");
@@ -657,6 +719,15 @@ test("the inventory derives stage transitions, and /map draws them", async () =>
   ] } });
   await createProject(orgId, { data: { title: "Knocked", scope_template_id: "map_sale", lead_source: { source_id: "door" } } });
   const cancelled = await planOf("Cancelled");
+  // The rules refuse a cancellation before the window and a loss from Closing on, naming the rule.
+  await assert.rejects(setOpportunityOutcome(orgId, { plan_id: String(cancelled.id), outcome: "lost", reason: CANCELLED_IN_WINDOW_REASON }),
+    (error: any) => error.code === "movement_refused" && /New lead/.test(error.message) && /Window/.test(error.message));
+  const { updatePlanRecord, readPlanRecord } = await import("../work/storage.js");
+  // The lead's stage set by hand (a manual stage override), as a person moving it on the board does.
+  const at = async (planId: string, stageId: string) => updatePlanRecord(orgId, planId, { metadata: { ...((await readPlanRecord(orgId, planId))!.metadata as object), manual_stage_override: { stage_id: stageId } } });
+  await at(String(cancelled.id), "close");
+  await assert.rejects(setOpportunityOutcome(orgId, { plan_id: String(cancelled.id), outcome: "lost", reason: "price" }), (error: any) => error.code === "movement_refused");
+  await at(String(cancelled.id), "window");
   await setOpportunityOutcome(orgId, { plan_id: String(cancelled.id), outcome: "lost", reason: CANCELLED_IN_WINDOW_REASON });
   for (const pass of [1, 2]) {
     const flow = await client.request("POST", `/v1/crm/organizations/${orgId}/map`, { collection: "opportunities", definition: { filter: { match: "all", rules: [{ field: "scope_template_id", operator: "in", value: ["map_sale"] }] }, layout: "overview" } });

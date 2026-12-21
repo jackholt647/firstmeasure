@@ -508,6 +508,31 @@
 .crm-ov-bedge.is-order{opacity:.7}
 .crm-ov-bedge.is-manual{stroke-dasharray:3 3;opacity:.5}
 .crm-ov-bedge.is-carry{stroke-dasharray:5 4}
+/* An arrow's wide, invisible twin: a click on it opens what makes the arrow (docs/architecture/crm-overview.md, "Arrows"). */
+.crm-ov-bhit{fill:none;stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:pointer}
+.crm-ov-arrows.has-arrow>.crm-ov-bedge,.crm-ov-arrows.has-arrow>.crm-ov-bhead{opacity:.18}
+.crm-ov-pin{position:absolute;width:1px;height:1px;pointer-events:none}
+.crm-ov-arrowpop{padding:6px;border-radius:12px;background:var(--fm-surface,#fff);box-shadow:0 12px 32px rgba(16,24,40,.18),0 0 0 1px var(--fm-border,#eaecf0);transform-origin:top center;animation:crm-ov-drop .18s cubic-bezier(.2,.8,.2,1)}
+.crm-ov-arrowpop h4{display:flex;align-items:center;gap:6px;margin:4px 6px 6px;font-size:12px;font-weight:600;color:var(--crm-soft,#475467)}
+.crm-ov-arrowpop h4 i{color:var(--stage-color,#667085)}
+.crm-ov-arrowpop ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.crm-ov-arrowpop li>button,.crm-ov-arrowpop li>span{display:flex;align-items:flex-start;gap:8px;width:100%;padding:6px;border:0;border-radius:8px;background:none;font:inherit;font-size:13px;text-align:left;color:var(--fm-text,#101828)}
+.crm-ov-arrowpop li>button{cursor:pointer}
+.crm-ov-arrowpop li>button:hover,.crm-ov-arrowpop li>button:focus-visible{background:var(--fm-surface-2,#f2f4f7);outline:none}
+.crm-ov-arrowpop li small{display:block;color:var(--crm-faint,#667085);font-size:12px}
+.crm-ov-arrowpop li{opacity:0;animation:crm-ov-drop-item .2s ease-out forwards;animation-delay:calc(var(--i,0) * 30ms + 40ms)}
+.crm-ov-arrowpop .crm-ov-arrow-step>i{margin-top:3px;color:var(--crm-faint,#667085)}
+@keyframes crm-ov-drop{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes crm-ov-drop-item{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+/* What an opened arrow stands for, lit on its boards. */
+.crm-ov-bd-row.is-lit,.crm-ov-outs>li.is-lit{background:color-mix(in srgb,var(--stage-color,#d93025) 14%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--stage-color,#d93025) 55%,transparent);animation:crm-ov-lit .9s ease-out}
+@keyframes crm-ov-lit{0%{box-shadow:inset 0 0 0 1.5px var(--stage-color,#d93025),0 0 0 6px color-mix(in srgb,var(--stage-color,#d93025) 25%,transparent)}100%{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--stage-color,#d93025) 55%,transparent),0 0 0 0 transparent}}
+.crm-ov-bd-outn{display:inline-flex;align-items:center;gap:3px;margin-left:auto;padding:0 5px;border-radius:9px;background:var(--fm-surface-2,#f2f4f7);font-size:11px;color:var(--crm-faint,#667085)}
+.crm-ov-outs{list-style:none;margin:-2px 0 4px 22px;padding:0;display:grid;gap:1px}
+.crm-ov-outs>li{display:flex;align-items:flex-start;gap:6px;padding:3px 6px;border-radius:7px;font-size:12px;color:var(--crm-soft,#344054)}
+.crm-ov-outs>li>i{margin-top:3px;font-size:10px;color:var(--crm-faint,#98a2b3)}
+.crm-ov-outs small{display:block;color:var(--crm-faint,#667085)}
+@media (prefers-reduced-motion:reduce){.crm-ov-arrowpop,.crm-ov-arrowpop li,.crm-ov-bd-row.is-lit,.crm-ov-outs>li.is-lit{animation:none;opacity:1}}
 .crm-ov-bhead{transition:opacity .16s ease-out}
 .crm-ov-arrows.has-hot>:not(.is-hot){opacity:.12}
 .crm-ov-hot>.crm-ov-bedge{opacity:1;stroke-width:2.2}
@@ -806,18 +831,13 @@
 
   /**
    * A pipeline whose template declares no order between its stages: each stage follows the one before it (the
-   * contract's rule), so columns run left to right and order edges join each column to the next.
+   * contract's rule), so columns run left to right. Only the layout: an arrow is drawn only where the map says
+   * something moves a lead (docs/architecture/crm-overview.md, "Arrows come from what moves a lead").
    */
   function withOrder(p){
     const stages = arr(p.stages);
-    let next = stages;
-    if (stages.length > 1 && new Set(stages.map((s) => Number(s.column) || 0)).size === 1 && !stages.some((s) => arr(s.depends_on).length)) next = stages.map((s, i) => ({ ...s, column: i }));
-    if (arr(p.edges).some((e) => e.kind === 'order')) return next === stages ? p : { ...p, stages: next };
-    const byColumn = new Map();
-    for (const s of next) { const c = Number(s.column) || 0; byColumn.set(c, [...(byColumn.get(c) || []), s]); }
-    const columns = [...byColumn.keys()].sort((a, b) => a - b);
-    const order = columns.slice(1).flatMap((c, i) => byColumn.get(columns[i]).flatMap((a) => byColumn.get(c).map((b) => ({ from: a.id, to: b.id, kind: 'order', refs: [], label: '' }))));
-    return { ...p, stages: next, edges: [...order, ...arr(p.edges)] };
+    if (stages.length > 1 && new Set(stages.map((s) => Number(s.column) || 0)).size === 1 && !stages.some((s) => arr(s.depends_on).length)) return { ...p, stages: stages.map((s, i) => ({ ...s, column: i })) };
+    return p;
   }
 
   /**
@@ -1112,6 +1132,8 @@
     let boardMode = false, autoRows = [], plans = [], drawnArrows = '', moving = false, least = 0;
     // Each edge's own whole line (the router's `edges`, and the open hand-off's carries): what a highlight draws.
     let hotRoutes = [], hotId = '', hotLinks = [];
+    /** Why each drawn arrow is there, by "from>to" board keys (graphOf): its refs and the to-dos that finish a stage. */
+    const arrowReasons = new Map();
     // The phone layout: below PHONE_BELOW px of the widget's own width the boards run down the page (never the screen's
     // width: a narrow panel on a desktop gets it too). 16 px of hysteresis so a width on the line never flips it.
     let phoneMode = false;
@@ -1126,9 +1148,11 @@
     function outcomesOf(p){
       const known = arr(p.outcomes), have = new Set(known.map(outcomeKey));
       // A won stage (Signed) is the win: no Won board beside it, even for a "won" exit the map lists.
-      const out = [...known.filter((o) => !(o.kind === 'won' && wonStageOf(p))), ...exitsOf(p).filter((x) => !have.has(x.key)).filter((x) => x.kind !== 'new_leads' && !(x.kind === 'won' && wonStageOf(p))).map((x) => { const from = [...new Set(x.edges.map((e) => text(e.from)).filter(Boolean))]; return { id: x.key, kind: x.kind, label: x.label, count: null, value_cents: 0, from, auto_from: from, refs: x.edges.flatMap((e) => arr(e.refs)), automation_list: [], ...(x.kind === 'pipeline' ? { pipeline_id: x.key.slice('pipeline:'.length) } : {}), ...(x.kind === 'field' ? { field_key: x.key.slice('field:'.length) } : {}) }; })];
+      const out = [...known.filter((o) => !(o.kind === 'won' && wonStageOf(p))), ...exitsOf(p).filter((x) => !have.has(x.key)).filter((x) => x.kind !== 'new_leads' && !(x.kind === 'won' && wonStageOf(p))).map((x) => { const from = [...new Set(x.edges.map((e) => text(e.from)).filter(Boolean))]; return { id: x.key, kind: x.kind, label: x.label, count: null, value_cents: 0, from, auto_from: from, from_refs: Object.fromEntries(from.map((f) => [f, x.edges.filter((e) => text(e.from) === f).flatMap((e) => arr(e.refs))])), refs: x.edges.flatMap((e) => arr(e.refs)), automation_list: [], ...(x.kind === 'pipeline' ? { pipeline_id: x.key.slice('pipeline:'.length) } : {}), ...(x.kind === 'field' ? { field_key: x.key.slice('field:'.length) } : {}) }; })];
       const lost = lostOf(p);
-      if (lost && !out.some((o) => o.kind === 'lost')) out.push({ id: 'lost', kind: 'lost', label: 'Lost', count: Number(lost.total) || 0, value_cents: Number(lost.value_cents) || 0, from: arr(p.stages).map((s) => s.id), auto_from: [], refs: arr(lost.refs), automation_list: [], window_days: lost.window_days });
+      // Leads were lost but nothing declares how (no rule or automation moves to Lost): the board shows them, with no
+      // arrows, since an arrow is drawn only from what moves a lead.
+      if (lost && Number(lost.total) > 0 && !out.some((o) => o.kind === 'lost')) out.push({ id: 'lost', kind: 'lost', label: 'Lost', count: Number(lost.total) || 0, value_cents: Number(lost.value_cents) || 0, from: [], auto_from: [], from_refs: {}, refs: arr(lost.refs), automation_list: [], window_days: lost.window_days });
       return out;
     }
     /** The first level's entry boards: its sources, and New leads when it has rows and nothing else stands for it. */
@@ -1228,9 +1252,15 @@
       const color = new Map(arr(p.stages).map((s) => [stageKey(s.id), safeColor(s.color)]));
       if (won) color.set(stageKey(won.id), OUTCOME_COLORS.won);
       for (const o of outcomes) color.set(outKey(o), outcomeColor(o));
-      const edges = [], seen = new Map();
-      const add = (from, to, weight) => {
+      const edges = [], seen = new Map(), reasons = new Map();
+      // What makes each arrow (its refs, and the to-dos that finish a stage), for a click on it.
+      const add = (from, to, weight, why) => {
         if (!from || !to || from === to) return;
+        if (why && (arr(why.refs).length || arr(why.steps).length)) {
+          const had = reasons.get(`${from}>${to}`), refs = new Set([...arr(had?.refs), ...arr(why.refs)]), steps = [...arr(had?.steps)];
+          for (const step of arr(why.steps)) if (!steps.some((x) => x.node_id === step.node_id)) steps.push(step);
+          reasons.set(`${from}>${to}`, { refs: [...refs], steps, template_id: text(p.template_id) });
+        }
         const had = seen.get(`${from}>${to}`);
         if (had) { if (weight === 'auto') had.weight = 'auto'; return; }
         const e = { from, to, weight, color: color.get(to) || '#667085' }; seen.set(`${from}>${to}`, e); edges.push(e);
@@ -1240,17 +1270,19 @@
       for (const s of sources) for (const t of s.more ? s.members : [s]) {
         const to = obj(t.to);
         if (s.entry) first.forEach((st) => add('entry', stageKey(st.id), 'order'));
-        else if (to.kind === 'stage' && stageById(p, text(to.id))) add(s.key, stageKey(text(to.id)), t.routed ? 'auto' : 'order');
+        else if (to.kind === 'stage' && stageById(p, text(to.id))) add(s.key, stageKey(text(to.id)), t.routed ? 'auto' : 'order', { refs: t.refs });
         else if (to.kind === 'new_leads') { if (entry) add(s.key, 'entry', 'order'); else first.forEach((st) => add(s.key, stageKey(st.id), 'order')); }
       }
-      for (const e of arr(p.edges)) if (stageById(p, e.to)) add(text(e.from) ? stageKey(e.from) : entry ? 'entry' : '', stageKey(e.to), e.kind === 'automatic' ? 'auto' : 'order');
-      for (const o of outcomes) { const auto = new Set(arr(o.auto_from)); for (const f of arr(o.from)) if (stageById(p, f)) add(stageKey(f), outKey(o), auto.has(f) ? 'auto' : 'manual'); }
+      // A movement rule's arrow or one people make by finishing a stage's to-dos is dashed; anything automatic is solid.
+      for (const e of arr(p.edges)) if (stageById(p, e.to)) add(text(e.from) ? stageKey(e.from) : entry ? 'entry' : '', stageKey(e.to), e.kind === 'automatic' ? 'auto' : e.kind === 'order' ? 'order' : 'manual', { refs: e.refs, steps: e.steps });
+      for (const o of outcomes) { const auto = new Set(arr(o.auto_from)); for (const f of arr(o.from)) if (stageById(p, f)) add(stageKey(f), outKey(o), auto.has(f) ? 'auto' : 'manual', { refs: obj(o.from_refs)[f] }); }
       // Where a hand-off's pipeline ends on this map (`exits`: Lost, another hand-off, a stage), in the destination's colour.
       for (const o of outcomes) for (const x of arr(o.exits)) {
         const to = obj(x.to), id = text(to.id);
         const dest = to.kind === 'stage' ? (stageById(p, id) ? stageKey(id) : '') : (() => { const t = outcomes.find((y) => y.id === id); return t ? outKey(t) : ''; })();
         if (dest) add(outKey(o), dest, x.via === 'lost' ? 'manual' : 'order');
       }
+      for (const e of edges) { const key = `${e.from}>${e.to}`; if (reasons.has(key)) arrowReasons.set(key, reasons.get(key)); else arrowReasons.delete(key); }
       return { columns, groups, edges, sources, outcomes, cols, won, nSrc };
     }
     /** The narrowest a level can be drawn: every board at its minimum and every gutter the router asks for. */
@@ -1317,7 +1349,7 @@
     }
     const PHASES = () => ({ enter: ctx.L('ov_phase_enter', 'On entering'), during: ctx.L('ov_phase_during', 'While here'), exit: ctx.L('ov_phase_exit', 'On leaving') });
     /** A board's automations by phase: two marks (when, then), the "when" and a short "then". Counts only when hidden. */
-    function rowsHtml(list, total, owner, flat = false){
+    function rowsHtml(list, total, owner, flat = false, nested = false){
       const L = ctx.L, esc = escHtml, M = Marks(), PH = PHASES();
       // Edit mode: a + opens the automation editor for this stage (and the phase, where there is one).
       const add = (phase, row) => owner?.stageId && canEdit(owner.p) && text(owner.p.template_id) ? `<button type="button" class="crm-ov-addauto${row ? ' is-row' : ''}" data-ov-add-auto="${esc([text(owner.p.template_id), owner.stageId, phase].join('|'))}" title="${esc(L('ov_add_automation', 'Add an automation'))}" aria-label="${esc(L('ov_add_automation', 'Add an automation'))}"><i class="fas fa-plus" aria-hidden="true"></i>${row ? esc(L('ov_add_automation_short', 'Automation')) : ''}</button>` : '';
@@ -1330,7 +1362,13 @@
           // One line: the trigger and action marks (each with its own tooltip), then only what it is, by its name.
           const when = text(a.when) || text(obj(a.trigger).label), short = (M?.name ? M.name(a) : '') || then[0] || text(a.title) || when;
           const full = M?.sentence ? M.sentence(a, L) : [when, then.join(', ')].filter(Boolean).join(': ');
-          return `<button type="button" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" data-fm-fulltext="${esc(full)}" aria-label="${esc(full)}" aria-haspopup="dialog">${M ? M.html(a, L, { tips: true }) : ''}<span class="crm-ov-bd-row-text"><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
+          // The refs it stands for: its own, and a call's script outcomes (an arrow they make lights this row).
+          const outs = arr(a.outcomes), refs = [text(a.ref), ...outs.map((o) => text(o.ref))].filter(Boolean).join(' ');
+          const branch = outs.length ? `<span class="crm-ov-bd-outn" title="${esc(L('ov_outcomes_n', '{n} call outcomes', { n: outs.length }))}"><i class="fas fa-code-branch" aria-hidden="true"></i>${outs.length}</span>` : '';
+          const row = `<button type="button" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}${text(a.source) === 'movement_rule' ? ' is-rule' : ''}" data-ov-auto="${n}" data-ov-refs="${esc(refs)}" data-fm-fulltext="${esc(full)}" aria-label="${esc(full)}" aria-haspopup="dialog">${M ? M.html(a, L, { tips: true }) : ''}<span class="crm-ov-bd-row-text"><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span>${branch}</button>`;
+          // In a board's popover a call lists its script's outcomes under it: each one, and where it takes the lead.
+          if (!nested || !outs.length) return row;
+          return `${row}<ul class="crm-ov-outs">${outs.map((o) => `<li data-ov-refs="${esc(text(o.ref))}"><i class="fas fa-turn-up fa-rotate-90" aria-hidden="true"></i><span><b>${esc(text(o.title) || text(o.when))}</b>${arr(o.then).length ? `<small>${esc(arr(o.then).map(text).join(' · '))}</small>` : ''}</span></li>`).join('')}</ul>`;
         }).join('')}</div>`;
       }).join('') + add('', true);
     }
@@ -1728,6 +1766,8 @@
         const r = R.route(plan, { boxes, floor });
         routes.push(...(r.edges || []));
         for (const p of r.paths) out.push(`<path class="crm-ov-bedge is-${p.weight || 'order'} is-${p.role}" d="${p.d}" style="stroke:${p.color}" data-from="${esc(p.from)}" data-to="${esc(p.to)}"/>`);
+        // A wide, invisible twin under each arrow that says why it is there: a click opens what makes it.
+        for (const e of r.edges || []) if (e.d && arrowReasons.has(`${e.from}>${e.to}`)) out.push(`<path class="crm-ov-bhit" d="${e.d}" data-from="${esc(e.from)}" data-to="${esc(e.to)}"/>`);
         for (const h of r.heads) heads.push(`<path class="crm-ov-bhead" d="${R.headPath(h)}" style="fill:${h.color}" data-to="${esc(h.to)}"/>`);
       });
       // The open hand-off: from its outcome board across the seam (or round and down to a level wrapped below) into
@@ -1818,6 +1858,70 @@
     let fading = 0;
     const onScroll = (event) => { const t = event.target; if (!t?.classList?.contains('crm-ov-boards-scroll') || fading) return; fading = requestAnimationFrame(() => { fading = 0; fades(t); }); };
     let leftBefore = [];
+    // ---- An arrow's reasons -----------------------------------------------------------------------------------------
+    // Jack, 2026-12-21: every arrow is there because something moves leads along it (an automation, a call script's
+    // outcome, a movement rule, or the to-dos people finish in a stage). A click on it drops down what those are, and
+    // lights them on their boards; a reason opens in the automation editor.
+    let arrowPop = null, arrowPin = null;
+    function automationsOnScreen(){
+      const byRef = new Map(), put = (a) => { if (text(a?.ref) && !byRef.has(text(a.ref))) byRef.set(text(a.ref), a); for (const o of arr(a?.outcomes)) put(o); };
+      for (const l of levels()) {
+        if (!l?.p) continue;
+        for (const s of arr(l.p.stages)) arr(s.automation_list).forEach(put);
+        for (const o of outcomesOf(l.p)) arr(o.automation_list).forEach(put);
+        arr(l.p.automation_list).forEach(put);
+      }
+      return byRef;
+    }
+    function closeArrow(){
+      const p = arrowPop; arrowPop = null; p?.close?.();
+      arrowPin?.remove(); arrowPin = null;
+      for (const el of host.querySelectorAll('.is-lit')) el.classList.remove('is-lit');
+      const svg = host.querySelector('.crm-ov-boards > .crm-ov-arrows');
+      svg?.querySelector(':scope > .crm-ov-hot.is-arrow')?.remove(); svg?.classList.remove('has-arrow');
+    }
+    function openArrow(path, event){
+      closeArrow(); closeBoardPop?.();
+      // Arrows into one board share their last stretch: a click there stands for every arrow under the pointer.
+      const under = (document.elementsFromPoint?.(event.clientX, event.clientY) || []).filter((el) => el.classList?.contains('crm-ov-bhit') && host.contains(el));
+      const hits = [path, ...under.filter((el) => el !== path)].filter((el, i, all) => all.findIndex((x) => x.dataset.from === el.dataset.from && x.dataset.to === el.dataset.to) === i);
+      const whys = hits.map((el) => arrowReasons.get(`${el.dataset.from}>${el.dataset.to}`)).filter(Boolean); if (!whys.length) return;
+      const from = path.dataset.from, to = path.dataset.to, froms = [...new Set(hits.map((el) => el.dataset.from))];
+      const why = { refs: [...new Set(whys.flatMap((w) => arr(w.refs)))], steps: whys.flatMap((w) => arr(w.steps)).filter((st, i, all) => all.findIndex((x) => x.node_id === st.node_id) === i) };
+      const L = ctx.L, esc = escHtml, M = window.FirstMateAutomationMarks, known = automationsOnScreen();
+      const refs = arr(why.refs), items = refs.map((ref) => known.get(ref) || { ref, title: ref });
+      const surface = host.querySelector('.crm-ov-surface.crm-ov-boards'); if (!surface) return;
+      // The arrow alone forward, drawn again in its own layer; the rest fade.
+      const svg = surface.querySelector(':scope > .crm-ov-arrows'), R = Router();
+      const lines = hotRoutes.filter((r) => hits.some((el) => el.dataset.from === r.from && el.dataset.to === r.to)), e = lines[0];
+      if (svg && lines.length && R) {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'crm-ov-hot is-hot is-arrow');
+        g.innerHTML = lines.map((r) => `<path class="crm-ov-bedge is-${r.weight || 'order'}" d="${r.d}" style="stroke:${r.color}"/>`).join('') + lines.map((r) => `<path class="crm-ov-bhead" d="${R.headPath(r.head)}" style="fill:${r.color}"/>`).join('');
+        svg.appendChild(g); svg.classList.add('has-arrow');
+      }
+      // What it stands for, lit where it is listed (a call lights for its script's outcomes too).
+      const want = new Set(refs);
+      for (const el of host.querySelectorAll('[data-ov-refs]')) if (el.dataset.ovRefs.split(' ').some((r) => want.has(r))) el.classList.add('is-lit');
+      const rect = surface.getBoundingClientRect();
+      arrowPin = document.createElement('span'); arrowPin.className = 'crm-ov-pin';
+      arrowPin.style.left = `${event.clientX - rect.left}px`; arrowPin.style.top = `${event.clientY - rect.top}px`;
+      surface.appendChild(arrowPin);
+      const name = (key) => { const b = host.querySelector(`[data-ov-board="${CSS.escape(key)}"]`); return text((b?.querySelector('[data-stage-title], .crm-ov-bd-name, .crm-ov-src-title, .crm-ov-bd-title > span') || b?.querySelector('.crm-ov-bd-title'))?.textContent); };
+      const head = [froms.length > 1 ? L('ov_arrow_from_n', '{n} stages', { n: froms.length }) : name(from), name(to)].filter(Boolean).join(' → ');
+      let i = 0;
+      const rows = items.map((a) => `<li style="--i:${i++}"><button type="button" data-ov-arrow-ref="${esc(text(a.ref))}">${M && a.trigger ? M.html(a, L, { tips: false }) : '<i class="fas fa-bolt" aria-hidden="true"></i>'}<span><b>${esc(text(a.title) || text(a.when) || text(a.ref))}</b>${arr(a.then).length ? `<small>${esc(arr(a.then).map(text).join(' · '))}</small>` : ''}</span></button></li>`)
+        .concat(arr(why.steps).map((st) => `<li style="--i:${i++}" class="crm-ov-arrow-step"><span><i class="fas fa-square-check" aria-hidden="true"></i><span><b>${esc(text(st.title))}</b><small>${esc(L('ov_arrow_step', 'When people finish it'))}</small></span></span></li>`));
+      const el = document.createElement('div'); el.className = 'crm-ov-arrowpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', head || L('ov_arrow_title', 'What moves leads here'));
+      el.style.setProperty('--stage-color', e?.color || '#667085');
+      el.innerHTML = `<h4><i class="fas fa-arrow-right-long" aria-hidden="true"></i>${esc(head || L('ov_arrow_title', 'What moves leads here'))}</h4><ul>${rows.join('')}</ul>`;
+      el.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-ov-arrow-ref]'); if (!b) return;
+        const ref = b.dataset.ovArrowRef, a = known.get(ref); closeArrow(); openEditor({ ref }, a);
+      });
+      arrowPop = window.FirstMateDashboard?.popover?.(arrowPin, el, { tray: () => phoneMode, width: 320, from: host, placement: 'below', align: 'center', bounds: boundsOf(host), point: { x: event.clientX, y: event.clientY }, onClose: () => { if (arrowPop) { arrowPop = null; closeArrow(); } } });
+      if (!arrowPop) closeArrow();
+      else el.querySelector('button')?.focus({ preventScroll: true });
+    }
     /** Hovering a board or a row brings its arrows forward; the others dim. */
     function emphasizeBoard(el){ emphasizeId(el?.closest?.('[data-ov-board]')?.dataset.ovBoard || ''); }
     /** A board's lines forward: every edge into or out of it drawn again whole, head and all, in a layer above every other
@@ -2272,6 +2376,8 @@
       }
       const xmenu = event.target.closest('[data-ov-xmenu]');
       if (xmenu) { openMenu(xmenu); return; }
+      const arrow = event.target.closest?.('.crm-ov-bhit');
+      if (arrow) { openArrow(arrow, event); return; }
       if (menu && !event.target.closest('.crm-ov-xmenu')) closeMenu();
       const expand = event.target.closest('[data-ov-expand]');
       if (expand) { const [k, ...rest] = expand.dataset.ovExpand.split('|'); choose(Number(k), rest.join('|')); return; }
@@ -2348,7 +2454,7 @@
       const L = ctx.L, esc = escHtml;
       const head = (icon, color, title, sub) => `<header class="crm-ov-pop-head" style="--stage-color:${esc(color)}"><i class="fas ${esc(icon)}" aria-hidden="true"></i><div><h4>${esc(title)}</h4>${sub ? `<p>${esc(sub)}</p>` : ''}</div></header>`;
       const autos = (list, total, owner) => {
-        const start = autoRows.length, html = rowsHtml(list, total, owner), mine = autoRows.splice(start);
+        const start = autoRows.length, html = rowsHtml(list, total, owner, false, true), mine = autoRows.splice(start);
         mine.forEach((rec) => rows.push(rec));
         let n = -1;
         return html.replace(/data-ov-auto="\d+"/g, () => `data-ov-pop-auto="${++n}"`).replace(/<button type="button" class="crm-ov-addauto[\s\S]*?<\/button>/g, '');
@@ -2363,7 +2469,7 @@
       if (el.dataset.ovOutcome) {
         const k = levelOfKey(el.dataset.ovOutcome), lv = levels(), p = lv[k]?.p, o = p && outcomesOf(p).find((x) => x.id === unprefixed(el.dataset.ovOutcome)); if (!o) return null;
         const label = outcomeLabel(p, o), auto = new Set(arr(o.auto_from));
-        const from = arr(o.from).map((f) => stageById(p, f)).filter(Boolean).map((s) => `<li><span class="crm-ov-pop-dot" style="--stage-color:${esc(safeColor(s.color))}"></span>${esc(s.title)}<small>${esc(auto.has(s.id) ? L('ov_pop_auto', 'automatically') : L('ov_pop_by_hand', 'by hand'))}</small></li>`);
+        const from = arr(o.from).map((f) => stageById(p, f)).filter(Boolean).map((s) => `<li><span class="crm-ov-pop-dot" style="--stage-color:${esc(safeColor(s.color))}"></span>${esc(s.title)}<small>${esc(auto.has(s.id) ? L('ov_pop_auto', 'automatically') : L('ov_pop_by_rule', 'by a rule'))}</small></li>`);
         const nameOf = (to) => to.kind === 'stage' ? stageById(p, text(to.id))?.title : (() => { const t = outcomesOf(p).find((x) => x.id === text(to.id)); return t ? outcomeLabel(p, t) : ''; })();
         const exits = arr(o.exits).map((x) => ({ x, name: nameOf(obj(x.to)) })).filter((e) => e.name).map(({ x, name }) => `<li><i class="fas fa-arrow-right" aria-hidden="true"></i>${esc(text(x.label) ? `${text(x.label)}: ${name}` : name)}</li>`);
         const x = exitsOf(p).find((e) => e.key === outcomeKey(o)), target = x && targetOf(p, x, seenUpTo(lv, k));
@@ -3046,7 +3152,7 @@
       destroy(){
         closeMenu(); clearTimeout(leaving); moving = false; resize?.disconnect(); if (raf) cancelAnimationFrame(raf); if (fading) cancelAnimationFrame(fading);
         host.removeEventListener('scroll', onScroll, { capture: true });
-        document.removeEventListener('keydown', onUndoKey); toastEl?.remove(); closeBoardPop();
+        document.removeEventListener('keydown', onUndoKey); toastEl?.remove(); closeBoardPop(); closeArrow();
         if (drag) endDrag(false); cancelPress(); host.removeEventListener('click', onClickCapture, true); document.removeEventListener('keydown', onDragKey, true);
         // The host may be mounted again (another style): this widget's listeners leave with it.
         for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey], ['focusout', onRename], ['ov:edit-toggle', onEditToggle], ['ov:history', onHistory], ['ov:reset-layout', onResetLayout], ['pointerdown', onDragDown]]) host.removeEventListener(type, fn);

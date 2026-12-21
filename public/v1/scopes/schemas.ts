@@ -209,6 +209,26 @@ export const scopeChecklistDefinitionSchema = jsonObjectSchema.extend({
   metadata: jsonObjectSchema.optional()
 }).passthrough();
 
+/**
+ * A movement rule on the board a lead moves to (work/movement-rules.ts, docs/architecture/crm-overview.md "Movement
+ * rules"): where a lead may come from, and whether a move from anywhere else is refused.
+ */
+export const movementRuleSchema = z.object({
+  id: scopeDefinitionIdSchema,
+  title: z.string().trim().max(300).optional(),
+  description: z.string().trim().max(2000).optional(),
+  explainer: z.string().trim().max(2000).optional(),
+  to: z.object({ kind: z.enum(["lost", "cancelled", "won", "stage"]), stage_id: scopeDefinitionIdSchema.optional() }).strict()
+    .refine((to) => to.kind !== "stage" || !!to.stage_id, { message: "A rule into a stage names the stage." }),
+  from: z.object({
+    stages: z.array(scopeDefinitionIdSchema).max(100).optional(),
+    before: scopeDefinitionIdSchema.optional(),
+    from_stage: scopeDefinitionIdSchema.optional()
+  }).strict().optional(),
+  enforce: z.boolean().optional(),
+  enabled: z.boolean().optional()
+}).strict();
+
 export const scopeTemplateDefinitionSchema = jsonObjectSchema.extend({
   department_ids: z.array(scopeDefinitionIdSchema).max(100).optional(),
   notifications: z.array(z.object({id:z.string().trim().min(1).max(180),label:z.string().trim().min(1).max(180),description:z.string().max(1000).optional(),defaults:z.object({in_app:z.boolean().default(true),push:z.boolean().default(false)}).optional()})).max(500).refine(items=>new Set(items.map(i=>i.id)).size===items.length,"Notification IDs must be unique").optional(),
@@ -245,7 +265,8 @@ export const scopeTemplateDefinitionSchema = jsonObjectSchema.extend({
     title: z.string().trim().max(500).optional(),
     terminology: jsonObjectSchema.optional(),
     automation_bindings: workAutomationBindingsSchema.optional(),
-    root_nodes: z.array(workNodeDefinitionSchema).min(1)
+    root_nodes: z.array(workNodeDefinitionSchema).min(1),
+    metadata: jsonObjectSchema.extend({ movement_rules: z.array(movementRuleSchema).max(50).optional() }).optional()
   }),
   metadata: jsonObjectSchema.optional()
 }).passthrough();
