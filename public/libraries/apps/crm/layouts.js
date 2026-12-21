@@ -168,7 +168,7 @@
       const meta = [];
       if (contact) {
         const name = text(row.name) || L('untitled', 'Untitled');
-        const sub = [row.company, row.phone || row.email].map(text).filter(Boolean)[0] || '';
+        const sub = [row.company, row.phone, row.email].map(text).filter((v) => v && v !== name)[0] || '';
         if (row.phone && sub !== text(row.phone)) meta.push(`<span><i class="fas fa-phone" aria-hidden="true"></i>${esc(row.phone)}</span>`);
         if (row.email && sub !== text(row.email)) meta.push(`<span><i class="far fa-envelope" aria-hidden="true"></i>${esc(row.email)}</span>`);
         if (row.next_appointment_at && ctx.when) meta.push(`<span title="${esc(ctx.fullDate?.(row.next_appointment_at) || '')}"><i class="far fa-calendar" aria-hidden="true"></i>${esc(ctx.when(row.next_appointment_at))}</span>`);

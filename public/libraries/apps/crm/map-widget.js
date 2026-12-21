@@ -547,6 +547,7 @@
         state.trayPreferenceKey = trayPreferenceKey;
         const stored = readStorage(trayPreferenceKey, null);
         state.trayOpen = typeof stored === 'boolean' ? stored : null;
+        state.trayRemembered = typeof stored === 'boolean';
       }
       ensureStyles();
       if (!state.root) createRoot();
@@ -683,11 +684,13 @@
       if (sheet === state.root.classList.contains('is-sheet')) return;
       state.root.classList.toggle('is-sheet', sheet);
       if (state.map) state.map.setOptions({ zoomControl: !sheet });
+      // A tile measures narrow while its dashboard lays out: until the person opens or closes the list, it follows the width.
+      if (!state.trayRemembered && state.trayOpen != null) setTrayOpen(!sheet, { remember:false });
     }
     function setTrayOpen(open, options = {}){
       const changed = state.trayOpen != null && state.trayOpen !== !!open;
       state.trayOpen = !!open;
-      if (options.remember !== false && changed) writeStorage(state.trayPreferenceKey, state.trayOpen);
+      if (options.remember !== false && changed) { writeStorage(state.trayPreferenceKey, state.trayOpen); state.trayRemembered = true; }
       state.root?.classList.toggle('is-tray-open', state.trayOpen);
       const toggle = state.root?.querySelector('.cmap-tray-toggle');
       if (toggle) {
