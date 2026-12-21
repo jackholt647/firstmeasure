@@ -555,6 +555,7 @@
       const modal = People.entityModal.open({
         label:user.name || user.email || t('user', 'User'),
         icon:kit.ICONS.user,
+        viewKind:'person',
         opener:extra.opener,
         returnFocus:() => list.rowElement(id)?.querySelector('[data-row-open]'),
         tab:extra.tab,

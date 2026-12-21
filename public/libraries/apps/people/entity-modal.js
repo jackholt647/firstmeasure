@@ -27,6 +27,7 @@
  *   modal.setTabBadge(id, text)   modal.el
  *
  *   icon: 'fa-user',                        // the window's title icon (also its minimized bar)
+ *   viewKind: 'person',                     // 'person' | 'group' | 'company': the person arranges its tabs (GP-703)
  *
  * GP-701: it is a shared entity window (docs/architecture/window-shell.md), the same kind as the project and contact
  * windows: FirstMateWindows places it (modal by default, docked, floating, full screen, minimized) and
@@ -71,6 +72,7 @@
       .pp-tabs::-webkit-scrollbar{display:none}
       .pp-tab{position:relative;display:inline-flex;align-items:center;gap:7px;flex:none;padding:0 12px;border:0;background:transparent;color:#667085;font-family:inherit;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer;transition:color .12s ease}
       .pp-tab>i{font-size:11px;opacity:.85}
+      .pp-tabs>.pp-tab[hidden]{display:none!important}
       .pp-tab:hover{color:var(--pp-text)}
       .pp-tab[aria-selected="true"]{color:var(--primary-readable,var(--primary,#d93025));box-shadow:inset 0 -3px 0 var(--primary,#d93025)}
       .pp-tab:focus-visible{outline-offset:-3px;border-radius:6px}
@@ -129,6 +131,8 @@
 
   const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
   let current = null;
+  const VIEW_KINDS = ['person', 'group', 'company'];
+  let viewEditorLoading = null;
 
   function open(options = {}){
     ensureStyles();
@@ -136,6 +140,14 @@
     /* Tabs and actions say what they need (FirstMatePeople.data.ACTIONS); what cannot be done here is not offered. */
     const gate = ((list, where) => (window.FirstMatePeople?.data?.gate ? window.FirstMatePeople.data.gate(list, where) : (list || []).filter(Boolean)));
     const tabs = gate(options.tabs, 'tab');
+    /* The window view editor (GP-703, docs/architecture/window-view-editor.md): a person, group or outside company
+       window gets the thin "+" at the end of its tabs, pins and dragged order, saved per person under
+       window_views.<viewKind>. Unpinned tabs are not drawn except while open. Tabs stay what `needs` allows. */
+    const viewKind = VIEW_KINDS.includes(options.viewKind) ? options.viewKind : '';
+    const views = () => (viewKind && window.FirstMateWindowViewEditor) || null;
+    const tabAppId = (id) => `${viewKind}.${id}`;
+    const tabPinned = (id) => views()?.pinned?.(viewKind, tabAppId(id), true) ?? true;
+    const orderedTabs = () => views()?.sortByOrder?.(viewKind, tabs, (tab) => tabAppId(tab.id)) || tabs;
     const opener = options.opener || document.activeElement;
     const back = document.createElement('div');
     back.className = 'pp pp-win-overlay pp-modal-back';
@@ -179,6 +191,8 @@
     let statusTimer = 0;
     let actionList = [];
     let modalHandle = null;
+    let viewEditor = null;
+    let viewEditorColumnWasOpen = false;
 
     /* The shared window (GP-701): placement and controls from FirstMateWindows, header, tabs and the collapsible left
        column from FirstMateWindowShell, as the contact window (apps/contacts/modal.js ensureContactWindow/Shell). */
@@ -265,6 +279,7 @@
           if (selected) button.scrollIntoView?.({ block:'nearest', inline:'nearest' });
         });
         back.querySelectorAll('[data-modal-panel]').forEach((panel) => { panel.hidden = panel.dataset.modalPanel !== tab.id; });
+        syncViewTabs();
         const panel = back.querySelector(`[data-modal-panel="${CSS.escape(tab.id)}"]`);
         if (!handles.has(tab.id)) {
           let handle = null;
@@ -325,6 +340,9 @@
         handles.forEach((handle) => { try { handle?.destroy?.(); } catch (_) {} });
         modalHandle?.unregister?.();
         modalHandle = null;
+        window.removeEventListener('fm:window-views:updated', syncViewTabs);
+        try { viewEditor?.destroy(); } catch (_) {}
+        viewEditor = null;
         back.classList.remove('open');
         window.setTimeout(() => { try { win?.destroy?.(); } catch (_) {} back.remove(); }, 170);
         if (current === modal) current = null;
@@ -335,6 +353,51 @@
         return true;
       }
     };
+    /* Unpinned tabs are hidden unless open, in the person's order; the "+" stays last (the editor puts it back). */
+    function syncViewTabs(){
+      if (!viewKind || closed) return;
+      const strip = header.querySelector('.pp-tabs');
+      for (const tab of tabs) {
+        const button = strip.querySelector(`:scope > [data-modal-tab="${CSS.escape(tab.id)}"]`);
+        if (button) button.hidden = !tabPinned(tab.id) && tab.id !== activeTab;
+      }
+      const wanted = orderedTabs().map((tab) => tab.id);
+      const drawn = [...strip.querySelectorAll(':scope > [data-modal-tab]')].map((button) => button.dataset.modalTab);
+      if (drawn.join('|') !== wanted.filter((id) => drawn.includes(id)).join('|')) {
+        for (const id of wanted) { const button = strip.querySelector(`:scope > [data-modal-tab="${CSS.escape(id)}"]`); if (button) strip.append(button); }
+      }
+      viewEditor?.sync();
+    }
+    function ensureViewEditor(){
+      if (!viewKind || viewEditor || !shell || closed) return;
+      const create = (library) => {
+        if (!library || viewEditor || closed) return;
+        viewEditor = library.create({
+          kind:viewKind,
+          strip:() => header.querySelector('.pp-tabs'),
+          cover:() => back.querySelector('.pp-modal-panels'),
+          apps:() => orderedTabs().map((tab) => ({ appId:tabAppId(tab.id), tabId:tab.id, label:tab.label || tab.id, icon:tab.icon || '', pinned:tabPinned(tab.id), defaultPinned:true, offered:false, active:tab.id === activeTab })),
+          header:() => [],
+          onOpenApp:(app) => modal.selectTab(app.tabId, true),
+          onChange:syncViewTabs,
+          onToggle:(open) => {
+            if (!shell?.setSidebarOpen || win?.state?.mobile || window.matchMedia?.('(max-width:760px)').matches) return;
+            if (open) { viewEditorColumnWasOpen = shell.sidebarOpen; if (viewEditorColumnWasOpen) shell.setSidebarOpen(false); }
+            else if (viewEditorColumnWasOpen) { viewEditorColumnWasOpen = false; shell.setSidebarOpen(true); }
+          }
+        });
+        syncViewTabs();
+      };
+      if (window.FirstMateWindowViewEditor) { create(window.FirstMateWindowViewEditor); return; }
+      viewEditorLoading ||= new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = new URL('../libraries/window-view-editor/window-view-editor.js?v=20261206-unlisted-default-place', location.href).href;
+        script.onload = () => resolve(window.FirstMateWindowViewEditor || null);
+        script.onerror = () => { viewEditorLoading = null; resolve(null); };
+        document.head.append(script);
+      });
+      void viewEditorLoading.then(create);
+    }
     function syncFooter(){
       const isDirty = dirty.size > 0;
       saveButton.disabled = !isDirty || saving;
@@ -373,11 +436,14 @@
     back.addEventListener('pointerdown', (event) => { downOnBackdrop = event.target === back && windowMode() === 'modal'; });
     back.addEventListener('pointerup', (event) => { if (downOnBackdrop && event.target === back) modal.close(); downOnBackdrop = false; });
     back.querySelector('.pp-tabs').addEventListener('keydown', (event) => {
-      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-      const index = tabs.findIndex((tab) => tab.id === activeTab);
-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key) || !event.target.closest('[data-modal-tab]')) return;
+      // The tabs as drawn: the person's order, without the unpinned ones (GP-703).
+      const shown = [...event.currentTarget.querySelectorAll(':scope > [data-modal-tab]:not([hidden])')].map((button) => button.dataset.modalTab);
+      if (!shown.length) return;
+      const index = shown.indexOf(activeTab);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? shown.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + shown.length) % shown.length;
       event.preventDefault();
-      modal.selectTab(tabs[next].id, true);
+      modal.selectTab(shown[next], true);
     });
     document.addEventListener('keydown', onKey, true);
 
@@ -386,10 +452,13 @@
     document.body.appendChild(back);
     mountWindow();
     current = modal;
+    if (viewKind) window.addEventListener('fm:window-views:updated', syncViewTabs);
     window.dispatchEvent(new CustomEvent('fm:people-entity-open', { detail:{ label:options.label || '' } }));
     modal.refreshSummary();
     modal.refreshActions();
-    modal.selectTab(options.tab || tabs[0]?.id);
+    // Opens on the tab asked for (shown while open, pinned or not), else the person's first pinned tab.
+    modal.selectTab(options.tab || orderedTabs().find((tab) => tabPinned(tab.id))?.id || orderedTabs()[0]?.id);
+    ensureViewEditor();
     dialog.tabIndex = -1;
     requestAnimationFrame(() => {
       back.classList.add('open');

@@ -236,7 +236,7 @@
         People.slots.tab('fields', entity, { readOnly:!can.settings })
       ].filter(Boolean);
       const modal = People.entityModal.open({
-        label:text(start.name, singular()), icon:kit.ICONS.company, opener:extra.opener, returnFocus:() => list.rowElement(id)?.querySelector('[data-row-open]'), tab:extra.tab,
+        label:text(start.name, singular()), icon:kit.ICONS.company, viewKind:'company', opener:extra.opener, returnFocus:() => list.rowElement(id)?.querySelector('[data-row-open]'), tab:extra.tab,
         summary:drawSummary,
         actions:() => editable ? [{ id:'archive', needs:'companies.edit', icon:'fa-box-archive', label:t('archive', 'Archive'), tone:'danger', onClick:async (button) => { if (await archive(current(), button)) modal.close(true); } }] : [],
         tabs,
