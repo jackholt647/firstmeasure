@@ -780,14 +780,18 @@ with capacity from the assignee's units; what an overlap does (`warn`, `block`,
 `tests/schedule-events.test.ts` and `tests/scheduling-event-writes.test.ts` for
 changes here.
 
-## Google Calendar sync
+## Calendar sync
 
-Read [Google Calendar sync](docs/architecture/google-calendar-sync.md) before
-changing how schedule events reach Google Calendar or come back from it. It is
-per person, behind `platform.google_calendar`, in Settings › Connections. Edits
-from Google go through the ordinary event writers as that person, never around
-them; FirstMate only touches the calendar it made (`calendar.app.created`). Run
-`tests/google-calendar.test.ts` for changes here.
+Read [calendar sync](docs/architecture/calendar-sync.md) and
+[Google Calendar sync](docs/architecture/google-calendar-sync.md) before
+changing how schedule events reach Google Calendar, Outlook or Apple Calendar
+or come back from them. It is per person, one switch per service, in Settings ›
+Connections. All three run one engine (`integrations/calendar-sync.ts`) with a
+provider per service; add a service as a provider and client, never as a branch
+in the engine. Edits from a calendar go through the ordinary event writers as
+that person, never around them; FirstMate only touches the calendars it made.
+Run `tests/calendar-providers.test.ts` and `tests/google-calendar.test.ts` for
+changes here.
 
 ## Automations
 

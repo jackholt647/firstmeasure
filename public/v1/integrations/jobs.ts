@@ -670,10 +670,13 @@ export function startIntegrationScheduler() {
   let polling=false;
   const lsaTimer=setInterval(()=>{if(polling)return;polling=true;void runPlatformTask("google-ads",60000,async()=>(await import("./google-ads.js")).googleAdsTick()).catch(()=>undefined).finally(()=>{polling=false;});},60000);
   lsaTimer.unref();
-  // Google Calendar two-way sync (google-calendar.ts): due accounts, a few per tick.
-  let calendars=false;
-  const calendarTimer=setInterval(()=>{if(calendars)return;calendars=true;void runPlatformTask("google-calendar",30000,async()=>(await import("./google-calendar.js")).googleCalendarTick()).catch(()=>undefined).finally(()=>{calendars=false;});},30000);
-  calendarTimer.unref();
+  // Calendar sync (calendar-sync.ts): Google, Outlook and Apple each have a lane; due accounts, a few per tick.
+  const calendarTimers:ReturnType<typeof setInterval>[]=[];
+  for(const [lane,tick] of [["google-calendar",async()=>(await import("./google-calendar.js")).googleCalendarTick()],["outlook-calendar",async()=>(await import("./outlook-calendar.js")).outlookCalendarTick()],["apple-calendar",async()=>(await import("./apple-calendar.js")).appleCalendarTick()]] as const){
+    let running=false;
+    const calendarTimer=setInterval(()=>{if(running)return;running=true;void runPlatformTask(lane,30000,tick).catch(()=>undefined).finally(()=>{running=false;});},30000);
+    calendarTimer.unref();calendarTimers.push(calendarTimer);
+  }
   // QuickBooks Online (quickbooks/sync.ts): due companies, a few per tick.
   let books=false;
   const quickbooksTimer=setInterval(()=>{if(books)return;books=true;void runPlatformTask("quickbooks",30000,async()=>(await import("./quickbooks/sync.js")).quickbooksTick()).catch(()=>undefined).finally(()=>{books=false;});},30000);
@@ -688,7 +691,7 @@ export function startIntegrationScheduler() {
     clearInterval(syncTimer);
     clearInterval(leadTimer);
     clearInterval(lsaTimer);
-    clearInterval(calendarTimer);
+    calendarTimers.forEach(clearInterval);
     clearInterval(quickbooksTimer);
   };
 }
