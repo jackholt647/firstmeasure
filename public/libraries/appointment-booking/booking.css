@@ -230,20 +230,20 @@ button.fm-booking-chip{cursor:pointer;transition:background .15s}button.fm-booki
 /* ── The page (wider screens, 2026-12-20): the type and the project on the left, the time on the right, the booking so
    far in the footer. Every piece is the phone's own (type cards, inline project search, sheets), side by side. ── */
 #fm-booking-dialog:not(.fm-booking-steps){--fm-bk-accent:var(--primary,#d93025);--fm-bk-ease:cubic-bezier(.22,1,.36,1);container:fmbk/inline-size;padding:0;overflow:hidden}
-@media(min-width:721px){#fm-booking-dialog:not(.fm-booking-steps){width:min(1120px,calc(100vw - 48px));height:min(800px,calc(100dvh - 48px));max-height:none;border:0;border-radius:18px;box-shadow:0 32px 90px #10182847}}
+@media(min-width:721px){#fm-booking-dialog:not(.fm-booking-steps){width:min(1120px,calc(100vw - 64px));height:min(800px,calc(100dvh - 64px));max-height:none;border:0;border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32)}#fm-booking-dialog:not(.fm-booking-steps)::backdrop{background:rgba(15,23,42,.42);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}}
 #fm-booking-dialog:not(.fm-booking-steps)[open]{display:flex;flex-direction:column}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-head{flex:none;display:flex;align-items:center;gap:12px;margin:0;padding:14px 18px 14px 20px;border-bottom:1px solid #eaecf0;background:linear-gradient(100deg,rgba(var(--primary-rgb,217,48,37),.09),rgba(var(--primary-rgb,217,48,37),0) 55%)}
-#fm-booking-dialog .fm-booking-badge{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--fm-bk-accent);color:var(--on-primary,#fff);font-size:16px;box-shadow:0 6px 14px rgba(var(--primary-rgb,217,48,37),.28)}
-#fm-booking-dialog:not(.fm-booking-steps) h2{flex:1;min-width:0;font-size:18px;font-weight:600}
-#fm-booking-dialog:not(.fm-booking-steps) [data-close]{flex:none;width:36px;height:36px;font-size:22px;border-radius:10px}
+#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-head{flex:none;display:flex;align-items:center;gap:12px;margin:0;padding:20px 24px 8px 32px;border:0;background:none}
+#fm-booking-dialog .fm-booking-badge{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px}
+#fm-booking-dialog:not(.fm-booking-steps) h2{flex:1;min-width:0;font-size:17px;font-weight:700;color:#101828;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fm-booking-dialog .fm-booking-head .fm-booking-advanced{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:0;border-radius:9px;background:transparent;box-shadow:none;color:#475467;font-size:12.5px;font-weight:600}#fm-booking-dialog .fm-booking-head .fm-booking-advanced:hover{background:rgba(15,23,42,.06)}
+#fm-booking-dialog:not(.fm-booking-steps) [data-close]{flex:none;width:34px;height:34px;padding:0;border:0;border-radius:9px;background:transparent;color:#667085;font-size:22px;line-height:1}#fm-booking-dialog:not(.fm-booking-steps) [data-close]:hover{background:rgba(15,23,42,.06)}
 #fm-booking-dialog:not(.fm-booking-steps) form.fm-booking-page{flex:1;min-height:0;display:flex;flex-direction:column}
-#fm-booking-dialog:not(.fm-booking-steps) form.fm-booking-page>.fm-booking-columns[data-stage]{flex:1;min-height:0;display:grid;grid-template-columns:minmax(310px,390px) minmax(0,1fr)}
+#fm-booking-dialog:not(.fm-booking-steps) form.fm-booking-page>.fm-booking-columns[data-stage]{flex:1;min-height:0;display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);column-gap:16px;padding:0 16px 0 20px}
 #fm-booking-dialog :is(.fm-booking-columns,.fm-booking-made,.fm-booking-bar,.fm-booking-choice,.fm-booking-choices,.fm-booking-sheet,.fm-booking-scrim)[hidden]{display:none!important}
-#fm-booking-dialog .fm-booking-col{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:22px;padding:18px 20px 22px}
-#fm-booking-dialog .fm-booking-col.side{background:#f9fafb;border-right:1px solid #eaecf0}
-#fm-booking-dialog .fm-booking-panel{display:grid;gap:10px;min-width:0}
-#fm-booking-dialog .fm-booking-panel-head{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;font-weight:600;line-height:1;color:#475467;letter-spacing:.05em;text-transform:uppercase;outline:none}
-#fm-booking-dialog .fm-booking-panel-head i{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:rgba(var(--primary-rgb,217,48,37),.12);color:var(--primary-readable,#b42318);font-size:11px}
+#fm-booking-dialog .fm-booking-col{min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:transparent transparent;transition:scrollbar-color .2s;overscroll-behavior:contain;display:flex;flex-direction:column;gap:28px;padding:16px 12px 24px}
+
+#fm-booking-dialog .fm-booking-col:is(:hover,:focus-within){scrollbar-color:#d0d5dd transparent}#fm-booking-dialog .fm-booking-panel{display:grid;gap:12px;min-width:0}
+#fm-booking-dialog .fm-booking-panel-head{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:650;line-height:1.3;color:#101828;outline:none}
+#fm-booking-dialog .fm-booking-panel-head i{display:none}
 /* Type cards: compact, coloured by department; the chosen one filled. */
 #fm-booking-dialog:not(.fm-booking-steps) .fm-ap-types{gap:6px}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-booking-options .fm-ap-type{min-height:50px;padding:7px 12px 7px 8px;gap:10px;border-radius:12px;font-size:13.5px;animation:none}
@@ -272,10 +272,10 @@ button.fm-booking-chip{cursor:pointer;transition:background .15s}button.fm-booki
 #fm-booking-dialog:not(.fm-booking-steps) .fm-ap-step-quick .fm-ap-duration{display:flex;flex-wrap:wrap;gap:6px}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-ap-step-quick .fm-ap-duration>button,#fm-booking-dialog:not(.fm-booking-steps) .fm-ap-step-quick .fm-ap-duration>details>summary{height:34px;padding:0 14px;border-radius:999px}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-ap-step-quick .fm-ap-duration>[aria-pressed=true]{background:var(--fm-bk-accent);border-color:var(--fm-bk-accent);color:var(--on-primary,#fff)}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-availability .fmle-booking{grid-template-columns:minmax(300px,1.3fr) minmax(200px,.7fr);gap:14px}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-availability :is(.fmle-calendar,.fmle-time-panel){padding:16px;border:1px solid #eaecf0;border-radius:14px;box-shadow:0 1px 2px #1018280a}
+#fm-booking-dialog:not(.fm-booking-steps) .fm-availability .fmle-booking{grid-template-columns:minmax(250px,1.3fr) minmax(170px,.7fr);gap:14px}
+#fm-booking-dialog:not(.fm-booking-steps) .fm-availability :is(.fmle-calendar,.fmle-time-panel){padding:16px;border:1px solid #e4e7ec;border-radius:12px;box-shadow:none}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-availability .fmle-time-panel{display:flex;flex-direction:column;min-height:0}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-availability .fmle-slots{flex:1;height:auto;min-height:220px;max-height:300px;overflow:auto;grid-template-columns:1fr;gap:6px}
+#fm-booking-dialog:not(.fm-booking-steps) .fm-availability .fmle-slots{flex:1;height:auto;min-height:220px;max-height:300px;overflow:auto;scrollbar-width:thin;scrollbar-color:#d0d5dd transparent;grid-template-columns:1fr;gap:6px}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-availability .fmle-slot{min-height:40px;border-radius:10px;font-size:13.5px;font-weight:500;border:1px solid rgba(var(--primary-rgb,217,48,37),.28);color:var(--primary-readable,#b42318);background:#fff;transition:background .15s,color .15s,transform .12s}
 @media(hover:hover){#fm-booking-dialog:not(.fm-booking-steps) .fm-availability .fmle-slot:hover:not(.active):not(:disabled){background:rgba(var(--primary-rgb,217,48,37),.07)}}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-availability .fmle-slot.active,#fm-booking-dialog:not(.fm-booking-steps) .fm-availability .fmle-slot.active .fmle-free{background:var(--fm-bk-accent);border-color:var(--fm-bk-accent);color:var(--on-primary,#fff);opacity:1}
@@ -284,9 +284,9 @@ button.fm-booking-chip{cursor:pointer;transition:background .15s}button.fm-booki
 #fm-booking-dialog:not(.fm-booking-steps) .fm-availability .fmle-cal-day{border-radius:10px}
 #fm-booking-dialog .fm-availability .fmle-cal-day{font-weight:600}#fm-booking-dialog .fm-availability .fmle-cal-day.past:not(.active){color:#c0c5cd;font-weight:500}
 /* The footer: what the booking is so far, then Create event. */
-#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-footer{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px 18px 12px 20px;border-top:1px solid #eaecf0;background:#fff}
+#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-footer{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:10px 32px 24px;border:0;background:none}
 #fm-booking-dialog .fm-booking-bar{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px}
-#fm-booking-dialog .fm-booking-bar .fm-booking-chip{height:30px;max-width:280px}
+#fm-booking-dialog .fm-booking-bar .fm-booking-chip{height:30px;max-width:280px;border:0;border-radius:8px;background:#f2f4f7;color:#344054;font-size:12.5px;font-weight:600}
 #fm-booking-dialog .fm-booking-bar .fm-booking-chip>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #fm-booking-dialog .fm-booking-bar .fm-booking-chip>i{color:#667085;font-size:12px}
 #fm-booking-dialog .fm-booking-bar .fm-booking-chip.muted{background:transparent;border:1px dashed #d0d5dd;color:#667085}
@@ -294,7 +294,7 @@ button.fm-booking-chip{cursor:pointer;transition:background .15s}button.fm-booki
 #fm-booking-dialog .fm-booking-bar .fm-booking-chip.when>i{color:inherit}
 #fm-booking-dialog .fm-booking-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--fm-dot,var(--fm-bk-accent))}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-booking-footer [data-status]{flex:none;max-width:320px;font-size:12.5px;color:#475467}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-nav{height:44px;min-width:160px;font-size:14px}
+#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-nav{height:42px;min-width:150px;border-radius:10px;font-size:14px;font-weight:600}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-booking-nav.primary:disabled{background:var(--fm-bk-accent);border-color:var(--fm-bk-accent);color:var(--on-primary,#fff);opacity:.38;box-shadow:none}
 /* What was made, in place of the panels. */
 #fm-booking-dialog .fm-booking-made{flex:1;min-height:0;overflow:auto;display:grid;place-content:center;justify-items:center;gap:4px;padding:28px;text-align:center}
@@ -302,11 +302,16 @@ button.fm-booking-chip{cursor:pointer;transition:background .15s}button.fm-booki
 #fm-booking-dialog .fm-booking-made h3{margin:10px 0 0;font-size:20px;font-weight:600;outline:none}
 #fm-booking-dialog .fm-booking-made .fm-booking-created-details{width:min(440px,100%)}
 /* Sheets slide in from the right on a page. */
-#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-sheet,#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-sheet.fm-booking-type-sheet{top:0;bottom:0;left:auto;right:0;width:min(460px,100%);max-height:none;border-radius:18px 0 0 18px;box-shadow:-16px 0 44px #1018282e;transform:translateX(100%)}
+#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-sheet,#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-sheet.fm-booking-type-sheet{top:0;bottom:0;left:auto;right:0;width:min(460px,100%);max-height:none;border-radius:0;border-left:1px solid #eaecf0;box-shadow:-24px 0 60px rgba(15,23,42,.18);transform:translateX(100%)}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-booking-sheet.open{transform:none}
 #fm-booking-dialog:not(.fm-booking-steps) .fm-booking-sheet-grip{display:none}
-#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-sheet-head{padding:16px 18px 12px}
+#fm-booking-dialog:not(.fm-booking-steps) .fm-booking-sheet-head{padding:20px 20px 12px 24px}
 #fm-booking-dialog .fm-booking-staffing>i{color:#dc6803}
 /* A narrower window: one column that scrolls as a whole. */
-@container fmbk (max-width:860px){#fm-booking-dialog form.fm-booking-page>.fm-booking-columns[data-stage]{display:block;overflow:auto}#fm-booking-dialog .fm-booking-col{overflow:visible}#fm-booking-dialog .fm-booking-col.side{border-right:0;border-bottom:1px solid #eaecf0}#fm-booking-dialog .fm-booking-bar{display:none}}
+@container fmbk (max-width:860px){#fm-booking-dialog form.fm-booking-page>.fm-booking-columns[data-stage]{display:block;overflow:auto}#fm-booking-dialog .fm-booking-col{overflow:visible}#fm-booking-dialog .fm-booking-bar{display:none}}
 @media(prefers-reduced-motion:reduce){#fm-booking-dialog .fm-booking-sheet{transition:none}}
+/* The agentic workflows' look on a phone too (2026-12-20): the title, no rules above or below. */
+#fm-booking-dialog.fm-booking-steps .fm-booking-head{border:0;gap:10px}
+#fm-booking-dialog.fm-booking-steps h2{flex:1;min-width:0;font-size:17px;font-weight:700;color:#101828;letter-spacing:-.01em}
+#fm-booking-dialog.fm-booking-steps .fm-booking-footer{border-top:0;box-shadow:0 -1px 0 #f2f4f7}
+#fm-booking-dialog.fm-booking-steps .fm-booking-head .fm-booking-advanced{border:0;background:transparent;box-shadow:none;color:#475467;font-weight:600}
