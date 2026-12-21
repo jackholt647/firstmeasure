@@ -1884,11 +1884,15 @@
       closeArrow(); closeBoardPop?.();
       // Arrows into one board share their last stretch: a click there stands for every arrow under the pointer.
       const under = (document.elementsFromPoint?.(event.clientX, event.clientY) || []).filter((el) => el.classList?.contains('crm-ov-bhit') && host.contains(el));
-      const hits = [path, ...under.filter((el) => el !== path)].filter((el, i, all) => all.findIndex((x) => x.dataset.from === el.dataset.from && x.dataset.to === el.dataset.to) === i);
+      // Only those into the same board as the one clicked: lines to other boards running close by are not this arrow.
+      const hits = [path, ...under.filter((el) => el !== path && el.dataset.to === path.dataset.to)].filter((el, i, all) => all.findIndex((x) => x.dataset.from === el.dataset.from && x.dataset.to === el.dataset.to) === i);
       const whys = hits.map((el) => arrowReasons.get(`${el.dataset.from}>${el.dataset.to}`)).filter(Boolean); if (!whys.length) return;
       const from = path.dataset.from, to = path.dataset.to, froms = [...new Set(hits.map((el) => el.dataset.from))];
       const why = { templates: [...new Set(whys.map((w) => text(w.template_id)).filter(Boolean))], refs: [...new Set(whys.flatMap((w) => arr(w.refs)))], steps: whys.flatMap((w) => arr(w.steps)).filter((st, i, all) => all.findIndex((x) => x.node_id === st.node_id) === i) };
       const L = ctx.L, esc = escHtml, M = window.FirstMateAutomationMarks, known = automationsOnScreen();
+      // With several stages behind it, each reason says which one it moves leads from.
+      const fromOf = new Map();
+      if (froms.length > 1) for (const el of hits) for (const ref of arr(arrowReasons.get(`${el.dataset.from}>${el.dataset.to}`)?.refs)) fromOf.set(ref, [...(fromOf.get(ref) || []), el.dataset.from]);
       // An automation that only moves the lead is its arrow, listed on no board (/map "An arrow is not an automation"):
       // it is read from the inventory (cached), and its row fills in when that answers.
       const refs = arr(why.refs), missing = refs.filter((ref) => !known.has(ref));
@@ -1915,7 +1919,7 @@
         let i = 0;
         return refs.map(itemOf).map((a) => a.pending
           ? `<li style="--i:${i++}" class="is-pending"><span><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><span><b>${esc(L('ov_arrow_reading', 'Reading…'))}</b></span></span></li>`
-          : `<li style="--i:${i++}"><button type="button" data-ov-arrow-ref="${esc(text(a.ref))}">${M && a.trigger ? M.html(a, L, { tips: false }) : '<i class="fas fa-bolt" aria-hidden="true"></i>'}<span><b>${esc(text(a.title) || text(a.when) || text(a.ref))}</b>${arr(a.then).length ? `<small>${esc(arr(a.then).map(text).join(' · '))}</small>` : ''}</span></button></li>`)
+          : `<li style="--i:${i++}"><button type="button" data-ov-arrow-ref="${esc(text(a.ref))}">${M && a.trigger ? M.html(a, L, { tips: false }) : '<i class="fas fa-bolt" aria-hidden="true"></i>'}<span><b>${esc(text(a.title) || text(a.when) || text(a.ref))}</b>${(() => { const where = (fromOf.get(text(a.ref)) || []).map(name).filter(Boolean); const parts = [...arr(a.then).map(text), ...(where.length ? [L('ov_arrow_from', 'From {name}', { name: where.join(', ') })] : [])]; return parts.length ? `<small>${esc(parts.join(' · '))}</small>` : ''; })()}</span></button></li>`)
           .concat(arr(why.steps).map((st) => `<li style="--i:${i++}" class="crm-ov-arrow-step"><span><i class="fas fa-square-check" aria-hidden="true"></i><span><b>${esc(text(st.title))}</b><small>${esc(L('ov_arrow_step', 'When people finish it'))}</small></span></span></li>`)).join('');
       };
       const el = document.createElement('div'); el.className = 'crm-ov-arrowpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', head || L('ov_arrow_title', 'What moves leads here'));
