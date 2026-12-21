@@ -499,3 +499,73 @@ test("the pool: kinds load lazily, scope resolves with the widget's own winning,
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+// A host's id keeps host-bound kinds in its own picker; platform_widget fills a catalog entry's config from the scope
+// (a one-day period as its date) and passes the host's context on to the platform widget.
+const HOSTED_POOL = {
+  ...POOL,
+  kinds: {
+    chart: POOL.kinds.chart,
+    the_day: { family: 'demo', group: 'production', takes: ['period'], needs: ['period'], own: {}, hosts: ['schedule_day'] },
+    platform_widget: { family: 'platform', group: 'content', takes: ['project', 'period'], needs: [], own: { project: 'options.project_id' } }
+  }
+};
+const CATALOG = [
+  { id: 'sched.day', version: '1', title: 'The day', surfaces: ['dashboard'], targets: ['organization'], scopeConfig: { date: 'period.day' }, hosts: ['schedule_day'] },
+  { id: 'who.on', version: '1', title: 'Who is on', surfaces: ['dashboard'], targets: ['organization'], scopeConfig: { date: 'period.day' } },
+  { id: 'forms.preview', version: '1', title: 'Form', surfaces: ['dashboard'], targets: ['organization'] }
+];
+const hostedHarness = (host, period) => `<!doctype html><html><head><meta charset="utf-8">
+<script>window.__FM_DASHBOARD_POOL = ${JSON.stringify(HOSTED_POOL)};
+window.mounted = [];
+window.FirstMateWidgets = { list: async () => ${JSON.stringify(CATALOG)}, mount(el, ref, context){ window.mounted.push({ ref, day: context.day, surface: context.surface }); el.textContent = 'mounted ' + ref.id; return { configure(config){ window.configured.push(config); }, refresh(context){ window.refreshed.push(context.day); }, destroy(){} }; } };
+window.configured = []; window.refreshed = []; window.period = ${JSON.stringify(period)};</script>
+<script src="/libraries/platform-dashboard/dashboard.js"></script></head><body><div id="dash"></div>
+<script>
+window.widgets = [{ id: 'w', kind: 'platform_widget', span: 6, options: { widget: 'who.on@1' } }];
+window.dash = FirstMateDashboard.mount(document.getElementById('dash'), { host: ${JSON.stringify(host)}, scope: () => ({ organization: 'o1', period: window.period }),
+  context: () => ({ day: 'the loaded day' }), widgets: () => window.widgets, onChange(next){ window.widgets = next; window.dash.update(); } });
+</script></body></html>`;
+
+test("hosts: host-bound kinds stay in their host's picker; platform_widget fills config from scope and passes the host's context", async () => {
+  const open = async (host, period) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.errors = []; page.on('pageerror', (e) => page.errors.push(e.message));
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/h.html') return route.fulfill({ status: 200, contentType: 'text/html', body: hostedHarness(host, period) });
+      try { return route.fulfill({ status: 200, contentType: 'application/javascript', body: await readFile(path.join(PUBLIC, url.pathname)) }); }
+      catch { return route.fulfill({ status: 404, body: '' }); }
+    });
+    await page.goto('http://dash.test/h.html');
+    return page;
+  };
+  const day = await open('schedule_day', { from: '2026-12-21', through: '2026-12-21' });
+  await day.waitForFunction(() => window.mounted.length > 0);
+  assert.deepEqual(await day.evaluate(() => window.mounted[0]), { ref: { id: 'who.on', version: '1', target: { scope: 'organization', organizationId: 'o1' }, config: { date: '2026-12-21' } }, day: 'the loaded day', surface: 'dashboard' });
+  assert.deepEqual(await day.evaluate(() => FirstMateDashboard.pool.offered(['organization', 'period'], 'schedule_day').sort()), ['chart', 'platform_widget', 'the_day']);
+  // The next day updates the widget in place (its date, then the host's context), never mounting it again.
+  await day.evaluate(() => { window.period = { from: '2026-12-22', through: '2026-12-22' }; window.dash.update(); });
+  await day.waitForFunction(() => window.refreshed.length > 0);
+  assert.deepEqual(await day.evaluate(() => [window.mounted.length, window.configured, window.refreshed]), [1, [{ date: '2026-12-22' }], ['the loaded day']]);
+  // Its settings list every entry that fits this host, the host-bound one included.
+  await day.evaluate(() => window.dash.edit(true));
+  await day.click('[data-fmd-widget="w"] [data-fmd-menu]');
+  await day.click('[data-fmd-settings]');
+  assert.deepEqual(await day.$$eval('.fmd-settings select option', (os) => os.map((o) => o.value)), ['', 'sched.day@1', 'who.on@1', 'forms.preview@1']);
+  assert.deepEqual(day.errors, []);
+  await day.close();
+
+  // A Stats-like host: a range is no day, and the host-bound kinds and entries stay out.
+  const stats = await open('stats', 'this_month');
+  await stats.waitForSelector('[data-fmd-widget="w"] .fmd-placeholder');
+  assert.match(await stats.textContent('[data-fmd-widget="w"] .fmd-placeholder'), /Not connected yet.*needs a day/is);
+  assert.deepEqual(await stats.evaluate(() => window.mounted.length), 0);
+  assert.deepEqual(await stats.evaluate(() => FirstMateDashboard.pool.offered(['organization', 'period'], 'stats').sort()), ['chart', 'platform_widget']);
+  await stats.evaluate(() => window.dash.edit(true));
+  await stats.click('[data-fmd-widget="w"] [data-fmd-menu]');
+  await stats.click('[data-fmd-settings]');
+  assert.deepEqual(await stats.$$eval('.fmd-settings select option', (os) => os.map((o) => o.value)), ['', 'forms.preview@1']);
+  assert.deepEqual(stats.errors, []);
+  await stats.close();
+});

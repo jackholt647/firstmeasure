@@ -79,7 +79,7 @@ test("pool.json declares every kind once, with a valid scope, and the browser's 
 });
 
 test("the scope resolver merges the host's scope and the widget's own wins; the picker filters by scope, never by group", async () => {
-  const { resolveScope, offers, offeredKinds, poolKind } = await import("../platform/dashboards/pool.js");
+  const { resolveScope, offers, offeredKinds, poolKind, validatePool } = await import("../platform/dashboards/pool.js");
   const kpi = poolKind("kpi")!, pipeline = poolKind("pipeline")!;
   // A chart follows the dashboard's period…
   assert.deepEqual(resolveScope(kpi, { kind: "kpi" }, { organization: "o1", period: "this_month", crm_view: "v1" }), { scope: { organization: "o1", period: "this_month" }, from: { organization: "host", period: "host" }, missing: [] });
@@ -95,9 +95,17 @@ test("the scope resolver merges the host's scope and the widget's own wins; the 
   assert.equal(resolveScope(pipeline, { kind: "pipeline", options: { view_id: "v2" } }, { organization: "o1", period: "this_month" }).scope.period, undefined);
 
   // The picker: takes at least one provided scope (organization does not count), needs nothing missing.
-  const crm = offeredKinds(["organization", "crm_view"]), stats = offeredKinds(["organization", "period"]);
+  const crm = offeredKinds(["organization", "crm_view"], "crm"), stats = offeredKinds(["organization", "period"], "stats");
   assert.deepEqual(crm.sort(), ["automations", "list", "map", "pipeline", "schedule", "summary"]);
-  assert.ok(stats.includes("kpi") && stats.includes("heatmap") && !stats.includes("pipeline") && !stats.includes("platform_widget"));
+  assert.ok(stats.includes("kpi") && stats.includes("heatmap") && !stats.includes("pipeline"));
+  // A platform widget takes a period (a catalog entry may fill its config from it), so a Stats page offers one.
+  assert.ok(stats.includes("platform_widget"));
+  // Kinds that list hosts draw with what only those hosts give them: other pickers leave them out.
+  assert.ok(!stats.some((kind) => kind.startsWith("day_")));
+  const day = offeredKinds(["organization", "period"], "schedule_day");
+  assert.ok(["day_timeline", "day_availability", "day_stats", "kpi"].every((kind) => day.includes(kind)));
+  assert.equal(offers({ takes: ["period"], needs: [], hosts: ["schedule_day"] }, ["organization", "period"]), false);
+  assert.ok(validatePool({ scopes: { organization: { label: "", about: "" }, period: { label: "", about: "" } }, groups: { g: { label: "" } }, families: { f: { files: [] } }, kinds: { k: { family: "f", group: "g", title: "", about: "", takes: ["period"], needs: [], own: {}, hosts: ["Bad host"] } } } as any).some((e) => e.includes("hosts")));
   assert.deepEqual(offeredKinds(["organization"]), []);
   assert.ok(offeredKinds(["organization", "project"]).includes("platform_widget"));
   // A day host (period, assignee) offers the charts; groups play no part.

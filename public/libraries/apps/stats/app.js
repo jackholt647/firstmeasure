@@ -1520,7 +1520,7 @@
         kinds: statsKinds(),
         className: 'st-dash',
         // The view provides its organization and its period: the picker offers the kinds that take a period.
-        scope: () => ({ organization: state.orgId, period: currentRange() }),
+        host: 'stats', scope: () => ({ organization: state.orgId, period: currentRange() }),
         widgets: () => array(object(activeView()?.definition).widgets).map(toDashWidget),
         onChange: onDashChange,
         context: () => ({ statsData: state.widgetData, statsLoading: state.loading, statsLabels: state.labels, periodButton, setUp: askToSetUp }),

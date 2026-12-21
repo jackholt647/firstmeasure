@@ -580,7 +580,9 @@ There is one renderer, `public/libraries/platform-dashboard/dashboard.js`, and o
 once (`pool.register(kind, { mount, height, styles, settings, unbound, thumbnail })`) and may sit on every dashboard;
 hosts never build their own registry or `library` list. A host declares the scope it provides (`scope: () => ({
 organization, crm_view | period | project | … })`); a kind declares what it takes, needs and carries in its own
-options (pool.json), and the picker offers only kinds that fit. Hosts save what `onChange` hands back, and the
+options (pool.json), and the picker offers only kinds that fit; a kind that needs what only some hosts load lists
+`hosts` instead of a private registry. A platform widget goes on a dashboard through `platform_widget`, its catalog
+entry's `scopeConfig` filling its config from the scope. Hosts save what `onChange` hands back, and the
 assistant's `dashboard_*` tools (`v1/platform/dashboards/tools.ts`) write through each host's adapter. Never write a second grid, drag, resize or widget menu in an app. `span` is columns
 (1..12; saved `full`/`half` read as 12/6), and every change returns the whole widget with the host's own fields
 untouched. Same layout redrawn must not recreate a tile. Run `tests/platform-dashboard-browser.test.mjs` in

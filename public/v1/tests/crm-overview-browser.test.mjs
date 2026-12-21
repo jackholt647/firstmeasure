@@ -324,8 +324,8 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     await pickView(page, 'Pipeline');
     await page.waitForSelector('.crm-board');
     await settle(page);
-    // Overview comes first, then List and Board.
-    assert.deepEqual(await page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => el.dataset.layout)), ['overview', 'list', 'board']);
+    // Overview comes first, then List, Board, Tiles and Map.
+    assert.deepEqual(await page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => el.dataset.layout)), ['overview', 'list', 'board', 'tiles', 'map']);
     // One header row: the title, search, View (filters, display, widgets), the layout switch, Actions, the view menu.
     assert.equal(await page.locator('.crm-head [data-display], .crm-head [data-add-filter]').count(), 0, 'View replaces Filters and Display');
     const row = await page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '[data-view-pop]', '.crm-head .crm-seg', '[data-crm-actions] button', '[data-view-menu]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [sel, Math.round(r.left), Math.round(r.top + r.height / 2)]; }));

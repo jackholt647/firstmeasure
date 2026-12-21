@@ -49,6 +49,10 @@ it only by adding to it):
   (organization does not count) and needs nothing the dashboard lacks (`FirstMateDashboard.offers`). Groups (Sales,
   Production, Money, Charts, Content; keys `dash_group_<id>`) only arrange the cards. A host's explicit `library` list
   overrides the filter; hosts on the pool do not pass one.
+- **Host-bound kinds.** A kind that draws with something only certain hosts give it beyond scope (the day window's
+  timeline needs the schedule it has loaded) lists them: `hosts: ['schedule_day']` in pool.json. Only a dashboard
+  mounted with one of those `host` ids offers it; elsewhere it is still legal and draws its own placeholder. Host ids
+  today: `crm` (CRM overview), `stats` (Stats), `schedule_day` (the day window); the assistant's hosts use the same.
 - **Placement**: any kind is legal on any dashboard. The library draws, moves, resizes and removes a kind the picker
   would not have offered exactly like any other; the hosts' saves keep it (a CRM view keeps a stats chart's fields, a
   Stats view keeps a pipeline's options).
@@ -64,8 +68,14 @@ list, read, write through the host's own save path, who may).
 
 **`platform_widget`** mounts a [platform widget](platform-widgets.md) by `options.widget` (`"id@version"`) and
 `options.config`. Its target is its scope: the project when it has one (the dashboard's, or its own
-`options.project_id`) and the catalog entry takes projects, else the organization. Its settings list catalog entries
-whose `surfaces` include `dashboard` and whose `targets` (a catalog field) fit what the dashboard gives.
+`options.project_id`) and the catalog entry takes projects, else the organization. A catalog entry's `scopeConfig`
+fills configuration from the dashboard's scope, `{ <config key>: "<scope>" | "period.day" | "period.from" |
+"period.through" }` (`period.day` only when the period is one day); the widget's own `options.config` wins, and a value
+the scope cannot give shows "Not connected yet". It mounts with the host's context (`ctx.hostContext`, what the host
+has loaded) under `surface: 'dashboard'`; when only its configuration changes (the day window moves to another day) it
+is updated in place (`configure`, then `refresh` with the new context), never mounted again. Its settings list catalog
+entries whose `surfaces` include `dashboard`, whose `targets` fit what the dashboard gives, whose `scopeConfig` the
+scope fills and, when they list `hosts`, that include this dashboard's.
 
 ## The definition
 
@@ -166,10 +176,11 @@ const dash = FirstMateDashboard.mount(element, {
   kinds,                         // optional: a private registry (the library's tests); default the shared pool
   widgets: () => view.widgets,   // read on every draw
   onChange(nextWidgets, { action }) { /* save or draft, then */ dash.update(); },
-  context: (widget) => ({ data, orgId, ... }), // merged into ctx
+  context: (widget) => ({ data, orgId, ... }), // merged into ctx, and whole as ctx.hostContext
   frame: () => scrollingArea,    // optional: the rows share its height (below); none: natural heights
   L,                             // (key, fallback, vars) => text; new keys are dash_*
   readOnly: false,               // no menu, no edit mode
+  host: 'stats',                 // its id: kinds and catalog entries that list hosts are offered only on those
   library: ['kpi', 'line'],      // optional, overrides the scope filter (default: what fits the scope)
   max: 24, newId(list), className, onEdit(on)
 });
