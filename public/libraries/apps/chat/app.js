@@ -2,8 +2,11 @@
  * chat (full presence/claiming/AI behavior, backed by /v1/chat), plus the
  * org-wide email and SMS inboxes (backed by /v1/comms). Live chat keeps all
  * of its original machinery; email/SMS conversations open in the same
- * three-pane layout with channel-appropriate reply composers, and the comms
- * agent is available org-wide from the Ask AI button. */
+ * three-pane layout with channel-appropriate reply composers. GP-687: there is no
+ * agent of its own here: the page's assistant (the top bar's button, docked beside
+ * the tab or the phone agent bar) is told which conversation is open
+ * (Portal.assistantContext), and a search field above the list searches
+ * communications only (the header search is hidden on a phone). */
 (function(){
   const Portal = window.Portal || {};
   const util = Portal.util || {};
@@ -47,7 +50,13 @@
     commsSettings: { voice:{ sms:'attachment', email:'dictation' } },
     commsSettingsLoaded: false,
     pendingVoice: new Map(),
-    agent: { open: false, threadId: '', messages: [], busy: false, error: '' }
+    // GP-687: the inbox search. `query` filters the rows already loaded at once; with comms.search the server's
+    // full-text search adds older messages that match (searchHits), under the list.
+    query: '',
+    searchHits: [],
+    searchFor: '',
+    searchSeq: 0,
+    searchTimer: null
   };
 
   const can = (key) => {
@@ -57,7 +66,6 @@
     return true;
   };
   const commsApi = () => window.CommsAPI || null;
-  const agentsApi = () => window.AgentsAPI || null;
   const commsChannelsEnabled = () => Boolean(commsApi()) && can('apps.comms');
   const chatChannelEnabled = () => can('apps.live_chat');
 
@@ -144,7 +152,7 @@
       .fmchat-live{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:#667085;padding:6px 11px;border:1px solid #e4e7ec;border-radius:999px;background:#fff}
       .fmchat-live i{width:9px;height:9px;border-radius:50%;background:#f0b429;display:inline-block}
       .fmchat-live.online i{background:#12b76a}
-      .fmchat-main{flex:1;min-height:0;display:grid;grid-template-columns:320px minmax(0,1fr) 280px}
+      .fmchat-main{flex:1;min-height:0;display:grid;grid-template-columns:320px minmax(0,1fr)}
       .fmchat-list-col{border-right:1px solid #e5e7eb;background:#fff;display:flex;flex-direction:column;min-height:0}
       .fmchat-filters{display:flex;gap:4px;padding:10px 12px;border-bottom:1px solid #eef1f4;flex:0 0 auto}
       .fmchat-filter{border:1px solid transparent;background:transparent;border-radius:7px;padding:5px 10px;font:inherit;font-size:12px;font-weight:800;color:#667085;cursor:pointer}
@@ -258,25 +266,82 @@
       .fmchat-channel i{font-size:10.5px}
       .fmchat-row-channel{width:26px;height:26px;border-radius:7px;background:#f2f4f7;display:inline-flex;align-items:center;justify-content:center;color:#475467;font-size:11px;flex:0 0 auto}
       .fmchat-row-project{font-size:10.5px;color:#98a2b3;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .fmchat-ai-toggle{border:1px solid #d8dee8;background:#fff;border-radius:9px;padding:7px 12px;font:inherit;font-size:12px;font-weight:800;color:#344054;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
-      .fmchat-ai-toggle:hover{background:#f8fafc}
-      .fmchat-ai-toggle.active{background:var(--primary-readable,var(--primary,#2563eb));border-color:transparent;color:#fff}
-      .fmchat-agent-panel{display:flex;flex-direction:column;min-height:0;height:100%}
-      .fmchat-agent-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #eef1f4;margin-bottom:10px}
-      .fmchat-agent-title{font-size:12px;font-weight:900;display:flex;align-items:center;gap:8px;color:#101828}
-      .fmchat-agent-title i{color:var(--primary-readable,var(--primary,#2563eb))}
-      .fmchat-agent-msgs{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:10px}
-      .fmchat-agent-msg{border-radius:11px;padding:9px 12px;font-size:12.5px;line-height:1.5;word-wrap:break-word}
-      .fmchat-agent-msg.user{align-self:flex-end;background:#172033;color:#fff;max-width:88%;white-space:pre-wrap}
-      .fmchat-agent-msg.assistant{align-self:flex-start;background:#f2f4f7;max-width:96%}
-      .fmchat-agent-msg.assistant.failed{background:#fffaeb;border:1px solid #fedf89;color:#93370d}
-      .fmchat-agent-msg.assistant.pending{opacity:.6;font-style:italic}
-      .fmchat-agent-composer{border-top:1px solid #eef1f4;padding-top:10px;display:flex;gap:7px;flex:0 0 auto}
-      .fmchat-agent-composer textarea{flex:1;border:1px solid #d0d5dd;border-radius:9px;padding:8px 11px;font:inherit;font-size:12.5px;resize:none;min-height:38px;max-height:120px;outline:none}
-      .fmchat-agent-send{width:38px;height:38px;border:0;border-radius:9px;background:var(--primary-readable,var(--primary,#2563eb));color:#fff;cursor:pointer;flex:0 0 auto}
-      .fmchat-agent-send:disabled{opacity:.5;cursor:default}
-      @media(max-width:1180px){.fmchat-main{grid-template-columns:290px minmax(0,1fr)}.fmchat-ctx-col{display:none}}
-      @media(max-width:820px){.fmchat-main{grid-template-columns:1fr}.fmchat-list-col{display:none}.fmchat-shell.list-mode .fmchat-list-col{display:flex}.fmchat-shell.list-mode .fmchat-thread-col{display:none}}
+      /* GP-687: the search above the list (communications only) and, on a narrow inbox, its status picker. */
+      .fmchat-shell .fmchat-search{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center;height:34px;border:1px solid #d8dee8;border-radius:9px;background:#fff;color:#667085}
+      .fmchat-shell .fmchat-search:focus-within{border-color:var(--primary,#2563eb);box-shadow:0 0 0 3px rgba(var(--primary-rgb,37,99,235),.12)}
+      .fmchat-shell .fmchat-search>i{position:absolute;left:11px;font-size:12px;pointer-events:none}
+      .fmchat-shell .fmchat-search input{flex:1;min-width:0;height:100%;min-height:0;max-width:none;border:0;border-radius:0;background:transparent;padding:0 30px 0 31px;font:inherit;font-size:12.5px;color:#172033;outline:none;-webkit-appearance:none;appearance:none}
+      .fmchat-shell .fmchat-search input::-webkit-search-cancel-button{display:none}
+      .fmchat-shell .fmchat-search-clear{position:absolute;right:4px;width:26px;height:26px;min-height:0;padding:0;border:0;border-radius:7px;background:transparent;color:#98a2b3;cursor:pointer;display:grid;place-items:center}
+      .fmchat-shell .fmchat-search-clear:hover{background:#f2f4f7;color:#475467}.fmchat-shell .fmchat-search-clear[hidden]{display:none}
+      .fmchat-shell .fmchat-filter-select{display:none;flex:none;height:34px;min-height:0;max-width:42%;border:1px solid #d8dee8;border-radius:9px;background:#fff;color:#344054;font:inherit;font-size:12.5px;font-weight:800;padding:0 26px 0 10px}
+      /* With the channel filters shown, web chat's status is a dot on its Chats filter instead of a pill of its own. */
+      .fmchat-shell.has-channels .fmchat-live{display:none}
+      .fmchat-channel{position:relative}
+      .fmchat-channel[data-live=online]::after{content:'';position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:50%;background:#12b76a;box-shadow:0 0 0 2px #fff}
+      .fmchat-list-head{padding:12px 8px 4px;font-size:10.5px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;color:#98a2b3}
+      .fmchat-hit .fmchat-row-preview{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+      .fmchat-shell .fmchat-back{display:none;flex:none;width:36px;height:36px;min-height:0;padding:0;border:0;border-radius:10px;background:transparent;color:#344054;font-size:16px;cursor:pointer;align-items:center;justify-content:center}
+      .fmchat-shell .fmchat-back:hover{background:#f2f4f7}
+      .fmchat-thread-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .fmchat-msg-empty{font-style:italic;opacity:.7}
+      /* GP-687: the layout follows the inbox's own width (data-size, set from a ResizeObserver), not the window's, so a
+         docked assistant beside the tab narrows it the same way a smaller screen does. */
+      .fmchat-ctx-col{display:none}
+      .fmchat-shell.context-visible[data-size=wide] .fmchat-main{grid-template-columns:320px minmax(0,1fr) 260px}
+      .fmchat-shell.context-visible[data-size=wide] .fmchat-ctx-col{display:block}
+      .fmchat-shell[data-size=mid] .fmchat-main{grid-template-columns:290px minmax(0,1fr)}
+      .fmchat-shell[data-size=phone] .fmchat-main{grid-template-columns:minmax(0,1fr)}
+      .fmchat-shell[data-size=mid] .fmchat-thread-head{flex-wrap:wrap}.fmchat-shell[data-size=mid] .fmchat-thread-actions{flex-wrap:wrap}
+      .fmchat-shell[data-size=phone]:not(.list-mode) .fmchat-list-col,.fmchat-shell[data-size=phone].list-mode .fmchat-thread-col{display:none}
+      /* One column (a phone, or a narrow window): the list is a full screen, a conversation another with a back arrow. */
+      .fmchat-shell[data-size=phone] .fmchat-list-tools{flex-wrap:nowrap;gap:8px;padding:10px 12px 8px;min-height:0;border-bottom:0}
+      .fmchat-shell[data-size=phone] .fmchat-search{height:42px;border-radius:12px;background:#f2f4f7;border-color:transparent}
+      .fmchat-shell[data-size=phone] .fmchat-search:focus-within{background:#fff;border-color:var(--primary,#2563eb)}
+      .fmchat-shell[data-size=phone] .fmchat-search>i{left:14px;font-size:14px}
+      .fmchat-shell[data-size=phone] .fmchat-search input{font-size:16px;padding:0 38px 0 38px}
+      .fmchat-shell[data-size=phone] .fmchat-search-clear{right:6px;width:32px;height:32px}
+      .fmchat-shell[data-size=phone] .fmchat-filter-select{display:block;width:118px;max-width:34%;height:42px;padding:0 24px 0 11px;border-radius:12px;font-size:14px}
+      .fmchat-shell[data-size=phone] .fmchat-filters{display:none}
+
+      .fmchat-shell[data-size=phone] .fmchat-channels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;padding:0 12px 10px;border-bottom:1px solid #eef1f4}
+      .fmchat-shell[data-size=phone] .fmchat-channel{justify-content:center;min-width:0;min-height:36px;padding:0 6px;border-radius:10px;font-size:13px}
+      .fmchat-shell[data-size=phone] .fmchat-channel i{font-size:12px}
+      .fmchat-shell[data-size=phone] .fmchat-list{padding:4px 8px 24px}
+      .fmchat-shell[data-size=phone] .fmchat-row{padding:12px 12px;min-height:66px;gap:4px;border-radius:12px}
+      .fmchat-shell[data-size=phone] .fmchat-row-name{font-size:14.5px}
+      .fmchat-shell[data-size=phone] .fmchat-row-time{font-size:12px}
+      .fmchat-shell[data-size=phone] .fmchat-row-preview{font-size:13.5px}
+      .fmchat-shell[data-size=phone] .fmchat-unread-dot{top:14px;right:12px}
+      .fmchat-shell[data-size=phone] .fmchat-row-channel{width:30px;height:30px;border-radius:9px;font-size:12px}
+      .fmchat-shell[data-size=phone] .fmchat-thread-head{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 6px;min-height:0;padding:8px 12px 10px 6px}
+      .fmchat-shell[data-size=phone] .fmchat-back{display:inline-flex}
+      .fmchat-shell[data-size=phone] .fmchat-thread-title{font-size:15px}
+      .fmchat-shell[data-size=phone] .fmchat-thread-sub{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .fmchat-shell[data-size=phone] .fmchat-thread-actions{grid-column:1/-1;display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px 0 -6px;padding:0 12px 0 12px}
+      .fmchat-shell[data-size=phone] .fmchat-thread-actions::-webkit-scrollbar{display:none}
+      .fmchat-shell[data-size=phone] .fmchat-thread-actions .fmchat-btn{flex:none;min-height:36px;padding:0 13px;border-radius:999px;font-size:13px;justify-content:center}
+      .fmchat-shell[data-size=phone] .fmchat-thread-actions .fmchat-btn.icon-phone{width:36px;padding:0}
+      .fmchat-shell[data-size=phone] .fmchat-thread-actions .fmchat-btn.icon-phone .fmchat-btn-text{display:none}
+      .fmchat-shell[data-size=phone] .fmchat-banner{padding:8px 12px;font-size:12.5px}
+      .fmchat-shell[data-size=phone] .fmchat-msgs{padding:14px 12px}
+      .fmchat-shell[data-size=phone] .fmchat-msg{max-width:86%;font-size:14.5px;padding:10px 13px;border-radius:18px}
+      .fmchat-shell[data-size=phone] .fmchat-msg.inbound{border-bottom-left-radius:6px}
+      .fmchat-shell[data-size=phone] .fmchat-msg.outbound{border-bottom-right-radius:6px}
+      .fmchat-shell[data-size=phone] .fmchat-msg-meta{font-size:11px}
+      .fmchat-shell[data-size=phone] .fmchat-composer-wrap{padding:8px 10px 10px}
+      .fmchat-shell[data-size=phone] .fmchat-composer-toolbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+      .fmchat-shell[data-size=phone] .fmchat-composer-toolbar::-webkit-scrollbar{display:none}
+      .fmchat-shell[data-size=phone] .fmchat-tool-btn{flex:none;min-height:32px;border-radius:999px;font-size:12px}
+      .fmchat-shell[data-size=phone] .fmchat-composer{gap:6px}
+      .fmchat-shell[data-size=phone] .fmchat-input{resize:none;font-size:16px;min-height:42px;padding:10px 15px;border-radius:21px;line-height:1.35}
+      .fmchat-shell[data-size=phone] .fmchat-icon-btn{width:42px;height:42px;border-radius:50%;font-size:15px}
+      .fmchat-shell[data-size=phone] .fmchat-icon-btn.voice{width:42px;padding:0}
+      .fmchat-shell[data-size=phone] .fmchat-icon-btn.voice small{display:none}
+      .fmchat-shell[data-size=phone] .fmchat-composer-hints{display:none}
+      .fmchat-shell[data-size=phone] .fmchat-suggestion{width:100%;grid-template-columns:minmax(0,1fr);padding:10px 40px 10px 12px}
+      .fmchat-shell[data-size=phone] .fmchat-suggestion-actions{grid-column:1;grid-row:auto}
+      .fmchat-shell[data-size=phone] .fmchat-mobile-back{display:inline-flex;align-self:flex-start;margin:12px}
     `;
     util.injectCSS ? util.injectCSS('live_chat_inbox', text) : document.head.appendChild(Object.assign(document.createElement('style'), { textContent: text }));
   }
@@ -356,7 +421,9 @@
         .filter((row) => state.filter==='mine'?row.owner_user_id===userId()&&row.status!=='closed':state.filter==='unclaimed'?!row.owner_user_id&&row.status!=='closed':(openOnly ? String(row.status || 'open') !== 'closed' : String(row.status || '') === 'closed'))
         .map((row) => ({ kind: row.channel, sort: row.last_message_at, row })));
     }
-    return rows.sort((a, b) => String(b.sort || '').localeCompare(String(a.sort || '')));
+    const terms = searchTerms();
+    const found = terms.length ? rows.filter((entry) => { const text = rowSearchText(entry).toLowerCase(); return terms.every((term) => text.includes(term)); }) : rows;
+    return found.sort((a, b) => String(b.sort || '').localeCompare(String(a.sort || '')));
   }
 
   async function syncActiveCommsDetail(){
@@ -544,6 +611,17 @@
     return sender.name || 'You';
   }
 
+  // The readable words of an HTML email (parsed inertly: nothing in it runs or loads).
+  function htmlText(html){
+    const source = String(html || '');
+    if (!source.trim() || typeof DOMParser !== 'function') return '';
+    try {
+      const doc = new DOMParser().parseFromString(source.replace(/<(br|\/p|\/div|\/li|\/tr|\/h[1-6])\b[^>]*>/gi, (tag) => `${tag}\n`), 'text/html');
+      doc.querySelectorAll('script,style,head,title').forEach((node) => node.remove());
+      return String(doc.body?.textContent || '').replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    } catch (_) { return ''; }
+  }
+
   function renderCommsMessages(){
     const mount = $('.fmchat-msgs', state.root);
     if (!mount || !state.commsDetail) return;
@@ -555,7 +633,11 @@
       if (day !== lastDay) { parts.push(`<div class="fmchat-day">${esc(day)}</div>`); lastDay = day; }
       const inbound = message.direction === 'inbound';
       const ai = message.source_kind === 'ai';
-      parts.push(`<div class="fmchat-msg ${inbound ? 'inbound' : `outbound ${ai ? 'ai' : ''}`}">${message.subject && inbound ? `<strong>${esc(message.subject)}</strong><br>` : ''}${esc(message.text || '')}${audioHtml(message)}</div>`);
+      // GP-687: an email sent as HTML only has no text part: show the words of its HTML, never an empty bubble.
+      const text = String(message.text || '').trim() || htmlText(message.html);
+      const audio = audioHtml(message);
+      const body = text ? esc(text) : audio ? '' : `<span class="fmchat-msg-empty">${(globalThis.PlatformLanguage?.htmlText("chat","m_4b42b00b75e758","No text in this message") ?? "No text in this message")}</span>`;
+      parts.push(`<div class="fmchat-msg ${inbound ? 'inbound' : `outbound ${ai ? 'ai' : ''}`}">${message.subject && inbound ? `<strong>${esc(message.subject)}</strong><br>` : ''}${body}${audio}</div>`);
       parts.push(`<div class="fmchat-msg-meta ${inbound ? 'inbound' : 'outbound'}">${esc(commsMessageWho(message))} • ${clock(message.created_at)}</div>`);
     }
     const renderKey = JSON.stringify(messages.map((message) => message.id));
@@ -591,8 +673,9 @@
     const mode = voiceMode(kind);
     col.innerHTML = `
       <div class="fmchat-thread-head">
+        <button type="button" class="fmchat-back" data-thread-back aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_e5442e3247f2c2","All conversations") ?? "All conversations")}"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
         <div style="min-width:0">
-          <div class="fmchat-thread-title"><i class="fas ${icon}" style="color:#667085"></i> ${esc(title)}</div>
+          <div class="fmchat-thread-title"><i class="fas ${icon}" style="color:#667085"></i><span class="fmchat-thread-name">${esc(title)}</span></div>
           <div class="fmchat-thread-sub">${kind === 'sms' ? 'Text message thread' : 'Email thread'}${detail.project_title ? ` • ${esc(detail.project_title)}` : ''}</div>
           ${snoozed?`<div class="fmchat-thread-sub">${((v0) => globalThis.PlatformLanguage?.htmlText("chat","m_35e8ee692d0494",`Snoozed until ${v0}`,{v0}) ?? `Snoozed until ${v0}`)(esc(new Date(detail.snoozed_until).toLocaleString(globalThis.PlatformLanguage?.formatLocale?.())))}</div>`:''}
         </div>
@@ -600,8 +683,8 @@
           <button type="button" class="fmchat-btn" data-comms-workflow="assign">${detail.owner_user_id===userId()?'Unassign':'Assign to me'}</button>
           <button type="button" class="fmchat-btn" data-comms-workflow="${closed?'reopen':'resolve'}">${closed?'Reopen':'Resolve'}</button>
           <button type="button" class="fmchat-btn" data-comms-workflow="${snoozed?'unsnooze':'snooze'}" aria-label="${snoozed?'Return to inbox':'Snooze conversation'}"><i class="fas fa-clock"></i>${snoozed?' Return to inbox':''}</button>
-          ${projectId?`<button type="button" class="fmchat-btn" data-comms-call><i class="fas fa-phone"></i>${(globalThis.PlatformLanguage?.htmlText("chat","m_34ac7f9c427ea4"," Call") ?? " Call")}</button>`:''}
-          ${projectId ? `<button type="button" class="fmchat-btn" data-open-project="${String(esc(projectId))}"><i class="fas fa-folder-open"></i>${(globalThis.PlatformLanguage?.htmlText("chat","m_53787840db7d1c"," Open project") ?? " Open project")}</button>` : ''}
+          ${projectId?`<button type="button" class="fmchat-btn icon-phone" data-comms-call aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_8d4eaa0da004be","Call") ?? "Call")}"><i class="fas fa-phone"></i><span class="fmchat-btn-text">${(globalThis.PlatformLanguage?.htmlText("chat","m_34ac7f9c427ea4"," Call") ?? " Call")}</span></button>`:''}
+          ${projectId ? `<button type="button" class="fmchat-btn icon-phone" data-open-project="${String(esc(projectId))}" aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_27136d1254783a","Open project") ?? "Open project")}"><i class="fas fa-folder-open"></i><span class="fmchat-btn-text">${(globalThis.PlatformLanguage?.htmlText("chat","m_53787840db7d1c"," Open project") ?? " Open project")}</span></button>` : ''}
         </div>
       </div>
       <div class="fmchat-msgs"></div>
@@ -622,6 +705,7 @@
       window.FirstMateAgentChat?.runAction?.({ kind: 'project', project_id: projectId });
     });
     col.querySelector('[data-comms-call]')?.addEventListener('click',()=>window.Portal.CustomerPhone.open({project_id:projectId}));
+    col.querySelector('[data-thread-back]')?.addEventListener('click',()=>closeThread());
     col.querySelectorAll('[data-comms-workflow]').forEach(button=>button.addEventListener('click',async()=>{
       const action=button.dataset.commsWorkflow;
       const apply=async(extra={})=>{await commsApi().customer(orgId(),'conversation-workflow',{kind:'conversation',source_id:state.activeId,revision:Number(detail.revision||0),action,...extra});
@@ -642,7 +726,6 @@
     col.querySelector('[data-comms-send]')?.addEventListener('click', () => sendCommsReply());
     col.querySelector('[data-voice]')?.addEventListener('click', () => startVoice(kind, col));
     restoreVoice(col, kind);
-    mobileBack(col);
     renderCommsMessages();
   }
 
@@ -681,6 +764,10 @@
     live.classList.toggle('online', state.liveStatus === 'online');
     live.hidden = !chatChannelEnabled();
     live.querySelector('span').textContent = state.liveStatus === 'online' ? 'Web chat available' : 'Web chat offline';
+    // With channel filters, the status is a dot on the Chats filter (the pill has no room beside the search).
+    const chats = $('[data-channel="webchat"]', state.root);
+    const liveValue = state.liveStatus === 'online' ? 'online' : 'offline';
+    if (chats && chats.dataset.live !== liveValue) { chats.dataset.live = liveValue; chats.title = live.querySelector('span').textContent; }
   }
 
   function coordinationTags(row){
@@ -755,14 +842,23 @@
     const list = $('.fmchat-list', state.root);
     if (!list) return;
     const rows = mergedRows();
-    const html = rows.length ? rows.map((entry) => entry.kind === 'webchat' ? chatRowHtml(entry.row) : commsRowHtml(entry.row)).join('')
+    const hits = shownSearchHits(rows);
+    const searching = Boolean(state.query.trim());
+    const html = (rows.length ? rows.map((entry) => entry.kind === 'webchat' ? chatRowHtml(entry.row) : commsRowHtml(entry.row)).join('')
       : state.commsLoadError ? `<div class="fmchat-empty" role="alert">${esc(state.commsLoadError)}</div>`
-      : `<div class="fmchat-empty"><i class="fas fa-comments" style="font-size:26px;display:block;margin-bottom:8px;opacity:.4"></i>${state.filter === 'open' ? 'No open conversations.<br>New chats, emails, texts, and calls appear here.' : 'Nothing here.'}</div>`;
-    patchRegion(list, html, bindListRows, (node) => node.dataset?.conversation || null);
+      : searching ? `<div class="fmchat-empty" data-list-key="no-match">${((v0) => globalThis.PlatformLanguage?.htmlText("chat","m_7204ef2a7c4dcf",`No conversations match “${v0}”.`,{v0}) ?? `No conversations match “${v0}”.`)(esc(state.query.trim()))}</div>`
+      : `<div class="fmchat-empty"><i class="fas fa-comments" style="font-size:26px;display:block;margin-bottom:8px;opacity:.4"></i>${state.filter === 'open' ? 'No open conversations.<br>New chats, emails, texts, and calls appear here.' : 'Nothing here.'}</div>`)
+      + (hits.length ? `<div class="fmchat-list-head" data-list-key="hits-head">${(globalThis.PlatformLanguage?.htmlText("chat","m_11197a3d6e553c","Matching messages") ?? "Matching messages")}</div>${hits.map(searchHitHtml).join('')}` : '');
+    patchRegion(list, html, bindListRows, (node) => node.dataset?.conversation || node.dataset?.searchHit || node.dataset?.listKey || null);
   }
 
   function bindListRows(scope){
     scope.querySelectorAll('[data-conversation]').forEach((el) => el.addEventListener('click', () => openConversation(el.dataset.conversation)));
+    scope.querySelectorAll('[data-search-hit]').forEach((el) => el.addEventListener('click', () => {
+      const id = el.dataset.hitId, kind = el.dataset.hitKind;
+      if (kind === 'call') { window.Portal?.CustomerPhone?.open?.({ call_id: id }); return; }
+      void openConversation(id, { kind });
+    }));
   }
 
   // --- Thread -------------------------------------------------------------
@@ -805,8 +901,9 @@
 
     const top = `
       <div class="fmchat-thread-head">
+        <button type="button" class="fmchat-back" data-thread-back aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_e5442e3247f2c2","All conversations") ?? "All conversations")}"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
         <div style="min-width:0">
-          <div class="fmchat-thread-title">${visitor.name ? esc(visitor.name) : 'Website visitor'}${conversationState.visitor_online ? (" <span class=\"fmchat-online-dot\" title=\"" + (globalThis.PlatformLanguage?.htmlText("chat","m_37ce02d8babddc","On the page now") ?? "On the page now") + "\"></span>") : ''}</div>
+          <div class="fmchat-thread-title"><span class="fmchat-thread-name">${visitor.name ? esc(visitor.name) : 'Website visitor'}</span>${conversationState.visitor_online ? (" <span class=\"fmchat-online-dot\" title=\"" + (globalThis.PlatformLanguage?.htmlText("chat","m_37ce02d8babddc","On the page now") ?? "On the page now") + "\"></span>") : ''}</div>
           <div class="fmchat-thread-sub">${esc(conversationState.source === 'portal' ? 'Customer portal' : (conversationState.origin_url || 'Website'))}</div>
         </div>
         <div class="fmchat-thread-actions">
@@ -856,7 +953,6 @@
       </div>`}
     `;
     wireThread(col, closed);
-    mobileBack(col);
     renderMessages(true);
   }
 
@@ -867,6 +963,7 @@
   }
 
   function wireThreadActions(col){
+    col.querySelector('[data-thread-back]')?.addEventListener('click', () => closeThread());
     col.querySelector('[data-close-chat]')?.addEventListener('click', async () => {
       try { await api(`/organizations/${encodeURIComponent(orgId())}/chat/conversations/${encodeURIComponent(state.activeId)}/close`, { method: 'POST', body: '{}' }); await refreshDetail(); } catch (error) { Portal.ui?.showToast?.((globalThis.PlatformLanguage?.text("chat","m_6ee294b459127f","Chat") ?? "Chat"), error.message, false); }
     });
@@ -1183,13 +1280,7 @@
   function renderContext(){
     const mount = $('.fmchat-ctx-col', state.root);
     if (!mount) return;
-    state.root.querySelector('.fmchat-shell')?.classList.toggle('agent-open',state.agent.open);
-    state.root.querySelector('.fmchat-shell')?.classList.toggle('context-visible',Boolean(state.activeId)||state.agent.open);
-    state.root.querySelector('[data-agent-toggle]')?.setAttribute('aria-expanded',String(state.agent.open));
-    if (state.agent.open) {
-      renderAgentPanel(mount);
-      return;
-    }
+    state.root.querySelector('.fmchat-shell')?.classList.toggle('context-visible',Boolean(state.activeId));
     if (state.activeKind !== 'webchat') {
       const detail = state.commsDetail || {};
       const participants = Array.isArray(detail.participants) ? detail.participants : [];
@@ -1262,16 +1353,17 @@
   function renderShell(){
     const showChannels = channelTabs().length > 2;
     state.root.innerHTML = `
-      <div class="fmchat-shell">
+      <div class="fmchat-shell${showChannels ? ' has-channels' : ''}">
         <div class="fmchat-main">
           <div class="fmchat-list-col">
-            <div class="fmchat-list-tools"><strong>${(globalThis.PlatformLanguage?.htmlText("chat","m_1d1623bb0560dd","Inbox") ?? "Inbox")}</strong>
-              ${String(can('comms.agent') && commsChannelsEnabled() ? `<button type="button" class="fmchat-ai-toggle" data-agent-toggle aria-expanded="false"><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("chat","m_fe8a5736f9bbac","Ask AI") ?? "Ask AI")}</button>` : '')}
-              <div class="fmchat-live"><i></i><span>${(globalThis.PlatformLanguage?.htmlText("chat","m_4e930690c170d1","Checking…") ?? "Checking…")}</span></div>
+            <div class="fmchat-list-tools">
+              <label class="fmchat-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-inbox-search autocomplete="off" enterkeyhint="search" spellcheck="false" placeholder="${(globalThis.PlatformLanguage?.htmlText("chat","m_7812bba394b201","Search conversations") ?? "Search conversations")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_7812bba394b201","Search conversations") ?? "Search conversations")}" value="${esc(state.query)}"><button type="button" class="fmchat-search-clear" data-inbox-search-clear aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_2b1cc27589fe13","Clear search") ?? "Clear search")}" ${state.query ? '' : 'hidden'}><i class="fas fa-xmark" aria-hidden="true"></i></button></label>
+              <select class="fmchat-filter-select" data-filter-select aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_7742d76a3cd8f9","Show conversations") ?? "Show conversations")}">${FILTERS.map((filter) => `<option value="${filter}" ${state.filter === filter ? 'selected' : ''}>${filterLabel(filter)}</option>`).join('')}</select>
+              <div class="fmchat-live" role="status"><i></i><span>${(globalThis.PlatformLanguage?.htmlText("chat","m_4e930690c170d1","Checking…") ?? "Checking…")}</span></div>
             </div>
             ${String(showChannels ? `<div class="fmchat-channels">${channelTabs().map((tab) => `<button type="button" class="fmchat-channel ${state.channel === tab.id ? 'active' : ''}" data-channel="${tab.id}"><i class="fas ${tab.icon}"></i>${tab.label}</button>`).join('')}</div>` : '')}
             <div class="fmchat-filters">
-              ${String(['open', 'mine', 'unclaimed', 'snoozed', 'closed'].map((filter) => `<button type="button" class="fmchat-filter ${state.filter === filter ? 'active' : ''}" data-filter="${filter}">${filter[0].toUpperCase()}${filter.slice(1)}</button>`).join(''))}
+              ${String(FILTERS.map((filter) => `<button type="button" class="fmchat-filter ${state.filter === filter ? 'active' : ''}" data-filter="${filter}">${filterLabel(filter)}</button>`).join(''))}
             </div>
             <div class="fmchat-list"></div>
           </div>
@@ -1279,110 +1371,130 @@
           <div class="fmchat-ctx-col"></div>
         </div>
       </div>`;
-    $$('[data-filter]', state.root).forEach((el) => el.addEventListener('click', () => {
-      state.filter = el.dataset.filter;
-      if(!Portal.navigation?.applying)Portal.navigation?.replace?.({chatFilter:state.filter});
-      $$('[data-filter]', state.root).forEach((btn) => btn.classList.toggle('active', btn === el));
-      loadInbox({ reset: true }).catch(() => {});
-    }));
+    $$('[data-filter]', state.root).forEach((el) => el.addEventListener('click', () => setFilter(el.dataset.filter)));
+    $('[data-filter-select]', state.root)?.addEventListener('change', (event) => setFilter(event.target.value));
+    const search = $('[data-inbox-search]', state.root);
+    search?.addEventListener('input', () => setQuery(search.value));
+    search?.addEventListener('keydown', (event) => { if (event.key === 'Escape' && search.value) { event.preventDefault(); event.stopPropagation(); setQuery(''); } });
+    $('[data-inbox-search-clear]', state.root)?.addEventListener('click', () => { setQuery(''); search?.focus(); });
     $$('[data-channel]', state.root).forEach((el) => el.addEventListener('click', () => {
       state.channel = el.dataset.channel;
       if(!Portal.navigation?.applying)Portal.navigation?.replace?.({chatChannel:state.channel});
       $$('[data-channel]', state.root).forEach((btn) => btn.classList.toggle('active', btn === el));
       updateList();
+      scheduleSearch();
     }));
-    $('[data-agent-toggle]', state.root)?.addEventListener('click', () => toggleAgentPanel());
+    watchSize();
     renderThreadShell();
     renderContext();
   }
 
-  // --- Org-wide comms agent panel ------------------------------------------
-
-  async function toggleAgentPanel(){
-    state.agent.open = !state.agent.open;
-    state.agent.error = '';
-    $('[data-agent-toggle]', state.root)?.classList.toggle('active', state.agent.open);
-    renderContext();
-    if (state.agent.open && !state.agent.threadId && agentsApi()) {
-      try {
-        const result = await agentsApi().threads(orgId(), 'comms', { subjectId: '' });
-        const threads = Array.isArray(result.threads) ? result.threads : [];
-        if (threads.length) {
-          state.agent.threadId = String(threads[0].id || '');
-          const detail = await agentsApi().thread(orgId(), 'comms', state.agent.threadId);
-          state.agent.messages = (Array.isArray(detail.messages) ? detail.messages : [])
-            .map((message) => ({ id: message.id, role: message.role, content: message.content, data: message.data }));
-        }
-      } catch (error) {
-        state.agent.error = error.message || 'Could not load the AI conversation.';
-      }
-      renderContext();
-    }
+  const FILTERS = ['open', 'mine', 'unclaimed', 'snoozed', 'closed'];
+  function filterLabel(filter){ return `${filter[0].toUpperCase()}${filter.slice(1)}`; }
+  function setFilter(filter){
+    if (!FILTERS.includes(filter)) return;
+    state.filter = filter;
+    if(!Portal.navigation?.applying)Portal.navigation?.replace?.({chatFilter:state.filter});
+    syncFilterControls();
+    loadInbox({ reset: true }).catch(() => {});
+  }
+  function syncFilterControls(){
+    $$('[data-filter]', state.root).forEach((btn) => btn.classList.toggle('active', btn.dataset.filter === state.filter));
+    const select = $('[data-filter-select]', state.root);
+    if (select && select.value !== state.filter) select.value = state.filter;
   }
 
-  function renderAgentPanel(mount){
-    const engine = window.FirstMateAgentChat;
-    engine?.injectBaseCss?.('fmchat-agent');
-    const messagesHtml = state.agent.messages.length
-      ? state.agent.messages.map((message) => engine
-          ? engine.messageHtml(message, { prefix: 'fmchat-agent', userClass: 'fmchat-agent-msg user', assistantClass: 'fmchat-agent-msg assistant' })
-          : `<div class="fmchat-agent-msg ${message.role === 'user' ? 'user' : 'assistant'}">${esc(message.content)}</div>`).join('')
-      : `<div class="fmchat-ctx-empty" style="padding-top:14px;text-align:center"><i class="fas fa-wand-magic-sparkles" style="display:block;font-size:22px;margin-bottom:8px;opacity:.5"></i>${(globalThis.PlatformLanguage?.htmlText("chat","m_e195500186cfc6","Ask about any conversation across email, texts, and chat — or ask me to draft replies and book appointments.") ?? "Ask about any conversation across email, texts, and chat — or ask me to draft replies and book appointments.")}</div>`;
-    mount.innerHTML = `
-      <div class="fmchat-agent-panel">
-        <div class="fmchat-agent-head">
-          <span class="fmchat-agent-title"><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("chat","m_4a042d7afc906b","Comms AI") ?? "Comms AI")}</span>
-          <button type="button" class="fmchat-btn" data-agent-close aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_da993921863718","Close AI sidebar") ?? "Close AI sidebar")}"><i class="fas fa-xmark"></i></button>
-        </div>
-        <div class="fmchat-agent-msgs" data-agent-scroll>
-          ${String(state.agent.error ? `<div class="fmchat-empty" style="color:#b42318">${esc(state.agent.error)}</div>` : '')}
-          ${String(messagesHtml)}
-          ${String(state.agent.busy ? `<div class="fmchat-agent-msg assistant pending">${(globalThis.PlatformLanguage?.htmlText("chat","m_0d8180a62bfe82","Working…") ?? "Working…")}</div>` : '')}
-        </div>
-        <div class="fmchat-agent-composer">
-          <textarea placeholder="${(globalThis.PlatformLanguage?.htmlText("chat","m_48227f599c3b37","Ask across every inbox…") ?? "Ask across every inbox…")}" data-agent-input></textarea>
-          <button type="button" class="fmchat-agent-send" data-agent-send ${String(state.agent.busy ? 'disabled' : '')}><i class="fas fa-paper-plane"></i></button>
-        </div>
-      </div>
-    `;
-    window.FirstMateAgentChat?.bindActions?.(mount, state.agent.messages);
-    mount.querySelector('[data-agent-close]')?.addEventListener('click', () => toggleAgentPanel());
-    const input = mount.querySelector('[data-agent-input]');
-    const send = async () => {
-      const text = String(input?.value || '').trim();
-      if (!text || state.agent.busy || !agentsApi()) return;
-      state.agent.busy = true;
-      state.agent.error = '';
-      state.agent.messages.push({ id: `local_${Date.now()}`, role: 'user', content: text, data: {} });
-      if (input) input.value = '';
-      renderContext();
+  // --- Search (GP-687) -------------------------------------------------------
+  // What is typed filters the conversations already in the list at once; the server's full-text search (comms.search)
+  // adds older messages that match under them, a moment after typing stops.
+  function setQuery(value){
+    const query = String(value || '');
+    const input = $('[data-inbox-search]', state.root);
+    if (input && input.value !== query) input.value = query;
+    const clear = $('[data-inbox-search-clear]', state.root);
+    if (clear) clear.hidden = !query;
+    if (query === state.query) return;
+    state.query = query;
+    updateList();
+    scheduleSearch();
+  }
+  const searchTerms = () => state.query.toLowerCase().split(/\s+/).filter(Boolean);
+  function rowSearchText(entry){
+    const row = entry.row || {};
+    if (entry.kind === 'webchat') return [row.visitor?.name, row.visitor?.email, row.visitor?.phone, row.last_message?.text].join(' ');
+    return [row.contact_name, row.contact_address, row.project_title, row.subject, row.last_message?.text,
+      ...(Array.isArray(row.participants) ? row.participants.flatMap((p) => [p?.name, p?.address]) : [])].join(' ');
+  }
+  function serverSearchOn(){
+    return commsChannelsEnabled() && can('comms.search') && typeof commsApi()?.search === 'function' && state.channel !== 'webchat';
+  }
+  function scheduleSearch(){
+    clearTimeout(state.searchTimer);
+    const query = state.query.trim();
+    if (query.length < 2 || !serverSearchOn()) {
+      state.searchSeq++;
+      if (state.searchHits.length || state.searchFor) { state.searchHits = []; state.searchFor = ''; updateList(); }
+      return;
+    }
+    state.searchTimer = setTimeout(async () => {
+      const sequence = ++state.searchSeq;
+      const channel = ['email', 'sms', 'call'].includes(state.channel) ? state.channel : '';
       try {
-        if (!state.agent.threadId) {
-          const created = await agentsApi().createThread(orgId(), 'comms', {});
-          state.agent.threadId = String((created.thread || {}).id || '');
-        }
-        const result = await agentsApi().send(orgId(), 'comms', state.agent.threadId, { message: text });
-        const assistantMessage = result.assistant_message || {};
-        state.agent.messages.push({
-          id: assistantMessage.id || `local_${Date.now()}_a`,
-          role: 'assistant',
-          content: assistantMessage.content || 'Done.',
-          data: assistantMessage.data || {}
-        });
-        // The agent may have sent messages or booked events — refresh.
-        loadInbox().catch(() => {});
-      } catch (error) {
-        state.agent.messages.push({ id: `local_${Date.now()}_e`, role: 'assistant', content: error.message || 'The comms agent is unavailable right now.', data: { status: 'failed' } });
-      }
-      state.agent.busy = false;
-      renderContext();
-    };
-    mount.querySelector('[data-agent-send]')?.addEventListener('click', send);
-    input?.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); }
-    });
-    const scroll = mount.querySelector('[data-agent-scroll]');
-    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+        const data = await commsApi().search(orgId(), { q: query, limit: 30, ...(channel ? { channel } : {}) });
+        if (sequence !== state.searchSeq || state.query.trim() !== query) return;
+        state.searchHits = Array.isArray(data?.results) ? data.results : [];
+        state.searchFor = query;
+        updateList();
+      } catch (_) { /* the loaded conversations still filter */ }
+    }, 350);
+  }
+  function searchHitKey(hit){ return hit.channel === 'call' ? `call:${hit.id}` : String(hit.conversation_id || ''); }
+  function shownSearchHits(rows){
+    if (!state.searchFor || state.searchFor !== state.query.trim()) return [];
+    const shown = new Set(rows.map((entry) => String(entry.row.id)));
+    const seen = new Set();
+    return state.searchHits.filter((hit) => {
+      const key = searchHitKey(hit);
+      const id = hit.channel === 'call' ? String(hit.id || '') : String(hit.conversation_id || '');
+      if (!id || seen.has(key) || shown.has(id)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 20);
+  }
+  function searchHitHtml(hit){
+    const channel = String(hit.channel || '');
+    const icon = channel === 'call' ? 'fa-phone' : channel === 'sms' ? 'fa-comment-sms' : channel === 'webchat' ? 'fa-message' : 'fa-envelope';
+    const party = hit.direction === 'inbound' ? hit.sender : (Array.isArray(hit.recipients) ? hit.recipients[0] : null);
+    const name = hit.contact_name || party?.name || party?.address || party?.phone || hit.customer_number || hit.subject || (channel === 'sms' ? 'Text' : channel === 'call' ? 'Call' : 'Email');
+    const preview = String(hit.snippet || hit.text || hit.subject || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+    return `<button type="button" class="fmchat-row fmchat-hit" data-search-hit="${esc(searchHitKey(hit))}" data-hit-id="${esc(channel === 'call' ? hit.id : hit.conversation_id)}" data-hit-kind="${esc(channel)}">
+      <div class="fmchat-row-top">
+        <span class="fmchat-row-name"><span class="fmchat-row-channel"><i class="fas ${icon}"></i></span><span>${esc(name)}</span></span>
+        <span class="fmchat-row-time">${esc(timeAgo(hit.created_at))}</span>
+      </div>
+      <span class="fmchat-row-preview">${esc(preview)}</span>
+    </button>`;
+  }
+
+  // --- Layout by the inbox's own width (GP-687) -------------------------------
+  // wide: list, conversation and details; mid: list and conversation; phone: one at a time. Read from a ResizeObserver's
+  // entry (no layout read of our own) and written only when it changes.
+  let sizeObserver = null;
+  const sizeFor = (width) => width <= 760 ? 'phone' : width <= 980 ? 'mid' : 'wide';
+  function applySize(width){
+    const shell = $('.fmchat-shell', state.root);
+    if (!shell || !(width > 0)) return;
+    const size = sizeFor(width);
+    if (shell.dataset.size !== size) shell.dataset.size = size;
+  }
+  function watchSize(){
+    const shell = $('.fmchat-shell', state.root);
+    if (!shell) return;
+    if (!shell.dataset.size) shell.dataset.size = window.matchMedia?.('(max-width:820px)')?.matches ? 'phone' : 'wide';
+    if (typeof ResizeObserver !== 'function') return;
+    sizeObserver?.disconnect();
+    sizeObserver = new ResizeObserver((entries) => { const entry = entries[entries.length - 1]; applySize(entry?.contentRect?.width || 0); });
+    sizeObserver.observe(shell);
   }
 
   function schedulePoll(){
@@ -1404,9 +1516,9 @@
     const filterChanged=filter!==state.filter,channelChanged=channel!==state.channel;
     state.filter=filter;state.channel=channel;
     if(state.mounted){
-      $$('[data-filter]',state.root).forEach(btn=>btn.classList.toggle('active',btn.dataset.filter===filter));
+      syncFilterControls();
       $$('[data-channel]',state.root).forEach(btn=>btn.classList.toggle('active',btn.dataset.channel===channel));
-      if(filterChanged)void loadInbox({reset:true}).catch(()=>{});else if(channelChanged)updateList();
+      if(filterChanged)void loadInbox({reset:true}).catch(()=>{});else if(channelChanged){updateList();scheduleSearch();}
     }
     const target = String(route.chatConversation || '');
     if (target && target !== state.activeId && state.mounted) void openConversation(target, { fromRoute: true });
@@ -1422,8 +1534,41 @@
   });
   document.addEventListener('visibilitychange', () => schedulePoll());
 
+  // GP-687: the page's assistant (top bar button: docked beside the tab, the tray, or the phone agent bar) is the inbox's
+  // agent. Each turn it is told what the inbox shows and which conversation is open (Portal.assistantContext: short
+  // strings, untrusted navigation metadata), and reads or answers it with the published comms actions.
+  function assistantDetail(){
+    const clip = (value, max = 160) => String(value ?? '').trim().slice(0, max);
+    const detail = { inbox_channel: state.channel, inbox_filter: state.filter };
+    if (state.query.trim()) detail.inbox_search = clip(state.query, 120);
+    if (!state.activeId) return detail;
+    detail.conversation_id = clip(state.activeId, 120);
+    detail.conversation_channel = state.activeKind;
+    if (state.activeKind === 'webchat') {
+      const visitor = state.detail?.visitor || {};
+      if (visitor.name || visitor.email) detail.conversation_with = clip(visitor.name || visitor.email);
+      return detail;
+    }
+    const conversation = state.commsDetail || {};
+    const title = state.activeKind === 'email' ? conversation.subject : '';
+    if (title) detail.conversation_subject = clip(title);
+    const customer = (Array.isArray(conversation.participants) ? conversation.participants : []).find((p) => String(p?.type || '') !== 'internal');
+    if (customer?.name || customer?.address || customer?.phone) detail.conversation_with = clip(customer.name || customer.address || customer.phone);
+    if (conversation.project_id) detail.conversation_project_id = clip(conversation.project_id, 120);
+    if (conversation.project_title) detail.conversation_project = clip(conversation.project_title);
+    if (conversation.status) detail.conversation_status = clip(conversation.status, 40);
+    return detail;
+  }
+  let releaseAssistantContext = null;
+  function registerAssistantContext(){
+    if (releaseAssistantContext || typeof window.Portal?.assistantContext?.set !== 'function') return;
+    const releases = ['chat', 'chat.inbox'].map((tab) => window.Portal.assistantContext.set(tab, assistantDetail));
+    releaseAssistantContext = () => releases.forEach((release) => release?.());
+  }
+
   function mountInbox(root, options={}){
     state.placementTab=options.tab || 'chat';
+    registerAssistantContext();
     // The inbox owns one conversation/draft session. Multiple placements attach
     // that same session instead of creating competing pollers or losing drafts.
     if (state.root) {
@@ -1470,8 +1615,8 @@
       if (on && !registered) {
         registered = true;
         window.Portal.apps.registerPortalApp({ id: 'portal.chat', tabId: 'chat', title: (globalThis.PlatformLanguage?.text("chat","m_643fa01aa77d59","Communications") ?? "Communications"), terminologyKey: 'chat.portal_tab', icon: 'fa-inbox', order: 23, fullBleed: true, mount });
-        window.AppChrome.registerGroup({id:'communications',parent:'portal.chat',routeParam:'communicationsView',title:'Communications',icon:'fa-comments',default:'inbox',
-          settings:[{id:'setup',title:'Phone setup'},{id:'layout',title:'App layout'}],
+        window.AppChrome.registerGroup({id:'communications',parent:'portal.chat',routeParam:'communicationsView',title:(globalThis.PlatformLanguage?.text("chat","m_643fa01aa77d59","Communications") ?? "Communications"),icon:'fa-comments',default:'inbox',
+          settings:[{id:'setup',title:(globalThis.PlatformLanguage?.text("chat","m_4b0a902bd57893","Phone setup") ?? "Phone setup")},{id:'layout',title:(globalThis.PlatformLanguage?.text("chat","m_9ab26fbc6d51de","App layout") ?? "App layout")}],
           // FM-550: the short name is what the tab strip shows when the full names do not fit.
           members:[['inbox','Inbox','fa-inbox','Inbox'],['lists','Call lists','fa-list-check','Lists'],['followups','Follow-ups','fa-calendar-check','Follow'],['history','History','fa-clock-rotate-left','History'],['center','Call center','fa-headset','Center'],['scripts','Call scripts','fa-file-lines','Scripts']].map(([id,title,icon,short])=>({id,title,icon,short,...(id==='center'?{defaultPlacement:'standalone',available:()=>window.Portal?.CommunicationsUI?.voiceOn?.()!==false}:{})})),
           mount:(view,context)=>window.Portal.CommunicationsWorkspace.mount(context.root || context.roots.main,{standalone:view,mountInbox})});
