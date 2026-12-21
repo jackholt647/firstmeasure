@@ -74,7 +74,7 @@ export function trackerClient({ fetch: doFetch = (...a) => fetch(...a), storage 
  * What Go sends. What is typed (often dictated) is always the description, never the title: the issue goes untitled
  * and Tracker's titler names it, as Tracker's own quick add does. The screenshot and where it was filed from follow.
  */
-export function composeIssue(text, { workspaceId, screenshotUrl = '', page = '', viewport = '', app = '', setup = null, editMode = null } = {}) {
+export function composeIssue(text, { workspaceId, screenshotUrl = '', screenshotUrls = [], page = '', viewport = '', app = '', setup = null, editMode = null } = {}) {
   const body = String(text || '').trim();
   const context = [page && `Page: ${page}`, viewport && `Screen: ${viewport}`, app && `App: ${app}`].filter(Boolean).join(' · ');
   // The setup on screen, in the form the Tracker router reads to show the working spinner in it at once
@@ -82,7 +82,7 @@ export function composeIssue(text, { workspaceId, screenshotUrl = '', page = '',
   const setupLine = setup?.id ? `Setup: \`${setup.id}${setup.step ? `/${setup.step}` : ''}\`${setup.page ? ` (page \`${setup.page}\`)` : ''}` : '';
   // Edit mode on while filing (docs/architecture/edit-mode.md): what was selected and the size of the draft.
   const editLine = editMode ? `Edit mode: \`${[editMode.target, editMode.item].filter(Boolean).join('/') || 'nothing selected'}\`, draft: ${Number(editMode.changes) || 0} changes` : '';
-  const parts = [body, setupLine, editLine, screenshotUrl ? `![Screenshot](${screenshotUrl})` : '', context ? `_Filed from the dev tray. ${context}_` : ''].filter(Boolean);
+  const parts = [body, setupLine, editLine, ...[screenshotUrl, ...screenshotUrls].filter(Boolean).map((url) => `![Screenshot](${url})`), context ? `_Filed from the dev tray. ${context}_` : ''].filter(Boolean);
   return { project: workspaceId, status: 'Ready', description: parts.join('\n\n') };
 }
 

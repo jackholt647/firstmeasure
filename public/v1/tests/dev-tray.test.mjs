@@ -147,6 +147,9 @@ test('composeIssue: what is typed is the description, untitled for the titler; s
   assert.equal('title' in short, false);
   assert.equal(short.status, 'Ready');
   assert.equal(short.description, 'Save button overlaps the map\n\n![Screenshot](https://tracker.1m8.ai/uploads/a.jpg)\n\n_Filed from the dev tray. Page: /portal/#projects · Screen: 390×844 · App: FirstMate android 1.0.9_');
+  // Several pictures (screenshots and uploads), each its own image, in the order they were added.
+  assert.equal(composeIssue('Two views', { workspaceId: 'w', screenshotUrls: ['https://tracker.1m8.ai/uploads/a.jpg', 'https://tracker.1m8.ai/uploads/b.png'] }).description,
+    'Two views\n\n![Screenshot](https://tracker.1m8.ai/uploads/a.jpg)\n\n![Screenshot](https://tracker.1m8.ai/uploads/b.png)');
   const long = composeIssue('First line\nSecond line', { workspaceId: 'w' });
   assert.equal('title' in long, false);
   assert.equal(long.description, 'First line\nSecond line');
