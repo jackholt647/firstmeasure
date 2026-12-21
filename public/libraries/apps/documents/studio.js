@@ -28,6 +28,10 @@
     return url.href;
   }
   /** Marketing's own file has no version of its own in the address: studio.js's would name an older copy of it. */
+  // The sections the studio's route names (folders are 'folder' plus studioFolder).
+  const STUDIO_SECTIONS = ['templates', 'workflows', 'themes', 'websites', 'portal', 'brand-kit', 'settings'];
+  // The web editor's own route keys (apps/web-editor/app.js ROUTE_KEYS), cleared on a change of section.
+  const WEB_ROUTE_CLEAR = { webSite: null, webPage: null, webView: null, webDomains: null };
   const marketingModule = () => import(new URL('./marketing.js', new URL(SCRIPT_URL || '/libraries/apps/documents/studio.js', window.location.href)).href);
 
   // ------------------------------------------------------------- utilities
@@ -271,8 +275,9 @@
       destroyed: false,
       active: true,
       sidebarCompactRelease: null,
-      tab: 'templates',              // 'templates' | 'workflows' | 'themes' | 'brand-kit' | 'folder:<id>'
+      tab: 'templates',              // 'templates' | 'workflows' | 'themes' | 'websites' | 'portal' | 'brand-kit' | 'folder:<id>'
       brandKit: null,
+      web: null,                     // the web editor shown in Websites or Portal: { section, body, host, handle }
       view: 'list',                  // 'list' | 'template' | 'workflow' | 'theme' | 'folder_item'
       workflows: null,
       // folders (Marketing + custom tabs) and their items
@@ -333,9 +338,10 @@
       const value = cleanText(tab);
       const folderId = value.startsWith('folder:') ? value.slice('folder:'.length) : '';
       return {
-        studioSection: folderId ? 'folder' : (['templates', 'workflows', 'themes', 'brand-kit', 'settings'].includes(value) ? value : 'templates'),
+        studioSection: folderId ? 'folder' : (STUDIO_SECTIONS.includes(value) ? value : 'templates'),
         studioFolder: folderId || null,
         studioDocument: null,
+        ...WEB_ROUTE_CLEAR,
         ...extra
       };
     }
@@ -347,7 +353,49 @@
       const method = options.replace ? 'replace' : 'push';
       navigation[method]?.(patch, {
         source: options.source || 'documents-studio',
-        ownedKeys: ['studioSection', 'studioFolder', 'studioDocument']
+        ownedKeys: ['studioSection', 'studioFolder', 'studioDocument', ...Object.keys(WEB_ROUTE_CLEAR)]
+      });
+    }
+
+    // Websites and Portal: the web editor (apps/web-editor/app.js), loaded when one of them first opens. Websites are
+    // their own switch (apps.web_editor) under Templates; Portal is the customer-portal site's pages.
+    const webSectionOn = (section) => capabilityEnabled('apps.web_editor') && (section === 'websites'
+      ? capabilityEnabled('web_editor.public_sites')
+      : capabilityEnabled('web_editor.portal_pages') && capabilityEnabled('platform.customer_portal'));
+
+    function destroyWebSection(){
+      const web = state.web;
+      state.web = null;
+      if (!web) return;
+      try { web.handle?.destroy?.(); } catch (error) { console.warn('Could not close the web editor', error); }
+      web.body?.classList.remove('fmdx-body-web');
+      root.querySelector(':scope > [data-studio-lists]')?.removeAttribute('data-web-editing');
+    }
+
+    function renderWebSection(body, section){
+      const open = state.web;
+      if (open && open.section === section && open.body === body && body.contains(open.host)) return;
+      destroyWebSection();
+      body.classList.add('fmdx-body-web');
+      body.innerHTML = `<div class="fmdx-web-host"><div class="fmdx-state"><div class="fmdx-spinner"></div></div></div>`;
+      const web = state.web = { section, body, host: body.firstElementChild, handle: null };
+      const shell = root.querySelector(':scope > [data-studio-lists]');
+      // Through the runtime, by the service's id: it loads the editor's files (manifest templates.websites) once.
+      Promise.resolve(runtime.prepare?.('templates.websites')).then((app) => {
+        if (state.web !== web || state.destroyed) return;
+        if (typeof app?.mount !== 'function') throw new Error('The website editor did not load.');
+        web.host.innerHTML = '';
+        web.handle = app.mount({
+          ...context,
+          root: web.host,
+          panelRoot: web.host,
+          roots: { main: web.host },
+          embed: { section, onView: (view) => shell?.toggleAttribute('data-web-editing', view === 'editor') }
+        });
+      }).catch((error) => {
+        if (state.web !== web) return;
+        web.host.innerHTML = `<div class="fmdx-state"><strong>${esc(errorMessage(error, 'Could not load.'))}</strong><button type="button" class="fmdx-btn" data-web-retry><i class="fas fa-rotate-right"></i></button></div>`;
+        web.host.querySelector('[data-web-retry]')?.addEventListener('click', () => { destroyWebSection(); renderWebSection(body, section); });
       });
     }
 
@@ -655,6 +703,7 @@
     function openStudioNew(trigger){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       if (isFolderTab()) { const folder = currentFolder(); if (folder) openNewFolderItemModal(folder); return; }
+      if (state.tab === 'websites' || state.tab === 'portal') { state.web?.handle?.create?.(); return; }
       if (state.tab === 'workflows' && capabilityEnabled('documents.workflow_authoring')) { openNewWorkflowModal(); return; }
       if (state.tab === 'themes' && capabilityEnabled('documents.theme_authoring')) { openNewThemeModal(); return; }
       if (state.tab !== 'brand-kit' && state.tab !== 'settings') { openNewTemplateModal(); return; }
@@ -674,6 +723,9 @@
       const canAuthorThemes = capabilityEnabled('documents.theme_authoring');
       if (state.tab === 'workflows' && !canAuthorWorkflows) state.tab = 'templates';
       if (state.tab === 'themes' && !canAuthorThemes) state.tab = 'templates';
+      const canWebsites = webSectionOn('websites');
+      const canPortal = webSectionOn('portal');
+      if ((state.tab === 'websites' && !canWebsites) || (state.tab === 'portal' && !canPortal)) state.tab = 'templates';
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       // The shared app header (AppChrome.header, as My Projects, Feed, Feedback and Financials): the icon and title top
       // left, the studio's sections as the shared tab strip beside it (full width under the title on a phone), and the
@@ -684,6 +736,8 @@
         ...(canAuthorWorkflows ? [{ id:'workflows', title:lt('m_caa1a5770356df', 'Workflows').trim(), short:lt('studio_tab_workflows_short', 'Flows'), icon:'fa-list-check' }] : []),
         ...(canAuthorThemes ? [{ id:'themes', title:lt('m_8c3b47976bfe5d', 'Themes').trim(), icon:'fa-palette' }] : []),
         ...folders.map((folder) => ({ id:`folder:${cleanText(folder.id)}`, title:firstText(folder.label, 'Folder'), icon:firstText(folder.icon, 'fa-folder') })),
+        ...(canWebsites ? [{ id:'websites', title:lt('studio_tab_websites', 'Websites'), short:lt('studio_tab_websites_short', 'Web'), icon:'fa-globe' }] : []),
+        ...(canPortal ? [{ id:'portal', title:lt('studio_tab_portal', 'Portal'), icon:'fa-id-badge' }] : []),
         { id:'brand-kit', title:lt('studio_tab_branding', 'Branding'), short:lt('studio_tab_brand_short', 'Brand'), icon:'fa-swatchbook' }
       ];
       const openFolder = currentFolder();
@@ -741,6 +795,8 @@
         body.classList.add('fmdx-studio-enter');
         body.scrollTop = 0;
       }
+      if (state.tab === 'websites' || state.tab === 'portal') { renderWebSection(body, state.tab); return; }
+      destroyWebSection();
       if (state.tab === 'brand-kit') { renderBrandKit(body); return; }
       if (state.tab === 'settings') { renderStudioSettings(body); return; }
       if (state.loading && state.templates === null) {
@@ -3149,7 +3205,7 @@
 
     async function applyStudioRoute(route){
       if (cleanText(route?.tab) !== 'documents_studio') return;
-      const section = ['templates', 'workflows', 'themes', 'brand-kit', 'settings', 'folder'].includes(cleanText(route?.studioSection))
+      const section = [...STUDIO_SECTIONS, 'folder'].includes(cleanText(route?.studioSection))
         ? cleanText(route.studioSection)
         : 'templates';
       const folderId = cleanText(route?.studioFolder);
@@ -3169,6 +3225,7 @@
       }
 
       if (state.view === 'folder_item') await closeFolderItemEditor({ fromRoute:true });
+      if (state.tab === nextTab && state.web) return;
       state.tab = nextTab;
       if (state.view === 'list') render();
     }
@@ -3199,6 +3256,7 @@
     return {
       setActive(active){
         state.active = active !== false;
+        state.web?.handle?.setActive?.(state.active);
         if (!state.active) { closeFloatingMenu(); releaseEditorSidebar(); window.Portal?.topbar?.releaseLeft?.(folderItemTopbarOwner); }
         else if (state.view !== 'list') { requestEditorSidebar(); syncFolderItemHeaderHost(); }
         if (active && state.view === 'list') loadLists();
@@ -3221,6 +3279,7 @@
         destroyWorkflowAgent();
         destroyTemplateEditor();
         destroyFolderItemEditor();
+        destroyWebSection();
         releaseEditorSidebar();
         root.innerHTML = '';
       }

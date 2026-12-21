@@ -193,12 +193,12 @@
       ])
     ], { handoff:{ tab:'equipment' }, capabilityValues:(values) => ({ 'equipment.scheduling':array(values.equipment_tools).includes('scheduling'), 'equipment.maintenance':array(values.equipment_tools).includes('maintenance'), 'equipment.meters':array(values.equipment_tools).includes('meters'), 'equipment.operators':array(values.equipment_tools).includes('operators'), 'equipment.costing':array(values.equipment_tools).includes('costing'), 'equipment.custody':array(values.equipment_tools).includes('custody') }) }),
 
-    workflow('apps.web_editor', 'Web Editor', 'optional', 'fa-globe', 'Choose the first design surface without changing website, domain, or hosting setup.', [
+    workflow('apps.web_editor', 'Websites', 'optional', 'fa-globe', 'Choose the first design surface without changing website, domain, or hosting setup.', [
       step('surface', 'Design surface', 'What do you want to design first?', 'This lightweight preference flow does not alter the separately managed website or domain workflows.', [
         field('web_surface', 'Starting surface', 'radio', { required:true, defaultValue:'public', options:[option('public','Public website'),option('portal','Customer portal pages'),option('explore','Explore the editor first')] }),
         field('web_owner', 'Design owner email', 'email', { required:true })
       ])
-    ], { handoff:{ tab:'web_editor' } }),
+    ], { handoff:{ tab:'documents_studio' } }),
 
     // Registered legacy surfaces that are not currently discoverable capability
     // apps. Keeping them in the same inventory makes future catalog promotion a

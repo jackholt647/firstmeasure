@@ -905,13 +905,13 @@
       }
       const navigation=window.Portal?.navigation;
       if (!navigation?.push || !navigation?.applyCurrent) {
-        state.error='Web Editor could not be opened. Refresh the portal and try again.';
+        state.error='Websites could not be opened. Refresh the portal and try again.';
         render();
         return;
       }
       navigation.push(
-        { tab:'web_editor', sub:'', workflow:'', workflow_step:'', site:websiteId, page:'', view:'', domainSettings:'' },
-        { source:'domain-onboarding-open-website', ownedKeys:['tab','site'] }
+        { tab:'documents_studio', sub:'', workflow:'', workflow_step:'', studioSection:'websites', webSite:websiteId, webPage:'', webView:'', webDomains:'' },
+        { source:'domain-onboarding-open-website', ownedKeys:['tab','studioSection','webSite'] }
       );
       await navigation.applyCurrent({ source:'domain-onboarding-open-website', force:true });
       wizard?.close?.({ fromRoute:true });
@@ -1167,7 +1167,7 @@ ${String(emailRecordsHtml(domain))}
         pane.querySelectorAll('[data-open-website]').forEach((button)=>button.addEventListener('click',()=>{
           const websiteId=clean(button.dataset.openWebsite);
           if(options.onOpenWebsite)options.onOpenWebsite(websiteId);
-          else window.Portal?.navigation?.navigate?.({tab:'web_editor',site:websiteId,page:'',domainSettings:''},{source:'domains-open-website',ownedKeys:['tab','site']});
+          else window.Portal?.navigation?.navigate?.({tab:'documents_studio',studioSection:'websites',webSite:websiteId,webPage:'',webDomains:''},{source:'domains-open-website',ownedKeys:['tab','studioSection','webSite']});
         }));
         pane.querySelectorAll('[data-domain-toggle]').forEach((button)=>button.addEventListener('click',async()=>{
           const domain=domains.find((entry)=>clean(entry.domain)===selectedDomain);
