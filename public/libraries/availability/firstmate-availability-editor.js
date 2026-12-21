@@ -66,7 +66,7 @@
       .fa-av-day.closed>b{color:var(--av-faint)}
       .fa-av-ranges{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
       .fa-av-range{display:inline-flex;align-items:center;gap:3px}
-      .fa-av-range input{width:88px;height:28px;padding:0 4px;border:1px solid var(--av-line);border-radius:7px;background:var(--av-panel);color:var(--av-text);font:inherit;font-variant-numeric:tabular-nums}
+      .fa-av-range input{width:auto;min-width:112px;height:28px;padding:0 6px;border:1px solid var(--av-line);border-radius:7px;background:var(--av-panel);color:var(--av-text);font:inherit;font-variant-numeric:tabular-nums}
       .fa-av-range .fa-av-icon{width:22px;height:22px;font-size:11px;opacity:0;transition:opacity .12s}
       .fa-av-day:hover .fa-av-range .fa-av-icon,.fa-av-range .fa-av-icon:focus-visible{opacity:1}
       .fa-av-any{color:var(--av-muted);font-weight:600}
@@ -86,7 +86,7 @@
       .fa-av-form{display:grid;gap:10px;padding:12px;border:1px solid var(--av-line);border-radius:12px;background:var(--av-soft)}
       .fa-av-form .fa-av-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
       .fa-av-form label.fa-av-field{display:grid;gap:3px;font-size:11px;font-weight:650;color:var(--av-muted)}
-      .fa-av-form input[type=date],.fa-av-form input[type=time],.fa-av-form input[type=datetime-local],.fa-av-form input[type=text],.fa-av-form select{height:30px;padding:0 8px;border:1px solid var(--av-line);border-radius:7px;background:var(--av-panel);color:var(--av-text);font:inherit}
+      .fa-av-form input[type=date],.fa-av-form input[type=time],.fa-av-form input[type=datetime-local],.fa-av-form input[type=text],.fa-av-form select{min-width:0;height:30px;padding:0 8px;border:1px solid var(--av-line);border-radius:7px;background:var(--av-panel);color:var(--av-text);font:inherit}
       .fa-av-form input[type=text]{min-width:0;flex:1}
       .fa-av-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--av-line);border-radius:999px;background:var(--av-panel);color:var(--av-strong);font:inherit;font-size:12px;font-weight:650;cursor:pointer}
       .fa-av-chip[aria-pressed="true"]{border-color:var(--av-accent);background:color-mix(in srgb,var(--av-accent) 10%,var(--av-panel));color:var(--av-accent)}

@@ -160,7 +160,13 @@
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
   "libraries/doc-editor/firstmate-doc-editor.js": [
-   "libraries/doc-editor/widget-tray.js"
+   "libraries/doc-editor/widget-tray.js",
+   "libraries/doc-fields/variable-blocks.js",
+   "libraries/doc-fields/doc-fields.js"
+  ],
+  "libraries/doc-editor/widget-tray.js": [
+   "libraries/doc-fields/variable-blocks.js",
+   "libraries/doc-fields/doc-fields.js"
   ],
   "libraries/doc-fields/doc-fields.js": [
    "libraries/doc-fields/variable-blocks.js"
@@ -335,6 +341,7 @@
   "libraries/crew-api/crew-api.js",
   "libraries/custom-fields/firstmate-custom-fields.js",
   "libraries/date-time-picker/date-time-picker.js",
+  "libraries/day-view/day-view.js",
   "libraries/doc-agent/doc-agent.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
   "libraries/doc-editor/sample-previews.js",
