@@ -569,7 +569,8 @@
     }
     /** A call script made in the flow editor (a `call` flow no workflow compiled) becomes a call script workflow under its id. */
     async function convertFlowScripts(){
-      const flows=window.FirstMateFlows,docs=window.DocumentsAPI,editor=window.FMWorkflowEditor;
+      // The flow library loads when something first needs it (docs/architecture/lazy-apps.md).
+      const flows=window.FirstMateFlows||await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlows')).catch(()=>null)||window.FirstMateFlows,docs=window.DocumentsAPI,editor=window.FMWorkflowEditor;
       if(!flows?.api||!docs?.workflows||!editor?.stepFromLines)return;
       const [list,scripts]=await Promise.all([flows.api('/flows'),docs.workflows.list(ui.org(),{purpose:'call_script'})]);
       if(!list?.can_edit||!scripts?.can_edit)return;
@@ -580,8 +581,8 @@
         if(!def||def.metadata?.call_script_workflow)continue;
         const id=String(head.id).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').slice(0,96);
         if(made.has(id))continue;
-        const INPUT={text:'text',paragraph:'textarea',number:'number',money:'currency',percent:'percent',date:'date',select:'select',multi:'multi_select',yes_no:'boolean',phone:'text',email:'text',address:'text'};
-        const item=(block,kind)=>({kind,label:block.label||block.key,writes:`params.${String(block.key||block.id).replace(/[^A-Za-z0-9_]/g,'_')}`,required:block.required===true,
+        const INPUT={text:'text',paragraph:'text',number:'number',money:'currency',percent:'percent',date:'date',select:'select',multi:'multi_select',yes_no:'boolean',phone:'text',email:'text',address:'text'};
+        const item=(block,kind)=>({kind,label:block.label||block.key,...(block.input==='paragraph'?{presentation:{multiline:true}}:{}),writes:`params.${String(block.key||block.id).replace(/[^A-Za-z0-9_]/g,'_')}`,required:block.required===true,
           ...(block.placeholder?{placeholder:block.placeholder}:{}),...(block.description?{description:block.description}:{}),
           ...((block.options||[]).length?{options:block.options.map(o=>({value:String(o.value??o.id),label:o.label||String(o.id)}))}:{})});
         const lines=block=>block.kind==='say'||block.kind==='note'?(block.text?[{say:block.text}]:[])
