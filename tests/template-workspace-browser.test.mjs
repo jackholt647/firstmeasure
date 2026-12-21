@@ -43,7 +43,7 @@ const PAGE = (options) => `<!doctype html><html><head><meta charset="utf-8"><met
   window.__elsewhere = (change) => { const next = copy(server.draft || server.published); change(next); server.draft = next; bump(); topics['documents.template.tpl_1']?.({}); };
   window.PlatformRealtime = { subscribe: (org, topic, fn) => { topics[topic] = fn; return () => { delete topics[topic]; }; } };
   const caps = { 'documents.templates_studio': true, 'documents.designer_profile': true, 'documents.advanced_definition_editing': true, 'documents.agent': true, 'documents.esign': true, 'documents.payments': true };
-  window.Portal = { appFlags: { current: () => ({}), has: () => true }, capabilities: { current: () => ({ effective_by_key: caps }), value: (key, fallback) => fallback }, ui: { showToast: (...args) => (window.__toasts ||= []).push(args) } };
+  window.Portal = { appFlags: { current: () => ({}), has: () => true }, capabilities: { current: () => ({ effective_by_key: caps }), value: (key, fallback) => fallback }, ui: { showToast: (...args) => (window.__toasts ||= []).push(args) }, topbar: { hidePhoneSearch: (tab) => { (window.__searchHidden ||= []).push(tab); return () => window.__searchHidden.push('released:' + tab); } } };
   window.__APP = { userOrgId: 'org_1', orgName: 'Sample Roofing' };
   window.DocumentsAPI = {
     catalog: { get: async () => ({ widgets: [], types: [{ id: 'proposal', label: 'Proposal' }], themes: [], fonts: [], capabilities: caps }) },
@@ -403,10 +403,25 @@ test('a phone opens on the document, and the workspace is drawn again when the w
     await page.waitForTimeout(600);
     assert.ok((await box(page, '.fmde-canvas')).height > 380, 'the document has the height');
     await shot('phone-agent');
+    // GP-685: one row: the way back, the name and a short version in the workspace's title; no header search.
+    const title = page.locator('.fmaf.is-phone>.fmaf-head .fmaf-titles.fmte-titled');
+    assert.equal(await title.locator('[data-tpl-name]').inputValue(), 'Roof Proposal');
+    assert.equal(await page.locator('[data-tpl-name]').count(), 1, 'the name is drawn once');
+    assert.equal(await title.locator('h2').isVisible(), false, 'the flow title gives way to the name');
+    assert.equal((await title.locator('.fmte-ver').innerText()).trim(), 'V3');
+    assert.ok((await box(page, '.fmaf.is-phone>.fmaf-head')).height <= 60, 'the title row stays one row');
+    assert.equal(await page.locator('.fmte-ver-pop').isVisible(), false);
+    await title.locator('.fmte-ver').click();
+    assert.match(await page.locator('.fmte-ver-pop').innerText(), /Published v3/);
+    await page.mouse.click(200, 600);
+    assert.equal(await page.locator('.fmte-ver-pop').isVisible(), false, 'a tap elsewhere closes the state');
+    assert.deepEqual(await page.evaluate(() => window.__searchHidden), ['documents_studio']);
     await page.locator('[data-fmaf-view="chat"]').click();
     await page.locator('.fmaf[data-view=chat]').waitFor();
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.locator('.fmaf.is-canvas .fmde-canvas').waitFor();
     assert.equal(await page.locator('.fmaf.is-phone').count(), 0);
+    assert.equal(await page.locator('.fmte-titled').count(), 0, 'a desktop keeps the name in its own row');
+    assert.equal(await page.locator('.fmte-ver').count(), 0);
   });
 });
