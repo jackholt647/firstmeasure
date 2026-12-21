@@ -1147,7 +1147,9 @@ schedule, the CRM and the assistant) is a flow, so its look can be restyled and 
   A phone walks them one step at a time; a page (wider screens) shows them at once: Type and Project on the left,
   Time on the right, the booking so far as chips in the footer beside Create event (a type that needs a project marks
   Project and its chip in red until one is chosen), New project and Advanced as sheets from the right, and what was
-  made in place of the panels. A page starts with the type used last. Jack's rule for this pop-up: it explains itself
+  made in place of the panels. A page starts with the type used last. It wears the agentic workflows' look
+  (`agentic_workspace`): a window over the blurred page, the flow's icon in a tinted mark beside its name, no header or
+  footer bars, plain headings, one white canvas, sheets as the workspace's side editor. Jack's rule for this pop-up: it explains itself
   by design (colour, selection, layout), never with instruction text; a control without a label gets a tooltip.
 - **The style** `booking_dialog` (`flows/styles.ts`, `libraries/flows/styles/booking-dialog.js`, the look in
   `appointment-booking/booking.css`): the dialog, the head (the flow's name, a head action a block asks for: Advanced,
