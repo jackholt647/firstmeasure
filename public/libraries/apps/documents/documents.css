@@ -1272,6 +1272,22 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-template-workspace{background:var(--fm-bg,#f2f4f7)}
 .fmdx-template-solo{position:absolute;inset:0;padding:14px 18px 12px}
 @media(max-width:600px){.fmdx-template-solo{padding:8px 8px 4px}}
+/* New's workspace (studio.js openMaker, GP-707): the agent asks what to make, and the picker sits beside it on the page,
+   where the editor will open; the header row is the way back and what is being made. */
+.fmdx-make-workspace{background:var(--fm-bg,#f2f4f7)}
+.fmdx-make-workspace [data-fmaf-chips]{display:none}
+.fmdx-make-title{font-size:15px;font-weight:750;color:var(--fm-text,#101828);padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmdx-make{box-sizing:border-box;height:100%;overflow:auto;padding:4px 2px 18px}
+.fmdx-make-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;max-width:980px}
+.fmdx-make-grid.is-themes{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.fmdx-make .fmdx-pick-card{background:var(--fm-surface,#fff);color:var(--fm-text,#111827);border-color:var(--fm-border,#e4e7ec)}
+.fmdx-make [data-make-option][disabled]{cursor:default;opacity:.55}
+.fmdx-make [data-make-option].is-making{opacity:1;border-color:var(--fmdx-primary,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--fmdx-primary,#d93025) 14%,transparent)}
+.fmdx-make [data-make-option].is-making .fmdx-pick-icon i::before{content:"\f1ce";display:inline-block;animation:fa-spin 1s linear infinite}
+.fmdx-make-more{appearance:none;border:0;background:none;margin-top:14px;padding:6px 2px;display:inline-flex;align-items:center;gap:8px;font:600 12.5px/1.2 inherit;color:var(--primary-readable,var(--fmdx-primary,#1570ef));cursor:pointer}
+.fmdx-make-more:hover{text-decoration:underline}
+.fmaf.is-phone .fmdx-make{height:auto;overflow:visible;padding:0}
+.fmaf.is-phone .fmdx-make-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 /* The header row matches the template's: the way back, the name, its state. */
 .fmdx-theme-workspace .fmaf .fmdx-theme-name{margin-left:0;font-size:15px;font-weight:750;max-width:100%;min-width:60px;text-overflow:ellipsis;flex:0 1 auto;border-radius:9px;padding:6px 8px}
 .fmdx-theme-workspace .fmaf .fmdx-theme-save{font-size:11.5px;font-weight:600;flex:0 0 auto}
