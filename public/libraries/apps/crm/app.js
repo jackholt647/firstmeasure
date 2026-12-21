@@ -901,7 +901,6 @@
       // When the old contents are out: automations fade at once; cards slide out last first, a step apart.
       const leaveFor = Math.max(...pairs.map((p) => from === 'board' ? (Math.max(p.leaving.length, 1) - 1) * MORPH.out + 200 : 180));
       const glideAt = Math.min(420, Math.max(120, leaveFor - 100)), landAt = glideAt + MORPH.glide;
-      const glides = [];
       // Then write: the stand-in boxes, each the old box over the new one, at the old place and size.
       pairs.forEach((p, i) => {
         const a = p.s.copy.cloneNode(true), b = p.t.el.cloneNode(true);
@@ -922,7 +921,7 @@
           if (list) anim(list, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(6px)' }], { duration: 180, easing: 'ease-in' });
         }
         // The box glides to its new place and size; its face turns into the new one on the way.
-        glides.push(anim(g, [{ transform: `translate(${x0}px,${y0}px)`, width: `${p.s.rect.width}px`, height: `${p.s.rect.height}px` }, { transform: `translate(${x1}px,${y1}px)`, width: `${p.rect.width}px`, height: `${p.rect.height}px` }], { duration: MORPH.glide, delay: glideAt, easing: 'cubic-bezier(.45,0,.2,1)' }));
+        anim(g, [{ transform: `translate(${x0}px,${y0}px)`, width: `${p.s.rect.width}px`, height: `${p.s.rect.height}px` }, { transform: `translate(${x1}px,${y1}px)`, width: `${p.rect.width}px`, height: `${p.rect.height}px` }], { duration: MORPH.glide, delay: glideAt, easing: 'cubic-bezier(.45,0,.2,1)' });
         anim(a, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: glideAt + 40, easing: 'linear' });
         anim(b, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: glideAt, easing: 'linear' });
         // The real box shows when the stand-in lands; its contents flow in from the left, top down, overlapping.
@@ -937,7 +936,7 @@
       content.style.opacity = '';
       Promise.all(m.anims.map((a) => a.finished)).then(() => { if (morph === m) endMorph(); }, () => {});
       // The layer itself goes as the boxes land, so nothing over the page lingers while the contents flow in.
-      Promise.all(glides.map((a) => a.finished)).then(() => { if (morph === m) m.layer.remove(); }, () => {});
+      setTimeout(() => { if (morph === m) m.layer.remove(); }, landAt + 20);
     }
 
     // ---- Events ----------------------------------------------------------------
