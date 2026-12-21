@@ -123,23 +123,21 @@ export async function mountTagSettings(host, org) {
     const row = t => `<li class="fmdx-tags-row${t.archived ? ' archived' : ''}">${editing === t.id
       ? `<form data-rename-form="${esc(t.id)}" class="fmdx-tags-rename"><input name="label" value="${esc(t.label)}" maxlength="80" required aria-label="${esc(lt('tags_label', 'Tag label'))}"><button type="submit" class="fmdx-btn primary">${esc(lt('tags_save', 'Save'))}</button><button type="button" class="fmdx-btn" data-cancel>${esc(lt('tags_cancel', 'Cancel'))}</button></form>`
       : `<span class="fmdx-tags-name"><i class="fas fa-tag" aria-hidden="true"></i><span><strong>${esc(t.label)}</strong><small>${esc(t.id)}</small></span></span><span class="fmdx-tags-actions">${t.archived ? '' : `<button type="button" class="fmdx-btn" data-rename="${esc(t.id)}">${esc(lt('tags_rename', 'Rename'))}</button>`}<button type="button" class="fmdx-btn" data-archive="${esc(t.id)}">${esc(t.archived ? lt('tags_restore', 'Restore') : lt('tags_archive', 'Archive'))}</button></span>`}</li>`;
-    host.innerHTML = `<section class="fmdx-settings-card" aria-labelledby="fmdx-settings-tags">
-      <header><h3 id="fmdx-settings-tags"><i class="fas fa-tags" aria-hidden="true"></i>${esc(lt('tags_title', 'Tags'))}</h3><p>${esc(lt('tags_settings_hint', 'Tags say what kind of document something is. Documents copy their template’s and workflow’s tags, and automations and notifications can match on them when a document is signed. Renaming keeps a tag’s key, so rules keep working.'))}</p></header>
+    host.innerHTML = `
       <form class="fmdx-tags-add" data-add><input name="label" maxlength="80" required placeholder="${esc(lt('tags_new_placeholder', 'New tag name'))}" aria-label="${esc(lt('tags_new_placeholder', 'New tag name'))}"><button type="submit" class="fmdx-btn primary"><i class="fas fa-plus" aria-hidden="true"></i>${esc(lt('tags_add', 'Add tag'))}</button></form>
       <p class="fmdx-tags-message" role="status">${esc(message)}</p>
       <ul class="fmdx-tags-list">${live.map(row).join('') || `<li class="fmdx-tags-empty">${esc(lt('tags_empty', 'No tags yet. Add one above.'))}</li>`}</ul>
-      ${archived.length ? `<p class="fmdx-tags-sub">${esc(lt('tags_archived', 'Archived'))}</p><ul class="fmdx-tags-list">${archived.map(row).join('')}</ul>` : ''}
-    </section>`;
+      ${archived.length ? `<p class="fmdx-tags-sub">${esc(lt('tags_archived', 'Archived'))}</p><ul class="fmdx-tags-list">${archived.map(row).join('')}</ul>` : ''}`;
     host.querySelector('[data-add]').addEventListener('submit', event => { event.preventDefault(); const label = new FormData(event.target).get('label'); run(async () => { await request(org, '', 'POST', { label }); await load(); })(); });
     host.querySelectorAll('[data-rename]').forEach(el => el.addEventListener('click', () => { editing = el.dataset.rename; draw(); host.querySelector('[data-rename-form] input')?.select(); }));
     host.querySelector('[data-cancel]')?.addEventListener('click', () => { editing = ''; draw(); });
     host.querySelector('[data-rename-form]')?.addEventListener('submit', event => { event.preventDefault(); const t = tags.find(x => x.id === event.target.dataset.renameForm); const label = new FormData(event.target).get('label'); run(async () => { await request(org, `/${encodeURIComponent(t.id)}`, 'PATCH', { label, expected_revision:t.revision }); editing = ''; await load(); })(); });
     host.querySelectorAll('[data-archive]').forEach(el => el.addEventListener('click', run(async () => { const t = tags.find(x => x.id === el.dataset.archive); await request(org, `/${encodeURIComponent(t.id)}`, 'PATCH', { archived:!t.archived, expected_revision:t.revision }); await load(); })));
   }
-  host.innerHTML = `<section class="fmdx-settings-card"><p class="fmdx-tags-message" role="status">${esc(lt('tags_loading', 'Loading tags…'))}</p></section>`;
+  host.innerHTML = `<p class="fmdx-tags-message" role="status">${esc(lt('tags_loading', 'Loading tags…'))}</p>`;
   try { await load(); }
   catch (error) {
-    host.innerHTML = `<section class="fmdx-settings-card"><p class="fmdx-tags-message" role="status">${esc(error?.message || lt('tags_load_failed', 'Tags could not load.'))}</p><button type="button" class="fmdx-btn" data-retry>${esc(lt('tags_retry', 'Retry'))}</button></section>`;
+    host.innerHTML = `<p class="fmdx-tags-message" role="status">${esc(error?.message || lt('tags_load_failed', 'Tags could not load.'))}</p><button type="button" class="fmdx-btn" data-retry>${esc(lt('tags_retry', 'Retry'))}</button>`;
     host.querySelector('[data-retry]').addEventListener('click', () => mountTagSettings(host, org));
   }
 }
