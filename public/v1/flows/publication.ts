@@ -28,6 +28,38 @@ const readbackSchema = { type: ["object", "null"], additionalProperties: false, 
   steps: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "title", "answers"], properties: { id: { type: "string" }, title: { type: "string" }, answers: { type: "array", items: answer } } } },
   other: { type: "array", items: answer } } };
 
+const playableSchema = { type: ["object", "null"], additionalProperties: false, required: ["flow_id", "name", "icon", "color", "kind", "window", "steps"], properties: {
+  flow_id: { type: "string" }, name: { type: "string" }, icon: { type: "string" }, color: { type: "string" }, kind: { type: "string" }, window: { type: "boolean" },
+  steps: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "title"], properties: { id: { type: "string" }, title: { type: "string" } } } } } };
+/**
+ * A flow its app plays in its own window (a host: the booking_dialog style's New appointment, the event_editor style's
+ * appointment editor) keeps that app's own rules: who may book appointments, who may see the schedule (the editor is
+ * read-only without schedule editing, and its writers check every save). Any other flow is played as a run, by
+ * whoever may play it (runs.ts `requirePlayer`).
+ */
+const HOSTED: Record<string, { permission: string; capability: string; denied: string }> = {
+  booking_dialog: { permission: "manage_schedule|manage_projects", capability: "scheduling.appointment_slots", denied: "Booking appointments needs schedule or project access." },
+  event_editor: { permission: "view_schedule|manage_schedule|view_projects|manage_projects", capability: "platform.scheduling", denied: "Opening appointments needs schedule or project access." }
+};
+export const hostedFlow = (definition: { style?: { id?: string } | null }) => Object.hasOwn(HOSTED, text(definition.style?.id));
+export async function readPlayableFlow(auth: import("../platform/auth.js").PlatformAuthContext, flowId: string, projectId = "") {
+  const { readFlow } = await import("./service.js");
+  const flow = await readFlow(auth.orgId, flowId);
+  const definition = flow.definition;
+  if (definition.kind === "agentic") throw forbidden("flow_play_agentic", "An agentic flow opens in its own workspace, not here.");
+  if (hostedFlow(definition)) {
+    const { hasPermission, requireCapability } = await import("../platform/auth.js");
+    const rule = HOSTED[text(definition.style?.id)];
+    if (!hasPermission(auth, rule.permission)) throw forbidden("flows_play_denied", rule.denied);
+    await requireCapability(auth, rule.capability);
+  } else {
+    if (definition.audience !== "staff") throw forbidden("flow_play_audience", "Only staff flows are played here.");
+    await (await import("./runs.js")).requirePlayer(auth, { definition, project_id: projectId });
+  }
+  return { flow_id: flow.id, name: text(flow.name), icon: text(definition.icon), color: text(definition.color), kind: text(definition.kind), window: hostedFlow(definition),
+    steps: (definition.steps || []).map((step) => ({ id: text(step.id), title: text(step.title) })) };
+}
+
 let registered = false;
 export function registerFlowRunPublication() {
   if (registered) return;
@@ -53,6 +85,17 @@ export function registerFlowRunPublication() {
         if (!text(args.flow_id)) return { value: null };
         return { value: await latestRunReadback(auth, { flow_id: text(args.flow_id), ...(projectId ? { project_id: projectId } : {}),
           ...(text(args.event_id) ? { event_id: text(args.event_id) } : {}), ...(text(args.contact_id) ? { contact_id: text(args.contact_id) } : {}) }) };
+      }
+    },
+    playable: {
+      description: "One flow this person may play (args.flow_id, optionally about args.project_id): its name, icon, colour, kind and steps, and `window` when it plays only in its own window (a flow its app hosts, such as New appointment or an appointment's editor). Null when nothing is named. The flow.play widget reads it; the assistant plays a flow with flows_play.",
+      schema: playableSchema, schemaVersion: "1",
+      argsSchema: { type: "object", additionalProperties: false, properties: { flow_id: id, project_id: id } },
+      access: { scopes: ["organization"], permissions: [] },
+      read: async (ctx, ref) => {
+        const args = ref.args || {};
+        if (!text(args.flow_id)) return { value: null };
+        return { value: await readPlayableFlow(person(ctx), text(args.flow_id), text(args.project_id)) };
       }
     }
   } });

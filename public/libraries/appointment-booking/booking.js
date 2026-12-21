@@ -17,7 +17,10 @@
  * offered, with no Custom or New type (canvassing passes the branch's `appointment_type_ids`, GP-658). With exactly one,
  * it is chosen already: a phone starts at the next step (the type step is passed over, Back never returns to it) and a
  * page shows the type locked. Ids the catalog no longer has are dropped; when none is left every type is offered.
- * `onBooked({ event_id, project_id, event })` runs once the appointment is saved. `open` resolves with the dialog once
+ * `onBooked({ event_id, project_id, event })` runs once the appointment is saved. `prefill: { type, project, date, time,
+ * duration_minutes, duration_days }` fills the booking in ahead (the assistant's play-a-flow: a type id, a project id,
+ * YYYY-MM-DD, HH:MM or an instant); the person still chooses Create event. `onProgress({ answers, done, summary })` follows
+ * what is chosen (type, project, where, start_at, and event_id once booked). `open` resolves with the dialog once
  * it is drawn (its `close` event is when the person is done), or with nothing when one is already open.
  */
 (function(){
@@ -29,8 +32,10 @@
   let loading, active, flowCache = null;
 
   async function ensureLibraries(){
-    if (window.FirstMateAvailability && window.FirstMateProjectSelector && window.FirstMateAppointmentConfiguration && window.FirstMateFlows?.host) return;
-    await (loading ||= Promise.all([!window.FirstMateAppointmentConfiguration ? 'configuration.js' : '', !window.FirstMateAvailability ? 'availability.js' : '', !window.FirstMateProjectSelector ? '../project-selector/project-selector.js' : '', !window.FirstMateFlows?.host ? '../flows/flow-player.js' : ''].filter(Boolean).map(path => new Promise((resolve, reject) => {
+    if (window.FirstMateAvailability && window.FirstMateProjectSelector && window.FirstMateAppointmentConfiguration && window.FirstMateAppointmentWidgets && window.FirstMateFlows?.host) return;
+    // The steps mount the appointment.type and appointment.slots widgets' inline mounts (widgets.js) and the project
+    // picker's selector (project-selector.js, the project.picker widget's).
+    await (loading ||= Promise.all([!window.FirstMateAppointmentConfiguration ? 'configuration.js' : '', !window.FirstMateAvailability ? 'availability.js' : '', !window.FirstMateAppointmentWidgets ? 'widgets.js' : '', !window.FirstMateProjectSelector ? '../project-selector/project-selector.js' : '', !window.FirstMateFlows?.host ? '../flows/flow-player.js' : ''].filter(Boolean).map(path => new Promise((resolve, reject) => {
       const script = document.createElement('script'); const url = new URL(path, source); url.searchParams.set('v', version()); script.src = url.href;
       script.onload = resolve;
       script.onerror = () => { loading = null; script.remove(); reject(new Error('Could not load the appointment calendar.')); };
@@ -70,6 +75,9 @@
     await ensureLibraries();
     if (active?.isConnected) return;
     const api = window.PlatformAPI;
+    // `prefill` (the assistant playing this flow): its project and day open the booking there; the blocks apply the rest.
+    const prefill = options.prefill && typeof options.prefill === 'object' ? options.prefill : null;
+    if (prefill) options = { ...options, ...(!options.projectId && clean(prefill.project) ? { projectId: clean(prefill.project) } : {}), ...(!options.date && /^\d{4}-\d{2}-\d{2}$/.test(clean(prefill.date)) ? { date: clean(prefill.date) } : {}) };
     const orgId = clean(options.orgId || window.Portal?.cfg?.userOrgId || window.__APP?.userOrgId);
     if (!orgId || !api?.appointments?.book) throw new Error('Appointment booking is unavailable in this session.');
     const asked = [...new Set((Array.isArray(options.typeIds) ? options.typeIds : []).map(clean).filter(Boolean))];

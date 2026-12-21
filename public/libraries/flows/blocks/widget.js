@@ -11,7 +11,10 @@
   const here = (() => { try { return new URL('./', document.currentScript?.src || `${location.origin}/libraries/flows/blocks/`); } catch { return new URL('/libraries/flows/blocks/', location.href); } })();
   const VERSION = '20261019-partial-payouts';
   /** Widgets whose renderers live in their own file (not in the runtime). */
-  const RENDERERS = { 'work.completion': 'completion-widgets.js', 'project.photos.review': 'completion-widgets.js' };
+  const RENDERERS = { 'work.completion': 'completion-widgets.js', 'project.photos.review': 'completion-widgets.js', 'appointment.type': '../appointment-booking/widgets.js', 'appointment.slots': '../appointment-booking/widgets.js' };
+  /** The global each renderer file defines, so it is loaded only once. */
+  const LOADED = { 'completion-widgets.js': 'FirstMateCompletionWidgets', '../appointment-booking/widgets.js': 'FirstMateAppointmentWidgets' };
+  const rendererLoaded = (id) => !RENDERERS[id] || !!window[LOADED[RENDERERS[id]]];
   const loaded = new Map();
   const loadScript = (url) => {
     if (!loaded.has(url)) loaded.set(url, new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = url; tag.onload = resolve; tag.onerror = () => { loaded.delete(url); reject(Error('A widget could not load.')); }; document.head.append(tag); }));
@@ -29,7 +32,7 @@
       const def = (await catalog).find((row) => row.id === id && String(row.version) === String(version));
       if (def && !(await W.describe(def.id, def.version))) W.register(def);
     }
-    if (RENDERERS[id] && !window.FirstMateCompletionWidgets) await loadScript(url(RENDERERS[id]));
+    if (!rendererLoaded(id)) await loadScript(url(RENDERERS[id]));
     return W;
   }
 
@@ -58,7 +61,7 @@
         };
         const W = window.FirstMateWidgets;
         // Mounted at once when everything it needs is on the page (or the host supplied its own runtime); else loaded first.
-        if (W?.mount && (typeof W.describe !== 'function' || !RENDERERS[ref.id] || window.FirstMateCompletionWidgets)) {
+        if (W?.mount && (typeof W.describe !== 'function' || rendererLoaded(ref.id))) {
           try { draw(W); } catch { missing(L('widget_unavailable', 'This widget is not available here.')); }
         } else ensureWidget(ref.id, ref.version || '1').then(draw).catch(() => { if (alive) missing(L('widget_unavailable', 'This widget is not available here.')); });
       }

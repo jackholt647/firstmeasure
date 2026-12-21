@@ -23,7 +23,7 @@
  * row (closeout: a work order's Cancel the rest and its completion widget). A block placed `aside` goes beside them, one
  * placed `footer` into the style's footer note area. An `action` with `run: button` is pressed, not run on Next: it
  * shows in the style's footer (or in its row) and runs on the server while the step stays.
- *   FirstMateFlows.mount(el, { flowId | runId, surface, source, style, onDone })
+ *   FirstMateFlows.mount(el, { flowId | runId, surface, source, style, onDone, prefill, onAnswers })   // prefill: answers by key asked for ahead; onAnswers(answers): every change
  *   FirstMateFlows.preview(el, definition)                    // play a definition without saving anything
  *   FirstMateFlows.newMenu()                                  // [{ id, label, icon }] the New menu offers
  *
@@ -58,7 +58,7 @@
     content_blocks: 'documents', payment_schedule: 'documents', review: 'documents', signature: 'documents', payment: 'documents',
     // Public flows (phase 3, website forms): the form's own blocks.
     contact_details: 'public', consent: 'public', appointment: 'public', property_measurement: 'public' };
-  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet', document_stepper: 'document-stepper', booking_dialog: 'booking-dialog', public_page: 'public-page' };
+  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet', document_stepper: 'document-stepper', booking_dialog: 'booking-dialog', event_editor: 'event-editor', public_page: 'public-page' };
   /** What each surface plays when nothing else says (mirrors `SURFACE_DEFAULT_STYLE`, v1/flows/styles.ts). */
   const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel', setup: 'setup_sheet', document: 'document_stepper' };
   const loading = new Map();
@@ -340,8 +340,9 @@
         orgId: orgId(), L, esc,
         /** This choice is the only thing on the step to answer: picking it moves on at once (v1). */
         soleChoice: block.kind === 'choice' && collecting.length === 1 && collecting[0] === block,
-        /** Values are read on Next; a change redraws the footer (a button that counts what is confirmed). */
-        change(){ nav(); },
+        /** Values are read on Next; a change redraws the footer (a button that counts what is confirmed) and tells a
+         *  host that follows the answers (`options.onAnswers`). */
+        change(){ nav(); if (typeof options.onAnswers === 'function') { try { options.onAnswers({ ...(view?.run?.answers || {}), ...collect() }, view); } catch {} } },
         advance: () => advance(),
         mount: (child, container) => mountBlock(child, container, step, values, collecting),
         /** What every block on the step holds now, by key (per row for `each`). */
@@ -404,7 +405,8 @@
       const finished = !preview && view?.run?.status !== 'open';
       const buttons = (step.blocks || []).find((block) => block.kind === 'buttons');
       const who = [view?.contact?.name, view?.project?.title].filter(Boolean).join(' · ');
-      const values = { ...(preview ? preview.answers : view?.run?.answers || {}), ...(options2.keep || {}) };
+      // `prefill` (answers asked for ahead: the assistant playing a flow) fills a block the run has not answered yet.
+      const values = { ...(!preview && options.prefill && typeof options.prefill === 'object' ? options.prefill : {}), ...(preview ? preview.answers : view?.run?.answers || {}), ...(options2.keep || {}) };
       destroyBlocks();
       if (finished && !buttons) {
         // A test run's end says nothing was saved (the frame's own words), and lists what would have happened, if anything.
@@ -682,7 +684,7 @@
       const win = style.window({ flowId, label: options.label || L('flow', 'Flow'), subtitle: options.subtitle || '', icon: options.icon || '', params: styleParams || {}, L, esc, onClose: () => player?.destroy?.() });
       holder.close = win.close; holder.modal = win.modal;
       player = mount(win.body, { flowId, surface: 'modal', source: options.source, projectId: options.projectId, style: styleId, styleParams: options.style ? options.styleParams : undefined,
-        onClose: win.close, onDone: options.onDone, onChange: options.onChange, toast: options.toast, window: { ...win, ownLoading: chosen?.window ? true : false } });
+        onClose: win.close, onDone: options.onDone, onChange: options.onChange, toast: options.toast, prefill: options.prefill, onAnswers: options.onAnswers, window: { ...win, ownLoading: chosen?.window ? true : false } });
       holder.player = player;
       return holder;
     }));
@@ -756,6 +758,8 @@
   }
 
   root.FirstMateFlows = { mount, open, preview, reloadFlow, host, newMenu, cachedMenu, api, registerBlock, registerStyle, setPresentationSource, resolvePresentation, presentationOf, frames: { card: cardFrame },
+    /** A style already loaded (by `host`), for a host that draws its frame again without waiting (the appointment editor). */
+    styleOf: (id) => styles.get(id) || null,
     /** Shared helpers for block and style modules. */
     util: { esc, L, clean },
     /** A kind's renderer (`{ mount }`), or null; for the editor's previews and tests. */

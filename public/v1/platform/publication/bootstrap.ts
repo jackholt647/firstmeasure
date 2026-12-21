@@ -11,6 +11,7 @@ import { registerAutomationsSetupPublication } from '../../scopes/flow-setup.js'
 import { registerLeadSetupPublication } from '../../leads/setup.js';
 import { registerAppointmentSetupPublication } from '../../appointments/setup.js';
 import { registerSalesTeamSetupPublication } from '../../appointments/sales-team.js';
+import { registerAppointmentWidgetPublication } from '../../appointments/widgets.js';
 import { registerEquipmentSetupPublication } from '../../equipment/setup.js';
 import { registerFeedbackSetupPublication } from '../../feedback/setup.js';
 import { registerDocumentSetupPublication } from '../../documents/setup.js';
@@ -143,6 +144,7 @@ export function initializePublication() {
   registerLeadSetupPublication();
   registerAppointmentSetupPublication();
   registerSalesTeamSetupPublication();
+  registerAppointmentWidgetPublication();
   registerEquipmentSetupPublication();
   registerFeedbackSetupPublication();
   registerDocumentSetupPublication();

@@ -20,22 +20,11 @@
   'use strict';
   if (!window.Portal || window.PlatformAssistant) return;
 
-  const bookingScriptUrl = new URL('../appointment-booking/booking.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
-  let bookingScriptLoading;
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
   const agenticScriptUrl = new URL('../flows/agentic.js?v=20261207-gp604', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   // The flow editor the large view shows a workflow in (global-assistant.md "Large view"), loaded on first use.
   const flowsScriptBase = new URL('../flows/', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
-  async function ensureBookingWidget(){
-    if (window.FirstMateBooking) return;
-    await (bookingScriptLoading ||= new Promise((resolve, reject) => {
-      const script = document.createElement('script'); script.src = bookingScriptUrl;
-      script.onload = resolve;
-      script.onerror = () => { bookingScriptLoading = null; script.remove(); reject(new Error('Could not load appointment booking.')); };
-      document.head.append(script);
-    }));
-  }
 
   // The agent navigator (docs/architecture/agent-navigation.md) lives in the portal's top window; a project window's
   // assistant uses that one. Loaded on first use where the page did not include it.
@@ -1659,7 +1648,7 @@
     const host = surface.container || document.querySelector('main.main') || document.querySelector('.main');
     if (!host || (!embedded && !window.FirstMateWindows)) return;
     host.appendChild(drawer);
-    drawer.addEventListener('click', event => { if (event.target.closest('[data-payment-setup]')) openPaymentSetup(); if (event.target.closest('[data-appointment-booking]')) openAppointmentBooking(); const go=event.target.closest('[data-platform-navigate]'); if (go) { let renders=null; try { renders=JSON.parse(go.dataset.platformNavigate); } catch (_) {} if (Array.isArray(renders)) void playNavigation(renders, {silent:true}); } });
+    drawer.addEventListener('click', event => { if (event.target.closest('[data-payment-setup]')) openPaymentSetup(); const go=event.target.closest('[data-platform-navigate]'); if (go) { let renders=null; try { renders=JSON.parse(go.dataset.platformNavigate); } catch (_) {} if (Array.isArray(renders)) void playNavigation(renders, {silent:true}); } });
     const tooltip = document.createElement('div');
     tooltip.className = 'fma-tooltip';
     tooltip.hidden = true;
@@ -1785,6 +1774,8 @@
     listen(drawer,'fm:widget-selection',(event)=>{
       const detail=object(event.detail);
       if(detail.confirmed!==true||detail.surface!=='assistant'||state.pending)return;
+      // A played flow (flows_play) is confirmed when the person finishes it: its label says what was done.
+      if(object(detail.widget).id==='flow.play'){void sendMessage({widgetAnswer:`I finished it: ${clean(detail.label)||'done'}.`});return;}
       void sendMessage({widgetAnswer:`I chose ${clean(detail.label)||'an option'} in the ${clean(detail.title)||'picker'} widget.`});
     });
     listen(els.msgs,'scroll',updateChatFades);
@@ -2120,7 +2111,6 @@
       html += `<div class="fma-msg-changes"><div class="label">${(globalThis.PlatformLanguage?.htmlText("platform-assistant","m_c46a636ed38aee","What changed") ?? "What changed")}</div>${String(changes.map((entry) => `<div class="row"><i class="fas fa-check" style="font-size:10px;color:#12b76a;"></i><span>${esc(entry)}</span></div>`).join(''))}</div>`;
     }
     html += '</div>';
-    if (array(data.renders).some(render => render.type === 'appointment_booking')) html += '<button type="button" class="fma-action" data-appointment-booking>Book an appointment</button>';
     if (array(data.renders).some(render => render.type === 'payment_setup')) html += '<button type="button" class="fma-action" data-payment-setup>Open payment setup</button>';
     for (const render of array(data.renders).filter(r => r.type === 'connection_credentials')) html += `<div data-connection-credential="${esc(render.requestId)}"></div>`;
     // An agentic flow it started (GP-342) opened when the reply came; the chip opens it again.
@@ -3659,7 +3649,6 @@
       } else renderMessages({ animateLast:true });
       els.input?.focus();
       updateComposer();
-      if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'appointment_booking')) openAppointmentBooking();
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'payment_setup')) openPaymentSetup();
       if (clean(state.messages.at(-1)?.role) === 'assistant') { const reply = state.messages.at(-1); void followConversation(reply, playNavigation(object(reply.data).renders, { read:reply.content })); }
       // The assistant started an agentic flow (GP-342, agentic_flow_start): its workspace opens over the page.
@@ -4197,10 +4186,6 @@
       try { if (!embedded && state.open && !voiceCall && window.matchMedia('(max-width: 760px)').matches) close(); } catch (_) {}
       window.FirstMateAgenticFlow.open(null, { orgId:orgId(), flowId:clean(render.flow), subject });
     } catch (error) { window.Portal?.ui?.showToast?.('Assistant', error.message || 'Could not open it.', false); }
-  }
-  async function openAppointmentBooking(){
-    try { await ensureBookingWidget(); await window.FirstMateBooking.open({orgId:orgId(), projectId:typeof projectId === 'string' ? projectId : ''}); }
-    catch (error) { window.Portal?.ui?.showToast?.('Appointment booking', error.message || 'Could not open booking.', false); }
   }
   function openPaymentSetup(){
     if (embedded) return window.PlatformAssistant.openPaymentSetup();

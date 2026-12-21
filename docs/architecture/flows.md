@@ -1167,7 +1167,38 @@ schedule, the CRM and the assistant) is a flow, so its look can be restyled and 
   the type's configuration and the Advanced sheet) but is not on the path, so neither Previous nor the progress leads
   to it; on a page the type line is locked. Ids the catalog lacks are dropped; none left offers every type.
 
+- **Its pieces are platform widgets (2026-12-21).** The type step mounts `appointment.type`'s inline mount and the
+  time step `appointment.slots`'s (`libraries/appointment-booking/widgets.js`), the project step the selector
+  `project.picker` mounts (platform-widgets.md, "Appointment widgets"). The pop-up looks and behaves as before.
+- **Filled in ahead.** `open({ prefill: { type, project, date, time, duration_minutes, duration_days }, onProgress })`
+  starts the booking with those answers (the type chosen, the project set, the day shown, the time picked); the person
+  still presses Create event. `onProgress({ answers, done, summary })` follows what is chosen.
+
 Run `tests/appointment-booking-browser.test.mjs` and `tests/flows.test.ts` in `public/v1` for changes here.
+
+## Playing a flow from the assistant (2026-12-21)
+
+Jack's rule: a window that walks someone through something is a flow, a piece worth using alone is a platform widget,
+a view of panels is a dashboard; the assistant gets generic verbs, never a render type per feature. Its verb for flows
+is `flows_play` (`flows/assistant.ts`):
+
+- **What it plays**: any flow the person may play (`flows.playable`, `flows/publication.ts`: the same check as a run,
+  `requirePlayer`; agentic flows are opened by their own hosts), and the flows an app plays in its own window (style
+  `booking_dialog`: `appointment_new`, `schedule_event`), which need schedule or project editing and the appointment
+  slots switch.
+- **With answers filled in**: `answers` by answer key, plain values only (40 at most, no markup). The flow player takes
+  them as `prefill` (`FirstMateFlows.mount/open`); the booking host as its `prefill`.
+- **Where**: `display: inline` mounts the flow player in the chat; `window` opens it as it opens in the app. A flow its
+  app plays in a window always opens as that window. The window opens once, when the assistant has just asked (an old
+  conversation drawn again shows the card with Open).
+- **How it shows**: the `flow.play` widget in a panel (`libraries/flows/play-widget.js`), authorized like any widget.
+  Apps register the hosts of their own windows with `FirstMateFlowPlay.registerHost(flowId, { open })`.
+- **What comes back**: the widget's selection `{ flow_id, done, summary, answers }`, reported as the person chooses
+  and confirmed when they finish; the assistant hears it as any widget selection (`platform_visible_widgets`) and, on
+  finishing, the chat says so itself. Playing books, saves or sends nothing: the person does that in the flow.
+
+`open_scheduling_widget` and the `appointment_booking` render are gone. Run `tests/assistant-api.test.ts` (the
+`flows_play` cases) and `tests/appointment-widgets.test.ts` for changes here.
 
 ## Document flows: `produces`
 

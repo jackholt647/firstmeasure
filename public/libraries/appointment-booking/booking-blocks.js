@@ -199,6 +199,10 @@ function createSession(hub){
   let addressOverride = null, noProject = false, draft = null, creating = false, place = null, places = null;
   let advanceTimer = 0, sheetAdvances = false, advanced = null, advancedButton = null, typeSheet = null, typeEditor = null, savingType = false;
   let eventId = newEventId(), newSheet = null;
+  // What a caller asked for ahead (FirstMateBooking.open's `prefill`, e.g. the assistant playing this flow): the type,
+  // the time (HH:MM or an instant) and the duration are applied once; the project and the day arrive as projectId/date.
+  const prefill = options.prefill && typeof options.prefill === 'object' ? options.prefill : {};
+  let pickTime = clean(prefill.time || prefill.start_at), reported = '';
   const newEvent = () => { eventId = newEventId(); };
   // The project popover greys out while its search is disabled (a class instead of a rule that searches the popover for a disabled input, GP-447).
   const setProjectDisabled = (disabled) => { select?.setDisabled(disabled); els.project?.classList.toggle('fm-ap-project-disabled', !!disabled); };
@@ -234,6 +238,19 @@ function createSession(hub){
         : chip(`<i class="fas ${projectId() ? 'fa-house' : addressOverride ? 'fa-location-dot' : 'fa-ban'}" aria-hidden="true"></i>`, whereText(), projectId() || addressOverride ? '' : ' muted'))
       + (day ? chip('<i class="fas fa-calendar-day" aria-hidden="true"></i>', [day, time].filter(Boolean).join(' · '), ' when') : '');
   }
+  /** What is chosen so far, for a caller that follows the booking (`options.onProgress`: the assistant's flow.play card). */
+  function report(){
+    if (typeof options.onProgress !== 'function' || !configuration) return;
+    const value = configuration.value, at = selected ? new Date(selected.start_at || selected.start) : null;
+    const when = at && Number.isFinite(at.getTime()) ? at.toLocaleString([], { weekday:'short', month:'short', day:'numeric', ...(value.timing_mode === 'days' ? {} : { hour:'numeric', minute:'2-digit' }) }) : '';
+    const answers = { type:clean(value.preset_id) || 'custom', type_label:configuration.presetLabel || 'Custom', ...(projectId() ? { project:projectId() } : {}), where:whereText(),
+      ...(selected ? { start_at:String(selected.start_at || selected.start) } : {}), ...(done ? { event_id:eventId } : {}) };
+    const progress = { answers, done, summary:[done ? 'Booked' : '', answers.type_label, answers.where, when].filter(Boolean).join(' · ') };
+    const key = JSON.stringify(progress);
+    if (key === reported) return;
+    reported = key;
+    try { options.onProgress(progress); } catch (error) { console.warn('[booking] onProgress failed', error); }
+  }
   /** The availability picker for the type and project as they are now (the time step, or the page). */
   function refresh(){
     if (!configuration || !els.when) return;
@@ -242,18 +259,17 @@ function createSession(hub){
     const target = els.when.querySelector('.fm-availability');
     const date = picker?.value?.date || target.querySelector('[data-date][aria-pressed=true]')?.dataset.date || options.date;
     picker?.destroy(); selected = null; if (page) frame.status('');
-    const dayMode = configuration.value.timing_mode === 'days';
-    target.innerHTML = dayMode ? window.FirstMateAvailability.rangeMarkup({ submitLabel:'' }) : window.FirstMateAvailability.markup({ submitLabel:'' });
-    picker = window.FirstMateAvailability[dayMode ? 'mountRange' : 'mount'](target, {
-      days:configuration.value.duration_days,
-      showFree:true, onSlots:staffingNote(target, configuration, { dialog, workforceAnswer, runSetup }),
+    // The appointment.slots widget's inline mount, loading through the appointments API with this booking's settings.
+    const project = () => projectId() ? { project_id:projectId() } : {};
+    const pick = pickTime; pickTime = '';
+    picker = window.FirstMateAppointmentWidgets.slots.mount(target, {
+      configuration:configuration.value, date, pick,
+      onSlots:staffingNote(target, configuration, { dialog, workforceAnswer, runSetup }),
       onDurationChange:(days) => { configuration.setDuration(days, false); newEvent(); },
-      date,
-      loadAvailability:(day, days) => api.appointments.preview(orgId, zoned({ ...(projectId() ? { project_id:projectId() } : {}), date:day, configuration:{ ...configuration.value, ...(dayMode ? { duration_days:days } : {}) } })),
-      // A month of the calendar, or the next two weeks, in one request (GP-471); each answer is what loadAvailability gives for its date.
-      loadAvailabilityDays:typeof api.appointments.previewDays === 'function' ? async (requests) => {
-        const { days = [], ...shared } = await api.appointments.previewDays(orgId, zoned({ ...(projectId() ? { project_id:projectId() } : {}), requests:requests.map(({ date, days }) => dayMode ? { date, duration_days:days } : { date }), configuration:configuration.value }));
-        if (days.length !== requests.length) throw new Error('Could not check availability.');
+      loadOne:(day, days, value) => api.appointments.preview(orgId, zoned({ ...project(), date:day, configuration:{ ...value, ...(value.timing_mode === 'days' ? { duration_days:days } : {}) } })),
+      // A month of the calendar, or the next two weeks, in one request (GP-471); each answer is what one date gives.
+      load:typeof api.appointments.previewDays === 'function' ? async (requests, value) => {
+        const { days = [], ...shared } = await api.appointments.previewDays(orgId, zoned({ ...project(), requests:requests.map(({ date, days }) => value.timing_mode === 'days' ? { date, duration_days:days } : { date }), configuration:value }));
         return days.map(({ slots }) => ({ ...shared, slots }));
       } : null,
       onChange:(slot) => { selected = slot; sync(); }
@@ -277,7 +293,14 @@ function createSession(hub){
     if (select?.value) select.setValue(null);
     useProject(''); noProject = true; sync(); hub.go('when');
   }
-  const advanceFromType = () => { if (hub.current() !== 'type') return; clearTimeout(advanceTimer); advanceTimer = setTimeout(() => hub.advance(), reduceMotion() ? 0 : 200); };
+  let skipProject = false;
+  const advanceFromType = () => {
+    if (hub.current() !== 'type') return;
+    clearTimeout(advanceTimer);
+    // A project given ahead with the type: straight to the time once the project is in (a prefilled booking).
+    const toTime = skipProject; skipProject = false;
+    advanceTimer = setTimeout(() => { if (!toTime) { hub.advance(); return; } Promise.resolve(select?.ready).then(() => { if (hub.current() === 'type') hub.go(chosen() ? 'when' : 'project'); }); }, reduceMotion() ? 0 : 200);
+  };
 
   /* Advanced: this appointment's own settings (its name, location, staffing). It never saves a type. */
   function openAdvanced(){ if (!configuration || done || !advanced) return; advanced.open(); }
@@ -418,9 +441,10 @@ function createSession(hub){
     started = true;
     try {
       {
-        configuration = await window.FirstMateAppointmentConfiguration.mount(null, { orgId, projectId:lockedProject || options.projectId,
+        // The appointment.type widget's inline mount, with this booking's duration row and Advanced sheet.
+        configuration = await window.FirstMateAppointmentWidgets.type.mount(els.type.querySelector('[data-slot-type]'), { orgId, projectId:lockedProject || options.projectId,
           typeIds:hub.typeIds, catalogAnswer:hub.catalog,
-          slots:{ type:els.type.querySelector('[data-slot-type]'), quick:els.when?.querySelector('[data-slot-quick]') || document.createElement('div'), advanced:advanced.body },
+          quick:els.when?.querySelector('[data-slot-quick]'), advanced:advanced.body,
           onChange:() => { dropProjectless(); changed(); },
           onNewType:() => void openTypeSheet(),
           staffSetup:(entry) => !!typeSetup(entry),
@@ -431,6 +455,10 @@ function createSession(hub){
           } });
       }
       if (!dialog.isConnected) { configuration.destroy(); configuration = null; return; }
+      // A type asked for ahead is chosen as if tapped (a phone then moves on, to the time when the project is given too).
+      const askedType = clean(prefill.type);
+      if (askedType && configuration.value.preset_id !== askedType) { skipProject = !page && !!(lockedProject || options.projectId); configuration.choose(askedType); }
+      if (Number.isInteger(prefill.duration_minutes) || Number.isInteger(prefill.duration_days)) configuration.setDuration(configuration.value.timing_mode === 'days' ? prefill.duration_days || configuration.value.duration_days : prefill.duration_minutes || configuration.value.duration_minutes, false);
       // A page starts with the type used last (or the first), so its times show at once; Custom stays one click away.
       if (page && !configuration.value.preset_id && configuration.firstType) configuration.choose(configuration.firstType);
       if (page) { setProjectDisabled(!!lockedProject); refresh(); }
@@ -522,7 +550,7 @@ function createSession(hub){
         nav: () => done ? { finish:true } : { submit:'Create event' },
         commit: () => book(),
         enter(){ if (stale) refresh(); },
-        refresh(){ const box = el.querySelector('[data-summary]'); if (box) box.innerHTML = summary(); if (page && !done) frame.summary?.(pageSummary()); },
+        refresh(){ const box = el.querySelector('[data-summary]'); if (box) box.innerHTML = summary(); if (page && !done) frame.summary?.(pageSummary()); report(); },
         destroy(){ picker?.destroy(); }
       });
     },

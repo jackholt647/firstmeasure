@@ -1528,6 +1528,156 @@
     ]
   },
   {
+    "id": "appointment.type",
+    "version": "1",
+    "title": "Appointment type picker",
+    "description": "Picker: the user chooses one of the organization's appointment types (the New appointment pop-up's type cards, in their department's colour). Use it to ask what kind of appointment instead of asking in words. Needs only an organization target; config.type_id preselects one.",
+    "app": "scheduling",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 260,
+      "minHeight": 0,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "type_id": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "appointment-booking",
+        "export": "types"
+      }
+    ],
+    "actions": [],
+    "selection": {
+      "description": "The id of the appointment type the user picked (an id from appointment-booking.types).",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "type_id": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "type_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "id": "appointment.slots",
+    "version": "1",
+    "title": "Appointment time picker",
+    "description": "Picker: the New appointment pop-up's calendar and times for one appointment type (config.type_id, else the user's last), optionally for a project (config.project_id), a day to start on (config.date, YYYY-MM-DD) and another duration. Only bookable times can be picked. Use it to ask when an appointment should be. Picking a time books nothing: book with the New appointment flow, which the person confirms.",
+    "app": "scheduling",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 300,
+      "minHeight": 0,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "type_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 1440
+        },
+        "duration_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "appointment-booking",
+        "export": "types"
+      }
+    ],
+    "actions": [],
+    "selection": {
+      "description": "The time the user picked for type_id: start_at and end_at are ISO instants; resource_keys are who would go (subject_type:id); project_id is the project the times were checked for, when there was one.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "type_id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "start_at": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "end_at": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "project_id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "resource_keys": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        },
+        "required": [
+          "type_id",
+          "start_at",
+          "end_at"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
     "id": "project.summary",
     "version": "1",
     "title": "Project summary",
@@ -2765,6 +2915,109 @@
         "export": "run_readback"
       }
     ]
+  },
+  {
+    "id": "flow.play",
+    "version": "1",
+    "title": "Flow",
+    "description": "A flow played for the person: a card with the flow's name and what was filled in, and the flow itself, inline or in its own window (config.display). config: { flow_id, display, project_id?, event_id?, answers? }. Its selection follows what the person chooses in the flow and is confirmed when they finish it. The assistant plays a flow with flows_play, never with platform_show_widget.",
+    "app": "projects",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 260,
+      "minHeight": 0,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "flow_id": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "display": {
+          "type": "string",
+          "enum": [
+            "inline",
+            "window"
+          ]
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "event_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "answers": {
+          "type": "object",
+          "maxProperties": 40,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "requested_at": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "flow_id"
+      ],
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "flows",
+        "export": "playable"
+      }
+    ],
+    "actions": [],
+    "selection": {
+      "description": "What the person has chosen in the played flow so far, by answer key (for New appointment: type, type_label, project, where, start_at, and event_id once booked; for an appointment's editor: event_id, title, start_at, end_at, assignees), with done true once they finished it (booked or saved) and a one-line summary. The person confirms by finishing the flow; nothing is done before that.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "flow_id": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "answers": {
+            "type": "object",
+            "maxProperties": 40,
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "flow_id",
+          "done"
+        ],
+        "additionalProperties": false
+      }
+    }
   },
   {
     "id": "automations.inventory",
