@@ -1786,6 +1786,13 @@
       return Number(rootW) > 0 ? Number(rootW) : paper.w_pt;
     }
 
+    /** The site's design width (opts.siteDesignWidthPt, a number or a function): what a fluid page's contents are
+     *  placed against and its header and footer are drawn at. Without one, the root frame's width. */
+    function siteDesignWidthPt() {
+      const given = Number(typeof opts.siteDesignWidthPt === "function" ? opts.siteDesignWidthPt() : opts.siteDesignWidthPt);
+      return Number.isFinite(given) && given > 0 ? given : viewDesignWidthPt();
+    }
+
     function viewIsFill() {
       return isViewDoc() && !!dims().fill;
     }
@@ -5055,7 +5062,7 @@
       // Fluid pages already span the canvas — fitting is a no-op at 100%. In the open shell (the page beside the
       // agent) the room can be far narrower than the site, so the page keeps its design width and is scaled to fit,
       // as the website's header and footer are: the renderer lays it out at surface / zoom = the design width.
-      if (viewIsFill()) return openShell ? Math.min(1, currentViewSurfaceWidth() / (viewDesignWidthPt() * PX_PER_PT)) : 1;
+      if (viewIsFill()) return openShell ? Math.min(1, currentViewSurfaceWidth() / (siteDesignWidthPt() * PX_PER_PT)) : 1;
       const pad = openShell ? (state.openSize === "small" ? 10 : 26) : 96; // the stage's padding, and 2 for a fraction of a pixel
       const availW = Math.max(120, dom.canvas.clientWidth - (gliding ? gliding.room : 0) - pad);
       // View docs fit against their actual design width (the root frame may
