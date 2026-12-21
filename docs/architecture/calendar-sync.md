@@ -52,6 +52,12 @@ made in one service is never brought in again from another: an unlinked event th
 - **The app (2026-12-21).** "FirstMate" in the Entra directory of Jack's Microsoft account, application (client) ID
   `7cb433db-fe63-4889-a3a2-96082eed69e5`, any Entra tenant plus personal accounts, redirect URIs for `app.1m8.ai` and
   `dev.1m8.ai`, delegated `Calendars.ReadWrite`, `offline_access`, `User.Read`. No verified publisher yet.
+- **A certificate, not a secret.** The app proves itself with a certificate (an RFC 7523 client assertion, RS256,
+  `x5t` thumbprint) when server config has `microsoft_client_certificate` and `microsoft_client_key`; it wins over a
+  secret. The key is made on the host with openssl and written straight to `server_config`, never printed; only the
+  public certificate is uploaded to the app in Entra (Certificates & secrets). Dev's certificate (thumbprint
+  `8A3BB739…107F`, "FirstMate dev server") was made 2026-12-21 and expires 2028-12-20. Production gets its own the
+  same way when Outlook is released there. Nobody copies a key or secret by hand.
 - **Business accounts.** Most work tenants let a person consent to an app only if its publisher is verified (a
   Microsoft partner account linked to the app). Until then a work account may need its administrator to approve the
   app; personal Outlook.com accounts work either way.

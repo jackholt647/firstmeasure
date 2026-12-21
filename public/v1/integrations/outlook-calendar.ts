@@ -1,3 +1,4 @@
+import { createSign, randomUUID, X509Certificate } from "node:crypto";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { requestExternal } from "./transport.js";
 import type { Connector, Obj } from "./contracts.js";
@@ -28,15 +29,37 @@ const TOKEN_DAYS = 7;
 // The vault entry's identity is a hash of this definition: change it and stored Microsoft sign-ins no longer open.
 const VAULT: Connector = { name: "Outlook Calendar", baseUrl: GRAPH, auth: { kind: "oauth2", authorizationUrl: `${LOGIN}/authorize`, tokenUrl: `${LOGIN}/token`, scopes: SCOPES }, credentialFields: [] } as unknown as Connector;
 
-/** The platform's Microsoft Entra app (server config `microsoft_client_id`/`microsoft_client_secret`). */
+/**
+ * The platform's Microsoft Entra app: `microsoft_client_id` plus a certificate (`microsoft_client_certificate`, the
+ * public half uploaded to the app in Entra, and `microsoft_client_key`, its private key, made on the server and never
+ * shown) or a client secret (`microsoft_client_secret`). The certificate wins when both are set.
+ */
 export async function outlookCalendarConfig() {
   const clientId = await sync.serverConfig("outlook_calendar_client_id") || await sync.serverConfig("microsoft_client_id");
   const clientSecret = await sync.serverConfig("outlook_calendar_client_secret") || await sync.serverConfig("microsoft_client_secret");
+  const certificate = await sync.serverConfig("microsoft_client_certificate"), key = await sync.serverConfig("microsoft_client_key");
+  const signer = certificate && key ? certificateSigner(clientId, certificate, key) : null;
   const origin = sync.publicOrigin();
   return {
     clientId, clientSecret, origin,
     redirectUri: /^https:\/\//.test(origin) ? `${origin}/v1/integrations/outlook-calendar/oauth/callback` : "",
-    oauthConfigured: !!(clientId && clientSecret && /^https:\/\//.test(origin))
+    oauthConfigured: !!(clientId && (clientSecret || signer) && /^https:\/\//.test(origin)),
+    ...(signer ? { credentials: signer } : {}),
+  };
+}
+
+/**
+ * A certificate credential (RFC 7523 client assertion): a short-lived JWT for the token endpoint, signed RS256 with the
+ * key, naming the certificate by its SHA-1 thumbprint (`x5t`) so Entra finds the public half it was given.
+ */
+export function certificateSigner(clientId: string, certificatePem: string, keyPem: string) {
+  let x5t = "";
+  try { x5t = Buffer.from(new X509Certificate(certificatePem).fingerprint.replace(/:/g, ""), "hex").toString("base64url"); } catch { return null; }
+  return (tokenUrl: string) => {
+    const now = Math.floor(Date.now() / 1000), part = (value: Obj) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const unsigned = `${part({ alg: "RS256", typ: "JWT", x5t })}.${part({ aud: tokenUrl, iss: clientId, sub: clientId, jti: randomUUID(), nbf: now, iat: now, exp: now + 300 })}`;
+    const signature = createSign("RSA-SHA256").update(unsigned).sign(keyPem).toString("base64url");
+    return { client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", client_assertion: `${unsigned}.${signature}` };
   };
 }
 
