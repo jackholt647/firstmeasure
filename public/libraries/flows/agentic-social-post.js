@@ -114,7 +114,7 @@
 
 /* The body: writing and the previews. Side by side when wide, stacked when not. */
 .fm-social .body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px}
-@container post (min-width:620px){.fm-social .body{grid-template-columns:minmax(260px,1fr) minmax(280px,380px);grid-template-rows:minmax(0,1fr)}.fm-social .editor textarea{max-height:none}.fm-social .compose,.fm-social .editor{height:100%}}
+@container post (min-width:620px){.fm-social .body{grid-template-columns:minmax(260px,1fr) minmax(280px,380px);grid-template-rows:minmax(0,1fr)}.fm-social .editor>textarea{max-height:none}.fm-social .compose,.fm-social .editor{height:100%}}
 .fm-social .compose{display:flex;flex-direction:column;gap:8px;min-height:0}
 .fm-social .yt-title{font:inherit;font-weight:600;border:1px solid var(--line-strong);border-radius:10px;padding:8px 12px;min-height:38px;background:var(--sheet);color:inherit;width:100%}
 .fm-social .editor{display:flex;flex-direction:column;min-height:0;border:1px solid var(--line-strong);border-radius:14px;background:var(--sheet);overflow:hidden;transition:box-shadow .3s}
@@ -138,6 +138,8 @@
 .fm-social .pv-tabs button{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--quiet);font:inherit;font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer}
 .fm-social .pv-tabs button img{width:15px;height:15px;object-fit:contain}
 .fm-social .pv-tabs button[data-view=x] img{background:#000;border-radius:4px;padding:2px}
+.fm-social .pv-tabs.icons button span{display:none}
+.fm-social .pv-tabs.icons button img{width:18px;height:18px}
 .fm-social .pv-tabs button[aria-selected=true]{background:var(--sheet);color:var(--ink);box-shadow:0 1px 3px rgba(16,24,40,.12)}
 .fm-social .pv-tabs button.bad::after{content:'';width:6px;height:6px;border-radius:50%;background:var(--bad)}
 .fm-social .previews{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start;overflow:hidden}
@@ -576,11 +578,12 @@
           '[data-pv-tabs]',
           selected.length > 1
             ? selected
-                .map((c) => `<button type="button" role="tab" data-view="${esc(c.channel)}" aria-selected="${c.channel === s.view}" class="${c.issues.length ? 'bad' : ''}">${mark(c.channel, 15)}<span>${esc(nameOf(c))}</span></button>`)
+                .map((c) => `<button type="button" role="tab" data-view="${esc(c.channel)}" aria-label="${esc(nameOf(c))}"${selected.length > 3 ? ` data-fm-tooltip="${esc(nameOf(c))}"` : ''} aria-selected="${c.channel === s.view}" class="${c.issues.length ? 'bad' : ''}">${mark(c.channel, 15)}<span>${esc(nameOf(c))}</span></button>`)
                 .join('')
             : '',
         );
         $('[data-pv-tabs]').hidden = selected.length < 2;
+        $('[data-pv-tabs]').classList.toggle('icons', selected.length > 3);
         const viewed = selected.find((c) => c.channel === s.view);
         set(
           '[data-previews]',
