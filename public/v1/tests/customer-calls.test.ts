@@ -56,6 +56,10 @@ test("without FirstMate calling, calls are logged from the person's own phone an
   const logged=await c.request("POST",`${base}/calls`,{operation_id:"gp659-own-phone",customer_name:"Avery",customer_number:"2065550100"});
   assert.equal(logged.call.mode,"external");
   assert.ok((await c.request("GET",`${base}/calls`)).calls.some((call:any)=>call.id===logged.call.id));
+  // GP-695: what needs our phone (listen, whisper, barge, take over, taking incoming calls, numbers, health) is refused too.
+  for(const [method,path,body] of [["GET",`calls/${logged.call.id}/supervision`],["POST",`calls/${logged.call.id}/supervision`,{operation_id:'gp695-barge-0001',mode:'barge'}],
+    ["POST","voice/endpoint/presence",{device_id:'gp695-device-0001',registered:true,availability:'available'}],["GET","voice/health"],["POST","voice/numbers",{phone_number:'+12065550199'}]] as [string,string,any?][])
+    assert.equal((await c.raw(method,`${base}/${path}`,body)).status,403,`${method} ${path}`);
   await c.request("GET",`/v1/comms/organizations/${orgId}/call-lists/queue`);
   await saveCapabilityValues(orgId,{'comms.voice':true});
   const on=await c.request("GET",`${base}/voice/status`);assert.equal(on.voice_feature,true);assert.equal(on.settings.enabled,true);
