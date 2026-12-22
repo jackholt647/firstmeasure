@@ -46,7 +46,7 @@ organization's own data, like stage titles, and are not terminology keys.
 
 ## Views
 
-A **view** is `{collection, filter, sort, group_by, layout, layouts, columns, overview}` plus who sees it. `layout` is
+A **view** is `{collection, filter, sort, group_by, layout, layouts, columns, overview, assistant_open}` plus who sees it. `layout` is
 `list`, `board`, `calendar` (appointments) or `overview`, a dashboard of widgets about the view's rows (the pipeline
 they move through, scheduled actions, a summary, the rows) stored as `overview.widgets`; see
 [CRM overview](crm-overview.md), which also describes `POST .../map` (the pipeline map) and boards of contacts.
@@ -70,6 +70,12 @@ and switching between them is not an unsaved change; `layout` is saved as the fi
 their order. Switching to a layout the view does not offer (an overview's Show these rows) adds it, an ordinary unsaved
 change. Preset views that gained `layouts` after organizations had them get it through `ADDED_TO_BASE_VIEWS`, unless
 someone left the view on another layout or saved it with every layout. The roofing Dashboard is the overview only (GP-730).
+
+**The assistant with a view** (GP-732). `assistant_open: true` opens the page's assistant whenever the view is opened,
+until the person closes it on that view (kept in their browser per view; `PlatformAssistant.dock.setView`,
+[assistant dock](assistant-dock.md)). Left out or false, the assistant is as the person left it in the CRM. Display ›
+Assistant sets it, and so can the assistant (`crm_save_view`). The Dashboard has it; dashboards installed before it get
+it through `ADDED_TO_BASE_VIEWS`, and one someone turned off is saved as `false`, so it stays off.
 
 The `pipeline` layout (GP-717) is the overview's pipeline widget over the whole view (projects, leads, and contacts
 grouped by a choice field): the overview mounted with `only: 'pipeline'`, one widget the dashboard draws with `single`

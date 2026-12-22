@@ -34,6 +34,10 @@ the phone agent bar.
   with the app until the person closes it there with the top bar button (kept the same
   way), and leaving the app closes a tray it opened. A tray the person opened elsewhere is
   never touched. `tests/assistant-open-by-default-browser.test.mjs` covers both.
+- An app whose views decide for themselves (CRM views' `assistant_open`, GP-732) says which view is open with
+  `PlatformAssistant.dock.setView(tabId, viewId, open)`. A view that opens it opens it in the column, or in the classic
+  tray on a desktop, and a person's open or close there is kept for that view (`fma:dock:open:<tab>:<view>`). Going on to
+  a view that does not closes an assistant the view opened and nobody used; one the person opened or used stays.
 - An app that draws the assistant in its own workspace registers as a host,
   `PlatformAssistant.dock.host(element, { isOpen, toggle, setSide })`. While it is open the
   top bar button opens and closes that conversation and the column stays out of the way.

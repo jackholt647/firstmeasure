@@ -188,6 +188,11 @@ export const viewDefinitionSchema = z.object({
     pills: z.array(z.string().trim().min(1).max(200)).max(4).optional(),
     text: z.string().trim().max(200).optional()
   }).strict().optional(),
+  /**
+   * Whether the page's assistant opens with the view (GP-732, docs/architecture/assistant-dock.md), until a person closes
+   * it there. Left out (or false), the assistant is as the person left it in the CRM.
+   */
+  assistant_open: z.boolean().optional(),
   search: z.string().max(200).default(""),
   description: z.string().max(1000).default(""),
   icon: z.string().max(60).default(""),
