@@ -54,8 +54,23 @@ export const BASE_VIEWS: PresetView[] = [
   { key: "referral_partners", name: "Who sent you leads", collection: "contacts", definition: {
     filter: all({ field: "leads_referred", operator: "greater_or_equal", value: 1 }), sort: [{ key: "leads_referred", dir: "desc" }],
     columns: ["name", "phone", "leads_referred", "value_won_cents", "last_activity_at"], icon: "fa-handshake", description: "Everyone who has sent you a lead." } },
-  // Every project on a map, by stage and as tiles, and every contact as a list and as tiles (GP-700), each one layout
-  // (GP-715). Pinned for everyone, after the views above.
+  // The views that work like the My Projects and My Contacts apps, with their icons (GP-715): My Projects opens on the
+  // full-screen map and switches to the board by stage, tiles and the list; My Contacts is the list and tiles.
+  { key: "my_projects", name: "My Projects", collection: "projects", pinned: true, definition: {
+    layout: "map", layouts: ["map", "board", "tiles", "list"], group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }], tiles: PROJECT_TILES,
+    icon: "fa-briefcase", description: "Every project on the map, by stage, as tiles and as a list." } },
+  { key: "my_contacts", name: "My Contacts", collection: "contacts", pinned: true, definition: {
+    layout: "list", layouts: ["list", "tiles"], sort: [{ key: "name", dir: "asc" }],
+    icon: "fa-address-book", description: "Every contact as a list and as tiles." } }
+];
+
+/**
+ * Base views no longer installed (GP-720): every project on a map, by stage and as tiles, and every contact as a list
+ * and as tiles (GP-700), each one layout (GP-715). My Projects and My Contacts do all of it with a layout switch. An
+ * organization that already has them keeps them (deleting one is a person's choice, and a deleted preset stays
+ * deleted); RENAMED_BASE_VIEWS and ADDED_TO_BASE_VIEWS still reach those copies.
+ */
+export const RETIRED_BASE_VIEWS: PresetView[] = [
   { key: "projects_map", name: "Project map", collection: "projects", pinned: true, definition: {
     layout: "map", layouts: ["map"], group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
     icon: "fa-map-location-dot", description: "Every project on the map, with the list by stage beside it." } },
@@ -67,15 +82,7 @@ export const BASE_VIEWS: PresetView[] = [
   { key: "contact_list", name: "Contact list", collection: "contacts", pinned: true, definition: {
     layout: "list", layouts: ["list"], sort: [{ key: "name", dir: "asc" }], icon: "fa-address-book", description: "Every contact." } },
   { key: "contact_tiles", name: "Contact tiles", collection: "contacts", pinned: true, definition: {
-    layout: "tiles", layouts: ["tiles"], sort: [{ key: "name", dir: "asc" }], icon: "fa-id-card", description: "Every contact as a tile." } },
-  // The views that work like the My Projects and My Contacts apps, with their icons (GP-715): My Projects opens on the
-  // full-screen map and switches to the board by stage, tiles and the list; My Contacts is the list and tiles.
-  { key: "my_projects", name: "My Projects", collection: "projects", pinned: true, definition: {
-    layout: "map", layouts: ["map", "board", "tiles", "list"], group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }], tiles: PROJECT_TILES,
-    icon: "fa-briefcase", description: "Every project on the map, by stage, as tiles and as a list." } },
-  { key: "my_contacts", name: "My Contacts", collection: "contacts", pinned: true, definition: {
-    layout: "list", layouts: ["list", "tiles"], sort: [{ key: "name", dir: "asc" }],
-    icon: "fa-address-book", description: "Every contact as a list and as tiles." } }
+    layout: "tiles", layouts: ["tiles"], sort: [{ key: "name", dir: "asc" }], icon: "fa-id-card", description: "Every contact as a tile." } }
 ];
 
 type SourceSeed = { id: string; label: string; channel: string; parent_id?: string; rules?: JsonObject };
