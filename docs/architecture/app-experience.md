@@ -394,10 +394,7 @@ alone: titled with its name, with no view switch or sub-tab strip. Everywhere
 else the app leaves it out of its switch, never opens on it by default and
 never restores it as the remembered view; opening the app itself (its link,
 its More apps tile) while the pin is on screen drops `pinnedView` and the
-view's route. Since it has no switch of its own, its link carries a caret
-after its name (GP-720) that lists the app's other views as "Additional
-views"; choosing one opens it as its own pin or More apps row would. Unpinning
-puts the view back. The rule has one home per kind of
+view's route. Unpinning puts the view back. The rule has one home per kind of
 switch, so an app never codes it: `FirstMateLeftColumnPins.pinnedOut(appId)`
 and `standalone(appId)` answer it, and `fm:app-subviews:updated` fires when
 either changes; `AppChrome.tabs`/`resolve` apply it to app groups,

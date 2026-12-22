@@ -195,61 +195,6 @@ test('subview pins are personal, follow their app, survive a reload and open the
   }
 });
 
-test('a pinned view has a caret after its name that lists its app\'s other views (GP-720)', async () => {
-  const browser = await launch();
-  try {
-    const { context, page } = await openPage(browser, { flags: { 'apps.project_map': true } });
-    await page.addStyleTag({ content: '*,*:before,*:after{transition:none!important;animation:none!important}' });
-    await page.evaluate(async () => {
-      await FirstMateLeftColumnPins.setPinned('portal.viewer:map', true);
-      await FirstMateLeftColumnPins.setPinned('portal.viewer:list', true);
-    });
-    const caret = '.fm-link-subview[data-subview-key="portal.viewer:map"] [data-sidebar-subview-views]';
-    const layout = await page.evaluate((selector) => {
-      const button = document.querySelector(selector);
-      const text = button.closest('.fm-link-subview').querySelector('.tx').getBoundingClientRect();
-      const box = button.getBoundingClientRect();
-      return { after: box.left >= text.right - 1, near: box.left - text.right < 12, visible: box.width > 0 };
-    }, caret);
-    assert.deepEqual(layout, { after: true, near: true, visible: true }, 'the caret sits just after the view\'s name');
-    const navigations = await page.evaluate(() => window.navigations.length);
-    await page.click(caret);
-    assert.equal(await page.evaluate(() => window.navigations.length), navigations, 'the caret does not open the pinned view');
-    const menu = () => page.$$eval('.fm-pin-views-menu [data-views-menu-open]', (rows) => rows.map((row) => [row.dataset.viewsMenuOpen.split(':')[1], !!row.querySelector('.fm-pin-views-menu-pinned')]));
-    assert.deepEqual(await menu(), [['list', true], ['tiles', false]], 'every other view of the app, pinned ones marked; not the view itself');
-    assert.equal(await page.getAttribute(caret, 'aria-expanded'), 'true');
-    const placed = await page.evaluate((selector) => {
-      const link = document.querySelector(selector).closest('.fm-link-subview').getBoundingClientRect();
-      const box = document.querySelector('.fm-pin-views-menu').getBoundingClientRect();
-      return Math.round(box.top - link.bottom);
-    }, caret);
-    assert.equal(placed, 4, 'the menu opens under its link');
-    await page.keyboard.press('Escape');
-    assert.equal(await page.$('.fm-pin-views-menu'), null, 'Escape closes it');
-    assert.equal(await page.getAttribute(caret, 'aria-expanded'), 'false');
-
-    await page.click(caret);
-    await page.mouse.click(900, 700);
-    assert.equal(await page.$('.fm-pin-views-menu'), null, 'a click elsewhere closes it');
-
-    await page.click(caret);
-    await page.click('.fm-pin-views-menu [data-views-menu-open="portal.viewer:tiles"]');
-    assert.deepEqual(await page.evaluate(() => window.navigations.at(-1).patch), { tab: 'viewer', projectView: 'tiles', pinnedView: null }, 'an unpinned view opens in its app');
-    assert.equal(await page.$('.fm-pin-views-menu'), null);
-    await page.click(caret);
-    await page.click('.fm-pin-views-menu [data-views-menu-open="portal.viewer:list"]');
-    assert.deepEqual(await page.evaluate(() => window.navigations.at(-1).patch), { tab: 'viewer', projectView: 'list', pinnedView: 'portal.viewer:list' }, 'a pinned one opens as its own app');
-
-    await page.evaluate(() => { window.flags['apps.project_map'] = false; FirstMateLeftColumnPins.setPinned('portal.viewer:map', false); });
-    assert.ok(await page.$('.fm-link-subview[data-subview-key="portal.viewer:list"] [data-sidebar-subview-views]'), 'List still has Tiles to offer');
-    await page.evaluate(() => document.getElementById('mainSidebar').classList.add('sidebar-compact', 'sidebar-manual'));
-    assert.equal(await page.$eval('.fm-link-subview[data-subview-key="portal.viewer:list"] [data-sidebar-subview-views]', (button) => getComputedStyle(button).display), 'none', 'no caret in the collapsed column');
-    await context.close();
-  } finally {
-    await browser.close();
-  }
-});
-
 test('a pinned view is its own app: opened from its pin it stands alone, and its app leaves it out until it is unpinned (GP-474)', async () => {
   const browser = await launch();
   try {

@@ -75,7 +75,6 @@
 .crm-pick-caret{flex:none;color:var(--crm-muted);font-size:13px;transition:transform .15s ease}
 .crm-view-pick[aria-expanded="true"] .crm-pick-caret{transform:rotate(180deg)}
 /* GP-508: a view opened from its left-column pin is titled, not picked; CRM settings is the gear at the right. */
-.crm-view-pick.is-alone,.crm-view-pick.is-alone:hover{cursor:default;background:none}
 .crm-settings-btn[aria-pressed="true"]{background:var(--crm-hover);color:var(--crm-text)}
 .crm-rail-item.crm-rail-phone-only{display:none}
 .crm-pick-text{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
@@ -395,7 +394,6 @@ a.crm-btn{text-decoration:none}
   .crm-pick-line .crm-ai-tag{font-size:10.5px;margin-left:6px}
   .crm-title .crm-count{font-size:12px;font-weight:700}
   .crm-pick-caret{display:block;flex:none;color:var(--crm-muted);font-size:12px}
-  .crm-view-pick.is-alone,.crm-view-pick.is-alone:hover{border-color:transparent;background:none;box-shadow:none}
   .crm-head-actions .crm-settings-btn,.crm-panel-actions{display:none}
   /* GP-710: the view picker is the top bar's title (app.js showTopBarTitle), so the header is search and icons on one
      line; a panel's header has nothing left and goes. */

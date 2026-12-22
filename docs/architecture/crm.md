@@ -625,7 +625,9 @@ The tab:
   (`AppChrome.registerSubtabs` with `crmView`; the manifest marks `dynamicSubviews`, so a
   pin loads the CRM bundle and the list is kept on the device). Dragged from the views
   menu or the title onto the left column it is its own tab with the view's icon; opened
-  from its pin the CRM shows that view alone, titled with no picker and no settings, and
+  from its pin the CRM shows that view alone, titled with its name and no settings (its title
+  still opens the views menu, with only the views to go to: no New view, lists or Insights;
+  choosing one opens it as its own pin would, alone when pinned, else in the CRM; GP-720), and
   elsewhere leaves it out of the default view until it is unpinned
   ([left-column pins](app-experience.md)). The views menu still lists it: each view has a
   pin at its right (GP-700), upright in the brand colour when the view is on the left
