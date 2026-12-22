@@ -388,6 +388,9 @@ a.crm-btn{text-decoration:none}
   .crm-pick-caret{display:block;flex:none;color:var(--crm-muted);font-size:12px}
   .crm-view-pick.is-alone,.crm-view-pick.is-alone:hover{border-color:transparent;background:none;box-shadow:none}
   .crm-head-actions .crm-settings-btn,.crm-panel-actions{display:none}
+  /* GP-710: the view picker is the top bar's title (app.js showTopBarTitle), so the header is search and icons on one
+     line; a panel's header has nothing left and goes. */
+  body.fm-mobile-tab-title .crm-head.is-panel{display:none}
   .crm-rail-item.crm-rail-phone-only{display:flex}
   .crm-head-actions{flex:none;flex-wrap:nowrap;gap:6px}
   .crm-head-actions .crm-btn{width:44px;height:44px;padding:0;border-radius:12px;font-size:15px}
