@@ -92,7 +92,7 @@
   // GP-354 (folded while nothing waits).
   let railChoice = null;
   // GP-539: the column slides out before the calendar takes its room.
-  let railClosing = false;
+  let railMoving = false;
   // The calendar range the Calendar button goes back to from Routing or Timeline.
   let lastCalendarView = 'week';
   // GP-354: the app's own width (px), measured from the page, not the window.
@@ -332,12 +332,9 @@
     .dash-body.rail-folded,.dash-body.schedule-mode.rail-folded{grid-template-columns:minmax(0,1fr)}
     .dash-right{padding:10px 10px 14px;border-left:1px solid rgba(15,23,42,.08);background:#f8fafc;box-sizing:border-box}
     .dash-left{padding:0}
-    /* GP-539: the waiting column slides in and out from the right edge (as the project Schedule tab's, GP-490). */
-    .dash-right.is-entering{animation:dash-rail-in .2s cubic-bezier(.2,.8,.2,1) both}
-    .dash-right.is-leaving{animation:dash-rail-out .16s ease-in both;pointer-events:none}
-    @keyframes dash-rail-in{from{transform:translateX(100%);opacity:0}to{transform:none;opacity:1}}
-    @keyframes dash-rail-out{from{transform:none;opacity:1}to{transform:translateX(100%);opacity:0}}
-    @media (prefers-reduced-motion:reduce){.dash-right.is-entering,.dash-right.is-leaving{animation:none}}
+    /* GP-733: opening or folding the waiting column moves one edge (toggleSchedulingRail animates .dash-body's grid
+     * columns): the calendar takes or gives the room as the column, kept at its own width, slides at the right edge. */
+    .dash-body.rail-moving>.dash-right{pointer-events:none}
     /* GP-354: the week and day grids fit the calendar's column at every
      * desktop width (the shared view's 920px minimum is for wide hosts), so
      * the calendar never scrolls sideways; narrower apps get the phone layout. */
@@ -3991,37 +3988,62 @@
     if (!dataLoaded || isMobileScheduleLayout()) return false;
     return railChoice === null ? schedulingRailEmpty() : !railChoice;
   }
-  /* GP-539: opening slides the column in; folding slides it out, then the calendar takes its room. */
+  /* The column comes or goes in the page as it stands: the calendar beside it is never drawn again, so nothing in it
+   * jumps, reloads or loses its scroll (GP-733). */
+  function patchSchedulingRail(){
+    if (!rootEl?.isConnected || !dataLoaded || !appliedSchedule.html || typeof window.PlatformUI?.patchChildren !== 'function') { render(); return; }
+    const calendars = [...rootEl.querySelectorAll('[data-patch-opaque]')];
+    const html = scheduleShellHtml();
+    // The calendar writes its own style on its mount (--prs-timed-sticky-top): not a reason to swap it.
+    const { added } = window.PlatformUI.patchChildren(rootEl, html, { key:schedulePatchKey, preserve:['style'] });
+    // The markup held more than the column (a view change under way): the calendars need drawing too.
+    if ([...rootEl.querySelectorAll('[data-patch-opaque]')].some((mount) => !calendars.includes(mount))) { render(); return; }
+    appliedSchedule = { ...appliedSchedule, html };
+    if (added.length) bind(added);
+  }
+  /* GP-733: the column and the calendar (Calendar, Routing and Timeline) move together, both ways: the grid's right
+   * column goes between 0 and the column's width while the column itself keeps its width, clipped by .dash-body. */
+  const RAIL_MOTION = { duration:240, easing:'cubic-bezier(.4,0,.2,1)' };
   function toggleSchedulingRail(){
-    if (railClosing) return;
+    if (railMoving) return;
     const opening = schedulingRailFolded();
     const commit = () => {
-      railClosing = false;
       railChoice = opening;
       scheduleStateTouched = true;
       persistSchedulePreference({ rail_open:railChoice });
-      render();
+      patchSchedulingRail();
     };
-    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true;
-    const rail = rootEl?.querySelector(':scope > .dash-shell > .dash-body > .dash-right');
-    if (opening) {
-      commit();
-      const entered = motion ? rootEl?.querySelector(':scope > .dash-shell > .dash-body > .dash-right') : null;
-      if (entered) {
-        entered.classList.add('is-entering');
-        const settle = (event) => { if (event.target !== entered) return; entered.removeEventListener('animationend', settle); entered.classList.remove('is-entering'); };
-        entered.addEventListener('animationend', settle);
-      }
-      return;
-    }
-    if (!motion || !rail) { commit(); return; }
-    railClosing = true;
+    const settle = () => {
+      if (viewMode === 'appointment_schedule') fitRoutingScheduleHeights();
+      // The Timeline remembers the middle of what it shows, which moved with its width.
+      if (viewMode === 'gantt') rootEl?.querySelector('.psv-gantt-scroll')?.dispatchEvent(new Event('scroll'));
+    };
+    if (opening) commit();
+    const body = rootEl?.querySelector(':scope > .dash-shell > .dash-body');
+    const rail = body?.querySelector(':scope > .dash-right');
+    const width = rail?.offsetWidth || 0;
+    const motion = width > 0 && typeof body.animate === 'function' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true;
+    if (!motion) { if (!opening) commit(); settle(); return; }
+    railMoving = true;
+    rail.style.width = `${width}px`;
+    body.classList.add('rail-moving');
+    if (!opening) rootEl.querySelectorAll('[data-rail-toggle]').forEach((button) => button.setAttribute('aria-pressed', 'false'));
+    const columns = [0, width].map((size) => ({ gridTemplateColumns:`minmax(0,1fr) ${size}px` }));
+    const animation = body.animate(opening ? columns : columns.reverse(), { ...RAIL_MOTION, fill:'forwards' });
     let done = false;
-    const finish = () => { if (done) return; done = true; commit(); };
-    rail.classList.remove('is-entering');
-    rail.classList.add('is-leaving');
-    rail.addEventListener('animationend', (event) => { if (event.target === rail) finish(); });
-    window.setTimeout(finish, 240);
+    const finish = () => {
+      if (done) return;
+      done = true;
+      railMoving = false;
+      rail.style.removeProperty('width');
+      if (!rail.getAttribute('style')) rail.removeAttribute('style');
+      body.classList.remove('rail-moving');
+      if (!opening) commit();
+      animation.cancel();
+      settle();
+    };
+    animation.onfinish = finish;
+    window.setTimeout(finish, RAIL_MOTION.duration + 120);
   }
   function renderSchedulingRail(){
     const title = window.PlatformScheduleHeader?.columnHeadHtml?.({ className:'dash-rail-title', title:(globalThis.PlatformLanguage?.text("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled") })
@@ -13241,7 +13263,7 @@
   // A menu, a placement in progress or a save: the patch waits for it.
   function schedulingInUse(){
     return filterMenuOpen || modeMenuOpen || !!rootEl?.querySelector('details[data-psh-menu="scheduling-timeline-options"][open]') || mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen
-      || mobileTrayClosing || railClosing || placementSaveInFlight || !!placementWaitingItem();
+      || mobileTrayClosing || railMoving || placementSaveInFlight || !!placementWaitingItem();
   }
   /* A background load changes only what changed. Nothing differs: no DOM
    * work at all. Otherwise the app's markup is patched in place (open menus,
