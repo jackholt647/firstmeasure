@@ -147,6 +147,21 @@ export async function financingPlacement(orgId: string, placement: FinancingPlac
   };
 }
 
+/**
+ * What the template editor draws for a Financing block (GP-725): while the organization has financing on documents,
+ * the views its customers get, one per `offer` setting, linking to its own page; while it is off, `on: false` and its
+ * page's address (on this server), which says the company doesn't offer financing. Never a made-up address.
+ */
+export async function financingEditorPreview(orgId: string, company = ""): Promise<{ on: true; by_offer: Record<string, FinancingPlacementView> } | { on: false; url: string }> {
+  const byOffer: Record<string, FinancingPlacementView> = {};
+  for (const type of ["", ...FINANCING_OFFER_TYPES]) {
+    const view = await financingPlacement(orgId, "document_print", { company, offerType: type });
+    if (!view) return { on: false, url: financingPageUrl(orgId, "document_print") };
+    byOffer[type] = view;
+  }
+  return { on: true, by_offer: byOffer };
+}
+
 /** The plain-text email block: the line, the link and the disclosures. */
 export function financingEmailText(view: FinancingPlacementView) {
   return [`${view.email_line} ${view.url}`, ...view.disclosures].join("\n");

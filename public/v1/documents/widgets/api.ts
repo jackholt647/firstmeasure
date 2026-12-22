@@ -25,7 +25,10 @@ export function registerDocumentWidgetRoutes(app: FastifyInstance) {
     await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
     const [widgets, entities, branding] = await Promise.all([widgetCatalogEntries(orgId), documentScopeEntities(orgId, {}, {}), organizationBranding(orgId, "default")]);
     const org = entities.org as JsonObject;
-    return { ok: true, widgets, organization: { name: org.name, logo_url: await organizationLogoUrl(orgId, branding, org, false) } };
+    // The Financing block in the editor shows the company's own financing, or that it is off (GP-725).
+    const { financingEditorPreview } = await import("../../financing/service.js");
+    const [logoUrl, financing] = await Promise.all([organizationLogoUrl(orgId, branding, org, false), financingEditorPreview(orgId, String(org.name ?? "")).catch(() => null)]);
+    return { ok: true, widgets, organization: { name: org.name, logo_url: logoUrl, ...(financing ? { financing } : {}) } };
   });
   app.post("/organizations/:orgId/widgets/previews", async (request) => {
     const orgId = orgOf(request.params);

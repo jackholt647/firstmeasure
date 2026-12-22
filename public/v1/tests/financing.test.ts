@@ -180,3 +180,25 @@ test("a document block set to one kind of financing links straight to that offer
   assert.equal((await resolve(ctx, {}) as any).disclosures.length, 2, "the page link carries every active offer's disclosure");
   assert.equal(new URL((await resolve(ctx, { offer: "anything" }) as any).url).pathname, `/v1/financing/${orgId}`);
 });
+
+test("the template editor's Financing block is the company's own: its page on this server, or off (GP-725)", async () => {
+  const orgId = await register("fineditor");
+  const { financingEditorPreview } = await service();
+  const off = await financingEditorPreview(orgId, "Acme Roofing");
+  assert.equal(off.on, false);
+  assert.ok(!off.on && new URL(off.url).origin === "https://app.example.test", "the QR code opens this server, never another host");
+  assert.ok(!off.on && new URL(off.url).pathname === `/v1/financing/${orgId}`, "the company's own page, which says it offers no financing");
+
+  await enableExpandedPlatformFixture(orgId, { "platform.documents": true, "financing.offers": true, "financing.documents": true });
+  const on = await financingEditorPreview(orgId, "Acme Roofing");
+  assert.equal(on.on, true);
+  assert.ok(on.on);
+  assert.deepEqual(Object.keys(on.by_offer).sort(), ["", "home_equity_line", "personal_loan"]);
+  for (const view of Object.values(on.by_offer)) assert.equal(new URL(view.url).origin, "https://app.example.test");
+  assert.equal(new URL(on.by_offer[""]!.url).pathname, `/v1/financing/${orgId}`);
+
+  // The editor's samples never point a QR code at a made-up address on another host.
+  const { readFile } = await import("node:fs/promises");
+  const widgets = await readFile(new URL("../../libraries/doc-widgets/firstmate-doc-widgets.js", import.meta.url), "utf8");
+  assert.doesNotMatch(widgets, /https:\/\/1m8\.ai\/v1\/financing/);
+});

@@ -87,6 +87,7 @@
   /**
    * options: { M, previews (FMDocWidgetPreviews), definitionFor(id, version), fetchViews(items) -> { results },
    *   org { name, logo_url, color }, remember (a session key),
+   *   financing() -> the company's financing for the Financing block ({ on, by_offer } or { on: false, url }),
    *   exact() -> { org, params }: the real values, in place of a sample job. Then what is empty is left out, as printed
    *   (a marketing piece, docs/architecture/marketing-suite.md) }
    */
@@ -195,6 +196,14 @@
       if (total > 0 && due > 0 && refOf(node).id === 'doc.pay_now') {
         const rows = arr(obj(obj(options.params ? options.params() : {}).payment_schedule).default), first = previews.paymentRows(rows.length ? rows : [{ label: 'Deposit', percent: 30 }, { label: 'Final', percent: 70 }], total)[0];
         picked.data = Object.assign({}, picked.data, { amount_due_cents: due === previews.TOTAL ? total : Number(obj(first).amount_cents) || due });
+      }
+      // The Financing block is the company's own (GP-725): what its customers get while financing is on; while it is
+      // off, the sample, marked off, whose QR code opens the company's page (which says it offers no financing).
+      const financing = picked && refOf(node).id === 'doc.financing' && options.financing ? obj(options.financing()) : null;
+      if (financing && financing.on === true && Object.keys(obj(financing.by_offer)).length) picked.data = { by_offer: copy(financing.by_offer), live: true };
+      else if (financing && financing.on === false && text(financing.url)) {
+        const byOffer = obj(obj(picked.data).by_offer);
+        picked.data = { by_offer: Object.fromEntries(Object.entries(byOffer).map(([key, view]) => [key, Object.assign({}, obj(view), { url: text(financing.url) })])), off: true };
       }
       return picked;
     }
