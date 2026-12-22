@@ -344,6 +344,13 @@ item there ("Filled-in values"); its look is stored on its run. Run `tests/docum
 `tests/document-editor-insert-value-browser.test.ts`, `tests/document-editor-theme-browser.test.ts` and
 `tests/template-workspace-browser.test.mjs` for changes here.
 
+## Website pages on phones and tablets
+
+Read [website pages at phone and tablet widths](docs/architecture/website-pages-responsive.md) before changing how a
+website page (`kind: "view"`) is laid out at a width other than its design width, the site runtime or a section template.
+The renderer does it for every page; it is never saved, and the published site never shrinks a desktop page to fit. Run
+`tests/website-responsive-browser.test.mjs` in `public/v1` for changes here.
+
 ## Document widgets
 
 Read [document widgets](docs/architecture/document-widgets.md) before adding or changing anything a document template can

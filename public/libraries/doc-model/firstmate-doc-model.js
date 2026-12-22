@@ -215,6 +215,150 @@
     return rows;
   }
 
+  /** The size website text is drawn at on a phone: headings come down, body text stays readable, and the longest word
+   * fits the line, so no word is ever broken in two (GP-731). */
+  function phoneTextSizePt(sizePt, longestWord) {
+    const size = Number(sizePt) > 0 ? Number(sizePt) : 12;
+    const eased = size <= 14 ? Math.max(10, size) : Math.min(32, 14 + (size - 14) * 0.6);
+    const fits = longestWord > 0 ? 235 / (longestWord * 0.66) : Infinity;
+    return round2(Math.max(Math.min(size, 14), Math.min(eased, fits)));
+  }
+
+  const STACK_KEEP_PT = 120;   // pictures, shapes and small groups up to this wide keep their size
+  const STACK_BUTTON_PT = 260; // a flow frame up to this wide is a button or chip, not a panel
+
+  /**
+   * How an absolutely laid out website frame reads on a phone when nobody made it a mobile version: one column, in
+   * reading order. Pure geometry over the authored (desktop) frames; the renderer turns it into a CSS grid, so a
+   * backdrop (a picture or a panel other items were placed on) keeps them by spanning their rows.
+   *
+   * Returns { mode: "stack" | "bar", rows, items: [{ id, row, end, role, align, depth, bleed, gap, pad, w, h }] } in
+   * reading order. role: text, button, media, keep, line, hidden, panel (stacks in turn), widget, backdrop. "bar" is
+   * one short row such as a header (name and links), which stays a row and wraps. Gaps and pads are authored points.
+   */
+  function phoneStackPlan(frameNode, parentWidthPt) {
+    const own = Number(frameNode && frameNode.frame && frameNode.frame.w);
+    const width = own > 0 ? own : Number(parentWidthPt) > 0 ? Number(parentWidthPt) : 720;
+    const near = (a, b, within) => Math.abs(a - b) <= within;
+    const entries = [];
+    (Array.isArray(frameNode && frameNode.children) ? frameNode.children : []).forEach((node, index) => {
+      if (!node || node.visible === false || node.anchor === "inline" || isObject(node.anchor)) return;
+      const f = isObject(node.frame) ? node.frame : {};
+      const w = typeof f.w === "number" ? f.w : width, h = typeof f.h === "number" ? f.h : 0;
+      const manual = normalizeResponsiveResize(f.responsive).mode === "manual" && f.position && f.position.x;
+      const x = manual ? horizontalPositionToLeft(f.position.x, width * PT_TO_PX, w * PT_TO_PX) / PT_TO_PX : Number(f.x) || 0;
+      entries.push({ node, index, z: Number(f.z) || 0, x, y: Number(f.y) || 0, w, h, inner: [] });
+    });
+    if (!entries.length) return { mode: "stack", rows: 0, items: [] };
+
+    // What each item was placed on: the smallest picture, shape or empty frame below it that holds most of it.
+    const canHold = (e) => e.node.type === "image" || e.node.type === "shape" || (e.node.type === "frame" && !(e.node.children || []).length);
+    const top = [];
+    for (const e of entries) {
+      let on = null;
+      for (const b of entries) {
+        if (b === e || !canHold(b) || !(b.z < e.z || (b.z === e.z && b.index < e.index))) continue;
+        const across = Math.min(b.x + b.w, e.x + e.w) - Math.max(b.x, e.x), down = Math.min(b.y + b.h, e.y + e.h) - Math.max(b.y, e.y);
+        if (across <= 0 || down <= 0 || across * down < e.w * e.h * 0.7 || b.w * b.h < e.w * e.h * 0.98) continue;
+        if (!on || b.w * b.h < on.w * on.h || (b.w * b.h === on.w * on.h && b.z >= on.z)) on = b;
+      }
+      (on ? on.inner : top).push(e);
+    }
+
+    const runs = (list, from, size) => { // groups of items that overlap along one axis
+      const out = [];
+      for (const e of list.slice().sort((a, b) => a[from] - b[from])) {
+        const last = out[out.length - 1];
+        if (last && e[from] < last.to - Math.min(6, e[size] * 0.2)) { last.items.push(e); last.to = Math.max(last.to, e[from] + e[size]); }
+        else out.push({ from: e[from], to: e[from] + e[size], items: [e] });
+      }
+      return out;
+    };
+    const kind = (e) => {
+      const n = e.node;
+      if (n.type !== "text") return n.type;
+      return "text" + Math.round(Number(n.style && n.style.font && n.style.font.size_pt) || 12);
+    };
+    const isCentered = (e) => e.node.type === "text" && ((e.node.props && e.node.props.blocks) || []).some((block) => block && block.align === "center");
+    /** Reading order: down the page row by row, and a row of columns one column at a time. Rows that repeat the same
+     * columns (pictures, then their titles, then their words) are read as columns, unless they repeat the same kind of
+     * item, which is a grid of its own. */
+    function order(list, centered) {
+      if (list.length < 2) { list.forEach((e) => { e.centered = centered === null ? near(e.x + e.w / 2, width / 2, width * 0.04) : centered; }); return list; }
+      const rows = runs(list, "y", "h").map((row) => ({ items: row.items, columns: runs(row.items, "x", "w") }));
+      const blocks = [];
+      for (const row of rows) {
+        const last = blocks[blocks.length - 1];
+        const same = last && row.columns.length > 1 && last.columns.length === row.columns.length
+          && row.columns.every((column, i) => column.from < last.columns[i].to && column.to > last.columns[i].from
+            && (i === 0 || column.from >= last.columns[i - 1].to - 6) && kind(column.items[0]) !== last.first[i]);
+        if (same) row.columns.forEach((column, i) => { const into = last.columns[i]; into.items = into.items.concat(column.items); into.from = Math.min(into.from, column.from); into.to = Math.max(into.to, column.to); });
+        else blocks.push({ columns: row.columns, first: row.columns.map((column) => kind(column.items[0])) });
+      }
+      let out = [];
+      for (const block of blocks) {
+        if (block.columns.length > 1) {
+          block.columns.forEach((column, i) => {
+            const items = order(column.items, column.items.some(isCentered));
+            if (i && items[0]) items[0].newColumn = true;
+            out = out.concat(items);
+          });
+        } else {
+          const items = block.columns[0].items;
+          items.sort((a, b) => a.y - b.y || a.x - b.x);
+          items.forEach((e) => { e.centered = centered === null ? near(e.x + e.w / 2, width / 2, width * 0.04) : centered; });
+          out = out.concat(items);
+        }
+      }
+      return out;
+    }
+
+    const roleOf = (e) => {
+      const n = e.node, f = n.frame || {};
+      if (e.inner.length) return e.w <= STACK_KEEP_PT ? "keep" : "backdrop";
+      if (n.type === "text") return "text";
+      if (n.type === "shape" && (e.h < 6 || e.w < 6)) return e.w < 6 && e.h > 20 ? "hidden" : "line";
+      if (n.type === "frame") {
+        if (f.layout === "flow") return e.w <= STACK_BUTTON_PT ? "button" : "panel";
+        return (n.children || []).length ? (e.w <= STACK_KEEP_PT ? "keep" : "panel") : (e.w <= STACK_KEEP_PT ? "keep" : "media");
+      }
+      if (n.type === "image" || n.type === "shape") return e.w <= STACK_KEEP_PT ? "keep" : "media";
+      return "widget";
+    };
+
+    const rows = runs(top, "y", "h"), columns = runs(top, "x", "w");
+    const bottom = Math.max.apply(null, entries.map((e) => e.y + e.h));
+    if (rows.length === 1 && columns.length > 1 && columns.every((column) => column.items.length === 1) && top.length === entries.length
+      && bottom <= 100 && top.every((e) => e.h <= 60 && !(e.node.type === "text" && e.w > width * 0.6))) {
+      return { mode: "bar", rows: 1, items: columns.map((column) => ({ id: column.items[0].node.id, row: 1, end: 2, role: roleOf(column.items[0]), align: "start", depth: 0, bleed: false, gap: 0, pad: 0, w: column.items[0].w, h: column.items[0].h })) };
+    }
+
+    const items = [];
+    let row = 1;
+    (function place(list, depth, box) {
+      const ordered = order(list, null);
+      let previous = null;
+      ordered.forEach((e, i) => {
+        const role = roleOf(e), held = role === "backdrop" || (role === "keep" && e.inner.length);
+        const gap = !previous ? Math.max(0, e.y - box.y) : e.newColumn ? 24 : Math.max(0, e.y - previous.y - previous.h);
+        const item = { id: e.node.id, row, end: row + 1, role, align: e.centered ? "center" : "start", depth, bleed: false, gap: round2(gap), first: !previous, last: i === ordered.length - 1, pad: round2(Math.max(0, box.y + box.h - e.y - e.h)), w: e.w, h: e.h };
+        items.push(item);
+        if (role === "backdrop") {
+          item.bleed = depth === 0 || box.bleed ? e.w >= width * 0.9 : false;
+          item.bleed_top = item.bleed && !previous && e.y <= 4;
+          item.bleed_bottom = item.bleed && item.last;
+          place(e.inner, depth + (item.bleed ? 0 : 1), { y: e.y, h: e.h, bleed: item.bleed });
+          item.end = row;
+        } else if (held) { // a number in a circle, an icon on a tile: one small thing, drawn in one cell
+          for (const inner of e.inner) items.push({ id: inner.node.id, row, end: row + 1, role: "on", align: item.align, depth, bleed: false, gap: item.gap, first: item.first, last: item.last, pad: item.pad, w: inner.w, h: inner.h, dx: round2(inner.x - e.x), dy: round2(inner.y - e.y), host_w: e.w });
+          row += 1; item.end = row;
+        } else row += 1;
+        previous = e;
+      });
+    })(top, 0, { y: 0, h: Number(frameNode.frame && frameNode.frame.h) || bottom, bleed: true });
+    return { mode: "stack", rows: row - 1, items };
+  }
+
   function isMobileViewSection(section) {
     return !!(section && section.type === "frame" && section.props && section.props.view_variant === "mobile" && section.props.variant_of);
   }
@@ -3210,6 +3354,8 @@
     horizontalPositionFromLeft,
     normalizeResponsiveResize,
     responsiveAutoRows,
+    phoneStackPlan,
+    phoneTextSizePt,
     isMobileViewSection,
     desktopViewSection,
     mobileViewSection,

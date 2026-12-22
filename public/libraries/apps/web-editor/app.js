@@ -613,7 +613,8 @@
       const previewMode = state.editorHandle?.getMode?.() === 'preview';
       const fullBleedViewport = deviceViewport || previewMode;
       const pageWidth = Math.max(120, canvas.clientWidth - (fullBleedViewport ? 0 : 96));
-      const scale = Math.min(1, pageWidth / designWidthPx());
+      // In a device the header and footer are laid out at its width like the page between them (GP-731).
+      const scale = deviceViewport ? 1 : Math.min(1, pageWidth / designWidthPx());
       state.siteChromeCanvasWidth = canvas.clientWidth;
       if (!state.siteChromeResizeObserver && typeof ResizeObserver === 'function') {
         state.siteChromeResizeObserver = new ResizeObserver((entries) => {
@@ -2706,8 +2707,10 @@
         if (!isViewDefinition(definition)) throw new Error('This page has not been published yet.');
         if (!window.FMDocRenderer?.render) throw new Error('The document renderer library is not loaded.');
         stage.innerHTML = '';
-        const available = deviceViewportWidth() || Math.max(320, (canvas.clientWidth || 900) - 60);
-        const scale = Math.min(1, available / designWidthPx());
+        // A phone or tablet lays the page out at its own width, as the published site does (GP-731).
+        const device = deviceViewportWidth();
+        const scale = device ? 1 : Math.min(1, Math.max(320, (canvas.clientWidth || 900) - 60) / designWidthPx());
+        stage.style.width = device ? `${device}px` : '';
         state.liveHandle = window.FMDocRenderer.render(stage, {
           document: clone(definition),
           mode: 'static',
