@@ -123,6 +123,40 @@ test('the phone top bar shows the open app icon and title, and apps can change t
     assert.deepEqual(await heading(), { tabId: 'viewer', title: 'My Projects', icon: 'fa-folder-open', iconVisible: true, actions: 0 });
     await page.evaluate(() => { window.showTab('crm'); window.Portal.mobileHeader.clear('crm'); });
     assert.deepEqual(await heading(), { tabId: 'crm', title: 'CRM', icon: 'fa-filter', iconVisible: true, actions: 0 });
+
+    // GP-710: `menu` makes the title a dropdown (the CRM's view picker): a button with a caret whose tap calls it.
+    const plainTitle = () => page.evaluate(() => {
+      const heading = document.getElementById('mobTabHeading');
+      return { role: heading.getAttribute('role'), menu: heading.classList.contains('is-menu'), caret: !!heading.querySelector('.mob-tab-caret:not([hidden])') };
+    });
+    assert.deepEqual(await plainTitle(), { role: null, menu: false, caret: false });
+    await page.evaluate(() => {
+      window.menuTaps = 0;
+      window.Portal.mobileHeader.set('portal.crm', { title: 'Project map', icon: 'fa-map-location-dot', menu: () => {
+        window.menuTaps += 1;
+        window.Portal.mobileHeader.set('portal.crm', { expanded: window.menuTaps % 2 === 1 });
+      } });
+    });
+    const picker = page.getByRole('button', { name: 'Project map' });
+    assert.equal(await picker.getAttribute('aria-expanded'), 'false');
+    assert.equal(await picker.locator('.mob-tab-caret').evaluate((caret) => !caret.hidden && getComputedStyle(caret).display !== 'none'), true);
+    await picker.click();
+    assert.equal(await page.evaluate(() => window.menuTaps), 1);
+    assert.equal(await picker.getAttribute('aria-expanded'), 'true');
+    await picker.press('Enter');
+    assert.equal(await page.evaluate(() => window.menuTaps), 2);
+    assert.equal(await picker.getAttribute('aria-expanded'), 'false');
+    const pickerBox = await picker.boundingBox();
+    assert.ok(pickerBox.height < 60 && pickerBox.x >= 0 && pickerBox.x + pickerBox.width <= 390, 'the picker fits the bar');
+    if (shots) await page.screenshot({ path: path.join(shots, 'header-menu-390.png'), clip: { x: 0, y: 0, width: 390, height: 120 } });
+    // Other tabs keep a plain title, and clearing the menu makes it plain again.
+    await page.evaluate(() => window.showTab('viewer'));
+    assert.deepEqual(await plainTitle(), { role: null, menu: false, caret: false });
+    await page.evaluate(() => window.showTab('crm'));
+    assert.equal(await page.evaluate(() => document.getElementById('mobTabHeading').classList.contains('is-menu')), true);
+    await page.evaluate(() => window.Portal.mobileHeader.set('portal.crm', { menu: null }));
+    assert.deepEqual(await plainTitle(), { role: null, menu: false, caret: false });
+    await page.evaluate(() => window.Portal.mobileHeader.clear('crm'));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
