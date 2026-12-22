@@ -203,6 +203,11 @@ test("industry presets, tracking tags and the cancellation window", async () => 
   assert.deepEqual([inHome.sources, inHome.funnel, inHome.scopes], [0, false, ["in_home_sale"]]);
   const views = (await client.request("GET", `${base}/views`)).views;
   assert.ok(views.some((v: any) => v.name === "Open claims") && views.some((v: any) => v.name === "In the cancellation window"));
+  // GP-716: the roofing Dashboard is everyone's first pinned view (the CRM opens on it): an overview of open leads with
+  // the pipeline board, the week's schedule and the summary numbers.
+  const first = views.find((v: any) => v.pinned);
+  assert.deepEqual([first.preset_key, first.name, first.definition.layout], ["dashboard", "Dashboard", "overview"]);
+  assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["pipeline", "schedule", "summary"]);
   for (const view of views) await client.request("POST", `${base}/query`, { view_id: view.id });
   const fields = (await client.request("POST", `${base}/query`, { collection: "opportunities" })).fields;
   assert.ok(fields.some((f: any) => f.key === "cf.claim.status" && f.options?.some((o: any) => o.value === "approved")), "scope fields are filterable before any project has them");

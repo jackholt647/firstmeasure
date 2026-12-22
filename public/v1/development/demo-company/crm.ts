@@ -1,7 +1,8 @@
 /**
- * Development-only: the demo company's CRM extras. The referral partners preset (crm/presets.ts: the Partner stage
- * contact field, the Referral partners board and its contact automations) and a few synthetic partners on it, so the
- * board and its overview have something to show. Stable contact ids; a partner that is already there is left as it is.
+ * Development-only: the demo company's CRM extras. The roofing Dashboard view (crm/presets.ts, GP-716: the first view
+ * everyone sees), the referral partners preset (crm/presets.ts: the Partner stage contact field, the Referral partners
+ * board and its contact automations) and a few synthetic partners on it, so the board and its overview have something
+ * to show. Stable contact ids; a partner that is already there is left as it is.
  */
 import type { PlatformAuthContext } from '../../platform/auth.js';
 import { PlatformError } from '../../platform/errors.js';
@@ -15,7 +16,9 @@ const PARTNERS = [
 ];
 
 export async function installDemoCrm(ctx: PlatformAuthContext) {
-  const { installReferralPartners, PARTNER_FIELD, PARTNER_TAG } = await import('../../crm/presets.js');
+  const { DASHBOARD_VIEW, installReferralPartners, PARTNER_FIELD, PARTNER_TAG } = await import('../../crm/presets.js');
+  const { installPresetViews } = await import('../../crm/views.js');
+  const dashboard = await installPresetViews(ctx.orgId, [DASHBOARD_VIEW]);
   const added = await installReferralPartners(ctx.orgId, ctx.userId);
   const { createContact } = await import('../../contacts/records.js');
   let partners = 0;
@@ -32,5 +35,5 @@ export async function installDemoCrm(ctx: PlatformAuthContext) {
       if (!(error instanceof PlatformError && error.code === 'contact_exists')) throw error;
     }
   }
-  return { ...added, partners };
+  return { ...added, dashboard, partners };
 }

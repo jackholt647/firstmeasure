@@ -365,11 +365,17 @@ second pack adds its scopes and views only.
 
 | Pack | Adds |
 |---|---|
-| Roofing and exteriors | Insurance roof sale scope; canvassing, storm, lead vendors, yard signs, insurance agent sources; Lead, Inspection set, Inspected, Contingency signed, Won, Sale stands; federal cooling-off rule; Open claims view; referral partners (below) |
+| Roofing and exteriors | Insurance roof sale scope; canvassing, storm, lead vendors, yard signs, insurance agent sources; Lead, Inspection set, Inspected, Contingency signed, Won, Sale stands; federal cooling-off rule; Dashboard and Open claims views; referral partners (below) |
 | In-home sales | In-home sale scope (production after the window); events, canvassing, lead vendors, direct mail, TV and radio; Lead, Appointment set, Sat, Sold, Net sale; federal cooling-off rule; In the cancellation window view |
 | Home services and repair | Lead vendor, local services and yard sign sources; the default funnel |
 | Appointment businesses | Walk-in, online booking, social sources; New client, Booked, Visited; Due to rebook view |
 | Something else | The base views and sources |
+
+**Dashboard** (`DASHBOARD_VIEW`, preset key `dashboard`, roofing and exteriors, and the Signup Suite's fully set up
+demo roofing company, GP-716): open leads as an overview with the pipeline board, the week's schedule and four summary
+numbers (in this view, value, new and won in 30 days). It is pinned at position -1, before every base view, so it is
+the view the CRM opens on (`defaultView()`, the first pinned view) until a person moves or hides it. An organization
+that already exists gets it by applying the pack again.
 
 **Referral partners** (`installReferralPartners`, roofing and exteriors, and the Signup Suite's fully set up demo
 roofing company with five synthetic partners from `development/demo-company/crm.ts`): the contact choice field
