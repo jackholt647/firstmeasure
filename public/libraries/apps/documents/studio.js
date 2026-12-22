@@ -29,7 +29,7 @@
   }
   /** Marketing's own file has no version of its own in the address: studio.js's would name an older copy of it. */
   // The sections the studio's route names (folders are 'folder' plus studioFolder).
-  const STUDIO_SECTIONS = ['templates', 'workflows', 'themes', 'websites', 'portal', 'brand-kit', 'settings'];
+  const STUDIO_SECTIONS = ['templates', 'workflows', 'themes', 'websites', 'forms', 'portal', 'brand-kit', 'settings'];
   // The web editor's own route keys (apps/web-editor/app.js ROUTE_KEYS), cleared on a change of section.
   const WEB_ROUTE_CLEAR = { webSite: null, webPage: null, webView: null, webDomains: null };
   const marketingModule = () => import(new URL('./marketing.js', new URL(SCRIPT_URL || '/libraries/apps/documents/studio.js', window.location.href)).href);
@@ -284,10 +284,12 @@
       destroyed: false,
       active: true,
       sidebarCompactRelease: null,
-      tab: scriptsOnly ? 'workflows' : 'templates', // 'templates' | 'workflows' | 'themes' | 'websites' | 'portal' | 'brand-kit' | 'folder:<id>'
+      tab: scriptsOnly ? 'workflows' : 'templates', // 'templates' | 'workflows' | 'themes' | 'websites' | 'forms' | 'portal' | 'brand-kit' | 'folder:<id>'
       brandKit: null,
       web: null,                     // the web editor shown in Websites or Portal: { section, body, host, handle }
-      view: 'list',                  // 'list' | 'make' | 'template' | 'workflow' | 'theme' | 'folder_item'
+      forms: null,                   // the Forms library shown in Forms (GP-728): { body, host, handle }
+      formsOpen: '',                 // a form the route asked for (studioDocument form:<id>), opened when Forms mounts
+      view: 'list',                  // 'list' | 'make' | 'template' | 'workflow' | 'theme' | 'folder_item' | 'form'
       workflows: null,
       // folders (Marketing + custom tabs) and their items
       folders: null,
@@ -417,6 +419,81 @@
         if (state.web !== web) return;
         web.host.innerHTML = `<div class="fmdx-state"><strong>${esc(errorMessage(error, 'Could not load.'))}</strong><button type="button" class="fmdx-btn" data-web-retry><i class="fas fa-rotate-right"></i></button></div>`;
         web.host.querySelector('[data-web-retry]')?.addEventListener('click', () => { destroyWebSection(); renderWebSection(body, section); });
+      });
+    }
+
+    // Forms (GP-728): the organization's website forms, call scripts and staff workflows, the one Forms and Workflows
+    // library (libraries/apps/settings/forms.js, which was Settings › Forms and Workflows) drawn as Templates' tiles
+    // (`look: 'templates'`). New here asks in New's workspace like every section (its makeOptions); a form's builder opens
+    // in Templates' editor space (`workspace`), as a template does. Who sees it is who saw it in Settings: company
+    // settings and the website form switches; the server checks every read and write.
+    const formsSectionOn = () => {
+      const hasPerm = window.Portal?.util?.hasPerm;
+      return (typeof hasPerm !== 'function' || hasPerm('manage_company_settings') === true)
+        && capabilityEnabled('platform.website_embed_import')
+        && ['contact_form', 'appointment_form', 'instant_estimate'].some((key) => capabilityEnabled(`lead_forms.${key}`));
+    };
+
+    function destroyFormsSection(){
+      const forms = state.forms;
+      state.forms = null;
+      if (!forms) return;
+      try { forms.handle?.destroy?.(); } catch (error) { console.warn('Could not close forms', error); }
+    }
+
+    /** Templates' editor space for a form's builder: over the lists, the portal's sidebar compact, as a template's. */
+    function formWorkspace(){
+      const lists = root.querySelector(':scope > [data-studio-lists]');
+      lists?.style.setProperty('display', 'none');
+      const host = document.createElement('div');
+      host.className = 'fmdx-shell';
+      host.dataset.studioForm = '';
+      host.innerHTML = '<div class="fmdx-studio-editor fmdx-form-workspace"><div class="fmdx-form-workspace-body"></div></div>';
+      root.append(host);
+      state.view = 'form';
+      requestEditorSidebar();
+      return {
+        body: host.querySelector('.fmdx-form-workspace-body'),
+        close(){
+          host.remove();
+          if (state.view !== 'form') return;
+          state.view = 'list';
+          lists?.style.removeProperty('display');
+          releaseEditorSidebar();
+        }
+      };
+    }
+
+    function renderFormsSection(body){
+      const open = state.forms;
+      if (open && open.body === body && body.contains(open.host)) return;
+      destroyFormsSection();
+      body.innerHTML = `<div class="fmdx-forms-host"><div class="fmdx-state"><div class="fmdx-spinner"></div></div></div>`;
+      const forms = state.forms = { body, host: body.firstElementChild, handle: null };
+      Promise.resolve(window.FirstMateFormsSettings?.mount ? window.FirstMateFormsSettings : window.FirstMateEmbeddableApps?.need?.('FirstMateFormsSettings')).then((library) => {
+        if (state.forms !== forms || state.destroyed) return;
+        if (typeof library?.mount !== 'function') throw new Error('Forms could not be loaded.');
+        const css = getComputedStyle(document.documentElement);
+        const primary = cleanText(css.getPropertyValue('--primary-readable')) || cleanText(css.getPropertyValue('--primary'));
+        const initialFormId = state.formsOpen;
+        state.formsOpen = '';
+        forms.handle = library.mount(forms.host, {
+          orgId: orgId(),
+          branchId: cleanText(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId) || 'default',
+          look: 'templates',
+          initialFormId,
+          branding: { primary: /^#[0-9a-f]{6}$/i.test(primary) ? primary : '' },
+          showToast: (title, message, ok = true) => showToast(title, message, ok),
+          confirm: (message, options) => window.PlatformUI?.confirm ? window.PlatformUI.confirm(message, options) : Promise.resolve(window.confirm(message)),
+          menu: (trigger, items) => openFloatingMenu(trigger, items),
+          workspace: () => formWorkspace(),
+          openProject: window.FirstMateProjectWindows?.open ? (projectId) => window.FirstMateProjectWindows.open(projectId) : null,
+          onNavigate: (formId) => { if (state.tab === 'forms') writeStudioRoute('forms', formId ? { studioDocument: `form:${formId}` } : {}, { source: 'documents-studio-forms' }); }
+        });
+      }).catch((error) => {
+        if (state.forms !== forms) return;
+        forms.host.innerHTML = `<div class="fmdx-state"><strong>${esc(errorMessage(error, 'Could not load.'))}</strong><button type="button" class="fmdx-btn" data-forms-retry><i class="fas fa-rotate-right"></i></button></div>`;
+        forms.host.querySelector('[data-forms-retry]')?.addEventListener('click', () => { destroyFormsSection(); renderFormsSection(body); });
       });
     }
 
@@ -611,7 +688,7 @@
       if (state.destroyed) return;
       if (state.view === 'workflow' && !canWorkflows()) { state.view = 'list'; state.tab = 'templates'; }
       if (state.view === 'theme' && !capabilityEnabled('documents.theme_authoring')) { state.view = 'list'; state.tab = 'templates'; }
-      if (state.view === 'make') return;
+      if (state.view === 'make' || state.view === 'form') return;
       if (state.view === 'template') { renderTemplateEditor(); return; }
       if (state.view === 'workflow') { renderWorkflowEditor(); return; }
       if (state.view === 'theme') { renderThemeEditor(); return; }
@@ -751,7 +828,7 @@
     function openStudioNew(trigger){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       if (isFolderTab()) { const folder = currentFolder(); if (folder) openNewFolderItemModal(folder); return; }
-      if (state.tab === 'websites' || state.tab === 'portal') { void openMaker(state.tab); return; }
+      if (state.tab === 'websites' || state.tab === 'portal' || state.tab === 'forms') { void openMaker(state.tab); return; }
       if (state.tab === 'workflows' && canWorkflows()) { if (scriptsOnly) openNewWorkflowModal(); else void openMaker('workflows'); return; }
       if (state.tab === 'themes' && capabilityEnabled('documents.theme_authoring')) { void openMaker('themes'); return; }
       if (state.tab !== 'brand-kit' && state.tab !== 'settings') { void openMaker('templates'); return; }
@@ -776,6 +853,7 @@
     /** The section's old dialog: what New opened before, and still opens without the agent. */
     function openNewDialog(section){
       if (section === 'websites' || section === 'portal') state.web?.handle?.create?.();
+      else if (section === 'forms') state.forms?.handle?.create?.();
       else if (section === 'workflows') openNewWorkflowModal();
       else if (section === 'themes') openNewThemeModal();
       else openNewTemplateModal();
@@ -786,6 +864,16 @@
         const handle = state.web?.handle;
         const offered = arrayValue(await handle?.makeOptions?.({ kind }).catch(() => []));
         return offered.map((option) => ({ ...option, make: async (name, thread) => { await handle.make(option.id, name, { thread }); return null; } }));
+      }
+      if (section === 'forms') {
+        // A form opens its builder in Templates' editor space (the opener); a call script or staff workflow opens the flow
+        // editor's own window over the list, so New's workspace goes back to the list.
+        const offered = arrayValue(await state.forms?.handle?.makeOptions?.().catch(() => []));
+        return offered.map((option) => ({ ...option, make: async (name) => {
+          const opener = await option.make(name);
+          if (option.window) { opener?.(); return null; }
+          return opener;
+        } }));
       }
       if (section === 'themes') {
         const branding = objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding);
@@ -875,7 +963,7 @@
       const [player, options] = await Promise.all([agenticPlayer(MAKE_FLOW), makeOptions(section, { kind }).catch((error) => { console.warn('[documents] what New makes', error); return []; })]);
       if (state.maker !== token || state.destroyed) return;
       if (!player || !options.length) { fallback(); return; }
-      const titles = { templates: makeText('studio_make_document', 'New document'), workflows: makeText('m_71fab9f4454614', 'New workflow').trim(), themes: makeText('m_015bb33b569839', 'New theme').trim(), websites: makeText('studio_make_website', 'New website'), portal: makeText('studio_make_portal_page', 'New portal page') };
+      const titles = { templates: makeText('studio_make_document', 'New document'), workflows: makeText('m_71fab9f4454614', 'New workflow').trim(), themes: makeText('m_015bb33b569839', 'New theme').trim(), websites: makeText('studio_make_website', 'New website'), forms: makeText('studio_make_form', 'New form'), portal: makeText('studio_make_portal_page', 'New portal page') };
       const title = kind === 'page' && section === 'websites' ? makeText('studio_make_page', 'New page') : titles[section] || titles.templates;
       // Over the section: its list stays as it is under the workspace, so the way back finds it unchanged.
       const lists = root.querySelector(':scope > [data-studio-lists]');
@@ -966,7 +1054,8 @@
       if (state.tab === 'themes' && !canAuthorThemes) state.tab = 'templates';
       const canWebsites = webSectionOn('websites');
       const canPortal = webSectionOn('portal');
-      if ((state.tab === 'websites' && !canWebsites) || (state.tab === 'portal' && !canPortal)) state.tab = 'templates';
+      const canForms = formsSectionOn();
+      if ((state.tab === 'websites' && !canWebsites) || (state.tab === 'portal' && !canPortal) || (state.tab === 'forms' && !canForms)) state.tab = 'templates';
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       // The shared app header (AppChrome.header, as My Projects, Feed, Feedback and Financials): the icon and title top
       // left, the studio's sections as the shared tab strip beside it (full width under the title on a phone), and the
@@ -978,6 +1067,7 @@
         ...(canAuthorThemes ? [{ id:'themes', title:lt('m_8c3b47976bfe5d', 'Themes').trim(), icon:'fa-palette' }] : []),
         ...folders.map((folder) => ({ id:`folder:${cleanText(folder.id)}`, title:firstText(folder.label, 'Folder'), icon:firstText(folder.icon, 'fa-folder') })),
         ...(canWebsites ? [{ id:'websites', title:lt('studio_tab_websites', 'Websites'), short:lt('studio_tab_websites_short', 'Web'), icon:'fa-globe' }] : []),
+        ...(canForms ? [{ id:'forms', title:lt('studio_tab_forms', 'Forms'), icon:'fa-clipboard-list' }] : []),
         ...(canPortal ? [{ id:'portal', title:lt('studio_tab_portal', 'Portal'), icon:'fa-id-badge' }] : []),
         { id:'brand-kit', title:lt('studio_tab_branding', 'Branding'), short:lt('studio_tab_brand_short', 'Brand'), icon:'fa-swatchbook' }
       ];
@@ -1043,8 +1133,10 @@
         body.classList.add('fmdx-studio-enter');
         body.scrollTop = 0;
       }
+      if (state.tab !== 'forms') destroyFormsSection();
       if (state.tab === 'websites' || state.tab === 'portal') { renderWebSection(body, state.tab); return; }
       destroyWebSection();
+      if (state.tab === 'forms') { renderFormsSection(body); return; }
       if (state.tab === 'brand-kit') { renderBrandKit(body); return; }
       if (state.tab === 'settings') { renderStudioSettings(body); return; }
       if (state.loading && state.templates === null) {
@@ -3743,7 +3835,9 @@
       }
 
       if (state.view === 'folder_item') await closeFolderItemEditor({ fromRoute:true });
-      if (state.tab === nextTab && state.web) return;
+      // Forms › a form (GP-728): opened when Forms mounts; its builder writes the route itself after that.
+      if (section === 'forms' && documentId.startsWith('form:') && !state.forms?.handle) state.formsOpen = documentId.slice('form:'.length);
+      if (state.tab === nextTab && (state.web || state.forms)) return;
       state.tab = nextTab;
       if (state.view === 'list') render();
     }
@@ -3825,6 +3919,7 @@
         destroyTemplateEditor();
         destroyFolderItemEditor();
         destroyWebSection();
+        destroyFormsSection();
         releaseEditorSidebar();
         root.innerHTML = '';
       }

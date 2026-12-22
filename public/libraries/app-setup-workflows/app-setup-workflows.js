@@ -44,7 +44,7 @@
       step('launch', 'Launch', 'Confirm the intake handoff', 'FirstMate will enable the selected intake paths. You can build and embed individual forms next.', [
         field('consent_ready', 'Consent and follow-up process is ready', 'checkbox', { required:true, checkboxLabel:'We have a process for honoring opt-in, opt-out, and follow-up requests from imported leads.' })
       ])
-    ], { handoff:{ tab:'company_settings', sub:'forms' }, capabilityValues:(values) => ({
+    ], { handoff:{ tab:'documents_studio', studioSection:'forms' }, capabilityValues:(values) => ({
       'platform.website_embed_import':array(values.sources).includes('website'),
       'lead_forms.contact_form':array(values.sources).includes('website'),
       'email.inbound_lead_import':array(values.sources).includes('email')

@@ -1363,7 +1363,6 @@
     const canReportDefaults = canReports && appFlag('platform', 'materials');
     const canBilling = hasPerm('manage_billing') && appFlag('apps', 'billing');
     const leadFlags = leadImportFlagState();
-    const canForms = canCompany && leadFlags.forms;
     const canLeadImport = canCompany && appFlag('platform', 'lead_import') && !!window.EmailAPI?.leadImport;
     const canPricebook = canCompany && appFlag('platform', 'pricebook');
     // Settings › Material calculations: the Operations settings that have no Settings page of their own (GP-73:
@@ -1425,8 +1424,8 @@
       { id:'app_flags', allowed:canAppFlags, icon:'fas fa-code', term:'settings.developer_settings_tab', title:(globalThis.PlatformLanguage?.text("settings","developer_settings_title","Developer Settings") ?? "Developer Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","developer_settings_subtitle","Developer tools, feature flags, and app configuration.") ?? "Developer tools, feature flags, and app configuration."), tabId:'csTabAppFlags', paneId:'csPaneAppFlags' },
       { id:'pricebook', allowed:canPricebook, icon:'fas fa-book', term:'pricebook.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_f574625863d5b7","Pricebook") ?? "Pricebook"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c23b3b22698ba1","Manage the organization price book, global references, variants, and artifact pricing rules.") ?? "Manage the organization price book, global references, variants, and artifact pricing rules."), tabId:'csTabPricebook', paneId:'csPanePricebook' },
       { id:'materials', allowed:canMaterials, icon:'fas fa-boxes-stacked', title:(globalThis.PlatformLanguage?.text("settings","material_calculations_section","Material calculations") ?? "Material calculations"), subtitle:(globalThis.PlatformLanguage?.text("settings","material_calculations_section_subtitle","How materials and labor are worked out from a measurement report, and the columns on the Materials tab.") ?? "How materials and labor are worked out from a measurement report, and the columns on the Materials tab."), tabId:'csTabMaterials', paneId:'csPaneMaterials' },
-      { id:'forms', allowed:canForms, icon:'fas fa-clipboard-list', term:'leads.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_0ce14becb3e688","Forms and Workflows") ?? "Forms and Workflows"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_forms_workflows_sub","Website forms, call scripts and staff workflows.") ?? "Website forms, call scripts and staff workflows."), tabId:'csTabForms', paneId:'csPaneForms' },
-      // Lead Import (GP-588): the branch lead inbox and lead services, a category of its own beside Forms and Workflows.
+      // Forms and Workflows moved to Templates › Forms (GP-728; openFormsTemplatesFor sends its old links there).
+      // Lead Import (GP-588): the branch lead inbox and lead services, a category of its own.
       { id:'lead_import', allowed:canLeadImport, icon:'fas fa-envelope', term:'leads.lead_import_view', title:(globalThis.PlatformLanguage?.text("settings","m_6e6f9d1c57bf50","Lead Import") ?? "Lead Import"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_ea949dd8138fa3","The lead inbox and lead services that bring in new leads.") ?? "The lead inbox and lead services that bring in new leads."), tabId:'csTabLeadImport', paneId:'csPaneLeadImport' },
       { id:'billing', allowed:canBilling || canPlatformBilling, icon:'fas fa-credit-card', term:'billing.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_831d8d28763333","Billing") ?? "Billing"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_15b15ae2348691","Manage plan billing, balance, and automatic top-ups.") ?? "Manage plan billing, balance, and automatic top-ups."), tabId:'csTabBilling', paneId:'csPaneBilling' },
       { id:'app_download', allowed:appFlag('mobile','app_download'), icon:'fas fa-mobile-alt', title:(globalThis.PlatformLanguage?.text("settings","m_547bfda0c7f70d","App download") ?? "App download"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_18f3026e47ac02","FirstMeasure on your phone.") ?? "FirstMeasure on your phone."), tabId:'csTabAppDownload', paneId:'csPaneAppDownload' },
@@ -1519,8 +1518,19 @@
       void navigation.applyCurrent?.({ source:'feedback-settings-moved', force:true });
       return true;
     };
+    // Settings › Forms and Workflows is Templates › Forms since GP-728: its old links (and a form in them) open there.
+    const openFormsTemplatesFor = (location = {}) => {
+      if (embeddedSettings || location.sub !== 'forms' || location.settingsView === 'email') return false;
+      const navigation = window.Portal?.navigation;
+      if (!navigation?.replace || !window.Portal?.tabs?.list?.().some((tab) => tab.id === 'documents_studio')) return false;
+      const formId = String(location.settingsEntity || '').startsWith('form:') ? String(location.settingsEntity) : null;
+      navigation.replace({ tab:'documents_studio', sub:null, settingsView:null, settingsEntity:null, studioSection:'forms', studioFolder:null, studioDocument:formId }, { source:'forms-settings-moved' });
+      void navigation.applyCurrent?.({ source:'forms-settings-moved', force:true });
+      return true;
+    };
     const initialRoute = readSettingsRoute();
     if (initialRoute.sub === 'feedback') Promise.resolve().then(() => openFeedbackAppFor(initialRoute));
+    if (initialRoute.sub === 'forms') Promise.resolve().then(() => openFormsTemplatesFor(initialRoute));
     if (initialRoute.sub === 'proposals') initialRoute.sub = 'documents';
     // Payments used to be a broad Settings category. Preserve old links while
     // keeping Money as the one canonical category going forward.
@@ -1602,10 +1612,6 @@
       .cs-pb-results{display:flex;flex-direction:column;gap:8px}.cs-pb-result{display:grid;grid-template-columns:24px minmax(0,1fr) 90px 72px;gap:10px;align-items:center;padding:11px;border:1px solid rgba(15,23,42,.08);border-radius:11px}.cs-pb-result strong{display:block;font-size:12px;color:#101828}.cs-pb-result span{display:block;font-size:10px;color:#667085;margin-top:3px}.cs-pb-result input[type=number],.cs-pb-result select{width:100%;border:1px solid rgba(15,23,42,.12);border-radius:8px;padding:7px;font-size:11px;box-sizing:border-box}
       .cs-pb-empty{padding:44px 20px;text-align:center;border:1px dashed rgba(15,23,42,.14);border-radius:12px;color:#667085;font-size:12px}.cs-pb-warning{margin-top:10px;padding:9px 11px;border-radius:9px;background:#fffaeb;color:#7a4d00;font-size:11px;line-height:1.45}
       @media(max-width:900px){.cs-pb-generator{grid-template-columns:1fr}.cs-pb-result{grid-template-columns:24px minmax(0,1fr);}.cs-pb-result input[type=number],.cs-pb-result select{grid-column:2}}
-      .cs-wrap.forms-wide{max-width:none;width:100%;height:100%;min-height:0;margin:0;display:flex;flex-direction:column}
-      .cs-wrap.forms-wide .cs-layout,.cs-wrap.forms-wide .cs-main,.cs-wrap.forms-wide .cs-card{flex:1;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
-      .cs-wrap.forms-wide .cs-pane.active{min-height:0;flex:1;display:block}
-      .cs-wrap.forms-wide .li-panel.active{height:100%;min-height:0}
       .cs-heading{min-width:0;padding:8px 4px 8px 0;align-self:start}
       .cs-title{max-width:100%;overflow-wrap:anywhere;font-size:26px;line-height:1.15;font-weight:1000;letter-spacing:-.55px;margin:0;color:#101828}
       .cs-layout{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'title subtabs' 'sidebar content';column-gap:28px;row-gap:12px;align-items:stretch;min-width:0}
@@ -1865,7 +1871,7 @@
       .li-option-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
       .li-option-enabled{display:flex;align-items:center;gap:5px;font-size:11px;color:#667085}
       @media(max-width:900px){.li-estimate-card{padding:24px 20px;margin:10px;min-height:560px}.li-estimate-addressbar,.li-estimate-results,.li-estimate-form{grid-template-columns:1fr}.li-estimate-title,.li-estimate-brand h3{font-size:25px}.li-estimate-map-wrap{height:390px}}
-      @media(max-width:1200px){.cs-wrap.forms-wide{height:auto}.cs-wrap.forms-wide .cs-layout,.cs-wrap.forms-wide .cs-main,.cs-wrap.forms-wide .cs-card{height:auto;min-height:0;overflow:visible}.li-forms-stack,.li-editor{height:auto}.li-editor{grid-template-columns:1fr}.li-editor > .cs-card{overflow:visible}}
+      @media(max-width:1200px){.li-forms-stack,.li-editor{height:auto}.li-editor{grid-template-columns:1fr}.li-editor > .cs-card{overflow:visible}}
       @media(max-width:900px){.li-split,.li-schedule-settings,.li-schedule-window,.li-preview-body,.li-preview-contact,.li-preview-booking,.li-style-custom,.li-embed-row{grid-template-columns:1fr}.li-preview{position:static}.li-formgrid{grid-template-columns:1fr}.li-preview-head h3{font-size:24px}}
       .cs-tab{
         width:100%;
@@ -1894,11 +1900,10 @@
       @media(min-width:1101px){
         #tab_company_settings{height:100%;min-height:0;overflow:hidden}
         .cs-wrap{height:100%;min-height:0;display:block;overflow:hidden}
-        .cs-wrap.forms-wide{display:block}
-        .cs-layout,.cs-wrap.forms-wide .cs-layout{height:100%;min-height:0;max-height:none;align-items:stretch;overflow:hidden}
+        .cs-layout{height:100%;min-height:0;max-height:none;align-items:stretch;overflow:hidden}
         .cs-sidebar{position:static;top:auto;height:100%;min-height:0;max-height:none;overflow:hidden;overscroll-behavior:contain}
-        .cs-main,.cs-wrap.forms-wide .cs-main{height:100%;min-height:0;max-height:none;overflow:hidden}
-        .cs-main>.cs-card,.cs-wrap.forms-wide .cs-main>.cs-card{height:100%;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
+        .cs-main{height:100%;min-height:0;max-height:none;overflow:hidden}
+        .cs-main>.cs-card{height:100%;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
         /* GP-123: embedded in a window that scrolls (Scheduling settings, Crew settings) the card grows to its content,
          * so it never scrolls itself, and contain kept the mouse wheel from reaching the window's scroller. */
         .cs-wrap.embedded-tab-only .cs-main>.cs-card{overscroll-behavior:auto}
@@ -3775,7 +3780,7 @@
     const embeddedPaneAttrs = (section) => embeddedSettings && section.id === activeTab ? ` data-settings-embedded="1" data-settings-view="${escapeHtml(embeddedRoute.settingsView)}" data-settings-entity="${escapeHtml(embeddedRoute.settingsEntity)}"` : '';
     const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"${embeddedPaneAttrs(section)}></div>`;
     const headerHtml = `
-      <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')} ${String(activeTab === 'pricebook' ? 'pricebook-wide' : '')} ${String(activeTab === 'forms' ? 'forms-wide' : '')} ${String(activeTab === 'materials' ? 'materials-wide' : '')} ${String(activeTab === 'automations' ? 'automations-wide' : '')}">
+      <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')} ${String(activeTab === 'pricebook' ? 'pricebook-wide' : '')} ${String(activeTab === 'materials' ? 'materials-wide' : '')} ${String(activeTab === 'automations' ? 'automations-wide' : '')}">
         <div class="cs-layout no-subtabs">
           <header class="cs-heading">
             <h2 class="cs-title" data-settings-title ${String(activeSection?.term ? `data-settings-terminology-key="${escapeHtml(activeSection.term)}"` : '')}>${String(escapeHtml(sectionTitle(activeSection)))}</h2>
@@ -3837,7 +3842,6 @@
     const paneDomains = $('#csPaneDomains', panel);
     const paneAppFlags = $('#csPaneAppFlags', panel);
     const panePricebook = $('#csPanePricebook', panel);
-    const paneForms = $('#csPaneForms', panel);
     const paneLeadImport = $('#csPaneLeadImport', panel);
     // Billing has two views: Overview (credits, subscriptions, statement) and Storage (what is stored and what it costs).
     const billingRoot = $('#csPaneBilling', panel);
@@ -3929,7 +3933,6 @@
     const tabDomains = $('#csTabDomains', panel);
     const tabAppFlags = $('#csTabAppFlags', panel);
     const tabPricebook = $('#csTabPricebook', panel);
-    const tabForms = $('#csTabForms', panel);
     const tabBilling  = $('#csTabBilling', panel);
     const settingsWrap = $('.cs-wrap', panel);
     const settingsLayout = $('.cs-layout', panel);
@@ -9978,7 +9981,6 @@
       viewState.activeTab = which;
       if (options.updateRoute !== false && !window.Portal?.navigation?.applying) writeSettingsRoute({ sub:which, settingsView:'', settingsEntity:'', scopeTemplateView:'', terminologyQuery:'', terminologySection:'', terminologyStatus:'', workflow:'', workflow_step:'' }, { history:options.history || 'push', source:'settings-tab' });
       if (settingsWrap) settingsWrap.classList.toggle('pricebook-wide', which === 'pricebook');
-      if (settingsWrap) settingsWrap.classList.toggle('forms-wide', which === 'forms');
       if (settingsWrap) settingsWrap.classList.toggle('materials-wide', which === 'materials');
       if (settingsWrap) settingsWrap.classList.toggle('notifications-wide', which === 'notifications');
       if (which !== 'notifications') paneNotifications?.__notificationAgent?.close();
@@ -10025,7 +10027,6 @@
       if (which === 'pricebook' && canPricebook) renderPricebook();
       if (which === 'materials' && canMaterials) renderMaterialsSettings();
       if (which === 'automations' && canCompany) void renderAutomationsApp();
-      if (which === 'forms' && canForms) renderForms();
       if (which === 'lead_import' && canLeadImport) renderLeadImport();
       if (which === 'billing' && canBilling) renderBilling();
       if (which === 'billing') showBillingView(readSettingsRoute().settingsView === 'storage' ? 'storage' : (options.settingsView === 'storage' ? 'storage' : 'overview'));
@@ -10437,7 +10438,7 @@
       apply:(route) => {
         if (route.tab !== 'company_settings') return;
         const location = normalizeSettingsLocation(route);
-        if (openFeedbackAppFor(location)) return;
+        if (openFeedbackAppFor(location) || openFormsTemplatesFor(location)) return;
         const next = location.sub === 'payments' && tabAllowed('money') ? 'money' : (tabAllowed(location.sub) ? location.sub : defaultActiveTab);
         // Re-render even when the top-level settings tab did not change: its
         // nested route (view/entity/workflow step) may have moved via Back.
@@ -11177,43 +11178,6 @@
       panePayroll.innerHTML = `<div style="padding:24px;display:grid;gap:12px;justify-items:start"><strong style="font-size:15px">${(globalThis.PlatformLanguage?.htmlText("settings","m_payroll_settings_moved","Payroll settings are in Payroll") ?? "Payroll settings are in Payroll")}</strong><button type="button" class="btn btn-primary" data-open-payroll-settings><i class="fas fa-money-check-dollar"></i> ${(globalThis.PlatformLanguage?.htmlText("settings","m_payroll_settings_open","Open payroll settings") ?? "Open payroll settings")}</button></div>`;
       panePayroll.querySelector('[data-open-payroll-settings]')?.addEventListener('click', () => {
         window.Portal?.navigation?.navigate?.({ tab:'payroll', payrollView:'settings', sub:null, settingsView:null, settingsEntity:null }, { source:'company-settings-payroll', ownedKeys:['payrollView'] });
-      });
-    }
-
-    // Forms and Workflows: the one Forms and Workflows library (libraries/apps/settings/forms.js), the same component
-    // CRM settings shows: website forms, call scripts and staff workflows, each with its own editor; this only hosts it
-    // behind this category's own gate (canForms). Lead Import is its own category since GP-588 (renderLeadImport).
-    async function renderForms(){
-      if (!paneForms) return;
-      const orgId = String(window.__APP?.userOrgId || '').trim();
-      const branchId = String(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId || 'default').trim() || 'default';
-      const library = window.FirstMateFormsAndWorkflows || window.FirstMateFormsSettings;
-      if (!orgId || !library?.mount) {
-        paneForms.innerHTML = `<div class="li-muted">${(globalThis.PlatformLanguage?.htmlText("settings","m_6e1995178397cb","Forms are unavailable in this session.") ?? "Forms are unavailable in this session.")}</div>`;
-        return;
-      }
-      const routed = readSettingsRoute();
-      paneForms.innerHTML = '<div class="li-panel active" id="liPanelForms"></div>';
-      const panelForms = $('#liPanelForms', paneForms);
-      const writeRoute = (formId = '') => {
-        if (window.Portal?.navigation?.applying) return;
-        writeSettingsRoute({ sub:'forms', settingsView:'', settingsEntity:formId ? `form:${formId}` : '' }, { history:'push', source:'forms-settings' });
-      };
-      const accessRoles = (() => {
-        try { return workforceActiveAccessRoles().map((role) => ({ id:String(role.key || role.id || ''), label:String(role.label || role.name || role.key || '') })).filter((role) => role.id); }
-        catch { return []; }
-      })();
-      const logo = state.logo ? (() => { try { return new URL(portalAssetUrl(state.logo), location.href).href; } catch { return ''; } })() : '';
-      library.mount(panelForms, {
-        orgId,
-        branchId,
-        initialFormId: routed.settingsEntity.replace(/^form:/, ''),
-        branding: { primary: clampHex(getComputedStyle(document.documentElement).getPropertyValue('--primary-readable').trim() || getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(), DEFAULT_PRIMARY), logo, font: String(state.font_family || '').trim() },
-        roles: accessRoles,
-        showToast,
-        confirm: (message, options) => window.PlatformUI?.confirm ? window.PlatformUI.confirm(message, options) : Promise.resolve(window.confirm(message)),
-        openProject: window.FirstMateProjectWindows?.open ? (projectId) => window.FirstMateProjectWindows.open(projectId) : null,
-        onNavigate: (formId) => writeRoute(formId)
       });
     }
 
@@ -13560,7 +13524,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       if (canPricebook && activeTab === 'pricebook') renderPricebook();
       if (canMaterials && activeTab === 'materials') renderMaterialsSettings();
       if (canCompany && activeTab === 'automations') void renderAutomationsApp();
-      if (canForms && activeTab === 'forms') renderForms();
       if (canLeadImport && activeTab === 'lead_import') renderLeadImport();
       if (canBilling) renderBilling();
       if (activeTab === 'billing') renderPlatformBilling();
@@ -13576,7 +13539,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
     const canReports = hasPerm('manage_report_settings') && appFlag('apps', 'firstmeasure');
     const canBilling = hasPerm('manage_billing') && appFlag('apps', 'billing');
     const leadFlags = leadImportFlagState();
-    const canForms = canCompany && (leadFlags.forms || leadFlags.email);
     const canPricebook = canCompany && appFlag('platform', 'pricebook');
     const canConfiguration = canCompany && appFlag('platform', 'configuration');
     const canScheduling = canCompany && appFlag('platform', 'scheduling');
