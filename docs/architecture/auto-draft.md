@@ -30,9 +30,11 @@ the drawing already paid for.
 | Cost page (admins) | `public/measure/internal/auto_draft_costs.php` | measure-internal |
 | Order flag, queue, drafting account, cost records | `public/v1/firstmeasure/auto_draft.ts` and a few lines in `api.ts`, `storage.ts`, `schemas.ts`, `route-access.ts`, `public-firstmeasure/api.ts` | platform |
 
-The folder name starts with a dot so NGINX never serves it. It is loaded from `FIRSTMEASURE_EDITOR_RUNTIME_ROOT`, and the
-work runs in a thread of its own, so changing the prompt, model, effort or thresholds (`config.json`) needs only a
-measure-internal release. It brings no packages: the platform part passes in the ones the server already has.
+Its files end in `.php` and start with a line that answers 404, so no web server shows them; the server takes that line off into a
+private temporary folder (`unpackPipeline`). Edit them as the JavaScript they are and keep the first line. The folder is
+loaded from `FIRSTMEASURE_EDITOR_RUNTIME_ROOT` and read again for every order, and the work runs in a thread of its own, so
+changing the prompt, model, effort or thresholds (`config.json.php`) needs only a measure-internal release, no restart.
+It brings no packages: the platform part passes in the ones the server already has.
 
 ## Turning it on
 

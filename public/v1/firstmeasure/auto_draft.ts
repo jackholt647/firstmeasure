@@ -6,8 +6,9 @@
  * changes without a platform release. Only the worker needs the Anthropic key. Where it has none (or no such folder), it
  * passes a flagged order straight to the drafting queue. See docs/architecture/auto-draft.md.
  */
-import { createHmac } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash, createHmac } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FastifyInstance } from "fastify";
@@ -47,12 +48,25 @@ function anthropicKey() {
   try { return text(record(record(JSON.parse(readFileSync(PROVIDER_KEYS_PATH, "utf8"))).anthropic).api_key); } catch { return ""; }
 }
 
-function pipelineFile() {
+function pipelineFolder() {
   const roots = [process.env.FIRSTMEASURE_EDITOR_RUNTIME_ROOT?.trim(), path.resolve(process.cwd(), "../measure/internal"), path.resolve(MODULE_DIR, "../../measure/internal"), path.resolve(MODULE_DIR, "../../../measure/internal")];
-  return roots.filter(Boolean).map((root) => path.join(root!, ".auto_draft", "index.mjs")).find(existsSync) || "";
+  return roots.filter(Boolean).map((root) => path.join(root!, ".auto_draft")).find((folder) => existsSync(path.join(folder, "index.mjs.php"))) || "";
 }
 
-export const autoDraftReady = () => process.env.FIRSTMEASURE_AUTO_DRAFT !== "off" && Boolean(anthropicKey() && pipelineFile());
+/**
+ * The pipeline's files end in .php and start with a line that answers 404, so no web server shows them. That line is taken off
+ * into a private temporary folder, one per version: a new editor release is picked up at the next order, without a restart.
+ */
+const unpacked = new Map<string, string>();
+export function unpackPipeline(folder: string) {
+  const files = readdirSync(folder).filter((name) => name.endsWith(".php")).sort().map((name) => [name.slice(0, -4), readFileSync(path.join(folder, name), "utf8").replace(/^<\?php[^\n]*\n/, "")] as const);
+  const version = createHash("sha256").update(JSON.stringify(files)).digest("hex"), known = unpacked.get(version);
+  if (known && existsSync(path.join(known, "index.mjs"))) return path.join(known, "index.mjs");
+  const target = mkdtempSync(path.join(tmpdir(), "fm-auto-draft-")); for (const [name, content] of files) writeFileSync(path.join(target, name), content);
+  unpacked.set(version, target); return path.join(target, "index.mjs");
+}
+
+export const autoDraftReady = () => process.env.FIRSTMEASURE_AUTO_DRAFT !== "off" && Boolean(anthropicKey() && pipelineFolder());
 
 async function readRecord(projectId: string) { return record((await readInternalDocument(COLLECTION, projectId))?.data); }
 async function patchRecord(projectId: string, patch: Json) {
@@ -124,7 +138,7 @@ async function handToPeople(projectId: string, reason: string, status = "handed_
 }
 
 async function draftOne(projectId: string) {
-  const file = pipelineFile(), pipeline = await import(/* @vite-ignore */ pathToFileURL(file).href) as { runAutoDraft: (r: Json, save: (p: Json) => Promise<void>, deps: Json) => Promise<unknown>; notSuitable: (m: Json) => string };
+  const file = unpackPipeline(pipelineFolder()), pipeline = await import(/* @vite-ignore */ pathToFileURL(file).href) as { runAutoDraft: (r: Json, save: (p: Json) => Promise<void>, deps: Json) => Promise<unknown>; notSuitable: (m: Json) => string };
   const manifest = await readManifest(projectId), saved = await readRecord(projectId), unsuitable = pipeline.notSuitable(manifest);
   if (unsuitable) return handToPeople(projectId, unsuitable);
   const attempts = Number(saved.attempts || 0) + 1;
