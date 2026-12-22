@@ -408,6 +408,7 @@
       <div class="ic"><i class="fas ${escapeHtml(subview.icon)}"></i></div>
       <div class="tx">${escapeHtml(subview.label)}</div>`;
     if (options.showUnpin) item.prepend(unpinButton(subview, fullLabel));
+    if (subviews(subview.appId).some((other) => other.key !== subview.key)) item.querySelector('.tx').after(viewsCaret(subview, fullLabel));
     item.addEventListener('click', () => open(subview));
     item.addEventListener('keydown', (event) => {
       if (event.target === item && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && editable(item)) {
@@ -445,6 +446,128 @@
       }
     });
     return button;
+  }
+
+  /* ---------- A pinned view's caret: the app's other views (GP-720) ---------- */
+  // A pinned view shows its app alone, without the app's views menu; the caret after its name lists the app's other
+  // views (its subviews, in the person's order), so another one is a click away from any pin. Choosing one opens it
+  // exactly as its own pin or its row in More apps would (open()).
+  let viewsMenu = null;
+
+  function viewsCaret(subview, fullLabel){
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'fm-link-subview-views';
+    button.dataset.sidebarSubviewViews = subview.key;
+    const label = ((v0) => globalThis.PlatformLanguage?.text("left-column-pins","lcp_other_views_of",`Other views from ${v0}`,{v0}) ?? `Other views from ${v0}`)(fullLabel);
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    button.title = label;
+    button.innerHTML = '<i class="fas fa-chevron-down" aria-hidden="true"></i>';
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      // The link behind it opens its own view, and a phone's drawer closes on a link's click: neither here.
+      event.stopPropagation();
+      if (viewsMenu?.button === button) closeViewsMenu();
+      else openViewsMenu(button, subview);
+    });
+    button.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowDown') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (viewsMenu?.button !== button) openViewsMenu(button, subview);
+      viewsMenu?.element.querySelector('[data-views-menu-open]')?.focus();
+    });
+    return button;
+  }
+
+  function openViewsMenu(button, subview){
+    closeViewsMenu();
+    ensureStyles();
+    const others = subviews(subview.appId).filter((other) => other.key !== subview.key);
+    if (!others.length) return;
+    const title = globalThis.PlatformLanguage?.text("left-column-pins","lcp_additional_views","Additional views") ?? "Additional views";
+    const element = document.createElement('div');
+    element.className = 'fm-pin-views-menu';
+    element.setAttribute('role', 'menu');
+    element.setAttribute('aria-label', title);
+    element.innerHTML = `<div class="fm-advanced-app-subviews-card"><div class="fm-pin-views-menu-title" aria-hidden="true">${escapeHtml(title)}</div>${others.map((other) => `
+      <button type="button" role="menuitem" class="fm-advanced-subview-open" data-views-menu-open="${escapeHtml(other.key)}"><i class="fas ${escapeHtml(other.icon)}" aria-hidden="true"></i><span>${escapeHtml(other.label)}</span>${isPinned(other.key) ? '<i class="fas fa-thumbtack fm-pin-views-menu-pinned" aria-hidden="true"></i>' : ''}</button>`).join('')}</div>`;
+    document.body.appendChild(element);
+    const controller = new AbortController();
+    viewsMenu = { element, button, controller };
+    button.setAttribute('aria-expanded', 'true');
+    button.closest('.fm-link-subview')?.classList.add('has-views-menu');
+    placeViewsMenu();
+    const { signal } = controller;
+    element.addEventListener('click', (event) => {
+      const row = event.target.closest?.('[data-views-menu-open]');
+      if (!row) return;
+      event.stopPropagation();
+      closeViewsMenu();
+      if (root.document.querySelector('.sidebar.mob-open')) root.__mobileSidebar?.close?.();
+      open(row.dataset.viewsMenuOpen);
+    }, { signal });
+    element.addEventListener('keydown', (event) => {
+      const rows = [...element.querySelectorAll('[data-views-menu-open]')];
+      const index = rows.indexOf(document.activeElement);
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        rows[(index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
+      } else if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        rows[event.key === 'Home' ? 0 : rows.length - 1]?.focus();
+      } else if (event.key === 'Tab') closeViewsMenu();
+    }, { signal });
+    // Escape here closes only the menu (not a phone's drawer behind it).
+    root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeViewsMenu({ focus:true });
+    }, { signal, capture:true });
+    document.addEventListener('pointerdown', (event) => {
+      if (!element.contains(event.target) && !button.contains(event.target)) closeViewsMenu();
+    }, { signal, capture:true });
+    root.addEventListener('resize', () => closeViewsMenu(), { signal });
+    document.addEventListener('scroll', (event) => { if (!element.contains(event.target)) closeViewsMenu(); }, { signal, capture:true, passive:true });
+    root.addEventListener('fm:route-state:updated', () => closeViewsMenu(), { signal });
+    root.addEventListener('fm:left-column-pins:updated', () => { if (!button.isConnected) closeViewsMenu(); }, { signal });
+  }
+
+  // Under its link, starting at the link's left edge, or above it when only that fits; as tall as the room it has,
+  // scrolling inside itself when the list is longer.
+  function placeViewsMenu(){
+    if (!viewsMenu) return;
+    const { element, button } = viewsMenu;
+    const link = button.closest('.fm-link-subview') || button;
+    const rect = link.getBoundingClientRect();
+    const card = element.firstElementChild;
+    const height = card.scrollHeight + 2;
+    const width = element.offsetWidth;
+    const viewportWidth = root.innerWidth || document.documentElement.clientWidth || 0;
+    const viewportHeight = root.innerHeight || document.documentElement.clientHeight || 0;
+    const roomBelow = viewportHeight - rect.bottom - 12;
+    const roomAbove = rect.top - 12;
+    const above = height > roomBelow && roomAbove > roomBelow;
+    const room = Math.max(120, Math.floor(above ? roomAbove : roomBelow));
+    element.style.setProperty('--fm-subviews-max', `${room}px`);
+    element.style.left = `${Math.round(Math.max(8, Math.min(rect.left, viewportWidth - width - 8)))}px`;
+    if (above) { element.style.top = ''; element.style.bottom = `${Math.round(viewportHeight - rect.top + 4)}px`; }
+    else { element.style.bottom = ''; element.style.top = `${Math.round(rect.bottom + 4)}px`; }
+    element.classList.toggle('is-above', above);
+  }
+
+  function closeViewsMenu(options = {}){
+    const menu = viewsMenu;
+    if (!menu) return;
+    viewsMenu = null;
+    menu.controller.abort();
+    menu.element.remove();
+    menu.button.setAttribute('aria-expanded', 'false');
+    menu.button.closest('.fm-link-subview')?.classList.remove('has-views-menu');
+    if (options.focus && menu.button.isConnected) menu.button.focus({ preventScroll:true });
   }
 
   /* ---------- One app's pinned views, editable while its views menu is open (GP-700) ---------- */
@@ -1293,6 +1416,21 @@
       .fm-advanced-subview.is-reordering{position:relative;z-index:1;cursor:grabbing;background:#fff;box-shadow:0 6px 16px rgba(15,23,42,.2),0 0 0 1px rgba(16,24,40,.06)}
       ${SWITCH_SELECTOR}.is-reordering > [data-app-subview]{transition-property:background-color,color,border-color,box-shadow}
       ${SWITCH_SELECTOR}.is-reordering > [data-app-subview].is-reordering{position:relative;z-index:1;cursor:grabbing;background:var(--fm-surface,#fff);box-shadow:inset 0 0 0 2px rgba(var(--primary-rgb,217,48,37),.4),0 4px 12px rgba(15,23,42,.16)}
+      /* A pinned view's caret and its other views (GP-720): after the name, only where names show. */
+      .fm-link-subview-views{display:grid;place-items:center;flex:0 0 20px;width:20px;height:20px;margin-left:-6px;padding:0;border:0;border-radius:6px;background:transparent;color:#98a2b3;font-size:9px;cursor:pointer;transition:background .14s ease,color .14s ease,transform .2s cubic-bezier(.2,.9,.2,1)}
+      .fm-link-subview-views:hover,.fm-link-subview-views:focus-visible{background:#f2f4f7;color:#344054;outline:none}
+      .fm-link-subview.has-views-menu .fm-link-subview-views{background:#f2f4f7;color:#344054;transform:rotate(180deg)}
+      .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded) .fm-link-subview-views{display:none}
+      .fm-pin-views-menu{position:fixed;z-index:2147483200;width:250px;max-width:calc(100vw - 16px);animation:fmPinViewsMenuIn .18s cubic-bezier(.2,.9,.2,1) both}
+      .fm-pin-views-menu.is-above{animation-name:fmPinViewsMenuUp}
+      @keyframes fmPinViewsMenuIn{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
+      @keyframes fmPinViewsMenuUp{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+      .fm-pin-views-menu .fm-advanced-app-subviews-card{box-shadow:0 14px 32px rgba(15,23,42,.22),0 0 0 1px rgba(16,24,40,.04)}
+      .fm-pin-views-menu-title{padding:6px 8px 4px;color:#98a2b3;font-size:10px;font-weight:900;letter-spacing:.06em;text-transform:uppercase}
+      .fm-pin-views-menu .fm-advanced-subview-open{padding:8px}
+      .fm-pin-views-menu .fm-advanced-subview-open:hover,.fm-pin-views-menu .fm-advanced-subview-open:focus-visible{background:#f2f4f7}
+      .fm-pin-views-menu .fm-advanced-subview-open span{flex:1}
+      .fm-pin-views-menu .fm-advanced-subview-open i.fm-pin-views-menu-pinned{width:auto;flex:0 0 auto;color:#98a2b3;font-size:10px;transform:rotate(-12deg)}
       .fm-link-subview.is-reordering{z-index:3;cursor:grabbing;background:#fff;box-shadow:0 8px 20px rgba(15,23,42,.18)}
       .sidebar-advanced-apps-open .fm-link-subview{cursor:grab}
       /* An app's pinned views while its views menu is open (GP-700): only in a column wide enough to show names. */
@@ -1322,7 +1460,8 @@
       }
       @media(prefers-reduced-motion:reduce){
         .fm-link.fm-pin-landed{animation:none;background:rgba(var(--primary-rgb,217,48,37),.1)}
-        .fm-pin-drop-slot,.fm-pin-ghost,.fm-pin-ghost.is-flying,.fm-advanced-app-subviews,.fm-advanced-subview,.fm-advanced-app-subviews-toggle,.fm-advanced-subview-pin,.fm-advanced-app-subviews-more,#sidebarMainLinks{transition:none!important}
+        .fm-pin-views-menu{animation:none}
+        .fm-pin-drop-slot,.fm-pin-ghost,.fm-pin-ghost.is-flying,.fm-link-subview-views,.fm-advanced-app-subviews,.fm-advanced-subview,.fm-advanced-app-subviews-toggle,.fm-advanced-subview-pin,.fm-advanced-app-subviews-more,#sidebarMainLinks{transition:none!important}
       }
     `;
     document.head.appendChild(style);
