@@ -135,8 +135,11 @@
 .fm-webw-nav--vertical { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; }
 .fm-webw-nav-link { display: inline-flex; align-items: center; color: var(--fmdoc-text, #111827); text-decoration: none; font-weight: 700; font-size: 10.5pt; line-height: 1.3; white-space: nowrap; }
 .fm-webw-nav-link:hover { color: var(--fm-primary, #2563eb); }
+.fm-webw-nav--on-dark .fm-webw-nav-link { color: rgba(255, 255, 255, 0.88); }
+.fm-webw-nav--on-dark .fm-webw-nav-link:hover { color: #fff; }
 .fm-webw-nav--pill .fm-webw-nav-link { padding: 3pt 9pt; border-radius: 999pt; }
 .fm-webw-nav--pill .fm-webw-nav-link:hover { background: rgba(37, 99, 235, 0.08); }
+.fm-webw-nav--on-dark.fm-webw-nav--pill .fm-webw-nav-link:hover { background: rgba(255, 255, 255, 0.14); }
 .fm-webw-nav--underline .fm-webw-nav-link { text-decoration: none; }
 .fm-webw-nav--underline .fm-webw-nav-link:hover { text-decoration: underline; text-underline-offset: 3pt; }
 .fm-webw-nav-empty { font-size: 8.5pt; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #98a2b3; }
@@ -247,6 +250,25 @@
     return href || "#";
   }
 
+  /** Whether what is painted behind el is dark: the nearest ancestor with a (mostly) opaque colour decides. */
+  function paintedOnDark(el) {
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      const parts = (getComputedStyle(node).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+      if (parts.length < 3 || (parts.length > 3 && parts[3] < 0.5)) continue;
+      return (parts[0] * 299 + parts[1] * 587 + parts[2] * 114) / 1000 < 128;
+    }
+    return false;
+  }
+
+  /** The menu has no colour of its own to set, so its links stay readable by themselves: light on a dark section (the
+   *  sample footer), the page's text colour anywhere else (GP-726). Its section is painted after it is drawn. */
+  function syncNavTone(nav) {
+    if (typeof requestAnimationFrame !== "function" || typeof getComputedStyle !== "function") return;
+    requestAnimationFrame(function () {
+      if (nav.isConnected) nav.classList.toggle("fm-webw-nav--on-dark", paintedOnDark(nav));
+    });
+  }
+
   function renderNavMenu(el, ctx) {
     clearEl(el);
     const config = ctx.config || {};
@@ -278,6 +300,7 @@
       nav.appendChild(a);
     }
     el.appendChild(nav);
+    syncNavTone(nav);
   }
 
   // ---------------------------------------------------------------------------

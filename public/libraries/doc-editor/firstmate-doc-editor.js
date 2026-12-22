@@ -1612,6 +1612,7 @@
     ".fmde-shell-open .fmde-toolbar::-webkit-scrollbar{display:none}\n" +
     ".fmde-shell-open .fmde-toolbar>.fmde-tb-group{flex:0 0 auto;padding:0 5px;margin:0;border:0}\n" +
     ".fmde-shell-open .fmde-toolbar>.fmde-tb-group+.fmde-tb-group{border-left:1px solid var(--fmde-open-line)}\n" +
+    ".fmde-shell-open .fmde-toolbar>.fmde-tb-host-actions{padding-inline:5px!important;border-left:1px solid var(--fmde-open-line)}\n" +
     ".fmde-shell-open .fmde-toolbar>.fmde-tb-group:first-child{padding-left:0}.fmde-shell-open .fmde-toolbar>.fmde-tb-group:last-child{padding-right:0}\n" +
     ".fmde-shell-open .fmde-editor-zoom .fmde-btn:not(.fmde-zoom-label){width:30px;height:32px;justify-content:center;border-radius:10px;font-size:12px}.fmde-shell-open .fmde-zoom-label{min-width:50px!important;justify-content:center;font-variant-numeric:tabular-nums}\n" +
     ".fmde-open-trail{display:flex;align-items:center;gap:6px}.fmde-shell-open .fmde-toolbar.fmde-has-trail{padding-right:4px}.fmde-shell-open .fmde-toolbar.fmde-has-trail>.fmde-tb-group.fmde-open-panel{padding-right:5px}.fmde-open-panel[hidden]{display:none!important}\n" +

@@ -132,3 +132,22 @@ test('a workflow page keeps its own layout, and a made mobile version wins over 
   assert.deepEqual(await page.evaluate(faults),[],'the mobile version has nothing over anything else');
  }finally{await browser.close();}
 });
+
+// GP-726: the sample footer's menu was dark on dark. A menu has no colour to set, so it follows what it is painted on.
+test('a navigation menu is readable on a dark section and keeps the text colour on a light one',async()=>{
+ const browser=await launch();
+ try{
+  const {page,errors}=await open(browser,1024);
+  const tone=await page.evaluate(async()=>{
+   const M=FMDocModel,bar=fill=>{const nav=M.createNode('widget',{frame:{x:0,y:0,w:'auto',h:'auto',layout:'flow'},props:{widget:'web.nav_menu@1',config:{source:'footer',layout:'horizontal'}}});
+    return M.createNode('frame',{frame:{x:0,y:0,w:720,h:'auto',layout:'flow'},style:fill?{fill:{type:'solid',color:fill}}:{},props:{flow:{direction:'column',gap:0,padding:[20,20,20,20]}},children:[nav]});};
+   const doc=M.createDocument({kind:'view'});doc.root.frame={...doc.root.frame,w:720,h:0,layout:'flow'};doc.settings.paper={size:{w_pt:720}};
+   doc.root.children=[bar('#111827'),bar('#ffffff'),bar('')];
+   const handle=FMDocRenderer.render(document.getElementById('fmSiteRoot'),{document:doc,mode:'static',widgetContext:{preview:true}});await handle.ready();
+   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+   return [...document.querySelectorAll('.fm-webw-nav')].map(nav=>{const [r,g,b]=getComputedStyle(nav.querySelector('a')).color.match(/[\d.]+/g).map(Number);return r+g+b>600?'light':'dark';});
+  });
+  assert.deepEqual(tone,['light','dark','dark']);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
