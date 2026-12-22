@@ -46,20 +46,29 @@ organization's own data, like stage titles, and are not terminology keys.
 
 ## Views
 
-A **view** is `{collection, filter, sort, group_by, layout, columns, overview}` plus who sees it. `layout` is
+A **view** is `{collection, filter, sort, group_by, layout, layouts, columns, overview}` plus who sees it. `layout` is
 `list`, `board`, `calendar` (appointments) or `overview`, a dashboard of widgets about the view's rows (the pipeline
 they move through, scheduled actions, a summary, the rows) stored as `overview.widgets`; see
 [CRM overview](crm-overview.md), which also describes `POST .../map` (the pipeline map) and boards of contacts.
 
 Two more layouts (GP-700, `libraries/apps/crm/layouts.js`): `tiles`, a card per row (projects, leads, contacts), and
 `map`, projects or leads on a map drawn by `libraries/apps/crm/map-widget.js` (`FirstMateCrmMap`), with a collapsible
-list by stage beside it. A map view is fixed on its layout: the CRM header floats over the map, translucent (as on My
-Projects' map), with the view picker, View, Actions, the view menu and CRM settings, and no layout switch or search.
+list by stage beside it. On the map the CRM header floats over it, translucent (as on My Projects' map), with the view
+picker, View, the layout switch (when the view offers another layout), Actions, the view menu and CRM settings, and no
+search.
 The same map is the overview's `map` widget kind (no header, a smaller list). Rows of `projects` and `opportunities`
 carry `lat`/`lng` (`projectPoint` in `crm/records.ts`); a row with only an address is geocoded in the browser. The map
 is a prototype of the one that will replace My Projects' map (`libraries/apps/projects/map-view.js`, unchanged). Every
-organization gets the pinned views Project map, Project stages, Project tiles, Contact list and Contact tiles
-(`BASE_VIEWS`).
+organization gets the pinned views Project map, Project stages, Project tiles, Contact list and Contact tiles, one layout
+each, and My Projects (map, board, tiles, list) and My Contacts (list, tiles) with those apps' icons (`BASE_VIEWS`).
+
+**Layouts a view offers** (GP-715). `layouts` lists the layouts in the view's layout switch, in order; the first is its
+primary. Empty (every view saved before it) offers every layout its collection can be drawn in (`COLLECTION_LAYOUTS` in
+`crm/views.ts`, `collectionLayouts` in `app.js`); one layout shows no switch. A view that lists them opens on the first,
+and switching between them is not an unsaved change; `layout` is saved as the first. Display › Layouts picks them and
+their order. Switching to a layout the view does not offer (an overview's Show these rows) adds it, an ordinary unsaved
+change. Base views that gained `layouts` after organizations had them get it through `ADDED_TO_BASE_VIEWS`, unless
+someone left the view on another layout.
 
 What a tile shows is the view's `tiles` setting (`{ image, pills, text }`, Display › Group, sort and tiles): the
 picture (`cover`, the project's cover photo from `cover_photo`, carried on rows as `cover_media_id`; `icon`; `initials`,

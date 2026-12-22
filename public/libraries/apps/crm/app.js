@@ -138,7 +138,11 @@
     /** What a view says about itself (View › Name, icon and description; Start over from a suggestion). */
     const IDENTITY_KEYS = ['icon', 'description', 'suggestion'];
     const identityChanged = () => text(state.saved?.name) !== text(state.draft?.name) || IDENTITY_KEYS.some((k) => text(state.saved?.definition?.[k]) !== text(state.draft?.definition?.[k]));
-    const dirty = () => state.saved && state.draft && (state.saved.collection !== state.draft.collection || identityChanged() || !same(normalizedDefinition(state.saved.definition), normalizedDefinition(state.draft.definition)));
+    // A view that lists its layouts (GP-715) opens on the first and switching between them is not a change to save.
+    const comparable = (def) => { const n = normalizedDefinition(def); return n.layouts ? { ...n, layout: n.layouts[0] } : n; };
+    const dirty = () => state.saved && state.draft && (state.saved.collection !== state.draft.collection || identityChanged() || !same(comparable(state.saved.definition), comparable(state.draft.definition)));
+    /** The saved view as a draft, on its primary layout, or on `layout` when it offers that one (GP-715). */
+    const draftOf = (view, layout = '') => { const draft = clone(view), own = arr(draft.definition?.layouts); if (own.length) draft.definition.layout = own.includes(layout) ? layout : own[0]; return draft; };
     const toast = (message, ok = true) => {
       const ui = window.Portal?.ui || window.PlatformUI;
       if (ui?.showToast) { ui.showToast(ok ? L('done', 'Done') : L('not_done', 'Not done'), message, ok); return; }
@@ -158,7 +162,28 @@
       const widgets = arr(def.overview?.widgets);
       // `tiles` (GP-700): what a tile shows; kept only when the view sets it, so a view without it is unchanged.
       const tiles = def.tiles && typeof def.tiles === 'object' ? def.tiles : null;
-      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: text(def.layout) || 'list', columns: arr(def.columns), ...(widgets.length ? { overview: { widgets } } : {}), ...(tiles ? { tiles } : {}) };
+      // `layouts` (GP-715): the layouts the view offers, kept only when the view lists them; it is drawn in one of them.
+      const layouts = [...new Set(arr(def.layouts).map(text).filter(Boolean))];
+      const layout = text(def.layout) || 'list';
+      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: layouts.length && !layouts.includes(layout) ? layouts[0] : layout, columns: arr(def.columns), ...(layouts.length ? { layouts } : {}), ...(widgets.length ? { overview: { widgets } } : {}), ...(tiles ? { tiles } : {}) };
+    }
+    /** Every layout a collection can be drawn in, in the switch's order (COLLECTION_LAYOUTS in crm/views.ts). */
+    function collectionLayouts(collection){
+      if (collection === 'outreach') return ['overview'];
+      if (collection === 'appointments') return ['overview', 'list', 'calendar', 'board'];
+      // Tiles and the map (GP-700, crm/layouts.js): tiles for projects, leads and contacts; the map for projects and leads.
+      return ['overview', 'list', 'board', ...(['projects', 'opportunities', 'contacts'].includes(collection) ? ['tiles'] : []), ...(['projects', 'opportunities'].includes(collection) ? ['map'] : [])];
+    }
+    /** The layouts a view offers in its switch (GP-715): its own list, else every layout of its collection. */
+    function offeredLayouts(def, collection){
+      const all = collectionLayouts(collection), own = arr(def?.layouts).filter((id) => all.includes(id));
+      return own.length ? own : all;
+    }
+    const LAYOUT_LOOK = () => ({ overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] });
+    /** Draws the view in a layout; one the view does not offer yet is added to the ones it offers. */
+    function drawAs(def, layout){
+      def.layout = layout;
+      if (arr(def.layouts).length && !def.layouts.includes(layout)) def.layouts = [...def.layouts, layout];
     }
     /** What /query is sent: an overview reads its rows as a board does (grouped, up to 500); `overview` is the view's alone. */
     function queryDefinition(definition, collection){
@@ -242,7 +267,7 @@
 
     function openView(id, options = {}){
       const view = viewById(id); if (!view) return;
-      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = clone(view); state.offset = 0; state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false);
+      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = draftOf(view); state.offset = 0; state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false);
       if (options.history !== false && !navigation?.applying) navigation?.push?.({ tab:'crm', crmView:id, crmPanel:null }, { source:'crm-view', ownedKeys:['crmView', 'crmPanel'] });
       renderShell();
       return query();
@@ -376,12 +401,10 @@
       const draft = state.draft; if (!draft) return;
       const def = normalizedDefinition(draft.definition);
       const info = collectionInfo(draft.collection);
-      const overviewLayout = ['overview', 'fa-chart-pie', L('ov_layout', 'Overview')];
-      const layouts = draft.collection === 'outreach' ? [overviewLayout] : draft.collection === 'appointments' ? [overviewLayout, ['list', 'fa-list', L('list', 'List')], ['calendar', 'fa-calendar-day', L('agenda', 'Agenda')], ['board', 'fa-table-columns', L('board', 'Board')]] : [overviewLayout, ['list', 'fa-list', L('list', 'List')], ['board', 'fa-table-columns', L('board', 'Board')]];
-      // Tiles and the map (GP-700, crm/layouts.js): tiles for projects, leads and contacts; the map for projects and leads.
-      if (['projects', 'opportunities', 'contacts'].includes(draft.collection)) layouts.push(['tiles', 'fa-grip', L('tiles', 'Tiles')]);
-      if (['projects', 'opportunities'].includes(draft.collection)) layouts.push(['map', 'fa-map-location-dot', L('map', 'Map')]);
-      // A map view is fixed on its layout: no layout switch and no search, the header floating over the map.
+      // The layouts the view offers (GP-715), in its order; a view drawn in one layout has no switch.
+      const look = LAYOUT_LOOK();
+      const layouts = offeredLayouts(def, draft.collection).map((id) => [id, ...look[id]]);
+      // On the map the header floats over it with no search (crm/layouts.js); the switch stays when there is another layout.
       const fixedMap = def.layout === 'map';
       const total = state.result?.total;
       titleSlot.innerHTML = titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total), aiTag(draft));
@@ -394,7 +417,7 @@
       actions.className = 'crm-head-actions';
       actions.innerHTML = `
           ${viewButtonHtml()}
-          ${fixedMap ? '' : `<div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>`}
+          ${layouts.length < 2 ? '' : `<div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>`}
           <span class="crm-head-listactions" data-crm-actions></span>
           <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
           ${settingsButton()}`;
@@ -861,13 +884,13 @@
         // With no list widget, Show these rows shows the view as a list filtered to them (an unsaved change).
         showRows: (patch) => changeDraft((def) => {
           const rule = text(patch?.value) ? { field: patch.field, operator: 'in', value: [patch.value] } : { field: patch.field, operator: 'is_missing' };
-          def.layout = 'list'; def.filter = { ...(def.filter || { match:'all' }), match: def.filter?.match || 'all', rules: [...arr(def.filter?.rules), rule] };
+          drawAs(def, 'list'); def.filter = { ...(def.filter || { match:'all' }), match: def.filter?.match || 'all', rules: [...arr(def.filter?.rules), rule] };
         }),
         // The pipeline's Lost lane: the "Lost in the last 30 days" view, or (without it) this view as that list.
         showLost: () => {
           const preset = state.views.find((v) => v.preset_key === 'lost_recently');
           if (preset) return openView(preset.id);
-          return changeDraft((def) => { def.layout = 'list'; def.group_by = ''; def.filter = { match:'all', rules:[{ field:'state', operator:'in', value:['lost'] }, { field:'lost_at', operator:'after', value:'now-30d' }] }; });
+          return changeDraft((def) => { drawAs(def, 'list'); def.group_by = ''; def.filter = { match:'all', rules:[{ field:'state', operator:'in', value:['lost'] }, { field:'lost_at', operator:'after', value:'now-30d' }] }; });
         },
         refresh: () => query({ quiet: true })
       });
@@ -1165,7 +1188,7 @@
       if (d.layout) {
         // Board and overview read the same rows (queryDefinition): switching between them reuses the result.
         const before = JSON.stringify(queryDefinition(normalizedDefinition(state.draft.definition), state.draft.collection));
-        const apply = (def) => { def.layout = d.layout; if (d.layout === 'board' && !def.group_by) def.group_by = defaultGroup(state.draft.collection); if (d.layout === 'calendar') def.sort = [{ key:'start_at', dir:'asc' }]; };
+        const apply = (def) => { drawAs(def, d.layout); if (d.layout === 'board' && !def.group_by) def.group_by = defaultGroup(state.draft.collection); if (d.layout === 'calendar') def.sort = [{ key:'start_at', dir:'asc' }]; };
         const next = clone(state.draft.definition); apply(next);
         const same = state.result && !state.error && before === JSON.stringify(queryDefinition(normalizedDefinition(next), state.draft.collection));
         // Overview ↔ Board on the same rows morphs (GP-698).
@@ -1187,7 +1210,7 @@
       if (d.sortBy) return changeDraft((def) => { const cur = def.sort[0]; def.sort = [{ key: d.sortBy, dir: cur?.key === d.sortBy && cur.dir === 'asc' ? 'desc' : 'asc' }]; });
       if (d.loadMore !== undefined) { state.offset = arr(state.result?.rows).length; return query({ append:true }); }
       if (d.requery !== undefined) return query();
-      if (d.discard !== undefined) { state.draft = clone(state.saved); state.search = ''; renderShell(); return query(); }
+      if (d.discard !== undefined) { state.draft = draftOf(state.saved, normalizedDefinition(state.draft.definition).layout); state.search = ''; renderShell(); return query(); }
       if (d.saveAs !== undefined) return saveAsNew(t);
       if (d.save !== undefined) return saveView();
       if (d.closeDrawer !== undefined) return closeDrawer();
@@ -1330,6 +1353,7 @@
           ${switchNote ? `<p class="crm-dc-note" role="status">${esc(switchNote)}</p>` : ''}` : '';
         if (state.draft.collection === 'outreach') { el.innerHTML = listsHtml; return; }
         el.innerHTML = `${listsHtml}
+          ${layoutsHtml(current)}
           <h5>${esc(L('group_by', 'Group by'))}</h5>
           <div class="crm-pop-row"><select data-dgroup aria-label="${esc(L('group_by', 'Group by'))}"><option value="">${esc(L('no_grouping', 'No grouping'))}</option>${fieldOptionsHtml(current.group_by, (f) => f.groupable !== false && ['select', 'bool', 'user', 'text'].includes(f.type))}</select></div>
           <h5>${esc(L('sort_by', 'Sort by'))}</h5>
@@ -1340,6 +1364,26 @@
             return `<div class="crm-option"><input type="checkbox" data-dcol="${esc(f.key)}" ${on ? 'checked' : ''} id="crm-col-${esc(f.key)}"><label for="crm-col-${esc(f.key)}" style="flex:1">${esc(term(f.term, f.label))}</label>${on ? `<button type="button" class="crm-btn icon ghost small" data-dup="${i}" aria-label="${esc(L('move_up', 'Move up'))}" ${i === 0 ? 'disabled' : ''}><i class="fas fa-chevron-up"></i></button>` : ''}</div>`;
           }).join('')}</div>`}`;
       };
+      // Layouts (GP-715): which layouts the view offers in its switch and in what order; the first is the one it opens on.
+      function layoutsHtml(current){
+        const all = collectionLayouts(state.draft.collection), look = LAYOUT_LOOK();
+        if (all.length < 2) return '';
+        const offered = offeredLayouts(current, state.draft.collection);
+        const ordered = [...offered, ...all.filter((id) => !offered.includes(id))];
+        return `<h5>${esc(L('dc_layouts', 'Layouts'))}</h5>
+          <p class="crm-dc-hint" style="margin:0 0 6px;color:var(--crm-muted,#667085);font-size:11.5px;line-height:1.4">${esc(L('dc_layouts_hint', 'The first is the one the view opens on. Leave one on and the view has no layout switch.'))}</p>
+          <div class="crm-options" data-dlayouts>${ordered.map((id) => {
+            const on = offered.includes(id), i = offered.indexOf(id);
+            return `<div class="crm-option"><input type="checkbox" data-dlayout="${id}" ${on ? 'checked' : ''} ${on && offered.length === 1 ? 'disabled' : ''} id="crm-dl-${id}"><label for="crm-dl-${id}" style="flex:1"><i class="fas ${look[id][0]}" aria-hidden="true" style="width:18px;color:var(--crm-muted,#667085)"></i> ${esc(look[id][1])}</label>${on ? `<button type="button" class="crm-btn icon ghost small" data-dlayout-up="${i}" aria-label="${esc(L('move_up', 'Move up'))}" ${i === 0 ? 'disabled' : ''}><i class="fas fa-chevron-up"></i></button>` : ''}</div>`;
+          }).join('')}</div>`;
+      }
+      /** Saves the offered layouts; the collection's own list in its own order is no list at all. */
+      const setLayouts = (list) => changeDraft((d) => {
+        const all = collectionLayouts(state.draft.collection);
+        if (same(list, all)) delete d.layouts; else d.layouts = list;
+        // Off is the layout it is drawn in: it is drawn in the first one left.
+        if (!list.includes(d.layout)) { d.layout = list[0]; if (list[0] === 'board' && !d.group_by) d.group_by = defaultGroup(state.draft.collection); }
+      }, { query: !list.includes(normalizedDefinition(state.draft.definition).layout) });
       // Tiles (GP-700): the picture, up to four pills and one text value, saved as the view's `tiles` setting.
       const tileNow = () => window.FirstMateCrmLayouts.tileSettings(normalizedDefinition(state.draft.definition), state.draft.collection);
       function tilesSettingsHtml(current){
@@ -1366,8 +1410,14 @@
         else if (t.matches('[data-dcol]')) { const now = visibleColumns(normalizedDefinition(state.draft.definition)); changeDraft((d) => { d.columns = t.checked ? [...now, t.dataset.dcol] : now.filter((k) => k !== t.dataset.dcol); }, { query:false }); }
         else if (t.matches('[data-dtile-image]')) setTiles({ image: t.value });
         else if (t.matches('[data-dtile-text]')) setTiles({ text: t.value });
+        else if (t.matches('[data-dlayout]')) { const now = offeredLayouts(normalizedDefinition(state.draft.definition), state.draft.collection); const next = t.checked ? [...now, t.dataset.dlayout] : now.filter((id) => id !== t.dataset.dlayout); if (next.length) setLayouts(next); }
         else if (t.matches('[data-dtile-pill]')) { const now = tileNow().pills; setTiles({ pills: t.checked ? [...now, t.dataset.dtilePill].slice(0, 4) : now.filter((k) => k !== t.dataset.dtilePill) }); }
         render();
+      });
+      el.addEventListener('click', (e) => {
+        const up = e.target.closest('[data-dlayout-up]'); if (!up) return;
+        const i = Number(up.dataset.dlayoutUp), now = offeredLayouts(normalizedDefinition(state.draft.definition), state.draft.collection);
+        if (i <= 0) return; [now[i - 1], now[i]] = [now[i], now[i - 1]]; setLayouts(now); render();
       });
       el.addEventListener('click', (e) => { const b = e.target.closest('[data-dup]'); if (!b) return; const i = Number(b.dataset.dup); const now = visibleColumns(normalizedDefinition(state.draft.definition)); if (i <= 0) return; [now[i - 1], now[i]] = [now[i], now[i - 1]]; changeDraft((d) => { d.columns = now; }, { query:false }); render(); });
       void cols;
@@ -1403,12 +1453,13 @@
 
     function payload(view, overrides = {}){
       const own = state.draft?.id === view.id ? state.draft : view;
-      return { name: text(own.name) || view.name, collection: state.draft?.collection || view.collection, definition: { ...normalizedDefinition(state.draft.definition), ...identityOf(own) }, visibility: view.visibility || 'private', role_ids: arr(view.role_ids), default_role_ids: arr(view.default_role_ids), expected_revision: view.revision, ...overrides };
+      return { name: text(own.name) || view.name, collection: state.draft?.collection || view.collection, definition: { ...comparable(state.draft.definition), ...identityOf(own) }, visibility: view.visibility || 'private', role_ids: arr(view.role_ids), default_role_ids: arr(view.default_role_ids), expected_revision: view.revision, ...overrides };
     }
     function identityOf(view){ return Object.fromEntries(IDENTITY_KEYS.map((k) => [k, text(view?.definition?.[k])]).filter(([k, v]) => v || k !== 'suggestion')); }
     async function reloadViews(){ state.views = arr((await api().views(orgId)).views); setPinnableViews(state.views); renderRail(); }
     function afterSave(view){
-      state.saved = clone(view); state.draft = clone(view);
+      const showing = normalizedDefinition(state.draft?.definition).layout;
+      state.saved = clone(view); state.draft = draftOf(view, showing);
       // The save's answer does not say what the person may do with the view; the list does (a second change saves in place).
       reloadViews().then(() => { const listed = viewById(view.id); if (listed && state.saved?.id === view.id) state.saved.editable = listed.editable === true; renderShell(); loadCounts(); });
       if (!navigation?.applying) navigation?.replace?.({ tab:'crm', crmView: view.id }, { source:'crm-view-save', ownedKeys:['crmView'] });
@@ -1422,7 +1473,7 @@
       const name = await promptDialog(L('name_prompt', 'Name the new view'), suggested || (state.saved?.id ? `${state.draft.name} ${L('copy', '(copy)')}` : state.draft.name), { title: L('save_as_new', 'Save as new view') });
       if (!text(name)) return;
       const origin = !state.saved?.id && state.draft.definition?.origin === 'ai' ? { origin:'ai' } : {};
-      try { const saved = await api().createView(orgId, { name: text(name), collection: state.draft.collection, definition: { ...normalizedDefinition(state.draft.definition), ...identityOf(state.draft), ...origin }, visibility:'private' }); afterSave(saved.view); }
+      try { const saved = await api().createView(orgId, { name: text(name), collection: state.draft.collection, definition: { ...comparable(state.draft.definition), ...identityOf(state.draft), ...origin }, visibility:'private' }); afterSave(saved.view); }
       catch (error) { toast(error?.message || L('save_failed', 'The view could not be saved.'), false); }
     }
     /**
@@ -1579,6 +1630,9 @@
           if (from === 'outreach') delete def.overview;
           if (def.layout === 'calendar' && next !== 'appointments') def.layout = 'list';
         }
+        // The layouts it offers that the new collection cannot be drawn in go (GP-715); none left, every layout.
+        if (arr(def.layouts).length) { def.layouts = def.layouts.filter((id) => collectionLayouts(next).includes(id)); if (!def.layouts.includes(def.layout)) def.layout = def.layouts[0] || def.layout; if (!def.layouts.length) delete def.layouts; }
+        if (!collectionLayouts(next).includes(def.layout)) def.layout = collectionLayouts(next).includes('list') ? 'list' : 'overview';
       });
       const info = collectionInfo(next);
       const note = dropped.length
