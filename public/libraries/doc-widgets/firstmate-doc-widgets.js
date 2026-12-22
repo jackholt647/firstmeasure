@@ -2615,18 +2615,21 @@
   function financingView(ctx) {
     const data = isObject(ctx.data) ? ctx.data : null;
     const offer = cleanText((ctx.config || {}).offer);
-    // A sample from the editor's preview carries one view per destination.
+    // The editor's preview carries one view per destination: the company's own while it has financing on (`live`),
+    // otherwise a sample, marked `off` when the company has financing off (GP-725).
     if (data && isObject(data.by_offer)) {
       const picked = data.by_offer[offer] || data.by_offer[""];
-      if (isObject(picked)) return { view: picked, sample: true };
+      if (isObject(picked)) return { view: picked, sample: data.live !== true, off: data.off === true };
     }
     if (data && cleanText(data.url)) return { view: data, sample: false };
     if (!ctx.authoring && !ctx.preview) return { view: null, sample: false };
     const copy = FINANCING_SAMPLES[offer] || FINANCING_SAMPLES[""];
+    // Never a made-up address on another server: the sample page on this one says there is no financing to show.
+    const origin = /^https?:\/\//.test(String((globalThis.location || {}).origin || "")) ? globalThis.location.origin : "https://app.1m8.ai";
     return {
       sample: true,
       view: Object.assign({
-        url: "https://1m8.ai/v1/financing/sample" + (offer ? "/go/" + offer : ""),
+        url: origin + "/v1/financing/sample",
         scan_hint: "Scan to see financing options",
         disclosures: [offer ? "The lender's required disclosure prints here." : "The lending partners' required disclosures print here."]
       }, copy)
@@ -2635,7 +2638,7 @@
 
   function renderFinancing(el, ctx, printed) {
     clearEl(el);
-    const { view, sample } = financingView(ctx);
+    const { view, sample, off } = financingView(ctx);
     if (!view) return null;
     // A template being edited is a document: it shows the QR code every printed copy and download carries. Only a
     // document viewed online (the portal, a sent page) has the button.
@@ -2668,7 +2671,8 @@
       action.appendChild(link);
     }
     copy.appendChild(action);
-    if (sample) copy.appendChild(h("div", "fmdoc-financing-note", "Shown to customers while Customer Financing and Financing on Documents are on."));
+    if (off) copy.appendChild(h("div", "fmdoc-financing-note", (globalThis.PlatformLanguage?.text("doc-widgets","fin_off_note","Your company has financing off, so customers don’t see this. Turn on Customer Financing and Financing on Documents in Settings.") ?? "Your company has financing off, so customers don’t see this. Turn on Customer Financing and Financing on Documents in Settings.")));
+    else if (sample) copy.appendChild(h("div", "fmdoc-financing-note", "Shown to customers while Customer Financing and Financing on Documents are on."));
     const disclosures = h("div", "fmdoc-financing-disclosures");
     (Array.isArray(view.disclosures) ? view.disclosures : []).forEach((text) => {
       if (cleanText(text)) disclosures.appendChild(h("p", "", text));

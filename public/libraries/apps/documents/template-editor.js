@@ -696,6 +696,7 @@
       ownTitle: lt('tray_own_payments', 'This template’s payments'),
       org: { id: s.orgId, name: firstText(widgets.organization.name, window.__APP?.orgName, window.Portal?.cfg?.orgName, 'Your Company'), logo_url: cleanText(widgets.organization.logo_url), color: firstText(objectValue(branding.colors).primary, branding.primary) },
       params: () => defsFromSchemaRows(s.paramRows),
+      financing: () => objectValue(widgets.organization.financing),
       ...(s.marketing ? { exact: () => ({ org: s.marketing.org, params: { ...s.marketing.params, ...pictureDefaults(s) } }) } : {}),
       definitionFor: (id, version) => {
         const exact = widgets.known.get(`${id}@${version}`), latest = widgets.list.find((widget) => widget.id === id);
