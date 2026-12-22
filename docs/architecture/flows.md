@@ -1322,7 +1322,7 @@ boundary stays true, word for word:
 - Keys, routes, rate limits, the honeypot, the retry identity, booking, measurement signing and
   the confirmation email are unchanged. Staff entry plays the same flow in the `modal` style over
   the staff routes (`settings.staff`).
-- The forms builder (Settings → Forms and Workflows) stays the authoring home for public flows; in phase 3 its Build
+- The forms builder (Templates › Forms since GP-728; it was Settings → Forms and Workflows) stays the authoring home for public flows; in phase 3 its Build
   tab is still the forms block editor (see "What phase 3 built").
 
 ## Setups are flows
@@ -1546,8 +1546,8 @@ and requests with no `Origin` (a direct link) are always allowed. Staff routes a
 (kind, steps, submissions, status; marked Embeddable, with embed code, link and allowed websites a click away) and
 call scripts and staff workflows (kind, version, New menu; marked Staff only; Edit opens the flow editor, Archive and
 Restore, Show archived). Create new offers the form templates and the blank call script, blank staff workflow and
-flow templates. It is mounted in Global Settings' Forms and Workflows category (`company.js`, behind that category's
-own `manage_company_settings` gate) and in CRM settings' Forms and Workflows tab (`crm/app.js`, behind
+flow templates. It is mounted in Templates' Forms section (`documents/studio.js`, GP-728: Templates' tiles, New workspace and editor
+space; it was Global Settings' Forms and Workflows category, whose old links open it) and in CRM settings' Forms and Workflows tab (`crm/app.js`, behind
 `can_share_views`), which replaced the Flows tab: CRM settings has exactly General, Automations and Forms and
 Workflows (`crmSettings=flows` links open the new tab). The server still decides each part: website forms need
 `manage_company_settings` (a 403 leaves them out of the list), call scripts and workflows are editable where the flows

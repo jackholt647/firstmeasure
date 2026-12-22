@@ -781,7 +781,7 @@ export const agenticFlowTools: AgentTool[] = [
       if (!flow) return toolError(`"${cleanText(args.flow)}" is not an agentic flow here.`);
       const kind = flow.definition.agent!.subject || "none";
       if (kind === "document") return toolError("This flow works on a document: open it from that document.");
-      if (kind === "form") return toolError("This flow works on a website form: it opens from Settings › Forms and Workflows.");
+      if (kind === "form") return toolError("This flow works on a website form: it opens from Templates › Forms.");
       if (kind === "theme") return toolError("This flow works on a document theme: show the theme's widgets with document_theme_show instead.");
       if (kind === "template") return toolError("This flow works on a document template: show the template's widgets with document_template_show instead.");
       if (kind === "web_page") return toolError("This flow works on a website page: it opens from Templates › Websites or Portal.");

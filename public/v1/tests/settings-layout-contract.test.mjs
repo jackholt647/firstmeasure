@@ -110,14 +110,16 @@ test('Project Scopes owns scope selection, availability, and per-scope automatio
   assert.match(company, /FirstMateAutomationsSettings\?\.mount/);
 });
 
-test('Forms and Workflows has no sub-tabs and Lead Import is its own category (GP-588)', () => {
+test('Forms and Workflows is Templates › Forms, not a Settings category, and Lead Import is its own category (GP-588, GP-728)', () => {
   const catalog = company.match(/const settingsSections = \[([\s\S]*?)\r?\n    \];/)?.[1] || '';
-  assert.match(catalog, /\{ id:'forms', allowed:canForms, [^\n]*"Forms and Workflows"/);
+  assert.doesNotMatch(catalog, /\{ id:'forms'/);
+  assert.doesNotMatch(company, /async function renderForms\(\)|FirstMateFormsSettings|FirstMateFormsAndWorkflows/);
+  // Its old links (a form in them too) open Templates › Forms.
+  assert.match(company, /const openFormsTemplatesFor = /);
+  assert.match(company, /tab:'documents_studio', sub:null, settingsView:null, settingsEntity:null, studioSection:'forms'/);
+  assert.match(company, /openFeedbackAppFor\(location\) \|\| openFormsTemplatesFor\(location\)/);
   assert.match(catalog, /\{ id:'lead_import', allowed:canLeadImport, icon:'fas fa-envelope', term:'leads\.lead_import_view',[^\n]*paneId:'csPaneLeadImport' \}/);
   assert.match(company, /const canLeadImport = canCompany && appFlag\('platform', 'lead_import'\) && !!window\.EmailAPI\?\.leadImport;/);
-  const forms = company.match(/async function renderForms\(\)\{([\s\S]*?)\n    \}\r?\n/)?.[1] || '';
-  assert.match(forms, /FirstMateFormsSettings\.mount\(panelForms/);
-  assert.doesNotMatch(forms, /li-subtab|liPanelEmail|EmailAPI/);
   assert.match(company, /async function renderLeadImport\(\)\{/);
   assert.doesNotMatch(company, /=== 'lead_import'\) (viewState\.activeTab|initialRoute\.sub) = 'forms'/);
   // Old Forms and Leads › Lead Import links open the new category.
