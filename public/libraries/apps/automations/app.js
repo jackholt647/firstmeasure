@@ -411,7 +411,7 @@
     const routes = {
       project_scopes: { tab: 'company_settings', sub: 'project_scopes', settingsView: edit.template_id ? 'editor' : '', settingsEntity: edit.template_id ? `scope:${edit.template_id}` : '', scopeTemplateView: edit.template_id ? 'automations' : '' },
       lead_routing: { tab: 'company_settings', sub: 'project_scopes' },
-      flows: { tab: 'company_settings', sub: 'forms' },
+      flows: { tab: 'documents_studio', studioSection: 'forms', studioFolder: null, studioDocument: null },
       connections: { tab: 'company_settings', sub: 'connections' },
       contact_automations: { tab: 'crm' }
     };
