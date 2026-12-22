@@ -152,10 +152,10 @@ const PACK_RESCISSION: Record<string, JsonObject | null> = {
 /**
  * The roofing Dashboard (GP-716): open leads as an overview with the pipeline board, the week's calendar of what is
  * scheduled for them and a row of the basic numbers. Pinned before every other view, so it is everyone's first (default)
- * view in a roofing company until they move or hide it.
+ * view in a roofing company until they move or hide it. It is the overview only, so it has no layout switch (GP-730).
  */
 export const DASHBOARD_VIEW: PresetView = { key: "dashboard", name: "Dashboard", collection: "opportunities", pinned: true, position: -1, definition: {
-  filter: all(any("state", ["new_lead", "open"])), layout: "overview", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
+  filter: all(any("state", ["new_lead", "open"])), layout: "overview", layouts: ["overview"], group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
   overview: { widgets: [
     { id: "w1", kind: "pipeline", style: "board", span: 12 },
     { id: "w2", kind: "schedule", style: "timeline", span: 12 },
@@ -301,7 +301,9 @@ export const ADDED_TO_BASE_VIEWS: { key: string; definition: Partial<ViewDefinit
   { key: "project_stages", definition: { layouts: ["board"] }, when: { layout: "board" } },
   { key: "project_tiles", definition: { layouts: ["tiles"] }, when: { layout: "tiles" } },
   { key: "contact_list", definition: { layouts: ["list"] }, when: { layout: "list" } },
-  { key: "contact_tiles", definition: { layouts: ["tiles"] }, when: { layout: "tiles" } }
+  { key: "contact_tiles", definition: { layouts: ["tiles"] }, when: { layout: "tiles" } },
+  // GP-730: the roofing pack's Dashboard is its overview only; an organization without it is left alone.
+  { key: "dashboard", definition: { layouts: ["overview"] }, when: { layout: "overview" } }
 ];
 const baseInstalled = new Set<string>();
 /** Installs the base views once per organization (cheap after the first call in a process). */

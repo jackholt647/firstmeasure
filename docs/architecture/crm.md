@@ -68,8 +68,8 @@ primary. Empty (every view saved before it) offers every layout its collection c
 `crm/views.ts`, `collectionLayouts` in `app.js`); one layout shows no switch. A view that lists them opens on the first,
 and switching between them is not an unsaved change; `layout` is saved as the first. Display › Layouts picks them and
 their order. Switching to a layout the view does not offer (an overview's Show these rows) adds it, an ordinary unsaved
-change. Base views that gained `layouts` after organizations had them get it through `ADDED_TO_BASE_VIEWS`, unless
-someone left the view on another layout.
+change. Preset views that gained `layouts` after organizations had them get it through `ADDED_TO_BASE_VIEWS`, unless
+someone left the view on another layout or saved it with every layout. The roofing Dashboard is the overview only (GP-730).
 
 The `pipeline` layout (GP-717) is the overview's pipeline widget over the whole view (projects, leads, and contacts
 grouped by a choice field): the overview mounted with `only: 'pipeline'`, one widget the dashboard draws with `single`
