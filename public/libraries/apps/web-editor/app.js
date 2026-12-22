@@ -2149,6 +2149,7 @@
       const ws = state.agentic;
       state.agentic = null;
       if (!ws) return;
+      try { ws.headWatch?.disconnect?.(); } catch (e) {}
       try { ws.releaseDock?.(); } catch (e) {}
       try { ws.flow?.close?.(); } catch (e) {}
       window.PlatformAssistant?.dock?.syncButton?.();
@@ -2220,7 +2221,8 @@
       const thread = cleanText(state.carryThread);
       state.carryThread = '';
       ws.bar.className = 'fmwe-agentic-bar';
-      // Publish at the end of the workspace's row, as the theme workspace's: the editor's own row keeps its room.
+      // The workspace has one row (GP-713, as Templates' workspaces): the editor draws it (ownHead), the way back, the
+      // page's title and state, the editor's toolbar and Publish at its end (agenticShell).
       ws.publish = document.createElement('button');
       ws.publish.type = 'button';
       ws.publish.className = 'fmwe-btn primary fmwe-agentic-publish';
@@ -2241,7 +2243,7 @@
               orgId: orgId(), flowId: WEB_PAGE_FLOW, subject: { page_id: pageId }, open: 'page', card: true, canvas: true, paneFirst: true, ...(thread ? { thread } : {}),
               style: { chat_side: 'left', chat_width: 26 },
               back: { label: portalSection ? wt('portal_title', 'Portal') : wt('websites_title', 'Websites'), run: back },
-              bar: { before: ws.bar, after: ws.publish },
+              ownHead: true,
               tabs: ['page'],
               widgets: { page: {
                 label: () => wt('page_workspace_tab', 'Page'),
@@ -2278,6 +2280,26 @@
         renderEditor();
         if (state.page && !state.editorLoading && !state.editorError) mountEditorCanvas();
       });
+    }
+
+    /** The editor's open layout in the page workspace (GP-713): its top row is the workspace's only row (the page's title
+     *  and state after the way back, Publish after the toolbar), and the agent starts under it. The settings panel has no
+     *  button: selecting or clicking an element opens it, its X closes it. */
+    function agenticShell(ws){
+      return {
+        layout: 'open', panel: 'selection',
+        lead(lead){
+          lead.classList.add('fmwe-agentic-lead');
+          lead.append(ws.bar);
+          const top = lead.parentElement;
+          try { ws.headWatch?.disconnect?.(); } catch (_) {}
+          ws.headWatch = null;
+          if (!top || !window.ResizeObserver) return;
+          ws.headWatch = new ResizeObserver(() => { if (state.agentic === ws && top.isConnected && top.offsetHeight) ws.flow?.setHeadHeight?.(top.offsetHeight + 12); });
+          ws.headWatch.observe(top);
+        },
+        trail(trail){ trail.append(ws.publish); }
+      };
     }
 
     /** The workspace's bar: the page's title, its state and the save state. */
@@ -2509,7 +2531,8 @@
           mode: 'visual',
           // In the page workspace: the editor's open layout (floating cards on the page, its panel folding away when
           // the page has little room), as the template workspace's document.
-          ...(state.agentic ? { shell: 'open', siteDesignWidthPt: designWidthPt } : {}),
+          // Its top row is the workspace's one row, and its panel opens only from an element (GP-713).
+          ...(state.agentic ? { shell: agenticShell(state.agentic), siteDesignWidthPt: designWidthPt } : {}),
           agentEnabled: !state.agentic && webAgentEnabled(),
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),
