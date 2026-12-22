@@ -285,14 +285,17 @@ and title at the top of its content on phones. While it is open, an app may
 change what the bar shows:
 
 ```js
-Portal.mobileHeader?.set('portal.viewer', { title, icon, actions });
+Portal.mobileHeader?.set('portal.viewer', { title, icon, actions, menu, expanded });
 Portal.mobileHeader?.clear('portal.viewer');
 ```
 
 The key is the app id or the tab id. `title` and `icon` replace the registry
 values (`icon: ''` shows none), and `actions` is a node of compact icon
-buttons shown beside the title. A setting stays with its app and applies
-whenever that app is the open one.
+buttons shown beside the title. `menu` (a function) makes the title a dropdown: a button
+with a caret whose tap calls `menu({ anchor })`; `expanded` says whether that
+menu is open. The CRM's view picker is the bar's title this way (GP-710), so on
+a phone the open view's name is the page title and its own title is hidden. A
+setting stays with its app and applies whenever that app is the open one.
 
 An app whose content has its own search declares it on its manifest entry with
 `presentation: { phoneSearch: 'icon' }` (the CRM does, for "Search New leads").
