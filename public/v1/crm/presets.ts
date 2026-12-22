@@ -130,8 +130,23 @@ const PACK_RESCISSION: Record<string, JsonObject | null> = {
   home_services: null, appointments: null, general: null
 };
 
+/**
+ * The roofing Dashboard (GP-716): open leads as an overview with the pipeline board, the week's calendar of what is
+ * scheduled for them and a row of the basic numbers. Pinned before every other view, so it is everyone's first (default)
+ * view in a roofing company until they move or hide it.
+ */
+export const DASHBOARD_VIEW: PresetView = { key: "dashboard", name: "Dashboard", collection: "opportunities", pinned: true, position: -1, definition: {
+  filter: all(any("state", ["new_lead", "open"])), layout: "overview", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
+  overview: { widgets: [
+    { id: "w1", kind: "pipeline", style: "board", span: 12 },
+    { id: "w2", kind: "schedule", style: "timeline", span: 12 },
+    { id: "w3", kind: "summary", style: "stats", span: 12, options: { stats: ["rows", "value", "new", "won"] } }
+  ] },
+  icon: "fa-gauge-high", description: "Your pipeline, this week's calendar and the numbers that matter, in one place." } };
+
 const PACK_VIEWS: Record<string, PresetView[]> = {
   roofing: [
+    DASHBOARD_VIEW,
     { key: "roofing_claims_open", name: "Open claims", collection: "opportunities", definition: {
       filter: all(any("state", ["open"]), any("cf.claim.status", ["filed", "adjuster_scheduled", "supplement"])), group_by: "cf.claim.status", sort: [{ key: "created_at", dir: "asc" }],
       icon: "fa-file-contract", description: "Insurance sales waiting on the carrier." } }
