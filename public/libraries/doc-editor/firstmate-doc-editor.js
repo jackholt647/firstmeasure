@@ -1683,9 +1683,12 @@
     // opts.shell: "open", or { layout: "open", lead(host), menu() }. The open layout: no panel around the document,
     // a floating toolbar of the everyday controls, every menu behind one button, the right panel a floating card.
     // lead draws the host's own header (name, save state, Publish) at the left of the toolbar's row; menu returns the
-    // host's own items for the menu button. Without it the editor is framed as it always was.
+    // host's own items for the menu button. Without it the editor is framed as it always was. panel: "closed" (GP-709):
+    // the right panel starts closed at every size and opens only while it is in use (an item selected, a panel asked
+    // for, its button), and that is never kept as the person's preference for other editors.
     const shell = opts.shell && typeof opts.shell === "object" ? opts.shell : {};
     const openShell = opts.shell === "open" || shell.layout === "open";
+    const panelClosed = openShell && shell.panel === "closed";
     const state = {
       doc: opts.document ? M.deepClone(opts.document) : M.createDocument({}),
       widgetData: opts.widgetData || null,
@@ -1762,7 +1765,7 @@
     try {
       state.railCollapsed = (root.localStorage && root.localStorage.getItem("fmde_rail_collapsed")) === "1";
       state.inspectorCollapsed = (root.localStorage && root.localStorage.getItem("fmde_insp_collapsed")) === "1";
-      if (trayOn) state.inspectorCollapsed = true;
+      if (trayOn || panelClosed) state.inspectorCollapsed = true;
       state.colorUsage = JSON.parse((root.localStorage && root.localStorage.getItem("fmde_color_usage_v1")) || "{}") || {};
     } catch (e) { /* private mode */ }
     state.sidePanels = Array.isArray(opts.sidePanels)
@@ -2413,7 +2416,7 @@
       state[key] = !!collapsed;
       if (which === "inspector" && !options.automatic) state.inspectorAutoOpened = false;
       syncPanelButton();
-      if (options.temporary || (trayOn && which === "inspector")) {
+      if (options.temporary || ((trayOn || panelClosed) && which === "inspector")) {
         glide(function () {
           updateRootClass();
           if (state.fitMode) setZoom(state.fitMode);
@@ -2538,6 +2541,7 @@
       const before = state.openSize;
       state.openSize = size;
       if (trayOn) { /* open only because an item was clicked */ }
+      else if (panelClosed) { if (!before || (before === "wide" && size !== "wide")) state.inspectorCollapsed = true; }
       else if (size === "wide") state.inspectorCollapsed = sidePanelPref("fmde_insp_collapsed");
       else if (!before || before === "wide") state.inspectorCollapsed = true;
       updateRootClass();
