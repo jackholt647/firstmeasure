@@ -140,7 +140,22 @@
     const identityChanged = () => text(state.saved?.name) !== text(state.draft?.name) || IDENTITY_KEYS.some((k) => text(state.saved?.definition?.[k]) !== text(state.draft?.definition?.[k]));
     // A view that lists its layouts (GP-715) opens on the first and switching between them is not a change to save.
     const comparable = (def) => { const n = normalizedDefinition(def); return n.layouts ? { ...n, layout: n.layouts[0] } : n; };
-    const dirty = () => state.saved && state.draft && (state.saved.collection !== state.draft.collection || identityChanged() || !same(comparable(state.saved.definition), comparable(state.draft.definition)));
+    /**
+     * What a view is once what someone merely looks at is left out (GP-722): the layout it is drawn in, the grouping or
+     * order a layout switch picked by itself (the draft's `look`, set by the switch) and the pipeline's look (its style
+     * and Open hand-offs). Switching layouts or looking at another part of the pipeline is not a change to save;
+     * filters, columns, grouping, order, tiles, widgets and the pipeline's own board layout are.
+     */
+    const editsOf = (def, look = null, base = null) => {
+      const { layout, pipeline, ...rest } = comparable(def);
+      if (look && base) {
+        if (look.group_by != null && rest.group_by === look.group_by) rest.group_by = base.group_by;
+        if (look.sort != null && same(rest.sort, look.sort)) rest.sort = base.sort;
+      }
+      const { open, ...options } = obj(pipeline?.options);
+      return { ...rest, ...(Object.keys(options).length ? { pipeline: { options } } : {}) };
+    };
+    const dirty = () => !!(state.saved && state.draft && (state.saved.collection !== state.draft.collection || identityChanged() || !same(editsOf(state.saved.definition), editsOf(state.draft.definition, state.draft.look, normalizedDefinition(state.saved.definition)))));
     /** The saved view as a draft, on its primary layout, or on `layout` when it offers that one (GP-715). */
     const draftOf = (view, layout = '') => { const draft = clone(view), own = arr(draft.definition?.layouts); if (own.length) draft.definition.layout = own.includes(layout) ? layout : own[0]; return draft; };
     const toast = (message, ok = true) => {
@@ -583,16 +598,39 @@
       anchor.setAttribute('aria-expanded', 'true');
     }
 
+    /**
+     * Save, floating small at the bottom right (GP-722), only while the view has a real edit (dirty(): not a layout
+     * switch or a look at another part of the pipeline) or is a new view with filters. Its caret holds Discard and
+     * Save as new view. Written only when what it shows changes.
+     */
     function renderSavebar(){
       const bar = host.querySelector('.crm-savebar'); if (!bar) return;
       const view = state.saved;
-      const show = state.panel === 'view' && (dirty() || (!state.draft?.id && arr(normalizedDefinition(state.draft?.definition).filter.rules).length));
-      bar.hidden = !show; if (!show) return;
-      const canSaveHere = view?.id && view.editable;
-      bar.innerHTML = `<span>${esc(view?.id ? L('changed_view', 'You changed this view. The change is only yours until you save it.') : L('unsaved_view', 'This view is not saved yet.'))}</span>
-        ${view?.id ? `<button type="button" class="crm-btn small ghost" data-discard>${esc(L('discard', 'Discard'))}</button>` : ''}
-        <button type="button" class="crm-btn small" data-save-as>${esc(L('save_as_new', 'Save as new view'))}</button>
-        ${canSaveHere ? `<button type="button" class="crm-btn small primary" data-save>${esc(view.visibility === 'private' ? L('save', 'Save') : L('save_for_everyone', 'Save for everyone'))}</button>` : ''}`;
+      const show = state.panel === 'view' && !!(dirty() || (!state.draft?.id && arr(normalizedDefinition(state.draft?.definition).filter.rules).length));
+      if (bar.hidden === show) bar.hidden = !show;
+      if (!show) { if (state.pop?.savePop) closePop(); return; }
+      const canSaveHere = !!(view?.id && view.editable);
+      const note = view?.id ? L('changed_view', 'You changed this view. The change is only yours until you save it.') : L('unsaved_view', 'This view is not saved yet.');
+      const primary = canSaveHere
+        ? `<button type="button" class="crm-btn small primary" data-save>${esc(view.visibility === 'private' ? L('save', 'Save') : L('save_for_everyone', 'Save for everyone'))}</button>`
+        : `<button type="button" class="crm-btn small primary" data-save-as>${esc(L('save_as_new', 'Save as new view'))}</button>`;
+      const menu = canSaveHere || view?.id ? `<button type="button" class="crm-btn small primary icon" data-save-menu aria-haspopup="menu" aria-expanded="false" aria-label="${esc(L('more', 'More'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>` : '';
+      const html = `<span class="crm-savebar-note" role="status" title="${esc(note)}"><i class="fas fa-pen" aria-hidden="true"></i><span>${esc(note)}</span></span>${primary}${menu}`;
+      if (bar.dataset.html !== html) { bar.dataset.html = html; bar.innerHTML = html; }
+    }
+    /** The save caret's menu: Discard (a saved view) and Save as new view (when Save saves this one). */
+    function openSaveMenu(anchor){
+      if (state.pop?.savePop) { closePop(); return; }
+      const view = state.saved, canSaveHere = !!(view?.id && view.editable);
+      const item = (action, icon, label) => `<button type="button" class="crm-pop-item" role="menuitem" data-sm="${action}"><i class="fas ${icon}" aria-hidden="true"></i><span class="crm-vp-label">${esc(label)}</span></button>`;
+      const el = openPop(anchor, `${canSaveHere ? item('as', 'fa-copy', L('save_as_new', 'Save as new view')) : ''}${view?.id ? item('discard', 'fa-rotate-left', L('discard', 'Discard')) : ''}`, { width: 220, alignRight: true, role: 'menu' });
+      state.pop.savePop = true; anchor.setAttribute('aria-expanded', 'true');
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-sm]'); if (!b) return;
+        closePop(); anchor.setAttribute('aria-expanded', 'false');
+        if (b.dataset.sm === 'as') return saveAsNew(host.querySelector('.crm-savebar [data-save-menu]') || anchor);
+        state.draft = draftOf(state.saved, normalizedDefinition(state.draft.definition).layout); state.search = ''; renderShell(); query();
+      });
     }
 
     function renderLoading(){
@@ -1225,8 +1263,18 @@
       if (d.layout) {
         // Board and overview read the same rows (queryDefinition): switching between them reuses the result.
         const before = JSON.stringify(queryDefinition(normalizedDefinition(state.draft.definition), state.draft.collection));
-        const apply = (def) => { drawAs(def, d.layout); if ((d.layout === 'board' || d.layout === 'pipeline') && !def.group_by) def.group_by = defaultGroup(state.draft.collection); if (d.layout === 'calendar') def.sort = [{ key:'start_at', dir:'asc' }]; };
-        const next = clone(state.draft.definition); apply(next);
+        // A grouping or order the switch picks by itself is the draft's `look` (GP-722): not a change to save, and taken
+        // back (to the saved view's) when a layout that does not need it is shown again.
+        const apply = (def, draft = null) => {
+          const look = { ...obj(draft?.look) }, saved = normalizedDefinition(state.saved?.definition);
+          drawAs(def, d.layout);
+          if (d.layout === 'board' || d.layout === 'pipeline') { if (!def.group_by) def.group_by = look.group_by = defaultGroup(state.draft.collection); }
+          else if (look.group_by != null) { if (def.group_by === look.group_by) def.group_by = saved.group_by; delete look.group_by; }
+          if (d.layout === 'calendar') def.sort = look.sort = [{ key:'start_at', dir:'asc' }];
+          else if (look.sort != null) { if (same(arr(def.sort), look.sort)) def.sort = saved.sort; delete look.sort; }
+          if (draft) { if (Object.keys(look).length) draft.look = look; else delete draft.look; }
+        };
+        const next = clone(state.draft.definition); apply(next, clone(state.draft));
         const same = state.result && !state.error && before === JSON.stringify(queryDefinition(normalizedDefinition(next), state.draft.collection));
         // Overview ↔ Board on the same rows morphs (GP-698).
         const m = same ? beginMorph(normalizedDefinition(state.draft.definition).layout, d.layout) : null;
@@ -1247,6 +1295,7 @@
       if (d.sortBy) return changeDraft((def) => { const cur = def.sort[0]; def.sort = [{ key: d.sortBy, dir: cur?.key === d.sortBy && cur.dir === 'asc' ? 'desc' : 'asc' }]; });
       if (d.loadMore !== undefined) { state.offset = arr(state.result?.rows).length; return query({ append:true }); }
       if (d.requery !== undefined) return query();
+      if (d.saveMenu !== undefined) return openSaveMenu(t);
       if (d.discard !== undefined) { state.draft = draftOf(state.saved, normalizedDefinition(state.draft.definition).layout); state.search = ''; renderShell(); return query(); }
       if (d.saveAs !== undefined) return saveAsNew(t);
       if (d.save !== undefined) return saveView();
@@ -1284,7 +1333,7 @@
       else setTimeout(() => el.querySelector('[autofocus], input, select, button')?.focus(), 0);
       return el;
     }
-    function closePop(){ const filters = state.pop?.filters, viewPop = state.pop?.viewPop; state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; if (filters || viewPop) host.querySelector('.crm-head [data-view-pop]')?.setAttribute('aria-expanded', 'false'); }
+    function closePop(){ const filters = state.pop?.filters, viewPop = state.pop?.viewPop, savePop = state.pop?.savePop; state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; if (filters || viewPop) host.querySelector('.crm-head [data-view-pop]')?.setAttribute('aria-expanded', 'false'); if (savePop) host.querySelector('.crm-savebar [data-save-menu]')?.setAttribute('aria-expanded', 'false'); }
 
     function fieldOptionsHtml(selected, predicate = () => true){
       const groups = new Map();
@@ -1864,6 +1913,8 @@
       const bar = host.querySelector('.crm-bulkbar'); if (!bar) return;
       if (!listActions()) { bar.hidden = true; return; }
       listActions().bulk(bar, state.panel === 'view');
+      // Save floats above the bulk bar while it is up (GP-722, crm.css).
+      if (host.classList.contains('crm-bulk-on') !== !bar.hidden) host.classList.toggle('crm-bulk-on', !bar.hidden);
     }
 
     // ---- The lead drawer -----------------------------------------------------------
