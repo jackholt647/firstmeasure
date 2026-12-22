@@ -7,14 +7,15 @@
  *
  * What starts production is data, not code: the Sales board's Signed stage carries one `scopes.activateTemplate.v1`
  * binding per trade, each with a condition on the project's tags (Roofing, Gutters, Siding), editable in the Automations
- * Hub like any board's wiring (docs/architecture/opportunities.md). Stages move by hand; Lost is the Sales board's
- * Cancelled column.
+ * Hub like any board's wiring (docs/architecture/opportunities.md). A booked sales appointment, a completed one, a
+ * sent proposal and a signed one move a lead along Sales (exits.ts `FORWARD`); production stages move by hand. Lost is
+ * the Sales board's Cancelled column, and its movement rules say where a lead is lost or cancelled from.
  */
 import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { JsonObject } from '../../platform/storage.js';
 import type { DemoTrade, DemoTrades } from './profile.js';
 import { libraryData } from '../../config-library/library.js';
-import { addSalesExits, demoInsuranceClaimDefinition, demoInspectionRoutingRule, demoRepairDefinition, DEMO_EXIT_OUTCOMES, DEMO_INSPECTION_SOURCE } from './exits.js';
+import { addSalesMoves, demoMovementRules, demoInsuranceClaimDefinition, demoInspectionRoutingRule, demoRepairDefinition, DEMO_EXIT_OUTCOMES, DEMO_INSPECTION_SOURCE } from './exits.js';
 
 export { DEMO_BOARD_ID, DEMO_BOARD_ROOT, DEMO_LOST_COLUMN, DEMO_SALES_STAGES, DEMO_PRODUCTION_STAGES, DEMO_STAGES, DEMO_PRODUCTION_BOARDS, DEMO_PRODUCTION_INSTANCE, type DemoStageKey } from './board-ids.js';
 import { DEMO_BOARD_ID, DEMO_BOARD_ROOT, DEMO_LOST_COLUMN, DEMO_SALES_STAGES, DEMO_PRODUCTION_STAGES, DEMO_STAGES, DEMO_PRODUCTION_BOARDS, DEMO_PRODUCTION_INSTANCE, type DemoStageKey } from './board-ids.js';
@@ -48,11 +49,12 @@ export function demoBoardDefinition(trades: Partial<DemoTrades> = { roofing: tru
         id: `start_${trade}_production`, automation: 'scopes.activateTemplate.v1',
         input: { template_id: board.id, instance_key: DEMO_PRODUCTION_INSTANCE },
         conditions: { match: 'all', rules: [{ field: 'project.tags', operator: 'contains', value: board.tag }] },
+        title: `Start the ${board.name.toLowerCase()} job`, description: `A signed job tagged ${board.tag} starts on the ${board.name} board.`,
         explainer: `A signed job tagged ${board.tag} starts on the ${board.name} board.`
       }))
   };
   // Leaving part-way (exits.ts): an insurance claim (which ends on Roofing) or a repair, chosen by the visit's result.
-  addSalesExits(nodes, { appointment: DEMO_SALES_STAGES.appointment[0], proposal: DEMO_SALES_STAGES.proposal[0], signed: DEMO_SALES_STAGES.signed[0] },
+  addSalesMoves(nodes, { first_call: DEMO_SALES_STAGES.first_call[0], appointment: DEMO_SALES_STAGES.appointment[0], proposal: DEMO_SALES_STAGES.proposal[0], signed: DEMO_SALES_STAGES.signed[0] },
     { insurance: trades.roofing !== false, repair: true });
   return {
     id: DEMO_BOARD_ID,
@@ -66,7 +68,7 @@ export function demoBoardDefinition(trades: Partial<DemoTrades> = { roofing: tru
     work_plan: {
       title: 'Sales',
       terminology: { phase: 'Phase', stage: 'Stage', task: 'To-do', board: 'Board' },
-      metadata: { board_color: '#175cd3', canceled_column: { id: DEMO_LOST_COLUMN, title: 'Lost', color: '#667085' } },
+      metadata: { board_color: '#175cd3', canceled_column: { id: DEMO_LOST_COLUMN, title: 'Lost', color: '#667085' }, movement_rules: demoMovementRules(DEMO_SALES_STAGES.signed[0]) },
       root_nodes: [{ id: DEMO_BOARD_ROOT, title: 'Sales', terminology_key: 'work.phase', completion_mode: 'all_children', children: nodes }]
     },
     metadata: { demo_company: true }
@@ -103,7 +105,7 @@ const stageIds = (definition: unknown) => ((rootNode(definition)?.children as Js
 // Key order is not compared: a saved template comes back with its keys in the store's order.
 const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted)
   : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value as JsonObject).sort().map((key) => [key, sorted((value as JsonObject)[key])])) : value;
-const shape = (definition: unknown) => JSON.stringify(sorted([stageIds(definition), text(object(definition).name), ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => [object(node.automation_bindings), node.external_triggers || [], node.timers || []]), object(object(object(definition).work_plan).automation_bindings)]));
+const shape = (definition: unknown) => JSON.stringify(sorted([stageIds(definition), text(object(definition).name), ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => [object(node.automation_bindings), node.external_triggers || [], node.timers || []]), object(object(object(definition).work_plan).metadata).movement_rules || [], object(object(object(definition).work_plan).automation_bindings)]));
 
 /**
  * Saves the Sales board (replacing the MVP pipeline's stages) and a production board per trade the company has, turns
@@ -129,6 +131,8 @@ export async function installDemoBoard(ctx: PlatformAuthContext, trades: Partial
     const version = Number(current?.current_version || current?.version || 0);
     await saveScopeTemplate(ctx.orgId, branchId, { ...definition, ...(version ? { expected_version: version } : {}) }, { publicationAuthorId: ctx.userId });
     changed = true;
+    // A copy's leads already run the older version: they take the new one's triggers and hand-offs, keeping where they are.
+    if (version) await (await import('../../scopes/instances.js')).updateScopeInstances(ctx.orgId, branchId, id, { mode: 'apply', actor_user_id: ctx.userId });
   }
   const mine = new Set(definitions.map((definition) => text(definition.id)));
   const others = (await listScopeTemplates(ctx.orgId, branchId, { include_disabled: true })).map((row) => text(row.id)).filter((id) => id && !mine.has(id));

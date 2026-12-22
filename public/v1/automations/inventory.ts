@@ -64,7 +64,8 @@ export type AutomationEntry = {
    * this automation is, so the map draws an outcome's move from this automation's stage. Absent when none. */
   plays?: AutomationPlay[];
   /** A trigger on a work item: which item, and the transition it makes (the map reads what finishes a stage). */
-  marks?: { node_id: string; transition: string };
+  /** `not_reached`: it only acts while the lead has not come to that item yet, so it never moves a lead out of it. */
+  marks?: { node_id: string; transition: string; not_reached?: true };
 };
 export type AutomationPlay = { flow_id: string; list_key: string };
 export type AutomationMoveTarget = {
@@ -157,6 +158,8 @@ const EVENT_WORDS: Record<string, string> = {
   "payment.received": "When a payment is received",
   "proposal.signed": "When a proposal is signed",
   "document.signed": "When a document is signed",
+  "document.sent": "When a document is sent",
+  "proposal.sent": "When a proposal is sent",
   "project.event_scheduled": "When an appointment is scheduled",
   "project.event.completed": "When an appointment is completed",
   "canvassing.knock.recorded": "When a rep records a knock at a door",
@@ -164,7 +167,7 @@ const EVENT_WORDS: Record<string, string> = {
   "canvassing.territory.assigned": "When a canvassing territory is drawn or given to people",
   "opportunity.won": "When a sale is won",
   "opportunity.lost": "When a sale is lost",
-  "crm.disposition.recorded": "When a call result is recorded",
+  "crm.disposition.recorded": "When a result is recorded on the lead",
   "flow.run.completed": "When a flow is finished",
   "time.cron": "On a schedule",
   "work.node.timer": "When a timer goes off"
@@ -272,6 +275,8 @@ const valueWords = (value: unknown): string => {
 };
 
 type Clause = { field: string; operator: string; value: unknown };
+/** The states of a work item the lead has not come to yet. */
+const NOT_REACHED = new Set(["blocked", "pending"]);
 /** "a website form", "an inspection": an id as a kind of thing. */
 const aKind = (value: unknown) => { const words = text(value).replace(/_/g, " "); return words ? `${/^[aeiou]/i.test(words) ? "an" : "a"} ${words}` : "empty"; };
 const kinds = (value: unknown, say: (kind: string) => string = aKind) => [value].flat().map((kind) => say(text(kind))).join(" or ");
@@ -288,6 +293,16 @@ const PHRASES: Array<{ field: string | RegExp; say: (clause: Clause) => string |
   { field: /^payload\.(document_)?template_id$/, say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `the document is ${valueWords(value)}` : null },
   { field: "payload.payment_kind", say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `the payment is ${kinds(value, (kind) => PAYMENT_KIND_WORDS[kind] || aKind(kind))}` : null },
   { field: /^payload\.event_type(_default)?_id$/, say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `it is ${kinds(value, (kind) => nameOf(kind) ? `“${nameOf(kind)}”` : aKind(kind))}` : null },
+  { field: "payload.document_type", say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `it is ${kinds(value)}` : null },
+  // The result recorded on a lead, by the name the organization gives it.
+  { field: "payload.outcome_id", say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `the result is ${[value].flat().map((id) => `“${nameOf(`outcome:${text(id)}`) || nameOf(text(id)) || text(id).replace(/_/g, " ")}”`).join(" or ")}` : null },
+  { field: "event.project_id", say: ({ operator }) => operator === "is_present" ? "" : null },
+  { field: "project.tags", say: ({ operator, value }) => operator === "contains" ? `it is tagged ${valueWords(value).replace(/^(?!“)(.*)$/, "“$1”")}` : null },
+  { field: "node.status", say: ({ operator, value }) => {
+    if (!["equals", "in"].includes(operator)) return null;
+    const set = [value].flat().map(text);
+    return set.every((status) => NOT_REACHED.has(status)) ? "the lead has not reached this stage" : set.every((status) => ["ready", "active"].includes(status)) ? "the lead is in this stage" : null;
+  } },
   { field: "payload.document_source", say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `it is ${kinds(value, (kind) => aKind(kind.replace(/s$/, "")))}` : null },
   { field: "payload.tag", say: ({ operator, value }) => operator === "equals" ? `the tag is ${valueWords(value)}` : null },
   { field: "payload.changed_fields", say: ({ operator, value }) => operator === "contains" ? `${pathWords(text(value))} changed` : null },
@@ -466,6 +481,39 @@ const withMoves = (moves: AutomationMove[]) => moves.length ? { moves } : {};
 const TERMINAL_FOR_ALL = new Set(["completed", "skipped", "canceled"]);
 const TERMINAL_FOR_ANY = new Set(["completed", "skipped"]);
 
+/** Conditions every one of which must hold, as clauses; null when they are not a plain "all" (nothing is read from them). */
+function allClauses(conditions: unknown): Clause[] | null {
+  const group = object(conditions);
+  if (!isConditionGroup(conditions)) return Object.entries(group).map(([field, value]) => ({ field, operator: Array.isArray(value) ? "in" : "equals", value }));
+  const rules = [...array(group.rules), ...array(group.conditions)];
+  if (text(group.match).toLowerCase() === "any" || rules.some((rule) => isConditionGroup(rule))) return null;
+  return rules.map((rule) => ({ field: text(rule.field || rule.path), operator: text(rule.operator) || "equals", value: rule.value }));
+}
+const pinned = (clause: Clause | undefined) => clause && ["equals", "in"].includes(clause.operator) ? [clause.value].flat().map(text) : null;
+/** Whether one event can meet both: false when they want different values of one payload field (two results, say). */
+function canMeetBoth(left: unknown, right: unknown) {
+  const other = allClauses(right) || [];
+  return (allClauses(left) || []).every((clause) => {
+    if (!clause.field.startsWith("payload.")) return true;
+    const mine = pinned(clause), theirs = pinned(other.find((item) => item.field === clause.field));
+    return !mine || !theirs || mine.some((value) => theirs.includes(value));
+  });
+}
+/** Whether every event that meets `conditions` also meets `wider`, apart from where the lead is (`node.status`). */
+function alwaysMeets(wider: unknown, conditions: unknown) {
+  const clauses = allClauses(wider), mine = allClauses(conditions) || [];
+  return !!clauses && clauses.every((clause) => {
+    if (clause.field === "node.status") return true;
+    const same = mine.find((item) => item.field === clause.field), have = pinned(same), want = pinned(clause);
+    return have && want ? have.every((value) => want.includes(value)) : !!same && same.operator === clause.operator && JSON.stringify(same.value ?? null) === JSON.stringify(clause.value ?? null);
+  });
+}
+/** A trigger that only acts while its item is not reached yet: it clears a stage ahead of the lead, moving it nowhere. */
+const actsAhead = (trigger: JsonObject) => {
+  const status = pinned((allClauses(trigger.conditions) || []).find((clause) => clause.field === "node.status"));
+  return !!status?.length && status.every((value) => NOT_REACHED.has(value));
+};
+
 /** Which stages an event, or finishing one node, moves a lead out of, and where to. */
 function stageFinishing(template: ScopeTemplate) {
   const plan = object(template.definition.work_plan);
@@ -500,15 +548,36 @@ function stageFinishing(template: ScopeTemplate) {
     return [{ from_stage_id: text(stage.id), to: { kind: "next_stage", template_id: template.id, label: `Moves to ${label}` } }];
   };
   return {
-    /** A trigger on `nodeId` listening for `event`: a move when that event finishes the node's stage. */
-    byEvent(nodeId: string, event: string): AutomationMove[] {
-      const stage = stageOf.get(nodeId);
-      if (!stage || !stageIds.has(text(stage.id))) return [];
+    /**
+     * A trigger on `nodeId`: a move when its event finishes the node's stage. The lead lands on the first stage after
+     * it that the same event does not skip; when it skips every one, the lead leaves the pipeline, for the pipelines
+     * the stage starts as it finishes (a result that sends a lead to an insurance claim never brings it to Proposal).
+     */
+    byEvent(nodeId: string, trigger: JsonObject): AutomationMove[] {
+      const stage = stageOf.get(nodeId), event = text(trigger.event);
+      if (!stage || !stageIds.has(text(stage.id)) || actsAhead(trigger)) return [];
       const direct = (node: JsonObject) => {
-        const trigger = array(node.external_triggers).find((value) => text(value.event) === event && value.enabled !== false);
-        return trigger ? text(trigger.transition || "completed") : "";
+        if (text(node.id) === nodeId) return text(trigger.transition || "completed");
+        const other = array(node.external_triggers).find((value) => text(value.event) === event && value.enabled !== false && !actsAhead(value) && canMeetBoth(value.conditions, trigger.conditions));
+        return other ? text(other.transition || "completed") : "";
       };
-      return finished(stage, direct) ? movesOut(stage) : [];
+      if (!finished(stage, direct)) return [];
+      const passed = (node: JsonObject) => array(node.external_triggers).some((value) => text(value.event) === event && value.enabled !== false
+        && text(value.transition) === "skipped" && alwaysMeets(value.conditions, trigger.conditions));
+      const next = following(text(stage.id));
+      if (!next.some(passed)) return movesOut(stage);
+      const landing = new Map<string, JsonObject>(), seen = new Set<string>();
+      const visit = (stages: JsonObject[]) => { for (const node of stages) {
+        const id = text(node.id);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (passed(node)) visit(following(id)); else landing.set(id, node);
+      } };
+      visit(next);
+      if (landing.size) return [...landing.values()].map((node) => ({ from_stage_id: text(stage.id), to: { kind: "stage" as const, template_id: template.id, stage_id: text(node.id), label: `Moves to “${text(node.title) || text(node.id)}”` } }));
+      return array(object(stage.automation_bindings).onCompleted)
+        .filter((binding) => text(binding.automation) === "scopes.activateTemplate.v1" && binding.enabled !== false && canMeetBoth(binding.conditions, trigger.conditions))
+        .map((binding) => { const id = text(object(binding.input).template_id); return { from_stage_id: text(stage.id), to: { kind: "pipeline" as const, template_id: id, label: `Starts “${nameOf(id) || id}”` } }; });
     },
     /** An action that finishes `nodeId` (work.finishItem.v1): a move when that alone finishes its stage. */
     byNode(nodeId: string): AutomationMove[] {
@@ -664,8 +733,8 @@ function readScopeTemplateEntries(orgId: string, branchId: string, template: Sco
           ...base("scope_trigger", `${prefix}:node:${nodeId}:trigger:${id}`, trigger),
           words: words(when, [`Mark ${nodeLabel} ${transition === "active" ? "started" : transition}`], trigger.conditions),
           trigger: { kind: "event", event, label: when }, actions: [], group: group(stage), topic: "pipeline", origin: originOf(node),
-          enabled: template.enabled && trigger.enabled !== false, edit, revision: template.version, marks: { node_id: nodeId, transition },
-          ...withMoves(["completed", "skipped", "canceled"].includes(transition) ? finishing.byEvent(nodeId, event) : [])
+          enabled: template.enabled && trigger.enabled !== false, edit, revision: template.version, marks: { node_id: nodeId, transition, ...(actsAhead(trigger) ? { not_reached: true as const } : {}) },
+          ...withMoves(["completed", "skipped", "canceled"].includes(transition) ? finishing.byEvent(nodeId, trigger) : [])
         },
         raw: trigger, location: { ...location, node_id: nodeId, node_title: title, trigger_id: id },
         write: (patch) => { noSwitch(patch, "The engine runs every trigger on a work item; change the work item instead."); return writeTemplate(orgId, branchId, template.id, template.version, (definition) => {
@@ -1197,6 +1266,10 @@ async function readNames(orgId: string, branchId: string): Promise<Names> {
   const names: Names = new Map();
   const add = (id: unknown, name: unknown) => { if (text(id) && text(name) && !names.has(text(id))) names.set(text(id), text(name)); };
   try { const { listScopeTemplates } = await import("../scopes/storage.js"); for (const t of await listScopeTemplates(orgId, branchId, { include_disabled: true })) add(t.id, t.name); } catch { /* names only */ }
+  try {
+    const { readWorkConfiguration } = await import("../work/config.js");
+    for (const outcome of array(object((await readWorkConfiguration(orgId, branchId)).follow_ups).outcomes)) add(`outcome:${text(outcome.id)}`, outcome.label);
+  } catch { /* names only */ }
   try { const { listDocumentTemplates } = await import("../documents/storage.js"); for (const t of await listDocumentTemplates(orgId)) add(t.id, t.name || t.title); } catch { /* names only */ }
   try {
     const { libraryEntries } = await import("../config-library/library.js");

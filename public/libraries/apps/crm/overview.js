@@ -1909,8 +1909,8 @@
       // With several stages behind it, each reason says which one it moves leads from.
       const fromOf = new Map();
       if (froms.length > 1) for (const el of hits) for (const ref of arr(arrowReasons.get(`${el.dataset.from}>${el.dataset.to}`)?.refs)) fromOf.set(ref, [...(fromOf.get(ref) || []), el.dataset.from]);
-      // An automation that only moves the lead is its arrow, listed on no board (/map "An arrow is not an automation"):
-      // it is read from the inventory (cached), and its row fills in when that answers.
+      // One on no board drawn here (a route, another pipeline) is read from the inventory (cached), and its row fills
+      // in when that answers.
       const refs = arr(why.refs), missing = refs.filter((ref) => !known.has(ref));
       const itemOf = (ref) => known.get(ref) || { ref, pending: true };
       const surface = host.querySelector('.crm-ov-surface.crm-ov-boards'); if (!surface) return;
@@ -1935,7 +1935,7 @@
         let i = 0;
         return refs.map(itemOf).map((a) => a.pending
           ? `<li style="--i:${i++}" class="is-pending"><span><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><span><b>${esc(L('ov_arrow_reading', 'Reading…'))}</b></span></span></li>`
-          : `<li style="--i:${i++}"><button type="button" data-ov-arrow-ref="${esc(text(a.ref))}">${M && a.trigger ? M.html(a, L, { tips: false }) : '<i class="fas fa-bolt" aria-hidden="true"></i>'}<span><b>${esc(text(a.title) || text(a.when) || text(a.ref))}</b>${(() => { const where = (fromOf.get(text(a.ref)) || []).map(name).filter(Boolean); const parts = [...arr(a.then).map(text), ...(where.length ? [L('ov_arrow_from', 'From {name}', { name: where.join(', ') })] : [])]; return parts.length ? `<small>${esc(parts.join(' · '))}</small>` : ''; })()}</span></button></li>`)
+          : `<li style="--i:${i++}"><button type="button" data-ov-arrow-ref="${esc(text(a.ref))}">${M && a.trigger ? M.html(a, L, { tips: false }) : '<i class="fas fa-bolt" aria-hidden="true"></i>'}<span><b>${esc(text(a.title) || text(a.when) || text(a.ref))}</b>${(() => { const where = (fromOf.get(text(a.ref)) || []).map(name).filter(Boolean); const cond = text(a.only_if), when = [text(a.title) ? text(a.when) : '', cond && (text(a.title) ? L('ov_arrow_if', 'if {condition}', { condition: cond }) : L('ov_arrow_only_if', 'If {condition}', { condition: cond }))].filter(Boolean).join(', '); const parts = [when, ...arr(a.then).map(text), ...(where.length ? [L('ov_arrow_from', 'From {name}', { name: where.join(', ') })] : [])]; return parts.length ? `<small>${esc(parts.join(' · '))}</small>` : ''; })()}</span></button></li>`)
           .concat(arr(why.steps).map((st) => `<li style="--i:${i++}" class="crm-ov-arrow-step"><span><i class="fas fa-square-check" aria-hidden="true"></i><span><b>${esc(text(st.title))}</b><small>${esc(L('ov_arrow_step', 'When people finish it'))}</small></span></span></li>`)).join('');
       };
       const el = document.createElement('div'); el.className = 'crm-ov-arrowpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', head || L('ov_arrow_title', 'What moves leads here'));
@@ -1950,7 +1950,7 @@
       if (!arrowPop) { closeArrow(); return; }
       el.querySelector('button')?.focus({ preventScroll: true });
       if (!missing.length || !ctx.map?.automations_visible) return;
-      const mine = arrowPop, entryItem = (e) => ({ ref: text(e.ref), title: text(e.title), when: text(obj(e.words).when), then: arr(obj(e.words).then), trigger: obj(e.trigger), topic: text(e.topic), source: text(e.source), edit: obj(e.edit) });
+      const mine = arrowPop, entryItem = (e) => ({ ref: text(e.ref), title: text(e.title), when: text(obj(e.words).when), only_if: text(obj(e.words).only_if), then: arr(obj(e.words).then), trigger: obj(e.trigger), topic: text(e.topic), source: text(e.source), edit: obj(e.edit) });
       const fill = (entries) => { for (const e of entries) if (missing.includes(text(e.ref)) && !known.has(text(e.ref))) known.set(text(e.ref), entryItem(e)); };
       Promise.all(why.templates.map((t) => readInventory(ctx.orgId, t))).then((lists) => {
         lists.forEach(fill);

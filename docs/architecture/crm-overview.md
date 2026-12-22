@@ -288,14 +288,17 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   stage, the same colours, icons and automation lists. They show where work is, not how a sale ends: no `sources`, no
   Lost lane and no won, lost or cancelled outcomes (a pipeline's last stage is just its end); hand-offs stay, and a
   sales scope keeps its `won_stage_id`. `entry` counts projects whose `phase` is `new_lead`.
-- **An arrow is not an automation** (Jack, 2026-12-14). An entry whose only effect is a move the map draws
-  (starting a scope, moving to a stage or on, marking won or lost, a trigger finishing work, setting a board's field:
-  `crm/map.ts listedEntry`) is that arrow: it is in no `automation_list` and not in `automations.total`/`by_topic`
-  (the ⚡ badge counts the rows), and its ref stays on the edge, exit, outcome or Lost lane `refs`. An entry that also
-  does something else (sends a text, creates a task) stays, its `then` without the move lines when they line up one
-  to one with its actions (a binding, a timer; a sequence keeps its steps). Hand-off outcomes list nothing (what
+- **Every automation is listed on its board, one that only moves the lead too** (Jack, 2026-12-22; this replaces "an
+  arrow is not an automation" of 2026-12-14). Starting a scope, a trigger finishing the stage, marking won or lost are
+  rows and count in `automations`, so a click on an arrow has a row to light where the automation lives. A row carries
+  its condition (`only_if`), and the arrow's dropdown shows it: when, if, what. Hand-off outcomes list nothing (what
   happens when a lead enters that pipeline is on its first stage's `enter` rows), and a source's routing entry is its
   arrow (`refs` only).
+- **A trigger is an arrow only where it takes the lead** (`automations/inventory.ts byEvent`). One that acts while the
+  stage is not reached yet (`node.status` blocked or pending) moves nobody. When the event that finishes a stage also
+  skips the stages after it, the arrow goes to the first stage it does not skip; when it skips them all, to the
+  pipelines the stage starts as it finishes. Two triggers that want different values of one payload field (two
+  results) never stand for each other's arrow.
 - With the inventory hidden from the viewer (`automations_visible: false`) every `refs` and `automation_list` is
   empty; counts, routes and arrows stay.
 

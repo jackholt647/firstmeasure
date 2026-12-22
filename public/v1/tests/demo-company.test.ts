@@ -99,6 +99,41 @@ test("a fully set up roofing company: two departments, a Sales board and a board
   const [, appointmentStage, proposalStage] = sales.definition.work_plan.root_nodes[0].children;
   for (const node of [appointmentStage, proposalStage]) assert.deepEqual(node.automation_bindings.onCompleted.map((b: any) => b.input.template_id), ["insurance_claim", "repair"]);
   assert.deepEqual(signedStage.external_triggers.map((t: any) => [t.event, t.transition]), [["crm.disposition.recorded", "skipped"]]);
+  // What moves a lead along Sales by itself, and where it may be lost or cancelled from.
+  const [firstCallStage] = sales.definition.work_plan.root_nodes[0].children;
+  assert.deepEqual([firstCallStage, appointmentStage, proposalStage].map((node: any) => node.external_triggers.map((t: any) => t.id)), [
+    ["appointment_booked", "proposal_sent", "proposal_signed"],
+    ["appointment_done", "proposal_sent", "proposal_signed", "result_insurance_claim", "result_small_repair", "exit_result_skips"],
+    ["proposal_signed", "result_insurance_claim", "result_small_repair", "exit_result_skips"]]);
+  assert.deepEqual(sales.definition.work_plan.metadata.movement_rules.map((r: any) => [r.to.kind, r.from.before || r.from.from_stage, r.enforce]), [["lost", "demo_signed", true], ["cancelled", "demo_signed", true]]);
+  // The events themselves: booked, completed (or the proposal sent) and signed walk a lead to Signed; a lead lost there is refused.
+  {
+    const { createProject } = await import("../projects/create.js");
+    const { emitWorkEvent, drainWorkEvents } = await import("../work/engine.js");
+    const { listPlanRecords, listNodeRecords } = await import("../work/storage.js");
+    const { currentStage, setOpportunityOutcome } = await import("../work/opportunities.js");
+    const lead = await createProject(org, { data: { title: "Walks through Sales", scope_template_id: company.boardId } });
+    const at = async () => { await drainWorkEvents(); await drainWorkEvents(); const [plan] = await listPlanRecords(org, { project_id: lead.id, sales: true }); return currentStage(plan!, await listNodeRecords(org, { plan_id: String(plan!.id) })); };
+    const walked = [await at()];
+    for (const [type, payload] of [["project.event_scheduled", { event_type_default_id: "project_work" }], ["project.event_scheduled", { event_type_default_id: "sales_appointment" }],
+      ["project.event.completed", { event_type_default_id: "sales_appointment" }], ["document.sent", { document_type: "proposal" }], ["document.signed", { document_type: "proposal" }]] as const) {
+      await emitWorkEvent({ organization_id: org, branch_id: "default", project_id: lead.id, type, payload });
+      walked.push(await at());
+    }
+    assert.deepEqual(walked, ["demo_first_call", "demo_first_call", "demo_appointment", "demo_proposal", "demo_proposal", "demo_signed"]);
+    // A copy of an older master: setup brings the board and the leads already on it to the current version, where they are.
+    const older = structuredClone(sales.definition);
+    for (const node of older.work_plan.root_nodes[0].children) delete node.external_triggers;
+    delete older.work_plan.metadata.movement_rules;
+    await scopes.saveScopeTemplate(org, "default", { ...older, expected_version: Number(sales.version) }, {});
+    const early = await createProject(org, { data: { title: "On the older version", scope_template_id: company.boardId } });
+    await (await import("../development/demo-company/board.js")).installDemoBoard(ctx);
+    const [plan] = await listPlanRecords(org, { project_id: early.id, sales: true });
+    const nodes = await listNodeRecords(org, { plan_id: String(plan!.id) });
+    assert.equal(currentStage(plan!, nodes), "demo_first_call");
+    assert.ok((nodes.find((n) => n.template_node_id === "demo_first_call")!.external_triggers as any[]).some((t) => t.id === "appointment_booked"));
+    await assert.rejects(setOpportunityOutcome(org, { project_id: lead.id, outcome: "lost", reason: "price" }), (error: any) => error.code === "movement_refused");
+  }
   const claim = (await scopes.readScopeTemplate(org, "default", "insurance_claim")) as any;
   assert.deepEqual([templateCategoryIds(claim.definition), claim.definition.work_plan.root_nodes[0].children.at(-1).automation_bindings.onCompleted[0].input.template_id], [["sales"], "demo_roofing"]);
   assert.deepEqual((await (await import("../scopes/router.js")).readIntakeRouting(org, "default")).rules.map((r: any) => [r.id, r.template_id, r.stage_id]), [["free_inspection_to_appointment", company.boardId, "demo_appointment"]]);
