@@ -310,6 +310,74 @@ test('on touch the subviews open with a disclosure tap', async () => {
   }
 });
 
+test('a list of views taller than its room scrolls inside its card, with an arrow and fade at each end with more (GP-711)', async () => {
+  const browser = await launch();
+  try {
+    const { context, page } = await openPage(browser, { flags: { 'apps.project_map': true } }, { viewport: { width: 1280, height: 520 } });
+    await page.evaluate(() => {
+      const viewer = window.FirstMateAppsManifest.apps.find((app) => app.id === 'portal.viewer');
+      for (let index = 1; index <= 18; index += 1) viewer.subviews.push({ id: `extra${index}`, label: `Saved view ${index}`, icon: 'fa-filter', route: { projectView: `extra${index}` } });
+      window.renderOverlay();
+    });
+    await page.click('[data-advanced-subviews-toggle]');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.fm-advanced-app-subviews')).opacity === '1');
+    const state = () => page.evaluate(() => {
+      const list = document.querySelector('.fm-advanced-app-subviews');
+      const card = list.querySelector('.fm-advanced-app-subviews-card');
+      const cue = (side) => getComputedStyle(list.querySelector(`.fm-advanced-app-subviews-more.is-${side}`)).visibility;
+      return { rows: card.children.length, scrollHeight: card.scrollHeight, clientHeight: card.clientHeight, bottom: list.getBoundingClientRect().bottom,
+        page: document.documentElement.scrollHeight, above: list.classList.contains('has-more-above'), below: list.classList.contains('has-more-below'),
+        overscroll: getComputedStyle(card).overscrollBehaviorY, upCue: cue('above'), downCue: cue('below') };
+    });
+    let now = await state();
+    assert.equal(now.rows, 21);
+    assert.ok(now.scrollHeight > now.clientHeight + 100, 'the card scrolls');
+    assert.ok(now.clientHeight >= 150, 'still as tall as the room allows');
+    assert.ok(now.bottom <= 520, `the list ends inside the window (${now.bottom})`);
+    assert.ok(now.page <= 520, 'the page does not grow for it');
+    assert.equal(now.overscroll, 'contain');
+    assert.deepEqual([now.above, now.below, now.upCue, now.downCue], [false, true, 'hidden', 'visible'], 'at the top only the lower arrow shows');
+
+    await page.click('.fm-advanced-app-subviews-more.is-below i');
+    await page.waitForFunction(() => document.querySelector('.fm-advanced-app-subviews').classList.contains('has-more-above'));
+    now = await state();
+    assert.equal(now.below, true, 'in the middle both arrows show');
+    assert.equal(await page.getAttribute('[data-advanced-subviews-toggle]', 'aria-expanded'), 'true', 'tapping an arrow keeps the list open');
+
+    await page.$eval('.fm-advanced-app-subviews-card', (card) => { card.scrollTop = card.scrollHeight; });
+    await page.waitForFunction(() => !document.querySelector('.fm-advanced-app-subviews').classList.contains('has-more-below'));
+    now = await state();
+    assert.deepEqual([now.above, now.below], [true, false], 'at the end only the upper arrow shows');
+
+    // A row held near the top edge while it is dragged scrolls the list up under it.
+    const card = await page.locator('.fm-advanced-app-subviews-card').boundingBox();
+    const row = await page.locator('.fm-advanced-subview').last().boundingBox();
+    const before = await page.$eval('.fm-advanced-app-subviews-card', (node) => node.scrollTop);
+    await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2 - 12, { steps: 2 });
+    await page.mouse.move(row.x + row.width / 2, card.y + 6, { steps: 6 });
+    await page.waitForFunction((start) => document.querySelector('.fm-advanced-app-subviews-card').scrollTop < start - 60, before);
+    await page.mouse.up();
+
+    // Few views: no cap and no arrows.
+    await page.setViewportSize({ width: 1280, height: 850 });
+    await page.evaluate(() => {
+      const viewer = window.FirstMateAppsManifest.apps.find((app) => app.id === 'portal.viewer');
+      viewer.subviews = viewer.subviews.filter((subview) => !subview.id.startsWith('extra'));
+      window.renderOverlay();
+    });
+    await page.click('[data-advanced-subviews-toggle]');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.fm-advanced-app-subviews')).opacity === '1');
+    now = await state();
+    assert.equal(now.scrollHeight, now.clientHeight);
+    assert.deepEqual([now.above, now.below], [false, false]);
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 async function dragTo(page, selector, x, y, { release = true } = {}){
   const box = await page.locator(selector).boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
