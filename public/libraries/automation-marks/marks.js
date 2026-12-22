@@ -107,6 +107,8 @@
     const first = thenList(a)[0] || '', quoted = first.match(/“([^”]+)”/);
     // A text's quoted words are its message, not its name: it is who it goes to.
     if (topic(a) === 'text' && quoted) return first.slice(0, quoted.index).trim();
+    // What a move quotes is the stage it leaves or the pipeline it starts, the same on many rows: its title tells them apart.
+    if (topic(a) === 'move' && text(a?.title)) return text(a.title);
     return text(quoted?.[1]) || text(a?.title) || first || whenOf(a);
   }
   /** One action in words, a to-do as what it is: put on a list, not done. */
@@ -118,7 +120,8 @@
     return first || l(def.label[0], def.label[1]);
   }
   function sentence(a, L){
-    const w = whenOf(a), then = thenList(a).map((s) => actionWords(s, L));
+    const l = plain(L), cond = text(a?.only_if) || text(a?.words?.only_if), then = thenList(a).map((s) => actionWords(s, L));
+    const w = whenOf(a) && cond ? `${whenOf(a)}, ${l('am_if', 'if {condition}', { condition: cond })}` : whenOf(a);
     const out = then.length ? then.join(', then ') : '';
     return w && out ? `${w}: ${out}` : w || out || text(a?.title);
   }
