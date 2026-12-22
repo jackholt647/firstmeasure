@@ -53,6 +53,7 @@ written to the config library with the CLI.
 | `documents.studio.list` | — | `apps/documents/studio.js` (`mountListTools`) | search, shown (a popover drawn by `AppSlots.shown`, the shared Shown menu: sections of options that are on or off; it stays open while the button's label changes) |
 | `crew_job.actions` | — | `apps/crew/job-layout.js` (`buttonsTile`, `mountSlot`) | none built in: an organization's own buttons, drawn where the job view layout has a `buttons` tile ([project overview](project-overview.md)) |
 | `project.overview.actions` | — | `apps/project-overview/app.js` (`buttonsTile`, `mountSlots`) | none built in: drawn where the Overview layout has a `buttons` tile |
+| `crm.view.header` | CRM view header | `apps/crm/app.js` (`mountHeadSlot`) | new_contact (handler `crm.new_contact`, the contact window on a blank contact; `when` `crm.collection` is `contacts`). Between Actions and the view menu; an organization's own buttons go here too, shown on the views their `when` names (`crm.collection`, `crm.view`) (GP-718) |
 
 **Exceptions to revisit (decision 13: hidden by a permission today, kept as the app's own decision):** Money's Take a
 payment, Upload receipts, Generate invoice, separator and Settings (`canManageMoney()`); Operations' gear (shown only

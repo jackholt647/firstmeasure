@@ -216,6 +216,25 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     overlay: "organization",
     overflow: "none"
   },
+  // ---- The CRM (docs/architecture/crm.md) -------------------------------------------------------------------------
+  {
+    // A CRM view's own buttons in its header, between Actions (the list actions button) and the view menu (GP-718;
+    // libraries/apps/crm/app.js mountHeadSlot). Built in: New contact, on a view of contacts. An organization adds its
+    // own (start a flow, run a published action); `crm.collection` and `crm.view` say which views show one. The
+    // header's own container rules fit it (icons under 1100 px), so `overflow: "none"`.
+    id: "crm.view.header",
+    style: "section_toolbar",
+    side: "end",
+    app: "portal.crm",
+    label: { key: "crm.slot_view_header", fallback: "View buttons" },
+    context: ["app"],
+    context_fields: {
+      "crm.collection": { type: "string", label: { key: "crm.slot_ctx_collection", fallback: "What the view lists (contacts, opportunities, projects...)" } },
+      "crm.view": { type: "string", label: { key: "crm.slot_ctx_view", fallback: "The view" } }
+    },
+    overlay: "organization",
+    overflow: "none",
+  },
   // ---- The job view and the Overview (docs/architecture/project-overview.md "Buttons") ------------------------------
   {
     // The field app's job view (apps/crew/job-layout.js): drawn where the layout's `buttons` tile is. No buttons until an

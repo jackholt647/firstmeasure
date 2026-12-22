@@ -38,6 +38,8 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "checklists.download", app: "project.checklists", description: "Download the checklist on a phone's screen as a PDF (its document, GP-459).", bundle: "libraries/apps/checklists/app.js" },
   { id: "contacts.import", app: "portal.contacts", description: "Open the contacts import.", bundle: "libraries/apps/contacts/app.js" },
   { id: "contacts.new", app: "portal.contacts", description: "Open a blank contact; it is created on its first save.", bundle: "libraries/apps/contacts/app.js" },
+  // crm.view.header (libraries/apps/crm/app.js, GP-718).
+  { id: "crm.new_contact", app: "portal.crm", description: "Open a blank contact (the contact window, as My Contacts' New contact); it is created on its first save and a view of contacts shows it.", bundle: "libraries/apps/crm/app.js" },
   // Wave 1c: the shared media gallery (libraries/apps/photos/feed.js), drawn by each gallery's template and adopted.
   { id: "photos.gallery_upload", app: "project.photos", description: "Upload to the gallery (shown when its host offers an upload).", bundle: "libraries/apps/photos/feed.js" },
   { id: "photos.gallery_toolbar_action", app: "project.photos", description: "One of the gallery host's own toolbar actions (Docs' Shown, New, Folder): the item is the host's action.", bundle: "libraries/apps/photos/feed.js" },

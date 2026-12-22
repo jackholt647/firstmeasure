@@ -1,0 +1,25 @@
+{
+  "slot": "crm.view.header",
+  "items": [
+    {
+      "id": "new_contact",
+      "kind": "button",
+      "group": "actions",
+      "priority": 100,
+      "label": {
+        "key": "crm.slot_new_contact",
+        "fallback": "New contact"
+      },
+      "tooltip": {
+        "key": "crm.slot_new_contact_tooltip",
+        "fallback": "Add a contact"
+      },
+      "icon": "fa-user-plus",
+      "when": { "match": "all", "rules": [ { "field": "crm.collection", "operator": "equals", "value": "contacts" } ] },
+      "action": {
+        "type": "handler",
+        "id": "crm.new_contact"
+      }
+    }
+  ]
+}
