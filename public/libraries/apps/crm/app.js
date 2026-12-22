@@ -367,6 +367,7 @@
         const titles = { reports: term('crm.funnel', 'Funnel'), duplicates: L('duplicates', 'Duplicates'), sources: term('crm.sources', 'Sources') };
         const icons = { reports: 'fa-chart-bar', duplicates: 'fa-clone', sources: 'fa-sitemap' };
         titleSlot.innerHTML = titleHtml(icons[state.panel] || 'fa-list', titles[state.panel] || '');
+        showTopBarTitle(head, titleSlot, icons[state.panel] || 'fa-list', titles[state.panel] || '');
         search.hidden = true;
         actions.className = 'crm-head-actions crm-panel-actions';
         actions.innerHTML = settingsButton();
@@ -384,6 +385,7 @@
       const fixedMap = def.layout === 'map';
       const total = state.result?.total;
       titleSlot.innerHTML = titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total), aiTag(draft));
+      showTopBarTitle(head, titleSlot, draft.definition?.icon || info.icon || 'fa-list', draft.name);
       search.hidden = fixedMap;
       const input = search.querySelector('input');
       const placeholder = L('search_in_view', 'Search {name}', { name: draft.name });
@@ -398,6 +400,24 @@
           ${settingsButton()}`;
       listActions()?.header(actions.querySelector('[data-crm-actions]'));
     }
+    /**
+     * On a phone the view picker is the portal's top bar (GP-710): the bar shows the open view's icon and name with a
+     * caret and opens the views menu, and the in-page title is the page title it replaces (data-fm-page-title, hidden
+     * on a phone while the bar shows a title), so the header keeps one line. A panel (Funnel, Duplicates, Sources) has
+     * nothing else in its header on a phone, so the header goes too (crm.css). A view open alone has no picker.
+     */
+    function showTopBarTitle(head, titleSlot, icon, name){
+      const bar = window.Portal?.mobileHeader;
+      const on = !!bar?.set && !!text(name);
+      titleSlot.toggleAttribute('data-fm-page-title', on);
+      head.classList.toggle('is-panel', on && state.panel !== 'view');
+      if (!bar?.set) return;
+      if (!on) { bar.clear?.(APP_ID); return; }
+      bar.set(APP_ID, { title: name, icon, menu: aloneView() ? null : topBarMenu, expanded: host.classList.contains('rail-open') });
+    }
+    /** The view picker on screen: the title, or on a phone the top bar's title (GP-710). */
+    function pickerControl(){ const pick = host.querySelector('.crm-view-pick'); return pick?.getClientRects().length ? pick : document.querySelector('#mobTabHeading.is-menu') || pick; }
+    function topBarMenu(){ if (host.isConnected) setRailOpen(!host.classList.contains('rail-open')); }
     /** CRM settings, at the right end of the header like Financials' and Scheduling's (GP-508; on a phone, in the views menu); not on a pinned view. */
     function settingsButton(){
       if (state.meta?.can_share_views !== true || aloneView()) return '';
@@ -1058,7 +1078,8 @@
     function onOutside(event){
       if (!event.target.closest?.('[data-crm-tip]')) closeTips();
       // The CRM's pinned views in the left column are part of the open menu (GP-700): dragging or unpinning one keeps it open.
-      if (host.classList.contains('rail-open') && !host.contains(event.target) && !event.target.closest?.('.fm-link-subview.is-pin-editable')) setRailOpen(false);
+      // So is the view picker in the phone's top bar (GP-710): its own tap opens and closes the menu.
+      if (host.classList.contains('rail-open') && !host.contains(event.target) && !event.target.closest?.('.fm-link-subview.is-pin-editable, #mobTabHeading.is-menu')) setRailOpen(false);
       if (!state.pop) return;
       if (state.pop.el.contains(event.target) || state.pop.anchor?.contains?.(event.target)) return;
       closePop();
@@ -1078,7 +1099,7 @@
     }
     function onKey(event){
       const t = event.target;
-      if (event.key === 'Escape') { if (event.defaultPrevented && t.closest?.('.crm-drawer-pane')) return; if (closeTips()) return; if (state.pop) { closePop(); return; } if (host.classList.contains('rail-open')) { setRailOpen(false); host.querySelector('.crm-view-pick')?.focus({ preventScroll:true }); return; } if (!host.querySelector('.crm-worklist').hidden) { closeWorklist(); return; } if (state.drawer) { closeDrawer(); return; } }
+      if (event.key === 'Escape') { if (event.defaultPrevented && t.closest?.('.crm-drawer-pane')) return; if (closeTips()) return; if (state.pop) { closePop(); return; } if (host.classList.contains('rail-open')) { setRailOpen(false); pickerControl()?.focus({ preventScroll:true }); return; } if (!host.querySelector('.crm-worklist').hidden) { closeWorklist(); return; } if (state.drawer) { closeDrawer(); return; } }
       if (t.closest?.('.crm-drawer-pane')) return;
       if (['ArrowLeft', 'ArrowRight'].includes(event.key) && t.matches?.('[data-drawer-tab]')) {
         const tabs = [...host.querySelectorAll('[data-drawer-tab]')], next = tabs[(tabs.indexOf(t) + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
@@ -1110,6 +1131,7 @@
       // While the menu is open the views pinned from it show in the left column with a grip and their pin (GP-700).
       pins()?.editApp?.(APP_ID, open && !phone());
       host.querySelectorAll('.crm-view-pick').forEach((b) => b.setAttribute('aria-expanded', String(open)));
+      if (host.querySelector('.crm-head-title[data-fm-page-title]')) window.Portal?.mobileHeader?.set?.(APP_ID, { expanded: open });
       if (open && !phone()) { const rail = host.querySelector('.crm-rail'); (rail?.querySelector('.crm-rail-item[aria-current="true"]') || rail?.querySelector('.crm-rail-item'))?.focus({ preventScroll:true }); }
     }
     function stepRail(key){
@@ -2653,12 +2675,12 @@
     const unregisterListHost = window.FirstMateLists?.registerHost?.({ isActive: () => host.isConnected && host.getClientRects().length > 0, open: (options) => openRunner(options) });
     const onListAction = () => loadLists();
     document.addEventListener('fm:list-actions:done', onListAction);
-    return { destroy(){ pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    return { destroy(){ window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
   // STYLE_REV with every crm.css edit, so the stylesheet's address changes with it and no browser keeps the old one.
-  const STYLE_REV = '20261211-r2';
+  const STYLE_REV = '20261222-gp710';
   function ensureStyles(){
     if (document.getElementById('crm-app-styles')) return;
     const link = document.createElement('link');

@@ -3195,8 +3195,44 @@
   //   Portal.mobileHeader.clear(appOrTabId)
   // `title` and `icon` replace the registry values (icon:'' shows none) and
   // `actions` is a node of compact icon buttons shown beside the title.
+  // `menu` makes the title a dropdown (GP-710, the CRM's view picker): the
+  // title gets a caret, is a button, and a tap calls menu({ anchor });
+  // `expanded` says whether the app's menu is open (aria-expanded, caret up).
   // Settings are kept per app and apply whenever that app is the open one.
   const mobileHeaderOverrides = new Map();
+  const MOBILE_HEADER_MENU_CSS = '@media (max-width:820px){'
+    + '.mobile-topbar .mob-tab-heading.is-menu{cursor:pointer;margin:-4px -6px;padding:4px 8px 4px 6px;border-radius:12px;-webkit-tap-highlight-color:transparent;outline:none}'
+    + '.mobile-topbar .mob-tab-heading.is-menu:active,.mobile-topbar .mob-tab-heading.is-menu[aria-expanded="true"]{background:rgba(0,0,0,.06)}'
+    + '.mobile-topbar .mob-tab-heading.is-menu:focus-visible{box-shadow:0 0 0 2px var(--primary,#d93025)}'
+    + '.mobile-topbar .mob-tab-caret{flex:none;margin-left:-3px;color:var(--fm-text-muted,#667085);font-size:12px;transition:transform .15s ease}'
+    + '.mobile-topbar .mob-tab-caret[hidden]{display:none}'
+    + '.mobile-topbar .mob-tab-heading[aria-expanded="true"] .mob-tab-caret{transform:rotate(180deg)}'
+    + '}';
+  function mobileHeaderMenu(){
+    const tab = mobileHeaderTab;
+    const menu = tab && mobileHeaderOverrides.get(tab.id)?.menu;
+    return typeof menu === 'function' ? menu : null;
+  }
+  // The title as a dropdown: the caret, the button role and the tap are set up once, on first use.
+  function wireMobileHeaderMenu(heading){
+    if (heading.__fmMenuWired) return;
+    heading.__fmMenuWired = true;
+    if (!document.getElementById('css_mob_tab_menu')) {
+      const style = document.createElement('style');
+      style.id = 'css_mob_tab_menu';
+      style.textContent = MOBILE_HEADER_MENU_CSS;
+      document.head.appendChild(style);
+    }
+    const open = (event) => {
+      const menu = mobileHeaderMenu();
+      if (!menu) return;
+      event.preventDefault();
+      event.stopPropagation();
+      try { menu({ anchor: heading }); } catch (error) { console.warn('[mobileHeader] menu failed', error); }
+    };
+    heading.addEventListener('click', open);
+    heading.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') open(event); });
+  }
   let mobileHeaderTab = null;
   let mobileHeaderKey = '';
 
@@ -3238,6 +3274,25 @@
         heading.classList.add('is-changing');
       }
       mobileHeaderKey = key;
+      const menu = typeof override.menu === 'function' && !!text;
+      if (menu) wireMobileHeaderMenu(heading);
+      heading.classList.toggle('is-menu', menu);
+      let caret = heading.querySelector(':scope > .mob-tab-caret');
+      if (menu && !caret) {
+        caret = document.createElement('i');
+        caret.className = 'mob-tab-caret fas fa-chevron-down';
+        caret.setAttribute('aria-hidden', 'true');
+        heading.appendChild(caret);
+      }
+      if (caret) caret.hidden = !menu;
+      if (menu) {
+        heading.setAttribute('role', 'button');
+        heading.tabIndex = 0;
+        heading.setAttribute('aria-haspopup', 'true');
+        heading.setAttribute('aria-expanded', String(override.expanded === true));
+      } else {
+        ['role', 'tabindex', 'aria-haspopup', 'aria-expanded'].forEach((name) => heading.removeAttribute(name));
+      }
     }
     const actions = document.getElementById('mobTabActions');
     if (actions) {
