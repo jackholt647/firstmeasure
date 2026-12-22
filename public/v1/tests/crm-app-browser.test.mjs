@@ -784,6 +784,40 @@ test('Only a real edit offers Save, a small pill at the bottom right; switching 
   } finally { await browser.close(); }
 });
 
+test('A view says whether the assistant opens with it: the Dashboard does, and Display changes it (GP-732)', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    const harness = HARNESS.replace('</head>', '<script>window.__views=[];window.PlatformAssistant.dock={setView(...args){window.__views.push(args)}};</script></head>');
+    const { page, errors } = await openPage(browser, { width: 1440, height: 900 }, harness);
+    const last = () => page.evaluate(() => window.__views.at(-1));
+    const named = async (name) => { await pickView(page, name); await page.waitForFunction((name) => document.querySelector('.crm-pick-name')?.textContent === name, name); await settle(page); };
+    const saved = async (key) => (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.preset_key === key);
+    const setting = async (on) => {
+      await page.locator('[data-view-pop]').click();
+      await page.locator('.crm-pop [data-vp="display"]').click();
+      await page.locator('.crm-pop [data-dassistant]').setChecked(on);
+      await page.keyboard.press('Escape');
+    };
+    await named('Dashboard');
+    const dashboard = await saved('dashboard'), contacts = await saved('my_contacts');
+    assert.deepEqual(await last(), ['crm', dashboard.id, true, { forget: false }]);
+    assert.equal(await page.locator('.crm-savebar').isVisible(), false, 'the setting is not an unsaved change');
+    await named('My Contacts');
+    assert.deepEqual(await last(), ['crm', contacts.id, false, { forget: false }]);
+    // On and off again on a view that never had it is no change at all.
+    await setting(true); assert.equal(await page.locator('.crm-savebar').isVisible(), true);
+    await setting(false); assert.equal(await page.locator('.crm-savebar').isVisible(), false);
+    // Turned off on the Dashboard it is saved as off, so it is not put back as a missing setting.
+    await named('Dashboard'); await setting(false);
+    await page.locator('.crm-savebar [data-save]').click();
+    await page.waitForFunction(() => window.__views.at(-1)[3].forget === true);
+    assert.deepEqual(await last(), ['crm', dashboard.id, false, { forget: true }]);
+    assert.equal((await saved('dashboard')).definition.assistant_open, false);
+    await inject('PUT', `/v1/crm/organizations/${orgId}/views/${dashboard.id}`, { name: dashboard.name, collection: dashboard.collection, definition: dashboard.definition, visibility: 'everyone' });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('New view starts from suggestions, pins one, makes a Projects board; Display changes what a view lists', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   let current = null;

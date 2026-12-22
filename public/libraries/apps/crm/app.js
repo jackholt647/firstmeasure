@@ -182,7 +182,7 @@
       const layout = text(def.layout) || 'list';
       // `pipeline` (GP-717): the pipeline layout's own style and options; kept only when the view sets it.
       const pipeline = def.pipeline && typeof def.pipeline === 'object' ? def.pipeline : null;
-      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: layouts.length && !layouts.includes(layout) ? layouts[0] : layout, columns: arr(def.columns), ...(layouts.length ? { layouts } : {}), ...(widgets.length ? { overview: { widgets } } : {}), ...(tiles ? { tiles } : {}), ...(pipeline ? { pipeline } : {}) };
+      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: layouts.length && !layouts.includes(layout) ? layouts[0] : layout, columns: arr(def.columns), ...(layouts.length ? { layouts } : {}), ...(widgets.length ? { overview: { widgets } } : {}), ...(tiles ? { tiles } : {}), ...(pipeline ? { pipeline } : {}), ...(typeof def.assistant_open === 'boolean' ? { assistant_open: def.assistant_open } : {}) };
     }
     /** Every layout a collection can be drawn in, in the switch's order (COLLECTION_LAYOUTS in crm/views.ts). */
     function collectionLayouts(collection){
@@ -287,8 +287,16 @@
       const view = viewById(id); if (!view) return;
       fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = draftOf(view); state.offset = 0; state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false);
       if (options.history !== false && !navigation?.applying) navigation?.push?.({ tab:'crm', crmView:id, crmPanel:null }, { source:'crm-view', ownedKeys:['crmView', 'crmPanel'] });
-      renderShell();
+      renderShell(); assistantFollowsView();
       return query();
+    }
+    /**
+     * The page's assistant opens with a view that says so (`assistant_open`, GP-732); a person's own open or close is kept
+     * per view (docs/architecture/assistant-dock.md). `changed`: the setting was just saved, so it applies to them again.
+     */
+    function assistantFollowsView(changed = false){
+      const view = state.panel === 'view' ? state.saved : null;
+      window.PlatformAssistant?.dock?.setView?.('crm', text(view?.id), view?.definition?.assistant_open === true, { forget: changed });
     }
 
     // From a view open alone (its pin), another view opens as its own pin would: alone when it is pinned too, else in
@@ -307,7 +315,7 @@
       if (panel === 'settings') return openSettings();
       state.panel = panel; closeDrawer(false); state.selected.clear(); setRailOpen(false);
       if (!navigation?.applying) navigation?.push?.({ tab:'crm', crmPanel:panel, crmView:null }, { source:'crm-panel', ownedKeys:['crmView', 'crmPanel'] });
-      renderShell(); renderPanel();
+      renderShell(); renderPanel(); assistantFollowsView();
     }
 
     async function query(options = {}){
@@ -1437,9 +1445,13 @@
         const listsHtml = collections.length > 1 ? `<h5>${esc(L('dc_lists', 'What it lists'))}</h5>
           <div class="crm-pop-row"><select data-dcollection aria-label="${esc(L('dc_lists', 'What it lists'))}">${collections.map((c) => `<option value="${esc(c.id)}" ${c.id === state.draft.collection ? 'selected' : ''}>${esc(term(c.term, c.label))}</option>`).join('')}</select></div>
           ${switchNote ? `<p class="crm-dc-note" role="status">${esc(switchNote)}</p>` : ''}` : '';
-        if (state.draft.collection === 'outreach') { el.innerHTML = listsHtml; return; }
+        // Whether the page's assistant opens with the view (GP-732).
+        const assistantHtml = `<h5>${esc(L('dc_assistant', 'Assistant'))}</h5>
+          <div class="crm-options"><div class="crm-option"><input type="checkbox" data-dassistant ${current.assistant_open === true ? 'checked' : ''} id="crm-assistant-open"><label for="crm-assistant-open" style="flex:1">${esc(L('dc_assistant_open', 'Open the assistant with this view'))}</label></div></div>`;
+        if (state.draft.collection === 'outreach') { el.innerHTML = `${listsHtml}${assistantHtml}`; return; }
         el.innerHTML = `${listsHtml}
           ${layoutsHtml(current)}
+          ${assistantHtml}
           <h5>${esc(L('group_by', 'Group by'))}</h5>
           <div class="crm-pop-row"><select data-dgroup aria-label="${esc(L('group_by', 'Group by'))}"><option value="">${esc(L('no_grouping', 'No grouping'))}</option>${fieldOptionsHtml(current.group_by, (f) => f.groupable !== false && ['select', 'bool', 'user', 'text'].includes(f.type))}</select></div>
           <h5>${esc(L('sort_by', 'Sort by'))}</h5>
@@ -1494,6 +1506,8 @@
         if (t.matches('[data-dcollection]')) { ensurePickerStyles(); t.disabled = true; switchNote = await switchCollection(t.value); await state.pending; if (el.isConnected) render(); return; }
         if (t.matches('[data-dgroup]')) changeDraft((d) => { d.group_by = t.value; }); else if (t.matches('[data-dsort], [data-ddir]')) { const key = el.querySelector('[data-dsort]').value, dir = el.querySelector('[data-ddir]').value; changeDraft((d) => { d.sort = key ? [{ key, dir }] : []; }); }
         else if (t.matches('[data-dcol]')) { const now = visibleColumns(normalizedDefinition(state.draft.definition)); changeDraft((d) => { d.columns = t.checked ? [...now, t.dataset.dcol] : now.filter((k) => k !== t.dataset.dcol); }, { query:false }); }
+        // Off is saved as off when the view had the setting, so a default view's own (the Dashboard's) is not put back.
+        else if (t.matches('[data-dassistant]')) changeDraft((d) => { if (t.checked) d.assistant_open = true; else if (typeof state.saved?.definition?.assistant_open === 'boolean') d.assistant_open = false; else delete d.assistant_open; }, { query:false });
         else if (t.matches('[data-dtile-image]')) setTiles({ image: t.value });
         else if (t.matches('[data-dtile-text]')) setTiles({ text: t.value });
         else if (t.matches('[data-dlayout]')) { const now = offeredLayouts(normalizedDefinition(state.draft.definition), state.draft.collection); const next = t.checked ? [...now, t.dataset.dlayout] : now.filter((id) => id !== t.dataset.dlayout); if (next.length) setLayouts(next); }
@@ -1545,7 +1559,9 @@
     async function reloadViews(){ state.views = arr((await api().views(orgId)).views); setPinnableViews(state.views); renderRail(); }
     function afterSave(view){
       const showing = normalizedDefinition(state.draft?.definition).layout;
+      const assistantWas = state.saved?.id === view.id && state.saved.definition?.assistant_open === true;
       state.saved = clone(view); state.draft = draftOf(view, showing);
+      assistantFollowsView(assistantWas !== (view.definition?.assistant_open === true));
       // The save's answer does not say what the person may do with the view; the list does (a second change saves in place).
       reloadViews().then(() => { const listed = viewById(view.id); if (listed && state.saved?.id === view.id) state.saved.editable = listed.editable === true; renderShell(); loadCounts(); });
       if (!navigation?.applying) navigation?.replace?.({ tab:'crm', crmView: view.id }, { source:'crm-view-save', ownedKeys:['crmView'] });
@@ -2254,7 +2270,7 @@
         const label = `${group.label} · ${term(milestones.find((m) => m.id === mId)?.term, milestones.find((m) => m.id === mId)?.label || mId)}`;
         state.panel = 'view'; state.saved = null;
         state.draft = { ...blankDraft('opportunities'), name: label, definition: { filter:{ match:'all', rules:[{ field:'id', operator:'in', value: ms.project_ids }] }, sort:[{ key:'created_at', dir:'desc' }], group_by:'', layout:'list', columns:[] } };
-        renderShell(); query();
+        renderShell(); query(); assistantFollowsView();
       }));
     }
 

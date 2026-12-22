@@ -177,12 +177,12 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.equal(await dashboardLayouts(), undefined, "an organization without the Dashboard is not given one");
   await installPresetViews(orgId, [DASHBOARD_VIEW]);
   assert.deepEqual(await dashboardLayouts(), ["overview"]);
-  for (const stored of ['{"layout":"overview"}', '{"layout":"overview","layouts":[]}']) {
+  for (const stored of ['{"layout":"overview","assistant_open":true}', '{"layout":"overview","layouts":[],"assistant_open":true}']) {
     await crmViewStore().prepare("UPDATE crm_views SET definition_json=?,revision=1 WHERE organization_id=? AND preset_key='dashboard'").run(stored, orgId);
     assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 1, `installed as ${stored} and never saved`);
     assert.deepEqual(await dashboardLayouts(), ["overview"]);
   }
-  await crmViewStore().prepare("UPDATE crm_views SET definition_json='{\"layout\":\"overview\",\"layouts\":[]}',revision=revision+1 WHERE organization_id=? AND preset_key='dashboard'").run(orgId);
+  await crmViewStore().prepare("UPDATE crm_views SET definition_json='{\"layout\":\"overview\",\"layouts\":[],\"assistant_open\":true}',revision=revision+1 WHERE organization_id=? AND preset_key='dashboard'").run(orgId);
   assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 0, "someone who turned every layout back on keeps them");
   await crmViewStore().prepare("DELETE FROM crm_views WHERE organization_id=? AND preset_key='dashboard'").run(orgId);
   await client.request("PUT", `${base}/views/${created.view.id}/preference`, { pinned: false });
@@ -250,6 +250,19 @@ test("industry presets, tracking tags and the cancellation window", async () => 
   const first = views.find((v: any) => v.pinned);
   assert.deepEqual([first.preset_key, first.name, first.definition.layout], ["dashboard", "Dashboard", "overview"]);
   assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["pipeline", "schedule", "summary"]);
+  // GP-732: the Dashboard opens the assistant; one installed before the setting gets it, and one turned off stays off.
+  assert.equal(first.definition.assistant_open, true);
+  assert.deepEqual(views.filter((v: any) => v.definition.assistant_open !== undefined).map((v: any) => v.preset_key), ["dashboard"], "no other view says anything about the assistant");
+  const { addToPresetViews, crmViewStore, viewDefinitionSchema } = await import("../crm/views.js");
+  const opensAssistant = { key: "dashboard", definition: { assistant_open: true } };
+  assert.deepEqual((await import("../crm/presets.js")).ADDED_TO_BASE_VIEWS.filter(addition => "assistant_open" in addition.definition), [opensAssistant]);
+  const store = (definition: any) => crmViewStore().prepare("UPDATE crm_views SET definition_json=? WHERE preset_key='dashboard' AND id=?").run(JSON.stringify(definition), first.id);
+  const { assistant_open: _setting, ...before } = first.definition;
+  await store(viewDefinitionSchema.parse(before));
+  assert.equal(await addToPresetViews(orgId, [opensAssistant]), 1, "a Dashboard from before the setting");
+  await store({ ...before, assistant_open: false });
+  assert.equal(await addToPresetViews(orgId, [opensAssistant]), 0, "someone turned it off");
+  await store(first.definition);
   for (const view of views) await client.request("POST", `${base}/query`, { view_id: view.id });
   const fields = (await client.request("POST", `${base}/query`, { collection: "opportunities" })).fields;
   assert.ok(fields.some((f: any) => f.key === "cf.claim.status" && f.options?.some((o: any) => o.value === "approved")), "scope fields are filterable before any project has them");

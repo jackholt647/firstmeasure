@@ -272,9 +272,16 @@
     for (const [element, host] of dockHosts) { if (element.isConnected && panel.contains(element)) return host; if (!element.isConnected) dockHosts.delete(element); }
     return null;
   }
-  function dockRemembered(tab){ try { const value = localStorage.getItem(`fma:dock:open:${tab}`); return value === null ? null : value === '1'; } catch (_) { return null; } }
-  function dockRemember(tab, open){ if (!tab) return; try { localStorage.setItem(`fma:dock:open:${tab}`, open ? '1' : '0'); } catch (_) {} }
-  function dockWantsOpen(tab){ const remembered = dockRemembered(tab); return remembered === null ? dockDefaults.get(tab) === true : remembered; }
+  // A view inside an app that opens the assistant itself (`dock.setView`, GP-732): the app's open view by its tab id. While
+  // it is open, opening or closing the assistant is kept for that view, apart from the rest of the app.
+  const dockViews = new Map();
+  // The view that opened the assistant, until the person uses or closes it: leaving that view closes it again.
+  let dockViewOpened = '';
+  function dockKey(tab){ const view = dockViews.get(tab); return view?.open && view.id ? `${tab}:${view.id}` : tab; }
+  function dockSays(tab){ return dockDefaults.has(tab) || dockKey(tab) !== tab; }
+  function dockRemembered(tab){ try { const value = localStorage.getItem(`fma:dock:open:${dockKey(tab)}`); return value === null ? null : value === '1'; } catch (_) { return null; } }
+  function dockRemember(tab, open){ if (!tab) return; dockViewOpened = ''; try { localStorage.setItem(`fma:dock:open:${dockKey(tab)}`, open ? '1' : '0'); } catch (_) {} }
+  function dockWantsOpen(tab){ const remembered = dockRemembered(tab); return remembered === null ? dockKey(tab) !== tab || dockDefaults.get(tab) === true : remembered; }
   function dockOpaqueBackground(element){
     const view = element?.ownerDocument?.defaultView || window;
     for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
@@ -4603,7 +4610,7 @@
       const tab = dockTabId(), opening = !publicApi.isOpen();
       publicApi.toggle();
       // An app that opens with the assistant (GP-727) keeps the person's own open or close in the tray too.
-      if (dockPage() && dockDefaults.has(tab)) { dockRemember(tab, opening); trayOpenedFor = ''; }
+      if (dockPage() && dockSays(tab)) { dockRemember(tab, opening); trayOpenedFor = ''; }
       return;
     }
     // Minimized, the button brings the conversation back to its dock (GP-678).
@@ -4632,11 +4639,23 @@
     if (dockAway) { if (opened && dockAway === 'full') (adoptedAssistant || globalAssistant).stepAside(); syncDockButton(); return; }
     const panel = dockActivePanel();
     if (!panel || dockHostFor(panel)) { dockWindow?.place(); syncDockButton(); return; }
-    const target = adoptedAssistant || globalAssistant, want = dockWantsOpen(dockTabId(panel));
-    if (want && !target.isOpen()) target.open();
-    else if (!want && target.isOpen() && !keepOpen) target.close();
+    const target = adoptedAssistant || globalAssistant, tab = dockTabId(panel), want = dockWantsOpen(tab);
+    if (want && !target.isOpen()) openForView(target, tab);
+    else if (!want && target.isOpen() && !keepOpen) { target.close(); dockViewOpened = ''; }
     syncDockButton();
   }
+  function openForView(target, tab){ target.open(); dockViewOpened = dockKey(tab) === tab ? '' : dockKey(tab); }
+  // The open app shows another view (GP-732): the assistant opens with a view that says so. One a view opened, and nobody
+  // used, closes with it; one the person opened or used stays as it is.
+  function dockFollowView(tab){
+    if (dockTabId() !== tab) return;
+    const target = adoptedAssistant || globalAssistant, opened = dockViewOpened && dockViewOpened !== dockKey(tab);
+    dockFollowTab({ keepOpen:!opened });
+    if (!dockEnabled() && opened && !dockWantsOpen(tab) && target.isOpen() && !target.isFull?.()) { target.close(); trayOpenedFor = ''; }
+    trayFollowTab();
+    if (opened) dockViewOpened = target.isOpen() && dockKey(tab) !== tab ? dockKey(tab) : '';
+  }
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, (event) => { if (dockViewOpened && event.target?.closest?.('.fma-drawer')) dockViewOpened = ''; }, true);
   // The classic tray (GP-727): an app that opens with the assistant (`dock.setDefault`) opens the tray window with it on a
   // desktop too, until the person closes it there (kept per app, as docked). Leaving that app closes a tray it opened,
   // as the docked column does; the person's own tray, opened anywhere else, is never touched.
@@ -4652,8 +4671,8 @@
       if (tab !== 'assistant' && target.isOpen() && !target.isFull?.()) target.close();
     }
     const slot = document.getElementById('platformAssistantSlot');
-    if (!panel || !slot || slot.hidden || dockHostFor(panel) || !dockDefaults.has(tab) || !dockWantsOpen(tab) || target.isOpen()) return;
-    target.open();
+    if (!panel || !slot || slot.hidden || dockHostFor(panel) || !dockSays(tab) || !dockWantsOpen(tab) || target.isOpen()) return;
+    openForView(target, tab);
     trayOpenedFor = tab;
   }
   window.addEventListener('fm:portal-tab:activated', () => setTimeout(() => { dockFollowTab({ opened:true }); trayFollowTab(); }, 0));
@@ -4681,6 +4700,19 @@
       dockDefaults.set(id, open === true);
       // An app whose code loads when it is first opened says so after its tab is already showing (GP-727).
       if (open === true && dockTabId() === id) setTimeout(() => { dockFollowTab({ keepOpen:true }); trayFollowTab(); }, 0);
+    },
+    /**
+     * The view an app has open (GP-732), by the app's tab id: `open` true opens the assistant with it until the person
+     * closes it on that view; otherwise the assistant follows the app. '' is no view. `forget` drops what this browser
+     * kept for the view (its setting was just changed).
+     */
+    setView(tabId, viewId, open, { forget = false } = {}){
+      const tab = String(tabId || '').trim(), id = String(viewId || '').trim();
+      if (!tab) return;
+      const before = dockKey(tab);
+      dockViews.set(tab, { id, open:open === true });
+      if (forget && id) { try { localStorage.removeItem(`fma:dock:open:${tab}:${id}`); } catch (_) {} }
+      if (forget || before !== dockKey(tab)) setTimeout(() => dockFollowView(tab), 0);
     },
     /**
      * An app that draws the assistant in its own workspace (Stats): the top bar button opens and closes that one while

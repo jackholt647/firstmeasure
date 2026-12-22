@@ -37,12 +37,13 @@ const OPERATORS: Record<string, string[]> = {
   bool: ["equals"]
 };
 
-const GUIDE = `A CRM view is { collection, filter, sort, group_by, layout, layouts, columns, overview } over one collection of read-only rows: opportunities (leads, open sales and won or lost ones, one row per project), contacts, follow_ups (open follow-up to-dos and call-list entries) and appointments.
+const GUIDE = `A CRM view is { collection, filter, sort, group_by, layout, layouts, columns, overview, assistant_open } over one collection of read-only rows: opportunities (leads, open sales and won or lost ones, one row per project), contacts, follow_ups (open follow-up to-dos and call-list entries) and appointments.
 
 - filter: the platform condition contract, { match: "all"|"any", rules: [...] }. A rule is { field, operator, value }; a rule may itself be a group { match, rules } to nest any/all. Use only field keys from crm_fields and the operators listed for the field's type.
 - Values: select fields take option values (not labels), usually with "in"/"not_in" and an array. Booleans use "equals" with "true" or "false". Dates take an ISO date or a relative time: "now", "now-7d", "now+30d", "now-12h" ("created in the last 30 days" is created_at after now-30d). Money fields hold cents: $5,000 is 500000. Person fields (type user) take user ids from the field's options; "$me" is whoever looks at the view, so one shared view works for every rep. "$my_branches" and "$my_departments" work the same way.
 - sort: up to 4 of { key, dir: "asc"|"desc" }. group_by: one groupable field key, or "". layout: "list" or "board" (a board needs group_by; stage_id for leads), and "calendar" (an agenda by day) for appointments only, or "overview" (a dashboard of widgets about the view's rows; any collection), "tiles" (a card per row; projects, opportunities and contacts) or "map" (projects or opportunities as pins on a map with a list by stage beside it, the CRM header floating over the map; group_by stage_id colours the pins), or "pipeline" (the overview's pipeline widget over the whole view: every stage, how many are in each and where they go next; projects, opportunities and contacts grouped by a contact choice field). layouts: the layouts the view offers in its layout switch, in order, the first its primary (["map", "board", "tiles", "list"]); [] offers every layout the collection can be drawn in, one layout shows no switch; layout must be one of them. columns: the field keys shown as list columns in order; [] means the collection's default columns.
 - overview: { widgets: [{ id, kind, style, span, minimized, options }] }, up to 12, used when layout is "overview"; [] means the default arrangement (a board-style pipeline, a schedule timeline, then a summary and a compact list side by side). id: short and unique in the view ("w1"). kind and its styles: pipeline ("board" or "flowchart": the stages the rows move through, their automations and the automatic moves between them), schedule ("timeline" or "agenda": scheduled actions on the rows), summary ("stats"), list ("compact"), automations ("words": every automation touching the view's pipeline in plain English), map ("tray": the rows on a map with a collapsible list beside it; projects and opportunities). span: the width in columns of 12 (12 the whole width, 6 half, 4 a third, 3 a quarter; "full" and "half" are read as 12 and 6); widgets fill a row left to right while their spans fit in 12, and a row whose spans add up to less is stretched to the width. The order of widgets is the layout: to move one, reorder the list. minimized: true collapses a widget to its header bar (title and a key number) and gives its height to the others; leave it out to show the widget. options: a summary's { stats: [...] } chooses which numbers it shows and their order, from "rows", "value", "new", "won", "lost", "days", "automations" (leave it out for all that apply); a list's { parts: [...] } chooses what each row shows besides its name, from "sub" (address or phone), "stage", "value". These are exactly what the person can do in the overview's edit mode and widget settings. To "show this as a flowchart", set layout "overview" with a pipeline widget in style "flowchart" and keep the rest of the arrangement. A pipeline for contacts needs group_by on a contact choice field (such as a partner stage); for leads it is the rows' scopes.
+- assistant_open: true opens this assistant beside the view whenever someone opens it, until they close it there; false or left out leaves the assistant as they had it. Set it only when asked, and keep it when you change a view that has it.
 - A filter that matches nothing is not an error: check with crm_rows or crm_stats before you show it, and say so if nothing matches.`;
 
 export const crmInstructions = `## CRM
@@ -329,7 +330,7 @@ function tool(name: string, description: string, properties: JsonObject, require
 
 const string = { type: "string" };
 const collectionArg = { type: "string", enum: CRM_COLLECTIONS, description: "opportunities (leads and sales), contacts, follow_ups, appointments, projects (every project at any stage, done ones too) or outreach (no rows; holds scheduled posts and campaigns)." };
-const definitionArg = { type: "string", description: "The view as a JSON object string: { filter, sort, group_by, layout, columns, overview }. See crm_fields for the format." };
+const definitionArg = { type: "string", description: "The view as a JSON object string: { filter, sort, group_by, layout, columns, overview, assistant_open }. See crm_fields for the format." };
 
 async function viewSummary(run: AgentRun, collection: CrmCollection, definition: ViewDefinition) {
   const { ctx, result } = await collectionOf(run, collection);
@@ -357,7 +358,7 @@ export const crmTools: AgentTool[] = [
     const ctx = auth(run);
     if (!(await can(ctx, "crm.views").catch(() => false))) return toolError("CRM views are turned off for this company.");
     const views = (await listViews(ctx)).filter(view => hasPermission(ctx, collectionPermission(view.collection)));
-    return { views: views.map(view => ({ view_id: view.id, name: view.name, collection: view.collection, pinned: view.pinned, hidden: view.hidden, editable: view.editable, shared: view.visibility !== "private", ai_generated: view.definition.origin === "ai", definition: { filter: view.definition.filter, sort: view.definition.sort, group_by: view.definition.group_by, layout: view.definition.layout, layouts: view.definition.layouts, columns: view.definition.columns, overview: view.definition.overview } })) };
+    return { views: views.map(view => ({ view_id: view.id, name: view.name, collection: view.collection, pinned: view.pinned, hidden: view.hidden, editable: view.editable, shared: view.visibility !== "private", ai_generated: view.definition.origin === "ai", definition: { filter: view.definition.filter, sort: view.definition.sort, group_by: view.definition.group_by, layout: view.definition.layout, layouts: view.definition.layouts, columns: view.definition.columns, overview: view.definition.overview, assistant_open: view.definition.assistant_open === true } })) };
   }),
   tool("crm_rows", "Fetch the rows of a collection that match a view definition (or a saved view), with the fields you ask for, to look at the data and decide. Returns the total, the summed value and up to 200 rows.", {
     collection: collectionArg,
@@ -411,7 +412,7 @@ export const crmTools: AgentTool[] = [
     const { collection, result } = await collectionOf(run, args.collection);
     const checked = definitionFrom(args.definition, collection, result.fields);
     if (checked.errors.length || !checked.definition) return toolError(...checked.errors);
-    const definition = { filter: checked.definition.filter, sort: checked.definition.sort, group_by: checked.definition.group_by, layout: checked.definition.layout, layouts: checked.definition.layouts, columns: checked.definition.columns, overview: checked.definition.overview };
+    const definition = { filter: checked.definition.filter, sort: checked.definition.sort, group_by: checked.definition.group_by, layout: checked.definition.layout, layouts: checked.definition.layouts, columns: checked.definition.columns, overview: checked.definition.overview, ...(checked.definition.assistant_open === undefined ? {} : { assistant_open: checked.definition.assistant_open }) };
     run.renders.splice(0, run.renders.length, ...run.renders.filter(render => asObject(render).type !== "crm_view"));
     run.renders.push({ type: "crm_view", collection, definition, title: cleanText(args.name).slice(0, 120) });
     return { ok: true, status: "shown", note: "The user sees it as an unsaved change of the view on screen, with Save and Discard.", ...(await viewSummary(run, collection, checked.definition)), ...(checked.warnings.length ? { notes: checked.warnings } : {}) };
@@ -435,6 +436,8 @@ export const crmTools: AgentTool[] = [
       description: cleanText(args.description).slice(0, 1000) || existing?.definition.description || "",
       origin: existing ? existing.definition.origin : "ai"
     };
+    // Whether the assistant opens with the view (GP-732) stays as it was unless this change says otherwise.
+    if (definition.assistant_open === undefined && existing?.definition.assistant_open !== undefined) definition.assistant_open = existing.definition.assistant_open;
     const visibility = cleanText(args.visibility) === "everyone" ? "everyone" : existing?.visibility || "private";
     const saved = await saveView(ctx, existing?.id || "", {
       name: cleanText(args.name).slice(0, 120) || existing?.name || "New view", collection, definition, visibility,

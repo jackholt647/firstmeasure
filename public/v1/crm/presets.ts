@@ -161,6 +161,7 @@ export const DASHBOARD_VIEW: PresetView = { key: "dashboard", name: "Dashboard",
     { id: "w2", kind: "schedule", style: "timeline", span: 12 },
     { id: "w3", kind: "summary", style: "stats", span: 12, options: { stats: ["rows", "value", "new", "won"] } }
   ] },
+  assistant_open: true,
   icon: "fa-gauge-high", description: "Your pipeline, this week's calendar and the numbers that matter, in one place." } };
 
 const PACK_VIEWS: Record<string, PresetView[]> = {
@@ -292,8 +293,9 @@ async function hasModule(orgId: string, moduleId: string) {
 
 /** Base views whose default name changed after organizations had them (GP-700: "Projects map" is "Project map"). */
 export const RENAMED_BASE_VIEWS = [{ key: "projects_map", from: "Projects map", to: "Project map" }];
-/** Settings added to base views after organizations had them (GP-700: Project tiles' tile setting; GP-715: one layout each). */
+/** Settings added to base views after organizations had them (GP-700: Project tiles' tile setting; GP-715: one layout each; GP-732: the Dashboard opens the assistant). */
 export const ADDED_TO_BASE_VIEWS: { key: string; definition: Partial<ViewDefinition>; when?: Record<string, unknown> }[] = [
+  { key: "dashboard", definition: { assistant_open: true } },
   { key: "project_tiles", definition: { tiles: PROJECT_TILES } },
   // GP-715: each of these is drawn in one layout, so it has no layout switch (Project stages is the board only). A view
   // someone left on another layout keeps every layout.
