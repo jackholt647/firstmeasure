@@ -1721,7 +1721,7 @@ test('GP-354: the layout follows the app width and the empty waiting rail folds'
   assert.match(schedulingSource, /\.dash-body\.rail-folded,\.dash-body\.schedule-mode\.rail-folded\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(schedulingSource, /column:!crewMode \? \{ open:!schedulingRailFolded\(\), count:schedulingRailCount\(\), attrs:'data-rail-toggle' \} : null/);
   assert.match(schedulingSource, /\[data-rail-toggle\]'\)\?\.addEventListener\('click', \(\) => toggleSchedulingRail\(\)\);/);
-  assert.match(schedulingSource, /const opening = schedulingRailFolded\(\);\n\s*const commit = \(\) => \{\n\s*railClosing = false;\n\s*railChoice = opening;/);
+  assert.match(schedulingSource, /const opening = schedulingRailFolded\(\);\n\s*const commit = \(\) => \{\n\s*railChoice = opening;/);
   assert.doesNotMatch(schedulingSource, /data-rail-reopen|dash-rail-reopen/);
 });
 
@@ -1745,18 +1745,19 @@ test('GP-639: the Timeline keeps the To place column and its header button, and 
   assert.match(scheduleViewSource, /event\.__draft === true \? 'draft' : ''/);
 });
 
-test('GP-539: the waiting column slides in and out (transform and opacity), never snaps, and keeps reduced motion still', () => {
-  assert.match(schedulingSource, /\.dash-right\.is-entering\{animation:dash-rail-in /);
-  assert.match(schedulingSource, /\.dash-right\.is-leaving\{animation:dash-rail-out [^}]*pointer-events:none\}/);
-  assert.match(schedulingSource, /@keyframes dash-rail-in\{from\{transform:translateX\(100%\);opacity:0\}to\{transform:none;opacity:1\}\}/);
-  assert.match(schedulingSource, /@keyframes dash-rail-out\{from\{transform:none;opacity:1\}to\{transform:translateX\(100%\);opacity:0\}\}/);
-  assert.match(schedulingSource, /@media \(prefers-reduced-motion:reduce\)\{\.dash-right\.is-entering,\.dash-right\.is-leaving\{animation:none\}\}/);
-  // Folding keeps the column drawn until it has slid out; a background patch waits for it.
-  assert.match(schedulingSource, /rail\.classList\.add\('is-leaving'\);/);
-  assert.match(schedulingSource, /\|\| mobileTrayClosing \|\| railClosing \|\|/);
-  // Opening marks the freshly drawn column, not the markup (a background patch would strip it mid-slide).
-  assert.match(schedulingSource, /entered\.classList\.add\('is-entering'\);/);
-  assert.doesNotMatch(schedulingSource, /<aside class="dash-right is-entering/);
+test('GP-733: the waiting column and the calendar move together, and the calendar is not drawn again', () => {
+  const start = schedulingSource.indexOf('function patchSchedulingRail(){');
+  const motion = schedulingSource.slice(start, schedulingSource.indexOf('function renderSchedulingRail(){', start));
+  // One edge moves: the grid's columns, not the column alone over a calendar that keeps its width.
+  assert.match(motion, /gridTemplateColumns:`minmax\(0,1fr\) \$\{size\}px`/);
+  assert.match(motion, /body\.animate\(opening \? columns : columns\.reverse\(\)/);
+  assert.doesNotMatch(schedulingSource, /@keyframes dash-rail-(?:in|out)/);
+  // Patched in place; toggleSchedulingRail itself never renders the app.
+  assert.match(motion, /patchChildren\(rootEl, html, \{ key:schedulePatchKey, preserve:\['style'\] \}\)/);
+  assert.doesNotMatch(motion.slice(motion.indexOf('function toggleSchedulingRail(){')), /\brender\(\)/);
+  assert.match(motion, /prefers-reduced-motion: reduce/);
+  // A background patch waits for the motion.
+  assert.match(schedulingSource, /\|\| mobileTrayClosing \|\| railMoving \|\|/);
 });
 
 test('GP-494: view, Show chips and the waiting column are remembered per person, in their account', () => {
