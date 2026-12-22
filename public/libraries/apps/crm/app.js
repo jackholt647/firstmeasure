@@ -422,9 +422,25 @@
           ${viewButtonHtml()}
           ${layouts.length < 2 ? '' : `<div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>`}
           <span class="crm-head-listactions" data-crm-actions></span>
+          <span class="crm-head-slot" data-crm-head-slot></span>
           <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
           ${settingsButton()}`;
       listActions()?.header(actions.querySelector('[data-crm-actions]'));
+      mountHeadSlot(actions.querySelector('[data-crm-head-slot]'), draft);
+    }
+    /**
+     * The view's own buttons beside Actions (GP-718): the declared slot crm.view.header, drawn by AppSlots. Its items are
+     * data (slot_defaults/crm.view.header plus the organization's overlay); the built-in New contact shows on a view of
+     * contacts (`when` crm.collection). An organization adds its own buttons there (start a flow, run an action).
+     */
+    function mountHeadSlot(spot, draft){
+      const slots = window.AppSlots;
+      if (!spot || !slots?.mount) return;
+      const go = () => {
+        if (!spot.isConnected || spot.querySelector('app-slot') || !slots.has?.(CRM_HEAD_SLOT)) return;
+        slots.mount(spot, CRM_HEAD_SLOT, { context: { crm: { collection: text(draft.collection), view: text(draft.id) } } });
+      };
+      if (slots.has?.(CRM_HEAD_SLOT)) go(); else slots.ready?.then?.(go);
     }
     /**
      * On a phone the view picker is the portal's top bar (GP-710): the bar shows the open view's icon and name with a
@@ -2737,12 +2753,38 @@
     const unregisterListHost = window.FirstMateLists?.registerHost?.({ isActive: () => host.isConnected && host.getClientRects().length > 0, open: (options) => openRunner(options) });
     const onListAction = () => loadLists();
     document.addEventListener('fm:list-actions:done', onListAction);
-    return { destroy(){ window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    // A contact made from the header's New contact (GP-718): a view of contacts shows it.
+    const onContactMade = () => { if (host.isConnected && state.panel === 'view' && state.draft?.collection === 'contacts') query({ quiet: true }); };
+    registerSlotHandlers(); contactMade.add(onContactMade);
+    return { destroy(){ contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
+
+  // ---- The view header's slot (GP-718) ------------------------------------------------------------------------
+  const CRM_HEAD_SLOT = 'crm.view.header';
+  /** Every mounted CRM's "a contact was made from my New contact" (each re-reads a view of contacts). */
+  const contactMade = new Set();
+  /**
+   * New contact: the contact window on a blank contact (the same as My Contacts' New contact); it is created on its first
+   * save, which announces fm:projects:refresh, and a CRM showing contacts then reads its view again.
+   */
+  function registerSlotHandlers(){
+    const slots = window.AppSlots;
+    if (!slots?.handler || registerSlotHandlers.done) return;
+    registerSlotHandlers.done = true;
+    slots.handler('crm.new_contact', {
+      run(){
+        const contacts = window.Portal?.modules?.contacts;
+        if (!contacts?.open) { (window.Portal?.ui || window.PlatformUI)?.showToast?.(L('contact_unavailable', 'Contact unavailable'), L('contact_loading', 'Contact details are still loading.'), false); return; }
+        window.addEventListener('fm:projects:refresh', () => { for (const made of contactMade) made(); }, { once: true });
+        contacts.open({ contact_kind: 'human', tags: [] }, { projects: [], projectsComplete: true });
+      }
+    });
+  }
+  registerSlotHandlers();
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
   // STYLE_REV with every crm.css edit, so the stylesheet's address changes with it and no browser keeps the old one.
-  const STYLE_REV = '20261222-gp710';
+  const STYLE_REV = '20261222-gp718';
   function ensureStyles(){
     if (document.getElementById('crm-app-styles')) return;
     const link = document.createElement('link');

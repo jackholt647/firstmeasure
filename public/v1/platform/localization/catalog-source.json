@@ -25329,7 +25329,12 @@
       "format": "icu"
     },
     "m_6e4c87d6b652fd": "Esc",
-    "m_235d86f4916a45": "Lost"
+    "m_235d86f4916a45": "Lost",
+    "slot_view_header": "View buttons",
+    "slot_ctx_collection": "What the view lists (contacts, opportunities, projects...)",
+    "slot_ctx_view": "The view",
+    "slot_new_contact": "New contact",
+    "slot_new_contact_tooltip": "Add a contact"
   },
   "people": {
     "m_c44abe253b114a": "Shingles"

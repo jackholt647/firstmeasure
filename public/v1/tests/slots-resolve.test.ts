@@ -112,3 +112,16 @@ test("pinned items lead or close the slot, Settings still last; locked items and
   assert.ok(locked.some((item) => item.id === "b" && item.icon === "fa-star"), "a locked style's built-in items keep showing; restyle applies");
   assert.deepEqual(resolveSlot({ slot: { ...slot, max_items: 1 }, defaults: items, context: {} }).items.map((item) => item.id), ["gear"]);
 });
+
+test("a CRM view's header carries New contact on a view of contacts, and only there (GP-718)", async () => {
+  const { slotDeclaration, slotGroups, slotAccepts } = await import("../platform/slots/registry.js");
+  const declared = slotDeclaration("crm.view.header")!;
+  assert.ok(declared, "crm.view.header is declared");
+  const declaration = { id: declared.id, groups: slotGroups(declared), accepts: slotAccepts(declared) };
+  const shipped = JSON.parse(readFileSync(new URL("./fixtures/slots/crm.view.header.json", import.meta.url), "utf8"));
+  const on = (collection: string) => ids({ slot: declaration, defaults: shipped.items, context: { crm: { collection, view: "v1" } }, device: "desktop" });
+  assert.deepEqual(on("contacts"), ["new_contact"]);
+  assert.deepEqual(on("opportunities"), []);
+  assert.deepEqual(on("projects"), []);
+  assert.equal(shipped.items[0].action.id, "crm.new_contact");
+});

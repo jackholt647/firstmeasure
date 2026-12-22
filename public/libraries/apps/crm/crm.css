@@ -63,6 +63,8 @@
   .crm-head-actions .crm-btn>span,.crm-head-actions .crm-btn>.fla-caret,.crm-head-actions .crm-seg button>span{display:none}
   .crm-head-actions .crm-seg button{width:34px;padding:0;justify-content:center}
   .crm-head-actions .crm-filters-btn .crm-filter-count{position:absolute;top:-6px;right:-6px}
+  .crm-head-slot .fm-slot-item{width:34px;padding:0}
+  .crm-head-slot .fm-slot-label{display:none}
 }
 .crm-title{display:flex;align-items:center;gap:10px;min-width:0}
 .crm-title h2{margin:0;min-width:0;font:inherit}
@@ -161,6 +163,13 @@
 .crm-col{--stage-color:#667085;flex:1 0 270px;min-width:270px}
 /* The column's header and its stage menu are the stage board's (FirstMateStageBoard.headHtml and .menu). */
 .crm-head-listactions{display:inline-flex}
+/* A view's own buttons (GP-718): the slot crm.view.header (New contact, an organization's buttons), drawn like the
+   header's other buttons. */
+.crm-head-slot{display:contents}
+.crm-head-slot app-slot:empty{display:none}
+.crm-head-slot .fm-slot-item{height:34px;min-height:34px;gap:7px;padding:0 12px;border:1px solid var(--crm-line-strong);border-radius:8px;background:#fff;font-weight:700;font-size:13px;color:var(--crm-soft)}
+.crm-head-slot .fm-slot-item:hover{background:var(--crm-hover)}
+.crm-head-slot .fm-slot-item[data-emphasis=primary]{background:var(--crm-accent);border-color:var(--crm-accent);color:var(--on-primary,#fff)}
 .crm-head-actions .crm-btn .fla-caret{margin-left:-1px}
 .crm-col-sum{display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--crm-muted);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
 .crm-col-sum b{color:#344054;font-weight:900}
@@ -395,6 +404,8 @@ a.crm-btn{text-decoration:none}
   .crm-head-actions{flex:none;flex-wrap:nowrap;gap:6px}
   .crm-head-actions .crm-btn{width:44px;height:44px;padding:0;border-radius:12px;font-size:15px}
   .crm-head-actions .crm-btn>span,.crm-head-actions .crm-btn>.fla-caret,.crm-seg button>span{display:none}
+  .crm-head-slot .fm-slot-item{width:44px;height:44px;padding:0;border-radius:12px;font-size:15px}
+  .crm-head-slot .fm-slot-label{display:none}
   .crm-head-actions [data-display]{display:none}
   .crm-seg{height:44px;border-radius:12px}
   .crm-seg button{width:40px;height:100%;padding:0;justify-content:center;font-size:15px}

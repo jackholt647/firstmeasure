@@ -50,7 +50,8 @@ const SHIPPED: Record<string, Record<string, string>> = {
   "documents.viewer.rail": { host_heading: "control", document_heading: "control", edit: "button", send: "button", pdf: "button", project: "button", void: "button" },
   // No built-in buttons: an organization adds its own (docs/architecture/project-overview.md "Buttons").
   "crew_job.actions": {},
-  "project.overview.actions": {}
+  "project.overview.actions": {},
+  "crm.view.header": { new_contact: "button" }
 };
 
 test("every declared slot has a defaults entry the running code accepts", () => {
