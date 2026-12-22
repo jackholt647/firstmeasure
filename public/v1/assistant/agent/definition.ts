@@ -7,6 +7,7 @@ import { themeTools, themeInstructions } from '../../documents/theme-assistant.j
 import { documentTemplateEditingInstructions, documentTemplateEditingTools } from '../../documents/template-assistant.js';
 import { websitePageInstructions, websitePageTools } from '../../websites/page-assistant.js';
 import { callScriptInstructions, callScriptTools } from '../../comms/calls/script-agent.js';
+import { workflowEditInstructions, workflowEditTools } from '../../documents/workflows/workflow-flow.js';
 import { marketingInstructions, marketingTools } from '../../documents/marketing/assistant.js';
 import { documentThumbnailTools } from '../../documents/thumbnail-assistant.js';
 import { workflowIconTools } from '../../documents/workflows/icon.js';
@@ -215,6 +216,8 @@ const TOOLS: AgentTool[] = [
   ...websitePageTools,
   // Call scripts: named and written in their workspace, the agentic flow call_script_edit (comms/calls/script-agent.ts).
   ...callScriptTools,
+  // Document workflows: changed in their workspace, the agentic flow workflow_edit (documents/workflows/workflow-flow.ts, GP-709).
+  ...workflowEditTools,
   ...documentThumbnailTools,
   ...workflowIconTools,
   // Marketing: postcards, flyers, door hangers, business cards and more, for the company, a job or people.
@@ -873,6 +876,7 @@ ${themeInstructions}
 ${documentTemplateEditingInstructions}
 ${websitePageInstructions}
 ${callScriptInstructions}
+${workflowEditInstructions}
 ${flowsInstructions}
 ${run.scratch.flowContext || ''}
 ${run.scratch.materialsSettingsContext || ''}

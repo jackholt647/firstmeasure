@@ -230,10 +230,10 @@ export const agentSchema = z.object({
    * form, GP-584's form builder, `automation`: the person's own about one automation, the automation editor, `blast`:
    * the person's own about one text or email blast, docs/architecture/blasts.md, `connection`: the person's own about one
    * custom connection, docs/architecture/external-connections.md "Custom connections", `person`: the person's own, one
-   * each, GP-680's notification settings, `call_script`: one per call script, GP-706's call script workspace, `web_page`: one per website or portal page, the page workspace, websites/page-flow.ts, or `none`:
+   * each, GP-680's notification settings, `call_script`: one per call script, GP-706's call script workspace, `workflow`: one per document workflow, GP-709's workflow workspace, `web_page`: one per website or portal page, the page workspace, websites/page-flow.ts, or `none`:
    * one only).
    */
-  subject: z.enum(["document", "project", "form", "theme", "template", "call_script", "web_page", "automation", "blast", "connection", "person", "none"]).default("none")
+  subject: z.enum(["document", "project", "form", "theme", "template", "call_script", "workflow", "web_page", "automation", "blast", "connection", "person", "none"]).default("none")
 }).strict();
 export type AgenticFlowAgent = z.infer<typeof agentSchema>;
 /** A flow cannot chain into itself (`agent.next`); the definition has no id of its own, so its save checks this. */
