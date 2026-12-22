@@ -4599,7 +4599,13 @@
     // with the assistant in its window too, so the page never shows two assistants.
     const trayHost = !dockEnabled() && dockPage() ? dockHostFor() : null;
     if (trayHost?.tray) { trayHost.toggle?.(); return; }
-    if (!dockEnabled()) return publicApi.toggle();
+    if (!dockEnabled()) {
+      const tab = dockTabId(), opening = !publicApi.isOpen();
+      publicApi.toggle();
+      // An app that opens with the assistant (GP-727) keeps the person's own open or close in the tray too.
+      if (dockPage() && dockDefaults.has(tab)) { dockRemember(tab, opening); trayOpenedFor = ''; }
+      return;
+    }
     // Minimized, the button brings the conversation back to its dock (GP-678).
     if (dockAway === 'minimized') { (adoptedAssistant || globalAssistant).open(); return; }
     const host = dockHostFor();
@@ -4631,7 +4637,26 @@
     else if (!want && target.isOpen() && !keepOpen) target.close();
     syncDockButton();
   }
-  window.addEventListener('fm:portal-tab:activated', () => setTimeout(() => dockFollowTab({ opened:true }), 0));
+  // The classic tray (GP-727): an app that opens with the assistant (`dock.setDefault`) opens the tray window with it on a
+  // desktop too, until the person closes it there (kept per app, as docked). Leaving that app closes a tray it opened,
+  // as the docked column does; the person's own tray, opened anywhere else, is never touched.
+  let trayOpenedFor = '';
+  function trayFollowTab(){
+    if (dockEnabled() || !dockPage()) return;
+    // Until the organization's settings are read the placement is not known: a docked organization would get a tray.
+    const capabilities = window.Portal?.capabilities || window.PlatformAPI?.capabilities;
+    if (!capabilities?.current?.()) return;
+    const panel = dockActivePanel(), tab = dockTabId(panel), target = adoptedAssistant || globalAssistant;
+    if (trayOpenedFor && trayOpenedFor !== tab) {
+      trayOpenedFor = '';
+      if (tab !== 'assistant' && target.isOpen() && !target.isFull?.()) target.close();
+    }
+    const slot = document.getElementById('platformAssistantSlot');
+    if (!panel || !slot || slot.hidden || dockHostFor(panel) || !dockDefaults.has(tab) || !dockWantsOpen(tab) || target.isOpen()) return;
+    target.open();
+    trayOpenedFor = tab;
+  }
+  window.addEventListener('fm:portal-tab:activated', () => setTimeout(() => { dockFollowTab({ opened:true }); trayFollowTab(); }, 0));
   window.addEventListener('fm:capabilities:updated', () => dockSettingsChanged('capabilities'));
   function dockSettingsChanged(reason){
     if (dockSideOverride && dockCapabilitySide() === dockSideOverride) dockSideOverride = '';
@@ -4641,6 +4666,7 @@
     announceDock(reason);
     // A setting changed (the assistant moved itself to the other side, GP-348): an open assistant stays open.
     dockFollowTab({ keepOpen:true });
+    trayFollowTab();
   }
   publicApi.dock={
     /** 'left' | 'right' when the assistant is docked beside the page, otherwise 'tray'. */
@@ -4649,7 +4675,13 @@
     toggle:dockToggle,
     setSide:setDockSide,
     /** Whether the assistant opens with an app (its tab id) until the person opens or closes it there. */
-    setDefault(tabId, open){ const id = String(tabId || '').trim(); if (id) dockDefaults.set(id, open === true); },
+    setDefault(tabId, open){
+      const id = String(tabId || '').trim();
+      if (!id) return;
+      dockDefaults.set(id, open === true);
+      // An app whose code loads when it is first opened says so after its tab is already showing (GP-727).
+      if (open === true && dockTabId() === id) setTimeout(() => { dockFollowTab({ keepOpen:true }); trayFollowTab(); }, 0);
+    },
     /**
      * An app that draws the assistant in its own workspace (Stats): the top bar button opens and closes that one while
      * the app is open, and the docked column stays out of its way. host: { isOpen(), toggle(), setSide(side), tray }, where
