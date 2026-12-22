@@ -38,6 +38,8 @@
 .crm.crm-map-on .crm-head{position:absolute;z-index:6;top:12px;left:calc(12px + var(--fma-dock-inset-left,0px));right:calc(12px + var(--fma-dock-inset-right,0px));min-height:0;padding:8px 10px 8px 8px;border-radius:16px;background:rgba(242,244,247,.86);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.07)}
 .crm.crm-map-on .crm-head-actions{margin-left:auto}
 .crm.crm-map-on .crm-bulkbar{display:none}
+/* Save (GP-722) floats left of the map's zoom buttons, not over them. */
+.crm.crm-map-on .crm-savebar{right:calc(64px + var(--fma-dock-inset-right,0px));bottom:22px}
 .crm-map-mount{position:absolute;inset:0}
 @media (max-width:820px){
   .crm.crm-map-on .crm-head{top:8px;left:8px;right:8px;background:rgba(248,249,251,.96);-webkit-backdrop-filter:none;backdrop-filter:none}

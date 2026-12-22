@@ -166,7 +166,7 @@ async function openPage(browser, viewport, harness = HARNESS) {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`${ORIGIN}/harness.html`);
   await page.waitForSelector('.crm-rail', { state: 'attached', timeout: 20000 });
-  await page.waitForSelector('.crm-content table, .crm-content .crm-empty, .crm-content .crm-board', { timeout: 20000 });
+  await page.waitForSelector('.crm-content table, .crm-content .crm-empty, .crm-content .crm-board, .crm-content .crm-ov-mount', { timeout: 20000 });
   return { context, page, errors };
 }
 async function shot(page, name) {
@@ -743,9 +743,43 @@ test('A view offers its own layouts: My Projects is the map, board, tiles and li
     assert.deepEqual(await switchIds(), ['list*', 'tiles', 'board']);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'a change to the layouts it offers is an unsaved change');
-    await page.locator('.crm-savebar [data-discard]').click();
+    await page.locator('.crm-savebar [data-save-menu]').click(); await page.locator('.crm-pop [data-sm="discard"]').click();
     await settle(page);
     assert.deepEqual(await switchIds(), ['list*', 'tiles']);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('Only a real edit offers Save, a small pill at the bottom right; switching layouts is looking, not editing (GP-722)', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    // A view saved before views listed their layouts (GP-715): a list with no grouping and no `layouts`.
+    await inject('POST', `/v1/crm/organizations/${orgId}/views`, { name: 'Leads as a list', collection: 'opportunities', definition: { filter: { match: 'all', rules: [] }, sort: [{ key: 'created_at', dir: 'desc' }], group_by: '', layout: 'list', columns: [] } });
+    const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
+    await pickView(page, 'Leads as a list');
+    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Leads as a list');
+    await settle(page);
+    const shown = () => page.locator('.crm-savebar').isVisible();
+    for (const layout of ['board', 'pipeline', 'overview', 'tiles', 'list']) {
+      await page.locator(`.crm-head .crm-seg [data-layout="${layout}"]`).click();
+      await page.waitForFunction((id) => document.querySelector(`.crm-head .crm-seg [data-layout="${id}"]`)?.getAttribute('aria-pressed') === 'true', layout);
+      await settle(page);
+      assert.equal(await shown(), false, `switching to ${layout} is not a change to save`);
+    }
+    assert.equal(await page.locator('.crm-content .crm-group-row').count(), 0, 'back on the list, the grouping the board picked is gone');
+    // Sorting by a column is an edit: Save floats small at the bottom right of the view, its caret holds the rest.
+    await page.locator('.crm-content th [data-sort-by]').first().click();
+    await settle(page);
+    assert.equal(await shown(), true, 'a real edit offers Save');
+    const [bar, main] = await Promise.all([page.locator('.crm-savebar').boundingBox(), page.locator('.crm-main').boundingBox()]);
+    assert.ok(bar.width < 260 && bar.height <= 40, `a small pill: ${JSON.stringify(bar)}`);
+    assert.ok(main.x + main.width - (bar.x + bar.width) <= 24 && main.y + main.height - (bar.y + bar.height) <= 24, `at the bottom right: ${JSON.stringify({ bar, main })}`);
+    await page.locator('.crm-savebar [data-save-menu]').click();
+    assert.deepEqual(await page.locator('.crm-pop [data-sm]').evaluateAll((els) => els.map((el) => el.dataset.sm)), ['as', 'discard']);
+    await shot(page, '19b-save-pill');
+    await page.locator('.crm-pop [data-sm="discard"]').click();
+    await settle(page);
+    assert.equal(await shown(), false, 'Discard puts the view back');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -803,7 +837,7 @@ test('New view starts from suggestions, pins one, makes a Projects board; Displa
     assert.equal((await page.evaluate(() => window.__mounted)) !== undefined, true);
     await shot(page, '22-display-switched');
     await page.keyboard.press('Escape');
-    await page.locator('.crm-savebar [data-discard]').click();
+    await page.locator('.crm-savebar [data-save-menu]').click(); await page.locator('.crm-pop [data-sm="discard"]').click();
     await settle(page);
     assert.equal(await page.locator('.crm-savebar').isVisible(), false);
     const after = (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.id === made.id);
@@ -822,7 +856,7 @@ test('New view starts from suggestions, pins one, makes a Projects board; Displa
     await settle(page);
     assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'starting over is an unsaved change');
     assert.equal(await page.locator('.crm-pick-name').innerText(), 'Jobs under way', 'it keeps its name');
-    await page.locator('.crm-savebar [data-discard]').click();
+    await page.locator('.crm-savebar [data-save-menu]').click(); await page.locator('.crm-pop [data-sm="discard"]').click();
     await settle(page);
     assert.equal((await savedNow()).definition.suggestion, 'production', 'Discard undoes starting over');
     await page.locator('[data-view-pop]').click();
