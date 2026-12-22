@@ -543,7 +543,7 @@
     function render(){
       if (destroyed) return;
       const list = listNow();
-      const seen = new Set();
+      const seen = new Set(), syncs = [];
       list.forEach((w, i) => {
         seen.add(w.id);
         let inst = instances.get(w.id);
@@ -578,13 +578,20 @@
         if (!def && !asked.has(w.kind) && typeof kinds.load === 'function') { asked.add(w.kind); kinds.load(w.kind); }
         if (!def) { if (!inst.waiting) { placeholder(inst.body, { icon: 'fa-hourglass', text: L('dash_widget_loading', 'Loading…') }); inst.waiting = true; } return; }
         if (inst.waiting) { inst.waiting = false; inst.body.innerHTML = ''; }
-        if (!inst.ctl) inst.ctl = bodyController(inst.body, def);
-        const ctx = ctxFor(w, inst);
-        const keyEl = t.querySelector('[data-fmd-key]'), key = w.minimized && typeof def.key === 'function' ? text(def.key(ctx)) : '';
-        if (keyEl && keyEl.textContent !== key) keyEl.textContent = key;
-        inst.ctl.sync(ctx);
+        syncs.push(() => {
+          if (!inst.ctl) inst.ctl = bodyController(inst.body, def);
+          const ctx = ctxFor(w, inst);
+          const keyEl = t.querySelector('[data-fmd-key]'), key = w.minimized && typeof def.key === 'function' ? text(def.key(ctx)) : '';
+          if (keyEl && keyEl.textContent !== key) keyEl.textContent = key;
+          inst.ctl.sync(ctx);
+        });
       });
       for (const id of [...instances.keys()]) if (!seen.has(id)) destroyInstance(id);
+      // Tiles are placed (grid column, band) before any widget draws, so a kind mounts at its tile's real width: drawn
+      // in a one-column tile first, a wide widget took its phone layout for a frame or two (GP-723). Placed again after,
+      // with the heights the widgets' handles now give.
+      place(list);
+      for (const sync of syncs) sync();
       place(list);
       scheduleRows('render');
     }
