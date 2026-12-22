@@ -140,12 +140,35 @@ export const overviewSchema = z.object({
     seen.add(widget.id);
   }
 });
+/** Every layout a view can be drawn in. `map` (projects and leads on a map, the CRM header floating over it) and `tiles` (a card per row): GP-700. */
+export const VIEW_LAYOUTS = ["list", "board", "calendar", "overview", "map", "tiles"] as const;
+export type ViewLayout = typeof VIEW_LAYOUTS[number];
+/** The layouts each collection can be drawn in, in the order the layout switch offers them (app.js renderHeader). */
+export const COLLECTION_LAYOUTS: Record<CrmCollection, ViewLayout[]> = {
+  opportunities: ["overview", "list", "board", "tiles", "map"],
+  projects: ["overview", "list", "board", "tiles", "map"],
+  contacts: ["overview", "list", "board", "tiles"],
+  follow_ups: ["overview", "list", "board"],
+  appointments: ["overview", "list", "calendar", "board"],
+  outreach: ["overview"]
+};
+/** The layouts a view offers in its switch, in order (GP-715): its own `layouts`, else every layout of its collection. */
+export function offeredLayouts(collection: CrmCollection, definition: Pick<ViewDefinition, "layouts">) {
+  const all = COLLECTION_LAYOUTS[collection] || ["list"];
+  const own = definition.layouts.filter(layout => all.includes(layout));
+  return own.length ? own : all;
+}
 export const viewDefinitionSchema = z.object({
   filter: z.object({}).passthrough().default({ match: "all", rules: [] }),
   sort: z.array(sortSchema).max(4).default([]),
   group_by: z.string().trim().max(200).default(""),
-  /** `map` (projects and leads on a map, the CRM header floating over it) and `tiles` (a card per row): GP-700. */
-  layout: z.enum(["list", "board", "calendar", "overview", "map", "tiles"]).default("list"),
+  /** The layout the view is drawn in now; a saved view opens on it. One of `layouts` when the view lists them. */
+  layout: z.enum(VIEW_LAYOUTS).default("list"),
+  /**
+   * The layouts (sub-views) the view offers in its layout switch, in order, the first being its primary (GP-715). Empty,
+   * every layout its collection can be drawn in; one, no switch at all.
+   */
+  layouts: z.array(z.enum(VIEW_LAYOUTS)).max(VIEW_LAYOUTS.length).default([]).transform(list => [...new Set(list)]),
   /** The overview layout's widgets (docs/architecture/crm-overview.md); kept when the layout changes. */
   overview: overviewSchema.default({ widgets: [] }),
   columns: z.array(z.string().trim().min(1).max(200)).max(40).default([]),
@@ -167,6 +190,11 @@ export const viewDefinitionSchema = z.object({
   suggestion: z.string().trim().max(60).default("")
 }).strict();
 export type ViewDefinition = z.infer<typeof viewDefinitionSchema>;
+/** A view that lists its layouts is drawn in one of them: a layout it does not offer becomes its primary (GP-715). */
+export function settleLayout<T extends Pick<ViewDefinition, "layout" | "layouts">>(definition: T): T {
+  if (definition.layouts.length && !definition.layouts.includes(definition.layout)) definition.layout = definition.layouts[0]!;
+  return definition;
+}
 const viewInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
   collection: z.enum(CRM_COLLECTIONS as [CrmCollection, ...CrmCollection[]]),
@@ -250,6 +278,7 @@ export async function saveView(ctx: PlatformAuthContext, id: string, value: unkn
   const parsed = viewInputSchema.safeParse(value);
   if (!parsed.success) throw badRequest("crm_view_invalid", parsed.error.issues.map(issue => issue.message).join(" "), { errors: parsed.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`) });
   const input = parsed.data;
+  settleLayout(input.definition);
   assertFilter(input.definition);
   if (input.visibility !== "private" && !canManageSharedViews(ctx)) throw forbidden("crm_view_share_denied", "Only someone who manages company settings can share a view.");
   if (input.default_role_ids.length && !canManageSharedViews(ctx)) throw forbidden("crm_view_default_denied", "Only someone who manages company settings can make a view a role's default.");
@@ -320,19 +349,26 @@ export async function renamePresetViews(orgId: string, renames: { key: string; f
 
 /**
  * A setting added to a preset view after organizations had it: views of that preset that do not have the setting get
- * it. A view that has its own value keeps it.
+ * it. A view that has its own value keeps it, and so does one whose settings named in `when` were changed from these.
  */
-export async function addToPresetViews(orgId: string, additions: { key: string; definition: Partial<ViewDefinition> }[]) {
+export async function addToPresetViews(orgId: string, additions: { key: string; definition: Partial<ViewDefinition>; when?: Record<string, unknown> }[]) {
   let changed = 0;
   const db = crmViewStore();
-  for (const addition of additions) {
-    for (const row of await db.prepare("SELECT id,definition_json FROM crm_views WHERE organization_id=? AND preset_key=? AND deleted_at=''").all(orgId, addition.key)) {
+  // A view's additions are read against what was stored and written once, so one does not hide the next behind defaults.
+  for (const key of [...new Set(additions.map(addition => addition.key))]) {
+    for (const row of await db.prepare("SELECT id,definition_json FROM crm_views WHERE organization_id=? AND preset_key=? AND deleted_at=''").all(orgId, key)) {
       const stored = object(parse(row.definition_json, {}));
-      const missing = Object.fromEntries(Object.entries(addition.definition).filter(([key]) => stored[key] === undefined));
+      const missing: JsonObject = {};
+      for (const addition of additions.filter(addition => addition.key === key)) {
+        if (Object.entries(addition.when || {}).some(([name, value]) => JSON.stringify(stored[name]) !== JSON.stringify(value))) continue;
+        const added = Object.fromEntries(Object.entries(addition.definition).filter(([name]) => stored[name] === undefined && missing[name] === undefined));
+        if (!Object.keys(added).length) continue;
+        Object.assign(missing, added);
+        changed++;
+      }
       if (!Object.keys(missing).length) continue;
-      const definition = viewDefinitionSchema.parse({ ...stored, ...missing });
+      const definition = settleLayout(viewDefinitionSchema.parse({ ...stored, ...missing }));
       await db.prepare("UPDATE crm_views SET definition_json=?,revision=revision+1,updated_at=? WHERE organization_id=? AND id=?").run(JSON.stringify(definition), now(), orgId, text(row.id));
-      changed++;
     }
   }
   return changed;
@@ -345,7 +381,7 @@ export async function installPresetViews(orgId: string, presets: PresetView[]) {
   for (const [index, preset] of presets.entries()) {
     const exists = await db.prepare("SELECT id FROM crm_views WHERE organization_id=? AND preset_key=?").get(orgId, preset.key);
     if (exists) continue;
-    const definition = viewDefinitionSchema.parse(preset.definition || {});
+    const definition = settleLayout(viewDefinitionSchema.parse(preset.definition || {}));
     assertFilter(definition);
     await db.prepare(`INSERT INTO crm_views(organization_id,id,collection,name,definition_json,owner_user_id,visibility,role_ids_json,default_role_ids_json,preset_key,position,created_at,updated_at) VALUES(?,?,?,?,?,'','everyone','[]',?,?,?,?,?)`)
       .run(orgId, `view_${preset.key}`, preset.collection, preset.name, JSON.stringify(definition), JSON.stringify(preset.pinned ? ["*"] : preset.default_role_ids || []), preset.key, preset.position ?? index, time, time);

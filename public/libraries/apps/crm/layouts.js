@@ -3,8 +3,9 @@
  *
  *  - map: a view of projects or leads drawn by the CRM map (crm/map-widget.js, FirstMateCrmMap) over the view's whole
  *    content area. The CRM header floats over the map's top, translucent, like My Projects' map: floatHeader() moves it
- *    there and tells the map how much of its top it covers (--cmap-top). The layout is fixed: the header has no layout
- *    switch and no search, only the view picker, View, Actions, the view menu and CRM settings (app.js renderHeader).
+ *    there and tells the map how much of its top it covers (--cmap-top). The header has no search; it keeps the view
+ *    picker, View, the layout switch when the view offers other layouts (GP-715), Actions, the view menu and CRM
+ *    settings (app.js renderHeader).
  *  - tiles: a card per row (projects, leads or contacts), grouped like a list when the view is grouped.
  *  - the "map" overview widget kind: the same map in a dashboard tile (mode "widget"), with no header over it.
  *

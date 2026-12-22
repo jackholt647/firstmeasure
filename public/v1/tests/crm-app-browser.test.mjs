@@ -696,6 +696,51 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
   } finally { await browser.close(); }
 });
 
+test('A view offers its own layouts: My Projects is the map, board, tiles and list; Project stages is the board alone (GP-715)', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
+    const switchIds = () => page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => `${el.dataset.layout}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`));
+    // Project stages is drawn as a board and has no layout switch.
+    await pickView(page, 'Project stages');
+    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Project stages');
+    await page.waitForSelector('.crm-content .crm-board, .crm-content .crm-empty');
+    assert.equal(await page.locator('.crm-head .crm-seg').count(), 0, 'one layout: no switch');
+    // My Projects opens on the map with the header floating over it, and switches to the board, tiles and list.
+    await pickView(page, 'My Projects');
+    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'My Projects');
+    await page.waitForSelector('.crm.crm-map-on', { timeout: 20000 });
+    assert.deepEqual(await switchIds(), ['map*', 'board', 'tiles', 'list']);
+    assert.equal(await page.locator('.crm-head > .crm-search').isVisible(), false, 'no search over the map');
+    assert.equal(await page.locator('.crm-head .crm-view-pick i').first().evaluate((el) => el.className.includes('fa-briefcase')), true, 'the My Projects icon');
+    await shot(page, '19-my-projects-map');
+    await page.locator('.crm-head .crm-seg [data-layout="board"]').click();
+    await page.waitForSelector('.crm-content .crm-board');
+    await settle(page);
+    assert.deepEqual(await switchIds(), ['map', 'board*', 'tiles', 'list']);
+    assert.equal(await page.locator('.crm.crm-map-on').count(), 0, 'off the map the header is in place again');
+    assert.equal(await page.locator('.crm-savebar').isVisible(), false, 'switching between its own layouts is not a change to save');
+    // My Contacts: the list and tiles. Display › Layouts adds the board, an unsaved change; Discard puts it back.
+    await pickView(page, 'My Contacts');
+    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'My Contacts');
+    await settle(page);
+    assert.deepEqual(await switchIds(), ['list*', 'tiles']);
+    await page.locator('[data-view-pop]').click();
+    await page.locator('.crm-pop [data-vp="display"]').click();
+    await page.waitForSelector('.crm-pop [data-dlayouts]');
+    assert.deepEqual(await page.locator('.crm-pop [data-dlayout]').evaluateAll((els) => els.map((el) => `${el.dataset.dlayout}${el.checked ? '+' : ''}`)), ['list+', 'tiles+', 'overview', 'board']);
+    await page.locator('.crm-pop [data-dlayout="board"]').check();
+    await page.waitForFunction(() => document.querySelectorAll('.crm-head .crm-seg [data-layout]').length === 3);
+    assert.deepEqual(await switchIds(), ['list*', 'tiles', 'board']);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'a change to the layouts it offers is an unsaved change');
+    await page.locator('.crm-savebar [data-discard]').click();
+    await settle(page);
+    assert.deepEqual(await switchIds(), ['list*', 'tiles']);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('New view starts from suggestions, pins one, makes a Projects board; Display changes what a view lists', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   let current = null;
