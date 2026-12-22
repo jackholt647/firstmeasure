@@ -496,19 +496,38 @@
       className:` has-subviews${expanded ? ' is-expanded' : ''}`,
       html:`
         <button type="button" class="fm-advanced-app-subviews-toggle" data-advanced-subviews-toggle="${escapeHtml(appId)}" aria-expanded="${expanded}" aria-controls="${listId}" aria-label="${escapeHtml(toggleLabel)}" title="${escapeHtml(toggleLabel)}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
-        <div class="fm-advanced-app-subviews" id="${listId}" role="group" aria-label="${escapeHtml(toggleLabel)}"><div class="fm-advanced-app-subviews-card">${rows}</div></div>`
+        <div class="fm-advanced-app-subviews" id="${listId}" role="group" aria-label="${escapeHtml(toggleLabel)}"><div class="fm-advanced-app-subviews-card">${rows}</div>${SUBVIEW_CUES}</div>`
     };
+  }
+
+  // A list taller than the room it has scrolls inside its card (GP-711): an arrow and a fade at an end show there is
+  // more that way, one tap on the arrow scrolls a page. Drawn only while the list overflows.
+  const SUBVIEW_CUES = ['above', 'below'].map((side) => `<button type="button" class="fm-advanced-app-subviews-more is-${side}" data-advanced-subviews-scroll="${side === 'above' ? -1 : 1}" tabindex="-1" aria-hidden="true"><i class="fas fa-chevron-${side === 'above' ? 'up' : 'down'}"></i></button>`).join('');
+  // Never shorter than about three rows: with less room the apps area scrolls the list into sight instead.
+  const SUBVIEW_MIN_HEIGHT = 150;
+
+  // The cue classes follow the card's scroll position, written only when they change.
+  function updateSubviewCues(list){
+    const card = list?.querySelector?.('.fm-advanced-app-subviews-card');
+    if (!card) return;
+    const max = card.scrollHeight - card.clientHeight;
+    const next = { 'has-more-above':max > 1 && card.scrollTop > 1, 'has-more-below':max > 1 && card.scrollTop < max - 1 };
+    Object.entries(next).forEach(([name, on]) => { if (list.classList.contains(name) !== on) list.classList.toggle(name, on); });
   }
 
   // The list opens under its tile, or above it when only that fits, and is
   // slid sideways to stay inside the apps area: under a phone's first or
   // last column a centred list would be cut off at the screen's edge (GP-674).
+  // When it fits neither way it opens on the roomier side, as tall as the room
+  // there, and scrolls inside itself; the apps area never grows for it (GP-711).
   function placeSubviewList(tile){
     const list = tile?.querySelector?.('.fm-advanced-app-subviews');
     if (!list) return;
+    const card = list.querySelector('.fm-advanced-app-subviews-card');
     const area = tile.closest('.fm-advanced-apps-scroll')?.getBoundingClientRect();
     const rect = tile.getBoundingClientRect();
-    const height = list.querySelector('.fm-advanced-app-subviews-card')?.scrollHeight || list.scrollHeight || 0;
+    // scrollHeight is the whole list even while a cap holds the card shorter; +2 for its border.
+    const height = card ? card.scrollHeight + 2 : list.scrollHeight || 0;
     const width = list.offsetWidth || 0;
     const viewportWidth = root.innerWidth || document.documentElement.clientWidth || 0;
     const top = Math.max(0, area?.top || 0);
@@ -517,8 +536,18 @@
     const right = Math.min(viewportWidth, area?.right ?? Infinity) - 8;
     const start = rect.left + rect.width / 2 - width / 2;
     const shift = width && right - left >= width ? Math.min(Math.max(start, left), right - width) - start : 0;
-    tile.classList.toggle('subviews-above', rect.bottom + height + 18 > bottom && rect.top - height - 18 > top);
-    list.style.setProperty('--fm-subviews-shift', `${Math.round(shift)}px`);
+    const roomBelow = bottom - rect.bottom - 18;
+    const roomAbove = rect.top - top - 18;
+    const above = height > roomBelow && (height <= roomAbove || roomAbove > roomBelow);
+    const room = Math.floor(above ? roomAbove : roomBelow);
+    const cap = height > room ? `${Math.max(SUBVIEW_MIN_HEIGHT, room)}px` : '';
+    if (tile.classList.contains('subviews-above') !== above) tile.classList.toggle('subviews-above', above);
+    const shiftValue = `${Math.round(shift)}px`;
+    if (list.style.getPropertyValue('--fm-subviews-shift') !== shiftValue) list.style.setProperty('--fm-subviews-shift', shiftValue);
+    if (list.style.getPropertyValue('--fm-subviews-max') !== cap) {
+      if (cap) list.style.setProperty('--fm-subviews-max', cap); else list.style.removeProperty('--fm-subviews-max');
+    }
+    updateSubviewCues(list);
   }
 
   function setTileExpanded(tile, expanded){
@@ -527,11 +556,11 @@
     tile.querySelector('[data-advanced-subviews-toggle]')?.setAttribute('aria-expanded', String(expanded));
     if (!expanded) return;
     placeSubviewList(tile);
-    // A list that runs past the bottom of the apps area is scrolled into sight.
+    // A list that runs past the bottom of the apps area (only with less room than its shortest) is scrolled into sight.
     const card = tile.querySelector('.fm-advanced-app-subviews-card');
     const scroller = tile.closest('.fm-advanced-apps-scroll');
     if (!card || !scroller || tile.classList.contains('subviews-above')) return;
-    const below = tile.getBoundingClientRect().bottom + 8 + card.scrollHeight + 12 - scroller.getBoundingClientRect().bottom;
+    const below = tile.getBoundingClientRect().bottom + 8 + card.offsetHeight + 12 - scroller.getBoundingClientRect().bottom;
     if (below > 0 && scroller.scrollHeight > scroller.clientHeight) scroller.scrollBy({ top:below, behavior:'smooth' });
   }
 
@@ -548,7 +577,17 @@
       tile.addEventListener('focusin', () => placeSubviewList(tile), { signal });
       if (tile.classList.contains('is-expanded')) placeSubviewList(tile);
     });
+    overlay.addEventListener('scroll', (event) => {
+      if (event.target?.classList?.contains('fm-advanced-app-subviews-card')) updateSubviewCues(event.target.parentElement);
+    }, { signal, capture:true, passive:true });
     overlay.addEventListener('click', async (event) => {
+      const more = event.target.closest?.('[data-advanced-subviews-scroll]');
+      if (more && overlay.contains(more)) {
+        event.stopPropagation();
+        const card = more.parentElement?.querySelector('.fm-advanced-app-subviews-card');
+        card?.scrollBy({ top:Number(more.dataset.advancedSubviewsScroll) * card.clientHeight * 0.7, behavior:reducedMotion() ? 'auto' : 'smooth' });
+        return;
+      }
       const toggle = event.target.closest?.('[data-advanced-subviews-toggle]');
       if (toggle && overlay.contains(toggle)) {
         event.stopPropagation();
@@ -976,7 +1015,32 @@
     announce(((v0) => globalThis.PlatformLanguage?.text("left-column-pins","lcp_reorder_started",`Moving ${v0}. Drop it where it should be, or drag it to the left column to pin it.`,{v0}) ?? `Moving ${v0}. Drop it where it should be, or drag it to the left column to pin it.`)(label));
   }
 
-  function moveRow(event){
+  // Held near the top or bottom of a list that scrolls (GP-711), the list scrolls under the dragged row, faster the
+  // nearer the edge, until the pointer moves away, the list ends or the drag does.
+  function autoScrollCard(event){
+    const { card } = drag;
+    if (isSwitch(card) || card.scrollHeight <= card.clientHeight + 1) return;
+    const rect = card.getBoundingClientRect();
+    const edge = 36;
+    const into = event.clientY < rect.top + edge ? event.clientY - rect.top - edge : event.clientY > rect.bottom - edge ? event.clientY - rect.bottom + edge : 0;
+    drag.scrollSpeed = Math.round(Math.max(-edge, Math.min(edge, into)) / 3);
+    drag.lastEvent = event;
+    if (!drag.scrollSpeed || drag.scrollFrame) return;
+    const current = drag;
+    const step = () => {
+      current.scrollFrame = 0;
+      if (drag !== current || !current.reordering || !current.scrollSpeed) return;
+      const before = current.card.scrollTop;
+      current.card.scrollTop = before + current.scrollSpeed;
+      if (current.card.scrollTop === before) return;
+      moveRow(current.lastEvent, true);
+      current.scrollFrame = root.requestAnimationFrame(step);
+    };
+    current.scrollFrame = root.requestAnimationFrame(step);
+  }
+
+  function moveRow(event, scrolling = false){
+    if (!scrolling) autoScrollCard(event);
     const { row, card } = drag;
     const across = isSwitch(card);
     // A switch's hidden buttons (a view that is off or pinned out) keep their place among the others.
@@ -995,6 +1059,8 @@
     if (!drag?.reordering) return [];
     const { row, card, before } = drag;
     drag.reordering = false;
+    if (drag.scrollFrame) root.cancelAnimationFrame(drag.scrollFrame);
+    drag.scrollFrame = 0;
     // The dropped row glides into its place (or every row back to where it was), while transitions are still off.
     slideRows(card, () => {
       row.style.removeProperty('transform');
@@ -1037,6 +1103,8 @@
     const focused = document.activeElement;
     slideRows(card, () => { if (event.key === 'ArrowUp') sibling.before(row); else sibling.after(row); });
     focused?.focus?.({ preventScroll:true });
+    // In a list that scrolls, the moved row stays in sight.
+    if (card.scrollHeight > card.clientHeight + 1) row.scrollIntoView?.({ block:'nearest' });
     saveRowOrder(card, rowKeys(card));
     return true;
   }
@@ -1203,7 +1271,21 @@
       .fm-advanced-app-subviews:before{position:absolute;left:0;right:0;top:-10px;height:10px;content:""}
       .fm-advanced-app-tile.subviews-above .fm-advanced-app-subviews{top:auto;bottom:calc(100% + 8px);transform:translate(calc(-50% + var(--fm-subviews-shift,0px)),8px) scale(.96);transform-origin:50% 100%}
       .fm-advanced-app-tile.subviews-above .fm-advanced-app-subviews:before{top:auto;bottom:-10px}
-      .fm-advanced-app-subviews-card{display:grid;gap:2px;padding:6px;border:1px solid #eaecf0;border-radius:12px;background:#fff;box-shadow:0 18px 38px rgba(0,0,0,.3)}
+      .fm-advanced-app-subviews-card{display:grid;gap:2px;padding:6px;border:1px solid #eaecf0;border-radius:12px;background:var(--fm-subviews-card,#fff);box-shadow:0 18px 38px rgba(0,0,0,.3)}
+      /* GP-711: a list taller than the room it has scrolls inside its card, never the apps area. The fades are the
+         card's own colour (the overlay is drawn light in both colour schemes), so one variable holds it for both. */
+      .fm-advanced-app-subviews-card{max-height:var(--fm-subviews-max,none);box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+      .fm-advanced-app-subviews-card::-webkit-scrollbar{display:none}
+      .fm-advanced-app-subviews-more{position:absolute;z-index:1;left:1px;right:1px;display:flex;justify-content:center;height:40px;padding:0;border:0;background:transparent;color:#475467;font:inherit;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .16s ease,visibility 0s linear .16s}
+      .fm-advanced-app-subviews-more.is-above{top:1px;align-items:flex-start;border-radius:11px 11px 0 0;background:linear-gradient(to bottom,var(--fm-subviews-card,#fff) 30%,transparent)}
+      .fm-advanced-app-subviews-more.is-below{bottom:1px;align-items:flex-end;border-radius:0 0 11px 11px;background:linear-gradient(to top,var(--fm-subviews-card,#fff) 30%,transparent)}
+      .fm-advanced-app-subviews-more i{display:grid;place-items:center;width:30px;height:20px;margin:3px 0;border-radius:10px;background:var(--fm-subviews-card,#fff);box-shadow:0 1px 4px rgba(15,23,42,.18),0 0 0 1px #eaecf0;font-size:11px;pointer-events:auto;cursor:pointer}
+      .fm-advanced-app-subviews.has-more-above .fm-advanced-app-subviews-more.is-above,
+      .fm-advanced-app-subviews.has-more-below .fm-advanced-app-subviews-more.is-below{opacity:1;visibility:visible;transition-delay:0s}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews-more{height:48px}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews-more.is-above{border-radius:15px 15px 0 0}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews-more.is-below{border-radius:0 0 15px 15px}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews-more i{width:36px;height:24px;margin:4px 0;border-radius:12px;font-size:12px}
       .fm-advanced-subview{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:2px;border-radius:9px;opacity:0;transform:translateY(-4px);transition:opacity .16s ease,transform .22s cubic-bezier(.2,.9,.2,1),background .14s ease}
       .fm-advanced-subview:hover,.fm-advanced-subview:focus-within{background:#f2f4f7}
       .fm-advanced-app-subviews-card.is-reordering .fm-advanced-subview{transition:opacity .16s ease,background .14s ease}
@@ -1239,7 +1321,7 @@
       }
       @media(prefers-reduced-motion:reduce){
         .fm-link.fm-pin-landed{animation:none;background:rgba(var(--primary-rgb,217,48,37),.1)}
-        .fm-pin-drop-slot,.fm-pin-ghost,.fm-pin-ghost.is-flying,.fm-advanced-app-subviews,.fm-advanced-subview,.fm-advanced-app-subviews-toggle,.fm-advanced-subview-pin,#sidebarMainLinks{transition:none!important}
+        .fm-pin-drop-slot,.fm-pin-ghost,.fm-pin-ghost.is-flying,.fm-advanced-app-subviews,.fm-advanced-subview,.fm-advanced-app-subviews-toggle,.fm-advanced-subview-pin,.fm-advanced-app-subviews-more,#sidebarMainLinks{transition:none!important}
       }
     `;
     document.head.appendChild(style);
