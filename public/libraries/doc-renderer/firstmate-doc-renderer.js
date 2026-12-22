@@ -193,6 +193,8 @@
 .fmdoc-view video,
 .fmdoc-view iframe,
 .fmdoc-view table { max-width: 100%; }
+/* Text at a width other than the one it was designed at (sizeViewText). */
+.fmdoc-view .fmdoc-block { zoom: var(--fmdoc-text-zoom, 1); }
 .fmdoc-view [data-view-variant="mobile"] { display: none !important; }
 /* A narrow website section is its own responsive container, including inside
    the desktop editor's simulated phone (where browser media queries would
@@ -2211,6 +2213,236 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     else sectionEl.removeAttribute("data-section-max-width");
   }
 
+  // ---------------------------------------------------------------------------
+  // Website pages at phone and tablet widths (GP-731)
+  //
+  // A page is designed at one width (720pt) and its sections hold absolutely placed items. On a phone a section
+  // nobody made a mobile version for is laid out as one column (FMDocModel.phoneStackPlan); between a phone and the
+  // design width the authored layout is kept, its headings come down with the width, and text that needs more lines
+  // than its box has moves what is below it instead of being cut off. Both are drawn over the authored styles, which
+  // come back unchanged at the next width: nothing here is ever saved in the document.
+  // ---------------------------------------------------------------------------
+
+  const PHONE_WIDTH_PX = 600;
+  const PHONE_GUTTER_PX = 24;
+  const clampPx = (value, low, high) => Math.max(low, Math.min(high, Number(value) || 0));
+
+  /** Style an element over its authored inline styles; restoreViewStyles puts those back. */
+  function overlayStyle(state, elm, styles) {
+    if (!elm.__fmViewBase) { elm.__fmViewBase = {}; state.viewStyled.push(elm); }
+    for (const key of Object.keys(styles)) {
+      if (!(key in elm.__fmViewBase)) elm.__fmViewBase[key] = elm.style[key];
+      elm.style[key] = styles[key];
+    }
+  }
+
+  function restoreViewStyles(state) {
+    for (const elm of state.viewStyled || []) {
+      for (const key of Object.keys(elm.__fmViewBase || {})) elm.style[key] = elm.__fmViewBase[key];
+      elm.__fmViewBase = null;
+      elm.removeAttribute("data-view-stacked");
+    }
+    state.viewStyled = [];
+    for (const entry of state.viewShapes || []) syncShapeSvg(entry.svg, entry.node);
+    state.viewShapes = [];
+  }
+
+  function childElements(frameEl) {
+    const byId = new Map();
+    for (const child of frameEl.children) if (child.getAttribute && child.hasAttribute("data-node-id")) byId.set(child.getAttribute("data-node-id"), child);
+    return byId;
+  }
+
+  /** A shape's own drawing follows a box that is no longer its authored one, so its corners stay round. */
+  function fitShape(state, elm, node) {
+    const svg = node.type === "shape" ? elm.querySelector("svg") : null;
+    if (!svg || !elm.offsetWidth || !elm.offsetHeight) return;
+    syncShapeSvg(svg, node, elm.offsetWidth / PT_TO_PX, elm.offsetHeight / PT_TO_PX);
+    state.viewShapes.push({ svg, node });
+  }
+
+  /** Text size for this width: `phone`, or `ratio` of the design width (1 and over leaves it alone). */
+  function sizeViewText(state, frameEl, ratio, phone) {
+    for (const elm of frameEl.querySelectorAll(".fmdoc-text")) {
+      if (!elm.__fmTextSize) {
+        let size = 0, longest = 0;
+        for (const run of elm.querySelectorAll(".fmdoc-run")) {
+          size = Math.max(size, parseFloat(getComputedStyle(run).fontSize) / PT_TO_PX || 0);
+          for (const word of String(run.textContent).split(/[\s\-–—/]+/)) longest = Math.max(longest, word.length);
+        }
+        elm.__fmTextSize = { size, longest };
+      }
+      const text = elm.__fmTextSize;
+      if (!text.size) continue;
+      const next = phone ? model().phoneTextSizePt(text.size, text.longest)
+        : ratio < 1 ? Math.max(Math.min(text.size, 11.5), text.size * (ratio + (1 - ratio) * 0.35)) : text.size;
+      const zoom = Math.round(next / text.size * 1000) / 1000;
+      if (zoom === 1) elm.style.removeProperty("--fmdoc-text-zoom");
+      else elm.style.setProperty("--fmdoc-text-zoom", String(zoom));
+    }
+  }
+
+  /** One column for a phone. widthPx is the frame's own width; `section` is a page section, otherwise a panel in one. */
+  function stackViewFrame(state, frameEl, node, designWidthPt, widthPx, section) {
+    const plan = model().phoneStackPlan(node, designWidthPt);
+    const elements = childElements(frameEl), nodes = new Map((node.children || []).map((child) => [String(child && child.id), child]));
+    const authoredWidth = Number(node.frame && node.frame.w) > 0 ? Number(node.frame.w) : designWidthPt;
+    frameEl.setAttribute("data-view-stacked", "true");
+    const placed = { position: "relative", left: "auto", top: "auto", translate: "none", minWidth: "0", maxWidth: "none" };
+    if (plan.mode === "bar") {
+      overlayStyle(state, frameEl, { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "8px 16px", padding: "14px " + PHONE_GUTTER_PX + "px", height: "auto", minHeight: "0" });
+      for (const item of plan.items) {
+        const elm = elements.get(String(item.id));
+        if (!elm) continue;
+        const sized = item.role === "keep" || item.role === "media";
+        const across = Math.min(item.w * PT_TO_PX, (widthPx - PHONE_GUTTER_PX * 2) * 0.6);
+        overlayStyle(state, elm, Object.assign({}, placed, { flex: "0 1 auto", maxWidth: "100%", width: sized ? across + "px" : "auto", height: sized ? across * item.h / Math.max(1, item.w) + "px" : "auto" }));
+      }
+      return;
+    }
+    const inset = section ? PHONE_GUTTER_PX : clampPx(Math.min.apply(null, plan.items.map((item) => (nodes.get(String(item.id)) || { frame: {} }).frame.x || 0)) * PT_TO_PX, 12, 20);
+    const edge = section ? (px) => clampPx(px * 0.6, 24, 48) : (px) => clampPx(px, 12, 22);
+    overlayStyle(state, frameEl, { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "start", height: "auto", minHeight: "0" });
+    const holders = [], shapes = [];
+    for (const item of plan.items) {
+      const elm = elements.get(String(item.id)), child = nodes.get(String(item.id));
+      while (holders.length && !(holders[holders.length - 1].row <= item.row && holders[holders.length - 1].end >= item.end)) holders.pop();
+      const holder = holders[holders.length - 1] || null;
+      const wide = item.bleed || (!item.depth && item.role === "media" && item.w >= authoredWidth * 0.97);
+      const flushTop = item.first && !holder && (item.bleed_top || (wide && item.gap <= 4));
+      const side = wide ? 0 : inset + item.depth * 18;
+      const room = Math.max(40, widthPx - side * 2);
+      let above = item.first ? (flushTop ? 0 : edge(item.gap * PT_TO_PX)) : clampPx(item.gap * PT_TO_PX * 0.9, 6, 32);
+      let below = item.last ? (item.bleed_bottom && !holder ? 0 : edge(item.pad * PT_TO_PX)) : 0;
+      if (item.first && holder) above += holder.above;
+      if (item.last && holder) below += holder.below;
+      if (item.role === "backdrop") holders.push({ row: item.row, end: item.end, above, below });
+      if (!elm || !child) continue;
+      const style = Object.assign({}, placed, { gridColumn: "1", gridRow: item.row + " / " + item.end, alignSelf: "start", justifySelf: "stretch", margin: above + "px " + side + "px " + below + "px", width: "auto", height: "auto", minHeight: "0" });
+      const ratio = item.h / Math.max(1, item.w), heightPx = item.h * PT_TO_PX, across = Math.min(room, item.w * PT_TO_PX);
+      const own = item.align === "center" ? "center" : "start";
+      if (item.role === "hidden") style.display = "none";
+      else if (item.role === "backdrop") { style.alignSelf = "stretch"; if (child.type === "image") style.minHeight = Math.min(320, room * ratio) + "px"; }
+      else if (item.role === "media") style.height = room * clampPx(ratio, 0.05, 1.25) + "px";
+      else if (item.role === "keep") Object.assign(style, { justifySelf: own, width: across + "px", height: across * ratio + "px" });
+      else if (item.role === "line") Object.assign(style, { justifySelf: own, width: item.w >= authoredWidth * 0.4 ? room + "px" : across + "px", height: Math.max(1, heightPx) + "px" });
+      else if (item.role === "button") Object.assign(style, { justifySelf: own, width: "auto", minWidth: across + "px", maxWidth: room + "px", minHeight: heightPx + "px" });
+      else if (item.role === "widget") Object.assign(style, { alignSelf: "stretch", minHeight: Math.max(room * ratio, Math.min(heightPx, 180)) + "px" });
+      else if (item.role === "on") {
+        const shift = (item.dx + item.w / 2 - item.host_w / 2) * PT_TO_PX;
+        Object.assign(style, { justifySelf: own, width: item.w * PT_TO_PX + "px", height: heightPx + "px", margin: above + item.dy * PT_TO_PX + "px 0 0 " + (own === "center" ? 0 : side + item.dx * PT_TO_PX) + "px", translate: own === "center" ? shift + "px 0" : "none" });
+      }
+      overlayStyle(state, elm, style);
+      if (item.role === "panel") {
+        if (child.frame && child.frame.layout === "flow") trimViewPadding(state, elm, child, 20, 1);
+        else stackViewFrame(state, elm, child, authoredWidth, room, false);
+      }
+      if (child.type === "shape" && item.role !== "hidden") shapes.push([elm, child]);
+    }
+    for (const entry of shapes) fitShape(state, entry[0], entry[1]);
+  }
+
+  /** A button or chip in a flow keeps room for its words: its share of a narrow page is too little for them. */
+  function widenFlowItems(state, elm, node, ratio) {
+    if (ratio >= 0.98) return;
+    const elements = childElements(elm);
+    for (const child of node.children || []) {
+      const childEl = elements.get(String(child && child.id));
+      if (!childEl || child.type !== "frame" || !child.frame || !(Number(child.frame.w) > 0)) continue;
+      const wide = child.frame.w * PT_TO_PX;
+      overlayStyle(state, childEl, { width: "min(100%, " + (ratio > 0 ? wide * (ratio + (1 - ratio) * 0.35) : wide) + "px)", maxWidth: "100%" });
+      if (child.frame.layout === "flow") widenFlowItems(state, childEl, child, ratio);
+    }
+  }
+
+  /** The padding a flow frame has at its design width is far too much of a phone. */
+  function trimViewPadding(state, elm, node, sidePx, factor) {
+    const padding = node.props && node.props.flow && Array.isArray(node.props.flow.padding) ? node.props.flow.padding.map((value) => (Number(value) || 0) * PT_TO_PX) : [0, 0, 0, 0];
+    overlayStyle(state, elm, { padding: padding.map((value, side) => (side % 2 ? Math.min(value, sidePx) : Math.min(value, Math.max(16, Math.min(48, value * factor)))) + "px").join(" ") });
+    if (node.props && node.props.flow && node.props.flow.direction === "row") overlayStyle(state, elm, { gap: "8px 16px" });
+    widenFlowItems(state, elm, node, 0);
+  }
+
+  /**
+   * The authored layout with nothing cut off: text taller than its box grows, and what stands below it moves down by
+   * just enough. Returns how much taller the frame has to be. Only layout this width broke is touched.
+   */
+  function relaxViewFrame(state, frameEl, node, designWidthPt, ratio) {
+    const children = (node.children || []).filter((child) => child && child.frame);
+    if (!children.length || children.length > 150) return 0;
+    const elements = childElements(frameEl), authoredWidth = Number(node.frame && node.frame.w) > 0 ? Number(node.frame.w) : designWidthPt;
+    const scale = frameEl.clientWidth / (authoredWidth * PT_TO_PX);
+    const boxes = [];
+    for (const child of children) {
+      const elm = elements.get(String(child.id));
+      if (!elm || elm.style.position !== "absolute" || !elm.offsetWidth) continue;
+      const auto = model().normalizeResponsiveResize(child.frame.responsive);
+      const flowing = child.type === "frame" && child.frame.layout === "flow";
+      if (flowing && ratio < 0.98 && child.frame.w <= authoredWidth * 0.4 && auto.mode === "auto") {
+        // A button keeps room for its words: wider than its share, from the side it is placed against.
+        const wide = child.frame.w * PT_TO_PX * (ratio + (1 - ratio) * 0.35), more = Math.max(0, wide - elm.offsetWidth), middle = (Number(child.frame.x) || 0) + child.frame.w / 2 - authoredWidth / 2;
+        overlayStyle(state, elm, { width: wide + "px", marginLeft: (Math.abs(middle) < authoredWidth * 0.04 ? -more / 2 : middle > 0 ? -more : 0) + "px" });
+      }
+      const fixed = typeof child.frame.h === "number" ? child.frame.h * PT_TO_PX * (auto.mode === "auto" || auto.height === "proportional" ? scale : 1) : elm.offsetHeight;
+      boxes.push({ elm, child, flowing, fixed, z: Number(child.frame.z) || 0, x: elm.offsetLeft + individualTranslatePx(elm).x, w: elm.offsetWidth, y: elm.offsetTop, h: fixed, grow: 0, shift: 0 });
+    }
+    const holds = (panel, box) => panel !== box && (panel.child.type === "shape" || panel.child.type === "image" || panel.child.type === "frame") && panel.z <= box.z
+      && panel.x <= box.x + 2 && panel.x + panel.w >= box.x + box.w - 2 && panel.y <= box.y + 2 && panel.y + panel.h >= box.y + box.h - 2 && panel.w * panel.h > box.w * box.h;
+    // Text comes down less than its box does. Where nothing stands beside it, it takes the room it needs to keep its lines.
+    if (ratio < 0.98) for (const box of boxes) {
+      const blocks = (box.child.props && box.child.props.blocks) || [];
+      if (box.child.type !== "text" || box.child.frame.rotation || blocks.some((block) => block.align && block.align !== "left")) continue;
+      const wide = box.w * (1 + (1 - ratio) * 0.35 / ratio), end = box.x + wide + 12;
+      if (end > frameEl.clientWidth || boxes.some((other) => other !== box && (holds(other, box) ? end > other.x + other.w
+        : other.x + other.w > box.x + box.w + 2 && other.x < end && other.y < box.y + box.h && other.y + other.h > box.y))) continue;
+      overlayStyle(state, box.elm, { width: wide + "px" });
+      box.w = wide;
+    }
+    for (const box of boxes) {
+      if (box.child.frame.rotation) continue;
+      let needs = box.fixed;
+      if (box.child.type === "text") {
+        overlayStyle(state, box.elm, { height: "auto", minHeight: box.fixed + "px" });
+        needs = box.elm.offsetHeight;
+      } else if (box.child.type === "frame" && !box.flowing) needs += relaxViewFrame(state, box.elm, box.child, authoredWidth, ratio);
+      else if (ratio < 0.98 && box.flowing) {
+        overlayStyle(state, box.elm, { height: "auto", minHeight: box.fixed + "px" });
+        needs = box.elm.offsetHeight;
+      } else if (ratio < 0.98 && box.child.type === "widget") needs = Math.max(needs, box.elm.scrollHeight);
+      if (needs > box.fixed + 1) box.grow = needs - box.fixed;
+    }
+    if (!boxes.some((box) => box.grow)) return 0;
+    for (let pass = 0; pass < 6; pass += 1) {
+      let moved = false;
+      const raise = (box, key, value) => { if (value > box[key] + 0.5) { box[key] = value; moved = true; } };
+      for (const box of boxes) {
+        const end = box.y + box.h + box.shift + box.grow;
+        for (const other of boxes) {
+          if (other === box) continue;
+          if (holds(other, box)) { if (other.w > 160) raise(other, "grow", end + Math.min(24, other.y + other.h - box.y - box.h) - other.y - other.h - other.shift); continue; }
+          if (Math.abs(other.y - box.y) <= 2) {
+            raise(other, "shift", box.shift);
+            if (box.child.type !== "text" && other.child.type === box.child.type && Math.abs(other.h - box.h) <= 2) raise(other, "grow", box.grow);
+          }
+          const below = other.y >= box.y + box.h - 4, beside = Math.min(box.x + box.w, other.x + other.w) - Math.max(box.x, other.x) > 1;
+          if (below && beside && (box.grow || box.shift)) raise(other, "shift", end + Math.min(10, Math.max(0, other.y - box.y - box.h)) - other.y);
+        }
+        for (const panel of boxes) if (panel.shift && holds(panel, box)) raise(box, "shift", panel.shift);
+      }
+      if (!moved) break;
+    }
+    let bottom = 0, was = 0;
+    for (const box of boxes) {
+      if (box.shift) overlayStyle(state, box.elm, { marginTop: box.shift + "px" });
+      if (box.grow && box.child.type !== "text") overlayStyle(state, box.elm, { height: box.fixed + box.grow + "px" });
+      if (box.grow && box.child.type === "shape") fitShape(state, box.elm, box.child);
+      bottom = Math.max(bottom, box.y + box.h + box.shift + box.grow);
+      was = Math.max(was, box.y + box.h);
+    }
+    const frameHeight = (Number(node.frame && node.frame.h) || 0) * PT_TO_PX * scale;
+    return bottom > was ? Math.max(0, bottom + Math.min(64, Math.max(0, frameHeight - was)) - Math.max(frameHeight, was)) : 0;
+  }
+
   /** Resolve website section widths against the actual visible host surface.
    * The page may retain a fixed design width for positioned contents, while
    * its section backgrounds remain responsive. Dividing by render scale keeps
@@ -2244,6 +2476,12 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     rootNodeEl.style.overflowX = "clip";
     if (state.scaleWrap) state.scaleWrap.style.width = layoutWidth + "px";
     if (state.root) state.root.style.width = width + "px";
+    restoreViewStyles(state);
+    // A workflow page is a control with a width of its own, not a website page.
+    const adapts = metadata.workflow_page !== true;
+    const designWidthPt = Number(doc.root.frame && doc.root.frame.w) > 0 ? Number(doc.root.frame.w) : widestPaper(doc).w_pt || 720;
+    const designWidthPx = designWidthPt * PT_TO_PX;
+    const phone = adapts && layoutWidth <= PHONE_WIDTH_PX && layoutWidth < designWidthPx * 0.9;
     for (const child of rootNodeEl.children) {
       if (!child.getAttribute || child.getAttribute("data-node-type") !== "frame") continue;
       const node = nodes.get(String(child.getAttribute("data-node-id") || ""));
@@ -2263,11 +2501,27 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       // with width. Because each child derives its top/height from that same
       // ratio, overlapping side-by-side items form one row and downstream
       // rows move once by the row's maximum growth rather than once per item.
-      const authoredWidth = Math.max(1, Number(node && node.frame && node.frame.w) * PT_TO_PX || availableLayoutWidth);
+      const authoredWidth = Math.max(1, Number(node && node.frame && node.frame.w) * PT_TO_PX || (adapts ? designWidthPx : availableLayoutWidth));
       const authoredHeight = Math.max(0, Number(node && node.frame && node.frame.h) * PT_TO_PX || 0);
       const autoRows = model().responsiveAutoRows && node ? model().responsiveAutoRows(node.children || []) : [];
+      const shown = child.offsetWidth > 0; // the variant for the other width is not
+      const madeForPhone = child.getAttribute("data-view-variant") === "mobile";
+      const flows = !!(node && node.frame && node.frame.layout === "flow");
+      const ratio = madeForPhone ? 1 : Math.min(1, sectionWidth / designWidthPx);
+      if (adapts && shown && node) sizeViewText(state, child, ratio, phone && !madeForPhone);
+      if (phone && shown && node && !madeForPhone && (node.children || []).length) {
+        child.style.height = "auto";
+        child.style.minHeight = "";
+        child.removeAttribute("data-responsive-auto");
+        child.setAttribute("data-responsive-narrow", "true");
+        if (flows) trimViewPadding(state, child, node, PHONE_GUTTER_PX, 0.6);
+        else stackViewFrame(state, child, node, designWidthPt, sectionWidth, true);
+        continue;
+      }
+      if (adapts && shown && node && flows) widenFlowItems(state, child, node, ratio);
+      const taller = adapts && shown && node && !flows ? relaxViewFrame(state, child, node, designWidthPt, ratio) : 0;
       if (autoRows.length && authoredHeight > 0) {
-        const responsiveMinHeight = Math.max(48, authoredHeight * sectionWidth / authoredWidth);
+        const responsiveMinHeight = Math.max(48, authoredHeight * sectionWidth / authoredWidth) + taller;
         child.style.height = "auto";
         child.style.minHeight = responsiveMinHeight + "px";
         const contentHeight = child.scrollHeight;
@@ -2276,14 +2530,14 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         if (availableLayoutWidth <= 600) child.setAttribute("data-responsive-narrow", "true");
         else child.removeAttribute("data-responsive-narrow");
       } else if (availableLayoutWidth <= 600 && authoredHeight > 0) {
-        const responsiveMinHeight = Math.max(48, authoredHeight * Math.min(1, sectionWidth / authoredWidth));
+        const responsiveMinHeight = Math.max(48, authoredHeight * Math.min(1, sectionWidth / authoredWidth)) + taller;
         child.style.height = "auto";
         child.style.minHeight = responsiveMinHeight + "px";
         const contentHeight = child.scrollHeight;
         if (contentHeight > responsiveMinHeight) child.style.minHeight = contentHeight + "px";
         child.setAttribute("data-responsive-narrow", "true");
       } else {
-        child.style.height = authoredHeight > 0 ? authoredHeight + "px" : "";
+        child.style.height = authoredHeight > 0 ? authoredHeight + taller + "px" : "";
         child.style.minHeight = "";
         child.removeAttribute("data-responsive-auto");
         child.removeAttribute("data-responsive-narrow");
@@ -3435,7 +3689,9 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       root: null,
       scaleWrap: null,
       staging: null,
-      viewSurfaceWidthPx: null
+      viewSurfaceWidthPx: null,
+      viewStyled: [],
+      viewShapes: []
     };
 
     safeBuild(state);
@@ -3565,6 +3821,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     state.contCounter = 0;
     state.autoPageCounter = 0;
     state.chainLayouts = {};
+    state.viewStyled = [];
+    state.viewShapes = [];
     state.rctx = null;
     if (state.staging && state.staging.parentNode) state.staging.parentNode.removeChild(state.staging);
     if (state.root && state.root.parentNode) state.root.parentNode.removeChild(state.root);
@@ -3841,12 +4099,15 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
           }
         }
         drawPrintGuides(state);
-        const fonts = state.root.querySelector('[data-fmdoc-fit]') && document.fonts && document.fonts.ready;
+        const fonts = document.fonts && (docOf(state).kind === "view" ? Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 1500))])
+          : state.root.querySelector('[data-fmdoc-fit]') && document.fonts.ready);
         return Promise.all([imagesReady(state.root), fonts]);
       })
       .then(() => {
         if (state.destroyed || !state.root) return null;
         fitTexts(state);
+        // Lines are counted again in the fonts they are shown in.
+        if (docOf(state).kind === "view" && state.viewSurfaceWidthPx) syncViewSectionWidths(state, state.viewSurfaceWidthPx);
         const scale = liveScale();
         if (state.scaleWrap && scale !== 1) {
           state.root.style.height = state.scaleWrap.offsetHeight * scale + "px";
