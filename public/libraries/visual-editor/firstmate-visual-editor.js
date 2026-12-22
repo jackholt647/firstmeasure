@@ -2006,13 +2006,41 @@
 /* The editor scrolls itself; its closed panel waits past the right edge and must not give this frame a scrollbar. */
 .fmwe-editor-canvas:has(> .fmde-shell-open) { overflow: clip; overflow-clip-margin: 24px; }
 .fmde-shell-open .fmwe-ch-under { border: 0; background: transparent; }
-.fmde-shell-open .fmwe-ch-rail { flex-basis: 76px; scrollbar-width: none; }
+/* Wide enough for its longest word ("Templates") on one line, as the framed rail. */
+.fmde-shell-open { --fmwe-open-rail: 86px; }
+.fmde-shell-open .fmwe-ch-rail { flex-basis: var(--fmwe-open-rail); scrollbar-width: none; }
 .fmde-shell-open .fmwe-ch-panel.hidden { margin-left: calc(-1 * var(--fmde-open-gap, 12px)); border: 0; background: transparent; box-shadow: none; }
 .fmde-shell-open .fmwe-ch-panel-clip { border-radius: 15px; }
 .fmde-shell-open .fmwe-ch-bottom { margin: 8px 12px 2px; border-radius: 12px; overflow-x: auto; scrollbar-width: none; }
-.fmde-shell-open.fmde-open-mid .fmwe-ch-panel:not(.hidden) { position: absolute; left: calc(76px + var(--fmde-open-gap, 12px)); top: 0; bottom: 0; width: min(320px, calc(100% - 92px)); max-width: none; z-index: 29; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
+.fmde-shell-open.fmde-open-mid .fmwe-ch-panel:not(.hidden) { position: absolute; left: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); top: 0; bottom: 0; width: min(320px, calc(100% - var(--fmwe-open-rail, 86px) - 16px)); max-width: none; z-index: 29; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
 .fmde-shell-open.fmde-open-mid .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
-.fmde-shell-open.fmde-open-small .fmwe-ch-rail { flex-basis: 58px; padding: 6px 3px; }
+.fmde-shell-open.fmde-open-small { --fmwe-open-rail: 58px; }
+.fmde-shell-open.fmde-open-small .fmwe-ch-rail { padding: 6px 3px; }
+
+/* ---- where the palette sits (chrome.palette, handle.setPalette; GP-709) ---- */
+/* left (the default): before the canvas. right: past the canvas and the right panel, its panel opening to its left.
+   top / bottom: a horizontal row over or under the canvas, its panel opening over the canvas. */
+.fmve-palette-right .fmde-body > .fmwe-ch-panel { order: 8; }
+.fmve-palette-right .fmde-body > .fmwe-ch-rail { order: 9; }
+.fmve-palette-right .fmde-root:not(.fmde-shell-open) > .fmde-body > :is(.fmwe-ch-rail, .fmwe-ch-panel) { border-right: 0; border-left: 1px solid #e4e7ec; }
+.fmve-palette-right .fmwe-ch-collapse { right: auto; left: -15px; border-left: 1px solid #e4e7ec; border-right: 0; border-radius: 9px 0 0 9px; box-shadow: -3px 0 8px rgba(16, 24, 40, .05); }
+.fmve-palette-right .fmwe-ch-collapse i { transform: scaleX(-1); }
+.fmve-palette-right .fmde-shell-open .fmwe-ch-panel.hidden { margin-left: 0; margin-right: calc(-1 * var(--fmde-open-gap, 12px)); }
+.fmve-palette-right .fmde-shell-open.fmde-open-mid .fmwe-ch-panel:not(.hidden) { left: auto; right: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); }
+.fmve-palette-right .fmde-shell-open.fmde-open-mid .fmde-inspector { right: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); }
+.fmwe-ch-hstrip { position: relative; z-index: 29; flex: none; display: flex; justify-content: center; min-width: 0; }
+.fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-rail { flex: 0 1 auto; flex-direction: row; align-items: center; max-width: 100%; padding: 4px 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-right: 0; }
+.fmve-chrome .fmde-root:not(.fmde-shell-open) .fmwe-ch-hstrip > .fmwe-ch-rail { flex: 1 1 auto; justify-content: center; border-bottom: 1px solid #e4e7ec; }
+.fmve-palette-bottom .fmde-root:not(.fmde-shell-open) .fmwe-ch-hstrip > .fmwe-ch-rail { border-bottom: 0; border-top: 1px solid #e4e7ec; }
+.fmwe-ch-hstrip .fmwe-ch-railbtn { flex: none; flex-direction: row; gap: 7px; padding: 7px 11px; }
+.fmwe-ch-hstrip .fmwe-ch-railbtn i { font-size: 13px; }
+.fmwe-ch-hstrip .fmwe-ch-railbtn span { white-space: nowrap; }
+.fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel:not(.hidden) { position: absolute; left: 0; right: auto; top: calc(100% + 8px); bottom: auto; width: 400px; max-width: min(400px, 100%); height: min(560px, 62vh); flex: none; z-index: 29; border: 1px solid #e4e7ec; border-radius: 14px; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
+.fmve-palette-bottom .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel:not(.hidden) { top: auto; bottom: calc(100% + 8px); }
+.fmwe-ch-hstrip > .fmwe-ch-panel.hidden, .fmwe-ch-hstrip .fmwe-ch-collapse { display: none; }
+.fmve-chrome .fmwe-ch-hstrip .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
+.fmve-palette-top .fmde-shell-open .fmwe-ch-hstrip { margin: 0 12px 8px; }
+.fmve-palette-bottom .fmde-shell-open .fmwe-ch-hstrip { margin: 8px 12px 0; }
 
 @media (max-width: 760px) {
   .fmwe-ch-panel { flex-basis: 300px; max-width: 300px; }
@@ -2063,6 +2091,8 @@
    *   notes: { get(), save(text, setStatus) } | null,   // bottom-bar notes hook; null (default) hides Notes
    *   upload: { ownerType, ownerId, collection },       // media-upload owner metadata
    *   fullscreenEl: element | fn                // what the ⤢ button fullscreens (default: the chrome root)
+   *   palette: 'left' | 'right' | 'top' | 'bottom'   // where the tools palette (Fields, Templates, Elements…) sits
+   *                                             // (GP-709); handle.setPalette(where) moves it later. Default left.
    * }
    */
   function mount(container, options = {}){
@@ -5106,6 +5136,31 @@
     }
     dockChromePaletteBelowEditorHeaders();
 
+    /* Where the palette sits (chrome.palette, GP-709): beside the canvas on the left or the right (past the right
+       panel), or as a row over or under the canvas. Only the palette moves; its tabs and panel stay the same. */
+    const PALETTE_PLACES = ['left', 'right', 'top', 'bottom'];
+    function placePalette(where){
+      const place = PALETTE_PLACES.includes(cleanText(where)) ? cleanText(where) : 'left';
+      const rail = root.querySelector('[data-ch-rail]');
+      const panel = root.querySelector('[data-ch-panel]');
+      const editorBody = stage.querySelector('.fmde-body');
+      const canvasColumn = editorBody?.querySelector(':scope > .fmwe-ch-canvas-column');
+      if (!rail || !panel || !editorBody || !canvasColumn) return;
+      state.palette = place;
+      PALETTE_PLACES.forEach((name) => rootEl.classList.toggle(`fmve-palette-${name}`, name === place));
+      let strip = canvasColumn.querySelector(':scope > .fmwe-ch-hstrip');
+      if (place === 'top' || place === 'bottom') {
+        if (!strip) { strip = doc.createElement('div'); strip.className = 'fmwe-ch-hstrip'; }
+        strip.append(rail, panel);
+        canvasColumn.insertBefore(strip, place === 'top' ? canvasColumn.firstChild : canvasColumn.querySelector(':scope > [data-ch-bottom]'));
+      } else {
+        editorBody.insertBefore(rail, canvasColumn);
+        editorBody.insertBefore(panel, canvasColumn);
+        strip?.remove();
+      }
+    }
+    placePalette(chromeOpts.palette);
+
     // ------------------------------------------------ mobile device preview
     const DEVICE_PRESETS = [
       { id: 'iphone-se', label: (globalThis.PlatformLanguage?.text("visual-editor","m_0ad3e59566ace1","iPhone SE") ?? "iPhone SE"), width: 375, height: 667, body_width_mm: 67.3, body_height_mm: 138.4 },
@@ -5500,6 +5555,8 @@
     handle.getChromeTab = () => state.chromeTab;
     handle.refreshChrome = () => { renderChromePanel(); renderPagesStrip(); };
     handle.refreshPages = renderPagesStrip;
+    handle.setPalette = placePalette;
+    handle.getPalette = () => state.palette || 'left';
     handle.sectionRect = (id) => {
       const rect = sectionScreenRect(sectionById(id));
       return rect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height } : null;

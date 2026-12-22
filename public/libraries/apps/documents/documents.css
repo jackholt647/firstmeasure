@@ -1301,15 +1301,21 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 /* GP-708: New script sits in the row of the search and Shown, the same height and on the same line (the row keeps the
    tools' space under it, so the button is not centred on it). */
 .fmdx-call-scripts .fmdx-list-toolsrow{display:flex;align-items:center;gap:8px;margin:0 0 14px}.fmdx-call-scripts .fmdx-list-toolsrow>[data-list-tools]{flex:1;min-width:0;margin:0}.fmdx-call-scripts .fmdx-list-toolsrow>.fmdx-btn{flex:none;height:38px;box-sizing:border-box;white-space:nowrap}
-/* The call script workspace (studio.js openScriptWorkspace, GP-708): the agentic flow's open layout (`canvas`), as
-   Templates' workspaces. One header row: the way back, the script's name, state and version, then Setup, Definition and
-   Publish at its end; under it the agent and the script's editor in a card of its own. */
-.fmdx-script-bar,.fmdx-script-bar-end{display:flex;align-items:center;gap:8px;min-width:0}
-.fmdx-script-bar .fmdx-doc-title-input{field-sizing:content;font-family:inherit;font-size:17px;font-weight:700;line-height:1.2;margin-left:-8px;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:8px;padding:5px 8px;background:transparent;min-width:80px;max-width:min(320px,30vw);width:auto}
-.fmdx-script-bar .fmdx-doc-title-input:hover,.fmdx-script-bar .fmdx-doc-title-input:focus{border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}
-.fmdx-script-bar-end .fmdx-btn{height:36px;box-sizing:border-box}
+/* The workflow and call script workspace (studio.js openScriptWorkspace, GP-709): the open layout of Templates' document
+   workspace. The editor (the document editor's `shell: open`) draws the one header row over the whole workspace: after
+   the way back the name, state and version, at the right its floating toolbar ending in Publish (Setup, Flow, Data &
+   behavior and Definition are in its menu). Under the row the page floats on the background, clear of the agent; the
+   settings panel opens beside it only while something is being changed, and the palette sits where WORKSPACE_PALETTE
+   says. */
 .fmdx-script-workspace{background:var(--fm-bg,#f8fafc)}
-.fmdx-script-screen{border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden;background:var(--fm-surface,#fff);box-shadow:0 10px 28px rgba(15,23,42,.06)}
-/* A phone: the row has the name, so Setup and Definition are their icons (Publish keeps its word). */
-.fmaf.is-phone .fmdx-script-bar-end .fmdx-btn:not(.primary){font-size:0;gap:0;width:36px;padding:0;justify-content:center}.fmaf.is-phone .fmdx-script-bar-end .fmdx-btn:not(.primary) i{font-size:13px}
-.fmaf.is-phone .fmdx-script-bar .fmdx-doc-title-input{font-size:15px;max-width:100%}.fmaf.is-phone .fmdx-script-bar .fmdx-chip{display:none}
+.fmdx-wf-open{height:100%;min-height:0;display:flex;flex-direction:column}
+.fmdx-wf-open>.fmdx-editor-canvas{flex:1;min-height:0;display:flex;flex-direction:column;overflow:visible}
+.fmdx-wf-open .fmde-shell-open>.fmde-body{margin-left:var(--fmaf-chat-room,0px);transition:margin-left .28s cubic-bezier(.2,.8,.25,1)}
+.fma-ws-resizing .fmdx-wf-open .fmde-body{transition:none}
+@media(prefers-reduced-motion:reduce){.fmdx-wf-open .fmde-body{transition:none}}
+.fmdx-wf-head{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-width:0;min-height:44px;padding-left:var(--fmaf-lead-room,0px)}
+.fmdx-wf-head .fmdx-doc-title-input{field-sizing:content;font-family:inherit;font-size:17px;font-weight:700;line-height:1.2;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:8px;padding:5px 8px;background:transparent;min-width:80px;max-width:min(420px,100%);width:auto;text-overflow:ellipsis}
+.fmdx-wf-head .fmdx-doc-title-input:hover,.fmdx-wf-head .fmdx-doc-title-input:focus{border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}
+.fmdx-wf-head>:not(.fmdx-doc-title-input){flex:none}
+.fmdx-wf-open .fmde-open-trail .fmdx-btn{height:32px;border-radius:10px;box-sizing:border-box;white-space:nowrap}
+.fmaf.is-phone .fmdx-wf-head .fmdx-doc-title-input{font-size:15px}.fmaf.is-phone .fmdx-wf-head .fmdx-chip{display:none}
