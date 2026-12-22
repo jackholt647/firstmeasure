@@ -341,7 +341,7 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
     await settle(page);
     assert.equal(await page.locator('.crm-head [data-layout="overview"]').getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'switching the layout is an unsaved view change');
+    assert.equal(await page.locator('.crm-savebar').isVisible(), false, 'switching the layout is not a change to save (GP-722)');
     // The default arrangement: pipeline (board), schedule (timeline), then summary and list sharing a row.
     let laid = await tiles(page);
     // The schedule widget's style is its own (overview-schedule.js).
