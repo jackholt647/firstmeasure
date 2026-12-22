@@ -357,18 +357,21 @@ export async function renamePresetViews(orgId: string, renames: { key: string; f
 /**
  * A setting added to a preset view after organizations had it: views of that preset that do not have the setting get
  * it. A view that has its own value keeps it, and so does one whose settings named in `when` were changed from these.
+ * An empty list in a view nobody has saved (revision 1) is the schema's default, not a choice, so it counts as not set;
+ * in a view someone saved it is their choice (every layout) and stays.
  */
 export async function addToPresetViews(orgId: string, additions: { key: string; definition: Partial<ViewDefinition>; when?: Record<string, unknown> }[]) {
   let changed = 0;
   const db = crmViewStore();
   // A view's additions are read against what was stored and written once, so one does not hide the next behind defaults.
   for (const key of [...new Set(additions.map(addition => addition.key))]) {
-    for (const row of await db.prepare("SELECT id,definition_json FROM crm_views WHERE organization_id=? AND preset_key=? AND deleted_at=''").all(orgId, key)) {
+    for (const row of await db.prepare("SELECT id,definition_json,revision FROM crm_views WHERE organization_id=? AND preset_key=? AND deleted_at=''").all(orgId, key)) {
       const stored = object(parse(row.definition_json, {}));
+      const unset = (value: unknown) => value === undefined || (Number(row.revision) === 1 && Array.isArray(value) && !value.length);
       const missing: JsonObject = {};
       for (const addition of additions.filter(addition => addition.key === key)) {
         if (Object.entries(addition.when || {}).some(([name, value]) => JSON.stringify(stored[name]) !== JSON.stringify(value))) continue;
-        const added = Object.fromEntries(Object.entries(addition.definition).filter(([name]) => stored[name] === undefined && missing[name] === undefined));
+        const added = Object.fromEntries(Object.entries(addition.definition).filter(([name]) => unset(stored[name]) && missing[name] === undefined));
         if (!Object.keys(added).length) continue;
         Object.assign(missing, added);
         changed++;

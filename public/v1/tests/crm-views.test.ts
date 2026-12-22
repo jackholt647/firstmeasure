@@ -171,6 +171,20 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   await crmViewStore().prepare("UPDATE crm_views SET definition_json='{\"layout\":\"board\",\"group_by\":\"stage_id\"}' WHERE organization_id=? AND preset_key='project_stages'").run(orgId);
   assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 1);
   assert.deepEqual((await client.request("GET", `${base}/views`)).views.find((v: any) => v.preset_key === "project_stages").definition.layouts, ["board"]);
+  // GP-730: the roofing Dashboard is its overview only, with no layout switch, in new and existing organizations.
+  const { DASHBOARD_VIEW } = await import("../crm/presets.js");
+  const dashboardLayouts = async () => (await client.request("GET", `${base}/views`)).views.find((v: any) => v.preset_key === "dashboard")?.definition.layouts;
+  assert.equal(await dashboardLayouts(), undefined, "an organization without the Dashboard is not given one");
+  await installPresetViews(orgId, [DASHBOARD_VIEW]);
+  assert.deepEqual(await dashboardLayouts(), ["overview"]);
+  for (const stored of ['{"layout":"overview"}', '{"layout":"overview","layouts":[]}']) {
+    await crmViewStore().prepare("UPDATE crm_views SET definition_json=?,revision=1 WHERE organization_id=? AND preset_key='dashboard'").run(stored, orgId);
+    assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 1, `installed as ${stored} and never saved`);
+    assert.deepEqual(await dashboardLayouts(), ["overview"]);
+  }
+  await crmViewStore().prepare("UPDATE crm_views SET definition_json='{\"layout\":\"overview\",\"layouts\":[]}',revision=revision+1 WHERE organization_id=? AND preset_key='dashboard'").run(orgId);
+  assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 0, "someone who turned every layout back on keeps them");
+  await crmViewStore().prepare("DELETE FROM crm_views WHERE organization_id=? AND preset_key='dashboard'").run(orgId);
   await client.request("PUT", `${base}/views/${created.view.id}/preference`, { pinned: false });
   views = (await client.request("GET", `${base}/views`)).views;
   assert.equal(views.find((v: any) => v.id === created.view.id).pinned, false);
