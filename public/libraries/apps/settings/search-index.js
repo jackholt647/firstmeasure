@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "558814f7f4da607a8060a557fee620e0e93b6c98c71429feabdc8373195f066a"
+      "cbfec28b8b4952acb82fdc00c19611299449ece585c286e73597cbf5a295dd28"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -16,15 +16,15 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/app-grid.js",
-      "b34eeccfc5809b907b0df6a13b476ae99074bc4162c56ee031671094b05c8809"
+      "bf4a1f422513d13e087b34ae9d3e4efdcc50c44a53675173faaa973484d99f47"
     ],
     [
       "libraries/apps/people/branches.js",
-      "c3652e134b2544c24ee408918c7f442a027e52ba14bd29f2b54372f451eac454"
+      "22118c8a450f9a2b82c9de2ea146c0b70b4f9d0037de322ff978f29525ea9fcc"
     ],
     [
       "libraries/apps/people/companies-page.js",
-      "632c748c522008cfcaedc9356c6850856aa4a8d2abaeab3bf045cac3c3c87dc8"
+      "207707bd894a0799f1964d6109a3333af0e7467559970d95bc2cf64fe2e3cd0f"
     ],
     [
       "libraries/apps/people/compensation-panel.js",
@@ -32,11 +32,11 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/departments-page.js",
-      "0b8e8ae75c6768b520c6a7e741636cbde08dc298893bcfc6e999d2a90cbb997b"
+      "612b895b6577458b6c36f4a129d01c1c19f280da91a0fdb23d0fcabbb266c483"
     ],
     [
       "libraries/apps/people/entity-modal.js",
-      "db86e657671586d77e06b1d22e726c01a30d1acdd07b2f6c9c1514a480d2c8cf"
+      "dc3ed8589e32a3d166f289c97f5db7e1c4bb120bc104e30beb5479f8587f8b71"
     ],
     [
       "libraries/apps/people/fields-panel.js",
@@ -44,7 +44,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/groups-page.js",
-      "a733236a5937c63ef43152d487207957c6f66d69292fddfc2dbe5b267246fac8"
+      "ffa81e1c5f70237dad2bd76bd8e4b3b29136e4536f63f559f5fdcf758dacc30f"
     ],
     [
       "libraries/apps/people/hover-card.js",
@@ -64,23 +64,23 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/pay-sheets-editor.js",
-      "2a3601cd7f720635c768e6907e9e58a2d2d697b3f806136c565ce3f8c449d84c"
+      "6753d6210f7d85b786ef3d2a2d907348e31296424035e33afae9200d8d485720"
     ],
     [
       "libraries/apps/people/pay-sheets-list.js",
-      "e57550e7655365f32dce44e7c629466b5693681c23cfdd163417d73a7da606e1"
+      "67b7a10269784999cbbf6deb420e742867141875cda1bbc307bfc23e53092517"
     ],
     [
       "libraries/apps/people/pay-sheets-model.js",
-      "a030eeefa6f3418347e22f2b6ea9b1a13655390d8bed0fa1051fddb581425fc7"
+      "f5d3a2072d373da838c734a70275941dc32f62f5709e2e8cfe7c586b5b2f7ab5"
     ],
     [
       "libraries/apps/people/people-data.js",
-      "4763a11c239fdccbb482909d433e509c042fb186263758ebc21c920272b71d9e"
+      "cb1b6e6b2f4087bb896a1e4984cd46ab51c55e8598d006c5fedf0ba4a625b484"
     ],
     [
       "libraries/apps/people/people-directory.js",
-      "a86cfe100c6ed3b8169463b37c13e20277f38f7cf2eeb3b4da6d507237452ae1"
+      "476602e0df30da1c4ab6b2bead3ab62d9985021b906a81537910a9fb23a0a295"
     ],
     [
       "libraries/apps/people/people-home.js",
@@ -92,7 +92,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/people-lists.js",
-      "ef7c717b5ecd1f769a7b77c5b54a58c443098f1ac0471e85bc17d15ad8f34e25"
+      "d1966c404f7f473cb9e5bea4193183235e5fb0e2a195014cd9c9ea6b41c2837d"
     ],
     [
       "libraries/apps/people/people-settings.js",
@@ -104,15 +104,11 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/slots.js",
-      "8a116a77db9e3feff86b1d16f00a2406b92db0bc68978d4a5cd0142d94e91059"
+      "5dc65297a503e3263c240a9149cfafa256bbbcfa73c77274495216a20b104beb"
     ],
     [
       "libraries/apps/people/users-page.js",
-      "be49258db4549165a24e1e70b91d5c9fd0c02dbf7200d4ec6cde543746c8a4d9"
-    ],
-    [
-      "libraries/apps/settings/api-agents.js",
-      "0ce97b5c82347b32eb74eeb88a1b927ba1f547340ce7438ae64c0498418555ad"
+      "eb709a894db9d9d9b16fc8d25be9fba49dcf4d50bab591b6199f39b8cb56514e"
     ],
     [
       "libraries/apps/settings/automations.js",
@@ -128,7 +124,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/connections.js",
-      "a6d9b367f7970507d02156dce3f06a4ca700d87b96efbf8fa11e6009627eabf7"
+      "4f9753b160062b02f98061e87ca967d8c37569f065ef13153da87f4a1f16a049"
     ],
     [
       "libraries/apps/settings/contacts.js",
@@ -140,7 +136,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/domains.js",
-      "cd84fcefea82fe6ab6b1b0e58169dcbac46d63ff7089ea35928e57cf56331c39"
+      "d33254904b4f8574d26d54834891f3938e39b23f20e76d52354c92781e63fdff"
     ],
     [
       "libraries/apps/settings/equipment.js",
@@ -149,10 +145,6 @@ window.FirstMateSettingsIndex = {
     [
       "libraries/apps/settings/feed.js",
       "58d233030d510d71c6a51379e6ecba0aae89d3137b98ae763e088d28d969c8ca"
-    ],
-    [
-      "libraries/apps/settings/forms.js",
-      "7837305d9d6e4baf5209b4b870d5e846f3368d86ac9b073713647524da425abd"
     ],
     [
       "libraries/apps/settings/live_chat.js",
@@ -188,11 +180,11 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/brand-kit/brand-kit.js",
-      "2fd114557d2c9553786e7dfbbdca98870169295e9e7214898d1fd67d9019d3e6"
+      "ef5d8e2d1149c81ff9250b22f347007194073c5bede4d8d1e3f038348f7cd4a0"
     ],
     [
       "libraries/custom-fields/firstmate-custom-fields.js",
-      "4c06bcabb2f0a1c8ac9f6e36a27b390258be3ea752fc8bcda564256f3bfa6d49"
+      "f9c71885489858ce537b4173f8b0a59f8d728b887e92f6df80f27bcc25703171"
     ],
     [
       "libraries/insights/firstmate-insights.js",
@@ -215,10 +207,560 @@ window.FirstMateSettingsIndex = {
     {
       "section": "api_access",
       "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Account",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Add a connection",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Add a source",
+      "description": "",
+      "kind": "heading",
+      "selector": "[data-ls-add-label=\"\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Advanced connector definition",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "All day",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"allDay\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
       "title": "API & agents",
       "description": "Connect your own AI agents and programs to FirstMate.",
       "view": "",
       "kind": "section",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "App-specific password",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-fmr-mask=\"\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "assistant",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Assistant",
+      "description": "",
+      "kind": "view",
+      "selector": "[data-view=\"assistant\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Available operations",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Button on posts",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"action\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Button opens",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"url\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Calendar",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"calendarId\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Calendar name",
+      "description": "Open in Google Calendar Remove this calendar",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Calendars",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Connection setup",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Connector definition",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-definition=\"\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Display name",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-name=\"\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Ends",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"end\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Events",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Feeds",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Go back",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-gcal-back-input=\"\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Google ID",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"username\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "How records are kept",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Invoices and payments",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Job costs",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Lead deliveries",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Lead intake",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Logo",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-logo=\"\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "New posts",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Notes",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"description\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Passwords and API keys",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Published data",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Reaches",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Read-only test response",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Recent deliveries i",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Recent notes",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Recent runs",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Sales tax lines",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"items\\.tax\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Sample calendars",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Search",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-cx-find=\"\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Send",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-gcal-events=\"\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Send records dated on or after",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"startDate\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Sign-in",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "sources",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Sources & deliveries",
+      "description": "",
+      "kind": "view",
+      "selector": "[data-view=\"sources\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Starts",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"start\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Test",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Title",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"summary\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "View rule",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Webhook URL",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "What do you want to connect",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "What it can do",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "What this connection does",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "What to send",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Who can watch",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"privacy\"]"
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Your connections",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Your sources",
+      "description": "",
+      "kind": "heading",
       "selector": ""
     },
     {
@@ -246,6 +788,16 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/phone-features/app-download.js",
       "title": "Get the FirstMate app",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "app_flags",
+      "tab": "Developer Settings",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "App Locations",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -304,6 +856,16 @@ window.FirstMateSettingsIndex = {
       "tab": "Developer Settings",
       "view": "",
       "source": "libraries/apps/settings/company.js",
+      "title": "Left column",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-placement=\"sidebar\"]"
+    },
+    {
+      "section": "app_flags",
+      "tab": "Developer Settings",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
       "title": "Manage My Apps",
       "description": "",
       "kind": "heading",
@@ -340,14 +902,44 @@ window.FirstMateSettingsIndex = {
       "selector": "[data-cap-view=\"presets\"]"
     },
     {
+      "section": "app_flags",
+      "tab": "Developer Settings",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Settings",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-placement=\"settings\"]"
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "About your company",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-assistant-field=\"custom_instructions\"]"
+    },
+    {
       "section": "assistant",
       "tab": "AI Agents",
       "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Activity feed",
-      "description": "Recent platform activity/events.",
+      "description": "Recent activity across the platform.",
       "kind": "control",
       "selector": "[data-assistant-key=\"scope\\.activity\"]"
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Add Clear all",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-memory-new=\"\"]"
     },
     {
       "section": "assistant",
@@ -394,7 +986,7 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Documents",
-      "description": "Proposals, invoices, contracts, reports.",
+      "description": "Proposals, invoices, contracts and reports.",
       "kind": "control",
       "selector": "[data-assistant-key=\"scope\\.documents\"]"
     },
@@ -403,10 +995,20 @@ window.FirstMateSettingsIndex = {
       "tab": "AI Agents",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "About your company",
-      "description": "Tell the assistant about your business: what you do, where you work, who your customers are and what matters to you.",
+      "title": "Instructions",
+      "description": "",
       "kind": "control",
-      "selector": "[data-assistant-field=\"custom_instructions\"]"
+      "selector": "[data-agent-instructions=\"\"]"
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Name",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-agent-name=\"\"]"
     },
     {
       "section": "assistant",
@@ -424,9 +1026,39 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Projects",
-      "description": "Project details, stages, contacts on projects.",
+      "description": "Project details, stages and contacts on projects.",
       "kind": "control",
       "selector": "[data-assistant-key=\"scope\\.projects\"]"
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Save Delete",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Save platform instructions",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-global-instructions=\"\"]"
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Saved memories",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "assistant",
@@ -444,7 +1076,7 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Send customer messages",
-      "description": "Send SMS/email to customers (always confirmed in the chat first). Also requires the Assistant Customer Messaging feature in Developer Settings.",
+      "description": "Send texts and emails to customers, always confirmed in the chat first. Also needs the Assistant Customer Messaging feature in Developer Settings.",
       "kind": "control",
       "selector": "[data-assistant-key=\"allow_messaging\"]"
     },
@@ -454,7 +1086,7 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Stats",
-      "description": "Metrics from the stats warehouse.",
+      "description": "Business metrics and reports.",
       "kind": "control",
       "selector": "[data-assistant-key=\"scope\\.stats\"]"
     },
@@ -464,9 +1096,19 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Take actions",
-      "description": "Create and complete to-dos, move pipeline stages, schedule project events, fire automation events.",
+      "description": "Create and complete to-dos, move pipeline stages, schedule project events and run automations.",
       "kind": "control",
       "selector": "[data-assistant-key=\"allow_actions\"]"
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Use saved memories",
+      "description": "Bring what the assistant remembers about you into your conversations.",
+      "kind": "control",
+      "selector": "[data-memory-enabled=\"\"]"
     },
     {
       "section": "assistant",
@@ -487,6 +1129,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "heading",
       "selector": ""
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Your preferences",
+      "description": "Bring what the assistant remembers about you into your conversations.",
+      "kind": "control",
+      "selector": "[data-user-instructions=\"\"]"
     },
     {
       "section": "automations",
@@ -1738,16 +2390,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Company",
       "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
-      "title": "Background",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "company",
-      "tab": "Company",
-      "view": "",
-      "source": "libraries/brand-kit/brand-kit.js",
       "title": "Circle",
       "description": "",
       "kind": "control",
@@ -1818,6 +2460,16 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
       "title": "Default font family",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/brand-kit/brand-kit.js",
+      "title": "Logo fill",
       "description": "",
       "kind": "control",
       "selector": ""
@@ -2414,570 +3066,10 @@ window.FirstMateSettingsIndex = {
     {
       "section": "connections",
       "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Account ID",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-lsa-customer-id=\"\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Add a source",
-      "description": "",
-      "kind": "heading",
-      "selector": "[data-ls-add-label=\"\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Advanced connector definition",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "All day",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"allDay\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "assistant",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Assistant",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-view=\"assistant\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Available operations",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Branches",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"branches\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Connection setup",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
       "title": "Connections",
       "description": "Manage API & agents, MCP, social posts, lead imports and calendar sync.",
       "view": "",
       "kind": "section",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Connections",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Connector definition",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-definition=\"\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Customer changes",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"send\\.customers\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Customers already in QuickBooks",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Display name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-name=\"\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Ends",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"end\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Find a service",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-library-search=\"\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Google Ads account",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-lsa-customer=\"\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Google Calendar",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Invoice lines go to item",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"items\\.sales\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Invoices",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"send\\.invoices\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Lead deliveries",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Lead intake",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Logo",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-logo=\"\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Manager account",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-lsa-login=\"\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Needs attention",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Notes",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"description\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Payments",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"send\\.payments\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Payments are deposited to",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"accounts\\.deposit\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Payments entered in QuickBooks",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"paymentsFromQuickBooks\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Processing fees are recorded to",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"accounts\\.fees\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Processor deposits and fees",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"send\\.deposits\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Processor payouts arrive in",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"accounts\\.bank\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Projects",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"projects\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Published data",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "QuickBooks Online",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Read-only test response",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Recent deliveries i",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Recent notes",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Recent runs",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Refunds",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"send\\.refunds\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Refunds are paid from",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"accounts\\.refunds\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Sales tax",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"tax\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Sales tax lines go to item",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"items\\.tax\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Send records dated on or after",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"startDate\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Setup",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "sources",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Sources & deliveries",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-view=\"sources\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Start with what you need",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Starts",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"start\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Tell Google when a lead is won or lost",
-      "description": "Sends Google's lead feedback once per lead when its opportunity is won (booked) or lost. Only outcomes after you turn this on are sent.",
-      "kind": "control",
-      "selector": "[data-lsa-feedbackfm_dynamic=\"\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "The sample calendar, as Google shows it",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "The sample company's books",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Title",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"summary\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "View rule",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Webhook URL",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "What goes to Google",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-gcal-events=\"\"]"
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "What this connection does",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Your sources",
-      "description": "",
-      "kind": "heading",
       "selector": ""
     },
     {
@@ -3979,755 +4071,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-feed-search=\"\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Accent",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.style\\.primary_color\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Adjustments",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Advanced",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Allowed websites",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Answer key",
-      "description": "Used by pricing and conditions.",
-      "kind": "control",
-      "selector": "[data-param=\"\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Ask for email",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-type=\"bool\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Ask for name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-type=\"bool\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Ask for phone",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-type=\"bool\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Availability",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Back",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.back_label\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Background",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.style\\.background_color\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Book up to",
-      "description": "Days ahead.",
-      "kind": "control",
-      "selector": "[data-type=\"number\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Button label",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.success\\.cta_label\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Button link",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.success\\.cta_url\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Code",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"calculation\\.source\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Colors",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Confirmation email",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Copy",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-copy-source=\"embed\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Copy Open",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-copy-source=\"link\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Corners",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.style\\.corners\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Currency",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.currency\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Custom calculation",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Danger zone",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Description, minimum and when to offer it",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Disclaimer",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.disclaimer\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Earliest booking",
-      "description": "Hours of notice you need.",
-      "kind": "control",
-      "selector": "[data-type=\"number\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Embed on any website",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Fine print",
-      "description": "Shown under the submit button.",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.fine_print\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Flow",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Font",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-font=\"\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Form name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-name=\"\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "title": "Forms and Workflows",
-      "description": "Website forms, call scripts and staff workflows.",
-      "view": "",
-      "kind": "section",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Header",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.style\\.header\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Header and shape",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Inside Sales",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Instant estimate",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Maximum",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-type=\"number\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Menu label",
-      "description": "What the New menu calls it, such as Lead or Service call.",
-      "kind": "control",
-      "selector": "[data-path=\"settings\\.staff\\.label\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Message",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.success\\.body\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Minimum",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-type=\"number\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Minimum price",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-type=\"number\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Next",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.next_label\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "On your FirstMate website",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Opening line",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"settings\\.customer_email\\.intro\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Options and prices",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Parameters (JSON)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-json=\"calculation\\.parameters\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Presentation",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Priced by",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.quantity\\.param\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Progress",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.progress\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Published,true",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-type=\"bool\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Required",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-type=\"bool\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Round to",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.round_to\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Sales Appointments",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Save",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-domains=\"\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Save to project field",
-      "description": "Optional. Writes the answer to this project custom field.",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Send a confirmation email",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"settings\\.customer_email\\.enabled\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Share a link",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Show company logo",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.style\\.logo_enabled\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Show in the New menu",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"settings\\.staff\\.enabled\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Shown as",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.quantity\\.label\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Staff entry",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Staff only (not on your website)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"settings\\.staff\\.only\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Standard",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Steps",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.layout\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Subject",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"settings\\.customer_email\\.subject\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Submit",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.submit_label\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Text",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.style\\.text_color\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Title",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presentation\\.success\\.title\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Tracking",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Tracking key",
-      "description": "Stored on each lead so you can report on where it came from.",
-      "kind": "control",
-      "selector": "[data-path=\"settings\\.tracking_key\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Typical size",
-      "description": "Used when it cannot be measured.",
-      "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.quantity\\.fallback\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Unit",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.quantity\\.unit\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Waste %",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.quantity\\.waste_percent\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "What is priced",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "When someone submits",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "lead_import",
@@ -7457,6 +6800,16 @@ window.FirstMateSettingsIndex = {
     {
       "section": "people",
       "tab": "People",
+      "view": "users",
+      "source": "libraries/apps/people/users-page.js",
+      "title": "Availability",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "people",
+      "tab": "People",
       "view": "",
       "source": "libraries/apps/people/branches.js",
       "title": "Branch",
@@ -7523,6 +6876,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-ps-input-field=\"label\"]"
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "",
+      "source": "libraries/apps/people/people-lists.js",
+      "title": "Canvassing team",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-type-canvassing=\"\"]"
     },
     {
       "section": "people",
@@ -11295,6 +10658,16 @@ window.FirstMateSettingsIndex = {
       "section": "scheduling",
       "tab": "Scheduling",
       "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Always visible to these permission sets",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
       "source": "libraries/appointment-booking/settings.js",
       "title": "Appointment presets",
       "description": "",
@@ -11336,6 +10709,16 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
+      "title": "Ask customers to confirm",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmEnabled\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
       "title": "Assign to",
       "description": "",
       "kind": "control",
@@ -11350,6 +10733,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "view",
       "selector": "[data-settings-subtab=\"scheduling\\:assignment\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "At",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmTimeValue\"]"
     },
     {
       "section": "scheduling",
@@ -11415,6 +10808,16 @@ window.FirstMateSettingsIndex = {
       "section": "scheduling",
       "tab": "Scheduling",
       "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Days before",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmDaysValue\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
       "source": "libraries/appointment-booking/settings.js",
       "title": "Department",
       "description": "",
@@ -11444,6 +10847,76 @@ window.FirstMateSettingsIndex = {
     {
       "section": "scheduling",
       "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Email",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmEmail\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Email body",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmEmailBody\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Email subject",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmEmailSubject\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "hours",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmWindow\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Hours before",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmOffsetValue\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "If there is no confirmation",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmNoResponse\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Messages",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
       "view": "availability",
       "source": "libraries/apps/settings/company.js",
       "title": "min",
@@ -11460,6 +10933,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-ss-min-notice=\"\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "min before",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmDeadline\"]"
     },
     {
       "section": "scheduling",
@@ -11495,11 +10978,31 @@ window.FirstMateSettingsIndex = {
       "section": "scheduling",
       "tab": "Scheduling",
       "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Portal link",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmPortal\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
       "source": "libraries/appointment-booking/settings.js",
       "title": "Preset name",
       "description": "",
       "kind": "control",
       "selector": "[data-preset-label=\"\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Required on new appointments",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmDefault\"]"
     },
     {
       "section": "scheduling",
@@ -11545,6 +11048,26 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
+      "title": "Send",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmMode\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Sending",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
       "title": "Sunday",
       "description": "",
       "kind": "control",
@@ -11565,10 +11088,40 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
+      "title": "Text message",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmSms\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Visible to",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csApptConfirmVisibility\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
       "title": "When an assignee is already booked",
       "description": "How many jobs an assignee can hold at once comes from its units.",
       "kind": "control",
       "selector": "[data-ss-assignee-overlap=\"\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Who sees confirmation status",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "sms",
