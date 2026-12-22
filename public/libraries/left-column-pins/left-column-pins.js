@@ -1166,7 +1166,8 @@
     saveColumnPlaces();
   }
 
-  // The left column as it stands: each pinned view's place is the app link above it.
+  // The left column as it stands: each pinned view's place is the app link above it. The shell calls it too, when an
+  // app is dragged past pinned views (GP-719).
   function saveColumnPlaces(){
     const places = pinPlaces();
     const order = [];
@@ -1369,6 +1370,7 @@
     setSubviewOrder,
     pinPlaces,
     placedSubviews,
+    saveColumnPlaces,
     // An app's dynamic subviews changed (a CRM view saved, renamed or deleted): draw the pins again.
     refresh:() => emitPinsUpdated(),
     open,
