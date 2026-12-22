@@ -1582,8 +1582,8 @@
 
   const EDITOR_CSS_V10 = "\n/* ---------- v10: shared table tools ---------- */\n" +
     ".fmde-profile-website .fmde-stage .fmdoc-view{background:transparent!important;box-shadow:none!important;border-radius:0!important;overflow:visible!important}\n" +
-    ".fmde-tb-host-actions{gap:8px!important;padding-inline:18px!important;margin-inline:8px}.fmde-device-seg .fmde-modebtn{display:grid;place-items:center;width:28px;min-width:28px;padding:0}.fmde-web-controls{width:32px;min-width:32px!important;padding:0!important}.fmde-host-publish{padding:0 16px!important;background:var(--fmde-accent)!important;color:var(--fmde-on-accent)!important}.fmde-host-publish:hover:not(:disabled){filter:brightness(.96)}.fmde-tb-host-actions+.fmde-tb-version{margin-left:8px;padding-left:14px!important}\n" +
-    ".fmde-site-chrome-control{display:flex;align-items:center;height:30px;border:1px solid var(--fmde-border);border-radius:7px;background:#fff;overflow:hidden}.fmde-site-chrome-control>i{display:grid;place-items:center;width:24px;color:var(--fmde-muted);font-size:11px}.fmde-site-chrome-select{width:92px;height:28px;min-width:0;padding:0 20px 0 2px;border:0;background:transparent;color:var(--fmde-text);font:600 11px Montserrat,Inter,ui-sans-serif,sans-serif;outline:0;text-overflow:ellipsis}.fmde-site-chrome-eye{width:28px;min-width:28px!important;height:28px!important;border-left:1px solid var(--fmde-border-soft)!important;border-radius:0!important;color:var(--fmde-muted)!important}.fmde-site-chrome-eye.active{background:var(--fmde-accent-soft)!important;color:var(--fmde-accent)!important}\n" +
+    ".fmde-tb-host-actions{gap:6px!important;padding-inline:10px!important;margin-inline:4px}.fmde-device-seg .fmde-modebtn{display:grid;place-items:center;width:28px;min-width:28px;padding:0}.fmde-web-controls{width:32px;min-width:32px!important;padding:0!important}.fmde-host-publish{padding:0 16px!important;background:var(--fmde-accent)!important;color:var(--fmde-on-accent)!important}.fmde-host-publish:hover:not(:disabled){filter:brightness(.96)}.fmde-tb-host-actions+.fmde-tb-version{margin-left:8px;padding-left:14px!important}\n" +
+    ".fmde-site-chrome-btn{display:inline-flex;align-items:center;gap:2px;padding:0 6px!important}.fmde-site-chrome-btn.fmde-site-chrome-off{color:var(--fmde-muted)}.fmde-site-chrome-caret{display:inline-flex;opacity:.65}.fmde-site-chrome-caret svg{width:10px;height:10px}.fmde-site-chrome-menu{min-width:210px}.fmde-site-chrome-switch{position:relative;flex:none;width:28px;height:16px;margin-left:auto;border-radius:9px;background:var(--fmde-border,#d0d5dd);transition:background .12s}.fmde-site-chrome-switch:after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.2);transition:transform .12s}.fmde-site-chrome-switch.on{background:var(--fmde-accent)}.fmde-site-chrome-switch.on:after{transform:translateX(12px)}.fmde-site-chrome-control{display:flex;align-items:center;height:30px;border:1px solid var(--fmde-border);border-radius:7px;background:#fff;overflow:hidden}.fmde-site-chrome-control>i{display:grid;place-items:center;width:24px;color:var(--fmde-muted);font-size:11px}.fmde-site-chrome-select{width:92px;height:28px;min-width:0;padding:0 20px 0 2px;border:0;background:transparent;color:var(--fmde-text);font:600 11px Montserrat,Inter,ui-sans-serif,sans-serif;outline:0;text-overflow:ellipsis}.fmde-site-chrome-eye{width:28px;min-width:28px!important;height:28px!important;border-left:1px solid var(--fmde-border-soft)!important;border-radius:0!important;color:var(--fmde-muted)!important}.fmde-site-chrome-eye.active{background:var(--fmde-accent-soft)!important;color:var(--fmde-accent)!important}\n" +
     ".fmde-table-picker-menu{width:auto;max-width:min(470px,calc(100vw - 16px));overflow:auto}.fmde-table-picker{display:grid;gap:8px;padding:7px}.fmde-table-picker-grid{display:grid;gap:3px}.fmde-table-picker-cell{width:19px;height:19px;padding:0;border:1px solid #cfd5dd;border-radius:2px;background:#fff;cursor:pointer}.fmde-table-picker-cell.active{border-color:var(--fmde-accent);background:var(--fmde-accent-soft)}.fmde-table-picker-label{text-align:center;color:#3c4043;font-size:12px;font-weight:700}\n" +
     ".fmde-table-context{min-width:246px}.fmde-table-context .fmde-menu-item:last-child{color:#c5221f}\n" +
     ".fmde-mode-doc.fmde-table-tools:not(.fmde-insp-collapsed) .fmde-inspector{display:flex;flex-direction:column;padding:0}.fmde-mode-doc.fmde-table-tools .fmde-insp-inspect{flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 10px}.fmde-mode-doc.fmde-table-tools .fmde-insp-collapse{display:inline-flex}\n" +
@@ -13129,7 +13129,10 @@
         if (hasDevice) {
           const current = typeof actions.getDevice === "function" ? actions.getDevice() : "desktop";
           const deviceSeg = el("div", { class: "fmde-modeseg fmde-device-seg", role: "group", "aria-label": "Preview size" });
-          [["mobile", "fa-mobile-alt", "Mobile preview"], ["desktop", "fa-desktop", "Desktop preview"]].forEach(function (spec) {
+          // Phone, tablet (GP-726) and desktop previews.
+          [["mobile", "fa-mobile-alt", "Mobile preview"],
+            ["tablet", "fa-tablet-alt", "Tablet preview"],
+            ["desktop", "fa-desktop", "Desktop preview"]].forEach(function (spec) {
             const button = el("button", { type: "button", class: "fmde-modebtn" + (current === spec[0] ? " active" : ""), html: iconSvg(spec[1]), title: spec[2], "aria-label": spec[2] });
             button.setAttribute("data-ed-device", spec[0]);
             button.addEventListener("click", function () {
@@ -13141,61 +13144,70 @@
           actionGroup.appendChild(deviceSeg);
         }
         if (hasSiteChrome) {
-          const chromeState = actions.getSiteChromePreview() || {};
-          [["header", "fa-window-maximize", "Header"], ["footer", "fa-window-minimize", "Footer"]].forEach(function (spec) {
-            const role = spec[0];
-            const value = chromeState[role] || {};
-            const options = Array.isArray(value.options) ? value.options : [];
-            const control = el("div", { class: "fmde-site-chrome-control", role: "group", "aria-label": spec[2] + " preview" });
-            control.setAttribute("data-ed-site-chrome", role);
-            control.appendChild(el("i", { class: "fas " + spec[1], "aria-hidden": "true" }));
-            const select = el("select", { class: "fmde-site-chrome-select", title: spec[2] + " variant", "aria-label": spec[2] + " variant" });
-            if (options.length) {
-              options.forEach(function (option) {
-                const optionEl = el("option", { value: option.id, text: option.title || spec[2] });
-                optionEl.selected = option.id === value.pageId;
-                select.appendChild(optionEl);
-              });
-            } else {
-              select.appendChild(el("option", { value: "", text: "No " + role }));
-              select.disabled = true;
-            }
-            const eye = el("button", {
-              type: "button",
-              class: "fmde-btn fmde-site-chrome-eye" + (value.visible !== false ? " active" : ""),
-              html: iconSvg(value.visible !== false ? "fa-eye" : "fa-eye-slash"),
-              title: (value.visible !== false ? "Hide " : "Show ") + role + " preview",
-              "aria-label": (value.visible !== false ? "Hide " : "Show ") + role + " preview",
-              "aria-pressed": value.visible !== false ? "true" : "false"
-            });
-            eye.disabled = !options.length || !value.pageId;
-            const syncEye = function (visible) {
-              eye.classList.toggle("active", visible);
-              eye.innerHTML = iconSvg(visible ? "fa-eye" : "fa-eye-slash");
-              eye.title = (visible ? "Hide " : "Show ") + role + " preview";
-              eye.setAttribute("aria-label", eye.title);
-              eye.setAttribute("aria-pressed", visible ? "true" : "false");
-            };
-            select.addEventListener("change", function () {
-              invokeDocumentAction("siteChromePreview", { role: role, pageId: select.value, visible: eye.classList.contains("active"), select: select }).then(function (updated) {
-                if (!updated) return;
-                if (updated.pageId) select.value = updated.pageId;
-                syncEye(updated.visible !== false);
-              });
-            });
-            eye.addEventListener("click", function () {
-              const visible = !eye.classList.contains("active");
-              syncEye(visible);
-              invokeDocumentAction("siteChromePreview", { role: role, pageId: select.value, visible: visible, button: eye }).then(function (updated) {
-                if (!updated) return;
-                if (updated.pageId) select.value = updated.pageId;
-                syncEye(updated.visible !== false);
-              });
-            });
-            control.appendChild(select);
-            control.appendChild(eye);
-            actionGroup.appendChild(control);
+          // The website's header and footer around the page: one button and one menu (GP-726). Each shows or hides, and
+          // a site with more than one of them picks which; a single one has no choice to show.
+          const roleLabel = function (role) {
+            return role === "header"
+              ? "Header"
+              : "Footer";
+          };
+          const chromeLabel = "Header and footer";
+          const chromeBtn = el("button", {
+            type: "button",
+            class: "fmde-btn fmde-site-chrome-btn",
+            html: iconSvg("fa-window-maximize") + '<span class="fmde-site-chrome-caret">' + iconSvg("chevdown") + "</span>",
+            title: chromeLabel,
+            "aria-label": chromeLabel,
+            "aria-haspopup": "menu",
+            "data-ed-site-chrome-menu": ""
           });
+          const setChrome = function (role, value, change) {
+            const next = Object.assign({ role: role, pageId: value.pageId || "", visible: value.visible !== false, button: chromeBtn }, change);
+            invokeDocumentAction("siteChromePreview", next).then(function () { syncChromeBtn(); });
+          };
+          const syncChromeBtn = function () {
+            const now = actions.getSiteChromePreview() || {};
+            const shown = ["header", "footer"].filter(function (role) { const v = now[role] || {}; return v.pageId && v.visible !== false; }).length;
+            chromeBtn.classList.toggle("fmde-site-chrome-off", shown === 0);
+          };
+          chromeBtn.addEventListener("click", function () {
+            const now = actions.getSiteChromePreview() || {};
+            const items = [];
+            ["header", "footer"].forEach(function (role, index) {
+              const value = now[role] || {};
+              const options = Array.isArray(value.options) ? value.options : [];
+              if (index) items.push("-");
+              items.push({ heading: roleLabel(role) });
+              if (!options.length || !value.pageId) {
+                items.push({ label: role === "header" ? "No header" : "No footer", icon: role === "header" ? "fa-window-maximize" : "fa-window-minimize", disabled: true });
+                return;
+              }
+              const visible = value.visible !== false;
+              items.push({
+                render: function () {
+                  const row = el("button", { type: "button", class: "fmde-menu-item" + (visible ? " checked" : ""), role: "menuitemcheckbox", "aria-checked": visible ? "true" : "false",
+                    html: '<span class="fmde-menu-ic">' + iconSvg(visible ? "fa-eye" : "fa-eye-slash") + '</span><span class="fmde-menu-label">' + esc("Show " + roleLabel(role).toLowerCase()) + '</span><span class="fmde-site-chrome-switch' + (visible ? " on" : "") + '"></span>' });
+                  row.setAttribute("data-ed-site-chrome", role);
+                  row.addEventListener("pointerdown", function (ev) { ev.preventDefault(); });
+                  row.addEventListener("click", function () { closeMenu(); setChrome(role, value, { visible: !visible }); });
+                  return row;
+                }
+              });
+              if (options.length > 1) {
+                options.forEach(function (option) {
+                  items.push({
+                    label: option.title || roleLabel(role),
+                    icon: role === "header" ? "fa-window-maximize" : "fa-window-minimize",
+                    checked: option.id === value.pageId,
+                    onClick: function () { setChrome(role, value, { pageId: option.id, visible: true }); }
+                  });
+                });
+              }
+            });
+            showMenu(chromeBtn, items, { className: "fmde-site-chrome-menu" });
+          });
+          syncChromeBtn();
+          actionGroup.appendChild(chromeBtn);
         }
         if (hasPublish) {
           const publish = el("button", { type: "button", class: "fmde-btn fmde-btn-labeled fmde-host-publish", html: iconSvg("fa-rocket") + `<span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_aa817c98b65c06","Publish") ?? "Publish")}</span>`, title: (globalThis.PlatformLanguage?.text("doc-editor","m_aa817c98b65c06","Publish") ?? "Publish"), "aria-label": "Publish", "data-ed-publish": "" });
