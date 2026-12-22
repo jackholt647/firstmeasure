@@ -309,9 +309,9 @@
       workflowDirty: false,
       workflowEditorHandle: null,    // FMWorkflowEditor (thin FMVisualEditor wrapper)
       workflowAgent: null,           // FMDocAgentPanel handle
-      workflowDraftPending: false,   // a call script's draft changed since it was last saved (GP-706)
-      scriptWorkspace: null,         // the call script workspace: null not opened yet, false unavailable, else its token
-      scriptWidgetEl: null,          // where the workspace draws the script's editor
+      workflowDraftPending: false,   // a workflow's or call script's draft changed since it was last saved (GP-706, GP-709)
+      scriptWorkspace: null,         // the workflow or call script workspace: null not opened yet, false unavailable, else its token
+      scriptWidgetEl: null,          // where the workspace draws the workflow's editor
       catalog: null,
       templates: null,
       themes: null,
@@ -2930,17 +2930,19 @@
       state.workflowDirty = false;
       renderWorkflowEditor(true);
       await loadCatalog();
-      const draft = scriptsOnly ? await readScriptDraft(state.workflow) : null;
+      const draft = await readScriptDraft(state.workflow);
       state.workflowDef = draft || (await workflowDefinition(state.workflow)) || blankWorkflowDefinition(state.workflow.name);
       if (state.destroyed || state.view !== 'workflow') return;
       if (draft) state.workflowDirty = true;
       renderWorkflowEditor(true);
+      sayWorkspaceBrief();
     }
 
-    // ── A call script's draft (GP-706) ───────────────────────────────────────
+    // ── A workflow's or call script's draft (GP-706, GP-709) ─────────────────
     // What its editor and its agent are changing, kept on the server (the workflow's `draft`) until it is published: the
     // editor saves it a moment after each change, and the agent's call_script_write leaves pages of lines that the editor
-    // lays out here (FMWorkflowEditor.stepFromLines) and saves as the definition.
+    // lays out here (FMWorkflowEditor.stepFromLines) and saves as the definition; a workflow's agent (workflow_write)
+    // leaves a whole definition.
     /** The script's draft definition (read fresh), or null when it has none. Pages the agent wrote are laid out and saved. */
     async function readScriptDraft(workflow){
       const id = cleanText(workflow?.id);
@@ -2961,7 +2963,7 @@
 
     let draftTimer = 0;
     function scheduleScriptDraft(){
-      if (!scriptsOnly) return;
+      if (!cleanText(state.workflow?.id)) return;
       state.workflowDraftPending = true;
       clearTimeout(draftTimer);
       draftTimer = setTimeout(() => void saveScriptDraft(), 800);
@@ -2971,13 +2973,13 @@
       clearTimeout(draftTimer);
       draftTimer = 0;
       const id = cleanText(state.workflow?.id);
-      if (!scriptsOnly || !id || !state.workflowDraftPending) return Promise.resolve();
+      if (!id || !state.workflowDraftPending) return Promise.resolve();
       const definition = currentWorkflowDefinition();
       if (!definition) return Promise.resolve();
       state.workflowDraftPending = false;
       return api().workflows.patch(orgId(), id, { draft: { definition: clone(definition), saved_at: new Date().toISOString() } })
         .then((res) => { const updated = objectValue(res?.workflow || res); if (cleanText(state.workflow?.id) === id) state.workflow = { ...state.workflow, revision: updated.revision, updated_at: updated.updated_at }; })
-        .catch((error) => { console.warn('[call scripts] the draft was not saved', error); });
+        .catch((error) => { console.warn('[workflows] the draft was not saved', error); });
     }
     /** After the agent answers: its new name and pages, when it changed them. */
     async function reloadScriptDraft(){
@@ -2992,7 +2994,8 @@
       const nameInput = root.querySelector('[data-wf-name]');
       if (nameInput && document.activeElement !== nameInput) nameInput.value = firstText(record.name);
       const draft = objectValue(record.draft);
-      if (!arrayValue(draft.pages).length) return;
+      // Pages a script's agent wrote, or a definition a workflow's agent wrote (GP-709); the editor's own saves are already on screen.
+      if (!arrayValue(draft.pages).length && !(cleanText(draft.by) === 'agent' && arrayValue(objectValue(draft.definition).steps).length)) return;
       const definition = await readScriptDraft(record);
       if (!definition || cleanText(state.workflow?.id) !== id) return;
       state.workflowDef = definition;
@@ -3001,11 +3004,21 @@
       void saveScriptDraft();
     }
 
-    // ── The call script workspace (GP-706) ───────────────────────────────────
+    // ── The workflow and call script workspace (GP-706, GP-709) ──────────────
     // A call script opens beside its agent: the agentic flow call_script_edit (comms/calls/script-agent.ts), the
-    // conversation on the left and the script's editor (the screen below) as its host widget. Without the agent it is
-    // the editor alone.
+    // conversation on the left and the script's editor (the screen below) as its host widget. A document workflow opens
+    // the same way, beside the agentic flow workflow_edit (documents/workflows/workflow-flow.ts), as templates open
+    // beside template_edit. Without the agent it is the editor alone.
     const CALL_SCRIPT_FLOW = 'call_script_edit';
+    const WORKFLOW_FLOW = 'workflow_edit';
+    /** "Describe it" in New workflow: said to the workspace's agent once the workflow is open in it. */
+    function sayWorkspaceBrief(){
+      const token = state.scriptWorkspace;
+      const brief = firstText(state.pendingAgentBrief);
+      if (!brief || !token || typeof token !== 'object' || !token.flow || !state.workflowDef) return;
+      state.pendingAgentBrief = null;
+      try { token.flow.say(brief); } catch (error) { console.warn('[workflows] the description was not told to the agent', error); }
+    }
     function closeScriptWorkspace(){
       const token = state.scriptWorkspace;
       state.scriptWorkspace = null;
@@ -3021,7 +3034,8 @@
       const token = { workflowId: cleanText(state.workflow?.id), bar: { name: bar('fmdx-script-bar'), end: bar('fmdx-script-bar-end') } };
       state.scriptWorkspace = token;
       root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-script-workspace" data-script-workspace><div class="fmdx-state" style="margin:auto;border:0;background:transparent"><div class="fmdx-spinner"></div></div></div></div>`;
-      const player = await agenticPlayer(CALL_SCRIPT_FLOW);
+      const flowId = scriptsOnly ? CALL_SCRIPT_FLOW : WORKFLOW_FLOW, widgetId = scriptsOnly ? 'script' : 'workflow';
+      const player = await agenticPlayer(flowId);
       if (state.scriptWorkspace !== token || state.view !== 'workflow') return;
       const host = root.querySelector('[data-script-workspace]');
       const fallback = () => { if (state.scriptWorkspace !== token) return; closeScriptWorkspace(); state.scriptWorkspace = false; renderWorkflowEditor(true); };
@@ -3029,13 +3043,13 @@
       host.innerHTML = '';
       try {
         token.flow = player.open(host, {
-          orgId: orgId(), flowId: CALL_SCRIPT_FLOW, subject: { call_script_id: token.workflowId }, open: 'script', card: true, canvas: true, paneFirst: true,
+          orgId: orgId(), flowId, subject: scriptsOnly ? { call_script_id: token.workflowId } : { workflow_id: token.workflowId }, open: widgetId, card: true, canvas: true, paneFirst: true,
           style: { chat_side: 'left', chat_width: 28 },
-          back: { label: st('call_scripts_title', 'Call scripts'), run: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); } },
+          back: { label: scriptsOnly ? st('call_scripts_title', 'Call scripts') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_back', 'Workflows') ?? 'Workflows'), run: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); } },
           bar: { before: token.bar.name, after: token.bar.end },
-          tabs: ['script'],
-          widgets: { script: {
-            label: () => st('call_scripts_script_tab', 'Script'),
+          tabs: [widgetId],
+          widgets: { [widgetId]: {
+            label: () => scriptsOnly ? st('call_scripts_script_tab', 'Script') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_tab', 'Workflow') ?? 'Workflow'),
             layout: 'padded', phone: 'pane',
             mount(el){
               state.scriptWidgetEl = el;
@@ -3054,8 +3068,9 @@
         });
         const handle = token.flow;
         token.releaseDock = window.PlatformAssistant?.dock?.host?.(handle.element, { tray: true, isOpen: () => !handle.chatHidden, toggle: () => handle.setChatHidden(!handle.chatHidden) }) || null;
+        sayWorkspaceBrief();
       } catch (error) {
-        console.warn('[call scripts] the script agent could not open; the editor without it', error);
+        console.warn('[workflows] the workspace agent could not open; the editor without it', error);
         fallback();
       }
     }
@@ -3346,10 +3361,10 @@
     function renderWorkflowEditor(force){
       if (state.view !== 'workflow') return;
       if (!canWorkflows()) { closeWorkflowEditor(); return; }
-      // A call script opens in its workspace, which draws this screen as its widget (GP-706).
-      if (scriptsOnly && state.scriptWorkspace == null) { void openScriptWorkspace(); return; }
-      const inWorkspace = scriptsOnly && !!state.scriptWidgetEl;
-      if (scriptsOnly && state.scriptWorkspace && !inWorkspace) return;
+      // A workflow or call script opens in its workspace, which draws this screen as its widget (GP-706, GP-709).
+      if (state.scriptWorkspace == null) { void openScriptWorkspace(); return; }
+      const inWorkspace = !!state.scriptWidgetEl;
+      if (state.scriptWorkspace && !inWorkspace) return;
       if (root.querySelector('[data-studio-workflow-screen]') && !force) return;
       destroyWorkflowEditorHandle();
       const workflow = state.workflow || {};
@@ -3399,7 +3414,7 @@
       });
       root.querySelector('[data-wf-setup]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('setup'));
       root.querySelector('[data-wf-definition]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('definition'));
-      // In the call script workspace the agent is the conversation beside the script, shown and hidden by the workspace's
+      // In the workspace the agent is the conversation beside the workflow or script, shown and hidden by the workspace's
       // own Agent button, so the header has none.
       root.querySelector('[data-wf-agent]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('agent'));
       root.querySelector('[data-wf-publish]')?.addEventListener('click', (event) => publishWorkflow(event.currentTarget));
