@@ -9,6 +9,7 @@ const runtime = await readFile(new URL("../../libraries/doc-workflow/firstmate-d
 const renderer = await readFile(new URL("../../libraries/doc-renderer/firstmate-doc-renderer.js", import.meta.url), "utf8");
 const widgets = await readFile(new URL("../../libraries/doc-widgets/firstmate-doc-widgets.js", import.meta.url), "utf8");
 const docEditor = await readFile(new URL("../../libraries/doc-editor/firstmate-doc-editor.js", import.meta.url), "utf8");
+const webEditor = await readFile(new URL("../../libraries/apps/web-editor/app.js", import.meta.url), "utf8");
 
 test("workflow builder is a thin wrapper around the shared visual editor", () => {
   assert.match(studio, /FMWorkflowEditor\.mount/);
@@ -152,4 +153,19 @@ test("the workflow workspace uses the open layout with a closed panel and a plac
   assert.match(visualEditor, /placePalette\(chromeOpts\.palette\);/);
   assert.match(visualEditor, /handle\.setPalette = placePalette;/);
   assert.match(visualEditor, /\.fmve-palette-right \.fmde-body > \.fmwe-ch-rail \{ order: 9; \}/);
+});
+
+// GP-726: the website page workspace matches the workflow workspace: palette on the right, a rail of icons only (its
+// words are tooltips), the header and footer behind one menu, and a tablet preview between phone and desktop.
+test("the website page workspace puts an icon-only palette on the right and previews a tablet", () => {
+  assert.match(webEditor, /\.\.\.\(state\.agentic \? \{ palette: 'right' \} : \{\}\),/);
+  assert.match(visualEditor, /\.fmde-shell-open \{ --fmwe-open-rail: 56px; \}/);
+  assert.match(visualEditor, /\.fmde-shell-open \.fmde-body > \.fmwe-ch-rail \.fmwe-ch-railbtn span \{ display: none; \}/);
+  assert.match(visualEditor, /data-ch-tab="\$\{esc\(tab\.id\)\}" title="\$\{esc\(tab\.label\)\}" aria-label="\$\{esc\(tab\.label\)\}"/);
+  assert.match(docEditor, /"data-ed-site-chrome-menu": ""/);
+  assert.doesNotMatch(docEditor, /el\("select", \{ class: "fmde-site-chrome-select"/);
+  assert.match(docEditor, /\["tablet", "fa-tablet-alt", "Tablet preview"\]/);
+  assert.match(webEditor, /state\.device === 'tablet' \? 820 : null/);
+  assert.match(visualEditor, /const DEFAULT_DEVICE_PRESET = \{ mobile: 'iphone-15', tablet: 'ipad-air' \};/);
+  assert.match(visualEditor, /return width > 0 && width <= 600;/);
 });
