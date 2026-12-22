@@ -1625,6 +1625,10 @@
     ".fmde-shell-open .fmde-stage,.fmde-shell-open.fmde-single-page .fmde-stage{padding:4px 12px 28px;gap:20px}\n" +
     ".fmde-shell-open .fmde-inspector,.fmde-shell-open.fmde-mode-doc .fmde-inspector{flex:0 0 336px;width:336px;min-width:0;max-width:none;box-sizing:border-box;border:1px solid var(--fmde-open-line);border-radius:16px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow:hidden}.fmde-shell-open.fmde-open-mid .fmde-inspector{transition:transform .28s cubic-bezier(.2,.8,.25,1),opacity .2s ease,visibility 0s}\n" +
     ".fmde-shell-open .fmde-insp-tabs{padding:8px 8px 0;border-bottom:1px solid var(--fmde-open-line)}\n" +
+    // Without host panels Inspect is the whole card: it scrolls when what it shows is taller than the room (GP-713).
+    ".fmde-shell-open.fmde-mode-visual:not(.fmde-has-panels):not(.fmde-insp-collapsed) .fmde-inspector{display:flex;flex-direction:column;padding:0}.fmde-shell-open.fmde-mode-visual:not(.fmde-has-panels) .fmde-insp-inspect{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 10px}\n" +
+    // panel: "selection": its X, at the card's top right over what scrolls.
+    ".fmde-shell-open:not(.fmde-open-mid) .fmde-inspector.fmde-insp-closable{position:relative}.fmde-insp-close{position:absolute;top:8px;right:8px;z-index:3;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:9px;background:var(--fmde-open-card);color:var(--fmde-muted);cursor:pointer}.fmde-insp-close:hover{background:var(--fmde-hover,rgba(16,24,40,.06));color:var(--fmde-text,inherit)}.fmde-insp-close:focus-visible{outline:2px solid var(--fmde-accent);outline-offset:1px}.fmde-insp-close svg{width:14px;height:14px}.fmde-insp-closable .fmde-insp-tabs{padding-right:44px}.fmde-insp-closable .fmde-inspector-head{padding-right:30px}\n" +
     ".fmde-shell-open.fmde-has-panels.fmde-insp-collapsed:not(.fmde-mode-preview) .fmde-inspector,.fmde-shell-open.fmde-preview-agent.fmde-insp-collapsed .fmde-inspector{display:flex;flex-direction:column;padding:0;margin-right:calc(-336px - var(--fmde-open-gap));visibility:hidden;pointer-events:none}\n" +
     ".fmde-shell-open .fmde-rail{border:1px solid var(--fmde-open-line);border-radius:16px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow:hidden}\n" +
     // The outline opens from the View menu; its button is only there to close it.
@@ -1685,10 +1689,13 @@
     // lead draws the host's own header (name, save state, Publish) at the left of the toolbar's row; menu returns the
     // host's own items for the menu button. Without it the editor is framed as it always was. panel: "closed" (GP-709):
     // the right panel starts closed at every size and opens only while it is in use (an item selected, a panel asked
-    // for, its button), and that is never kept as the person's preference for other editors.
+    // for, its button), and that is never kept as the person's preference for other editors. panel: "selection" (GP-713,
+    // the page workspace): closed in the same way, with no button for it: selecting or clicking an element opens it and
+    // only its X closes it.
     const shell = opts.shell && typeof opts.shell === "object" ? opts.shell : {};
     const openShell = opts.shell === "open" || shell.layout === "open";
-    const panelClosed = openShell && shell.panel === "closed";
+    const panelOnSelection = openShell && shell.panel === "selection";
+    const panelClosed = openShell && (shell.panel === "closed" || panelOnSelection);
     const state = {
       doc: opts.document ? M.deepClone(opts.document) : M.createDocument({}),
       widgetData: opts.widgetData || null,
@@ -2152,6 +2159,25 @@
       dom.inspector.appendChild(dom.inspTabs);
       dom.inspector.appendChild(dom.inspBody);
       dom.inspector.appendChild(dom.inspPanels);
+      if (panelOnSelection) {
+        // The panel opens from an element; its X is the only way to close it by hand.
+        dom.inspector.classList.add("fmde-insp-closable");
+        dom.inspClose = el("button", { type: "button", class: "fmde-insp-close", title: (globalThis.PlatformLanguage?.text("doc-editor","m_3742924668fb10","Close") ?? "Close"), "aria-label": (globalThis.PlatformLanguage?.text("doc-editor","m_3742924668fb10","Close") ?? "Close"), html: iconSvg("x") });
+        dom.inspClose.addEventListener("click", function () { setSideCollapsed("inspector", true, { temporary: true }); });
+        dom.inspector.appendChild(dom.inspClose);
+        // Clicking the element that is already selected opens it again.
+        dom.canvas.addEventListener("click", function (ev) {
+          if (!state.inspectorCollapsed || state.mode !== "visual" || !state.selection.length) return;
+          // The click lands on the overlay over the page: what is under it says whether it was the selected element.
+          const under = dom.canvas.ownerDocument.elementsFromPoint(ev.clientX, ev.clientY);
+          const onSelected = under.some(function (hit) {
+            if (hit.closest(".fmde-selbox")) return true;
+            const node = hit.closest("[data-node-id]");
+            return !!node && dom.stage.contains(node) && state.selection.indexOf(node.getAttribute("data-node-id")) !== -1;
+          });
+          if (onSelected) setSideCollapsed("inspector", false, { temporary: true });
+        });
+      }
       // Collapsible side panels: slim expand strips replace a collapsed panel
       // (state persists across mounts via localStorage — a workspace pref).
       dom.railExpand = el("button", { type: "button", class: "fmde-side-expand fmde-side-expand-left", title: (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel"), html: iconSvg("chevright") });
@@ -2606,7 +2632,9 @@
         dom.openPanelBtn = settings;
       }
       panelGroup.appendChild(dom.openPanelBtn);
-      dom.toolbar.appendChild(panelGroup);
+      // panel: "selection": no button, the panel follows what is selected.
+      if (panelOnSelection) dom.openPanelBtn = null;
+      else dom.toolbar.appendChild(panelGroup);
       // The host's own last controls (Save, Publish): one element, kept while the toolbar is drawn again for a mode.
       if (typeof shell.trail === "function") {
         if (!dom.openTrail) { dom.openTrail = el("div", { class: "fmde-tb-group fmde-open-trail" }); shell.trail(dom.openTrail); }
@@ -5014,7 +5042,9 @@
       if (selectedTable) state.activeInspTab = "table";
       else if (state.activeInspTab === "table") state.activeInspTab = state.mode === "visual" ? "inspect" : (state.sidePanels[0] ? String(state.sidePanels[0].id) : "inspect");
       if (trayOn) { /* the click that selected it opens the tray */ }
-      else if (selectedWidget && state.inspectorCollapsed) {
+      else if (panelOnSelection) {
+        if (changed && next.length && state.mode === "visual") setSideCollapsed("inspector", false, { temporary: true });
+      } else if (selectedWidget && state.inspectorCollapsed) {
         state.inspectorAutoOpened = true;
         setSideCollapsed("inspector", false, { automatic: true, temporary: true });
       } else if (!selectedWidget && state.inspectorAutoOpened) {
@@ -16242,9 +16272,10 @@
         return "inspect";
       }
       if (!tabs.some(function (t) { return t.id === state.activeInspTab; })) state.activeInspTab = tabs[0].id;
-      dom.inspTabs.hidden = false;
+      // One tab is not drawn as a tab (GP-713): the panel is simply what it shows.
+      dom.inspTabs.hidden = tabs.length < 2;
       dom.inspTabs.innerHTML = "";
-      for (const tab of tabs) {
+      for (const tab of tabs.length < 2 ? [] : tabs) {
         const btn = el("button", {
           type: "button",
           class: "fmde-rail-tab" + (tab.id === state.activeInspTab ? " active" : ""),
