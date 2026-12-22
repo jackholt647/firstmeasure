@@ -27,7 +27,13 @@ the phone agent bar.
   instead.
 - Whether it opens with an app: closed unless the app says
   `PlatformAssistant.dock.setDefault(tabId, true)`; a person's own open or close is kept
-  per app (`fma:dock:open:<tab>` in local storage).
+  per app (`fma:dock:open:<tab>` in local storage). Feedback does (GP-727,
+  `libraries/apps/feedback/app.js`). An app whose code loads when it is first opened may
+  say so after its tab shows; the assistant opens then.
+- The same default opens the classic tray (`tray`) on a desktop: the tray window opens
+  with the app until the person closes it there with the top bar button (kept the same
+  way), and leaving the app closes a tray it opened. A tray the person opened elsewhere is
+  never touched. `tests/assistant-open-by-default-browser.test.mjs` covers both.
 - An app that draws the assistant in its own workspace registers as a host,
   `PlatformAssistant.dock.host(element, { isOpen, toggle, setSide })`. While it is open the
   top bar button opens and closes that conversation and the column stays out of the way.
