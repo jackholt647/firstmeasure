@@ -4738,6 +4738,11 @@
   function sidebarAppLinks(){
     return [...document.querySelectorAll('#sidebarMainLinks .fm-link[data-sidebar-app]')];
   }
+  // Every row of the left column, apps and pinned views alike, top first.
+  function sidebarColumnLinks(){
+    return [...(document.getElementById('sidebarMainLinks')?.children || [])].filter((node) => node.classList.contains('fm-link'));
+  }
+  const sidebarColumnLayout = () => sidebarColumnLinks().map((node) => node.dataset.sidebarApp || node.dataset.subviewKey || node.dataset.tab || '').join('|');
   function endSidebarAppDrag(cancel = false){
     const drag = sidebarAppDrag;
     sidebarAppDrag = null;
@@ -4754,10 +4759,15 @@
     window.addEventListener('click', block, { capture:true, once:true });
     window.setTimeout(() => window.removeEventListener('click', block, { capture:true }), 400);
     const ids = sidebarAppLinks().map((node) => node.dataset.sidebarApp);
-    if (cancel || ids.join('|') === drag.before) {
-      if (ids.join('|') !== drag.before) renderTabs();
+    const moved = sidebarColumnLayout() !== drag.layout;
+    if (cancel || !moved) {
+      if (moved) renderTabs();
       return;
     }
+    // The column stays as it was dropped (GP-719): the pinned views keep the places they are shown in, so none of
+    // them moves in above or below the app after the save; then the apps' order is saved.
+    window.FirstMateLeftColumnPins?.saveColumnPlaces?.();
+    if (ids.join('|') === drag.before) return;
     Promise.resolve(saveSidebarAppOrder(ids)).catch((error) => window.PlatformUI?.showToast?.(error?.message || 'Could not update the sidebar.'));
   }
   function moveSidebarAppDrag(event){
@@ -4771,20 +4781,17 @@
       window.getSelection?.()?.removeAllRanges?.();
     }
     event.preventDefault();
-    const others = sidebarAppLinks().filter((node) => node !== drag.link);
+    // The app moves among every row the column shows, pinned views included, so it lands where the pointer lets go
+    // (GP-719: hiding the pinned views while dragging moved the rows under the pointer, and they came back on drop).
+    const others = sidebarColumnLinks().filter((node) => node !== drag.link);
     const before = others.find((node) => {
       const rect = node.getBoundingClientRect();
       return event.clientY < rect.top + rect.height / 2;
     });
-    // Pinned subviews are hidden while dragging and return with the save.
     const last = others.at(-1);
     if (before) {
       if (drag.link.nextElementSibling !== before) before.before(drag.link);
-    } else if (last) {
-      let tail = last;
-      while (tail.nextElementSibling?.classList.contains('fm-link-subview')) tail = tail.nextElementSibling;
-      if (tail !== drag.link && tail.nextElementSibling !== drag.link) tail.after(drag.link);
-    }
+    } else if (last && last.nextElementSibling !== drag.link) last.after(drag.link);
     drag.link.style.transform = 'none';
     const rect = drag.link.getBoundingClientRect();
     drag.link.style.transform = `translateY(${Math.round(event.clientY - drag.grabY - rect.top)}px)`;
@@ -4812,7 +4819,8 @@
       startY: event.clientY,
       grabY: event.clientY - link.getBoundingClientRect().top,
       started: false,
-      before: sidebarAppLinks().map((node) => node.dataset.sidebarApp).join('|')
+      before: sidebarAppLinks().map((node) => node.dataset.sidebarApp).join('|'),
+      layout: sidebarColumnLayout()
     };
     window.addEventListener('pointermove', moveSidebarAppDrag, true);
     window.addEventListener('pointerup', finishSidebarAppDrag, true);
@@ -4954,8 +4962,7 @@
       .fm-sidebar-app-move button:hover,.fm-sidebar-app-move button:focus-visible{background:#f1f3f5;color:var(--primary-readable,var(--primary,#d93025));outline:none}
       .fm-sidebar-app-move button:disabled{opacity:.3;cursor:default;background:transparent;color:#98a2b3}
       .sidebar-advanced-apps-open .fm-link[data-sidebar-app]{cursor:grab}
-      .fm-sidebar-apps-reordering .fm-link-subview{display:none}
-      .fm-sidebar-apps-reordering .fm-link[data-sidebar-app]{transition:none}
+      .fm-sidebar-apps-reordering .fm-link{transition:none}
       .fm-link.is-reordering{z-index:3;cursor:grabbing;background:#fff;box-shadow:0 8px 20px rgba(15,23,42,.18)}
       .fm-link.is-reordering .fm-sidebar-app-move{opacity:0!important}
       @media(min-width:821px){.sidebar.sidebar-compact.sidebar-manual:not(.sidebar-compact-expanded) .fm-sidebar-app-move,.sidebar.sidebar-compact.sidebar-manual:not(.sidebar-compact-expanded) .fm-sidebar-app-home{display:none}}
