@@ -641,7 +641,7 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
 });
 
 // GP-508: a view pinned to the left column is its own tab (left-column-pins.js): opened from its pin the CRM shows it
-// alone (its icon and name, no views menu, no settings); otherwise the CRM leaves it out of its menu and default view.
+// alone (its icon and name, no settings; its title opens the menu of the other views, GP-720); otherwise the CRM leaves it out of its menu and default view.
 // Settings › CRM's styles (settings/crm.js, company.js) never reach the CRM's header: they hid its title.
 const PINNED_HARNESS = HARNESS
   .replace("window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};", `window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;},getApp(id){return id==='portal.crm'?{id:'portal.crm',portalTabId:'crm'}:null;},escapeHtml:(v)=>String(v??'').replace(/[&<>"']/g,(c)=>'&#'+c.charCodeAt(0)+';')};
@@ -667,20 +667,29 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
     });
     assert.deepEqual(subviewIds, menuIds, 'only the menu\'s pinned views are subviews');
     assert.ok(menuIds.includes('view_new_leads') && allIds.length > menuIds.length, 'More views are left out');
-    assert.equal(await page.locator('.crm-view-pick.is-alone').count(), 1, 'the title names the view');
-    assert.equal(await page.locator('.crm-head [data-rail-toggle], .crm-head .crm-pick-caret').count(), 0, 'no views menu');
+    assert.equal(await page.locator('.crm-head .crm-view-pick .crm-pick-name').textContent(), 'Pipeline', 'the title names the view');
+    assert.equal(await page.locator('.crm-head .crm-view-pick').getAttribute('data-app-subview'), null, 'it is on the left column already');
     assert.equal(await page.locator('.crm-head [data-open-panel="settings"]').count(), 0, 'no settings');
+    // GP-720: its title is still the views menu, which lists only the views to go to.
+    await page.click('.crm-head .crm-view-pick');
+    await page.waitForSelector('.crm.rail-open');
+    assert.ok(await page.locator('.crm-rail [data-open-view="view_new_leads"]').count(), 'the other views are listed');
+    assert.equal(await page.locator('.crm-rail [data-new-view], .crm-rail [data-open-panel]').count(), 0, 'no New view or Insights');
     await shot(page, '17-pinned-view-alone');
-    // Leaving the pin for the CRM itself: the pinned view gives way to the default. The menu still lists it, its pin on
+    await page.evaluate(() => { window.__navigated = []; window.Portal.navigation.push = (patch) => window.__navigated.push(patch); });
+    await page.click('.crm-rail [data-open-view="view_new_leads"]');
+    assert.deepEqual(await page.evaluate(() => window.__navigated), [{ tab: 'crm', crmView: 'view_new_leads', crmPanel: null, pinnedView: null }], 'a view not pinned opens in the CRM, leaving the pin');
+    assert.equal(await page.locator('.crm.rail-open').count(), 0, 'the menu closes');
+    // Leaving the pin for the CRM itself: the pinned view gives way to the default (Dashboard, GP-716). The menu still lists it, its pin on
     // (GP-700), and the other views' pins are off.
     await page.evaluate(() => { window.__route = { tab: 'crm' }; window.dispatchEvent(new CustomEvent('fm:route-state:updated')); });
-    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'New leads');
+    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Dashboard');
     await settle(page);
     assert.equal(await page.locator('.crm-rail [data-open-view="view_pipeline"] .crm-rail-pin.is-on').count(), 1, 'the pinned view is in the menu with its pin on');
     assert.equal(await page.locator('.crm-rail [data-open-view="view_new_leads"] .crm-rail-pin.is-on').count(), 0, 'a view not on the left column has its pin off');
     const pinClick = () => page.evaluate(() => document.querySelector('.crm-rail [data-open-view="view_new_leads"] .crm-rail-pin').click());
     await pinClick();
-    assert.deepEqual(await page.evaluate(() => ({ pinned: window.FirstMateLeftColumnPins.isPinned('portal.crm:view_new_leads'), on: !!document.querySelector('.crm-rail [data-open-view="view_new_leads"] .crm-rail-pin.is-on'), name: document.querySelector('.crm-pick-name')?.textContent })), { pinned: true, on: true, name: 'New leads' }, 'its pin puts the view on the left column and the view stays on screen');
+    assert.deepEqual(await page.evaluate(() => ({ pinned: window.FirstMateLeftColumnPins.isPinned('portal.crm:view_new_leads'), on: !!document.querySelector('.crm-rail [data-open-view="view_new_leads"] .crm-rail-pin.is-on'), name: document.querySelector('.crm-pick-name')?.textContent })), { pinned: true, on: true, name: 'Dashboard' }, 'its pin puts the view on the left column and the view on screen stays');
     await pinClick();
     assert.equal(await page.evaluate(() => window.FirstMateLeftColumnPins.isPinned('portal.crm:view_new_leads')), false, 'and takes it off');
     assert.equal(await page.locator('.crm-rail [data-open-view="view_new_leads"]').getAttribute('data-app-subview'), 'portal.crm:view_new_leads', 'menu views can be dragged onto the left column');

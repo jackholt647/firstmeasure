@@ -75,8 +75,8 @@
 
   // ---- Views as left-column pins (GP-508) ------------------------------------------
   // Each saved view is a subview of the CRM (left-column-pins.js): dragged onto the left column it is its own tab, with
-  // the view's icon and name, the view alone and no views menu or settings; until it is unpinned the CRM leaves it out
-  // of its views menu and its default view. The views are the organization's data, so they are declared here from the
+  // the view's icon and name, the view alone and no settings, its title a menu of the other views (GP-720); until it is
+  // unpinned the CRM leaves it out of its views menu and its default view. The views are the organization's data, so they are declared here from the
   // last list read (kept on this device so a pin draws before the CRM opens) and the manifest marks `dynamicSubviews`.
   const APP_ID = 'portal.crm';
   const pins = () => window.FirstMateLeftColumnPins;
@@ -276,6 +276,18 @@
       return query();
     }
 
+    // From a view open alone (its pin), another view opens as its own pin would: alone when it is pinned too, else in
+    // the CRM with its views menu (GP-720). The route changes and the CRM follows it (the route handler, onSubviews).
+    function openFromAlone(id){
+      const view = viewById(id); if (!view) return;
+      setRailOpen(false);
+      if (view.id === aloneView()?.id) return;
+      const key = `${APP_ID}:${view.id.toLowerCase()}`;
+      const patch = { tab:'crm', crmView:view.id, crmPanel:null, pinnedView: pins()?.isPinned?.(key) ? key : null };
+      const options = { source:'crm-view', ownedKeys:Object.keys(patch) };
+      if (navigation?.navigate) navigation.navigate(patch, options); else navigation?.push?.(patch, options);
+    }
+
     function openPanel(panel){
       if (panel === 'settings') return openSettings();
       state.panel = panel; closeDrawer(false); state.selected.clear(); setRailOpen(false);
@@ -349,6 +361,8 @@
       // Every view is listed, those on the left column too (GP-700): the pin at the right of each says whether it is
       // there and puts it there or takes it off.
       const shown = state.views;
+      // A view open alone (from its pin) lists only the views to go to: no New view, lists or Insights (GP-720).
+      const alone = !!aloneView();
       const pinned = shown.filter((v) => v.pinned);
       const others = shown.filter((v) => !v.pinned && !v.hidden);
       const onLeft = new Set(arr(pins()?.pinnedKeys?.()));
@@ -367,14 +381,14 @@
         <div class="crm-rail-scroll">
           <div class="crm-rail-section"><span>${esc(term('crm.views', 'Views'))}</span></div>
           ${pinned.map(viewItem).join('') || `<p class="crm-dim" style="padding:4px 10px">${esc(L('no_pinned', 'Pin a view to keep it here.'))}</p>`}
-          <button type="button" class="crm-rail-item crm-rail-add" data-new-view><i class="fas fa-plus" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('new_view', 'New view'))}</span></button>
+          ${alone ? '' : `<button type="button" class="crm-rail-item crm-rail-add" data-new-view><i class="fas fa-plus" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('new_view', 'New view'))}</span></button>`}
           ${others.length ? `<div class="crm-rail-section"><span>${esc(L('more_views', 'More views'))}</span></div>${others.map(viewItem).join('')}` : ''}
-          ${listsRailHtml()}
+          ${alone ? '' : `${listsRailHtml()}
           <div class="crm-rail-section"><span>${esc(L('insights', 'Insights'))}</span></div>
           ${panelItem('reports', 'fa-chart-bar', term('crm.funnel', 'Funnel'), feature('funnel'))}
           ${panelItem('duplicates', 'fa-clone', L('duplicates', 'Duplicates'))}
           ${panelItem('sources', 'fa-sitemap', term('crm.sources', 'Sources'), feature('sources'))}
-          ${panelItem('settings', 'fa-gear', L('crm_settings', 'CRM settings'), state.meta?.can_share_views === true).replace('class="crm-rail-item"', 'class="crm-rail-item crm-rail-phone-only"')}
+          ${panelItem('settings', 'fa-gear', L('crm_settings', 'CRM settings'), state.meta?.can_share_views === true).replace('class="crm-rail-item"', 'class="crm-rail-item crm-rail-phone-only"')}`}
         </div>`;
       if (focusKey) rail.querySelector(focusKey)?.focus({ preventScroll:true });
     }
@@ -446,7 +460,7 @@
      * On a phone the view picker is the portal's top bar (GP-710): the bar shows the open view's icon and name with a
      * caret and opens the views menu, and the in-page title is the page title it replaces (data-fm-page-title, hidden
      * on a phone while the bar shows a title), so the header keeps one line. A panel (Funnel, Duplicates, Sources) has
-     * nothing else in its header on a phone, so the header goes too (crm.css). A view open alone has no picker.
+     * nothing else in its header on a phone, so the header goes too (crm.css). A view open alone keeps its picker (GP-720).
      */
     function showTopBarTitle(head, titleSlot, icon, name){
       const bar = window.Portal?.mobileHeader;
@@ -455,7 +469,7 @@
       head.classList.toggle('is-panel', on && state.panel !== 'view');
       if (!bar?.set) return;
       if (!on) { bar.clear?.(APP_ID); return; }
-      bar.set(APP_ID, { title: name, icon, menu: aloneView() ? null : topBarMenu, expanded: host.classList.contains('rail-open') });
+      bar.set(APP_ID, { title: name, icon, menu: topBarMenu, expanded: host.classList.contains('rail-open') });
     }
     /** The view picker on screen: the title, or on a phone the top bar's title (GP-710). */
     function pickerControl(){ const pick = host.querySelector('.crm-view-pick'); return pick?.getClientRects().length ? pick : document.querySelector('#mobTabHeading.is-menu') || pick; }
@@ -473,10 +487,10 @@
     function titleHtml(icon, name, count = '', tag = ''){
       const inner = `<span class="crm-pick-icon" aria-hidden="true"><i class="fas ${esc(icon)}"></i></span>
         <span class="crm-pick-text"><span class="crm-pick-line"><span class="crm-pick-name">${esc(name)}</span>${tag}</span>${count ? `<span class="crm-count">${esc(count)}</span>` : ''}</span>`;
-      // A view opened from its pin is its own tab: its icon and name, no picker (GP-508).
-      if (aloneView()) return `<div class="crm-title"><h2><span class="crm-view-pick is-alone" title="${esc(name)}">${inner}</span></h2></div>`;
-      // The open saved view can be dragged from its title onto the left column too.
-      const subview = state.panel === 'view' && state.draft?.id ? ` data-app-subview="${esc(`${APP_ID}:${state.draft.id.toLowerCase()}`)}"` : '';
+      // A view opened from its pin is its own tab, titled with its icon and name; its title still opens the views menu,
+      // which then lists the other views to go to (GP-720). The open saved view can be dragged from its title onto the
+      // left column, unless it is there already.
+      const subview = state.panel === 'view' && state.draft?.id && !aloneView() ? ` data-app-subview="${esc(`${APP_ID}:${state.draft.id.toLowerCase()}`)}"` : '';
       return `<div class="crm-title"><h2><button type="button" class="crm-view-pick" data-rail-toggle${subview} aria-haspopup="true" aria-controls="crm-views-menu" aria-expanded="${host.classList.contains('rail-open')}" title="${esc(name)}">
         ${inner}
         <i class="fas fa-chevron-down crm-pick-caret" aria-hidden="true"></i></button></h2></div>`;
@@ -1205,7 +1219,7 @@
       const d = t.dataset;
       if (d.railToggle !== undefined) { setRailOpen(!host.classList.contains('rail-open')); return; }
       if (d.pinView) { event.preventDefault(); event.stopPropagation(); return toggleLeftPin(d.pinView); }
-      if (d.openView) return openView(d.openView);
+      if (d.openView) return aloneView() ? openFromAlone(d.openView) : openView(d.openView);
       if (d.openPanel) return openPanel(d.openPanel);
       if (d.newView !== undefined) return openNewView(t);
       if (d.layout) {
