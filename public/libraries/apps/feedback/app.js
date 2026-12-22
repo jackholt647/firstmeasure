@@ -4,9 +4,15 @@
   const runtime = window.FirstMateEmbeddableApps;
   if (!runtime?.registerApp) return;
 
+  // Feedback opens with its assistant (GP-727): docked beside the page or the classic tray, until the person closes it
+  // here with the agent button, which is kept for this app (docs/architecture/assistant-dock.md).
+  const openAssistantByDefault = () => window.PlatformAssistant?.dock?.setDefault?.('feedback', true);
+  openAssistantByDefault();
+
   function mount(context = {}){
     const root = context.roots?.main || context.root;
     if (!root) return {};
+    openAssistantByDefault();
     const navigation = window.Portal?.navigation;
     const feedback = window.FirstMateFeedbackSettings;
     const view = (route = {}) => ['delivery', 'workflow', 'responses'].includes(route.feedbackView) ? route.feedbackView : 'responses';
