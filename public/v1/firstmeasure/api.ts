@@ -65,6 +65,7 @@ import { blindEditorQaIdentity } from "./editor_transport.js";
 
 
 import { getAppleKeyInfo, setAppleKey } from "./apple.js";
+import { requestAutoDraft, startAutoDraft, wantsAutoDraft } from "./auto_draft.js";
 
 import { FIRSTMEASURE_FILE_NAMES, PDF_FILE_NAMES, firstMeasurePointValueForComplexity, type PdfSlot } from "./constants.js";
 
@@ -1151,6 +1152,7 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
 
   registerFirstMeasureJobHandler("report.release", runBackgroundReportReleaseJob);
 
+  startAutoDraft(app);
   startFirstMeasureJobRuntime(app.log);
 
   startReportReleaseHoldProcessor(app);
@@ -2211,6 +2213,7 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
       await patchManifest(projectId, { previous_report_candidate: previousReportCandidate });
 
     }
+    if (!exterior && !reordered && wantsAutoDraft(rawBody)) await requestAutoDraft(projectId);
 
     const shouldProcessAsync = rawBody.process_async === true;
 

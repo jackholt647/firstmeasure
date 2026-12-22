@@ -318,6 +318,7 @@ export async function createProject(input: JsonObject & { address: string }, opt
     cc_emails: Array.isArray(input.cc_emails) ? input.cc_emails.map((value) => String(value)) : [],
     tech_notes: input.tech_notes == null ? null : String(input.tech_notes),
     amount_charged: typeof input.amount_charged === "number" ? input.amount_charged : 0,
+    ...(input.auto_draft === true ? { auto_draft: true } : {}),
     report_mode: input.report_mode == null ? "full" : String(input.report_mode),
     charge_token: input.charge_token == null ? null : String(input.charge_token),
     public_api: asRecord(input.public_api),

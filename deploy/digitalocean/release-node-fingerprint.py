@@ -49,6 +49,8 @@ NODE_READS = (
     'public/measure/internal/editor_scripts/exterior_geometry.js',
     'public/measure/internal/editor_scripts/exterior_pdf.js',
     'public/measure/internal/editor_scripts/vendor/',
+    # firstmeasure/auto_draft.ts: the drafting pipeline is loaded from here.
+    'public/measure/internal/.auto_draft/',
     # firstmeasure/api.ts, queue.ts, apple.ts, internal/data_agent.ts: legacy config and data.
     'public/measure/internal/config/',
     'public/measure/internal/users/',
@@ -66,6 +68,7 @@ NODE_READS = (
 READERS = (
     'public/v1/firstmeasure/api.ts',
     'public/v1/firstmeasure/apple.ts',
+    'public/v1/firstmeasure/auto_draft.ts',
     'public/v1/firstmeasure/pdf_runtime.ts',
     'public/v1/firstmeasure/queue.ts',
     'public/v1/development/demo-history/run.ts',

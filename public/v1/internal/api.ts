@@ -1313,7 +1313,7 @@ async function findIdentityByEmailOrNull(email: string) {
   }
 }
 
-async function ensureInternalUserPlatformLogin(user: JsonObject, input: JsonObject = {}) {
+export async function ensureInternalUserPlatformLogin(user: JsonObject, input: JsonObject = {}) {
   const passwordMaterial = await passwordMaterialForInternalUser(user, input);
   const email = cleanText(user.email || input.email).toLowerCase();
   if (!email) throw badRequest("missing_email", "An email is required to create a login.");
