@@ -1873,7 +1873,24 @@
       }
       return byRef;
     }
+    /** The arrows a click stands for: the one under it and every arrow into the same board sharing that stretch. */
+    function arrowHits(path, event){
+      // Arrows into one board share their last stretch: a click there stands for every arrow under the pointer.
+      const under = (document.elementsFromPoint?.(event.clientX, event.clientY) || []).filter((el) => el.classList?.contains('crm-ov-bhit') && host.contains(el));
+      // Only those into the same board as the one clicked: lines to other boards running close by are not this arrow.
+      return [path, ...under.filter((el) => el !== path && el.dataset.to === path.dataset.to)].filter((el, i, all) => all.findIndex((x) => x.dataset.from === el.dataset.from && x.dataset.to === el.dataset.to) === i);
+    }
+    const arrowKeyOf = (hits) => hits.map((el) => `${el.dataset.from}>${el.dataset.to}`).sort().join(' ');
+    // GP-712: a second click on the arrow whose drop-down is open closes it. The popover is anchored to a pin, so the
+    // press on the arrow closes it as "outside"; that press is noted here (before the popover's own listener runs) and
+    // the click that follows it opens nothing.
+    let arrowKey = '', arrowAgain = null;
+    const onArrowDown = (event) => {
+      const path = event.target?.closest?.('.crm-ov-bhit');
+      arrowAgain = path && host.contains(path) && arrowKey && arrowKeyOf(arrowHits(path, event)) === arrowKey ? { key: arrowKey, at: event.timeStamp } : null;
+    };
     function closeArrow(){
+      document.removeEventListener('pointerdown', onArrowDown, true); arrowKey = '';
       const p = arrowPop; arrowPop = null; p?.close?.();
       arrowPin?.remove(); arrowPin = null;
       for (const el of host.querySelectorAll('.is-lit')) el.classList.remove('is-lit');
@@ -1881,11 +1898,10 @@
       svg?.querySelector(':scope > .crm-ov-hot.is-arrow')?.remove(); svg?.classList.remove('has-arrow');
     }
     function openArrow(path, event){
+      const hits = arrowHits(path, event), key = arrowKeyOf(hits), again = arrowAgain; arrowAgain = null;
+      if (arrowPop?.open && arrowKey === key) { closeArrow(); return; }
       closeArrow(); closeBoardPop?.();
-      // Arrows into one board share their last stretch: a click there stands for every arrow under the pointer.
-      const under = (document.elementsFromPoint?.(event.clientX, event.clientY) || []).filter((el) => el.classList?.contains('crm-ov-bhit') && host.contains(el));
-      // Only those into the same board as the one clicked: lines to other boards running close by are not this arrow.
-      const hits = [path, ...under.filter((el) => el !== path && el.dataset.to === path.dataset.to)].filter((el, i, all) => all.findIndex((x) => x.dataset.from === el.dataset.from && x.dataset.to === el.dataset.to) === i);
+      if (again?.key === key && event.timeStamp - again.at < 1500) return;
       const whys = hits.map((el) => arrowReasons.get(`${el.dataset.from}>${el.dataset.to}`)).filter(Boolean); if (!whys.length) return;
       const from = path.dataset.from, to = path.dataset.to, froms = [...new Set(hits.map((el) => el.dataset.from))];
       const why = { templates: [...new Set(whys.map((w) => text(w.template_id)).filter(Boolean))], refs: [...new Set(whys.flatMap((w) => arr(w.refs)))], steps: whys.flatMap((w) => arr(w.steps)).filter((st, i, all) => all.findIndex((x) => x.node_id === st.node_id) === i) };
@@ -1929,6 +1945,7 @@
         const b = ev.target.closest('[data-ov-arrow-ref]'); if (!b) return;
         const ref = b.dataset.ovArrowRef, a = known.get(ref); closeArrow(); openEditor({ ref }, a);
       });
+      document.addEventListener('pointerdown', onArrowDown, true); arrowKey = key;
       arrowPop = window.FirstMateDashboard?.popover?.(arrowPin, el, { tray: () => phoneMode, width: 320, from: host, placement: 'below', align: 'center', bounds: boundsOf(host), point: { x: event.clientX, y: event.clientY }, onClose: () => { if (arrowPop) { arrowPop = null; closeArrow(); } } });
       if (!arrowPop) { closeArrow(); return; }
       el.querySelector('button')?.focus({ preventScroll: true });
