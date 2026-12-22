@@ -18,7 +18,7 @@ const HARNESS = `<!doctype html><html><head><meta charset="utf-8">
 <script>
 const D = window.FirstMateDashboard;
 const kinds = D.registry();
-window.mounts = {}; window.updates = {}; window.resizes = {};
+window.mounts = {}; window.updates = {}; window.resizes = {}; window.mountWidths = {};
 const svg = (d) => '<svg viewBox="0 0 120 60"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="3"/></svg>';
 function simple(kind, extra = {}){
   kinds.register(kind, { title: kind[0].toUpperCase() + kind.slice(1), icon: 'fa-chart-line', description: 'A ' + kind, thumbnail: (style) => svg(style === 'b' ? 'M10 50 L60 10 L110 50' : 'M10 30 L110 30'),
@@ -26,6 +26,7 @@ function simple(kind, extra = {}){
     key: (ctx) => '7 things',
     mount(host, ctx){
       window.mounts[ctx.id] = (window.mounts[ctx.id] || 0) + 1;
+      if (!(ctx.id in window.mountWidths)) window.mountWidths[ctx.id] = { host: host.clientWidth, ctx: ctx.width };
       host.innerHTML = '<div class="probe">' + ctx.kind + ' ' + ctx.style + ' ' + JSON.stringify(ctx.options) + '</div>';
       return { update(next){ window.updates[next.id] = (window.updates[next.id] || 0) + 1; host.querySelector('.probe').textContent = next.kind + ' ' + next.style + ' ' + JSON.stringify(next.options); },
                resize(size){ window.resizes[ctx.id] = size.width; } };
@@ -97,6 +98,20 @@ test('rows from spans, fill height, unbound state, and updates never remount', a
   const w3 = await page.evaluate(() => window.widgets.find((w) => w.id === 'w3'));
   assert.deepEqual([w3.style, w3.metric, w3.time_preset], ['b', 'm3', 'last_30']);
   assert.equal(await page.evaluate(() => window.mounts.w3), 2, 'a new style mounts the kind again (its own drawing)');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('a widget mounts at its tile\'s real width, never in a one-column tile first (GP-723)', async () => {
+  const page = await open();
+  const widths = await page.evaluate(() => window.mountWidths);
+  const bodies = Object.fromEntries(await page.$$eval('.fmd-tile', (ts) => ts.map((t) => [t.dataset.fmdWidget, t.querySelector('.fmd-body').clientWidth])));
+  for (const id of ['w1', 'w2', 'w3']) {
+    assert.ok(widths[id], `${id} mounted`);
+    assert.ok(Math.abs(widths[id].host - bodies[id]) <= 2, `${id} mounted ${widths[id].host} px wide, its body is ${bodies[id]} px`);
+    assert.ok(Math.abs(widths[id].ctx - bodies[id]) <= 2, `${id}'s ctx.width at mount (${widths[id].ctx}) is its body's width (${bodies[id]})`);
+  }
+  assert.ok(widths.w1.host > 900, 'the full-width widget is wide at mount');
   assert.deepEqual(page.errors, []);
   await page.close();
 });
