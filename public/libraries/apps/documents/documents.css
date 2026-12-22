@@ -510,6 +510,10 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 /* Websites and Portal: the web editor (apps/web-editor) fills the section; its page editor takes the whole tab. */
 .fmdx-studio>.fmdx-body.fmdx-body-web{padding:0;overflow:hidden;display:flex;flex-direction:column}
 .fmdx-web-host{flex:1;min-height:0;display:flex;flex-direction:column}
+/* Forms (GP-728): the Forms library (settings/forms.js) in the section, and a form's builder in the editor space. */
+.fmdx-form-workspace{background:var(--fm-bg,#f2f4f7)}
+.fmdx-form-workspace>*{flex:1;min-height:0;min-width:0}
+.fmdx-form-workspace>.fms-fs{margin:10px}
 .fmdx-web-host>.fmwe-shell{flex:1}
 /* GP-704: a tile lifts 2px on hover (.fmdx-tile:hover) and an open site adds a 3px ring. The lists scroll, and a scroller
    clips at its own edge, so a tile in the first row lost its top border under the header. The scroller starts 8px higher,
