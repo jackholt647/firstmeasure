@@ -299,7 +299,7 @@
       editorLoading: false,
       editorError: null,
       editorMode: 'draft',           // editing uses Visual / Preview in FMDocEditor
-      device: 'desktop',             // 'desktop' | 'mobile'
+      device: 'desktop',             // 'desktop' | 'tablet' | 'mobile' (GP-726: tablet)
       siteChromePreview: {
         header: { visible: true, pageId: '' },
         footer: { visible: true, pageId: '' }
@@ -609,9 +609,9 @@
       // Header, footer, and body share one responsive surface. Visual editing
       // keeps breathing room for handles; Preview is the real site viewport
       // and therefore has no synthetic horizontal gutter.
-      const mobileViewport = state.device === 'mobile';
+      const deviceViewport = state.device === 'mobile' || state.device === 'tablet';
       const previewMode = state.editorHandle?.getMode?.() === 'preview';
-      const fullBleedViewport = mobileViewport || previewMode;
+      const fullBleedViewport = deviceViewport || previewMode;
       const pageWidth = Math.max(120, canvas.clientWidth - (fullBleedViewport ? 0 : 96));
       const scale = Math.min(1, pageWidth / designWidthPx());
       state.siteChromeCanvasWidth = canvas.clientWidth;
@@ -2538,7 +2538,7 @@
           capabilities: objectValue(state.catalog?.capabilities),
           widgetData: objectValue(state.resolveInfo).widget_data || {},
           themeContext: { branding: orgBranding(), overrides: themeVarOverrides() },
-          viewportWidth: state.device === 'mobile' ? 390 : null,
+          viewportWidth: deviceViewportWidth(),
           resolveScope: editorResolveScope(),
           sidePanels: !state.agentic && webAgentEnabled()
             ? [{ id: 'agent', label: (globalThis.PlatformLanguage?.text("web-editor","m_b8071e017821d8","Agent") ?? "Agent"), render: mountWebAgent }]
@@ -2580,7 +2580,7 @@
           documentActions: {
             getDevice: () => state.device,
             device: ({ device }) => {
-              const next = device === 'mobile' ? 'mobile' : 'desktop';
+              const next = ['desktop', 'tablet', 'mobile'].includes(device) ? device : 'desktop';
               if (next === state.device) return;
               state.device = next;
               applyDevice();
@@ -2606,6 +2606,8 @@
           chrome: {
             contentKind: 'web',
             state,
+            // In the page workspace the palette sits on the right, as in the workflow workspace (GP-709, GP-726).
+            ...(state.agentic ? { palette: 'right' } : {}),
             orgId: orgId(),
             orgName: orgName(),
             designWidthPt,
@@ -2704,7 +2706,7 @@
         if (!isViewDefinition(definition)) throw new Error('This page has not been published yet.');
         if (!window.FMDocRenderer?.render) throw new Error('The document renderer library is not loaded.');
         stage.innerHTML = '';
-        const available = state.device === 'mobile' ? 390 : Math.max(320, (canvas.clientWidth || 900) - 60);
+        const available = deviceViewportWidth() || Math.max(320, (canvas.clientWidth || 900) - 60);
         const scale = Math.min(1, available / designWidthPx());
         state.liveHandle = window.FMDocRenderer.render(stage, {
           document: clone(definition),
@@ -2723,6 +2725,12 @@
       }
     }
 
+    /** The previews a page can be seen at (GP-726: tablet between phone and desktop) and the width each lays out at
+     *  when the editor has no device frame of its own. */
+    function deviceViewportWidth(){
+      return state.device === 'mobile' ? 390 : state.device === 'tablet' ? 820 : null;
+    }
+
     function applyDevice(){
       if (state.editorMode === 'live') {
         mountEditorCanvas();
@@ -2733,7 +2741,7 @@
         scheduleSiteChromePreview();
         return;
       }
-      const px = state.device === 'mobile' ? 390 : null;
+      const px = deviceViewportWidth();
       if (state.editorHandle && typeof state.editorHandle.setViewportWidth === 'function') {
         try { state.editorHandle.setViewportWidth(px); scheduleSiteChromePreview(); return; } catch (e) {}
       }
