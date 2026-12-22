@@ -268,7 +268,7 @@ async function openPage(browser, viewport, harness = HARNESS, { boards = false }
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`${ORIGIN}/harness.html`);
   await page.waitForSelector('.crm-rail', { state: 'attached', timeout: 20000 });
-  await page.waitForSelector('.crm-content table, .crm-content .crm-empty, .crm-content .crm-board', { timeout: 20000 });
+  await page.waitForSelector('.crm-content table, .crm-content .crm-empty, .crm-content .crm-board, .crm-content.crm-ov-host', { timeout: 20000 });
   return { context, page, errors };
 }
 async function shot(page, name) {
