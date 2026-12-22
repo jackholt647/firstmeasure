@@ -3211,7 +3211,8 @@
         if (!state.textEditing) syncOverlays();
         // Freeze generated flow layout into directly-manipulable absolute
         // geometry, once, as soon as we have real measurements to read.
-        if (!state.viewNormalizeTried && !state.textEditing && isViewDoc()) {
+        // Never from a phone or tablet preview: what is measured becomes the page's desktop design.
+        if (!state.viewNormalizeTried && !state.textEditing && isViewDoc() && !state.viewportWidth) {
           state.viewNormalizeTried = true;
           if (normalizeViewLayout()) return; // re-renders; settles again
         }
@@ -3839,11 +3840,19 @@
       return frame;
     }
 
+    /** In a phone preview a section without a mobile version is one column the renderer lays out (GP-731). Its items
+     *  have no place of their own there: dragging one would write phone positions into the page's desktop design. */
+    function stackedOnPhone(node) {
+      if (!isViewDoc() || !state.viewportWidth || state.viewportWidth > 600) return false;
+      const elm = node && renderedNodeElement(node.id);
+      return !!(elm && elm.parentElement && elm.parentElement.getAttribute("data-view-stacked") === "true");
+    }
+
     function nodeMovable(node) {
-      return can("free_transform") && !lockBlocked(node, "move") && !(isList(node) && sizedInFlow(node));
+      return !stackedOnPhone(node) && can("free_transform") && !lockBlocked(node, "move") && !(isList(node) && sizedInFlow(node));
     }
     function nodeResizable(node) {
-      return can("resize") && !lockBlocked(node, "resize") && !(isList(node) && sizedInFlow(node));
+      return !stackedOnPhone(node) && can("resize") && !lockBlocked(node, "resize") && !(isList(node) && sizedInFlow(node));
     }
 
     function widgetResizeAxes(node) {
@@ -3859,7 +3868,7 @@
       return { x: true, y: true };
     }
     function nodeRotatable(node) {
-      return can("rotate") && !isStructuralSection(node && node.id) && !lockBlocked(node, "rotate");
+      return !stackedOnPhone(node) && can("rotate") && !isStructuralSection(node && node.id) && !lockBlocked(node, "rotate");
     }
 
     function widgetLayoutMode(node) {
@@ -5530,8 +5539,10 @@
         const section = byId.get(item.section.id);
         if (!section) continue;
         const sf = section.frame || (section.frame = {});
+        // Items are stored against the design width; in a narrower canvas what is measured is that much smaller.
+        const toDesign = Math.max(1, viewDesignWidthPt() / item.box.w);
         sf.layout = "absolute";
-        sf.h = roundPt(item.box.h);
+        sf.h = roundPt(item.box.h * toDesign);
         // "auto" (never undefined — the DocModel schema rejects a missing w)
         // so sections keep stretching to the page width.
         sf.w = "auto";
@@ -5540,10 +5551,10 @@
           if (!target) return;
           const kb = item.kidBoxes[i];
           const kf = target.frame || (target.frame = {});
-          kf.x = roundPt(kb.x - item.box.x);
-          kf.y = roundPt(kb.y - item.box.y);
-          kf.w = roundPt(kb.w);
-          kf.h = roundPt(kb.h);
+          kf.x = roundPt((kb.x - item.box.x) * toDesign);
+          kf.y = roundPt((kb.y - item.box.y) * toDesign);
+          kf.w = roundPt(kb.w * toDesign);
+          kf.h = roundPt(kb.h * toDesign);
           if (typeof kf.z !== "number") kf.z = i + 1;
         });
       }
@@ -8874,6 +8885,9 @@
       editable.style.lineHeight = String((node.props && node.props.line_height) || 1.4);
       if (node.props && node.props.letter_spacing) editable.style.letterSpacing = node.props.letter_spacing + "pt";
       editable.innerHTML = blocksToHtml((node.props && node.props.blocks) || []);
+      // Typed at the size the page shows it at this width.
+      const textZoom = isViewDoc() && nodeEl ? nodeEl.style.getPropertyValue("--fmdoc-text-zoom") : "";
+      if (textZoom) editable.style.zoom = textZoom;
       wrap.appendChild(editable);
 
       let bar = null;
