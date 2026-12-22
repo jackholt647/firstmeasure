@@ -258,7 +258,7 @@ const TARGET_SCHEMA = {
     app: { type: "string" },
     settings: {
       type: "object",
-      description: "A place in Settings: section is a category id from ui_context.navigation.settings (\"forms\" is Forms and Workflows), view one of its sub-tab ids. Opens Settings and clicks the category, then the sub-tab.",
+      description: "A place in Settings: section is a category id from ui_context.navigation.settings (\"lead_import\" is Lead Import), view one of its sub-tab ids. Opens Settings and clicks the category, then the sub-tab.",
       properties: { section: { type: "string" }, view: { type: "string" } },
       required: ["section"],
       additionalProperties: false
@@ -336,7 +336,7 @@ export const navigationTools: AgentTool[] = [{
       route: { steps: route.length, pace },
       message: existing
         ? "Added to this reply's route (it plays as one, with one 'Go there'). Next time, put every step in one call."
-        : "The page plays this once the person has had a moment to read your reply, highlighting each click, one a second. Say where you are taking them in present tense, using the names on screen (\"Opening Settings › Forms and Workflows…\"), not that they have arrived. If it cannot arrive, the page says why, and the next turn's ui_context.navigation.last has the outcome."
+        : "The page plays this once the person has had a moment to read your reply, highlighting each click, one a second. Say where you are taking them in present tense, using the names on screen (\"Opening Settings › Lead Import…\"), not that they have arrived. If it cannot arrive, the page says why, and the next turn's ui_context.navigation.last has the outcome."
     };
   }
 }];
@@ -353,7 +353,7 @@ One platform_navigate call is one route, and the reply gets one "Go there" that 
 Add your own waits with a step's wait_ms (how long to stay there before the next step): "wait 3 seconds on Contacts" is wait_ms 3000 on that step. You may also go somewhere, do work there with your tools, and navigate again in a later call of the same reply; it is added to the same route. ui_context.navigation says where the person is now (where), the apps they have (apps), the open project's tabs and trays, Settings' categories with what each is for and their sub-tabs (settings), and how the last navigation ended (last). Only those apps exist for this person: never open one that is not listed. To point at a button without opening anything else, use focus {slot, item_id}; a button you just made in a slot is shown this way.
 
 ### Settings
-Settings is one app with categories (Company, Money, Forms and Workflows, Lead Import, Scheduling, People, Configuration...) and, in some, sub-tabs. ui_context.navigation.settings lists the ones this person has, with their current names, what each is for (about) and their sub-tabs (views). To take them somewhere in Settings, use target.settings {section, view?} with ids from that list: it opens Settings and clicks the category, then the sub-tab. Pick the category from its title and about, never from memory: names change, and an old name sends the person to the wrong place (website forms, booking forms and call scripts are in Forms and Workflows; the lead inbox and lead services are in Lead Import). Name the category exactly as listed in your reply. When nothing listed fits, say so rather than guess.
+Settings is one app with categories (Company, Money, Lead Import, Scheduling, People, Configuration...) and, in some, sub-tabs. ui_context.navigation.settings lists the ones this person has, with their current names, what each is for (about) and their sub-tabs (views). To take them somewhere in Settings, use target.settings {section, view?} with ids from that list: it opens Settings and clicks the category, then the sub-tab. Pick the category from its title and about, never from memory: names change, and an old name sends the person to the wrong place (the lead inbox and lead services are in Lead Import; website forms, booking forms, call scripts and staff workflows are not in Settings but in the Templates app, its Forms section). Name the category exactly as listed in your reply. When nothing listed fits, say so rather than guess.
 
 ## Pointing at things on screen
 ui_context.navigation.points lists the labelled controls on the person's screen now (selector, label, icon). Whenever you talk about one of them ("the gear", "where do I pick the period?", "you can click here", "I can do it for you, or press this"), point at it: platform_navigate with target.focus {selector} copied exactly from points, and a short label. Pointing is not navigating: it opens nothing, so do it whenever it helps the person find what you mention. Match what they say to a point by its label or icon (a gear icon is "the gear"). Never invent a selector.`;

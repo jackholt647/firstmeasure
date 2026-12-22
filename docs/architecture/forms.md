@@ -23,7 +23,7 @@ Code: [`public/v1/forms`](../../public/v1/forms/README.md) (API),
 `public/libraries/forms-embed` (public renderer), `public/libraries/forms-api`
 (authenticated client), `public/libraries/platform-widgets/forms-widgets.js`
 (the preview and submissions widgets), `public/libraries/apps/settings/forms.js`
-(library and editor, under Settings → Forms and Leads).
+(library and editor, in Templates › Forms since GP-728; CRM settings shows it too).
 
 ## Model
 
@@ -249,12 +249,23 @@ category and tagged by where it goes (`Embed`: a website or a link; `Staff`: the
 New menu) and what it does (Lead, Booking, Estimate). No descriptions. A pick
 creates the form and opens its builder.
 
+**Where it is** (GP-728): Templates › Forms (`documents/studio.js`, section `forms`, between Websites and Portal),
+not Settings. Templates mounts the library with `look: 'templates'`: the forms, call scripts and staff workflows are
+Templates' icon tiles (as its Workflows) with a "…" menu (Edit, embed code, Duplicate, Delete; Archive or Restore for
+a flow), and Templates' New opens its New workspace (`studio_new`) offering the library's starting points
+(`makeOptions()`; without the agent, `create()` shows them in a dialog). The starting-point grid is the page only
+while there is nothing yet. A form's builder opens in Templates' editor space (`ctx.workspace`), as a template does;
+call scripts and staff workflows open the flow editor's window. The section shows to those with
+`manage_company_settings` while `platform.website_embed_import` and a `lead_forms.*` switch are on (the old Settings
+gate); old Settings links (`sub=forms`, a `form:<id>` in them too) open it. CRM settings keeps its own tab, where the
+builder uses `FirstMateSettingsFullScreen`.
+
 **The form builder** (GP-584, GP-599) is the agentic flow `flow_template/form_build`
 (config library; [flows](flows.md), "Agentic flows"), about one form (agent
 `subject: "form"`, `form_id`: one conversation per form, shared by the company,
-for those with `manage_company_settings`). It opens **full screen in Settings**
-(`FirstMateSettingsFullScreen.open`, in `apps/settings/forms.js`), over the
-Settings app's title, categories and sub-tabs, laid out as the docked assistant
+for those with `manage_company_settings`). It opens in Templates' editor space (`ctx.workspace`), or **full
+screen** where the host gives none (`FirstMateSettingsFullScreen.open`, in `apps/settings/forms.js`: CRM settings), over the
+host's title and tabs, laid out as the docked assistant
 beside an app (GP-599, Jack): the agent on the left on the page's background,
 with Forms (back) and the flow's pill ("Form builder") over it, and the form in
 a card on the right whose top row is the form's name, its save state and status,

@@ -15,7 +15,7 @@ export const takePersonSomewhere: HowToEntry = {
     },
     {
       title: "Find the place",
-      detail: "Read ui_context.navigation: where (the app, the open project with its tab and tray, minimized projects), apps (only these exist for this person), project_tabs and trays of the open project, settings (every Settings category this person has, its current name, what it is for and its sub-tabs). For a place in Settings, pick the category by its title and about from settings, never a remembered name (website and booking forms are Forms and Workflows; the lead inbox is Lead Import). For another project, find its id with search_platform. For a button, use its slot id and item id.",
+      detail: "Read ui_context.navigation: where (the app, the open project with its tab and tray, minimized projects), apps (only these exist for this person), project_tabs and trays of the open project, settings (every Settings category this person has, its current name, what it is for and its sub-tabs). For a place in Settings, pick the category by its title and about from settings, never a remembered name (the lead inbox is Lead Import; website and booking forms are not in Settings but in the Templates app, its Forms section). For another project, find its id with search_platform. For a button, use its slot id and item id.",
       refs: { tools: ["assistant.search_platform"] }
     },
     {
@@ -29,7 +29,7 @@ export const takePersonSomewhere: HowToEntry = {
     },
     {
       title: "Say where you are taking them",
-      detail: "Reply in present tense with the names on screen (\"Opening Settings › Forms and Workflows…\"): the page plays the path once the person has had time to read the reply, highlighting each click. Next turn, ui_context.navigation.last says whether it arrived and why not."
+      detail: "Reply in present tense with the names on screen (\"Opening Settings › Lead Import…\"): the page plays the path once the person has had time to read the reply, highlighting each click. Next turn, ui_context.navigation.last says whether it arrived and why not."
     }
   ],
   notes: [

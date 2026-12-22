@@ -149,7 +149,7 @@ const APP_SOURCE: AppSource[] = [
   tab("portal.partners", "Partners", "fa-handshake", 60, { terminology_key: "partners.partners", description: "Partner companies and shared work.", capabilities: ["platform.collaboration"] }),
   tab("portal.canvassing", "Canvassing", "fa-map-location-dot", 70, { terminology_key: "canvassing.portal_tab", description: "Canvassing maps and door-to-door activity.", capabilities: ["canvassing.app"] }),
   // Websites and the customer portal's pages are sections of Templates (switch apps.web_editor), not a tab of their own.
-  tab("documents.studio", "Templates", "fa-pen-ruler", 72, { terminology_key: "document_engine.templates_tab", description: "Design the templates the company works from: documents, workflows, themes, marketing, websites and the customer portal.", capabilities: ["documents.templates_studio"] }),
+  tab("documents.studio", "Templates", "fa-pen-ruler", 72, { terminology_key: "document_engine.templates_tab", description: "Design the templates the company works from: documents, workflows, themes, marketing, websites, forms and the customer portal.", capabilities: ["documents.templates_studio"] }),
   tab("portal.receipts", "Receipts", "fa-receipt", 76, { terminology_key: "receipts.portal_tab", description: "Upload job receipts.", capabilities: ["crew.receipts"], default_visible: false }),
   tab("portal.company_settings", "Settings", "fa-gear", 80, { terminology_key: "settings.portal_tab", description: "Company configuration, people and integrations.", launcher: false }),
   tab("portal.crew_overview", "Home", "fa-house", 10, {
