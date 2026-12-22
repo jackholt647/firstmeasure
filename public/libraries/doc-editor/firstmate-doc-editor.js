@@ -7853,6 +7853,7 @@
           return;
         }
       }
+      if (state.mode === "doc" && /^Arrow(Up|Down|Left|Right)$/.test(ev.key) && !meta && !ev.altKey && docObjectArrow(ev)) return;
       if (fieldKey(ev)) return;
       if (state.textEditing) {
         if (ev.key === "Escape") {
@@ -8004,6 +8005,39 @@
       else if (ev.key === "ArrowRight") { ev.preventDefault(); nudgeSelection(step, 0); }
       else if (ev.key === "ArrowUp") { ev.preventDefault(); nudgeSelection(0, -step); }
       else if (ev.key === "ArrowDown") { ev.preventDefault(); nudgeSelection(0, step); }
+    }
+
+    /** The arrow keys on a selected object in Doc. One in the words or the flow is like a character there: Left or Up puts
+     *  the caret just before it, Right or Down just after, as Google Docs does, so Enter there adds a line before or
+     *  after it. One in front of or behind the text moves (GP-724). */
+    function docObjectArrow(ev) {
+      const ids = state.selection.filter(function (id) { const info = state.nodeIndex.get(id); return info && info.node.type !== "text"; });
+      const tag = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
+      if (!ids.length || state.textEditing || tag === "input" || tag === "textarea" || tag === "select") return false;
+      // Words being typed (a paragraph, or text inside a widget) keep their own arrow keys. An object in a line sits
+      // inside its paragraph, which keeps the focus when the object is clicked: then the keys are the object's.
+      const owner = ev.target && ev.target.closest ? ev.target.closest("[contenteditable]") : null;
+      if (owner && owner.getAttribute("contenteditable") !== "false") {
+        const held = (state.docKeyboardObjectId && ids.indexOf(state.docKeyboardObjectId) !== -1) || docImageId() ||
+          ids.some(function (id) { return itemElements(id).some(function (element) { return element !== owner && owner.contains(element); }); });
+        if (!held) return false;
+      }
+      ev.preventDefault();
+      const inText = ids.filter(function (id) { return !standsFree(id); });
+      if (!inText.length) {
+        // The keys stay with the editor: moving draws the object again, and the element that had them is gone.
+        if (document.activeElement !== dom.root) { try { dom.root.focus({ preventScroll: true }); } catch (err) { dom.root.focus(); } }
+        const step = ev.shiftKey ? NUDGE_BIG_PT : NUDGE_PT;
+        nudgeSelection(ev.key === "ArrowLeft" ? -step : ev.key === "ArrowRight" ? step : 0, ev.key === "ArrowUp" ? -step : ev.key === "ArrowDown" ? step : 0);
+        return true;
+      }
+      const shown = inText.map(function (id) { return { id: id, el: itemElements(id)[0] }; }).filter(function (item) { return item.el; });
+      shown.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1; });
+      const rtl = shown.length && root.getComputedStyle(shown[0].el.parentElement || shown[0].el).direction === "rtl";
+      const after = ev.key === "ArrowDown" || (ev.key === "ArrowRight" && !rtl) || (ev.key === "ArrowLeft" && rtl);
+      const pick = shown.length ? (after ? shown[shown.length - 1] : shown[0]).id : inText[0];
+      docProjection.caretBeside(pick, after);
+      return true;
     }
 
     // ---- in-place text editing -----------------------------------------------------------------
@@ -9339,6 +9373,8 @@
        *  offset through same-block-id portions. */
       function restoreCaret(caret) {
         if (!caret || !caret.node_id) return false;
+        // After Enter right before an object in the words, the caret stays before it, so another Enter adds another line (GP-724).
+        if (caret.before_inline && besideInline(inlineElement(caret.before_inline, false), false)) return true;
         if (caret.end) {
           const from = domRangeFor(caret.node_id, caret.block_id, caret.offset, 0), to = domRangeFor(caret.end.node_id, caret.end.block_id, caret.end.offset, 0), part = from && editableFrom(from.startContainer.nodeType === 1 ? from.startContainer : from.startContainer.parentElement);
           if (part && to) {
@@ -9366,6 +9402,43 @@
           if (firstBlock) return placeCaret(parts[0], firstBlock, 0);
         }
         return false;
+      }
+      /** Where an object that sits in a line of words is drawn: its first piece, or its last. */
+      function inlineElement(nodeId, last) {
+        const found = partsFor(nodeId).filter(function (element) { return element.hasAttribute("data-fmdoc-inline") && element.parentElement && editableFrom(element.parentElement); });
+        return found[last ? found.length - 1 : 0] || null;
+      }
+      /** The caret right before or after an object in a line, as a word processor puts it. */
+      function besideInline(element, after) {
+        const part = element && editableFrom(element.parentElement), sel = root.getSelection ? root.getSelection() : null;
+        if (!part || !sel) return false;
+        const at = Array.prototype.indexOf.call(element.parentNode.childNodes, element) + (after ? 1 : 0);
+        try {
+          if (document.activeElement !== part) part.focus({ preventScroll: true });
+          sel.setBaseAndExtent(element.parentNode, at, element.parentNode, at);
+        } catch (err) {
+          return false;
+        }
+        serializeCaret();
+        syncTypingFormatFromCaret();
+        return true;
+      }
+      /** Left or Right on an object in the words or the flow: the caret goes just before or after it and the object
+       *  is no longer selected, so what is typed, or Enter, goes there (GP-724). */
+      function caretBeside(nodeId, after) {
+        if (!isActive()) return false;
+        const info = state.nodeIndex.get(nodeId);
+        if (!info) return false;
+        if (info.node.anchor === "inline") {
+          if (!inlineElement(nodeId, after)) return false;
+          closeSlot();
+          if (state.selection.length) setSelection([]);
+          return besideInline(inlineElement(nodeId, after), after);
+        }
+        const all = flowItems(), mine = all.map(function (item, at) { return item.kind === "object" && item.id === nodeId ? at : -1; }).filter(function (at) { return at !== -1; });
+        if (!mine.length) return false;
+        if (state.selection.length) setSelection([]);
+        return goTo(after ? stopAfter(all, mine[mine.length - 1]) : stopBefore(all, mine[0]));
       }
       function restoreLastCaret(passive) {
         const restored = restoreCaret(P.lastCaret && Object.assign({}, P.lastCaret, { end: null }));
@@ -9957,11 +10030,42 @@
           runCommands([{ type: "text.edit", node_id: caret.node_id, blocks: blocks }], "doc:exit-list");
           return;
         }
-        const newId = M.generateId("blk");
+        const newId = M.generateId("blk"), carried = inlineAfterCaret(caret, block, newId), after = { chain_id: caret.chain_id, node_id: caret.node_id, block_id: newId, offset: 0 };
+        if (carried.first) after.before_inline = carried.first;
         P.dirty.add(caret.node_id);
         commitNow("enter",
-          [{ type: "text.split_block", node_id: caret.node_id, block_index: idx, offset: caret.offset, new_block_id: newId }],
-          { chain_id: caret.chain_id, node_id: caret.node_id, block_id: newId, offset: 0 });
+          [{ type: "text.split_block", node_id: caret.node_id, block_index: idx, offset: caret.offset, new_block_id: newId }].concat(carried.commands),
+          after);
+      }
+
+      /** Objects in a line after the caret go on to the new line with the words after it, so Enter right before a
+       *  picture or a widget in the words adds a line above it (GP-724). They are placed by run in the new block,
+       *  whose runs are the old block's from the caret on, as text.split_block cuts them. */
+      function inlineAfterCaret(caret, block, newId) {
+        const out = { commands: [], first: "" }, sel = root.getSelection ? root.getSelection() : null;
+        if (!sel || !sel.rangeCount) return out;
+        const range = sel.getRangeAt(0), tail = [];
+        let seen = 0;
+        for (const run of block.runs || []) {
+          const len = String(run.text || "").length;
+          if (seen + len > caret.offset) tail.push(seen >= caret.offset ? len : seen + len - caret.offset);
+          seen += len;
+        }
+        for (const part of partsFor(caret.node_id)) for (const blockEl of Array.prototype.slice.call(part.children)) {
+          if (!blockEl.getAttribute || blockEl.getAttribute("data-block-id") !== caret.block_id) continue;
+          for (const element of Array.prototype.slice.call(blockEl.children)) {
+            if (!element.hasAttribute("data-fmdoc-inline")) continue;
+            const at = Array.prototype.indexOf.call(blockEl.childNodes, element);
+            if (range.comparePoint(blockEl, at) < 0) continue;
+            const id = rawNodeId(plainId(element)), info = state.nodeIndex.get(id), place = pointAt(blockEl, at);
+            if (!info || info.node.anchor !== "inline" || !place || String((info.node.props || {}).after_block) !== caret.block_id || out.commands.some(function (cmd) { return cmd.node_id === id; })) continue;
+            let rest = place.offset - caret.offset, index = 0;
+            while (index < tail.length && rest > 0) { rest -= tail[index]; index += 1; }
+            out.commands.push({ type: "node.set", node_id: id, prop: "props.after_block", value: newId }, { type: "node.set", node_id: id, prop: "props.inline_offset", value: index < tail.length ? index : 9999 });
+            if (!out.first && place.offset <= caret.offset) out.first = id;
+          }
+        }
+        return out;
       }
 
       function removeIndentLevel(nodeId, blocks, blockIndex, caretAfter) {
@@ -11175,6 +11279,7 @@
         leavePlaceholder: function () { P.placeholder = null; },
         caretFromClick: caretFromClick,
         moveAcross: moveAcross,
+        caretBeside: caretBeside,
         closeSlot: closeSlot,
         inSlot: function () { return !!liveSlot(); },
         insertPageBreak: insertPageBreak,
