@@ -236,3 +236,16 @@ test('closing More apps ends or cancels its tour, and the next opening asks agai
   await flush(); await flush();
   assert.equal(menu.asked(), false, 'a dropped tour is asked for again');
 });
+
+// The drag grip is exactly three whole rows of dots: its height is a multiple of the dot grid (GP-714).
+test('left column drag grips draw whole rows of dots', async () => {
+  const pins = await readFile(path.join(publicRoot, 'libraries/left-column-pins/left-column-pins.js'), 'utf8');
+  const grips = [core, pins].flatMap((source) => source.match(/::before\{content:''[^}]*radial-gradient\(circle,#98a2b3[^}]*\}/g) || []);
+  assert.equal(grips.length, 2, 'one grip rule for apps (core.js) and one for pinned views (left-column-pins.js)');
+  for (const rule of grips) {
+    const height = Number(rule.match(/height:(\d+)px/)[1]);
+    const cell = Number(rule.match(/background-size:(\d+)px/)[1]);
+    assert.equal(height % cell, 0, `grip height ${height}px is a whole number of ${cell}px rows`);
+    assert.equal(height / cell, 3, 'three rows of dots');
+  }
+});

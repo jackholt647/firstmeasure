@@ -4941,9 +4941,9 @@
       @keyframes fmSidebarPinIn{from{opacity:0;transform:translate(10px,-50%) rotate(-18deg)}to{opacity:1;transform:translate(0,-50%) rotate(0)}}
       @media(min-width:821px){.sidebar.sidebar-compact:not(.sidebar-manual).sidebar-advanced-apps-open{width:var(--sidebar);margin-right:0}.sidebar.sidebar-compact.sidebar-compact-overlap.sidebar-advanced-apps-open{margin-right:0}}
       .fm-sidebar-app-pin{position:absolute;top:50%;right:2px;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:#98a2b3;opacity:0;pointer-events:none;cursor:pointer;transform:translate(10px,-50%) rotate(-18deg);transition:opacity .16s ease,background .16s ease,color .16s ease,transform .22s ease}
-      /* Editing the left column (More apps open, GP-700): a grip on the left of what can be dragged, the pin on the right. */
+      /* Editing the left column (More apps open, GP-700): a grip on the left of what can be dragged, the pin on the right. The grip is 8x12 on a 4px grid: two columns, three whole rows of dots (GP-714). */
       .sidebar-advanced-apps-open .fm-link{padding-left:18px;padding-right:32px}
-      .sidebar-advanced-apps-open .fm-link[data-sidebar-app]::before{content:'';position:absolute;left:4px;top:50%;width:8px;height:14px;transform:translateY(-50%);background-image:radial-gradient(circle,#98a2b3 1.25px,transparent 1.6px);background-size:4px 4px;pointer-events:none}
+      .sidebar-advanced-apps-open .fm-link[data-sidebar-app]::before{content:'';position:absolute;left:4px;top:50%;width:8px;height:12px;transform:translateY(-50%);background-image:radial-gradient(circle,#98a2b3 1.25px,transparent 1.6px);background-size:4px 4px;pointer-events:none}
       .sidebar-advanced-apps-open .fm-sidebar-app-pin{opacity:1;pointer-events:auto;transform:translate(0,-50%);animation:fmSidebarPinIn .28s cubic-bezier(.2,.9,.25,1) both}
       .fm-sidebar-app-home,.fm-sidebar-app-move{display:none}
       .sidebar-advanced-apps-open .fm-link[data-sidebar-app]{padding-right:32px}
