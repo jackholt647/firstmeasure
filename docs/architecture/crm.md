@@ -59,8 +59,9 @@ search.
 The same map is the overview's `map` widget kind (no header, a smaller list). Rows of `projects` and `opportunities`
 carry `lat`/`lng` (`projectPoint` in `crm/records.ts`); a row with only an address is geocoded in the browser. The map
 is a prototype of the one that will replace My Projects' map (`libraries/apps/projects/map-view.js`, unchanged). Every
-organization gets the pinned views Project map, Project stages, Project tiles, Contact list and Contact tiles, one layout
-each, and My Projects (map, board, tiles, list) and My Contacts (list, tiles) with those apps' icons (`BASE_VIEWS`).
+organization gets the pinned views My Projects (map, board, tiles, list) and My Contacts (list, tiles) with those apps'
+icons (`BASE_VIEWS`). The one-layout Project map, Project stages, Project tiles, Contact list and Contact tiles (GP-700)
+are no longer installed (GP-720, `RETIRED_BASE_VIEWS`); an organization that has them keeps them until someone deletes them.
 
 **Layouts a view offers** (GP-715). `layouts` lists the layouts in the view's layout switch, in order; the first is its
 primary. Empty (every view saved before it) offers every layout its collection can be drawn in (`COLLECTION_LAYOUTS` in

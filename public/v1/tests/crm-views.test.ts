@@ -117,10 +117,19 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual([created.view.visibility, created.view.owner_user_id], ["private", userId]);
   let views = (await client.request("GET", `${base}/views`)).views;
   // A board per sales pipeline joins these when there are several (list-actions.test.ts covers them).
-  assert.deepEqual(views.filter((v: any) => v.pinned && !v.id.startsWith("view_pipeline_")).map((v: any) => v.name).sort(), ["Contact list", "Contact tiles", "Follow-ups due", "Lead pipeline", "My Contacts", "My Projects", "My follow-ups", "New leads", "Pipeline", "Project map", "Project stages", "Project tiles", "Upcoming appointments"], "the base views install themselves; pinned ones show for everyone");
+  assert.deepEqual(views.filter((v: any) => v.pinned && !v.id.startsWith("view_pipeline_")).map((v: any) => v.name).sort(), ["Follow-ups due", "Lead pipeline", "My Contacts", "My Projects", "My follow-ups", "New leads", "Pipeline", "Upcoming appointments"], "the base views install themselves; pinned ones show for everyone");
   assert.ok(views.some((v: any) => v.name === "All contacts" && !v.pinned), "a base view that is not pinned is under More views");
-  // GP-700: the map and tiles views that stand in for My Projects and My Contacts.
-  assert.deepEqual(Object.fromEntries(views.filter((v: any) => ["projects_map", "project_stages", "project_tiles", "contact_list", "contact_tiles"].includes(v.preset_key)).map((v: any) => [v.preset_key, `${v.collection}:${v.definition.layout}`])),
+  // GP-720: the one-layout project and contact views (GP-700) are no longer installed; My Projects and My Contacts do it all.
+  const retiredKeys = ["projects_map", "project_stages", "project_tiles", "contact_list", "contact_tiles"];
+  assert.deepEqual(views.filter((v: any) => retiredKeys.includes(v.preset_key)), [], "a new organization does not get the retired base views");
+  // An organization that had them keeps them (installed here as they were), and they keep getting their updates.
+  const { crmViewStore, renamePresetViews, installPresetViews } = await import("../crm/views.js");
+  const { RENAMED_BASE_VIEWS, RETIRED_BASE_VIEWS, BASE_VIEWS } = await import("../crm/presets.js");
+  assert.deepEqual(RETIRED_BASE_VIEWS.map(view => view.key), retiredKeys);
+  assert.ok(BASE_VIEWS.every(view => !retiredKeys.includes(view.key)));
+  assert.equal(await installPresetViews(orgId, RETIRED_BASE_VIEWS), 5);
+  views = (await client.request("GET", `${base}/views`)).views;
+  assert.deepEqual(Object.fromEntries(views.filter((v: any) => retiredKeys.includes(v.preset_key)).map((v: any) => [v.preset_key, `${v.collection}:${v.definition.layout}`])),
     { projects_map: "projects:map", project_stages: "projects:board", project_tiles: "projects:tiles", contact_list: "contacts:list", contact_tiles: "contacts:tiles" });
   // GP-715: each of those offers its one layout (no switch); My Projects and My Contacts offer several, the first primary.
   const offered = (key: string) => { const v = views.find((x: any) => x.preset_key === key); return `${v.definition.icon}:${v.definition.layout}:${v.definition.layouts.join(",")}`; };
@@ -138,8 +147,6 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual([leadPipeline.collection, leadPipeline.definition.layout, leadPipeline.definition.group_by, leadPipeline.pinned], ["opportunities", "pipeline", "stage_id", true]);
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "pipeline", pipeline: { style: "flowchart", options: { open: "below" } } }).pipeline, { style: "flowchart", options: { open: "below" } }, "the pipeline layout keeps its own style and options");
   // A base view's default name that changed: views installed under the old name follow it, a renamed one is kept.
-  const { crmViewStore, renamePresetViews } = await import("../crm/views.js");
-  const { RENAMED_BASE_VIEWS } = await import("../crm/presets.js");
   await crmViewStore().prepare("UPDATE crm_views SET name='Projects map' WHERE organization_id=? AND preset_key='projects_map'").run(orgId);
   assert.equal(await renamePresetViews(orgId, RENAMED_BASE_VIEWS), 1);
   await crmViewStore().prepare("UPDATE crm_views SET name='Our jobs' WHERE organization_id=? AND preset_key='projects_map'").run(orgId);
