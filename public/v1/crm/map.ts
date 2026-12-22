@@ -32,7 +32,7 @@ export type MapStage = {
 };
 export type MapPhase = "enter" | "during" | "exit";
 export type MapAutomation = {
-  ref: string; title: string; when: string; then: string[]; phase: MapPhase;
+  ref: string; title: string; when: string; only_if: string; then: string[]; phase: MapPhase;
   trigger: { kind: string; event: string; label: string }; topic: string; enabled: boolean; edit: Record<string, string>;
   /** `movement_rule` for a movement rule (work/movement-rules.ts), else where the automation is declared. */
   source: string;
@@ -200,27 +200,6 @@ function distinctLooks(outcomes: MapOutcome[], looks: Map<string, Look>) {
 }
 
 const PHASES: MapPhase[] = ["enter", "during", "exit"];
-/** Automations whose effect, when the inventory derives a move from them, is that move: the map draws it. */
-const MOVE_AUTOMATIONS = new Set(["sales.markWon.v1", "sales.markLost.v1", "scopes.activateTemplate.v1", "scopes.activateFromProposal.v1",
-  "work.finishItem.v1", "contacts.startLead.v1", "contacts.setField.v1"]);
-/**
- * An entry as a row of a list, or null when it is only an arrow the map draws (Jack, 2026-12-14: starting a scope,
- * moving to a stage, marking won or lost is the arrow, not an automation). An entry with moves whose every action is
- * a move (or that has no actions, a trigger finishing work) is left out; its ref stays on the edge, exit or outcome.
- * One that also does something else stays, its `then` without the move lines when they line up one to one with its
- * actions (a binding, a timer); a sequence keeps its steps as they are.
- */
-export function listedEntry(entry: AutomationEntry): AutomationEntry | null {
-  // A movement rule is what explains its arrows: it is listed on the board it leads to.
-  if (entry.source === "movement_rule") return entry;
-  if (!(entry.moves || []).length) return entry;
-  const others = entry.actions.filter(action => !MOVE_AUTOMATIONS.has(action.automation));
-  if (!others.length) return null;
-  if (entry.actions.length !== entry.words.then.length) return entry;
-  const then = entry.words.then.filter((_line, index) => !MOVE_AUTOMATIONS.has(entry.actions[index]!.automation));
-  return { ...entry, words: { ...entry.words, then } };
-}
-const listed = (entries: AutomationEntry[]) => entries.map(listedEntry).filter((entry): entry is AutomationEntry => !!entry);
 const STAGE_ENTER = new Set(["work.node.ready", "work.node.started"]);
 const STAGE_EXIT = new Set(["work.node.completed", "work.node.skipped"]);
 /**
@@ -240,7 +219,7 @@ export function automationPhase(entry: AutomationEntry, stageId: string): MapPha
 function automationItem(entry: AutomationEntry, phase: MapPhase, outcomesOf?: (entry: AutomationEntry) => AutomationEntry[]): MapAutomation {
   const outcomes = outcomesOf ? outcomesOf(entry) : [];
   return {
-    ref: entry.ref, title: entry.title, when: entry.words.when, then: entry.words.then, phase,
+    ref: entry.ref, title: entry.title, when: entry.words.when, only_if: entry.words.only_if || "", then: entry.words.then, phase,
     trigger: { kind: entry.trigger.kind, event: entry.trigger.event, label: entry.trigger.label },
     topic: entry.topic, enabled: entry.enabled, edit: { ...entry.edit }, source: entry.source,
     // An outcome keeps every line, its move too: inside its call it says where the lead goes.
@@ -429,7 +408,7 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
     // When one trigger finishes the stage by itself the inventory already made it a move; only otherwise do the triggers
     // that finish it together (each one part of it) stand for its arrow.
     const alone = mine.some(entry => (entry.moves || []).some(move => move.from_stage_id === id && move.to.kind === "next_stage"));
-    const triggers = alone ? [] : mine.filter(entry => entry.marks && finish.nodes.has(entry.marks.node_id) && FINISHING.has(entry.marks.transition));
+    const triggers = alone ? [] : mine.filter(entry => entry.marks && !entry.marks.not_reached && !(entry.moves || []).length && finish.nodes.has(entry.marks.node_id) && FINISHING.has(entry.marks.transition));
     for (const to of next) {
       for (const entry of triggers) out.edge(rowId(id), rowId(to), entry, { from_stage_id: id, to: { kind: "next_stage", label: "" } });
       out.steps(rowId(id), rowId(to), finish.steps);
@@ -455,9 +434,9 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
         icon: text(stage.icon || object(stage.metadata).icon) || look.icon, column: column(id),
         parallel_group: `${templateId}:${column(id)}:${[...(deps.get(id) || [])].sort().join(",")}`,
         ...stats(byStage.get(rowId(id)) || [], "value_cents"),
-        // Counted as listed: an entry that is only an arrow is neither a row nor in the ⚡ count.
-        automations: tally(listed(mine.filter(entry => entry.group.stage_id === id))),
-        automation_list: automationList(listed(mine.filter(entry => entry.group.stage_id === id)), entry => automationPhase(entry, id), input.automationsVisible, outcomesOf),
+        // Every automation of the stage is a row, one that only moves the lead too: a click on its arrow lights it here.
+        automations: tally(mine.filter(entry => entry.group.stage_id === id)),
+        automation_list: automationList(mine.filter(entry => entry.group.stage_id === id), entry => automationPhase(entry, id), input.automationsVisible, outcomesOf),
         depends_on: (deps.get(id) || []).map(rowId),
         ...(id === wonStage ? { won } : {})
       };
@@ -572,7 +551,7 @@ function exitOutcomes(exits: MapExit[], entries: AutomationEntry[], input: MapIn
     const refs = new Set(outcome.refs);
     // A hand-off's list is empty: what happens when a lead enters that pipeline is on its first stage's "enter" rows.
     // A call script's outcome is listed under the automation that plays it, not here.
-    outcome.automation_list = outcome.kind === "pipeline" ? [] : automationList(listed(entries.filter(entry => refs.has(entry.ref) && entry.source !== "flow_effect")),
+    outcome.automation_list = outcome.kind === "pipeline" ? [] : automationList(entries.filter(entry => refs.has(entry.ref) && entry.source !== "flow_effect"),
       entry => entry.source === "movement_rule" ? "enter" : "exit", input.automationsVisible);
   }
   return [...byKey.values()];
@@ -696,8 +675,8 @@ function fieldPipeline(input: MapInput, key: string): MapPipeline | null {
       id: option.value, title: option.label, color: text(option.color), icon: "", column: index, parallel_group: `${key}:${index}`,
       ...stats(byValue.get(option.value) || [], input.collection === "contacts" ? "value_won_cents" : "value_cents"),
       avg_days_in_stage: null,
-      automations: tally(listed(contactEntries.filter(entry => stageOf(entry) === option.value))),
-      automation_list: automationList(listed(contactEntries.filter(entry => stageOf(entry) === option.value)),
+      automations: tally(contactEntries.filter(entry => stageOf(entry) === option.value)),
+      automation_list: automationList(contactEntries.filter(entry => stageOf(entry) === option.value),
         entry => (entry.moves || []).length ? "exit" : "during", input.automationsVisible),
       depends_on: index ? [options[index - 1]!.value] : []
     })),

@@ -106,17 +106,42 @@ export function demoRepairDefinition(): JsonObject {
   };
 }
 
-const exitRule = (status: string[]) => ({ match: 'all', rules: [
-  { field: 'payload.outcome_id', operator: 'in', value: EXITS },
+const exitRule = (status: string[], outcomes: string[] = EXITS) => ({ match: 'all', rules: [
+  { field: 'payload.outcome_id', operator: 'in', value: outcomes },
   { field: 'event.project_id', operator: 'is_present' },
   { field: 'node.status', operator: 'in', value: status }
 ] });
-/** The stage the lead is in finishes on an exit result (and hands off); a later stage is skipped. */
+/** The stage the lead is in finishes on an exit result (and hands off); a later stage is skipped. Each result is its own
+ * trigger, named for the result, so the map can say which one makes which arrow. */
 const leaveTriggers = (completes: boolean): JsonObject[] => [
-  ...(completes ? [{ id: 'exit_result_leaves', event: 'crm.disposition.recorded', transition: 'completed', conditions: exitRule(['ready', 'active']),
-    title: 'An exit result finishes this stage', description: 'Recording "Insurance claim" or "Small repair" here finishes this stage and hands the lead off.' }] : []),
+  ...(completes ? DEMO_EXIT_OUTCOMES.map((outcome) => ({ id: `result_${outcome.id}`, event: 'crm.disposition.recorded', transition: 'completed', conditions: exitRule(['ready', 'active'], [outcome.id]),
+    title: `Result: ${outcome.label}`, description: `Recording the result "${outcome.label}" on a lead in this stage finishes the stage, and the lead leaves Sales.` })) : []),
   { id: 'exit_result_skips', event: 'crm.disposition.recorded', transition: 'skipped', conditions: exitRule(['blocked', 'pending']),
-    title: 'An exit result skips this stage', description: 'A lead that left Sales for an insurance claim or a repair before this stage skips it.' }
+    title: 'Skipped after a claim or repair result', description: 'A lead whose result was "Insurance claim" or "Small repair" at an earlier stage never comes to this one.' }
+];
+const SALES_APPOINTMENT = { 'payload.event_type_default_id': 'sales_appointment' };
+const signedProposal = { id: 'proposal_signed', event: 'proposal.signed', transition: 'completed', title: 'Proposal signed' };
+const sentProposal = { id: 'proposal_sent', event: 'document.sent', transition: 'completed', conditions: { 'payload.document_type': 'proposal' }, title: 'Proposal sent' };
+/** What moves a lead along Sales by itself, by the stage it leaves (as the library's sales templates do). */
+const FORWARD: Record<'first_call' | 'appointment' | 'proposal', JsonObject[]> = {
+  first_call: [
+    { id: 'appointment_booked', event: 'project.event_scheduled', transition: 'completed', conditions: SALES_APPOINTMENT, title: 'Sales appointment booked', description: 'Booking a sales appointment moves the lead to Appointment.' },
+    { ...sentProposal, description: 'Sending the proposal finishes the first call.' },
+    { ...signedProposal, description: 'A signed proposal finishes the first call.' }
+  ],
+  appointment: [
+    { id: 'appointment_done', event: 'project.event.completed', transition: 'completed', conditions: SALES_APPOINTMENT, title: 'Sales appointment completed', description: 'Completing the sales appointment moves the lead to Proposal.' },
+    { ...sentProposal, description: 'Sending the proposal moves the lead to Proposal.' },
+    { ...signedProposal, description: 'A signed proposal finishes the appointment.' }
+  ],
+  proposal: [{ ...signedProposal, description: 'Signing the proposal moves the lead to Signed.' }]
+};
+/** Where Sales leads may be lost or cancelled from (work/movement-rules.ts), drawn on the map and enforced. */
+export const demoMovementRules = (signedId: string): JsonObject[] => [
+  { id: 'lost_before_signed', title: 'Lost before the sale is signed', description: 'A lead can be marked lost from any stage before Signed. Once the customer has signed, a lost sale is a cancellation.',
+    to: { kind: 'lost' }, from: { before: signedId }, enforce: true },
+  { id: 'cancelled_once_signed', title: 'Cancelled once the sale is signed', description: 'Only a signed sale can be cancelled.',
+    to: { kind: 'cancelled' }, from: { from_stage: signedId }, enforce: true }
 ];
 const handOffs = (where: string, boards: { insurance: boolean; repair: boolean }): JsonObject[] => [
   ...(boards.insurance ? [{ id: `${where}_to_insurance_claim`, automation: 'scopes.activateTemplate.v1', input: { template_id: DEMO_INSURANCE_BOARD, instance_key: 'claim' },
@@ -129,14 +154,15 @@ const handOffs = (where: string, boards: { insurance: boolean; repair: boolean }
     explainer: 'Recording the result "Small repair" starts the Repair pipeline.' }] : [])
 ];
 
-/** Adds the exits to the Sales board's Appointment, Proposal and Signed nodes (in place). */
-export function addSalesExits(nodes: JsonObject[], ids: { appointment: string; proposal: string; signed: string }, boards: { insurance: boolean; repair: boolean }) {
-  if (!boards.insurance && !boards.repair) return;
+/** Adds what moves a lead through Sales and out of it part-way to the Sales board's stages (in place). */
+export function addSalesMoves(nodes: JsonObject[], ids: { first_call: string; appointment: string; proposal: string; signed: string }, boards: { insurance: boolean; repair: boolean }) {
   const byId = new Map(nodes.map((node) => [String(node.id), node]));
+  for (const key of ['first_call', 'appointment', 'proposal'] as const) { const node = byId.get(ids[key]); if (node) node.external_triggers = structuredClone(FORWARD[key]); }
+  if (!boards.insurance && !boards.repair) return;
   for (const [key, where] of [['appointment', 'appointment'], ['proposal', 'proposal']] as const) {
     const node = byId.get(ids[key]);
     if (!node) continue;
-    node.external_triggers = leaveTriggers(true);
+    node.external_triggers = [...((node.external_triggers as JsonObject[]) || []), ...leaveTriggers(true)];
     const bindings = (node.automation_bindings || {}) as JsonObject;
     node.automation_bindings = { ...bindings, onCompleted: [...((bindings.onCompleted as JsonObject[]) || []), ...handOffs(where, boards)] };
   }
