@@ -115,6 +115,7 @@ export const createProjectSchema = z.object({
   is_filler: z.boolean().optional(),
   is_vip: z.boolean().optional(),
   is_expedited: z.boolean().optional(),
+  auto_draft: z.boolean().optional(),
   report_expedite_option: optionalString,
   report_expedite_label: optionalString,
   report_due_window_start: optionalString,

@@ -1,0 +1,52 @@
+# Auto draft
+
+An order placed with `"auto_draft": true` is drafted by software and sent to QA through the normal editor. Every other
+order is untouched. The flag is accepted by `POST /v1/firstmeasure/projects/queue` and by the public order API, and must
+be exactly `true`.
+
+## What happens to a flagged order
+
+1. The order is created as usual, then reserved for the drafting account ("Drafting Desk"), so nobody claims it.
+2. When its imagery is ready the drafting account claims it.
+3. The pipeline reads the stored height map and photos, finds the roof planes and edges in code, and makes **one** call to
+   Claude (Sonnet 5.6) with the pictures and those measurements. The answer is a list of corners, faces and pitches;
+   the exact geometry is solved in code.
+4. The draft is compared with the height map. If it misses part of the house it is drawn once more. If that is no better,
+   the order goes to the drafting queue, without the draft, and a person starts clean.
+5. The geometry is saved as the project's `app_metadata`, and a headless browser opens the real editor, makes the PDF and
+   submits. QA gets the files and status a person's submission produces.
+
+Corrections from QA go to people: the drafting account always counts as offline.
+
+Straight to people, at no cost: more than one structure, non-residential, full house, instant. Imagery that has not
+arrived after 20 minutes also goes to people. Technical failures are tried three times, a minute or more apart, reusing
+the drawing already paid for.
+
+## Where it lives
+
+| Part | Where | Ships with |
+| --- | --- | --- |
+| Drafting: imagery, geometry, prompt, model settings, editor submission | `public/measure/internal/.auto_draft/` | measure-internal |
+| Cost page (admins) | `public/measure/internal/auto_draft_costs.php` | measure-internal |
+| Order flag, queue, drafting account, cost records | `public/v1/firstmeasure/auto_draft.ts` and a few lines in `api.ts`, `storage.ts`, `schemas.ts`, `route-access.ts`, `public-firstmeasure/api.ts` | platform |
+
+The folder name starts with a dot so NGINX never serves it. It is loaded from `FIRSTMEASURE_EDITOR_RUNTIME_ROOT`, and the
+work runs in a thread of its own, so changing the prompt, model, effort or thresholds (`config.json`) needs only a
+measure-internal release. It brings no packages: the platform part passes in the ones the server already has.
+
+## Turning it on
+
+Only the **worker** needs an Anthropic key: `FIRSTMEASURE_AUTO_DRAFT_API_KEY` or `ANTHROPIC_API_KEY` in its environment, or
+`anthropic.api_key` in its provider keys file. A worker without a key, or without the folder, passes flagged orders to the
+drafting queue within seconds, so the code can ship before the key is there.
+
+Optional: `FIRSTMEASURE_AUTO_DRAFT=off`, `FIRSTMEASURE_AUTO_DRAFT_CONCURRENCY` (default 2),
+`FIRSTMEASURE_AUTO_DRAFT_EDITOR_URL`, `FIRSTMEASURE_AUTO_DRAFT_EMAIL`, `FIRSTMEASURE_AUTO_DRAFT_NAME`.
+
+## Costs
+
+Every model response's token usage and price is saved with the order as it arrives (internal documents, collection
+`auto_drafts`), so failed attempts are counted too. `/measure/internal/auto_draft_costs.php` lists them per order. Prices
+come from `config.json`. Where the AI usage ledger exists, each call is recorded there as well (purpose `auto_draft`).
+
+Tests: `public/v1/tests/firstmeasure-auto-draft.test.ts`.
