@@ -715,6 +715,18 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     await page.keyboard.press('Escape');
     await page.waitForSelector('.crm-ov-arrowpop', { state: 'detached', timeout: 3000 });
     assert.equal(await page.locator(`${TILE} .is-lit`).count(), 0, 'closing unlights it');
+    // GP-712: the arrow toggles its drop-down: a second click closes it (it did not open again), a third opens it.
+    await page.mouse.click(point.x, point.y);
+    await page.waitForSelector('.crm-ov-arrowpop', { timeout: 3000 });
+    await page.waitForTimeout(350); // its drop-in animation passes over the point
+    await page.mouse.click(point.x, point.y);
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.crm-ov-arrowpop').count(), 0, 'a second click on the arrow closes its drop-down');
+    assert.equal(await page.locator(`${TILE} .is-lit`).count(), 0, 'and unlights it');
+    await page.mouse.click(point.x, point.y);
+    await page.waitForSelector('.crm-ov-arrowpop', { timeout: 3000 });
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.crm-ov-arrowpop', { state: 'detached', timeout: 3000 });
     await page.mouse.move(2, 2);
 
     // Idle: nothing changes and nothing runs.
