@@ -10,10 +10,9 @@
  *      (interactive mode so widgets like web.lead_form work), with
  *      themeContext.overrides = payload theme_vars and a widgetContext
  *      resolvePageHref that finalizes intra-site links off basePath.
- *   3. Responsive: proportional scaling of the design width (Canva-site
- *      behavior) — a ResizeObserver drives handle.setScale(min(1, width /
- *      designPxWidth)) per section; the renderer keeps the wrapper height in
- *      step so the page flows.
+ *   3. Responsive: every page is laid out at the visitor's own width by the
+ *      renderer, exactly as the editor's phone and tablet previews show it
+ *      (GP-731). It is never drawn at the design width and shrunk to fit.
  *   4. Sets document.title + meta description from page/site SEO, injects the
  *      chat embed when the manifest carries a widget key, and shows a
  *      friendly 404 panel for unknown/unpublished pages.
@@ -28,7 +27,6 @@
 })(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : null, function (root) {
   "use strict";
 
-  const PX_PER_PT = 96 / 72;
   const STYLE_ELEMENT_ID = "fm-site-runtime-styles";
 
   const RUNTIME_CSS = `
@@ -111,26 +109,6 @@
 
   function rendererLib() {
     return (root && root.FMDocRenderer) || null;
-  }
-
-  /** Fluid ("fill") pages span the viewport and reflow — never scaled. */
-  function isFillDefinition(definition) {
-    const paper = definition && definition.settings && definition.settings.paper;
-    return !!paper && paper.size === "fill";
-  }
-
-  /** Design pixel width of a view definition (root frame may exceed paper). */
-  function designPxWidth(definition) {
-    const M = modelLib();
-    let wPt = 612;
-    try {
-      if (M) wPt = M.paperDimensions(definition || {}).w_pt || wPt;
-    } catch (error) {
-      /* keep default */
-    }
-    const rootW = definition && definition.root && definition.root.frame && Number(definition.root.frame.w);
-    if (Number.isFinite(rootW) && rootW > wPt) wPt = rootW;
-    return wPt * PX_PER_PT;
   }
 
   function setMetaDescription(text) {
@@ -253,21 +231,6 @@
     };
 
     const handles = [];
-    const sections = [];
-
-    function applyScales() {
-      const width = mountEl.clientWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
-      if (!width) return;
-      for (const section of sections) {
-        if (section.fill) continue; // fluid pages reflow at width:100%
-        const scale = Math.min(1, width / section.designPx);
-        try {
-          section.handle.setScale(scale);
-        } catch (error) {
-          /* renderer torn down */
-        }
-      }
-    }
 
     function renderSection(wrap, payload, manifest) {
       const container = h("div", "fm-site-section-inner");
@@ -283,10 +246,6 @@
         widgetContext: { resolvePageHref: resolvePageHref }
       });
       handles.push(handle);
-      const entry = { handle: handle, designPx: designPxWidth(payload.definition), fill: isFillDefinition(payload.definition) };
-      sections.push(entry);
-      const ready = handle && typeof handle.ready === "function" ? handle.ready() : Promise.resolve();
-      Promise.resolve(ready).then(applyScales).catch(function () { /* best-effort */ });
       return handle;
     }
 
@@ -353,13 +312,6 @@
 
           if (manifest && manifest.chat && manifest.chat.widget_key) injectChat(manifest.chat.widget_key);
 
-          if (typeof ResizeObserver !== "undefined") {
-            const observer = new ResizeObserver(function () { applyScales(); });
-            observer.observe(mountEl);
-          } else {
-            root.addEventListener("resize", applyScales);
-          }
-          applyScales();
           return { manifest: manifest, page: page, handles: handles };
         });
       })
