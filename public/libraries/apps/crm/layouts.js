@@ -37,7 +37,6 @@
 .crm.crm-map-on .crm-content{position:absolute;inset:0;margin:0;border:0;border-radius:0;overflow:hidden;background:#e9edf1}
 .crm.crm-map-on .crm-head{position:absolute;z-index:6;top:12px;left:calc(12px + var(--fma-dock-inset-left,0px));right:calc(12px + var(--fma-dock-inset-right,0px));min-height:0;padding:8px 10px 8px 8px;border-radius:16px;background:rgba(242,244,247,.86);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.07)}
 .crm.crm-map-on .crm-head-actions{margin-left:auto}
-.crm.crm-map-on .crm-savebar{position:absolute;z-index:6;left:calc(12px + var(--fma-dock-inset-left,0px));margin:0;box-shadow:0 8px 22px rgba(15,23,42,.14)}
 .crm.crm-map-on .crm-bulkbar{display:none}
 .crm-map-mount{position:absolute;inset:0}
 @media (max-width:820px){
@@ -297,17 +296,16 @@
 
   /**
    * Floats the CRM header over the map (on) or puts it back (off). The map's top inset (--cmap-top on the content) is
-   * how much the header and, when shown, the save bar under it cover; both are watched while the map is on. Writes only
-   * what changed (frontend-performance.md).
+   * how much the header covers; it is watched while the map is on. Save floats at the bottom right, not under the
+   * header (GP-722). Writes only what changed (frontend-performance.md).
    */
   function floatHeader(host, on){
     if (!host) return;
     const st = host.__crmMapFloat || (host.__crmMapFloat = {});
     if (host.classList.contains('crm-map-on') !== !!on) host.classList.toggle('crm-map-on', !!on);
-    const head = host.querySelector('.crm-head'), bar = host.querySelector('.crm-savebar'), content = host.querySelector('.crm-content');
+    const head = host.querySelector('.crm-head'), content = host.querySelector('.crm-content');
     if (!on) {
       st.observer?.disconnect(); st.observer = null; st.top = null;
-      if (bar?.style.top) bar.style.top = '';
       content?.style.removeProperty('--cmap-top');
       return;
     }
@@ -315,18 +313,13 @@
     const place = () => {
       if (!host.classList.contains('crm-map-on')) return;
       const box = content.getBoundingClientRect(), headBox = head.getBoundingClientRect();
-      let bottom = headBox.bottom - box.top;
-      if (bar && !bar.hidden) {
-        const top = `${Math.round(bottom + 8)}px`;
-        if (bar.style.top !== top) bar.style.top = top;
-        bottom = bar.getBoundingClientRect().bottom - box.top;
-      }
+      const bottom = headBox.bottom - box.top;
       const value = `${Math.max(0, Math.round(bottom))}px`;
       if (st.top !== value) { st.top = value; content.style.setProperty('--cmap-top', value); }
     };
     if (!st.observer && typeof ResizeObserver === 'function') {
       st.observer = new ResizeObserver(place);
-      st.observer.observe(head); st.observer.observe(content); if (bar) st.observer.observe(bar);
+      st.observer.observe(head); st.observer.observe(content);
     }
     place();
   }
