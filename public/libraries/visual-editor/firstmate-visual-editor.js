@@ -2006,15 +2006,19 @@
 /* The editor scrolls itself; its closed panel waits past the right edge and must not give this frame a scrollbar. */
 .fmwe-editor-canvas:has(> .fmde-shell-open) { overflow: clip; overflow-clip-margin: 24px; }
 .fmde-shell-open .fmwe-ch-under { border: 0; background: transparent; }
-/* Wide enough for its longest word ("Templates") on one line, as the framed rail. */
-.fmde-shell-open { --fmwe-open-rail: 86px; }
+/* In the open layout (the agentic workspaces) the rail is icons only, its words in each button's tooltip (GP-726). */
+.fmde-shell-open { --fmwe-open-rail: 56px; }
 .fmde-shell-open .fmwe-ch-rail { flex-basis: var(--fmwe-open-rail); scrollbar-width: none; }
+.fmde-shell-open .fmde-body > .fmwe-ch-rail { gap: 4px; }
+.fmde-shell-open .fmde-body > .fmwe-ch-rail .fmwe-ch-railbtn { justify-content: center; min-height: 42px; padding: 0; }
+.fmde-shell-open .fmde-body > .fmwe-ch-rail .fmwe-ch-railbtn i { font-size: 16px; }
+.fmde-shell-open .fmde-body > .fmwe-ch-rail .fmwe-ch-railbtn span { display: none; }
 .fmde-shell-open .fmwe-ch-panel.hidden { margin-left: calc(-1 * var(--fmde-open-gap, 12px)); border: 0; background: transparent; box-shadow: none; }
 .fmde-shell-open .fmwe-ch-panel-clip { border-radius: 15px; }
 .fmde-shell-open .fmwe-ch-bottom { margin: 8px 12px 2px; border-radius: 12px; overflow-x: auto; scrollbar-width: none; }
 .fmde-shell-open.fmde-open-mid .fmwe-ch-panel:not(.hidden) { position: absolute; left: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); top: 0; bottom: 0; width: min(320px, calc(100% - var(--fmwe-open-rail, 86px) - 16px)); max-width: none; z-index: 29; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
 .fmde-shell-open.fmde-open-mid .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
-.fmde-shell-open.fmde-open-small { --fmwe-open-rail: 58px; }
+.fmde-shell-open.fmde-open-small { --fmwe-open-rail: 48px; }
 .fmde-shell-open.fmde-open-small .fmwe-ch-rail { padding: 6px 3px; }
 
 /* ---- where the palette sits (chrome.palette, handle.setPalette; GP-709) ---- */
@@ -2485,7 +2489,7 @@
       <div class="fmve-main">
         <nav class="fmwe-ch-rail" data-ch-rail aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_f334262d9394a1","Editor tools") ?? "Editor tools")}">
           ${String(tabs.map((tab) => `
-            <button type="button" class="fmwe-ch-railbtn ${state.chromeTab === tab.id ? 'active' : ''}" data-ch-tab="${esc(tab.id)}" title="${esc(tab.label)}">
+            <button type="button" class="fmwe-ch-railbtn ${state.chromeTab === tab.id ? 'active' : ''}" data-ch-tab="${esc(tab.id)}" title="${esc(tab.label)}" aria-label="${esc(tab.label)}">
               <i class="fas ${esc(tab.icon)}"></i><span>${esc(tab.label)}</span>
             </button>`).join(''))}
         </nav>
@@ -4148,7 +4152,8 @@
       return arrayValue(objectValue(d.root).children).filter((n) => n && n.type === 'frame');
     }
     function mobileVariantActive(){
-      try { return !!editorHandle.getViewportWidth?.(); } catch (e) { return false; }
+      // Phone widths only (the doc editor's own rule): a tablet preview shows the desktop sections, reflowed (GP-726).
+      try { const width = Number(editorHandle.getViewportWidth?.()); return width > 0 && width <= 600; } catch (e) { return false; }
     }
     function rootSections(){
       if (!editorReady()) return [];
@@ -5166,14 +5171,21 @@
       { id: 'iphone-se', label: (globalThis.PlatformLanguage?.text("visual-editor","m_0ad3e59566ace1","iPhone SE") ?? "iPhone SE"), width: 375, height: 667, body_width_mm: 67.3, body_height_mm: 138.4 },
       { id: 'iphone-15', label: (globalThis.PlatformLanguage?.text("visual-editor","m_36e65ff3909e50","iPhone 15") ?? "iPhone 15"), width: 393, height: 852, body_width_mm: 71.6, body_height_mm: 147.6 },
       { id: 'pixel-8', label: (globalThis.PlatformLanguage?.text("visual-editor","m_0178dbd3bfcd97","Pixel 8") ?? "Pixel 8"), width: 412, height: 915, body_width_mm: 70.8, body_height_mm: 150.5 },
-      { id: 'galaxy-s24', label: (globalThis.PlatformLanguage?.text("visual-editor","m_be08f2f5a3bbcd","Galaxy S24") ?? "Galaxy S24"), width: 360, height: 780, body_width_mm: 70.6, body_height_mm: 147.0 }
+      { id: 'galaxy-s24', label: (globalThis.PlatformLanguage?.text("visual-editor","m_be08f2f5a3bbcd","Galaxy S24") ?? "Galaxy S24"), width: 360, height: 780, body_width_mm: 70.6, body_height_mm: 147.0 },
+      // Tablets (GP-726): the tablet preview's devices, offered only while it is the preview.
+      { id: 'ipad-mini', kind: 'tablet', label: 'iPad mini', width: 744, height: 1133, body_width_mm: 134.8, body_height_mm: 195.4 },
+      { id: 'ipad-air', kind: 'tablet', label: 'iPad Air', width: 820, height: 1180, body_width_mm: 178.5, body_height_mm: 247.6 },
+      { id: 'ipad-pro-13', kind: 'tablet', label: 'iPad Pro 13"', width: 1032, height: 1376, body_width_mm: 215.5, body_height_mm: 281.6 }
     ];
+    /** 'mobile' or 'tablet': which presets a device preview offers, and the one it starts on. */
+    const devicePresetsFor = (device) => DEVICE_PRESETS.filter((item) => (item.kind || 'mobile') === device);
+    const DEFAULT_DEVICE_PRESET = { mobile: 'iphone-15', tablet: 'ipad-air' };
 
     function devicePreviewState(){
       if (!state.devicePreview || typeof state.devicePreview !== 'object') {
         let calibration = 1;
         try { calibration = Number(localStorage.getItem('fmwe-device-physical-calibration')) || 1; } catch (e) { /* storage can be unavailable */ }
-        state.devicePreview = { preset: 'iphone-15', width: 393, height: 852, landscape: false, zoom: null, custom: false, physicalCalibration: Math.max(.6, Math.min(1.8, calibration)) };
+        state.devicePreview = { device: 'mobile', preset: 'iphone-15', width: 393, height: 852, landscape: false, zoom: null, custom: false, physicalCalibration: Math.max(.6, Math.min(1.8, calibration)) };
       }
       return state.devicePreview;
     }
@@ -5258,7 +5270,7 @@
       const preview = devicePreviewState();
       const desktopSelection = editorReady() ? editorHandle.selection().map((id) => variantCounterpartId(id, 'desktop')).filter(Boolean) : [];
       if (!deviceLayout) {
-        rootEl.classList.remove('fmve-device-mobile');
+        rootEl.classList.remove('fmve-device-mobile', 'fmve-device-tablet');
         try { editorHandle.setZoomLock?.(null); } catch (e) { /* noop */ }
         try { editorHandle.setViewportWidth?.(null); } catch (e) { /* noop */ }
         if (Number.isFinite(preview.desktopZoom)) {
@@ -5281,7 +5293,7 @@
       deviceResizeObserver = null;
       deviceLayout.remove();
       deviceLayout = null;
-      rootEl.classList.remove('fmve-device-mobile');
+      rootEl.classList.remove('fmve-device-mobile', 'fmve-device-tablet');
       try { editorHandle.setZoomLock?.(null); } catch (e) { /* noop */ }
       try { editorHandle.setViewportWidth?.(null); } catch (e) { /* noop */ }
       if (Number.isFinite(preview.desktopZoom)) {
@@ -5308,7 +5320,7 @@
       const scaleMatch = /scale\(([^)]+)\)/.exec(chromeCanvasEl()?.style.transform || '');
       const scale = Math.max(.25, Number(scaleMatch?.[1]) || 1);
       const move = (next) => {
-        if (axes.includes('x')) preview.width = Math.max(240, Math.min(1024, Math.round(startWidth + (next.clientX - startX) / scale)));
+        if (axes.includes('x')) preview.width = Math.max(240, Math.min(1400, Math.round(startWidth + (next.clientX - startX) / scale)));
         if (axes.includes('y')) preview.height = Math.max(320, Math.min(1400, Math.round(startHeight + (next.clientY - startY) / scale)));
         renderDevicePreview(true);
       };
@@ -5337,7 +5349,7 @@
         <aside class="fmwe-device-tools" data-device-tools aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_5fa7f02ba31afe","Mobile preview controls") ?? "Mobile preview controls")}">
           <button type="button" class="fmwe-device-tool" data-device-rotate title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_ed5e3d916ea4a5","Rotate device") ?? "Rotate device")}"><i class="fas fa-rotate"></i><span>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_fc42f4452e070c","Rotate") ?? "Rotate")}</span></button>
           <select class="fmwe-device-preset" data-device-preset aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_8a12668467f09a","Preview device") ?? "Preview device")}">
-            ${String(DEVICE_PRESETS.map((item) => `<option value="${item.id}">${item.label}</option>`).join(''))}
+            ${String(devicePresetsFor(preview.device || 'mobile').map((item) => `<option value="${item.id}">${esc(item.label)}</option>`).join(''))}
             <option value="custom">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_aa8339bdd1228b","Custom size") ?? "Custom size")}</option>
           </select>
           <div class="fmwe-device-zoomrow">
@@ -5363,6 +5375,7 @@
       column.insertBefore(deviceLayout, canvas);
       deviceLayout.querySelector('[data-device-screen]').appendChild(canvas);
       rootEl.classList.add('fmve-device-mobile');
+      rootEl.classList.toggle('fmve-device-tablet', preview.device === 'tablet');
       const select = deviceLayout.querySelector('[data-device-preset]');
       select.value = preview.custom ? 'custom' : preview.preset;
       select.addEventListener('change', () => {
@@ -5427,13 +5440,19 @@
 
     function setDevicePreview(config){
       const next = objectValue(config);
-      if (next.device !== 'mobile') { teardownDevicePreview(); return; }
+      if (next.device !== 'mobile' && next.device !== 'tablet') { teardownDevicePreview(); return; }
       const preview = devicePreviewState();
+      // Phone and tablet share the device frame; switching between them starts on the other's usual device (GP-726).
+      if ((preview.device || 'mobile') !== next.device) {
+        const preset = DEVICE_PRESETS.find((item) => item.id === DEFAULT_DEVICE_PRESET[next.device]);
+        teardownDevicePreview();
+        Object.assign(preview, { device: next.device, preset: preset.id, width: preset.width, height: preset.height, landscape: false, custom: false, zoom: null });
+      }
       if (Number(next.width) > 0) preview.width = Number(next.width);
       if (Number(next.height) > 0) preview.height = Number(next.height);
       ensureDevicePreview();
       renderDevicePreview(true);
-      syncSelectionToVariant('mobile');
+      syncSelectionToVariant(preview.width <= 600 ? 'mobile' : 'desktop');
     }
 
     // MODE BEHAVIOR: chrome renders only while the inner editor is in
@@ -5570,7 +5589,10 @@
     handle.setDevicePreview = setDevicePreview;
     handle.getDevicePreview = () => ({ ...devicePreviewState() });
     handle.getDevice = () => {
-      try { return editorHandle.getViewportWidth && editorHandle.getViewportWidth() ? 'mobile' : 'desktop'; }
+      try {
+        const width = Number(editorHandle.getViewportWidth && editorHandle.getViewportWidth());
+        return !(width > 0) ? 'desktop' : width <= 600 ? 'mobile' : 'tablet';
+      }
       catch (e) { return 'desktop'; }
     };
     return handle;
