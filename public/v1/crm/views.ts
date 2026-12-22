@@ -141,13 +141,14 @@ export const overviewSchema = z.object({
   }
 });
 /** Every layout a view can be drawn in. `map` (projects and leads on a map, the CRM header floating over it) and `tiles` (a card per row): GP-700. */
-export const VIEW_LAYOUTS = ["list", "board", "calendar", "overview", "map", "tiles"] as const;
+/** `pipeline` (GP-717): the overview's pipeline widget over the whole view. */
+export const VIEW_LAYOUTS = ["list", "board", "calendar", "overview", "map", "tiles", "pipeline"] as const;
 export type ViewLayout = typeof VIEW_LAYOUTS[number];
 /** The layouts each collection can be drawn in, in the order the layout switch offers them (app.js renderHeader). */
 export const COLLECTION_LAYOUTS: Record<CrmCollection, ViewLayout[]> = {
-  opportunities: ["overview", "list", "board", "tiles", "map"],
-  projects: ["overview", "list", "board", "tiles", "map"],
-  contacts: ["overview", "list", "board", "tiles"],
+  opportunities: ["overview", "list", "board", "pipeline", "tiles", "map"],
+  projects: ["overview", "list", "board", "pipeline", "tiles", "map"],
+  contacts: ["overview", "list", "board", "pipeline", "tiles"],
   follow_ups: ["overview", "list", "board"],
   appointments: ["overview", "list", "calendar", "board"],
   outreach: ["overview"]
@@ -171,6 +172,12 @@ export const viewDefinitionSchema = z.object({
   layouts: z.array(z.enum(VIEW_LAYOUTS)).max(VIEW_LAYOUTS.length).default([]).transform(list => [...new Set(list)]),
   /** The overview layout's widgets (docs/architecture/crm-overview.md); kept when the layout changes. */
   overview: overviewSchema.default({ widgets: [] }),
+  /** The pipeline layout's own style and options (the pipeline widget's: Board or Flowchart, Open hand-offs, its
+   *  board layout), apart from any pipeline widget on the overview; kept when the layout changes. */
+  pipeline: z.object({
+    style: z.string().trim().max(40).default(""),
+    options: z.record(z.unknown()).optional()
+  }).strict().refine((value) => JSON.stringify(value).length <= 20_000, { message: "The pipeline's settings are at most 20 KB." }).optional(),
   columns: z.array(z.string().trim().min(1).max(200)).max(40).default([]),
   /**
    * What a tile shows (GP-700, crm/layouts.js): its picture (the project's cover photo, an icon, or initials), up to four

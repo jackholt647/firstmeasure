@@ -193,6 +193,8 @@ const dash = FirstMateDashboard.mount(element, {
   frame: () => scrollingArea,    // optional: the rows share its height (below); none: natural heights
   L,                             // (key, fallback, vars) => text; new keys are dash_*
   readOnly: false,               // no menu, no edit mode
+  single: false,                 // one widget as the whole page (the CRM's pipeline layout, GP-717): no card or
+                                 // title, no size, minimize, move, remove or edit mode; style, choices and settings stay
   host: 'stats',                 // its id: kinds and catalog entries that list hosts are offered only on those
   library: ['kpi', 'line'],      // optional, overrides the scope filter (default: what fits the scope)
   max: 24, newId(list), className, onEdit(on)

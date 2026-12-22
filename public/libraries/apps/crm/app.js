@@ -165,21 +165,24 @@
       // `layouts` (GP-715): the layouts the view offers, kept only when the view lists them; it is drawn in one of them.
       const layouts = [...new Set(arr(def.layouts).map(text).filter(Boolean))];
       const layout = text(def.layout) || 'list';
-      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: layouts.length && !layouts.includes(layout) ? layouts[0] : layout, columns: arr(def.columns), ...(layouts.length ? { layouts } : {}), ...(widgets.length ? { overview: { widgets } } : {}), ...(tiles ? { tiles } : {}) };
+      // `pipeline` (GP-717): the pipeline layout's own style and options; kept only when the view sets it.
+      const pipeline = def.pipeline && typeof def.pipeline === 'object' ? def.pipeline : null;
+      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: layouts.length && !layouts.includes(layout) ? layouts[0] : layout, columns: arr(def.columns), ...(layouts.length ? { layouts } : {}), ...(widgets.length ? { overview: { widgets } } : {}), ...(tiles ? { tiles } : {}), ...(pipeline ? { pipeline } : {}) };
     }
     /** Every layout a collection can be drawn in, in the switch's order (COLLECTION_LAYOUTS in crm/views.ts). */
     function collectionLayouts(collection){
       if (collection === 'outreach') return ['overview'];
       if (collection === 'appointments') return ['overview', 'list', 'calendar', 'board'];
-      // Tiles and the map (GP-700, crm/layouts.js): tiles for projects, leads and contacts; the map for projects and leads.
-      return ['overview', 'list', 'board', ...(['projects', 'opportunities', 'contacts'].includes(collection) ? ['tiles'] : []), ...(['projects', 'opportunities'].includes(collection) ? ['map'] : [])];
+      // The pipeline widget over the whole view (GP-717), tiles and the map (GP-700, crm/layouts.js): the pipeline and tiles
+      // for projects, leads and contacts; the map for projects and leads.
+      return ['overview', 'list', 'board', ...(['projects', 'opportunities', 'contacts'].includes(collection) ? ['pipeline', 'tiles'] : []), ...(['projects', 'opportunities'].includes(collection) ? ['map'] : [])];
     }
     /** The layouts a view offers in its switch (GP-715): its own list, else every layout of its collection. */
     function offeredLayouts(def, collection){
       const all = collectionLayouts(collection), own = arr(def?.layouts).filter((id) => all.includes(id));
       return own.length ? own : all;
     }
-    const LAYOUT_LOOK = () => ({ overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] });
+    const LAYOUT_LOOK = () => ({ overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], pipeline: ['fa-diagram-next', L('pipeline_layout', 'Pipeline')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] });
     /** Draws the view in a layout; one the view does not offer yet is added to the ones it offers. */
     function drawAs(def, layout){
       def.layout = layout;
@@ -187,10 +190,10 @@
     }
     /** What /query is sent: an overview reads its rows as a board does (grouped, up to 500); `overview` is the view's alone. */
     function queryDefinition(definition, collection){
-      const { overview, ...rest } = definition;
-      // The map (GP-700) reads them grouped too: its list has a header per group.
-      const grouped = rest.layout === 'board' || rest.layout === 'overview' || rest.layout === 'map';
-      return { ...rest, layout: rest.layout === 'overview' || rest.layout === 'map' ? 'board' : rest.layout, ...(grouped && !rest.group_by ? { group_by: defaultGroup(collection) } : {}) };
+      const { overview, pipeline, ...rest } = definition;
+      // The map (GP-700) and the full-screen pipeline (GP-717) read them grouped too: the map's list has a header per group.
+      const grouped = ['board', 'overview', 'map', 'pipeline'].includes(rest.layout);
+      return { ...rest, layout: ['overview', 'map', 'pipeline'].includes(rest.layout) ? 'board' : rest.layout, ...(grouped && !rest.group_by ? { group_by: defaultGroup(collection) } : {}) };
     }
 
     // ---- Loading --------------------------------------------------------------
@@ -577,9 +580,10 @@
       content.classList.remove('crm-fill');
       content.querySelector('.crm-loading')?.remove();
       // Tiles and boards sit on the page's grey in the full view (GP-700); their widgets keep a background.
-      const bare = !state.error && ['tiles', 'board'].includes(normalizedDefinition(state.draft.definition).layout);
+      const bare = !state.error && ['tiles', 'board', 'pipeline'].includes(normalizedDefinition(state.draft.definition).layout);
       if (content.classList.contains('crm-bare') !== bare) content.classList.toggle('crm-bare', bare);
-      const isOverview = !state.error && !!state.result && normalizedDefinition(state.draft.definition).layout === 'overview';
+      // The full-screen pipeline (GP-717) is the overview with its one pipeline widget as the whole view.
+      const isOverview = !state.error && !!state.result && ['overview', 'pipeline'].includes(normalizedDefinition(state.draft.definition).layout);
       if (!isOverview) destroyOverview();
       // The map (GP-700) draws its own empty state and keeps its map between queries.
       const isMap = !state.error && normalizedDefinition(state.draft.definition).layout === 'map';
@@ -844,7 +848,8 @@
     }
     function renderOverview(content){
       content.classList.add('crm-ov-host');
-      if (overview && overview.content === content && content.contains(overview.node)) {
+      const only = normalizedDefinition(state.draft?.definition).layout === 'pipeline' ? 'pipeline' : '';
+      if (overview && overview.content === content && content.contains(overview.node) && overview.only === only) {
         overview.handle.update();
         if (state.loading && !state.quietLoading) renderLoading();
         return;
@@ -852,7 +857,7 @@
       destroyOverview(); content.classList.add('crm-ov-host');
       if (!window.FirstMateCrmOverview?.mount || !window.FirstMateDashboard?.mount) {
         content.innerHTML = '<div class="crm-loading"></div>';
-        overviewLibrary().then(() => { if (state.panel === 'view' && normalizedDefinition(state.draft?.definition).layout === 'overview') renderView(); },
+        overviewLibrary().then(() => { if (state.panel === 'view' && ['overview', 'pipeline'].includes(normalizedDefinition(state.draft?.definition).layout)) renderView(); },
           (error) => { content.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3><button type="button" class="crm-btn" data-requery>${esc(L('try_again', 'Try again'))}</button></div>`; });
         return;
       }
@@ -860,8 +865,9 @@
       node.className = 'crm-ov-mount';
       content.replaceChildren(node);
       const handle = window.FirstMateCrmOverview.mount(node, {
-        orgId, L, view: () => state.draft, result: () => state.result, search: () => state.search,
+        orgId, L, view: () => state.draft, result: () => state.result, search: () => state.search, only,
         change: (widgets) => changeDraft((def) => { def.overview = { widgets }; }, { query: false }),
+        changePipeline: (pipeline) => changeDraft((def) => { def.pipeline = pipeline; }, { query: false }),
         openDrawer: (rowId) => openDrawer(rowId),
         openAutomations: (scope) => window.FirstMateCrmAutomations?.open?.(scope),
         // A stage board's menu (FirstMateStageBoard.menu): the view's rows in that stage (its map id, "<template>:<stage>",
@@ -894,7 +900,7 @@
         },
         refresh: () => query({ quiet: true })
       });
-      overview = { handle, content, node };
+      overview = { handle, content, node, only };
       if (state.loading && !state.quietLoading) renderLoading();
     }
     // ---- Map layout (GP-700, crm/layouts.js and crm/map-widget.js) ---------------------------------------------------
@@ -977,7 +983,8 @@
     /** Before the switch: copy what is on screen into a layer over the content. Returns null when this switch does not morph. */
     function beginMorph(from, to){
       endMorph();
-      if (!((from === 'overview' && to === 'board') || (from === 'board' && to === 'overview')) || reducedMotion() || typeof Element.prototype.animate !== 'function') return null;
+      const ov = (layout) => layout === 'overview' || layout === 'pipeline';
+      if (!((ov(from) && to === 'board') || (from === 'board' && ov(to))) || reducedMotion() || typeof Element.prototype.animate !== 'function') return null;
       const content = host.querySelector('.crm-content'), main = content?.closest('.crm-main');
       if (!content || !main || !content.offsetWidth) return null;
       const sources = morphBoxes(content, from).filter((s) => { s.rect = s.el.getBoundingClientRect(); return s.rect.width > 0 && s.rect.height > 0; });
@@ -1005,7 +1012,7 @@
       if (!m || m !== morph) return;
       const { content, layer, old, from, to } = m;
       content.style.opacity = '0';
-      if (to === 'overview') await Promise.race([Promise.resolve(overview?.handle?.ready?.()).catch(() => null), new Promise((r) => setTimeout(r, 700))]);
+      if (to === 'overview' || to === 'pipeline') await Promise.race([Promise.resolve(overview?.handle?.ready?.()).catch(() => null), new Promise((r) => setTimeout(r, 700))]);
       let last = '';
       for (let i = 0; i < 12; i++) {
         await frame(); if (m.done) return;
@@ -1188,7 +1195,7 @@
       if (d.layout) {
         // Board and overview read the same rows (queryDefinition): switching between them reuses the result.
         const before = JSON.stringify(queryDefinition(normalizedDefinition(state.draft.definition), state.draft.collection));
-        const apply = (def) => { drawAs(def, d.layout); if (d.layout === 'board' && !def.group_by) def.group_by = defaultGroup(state.draft.collection); if (d.layout === 'calendar') def.sort = [{ key:'start_at', dir:'asc' }]; };
+        const apply = (def) => { drawAs(def, d.layout); if ((d.layout === 'board' || d.layout === 'pipeline') && !def.group_by) def.group_by = defaultGroup(state.draft.collection); if (d.layout === 'calendar') def.sort = [{ key:'start_at', dir:'asc' }]; };
         const next = clone(state.draft.definition); apply(next);
         const same = state.result && !state.error && before === JSON.stringify(queryDefinition(normalizedDefinition(next), state.draft.collection));
         // Overview ↔ Board on the same rows morphs (GP-698).
@@ -1629,6 +1636,7 @@
         else {
           if (from === 'outreach') delete def.overview;
           if (def.layout === 'calendar' && next !== 'appointments') def.layout = 'list';
+          if (def.layout === 'pipeline' && !['projects', 'opportunities', 'contacts'].includes(next)) def.layout = 'list';
         }
         // The layouts it offers that the new collection cannot be drawn in go (GP-715); none left, every layout.
         if (arr(def.layouts).length) { def.layouts = def.layouts.filter((id) => collectionLayouts(next).includes(id)); if (!def.layouts.includes(def.layout)) def.layout = def.layouts[0] || def.layout; if (!def.layouts.length) delete def.layouts; }

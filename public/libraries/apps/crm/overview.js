@@ -3404,25 +3404,38 @@
   };
 
   let lastMap = null;
+  /** The pipeline layout's one widget (GP-717): the pipeline widget over the whole view, with the view's own `pipeline`
+   *  style and options (definition.pipeline), apart from any pipeline widget on its overview. */
+  function pipelineWidget(definition){
+    const own = obj(obj(definition).pipeline);
+    return { id: 'pipeline', kind: 'pipeline', style: text(own.style) || 'board', span: 12, ...(own.options && typeof own.options === 'object' && Object.keys(own.options).length ? { options: own.options } : {}) };
+  }
   function mount(host, options){
     ensureStyles();
     loadSchedule();
     flushPending();
     const L = options.L;
+    // options.only === 'pipeline': the full-screen pipeline layout, one widget that is the whole view. A change to it
+    // (style, Open hand-offs, its board layout) is handed back as { style, options } through options.changePipeline.
+    const only = options.only === 'pipeline';
     let map = null, mapKey = '', mapTicket = 0, focus = null, reading = Promise.resolve();
     const view = () => obj(options.view());
-    const widgets = () => widgetsOf(view().definition);
+    const widgets = () => only ? [pipelineWidget(view().definition)] : widgetsOf(view().definition);
     // The map last read for this body (GP-698): drawn at once when the overview is shown again (Board → Overview), and
     // read again behind it, redrawn only if it changed.
     const cached = lastMap && lastMap.org === options.orgId && lastMap.key === mapBody().key ? lastMap : null;
     if (cached) map = cached.map;
     if (!window.FirstMateDashboard?.mount) { host.innerHTML = `<div class="crm-ov-empty"><p>${escHtml(L('ov_widget_failed', 'This widget could not be shown.'))}</p></div>`; return { update(){}, invalidate(){}, edit(){}, destroy(){ host.innerHTML = ''; } }; }
     const dash = window.FirstMateDashboard.mount(host, {
-      widgets, L, className: 'crm-ov', max: MAX_WIDGETS,
+      widgets, L, className: only ? 'crm-ov crm-ov-full' : 'crm-ov', max: MAX_WIDGETS, single: only,
       // The overview provides its organization and its view: the picker offers what takes a CRM view.
       host: 'crm', scope: () => ({ organization: options.orgId, crm_view: text(view().id) || 'draft' }),
       frame: () => host.closest('.crm-content'),
-      onChange: (next) => options.change(next.map(saved)),
+      onChange: (next) => {
+        if (!only) return options.change(next.map(saved));
+        const w = saved(next[0] || pipelineWidget(view().definition));
+        options.changePipeline?.({ style: text(w.style), ...(w.options ? { options: w.options } : {}) });
+      },
       onEdit: (on) => options.onEdit?.(on),
       context: () => ({
         orgId: options.orgId, view: view(), result: options.result(), map, api: window.PlatformAPI, focus,
@@ -3482,7 +3495,7 @@
   }
 
   window.FirstMateCrmOverview = Object.assign(window.FirstMateCrmOverview || {}, {
-    registerWidget, mount, widgetsOf, defaultWidgets: () => DEFAULT_WIDGETS.map((w) => ({ ...w })), kinds: () => KINDS.slice(),
+    registerWidget, mount, widgetsOf, pipelineWidget, defaultWidgets: () => DEFAULT_WIDGETS.map((w) => ({ ...w })), kinds: () => KINDS.slice(),
     /** For widget files: the pipelines the view's rows move through (the map's, else from the stage groups). */
     pipelines: pipelinesOf, readInventory
   });

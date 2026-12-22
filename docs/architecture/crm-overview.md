@@ -25,7 +25,8 @@ Built by three sessions (see *Who owns what*).
 `viewDefinitionSchema` gains:
 
 ```ts
-layout: "list" | "board" | "calendar" | "overview"   // a new view defaults to "overview"
+layout: "list" | "board" | "calendar" | "overview" | "map" | "tiles" | "pipeline"   // a new view defaults to "overview"; pipeline: GP-717 (crm.md)
+pipeline?: { style: string; options?: object }       // the pipeline layout's own widget settings
 overview: {
   widgets: Array<{
     id: string;                     // stable within the view, e.g. "w1"

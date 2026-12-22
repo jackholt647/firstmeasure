@@ -110,6 +110,13 @@
 .fmd-tile.is-min{align-self:start}
 .fmd-tile.is-min>.fmd-body,.fmd-tile.is-min .fmd-tools{display:none}
 .fmd-tile.is-min .fmd-head{padding-bottom:8px}
+/* One widget as the whole page (options.single, GP-717: the CRM's full-screen pipeline): no card around it, no title
+   (the page has one), only its tools and its menu at the right. */
+.fmd.is-single{padding:0}
+.fmd.is-single .fmd-tile{background:none;border:0;border-radius:0;box-shadow:none}
+.fmd.is-single .fmd-head{justify-content:flex-end;padding:0 0 6px}
+.fmd.is-single .fmd-head>.fmd-icon,.fmd.is-single .fmd-head>h3{display:none}
+.fmd.is-single .fmd-body{padding:0}
 .fmd-key{display:none;flex:none;font-size:12px;font-weight:700;color:var(--fm-text-3,#667085);font-variant-numeric:tabular-nums;white-space:nowrap}
 .fmd-tile.is-min .fmd-key{display:inline;margin-right:auto}
 .fmd-tile.is-min h3{flex:0 1 auto}
@@ -467,7 +474,7 @@
    * mount(element, options) → { update(), edit(on), editing(), openLibrary(at), relayout(), tile(id), destroy() }
    * options: kinds (a registry), widgets() (the current list), onChange(nextWidgets, { action }), context(widget)
    * (host fields merged into each widget's ctx), frame() (the scrolling area whose height the rows share; none: natural
-   * heights), L(key, fallback, vars), readOnly, max (widgets, default 24), newId(list), className, onEdit(on),
+   * heights), L(key, fallback, vars), readOnly, single (one widget as the whole page), max (widgets, default 24), newId(list), className, onEdit(on),
    * library (kind ids offered; default: the pool's kinds that fit), scope() (the scope values it provides), provides
    * (scope ids, default the keys of scope() with values), host (its id: kinds and catalog entries that list hosts are
    * offered only on those).
@@ -483,10 +490,13 @@
     const asked = new Set();
     const max = Number(options.max) || 24;
     const readOnly = options.readOnly === true;
+    // One widget that is the whole page (GP-717): no card, no size, minimize, move, remove or edit mode; its menu keeps
+    // the style, the kind's own choices and items, and Settings.
+    const single = options.single === true;
     const instances = new Map(); // id -> { kind, tile, body, ctl, titled }
     let editing = false, menu = null, preview = null, band = 'wide', lastRects = new Map();
     const root = document.createElement('div');
-    root.className = `fmd${options.className ? ` ${options.className}` : ''}`;
+    root.className = `fmd${single ? ' is-single' : ''}${options.className ? ` ${options.className}` : ''}`;
     root.innerHTML = `<div class="fmd-editbar" role="toolbar" aria-label="${esc(L('dash_editing', 'Editing the layout'))}"><i class="fas fa-pen-ruler" aria-hidden="true"></i><b>${esc(L('dash_editing_hint', 'Drag to move, drag an edge to resize, or add widgets between them.'))}</b><button type="button" class="fmd-btn is-small" data-fmd-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('dash_add_widget', 'Add widget'))}</button><button type="button" class="fmd-btn is-small is-primary" data-fmd-done>${esc(L('dash_done', 'Done'))}</button></div><div class="fmd-grid"></div><div class="fmd-gaps"></div>`;
     element.replaceChildren(root);
     const grid = root.querySelector('.fmd-grid'), gapsLayer = root.querySelector('.fmd-gaps');
@@ -542,7 +552,7 @@
         if (!inst) {
           const tileEl = document.createElement('section');
           tileEl.className = 'fmd-tile'; tileEl.dataset.fmdWidget = w.id;
-          tileEl.innerHTML = headHtml(def, w, kindL(def, L), { menu: !readOnly, edit: !readOnly });
+          tileEl.innerHTML = headHtml(def, w, kindL(def, L), { menu: !readOnly, edit: !readOnly && !single });
           inst = { kind: w.kind, tile: tileEl, body: tileEl.querySelector('.fmd-body'), ctl: null, titled: !!def, title: titleOf(w) };
           instances.set(w.id, inst);
           if (entering.delete(w.id) && !still()) { tileEl.classList.add('is-entering'); setTimeout(() => tileEl.classList.remove('is-entering'), 300); }
@@ -561,7 +571,7 @@
         const title = titleOf(w);
         if ((def && !inst.titled) || inst.title !== title) {
           inst.titled = !!def; inst.title = title;
-          const fresh = document.createElement('div'); fresh.innerHTML = headHtml(def, w, kindL(def, L), { menu: !readOnly, edit: !readOnly });
+          const fresh = document.createElement('div'); fresh.innerHTML = headHtml(def, w, kindL(def, L), { menu: !readOnly, edit: !readOnly && !single });
           t.querySelector('.fmd-head').replaceWith(fresh.querySelector('.fmd-head'));
         }
         // A kind not registered yet loads its files (pool.json) once; its tile shows Loading… until it registers.
@@ -1016,15 +1026,15 @@
       const picks = arr(typeof def?.choices === 'function' ? def.choices(w, inst ? ctxFor(w, inst) : {}) : def?.choices).filter((c) => c?.key && arr(c.options).length);
       const picksHtml = picks.map((c, ci) => { const value = String(getPath(w, c.key) ?? c.default ?? ''); return `<h5>${esc(labelText(c.label, L))}</h5>${arr(c.options).map((o, oi) => { const on = String(o.value) === value; return item(`data-fmd-pick="${ci}|${oi}" role="menuitemradio" aria-checked="${on}"`, on ? 'fa-check' : 'fa-circle fmd-blank', labelText(o.label, L), '', labelText(o.hint, L)); }).join('')}`; }).join('');
       el.innerHTML = `${styles.length > 1 ? `<h5>${esc(L('dash_style', 'Style'))}</h5>${styles.map((st) => item(`data-fmd-style="${esc(st.id)}" role="menuitemradio" aria-checked="${st.id === cur}"`, st.id === cur ? 'fa-check' : 'fa-circle fmd-blank', labelText(st.label, L) || st.id)).join('')}` : ''}
-        ${band !== 'stack' ? `<h5>${esc(L('dash_size', 'Size'))}</h5>${SIZES().filter(([n]) => n >= (Number(def?.minSpan) || 1)).map(([n, label]) => item(`data-fmd-span="${n}" role="menuitemradio" aria-checked="${n === s}"`, n === s ? 'fa-check' : 'fa-circle fmd-blank', label)).join('')}` : ''}
+        ${band !== 'stack' && !single ? `<h5>${esc(L('dash_size', 'Size'))}</h5>${SIZES().filter(([n]) => n >= (Number(def?.minSpan) || 1)).map(([n, label]) => item(`data-fmd-span="${n}" role="menuitemradio" aria-checked="${n === s}"`, n === s ? 'fa-check' : 'fa-circle fmd-blank', label)).join('')}` : ''}
         ${picksHtml}
-        <h5>${esc(L('dash_widget', 'Widget'))}</h5>
-        ${w.minimized ? item('data-fmd-minimize="0"', 'fa-chevron-down', L('dash_restore', 'Restore')) : item('data-fmd-minimize="1"', 'fa-chevron-up', L('dash_minimize', 'Minimize'))}
+        ${single ? '' : `<h5>${esc(L('dash_widget', 'Widget'))}</h5>`}
+        ${single ? '' : w.minimized ? item('data-fmd-minimize="0"', 'fa-chevron-down', L('dash_restore', 'Restore')) : item('data-fmd-minimize="1"', 'fa-chevron-up', L('dash_minimize', 'Minimize'))}
         ${hasSettings(def, w, inst ? ctxFor(w, inst) : {}) ? item('data-fmd-settings', 'fa-sliders', L('dash_settings', 'Settings…')) : ''}
         ${own.map((x, k) => item(`data-fmd-own="${k}"`, x.icon || 'fa-circle-info', labelText(x.label, L))).join('')}
-        ${i > 0 ? item('data-fmd-move="-1"', 'fa-arrow-up', L('dash_move_up', 'Move up')) : ''}
-        ${i < list.length - 1 ? item('data-fmd-move="1"', 'fa-arrow-down', L('dash_move_down', 'Move down')) : ''}
-        ${editing ? '' : item('data-fmd-edit', 'fa-pen-ruler', L('dash_edit_layout', 'Edit layout'))}
+        ${i > 0 && !single ? item('data-fmd-move="-1"', 'fa-arrow-up', L('dash_move_up', 'Move up')) : ''}
+        ${i < list.length - 1 && !single ? item('data-fmd-move="1"', 'fa-arrow-down', L('dash_move_down', 'Move down')) : ''}
+        ${editing || single ? '' : item('data-fmd-edit', 'fa-pen-ruler', L('dash_edit_layout', 'Edit layout'))}
         ${list.length > 1 ? item('data-fmd-remove-item', 'fa-trash-can', L('dash_remove', 'Remove'), ' is-danger') : ''}`;
       const pop = popAt(el, button, 240);
       button.setAttribute('aria-expanded', 'true');
@@ -1203,7 +1213,7 @@
 
     // ---- Edit mode on and off ----
     function setEditing(on){
-      on = !!on && !readOnly;
+      on = !!on && !readOnly && !single;
       if (on === editing) return;
       const before = rects();
       editing = on;

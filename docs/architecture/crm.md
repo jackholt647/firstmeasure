@@ -70,6 +70,14 @@ their order. Switching to a layout the view does not offer (an overview's Show t
 change. Base views that gained `layouts` after organizations had them get it through `ADDED_TO_BASE_VIEWS`, unless
 someone left the view on another layout.
 
+The `pipeline` layout (GP-717) is the overview's pipeline widget over the whole view (projects, leads, and contacts
+grouped by a choice field): the overview mounted with `only: 'pipeline'`, one widget the dashboard draws with `single`
+(no card, title, size, minimize, move, remove or edit mode; its ⋯ menu keeps Style, Open hand-offs, Edit pipeline and
+the legend). Its style and options are the view's own `definition.pipeline` (`{ style, options }`), apart from any
+pipeline widget on its overview, and kept when the layout changes; Pipeline ↔ Board morphs like Overview ↔ Board. Every
+organization gets the pinned view **Lead pipeline** (`lead_pipeline`: open leads and new leads by stage), installed by
+`ensureBaseViews` the next time its views are listed, so existing organizations and copied master companies get it too.
+
 What a tile shows is the view's `tiles` setting (`{ image, pills, text }`, Display › Group, sort and tiles): the
 picture (`cover`, the project's cover photo from `cover_photo`, carried on rows as `cover_media_id`; `icon`; `initials`,
 a round avatar that is a contact's profile photo, `profile_media_id`, when there is one), up to four select or multi

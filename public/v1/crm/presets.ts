@@ -26,6 +26,10 @@ export const BASE_VIEWS: PresetView[] = [
   { key: "pipeline", name: "Pipeline", collection: "opportunities", pinned: true, definition: {
     filter: all(any("state", ["new_lead", "open"])), layout: "board", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
     icon: "fa-table-columns", description: "Every open lead by stage. Drag a card to move it." } },
+  // The pipeline widget over the whole view (GP-717): every open lead and new lead, stage by stage, and where they go next.
+  { key: "lead_pipeline", name: "Lead pipeline", collection: "opportunities", pinned: true, definition: {
+    filter: all(any("state", ["new_lead", "open"])), layout: "pipeline", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
+    icon: "fa-diagram-next", description: "Every lead in the pipeline, stage by stage, and where they go next." } },
   { key: "follow_ups_due", name: "Follow-ups due", collection: "follow_ups", pinned: true, definition: {
     filter: all({ field: "due_at", operator: "before", value: "now+1d" }), sort: [{ key: "due_at", dir: "asc" }],
     icon: "fa-phone-volume", description: "Calls and follow-ups due today or overdue." } },
