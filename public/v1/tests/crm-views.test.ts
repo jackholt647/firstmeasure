@@ -117,7 +117,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual([created.view.visibility, created.view.owner_user_id], ["private", userId]);
   let views = (await client.request("GET", `${base}/views`)).views;
   // A board per sales pipeline joins these when there are several (list-actions.test.ts covers them).
-  assert.deepEqual(views.filter((v: any) => v.pinned && !v.id.startsWith("view_pipeline_")).map((v: any) => v.name).sort(), ["Contact list", "Contact tiles", "Follow-ups due", "My Contacts", "My Projects", "My follow-ups", "New leads", "Pipeline", "Project map", "Project stages", "Project tiles", "Upcoming appointments"], "the base views install themselves; pinned ones show for everyone");
+  assert.deepEqual(views.filter((v: any) => v.pinned && !v.id.startsWith("view_pipeline_")).map((v: any) => v.name).sort(), ["Contact list", "Contact tiles", "Follow-ups due", "Lead pipeline", "My Contacts", "My Projects", "My follow-ups", "New leads", "Pipeline", "Project map", "Project stages", "Project tiles", "Upcoming appointments"], "the base views install themselves; pinned ones show for everyone");
   assert.ok(views.some((v: any) => v.name === "All contacts" && !v.pinned), "a base view that is not pinned is under More views");
   // GP-700: the map and tiles views that stand in for My Projects and My Contacts.
   assert.deepEqual(Object.fromEntries(views.filter((v: any) => ["projects_map", "project_stages", "project_tiles", "contact_list", "contact_tiles"].includes(v.preset_key)).map((v: any) => [v.preset_key, `${v.collection}:${v.definition.layout}`])),
@@ -131,8 +131,12 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] }).layouts, ["board", "map"]);
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "tiles" }).layouts, [], "a view saved before GP-715 offers every layout");
   assert.throws(() => viewDefinitionSchema.parse({ layouts: ["gallery"] }));
-  assert.deepEqual(offeredLayouts("contacts", viewDefinitionSchema.parse({})), ["overview", "list", "board", "tiles"]);
+  assert.deepEqual(offeredLayouts("contacts", viewDefinitionSchema.parse({})), ["overview", "list", "board", "pipeline", "tiles"]);
   assert.deepEqual(offeredLayouts("contacts", viewDefinitionSchema.parse({ layouts: ["map", "tiles"] })), ["tiles"], "a layout the collection cannot be drawn in is not offered");
+  // GP-717: the pipeline widget over the whole view, for every open lead and new lead.
+  const leadPipeline = views.find((v: any) => v.preset_key === "lead_pipeline");
+  assert.deepEqual([leadPipeline.collection, leadPipeline.definition.layout, leadPipeline.definition.group_by, leadPipeline.pinned], ["opportunities", "pipeline", "stage_id", true]);
+  assert.deepEqual(viewDefinitionSchema.parse({ layout: "pipeline", pipeline: { style: "flowchart", options: { open: "below" } } }).pipeline, { style: "flowchart", options: { open: "below" } }, "the pipeline layout keeps its own style and options");
   // A base view's default name that changed: views installed under the old name follow it, a renamed one is kept.
   const { crmViewStore, renamePresetViews } = await import("../crm/views.js");
   const { RENAMED_BASE_VIEWS } = await import("../crm/presets.js");

@@ -289,6 +289,27 @@ test('the menu: settings fields, minimize and restore, move, size; read-only and
   await page.close();
 });
 
+test('single: one widget as the whole page fills it, with no card, size, minimize, move, remove or edit mode (GP-717)', async () => {
+  const page = await open();
+  await page.evaluate(() => { window.dash.destroy(); window.widgets = [{ id: 'only', kind: 'table', span: 12 }]; window.changes = []; const k = FirstMateDashboard.registry(); k.register('table', { title: 'Table', icon: 'fa-table', styles: [{ id: 'a', label: 'Plain' }, { id: 'b', label: 'Peaks' }], defaultStyle: 'a', height: { grow: 1, min: 120 }, mount(h, c){ h.innerHTML = '<div class="probe">' + c.style + '</div>'; return { update(n){ h.querySelector('.probe').textContent = n.style; } }; } });
+    window.dash = FirstMateDashboard.mount(document.getElementById('dash'), { kinds: k, widgets: () => window.widgets, frame: () => document.getElementById('frame'), single: true,
+      onChange(next, info){ window.changes.push(info.action); window.widgets = next; window.dash.update(); } }); });
+  await page.waitForSelector('.fmd.is-single [data-fmd-widget="only"] .probe');
+  await page.waitForSelector('.fmd.is-single.is-fill');
+  const look = await page.$eval('[data-fmd-widget="only"]', (t) => { const cs = getComputedStyle(t), r = t.getBoundingClientRect(); return { border: cs.borderTopWidth, title: getComputedStyle(t.querySelector('h3')).display, grip: !!t.querySelector('[data-fmd-grip], [data-fmd-resize], [data-fmd-remove]'), h: Math.round(r.height) }; });
+  assert.deepEqual([look.border, look.title, look.grip], ['0px', 'none', false]);
+  assert.ok(look.h > 800, `fills the page (${look.h}px)`);
+  await page.click('[data-fmd-widget="only"] [data-fmd-menu]');
+  const items = await page.$$eval('.fmd-menu .fmd-item', (xs) => xs.map((x) => Object.keys(x.dataset).find((k) => k.startsWith('fmd'))));
+  assert.deepEqual(items, ['fmdStyle', 'fmdStyle'], 'only the style: no size, minimize, move, edit layout or remove');
+  await page.click('.fmd-menu [data-fmd-style="b"]');
+  assert.equal(await page.evaluate(() => window.widgets[0].style), 'b');
+  await page.evaluate(() => window.dash.edit(true));
+  assert.equal(await page.$$eval('.fmd.is-editing', (x) => x.length), 0, 'no edit mode');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('bands: a narrow panel stacks, a mid one keeps nothing under half; a resize never loops', async () => {
   const page = await open(1280, 900);
   await page.evaluate(() => { window.passes = 0; new MutationObserver(() => window.passes++).observe(document.querySelector('.fmd-grid'), { attributes: true, attributeFilter: ['style'] }); });

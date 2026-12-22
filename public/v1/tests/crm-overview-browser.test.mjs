@@ -329,8 +329,8 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     await pickView(page, 'Pipeline');
     await page.waitForSelector('.crm-board');
     await settle(page);
-    // Overview comes first, then List, Board, Tiles and Map.
-    assert.deepEqual(await page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => el.dataset.layout)), ['overview', 'list', 'board', 'tiles', 'map']);
+    // Overview comes first, then List, Board, Pipeline (GP-717), Tiles and Map.
+    assert.deepEqual(await page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => el.dataset.layout)), ['overview', 'list', 'board', 'pipeline', 'tiles', 'map']);
     // One header row: the title, search, View (filters, display, widgets), the layout switch, Actions, the view menu.
     assert.equal(await page.locator('.crm-head [data-display], .crm-head [data-add-filter]').count(), 0, 'View replaces Filters and Display');
     const row = await page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '[data-view-pop]', '.crm-head .crm-seg', '[data-crm-actions] button', '[data-view-menu]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [sel, Math.round(r.left), Math.round(r.top + r.height / 2)]; }));
@@ -357,6 +357,27 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     assert.equal(await page.locator('.fmd-tile .crm-ov-stat').count() >= 3, true, 'the summary shows numbers');
     assert.ok(await page.locator('.crm-ov-row').count() >= 1, 'the list shows rows');
     await shot(page, 'ov-01-default');
+
+    // The full-screen pipeline (GP-717): the pipeline widget alone over the whole view, no card, title, size or edit
+    // mode; its style is the view's own (definition.pipeline), and the overview's widgets are untouched.
+    await page.locator('.crm-head [data-layout="pipeline"]').click();
+    await page.waitForSelector('.crm-ov-full .fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await settle(page);
+    const full = await page.evaluate(() => {
+      const content = document.querySelector('.crm-content').getBoundingClientRect(), tile = document.querySelector('.crm-ov-full .fmd-tile');
+      return { tiles: document.querySelectorAll('.fmd-tile').length, height: tile.getBoundingClientRect().height / content.height, border: getComputedStyle(tile).borderTopWidth, title: getComputedStyle(tile.querySelector('h3')).display };
+    });
+    assert.deepEqual([full.tiles, full.border, full.title], [1, '0px', 'none']);
+    assert.ok(full.height > 0.85, `the pipeline fills the view: ${full.height}`);
+    await page.locator('.crm-ov-full [data-fmd-menu]').click();
+    assert.equal(await page.locator('.fmd-menu [data-fmd-span], .fmd-menu [data-fmd-minimize], .fmd-menu [data-fmd-edit], .fmd-menu [data-fmd-remove-item]').count(), 0, 'no widget size, minimize, edit layout or remove');
+    await page.locator('.fmd-menu [data-fmd-style="flowchart"]').click();
+    await page.waitForSelector('.crm-ov-full .fmd-tile[data-style="flowchart"]');
+    await shot(page, 'ov-01b-pipeline-layout');
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector('.crm-ov:not(.crm-ov-full) .fmd-tile[data-kind="schedule"]', { timeout: 20000 });
+    await settle(page);
+    assert.deepEqual((await tiles(page)).map((t) => [t.kind, t.kind === 'schedule' ? '' : t.style]), [['pipeline', 'board'], ['schedule', ''], ['summary', 'stats'], ['list', 'compact']], "the pipeline layout's style is its own");
 
     // The Lost lane: along the bottom of the board, each stage's count under its column, no "lost" pill.
     await page.waitForSelector('.fmd-tile[data-kind="pipeline"] [data-ov-lane=""] [data-ov-lost-stage]', { timeout: 20000 });
