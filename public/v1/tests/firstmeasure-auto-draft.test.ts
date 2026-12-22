@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Orders with auto_draft: true are held for the drafting account, drafted by measure/internal/.auto_draft (stood in for
 // here) and sent to QA. Anything that goes wrong must end with the order in the drafting queue, never stuck.
@@ -13,7 +14,7 @@ test("auto draft holds, drafts and hands back orders", async (t) => {
   delete process.env.ANTHROPIC_API_KEY; delete process.env.FIRSTMEASURE_AUTO_DRAFT_API_KEY;
   await mkdir(path.join(editor, ".auto_draft"), { recursive: true });
   // The stand-in: the address says how the draft goes.
-  await writeFile(path.join(editor, ".auto_draft", "index.mjs"), `
+  await writeFile(path.join(editor, ".auto_draft", "index.mjs.php"), `<?php exit; ?>
     export const notSuitable = (m) => m.pins.length > 1 ? "more than one structure" : "";
     export async function runAutoDraft(record, save, deps) {
       await save({ turns: [...(record.turns || []), { cost: .05, usage: { input_tokens: 10, output_tokens: 5 } }], cost_usd: .05, answer: { kept: true } });
@@ -72,9 +73,10 @@ test("auto draft holds, drafts and hands back orders", async (t) => {
 });
 
 // It ships on the measure-internal lane, so a platform checkout may not have it.
-const pipeline = new URL("../../measure/internal/.auto_draft/index.mjs", import.meta.url);
-test("the real pipeline runs in its own thread and reports back through it", { skip: !existsSync(pipeline) }, async () => {
-  const { runAutoDraft } = await import(pipeline.href), asked: string[] = [], file = (name: string) => import.meta.resolve(name);
+const folder = fileURLToPath(new URL("../../measure/internal/.auto_draft", import.meta.url));
+test("the real pipeline runs in its own thread and reports back through it", { skip: !existsSync(path.join(folder, "index.mjs.php")) }, async () => {
+  const { unpackPipeline } = await import("../firstmeasure/auto_draft.js");
+  const { runAutoDraft } = await import(pathToFileURL(unpackPipeline(folder)).href), asked: string[] = [], file = (name: string) => import.meta.resolve(name);
   const functions = { read: async (name: string) => { asked.push(name); return null; }, readMetadata: async () => null, saveMetadata: async () => {}, onUsage: async () => {} };
   const data = { manifest: { id: "x", lat: 35, lng: -80, pins: [] }, apiKey: "test", apple: null, cookies: [], editorUrl: "", executablePath: "", modules: { sharp: file("sharp"), geotiff: file("geotiff"), playwright: file("playwright-core") } };
   await assert.rejects(runAutoDraft({}, async () => {}, { functions, data }), (e: Error & { final?: boolean }) => /height map/.test(e.message) && e.final === true);
