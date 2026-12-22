@@ -3027,11 +3027,15 @@
       try { token.releaseDock?.(); } catch (_) {}
       try { token.flow?.close?.(); } catch (_) {}
     }
+    /** Where the editor's palette (Fields, Templates, Elements, Widgets…) sits in the workspace (GP-709): 'left', 'right'
+     *  (past the document and its settings panel, so nothing comes between the agent and the document), 'top' or
+     *  'bottom' (a row over or under it). Change it here, or live with state.workflowEditorHandle.setPalette(where). */
+    const WORKSPACE_PALETTE = 'right';
     async function openScriptWorkspace(){
-      // The script's name, state and buttons are the workspace's one header row, after the way back (GP-708): the open
-      // layout Templates' workspaces use, with no card, tab row or Agent button of its own over the editor.
-      const bar = (name) => { const el = document.createElement('div'); el.className = name; return el; };
-      const token = { workflowId: cleanText(state.workflow?.id), bar: { name: bar('fmdx-script-bar'), end: bar('fmdx-script-bar-end') } };
+      // The open layout Templates' workspace uses (GP-709): the editor draws the workspace's one header row itself (ownHead),
+      // the name and state after the way back and its floating toolbar at the right with Publish; the document floats on
+      // the page's background, and the settings panel opens only while something is being changed.
+      const token = { workflowId: cleanText(state.workflow?.id) };
       state.scriptWorkspace = token;
       root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-script-workspace" data-script-workspace><div class="fmdx-state" style="margin:auto;border:0;background:transparent"><div class="fmdx-spinner"></div></div></div></div>`;
       const flowId = scriptsOnly ? CALL_SCRIPT_FLOW : WORKFLOW_FLOW, widgetId = scriptsOnly ? 'script' : 'workflow';
@@ -3046,13 +3050,14 @@
           orgId: orgId(), flowId, subject: scriptsOnly ? { call_script_id: token.workflowId } : { workflow_id: token.workflowId }, open: widgetId, card: true, canvas: true, paneFirst: true,
           style: { chat_side: 'left', chat_width: 28 },
           back: { label: scriptsOnly ? st('call_scripts_title', 'Call scripts') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_back', 'Workflows') ?? 'Workflows'), run: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); } },
-          bar: { before: token.bar.name, after: token.bar.end },
+          ownHead: true,
           tabs: [widgetId],
           widgets: { [widgetId]: {
             label: () => scriptsOnly ? st('call_scripts_script_tab', 'Script') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_tab', 'Workflow') ?? 'Workflow'),
             layout: 'padded', phone: 'pane',
             mount(el){
               state.scriptWidgetEl = el;
+              el.classList.add('fmdx-wf-open-host');
               renderWorkflowEditor(true);
               return {
                 refresh(){ void reloadScriptDraft(); },
@@ -3082,6 +3087,8 @@
 
     function destroyWorkflowEditorHandle(){
       destroyWorkflowAgent();
+      try { state.workflowHeadWatch?.disconnect?.(); } catch (e) {}
+      state.workflowHeadWatch = null;
       try { state.workflowEditorHandle?.destroy?.(); } catch (e) {}
       state.workflowEditorHandle = null;
     }
@@ -3301,8 +3308,38 @@
         return;
       }
       canvas.innerHTML = '';
+      // In the workspace (GP-709) the editor is the document editor's open layout: its top row is the workspace's header
+      // (the name and state, then the floating toolbar with Publish), Setup and the other panels are in its menu, the
+      // settings panel is closed until something is being changed, and the palette sits where WORKSPACE_PALETTE says.
+      const inWorkspace = !!state.scriptWidgetEl && !!state.scriptWorkspace;
+      const panel = (id) => () => { state.workflowEditorHandle?.openSidePanel?.(id); };
+      const shell = inWorkspace ? {
+        shell: {
+          layout: 'open', panel: 'closed',
+          lead(lead){
+            lead.innerHTML = `<div class="fmdx-wf-head">${workflowHeadHtml()}</div>`;
+            wireWorkflowHead(lead);
+            const flow = objectValue(state.scriptWorkspace).flow;
+            if (flow?.setHeadHeight && window.ResizeObserver) {
+              state.workflowHeadWatch = new ResizeObserver(() => { if (lead.parentElement) flow.setHeadHeight(lead.parentElement.offsetHeight + 12); });
+              state.workflowHeadWatch.observe(lead.parentElement || lead);
+            }
+          },
+          trail(trail){
+            trail.innerHTML = `<button type="button" class="fmdx-btn primary" data-wf-publish><i class="fas fa-rocket"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</button>`;
+            wireWorkflowHead(trail);
+          },
+          menu: () => [
+            { label: globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup", icon: 'fa-sliders', onClick: panel('setup') },
+            { label: globalThis.PlatformLanguage?.text("doc-workflow","m_6c20fde3fabebb","Flow") ?? "Flow", icon: 'fa-diagram-project', onClick: panel('flow') },
+            { label: globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior", icon: 'fa-database', onClick: panel('program') },
+            ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ label: globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition", icon: 'fa-code', onClick: panel('definition') }] : [])
+          ]
+        }
+      } : {};
       try {
         state.workflowEditorHandle = window.FMWorkflowEditor.mount(canvas, {
+          ...shell,
           definition: clone(state.workflowDef),
           name: firstText(state.workflow?.name),
           itemKinds: workflowItemKinds(),
@@ -3336,6 +3373,7 @@
           ],
           chrome: {
             orgId: orgId(),
+            ...(inWorkspace ? { palette: WORKSPACE_PALETTE } : {}),
             upload: { ownerType: 'document_workflow', ownerId: firstText(state.workflow?.id, 'workflow'), collection: 'documents' }
           },
           media: {
@@ -3358,49 +3396,20 @@
       }
     }
 
-    function renderWorkflowEditor(force){
-      if (state.view !== 'workflow') return;
-      if (!canWorkflows()) { closeWorkflowEditor(); return; }
-      // A workflow or call script opens in its workspace, which draws this screen as its widget (GP-706, GP-709).
-      if (state.scriptWorkspace == null) { void openScriptWorkspace(); return; }
-      const inWorkspace = !!state.scriptWidgetEl;
-      if (state.scriptWorkspace && !inWorkspace) return;
-      if (root.querySelector('[data-studio-workflow-screen]') && !force) return;
-      destroyWorkflowEditorHandle();
+    /** The workflow's name and state: the editor's own header, or the workspace's row (GP-709). */
+    function workflowHeadHtml(){
       const workflow = state.workflow || {};
-      // The name, its state and the buttons: the screen's own header, or the workspace's row (GP-708).
-      const title = `
+      return `
               <input class="fmdx-doc-title-input" data-wf-name value="${String(esc(firstText(workflow.name, scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow')))}" spellcheck="false">
               ${String(statusChip(workflow.status))}
               <span class="fmdx-chip plain">v${String(Number(workflow.current_version || 0))}</span>
               <span class="fmdx-save-state" data-wf-save-state></span>`;
-      const buttons = `
-                <button type="button" class="fmdx-btn" data-wf-setup aria-label="${esc(globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup")}"><i class="fas fa-sliders"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6b124d14be8596"," Setup") ?? " Setup")}</button>
-                ${String(capabilityEnabled('documents.advanced_definition_editing') ? `<button type="button" class="fmdx-btn" data-wf-definition aria-label="${esc(globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition")}"><i class="fas fa-code"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f2596a5b512721"," Definition") ?? " Definition")}</button>` : '')}
-                ${String(capabilityEnabled('documents.agent') && !inWorkspace ? `<button type="button" class="fmdx-btn" data-wf-agent><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6132f8a9f6606d"," Agent") ?? " Agent")}</button>` : '')}
-                <button type="button" class="fmdx-btn primary" data-wf-publish><i class="fas fa-rocket"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</button>`;
-      const screen = `
-          <div class="fmdx-studio-editor${inWorkspace ? ' fmdx-script-screen' : ''}" data-studio-workflow-screen>
-            ${inWorkspace ? '' : `<header class="fmdx-editor-top">
-              <button type="button" class="fmdx-icon-btn" data-wf-back title="${(scriptsOnly ? esc(st('call_scripts_back', 'Back to call scripts')) : (globalThis.PlatformLanguage?.htmlText("documents","m_02976e3fab1e2d","Back to workflows") ?? "Back to workflows"))}"><i class="fas fa-arrow-left"></i></button>
-              ${title}
-              <div style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">${buttons}
-              </div>
-            </header>`}
-            <div class="fmdx-editor-main">
-              <div class="fmdx-editor-canvas" data-wf-canvas>
-                <div class="fmdx-state" style="margin:20px"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ea1987b091d45d","Opening shared visual editor") ?? "Opening shared visual editor")}</strong></div>
-              </div>
-            </div>
-          </div>`;
-      if (inWorkspace) {
-        const bar = objectValue(objectValue(state.scriptWorkspace).bar);
-        if (bar.name) bar.name.innerHTML = title;
-        if (bar.end) bar.end.innerHTML = buttons;
-        state.scriptWidgetEl.innerHTML = screen;
-      } else root.innerHTML = `<div class="fmdx-shell">${screen}</div>`;
-      root.querySelector('[data-wf-back]')?.addEventListener('click', closeWorkflowEditor);
-      root.querySelector('[data-wf-name]')?.addEventListener('change', async (event) => {
+    }
+
+    /** The header's controls, wherever they are drawn: the way back, the name, Setup, Definition, Agent and Publish. */
+    function wireWorkflowHead(scope){
+      scope.querySelector('[data-wf-back]')?.addEventListener('click', closeWorkflowEditor);
+      scope.querySelector('[data-wf-name]')?.addEventListener('change', async (event) => {
         const name = cleanText(event.target.value) || (scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow');
         try {
           // A call script named by hand is no longer new: its agent stops asking for a name (GP-706).
@@ -3412,12 +3421,48 @@
           showToast(toastTitle(), errorMessage(error, `Could not rename the ${scriptsOnly ? 'script' : 'workflow'}.`), false);
         }
       });
-      root.querySelector('[data-wf-setup]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('setup'));
-      root.querySelector('[data-wf-definition]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('definition'));
-      // In the workspace the agent is the conversation beside the workflow or script, shown and hidden by the workspace's
-      // own Agent button, so the header has none.
-      root.querySelector('[data-wf-agent]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('agent'));
-      root.querySelector('[data-wf-publish]')?.addEventListener('click', (event) => publishWorkflow(event.currentTarget));
+      scope.querySelector('[data-wf-setup]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('setup'));
+      scope.querySelector('[data-wf-definition]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('definition'));
+      scope.querySelector('[data-wf-agent]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('agent'));
+      scope.querySelector('[data-wf-publish]')?.addEventListener('click', (event) => publishWorkflow(event.currentTarget));
+    }
+
+    function renderWorkflowEditor(force){
+      if (state.view !== 'workflow') return;
+      if (!canWorkflows()) { closeWorkflowEditor(); return; }
+      // A workflow or call script opens in its workspace, which draws this screen as its widget (GP-706, GP-709).
+      if (state.scriptWorkspace == null) { void openScriptWorkspace(); return; }
+      const inWorkspace = !!state.scriptWidgetEl;
+      if (state.scriptWorkspace && !inWorkspace) return;
+      if (root.querySelector('[data-studio-workflow-screen]') && !force) return;
+      destroyWorkflowEditorHandle();
+      const canvasHtml = `
+              <div class="fmdx-editor-canvas" data-wf-canvas>
+                <div class="fmdx-state" style="margin:20px"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ea1987b091d45d","Opening shared visual editor") ?? "Opening shared visual editor")}</strong></div>
+              </div>`;
+      if (inWorkspace) {
+        // The workspace (GP-709): the editor's open layout draws the header row, the toolbar and the panels itself.
+        state.scriptWidgetEl.innerHTML = `<div class="fmdx-wf-open" data-studio-workflow-screen>${canvasHtml}</div>`;
+      } else {
+        // Without the agent: the editor alone, with its own header.
+        const buttons = `
+                <button type="button" class="fmdx-btn" data-wf-setup aria-label="${esc(globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup")}"><i class="fas fa-sliders"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6b124d14be8596"," Setup") ?? " Setup")}</button>
+                ${String(capabilityEnabled('documents.advanced_definition_editing') ? `<button type="button" class="fmdx-btn" data-wf-definition aria-label="${esc(globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition")}"><i class="fas fa-code"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f2596a5b512721"," Definition") ?? " Definition")}</button>` : '')}
+                ${String(capabilityEnabled('documents.agent') ? `<button type="button" class="fmdx-btn" data-wf-agent><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6132f8a9f6606d"," Agent") ?? " Agent")}</button>` : '')}
+                <button type="button" class="fmdx-btn primary" data-wf-publish><i class="fas fa-rocket"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</button>`;
+        root.innerHTML = `<div class="fmdx-shell">
+          <div class="fmdx-studio-editor" data-studio-workflow-screen>
+            <header class="fmdx-editor-top">
+              <button type="button" class="fmdx-icon-btn" data-wf-back title="${(scriptsOnly ? esc(st('call_scripts_back', 'Back to call scripts')) : (globalThis.PlatformLanguage?.htmlText("documents","m_02976e3fab1e2d","Back to workflows") ?? "Back to workflows"))}"><i class="fas fa-arrow-left"></i></button>
+              ${workflowHeadHtml()}
+              <div style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">${buttons}
+              </div>
+            </header>
+            <div class="fmdx-editor-main">${canvasHtml}
+            </div>
+          </div></div>`;
+        wireWorkflowHead(root);
+      }
       if (state.workflowDef) mountWorkflowCanvas();
       if (state.workflowDirty) setWorkflowSaveState('Unpublished changes', 'dirty');
     }
