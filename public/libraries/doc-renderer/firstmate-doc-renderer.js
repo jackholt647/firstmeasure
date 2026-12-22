@@ -2342,11 +2342,25 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     for (const entry of shapes) fitShape(state, entry[0], entry[1]);
   }
 
+  /** A button or chip in a flow keeps room for its words: its share of a narrow page is too little for them. */
+  function widenFlowItems(state, elm, node, ratio) {
+    if (ratio >= 0.98) return;
+    const elements = childElements(elm);
+    for (const child of node.children || []) {
+      const childEl = elements.get(String(child && child.id));
+      if (!childEl || child.type !== "frame" || !child.frame || !(Number(child.frame.w) > 0)) continue;
+      const wide = child.frame.w * PT_TO_PX;
+      overlayStyle(state, childEl, { width: "min(100%, " + (ratio > 0 ? wide * (ratio + (1 - ratio) * 0.35) : wide) + "px)", maxWidth: "100%" });
+      if (child.frame.layout === "flow") widenFlowItems(state, childEl, child, ratio);
+    }
+  }
+
   /** The padding a flow frame has at its design width is far too much of a phone. */
   function trimViewPadding(state, elm, node, sidePx, factor) {
     const padding = node.props && node.props.flow && Array.isArray(node.props.flow.padding) ? node.props.flow.padding.map((value) => (Number(value) || 0) * PT_TO_PX) : [0, 0, 0, 0];
     overlayStyle(state, elm, { padding: padding.map((value, side) => (side % 2 ? Math.min(value, sidePx) : Math.min(value, Math.max(16, Math.min(48, value * factor)))) + "px").join(" ") });
     if (node.props && node.props.flow && node.props.flow.direction === "row") overlayStyle(state, elm, { gap: "8px 16px" });
+    widenFlowItems(state, elm, node, 0);
   }
 
   /**
@@ -2504,6 +2518,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         else stackViewFrame(state, child, node, designWidthPt, sectionWidth, true);
         continue;
       }
+      if (adapts && shown && node && flows) widenFlowItems(state, child, node, ratio);
       const taller = adapts && shown && node && !flows ? relaxViewFrame(state, child, node, designWidthPt, ratio) : 0;
       if (autoRows.length && authoredHeight > 0) {
         const responsiveMinHeight = Math.max(48, authoredHeight * sectionWidth / authoredWidth) + taller;

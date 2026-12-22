@@ -30,9 +30,13 @@ const build=()=>{
  const home=S('Home hero',276,[T('Summit Ridge Roofing and Exteriors',{x:48,y:72,w:281,h:47},{size_pt:34,weight:900}),T('Quality work, honest pricing, and a team that shows up. See what we can do for your home.',{x:48,y:133.5,w:638,h:19.5},{size_pt:14}),B('Get in touch',{x:48,y:167,w:145,h:37})]);
  const overlay=S('Overlay',300,[image(0,0,720,300,0),T('Storm damage?',{x:60,y:80,w:400,h:90,z:2},{size_pt:36}),T('Free inspections this week.',{x:60,y:190,w:400,h:24,z:3},{size_pt:14})]);
  const columns=S('Columns',250,[image(48,30,190,110,1),image(265,30,190,110,2),T('Roofing',{x:48,y:150,w:190,h:22,z:4},{size_pt:14}),T('Siding',{x:265,y:150,w:190,h:22,z:5},{size_pt:14})]);
+ // A page published before anyone opened it in the editor: its sections still flow.
+ const flow=(name,padding,children)=>M.createNode('frame',{name,frame:{x:0,y:0,w:720,h:'auto',layout:'flow'},props:{flow:{direction:'column',gap:14,padding,align:'start',wrap:false}},children});
+ const words=(text,size)=>{const n=T(text,{},{size_pt:size});n.frame={x:0,y:0,w:'auto',h:'auto',layout:'flow'};return n;};
+ const seeded=flow('Seeded hero',[72,48,72,48],[words('Summit Ridge Roofing',34),words('Honest pricing.',14),B('Get in touch',{w:160,h:'auto'})]);
  const doc=M.createDocument({kind:'view'});
  doc.root.frame={...doc.root.frame,w:720,h:0,layout:'flow'};doc.settings.paper={size:{w_pt:720}};
- doc.root.children=[home,...Object.values(s).map(make=>make()),overlay,columns];
+ doc.root.children=[seeded,home,...Object.values(s).map(make=>make()),overlay,columns];
  return M.normalizeViewHorizontalPositions(doc,{parent_width_pt:720});
 };
 // Text clipped by its own box, items outside the page, and items over one another that were not designed so.
@@ -44,6 +48,7 @@ const faults=()=>{
   if(el.scrollHeight>el.clientHeight+2)out.push('cut off: '+el.textContent);
   const r=el.getBoundingClientRect();if(r.left<-1||r.right>width+1)out.push('outside: '+el.textContent);
  }
+ for(const run of document.querySelectorAll('.fmdoc-run'))if(run.textContent==='Get in touch'&&run.closest('.fmdoc-frame .fmdoc-frame .fmdoc-frame')&&run.getClientRects().length>1)out.push('a button breaks its words');
  for(const frame of document.querySelectorAll('.fmdoc-frame')){
   const items=[...frame.children].filter(el=>el.dataset&&el.dataset.nodeId&&shown(el)&&!/fmdoc-(image|shape)/.test(el.className)).map(el=>[el,el.getBoundingClientRect()]);
   for(let i=0;i<items.length;i+=1)for(let j=i+1;j<items.length;j+=1){const [a,ra]=items[i],[b,rb]=items[j];
@@ -118,7 +123,7 @@ test('a workflow page keeps its own layout, and a made mobile version wins over 
    const flow=make();flow.metadata={...flow.metadata,workflow_page:true,workflow_max_width_px:560};
    const a=FMDocRenderer.render(host,{document:flow,mode:'static'});await a.ready();
    const workflow=host.querySelectorAll('[data-view-stacked]').length;a.destroy();
-   const doc=make(),desktop=doc.root.children[0];desktop.props.mobile_variant_enabled=true;
+   const doc=make(),desktop=doc.root.children[1];desktop.props.mobile_variant_enabled=true;
    doc.root.children=[desktop,FMDocModel.createMobileViewSection(desktop,{magic:true,parent_width_pt:720})];
    const b=FMDocRenderer.render(host,{document:doc,mode:'static'});await b.ready();
    return {workflow,stacked:host.querySelectorAll('[data-view-stacked]').length,mobile:host.querySelector('[data-view-variant=mobile]').offsetWidth};
