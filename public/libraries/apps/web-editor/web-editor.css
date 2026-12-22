@@ -1208,6 +1208,16 @@ body.fmwe-editor-open .fma-drawer { z-index: 2147483350; }
 .fmwe-agentic-bar .fmwe-save-chip { flex: 0 0 auto; }
 .fmwe-agentic-publish { height: 34px; border-radius: 10px; padding: 0 13px; font-size: 12.5px; flex: 0 0 auto; }
 .fmwe-agentic-publish[disabled] { opacity: .45; cursor: default; }
+/* One row (GP-713): the editor's top row is the workspace's. It starts after the way back (--fmaf-lead-room), Publish
+   ends its toolbar, and only what is under the row makes room for the agent (--fmaf-chat-room, flows/agentic.js ownHead). */
+.fmwe-agentic .fmde-open-lead.fmwe-agentic-lead { box-sizing: border-box; display: flex; align-items: center; min-height: 44px; padding-left: var(--fmaf-lead-room, 0px); }
+.fmwe-agentic .fmde-open-trail .fmwe-btn.fmwe-agentic-publish { height: 32px; min-height: 32px; }
+.fmwe-agentic .fmde-shell-open > .fmde-body { margin-left: var(--fmaf-chat-room, 0px); transition: margin-left .28s cubic-bezier(.2,.8,.25,1); }
+.fma-ws-resizing .fmwe-agentic .fmde-shell-open > .fmde-body { transition: none; }
+@media (prefers-reduced-motion: reduce) { .fmwe-agentic .fmde-shell-open > .fmde-body { transition: none; } }
+/* Before the editor is drawn (opening, a page that could not be read) its state stays clear of the agent too. */
+.fmwe-agentic-page .fmwe-editor-canvas > .fmwe-state { margin-left: calc(var(--fmaf-chat-room, 0px) + 22px) !important; }
+@media (max-width: 900px) { .fmde-open-trail .fmwe-agentic-publish { width: 34px; padding: 0; justify-content: center; } .fmde-open-trail .fmwe-agentic-publish span { display: none; } }
 .fmwe-agentic-page { height: 100%; min-height: 0; padding: 0; display: flex; flex-direction: column; }
 .fmwe-editor.fmwe-editor-agentic { flex: 1; min-height: 0; height: auto; background: transparent; }
 .fmwe-editor-agentic .fmwe-editor-canvas { background: transparent; }
