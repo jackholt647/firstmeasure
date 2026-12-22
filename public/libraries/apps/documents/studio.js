@@ -426,10 +426,14 @@
     // library (libraries/apps/settings/forms.js, which was Settings › Forms and Workflows) drawn as Templates' tiles
     // (`look: 'templates'`). New here asks in New's workspace like every section (its makeOptions); a form's builder opens
     // in Templates' editor space (`workspace`), as a template does. Who sees it is who saw it in Settings: company
-    // settings and the website form switches; the server checks every read and write.
+    // settings and the website form switches; the server checks every read and write. Null while the switches or the
+    // session are not read yet (a link straight to Forms waits for them, fm:capabilities:updated, rather than leaving).
     const formsSectionOn = () => {
-      const hasPerm = window.Portal?.util?.hasPerm;
-      return (typeof hasPerm !== 'function' || hasPerm('manage_company_settings') === true)
+      const caps = context.capabilities?.current?.() || window.Portal?.capabilities?.current?.() || null;
+      const mayUse = window.Portal?.util?.mayUse;
+      const allowed = typeof mayUse === 'function' ? mayUse('manage_company_settings') : true;
+      if (!caps?.effective_by_key || allowed === null) return null;
+      return allowed === true
         && capabilityEnabled('platform.website_embed_import')
         && ['contact_form', 'appointment_form', 'instant_estimate'].some((key) => capabilityEnabled(`lead_forms.${key}`));
     };
@@ -1054,7 +1058,8 @@
       if (state.tab === 'themes' && !canAuthorThemes) state.tab = 'templates';
       const canWebsites = webSectionOn('websites');
       const canPortal = webSectionOn('portal');
-      const canForms = formsSectionOn();
+      const formsOn = formsSectionOn();
+      const canForms = formsOn === true || (formsOn === null && state.tab === 'forms');
       if ((state.tab === 'websites' && !canWebsites) || (state.tab === 'portal' && !canPortal) || (state.tab === 'forms' && !canForms)) state.tab = 'templates';
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       // The shared app header (AppChrome.header, as My Projects, Feed, Feedback and Financials): the icon and title top
@@ -1136,7 +1141,11 @@
       if (state.tab !== 'forms') destroyFormsSection();
       if (state.tab === 'websites' || state.tab === 'portal') { renderWebSection(body, state.tab); return; }
       destroyWebSection();
-      if (state.tab === 'forms') { renderFormsSection(body); return; }
+      if (state.tab === 'forms') {
+        if (formsOn === true) renderFormsSection(body);
+        else body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div></div>`;
+        return;
+      }
       if (state.tab === 'brand-kit') { renderBrandKit(body); return; }
       if (state.tab === 'settings') { renderStudioSettings(body); return; }
       if (state.loading && state.templates === null) {
@@ -3885,6 +3894,18 @@
     const onPlatformTopbarVisibility = () => { if (!state.destroyed && state.view === 'folder_item') syncFolderItemHeaderHost(); };
     // The company's colors or logo changed: the pictures drawn with them are out of date, and reading the list says so.
     const onCompanyThemeUpdated = () => { if (!state.destroyed) { syncOnPrimaryVar(root); rereadCards(1500); } };
+    // The switches or the session were read (or changed): a section they decide (Forms) comes, goes or stops waiting.
+    let formsKnown = formsSectionOn();
+    const onAccessRead = () => {
+      if (state.destroyed || state.view !== 'list') return;
+      const now = formsSectionOn();
+      if (now === formsKnown) return;
+      formsKnown = now;
+      render();
+    };
+    window.addEventListener('fm:capabilities:updated', onAccessRead);
+    window.addEventListener('fm:platform-session:updated', onAccessRead);
+    window.addEventListener('fm:perms:updated', onAccessRead);
     window.addEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
     window.addEventListener('fm:theme:updated', onCompanyThemeUpdated);
     window.addEventListener('resize', onPlatformTopbarVisibility);
@@ -3911,6 +3932,9 @@
         window.removeEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
         window.removeEventListener('fm:theme:updated', onCompanyThemeUpdated);
         window.removeEventListener('resize', onPlatformTopbarVisibility);
+        window.removeEventListener('fm:capabilities:updated', onAccessRead);
+        window.removeEventListener('fm:platform-session:updated', onAccessRead);
+        window.removeEventListener('fm:perms:updated', onAccessRead);
         closeFloatingMenu();
         clearTimeout(state.folderItemSaveTimer);
         clearTimeout(state.listRetryTimer);

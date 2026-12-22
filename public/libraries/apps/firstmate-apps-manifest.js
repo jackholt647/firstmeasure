@@ -252,7 +252,7 @@
       portalTabId: 'documents_studio',
       settingsTabId: 'documents',
       params: {
-        studioSection: { default:'templates', values:['templates','workflows','themes','websites','portal','brand-kit','settings','folder'], history:'push' },
+        studioSection: { default:'templates', values:['templates','workflows','themes','websites','forms','portal','brand-kit','settings','folder'], history:'push' },
         studioFolder: { history:'push' },
         studioDocument: { history:'push' },
         // Websites and Portal: the web editor's own place (apps/web-editor/app.js ROUTE_KEYS).
