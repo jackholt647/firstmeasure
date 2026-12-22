@@ -1,7 +1,8 @@
 /* Forms and Workflows: the one library of an organization's flows (docs/architecture/flows.md), and the form builder.
  *
- * The same component is mounted in Global Settings' Forms and Workflows category (company.js) and in CRM settings'
- * Forms and Workflows tab (crm/app.js); each place keeps its own gate, and the server checks every read and write
+ * The same component is mounted in Templates' Forms section (documents/studio.js, GP-728: `look: 'templates'`, the
+ * library as Templates' tiles, New in Templates' header, the builder in Templates' workspace through `ctx.workspace`)
+ * and in CRM settings' Forms and Workflows tab (crm/app.js); each place keeps its own gate, and the server checks every read and write
  * (website forms need manage_company_settings, call scripts and workflows the flows API's can_edit). The list holds
  * website forms (embeddable: a website or a link) and call scripts and staff workflows (staff only), each with its
  * kind; website forms open the builder below, the others the flow editor (libraries/flows), loaded when first opened.
@@ -73,6 +74,8 @@
       .fms-template.own{--tone:var(--primary-readable,var(--primary,#d93025));background:var(--fm-surface,#fff);border:1px dashed var(--fm-border-strong,#d0d5dd)}
       .fms-template.own i.ico{background:var(--fm-brand-soft,rgba(217,48,37,.1));color:var(--primary-readable,var(--primary,#d93025))}.fms-template.own .fms-tag{background:var(--fm-hover,rgba(16,24,40,.05));color:var(--fm-text-2,#344054)}
       .fms-start{margin-top:22px}.fms-start h4{margin:0 0 10px;font-size:13px;font-weight:850;color:var(--fm-text-muted,#475467)}
+      .fms-tiles-tools{display:flex;justify-content:flex-end;align-items:center;gap:10px;min-height:20px;margin:0 0 10px}
+      .fms-tiles-empty{max-width:980px}.fms-tiles-empty h3{margin:4px 0 14px;font-size:17px}
       .fm-settings-fullscreen{position:relative}.fm-settings-fullscreen>:not(.fms-fs-layer){visibility:hidden}
       .fms-fs-layer{position:absolute;inset:0;z-index:30;display:flex;padding:10px;background:var(--fm-surface-muted,var(--fm-bg,#eef0f3));box-sizing:border-box;animation:fms-fs-in .2s ease both}.fms-fs-layer.is-fixed{position:fixed}
       @keyframes fms-fs-in{from{opacity:0;transform:scale(.99)}to{opacity:1;transform:none}}
@@ -223,6 +226,7 @@
     let preview = null;
     let submissions = null;
     let destroyed = false;
+    let loaded = Promise.resolve();
     const autoKeys = new Set();
     host.innerHTML = '<div class="fms-root"><div class="fms-loading">Loading forms\u2026</div></div>';
     const rootEl = host.firstElementChild;
@@ -305,10 +309,142 @@
       const card = (attrs, icon, title, tone) => `<button type="button" class="fms-template" style="--tone:${tone}" ${attrs}><i aria-hidden="true" class="ico fas ${esc(icon)}"></i><b>${esc(title)}</b><span class="fms-tags">${tag('fa-user-tie', T('fw_staff_only', 'Staff only'))}</span></button>`;
       return `<div class="fms-templates">${card('data-act="flow-blank" data-kind="call"', 'fa-phone-volume', T('fw_blank_call', 'Blank call script'), '#e04f16')}${card('data-act="flow-blank" data-kind="workflow"', 'fa-list-check', T('fw_blank_workflow', 'Blank staff workflow'), '#475467')}${state.flowTemplates.map((template) => card(`data-act="flow-template" data-id="${esc(template.id)}"`, template.definition?.icon || 'fa-diagram-project', template.title || template.id, template.definition?.kind === 'call' ? '#e04f16' : '#475467')).join('')}</div>`;
     }
+    // --- Templates' look (GP-728): Templates › Forms draws the library as its own sections do -------------------------
+    // Templates' icon tiles (documents.css .fmdx-tile-compact, as its Workflows): the kind's icon, the name, one short
+    // line, and the "…" menu (ctx.menu, Templates' own). Templates' header has the title and New (makeOptions below);
+    // with nothing made yet the starting points are the page.
+    const templatesLook = ctx.look === 'templates';
+    function formTile(form){
+      const [icon, kind] = formKind(form);
+      const [status] = STATUS[form.status] || STATUS.draft;
+      const count = Number(form.submissions?.count || 0);
+      const line = [kind, status, form.has_unpublished_changes ? T('fw_unpublished', 'Unpublished changes') : '', count ? T('fw_submissions_count', '{count} submissions', { count: count.toLocaleString() }) : ''];
+      return tileHtml('form', form.id, 'open', icon, form.name, line);
+    }
+    function flowTile(flow){
+      const [icon, kind] = flowKind(flow);
+      return tileHtml('flow', flow.id, 'flow-open', /^fa-[a-z0-9-]{1,60}$/.test(flow.icon || '') ? flow.icon : icon, flow.name || flow.id, [kind(), flow.archived ? T('fw_archived', 'Archived') : ''], flow.archived);
+    }
+    function tileHtml(kind, id, open, icon, name, line, archived = false){
+      const actions = T('fw_actions', 'Actions');
+      return `<div class="fmdx-tile fmdx-tile-compact" data-fms-tile="${kind}" data-id="${esc(id)}"${archived ? ' data-archived' : ''}>
+          <button type="button" class="fmdx-tile-open" data-act="${open}" data-id="${esc(id)}">
+            <span class="fmdx-thumb fmdx-thumb-icon"><i class="fas ${esc(icon)}" aria-hidden="true"></i></span>
+            <span class="fmdx-tile-info"><strong>${esc(name)}</strong><small><span>${esc(line.filter(Boolean).join(' \u00b7 '))}</span></small></span>
+          </button>
+          <button type="button" class="fmdx-icon-btn" data-card-menu data-act="menu" data-kind="${kind}" data-id="${esc(id)}" aria-label="${esc(actions)}" data-fm-tooltip="${esc(actions)}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
+        </div>`;
+    }
+    /** The "…" menu of a tile: what the list's row buttons did. */
+    function tileMenu(trigger){
+      const id = trigger.dataset.id;
+      const run = (action, extra = {}) => () => void act({ dataset: { act: action, id, ...extra } });
+      let items = [];
+      if (trigger.dataset.kind === 'form') {
+        items = [
+          { icon: 'fa-pen', label: T('fw_edit', 'Edit'), onSelect: run('open') },
+          { icon: 'fa-code', label: T('fw_embed_settings', 'Embed code, link and allowed websites'), onSelect: run('embed') },
+          { icon: 'fa-copy', label: T('fw_duplicate', 'Duplicate'), onSelect: run('duplicate') },
+          { icon: 'fa-trash', label: T('fw_delete', 'Delete'), danger: true, onSelect: run('delete') }
+        ];
+      } else {
+        const flow = state.flows.find((entry) => entry.id === id);
+        items = [{ icon: 'fa-pen', label: state.flowsCanEdit ? T('fw_edit', 'Edit') : T('fw_view', 'View'), onSelect: run('flow-open') }];
+        if (flow && state.flowsCanEdit) items.push({ icon: flow.archived ? 'fa-rotate-left' : 'fa-box-archive', label: flow.archived ? T('fw_restore', 'Restore') : T('fw_archive', 'Archive'), danger: !flow.archived, onSelect: run('flow-archive', { archived: flow.archived ? '1' : '' }) });
+      }
+      if (typeof ctx.menu === 'function') ctx.menu(trigger, items);
+      else items[0].onSelect();
+    }
+    function renderTiles(){
+      const forms = state.formsAllowed ? state.forms : [];
+      const tiles = [...forms.map(formTile), ...state.flows.map(flowTile)].join('');
+      const archived = state.flowsAllowed ? `<label class="fms-check"><input type="checkbox" data-flows-archived ${state.flowsArchived ? 'checked' : ''}>${esc(T('fw_show_archived', 'Show archived'))}</label>` : '';
+      rootEl.innerHTML = tiles
+        ? `<div class="fms-scroll"><div class="fms-tiles-tools">${archived}</div><div class="fmdx-tile-grid fmdx-tile-grid-compact" role="list">${tiles}</div></div>`
+        : `<div class="fms-scroll fms-tiles-empty"><div class="fms-tiles-tools">${archived}</div><h3>${esc(T('fw_first', 'Create your first form or workflow'))}</h3>${startsHtml().replace('<div class="fms-start">', '<div>')}</div>`;
+    }
+    /** "Create new": the starting points, website forms or call scripts and staff workflows, as tabs where both are offered. */
+    function startsHtml(){
+      const canNewForm = state.formsAllowed;
+      const canNewFlow = state.flowsAllowed && state.flowsCanEdit;
+      const creating = state.creating || (canNewForm ? 'form' : 'flow');
+      const startTabs = canNewForm && canNewFlow ? `<div class="fms-start-tabs" role="tablist">
+          <button type="button" class="fms-btn small${creating === 'form' ? ' primary' : ''}" data-act="start-tab" data-start="form" aria-selected="${creating === 'form'}"><i aria-hidden="true" class="fas fa-code"></i>${esc(T('fw_start_form', 'Website form'))}</button>
+          <button type="button" class="fms-btn small${creating === 'flow' ? ' primary' : ''}" data-act="start-tab" data-start="flow" aria-selected="${creating === 'flow'}"><i aria-hidden="true" class="fas fa-user-tie"></i>${esc(T('fw_start_flow', 'Call script or staff workflow'))}</button></div>` : '';
+      return canNewForm || canNewFlow ? `<div class="fms-start"><h4>${esc(T('fw_create', 'Create new'))}</h4>${startTabs}${creating === 'form' && canNewForm ? templateGallery() : canNewFlow ? flowStarts() : templateGallery()}</div>` : '';
+    }
+    /** New without the agent (Templates' header): the starting points in a dialog. */
+    function openStartsDialog(){
+      if (!state.formsAllowed && !(state.flowsAllowed && state.flowsCanEdit)) return false;
+      rootEl.querySelector(':scope > .fms-dialog')?.remove();
+      const dialog = document.createElement('dialog');
+      dialog.className = 'fms-dialog';
+      const draw = () => {
+        dialog.innerHTML = `<div class="fms-dialog-head"><h3>${esc(T('fw_create', 'Create new'))}</h3><button type="button" class="fms-icon-btn" data-dialog-close aria-label="${esc(T('fw_close', 'Close'))}"><i aria-hidden="true" class="fas fa-xmark"></i></button></div><div class="fms-dialog-body">${startsHtml().replace('<div class="fms-start"><h4>' + esc(T('fw_create', 'Create new')) + '</h4>', '<div class="fms-start">')}</div>`;
+      };
+      draw();
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog || event.target.closest('[data-dialog-close]')) { dialog.close(); return; }
+        const target = event.target.closest('[data-act]');
+        if (!target) return;
+        event.stopPropagation();
+        if (target.dataset.act === 'start-tab') { state.creating = target.dataset.start; draw(); return; }
+        dialog.close();
+        void act(target);
+      });
+      dialog.addEventListener('close', () => dialog.remove());
+      rootEl.append(dialog);
+      dialog.showModal();
+      return true;
+    }
+    /**
+     * What New makes here, for Templates' New workspace (studio.js openMaker): every starting point as
+     * { id, label, note, icon, make(name) -> opener }. Making one creates it (a form) or starts it (a flow); the opener
+     * opens its editor.
+     */
+    async function makeOptions(){
+      await loaded;
+      const options = [];
+      if (state.formsAllowed) {
+        options.push({ id: 'form:blank', label: T('fw_own', 'Create your own'), note: T('fw_start_form', 'Website form'), icon: 'fa-wand-magic-sparkles', make: async (name) => {
+          const form = await api.create(orgId, { template: 'blank', name: clean(name) || 'New form' });
+          state.forms.unshift(form);
+          return () => openEditor(form);
+        } });
+        for (const template of state.context.templates.filter((entry) => entry.id !== 'blank' && entry.available)) {
+          options.push({ id: `form:${template.id}`, label: template.name, note: template.category === 'Staff' ? T('fw_staff_only', 'Staff only') : T('fw_start_form', 'Website form'), icon: template.icon, make: async (name) => {
+            const form = await api.create(orgId, { template: template.id, ...(clean(name) ? { name: clean(name) } : {}) });
+            state.forms.unshift(form);
+            return () => openEditor(form);
+          } });
+        }
+      }
+      if (state.flowsAllowed && state.flowsCanEdit) {
+        // A flow opens the flow editor's own window (`window`), not the host's workspace.
+        const blank = (kind, label, icon) => ({ id: `flow:blank:${kind}`, label, note: T('fw_staff_only', 'Staff only'), icon, window: true, make: async (name) => {
+          const editor = await flowEditor();
+          const definition = editor.blankFlow(kind);
+          if (clean(name)) definition.name = clean(name);
+          return () => void editFlow(null, { definition });
+        } });
+        options.push(blank('call', T('fw_blank_call', 'Blank call script'), 'fa-phone-volume'), blank('workflow', T('fw_blank_workflow', 'Blank staff workflow'), 'fa-list-check'));
+        for (const template of state.flowTemplates) {
+          options.push({ id: `flow:${template.id}`, label: template.title || template.id, note: T('fw_staff_only', 'Staff only'), icon: template.definition?.icon || 'fa-diagram-project', window: true, make: async (name) => {
+            const definition = clone(template.definition || {});
+            definition.metadata = { ...(definition.metadata || {}), template_id: template.id, created_from: template.id };
+            if (clean(name)) definition.name = clean(name);
+            return () => void editFlow(null, { definition });
+          } });
+        }
+      }
+      return options;
+    }
+
     function renderLibrary(){
       state.view = 'library';
       closeBuilder();
       if (!state.formsAllowed && !state.flowsAllowed) { rootEl.innerHTML = `<div class="fms-loading">${esc(T('fw_unavailable', 'Forms and workflows are unavailable here.'))}</div>`; return; }
+      if (templatesLook) { renderTiles(); return; }
       const forms = state.formsAllowed ? state.forms : [];
       const rows = [...forms.map(formRow), ...state.flows.map(flowRow)].join('');
       const canNewForm = state.formsAllowed;
@@ -496,7 +632,8 @@
       ctx.onNavigate?.(form.id);
       closeBuilder();
       const token = ++builderToken;
-      screen = root.FirstMateSettingsFullScreen.open(host);
+      // The host's own workspace where it gives one (Templates: its editor space, as a template's), else Settings' full screen.
+      screen = (typeof ctx.workspace === 'function' && ctx.workspace()) || root.FirstMateSettingsFullScreen.open(host);
       screen.body.className = 'fms-root fms-fs-shell';
       screen.body.innerHTML = '<div class="fms-loading">Opening…</div>';
       for (const type of ['click', 'keydown', 'input', 'change', 'focusin']) screen.body.addEventListener(type, LISTENERS[type]);
@@ -966,6 +1103,7 @@
       const stepIndex = Number(target.dataset.step);
       const draft = state.draft;
       switch (action) {
+        case 'menu': return tileMenu(target);
         case 'create': { target.disabled = true; await createFrom(target.dataset.template); target.disabled = false; return; }
         case 'open': return openEditor(state.forms.find((form) => form.id === target.dataset.id));
         case 'embed': return openEditor(state.forms.find((form) => form.id === target.dataset.id), 'settings');
@@ -1311,6 +1449,9 @@
     const beforeUnload = () => { if (dirty) void flush(); };
     root.addEventListener('beforeunload', beforeUnload);
     const controller = {
+      /** Templates' New: what it makes, for its New workspace; `create()` is New without it (the starting points). */
+      makeOptions,
+      create: openStartsDialog,
       destroy(){
         destroyed = true;
         if (dirty) void flush();
@@ -1321,7 +1462,7 @@
     };
     controllers.set(host, controller);
     if (!api && ctx.flows === false) rootEl.innerHTML = '<div class="fms-loading">Forms are unavailable in this session.</div>';
-    else void load();
+    else loaded = load();
     return controller;
   }
 
