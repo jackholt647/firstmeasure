@@ -268,7 +268,7 @@ async function openPage(browser, viewport, harness = HARNESS, { boards = false }
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`${ORIGIN}/harness.html`);
   await page.waitForSelector('.crm-rail', { state: 'attached', timeout: 20000 });
-  await page.waitForSelector('.crm-content table, .crm-content .crm-empty, .crm-content .crm-board', { timeout: 20000 });
+  await page.waitForSelector('.crm-content table, .crm-content .crm-empty, .crm-content .crm-board, .crm-content.crm-ov-host', { timeout: 20000 });
   return { context, page, errors };
 }
 async function shot(page, name) {
@@ -856,6 +856,23 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
       const after = await page.locator(`${TILE} .crm-ov-arrows`).evaluate((svg) => svg.innerHTML.replace(/ is-hot/g, ''));
       { let i = 0; while (i < after.length && after[i] === arrows[i]) i++; assert.equal(after, arrows, `scrolling routes nothing again (at ${i}: ${arrows.slice(i - 40, i + 60)} | ${after.slice(i - 40, i + 60)})`); }
       assert.equal(await page.locator(`${TILE} .crm-ov-boards-scroll.has-more-r`).count(), 1, 'a fade where there is more');
+      // GP-729: a sideways wheel (a trackpad, Shift+wheel) over a board's list scrolls the boards: the list holds only its
+      // own up and down, never sideways.
+      const sc = page.locator(`${TILE} .crm-ov-boards-scroll`);
+      const end = await sc.evaluate((s) => { s.scrollLeft = s.scrollWidth; return s.scrollLeft; });
+      await page.waitForTimeout(200);
+      const over = await sc.evaluate((s) => {
+        const r = s.getBoundingClientRect();
+        const l = [...s.querySelectorAll('.crm-ov-bd-list')].map((el) => el.getBoundingClientRect()).find((b) => b.height > 20 && b.left > r.left + 40 && b.right < r.right - 10);
+        return l && { x: l.left + l.width / 2, y: l.top + Math.min(l.height / 2, 30) };
+      });
+      assert.ok(over, `${w}: a board list in view`);
+      await page.mouse.move(over.x, over.y);
+      assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.crm-ov-bd-list'), over), `${w}: the pointer is on a board's list`);
+      await page.mouse.wheel(-200, 0);
+      await page.waitForTimeout(400);
+      assert.ok(await sc.evaluate((s) => s.scrollLeft) < end - 50, `${w}: a sideways wheel over a board's list scrolls the boards`);
+      await page.mouse.move(2, 2);
     }
     // Closing scrolls back.
     await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
