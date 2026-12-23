@@ -92,7 +92,7 @@ test('imagery fails retryably when every map download was only busy, and complet
         collectStructureInsights: async () => ({ primaryText: '{}', primaryInsights: {}, artifact: { structures: [] }, segmentCount: 0, hasCoverageAtAnyPin: false }),
         resolveProjectImageryArea: (_m: any, _i: any, l: any) => ({ ...l, radius_meters: 60 }), resolveSolarPixelSizeMeters: () => 0.1,
         saveArtifact: async (_p: string, n: string) => saved.push(n), INSTANT_STRUCTURE_INSIGHTS_FILE_NAME: 'structures.json', computeComplexityRating: () => 1,
-        generateStructureSupplementalImagery: async () => {}, env: {}, patchManifest: async (_p: string, p: any) => { patches.push(p); return { ...manifest, ...p }; },
+        generateStructureSupplementalImagery: async () => {}, googleSatelliteFromTiles: async () => null, env: {}, patchManifest: async (_p: string, p: any) => { patches.push(p); return { ...manifest, ...p }; },
         buildMultiStructurePointPatch: () => ({}), solarImageryQualityPatchFromSolarResponse: () => ({}), buildPartialInstantRefundPatch: () => ({}),
         readBrandingDefaults: async () => null, ensureInstantPdfArtifact: async () => null, readArtifactBytes: async () => new Uint8Array(),
         badRequest, URL, Response, Uint8Array, AbortSignal, console: { warn: (...parts: unknown[]) => warnings.push(parts.join(' ')) }

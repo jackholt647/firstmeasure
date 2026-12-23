@@ -11,7 +11,7 @@ The application currently supports a shared Google key for simple deployments. P
 - `server_api_key`: fallback for server-side Google web-service requests.
 - `solar_api_key`: Solar API and Solar data-layer downloads.
 - `maps_static_api_key`: Maps Static API.
-- `map_tiles_api_key`: Photorealistic 3D Tiles / Map Tiles API.
+- `map_tiles_api_key`: Photorealistic 3D Tiles / Map Tiles API. Also gives reports their `google.png` where Maps Static refuses the key.
 - `places_api_key`: server-side Places API used by territory tools.
 - `gemini.api_key`: server-side Gemini requests.
 - `application.internal_api_secret`: authenticates calls made internally between the Node API modules. Generate a long random value and never expose it to a browser.

@@ -3,6 +3,7 @@ import { firstMeasureComplexityForRoofSegments } from "./constants.js";
 import { fetchRequiredSolarLayers, fetchRequiredSolarDsm } from './solar_imagery.js';
 import { fetchSolarWithRetry, isTransientHttpStatus, isTransientProviderFailure } from './transient_failure.js';
 import { env } from "../src/config/env.js";
+import { googleSatelliteFromTiles } from "./google_satellite_tiles.js";
 import { INSTANT_STRUCTURE_INSIGHTS_FILE_NAME } from "./instant.js";
 import { ensureInstantPdfArtifact } from "./instant_pdf.js";
 import {
@@ -998,7 +999,7 @@ async function saveProviderMapImagery(
     undefined,
     renderableFetch,
     `google.png (Maps Static) for ${projectId}`
-  );
+  ) ?? await googleSatelliteFromTiles(projectArea, env.googleMapTilesApiKey, (reason) => console.warn(`FirstMeasure imagery: google.png (Map Tiles) for ${projectId} failed`, reason));
   if (googleStaticMap) {
     await saveArtifact(projectId, "google.png", googleStaticMap);
     generated.add("google.png");
