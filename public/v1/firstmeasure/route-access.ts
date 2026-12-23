@@ -42,6 +42,8 @@ const entries: Record<string, RouteAccess> = {
   "POST /ai/gemini-image": any,
   "GET /apple-key": any,
   "POST /apple-key": admin,
+  "GET /apple-key/share-identity": admin,
+  "GET /apple-key/share": { public: "our development server: the handler requires its signature (firstmeasure/apple_key_share.ts)" },
   "POST /apple-key/ingest": { public: "Apple key harvester: the handler requires its ingest token or a staff admin session" },
 
   // Full House drafts keep their own HMAC/session gate (firstmeasure/full_house.ts).

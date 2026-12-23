@@ -6,6 +6,7 @@ import { env } from "../src/config/env.js";
 import { resolveFirstMeasureStorageRoot } from "./storage.js";
 import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
 import { asObject, readInternalDocument, saveInternalDocument } from "../internal/storage.js";
+import { sharedAppleKey } from "./apple_key_share.js";
 
 type AppleKeyStore = {
   key: string;
@@ -76,7 +77,14 @@ function appleKeyLogPath() {
   return path.join(resolveFirstMeasureStorageRoot(), "logs", "apple_key_ingest.ndjson");
 }
 
+/** The key to use: this server's own, or on development production's (apple_key_share.ts) while it has none. */
 export async function readAppleKeyStore(): Promise<AppleKeyStore> {
+  const own = await readOwnAppleKeyStore();
+  return own.key ? own : await sharedAppleKey() ?? own;
+}
+
+/** The key saved on this server. */
+export async function readOwnAppleKeyStore(): Promise<AppleKeyStore> {
   if (isFirstMeasurePostgresEnabled()) {
     const document = await readInternalDocument("config", "apple_key");
     const source = asObject(document?.data);
@@ -121,7 +129,7 @@ export async function getAppleKeyInfo() {
 }
 
 export async function setAppleKey(input: { key?: string; url?: string; tile_version?: number; actor?: Record<string, unknown> }) {
-  const current = await readAppleKeyStore();
+  const current = await readOwnAppleKeyStore();
   const hasNewKey = Boolean(String(input.key ?? "").trim() || String(input.url ?? "").trim());
   const extracted = hasNewKey ? extractAppleKey(input.key, input.url) : current.key;
   if (!extracted) throw new Error("missing_apple_key");

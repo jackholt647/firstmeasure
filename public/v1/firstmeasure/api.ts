@@ -64,7 +64,8 @@ import { blindEditorQaIdentity } from "./editor_transport.js";
 
 
 
-import { getAppleKeyInfo, setAppleKey } from "./apple.js";
+import { getAppleKeyInfo, readOwnAppleKeyStore, setAppleKey } from "./apple.js";
+import { APPLE_KEY_SHARE_PUBLIC_KEYS, appleKeyShareIdentity, mayReadAppleKeyShare, shareKeyLabel } from "./apple_key_share.js";
 import { requestAutoDraft, startAutoDraft, wantsAutoDraft } from "./auto_draft.js";
 
 import { FIRSTMEASURE_FILE_NAMES, PDF_FILE_NAMES, firstMeasurePointValueForComplexity, type PdfSlot } from "./constants.js";
@@ -7871,6 +7872,22 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
   });
 
 
+
+  // This server's public key, for APPLE_KEY_SHARE_PUBLIC_KEYS. Not a secret.
+  app.get("/apple-key/share-identity", async () => {
+    const publicKey = appleKeyShareIdentity()?.publicKey ?? null;
+    return { ok: true, public_key: publicKey, listed: publicKey !== null && APPLE_KEY_SHARE_PUBLIC_KEYS.includes(publicKey) };
+  });
+
+  // The Apple key alone, for the servers listed in apple_key_share.ts. Everyone else gets the same 401.
+  app.get("/apple-key/share", async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    if (!mayReadAppleKeyShare(request.headers, String(request.headers.host ?? ""))) throw new FirstMeasureError("apple_key_share_forbidden", 401, "This server may not read the Apple key.");
+    const store = await readOwnAppleKeyStore();
+    request.log.info({ event: "apple_key_shared", server: shareKeyLabel(request.headers["x-share-key"]), has_key: Boolean(store.key) });
+    if (!store.key) throw new FirstMeasureError("apple_key_missing", 404, "This server has no Apple key.");
+    return { ok: true, key: store.key, updated_at_utc: store.updated_at_utc, tile_version: store.tile_version };
+  });
 
   // The key harvester posts here with its own token (no session); a staff
 
