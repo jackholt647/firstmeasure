@@ -13,6 +13,8 @@ be exactly `true`.
    the exact geometry is solved in code.
 4. The draft is compared with the height map. If it misses part of the house it is drawn once more. If that is no better,
    the order goes to the drafting queue, without the draft, and a person starts clean.
+   Development (`send_misfits_on` in the pipeline's config) sends that draft to QA instead, so its mistakes can be seen.
+   `POST /admin/auto-drafts/:id/send-again` lines up a handed-over order once more with its saved drawing, if nobody has it.
 5. The geometry is saved as the project's `app_metadata`, and a headless browser opens the real editor, makes the PDF and
    submits. QA gets the files and status a person's submission produces.
 

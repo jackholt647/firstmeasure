@@ -34,6 +34,7 @@ const entries: Record<string, RouteAccess> = {
   "POST /admin/jobs/enqueue-stress": admin,
   "POST /admin/jobs/:id": admin,
   "GET /admin/auto-drafts": admin,
+  "POST /admin/auto-drafts/:id/send-again": admin,
   "GET /rush/current": any,
   "POST /admin/rush-modes/list": admin,
   "POST /admin/rush-modes": admin,
