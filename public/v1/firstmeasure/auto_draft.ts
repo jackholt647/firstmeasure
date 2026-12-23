@@ -109,7 +109,9 @@ async function openDrafterSession() {
   return { sessionId, value: `${sessionId}.${signature}`, csrf: text(record(session).csrf_token) };
 }
 
-const editorUrl = () => text(process.env.FIRSTMEASURE_AUTO_DRAFT_EDITOR_URL) || `${env.publicBaseUrl}/measure/internal/editor.php`;
+/** The worker has no web server of its own, and PUBLIC_BASE_URL is unset on some servers, so it opens the environment's public site. */
+export const editorUrl = () => text(process.env.FIRSTMEASURE_AUTO_DRAFT_EDITOR_URL)
+  || `${text(process.env.PUBLIC_BASE_URL) ? env.publicBaseUrl : env.dataEnvironment === "production" ? "https://app.1m8.ai" : "https://dev.1m8.ai"}/measure/internal/editor.php`;
 
 async function browserPath() {
   const list = [process.env.FIRSTMEASURE_PDF_BROWSER, "/usr/bin/google-chrome", "/usr/bin/chromium-browser", "/usr/bin/chromium", "/snap/bin/chromium", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
