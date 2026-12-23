@@ -94,6 +94,22 @@ test("an administrator saves keys, the app uses them, and nothing shows them aga
   assert.doesNotMatch(changes, /replacement/);
 });
 
+test("the auto draft key is one field, used at once and never shown", async () => {
+  const admin = await person("admin"), url = `${PAGE}/anthropic`, key = "firstmeasure_auto_draft_api_key", value = "test-anthropic-value-1";
+  delete process.env.FIRSTMEASURE_AUTO_DRAFT_API_KEY;
+  assert.match((await admin("GET", PAGE)).body, /Anthropic \(auto draft\)<span data-status>Not set up/);
+  assert.equal((await admin("PUT", url, { values: { [key]: "two words" } })).statusCode, 400);
+  assert.equal((await admin("PUT", url, { values: { intuit_client_id: "x" } })).statusCode, 400);
+  assert.equal((await (await person("manager"))("PUT", url, { values: { [key]: value } })).statusCode, 403);
+  const saved = await admin("PUT", url, { values: { [key]: value } });
+  assert.equal(saved.statusCode, 200, saved.body);
+  assert.deepEqual([saved.json().app.configured, saved.json().app.signs_in, saved.body.includes(value)], [true, false, false]);
+  assert.equal(await stored(key), value);
+  const page = (await admin("GET", PAGE)).body;
+  assert.match(page, /Anthropic \(auto draft\)<span data-status class="ok">Ready</);
+  assert.equal(page.includes(value), false);
+});
+
 test("values that cannot be right are refused without repeating them", async () => {
   const admin = await person("admin");
   const refused = async (url: string, values: Record<string, string>) => { const r = await admin("PUT", url, { values }); assert.equal(r.statusCode, 400, r.body); return r.body; };

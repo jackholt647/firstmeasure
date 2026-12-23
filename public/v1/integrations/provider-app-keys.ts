@@ -24,6 +24,11 @@ const STANDALONE: Record<string, Standalone> = {
     config: async () => (await import("./outlook-calendar.js")).outlookCalendarConfig() },
 };
 
+/** A service FirstMate calls with one key of its own: nobody signs in, so there is no client id or redirect address. */
+const API_KEYS: Record<string, { name: string; key: string }> = {
+  anthropic: { name: "Anthropic", key: "firstmeasure_auto_draft_api_key" },
+};
+
 /** Google is left out: its client is also Gmail's and Google Calendar's sign-in, so it is not changed from here. */
 const LISTED: { id: string; title: string; note?: string; labels?: Record<string, string>; extra?: Field[] }[] = [
   {
@@ -38,11 +43,14 @@ const LISTED: { id: string; title: string; note?: string; labels?: Record<string
   { id: "meta", title: "Meta (Facebook and Instagram)", labels: { meta_app_id: "App ID", meta_app_secret: "App secret", meta_login_config_id: "Login configuration ID", meta_webhook_verify_token: "Webhook verify token" } },
   { id: "threads", title: "Threads", labels: { threads_app_id: "App ID", threads_app_secret: "App secret" } },
   { id: "microsoft", title: "Microsoft (Outlook)", note: "The FirstMate app in Microsoft Entra. Outlook calendar sync signs in through it.", labels: { microsoft_client_id: "Application (client) ID", microsoft_client_secret: "Client secret value" } },
+  { id: "anthropic", title: "Anthropic (auto draft)", note: "The key FirstMeasure's auto draft uses. A saved key is used from the next order; nothing needs a restart.", labels: { firstmeasure_auto_draft_api_key: "API key" } },
 ];
 
 function entryOf(listed: (typeof LISTED)[number]): Entry {
-  const own = STANDALONE[listed.id];
-  const app: ProviderApp = own
+  const own = STANDALONE[listed.id], single = API_KEYS[listed.id];
+  const app: ProviderApp = single
+    ? { id: listed.id, name: single.name, authorizationUrl: "", tokenUrl: "", tokenAuth: "body", pkce: false, scopes: [], config: { clientId: [], clientSecret: [single.key] }, context: [] } as unknown as ProviderApp
+    : own
     ? { id: own.id, name: own.name, authorizationUrl: "", tokenUrl: "", tokenAuth: "body", pkce: true, scopes: [], config: { clientId: [own.idKey], clientSecret: [own.secretKey] }, context: [] } as unknown as ProviderApp
     : PROVIDER_APPS[listed.id]!;
   const declared: [string | undefined, string][] = [
@@ -69,13 +77,14 @@ async function requireKeysAdministrator(request: Parameters<typeof requirePlatfo
 
 /** Which keys are set. A choice (sandbox or production) is not a key and is shown. */
 async function appStatus(entry: Entry) {
-  const own = STANDALONE[entry.app.id];
-  const config = own ? await own.config().then((c) => ({ configured: c.oauthConfigured, redirectUri: c.redirectUri, webhookUrl: "" })) : await providerAppConfig(entry.app.id);
+  const own = STANDALONE[entry.app.id], single = API_KEYS[entry.app.id];
+  const config = single ? { configured: !!(await serverConfig(single.key)), redirectUri: "", webhookUrl: "" } : own ? await own.config().then((c) => ({ configured: c.oauthConfigured, redirectUri: c.redirectUri, webhookUrl: "" })) : await providerAppConfig(entry.app.id);
   return {
     id: entry.app.id,
     title: entry.title,
     note: entry.note || "",
     configured: config.configured,
+    signs_in: !single,
     redirect_uri: config.redirectUri,
     webhook_url: entry.app.webhook ? config.webhookUrl : "",
     fields: await Promise.all(entry.fields.map(async (field) => {
@@ -105,8 +114,8 @@ export async function saveProviderAppKeys(auth: PlatformAuthContext, appId: stri
   }
   if (!changes.length) throw badRequest("provider_app_keys_empty", "Nothing was entered.");
   const changing = (key: string) => changes.some((change) => change.key === key);
-  const idKey = entry.app.config.clientId[0]!, secretKey = entry.app.config.clientSecret[0]!;
-  if (changing(idKey) && !changing(secretKey)) throw badRequest("provider_app_keys_pair", "A new ID needs its own secret. Enter both.");
+  const idKey = entry.app.config.clientId[0], secretKey = entry.app.config.clientSecret[0]!;
+  if (idKey && changing(idKey) && !changing(secretKey)) throw badRequest("provider_app_keys_pair", "A new ID needs its own secret. Enter both.");
   for (const field of entry.fields)
     if (field.options && !changing(field.key) && !(await serverConfig(field.key))) throw badRequest("provider_app_choice", `Choose an answer for "${field.label}"`);
 
@@ -135,7 +144,7 @@ function sendPage(reply: FastifyReply, status: number, body: string, script = ""
     .send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Provider app keys</title><style nonce="${nonce}">${STYLE}</style></head><body><main><h1>Provider app keys</h1>${body}</main>${script ? `<script nonce="${nonce}">${script}</script>` : ""}</body></html>`);
 }
 
-const statusText = (configured: boolean) => (configured ? "Ready to connect" : "Not set up");
+const statusText = (configured: boolean, signsIn = true) => (configured ? (signsIn ? "Ready to connect" : "Ready") : "Not set up");
 function appForm(app: Awaited<ReturnType<typeof appStatus>>) {
   const fields = app.fields.map((field) => {
     const id = escapeHtml(field.key);
@@ -144,8 +153,8 @@ function appForm(app: Awaited<ReturnType<typeof appStatus>>) {
       : `<input id="${id}" name="${id}" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true">`;
     return `<label for="${id}">${escapeHtml(field.label)}<span data-set="${id}"${field.set ? ' class="set"' : ""}>${field.set ? "Set" : "Not set"}</span></label>${control}`;
   }).join("");
-  const urls = app.redirect_uri ? `<p class="url">Redirect URI: ${escapeHtml(app.redirect_uri)}${app.webhook_url ? `<br>Webhook: ${escapeHtml(app.webhook_url)}` : ""}</p>` : "<p>This server has no public address for connections yet.</p>";
-  return `<details${app.id === "intuit" ? " open" : ""}><summary>${escapeHtml(app.title)}<span data-status${app.configured ? ' class="ok"' : ""}>${statusText(app.configured)}</span></summary>
+  const urls = !app.signs_in ? "" : app.redirect_uri ? `<p class="url">Redirect URI: ${escapeHtml(app.redirect_uri)}${app.webhook_url ? `<br>Webhook: ${escapeHtml(app.webhook_url)}` : ""}</p>` : "<p>This server has no public address for connections yet.</p>";
+  return `<details${app.id === "intuit" ? " open" : ""}><summary>${escapeHtml(app.title)}<span data-status${app.configured ? ' class="ok"' : ""}>${statusText(app.configured, app.signs_in)}</span></summary>
 <form data-app="${escapeHtml(app.id)}">${app.note ? `<p>${escapeHtml(app.note)}</p>` : ""}${urls}${fields}<button type="submit">Save</button><output aria-live="polite"></output></form></details>`;
 }
 
@@ -162,7 +171,7 @@ for(const form of document.querySelectorAll("form[data-app]"))form.addEventListe
     if(!response.ok)throw new Error(data.message||"The keys could not be saved.");
     for(const el of form.querySelectorAll("input"))el.value="";
     for(const field of data.app.fields){const mark=form.querySelector('[data-set="'+field.key+'"]');mark.textContent=field.set?"Set":"Not set";mark.className=field.set?"set":"";}
-    const status=form.parentElement.querySelector("[data-status]");status.textContent=data.app.configured?${JSON.stringify(statusText(true))}:${JSON.stringify(statusText(false))};status.className=data.app.configured?"ok":"";
+    const status=form.parentElement.querySelector("[data-status]");status.textContent=data.app.configured?(data.app.signs_in?${JSON.stringify(statusText(true))}:${JSON.stringify(statusText(true, false))}):${JSON.stringify(statusText(false))};status.className=data.app.configured?"ok":"";
     out.className="ok";out.textContent="Saved.";
   }catch(error){out.className="bad";out.textContent=error.message;}
   button.disabled=false;

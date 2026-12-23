@@ -123,6 +123,8 @@ staff record, so an organization's owner, or the manager of a test organization,
 token, names only the app's own keys, refuses a new client ID without its secret, and records who changed which keys
 (not their values) in `security_audit`. The page loads no portal script, so session replay never records it.
 
+A service called with one key of FirstMate's own (Anthropic, for [auto draft](auto-draft.md)) is in `API_KEYS` there.
+
 Google is not listed: its client is shared with Gmail and Google Calendar sign-in. A new provider app is added to
 `LISTED` there. The older staff console setting (`/v1/internal/server-config`) still returns stored values to full
 administrators. Run `tests/provider-app-keys.test.ts` for changes here.

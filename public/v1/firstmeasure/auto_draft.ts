@@ -42,7 +42,10 @@ const now = () => new Date().toISOString();
 
 export const wantsAutoDraft = (order: unknown) => record(order).auto_draft === true;
 
-function anthropicKey() {
+/** The key saved on the provider keys page first (integrations/provider-app-keys.ts), then this server's own settings. */
+async function anthropicKey() {
+  const saved = text(record(record((await readInternalDocument("server_config", "firstmeasure_auto_draft_api_key").catch(() => null))?.data)).value);
+  if (saved) return saved;
   const direct = text(process.env.FIRSTMEASURE_AUTO_DRAFT_API_KEY || process.env.ANTHROPIC_API_KEY);
   if (direct) return direct;
   try { return text(record(record(JSON.parse(readFileSync(PROVIDER_KEYS_PATH, "utf8"))).anthropic).api_key); } catch { return ""; }
@@ -66,7 +69,7 @@ export function unpackPipeline(folder: string) {
   unpacked.set(version, target); return path.join(target, "index.mjs");
 }
 
-export const autoDraftReady = () => process.env.FIRSTMEASURE_AUTO_DRAFT !== "off" && Boolean(anthropicKey() && pipelineFolder());
+export const autoDraftReady = async () => process.env.FIRSTMEASURE_AUTO_DRAFT !== "off" && Boolean(pipelineFolder() && await anthropicKey());
 
 async function readRecord(projectId: string) { return record((await readInternalDocument(COLLECTION, projectId))?.data); }
 async function patchRecord(projectId: string, patch: Json) {
@@ -155,7 +158,7 @@ async function draftOne(projectId: string) {
         onUsage: (turn: Json) => noteUsage(turn, text(saved.organization_id))
       },
       data: {
-        manifest: JSON.parse(JSON.stringify(claimed)), apiKey: anthropicKey(), executablePath, editorUrl: url, apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null,
+        manifest: JSON.parse(JSON.stringify(claimed)), apiKey: await anthropicKey(), executablePath, editorUrl: url, apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null,
         modules: { sharp: file("sharp"), geotiff: file("geotiff"), playwright: file("playwright-core") },
         cookies: [{ ...cookie, name: env.platformSessionCookieName, value: encodeURIComponent(session.value), httpOnly: true }, { ...cookie, name: `${env.platformSessionCookieName}_csrf`, value: encodeURIComponent(session.csrf) }]
       }
@@ -185,7 +188,7 @@ async function noteUsage(turn: Json, organizationId: string) {
 /** One pass over the open orders. Exported for tests. */
 export async function tickAutoDrafts(running: Set<string>, limit: number) {
   if (running.size >= limit) return;
-  const ready = autoDraftReady(), open = (await listInternalDocuments(OPEN)).map((d) => record(d.data)).sort((a, b) => text(a.requested_at).localeCompare(text(b.requested_at)));
+  const ready = await autoDraftReady(), open = (await listInternalDocuments(OPEN)).map((d) => record(d.data)).sort((a, b) => text(a.requested_at).localeCompare(text(b.requested_at)));
   for (const { project_id } of open) {
     const projectId = text(project_id); if (!projectId || running.has(projectId) || running.size >= limit) continue;
     const item = await readRecord(projectId); if (!item.project_id || item.finished_at) { await deleteInternalDocument(OPEN, projectId); continue; }
@@ -214,8 +217,9 @@ export function startAutoDraft(app: FastifyInstance) {
     return { ok: true, ready: worker.ready === true, drafter: DRAFTER.name, days, drafts };
   });
   if (!shouldRunFirstMeasureBackgroundProcessor()) return;
-  void saveInternalDocument(STATE, "worker", { data: { ready: autoDraftReady(), started_at: now() } }).catch(() => null); // for the cost page
+  let said: boolean | null = null; // what the cost page was last told; a key can be saved while the worker runs
+  const report = async () => { const ready = await autoDraftReady(); if (ready !== said) { await saveInternalDocument(STATE, "worker", { data: { ready, checked_at: now() } }); said = ready; } };
   const running = new Set<string>(), limit = Math.max(1, Math.min(8, Number(process.env.FIRSTMEASURE_AUTO_DRAFT_CONCURRENCY) || 2)); let busy = false;
-  const timer = setInterval(() => { if (busy) return; busy = true; void tickAutoDrafts(running, limit).catch((error) => app.log.warn({ err: error }, "auto draft check failed")).finally(() => { busy = false; }); }, POLL_MS);
+  const timer = setInterval(() => { if (busy) return; busy = true; void report().catch(() => null).then(() => tickAutoDrafts(running, limit)).catch((error) => app.log.warn({ err: error }, "auto draft check failed")).finally(() => { busy = false; }); }, POLL_MS);
   timer.unref(); app.addHook("onClose", async () => clearInterval(timer));
 }
