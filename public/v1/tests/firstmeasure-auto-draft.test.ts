@@ -20,6 +20,7 @@ test("auto draft holds, drafts and hands back orders", async (t) => {
       await save({ turns: [...(record.turns || []), { cost: .05, usage: { input_tokens: 10, output_tokens: 5 } }], cost_usd: .05, answer: { kept: true } });
       await deps.functions.saveMetadata({ geometry: { points: [1] } });
       if (/poor/.test(deps.data.manifest.address)) throw Object.assign(new Error("poor draft"), { final: true });
+      if (/unsure/.test(deps.data.manifest.address) && !record.answer) throw Object.assign(new Error("poor draft"), { final: true });
       if (/crash/.test(deps.data.manifest.address)) throw new Error("browser crashed sk-ant-secret123");
     }`);
   try {
@@ -56,6 +57,14 @@ test("auto draft holds, drafts and hands back orders", async (t) => {
       const id = idOf(await order("3 poor Way")); await auto.requestAutoDraft(id); await run(id); const manifest = await storage.readManifest(id);
       assert.equal((await record(id)).status, "handed_over"); assert.equal(manifest.workflow?.assigned_to ?? null, null); assert.equal(manifest.workflow?.reserved_to ?? null, null); assert.ok(["ready", "requeue", "queued"].includes(String(manifest.status)), String(manifest.status));
       assert.equal((await storage.readAppMetadata(id) as Record<string, unknown>).geometry, undefined);
+    });
+    await t.test("a poor draft can be sent again with its paid drawing, until a person has the order", async () => {
+      const id = idOf(await order("7 unsure Way")); await auto.requestAutoDraft(id); await run(id); assert.equal((await record(id)).status, "handed_over");
+      await auto.sendAutoDraftAgain(id); assert.equal((await record(id)).status, "waiting"); assert.equal((await workflow(id)).reserved_to?.name, "Drafting Desk"); await assert.rejects(auto.sendAutoDraftAgain(id), /no saved drawing/);
+      const running = new Set<string>(); await auto.tickAutoDrafts(running, 4); await settle(running); assert.equal((await record(id)).status, "submitted"); assert.equal((await record(id)).reason, null);
+      const other = idOf(await order("8 poor Way")); await auto.requestAutoDraft(other); await run(other); const manifest = await storage.readManifest(other);
+      manifest.workflow = { ...manifest.workflow, assigned_to: { email: "tech@example.com", name: "Tech" } } as never; manifest.status = "in_progress"; await storage.saveManifest(other, manifest);
+      await assert.rejects(auto.sendAutoDraftAgain(other), /already has/); assert.equal((await record(other)).status, "handed_over");
     });
     await t.test("a crash is retried after a pause with the paid answer, then goes to people; secrets stay out of the reason", async () => {
       const id = idOf(await order("4 crash Way")); await auto.requestAutoDraft(id); await run(id);

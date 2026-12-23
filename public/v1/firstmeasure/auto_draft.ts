@@ -19,6 +19,7 @@ import { deleteInternalDocument, listInternalDocuments, readInternalDocument, re
 import { createAuthSession, deleteAuthSession } from "../platform/storage.js";
 import { readAppleKeyStore } from "./apple.js";
 import { shouldRunFirstMeasureBackgroundProcessor } from "./background_role.js";
+import { conflict } from "./errors.js";
 import { acquireFirstMeasureLock } from "./locks.js";
 import { releaseAssignment, releaseReservation, reserveProject } from "./queue.js";
 import { patchManifest, readAppMetadata, readArtifact, readManifest, saveAppMetadata, saveManifest } from "./storage.js";
@@ -90,6 +91,18 @@ export async function requestAutoDraft(projectId: string) {
     await releaseReservation(projectId, {}).catch(() => null);
     return false;
   }
+}
+
+/** Lines up an order that went to people once more, with the drawing already paid for. Refused once a person has it. */
+export async function sendAutoDraftAgain(projectId: string) {
+  const saved = await readRecord(projectId);
+  if (text(saved.status) !== "handed_over" || !saved.answer) throw conflict("auto_draft_no_drawing", "There is no saved drawing to send again.");
+  const manifest = await readManifest(projectId), workflow = record(manifest.workflow);
+  if (!["requeue", "queued", "ready"].includes(text(manifest.status)) || text(record(workflow.assigned_to).email) || text(record(workflow.reserved_to).email)) throw conflict("auto_draft_taken", "Someone already has this order.");
+  await reserveProject(projectId, { reserved_for: DRAFTER });
+  await patchManifest(projectId, { status: "ready" });
+  await patchRecord(projectId, { status: "waiting", attempts: 0, reason: null, retry_at: null, finished_at: null });
+  await saveInternalDocument(OPEN, projectId, { data: { project_id: projectId, requested_at: now() } });
 }
 
 /** The drafting account: a technician nobody can sign in to (no password), always shown offline so QA corrections go to people. */
@@ -218,6 +231,7 @@ export function startAutoDraft(app: FastifyInstance) {
     const worker = record((await readInternalDocument(STATE, "worker"))?.data);
     return { ok: true, ready: worker.ready === true, drafter: DRAFTER.name, days, drafts };
   });
+  app.post("/admin/auto-drafts/:id/send-again", async (request) => { await sendAutoDraftAgain(text(record(request.params).id)); return { ok: true }; });
   if (!shouldRunFirstMeasureBackgroundProcessor()) return;
   let said: boolean | null = null; // what the cost page was last told; a key can be saved while the worker runs
   const report = async () => { const ready = await autoDraftReady(); if (ready !== said) { await saveInternalDocument(STATE, "worker", { data: { ready, checked_at: now() } }); said = ready; } };
