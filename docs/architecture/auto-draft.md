@@ -48,6 +48,9 @@ drafting queue within seconds, so the code can ship before the key is there.
 Optional: `FIRSTMEASURE_AUTO_DRAFT=off`, `FIRSTMEASURE_AUTO_DRAFT_CONCURRENCY` (default 2),
 `FIRSTMEASURE_AUTO_DRAFT_EDITOR_URL`, `FIRSTMEASURE_AUTO_DRAFT_EMAIL`, `FIRSTMEASURE_AUTO_DRAFT_NAME`.
 
+The worker opens the editor on `PUBLIC_BASE_URL`, or where that is unset on `app.1m8.ai` (production data) or `dev.1m8.ai`.
+A local stack sets `FIRSTMEASURE_AUTO_DRAFT_EDITOR_URL`.
+
 ## Costs
 
 Every model response's token usage and price is saved with the order as it arrives (internal documents, collection
