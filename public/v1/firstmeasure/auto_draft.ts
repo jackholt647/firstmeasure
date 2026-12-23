@@ -44,7 +44,7 @@ const now = () => new Date().toISOString();
 export const wantsAutoDraft = (order: unknown) => record(order).auto_draft === true;
 
 /** The key saved on the provider keys page first (integrations/provider-app-keys.ts), then this server's own settings. */
-async function anthropicKey() {
+export async function anthropicKey() {
   const saved = text(record(record((await readInternalDocument("server_config", "firstmeasure_auto_draft_api_key").catch(() => null))?.data)).value);
   if (saved) return saved;
   const direct = text(process.env.FIRSTMEASURE_AUTO_DRAFT_API_KEY || process.env.ANTHROPIC_API_KEY);
@@ -68,6 +68,13 @@ export function unpackPipeline(folder: string) {
   if (known && existsSync(path.join(known, "index.mjs"))) return path.join(known, "index.mjs");
   const target = mkdtempSync(path.join(tmpdir(), "fm-auto-draft-")); for (const [name, content] of files) writeFileSync(path.join(target, name), content);
   unpacked.set(version, target); return path.join(target, "index.mjs");
+}
+
+/** The drafting pipeline of the running editor release, and which edition of it this is. */
+export async function loadPipeline() {
+  const folder = pipelineFolder(); if (!folder) throw new Error("this server has no drafting pipeline");
+  const file = unpackPipeline(folder), version = [...unpacked].find(([, at]) => path.join(at, "index.mjs") === file)?.[0].slice(0, 12) || "";
+  return { pipeline: await import(/* @vite-ignore */ pathToFileURL(file).href) as Json, version };
 }
 
 export const autoDraftReady = async () => process.env.FIRSTMEASURE_AUTO_DRAFT !== "off" && Boolean(pipelineFolder() && await anthropicKey());
@@ -193,10 +200,10 @@ async function draftOne(projectId: string) {
 }
 
 /** The platform's AI usage ledger, where this server has one (development; not yet production). */
-async function noteUsage(turn: Json, organizationId: string) {
+export async function noteUsage(turn: Json, organizationId: string, purpose = "auto_draft") {
   try {
     const file = "../ai-usage/ledger.js", { recordAiUsage } = await import(file) as { recordAiUsage: (call: Json) => void }, u = record(turn.usage), n = (k: string) => Number(u[k] || 0), cached = n("cache_read_input_tokens");
-    recordAiUsage({ provider: "anthropic", endpoint: "messages", model: turn.model, ok: true, status: 200, duration_ms: turn.ms, input_tokens: n("input_tokens") + n("cache_creation_input_tokens") + cached, cached_input_tokens: cached, output_tokens: n("output_tokens"), images: Number(turn.images || 0), attribution: { organization_id: organizationId || undefined, app: "firstmeasure", purpose: "auto_draft" } });
+    recordAiUsage({ provider: "anthropic", endpoint: "messages", model: turn.model, ok: true, status: 200, duration_ms: turn.ms, input_tokens: n("input_tokens") + n("cache_creation_input_tokens") + cached, cached_input_tokens: cached, output_tokens: n("output_tokens"), images: Number(turn.images || 0), attribution: { organization_id: organizationId || undefined, app: "firstmeasure", purpose } });
   } catch { /* no ledger here: the project's own record still has the usage */ }
 }
 

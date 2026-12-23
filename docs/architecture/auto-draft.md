@@ -60,3 +60,13 @@ Every model response's token usage and price is saved with the order as it arriv
 come from `config.json`. Where the AI usage ledger exists, each call is recorded there as well (purpose `auto_draft`).
 
 Tests: `public/v1/tests/firstmeasure-auto-draft.test.ts`.
+
+## Model tests
+
+`measure/internal/model_tests/` (admins) runs blind attempts at any drafted property and compares them. `firstmeasure/model_tests.ts`
+keeps the attempts (`model_test_runs`, drawings apart in `model_test_drawings`) and the notes, tags and verdicts (`model_test_notes`);
+an attempt never writes to its project. The worker runs up to six at once (`FIRSTMEASURE_MODEL_TEST_CONCURRENCY`).
+
+To add an approach, put `approach_<id>.mjs.php` in `.auto_draft/` (settings over the live ones, or a `run` function of its own; the
+rules are at the top of `model_test.mjs.php`). To add a model, add it to `models.json.php`. Both appear on the page by themselves.
+`GET /admin/model-tests/runs/:id` returns one attempt with its drawing. `editor.php?folder=<project>&attempt=<id>` opens it unsaved.
