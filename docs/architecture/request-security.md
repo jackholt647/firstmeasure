@@ -310,6 +310,16 @@ applies the same rules through `public/includes/safe_fetch.php` (pinned with
 - `FIRSTMEASURE_APPLE_KEY_INGEST_TOKEN`: the Apple key harvester's token (at
   least 32 characters).
 
+**Production's Apple key on development.** While development has no Apple key,
+it asks production's `GET /v1/firstmeasure/apple-key/share`
+(`firstmeasure/apple_key_share.ts`) and keeps the answer in memory for an hour.
+It signs the request with an Ed25519 key derived from its own
+`PLATFORM_SESSION_SECRET`; production answers only the public keys listed in
+that file, for a signature made for its own host within the last minute. Nothing
+is configured. If development's session secret changes, put the new public key
+from `GET /v1/firstmeasure/apple-key/share-identity` (staff admin) in the list
+and release to production.
+
 After the release reaches production, the internal secret, the legacy proxy
 secret and every provider key that `/v1/internal/server-config` could return
 are rotated, because before this release they were readable.

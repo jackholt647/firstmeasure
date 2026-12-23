@@ -611,6 +611,8 @@
     "GET /v1/firstmeasure/admin/prices/commercial": {"file":"firstmeasure/pricing_admin.ts","gates":[{"app":"any","csrf":false}],"kind":"any:login_only"},
     "GET /v1/firstmeasure/admin/prices/organizations/:orgId/commercial-profile": {"file":"firstmeasure/pricing_admin.ts","gates":[{"app":"any","csrf":false}],"kind":"any:login_only"},
     "GET /v1/firstmeasure/apple-key": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
+    "GET /v1/firstmeasure/apple-key/share": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
+    "GET /v1/firstmeasure/apple-key/share-identity": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "GET /v1/firstmeasure/health/background": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "GET /v1/firstmeasure/instants/:id": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "GET /v1/firstmeasure/internal-exteriors/capability": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
