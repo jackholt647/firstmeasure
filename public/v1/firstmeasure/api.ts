@@ -67,6 +67,7 @@ import { blindEditorQaIdentity } from "./editor_transport.js";
 import { getAppleKeyInfo, readOwnAppleKeyStore, setAppleKey } from "./apple.js";
 import { APPLE_KEY_SHARE_PUBLIC_KEYS, appleKeyShareIdentity, mayReadAppleKeyShare, shareKeyLabel } from "./apple_key_share.js";
 import { requestAutoDraft, startAutoDraft, wantsAutoDraft } from "./auto_draft.js";
+import { startModelTests } from "./model_tests.js";
 
 import { FIRSTMEASURE_FILE_NAMES, PDF_FILE_NAMES, firstMeasurePointValueForComplexity, type PdfSlot } from "./constants.js";
 
@@ -1154,6 +1155,7 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
   registerFirstMeasureJobHandler("report.release", runBackgroundReportReleaseJob);
 
   startAutoDraft(app);
+  startModelTests(app);
   startFirstMeasureJobRuntime(app.log);
 
   startReportReleaseHoldProcessor(app);

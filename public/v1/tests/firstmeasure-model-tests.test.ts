@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+// Attempts at the same property must be independent, keep their price even when they fail, and never touch the project.
+test("model tests run blind attempts beside the project", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "firstmeasure-model-tests-")), editor = path.join(root, "editor");
+  Object.assign(process.env, { FIRSTMATE_ENV: "test", FIRSTMEASURE_DATABASE_MODE: "sqlite", FIRSTMEASURE_STORAGE_ROOT: root, FIRSTMEASURE_INDEX_DB_PATH: path.join(root, "projects-index.sqlite"), FIRSTMEASURE_JOB_WORKERS: "0", INTERNAL_STORAGE_ROOT: path.join(root, "internal"), PLATFORM_STORAGE_ROOT: path.join(root, "platform"), PROVIDER_KEYS_PATH: path.join(root, "keys.json"), FIRSTMEASURE_EDITOR_RUNTIME_ROOT: editor });
+  await mkdir(path.join(editor, ".auto_draft"), { recursive: true }); await writeFile(path.join(root, "keys.json"), JSON.stringify({ anthropic: { api_key: "test-key" } }));
+  await writeFile(path.join(editor, ".auto_draft", "index.mjs.php"), `<?php exit; ?>
+    export async function runModelTest(record, save, deps) {
+      if (record.sketch || record.quality || deps.functions.readMetadata) throw new Error("not blind");
+      await save({ turns: [{ model: record.choice.model, cost: .05, usage: { input_tokens: 10, output_tokens: 5 } }], cost_usd: .05 });
+      if (record.choice.model === "bad") throw new Error("broke sk-ant-secret123");
+      await deps.functions.saveDrawing({ metadata: { geometry: { points: [{ x: 10, y: 10 }, { x: 60, y: 10 }, { x: 60, y: 35 }], manualFaces: [{ layer: 2, pointIndices: [0, 1, 2] }] } } });
+      await save({ quality: { facets: 1 } });
+    }`);
+  try {
+    const storage = await import("../firstmeasure/storage.js"), tests = await import("../firstmeasure/model_tests.js"), internal = await import("../internal/storage.js"), index = await import("../firstmeasure/project_index.js"); await index.ensureFirstMeasureProjectIndexReady();
+    const made = await storage.createProject({ address: "1 Test Way", pins: [{ lat: 35, lng: -80 }] } as never) as Record<string, any>, id = String(made.project_id ?? made.projectId ?? made.id ?? made.manifest?.id), before = JSON.stringify(await storage.readManifest(id));
+    const read = async (run: string) => (await internal.readInternalDocument("model_test_runs", run))?.data as Record<string, any>, pick = (model: string, more = {}) => ({ approach: "a", model, ...more });
+    const settle = async (running: Set<string>) => { for (let i = 0; i < 400 && running.size; i++) await new Promise((r) => setTimeout(r, 25)); assert.equal(running.size, 0); };
+    await assert.rejects(tests.addRuns(id, [pick("good")], 1), /not available/);
+    await internal.saveInternalDocument("model_test_state", "options", { data: { approaches: [{ id: "a" }], models: [{ id: "good" }, { id: "bad" }], efforts: ["low"] } });
+    let runs: Record<string, any>[] = [];
+    await t.test("several choices, several each, numbered", async () => {
+      runs = await tests.addRuns(id, [pick("good", { effort: "low", extra: { checks: 1 }, junk: 1 }), pick("bad")], 2); assert.deepEqual(runs.map((r) => [r.n, r.choice.model]), [[1, "good"], [2, "good"], [3, "bad"], [4, "bad"]]); assert.deepEqual(runs[0]!.choice, { approach: "a", model: "good", effort: "low", extra: { checks: 1 } });
+      await assert.rejects(tests.addRuns(id, [pick("good")], 21), /at a time/); await assert.rejects(tests.addRuns(id, [pick("good", { effort: "huge" })], 1), /thinking/);
+    });
+    await t.test("they run within the limit, and a failure keeps its price but no secret", async () => {
+      const running = new Set<string>(); await tests.tickModelTests(running, 3); assert.equal(running.size, 3); await settle(running); await tests.tickModelTests(running, 3); await settle(running);
+      const done = await read(runs[0]!.id), failed = await read(runs[2]!.id); assert.equal(done.status, "done"); assert.deepEqual(done.sketch, { w: 100, h: 50, faces: [[2, "0,0 100,0 100,50"]] }); assert.equal(failed.status, "failed"); assert.equal(failed.cost_usd, .05); assert.doesNotMatch(failed.reason, /secret123/);
+      assert.equal((await internal.listInternalDocuments("model_test_open")).length, 0);
+    });
+    await t.test("one cut off by a restart starts again, one still beating is left alone", async () => {
+      const [run] = await tests.addRuns(id, [pick("good")], 1), running = new Set<string>(); assert.equal(run!.n, 5);
+      await internal.saveInternalDocument("model_test_runs", run!.id as string, { data: { status: "running", starts: 1, beat_at: new Date().toISOString() } }); await tests.tickModelTests(running, 3); assert.equal(running.size, 0);
+      await internal.saveInternalDocument("model_test_runs", run!.id as string, { data: { beat_at: new Date(Date.now() - 200_000).toISOString() } }); await tests.tickModelTests(running, 3); await settle(running); const r = await read(run!.id as string); assert.equal(r.status, "done"); assert.equal(r.starts, 2);
+    });
+    await t.test("the project is untouched", async () => { assert.equal(JSON.stringify(await storage.readManifest(id)), before); assert.equal((await storage.readAppMetadata(id).catch(() => null) as Record<string, unknown> | null)?.geometry, undefined); });
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => null); }
+});
