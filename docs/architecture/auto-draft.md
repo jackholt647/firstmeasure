@@ -38,7 +38,10 @@ It brings no packages: the platform part passes in the ones the server already h
 
 ## Turning it on
 
-Only the **worker** needs an Anthropic key: `FIRSTMEASURE_AUTO_DRAFT_API_KEY` or `ANTHROPIC_API_KEY` in its environment, or
+A FirstMate platform administrator saves the Anthropic key at `/v1/integrations/provider-keys`, under "Anthropic (auto
+draft)" ([provider apps](provider-apps.md)). The worker uses it from the next order, without a restart.
+
+Without a saved key the **worker** looks in its own settings: `FIRSTMEASURE_AUTO_DRAFT_API_KEY` or `ANTHROPIC_API_KEY` in its environment, or
 `anthropic.api_key` in its provider keys file. A worker without a key, or without the folder, passes flagged orders to the
 drafting queue within seconds, so the code can ship before the key is there.
 

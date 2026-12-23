@@ -37,6 +37,12 @@ test("auto draft holds, drafts and hands back orders", async (t) => {
       const id = idOf(await order("1 No Key Way")); assert.equal(await auto.requestAutoDraft(id), true); await auto.tickAutoDrafts(new Set(), 4);
       assert.equal((await storage.readManifest(id)).workflow?.reserved_to ?? null, null); assert.equal((await record(id)).status, "handed_over"); assert.equal((await internal.listInternalDocuments("auto_draft_open")).length, 0);
     });
+    await t.test("a key saved on the provider keys page turns it on without a restart", async () => {
+      assert.equal(await auto.autoDraftReady(), false);
+      await internal.saveInternalDocument("server_config", "firstmeasure_auto_draft_api_key", { data: { key: "firstmeasure_auto_draft_api_key", value: "page-key" } }, { replace: true });
+      assert.equal(await auto.autoDraftReady(), true);
+      await internal.deleteInternalDocument("server_config", "firstmeasure_auto_draft_api_key"); assert.equal(await auto.autoDraftReady(), false);
+    });
     await writeFile(path.join(root, "keys.json"), JSON.stringify({ anthropic: { api_key: "test-key" } }));
     await t.test("a flagged order is reserved for the drafting account and waits for imagery", async () => {
       const id = idOf(await order("2 Good Way")); assert.equal((await storage.readManifest(id)).auto_draft, true); assert.equal(await auto.requestAutoDraft(id), true);
