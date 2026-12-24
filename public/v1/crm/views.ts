@@ -389,6 +389,25 @@ export async function addToPresetViews(orgId: string, additions: { key: string; 
   return changed;
 }
 
+/**
+ * A preset view's defaults changed: copies nobody has saved (revision 1) that still hold the old values take the new
+ * ones. Any save, and this replacement itself, moves the revision on, so it happens once and never undoes a choice.
+ */
+export async function replacePresetDefaults(orgId: string, changes: { key: string; from: Partial<ViewDefinition>; to: Partial<ViewDefinition> }[]) {
+  let changed = 0;
+  const db = crmViewStore();
+  for (const change of changes) {
+    for (const row of await db.prepare("SELECT id,definition_json FROM crm_views WHERE organization_id=? AND preset_key=? AND revision=1 AND deleted_at=''").all(orgId, change.key)) {
+      const stored = object(parse(row.definition_json, {}));
+      if (Object.entries(change.from).some(([name, value]) => JSON.stringify(stored[name]) !== JSON.stringify(value))) continue;
+      const definition = settleLayout(viewDefinitionSchema.parse({ ...stored, ...change.to }));
+      const result = await db.prepare("UPDATE crm_views SET definition_json=?,revision=revision+1,updated_at=? WHERE organization_id=? AND id=? AND revision=1").run(JSON.stringify(definition), now(), orgId, text(row.id));
+      changed += result.changes;
+    }
+  }
+  return changed;
+}
+
 /** Adds the preset views an organization does not have yet. A preset someone deleted stays deleted. */
 export async function installPresetViews(orgId: string, presets: PresetView[]) {
   const db = crmViewStore(), time = now();

@@ -59,7 +59,7 @@ search.
 The same map is the overview's `map` widget kind (no header, a smaller list). Rows of `projects` and `opportunities`
 carry `lat`/`lng` (`projectPoint` in `crm/records.ts`); a row with only an address is geocoded in the browser. The map
 is a prototype of the one that will replace My Projects' map (`libraries/apps/projects/map-view.js`, unchanged). Every
-organization gets the pinned views My Projects (map, board, tiles, list) and My Contacts (list, tiles) with those apps'
+organization gets the pinned views My Projects (map, board, tiles, list) and My Contacts (tiles, list) with those apps'
 icons (`BASE_VIEWS`). The one-layout Project map, Project stages, Project tiles, Contact list and Contact tiles (GP-700)
 are no longer installed (GP-720, `RETIRED_BASE_VIEWS`); an organization that has them keeps them until someone deletes them.
 
@@ -69,7 +69,8 @@ primary. Empty (every view saved before it) offers every layout its collection c
 and switching between them is not an unsaved change; `layout` is saved as the first. Display › Layouts picks them and
 their order. Switching to a layout the view does not offer (an overview's Show these rows) adds it, an ordinary unsaved
 change. Preset views that gained `layouts` after organizations had them get it through `ADDED_TO_BASE_VIEWS`, unless
-someone left the view on another layout or saved it with every layout. The roofing Dashboard is the overview only (GP-730).
+someone left the view on another layout or saved it with every layout. A default that changed later (GP-734: My Contacts
+opens on tiles) goes through `REPLACED_BASE_DEFAULTS`, which moves only copies nobody has saved. The roofing Dashboard is the overview only (GP-730).
 
 **The assistant with a view** (GP-732). `assistant_open: true` opens the page's assistant whenever the view is opened,
 until the person closes it on that view (kept in their browser per view; `PlatformAssistant.dock.setView`,

@@ -1,7 +1,7 @@
 import type { JsonObject } from "../platform/storage.js";
 import { readBranchModule, saveBranchModule } from "../platform/storage.js";
 import { PlatformError } from "../platform/errors.js";
-import { addToPresetViews, installPresetViews, renamePresetViews, type PresetView, type ViewDefinition } from "./views.js";
+import { addToPresetViews, installPresetViews, renamePresetViews, replacePresetDefaults, type PresetView, type ViewDefinition } from "./views.js";
 import { readSourceCatalog, saveSourceCatalog } from "./sources.js";
 import { DEFAULT_FUNNEL, FUNNEL_MODULE, saveFunnel } from "./funnel.js";
 import { RESCISSION_MODULE, saveRescission } from "./rescission.js";
@@ -55,13 +55,14 @@ export const BASE_VIEWS: PresetView[] = [
     filter: all({ field: "leads_referred", operator: "greater_or_equal", value: 1 }), sort: [{ key: "leads_referred", dir: "desc" }],
     columns: ["name", "phone", "leads_referred", "value_won_cents", "last_activity_at"], icon: "fa-handshake", description: "Everyone who has sent you a lead." } },
   // The views that work like the My Projects and My Contacts apps, with their icons (GP-715): My Projects opens on the
-  // full-screen map and switches to the board by stage, tiles and the list; My Contacts is the list and tiles.
+  // full-screen map and switches to the board by stage, tiles and the list; My Contacts opens on
+  // tiles and switches to the list (GP-734).
   { key: "my_projects", name: "My Projects", collection: "projects", pinned: true, definition: {
     layout: "map", layouts: ["map", "board", "tiles", "list"], group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }], tiles: PROJECT_TILES,
     icon: "fa-briefcase", description: "Every project on the map, by stage, as tiles and as a list." } },
   { key: "my_contacts", name: "My Contacts", collection: "contacts", pinned: true, definition: {
-    layout: "list", layouts: ["list", "tiles"], sort: [{ key: "name", dir: "asc" }],
-    icon: "fa-address-book", description: "Every contact as a list and as tiles." } }
+    layout: "tiles", layouts: ["tiles", "list"], sort: [{ key: "name", dir: "asc" }],
+    icon: "fa-address-book", description: "Every contact as tiles and as a list." } }
 ];
 
 /**
@@ -307,12 +308,17 @@ export const ADDED_TO_BASE_VIEWS: { key: string; definition: Partial<ViewDefinit
   // GP-730: the roofing pack's Dashboard is its overview only; an organization without it is left alone.
   { key: "dashboard", definition: { layouts: ["overview"] }, when: { layout: "overview" } }
 ];
+/** Base views whose defaults changed after organizations had them; only copies nobody has saved follow (GP-734: My Contacts opens on tiles). */
+export const REPLACED_BASE_DEFAULTS: { key: string; from: Partial<ViewDefinition>; to: Partial<ViewDefinition> }[] = [
+  { key: "my_contacts", from: { layout: "list", layouts: ["list", "tiles"] }, to: { layout: "tiles", layouts: ["tiles", "list"], description: "Every contact as tiles and as a list." } }
+];
 const baseInstalled = new Set<string>();
 /** Installs the base views once per organization (cheap after the first call in a process). */
 export async function ensureBaseViews(orgId: string) {
   if (baseInstalled.has(orgId)) return 0;
   const installed = await installPresetViews(orgId, BASE_VIEWS);
   await renamePresetViews(orgId, RENAMED_BASE_VIEWS);
+  await replacePresetDefaults(orgId, REPLACED_BASE_DEFAULTS);
   await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS);
   baseInstalled.add(orgId);
   return installed;
