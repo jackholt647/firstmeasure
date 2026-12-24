@@ -15,6 +15,7 @@ test("model tests run blind attempts beside the project", async (t) => {
       if (record.sketch || record.quality || deps.functions.readMetadata) throw new Error("not blind");
       await save({ turns: [{ model: record.choice.model, cost: .05, usage: { input_tokens: 10, output_tokens: 5 } }], cost_usd: .05 });
       if (deps.data.follow) await save({ seen: { labels: deps.data.follow.parents.map((p) => p.label), images: deps.data.follow.notes.map((n) => n.image.length > 0), points: deps.data.follow.parents[0].metadata.geometry.points.length } });
+      if (record.kind === "ask") return save({ reply: "Answer to " + deps.data.follow.text, marks: [], heard: deps.data.follow.before.map((b) => b.kind + ":" + b.text + ">" + b.reply + ":" + b.notes.filter((n) => n.image).length), drawings: deps.data.follow.drawings.length });
       if (record.choice.model === "bad") throw new Error("broke sk-ant-secret123");
       await deps.functions.saveDrawing({ metadata: { geometry: { points: [{ x: 10, y: 10 }, { x: 60, y: 10 }, { x: 60, y: 35 }], manualFaces: [{ layer: 2, pointIndices: [0, 1, 2] }] } } });
       await save({ quality: { facets: 1 } });
@@ -26,7 +27,7 @@ test("model tests run blind attempts beside the project", async (t) => {
     const read = async (run: string) => (await internal.readInternalDocument("model_test_runs", run))?.data as Record<string, any>, pick = (model: string, more = {}) => ({ approach: "a", model, ...more });
     const settle = async (running: Set<string>) => { for (let i = 0; i < 400 && running.size; i++) await new Promise((r) => setTimeout(r, 25)); assert.equal(running.size, 0); };
     await assert.rejects(tests.addRuns(id, [pick("good")], 1), /not available/);
-    await internal.saveInternalDocument("model_test_state", "options", { data: { approaches: [{ id: "a", kind: "draw" }, { id: "f", kind: "fix" }], models: [{ id: "good" }, { id: "bad" }], efforts: ["low"] } });
+    await internal.saveInternalDocument("model_test_state", "options", { data: { approaches: [{ id: "a", kind: "draw" }, { id: "f", kind: "fix" }, { id: "q", kind: "ask" }], models: [{ id: "good" }, { id: "bad" }], efforts: ["low"] } });
     let runs: Record<string, any>[] = [];
     await t.test("several choices, several each, numbered", async () => {
       runs = await tests.addRuns(id, [pick("good", { effort: "low", extra: { checks: 1 }, junk: 1 }), pick("bad")], 2); assert.deepEqual(runs.map((r) => [r.n, r.choice.model]), [[1, "good"], [2, "good"], [3, "bad"], [4, "bad"]]); assert.deepEqual(runs[0]!.choice, { approach: "a", model: "good", effort: "low", extra: { checks: 1 } });
@@ -47,6 +48,14 @@ test("model tests run blind attempts beside the project", async (t) => {
       await assert.rejects(tests.addRuns(id, fix, 1), /needs a drawing/); await assert.rejects(tests.addRuns(id, [pick("good")], 1, { parents, text: "x" }), /cannot follow up/); await assert.rejects(tests.addRuns(id, fix, 1, { parents: [runs[2]!.id], text: "x" }), /no drawing/); await assert.rejects(tests.addRuns(id, fix, 1, { parents }), /what should change/); await assert.rejects(tests.addRuns(id, fix, 1, { parents: [parents[1]], notes }), /missing/);
       const [run] = await tests.addRuns(id, fix, 1, { parents, notes, text: "join them" }), running = new Set<string>(); await tests.tickModelTests(running, 3); await settle(running); const r = await read(run!.id as string);
       assert.equal(r.status, "done"); assert.deepEqual(r.seen, { labels: ["drawing #1", "drawing #2"], images: [true], points: 3 }); assert.deepEqual(r.follow.notes[0].area, [1, 2, 3, 4]); assert.equal(r.n, 6);
+    });
+    await t.test("a conversation is remembered, and carries on through the fix it leads to", async () => {
+      const parents = [runs[0]!.id], q = [{ approach: "q", model: "good" }], notes = [{ shot: "shot1", parent: parents[0], view: "2D", text: "here" }], work = async (made: Json[]) => { const running = new Set<string>(["x", "y", "z"]); await tests.tickModelTests(running, made[0]!.kind === "ask" ? 3 : 9); for (const k of ["x", "y", "z"]) running.delete(k); await settle(running); return read(made[0]!.id as string); };
+      const first = await work(await tests.addRuns(id, q, 1, { parents, notes, text: "Q1" })), talk = first.follow.talk; assert.equal(first.status, "done"); assert.equal(first.n, undefined); assert.equal(talk, first.id); assert.deepEqual(first.heard, []);
+      const waiting = await tests.addRuns(id, q, 1, { parents, text: "Q2", talk }); await assert.rejects(tests.addRuns(id, q, 1, { parents, text: "Q3", talk }), /still answering/); const second = await work(waiting); assert.deepEqual(second.heard, ["ask:Q1>Answer to Q1:1"]);
+      await assert.rejects(tests.addRuns(id, q, 1, { parents: [runs[1]!.id], text: "x", talk }), /something else/); await assert.rejects(tests.addRuns(id, q, 2, { parents, text: "x" }), /one model/);
+      const fixed = await work(await tests.addRuns(id, [{ approach: "f", model: "good" }], 1, { parents, text: "Fix it", talk })); assert.equal(fixed.n, 7); assert.deepEqual(fixed.follow.turns, [first.id, second.id]);
+      await work(await tests.addRuns(id, q, 1, { parents, text: "Later", talk })); const after = await work(await tests.addRuns(id, q, 1, { parents: [fixed.id], text: "And now?" })); assert.deepEqual(after.heard.map((h: string) => h.split(">")[0]), ["ask:Q1", "ask:Q2", "fix:Fix it"]); assert.equal(after.drawings, 1);
     });
     await t.test("pictures for the fix window do not wait for attempts", async () => {
       await internal.saveInternalDocument("model_test_open", `views-${id}`, { data: { id: `views-${id}`, kind: "views", project_id: id } }); const running = new Set<string>(["x"]); await tests.tickModelTests(running, 1); running.delete("x"); await settle(running);
