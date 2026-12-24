@@ -89,6 +89,8 @@
 .fmde-has-field .fmdoc-run--sample::selection{background:transparent;color:inherit}
 .fmde-tray-variable .fmdf-body>.fmdf-head:first-child>.fmdf-title{font-size:0;line-height:0}
 .fmde-fieldbox{position:absolute;pointer-events:none;border-radius:calc(3px*var(--fmde-px,1));box-shadow:0 0 0 calc(2px*var(--fmde-px,1)) var(--fmde-accent);background:color-mix(in srgb,var(--fmde-accent) 14%,transparent);z-index:6}
+/* Words selected beside others: as the browser draws selected text. */
+.fmde-textbox{position:absolute;pointer-events:none;border-radius:calc(2px*var(--fmde-px,1));background:color-mix(in srgb,var(--fmde-accent) 22%,transparent);z-index:6}
 .fmde-docedit .fmdoc-run--sample:hover{background:var(--fmde-accent-soft)}
 .fmde-full{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;gap:12px;min-height:0;outline:none;pointer-events:none}.fmde-full-top>*,.fmde-full-body{pointer-events:auto}
 .fmde-full-body{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;container:fmde-full/inline-size}
@@ -589,7 +591,7 @@
       if (current.kind === 'template') { leave = host.template.render(body, { tools: editor, heading, note, button, openPage }) || null; return { title: host.template.title, icon: 'fa-sliders', body }; }
       if (current.kind === 'page') { editor.renderPage(body, current.id); return { title: t('tray_page', 'Page'), icon: 'fa-file', body }; }
       if (current.kind === 'document') { editor.renderDocument(body); return { title: t('tray_document', 'Document'), icon: 'fa-file-lines', body }; }
-      if (current.kind === 'several') { editor.renderMulti(body); return { title: fill(t('tray_several', '{count} items'), { count: state.selection.length }), icon: 'fa-object-group', body }; }
+      if (current.kind === 'several') { editor.renderMulti(body); return { title: fill(t('tray_several', '{count} items'), { count: editor.picked() }), icon: 'fa-object-group', body }; }
       if (current.kind === 'field') return fieldBody(current, body);
       const node = nodeOf(current.id);
       if (!node) return null;
@@ -902,6 +904,8 @@
         const group = groupOf(ids[0]);
         show({ kind: 'node', id: group.id, ids: group.ids });
       },
+      /** Several were selected and are not any more: nothing to say, and the keyboard stays where it is. */
+      settle() { if (isOpen() && !full && subject && subject.kind === 'several' && editor.picked() < 2) { editor.setOpen(false); subject = null; emit(); } },
       /** The value selected in the text. */
       field(then) {
         if (state.field) show(fieldSubject(state.field));
@@ -924,6 +928,7 @@
           return;
         }
         if (subject && subject.kind === 'node' && !nodeOf(subject.id)) { close(); return; }
+        if (subject && subject.kind === 'several' && editor.picked() < 2) { if (reason !== 'render') close(); return; }
         if (reason === 'render') return;
         if (full && full.page) return;
         if (full) { if (!full.view.contains(document.activeElement) || document.activeElement === full.view) refreshFull(); return; }
