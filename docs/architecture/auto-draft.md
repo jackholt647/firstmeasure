@@ -94,12 +94,39 @@ rules are at the top of `model_test.mjs.php`). To add a model, add it to `models
 An approach may list its `steps` instead (`approach_steps.mjs.php`, rules at the top of `steps.mjs.php`): the page then shows each with
 a switch and, where a model does it, its own model and thinking level. What was picked travels as `choice.extra.steps`; what each step
 did, cost and used comes back as the attempt's `steps`. Its "Square it up" step (`turn.mjs.php`) turns heights, mask, photos and pins
-together before the drawing and turns the finished roof back, so what is saved is always north-up.
+together before the drawing and turns the finished corners back onto the height map.
 A step with `repeat` can be added several times (`check1`, `check2`, ...), and a step can have `options`, such as which pictures a
 check sees or how its answer is solved (`WAYS` in `solve.mjs.php`; the usual way is what live orders use).
 Every round of an attempt is kept in its drawing's record as `rounds` (`rounds.mjs.php`): the model's answer, the solved roof, whether
 it was used and why not, and how crooked each was. The page's "Step through" shows them. `straight.mjs.php` decides what counts as
 crooked, for the pipeline and for older attempts on the page. The list is written whole each time, so a restart cannot double a round.
+
+**The turn is kept.** A house that was squared up before it was drawn stays turned for good: its `turn` (degrees, the bearing at the top of
+the pictures) is on the attempt, and its drawing's metadata has it as the editor's own `viewRotation` (`viewRotationOf` in `turn.mjs.php`).
+The corners themselves are stored on the height map, north up, so photos, heights and 3D keep matching; only the view turns. The editor, "Step
+through", the fix window and the cards all show it that way, and a fix or a question starts from the same turn, or from the one a person left
+the drawing at. Orders do not square up.
+
+**Thinking.** Test attempts ask for `thinking.display: "summarized"`, which changes neither the answer nor its price. The summary is kept with
+its round. Orders do not ask for it.
+
+**Draw it piece by piece** (`approach_pieces`, `pieces.mjs.php`, `look.mjs.php`) is a tool loop next to the one-answer approaches. The model has
+`look` (any middle, zoom and angle), `draw` (add, change, remove, in the coordinates of whichever view it names) and `finish`. What to know
+before changing it:
+
+- Every view has a number, and code turns what is sent in one view into one shared frame, the squared-up picture, which is what is solved.
+  Sections join because they use the same point IDs. A part drawn in a view turned square to it adds its direction to the ones the solver
+  squares to (`axes` in `sheet`).
+- The conversation only ever grows, answers go back unchanged, thinking included, and all results of one answer go in one message. Anything else is
+  a 400 on these models. `tool_choice` stays `auto`; forcing a tool is refused.
+- An attempt starts again after every answer, so what a call changed is worked out again each time, while what it showed (pictures, solving,
+  words) is kept under the call's id with `deps.kept` and never made twice.
+- A `draw` with anything wrong in it changes nothing and says why. The first `finish` shows the whole roof once more; the second ends it.
+- `most_answers` (40) and `max_cost_usd` ($2) end an attempt with the drawing it has, and the card says so (`limit`). Both can be changed under
+  "Extra settings".
+- Its round has `actions`: every move in order, with its view in the terms of the untouched pictures, what it changed, the thinking summary, time and
+  cost. "Step through" expands the drawing into them, also while it is still drawing (`moves` on the attempt counts them).
+
 An approach with `kind: "fix"` follows up on finished drawings: the attempt's `follow` holds the drawings (`parents`), the screenshots
 (`model_test_shots`) with their words, and a message. The result is an attempt of its own; the originals never change. The pictures and
 ground for the page's fix window are made once per property by the worker (`model_test_views`).
