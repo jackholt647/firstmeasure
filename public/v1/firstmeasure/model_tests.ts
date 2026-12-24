@@ -65,6 +65,18 @@ async function drawingOf(projectId: string, id: string) {
   return { id, label: `drawing #${Number(run.n)}`, answer: drawing.answer ?? null, view_px: record(run.config).view_px ?? null, metadata: drawing.metadata };
 }
 
+const byTime = (a: Json, b: Json) => text(a.created_at).localeCompare(text(b.created_at)), sameSet = (a: unknown[], b: unknown[]) => [...a].sort().join() === [...b].sort().join();
+
+/** Everything said before a follow-up, oldest first: the conversations and fixes its drawing came from, then its own conversation. */
+export async function saidBefore(follow: Json, depth = 0): Promise<Json[]> {
+  const parents = list(follow.parents).map(text), from = parents.length === 1 && depth < 12 ? await one(RUNS, parents[0]!) : {}, steps: Json[] = [];
+  const step = (r: Json, kind: string) => { const f = record(r.follow); return { kind, parents: f.parents, text: f.text, notes: f.notes, reply: r.reply, marks: r.marks }; };
+  if (from.follow) steps.push(...await saidBefore(record(from.follow), depth + 1), step(from, "fix"));
+  for (const id of list(follow.turns)) { const r = await one(RUNS, text(id)); if (r.follow) steps.push(step(r, "ask")); }
+  return steps;
+}
+const withShots = (notes: unknown) => Promise.all(list(notes).map(record).map(async (n) => { const shot = await one(SHOTS, text(n.shot)); return { ...n, image: shot.image, type: shot.type }; }));
+
 /** What a follow-up works from: which drawings, the screenshots with their words, and a message about the whole. */
 async function cleanFollow(projectId: string, value: Json) {
   const parents = [...new Set(list(value.parents).map(text).filter(Boolean))]; if (!parents.length || parents.length > 6) throw bad("Pick between 1 and 6 drawings to work from.");
@@ -75,22 +87,30 @@ async function cleanFollow(projectId: string, value: Json) {
     const area = list(n.area).map((v) => Math.round(Number(v))); notes.push({ shot: shot.id, parent: text(n.parent), view: text(n.view).slice(0, 120), area: area.length === 4 && area.every(Number.isFinite) ? area : null, text: String(n.text ?? "").slice(0, 4000) });
   }
   const message = String(value.text ?? "").slice(0, 10_000); if (!message.trim() && !notes.some((n) => text(n.text))) throw bad("Say what should change.");
-  return { parents, notes, text: message };
+  const talk = text(value.talk), said = talk ? (await all(RUNS)).filter((r) => r.kind === "ask" && record(r.follow).talk === talk).sort(byTime) : []; if (talk && (!said.length || said.some((r) => r.project_id !== projectId || !sameSet(list(record(r.follow).parents), parents)))) throw bad("That conversation is about something else.");
+  if (said.some((r) => !r.finished_at)) throw conflict("model_test_answering", "It is still answering. Wait for that first.");
+  return { parents, notes, text: message, ...(talk ? { talk } : {}), turns: said.filter((r) => r.status === "done").map((r) => r.id) }; // which answers it knows, so later ones never change what it was told
 }
 
 /** Lines up `count` attempts for each choice. Each is numbered within its property, so "#4" always means the same one. */
 export async function addRuns(projectId: string, choices: Json[], count: number, followed: Json | null = null) {
   if (!choices.length || !(count >= 1) || choices.length * count > MAX_AT_ONCE) throw bad(`Pick between 1 and ${MAX_AT_ONCE} attempts at a time.`);
-  const manifest = await readManifest(projectId), offered = record(await one(STATE, "options")), known = (group: string, id: unknown) => list(offered[group]).some((x) => record(x).id === id);
+  const manifest = await readManifest(projectId), offered = record(await one(STATE, "options")), known = (group: string, id: unknown) => list(offered[group]).some((x) => record(x).id === id), kindOf = (id: unknown) => record(list(offered.approaches).find((x) => record(x).id === id)).kind;
   const clean = choices.map((c) => {
     if (!known("approaches", c.approach) || !known("models", c.model) || (c.check_model && !known("models", c.check_model))) throw bad("That approach or model is not available on this server.");
-    if ((record(list(offered.approaches).find((x) => record(x).id === c.approach)).kind === "fix") !== Boolean(followed)) throw bad(followed ? "That approach cannot follow up on a drawing." : "That approach needs a drawing to work from.");
+    const kind = kindOf(c.approach); if ((kind === "fix" || kind === "ask") !== Boolean(followed)) throw bad(followed ? "That approach cannot follow up on a drawing." : "That approach needs a drawing to work from.");
     if (c.effort && !list(offered.efforts).includes(c.effort)) throw bad("That thinking level does not exist.");
     const extra = record(c.extra); if (JSON.stringify(extra).length > 4000) throw bad("Those extra settings are too long.");
     return { approach: c.approach, model: c.model, ...(c.check_model ? { check_model: c.check_model } : {}), ...(c.effort ? { effort: c.effort } : {}), ...(Object.keys(extra).length ? { extra } : {}) };
   });
-  const follow = followed ? await cleanFollow(projectId, followed) : null, release = await acquireFirstMeasureLock(`model_test_add:${projectId}`, { ttlMs: 30_000, waitMs: 20_000 });
+  const ask = clean.some((c) => kindOf(c.approach) === "ask"); if (ask && (clean.length > 1 || count > 1)) throw bad("Ask one model at a time.");
+  const release = await acquireFirstMeasureLock(`model_test_add:${projectId}`, { ttlMs: 30_000, waitMs: 20_000 });
   try {
+    const follow: Json | null = followed ? await cleanFollow(projectId, followed) : null;
+    if (ask) { // a question has no number: only drawings do
+      const id = randomBytes(8).toString("hex"), run = { id, kind: "ask", project_id: projectId, address: manifest.address, choice: clean[0], follow: { ...follow, talk: follow!.talk || id }, status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() };
+      await saveInternalDocument(RUNS, id, { data: run }); await saveInternalDocument(OPEN, id, { data: { id, kind: "ask", created_at: run.created_at } }); return [brief(run)];
+    }
     let n = Math.max(0, ...(await all(RUNS)).filter((r) => r.project_id === projectId).map((r) => Number(r.n) || 0)); const made: Json[] = [];
     for (const choice of clean) for (let i = 0; i < count; i++) {
       const id = randomBytes(8).toString("hex"), run = { id, project_id: projectId, address: manifest.address, n: ++n, choice, ...(follow ? { follow } : {}), status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() };
@@ -123,7 +143,8 @@ async function runOne(id: string) {
     const { pipeline, version } = await loadPipeline() as unknown as { version: string; pipeline: { runModelTest: (r: Json, save: (p: Json) => Promise<void>, deps: Json) => Promise<unknown> } };
     await patchRun(id, { version }); // which edition of the prompts and settings drew it
     const [manifest, apple] = await Promise.all([readManifest(projectId), readAppleKeyStore().catch(() => null)]), asked = record(run.follow);
-    const follow = run.follow ? { text: asked.text, parents: await Promise.all(list(asked.parents).map(async (p) => { const d = await drawingOf(projectId, text(p)); if (!d) throw new Error("A drawing this follows up on is gone."); return d; })), notes: await Promise.all(list(asked.notes).map(record).map(async (n) => { const shot = await one(SHOTS, text(n.shot)); return { ...n, image: shot.image, type: shot.type }; })) } : null;
+    const earlier = async () => { const before = await Promise.all((await saidBefore(asked)).map(async (s) => ({ ...s, notes: await withShots(s.notes) }))), ids = [...new Set(before.flatMap((s) => list(record(s).parents).map(text)))]; return { before, drawings: (await Promise.all(ids.map((d) => drawingOf(projectId, d)))).filter(Boolean) }; };
+    const follow = run.follow ? { text: asked.text, parents: await Promise.all(list(asked.parents).map(async (p) => { const d = await drawingOf(projectId, text(p)); if (!d) throw new Error("A drawing this follows up on is gone."); return d; })), notes: await withShots(asked.notes), ...await earlier() } : null;
     await pipeline.runModelTest(run, async (patch) => { await patchRun(id, patch); }, {
       functions: {
         read: reader(projectId),
@@ -142,11 +163,11 @@ async function runOne(id: string) {
 export async function tickModelTests(running: Set<string>, limit: number) {
   const waiting = await all(OPEN);
   for (const v of waiting) { const key = text(v.id); if (v.kind !== "views" || running.has(key)) continue; running.add(key); void makeViews(text(v.project_id)).catch((error) => console.warn("[model-test]", key, text((error as Error)?.message || error).slice(0, 200))).finally(() => running.delete(key)); }
-  const full = () => [...running].filter((id) => !id.startsWith("views-")).length >= limit; if (full()) return; // someone is looking at the page while pictures are made, so those never wait for attempts
-  const open = waiting.filter((v) => v.kind !== "views").sort((a, b) => text(a.created_at).localeCompare(text(b.created_at)) || Number(a.n) - Number(b.n)); if (!open.length) return;
+  const full = (item: Json = {}) => [...running].filter((id) => !id.startsWith("views-")).length >= limit + (item.kind === "ask" ? 3 : 0); // someone is waiting for pictures and answers, so pictures never queue and questions have room of their own
+  const open = waiting.filter((v) => v.kind !== "views").sort((a, b) => Number(b.kind === "ask") - Number(a.kind === "ask") || byTime(a, b) || Number(a.n) - Number(b.n)).filter((v) => !full(v)); if (!open.length) return;
   const ready = await autoDraftReady();
   for (const item of open) {
-    const id = text(item.id); if (!id || running.has(id)) continue; if (full()) return;
+    const id = text(item.id); if (!id || running.has(id) || full(item)) continue;
     const release = await acquireFirstMeasureLock(`model_test:${id}`, { ttlMs: 30_000, waitMs: 0 }).catch(() => null); if (!release) continue;
     try {
       const run = await one(RUNS, id); if (!run.id || run.finished_at) { await deleteInternalDocument(OPEN, id); continue; }

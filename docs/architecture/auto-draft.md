@@ -72,4 +72,8 @@ rules are at the top of `model_test.mjs.php`). To add a model, add it to `models
 An approach with `kind: "fix"` follows up on finished drawings: the attempt's `follow` holds the drawings (`parents`), the screenshots
 (`model_test_shots`) with their words, and a message. The result is an attempt of its own; the originals never change. The pictures and
 ground for the page's fix window are made once per property by the worker (`model_test_views`).
+An approach with `kind: "ask"` answers a question about a drawing. A question is a run with `kind: "ask"` and no number; those with the
+same `follow.talk` are one conversation. `follow.turns` freezes which answers a question or fix already knew, and `saidBefore` walks back
+through the fixes a drawing came from, so a conversation carries on from one attempt to the next. The model gets the pictures, the drawing
+and what was said, not its private reasoning from when it drew.
 `GET /admin/model-tests/runs/:id` returns one attempt with its drawing. `editor.php?folder=<project>&attempt=<id>` opens it unsaved.
