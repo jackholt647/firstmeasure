@@ -416,7 +416,7 @@
 .crm-ov-bseg{gap:0;flex:1 1 var(--bd-min);min-width:var(--bd-min);width:auto;box-sizing:border-box;height:calc(var(--bd-fillh,var(--bd-h)) + var(--bd-ch));min-height:calc(var(--bd-minh,0px) + var(--bd-ch));padding-bottom:var(--bd-ch);align-items:stretch}
 .crm-ov-bseg.is-wrapped>.crm-ov-seam{top:-22px}
 .crm-ov-bcol{display:flex;flex-direction:column;gap:8px;flex:1 1 0;min-width:var(--bd-col,150px);min-height:0}
-.crm-ov-bcol.is-sources{flex:0 1 auto;min-width:var(--bd-src,108px);max-width:168px;justify-content:center}
+.crm-ov-bcol.is-sources{flex:0 1 auto;min-width:var(--bd-src,108px);max-width:168px;justify-content:center;justify-content:safe center}
 .crm-ov-bcol.is-outcomes{flex:.8 1 0}
 .crm-ov-bd{position:relative;z-index:1;flex:1 1 0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--crm-line-strong,#d0d5dd);border-top:3px solid var(--stage-color,#667085);border-radius:12px;background:var(--fm-surface,#fff);overflow:hidden;transition:box-shadow .16s ease-out}
 .crm-ov-bd:hover,.crm-ov-bd:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 16%,transparent),0 10px 24px rgba(15,23,42,.08)}
@@ -1180,7 +1180,29 @@
     /** How many rows the first level's source column has room for (Infinity: every source; fitBoards sets it). */
     // srcRows: the rows the source column holds; slotRows: each placed slot's (a source, or a route's group, that the
     // person placed by hand elsewhere: its sources follow it there and fold in their own room, never in the column's).
-    let srcRows = Infinity, srcBand = { key: '', band: 0 }, slotRows = new Map();
+    let srcRows = Infinity, slotRows = new Map();
+    // climbs: per place, the steps up that turned out not to fit (fitRows).
+    const climbs = new Map();
+    /**
+     * The rows a place `avail` px high holds, of the `n` it has (Infinity: all): the most that fit, never fewer, never
+     * more (GP-741). Read from what is laid out now and nothing remembered, so one size always gives one answer. The
+     * one exception: boards may wrap with the rows shown, and a step up that then did not fit is not tried again from
+     * the same state (`sig`, the rows shown, the room), so a size never flips back and forth.
+     */
+    function fitRows(id, sig, avail, pitch, least, cur, n){
+      let c = climbs.get(id);
+      if (!c || c.sig !== sig) climbs.set(id, (c = { sig, failed: new Set(), last: null }));
+      const shown = Math.min(cur, n), fits = Math.min(n, Math.max(least, Math.floor((avail + 8) / pitch))), last = c.last;
+      let next = fits;
+      c.last = null;
+      if (fits < shown) { if (last?.to === shown) c.failed.add(last.step); }
+      else if (fits > shown) {
+        const step = (to) => `${shown}>${to}@${avail}`;
+        while (next > shown && c.failed.has(step(next))) next--;
+        if (next > shown) c.last = { to: next, step: step(next) };
+      }
+      return next >= n ? Infinity : next;
+    }
     // Grouped by where they go (routed or by default alike): a group says one place.
     const routeOf = (s) => { const to = obj(s.to); return `${text(to.kind)}|${text(to.id)}`; };
     /**
@@ -1709,32 +1731,22 @@
         const nSrc = s.querySelector(':scope > .is-sources')?.childElementCount || 0;
         toggle(s, 'is-slim-src', nSrc > 0 && (given || parseFloat(sc.getPropertyValue('--bd-h')) || 0) < nSrc * 62 + (nSrc - 1) * 8);
         if (s.style.getPropertyValue('--bd-fillh') !== value) { if (value) s.style.setProperty('--bd-fillh', value); else s.style.removeProperty('--bd-fillh'); }
-        // The source column: as many one-line rows (28 px and a gap) as its height holds; it gives rows up as soon as
-        // they do not fit and takes them back only with 12 px to spare, so a size near the line never flips it.
+        // The source column: as many one-line rows (28 px and a gap) as its height holds (fitRows).
         if (s.dataset.ovLevel === '0') {
           // The row band: from the level's top to the lowest board or stack drawn in this row (any level in it, a stack
           // such as a form under First call included), never only the estimate for this level. Sources themselves are
-          // left out: they are what is being fitted.
+          // left out: they are what is being fitted. Layout offsets, never drawn rects: the dashboard scales a tile that
+          // changes size and boards glide, and a rect read then is not the room there is.
           const p0 = levels()[0]?.p || {}, every = sourcesOf(p0, 0), shownNow = shownSources(p0, 0);
           let bottom = 0;
-          for (const [j, o] of segs.entries()) if (tops[j] === tops[i]) for (const c of o.querySelectorAll(':scope > .crm-ov-bcol:not(.is-sources)')) for (const b of c.children) if (!b.classList.contains('crm-ov-src')) bottom = Math.max(bottom, b.getBoundingClientRect().bottom);
-          // Rows a place holds: it gives rows up as soon as they do not fit and takes them back only with 12 px to spare,
-          // so a size near the line never flips it.
-          const fitRows = (avail, pitch, least, cur, n) => {
-            const fits = (margin) => Math.max(least, Math.floor((avail + 8 - margin) / pitch)), shown = Math.min(cur, n);
-            const next = fits(0) < shown ? fits(0) : fits(12) > shown ? fits(12) : cur;
-            return next >= n ? Infinity : next;
-          };
+          for (const [j, o] of segs.entries()) if (tops[j] === tops[i]) for (const c of o.querySelectorAll(':scope > .crm-ov-bcol:not(.is-sources)')) for (const b of c.children) if (!b.classList.contains('crm-ov-src')) bottom = Math.max(bottom, offsetBox(b, surface)?.b || 0);
+          const sig = `${surface.clientWidth}|${s.offsetHeight}|${[...surface.querySelectorAll('.crm-ov-bseg:not(.is-gone) [data-ov-board]:not(.crm-ov-src)')].map((b) => b.dataset.ovBoard).join()}`;
           // The column: as many one-line rows (28 px and a gap) as its height holds, counting only the sources in it.
           const col = s.querySelector(':scope > .is-sources');
           if (col && nSrc) {
-            const top = col.getBoundingClientRect().top, all = every.filter((x) => !slotOf(p0, x)).length, est = given || parseFloat(sc.getPropertyValue('--bd-h')) || 0;
-            // The boards beside them wrap with the column's width, so the band moves with the rows shown: for the same
-            // inputs (height, estimate, width, sources) the largest band seen holds, so one size never flips back and forth.
-            const key = `${Math.round(est)}|${surface.clientWidth}|${all}|${segs.length}`;
-            if (srcBand.key !== key) srcBand = { key, band: 0 };
-            srcBand.band = Math.max(srcBand.band, Math.floor(bottom - top));
-            const next = fitRows(Math.max(est, srcBand.band), 36, 2, srcRows, all);
+            const top = offsetBox(col, surface)?.t || 0, all = every.filter((x) => !slotOf(p0, x)).length;
+            const pitch = s.classList.contains('is-slim-src') ? Math.max(36, col.querySelector(':scope > .crm-ov-src').offsetHeight + 8) : 36;
+            const next = fitRows('', sig, Math.max(col.offsetHeight, bottom - top), pitch, 2, srcRows, all);
             if (next !== srcRows) { srcRows = next; resources = true; }
           }
           // A placed slot (sources the person put under a stage): it grows down into the free space to the band's bottom,
@@ -1745,9 +1757,9 @@
             const kids = [...c.children], first = kids.findIndex((el) => el.classList.contains('crm-ov-src'));
             if (first < 0) continue;
             const at = slotOfEl(kids[first]); if (!at || seen.has(at)) continue; seen.add(at);
-            const top = kids[first].getBoundingClientRect().top, under = kids.slice(first).filter((el) => !el.classList.contains('crm-ov-src')).reduce((n, el) => n + el.offsetHeight + 8, 0);
+            const top = offsetBox(kids[first], surface)?.t || 0, under = kids.slice(first).filter((el) => !el.classList.contains('crm-ov-src')).reduce((n, el) => n + el.offsetHeight + 8, 0);
             const n = every.filter((x) => slotOf(p0, x) === at).length, pitch = Math.max(36, kids[first].offsetHeight + 8);
-            const next = fitRows(Math.max(bottom - top - under, pitch - 8), pitch, 1, slotRows.get(at) ?? Infinity, n);
+            const next = fitRows(at, sig, Math.max(bottom - top - under, pitch - 8), pitch, 1, slotRows.get(at) ?? Infinity, n);
             if (next !== (slotRows.get(at) ?? Infinity)) { if (Number.isFinite(next)) slotRows.set(at, next); else slotRows.delete(at); resources = true; }
           }
         }
