@@ -12,7 +12,7 @@ const types={js:'application/javascript; charset=utf-8',html:'text/html; charset
 test('a workflow field is edited at the field and its controls follow the page',async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:1500,height:900}}),errors=[];
+  const page=await browser.newPage({viewport:{width:1100,height:900}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('http://editor.test/**',async route=>{const pathname=new URL(route.request().url()).pathname;
    try{return await route.fulfill({contentType:types[pathname.split('.').pop()]||'text/plain',body:await readFile(new URL(pathname.slice('/libraries/'.length),libraries))});}
@@ -66,8 +66,9 @@ test('a workflow field is edited at the field and its controls follow the page',
   await page.locator('[data-fmwfe-set="required"]').click();await page.waitForTimeout(300);
   let item=await config();
   assert.equal(item.label,'Pick a roof');assert.equal(item.required,true);assert.deepEqual(item.options.map(o=>o.label),['A','B','C']);
-  await page.evaluate(()=>window.wf.undo());await page.waitForTimeout(300);
-  assert.equal(await page.locator('[data-fmwfe-set="required"]').isChecked(),false,'the open card shows what an undo brought back');
+  // The editor reports a change after a short pause; the open card then shows what the undo brought back.
+  await page.evaluate(()=>window.wf.undo());
+  await page.waitForFunction(()=>document.querySelector('[data-fmwfe-set="required"]')?.checked===false,null,{timeout:4000});
   await page.locator('[data-fmwfe-action="condition"]').click();await page.waitForTimeout(300);
   await page.locator('[data-fmwfe-set="when"]').fill("{{ params.a == 'b' }}");
   await page.keyboard.press('Escape');await page.waitForTimeout(300);
@@ -80,7 +81,7 @@ test('a workflow field is edited at the field and its controls follow the page',
   assert.deepEqual(await room(),before,'the palette opens over the canvas');
   await page.locator('[data-fmwfe-search]').fill('num');
   assert.deepEqual(await page.locator('[data-fmwfe-kind]:visible').evaluateAll(n=>n.map(x=>x.dataset.fmwfeKind)),['number']);
-  const card=await page.locator('[data-fmwfe-kind="number"]').boundingBox(),sheet=await page.locator('.fmdoc-scale').boundingBox();
+  const card=await page.locator('[data-fmwfe-kind="number"]').boundingBox(),sheet=await page.locator('.fmde-canvas .fmdoc-scale').boundingBox();
   await page.mouse.move(card.x+20,card.y+20);await page.mouse.down();
   await page.mouse.move(card.x-80,card.y+60,{steps:4});await page.mouse.move(sheet.x+sheet.width-60,sheet.y+sheet.height-60,{steps:4});await page.mouse.up();
   await page.waitForTimeout(300);
