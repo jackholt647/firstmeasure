@@ -313,7 +313,7 @@ export function startModelTests(app: FastifyInstance) {
   app.get("/admin/model-tests/houses/:id/sketch", async (request) => { const id = text(record(request.params).id), drawing = await drawingOf(id, `first-${id}`); return { ok: true, sketch: sketchOf(record(drawing?.metadata).geometry), drawing: drawing ? { metadata: drawing.metadata } : null }; });
   // The fix window's pictures. The first ask lines them up; the page asks again until they are ready. `?again=1` retries after a failure.
   app.get("/admin/model-tests/houses/:id/views", async (request) => {
-    const id = text(record(request.params).id), made = await one(VIEWS, id); if (made.status === "ready" || (made.status === "failed" && record(request.query).again !== "1")) return { ok: true, views: made };
+    const id = text(record(request.params).id), made = await one(VIEWS, id); if (["ready", "failed"].includes(text(made.status)) && record(request.query).again !== "1") return { ok: true, views: made };
     await readManifest(id); if (!(await one(OPEN, `views-${id}`)).id) { if (made.status) await saveInternalDocument(VIEWS, id, { data: { status: "making" } }); await saveInternalDocument(OPEN, `views-${id}`, { data: { id: `views-${id}`, kind: "views", project_id: id, created_at: now() } }); }
     return { ok: true, views: { status: "making" } };
   });
