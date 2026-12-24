@@ -135,3 +135,10 @@ same `follow.talk` are one conversation. `follow.turns` freezes which answers a 
 through the fixes a drawing came from, so a conversation carries on from one attempt to the next. The model gets the pictures, the drawing
 and what was said, not its private reasoning from when it drew.
 `GET /admin/model-tests/runs/:id` returns one attempt with its drawing. `editor.php?folder=<project>&attempt=<id>` opens it unsaved.
+
+## Poor or missing height maps
+
+No order or attempt is refused for its height map. `loadSite` sets `site.heights` to `coarse` (pixels over 0.3 m: a rough guide, outer edges are not
+pulled to it, a photo sharp enough and wide enough to show the whole house replaces a coarse aligned one) or `none` (missing or mostly empty: photos
+only, pitches as the model judges them, heights made to fit together). `heightNote` tells the model. `Fits heights` does not count then. Only a property
+with no height map and no photo is given up. The page keeps the fix window's pictures; `GET .../houses/:id/views?again=1` makes them anew.
