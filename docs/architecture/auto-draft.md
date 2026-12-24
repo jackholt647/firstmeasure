@@ -67,6 +67,11 @@ Tests: `public/v1/tests/firstmeasure-auto-draft.test.ts`.
 keeps the attempts (`model_test_runs`, drawings apart in `model_test_drawings`) and the notes, tags and verdicts (`model_test_notes`);
 an attempt never writes to its project. The worker runs up to six at once (`FIRSTMEASURE_MODEL_TEST_CONCURRENCY`).
 
+A release restarts the worker. It puts its attempts back in line first, which does not count against them, and each paid answer is kept
+in `model_test_answers` until the attempt ends, so the next start carries on from there. Only an answer still being written is lost.
+Three unexpected stops, or 15 starts, end an attempt. `POST /admin/model-tests/runs/:id/retry` runs a failed or stopped one again under
+its own number.
+
 To add an approach, put `approach_<id>.mjs.php` in `.auto_draft/` (settings over the live ones, or a `run` function of its own; the
 rules are at the top of `model_test.mjs.php`). To add a model, add it to `models.json.php`. Both appear on the page by themselves.
 An approach with `kind: "fix"` follows up on finished drawings: the attempt's `follow` holds the drawings (`parents`), the screenshots
