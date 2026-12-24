@@ -3917,7 +3917,8 @@
     "m_3742924668fb10": "Close",
     "m_1e6e29f9ea63fc": "Ask the assistant",
     "m_25096addd2af80": "Tell the assistant what you need: it finds a template for it or builds one with you",
-    "m_8230fa0691bfc5": "The icon list is not loaded."
+    "m_8230fa0691bfc5": "The icon list is not loaded.",
+    "m_b3ecc234f63212": "Details"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -20368,7 +20369,24 @@
     "m_8e14cec529ab32": {
       "message": "Take {v4} off",
       "format": "icu"
-    }
+    },
+    "m_7f9529dc619967": "Basic",
+    "m_09b2398b6693cd": "Files, signing and payment",
+    "m_3f914700e83dda": "Project and document",
+    "m_9e2f192df6305b": "Search fields",
+    "m_57f17267d6d8de": "No fields match that search.",
+    "m_e00f82a97145d5": "Fade",
+    "m_a4c7efff255cb9": "Grow",
+    "m_bb013f93157f34": "Slide",
+    "m_2d4ff8a83b1b5c": "None",
+    "m_3221d12ca792a6": "Tiles",
+    "m_db473980ea71b2": "List",
+    "m_6d81716465f7cf": "Dropdown",
+    "m_2e88df13ca7101": "Type",
+    "m_028e61f841ce75": "Placeholder",
+    "m_db97f048cd99aa": "Required",
+    "m_8ef3feb05dd9f5": "Saved answer",
+    "m_d321d7cda25196": "Display condition"
   },
   "insights": {
     "m_89b8c4efe6661d": "Insight",

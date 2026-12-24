@@ -1617,6 +1617,7 @@
     ".fmde-shell-open .fmde-editor-zoom .fmde-btn:not(.fmde-zoom-label){width:30px;height:32px;justify-content:center;border-radius:10px;font-size:12px}.fmde-shell-open .fmde-zoom-label{min-width:50px!important;justify-content:center;font-variant-numeric:tabular-nums}\n" +
     ".fmde-open-trail{display:flex;align-items:center;gap:6px}.fmde-shell-open .fmde-toolbar.fmde-has-trail{padding-right:4px}.fmde-shell-open .fmde-toolbar.fmde-has-trail>.fmde-tb-group.fmde-open-panel{padding-right:5px}.fmde-open-panel[hidden]{display:none!important}\n" +
     ".fmde-gliding .fmde-body{overflow-x:clip}.fmde-gliding .fmde-canvas{scrollbar-color:transparent transparent}.fmde-glide-floor{position:absolute;left:0;width:1px;height:1px;pointer-events:none}\n" +
+    ".fmde-open-panel-btn:has(.fmde-open-panel-label){width:auto;padding:0 10px;gap:7px}.fmde-open-panel-label{font-size:13px;font-weight:600}.fmde-shell-open:not(.fmde-open-roomy) .fmde-open-panel-btn:has(.fmde-open-panel-label){width:32px;padding:0}.fmde-shell-open:not(.fmde-open-roomy) .fmde-open-panel-label{display:none}\n" +
     ".fmde-shell-open.fmde-mode-doc [data-fmde-doc-placeholder]:not(:hover,:focus-within){outline-color:transparent}\n" +
     ".fmde-shell-open .fmde-fontselect{max-width:116px}.fmde-shell-open .fmde-fontselect span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n" +
     ".fmde-open-menu-btn,.fmde-open-panel-btn{width:32px;height:32px;border-radius:10px;justify-content:center}.fmde-open-panel-btn[hidden]{display:none}.fmde-shell-open.fmde-mode-preview:not(.fmde-preview-agent) .fmde-inspector{display:none!important}.fmde-open-panel-btn.active{background:var(--fmde-accent-soft);color:var(--fmde-accent)}\n" +
@@ -1807,6 +1808,12 @@
 
     function viewIsFill() {
       return isViewDoc() && !!dims().fill;
+    }
+
+    /** opts.viewSheet ({ maxZoom }): a view page that is one sheet of a fixed width (a workflow page), not a website
+     *  laid out to its window. It is fitted to all the room there is, up to maxZoom, and moves as a paper page does. */
+    function viewSheet() {
+      return opts.viewSheet && isViewDoc() && !viewIsFill() && !state.viewportWidth ? opts.viewSheet : null;
     }
 
     const listeners = {};
@@ -2429,7 +2436,7 @@
         (state.printLayout ? "" : " fmde-print-layout-off") +
         (state.showNonPrinting ? " fmde-show-nonprinting" : "") +
         (state.showRuler ? " fmde-show-ruler" : "") +
-        (openShell ? " fmde-shell-open" + (state.openSize === "wide" ? "" : " fmde-open-mid") + (state.openSize === "small" ? " fmde-open-small" : "") + (state.headSize === "mid" || state.headSize === "small" ? " fmde-head-" + state.headSize : "") + (state.openTight ? " fmde-open-tight" : "") + (state.fitMode && !state.viewportWidth ? " fmde-open-fitted" : "") : "") +
+        (openShell ? " fmde-shell-open" + (state.openSize === "wide" ? "" : " fmde-open-mid") + (state.openSize === "small" ? " fmde-open-small" : "") + (state.headSize === "mid" || state.headSize === "small" ? " fmde-head-" + state.headSize : "") + (state.openTight ? " fmde-open-tight" : "") + (state.openRoomy ? " fmde-open-roomy" : "") + (state.fitMode && !state.viewportWidth ? " fmde-open-fitted" : "") : "") +
         (state.railCollapsed ? " fmde-rail-collapsed" : "") +
         (state.inspectorCollapsed ? " fmde-insp-collapsed" : "");
     }
@@ -2474,7 +2481,7 @@
     const between = function (a, b, p) { return { x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p, w: a.w + (b.w - a.w) * p, h: a.h + (b.h - a.h) * p }; };
     const sheetOf = function () { return dom.stage.querySelector(".fmdoc-scale"); };
     const mayGlide = function () {
-      return openShell && !!dom.stage.animate && !isViewDoc() && !!sheetOf() && !(root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      return openShell && !!dom.stage.animate && (!isViewDoc() || !!viewSheet()) && !!sheetOf() && !(root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches);
     };
     /** Where the document and the panel are on screen now, part way through a motion too. */
     function seen() {
@@ -2482,9 +2489,9 @@
         const p = gliding.animation.effect.getComputedTiming().progress, at = p === null ? 1 : p, scrolled = dom.canvas.scrollTop - gliding.scrollTop;
         const sheet = between(gliding.from.sheet, gliding.to.sheet, at);
         sheet.y -= scrolled;
-        return { sheet: sheet, canvas: gliding.canvas, panel: between(gliding.from.panel, gliding.to.panel, at), shown: gliding.from.shown + (gliding.to.shown - gliding.from.shown) * at };
+        return { sheet: sheet, canvas: gliding.canvas, room: between(gliding.from.room, gliding.to.room, at), panel: between(gliding.from.panel, gliding.to.panel, at), shown: gliding.from.shown + (gliding.to.shown - gliding.from.shown) * at };
       }
-      return { sheet: boxOf(sheetOf()), canvas: boxOf(dom.canvas), panel: boxOf(dom.inspector), shown: state.inspectorCollapsed ? 0 : 1 };
+      return { sheet: boxOf(sheetOf()), canvas: boxOf(dom.canvas), room: boxOf(dom.canvas), panel: boxOf(dom.inspector), shown: state.inspectorCollapsed ? 0 : 1 };
     }
     function glide(apply) {
       if (!mayGlide()) { endGlide(); apply(); keepSeat(); return; }
@@ -2515,6 +2522,14 @@
       gliding = { animation: animation, panel: panel, floor: floor, from: from, to: to, scrollTop: scrollTop, room: left + right,
         canvas: { x: to.canvas.x - left, y: to.canvas.y, w: to.canvas.w + left + right, h: to.canvas.h } };
       animation.onfinish = function () { if (gliding && gliding.animation === animation) { endGlide(); keepSeat(); } };
+      // What a host draws around the document goes along: "glide" for what shares its room, "moved" for what follows it.
+      emit("glide", { from: from.room, to: to.room, duration: GLIDE.duration, easing: GLIDE.easing });
+      const follow = function () {
+        if (!gliding || gliding.animation !== animation) return;
+        emit("moved");
+        root.requestAnimationFrame(follow);
+      };
+      follow();
     }
     function endGlide() {
       if (!gliding) return;
@@ -2526,6 +2541,7 @@
       done.floor.remove();
       dom.root.classList.remove("fmde-gliding");
       dom.canvas.scrollTop = scrollTop;
+      emit("moved");
     }
     /** Where things rest, for when something outside the editor takes or gives room at once (the agent beside it). */
     function keepSeat() {
@@ -2565,6 +2581,10 @@
         state.openTight = head < 980;
         dom.root.classList.toggle("fmde-open-tight", state.openTight);
       }
+      if ((head >= 1300) !== !!state.openRoomy) {
+        state.openRoomy = head >= 1300;
+        dom.root.classList.toggle("fmde-open-roomy", state.openRoomy);
+      }
       const size = width < 560 ? "small" : width < 860 ? "mid" : "wide";
       if (size === state.openSize) return;
       const before = state.openSize;
@@ -2592,7 +2612,7 @@
       }
       button.hidden = !inspectorTabs().length;
       button.classList.toggle("active", open);
-      button.title = open ? (globalThis.PlatformLanguage?.text("doc-editor","m_open_hide_panel","Hide panel") ?? "Hide panel") : (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel");
+      button.title = shell.panelLabel ? shell.panelLabel : open ? (globalThis.PlatformLanguage?.text("doc-editor","m_open_hide_panel","Hide panel") ?? "Hide panel") : (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel");
       button.setAttribute("aria-label", button.title);
       button.setAttribute("aria-pressed", open ? "true" : "false");
     }
@@ -2629,6 +2649,8 @@
       const panelGroup = el("div", { class: "fmde-tb-group fmde-open-panel" });
       dom.openPanelBtn = iconBtn("sidepanel", (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel"), function () { setSideCollapsed("inspector", !state.inspectorCollapsed, { temporary: state.openSize !== "wide" }); });
       dom.openPanelBtn.classList.add("fmde-open-panel-btn");
+      // The host's word for the panel, beside its icon while the row has room.
+      if (shell.panelLabel) dom.openPanelBtn.appendChild(el("span", { class: "fmde-open-panel-label", text: shell.panelLabel }));
       if (trayOn) {
         const settings = el("button", { type: "button", class: "fmde-btn fmde-open-panel-btn", html: '<i class="fa-solid fa-sliders" aria-hidden="true"></i>' });
         settings.addEventListener("click", function () { tray.showTemplate(); syncPanelButton(); });
@@ -5075,6 +5097,7 @@
       if (trayOn) { /* the click that selected it opens the tray */ }
       else if (panelOnSelection) {
         if (changed && next.length && state.mode === "visual") setSideCollapsed("inspector", false, { temporary: true });
+      } else if (opts.autoOpenPanel === false) { /* the host has its own controls beside what is selected */
       } else if (selectedWidget && state.inspectorCollapsed) {
         state.inspectorAutoOpened = true;
         setSideCollapsed("inspector", false, { automatic: true, temporary: true });
@@ -5131,7 +5154,8 @@
       const pad = openShell ? (state.openSize === "small" ? 10 : 26) : 96; // the stage's padding, and 2 for a fraction of a pixel
       // A website page beside the agent is fitted to the surface its sections are laid out on, so it is laid out at
       // exactly its design width (surface / zoom) and nothing in it is cut off.
-      const availW = openShell && isViewDoc()
+      const sheet = viewSheet();
+      const availW = openShell && isViewDoc() && !sheet
         ? Math.max(120, currentViewSurfaceWidth() - (gliding ? gliding.room : 0))
         : Math.max(120, dom.canvas.clientWidth - (gliding ? gliding.room : 0) - pad);
       // View docs fit against their actual design width (the root frame may
@@ -5150,7 +5174,7 @@
         const sides = Math.min(2, (state.doc.pages || []).length || 1);
         return Math.min(wZoom, Math.max(1, Math.min(2.5, (dom.canvas.clientHeight - pad - 24 * sides) / (paper.h_pt * PX_PER_PT * sides))));
       }
-      return Math.min(1, wZoom);
+      return Math.min(sheet ? num(sheet.maxZoom, 1) : 1, wZoom);
     }
 
     /** View docs only (contracts §10): constrain the stage to a CSS pixel
@@ -5180,6 +5204,7 @@
      *  every available pixel. Keeping this calculation in one place prevents
      *  headers and body sections from acquiring different center axes. */
     function currentViewSurfaceWidth() {
+      if (viewSheet()) return Math.max(1, viewDesignWidthPt() * PX_PER_PT * state.zoom);
       const authoringGutter = state.mode === "preview" ? 0 : 96;
       return Math.max(120, state.viewportWidth || (dom.canvas.clientWidth - authoringGutter));
     }
@@ -5227,6 +5252,7 @@
       }
       updateToolbarState();
       keepSeat();
+      emit("moved");
       return state.zoom;
     }
 

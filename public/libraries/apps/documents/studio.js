@@ -3417,6 +3417,7 @@
       const shell = inWorkspace ? {
         shell: {
           layout: 'open', panel: 'closed',
+          panelLabel: globalThis.PlatformLanguage?.text("documents","m_b3ecc234f63212","Details") ?? "Details",
           lead(lead){
             lead.innerHTML = `<div class="fmdx-wf-head">${workflowHeadHtml()}</div>`;
             wireWorkflowHead(lead);

@@ -24,6 +24,7 @@
   const FIELD_MARGIN_PT = 28;
   const FIELD_GUTTER_PT = 12;
   const WORKFLOW_MAX_WIDTH_PX = 600;
+  const WORKFLOW_MAX_FIT_ZOOM = 1.75;
   const WORKFLOW_WIDTH_PT = WORKFLOW_MAX_WIDTH_PX * 72 / 96;
   const DEFAULT_KINDS = [
     { id: 'text', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_124287f184b88b","Text") ?? "Text"), icon: 'fa-font' },
@@ -31,7 +32,7 @@
     { id: 'number', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_3e7027aa9d65ed","Number") ?? "Number"), icon: 'fa-hashtag' },
     { id: 'currency', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_c267b6350b9781","Currency") ?? "Currency"), icon: 'fa-dollar-sign' },
     { id: 'date', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_2a0b11100c22a4","Date") ?? "Date"), icon: 'fa-calendar' },
-    { id: 'select', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_1ce8dae577783a","Multiple choice") ?? "Multiple choice"), icon: 'fa-grid-2' },
+    { id: 'select', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_1ce8dae577783a","Multiple choice") ?? "Multiple choice"), icon: 'fa-circle-dot' },
     { id: 'multi_select', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_5146a7634e536b","Multiple selection") ?? "Multiple selection"), icon: 'fa-check-double' },
     { id: 'boolean', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_97d47246190075","Yes / no") ?? "Yes / no"), icon: 'fa-toggle-on' },
     { id: 'media_picker', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_49e775f365e4e6","Media") ?? "Media"), icon: 'fa-image' },
@@ -39,23 +40,44 @@
     { id: 'payment', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_d0f1699dbcd6a5","Payment") ?? "Payment"), icon: 'fa-credit-card' }
   ];
 
+  // The palette's groups, and icons for the kinds the server names without one. A kind in no group is a document step.
+  const KIND_GROUPS = [
+    { id: 'basic', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_7f9529dc619967","Basic") ?? "Basic"), kinds: ['text', 'textarea', 'number', 'currency', 'percent', 'date'] },
+    { id: 'choices', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_627546e4279386","Choices") ?? "Choices"), kinds: ['select', 'multi_select', 'choice_group', 'boolean'] },
+    { id: 'files', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_09b2398b6693cd","Files, signing and payment") ?? "Files, signing and payment"), kinds: ['media_picker', 'signature', 'payment', 'payment_schedule'] },
+    { id: 'document', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_3f914700e83dda","Project and document") ?? "Project and document"), kinds: [] }
+  ];
+  const KIND_ICONS = {
+    percent: 'fa-percent', measurements: 'fa-ruler-combined', piece_picker: 'fa-puzzle-piece', piece_select: 'fa-layer-group', line_items_review: 'fa-clipboard-list',
+    choice_group: 'fa-table-cells-large', content_blocks: 'fa-newspaper', line_item_editor: 'fa-table-list', payment_schedule: 'fa-calendar-check', review: 'fa-magnifying-glass', generate_document: 'fa-file-circle-plus'
+  };
+
   function ensureStyles() {
     if (document.getElementById(STYLE_ID)) return;
     const style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = `
 .fmve-kind-workflow .fmwe-ch-railbtn[data-ch-tab="fields"]{order:-1}
-.fmve-kind-workflow .fmwe-ch-panel[data-active-tab="fields"]{flex-basis:270px;max-width:270px}.fmve-kind-workflow .fmwe-ch-panel[data-active-tab="fields"] .fmwe-ch-panel-body{width:270px;flex-basis:270px;padding:0}
-.fmwfe-fields-head{padding:8px 7px 6px;display:flex;flex-direction:column;gap:2px}.fmwfe-fields-head strong{font-size:11px}.fmwfe-fields-head span{font-size:7.5px;color:#98a2b3;font-weight:700;line-height:1.3}
-.fmwfe-section-card{margin:0 6px 6px;width:calc(100% - 12px);border:1px solid color-mix(in srgb,var(--fm-primary,#2563eb) 28%,#d0d5dd);border-radius:9px;background:color-mix(in srgb,var(--fm-primary,#2563eb) 5%,#fff);padding:6px;display:flex;align-items:center;gap:5px;color:#344054;font:inherit;font-size:8.5px;font-weight:900;cursor:grab;text-align:left;min-width:0}.fmwfe-section-card i{flex:none;color:var(--fm-primary,#2563eb);font-size:12px}.fmwfe-section-card span{min-width:0;display:flex;flex-direction:column;gap:1px}.fmwfe-section-card small{font-size:6.75px;color:#98a2b3;font-weight:700;line-height:1.2}
-.fmwfe-field-grid{padding:0 6px 9px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px}.fmwfe-field-card{min-width:0;min-height:48px;border:1px solid #e1e5eb;border-radius:8px;background:#fff;padding:5px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;color:#475467;font:inherit;font-size:7.5px;font-weight:850;line-height:1.15;text-align:left;overflow-wrap:anywhere;cursor:grab}.fmwfe-field-card:hover{border-color:var(--fm-primary,#2563eb);color:var(--fm-primary,#2563eb)}.fmwfe-field-card i{font-size:11px}.fmwfe-field-card:disabled{filter:grayscale(1);opacity:.45;cursor:not-allowed}
-.fmve-kind-workflow .fmwfe-section-card{font-size:8.5px}.fmve-kind-workflow .fmwfe-field-card{font-size:7.5px}
+/* Fields uses the palette's own head, search, groups and cards (Widgets, Elements); only the section card is its own. */
+.fmwfe-section-card{width:100%;margin:0 0 14px;min-height:52px;padding:9px 12px;display:flex;align-items:center;gap:11px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#475467);font-size:12.5px;font-weight:700;text-align:left;cursor:grab}.fmwfe-section-card:hover{border-color:var(--fmwe-primary);background:var(--fmwe-tint);color:var(--fmwe-primary)}.fmwfe-section-card i{flex:none;font-size:17px}
+.fmve-kind-workflow .fmwfe-field-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.fmve-kind-workflow .fmwfe-field-grid .fmwe-ch-el{aspect-ratio:auto;min-height:78px;padding:9px 6px 8px;cursor:grab}.fmve-kind-workflow .fmwfe-field-grid .fmwe-ch-widget-icon,.fmve-kind-workflow .fmwfe-field-grid .fmwe-ch-widget-icon>i{height:26px;line-height:26px;font-size:19px;flex-basis:26px;text-align:center}.fmve-kind-workflow .fmwfe-field-grid .fmwe-ch-widget-name{font-size:11px;font-weight:600;line-height:1.2}.fmve-kind-workflow .fmwfe-field-grid .fmwe-ch-el:disabled{filter:grayscale(1);opacity:.45;cursor:not-allowed}
+.fmwfe-field-group[hidden],.fmwfe-section-card[hidden]{display:none}
 .fmwe-drag-ghost.fmwfe-field-drag-ghost{width:360px;max-width:min(360px,calc(100vw - 28px));padding:0;border:0;border-radius:10px;background:transparent;white-space:normal;overflow:visible;box-shadow:0 16px 38px rgba(15,23,42,.24)}.fmwfe-field-drag-preview{box-sizing:border-box;width:100%;min-height:76px;padding:11px 12px;border:1px solid #cfd6e1;border-radius:10px;background:#fff;display:flex;flex-direction:column;gap:7px;color:#344054}.fmwfe-field-drag-preview strong{font-size:11px}.fmwfe-field-drag-control{min-height:34px;border:1px solid #d0d5dd;border-radius:7px;background:#f9fafb;display:flex;align-items:center;padding:7px 9px;color:#98a2b3;font-size:9px}.fmwfe-field-drag-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.fmwfe-field-drag-options span{min-height:31px;border:1px solid #d6dce5;border-radius:7px;display:grid;place-items:center;background:#fff;color:#667085;font-size:8px;font-weight:800}
 .fmwfe-flow{display:flex;flex-direction:column;min-height:100%;color:#344054}.fmwfe-flow-head{padding:12px;border-bottom:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between}.fmwfe-flow-head strong{font-size:12px}.fmwfe-flow-head span{display:block;margin-top:2px;font-size:9px;color:#98a2b3;font-weight:700}.fmwfe-tree{padding:8px;border-bottom:1px solid #eaecf0;display:flex;flex-direction:column;gap:2px;max-height:45vh;overflow:auto}.fmwfe-tree button{width:100%;border:0;border-radius:7px;background:transparent;padding:6px 7px;display:flex;align-items:center;gap:7px;color:#475467;font:inherit;font-size:10px;font-weight:800;text-align:left;cursor:pointer;min-width:0}.fmwfe-tree button:hover,.fmwfe-tree button.active{background:color-mix(in srgb,var(--fm-primary,#2563eb) 8%,#fff);color:var(--fm-primary,#2563eb)}.fmwfe-tree button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmwfe-tree button b{margin-left:auto;padding:2px 4px;border-radius:4px;background:#fef0c7;color:#93370d;font-size:7px}.fmwfe-tree .section{margin-left:11px;border-left:1px solid #d0d5dd;padding-left:4px}.fmwfe-tree .field{margin-left:14px;font-weight:700}.fmwfe-tree .field small{margin-left:auto;color:#98a2b3;font-size:7.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:76px}
 .fmwfe-inspector{padding:12px;display:flex;flex-direction:column;gap:11px}.fmwfe-inspector h4{margin:0;font-size:12px;color:#101828}.fmwfe-inspector-group{padding:10px;border:1px solid #eaecf0;border-radius:9px;background:#fff;display:flex;flex-direction:column;gap:9px}.fmwfe-inspector-group>strong{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#667085}.fmwfe-inspector label{display:flex;flex-direction:column;gap:4px}.fmwfe-inspector label>span{font-size:8px;text-transform:uppercase;letter-spacing:.05em;color:#8a92ab;font-weight:900}.fmwfe-inspector :is(input,select,textarea){width:100%;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:7px;background:#fff;padding:7px 8px;color:#344054;font:inherit;font-size:10px}.fmwfe-inspector textarea{min-height:70px;resize:vertical}.fmwfe-inspector .check{flex-direction:row;align-items:center}.fmwfe-inspector .check input{width:auto}.fmwfe-choice-list{display:flex;flex-direction:column;gap:7px}.fmwfe-choice-row{display:grid;grid-template-columns:1fr 30px;gap:6px;padding:8px;border:1px solid #e4e7ec;border-radius:8px;background:#f9fafb}.fmwfe-choice-row label{grid-column:1}.fmwfe-choice-row label+label{margin-top:2px}.fmwfe-choice-row button{grid-column:2;grid-row:1 / span 2;width:30px;border:0;border-radius:6px;background:transparent;color:#98a2b3;cursor:pointer}.fmwfe-choice-row button:hover{background:#fee4e2;color:#b42318}.fmwfe-add-choice{width:100%;min-height:31px;border:1px dashed #b8c0cc;border-radius:7px;background:#fff;color:var(--fm-primary,#2563eb);font:inherit;font-size:9px;font-weight:850;cursor:pointer}.fmwfe-muted{padding:12px;color:#98a2b3;font-size:10px;line-height:1.45}
-.fmve-kind-workflow .fmde-widget-controls-field-settings{padding:12px}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body{gap:11px}.fmve-kind-workflow .fmde-widget-controls-field-settings .fmde-widget-controls-head{padding-bottom:9px;border-bottom:1px solid #eaecf0}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body>.fmde-field{align-items:flex-start}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body>.fmde-field>.fmde-field-label{flex-basis:92px;padding-top:6px}.fmve-kind-workflow .fmde-widget-controls-field-settings .fmde-list-object{background:#f9fafb}
+.fmve-kind-workflow .fmde-widget-controls-field-settings{padding:12px}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body{gap:11px}.fmve-kind-workflow .fmde-widget-controls-field-settings .fmde-widget-controls-head{padding-bottom:9px;border-bottom:1px solid #eaecf0}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body>.fmde-field:not(.fmde-field-stack){align-items:flex-start}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body>.fmde-field:not(.fmde-field-stack)>.fmde-field-label{flex-basis:92px;padding-top:6px}.fmve-kind-workflow .fmde-insp-tabs{overflow-x:auto;scrollbar-width:none}.fmve-kind-workflow .fmde-insp-tabs>*{flex:0 0 auto;white-space:nowrap;padding-inline:5px;font-size:12px}.fmve-kind-workflow .fmde-insp-tabs{gap:0}.fmve-kind-workflow .fmde-widget-controls-field-settings .fmde-list-object{background:#f9fafb}
 .fmwfe-preview-nav{flex:none;padding:11px 16px;border-top:1px solid #e4e7ec;background:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px}.fmwfe-preview-nav[hidden]{display:none}.fmwfe-preview-nav button{min-height:34px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:0 13px;color:#344054;font:inherit;font-size:11px;font-weight:850;cursor:pointer}.fmwfe-preview-nav button.primary{border-color:var(--fm-primary,#2563eb);background:var(--fm-primary,#2563eb);color:#fff}.fmwfe-preview-nav button:disabled{opacity:.4;cursor:not-allowed}.fmwfe-preview-nav span{font-size:9.5px;color:#98a2b3;font-weight:750}
-.fmwfe-field-actions{position:fixed;z-index:2147483410;display:flex;align-items:center;gap:4px;padding:4px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.18)}.fmwfe-field-actions[hidden]{display:none}.fmwfe-field-actions button{width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#475467;cursor:pointer}.fmwfe-field-actions button:hover{background:color-mix(in srgb,var(--fm-primary,#2563eb) 10%,#fff);color:var(--fm-primary,#2563eb)}
+/* The selected field's own controls: a small bar at the field that opens into its settings (GP-738). */
+.fmwfe-field-actions{--fa-surface:var(--fm-surface,#fff);--fa-line:var(--fm-border,#d0d5dd);--fa-text:var(--fm-text,#344054);--fa-muted:var(--fm-text-muted,#667085);--fa-accent:var(--primary-readable,var(--fmwe-primary,#2563eb));position:absolute;z-index:40;left:0;top:0;width:max-content;max-width:calc(100% - 16px);display:flex;flex-direction:column;border:1px solid var(--fa-line);border-radius:12px;background:var(--fa-surface);box-shadow:0 8px 24px rgba(15,23,42,.18);color:var(--fa-text);font-size:13px}
+.fmwfe-field-actions[hidden]{display:none}.fmwfe-field-actions.open{width:348px;border-radius:14px;box-shadow:0 4px 10px rgba(15,23,42,.08),0 18px 48px rgba(15,23,42,.22)}
+.fmwfe-fa-bar{flex:none;display:flex;align-items:center;gap:4px;padding:4px}.fmwfe-field-actions.open .fmwfe-fa-bar{padding:7px 8px;border-bottom:1px solid var(--fa-line)}.fmwfe-fa-bar button{min-width:32px;height:32px;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;background:transparent;color:var(--fa-text);cursor:pointer}.fmwfe-fa-bar button:hover,.fmwfe-fa-bar button.active{background:color-mix(in srgb,var(--fa-accent) 11%,transparent);color:var(--fa-accent)}.fmwfe-fa-bar span{display:none;font-size:12.5px;font-weight:600}.fmwfe-field-actions.open .fmwfe-fa-bar button.active span{display:inline}.fmwfe-fa-bar [data-fmwfe-action=close]{display:none;margin-left:auto}.fmwfe-field-actions.open .fmwfe-fa-bar [data-fmwfe-action=close]{display:flex}
+.fmwfe-fa-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px;display:flex;flex-direction:column;gap:13px}.fmwfe-fa-body[hidden]{display:none}
+.fmwfe-fa-body>*{flex:none}.fmwfe-fa-row{display:flex;flex-direction:column;gap:5px;min-width:0}.fmwfe-fa-row>span,.fmwfe-fa-check>span{font-size:12px;font-weight:600;color:var(--fa-muted)}.fmwfe-fa-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fmwfe-field-actions :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;min-height:36px;padding:7px 10px;border:1px solid var(--fa-line);border-radius:9px;background:var(--fa-surface);color:inherit;font:inherit;font-size:13px}.fmwfe-field-actions textarea{min-height:58px;resize:vertical;line-height:1.4}.fmwfe-field-actions :is(input,select,textarea):focus{outline:none;border-color:var(--fa-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--fa-accent) 16%,transparent)}.fmwfe-field-actions button:focus-visible,.fmwfe-field-actions summary:focus-visible{outline:2px solid var(--fa-accent);outline-offset:1px}
+.fmwfe-fa-check{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;cursor:pointer}.fmwfe-fa-check input{appearance:none;flex:none;position:relative;width:36px;height:20px;margin:0;border:0;border-radius:99px;background:var(--fm-border-strong,#c4cad4);cursor:pointer;transition:background .16s ease}.fmwfe-fa-check input::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.3);transition:transform .16s ease}.fmwfe-fa-check input:checked{background:var(--fa-accent)}.fmwfe-fa-check input:checked::after{transform:translateX(16px)}
+.fmwfe-fa-choices{display:flex;flex-direction:column;gap:7px}.fmwfe-fa-choice{display:flex;align-items:center;gap:6px}.fmwfe-fa-choice button{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--fa-muted);cursor:pointer}.fmwfe-fa-choice button:hover{background:color-mix(in srgb,#d92d20 12%,transparent);color:#d92d20}.fmwfe-fa-add{min-height:34px;border:1px dashed var(--fa-line);border-radius:9px;background:transparent;color:var(--fa-accent);font-size:12.5px;font-weight:600;cursor:pointer}
+.fmwfe-fa-more>summary{list-style:none;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--fa-muted);cursor:pointer}.fmwfe-fa-more>summary::-webkit-details-marker{display:none}.fmwfe-fa-more>summary i{font-size:9px;transition:transform .16s ease}.fmwfe-fa-more[open]>summary i{transform:rotate(90deg)}.fmwfe-fa-more>div{display:flex;flex-direction:column;gap:11px;padding-top:11px}
+@media (prefers-reduced-motion:reduce){.fmwfe-field-actions *{transition:none!important}}
 `;
     document.head.appendChild(style);
   }
@@ -90,7 +112,7 @@
       byId.set(id, {
         id,
         label: fieldKindLabel(firstText(item.label, fallback.label, id)),
-        icon: firstText(item.icon, fallback.icon, 'fa-list-check'),
+        icon: firstText(fallback.icon, KIND_ICONS[id], item.icon, 'fa-list-check'),
         disabled: item.disabled === true,
         disabled_reason: firstText(item.disabled_reason),
         disabled_capability: firstText(item.disabled_capability)
@@ -102,6 +124,13 @@
       return Array.from(byId.values()).filter((item) => given.has(item.id));
     }
     return Array.from(byId.values());
+  }
+
+  function defaultChoices() {
+    return [
+      { value: 'option_1', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_2a4877910d1292","Option one") ?? "Option one"), icon: 'fa-circle' },
+      { value: 'option_2', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_a525aeb4662a75","Option two") ?? "Option two"), icon: 'fa-circle' }
+    ];
   }
 
   function createFieldNode(item, kindMeta) {
@@ -126,10 +155,7 @@
           writes: firstText(source.writes),
           placeholder: firstText(source.placeholder),
           required: source.required === true,
-          options: clone(options.length ? options : (FIELD_PRESENTATIONS.has(kind) ? [
-            { value: 'option_1', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_2a4877910d1292","Option one") ?? "Option one"), icon: 'fa-circle' },
-            { value: 'option_2', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_a525aeb4662a75","Option two") ?? "Option two"), icon: 'fa-circle' }
-          ] : [])),
+          options: clone(options.length ? options : (FIELD_PRESENTATIONS.has(kind) ? defaultChoices() : [])),
           choice_style: choiceStyle,
           when: firstText(source.when),
           transition: firstText(transition.type, source.transition, 'fade'),
@@ -475,12 +501,32 @@
       return node.id;
     }
 
+    let fieldSearch = '';
     const fieldsTab = {
       id: 'fields', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_3fb0ccaf330e5c","Fields") ?? "Fields"), icon: 'fa-list-check', order: 15,
       render(host, api) {
-        host.innerHTML = `<div class="fmwfe-fields-head"><strong>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_3fb0ccaf330e5c","Fields") ?? "Fields")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_af14b8b6b3f8da","Drag a field section onto the page, then arrange fields and visual elements together.") ?? "Drag a field section onto the page, then arrange fields and visual elements together.")}</span></div>
-          <button type="button" class="fmwfe-section-card" data-fmwfe-section><i class="fas fa-layer-group"></i><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2128b09a02a1b0","Field section") ?? "Field section")}<small>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_f7014706241e4f","Resizable conditional group") ?? "Resizable conditional group")}</small></span></button>
-          <div class="fmwfe-field-grid">${String(kinds.map((kind) => `<button type="button" class="fmwfe-field-card" data-fmwfe-kind="${esc(kind.id)}" ${kind.disabled ? `disabled title="${esc(kind.disabled_reason)}"` : ''}><i class="fas ${esc(kind.icon)}"></i><span>${esc(kind.label)}${kind.disabled ? ' · disabled' : ''}</span></button>`).join(''))}</div>`;
+        const card = (kind) => `<button type="button" class="fmwe-ch-el" data-fmwfe-kind="${esc(kind.id)}" data-fmwfe-match="${esc(`${kind.label} ${kind.id.replace(/_/g, ' ')}`.toLowerCase())}" ${kind.disabled ? `disabled title="${esc(kind.disabled_reason)}"` : `title="${esc(kind.label)}"`}><span class="fmwe-ch-widget-icon" aria-hidden="true"><i class="fas ${esc(kind.icon)}"></i></span><span class="fmwe-ch-widget-name">${esc(kind.label)}</span></button>`;
+        const grouped = new Set(KIND_GROUPS.flatMap((group) => group.kinds));
+        const groups = KIND_GROUPS.map((group) => ({ ...group, items: group.kinds.length ? group.kinds.map((id) => kinds.find((kind) => kind.id === id)).filter(Boolean) : kinds.filter((kind) => !grouped.has(kind.id)) })).filter((group) => group.items.length);
+        host.innerHTML = `<div class="fmwe-ch-head"><strong>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_3fb0ccaf330e5c","Fields") ?? "Fields")}</strong></div>
+          <div class="fmwe-ch-search"><input type="search" data-fmwfe-search placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_9e2f192df6305b","Search fields") ?? "Search fields")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_9e2f192df6305b","Search fields") ?? "Search fields")}" value="${esc(fieldSearch)}"></div>
+          <button type="button" class="fmwfe-section-card" data-fmwfe-section data-fmwfe-match="${esc((globalThis.PlatformLanguage?.text("doc-workflow","m_2128b09a02a1b0","Field section") ?? "Field section").toLowerCase())}"><i class="fas fa-layer-group" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2128b09a02a1b0","Field section") ?? "Field section")}</span></button>
+          ${groups.map((group) => `<section class="fmwe-ch-elgroup fmwfe-field-group"><div class="fmwe-ch-elgroup-head" style="cursor:default"><span>${esc(group.label)}</span><span class="count">${group.items.length}</span></div><div class="fmwe-ch-widgetgrid fmwfe-field-grid">${group.items.map(card).join('')}</div></section>`).join('')}
+          <span class="fmwe-ch-quiet" data-fmwfe-none hidden>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_57f17267d6d8de","No fields match that search.") ?? "No fields match that search.")}</span>`;
+        const search = host.querySelector('[data-fmwfe-search]');
+        const applySearch = () => {
+          const query = cleanText(fieldSearch).toLowerCase();
+          let shown = 0;
+          host.querySelectorAll('[data-fmwfe-match]').forEach((entry) => { entry.hidden = !!query && !entry.dataset.fmwfeMatch.includes(query); entry.style.display = entry.hidden ? 'none' : ''; if (!entry.hidden) shown += 1; });
+          host.querySelectorAll('.fmwfe-field-group').forEach((group) => {
+            const left = group.querySelectorAll('[data-fmwfe-kind]:not([hidden])').length;
+            group.hidden = !left;
+            group.querySelector('.count').textContent = String(left);
+          });
+          host.querySelector('[data-fmwfe-none]').hidden = shown > 0;
+        };
+        search.addEventListener('input', () => { fieldSearch = search.value; applySearch(); });
+        applySearch();
         const sectionButton = host.querySelector('[data-fmwfe-section]');
         api.wireInsertDrag(sectionButton, {
           ghost: '<i class="fas fa-layer-group"></i> Field section',
@@ -520,15 +566,10 @@
       return objectValue(node).type === 'widget' && firstText(objectValue(objectValue(node).props).widget).split('@')[0] === 'doc.workflow_field';
     }
 
-    function openFieldFlow(nodeId, focusCondition) {
-      if (nodeId) visualHandle?.select?.([nodeId]);
-      visualHandle?.openSidePanel?.('flow');
-      renderFlowPanels();
-      if (focusCondition) requestAnimationFrame(() => {
-        const input = visualHandle?.root?.querySelector?.('[data-fmwfe-inspector] [data-fmwfe-when]');
-        input?.focus?.();
-        input?.select?.();
-      });
+    /** A field's settings or its display condition, at the field itself. */
+    function openFieldSettings(nodeId, view) {
+      if (nodeId && arrayValue(visualHandle?.selection?.())[0] !== nodeId) visualHandle?.select?.([nodeId]);
+      showFieldCard(view || 'settings');
     }
 
     function duplicateWorkflowField(nodeId) {
@@ -546,8 +587,8 @@
       if (!isWorkflowField(node)) return [];
       return [
         { label: (globalThis.PlatformLanguage?.text("doc-workflow","m_3caa7b4c2c6387","Duplicate below") ?? "Duplicate below"), icon: 'copy', onClick: () => duplicateWorkflowField(node.id) },
-        { label: (globalThis.PlatformLanguage?.text("doc-workflow","m_5972d014cecc83","Edit display condition") ?? "Edit display condition"), onClick: () => openFieldFlow(node.id, true) },
-        { label: (globalThis.PlatformLanguage?.text("doc-workflow","m_6cec3410f41f6d","Field settings") ?? "Field settings"), icon: 'pencil', onClick: () => openFieldFlow(node.id, false) }
+        { label: (globalThis.PlatformLanguage?.text("doc-workflow","m_5972d014cecc83","Edit display condition") ?? "Edit display condition"), onClick: () => openFieldSettings(node.id, 'condition') },
+        { label: (globalThis.PlatformLanguage?.text("doc-workflow","m_6cec3410f41f6d","Field settings") ?? "Field settings"), icon: 'pencil', onClick: () => openFieldSettings(node.id, 'settings') }
       ];
     }
 
@@ -557,38 +598,268 @@
       return Array.from(visualHandle?.root?.querySelectorAll?.('[data-node-id]') || []).find((element) => firstText(element.getAttribute('data-node-id')).split('::')[0] === id && element.getAttribute('data-chrome') !== 'true') || null;
     }
 
+    const canvasElement = () => visualHandle?.root?.querySelector?.('.fmde-canvas') || null;
+    const calm = () => !!global.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let cardView = '';
+    let cardNodeId = '';
+    let cardCommit = null;
+    let cardShows = '';
+    const cardState = () => JSON.stringify(objectValue(objectValue(nodeById(visualHandle?.getDocument?.(), cardNodeId)).props).config || null);
+
+    /** Beside the selected field: under it, over it when there is more room there, and always inside the editor. */
     function positionFieldActions() {
-      if (!fieldActions || destroyed || visualHandle?.getMode?.() !== 'visual') { if (fieldActions) fieldActions.hidden = true; return; }
-      const element = selectedFieldElement();
-      if (!element) { fieldActions.hidden = true; return; }
-      fieldActions.hidden = false;
+      if (!fieldActions || destroyed) return;
+      const element = visualHandle?.getMode?.() === 'visual' ? selectedFieldElement() : null;
+      const canvas = canvasElement();
+      if (!element || !canvas) { hideFieldActions(); return; }
+      const open = !!cardView;
+      const host = visualHandle.root.getBoundingClientRect();
+      const room = canvas.getBoundingClientRect();
       const rect = element.getBoundingClientRect();
-      const actionRect = fieldActions.getBoundingClientRect();
-      const below = rect.bottom + 8;
-      const top = below + actionRect.height <= global.innerHeight - 8 ? below : Math.max(8, rect.top - actionRect.height - 8);
-      const left = Math.max(8, Math.min(global.innerWidth - actionRect.width - 8, rect.left + (rect.width - actionRect.width) / 2));
-      fieldActions.style.left = `${Math.round(left)}px`;
-      fieldActions.style.top = `${Math.round(top)}px`;
+      // Scrolled out of the canvas, the field takes its bar with it; an open card waits at the edge.
+      if (!open && (rect.bottom < room.top + 4 || rect.top > room.bottom - 4)) { fieldActions.hidden = true; return; }
+      fieldActions.hidden = false;
+      const body = fieldActions.querySelector('[data-fmwfe-card]');
+      body.style.maxHeight = '';
+      const width = fieldActions.offsetWidth;
+      let height = fieldActions.offsetHeight;
+      const floor = Math.min(host.bottom, global.innerHeight) - 8;
+      const ceiling = Math.max(room.top, 0) + 4;
+      const under = (open ? floor : Math.min(floor, room.bottom)) - rect.bottom - 8;
+      const over = rect.top - ceiling - 8;
+      let top;
+      if (height <= under) top = rect.bottom + 8;
+      else if (height <= over) top = rect.top - height - 8;
+      else if (!open) top = Math.max(ceiling, Math.min(floor, room.bottom) - height - 8);
+      else {
+        // Neither side holds all of it: the larger one, and the rest of the card scrolls.
+        const space = Math.max(300, Math.min(floor - ceiling, Math.max(under, over)));
+        body.style.maxHeight = `${Math.max(120, space - (height - body.offsetHeight))}px`;
+        height = fieldActions.offsetHeight;
+        top = under >= over ? Math.min(rect.bottom + 8, floor - height) : Math.max(ceiling, rect.top - height - 8);
+      }
+      if (open) top = Math.max(ceiling, Math.min(floor - height, top));
+      const left = Math.max(room.left + 4, Math.min(room.right - width - 4, rect.left + (rect.width - width) / 2));
+      fieldActions.style.left = `${Math.round(left - host.left)}px`;
+      fieldActions.style.top = `${Math.round(top - host.top)}px`;
+      // A palette panel open over the canvas is in front of the page and of what belongs to it.
+      const tray = visualHandle.root.querySelector('.fmwe-ch-panel:not(.hidden)')?.getBoundingClientRect();
+      const covered = !open && !!tray && tray.width > 0 && left + width > tray.left && left < tray.right;
+      fieldActions.style.visibility = covered ? 'hidden' : '';
+    }
+
+    function hideFieldActions() {
+      if (!fieldActions) return;
+      if (cardView) closeFieldCard();
+      fieldActions.hidden = true;
+    }
+
+    /** From where and how large it was to where it is now, as one card that opens or folds. */
+    function morphFieldActions(before) {
+      if (!fieldActions?.animate || calm() || fieldActions.hidden || !before.width) return;
+      const after = fieldActions.getBoundingClientRect();
+      const sides = Math.max(0, (after.width - before.width) / 2);
+      const foot = Math.max(0, after.height - before.height);
+      const x = before.left + before.width / 2 - (after.left + after.width / 2);
+      const y = before.top - after.top;
+      fieldActions.animate([
+        { transform: `translate(${x}px,${y}px)`, clipPath: `inset(0 ${sides}px ${foot}px ${sides}px round 12px)` },
+        { transform: 'translate(0,0)', clipPath: 'inset(-40px -40px -60px -40px round 14px)' }
+      ], { duration: 240, easing: 'cubic-bezier(.2,.8,.25,1)' });
+    }
+
+    function syncFieldBar() {
+      fieldActions.classList.toggle('open', !!cardView);
+      fieldActions.querySelector('[data-fmwfe-card]').hidden = !cardView;
+      fieldActions.querySelectorAll('[data-fmwfe-action="settings"],[data-fmwfe-action="condition"]').forEach((button) => {
+        const on = button.dataset.fmwfeAction === cardView;
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-expanded', on ? 'true' : 'false');
+      });
+    }
+
+    function showFieldCard(view) {
+      const id = arrayValue(visualHandle?.selection?.())[0];
+      if (!fieldActions || !isWorkflowField(nodeById(visualHandle?.getDocument?.(), id))) return;
+      if (cardView === view && cardNodeId === id) { closeFieldCard(true); return; }
+      cardCommit?.();
+      // The palette's panel gives way: the page it covers is what is being edited.
+      if (visualHandle.getChromeTab?.() && visualHandle.getChromeTab() !== 'markup') visualHandle.setChromeTab('');
+      const before = fieldActions.getBoundingClientRect();
+      cardView = view;
+      cardNodeId = id;
+      syncFieldBar();
+      renderFieldCard();
+      positionFieldActions();
+      morphFieldActions(before);
+      const first = fieldActions.querySelector(view === 'condition' ? '[data-fmwfe-set="when"]' : '[data-fmwfe-set="label"]');
+      if (first && global.matchMedia?.('(pointer: fine)').matches) first.focus({ preventScroll: true });
+    }
+
+    function closeFieldCard(animated) {
+      if (!cardView) return;
+      cardCommit?.();
+      const before = fieldActions.getBoundingClientRect();
+      cardView = '';
+      cardNodeId = '';
+      syncFieldBar();
+      fieldActions.querySelector('[data-fmwfe-card]').innerHTML = '';
+      if (!animated) return;
+      positionFieldActions();
+      const after = fieldActions.getBoundingClientRect();
+      if (fieldActions.animate && !calm() && after.width) fieldActions.animate([
+        { transform: `translate(${before.left + before.width / 2 - after.left - after.width / 2}px,${before.top - after.top}px)`, opacity: 0.4 }, { transform: 'translate(0,0)', opacity: 1 }
+      ], { duration: 180, easing: 'cubic-bezier(.2,.8,.25,1)' });
+    }
+
+    const TRANSITIONS = [['fade', (globalThis.PlatformLanguage?.text("doc-workflow","m_e00f82a97145d5","Fade") ?? "Fade")], ['grow', (globalThis.PlatformLanguage?.text("doc-workflow","m_a4c7efff255cb9","Grow") ?? "Grow")], ['slide', (globalThis.PlatformLanguage?.text("doc-workflow","m_bb013f93157f34","Slide") ?? "Slide")], ['none', (globalThis.PlatformLanguage?.text("doc-workflow","m_2d4ff8a83b1b5c","None") ?? "None")]];
+    const CHOICE_LAYOUTS = [['tiles', (globalThis.PlatformLanguage?.text("doc-workflow","m_3221d12ca792a6","Tiles") ?? "Tiles")], ['radio', (globalThis.PlatformLanguage?.text("doc-workflow","m_db473980ea71b2","List") ?? "List")], ['dropdown', (globalThis.PlatformLanguage?.text("doc-workflow","m_6d81716465f7cf","Dropdown") ?? "Dropdown")]];
+    const PLACEHOLDER_KINDS = new Set(['text', 'textarea', 'number', 'currency', 'percent']);
+    const optionsHtml = (entries, value) => entries.map(([id, label]) => `<option value="${esc(id)}" ${id === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
+    const rowHtml = (label, control) => `<label class="fmwfe-fa-row"><span>${label}</span>${control}</label>`;
+
+    function fieldCardHtml(cfg, node) {
+      if (cardView === 'condition') {
+        return rowHtml((globalThis.PlatformLanguage?.htmlText("doc-workflow","m_386f0bf7477d03","Show when") ?? "Show when"), `<input data-fmwfe-set="when" value="${esc(firstText(cfg.when))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_e3158515ef4f1b","{{ params.answer == 'yes' }}") ?? "{{ params.answer == 'yes' }}")}">`)
+          + rowHtml((globalThis.PlatformLanguage?.htmlText("doc-workflow","m_db0640bcb0df97","Entrance") ?? "Entrance"), `<select data-fmwfe-set="transition">${optionsHtml(TRANSITIONS, firstText(cfg.transition, 'fade'))}</select>`);
+      }
+      const choice = FIELD_PRESENTATIONS.has(cfg.kind);
+      const kindOptions = kinds.filter((kind) => !kind.disabled || kind.id === cfg.kind).map((kind) => [kind.id, kind.label]);
+      if (!kindOptions.some(([id]) => id === cfg.kind)) kindOptions.unshift([cfg.kind, fieldKindLabel(cfg.kind)]);
+      const options = arrayValue(cfg.options).map(objectValue);
+      return `${rowHtml((globalThis.PlatformLanguage?.htmlText("doc-workflow","m_29dbd3d8b69f55","Title") ?? "Title"), `<input data-fmwfe-set="label" value="${esc(firstText(cfg.label, node.name))}">`)}
+        ${rowHtml((globalThis.PlatformLanguage?.htmlText("doc-workflow","m_aa136ecb65672f","Description") ?? "Description"), `<textarea rows="2" data-fmwfe-set="description" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_4c36d4672bb9ed","Helpful context shown below the title") ?? "Helpful context shown below the title")}">${esc(firstText(cfg.description))}</textarea>`)}
+        ${choice ? `<div class="fmwfe-fa-row"><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_627546e4279386","Choices") ?? "Choices")}</span><div class="fmwfe-fa-choices">${options.map((option, index) => `<div class="fmwfe-fa-choice"><input data-fmwfe-option="label" data-index="${index}" value="${esc(firstText(option.label, option.value))}" aria-label="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_25e13201551ca4","Choice label") ?? "Choice label")}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_25e13201551ca4","Choice label") ?? "Choice label")}"><button type="button" data-fmwfe-option-remove="${index}" title="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_ed53c026108fd8","Remove choice") ?? "Remove choice")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_ed53c026108fd8","Remove choice") ?? "Remove choice")}"><i class="fas fa-trash" aria-hidden="true"></i></button></div>`).join('')}<button type="button" class="fmwfe-fa-add" data-fmwfe-option-add><i class="fas fa-plus" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_9843402d556eeb"," Add choice") ?? " Add choice")}</button></div></div>` : ''}
+        <div class="${choice ? 'fmwfe-fa-pair' : ''}">${rowHtml((globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2e88df13ca7101","Type") ?? "Type"), `<select data-fmwfe-set="kind">${optionsHtml(kindOptions, cfg.kind)}</select>`)}
+        ${choice ? rowHtml((globalThis.PlatformLanguage?.htmlText("doc-workflow","m_f309f6468d8a53","Layout") ?? "Layout"), `<select data-fmwfe-set="choice_style">${optionsHtml(CHOICE_LAYOUTS, firstText(cfg.choice_style, 'tiles'))}</select>`) : ''}</div>
+        ${PLACEHOLDER_KINDS.has(cfg.kind) ? rowHtml((globalThis.PlatformLanguage?.htmlText("doc-workflow","m_028e61f841ce75","Placeholder") ?? "Placeholder"), `<input data-fmwfe-set="placeholder" value="${esc(firstText(cfg.placeholder))}">`) : ''}
+        <label class="fmwfe-fa-check"><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_db97f048cd99aa","Required") ?? "Required")}</span><input type="checkbox" role="switch" data-fmwfe-set="required" ${cfg.required ? 'checked' : ''}></label>
+        <details class="fmwfe-fa-more" data-fmwfe-more ${cardMore ? 'open' : ''}><summary><i class="fas fa-chevron-right" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_8ef3feb05dd9f5","Saved answer") ?? "Saved answer")}</summary><div>
+          ${rowHtml((globalThis.PlatformLanguage?.htmlText("doc-workflow","m_0ee9789116b880","Output variable") ?? "Output variable"), `<input data-fmwfe-set="writes" value="${esc(firstText(cfg.writes))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2cd9214f1f578e","params.field_name") ?? "params.field_name")}" spellcheck="false">`)}
+          ${choice ? options.map((option, index) => rowHtml(`${esc(firstText(option.label, option.value, String(index + 1)))}`, `<input data-fmwfe-option="value" data-index="${index}" value="${esc(firstText(option.value))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_5264d36c59e39d","choice_value") ?? "choice_value")}" spellcheck="false">`)).join('') : ''}</div></details>`;
+    }
+
+    let cardMore = false;
+    function renderFieldCard() {
+      const body = fieldActions?.querySelector('[data-fmwfe-card]');
+      const node = nodeById(visualHandle?.getDocument?.(), cardNodeId);
+      if (!body || !cardView || !isWorkflowField(node)) return;
+      const scrolled = body.scrollTop;
+      cardCommit = null;
+      body.innerHTML = fieldCardHtml(objectValue(objectValue(node.props).config), node);
+      body.scrollTop = scrolled;
+      cardShows = cardState();
+      wireFieldCard(body, cardNodeId);
+    }
+
+    function wireFieldCard(body, nodeId) {
+      // Always the field as it is now: the page may have changed since the card was drawn.
+      const current = () => nodeById(visualHandle?.getDocument?.(), nodeId);
+      const config = () => objectValue(objectValue(current()?.props).config);
+      const set = (key, value) => {
+        const node = current();
+        if (!node || JSON.stringify(config()[key] ?? '') === JSON.stringify(value)) return;
+        applyNodeValue(node, `props.config.${key}`, value, `field.${key}`);
+        if (key === 'label') applyNodeValue(node, 'name', value, 'field.label');
+        cardShows = cardState();
+      };
+      const redraw = () => { cardCommit = null; renderFieldCard(); positionFieldActions(); };
+      const optionList = () => arrayValue(config().options).map((option) => ({ ...objectValue(option) }));
+      const setOption = (index, key, value) => {
+        const options = optionList();
+        if (!options[index] || (key === 'value' && !value)) return;
+        options[index][key] = value;
+        set('options', options);
+      };
+      // Typing shows on the page after a short pause and is one change, saved at the latest when the input is left.
+      let timer = 0, pending = null;
+      const commit = () => { clearTimeout(timer); const run = pending; pending = null; run?.(); };
+      cardCommit = commit;
+      const typed = (input, run) => {
+        input.addEventListener('input', () => { pending = run; clearTimeout(timer); timer = setTimeout(commit, 350); });
+        input.addEventListener('change', () => { pending = run; commit(); });
+      };
+      body.querySelectorAll('[data-fmwfe-set]').forEach((input) => {
+        const key = input.dataset.fmwfeSet;
+        if (input.type === 'checkbox') input.addEventListener('change', () => { commit(); set(key, input.checked); });
+        else if (input.tagName === 'SELECT') input.addEventListener('change', () => {
+          commit();
+          set(key, input.value);
+          if (key !== 'kind') return;
+          if (FIELD_PRESENTATIONS.has(input.value) && !optionList().length) set('options', defaultChoices());
+          redraw();
+          fieldActions.querySelector('[data-fmwfe-set="kind"]')?.focus?.({ preventScroll: true });
+        });
+        else typed(input, () => { const value = cleanText(input.value); if (key !== 'label' || value) set(key, value); });
+      });
+      body.querySelectorAll('[data-fmwfe-option]').forEach((input) => typed(input, () => setOption(Number(input.dataset.index), input.dataset.fmwfeOption, cleanText(input.value))));
+      body.querySelectorAll('[data-fmwfe-option-remove]').forEach((button) => button.addEventListener('click', () => {
+        commit();
+        const options = optionList();
+        options.splice(Number(button.dataset.fmwfeOptionRemove), 1);
+        set('options', options);
+        redraw();
+      }));
+      body.querySelector('[data-fmwfe-option-add]')?.addEventListener('click', () => {
+        commit();
+        const options = optionList();
+        let number = options.length + 1;
+        while (options.some((option) => option.value === `option_${number}`)) number += 1;
+        options.push({ value: `option_${number}`, label: ((v0) => globalThis.PlatformLanguage?.text("doc-workflow","m_9f35fbe4f31045",`Option ${v0}`,{v0}) ?? `Option ${v0}`)(number), icon: 'fa-circle' });
+        set('options', options);
+        redraw();
+        const inputs = fieldActions.querySelectorAll('[data-fmwfe-option="label"]');
+        inputs[inputs.length - 1]?.focus?.();
+        inputs[inputs.length - 1]?.select?.();
+      });
+      body.querySelector('[data-fmwfe-more]')?.addEventListener('toggle', (event) => { if (cardMore === event.target.open) return; cardMore = event.target.open; positionFieldActions(); });
+    }
+
+    /** The selection or the page changed: an open card goes to the field now selected, or shows what an undo brought. */
+    function followFieldCard() {
+      if (!cardView) return;
+      const id = arrayValue(visualHandle?.selection?.())[0];
+      const field = isWorkflowField(nodeById(visualHandle?.getDocument?.(), id));
+      if (!field) { closeFieldCard(); return; }
+      // Its own change is already in it: drawing it again would take the input from under the person's hands.
+      if (id === cardNodeId && cardState() === cardShows) return;
+      if (id !== cardNodeId) cardCommit?.();
+      cardNodeId = id;
+      renderFieldCard();
     }
 
     function mountFieldActions() {
+      const labels = { settings: (globalThis.PlatformLanguage?.text("doc-workflow","m_6cec3410f41f6d","Field settings") ?? "Field settings"), condition: (globalThis.PlatformLanguage?.text("doc-workflow","m_d321d7cda25196","Display condition") ?? "Display condition"), duplicate: (globalThis.PlatformLanguage?.text("doc-workflow","m_3caa7b4c2c6387","Duplicate below") ?? "Duplicate below"), close: (globalThis.PlatformLanguage?.text("doc-workflow","m_3742924668fb10","Close") ?? "Close") };
+      const button = (action, icon) => `<button type="button" data-fmwfe-action="${action}" title="${esc(labels[action])}" aria-label="${esc(labels[action])}"><i class="fas ${icon}" aria-hidden="true"></i><span aria-hidden="true">${esc(labels[action])}</span></button>`;
       fieldActions = document.createElement('div');
       fieldActions.className = 'fmwfe-field-actions';
       fieldActions.hidden = true;
-      fieldActions.setAttribute('role', 'toolbar');
-      fieldActions.setAttribute('aria-label', (globalThis.PlatformLanguage?.text("doc-workflow","m_cab8b0b1c9517b","Workflow field actions") ?? "Workflow field actions"));
-      fieldActions.innerHTML = `<button type="button" data-fmwfe-action="duplicate" title="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_3caa7b4c2c6387","Duplicate below") ?? "Duplicate below")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_3caa7b4c2c6387","Duplicate below") ?? "Duplicate below")}"><i class="fas fa-copy"></i></button><button type="button" data-fmwfe-action="condition" title="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_5972d014cecc83","Edit display condition") ?? "Edit display condition")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_5972d014cecc83","Edit display condition") ?? "Edit display condition")}"><i class="fas fa-code-branch"></i></button><button type="button" data-fmwfe-action="settings" title="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_6cec3410f41f6d","Field settings") ?? "Field settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_6cec3410f41f6d","Field settings") ?? "Field settings")}"><i class="fas fa-sliders"></i></button>`;
-      fieldActions.addEventListener('pointerdown', (event) => event.stopPropagation());
-      fieldActions.addEventListener('click', (event) => {
-        const button = event.target.closest('[data-fmwfe-action]');
-        if (!button) return;
-        const id = arrayValue(visualHandle?.selection?.())[0];
-        if (button.dataset.fmwfeAction === 'duplicate') duplicateWorkflowField(id);
-        else openFieldFlow(id, button.dataset.fmwfeAction === 'condition');
+      fieldActions.innerHTML = `<div class="fmwfe-fa-bar" role="toolbar" aria-label="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_cab8b0b1c9517b","Workflow field actions") ?? "Workflow field actions")}">${button('settings', 'fa-sliders')}${button('condition', 'fa-code-branch')}${button('duplicate', 'fa-copy')}${button('close', 'fa-xmark')}</div><div class="fmwfe-fa-body" data-fmwfe-card hidden></div>`;
+      // Nothing done here is a gesture or a shortcut of the page behind it.
+      ['pointerdown', 'mousedown', 'dblclick', 'contextmenu'].forEach((name) => fieldActions.addEventListener(name, (event) => event.stopPropagation()));
+      fieldActions.addEventListener('keydown', (event) => {
+        event.stopPropagation();
+        if (event.key === 'Escape' && cardView) { event.preventDefault(); const view = cardView; closeFieldCard(true); fieldActions.querySelector(`[data-fmwfe-action="${view}"]`)?.focus?.({ preventScroll: true }); }
       });
-      document.body.appendChild(fieldActions);
+      fieldActions.addEventListener('click', (event) => {
+        const action = event.target.closest('[data-fmwfe-action]')?.dataset.fmwfeAction;
+        if (!action) return;
+        if (action === 'close') closeFieldCard(true);
+        else if (action === 'duplicate') { cardCommit?.(); duplicateWorkflowField(arrayValue(visualHandle?.selection?.())[0]); }
+        else openFieldSettings('', action);
+      });
+      visualHandle.root.appendChild(fieldActions);
       requestAnimationFrame(positionFieldActions);
     }
+
+    // While a field is dragged or resized its bar goes with it.
+    let dragFrame = 0;
+    function followPointer() {
+      cancelAnimationFrame(dragFrame);
+      const step = () => { positionFieldActions(); dragFrame = requestAnimationFrame(step); };
+      dragFrame = requestAnimationFrame(step);
+    }
+    function pointerDone() { if (!dragFrame) return; cancelAnimationFrame(dragFrame); dragFrame = 0; requestAnimationFrame(positionFieldActions); }
 
     function applyNodeValue(node, prop, value, source) {
       visualHandle?.apply?.({ type: 'node.set', node_id: node.id, prop, value });
@@ -740,6 +1011,7 @@
       designWidthPt: WORKFLOW_WIDTH_PT,
       sectionMaxWidthPx: WORKFLOW_MAX_WIDTH_PX,
       sectionWidthLocked: true,
+      paletteOver: true,
       pages,
       addSection: true,
       customTabs: [fieldsTab, ...arrayValue(objectValue(opts.chrome).customTabs)]
@@ -754,6 +1026,9 @@
       allowedModes: arrayValue(opts.allowedModes).length ? opts.allowedModes : ['visual', 'preview'],
       viewResponsiveDefault: 'manual',
       interactivePreview: true,
+      // The page is one 600px sheet: it is fitted to all the room there is, and a field is edited at the field (GP-738).
+      viewSheet: { maxZoom: WORKFLOW_MAX_FIT_ZOOM },
+      autoOpenPanel: false,
       sidePanels: [flowPanel, ...suppliedPanels],
       initialSidePanel: firstText(opts.initialSidePanel, 'flow'),
       elementContextItems(context) {
@@ -769,12 +1044,21 @@
         emitDefinition({ ...objectValue(meta), source: firstText(objectValue(meta).source, 'visual') });
       }
     });
-    visualHandle.on?.('selection', () => { renderFlowPanels(); requestAnimationFrame(positionFieldActions); });
-    visualHandle.on?.('change', () => requestAnimationFrame(positionFieldActions));
-    visualHandle.on?.('mode', (mode) => { renderFlowPanels(); renderPreviewNav(mode); requestAnimationFrame(positionFieldActions); });
+    const settle = () => requestAnimationFrame(() => { if (destroyed) return; followFieldCard(); positionFieldActions(); });
+    visualHandle.on?.('selection', () => { renderFlowPanels(); settle(); });
+    visualHandle.on?.('change', settle);
+    visualHandle.on?.('render', positionFieldActions);
+    visualHandle.on?.('moved', positionFieldActions);
+    visualHandle.on?.('mode', (mode) => { renderFlowPanels(); renderPreviewNav(mode); settle(); });
     mountFieldActions();
-    visualHandle.root?.addEventListener?.('scroll', positionFieldActions, true);
+    const canvas = canvasElement();
+    canvas?.addEventListener('scroll', positionFieldActions, { passive: true });
+    canvas?.addEventListener('pointerdown', followPointer);
+    ['pointerup', 'pointercancel', 'blur'].forEach((name) => global.addEventListener(name, pointerDone));
     global.addEventListener('resize', positionFieldActions);
+    const paletteTray = visualHandle.root?.querySelector?.('[data-ch-panel]');
+    const trayWatch = paletteTray && global.MutationObserver ? new MutationObserver(positionFieldActions) : null;
+    trayWatch?.observe(paletteTray, { attributes: true, attributeFilter: ['class'] });
     const canvasColumn = visualHandle.root?.querySelector?.('.fmwe-ch-canvas-column');
     if (canvasColumn) {
       previewNav = document.createElement('div');
@@ -806,7 +1090,9 @@
         if (destroyed) return;
         destroyed = true;
         flowHosts.clear();
-        visualHandle?.root?.removeEventListener?.('scroll', positionFieldActions, true);
+        cancelAnimationFrame(dragFrame);
+        trayWatch?.disconnect();
+        ['pointerup', 'pointercancel', 'blur'].forEach((name) => global.removeEventListener(name, pointerDone));
         global.removeEventListener('resize', positionFieldActions);
         fieldActions?.remove?.();
         fieldActions = null;
