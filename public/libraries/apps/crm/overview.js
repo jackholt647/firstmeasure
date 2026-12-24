@@ -607,9 +607,16 @@
 .crm-ov-phone .crm-ov-bd>.fm-stage-head .fm-stage-name>span{white-space:normal;overflow-wrap:anywhere}
 .crm-ov-bd-name{flex:1;min-width:0;font:inherit;font-weight:900;color:inherit;border:1px solid transparent;border-radius:6px;padding:1px 4px;margin:-2px -5px;background:none}
 .crm-ov-bd-name:focus{outline:none;border-color:var(--primary-readable,var(--primary,#d93025));background:var(--fm-surface,#fff)}
-.crm-ov-addauto{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:99px;background:none;color:var(--crm-muted,#667085);font:inherit;font-size:11px;padding:1px 7px;cursor:pointer;margin-left:auto}
-.crm-ov-addauto:hover,.crm-ov-addauto:focus-visible{border-style:solid;border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025));outline:none}
-.crm-ov-addauto.is-row{margin:4px 6px 6px auto}
+/* Add an automation (GP-736): a faint line with a + under a stage's automations, for whoever may edit the pipeline, edit
+   mode or not. Hover and focus bring it forward and name it; in a board's popover (a tray on a phone) it is always named. */
+.crm-ov-addauto{display:flex;align-items:center;gap:7px;width:100%;min-height:24px;margin:2px 0 0;padding:2px 6px;border:0;border-radius:7px;background:none;font:inherit;font-size:11px;font-weight:700;color:var(--crm-faint,#98a2b3);cursor:pointer}
+.crm-ov-addauto::before,.crm-ov-addauto::after{content:"";flex:1;height:1px;background:var(--crm-line-strong,#d0d5dd);opacity:.7}
+.crm-ov-addauto i{font-size:10px}
+.crm-ov-addauto span{display:none;white-space:nowrap}
+.crm-ov-addauto:hover span,.crm-ov-addauto:focus-visible span,.crm-ov-pop .crm-ov-addauto span{display:inline}
+.crm-ov-addauto:hover,.crm-ov-addauto:focus-visible{background:var(--crm-hover,#f2f4f7);color:var(--primary-readable,var(--primary,#d93025));outline:none}
+.crm-ov-addauto:hover::before,.crm-ov-addauto:hover::after,.crm-ov-addauto:focus-visible::before,.crm-ov-addauto:focus-visible::after{background:currentColor;opacity:.45}
+.crm-ov-phone .crm-ov-addauto,.crm-ov-pop .crm-ov-addauto{min-height:34px}
 /* The placeholder board and a board's edit state (Jack, 2026-12-15): dashed in the pipeline's colour, the name typed on
    it; the question, saving and an error sit under the name, never in a dialog. */
 .crm-ov-bd.is-draft{border-style:dashed;border-top-style:solid;border-color:var(--stage-color,#667085);background:color-mix(in srgb,var(--stage-color,#667085) 5%,var(--fm-surface,#fff));flex:0 0 auto}
@@ -1351,9 +1358,11 @@
     /** A board's automations by phase: two marks (when, then), the "when" and a short "then". Counts only when hidden. */
     function rowsHtml(list, total, owner, flat = false, nested = false){
       const L = ctx.L, esc = escHtml, M = Marks(), PH = PHASES();
-      // Edit mode: a + opens the automation editor for this stage (and the phase, where there is one).
-      const add = (phase, row) => owner?.stageId && canEdit(owner.p) && text(owner.p.template_id) ? `<button type="button" class="crm-ov-addauto${row ? ' is-row' : ''}" data-ov-add-auto="${esc([text(owner.p.template_id), owner.stageId, phase].join('|'))}" title="${esc(L('ov_add_automation', 'Add an automation'))}" aria-label="${esc(L('ov_add_automation', 'Add an automation'))}"><i class="fas fa-plus" aria-hidden="true"></i>${row ? esc(L('ov_add_automation_short', 'Automation')) : ''}</button>` : '';
-      if (!list.length) return total ? `<p class="crm-ov-bd-none"><i class="fas fa-bolt" aria-hidden="true"></i>${esc(autoCount(L, total))}${add('')}</p>` : `<p class="crm-ov-bd-none is-empty">${esc(L('ov_no_automations', 'No automations here'))}${add('')}</p>`;
+      // A + line under them opens the automation editor for a new automation on this stage. It needs the right to edit the
+      // pipeline, not edit mode (GP-736).
+      const addLabel = esc(L('ov_add_automation', 'Add an automation'));
+      const add = owner?.stageId && owner.p?.editable && text(owner.p.template_id) ? `<button type="button" class="crm-ov-addauto" data-ov-add-auto="${esc([text(owner.p.template_id), owner.stageId, ''].join('|'))}" title="${addLabel}" aria-label="${addLabel}"><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(L('ov_add_automation_short', 'Automation'))}</span></button>` : '';
+      if (!list.length) return (total ? `<p class="crm-ov-bd-none"><i class="fas fa-bolt" aria-hidden="true"></i>${esc(autoCount(L, total))}</p>` : `<p class="crm-ov-bd-none is-empty">${esc(L('ov_no_automations', 'No automations here'))}</p>`) + add;
       return ['enter', 'during', 'exit'].map((ph) => {
         const items = list.filter((a) => (PH[a.phase] ? a.phase : 'during') === ph);
         if (!items.length) return '';
@@ -1370,7 +1379,7 @@
           if (!nested || !outs.length) return row;
           return `${row}<ul class="crm-ov-outs">${outs.map((o) => `<li data-ov-refs="${esc(text(o.ref))}"><i class="fas fa-turn-up fa-rotate-90" aria-hidden="true"></i><span><b>${esc(text(o.title) || text(o.when))}</b>${arr(o.then).length ? `<small>${esc(arr(o.then).map(text).join(' · '))}</small>` : ''}</span></li>`).join('')}</ul>`;
         }).join('')}</div>`;
-      }).join('') + add('', true);
+      }).join('') + add;
     }
     function stageBoardHtml(p, s, k, end){
       if (s.draft && edit) return draftBoardHtml(p, s, k);
@@ -2477,6 +2486,8 @@
       body.addEventListener('click', (e) => {
         const row = e.target.closest('[data-ov-pop-auto]'), rec = row && rows[Number(row.dataset.ovPopAuto)];
         if (rec && text(rec.a?.ref)) { closeBoardPop(); openEditor({ ref: text(rec.a.ref) }, rec.a); return; }
+        const add = e.target.closest('[data-ov-add-auto]');
+        if (add) { closeBoardPop(); addAutomation(add); return; }
         const show = e.target.closest('[data-ov-pop-rows]');
         if (show) { const [field, value, label] = JSON.parse(show.dataset.ovPopRows); closeBoardPop(); ctx.showRows?.({ field, value, label }); return; }
         if (e.target.closest('[data-ov-pop-lost]')) { closeBoardPop(); ctx.showLost?.(); return; }
@@ -2501,7 +2512,7 @@
         const start = autoRows.length, html = rowsHtml(list, total, owner, false, true), mine = autoRows.splice(start);
         mine.forEach((rec) => rows.push(rec));
         let n = -1;
-        return html.replace(/data-ov-auto="\d+"/g, () => `data-ov-pop-auto="${++n}"`).replace(/<button type="button" class="crm-ov-addauto[\s\S]*?<\/button>/g, '');
+        return html.replace(/data-ov-auto="\d+"/g, () => `data-ov-pop-auto="${++n}"`);
       };
       const leadsWord = (n) => L('ov_pop_leads', '{n} leads', { n: Number(n) || 0 });
       if (el.dataset.ovStage) {
@@ -2582,7 +2593,7 @@
       if (t.closest('[data-ov-retry]') && edit?.phase === 'error') { submit(); return true; }
       if (t.closest('[data-ov-draft-cancel]') && edit) { cancelEdit(); return true; }
       const add = t.closest('[data-ov-add-auto]');
-      if (add) { const [template, stage, phase] = add.dataset.ovAddAuto.split('|'); openEditor({ scope_template_id: template, stage_id: stage, ...(phase ? { phase } : {}) }); return true; }
+      if (add) { addAutomation(add); return true; }
       if (t.closest('.crm-ov-bd.is-draft, .crm-ov-bd-state')) return true;
       return false;
     }
@@ -2764,6 +2775,8 @@
         for (const x of allPipelines()) { const was = before.get(text(x.template_id)); if (was && Number(x.revision) > was) remember(text(x.template_id), was, Number(x.revision), ctx.L('ov_did_automation', 'Changed automations')); }
       }) });
     }
+    /** A new automation on the stage whose + line was clicked (on its board or in its popover). */
+    function addAutomation(el){ const [template, stage, phase] = el.dataset.ovAddAuto.split('|'); openEditor({ scope_template_id: template, stage_id: stage, ...(phase ? { phase } : {}) }); }
     function reread(){ glideNext = true; return Promise.resolve(ctx.reloadMap?.()); }
     /** A small panel by the control: the dashboard's popover (a tray on a phone, through the same layer). */
     function ask(anchor, html, wire, width = 300){
