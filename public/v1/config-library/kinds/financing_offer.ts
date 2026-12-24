@@ -57,6 +57,7 @@ export const financingOfferKind: LibraryKind<FinancingOffer> = {
   idPattern: /^[a-z][a-z0-9_]{1,59}$/,
   schema: schema as unknown as LibraryKind<FinancingOffer>["schema"],
   titleOf: (data) => `${data.provider}: ${data.product}`,
+  assetsOf: (data) => data.logo ? [data.logo.replace(/^asset:/, "")] : [],
   validate(data) {
     const errors: string[] = [];
     try {
