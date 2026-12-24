@@ -34,7 +34,7 @@ test("model tests run blind attempts beside the project", async (t) => {
     });
     await t.test("they run within the limit, and a failure keeps its price but no secret", async () => {
       const running = new Set<string>(); await tests.tickModelTests(running, 3); assert.equal(running.size, 3); await settle(running); await tests.tickModelTests(running, 3); await settle(running);
-      const done = await read(runs[0]!.id), failed = await read(runs[2]!.id); assert.equal(done.status, "done"); assert.deepEqual(done.sketch, { w: 100, h: 50, faces: [[2, "0,0 100,0 100,50"]] }); assert.equal(failed.status, "failed"); assert.equal(failed.cost_usd, .05); assert.doesNotMatch(failed.reason, /secret123/);
+      const done = await read(runs[0]!.id), failed = await read(runs[2]!.id); assert.equal(done.status, "done"); assert.deepEqual(done.sketch, { v: 2, w: 100, h: 50, faces: [[2, "0,0 100,0 100,50"]] }); assert.equal(failed.status, "failed"); assert.equal(failed.cost_usd, .05); assert.doesNotMatch(failed.reason, /secret123/);
       assert.equal((await internal.listInternalDocuments("model_test_open")).length, 0);
     });
     await t.test("one cut off by a restart starts again, one still beating is left alone", async () => {
@@ -51,6 +51,12 @@ test("model tests run blind attempts beside the project", async (t) => {
     await t.test("pictures for the fix window do not wait for attempts", async () => {
       await internal.saveInternalDocument("model_test_open", `views-${id}`, { data: { id: `views-${id}`, kind: "views", project_id: id } }); const running = new Set<string>(["x"]); await tests.tickModelTests(running, 1); running.delete("x"); await settle(running);
       assert.equal(((await internal.readInternalDocument("model_test_views", id))?.data as Json).status, "ready"); assert.ok(((await internal.readInternalDocument("model_test_views", `${id}-height`))?.data as Json).image); assert.equal((await internal.listInternalDocuments("model_test_open")).length, 0);
+    });
+    await t.test("a sketch keeps the holes a lower roof shows through, and old sketches are redrawn", async () => {
+      const sq = (a: number, b: number) => [{ x: a, y: a }, { x: b, y: a }, { x: b, y: b }, { x: a, y: b }], points = [...sq(0, 100), ...sq(20, 40), ...sq(60, 70)], face = { layer: 2, pointIndices: [0, 1, 2, 3], holeIndices: [[4, 5, 6, 7], [8, 9, 10, 11]] };
+      const connections = [[8, 9], [9, 10], [10, 11], [11, 8]].map(([startIdx, endIdx]) => ({ startIdx, endIdx, type: "skylight" })), s = tests.sketchOf({ points, connections, manualFaces: [face, { layer: 1, pointIndices: [4, 5, 6, 7] }] })!;
+      assert.deepEqual(s.faces, [[1, "20,20 40,20 40,40 20,40"], [2, "0,0 100,0 100,100 0,100", "20,20 40,20 40,40 20,40"]]);
+      const old = (await read(runs[0]!.id as string)).sketch; await internal.saveInternalDocument("model_test_runs", runs[0]!.id as string, { data: { ...(await read(runs[0]!.id as string)), sketch: { w: 1, h: 1, faces: [] } } }); await tests.redrawSketches(); assert.deepEqual((await read(runs[0]!.id as string)).sketch, old);
     });
     await t.test("the project is untouched", async () => { assert.equal(JSON.stringify(await storage.readManifest(id)), before); assert.equal((await storage.readAppMetadata(id).catch(() => null) as Record<string, unknown> | null)?.geometry, undefined); });
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => null); }

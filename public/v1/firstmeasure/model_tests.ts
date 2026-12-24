@@ -30,11 +30,15 @@ const one = async (collection: string, id: string) => record((await readInternal
 const patchRun = (id: string, patch: Json) => saveInternalDocument(RUNS, id, { data: { ...patch, updated_at: now() } });
 
 /** The outlines of a drawing's faces in a 100-wide box, for a small picture of it. */
+const SKETCH_V = 2; // raise it when sketches change: older ones are drawn again the next time the page asks
 export function sketchOf(geometry: unknown) {
   const g = record(geometry), points = list(g.points).map(record), faces = list(g.manualFaces).map(record).filter((f) => list(f.pointIndices).length > 2);
   const used = faces.flatMap((f) => list(f.pointIndices).map((i) => points[Number(i)])).filter(Boolean) as Json[]; if (!used.length) return null;
-  const xs = used.map((p) => Number(p.x)), ys = used.map((p) => Number(p.y)), x0 = Math.min(...xs), y0 = Math.min(...ys), k = 100 / (Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0) || 1), n = (v: number) => Math.round(v * 10) / 10;
-  return { w: n((Math.max(...xs) - x0) * k), h: n((Math.max(...ys) - y0) * k), faces: faces.map((f) => [Number(f.layer) || 1, list(f.pointIndices).map((i) => { const p = points[Number(i)]; return p ? `${n((Number(p.x) - x0) * k)},${n((Number(p.y) - y0) * k)}` : ""; }).join(" ")]).sort((a, b) => Number(a[0]) - Number(b[0])) };
+  const xs = used.map((p) => Number(p.x)), ys = used.map((p) => Number(p.y)), x0 = Math.min(...xs), y0 = Math.min(...ys), boxed = new Set(list(g.connections).map(record).filter((c) => /chimney|skylight/.test(text(c.type))).flatMap((c) => [Number(c.startIdx), Number(c.endIdx)])), k = 100 / (Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0) || 1), n = (v: number) => Math.round(v * 10) / 10;
+  const ring = (ids: unknown) => list(ids).map((i) => { const p = points[Number(i)]; return p ? `${n((Number(p.x) - x0) * k)},${n((Number(p.y) - y0) * k)}` : ""; }).join(" ");
+  // A lower roof can show through a hole in a higher one, so real holes are kept; chimneys and skylights are not holes in the roof.
+  const holes = (f: Json) => list(f.holeIndices).filter((h) => list(h).length > 2 && !list(h).every((i) => boxed.has(Number(i)))).map(ring);
+  return { v: SKETCH_V, w: n((Math.max(...xs) - x0) * k), h: n((Math.max(...ys) - y0) * k), faces: faces.map((f) => [Number(f.layer) || 1, ring(f.pointIndices), ...holes(f)]).sort((a, b) => Number(a[0]) - Number(b[0])) };
 }
 
 /** What each paid answer cost, without the long lists of remarks. */
@@ -155,9 +159,15 @@ export async function tickModelTests(running: Set<string>, limit: number) {
   }
 }
 
+/** Attempts keep a small sketch of their drawing. Ones made by an older version of `sketchOf` are made again. */
+export async function redrawSketches() {
+  await Promise.all((await all(RUNS)).filter((r) => r.sketch && record(r.sketch).v !== SKETCH_V).map(async (r) => { const sketch = sketchOf(record((await one(DRAWINGS, text(r.id))).metadata).geometry); await patchRun(text(r.id), { sketch: sketch ?? { ...record(r.sketch), v: SKETCH_V } }); }));
+}
+
 export function startModelTests(app: FastifyInstance) {
   // `?runs=1` leaves out the properties, for a page that is only waiting for attempts.
   app.get("/admin/model-tests", async (request) => {
+    await redrawSketches();
     const only = record(request.query).runs === "1", [runs, notes, options, places] = await Promise.all([all(RUNS), all(NOTES), one(STATE, "options"), only ? null : houses()]);
     return { ok: true, runs: runs.map(brief).sort((a, b) => text((a as Json).created_at).localeCompare(text((b as Json).created_at))), notes, options, ...(places ? { houses: places } : {}) };
   });
