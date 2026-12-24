@@ -35,6 +35,9 @@ window.PlatformCommerce.onReady(async function(){
   function gutterReportAddonPrice(){ const value=reportExpeditePropertyKey===reportPropertyKey()?reportPropertyPrices?.gutters:null; return value!=null && Number.isFinite(Number(value))?Number(value):window.PlatformCommerce.price('gutters'); }
   const WEATHER_REPORT_ADDON = window.PlatformCommerce.price('weather');
   const EXPEDITE_FEE_PERCENT = 115;
+  // Christmas 2026: closed 8 PM December 24 to 8 AM December 26, Pacific; it starts and ends by itself. The server
+  // refuses expediting for the same hours (v1/firstmeasure/order_closure.ts): change both together.
+  const REPORT_CLOSURE = { starts: Date.parse('2026-12-24T20:00:00-08:00'), ends: Date.parse('2026-12-26T08:00:00-08:00') };
   const MAX_PINS_RESIDENTIAL = 5;
   const MAX_PINS_PER_STRUCTURE_REPORT = 10;
   const PENDING_ORDER_KEY = 'fm_pending_order_v1';
@@ -443,6 +446,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-after-hours{display:none;align-items:center;gap:9px;margin:0 0 6px;padding:12px 14px;border-radius:18px;background:#fff7e6;border:1px solid rgba(245,158,11,.24);font-size:12.5px;font-weight:800;color:#9a6700;line-height:1.45}
     .r-after-hours.visible{display:flex}
     .r-overlay.mobile-order:not(.mobile-order-location) .r-after-hours,.r-overlay.exteriors-photos .r-after-hours{display:none!important}
+    .r-overlay.mobile-order .r-after-hours{padding-right:44px}
     .r-step{border:0;background:transparent;border-radius:0;box-shadow:none;overflow:visible;transition:opacity .34s cubic-bezier(.22,1,.36,1),margin .34s cubic-bezier(.22,1,.36,1)}
     .r-step + .r-step{border-top:0}
     .r-step:hover{transform:none;box-shadow:none}
@@ -6353,8 +6357,15 @@ window.PlatformCommerce.onReady(async function(){
     return `${formatTurnaroundTime(addMinutes(now, option.startMinutes))} - ${formatTurnaroundTime(addMinutes(now, option.endMinutes))}`;
   }
 
+  // While closed, a delivery after the reopening names its day: "By Sat 3:00 PM".
+  function reportPromiseTime(date){
+    const time = formatTurnaroundTime(date);
+    if (!reportOrderingClosed() || date.getTime() < REPORT_CLOSURE.ends) return time;
+    return `${date.toLocaleDateString(globalThis.PlatformLanguage?.formatLocale?.("en-US") || "en-US", { weekday: 'short' })} ${time}`;
+  }
+
   function reportCustomerPromiseLabelFromDate(date){
-    return date && !Number.isNaN(date.getTime()) ? (globalThis.PlatformLanguage?.text("project-request","delivery_by","By {time}",{time:formatTurnaroundTime(date)}) ?? `By ${formatTurnaroundTime(date)}`) : '';
+    return date && !Number.isNaN(date.getTime()) ? (globalThis.PlatformLanguage?.text("project-request","delivery_by","By {time}",{time:reportPromiseTime(date)}) ?? `By ${reportPromiseTime(date)}`) : '';
   }
 
   function reportCustomerPromiseLabelFromWindow(windowLabel){
@@ -6800,7 +6811,7 @@ window.PlatformCommerce.onReady(async function(){
   function selectedReportExpeditePayload(){
     const option = selectedReportExpediteOption();
     if (!option) return {};
-    const now = new Date();
+    const now = reportOrderingClosed() && !option.expedited ? new Date(REPORT_CLOSURE.ends) : new Date();
     const start = option.due_window_start ? new Date(option.due_window_start) : (option.startMinutes == null ? null : addMinutes(now, option.startMinutes));
     const end = option.due_window_end ? new Date(option.due_window_end) : (option.endMinutes == null ? null : addMinutes(now, option.endMinutes));
     const productionDeadline = option.production_deadline_at
@@ -6911,14 +6922,14 @@ window.PlatformCommerce.onReady(async function(){
     if (optionsMount) {
       const selectedOption = selectedReportExpediteOption();
       const pricingReady = reportExpeditePricingReady();
-      optionsMount.innerHTML = reportExpediteOptions.map((option) => {
+      optionsMount.innerHTML = reportExpediteOptions.filter((option) => !closed || !option.expedited).map((option) => {
         const isStandard = option.key === defaultOption?.key;
         const selected = selectedOption?.key === option.key;
         const disabled = option.expedited && (closed || !pricingReady);
-        const name = isStandard
+        const name = closed ? closedDeliveryName() : isStandard
           ? (globalThis.PlatformLanguage?.text("project-request","standard_delivery_duration","Standard Delivery - {duration}",{duration:reportExpediteDurationLabel(option)}) ?? `Standard Delivery - ${reportExpediteDurationLabel(option)}`)
           : reportExpediteDurationLabel(option);
-        const window = reportExpediteCustomerPromiseLabel(option);
+        const window = closed ? closedDeliveryDetail() : reportExpediteCustomerPromiseLabel(option);
         const priceText = option.expedited && !pricingReady ? '' : reportExpediteDeltaLabel(option, selectedType);
         const windowCompact = window.length >= 16 || priceText.length >= 5 ? ' compact' : '';
         return `
@@ -10351,7 +10362,7 @@ window.PlatformCommerce.onReady(async function(){
       setActivePreviewTab('map');
     }
     syncReportExpediteMinuteRefresh();
-    window.Portal.ExteriorOrder?.sync({type:selectedType,count:pinCount(),pins:getMarkersData(),showMap:()=>setActivePreviewTab('map'),showPhotos:()=>setActivePreviewTab('photos'),syncPhotoTabs:()=>syncProjectViewerTabs(),updateMobilePager:()=>syncMobileOrderPagination(),setMobileOrderPage:step=>setMobileOrderPage(step),locationConfirmed,closed:reportOrderingClosed(),setPinConfirmed:value=>{locationConfirmed=!!value;renderConfirm();},getNotes:()=>$('#rTechNotes')?.value||'',setNotes:value=>{if($('#rTechNotes'))$('#rTechNotes').value=value;},getCc:()=>collectCcEmails(),getContacts:()=>collectContacts(),getAddress:()=>($('#rAddress')?.value||'').trim(),getTypeLabel:()=>TYPE_META[selectedType]?.label||selectedType,getInternalNotes:()=>($('#rProjectNotes')?.value||'').trim()||legacyProjectNotesText(),showInfo:key=>showAddonInfoModal(key),infoHtml:key=>reportAddonInfoHtml(key),hoverInfo:element=>showAddonInfoPopout(element),hideInfo:()=>hideAddonInfoPopout(120),ordered:hasReportOrdered(),orderWorkflow:requestedWorkflow==='report',mobileOrder,addressSelected,typeTransitioning:mobileTypeTransitioning,refresh:()=>renderWorkflowState(),submit:()=>onSubmit({preventDefault(){}})});
+    window.Portal.ExteriorOrder?.sync({type:selectedType,count:pinCount(),pins:getMarkersData(),showMap:()=>setActivePreviewTab('map'),showPhotos:()=>setActivePreviewTab('photos'),syncPhotoTabs:()=>syncProjectViewerTabs(),updateMobilePager:()=>syncMobileOrderPagination(),setMobileOrderPage:step=>setMobileOrderPage(step),locationConfirmed,closed:reportOrderingClosed(),closedNotice:getAfterHoursMessage(),closedDeliveryName:closedDeliveryName(),closedDeliveryDetail:closedDeliveryDetail(),setPinConfirmed:value=>{locationConfirmed=!!value;renderConfirm();},getNotes:()=>$('#rTechNotes')?.value||'',setNotes:value=>{if($('#rTechNotes'))$('#rTechNotes').value=value;},getCc:()=>collectCcEmails(),getContacts:()=>collectContacts(),getAddress:()=>($('#rAddress')?.value||'').trim(),getTypeLabel:()=>TYPE_META[selectedType]?.label||selectedType,getInternalNotes:()=>($('#rProjectNotes')?.value||'').trim()||legacyProjectNotesText(),showInfo:key=>showAddonInfoModal(key),infoHtml:key=>reportAddonInfoHtml(key),hoverInfo:element=>showAddonInfoPopout(element),hideInfo:()=>hideAddonInfoPopout(120),ordered:hasReportOrdered(),orderWorkflow:requestedWorkflow==='report',mobileOrder,addressSelected,typeTransitioning:mobileTypeTransitioning,refresh:()=>renderWorkflowState(),submit:()=>onSubmit({preventDefault(){}})});
     if (mobileOrder) {
       renderConfirm();
       const confirm = $('#rConfirm');
@@ -10413,13 +10424,16 @@ window.PlatformCommerce.onReady(async function(){
   }
 
   function getAfterHoursMessage(){
-    // Reports and rush ordering operate around the clock.
-    return null;
+    const now = Date.now();
+    if (now < REPORT_CLOSURE.starts || now >= REPORT_CLOSURE.ends) return null; // Otherwise reports run around the clock.
+    return globalThis.PlatformLanguage?.text("project-request","holiday_closed_notice","We’re closed for Christmas. Reports ordered now will be processed when we reopen Saturday, December 26.") ?? "We’re closed for Christmas. Reports ordered now will be processed when we reopen Saturday, December 26.";
   }
+  function closedDeliveryName(){ return globalThis.PlatformLanguage?.text("project-request","standard_delivery","Standard Delivery") ?? "Standard Delivery"; }
+  function closedDeliveryDetail(){ return globalThis.PlatformLanguage?.text("project-request","holiday_closed_processing","Processing starts Saturday, 8:00 AM PT") ?? "Processing starts Saturday, 8:00 AM PT"; }
 
   function renderAfterHoursNotice(){
     const onFirstPage = !shouldUseMobileOrderPagination() || mobileOrderPage === 'location';
-    const ahMsg = onFirstPage && (hasSelectedAddons() || window.Portal.ExteriorOrder?.active()) ? getAfterHoursMessage()?.replace(/Roof reports/g, 'Reports') : null;
+    const ahMsg = onFirstPage && (hasSelectedAddons() || window.Portal.ExteriorOrder?.active()) ? getAfterHoursMessage() : null;
     const message = $('#rAfterHoursMsg');
     const notice = $('#rAfterHours');
     if (!message || !notice) return;
@@ -12290,7 +12304,13 @@ window.PlatformCommerce.onReady(async function(){
 
   window.addEventListener('fm:perms:updated', updateButtonVisibility);
   for(const type of ['fm:perms:updated','fm:platform-session:updated','fm:projects:refresh','fm:custom-fields:definitions-updated','fm:priority-fields:updated','fm:app-flags:updated'])window.addEventListener(type,()=>{priorityFieldStates.clear();renderProjectStageBar();});
-  window.setInterval(()=>{if(!document.hidden && document.getElementById('rOverlay')?.classList.contains('active'))renderProjectStageBar();},10000);
+  let shownClosed = reportOrderingClosed();
+  window.setInterval(()=>{
+    if(document.hidden || !document.getElementById('rOverlay')?.classList.contains('active'))return;
+    renderProjectStageBar();
+    // An order window left open across closing or reopening follows it.
+    if(shownClosed!==reportOrderingClosed()){shownClosed=!shownClosed;invalidateReportExpediteOptions();renderWorkflowState();}
+  },10000);
   window.addEventListener('fm:custom-fields:definitions-loaded', () => {
     if ($('#rOverlay')?.classList.contains('active')) renderProjectCustomFields();
   });

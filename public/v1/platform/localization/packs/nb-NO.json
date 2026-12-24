@@ -4411,7 +4411,10 @@
     "measurement_status_ready_body": "Åpne rapporten for å se målene for dette prosjektet.",
     "measurement_status_open": "Vis rapport",
     "measurement_status_manual": "Legg inn mål manuelt",
-    "measurement_status_failed": "Kunne ikke oppdatere rapportbestillingen"
+    "measurement_status_failed": "Kunne ikke oppdatere rapportbestillingen",
+    "holiday_closed_notice": "Vi holder julestengt. Rapporter som bestilles nå, behandles når vi åpner igjen lørdag 26. desember.",
+    "holiday_closed_processing": "Behandlingen starter lørdag kl. 08.00 (PT)",
+    "standard_delivery": "Standardlevering"
   },
   "project-schedule": {
     "m_88e13d64071885": "Planlegging låst",

@@ -5,6 +5,7 @@ import { readMediaMetadata } from "../platform/storage.js";
 import { FirstMeasureError } from "./errors.js";
 import { currentExpeditePricing, pricingContext } from "./pricing_config.js";
 import { buildReportExpediteOptions } from "./expedite.js";
+import { assertExpeditingOpen, orderingClosed as closedAt, orderWorkStart } from "./order_closure.js";
 export const EXTERIOR_VIEWS = ["front", "front-right", "right", "back-right", "back", "back-left", "left", "front-left"] as const;
 export const isCustomerExteriorId = (id:unknown) => /^exteriors_[a-f0-9]{32}$/.test(String(id ?? ""));
 // The project types a Full Exterior can be ordered for. A Full Exterior rejected as another type says so and offers
@@ -31,7 +32,7 @@ export function exteriorQuote(count=1) {
   // The quote's revision also names its market (and a USD account's euro rate), so an order or upgrade priced in
   // another market, or at another rate, is refused as "prices changed". The market part is 0 in the US and Canada.
   const revision=(pricingContext.getStore()?.revision ?? 0)+reportMarketRevision()*1000;
-  const orderingClosed=false; // Reports are processed 24/7.
+  const orderingClosed=closedAt(now); // Otherwise reports are processed 24/7.
   const roof=buildReportExpediteOptions({now}).options[0]!;
   const ratio=Math.max(0,Math.min(1,((roof.estimated_wait_minutes ?? 240)-240)/180));
   return {ordering_closed:orderingClosed,pricing_revision:revision,structure_count:count,base_price:config.exteriors_base_price,
@@ -42,7 +43,7 @@ export function exteriorQuote(count=1) {
       .filter(o=>o.key==="exteriors_standard" || reportExpeditingAllowed())
       .map(o=>({...o,unit_price:Math.round((config.exteriors_base_price+o.fee)*100)/100,
         amount:Math.round((config.exteriors_base_price+o.fee)*100)/100,
-        deadline:new Date(now.getTime()+o.minutes*60000).toISOString()}))};
+        deadline:new Date((o.key==="exteriors_standard"?orderWorkStart(now):now).getTime()+o.minutes*60000).toISOString()}))};
 }
 export const EXTERIOR_ORBITAL_VIDEO = "orbital_video";
 export const EXTERIOR_VIDEO_MAX_BYTES = 120*1024*1024;
@@ -82,7 +83,7 @@ export async function validateExteriorOrder(orgId:string, body:Record<string,unk
   assertCommercialRevision(body);
   if(Number(body.report_pricing_revision)!==quote.pricing_revision) throw new FirstMeasureError("pricing_changed",409,"Prices changed. Refresh the delivery options before ordering.");
   const option=quote.options.find(o=>o.key===body.report_expedite_option);
-  if(quote.ordering_closed && option && option.key!=="exteriors_standard") throw new FirstMeasureError("exteriors_closed",409,"Expedited delivery is unavailable while closed. Choose standard delivery.");
+  if(quote.ordering_closed && option && option.key!=="exteriors_standard") assertExpeditingOpen();
   if(!option) throw new FirstMeasureError("invalid_delivery",400,"Choose a full-house delivery option.");
   return {quote,option,references};
 }

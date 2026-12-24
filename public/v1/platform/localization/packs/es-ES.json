@@ -4403,7 +4403,10 @@
     "measurement_status_ready_body": "Abre el informe para ver las mediciones de este proyecto.",
     "measurement_status_open": "Ver informe",
     "measurement_status_manual": "Añadir mediciones manualmente",
-    "measurement_status_failed": "No se ha podido actualizar el pedido del informe"
+    "measurement_status_failed": "No se ha podido actualizar el pedido del informe",
+    "holiday_closed_notice": "Estamos cerrados por Navidad. Los informes que se pidan ahora se procesarán cuando volvamos a abrir el sábado 26 de diciembre.",
+    "holiday_closed_processing": "El procesamiento empieza el sábado a las 8:00 (PT)",
+    "standard_delivery": "Entrega estándar"
   },
   "project-schedule": {
     "m_88e13d64071885": "Horario bloqueado",

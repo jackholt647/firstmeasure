@@ -37,6 +37,7 @@ import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
 import { runPostgresPlatformHeartbeat } from "./heartbeat_postgres.js";
 import { buildReportExpediteOptions, isExpeditedReportExpediteKey, normalizeReportExpediteKey, reportExpediteBaseUnitPrice } from "../firstmeasure/expedite.js";
 import { assertReportPricingRevision } from "../firstmeasure/pricing.js";
+import { assertExpeditingOpen } from "../firstmeasure/order_closure.js";
 import {
   firstMeasureReportAmount as sharedFirstMeasureReportAmount,
   firstMeasureReportCharge as sharedFirstMeasureReportCharge
@@ -12169,6 +12170,7 @@ async function portalExpediteQueuedProjectForMarket(portal: PortalCaller, body: 
   const pinCount = Math.max(1, Array.isArray(manifest.pins) ? manifest.pins.length : 1);
   const exteriorPrices = exterior ? exteriorQuote(pinCount) : null;
   if (exteriorPrices) {
+    if (exteriorPrices.ordering_closed) assertExpeditingOpen();
     assertCommercialRevision(body);
     if (Number(body.report_pricing_revision) !== exteriorPrices.pricing_revision) throw badRequest("pricing_changed", "Prices changed. Refresh the delivery options before expediting.");
   }

@@ -1,7 +1,8 @@
 import { reportPrice, reportGutterPrice, internationalReportMarket, reportMarketRevision, assertCommercialRevision } from "../commerce/profile.js";
-import { buildReportExpediteOptions, normalizeReportExpediteKey, reportExpediteBaseUnitPrice } from "./expedite.js";
+import { buildReportExpediteOptions, isExpeditedReportExpediteKey, normalizeReportExpediteKey, reportExpediteBaseUnitPrice } from "./expedite.js";
 import { pricingContext } from "./pricing_config.js";
 import { FirstMeasureError } from "./errors.js";
+import { assertExpeditingOpen } from "./order_closure.js";
 
 export type FirstMeasureReportPricingInput = {
   project_type?: unknown;
@@ -84,6 +85,7 @@ export function firstMeasureReportExpediteDiscount(input: FirstMeasureReportPric
 }
 
 export function assertReportPricingRevision(input: FirstMeasureReportPricingInput) {
+  if (isExpeditedReportExpediteKey(input.report_expedite_option)) assertExpeditingOpen();
   assertCommercialRevision(input);
   if (internationalReportMarket() && Number(input.report_market_revision) !== reportMarketRevision()) {
     throw new FirstMeasureError("pricing_changed", 409, "International report prices changed. Refresh the quote before ordering.");

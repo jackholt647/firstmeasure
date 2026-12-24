@@ -4403,7 +4403,10 @@
     "measurement_status_ready_body": "Öffne den Bericht, um die Aufmaße dieses Projekts zu sehen.",
     "measurement_status_open": "Bericht anzeigen",
     "measurement_status_manual": "Aufmaße manuell hinzufügen",
-    "measurement_status_failed": "Die Berichtsbestellung konnte nicht aktualisiert werden"
+    "measurement_status_failed": "Die Berichtsbestellung konnte nicht aktualisiert werden",
+    "holiday_closed_notice": "Über Weihnachten haben wir geschlossen. Jetzt bestellte Berichte werden bearbeitet, sobald wir am Samstag, 26. Dezember, wieder öffnen.",
+    "holiday_closed_processing": "Bearbeitung ab Samstag, 8:00 Uhr (PT)",
+    "standard_delivery": "Standardlieferung"
   },
   "project-schedule": {
     "m_88e13d64071885": "Termin gesperrt",

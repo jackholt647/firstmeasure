@@ -4183,7 +4183,10 @@
     "measurement_status_ready_body": "Otevřete zprávu a zobrazte měření tohoto projektu.",
     "measurement_status_open": "Zobrazit zprávu",
     "measurement_status_manual": "Přidat měření ručně",
-    "measurement_status_failed": "Objednávku zprávy se nepodařilo aktualizovat"
+    "measurement_status_failed": "Objednávku zprávy se nepodařilo aktualizovat",
+    "holiday_closed_notice": "Přes Vánoce máme zavřeno. Reporty objednané nyní zpracujeme, až v sobotu 26. prosince znovu otevřeme.",
+    "holiday_closed_processing": "Zpracování začne v sobotu v 8:00 (PT)",
+    "standard_delivery": "Standardní doručení"
   },
   "project-schedule": {
     "m_88e13d64071885": "Rozvrh je uzamčen",

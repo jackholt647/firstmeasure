@@ -4403,7 +4403,10 @@
     "measurement_status_ready_body": "Åbn rapporten for at se opmålingerne for dette projekt.",
     "measurement_status_open": "Se rapport",
     "measurement_status_manual": "Tilføj opmålinger manuelt",
-    "measurement_status_failed": "Rapportbestillingen kunne ikke opdateres"
+    "measurement_status_failed": "Rapportbestillingen kunne ikke opdateres",
+    "holiday_closed_notice": "Vi holder juleferielukket. Rapporter, der bestilles nu, behandles, når vi åbner igen lørdag den 26. december.",
+    "holiday_closed_processing": "Behandlingen starter lørdag kl. 8.00 (PT)",
+    "standard_delivery": "Standardlevering"
   },
   "project-schedule": {
     "m_88e13d64071885": "Tidsplan låst",

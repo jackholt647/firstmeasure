@@ -4415,7 +4415,10 @@
     "measurement_status_ready_body": "Abra o relatório para ver as medições deste projeto.",
     "measurement_status_open": "Ver relatório",
     "measurement_status_manual": "Adicionar medições manualmente",
-    "measurement_status_failed": "Não foi possível atualizar o pedido de relatório"
+    "measurement_status_failed": "Não foi possível atualizar o pedido de relatório",
+    "holiday_closed_notice": "Estamos fechados para o Natal. Os relatórios pedidos agora serão processados quando reabrirmos no sábado, 26 de dezembro.",
+    "holiday_closed_processing": "O processamento começa no sábado, às 8h (PT)",
+    "standard_delivery": "Entrega padrão"
   },
   "project-schedule": {
     "m_88e13d64071885": "Agenda bloqueada",

@@ -4243,7 +4243,10 @@
     "measurement_status_ready_body": "Otwórz raport, aby zobaczyć pomiary tego projektu.",
     "measurement_status_open": "Wyświetl raport",
     "measurement_status_manual": "Dodaj pomiary ręcznie",
-    "measurement_status_failed": "Nie udało się zaktualizować zamówienia raportu"
+    "measurement_status_failed": "Nie udało się zaktualizować zamówienia raportu",
+    "holiday_closed_notice": "W Boże Narodzenie mamy zamknięte. Raporty zamówione teraz zostaną przetworzone po ponownym otwarciu w sobotę 26 grudnia.",
+    "holiday_closed_processing": "Przetwarzanie rozpocznie się w sobotę o 8:00 (PT)",
+    "standard_delivery": "Dostawa standardowa"
   },
   "project-schedule": {
     "m_88e13d64071885": "Harmonogram zablokowany",

@@ -4403,7 +4403,10 @@
     "measurement_status_ready_body": "Atverkite ataskaitą, kad pamatytumėte šio projekto matavimus.",
     "measurement_status_open": "Peržiūrėti ataskaitą",
     "measurement_status_manual": "Įvesti matavimus rankiniu būdu",
-    "measurement_status_failed": "Nepavyko atnaujinti ataskaitos užsakymo"
+    "measurement_status_failed": "Nepavyko atnaujinti ataskaitos užsakymo",
+    "holiday_closed_notice": "Per Kalėdas nedirbame. Dabar užsakytas ataskaitas apdorosime, kai vėl atsidarysime šeštadienį, gruodžio 26 d.",
+    "holiday_closed_processing": "Apdorojimas prasidės šeštadienį 8:00 (PT)",
+    "standard_delivery": "Standartinis pristatymas"
   },
   "project-schedule": {
     "m_88e13d64071885": "Tvarkaraštis užrakintas",

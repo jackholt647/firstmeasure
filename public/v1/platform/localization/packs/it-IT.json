@@ -4231,7 +4231,10 @@
     "measurement_status_ready_body": "Apri il report per vedere le misurazioni di questo progetto.",
     "measurement_status_open": "Visualizza report",
     "measurement_status_manual": "Aggiungi misurazioni manualmente",
-    "measurement_status_failed": "Impossibile aggiornare l'ordine del report"
+    "measurement_status_failed": "Impossibile aggiornare l'ordine del report",
+    "holiday_closed_notice": "Siamo chiusi per Natale. I report ordinati ora saranno elaborati alla riapertura, sabato 26 dicembre.",
+    "holiday_closed_processing": "L’elaborazione inizia sabato alle 8:00 (PT)",
+    "standard_delivery": "Consegna standard"
   },
   "project-schedule": {
     "m_88e13d64071885": "Calendario bloccato",

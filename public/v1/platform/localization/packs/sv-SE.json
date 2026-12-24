@@ -4235,7 +4235,10 @@
     "measurement_status_ready_body": "Öppna rapporten för att se projektets mått.",
     "measurement_status_open": "Visa rapport",
     "measurement_status_manual": "Lägg till mått manuellt",
-    "measurement_status_failed": "Det gick inte att uppdatera rapportbeställningen"
+    "measurement_status_failed": "Det gick inte att uppdatera rapportbeställningen",
+    "holiday_closed_notice": "Vi har stängt under julen. Rapporter som beställs nu behandlas när vi öppnar igen lördagen den 26 december.",
+    "holiday_closed_processing": "Behandlingen startar lördag kl. 08.00 (PT)",
+    "standard_delivery": "Standardleverans"
   },
   "project-schedule": {
     "m_88e13d64071885": "Schemat är låst",

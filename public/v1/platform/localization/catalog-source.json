@@ -6940,7 +6940,10 @@
     "measurement_status_ready_body": "Open the report to see this project's measurements.",
     "measurement_status_open": "View report",
     "measurement_status_manual": "Add measurements manually",
-    "measurement_status_failed": "Could not update the report order"
+    "measurement_status_failed": "Could not update the report order",
+    "holiday_closed_notice": "We’re closed for Christmas. Reports ordered now will be processed when we reopen Saturday, December 26.",
+    "holiday_closed_processing": "Processing starts Saturday, 8:00 AM PT",
+    "standard_delivery": "Standard Delivery"
   },
   "project-schedule": {
     "m_88e13d64071885": "Schedule locked",

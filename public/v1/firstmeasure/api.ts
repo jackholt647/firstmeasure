@@ -87,7 +87,7 @@ import {
 import { FirstMeasureError, badRequest, conflict, notFound } from "./errors.js";
 import { QUEUE_EMPTY_CODE, QUEUE_EMPTY_MESSAGE, admitClaimAttempt } from "./claim-rate-limit.js";
 
-import { buildReportExpediteOptions, isExpeditedReportExpediteKey, normalizeReportExpediteKey, reportExpeditePriorityLevel, REPORT_EXPEDITE_1_3_KEY, REPORT_EXPEDITE_STANDARD_KEY, REPORT_EXPEDITE_UNDER_1_KEY } from "./expedite.js";
+import { buildReportExpediteOptions, customerReportExpediteOptions, isExpeditedReportExpediteKey, normalizeReportExpediteKey, reportExpeditePriorityLevel, REPORT_EXPEDITE_1_3_KEY, REPORT_EXPEDITE_STANDARD_KEY, REPORT_EXPEDITE_UNDER_1_KEY } from "./expedite.js";
 
 import {
 
@@ -1679,7 +1679,7 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
 
     const query = asRecord(request.query);
 
-    return withReportPropertyMarket(query, country => ({ ...buildReportExpediteOptions({ projectType: query.project_type, structureCount: query.structure_count ?? query.structures ?? query.pin_count }), property_country: country }), false);
+    return withReportPropertyMarket(query, country => ({ ...customerReportExpediteOptions({ projectType: query.project_type, structureCount: query.structure_count ?? query.structures ?? query.pin_count }), property_country: country }), false);
 
   });
 
@@ -1689,7 +1689,7 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
 
     const body = asRecord(request.body);
 
-    return withReportPropertyMarket(body, country => ({ ...buildReportExpediteOptions({ projectType: body.project_type, structureCount: body.structure_count ?? body.structures ?? body.pin_count }), property_country: country }), false);
+    return withReportPropertyMarket(body, country => ({ ...customerReportExpediteOptions({ projectType: body.project_type, structureCount: body.structure_count ?? body.structures ?? body.pin_count }), property_country: country }), false);
 
   });
 

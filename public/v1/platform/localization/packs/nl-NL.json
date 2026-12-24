@@ -4411,7 +4411,10 @@
     "measurement_status_ready_body": "Open het rapport om de metingen van dit project te bekijken.",
     "measurement_status_open": "Rapport bekijken",
     "measurement_status_manual": "Metingen handmatig toevoegen",
-    "measurement_status_failed": "Kan de rapportbestelling niet bijwerken"
+    "measurement_status_failed": "Kan de rapportbestelling niet bijwerken",
+    "holiday_closed_notice": "We zijn gesloten met Kerstmis. Rapporten die nu worden besteld, worden verwerkt zodra we zaterdag 26 december weer open zijn.",
+    "holiday_closed_processing": "Verwerking start zaterdag om 8:00 uur (PT)",
+    "standard_delivery": "Standaardlevering"
   },
   "project-schedule": {
     "m_88e13d64071885": "Planning vergrendeld",

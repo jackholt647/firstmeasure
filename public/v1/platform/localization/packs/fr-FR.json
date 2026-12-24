@@ -4263,7 +4263,10 @@
     "measurement_status_ready_body": "Ouvrez le rapport pour voir les mesures de ce projet.",
     "measurement_status_open": "Voir le rapport",
     "measurement_status_manual": "Ajouter les mesures manuellement",
-    "measurement_status_failed": "Impossible de mettre à jour la commande de rapport"
+    "measurement_status_failed": "Impossible de mettre à jour la commande de rapport",
+    "holiday_closed_notice": "Nous sommes fermés pour Noël. Les rapports commandés maintenant seront traités à notre réouverture, le samedi 26 décembre.",
+    "holiday_closed_processing": "Traitement à partir de samedi, 8 h 00 (PT)",
+    "standard_delivery": "Livraison standard"
   },
   "project-schedule": {
     "m_88e13d64071885": "Calendrier verrouillé",

@@ -4415,7 +4415,10 @@
     "measurement_status_ready_body": "レポートを開いて、このプロジェクトの計測値を確認してください。",
     "measurement_status_open": "レポートを表示",
     "measurement_status_manual": "計測値を手動で追加",
-    "measurement_status_failed": "レポート注文を更新できませんでした"
+    "measurement_status_failed": "レポート注文を更新できませんでした",
+    "holiday_closed_notice": "クリスマスのため休業しています。現在ご注文いただいたレポートは、12月26日（土）の営業再開後に処理いたします。",
+    "holiday_closed_processing": "処理開始：土曜日 午前8:00（PT）",
+    "standard_delivery": "標準納品"
   },
   "project-schedule": {
     "m_88e13d64071885": "スケジュールがロックされています",

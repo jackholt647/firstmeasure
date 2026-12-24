@@ -16,7 +16,7 @@ import { serviceInject } from "../platform/security/service.js";
 const PUBLIC_API_PRINCIPAL = systemPrincipal("public FirstMeasure API");
 import { PlatformError, badRequest, forbidden, notFound } from "../platform/errors.js";
 import { isAppFlagEnabled } from "../platform/app_flags.js";
-import { buildReportExpediteOptions, isExpeditedReportExpediteKey, normalizeReportExpediteKey } from "../firstmeasure/expedite.js";
+import { buildReportExpediteOptions, customerReportExpediteOptions, isExpeditedReportExpediteKey, normalizeReportExpediteKey } from "../firstmeasure/expedite.js";
 import {
   authenticatePublicFirstMeasureRequest,
   requirePublicFirstMeasureScope,
@@ -143,7 +143,7 @@ export const registerPublicFirstMeasureApi: FastifyPluginAsync = async (app) => 
     const query = asObject(request.query);
     const features = await publicFirstMeasureFeatureFlags(ctx.orgId);
     return withReportPropertyMarket(query, country => {
-    const quote = buildReportExpediteOptions({
+    const quote = customerReportExpediteOptions({
       projectType: query.project_type,
       structureCount: query.structure_count ?? query.structures ?? query.pin_count
     });

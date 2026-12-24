@@ -1,5 +1,6 @@
 import { reportBasePrice, reportRushPrice, customerCommercialView, reportMarketRevision, reportExpeditingAllowed, reportExpediteTimeZone, reportPricesIncludeVat } from "../commerce/profile.js";
 import { currentExpeditePricing, pricingContext } from "./pricing_config.js";
+import { orderingClosed, orderWorkStart } from "./order_closure.js";
 export type ReportExpediteProjectType = "residential" | "commercial" | "multifamily";
 
 export type ReportExpediteOption = {
@@ -276,9 +277,11 @@ export function buildReportExpediteOptions(input: {
       ? standardWait.wait + additionalMinutes
       : (option.endMinutes == null ? null : option.endMinutes + additionalMinutes);
     const productionDeadlineMinutes = option.productionDeadlineMinutes == null ? null : option.productionDeadlineMinutes + additionalMinutes;
-    const start = startMinutes == null ? null : addMinutes(now, startMinutes);
-    const end = endMinutes == null ? null : addMinutes(now, endMinutes);
-    const productionDeadline = productionDeadlineMinutes == null ? null : addMinutes(now, productionDeadlineMinutes);
+    // A standard order placed while closed is timed from the reopening. A rush already sold keeps its own clock.
+    const from = option.expedited ? now : orderWorkStart(now);
+    const start = startMinutes == null ? null : addMinutes(from, startMinutes);
+    const end = endMinutes == null ? null : addMinutes(from, endMinutes);
+    const productionDeadline = productionDeadlineMinutes == null ? null : addMinutes(from, productionDeadlineMinutes);
     const windowLabel = option.key === "no_rush" || !start || !end
       ? "No Rush"
       : `${formatTurnaroundTime(start)} - ${formatTurnaroundTime(end)}`;
@@ -319,4 +322,11 @@ export function buildReportExpediteOptions(input: {
     structure_count: structureCount,
     options
   };
+}
+
+/** What a customer may choose right now: rush is not offered while closed. Orders already placed use buildReportExpediteOptions. */
+export function customerReportExpediteOptions(input: Parameters<typeof buildReportExpediteOptions>[0] = {}) {
+  const quote = buildReportExpediteOptions(input);
+  const closed = orderingClosed(input.now);
+  return { ...quote, ordering_closed: closed, options: quote.options.filter((option) => !closed || !option.expedited) };
 }

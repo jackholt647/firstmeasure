@@ -1152,6 +1152,7 @@ window.PlatformCommerce.onReady(function(){
   }
 
   function exteriorExpediteOptions(){
+    if (reportOrderingClosed() || exteriorExpediteQuote?.ordering_closed === true) return [];
     const options = Array.isArray(exteriorExpediteQuote?.options) ? exteriorExpediteQuote.options : [];
     const current = options.find((option) => option.key === reportOrderExpediteKey()) || options.find((option) => option.key === 'exteriors_standard');
     const remaining = reportOrderRemainingMinutes();
@@ -1245,7 +1246,7 @@ window.PlatformCommerce.onReady(function(){
       loadReportExpediteOptions();
     }
     const showCancellation = reportCancellationsEnabled();
-    const options = showExpediteUpgrade ? pendingExpediteOptions() : [];
+    const options = showExpediteUpgrade && !closed ? pendingExpediteOptions() : [];
     const pricingReady = exterior || reportExpeditePricingReady();
     const hasFasterOption = pricingReady
       ? options.some((entry) => !entry.disabled)
@@ -1270,7 +1271,7 @@ window.PlatformCommerce.onReady(function(){
           ${String(expedited && !(exterior && showExpediteUpgrade) ? `<p>${(globalThis.PlatformLanguage?.htmlText("measurements","m_73f0c7891fb978","Expedited reports begin work immediately.") ?? "Expedited reports begin work immediately.")}</p>` : (showExpediteUpgrade ? `
             <div class="r-pending-actions">
               ${closed ? `<p>${(globalThis.PlatformLanguage?.htmlText("measurements","m_a224df77674f7b","Expediting is unavailable while we are closed.") ?? "Expediting is unavailable while we are closed.")}</p>` : (!pricingReady && hasFasterOption ? `<p>${(globalThis.PlatformLanguage?.htmlText("measurements","m_9fa315d0910b1c","Checking current expedite pricing...") ?? "Checking current expedite pricing...")}</p>` : (hasFasterOption ? `<p>${(globalThis.PlatformLanguage?.htmlText("measurements","m_c188f7f88aef46","Need it sooner? Expedite this order from now.") ?? "Need it sooner? Expedite this order from now.")}</p>` : `<p>${(globalThis.PlatformLanguage?.htmlText("measurements","m_03fb30e02367e6","This project is already being worked on, so expediting is too late.") ?? "This project is already being worked on, so expediting is too late.")}</p>`))}
-              <div class="r-pending-action-row">
+              <div class="r-pending-action-row"${options.length ? '' : ' style="display:none"'}>
                 ${options.map(({ option, disabled, delta, priceLoading }) => {
                   const selected = option.key === pendingExpediteSelection && !disabled;
                   return `<button type="button" class="r-pending-action${selected ? ' selected' : ''}" data-select-upgrade-expedite="${escapeHtml(option.key)}" aria-pressed="${selected ? 'true' : 'false'}" ${disabled ? 'disabled' : ''}><span class="r-pending-action-copy"><strong>${escapeHtml(option.exterior ? exteriorDeliveryLabel(option.key, option.label) : reportExpediteDurationLabel(option))}</strong><span>${escapeHtml(reportExpediteCustomerPromiseLabel(option))}</span></span>${pendingExpeditePriceHtml(delta, priceLoading)}</button>`;
@@ -3225,7 +3226,7 @@ window.PlatformCommerce.onReady(function(){
   }
 
   function reportRequestExpediteOptions(){
-    if (!reportExpediteOptionsEnabled()) {
+    if (!reportExpediteOptionsEnabled() || reportOrderingClosed()) {
       return (reportExpediteOptions.length ? reportExpediteOptions : buildLocalReportExpediteOptions(reportRequestProjectType()))
         .filter((option) => option.key === 'standard_3_6');
     }
@@ -4072,7 +4073,7 @@ window.PlatformCommerce.onReady(function(){
       showToast((globalThis.PlatformLanguage?.text("measurements","m_f046ac228c08ff","Expediting unavailable") ?? "Expediting unavailable"), (globalThis.PlatformLanguage?.text("measurements","m_c1d047a0b94b30","Report expediting is not enabled for this account.") ?? "Report expediting is not enabled for this account."), false);
       return;
     }
-    if (!exterior && reportOrderingClosed()) {
+    if (reportOrderingClosed()) {
       pendingExpediteSelection = '';
       renderMeasurementsPanel();
       showToast((globalThis.PlatformLanguage?.text("measurements","m_f046ac228c08ff","Expediting unavailable") ?? "Expediting unavailable"), (globalThis.PlatformLanguage?.text("measurements","m_4d2965584aa9c2","Expedited turnaround is unavailable while we are closed.") ?? "Expedited turnaround is unavailable while we are closed."), false);

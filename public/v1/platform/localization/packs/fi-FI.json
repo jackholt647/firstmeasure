@@ -4403,7 +4403,10 @@
     "measurement_status_ready_body": "Avaa raportti nähdäksesi tämän projektin mitat.",
     "measurement_status_open": "Näytä raportti",
     "measurement_status_manual": "Lisää mitat käsin",
-    "measurement_status_failed": "Raporttitilauksen päivittäminen epäonnistui"
+    "measurement_status_failed": "Raporttitilauksen päivittäminen epäonnistui",
+    "holiday_closed_notice": "Olemme suljettuna joulun ajan. Nyt tilatut raportit käsitellään, kun avaamme jälleen lauantaina 26. joulukuuta.",
+    "holiday_closed_processing": "Käsittely alkaa lauantaina klo 8.00 (PT)",
+    "standard_delivery": "Vakiotoimitus"
   },
   "project-schedule": {
     "m_88e13d64071885": "Aikataulu lukittu",

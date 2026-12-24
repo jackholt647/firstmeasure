@@ -71,12 +71,16 @@ test('URL-opened report drafts recover their ordering workflow before controls a
   assert.equal(context.hydrateOpenProjectContent({workflow_intent:'report'},{},1),false,'stale hydration is ignored');
 });
 
-test('roof and Full House share the same closed-hours notice', () => {
+test('roof and Full House share the same closed notice, only while closed', () => {
+  let clock='2026-12-25T04:00:00Z';
   const notice={classList:{toggle:(name,value)=>{notice.visible=value;}}};const message={textContent:''};
-  class EveningDate extends Date{constructor(value){super(value??'2026-09-20T04:00:00Z');}}
+  class EveningDate extends Date{constructor(value){super(value??clock);}static now(){return Date.parse(clock);}}
   let exterior=false,roof=true;
-  const context={Date:EveningDate,hasSelectedAddons:()=>roof,window:{Portal:{ExteriorOrder:{active:()=>exterior}}},$:id=>id==='#rAfterHours'?notice:message};
+  const context={REPORT_CLOSURE:{starts:Date.parse('2026-12-24T20:00:00-08:00'),ends:Date.parse('2026-12-26T08:00:00-08:00')},Date:EveningDate,shouldUseMobileOrderPagination:()=>false,hasSelectedAddons:()=>roof,window:{Portal:{ExteriorOrder:{active:()=>exterior}}},$:id=>id==='#rAfterHours'?notice:message};
   vm.createContext(context);vm.runInContext(fn(request,'getAfterHoursMessage')+'\n'+fn(request,'renderAfterHoursNotice'),context);
   context.renderAfterHoursNotice();const roofNotice=message.textContent;assert.equal(notice.visible,true);
-  roof=false;exterior=true;context.renderAfterHoursNotice();assert.equal(message.textContent,roofNotice);assert.match(message.textContent,/Reports placed now/);assert.equal(notice.visible,true);
+  roof=false;exterior=true;context.renderAfterHoursNotice();assert.equal(message.textContent,roofNotice);assert.match(message.textContent,/closed for Christmas/);assert.equal(notice.visible,true);
+  for(const open of ['2026-12-25T03:59:59Z','2026-12-26T16:00:00Z']){clock=open;context.renderAfterHoursNotice();assert.equal(notice.visible,false,open);assert.equal(message.textContent,'');}
+  clock='2026-12-26T15:59:59Z';context.renderAfterHoursNotice();assert.equal(notice.visible,true);
+  assert.match(request,/REPORT_CLOSURE = \{ starts: Date\.parse\('2026-12-24T20:00:00-08:00'\), ends: Date\.parse\('2026-12-26T08:00:00-08:00'\) \}/);
 });
