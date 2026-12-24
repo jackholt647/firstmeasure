@@ -609,7 +609,7 @@
 .crm-ov-bd-name:focus{outline:none;border-color:var(--primary-readable,var(--primary,#d93025));background:var(--fm-surface,#fff)}
 /* Add an automation (GP-736): a faint line with a + under a stage's automations, for whoever may edit the pipeline, edit
    mode or not. Hover and focus bring it forward and name it; in a board's popover (a tray on a phone) it is always named. */
-.crm-ov-addauto{display:flex;align-items:center;gap:7px;width:100%;min-height:24px;margin:2px 0 0;padding:2px 6px;border:0;border-radius:7px;background:none;font:inherit;font-size:11px;font-weight:700;color:var(--crm-faint,#98a2b3);cursor:pointer}
+.crm-ov-bd-list .crm-ov-addauto{display:flex;align-items:center;gap:7px;width:100%;min-height:24px;margin:2px 0 0;padding:2px 6px;border:0;border-radius:7px;background:none;font:inherit;font-size:11px;font-weight:700;color:var(--crm-faint,#98a2b3);cursor:pointer}
 .crm-ov-addauto::before,.crm-ov-addauto::after{content:"";flex:1;height:1px;background:var(--crm-line-strong,#d0d5dd);opacity:.7}
 .crm-ov-addauto i{font-size:10px}
 .crm-ov-addauto span{display:none;white-space:nowrap}
@@ -1361,7 +1361,7 @@
       // A + line under them opens the automation editor for a new automation on this stage. It needs the right to edit the
       // pipeline, not edit mode (GP-736).
       const addLabel = esc(L('ov_add_automation', 'Add an automation'));
-      const add = owner?.stageId && owner.p?.editable && text(owner.p.template_id) ? `<button type="button" class="crm-ov-addauto" data-ov-add-auto="${esc([text(owner.p.template_id), owner.stageId, ''].join('|'))}" title="${addLabel}" aria-label="${addLabel}"><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(L('ov_add_automation_short', 'Automation'))}</span></button>` : '';
+      const add = owner?.stageId && owner.p?.editable && text(owner.p.template_id) ? `<button type="button" class="crm-ov-addauto" data-ov-add-auto="${esc([text(owner.p.template_id), owner.stageId, ''].join('|'))}" aria-label="${addLabel}"><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(L('ov_add_automation_short', 'Automation'))}</span></button>` : '';
       if (!list.length) return (total ? `<p class="crm-ov-bd-none"><i class="fas fa-bolt" aria-hidden="true"></i>${esc(autoCount(L, total))}</p>` : `<p class="crm-ov-bd-none is-empty">${esc(L('ov_no_automations', 'No automations here'))}</p>`) + add;
       return ['enter', 'during', 'exit'].map((ph) => {
         const items = list.filter((a) => (PH[a.phase] ? a.phase : 'during') === ph);
