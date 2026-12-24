@@ -92,11 +92,12 @@ test("workflow field actions are real shared-editor controls", () => {
 
 test("workflow field editing is compact, direct, and structured", () => {
   assert.match(visualEditor, /panel\.dataset\.activeTab = panelOpen \? state\.chromeTab : ''/);
-  assert.match(workflowEditor, /data-active-tab="fields"\]\{flex-basis:270px;max-width:270px\}/);
-  assert.match(workflowEditor, /fmwe-ch-panel-body\{width:270px;flex-basis:270px;padding:0\}/);
-  assert.match(workflowEditor, /grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
-  assert.match(workflowEditor, /font-size:7\.5px/);
-  assert.match(workflowEditor, /overflow-wrap:anywhere/);
+  // GP-738: Fields is drawn with the palette's own head, search and cards, and settings open at the field.
+  assert.match(workflowEditor, /class="fmwe-ch-head"><strong>/);
+  assert.match(workflowEditor, /data-fmwfe-search/);
+  assert.match(workflowEditor, /fmwe-ch-widgetgrid fmwfe-field-grid/);
+  assert.match(workflowEditor, /autoOpenPanel: false/);
+  assert.match(workflowEditor, /paletteOver: true/);
   assert.match(workflowEditor, /replace\(\/\\bbio\\b\/gi, 'BIO'\)/);
   assert.match(workflowEditor, /ghostClass: 'fmwfe-field-drag-ghost'/);
   assert.match(workflowEditor, /function fieldDragPreview\(kind\)/);

@@ -2456,10 +2456,12 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     // Website views consume their host width. Workflow views are embeddable
     // controls and own only their standardized surface; the host supplies any
     // surrounding tab/page background or content.
-    const width = workflowWidth > 0 ? Math.min(availableWidth, workflowWidth) : availableWidth;
+    const scale = Math.max(0.01, Number(state.opts.scale) || 1);
+    // Zoomed in, the whole surface is drawn larger: it is still laid out at its own width (GP-738).
+    const magnified = Math.max(1, scale);
+    const width = workflowWidth > 0 ? Math.min(availableWidth, workflowWidth * magnified) : availableWidth;
     if (!(width > 0)) return;
     state.viewSurfaceWidthPx = width;
-    const scale = Math.max(0.01, Number(state.opts.scale) || 1);
     const nodes = new Map((doc.root && doc.root.children || []).map((node) => [String(node && node.id || ""), node]));
     const rootId = String(doc.root && doc.root.id || "").replace(/"/g, '\\"');
     const rootNodeEl = state.pageEls[0].querySelector('[data-node-id="' + rootId + '"]');
@@ -2490,7 +2492,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         : { width_percent: 100, max_enabled: true, max_width_px: 1000 };
       const availableLayoutWidth = width / scale;
       const requestedWidth = availableLayoutWidth * sizing.width_percent / 100;
-      const maximumWidth = sizing.max_enabled ? Math.min(availableLayoutWidth, sizing.max_width_px / scale) : availableLayoutWidth;
+      const maximumWidth = sizing.max_enabled ? Math.min(availableLayoutWidth, sizing.max_width_px * (workflowWidth > 0 ? magnified : 1) / scale) : availableLayoutWidth;
       const sectionWidth = Math.min(availableLayoutWidth, requestedWidth, maximumWidth);
       child.style.width = sectionWidth + "px";
       child.style.maxWidth = availableLayoutWidth + "px";

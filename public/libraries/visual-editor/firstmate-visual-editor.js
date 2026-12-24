@@ -2046,6 +2046,24 @@
 .fmve-palette-top .fmde-shell-open .fmwe-ch-hstrip { margin: 0 12px 8px; }
 .fmve-palette-bottom .fmde-shell-open .fmwe-ch-hstrip { margin: 8px 12px 0; }
 
+/* ---- chrome.paletteOver: the palette's panel comes over the canvas instead of taking room from it (GP-738) ---- */
+.fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-rail { z-index: 32; }
+.fmve-palette-over:is(.fmve-palette-left, .fmve-palette-right) .fmde-shell-open .fmde-body > .fmwe-ch-panel {
+  position: absolute; top: 0; bottom: 0; flex: none; z-index: 31; margin: 0;
+  width: min(360px, calc(100% - var(--fmwe-open-rail, 56px) - 16px)); max-width: none;
+  border: 1px solid var(--fmde-open-line, #e4e7ec); border-radius: 16px; background: var(--fmde-open-card, #fff);
+  box-shadow: 0 2px 6px rgba(16, 24, 40, .08), 0 18px 48px rgba(16, 24, 40, .2);
+  transition: transform .28s cubic-bezier(.2, .8, .25, 1), opacity .2s ease, visibility 0s;
+}
+.fmve-palette-over.fmve-palette-right .fmde-shell-open .fmde-body > .fmwe-ch-panel { left: auto; right: calc(var(--fmwe-open-rail, 56px) + var(--fmde-open-gap, 12px)); --fmwe-over-from: 28px; }
+.fmve-palette-over.fmve-palette-left .fmde-shell-open .fmde-body > .fmwe-ch-panel { right: auto; left: calc(var(--fmwe-open-rail, 56px) + var(--fmde-open-gap, 12px)); --fmwe-over-from: -28px; }
+.fmve-palette-over:is(.fmve-palette-left, .fmve-palette-right) .fmde-shell-open .fmde-body > .fmwe-ch-panel:is(.hidden, .dragged-out) {
+  transform: translateX(var(--fmwe-over-from)); opacity: 0; visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, .28s;
+}
+.fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
+.fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel .fmwe-ch-collapse { display: none; }
+@media (prefers-reduced-motion: reduce) { .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel { transition: none !important; } }
+
 @media (max-width: 760px) {
   .fmwe-ch-panel { flex-basis: 300px; max-width: 300px; }
   .fmwe-ch-panel.hidden { flex-basis: 0; max-width: 0; }
@@ -2073,6 +2091,7 @@
    *
    * options.chrome = {
    *   contentKind: 'web' | 'workflow' | 'document', // default 'document'
+   *   paletteOver: true,   // open layout: the palette's panel opens over the canvas, which keeps its room
    *   tabs: ['templates', …],                   // subset of the 7; default all
    *   customTabs: [{ id, label, icon, order?, render(host, api) }],
    *                                                // wrapper-owned additions to the shared left rail
@@ -2932,6 +2951,12 @@
       root.querySelectorAll('[data-ch-tab]').forEach((btn) => btn.classList.toggle('active', btn.dataset.chTab === state.chromeTab));
       if (state.chromeTab === 'markup') renderMarkupDock();
       else removeMarkupDock();
+      clearTimeout(state.panelClearTimer);
+      if (!panelOpen && chromeOpts.paletteOver) {
+        // It leaves with what is in it; the card is emptied once it is out of sight.
+        state.panelClearTimer = setTimeout(() => { if (!destroyed && !state.chromeTab) body.innerHTML = ''; }, 320);
+        return;
+      }
       body.innerHTML = '';
       if (!panelOpen) return;
       if (state.chromeTab === 'templates') renderTemplatesPanel(body);
@@ -3355,7 +3380,10 @@
         const startY = event.clientY;
         let dragging = false;
         let finished = false;
+        // A panel over the canvas steps aside once what is dragged has left it, so all of the page can be dropped on.
+        const trayPanel = chromeOpts.paletteOver ? el.closest('.fmwe-ch-panel') : null;
         const cleanup = () => {
+          trayPanel?.classList.remove('dragged-out');
           global.removeEventListener('pointermove', move);
           global.removeEventListener('pointerup', up);
           global.removeEventListener('keydown', keydown, true);
@@ -3390,6 +3418,10 @@
             state.dragGhost.style.left = `${ev.clientX + 14}px`;
             state.dragGhost.style.top = `${ev.clientY + 14}px`;
           }
+          if (trayPanel && !trayPanel.classList.contains('dragged-out')) {
+            const tray = trayPanel.getBoundingClientRect();
+            if (ev.clientX < tray.left || ev.clientX > tray.right || ev.clientY < tray.top || ev.clientY > tray.bottom) trayPanel.classList.add('dragged-out');
+          }
           if (options.media) {
             clearFillHighlight();
             const target = fillTargetAtPoint(ev.clientX, ev.clientY);
@@ -3399,10 +3431,11 @@
         const up = (ev) => {
           if (finished) return;
           finished = true;
+          const aside = !!trayPanel?.classList.contains('dragged-out');
           cleanup();
           if (!dragging) return; // plain click — the click listener handles it
           setTimeout(() => { delete el.dataset.fmweDragged; }, 0);
-          const overTray = (doc.elementsFromPoint(ev.clientX, ev.clientY) || []).some((entry) => entry.closest && entry.closest('.fmwe-ch-panel,.fmwe-ch-rail'));
+          const overTray = (doc.elementsFromPoint(ev.clientX, ev.clientY) || []).some((entry) => entry.closest && entry.closest(aside ? '.fmwe-ch-rail' : '.fmwe-ch-panel,.fmwe-ch-rail'));
           if (overTray) return;
           const canvas = canvasHolder();
           const rect = canvas ? canvas.getBoundingClientRect() : null;
@@ -4996,6 +5029,14 @@
       }
     }
 
+    function syncChromeZoom(){
+      if (deviceLayout) return;
+      const z = Number(editorHandle?.zoom?.());
+      if (z === state.shownZoom) return;
+      state.shownZoom = z;
+      syncChromeZoomDisplay(z, false);
+    }
+
     function wireChrome(){
       root.querySelectorAll('[data-ch-tab]').forEach((btn) => btn.addEventListener('click', () => setChromeTab(btn.dataset.chTab)));
       root.querySelector('[data-ch-collapse]')?.addEventListener('click', () => setChromeTab(state.chromeTab));
@@ -5164,7 +5205,10 @@
         strip?.remove();
       }
     }
+    rootEl.classList.toggle('fmve-palette-over', chromeOpts.paletteOver === true);
     placePalette(chromeOpts.palette);
+    // Over the canvas, the panel goes when the page under it is taken up again.
+    if (chromeOpts.paletteOver) chromeCanvasEl()?.addEventListener('pointerdown', () => { if (state.chromeTab && state.chromeTab !== 'markup') setChromeTab(''); }, true);
 
     // ------------------------------------------------ mobile device preview
     const DEVICE_PRESETS = [
@@ -5496,6 +5540,21 @@
       // Section-management chrome tracks selection, document changes,
       // scroll and zoom.
       editorHandle.on('selection', () => { if (!destroyed) updateSectionChrome(); });
+      // The page moves or is fitted again (a panel beside it opens): the section's controls stay on it, and the bars
+      // under the canvas take or give the same room in the same motion.
+      editorHandle.on('moved', () => { if (!destroyed && editorHandle) { positionSectionChrome(true); syncChromeZoom(); } });
+      editorHandle.on('glide', (motion) => {
+        if (destroyed) return;
+        const left = motion.from.x - motion.to.x;
+        const right = (motion.to.x + motion.to.w) - (motion.from.x + motion.from.w);
+        root.querySelectorAll('[data-ch-under],[data-ch-bottom]').forEach((bar) => {
+          if (!bar.animate || !bar.offsetWidth) return;
+          const style = global.getComputedStyle(bar);
+          const at = (dx, dy) => ({ marginLeft: `${(parseFloat(style.marginLeft) || 0) + dx}px`, marginRight: `${(parseFloat(style.marginRight) || 0) + dy}px` });
+          const rest = at(0, 0);
+          bar.animate([{ marginLeft: `calc(${rest.marginLeft} + ${left}px)`, marginRight: `calc(${rest.marginRight} + ${right}px)` }, rest], { duration: motion.duration, easing: motion.easing });
+        });
+      });
       editorHandle.on('change', () => requestAnimationFrame(() => {
         if (destroyed || !editorHandle) return;
         renderPagesStrip();
@@ -5539,6 +5598,7 @@
       state.zoomTimer = 0;
       clearTimeout(state.notesTimer);
       state.notesTimer = 0;
+      clearTimeout(state.panelClearTimer);
       endMarkupSession({ silent: true });
       closePageMenu();
       doc.removeEventListener('click', onSectionWidthOutsideClick, true);
