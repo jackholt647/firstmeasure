@@ -106,6 +106,25 @@ that has to be remembered and removed.
   after every step; on development it is said once, quietly, in the console, with the steps that led to it.
 - An empty page header or footer takes the caret with a click and becomes part of the template with the first thing put in it.
 
+### Several at once
+
+In Doc every paragraph is a text box of its own, and the browser's selection ends where the box does. Text chosen past
+that is part of the one selection: `state.picks` is a list of pieces, `{ node_id, block_id, from, to }` in characters (a
+value is as long as its formula), beside the items in `state.selection`, and the same layer outlines both (`text:` ids).
+
+- **Ctrl** (Cmd on a Mac) and a click adds or takes away a paragraph, a filled-in value or an item. **Shift** and a click,
+  a drag past the end of a text box, and Shift with the arrow keys take everything from where it began. From a cell of one
+  row to the same cell of another it is that column, as in a table (`columnBetween`). An item in front of or behind the
+  text has no place in between: Shift adds or takes it away.
+- One piece alone is the browser's own selection (or `state.field`) again, so nothing else has to know about pieces. With
+  pieces, the browser has no selection and the editor has the keyboard; the browser taking one in the text ends them.
+- What acts on the text goes over `pickedText()`: `format`, `mutateCoveredBlocks`, `applyStyleRef`, copy and cut, and
+  `deleteSelection`. It changes the saved runs, not the page, and is one step. Bold, italic and the like take everything
+  one way: on, unless all of it is on.
+- Delete (`removePicks`): a paragraph picked whole goes with its line; a cell of a row stays, empty, so the others keep
+  their place, unless the whole row was picked; what is left of the first and last paragraph of a stretch becomes one.
+  Typing replaces a stretch, and does nothing to pieces picked one by one.
+
 ## Placing items
 
 `spotFor` turns a box on screen into what is stored for an item, for the page and parent it is really in, and
