@@ -65,12 +65,29 @@ Tests: `public/v1/tests/firstmeasure-auto-draft.test.ts`.
 
 `measure/internal/model_tests/` (admins) runs blind attempts at any drafted property and compares them. `firstmeasure/model_tests.ts`
 keeps the attempts (`model_test_runs`, drawings apart in `model_test_drawings`) and the notes, tags and verdicts (`model_test_notes`);
-an attempt never writes to its project. The worker runs up to six at once (`FIRSTMEASURE_MODEL_TEST_CONCURRENCY`).
+an attempt never writes to its project.
 
-A release restarts the worker. It puts its attempts back in line first, which does not count against them, and each paid answer is kept
-in `model_test_answers` until the attempt ends, so the next start carries on from there. Only an answer still being written is lost.
-Three unexpected stops, or 15 starts, end an attempt. `POST /admin/model-tests/runs/:id/retry` runs a failed or stopped one again under
-its own number.
+**Any number run at once.** An attempt computes for a few seconds and then waits minutes for Claude, so the two are apart:
+
+- Computing happens in a short-lived process per attempt (`segment.mjs.php`), a few at a time (`workbench` in `model_tests.ts`,
+  `FIRSTMEASURE_MODEL_TEST_COMPUTE`, 2 by default, and one more for questions and fix window pictures). A process, not a thread: a server
+  never gets all of a thread's memory back.
+- When it needs an answer it writes the request to a file in the attempt's private temporary folder and ends. The worker sends that file
+  (`askClaude` in `ask.mjs.php`) and holds only the connection. The answer goes into `model_test_answers`, and the attempt starts again from the
+  top: paid answers come back by a hash of the request, pictures from the folder, until it reaches its next question.
+- So everything before a question has to come out exactly the same each time: no clock, no chance, nothing fetched twice. The process also runs
+  with `--no-concurrent-recompilation`, because V8 otherwise gives different last decimals now and then. The attempt's `answers` say which
+  question each answer was for. One that asks something else at a place already answered by the same edition stays and waits from there on,
+  instead of paying again and again.
+- "Too busy" (429, 529) is waited out for up to six hours, with everyone who wants the same model in one line; other errors fail as fast as for
+  an order. The 40 minute limit counts computing and answers, not waiting for a turn. Orders use `connect` in `claude.mjs.php` and none of this.
+- `doing` on an attempt is what it does now: `claude`, `busy`, `computing` or `line`. `draw_ms` is what the drawing took without the waiting.
+- One click can line up 1000 (`MOST_PER_CLICK`), only to catch typing slips; the page asks first above 20 attempts or $10.
+
+A release restarts the worker. It puts its attempts back in line first, which does not count against them, and they carry on from their paid
+answers. Only an answer still being written is lost. Three unexpected stops, or 15 starts, end an attempt. The worker gives one sign of life for all
+its attempts (`model_test_workers`). `POST /admin/model-tests/runs/:id/retry` runs a failed or stopped one again under its own number, and
+`/stop` ends one that is waiting or under way.
 
 To add an approach, put `approach_<id>.mjs.php` in `.auto_draft/` (settings over the live ones, or a `run` function of its own; the
 rules are at the top of `model_test.mjs.php`). To add a model, add it to `models.json.php`. Both appear on the page by themselves.
