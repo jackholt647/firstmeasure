@@ -1710,6 +1710,7 @@
       policy: null,
       selection: [],
       field: null, // the filled-in value selected in the text
+      picks: null, // several pieces of text selected at once: { list, anchor, focus, range }
       pressing: false,
       cleanups: [],
       selectedPageId: null,
@@ -2220,6 +2221,7 @@
       installTouchGestures();
       dom.canvas.addEventListener("scroll", function () { if (outlines.marks.length) touchOutlines(); }, { passive: true });
       // Doc-mode projection listeners are delegated so they survive re-renders.
+      wirePicks();
       wireFields();
       dom.stage.addEventListener("beforeinput", function (ev) { docProjection.onBeforeInput(ev); });
       dom.stage.addEventListener("input", function (ev) { docProjection.onInput(ev); });
@@ -2698,6 +2700,7 @@
       hideHeaderOptionsChip();
       state.mode = mode;
       state.field = null;
+      state.picks = null;
       noteStep("mode " + mode);
       if (mode === "doc") ensureDocumentBodyFrame();
       // What was selected stays selected where it can be: the same item, outlined the new mode's way.
@@ -3972,6 +3975,7 @@
     /** One box for each page the item is on: where it is on screen, and turned how far. `own`: its frame, not what is seen of it. */
     function itemBoxes(id, own) {
       if (id === FIELD) return fieldBoxes();
+      if (id.indexOf(PICK) === 0) return pickBoxes(id);
       const info = state.nodeIndex.get(id), node = info && info.node, pages = new Map();
       if (!node) return [];
       const rotation = num(node.frame && node.frame.rotation, 0);
@@ -4006,11 +4010,21 @@
       return exact || (layer.offsetHeight > layer.offsetWidth ? at.height / layer.offsetHeight : layer.offsetWidth ? at.width / layer.offsetWidth : 1);
     }
 
-    /** Puts an outline over a place on screen, in whatever its layer is drawn at. Writes only what changed. */
-    function placeOutline(element, box, rotation) {
+    /** Where the layer an outline is drawn on stands. Read for all of them before any is written, or the page is laid out again for each. */
+    function outlineLayer(element, known) {
       const layer = element.offsetParent || element.parentElement;
-      if (!layer) return;
-      const at = layer.getBoundingClientRect(), shown = shownAt(layer, at);
+      if (!layer) return null;
+      if (known && known.has(layer)) return known.get(layer);
+      const at = layer.getBoundingClientRect(), held = { at: at, shown: shownAt(layer, at) };
+      if (known) known.set(layer, held);
+      return held;
+    }
+
+    /** Puts an outline over a place on screen, in whatever its layer is drawn at. Writes only what changed. */
+    function placeOutline(element, box, rotation, on) {
+      const held = on || outlineLayer(element);
+      if (!held) return;
+      const at = held.at, shown = held.shown;
       const put = function (name, value) { if (element._fmdeAt[name] !== value) { element._fmdeAt[name] = value; element.style[name] = value; } };
       const px = function (value) { return Math.round(value / (shown || 1) * 100) / 100 + "px"; };
       element._fmdeAt = element._fmdeAt || {};
@@ -4026,7 +4040,7 @@
     function clearOutlines() {
       for (const mark of outlines.marks) mark.el.remove();
       outlines.marks = [];
-      dom.canvas.querySelectorAll(".fmde-selbox,.fmde-doc-object-chrome,.fmde-fieldbox").forEach(function (item) { item.remove(); });
+      dom.canvas.querySelectorAll(".fmde-selbox,.fmde-doc-object-chrome,.fmde-fieldbox,.fmde-textbox").forEach(function (item) { item.remove(); });
       dom.stage.querySelectorAll(".fmde-doc-object,.fmde-picked").forEach(function (item) { item.classList.remove("fmde-doc-object", "fmde-picked"); });
     }
 
@@ -4058,7 +4072,8 @@
         return parts.length !== mark.of || !parts[mark.at] || parts[mark.at].pageEl !== mark.pageEl || !mark.el.isConnected || parts[mark.at].elements.some(function (item) { return mark.elements.indexOf(item) === -1; });
       }) || (wanted && picked.some(function (id) { return boxes.get(id).some(function (part) { return placeable(part); }) && !outlines.marks.some(function (mark) { return mark.id === id; }); }));
       if (stale && !outlines.drawing) { drawSelection(); return; }
-      for (const mark of outlines.marks) {
+      const layers = new Map(), on = outlines.marks.map(function (mark) { return mark.root ? null : outlineLayer(mark.el, layers); });
+      outlines.marks.forEach(function (mark, index) {
         if (mark.root) positionViewRootSelection();
         else if (mark.all) {
           const around = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
@@ -4067,9 +4082,9 @@
             const turned = turnedBox(part);
             around.left = Math.min(around.left, turned.x); around.top = Math.min(around.top, turned.y); around.right = Math.max(around.right, turned.x + turned.w); around.bottom = Math.max(around.bottom, turned.y + turned.h);
           }
-          placeOutline(mark.el, around, 0);
-        } else { const part = (boxes.get(mark.id) || [])[mark.at]; if (part) placeOutline(mark.el, part.box, part.rotation); }
-      }
+          placeOutline(mark.el, around, 0, on[index]);
+        } else { const part = (boxes.get(mark.id) || [])[mark.at]; if (part) placeOutline(mark.el, part.box, part.rotation, on[index]); }
+      });
       placeTableChip(); placeHeaderChip(); positionPopover();
       if (gliding || performance.now() < outlines.until) touchOutlines();
       else checkOutlinesSoon();
@@ -4086,7 +4101,7 @@
         return;
       }
       if (!outlines.page) {
-        const ours = ".fmde-fieldbox,.fmde-selbox,.fmde-selboxes,.fmde-doc-object-chrome,.fmde-table-chip,.fmde-header-chip,.fmde-doc-guide,.fmde-guides";
+        const ours = ".fmde-fieldbox,.fmde-textbox,.fmde-selbox,.fmde-selboxes,.fmde-doc-object-chrome,.fmde-table-chip,.fmde-header-chip,.fmde-doc-guide,.fmde-guides";
         outlines.sizes = new root.ResizeObserver(function () { touchOutlines(); });
         outlines.page = new root.MutationObserver(function (records) {
           if (records.some(function (record) {
@@ -4122,7 +4137,7 @@
      * every step, and a development page says it quietly in the console.
      */
     function outlineProblems() {
-      const problems = [], drawn = Array.from(dom.root.querySelectorAll(".fmde-selbox,.fmde-doc-object-chrome,.fmde-fieldbox")).filter(function (item) { return item.getClientRects().length; });
+      const problems = [], drawn = Array.from(dom.root.querySelectorAll(".fmde-selbox,.fmde-doc-object-chrome,.fmde-fieldbox,.fmde-textbox")).filter(function (item) { return item.getClientRects().length; });
       const known = new Set(outlines.marks.map(function (mark) { return mark.el; }));
       for (const item of drawn) if (!known.has(item)) problems.push("an outline that belongs to nothing: " + item.className);
       if (!outlinesWanted() && drawn.length) problems.push("an outline in " + state.mode);
@@ -4159,13 +4174,17 @@
     /** Draws the selection again from nothing: the only function that makes an outline. */
     function drawSelection() {
       if (state.field && !fieldPieces().length) state.field = null;
+      if (state.picks) {
+        state.picks.list = docProjection.readingOnce(function () { return state.picks.list.filter(pickRange); });
+        if (!state.picks.list.length) state.picks = null;
+      }
       // Its own colours stay visible under the outline.
       dom.stage.classList.toggle("fmde-has-field", !!state.field);
       clearOutlines();
       for (const entry of state.pageEntries) updateOverlayMetrics(entry);
       if (state.tableFocus && state.selection.indexOf(state.tableFocus.nodeId) === -1) hideTableChip();
       if (outlinesWanted() && outlinedIds().length && !drawViewRootSelection()) {
-        const visual = state.mode === "visual", single = state.selection.length === 1, together = new Map();
+        const visual = state.mode === "visual", single = pickedCount() === 1, together = new Map();
         const add = function (id, node, member, make) {
           const parts = itemBoxes(id);
           parts.forEach(function (part, at) {
@@ -4181,6 +4200,7 @@
         };
         for (const id of outlinedIds()) {
           if (id === FIELD) { add(id, null, "", function () { return el("div", { class: "fmde-fieldbox", contenteditable: "false" }); }); continue; }
+          if (id.indexOf(PICK) === 0) { const value = samples && ONE_VALUE.test(pickedText().find(function (piece) { return pickId(piece) === id; }).said); add(id, null, "", function () { return el("div", { class: value ? "fmde-fieldbox" : "fmde-textbox", contenteditable: "false" }); }); continue; }
           const info = state.nodeIndex.get(id), node = info && info.node;
           if (!node) continue;
           add(id, node, "", function (at, parts) { return (visual ? visualOutline : docOutline)(id, node, single && at === 0, parts.length === 1); });
@@ -4232,7 +4252,7 @@
 
     function docOutline(nodeId, node, lead, whole) {
       const object = isDocModeObject(node), picture = !object && node.type === "image";
-      const chrome = el("div", { class: "fmde-doc-object-chrome" + (state.selection.length === 1 ? "" : " fmde-doc-object-chrome-member") + (object || picture ? "" : " fmde-doc-item-chrome") + (picture ? " fmde-doc-image-chrome" : ""), contenteditable: "false", "data-widget-node-id": nodeId });
+      const chrome = el("div", { class: "fmde-doc-object-chrome" + (pickedCount() === 1 ? "" : " fmde-doc-object-chrome-member") + (object || picture ? "" : " fmde-doc-item-chrome") + (picture ? " fmde-doc-image-chrome" : ""), contenteditable: "false", "data-widget-node-id": nodeId });
       if (!lead) return chrome;
       if (picture) { docImageControls(chrome, nodeId); return chrome; }
       if (!object) return chrome;
@@ -5033,6 +5053,7 @@
       }
       const changed = next.length !== state.selection.length || next.some(function (id, i) { return state.selection[i] !== id; });
       state.selection = next;
+      if (!options || !options.keepPicks) state.picks = null;
       if (next.length && state.mode === "doc" && state.field) {
         // An item is taken instead of a value in the text: the browser lets go of it too.
         state.field = null;
@@ -5064,7 +5085,7 @@
       if (changed) noteStep("select " + (next.join(" ") || "nothing"));
       drawSelection();
       updateToolbarState();
-      if (trayOn) { if (tray && changed && next.length) tray.follow(next); }
+      if (trayOn) { if (tray && changed && next.length && !state.picks) tray.follow(next); }
       else if (!options || !options.keepInspector) renderInspector();
       if (changed) emitSelection();
     }
@@ -5072,7 +5093,7 @@
     function clearDocObjectSelectionForText() {
       if (state.mode !== "doc") return;
       state.docKeyboardObjectId = null;
-      if (state.selection.length) setSelection([], { keepInspector: true });
+      if (state.selection.length || state.picks) setSelection([], { keepInspector: true });
     }
 
     function emitSelection() {
@@ -6233,7 +6254,7 @@
       const hit = isViewDoc() ? hitTestDom(ev) : (hitTestPagedNodeDom(ev, entry.pageId) || hitTest(entry.pageId, pt));
       if (hit) {
         const already = state.selection.indexOf(hit.id) !== -1;
-        if (ev.shiftKey) {
+        if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
           if (already) setSelection(state.selection.filter(function (id) { return id !== hit.id; }));
           else setSelection(state.selection.concat([hit.id]));
           return;
@@ -7497,8 +7518,10 @@
       if (result.ok) setSelection(newIds);
     }
 
-    function deleteSelection() {
-      if (!state.selection.length) return;
+    /** Takes away everything that is selected, in one step. `typed`: what was typed over it. */
+    function deleteSelection(typed) {
+      const text = state.picks ? removePicks(typeof typed === "string" ? typed : undefined) : null;
+      if (!state.selection.length && !text) return;
       const commands = state.selection.map(function (id) {
         return { type: "node.remove", node_id: id };
       });
@@ -7531,8 +7554,8 @@
         if (M.assemblyParts(d, id, []).length && !M.assemblyParts(d, id, ids).length) { delete assemblies[id]; dropped = true; }
       });
       if (dropped) commands.unshift({ type: "doc.set", prop: "assemblies", value: assemblies });
-      const result = runCommands(commands, "delete");
-      if (result.ok) setSelection([]);
+      const result = text ? docProjection.commitNow("delete", commands.concat(text.commands), text.caret) : runCommands(commands, "delete");
+      if (result && result.ok) { setSelection([]); settlePickTray(); }
     }
 
     function nudgeSelection(dx, dy) {
@@ -7847,6 +7870,7 @@
         else if (ev.key === "Enter") { ev.preventDefault(); commitCropSession(); }
         return;
       }
+      if (pickKey(ev)) return;
       const fontSizeDirection = fontSizeShortcutDirection(ev);
       if (fontSizeDirection && state.mode === "visual") {
         const context = visualTextContext();
@@ -8164,7 +8188,7 @@
       return boxes;
     }
     /** Everything that is selected, as the outline layer sees it. */
-    function outlinedIds() { return state.field ? state.selection.concat([FIELD]) : state.selection; }
+    function outlinedIds() { return state.field ? state.selection.concat([FIELD]) : state.picks ? state.selection.concat(pickedText().map(pickId)) : state.selection; }
 
     function setField(ref) {
       const now = state.field;
@@ -8525,10 +8549,13 @@
     function selectedPieces() {
       const sel = samples && textSelection(), out = { values: [], words: [] };
       if (!sel || !sel.rangeCount || sel.isCollapsed || !textSurface(sel.anchorNode)) return out;
-      const range = sel.getRangeAt(0), common = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+      return piecesWithin(sel.getRangeAt(0));
+    }
+    function piecesWithin(range) {
+      const out = { values: [], words: [] }, common = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
       for (const span of common.querySelectorAll(".fmdoc-run--sample")) if (textSurface(span) && covers(range, span)) out.values.push(span);
-      const walker = document.createTreeWalker(common, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const only = range.commonAncestorContainer.nodeType === 3 ? range.commonAncestorContainer : null, walker = document.createTreeWalker(common, NodeFilter.SHOW_TEXT);
+      for (let node = only || walker.nextNode(); node; node = only ? null : walker.nextNode()) {
         if (!node.nodeValue || fieldFrom(node) || !textSurface(node) || !range.intersectsNode(node)) continue;
         const from = node === range.startContainer ? range.startOffset : 0, to = node === range.endContainer ? range.endOffset : node.length;
         if (to > from && range.comparePoint(node, from) === 0) out.words.push(node.parentElement);
@@ -8564,6 +8591,534 @@
       if (pieces.words.length) words(on);
       for (const span of selectedPieces().values) styleValue(span, command, on);
       return { on: on };
+    }
+
+    // ---- several pieces of text at once -----------------------------------------------------------
+    // Every paragraph is a text box of its own, and the browser's selection ends where one does. Text picked with
+    // Ctrl (Cmd on a Mac), Shift or a drag past the end of its box is part of the one selection: state.picks says
+    // which characters of which paragraphs, beside the items in state.selection, and the outline layer draws both.
+    // One piece alone is the browser's own selection again. (docs/architecture/document-templates.md, "Several at once")
+
+    const PICK = "text:";
+    const ONE_VALUE = /^\{\{(?:(?!\}\}).)+\}\}$/;
+    const NOT_TEXT = ".fmde-doc-object-chrome,.fmde-table-chip,.fmde-header-chip,.fmde-cropui,.fmde-after-slot,.fmde-doc-add-page,.fmde-overlay,.fmdoc-footnotes,[data-chrome]";
+    const ON_MAC = /Mac|iP(hone|ad|od)/.test(String(root.navigator && root.navigator.platform || ""));
+
+    const pickIds = new WeakMap();
+    function pickId(piece) { if (!pickIds.has(piece)) pickIds.set(piece, PICK + [piece.node_id, piece.block_id, piece.from, piece.to].join("|")); return pickIds.get(piece); }
+    function pickedText() { return state.picks ? state.picks.list : []; }
+    /** How many things are selected: items and pieces of text. */
+    function pickedCount() { return state.selection.length + pickedText().length; }
+    function blockParts(nodeId, blockId) {
+      const found = [];
+      for (const part of docProjection.partsFor(nodeId)) for (const block of part.children) if (block.getAttribute("data-block-id") === blockId) found.push(block);
+      return found;
+    }
+    /** A paragraph's text as it is counted: a value is as long as its formula. */
+    function countedText(node) {
+      if (node.nodeType === 3) return node.nodeValue || "";
+      const token = sampleToken(node);
+      if (token !== null) return token;
+      if (node.nodeType !== 1 || (!node.classList.contains("fmdoc-block") && (node.hasAttribute("data-fmdoc-indent") || node.hasAttribute("data-node-id") || node.getAttribute("contenteditable") === "false"))) return "";
+      return Array.from(node.childNodes).map(countedText).join("");
+    }
+    function paragraphText(at) { return blockParts(at.node_id, at.block_id).map(countedText).join(""); }
+
+    /** Where a piece is drawn now, found again after every render; null once its words are gone. */
+    function pickRange(piece) {
+      const held = piece.drawn;
+      if (held && held.range.startContainer.isConnected && held.range.endContainer.isConnected && (piece.from === piece.to || !held.range.collapsed) && held.blocks.every(function (block) { return block.isConnected; })) return held.range;
+      piece.drawn = null;
+      const blocks = blockParts(piece.node_id, piece.block_id);
+      if (!blocks.length || blocks.map(countedText).join("").slice(piece.from, piece.to) !== piece.said) return null;
+      const range = docProjection.domRangeFor(piece.node_id, piece.block_id, piece.from, piece.to - piece.from) || (piece.said ? null : document.createRange());
+      if (range && !piece.said) { range.selectNodeContents(blocks[0]); range.collapse(true); }
+      if (range) piece.drawn = { range: range, blocks: blocks };
+      return range;
+    }
+    /** A line at a time, as the browser draws selected words. */
+    function pickBoxes(id) {
+      const piece = pickedText().find(function (item) { return pickId(item) === id; }), range = piece && pickRange(piece), lines = [];
+      if (!range) return [];
+      const blocks = piece.drawn.blocks, first = blocks[0].getBoundingClientRect();
+      const rects = piece.said ? Array.from(range.getClientRects()).filter(function (rect) { return rect.width > 0.5 && rect.height > 0; }) : [];
+      if (!rects.length) rects.push({ left: first.left, right: first.left + 8 * (state.zoom || 1), top: first.top, bottom: first.bottom });
+      for (const rect of rects) {
+        const last = lines[lines.length - 1], middle = (rect.top + rect.bottom) / 2;
+        if (last && middle > last.box.top && middle < last.box.bottom) { last.box.left = Math.min(last.box.left, rect.left); last.box.right = Math.max(last.box.right, rect.right); last.box.top = Math.min(last.box.top, rect.top); last.box.bottom = Math.max(last.box.bottom, rect.bottom); continue; }
+        const block = blocks.length === 1 ? blocks[0] : blocks.find(function (item) { const at = item.getBoundingClientRect(); return middle >= at.top && middle <= at.bottom; }) || blocks[0];
+        lines.push({ pageEl: block.closest(".fmdoc-page") || dom.stage, box: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }, rotation: 0, elements: [block] });
+      }
+      return lines;
+    }
+
+    // ---- what is meant by a place: a caret or a value { node_id, block_id, from, to }, or an item { object } ----
+
+    function regionOf(element) { const region = element.closest("[data-page-region]"); return region ? region.getAttribute("data-page-region") : "body"; }
+    function pieceBetween(start, end) { return start && end ? { chain_id: start.chain_id, node_id: start.node_id, block_id: start.block_id, from: start.offset, to: end.offset } : null; }
+    function valuePiece(span) { const at = placeIn(span); return pieceBetween(docProjection.pointAt(span.parentNode, at), docProjection.pointAt(span.parentNode, at + 1)); }
+    function paragraphPiece(block) {
+      const at = docProjection.pointAt(block, 0), piece = at && pieceBetween(Object.assign({}, at, { offset: 0 }), Object.assign({}, at, { offset: paragraphText(at).length }));
+      return piece && Object.assign(piece, { whole: true });
+    }
+    /** The caret place nearest a point, in one text box or in the nearest one of the same part of the page. */
+    function placeNear(x, y, surface, region) {
+      if (!surface) {
+        let best = Infinity;
+        for (const item of dom.stage.querySelectorAll(".fmde-docedit")) {
+          if (item.closest("[data-chrome]") || (region && regionOf(item) !== region)) continue;
+          const at = item.getBoundingClientRect(), dy = y < at.top ? at.top - y : y > at.bottom ? y - at.bottom : 0, dx = x < at.left ? at.left - x : x > at.right ? x - at.right : 0;
+          if (dy * 1000 + dx < best) { best = dy * 1000 + dx; surface = item; }
+        }
+      }
+      const near = surface && docProjection.nearestInText(surface, x, y), start = near && docProjection.pointAt(near.block, 0);
+      return start ? Object.assign(pieceBetween(start, start), { from: start.offset + near.offset, to: start.offset + near.offset, surface: surface }) : null;
+    }
+    /** A place as two points on the page: before it and after it. */
+    function placeEnds(place) {
+      if (place.object) {
+        const found = itemElements(place.object), first = found[0], last = found[found.length - 1];
+        return first ? { start: [first.parentNode, placeIn(first)], end: [last.parentNode, placeIn(last) + 1], region: regionOf(first) } : null;
+      }
+      const range = docProjection.domRangeFor(place.node_id, place.block_id, place.from, place.to - place.from), block = blockParts(place.node_id, place.block_id)[0];
+      if (!block) return null;
+      return range ? { start: [range.startContainer, range.startOffset], end: [range.endContainer, range.endOffset], region: regionOf(block) } : { start: [block, 0], end: [block, 0], region: regionOf(block) };
+    }
+    function isBefore(a, b) {
+      const one = document.createRange(), two = document.createRange();
+      one.setStart(a[0], a[1]); two.setStart(b[0], b[1]);
+      return one.compareBoundaryPoints(root.Range.START_TO_START, two) <= 0;
+    }
+    function withWords(piece) { if (piece.said === undefined) piece.said = paragraphText(piece).slice(piece.from, piece.to); return piece; }
+    function inPageOrder(list) {
+      const at = new Map(list.map(function (piece) { return [piece, placeEnds(piece)]; }));
+      return list.filter(function (piece) { return at.get(piece); }).sort(function (a, b) { return a === b ? 0 : isBefore(at.get(a).start, at.get(b).start) ? -1 : 1; });
+    }
+
+    /** The paragraphs, whole or in part, that a range on the page runs over. */
+    function textWithin(range, region) {
+      const found = new Map();
+      for (const part of dom.stage.querySelectorAll(".fmde-docedit")) {
+        if (part.closest("[data-chrome]") || regionOf(part) !== region || !range.intersectsNode(part)) continue;
+        for (const block of part.children) {
+          if (!block.classList.contains("fmdoc-block") || !range.intersectsNode(block)) continue;
+          const start = docProjection.pointAt(block, 0), from = block.contains(range.startContainer) ? docProjection.pointAt(range.startContainer, range.startOffset) : start;
+          const to = block.contains(range.endContainer) ? docProjection.pointAt(range.endContainer, range.endOffset) : start && Object.assign({}, start, { offset: start.offset + countedText(block).length });
+          const piece = pieceBetween(from, to);
+          if (!piece) continue;
+          const key = piece.node_id + "|" + piece.block_id, before = found.get(key);
+          if (before) before.to = Math.max(before.to, piece.to); else found.set(key, piece);
+        }
+      }
+      const list = Array.from(found.values());
+      for (const piece of list) { const words = paragraphText(piece); piece.whole = piece.from === 0 && piece.to === words.length; piece.said = words.slice(piece.from, piece.to); }
+      // The end of the paragraph it starts after, and the start of the one it stops before, are not in it.
+      return list.filter(function (piece, at) { return piece.from !== piece.to || (piece.whole && at > 0 && at < list.length - 1); });
+    }
+    /** The items in the text that a range runs over whole. */
+    function itemsWithin(range, region) {
+      const found = [];
+      for (const element of dom.stage.querySelectorAll("[data-node-id][data-node-type]")) {
+        if (!range.intersectsNode(element) || element.closest("[data-chrome]") || regionOf(element) !== region) continue;
+        const id = docItemAt(element);
+        if (!id || found.indexOf(id) !== -1 || standsFree(id) || element.querySelector(".fmde-docedit") || !covers(range, element)) continue;
+        found.push(id);
+      }
+      return found;
+    }
+    function isRow(node) { return !!node && node.type === "frame" && !!(node.props && node.props.flow && node.props.flow.direction === "row"); }
+    /** From a cell of one row to the same cell of another: that column of the rows between, as in a table. */
+    function columnBetween(a, b) {
+      const up = function (id) { const chain = []; for (let info = state.nodeIndex.get(id); info; info = info.parentId ? state.nodeIndex.get(info.parentId) : null) chain.push(info); return chain; };
+      const one = up(a), two = up(b), meet = one.find(function (info) { return two.indexOf(info) !== -1; });
+      if (!meet || a === b) return null;
+      const ones = one.slice(0, one.indexOf(meet)).reverse(), twos = two.slice(0, two.indexOf(meet)).reverse();
+      const steps = function (chain) { return chain.slice(1).map(function (info) { return info.index; }); };
+      if (ones.length < 2 || !isRow(ones[0].node) || !isRow(twos[0].node) || steps(ones).join() !== steps(twos).join()) return null;
+      const from = Math.min(ones[0].index, twos[0].index), to = Math.max(ones[0].index, twos[0].index), cells = [];
+      for (const row of (meet.node.children || []).slice(from, to + 1)) {
+        if (isSpacer(row.id)) continue;
+        const cell = isRow(row) && steps(ones).reduce(function (node, index) { return node && (node.children || [])[index]; }, row);
+        if (!cell) return null;
+        cells.push(cell);
+      }
+      return cells;
+    }
+
+    // ---- choosing ----
+
+    function dropPicks() { if (!state.picks) return; state.picks = null; drawSelection(); settlePickTray(); }
+    /** The tray does not go on speaking of several things once they are not selected; a click may be choosing another. */
+    function settlePickTray() { if (trayOn && tray && !state.pickHeld) root.setTimeout(function () { if (!state.destroyed && !state.pickHeld) tray.settle(); }, 40); }
+
+    /** What is selected now, in the same terms: pieces of text and items. */
+    function selectedNow() {
+      if (state.picks) return { list: state.picks.list.slice(), objects: state.selection.slice(), anchor: state.picks.anchor };
+      const span = state.field && fieldPieces()[0], sel = textSelection();
+      if (span) { const piece = valuePiece(span); return { list: piece ? [withWords(piece)] : [], objects: [], anchor: piece }; }
+      const part = sel && sel.rangeCount && textSurface(sel.anchorNode);
+      if (part && part.classList.contains("fmde-docedit") && !state.selection.length) {
+        const at = docProjection.pointAt(sel.anchorNode, sel.anchorOffset);
+        return { list: sel.isCollapsed ? [] : textWithin(sel.getRangeAt(0), regionOf(part)), objects: [], anchor: pieceBetween(at, at), surface: part };
+      }
+      return { list: [], objects: state.selection.slice(), anchor: state.selection.length ? { object: state.selection[state.selection.length - 1] } : null };
+    }
+
+    /** Selects these pieces and items. `ends`: from where Shift goes on ({ anchor, focus, range }). */
+    function setPicks(list, objects, ends) {
+      const only = !objects.length && list.length === 1 && list[0].said ? list[0] : null, range = only && pickRange(only), part = range && textSurface(range.startContainer);
+      if (part && part === textSurface(range.endContainer)) {
+        state.picks = null;
+        if (state.selection.length) setSelection([], { keepInspector: true });
+        const span = Array.from(part.querySelectorAll(".fmdoc-run--sample")).find(function (value) { return ONE_VALUE.test(only.said) && fieldFrom(value) && covers(range, value); });
+        settlePickTray();
+        if (span) { pickValue(span); if (trayOn && tray && tray.isOpen()) tray.field(); return; }
+        setField(null);
+        part.focus({ preventScroll: true });
+        const back = ends && ends.anchor && ends.anchor.from >= only.to && !ends.anchor.object && only.from !== only.to && ends.range;
+        if (back) textSelection().setBaseAndExtent(range.endContainer, range.endOffset, range.startContainer, range.startOffset);
+        else textSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
+        drawSelection();
+        return;
+      }
+      state.picks = list.length ? Object.assign({ list: list, anchor: null, focus: null, range: false }, ends) : null;
+      const sel = textSelection();
+      state.field = null;
+      if (sel && sel.rangeCount && textSurface(sel.anchorNode)) sel.removeAllRanges();
+      docProjection.closeSlot();
+      if (document.activeElement !== dom.root) { try { dom.root.focus({ preventScroll: true }); } catch (err) { dom.root.focus(); } }
+      setSelection(objects, { keepPicks: true, keepInspector: true });
+      if (objects.length && !list.length) state.docKeyboardObjectId = objects[0];
+      if (state.picks) { noteStep("select " + list.length + " pieces of text"); docProjection.syncTypingFormatFromCaret(); }
+      if (!state.pickDrag) showPicksInTray();
+    }
+    function showPicksInTray() { if (state.picks && trayOn && tray) tray.follow(state.selection.concat(pickedText().map(pickId))); }
+
+    /** Ctrl and a click: one more, or one less. */
+    function togglePick(piece, object) {
+      const now = selectedNow();
+      let list = now.list, objects = now.objects;
+      if (object) objects = objects.indexOf(object) === -1 ? objects.concat([object]) : objects.filter(function (id) { return id !== object; });
+      else {
+        withWords(piece);
+        const touches = function (other) { return other.node_id === piece.node_id && other.block_id === piece.block_id && (other.from < piece.to && piece.from < other.to || (other.from === piece.from && other.to === piece.to)); };
+        const held = list.filter(touches), had = held.some(function (other) { return other.from <= piece.from && other.to >= piece.to; });
+        list = list.filter(function (other) { return held.indexOf(other) === -1; });
+        if (!had) list.push(piece);
+      }
+      setPicks(inPageOrder(list), objects, { anchor: object ? { object: object } : piece });
+    }
+
+    /** Shift, or a drag: everything from one place to the other. */
+    function selectBetween(anchor, focus) { return docProjection.readingOnce(function () { return selectAcross(anchor, focus); }); }
+    function selectAcross(anchor, focus) {
+      const a = placeEnds(anchor), b = placeEnds(focus);
+      if (!a || !b || a.region !== b.region) return false;
+      const ends = { anchor: anchor, focus: focus, range: true }, cells = columnBetween(anchor.object || anchor.node_id, focus.object || focus.node_id);
+      if (cells) {
+        const list = [], objects = [];
+        for (const cell of cells) {
+          const parts = docProjection.partsFor(cell.id).filter(function (part) { return part.classList.contains("fmde-docedit"); }), seen = new Set();
+          if (!parts.length) { const element = itemElements(cell.id)[0], id = element && docItemAt(element); if (id) objects.push(id); continue; }
+          for (const part of parts) for (const block of part.children) { const id = block.getAttribute("data-block-id"); if (!id || seen.has(id)) continue; seen.add(id); const piece = paragraphPiece(block); if (piece) list.push(withWords(piece)); }
+        }
+        setPicks(list, objects, ends);
+        return true;
+      }
+      const range = document.createRange(), forward = isBefore(a.start, b.start), from = forward ? a.start : b.start, to = isBefore(a.end, b.end) ? b.end : a.end;
+      range.setStart(from[0], from[1]); range.setEnd(to[0], to[1]);
+      const part = textSurface(range.startContainer);
+      if (part && part === textSurface(range.endContainer)) {
+        // Inside one text box it is the browser's own selection.
+        state.picks = null; state.field = null;
+        if (state.selection.length) setSelection([], { keepInspector: true });
+        if (document.activeElement !== part) part.focus({ preventScroll: true });
+        if (forward) textSelection().setBaseAndExtent(from[0], from[1], to[0], to[1]); else textSelection().setBaseAndExtent(to[0], to[1], from[0], from[1]);
+        readField(); drawSelection();
+        return true;
+      }
+      setPicks(textWithin(range, a.region), itemsWithin(range, a.region), ends);
+      return true;
+    }
+
+    /** A press with Ctrl or Shift in Doc. Items on their own keep their own press (renderDocWidgetObjects). */
+    function pickPress(ev) {
+      state.pickPress = false; state.pickDrag = null; state.pickHeld = true;
+      if (state.mode !== "doc" || state.cropSession || !ev.target.closest || ev.target.closest(NOT_TEXT)) return;
+      const add = ev.metaKey || (ev.ctrlKey && !ON_MAC), more = ev.shiftKey && !add, x = ev.clientX, y = ev.clientY;
+      const take = function () { ev.preventDefault(); ev.stopImmediatePropagation(); state.pickPress = true; };
+      const surface = ev.target.closest(".fmde-docedit"), item = itemBehind(x, y) || (surface && surface.contains(ev.target.closest("[data-node-id]")) && ev.target.closest("[data-node-id]") === surface ? "" : docItemAt(ev.target));
+      if (ev.button === 2) { if (state.picks && pickedAt(x, y, item)) take(); return; }
+      if (ev.button !== 0) return;
+      if (!add && !more) {
+        dropPicks();
+        if (ev.pointerType !== "touch" && !item && !ev.target.closest("td[data-cell],th[data-cell]")) state.pickDrag = { x: x, y: y, surface: surface, span: fieldFrom(ev.target), anchor: null };
+        return;
+      }
+      const span = fieldFrom(ev.target), now = selectedNow(), words = now.list.length > 0;
+      if (add) {
+        if (item) { if (words) { take(); togglePick(null, item); } return; }
+        if (!ev.target.closest(".fmdoc-page") || ev.target.closest("td[data-cell],th[data-cell]")) return;
+        take();
+        const block = surface && (ev.target.closest(".fmdoc-block") || (docProjection.nearestInText(surface, x, y) || {}).block), piece = span ? valuePiece(span) : block ? paragraphPiece(block) : null;
+        if (piece) togglePick(piece);
+        return;
+      }
+      if (!now.anchor || !ev.target.closest(".fmdoc-page")) return;
+      if (item && (standsFree(item) || (now.anchor.object && standsFree(now.anchor.object)))) { if (words) { take(); togglePick(null, item); } return; }
+      if (!item && ev.target.closest("td[data-cell],th[data-cell]")) return;
+      if (!span && surface && surface === now.surface && !state.picks) return; // inside one text box, the browser's own
+      const from = placeEnds(now.anchor), focus = item ? { object: item } : span ? valuePiece(span) : placeNear(x, y, surface, from && from.region);
+      if (!focus) return;
+      take();
+      if (!selectBetween(now.anchor, focus) && !item) togglePick(span ? focus : Object.assign({}, paragraphPiece(blockParts(focus.node_id, focus.block_id)[0])));
+    }
+    /** Past the end of the text box it began in, a drag goes on over the ones that follow. */
+    function pickMove(ev) {
+      const drag = state.pickDrag;
+      if (!drag) return;
+      if (!(ev.buttons & 1) || state.gesture || state.mode !== "doc") { state.pickDrag = null; return; }
+      drag.to = { x: ev.clientX, y: ev.clientY };
+      if (drag.frame || Math.hypot(drag.to.x - drag.x, drag.to.y - drag.y) < 4) return;
+      drag.frame = root.requestAnimationFrame(function () {
+        drag.frame = 0;
+        if (state.pickDrag !== drag || state.destroyed) return;
+        const sel = textSelection();
+        if (!drag.anchor) {
+          const at = drag.span ? valuePiece(drag.span) : sel && sel.rangeCount && textSurface(sel.anchorNode) ? docProjection.pointAt(sel.anchorNode, sel.anchorOffset) : null;
+          if (!at) { state.pickDrag = null; return; }
+          drag.anchor = drag.span ? at : pieceBetween(at, at);
+          drag.region = regionOf(textSurface(drag.span || sel.anchorNode));
+        }
+        const over = document.elementFromPoint(drag.to.x, drag.to.y), span = over && fieldFrom(over), focus = span && regionOf(span) === drag.region ? valuePiece(span) : placeNear(drag.to.x, drag.to.y, null, drag.region);
+        if (!focus) return;
+        if (!drag.own) { if (drag.surface && focus.node_id === drag.anchor.node_id) return; drag.own = true; }
+        selectBetween(drag.anchor, focus);
+      });
+    }
+    function pickEnd() {
+      const drag = state.pickDrag;
+      if (!state.pickHeld) return;
+      state.pickDrag = null; state.pickHeld = false;
+      settlePickTray();
+      root.setTimeout(function () { state.pickPress = false; if (drag && drag.own && !state.destroyed) showPicksInTray(); }, 0);
+    }
+    /** Whether a point is on something that is selected. */
+    function pickedAt(x, y, item) {
+      if (item) return state.selection.indexOf(item) !== -1;
+      return pickedText().some(function (piece) { return pickBoxes(pickId(piece)).some(function (part) { return x >= part.box.left - 2 && x <= part.box.right + 2 && y >= part.box.top - 2 && y <= part.box.bottom + 2; }); });
+    }
+    function pickMenu(ev) {
+      if (!state.picks) return;
+      if (!pickedAt(ev.clientX, ev.clientY, docItemAt(ev.target))) { dropPicks(); return; }
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      const look = function (label, icon, command, shortcut) { return { label: label, icon: icon, shortcut: shortcut, onClick: function () { docProjection.format(command); } }; };
+      showMenu(null, [
+        look(says("m_4feeaa2c564c4a", "Bold"), "bold", "bold", "Ctrl+B"), look(says("m_4ecc62f00b105d", "Italic"), "italic", "italic", "Ctrl+I"), look(says("m_416585cf6011a3", "Underline"), "underline", "underline", "Ctrl+U"), "-",
+        { label: says("m_4fc60207629a44", "Delete"), icon: "trash", shortcut: "Delete", onClick: function () { deleteSelection(); } }
+      ], { point: { x: ev.clientX, y: ev.clientY }, className: "fmde-element-context" });
+    }
+
+    /** One line, or one character, further on from a place. */
+    function placeBeyond(place, key) {
+      const words = paragraphText(place), forward = key === "ArrowRight" || key === "ArrowDown", at = forward ? place.to : place.from;
+      const to = function (offset) { return Object.assign({}, place, { from: offset, to: offset }); };
+      if (key === "ArrowRight" && at < words.length) { const value = /^\{\{(?:(?!\}\}).)+\}\}/.exec(words.slice(at)); return to(at + (samples && value ? value[0].length : 1)); }
+      if (key === "ArrowLeft" && at > 0) { const value = /\{\{(?:(?!\}\}).)+\}\}$/.exec(words.slice(0, at)); return to(at - (samples && value ? value[0].length : 1)); }
+      const block = blockParts(place.node_id, place.block_id)[0], region = block && regionOf(block);
+      if (!block) return null;
+      if (key === "ArrowRight" || key === "ArrowLeft") {
+        const all = Array.from(dom.stage.querySelectorAll(".fmde-docedit > .fmdoc-block")).filter(function (item) { return !item.closest("[data-chrome]") && regionOf(item) === region; });
+        const mine = blockParts(place.node_id, place.block_id), next = all[all.indexOf(forward ? mine[mine.length - 1] : mine[0]) + (forward ? 1 : -1)], piece = next && paragraphPiece(next);
+        return piece ? Object.assign(piece, forward ? { to: 0 } : { from: piece.to }, { whole: false }) : null;
+      }
+      const range = docProjection.domRangeFor(place.node_id, place.block_id, at, 0), rects = range ? range.getClientRects() : [], line = rects.length ? rects[rects.length - 1] : block.getBoundingClientRect(), high = Math.max(8, Math.min(line.height, 60));
+      const x = state.picks && state.picks.x !== undefined ? state.picks.x : line.left;
+      for (let step = 1; step < 40; step++) {
+        const next = placeNear(x, (line.top + line.bottom) / 2 + (forward ? 1 : -1) * high * 0.7 * step, null, region), drawn = next && docProjection.domRangeFor(next.node_id, next.block_id, next.from, 0), seen = drawn && drawn.getClientRects()[0];
+        if (seen && (forward ? seen.top > line.top + high / 2 : seen.bottom < line.bottom - high / 2)) return Object.assign(next, { x: x });
+      }
+      return null;
+    }
+
+    /** The keyboard while several pieces of text are selected, and Shift with an arrow past the end of a text box. */
+    function pickKey(ev) {
+      if (state.mode !== "doc" || state.textEditing || ev.isComposing) return false;
+      const meta = ev.ctrlKey || ev.metaKey, arrow = /^Arrow(Up|Down|Left|Right)$/.test(ev.key), done = function () { ev.preventDefault(); return true; };
+      if (!state.picks) {
+        const sel = textSelection();
+        if (!arrow || !ev.shiftKey || meta || ev.altKey || !sel || !sel.rangeCount || !ev.target.closest || !ev.target.closest(".fmde-docedit")) return false;
+        const from = docProjection.pointAt(sel.anchorNode, sel.anchorOffset), at = docProjection.pointAt(sel.focusNode, sel.focusOffset), next = at && placeBeyond(pieceBetween(at, at), ev.key);
+        if (!from || !next || textSurface(docProjection.partsFor(next.node_id)[0]) === textSurface(sel.focusNode)) return false;
+        if (!selectBetween(pieceBetween(from, from), next)) return false;
+        if (state.picks) state.picks.x = next.x;
+        return done();
+      }
+      if (isFormTarget(ev.target)) return false;
+      const list = pickedText(), first = list[0], last = list[list.length - 1];
+      if (ev.key === "Delete" || ev.key === "Backspace" || (ev.key === "Enter" && state.picks.range && !meta)) { deleteSelection(); return done(); }
+      if (meta) return false;
+      if (ev.key === "Escape") { const at = state.picks.focus && !state.picks.focus.object ? state.picks.focus : last; docProjection.caretAt(at, at.to); return done(); }
+      if (arrow && ev.shiftKey && !ev.altKey) {
+        const anchor = state.picks.anchor || first, focus = state.picks.focus || anchor, next = focus.object ? null : placeBeyond(focus, ev.key);
+        if (next) { selectBetween(anchor, next); if (state.picks) state.picks.x = next.x; }
+        return done();
+      }
+      if (arrow && !ev.altKey) { const back = ev.key === "ArrowLeft" || ev.key === "ArrowUp"; docProjection.caretAt(back ? first : last, back ? first.from : last.to); return done(); }
+      if (ev.key.length === 1 && !ev.altKey) { if (state.picks.range) deleteSelection(ev.key); return done(); }
+      return false;
+    }
+
+    // ---- acting on all of them ----
+
+    /** A paragraph's runs in three: before, in and after a piece. */
+    function runsAround(runs, piece) {
+      const out = [[], [], []];
+      let at = 0;
+      for (const run of runs || []) {
+        const text = String(run.text || ""), cuts = [0, clamp(piece.from - at, 0, text.length), clamp(piece.to - at, 0, text.length), text.length];
+        for (let i = 0; i < 3; i += 1) if (cuts[i + 1] > cuts[i]) out[i].push(Object.assign(M.deepClone(run), { text: text.slice(cuts[i], cuts[i + 1]) }));
+        at += text.length;
+      }
+      return out;
+    }
+    function lookOf(run, command, value) {
+      const font = typeof run.font === "string" ? { family: run.font } : Object.assign({}, run.font || {}), put = function (key, on) { if (on) run[key] = on; else delete run[key]; };
+      if (command === "bold") { run.weight = value ? 700 : 400; delete font.weight; }
+      else if (command === "italic") { put("italic", !!value); delete font.style; }
+      else if (command === "underline") put("underline", !!value);
+      else if (command === "strikeThrough") put("strike", !!value);
+      else if (command === "superscript") { put("super", !!value); delete run.sub; }
+      else if (command === "subscript") { put("sub", !!value); delete run.super; }
+      else if (command === "fontName") font.family = canonicalFontFamily(value);
+      else if (command === "fontSize") { font.size_pt = Number(value); delete run.size_pt; }
+      else if (command === "foreColor") { run.color = normalizeRunColor(value); delete font.color; }
+      else if (command === "hiliteColor") put("background", !value || value === "transparent" ? "" : normalizeRunColor(value));
+      else if (command === "createLink") put("link", value);
+      else if (command === "removeFormat") { for (const key of LOOK) delete run[key]; delete run.size_pt; for (const key of Object.keys(font)) delete font[key]; }
+      if (Object.keys(font).length) run.font = font; else delete run.font;
+    }
+    /** Changes the words of every piece in one step; `change(runs)` gets a copy of the runs in it. */
+    function changePicks(label, change) {
+      const list = pickedText();
+      docProjection.mutateCoveredBlocks(label, function (block, nodeId) {
+        for (const piece of list) {
+          if (piece.node_id !== nodeId || piece.block_id !== String(block.id)) continue;
+          const parts = runsAround(block.runs, piece);
+          change(parts[1]);
+          block.runs = mergeRuns(parts[0].concat(parts[1], parts[2]));
+          if (!block.runs.length) block.runs = [{ text: "" }];
+        }
+      });
+      if (!isFormTarget(document.activeElement) && document.activeElement !== dom.root) dom.root.focus({ preventScroll: true });
+    }
+    function pickElements() {
+      const found = [];
+      for (const piece of pickedText()) { const range = pickRange(piece); if (range) { const inside = piecesWithin(range); found.push.apply(found, inside.values.concat(inside.words)); } }
+      return found;
+    }
+    function formatPicks(command, value) {
+      const elements = pickElements(), toggle = !!TOGGLES[command], on = toggle ? !elements.every(function (element) { return hasLook(element, command); }) : value;
+      if (!elements.length) return;
+      changePicks("format", function (runs) { for (const run of runs) lookOf(run, command, on); });
+      if (toggle) state.typingFormat[command] = on;
+      updateDocToolbarFromCaret();
+    }
+
+    /**
+     * What taking the pieces away leaves: { commands, caret }. A paragraph picked whole goes with its line; a cell of a
+     * row stays, empty, unless the whole row was picked. What is left of the first and last paragraph of a stretch
+     * becomes one. `typed` stands where it began.
+     */
+    function removePicks(typed) {
+      return docProjection.readingOnce(function () { return pickRemoval(typed); });
+    }
+    function pickRemoval(typed) {
+      const list = pickedText().filter(pickRange), key = function (at) { return at.node_id + "|" + at.block_id; };
+      if (!list.length) return null;
+      const first = list[0], last = list[list.length - 1], order = [], seen = new Set(), texts = new Map(), gone = new Set();
+      for (const block of dom.stage.querySelectorAll(".fmde-docedit > .fmdoc-block")) { const at = !block.closest("[data-chrome]") && docProjection.pointAt(block, 0); if (at && !seen.has(key(at))) { seen.add(key(at)); order.push(at); } }
+      for (const piece of list) if (!texts.has(piece.node_id)) texts.set(piece.node_id, docProjection.blocksOf(piece.node_id));
+      const blockOf = function (at) { return texts.get(at.node_id).find(function (block) { return String(block.id) === at.block_id; }); };
+      const lengths = new Map(list.map(function (piece) { return [piece, paragraphText(piece).length]; }));
+      for (const piece of list.slice().reverse()) {
+        const block = blockOf(piece), stays = piece === first && typed !== undefined;
+        if (!block) continue;
+        if (piece.from === 0 && piece.to === lengths.get(piece) && !stays) { gone.add(key(piece)); block.runs = [{ text: "" }]; continue; }
+        const parts = runsAround(block.runs, piece);
+        if (stays && typed) { const like = parts[1][0] || parts[0][parts[0].length - 1] || parts[2][0] || {}; parts[1] = [Object.assign(M.deepClone(like), { text: typed })]; } else parts[1] = [];
+        block.runs = mergeRuns(parts[0].concat(parts[1], parts[2]));
+        if (!block.runs.length) block.runs = [{ text: "" }];
+      }
+      const parentOf = function (id) { const info = state.nodeIndex.get(id); return info && info.parentId ? state.nodeIndex.get(info.parentId) : null; };
+      const inRow = function (id) { const parent = parentOf(id); return !!parent && isRow(parent.node); };
+      if (state.picks.range && first !== last && !gone.has(key(first)) && !gone.has(key(last)) && (first.node_id === last.node_id || (parentOf(first.node_id) === parentOf(last.node_id) && !inRow(first.node_id)))) {
+        const head = blockOf(first), tail = blockOf(last);
+        head.runs = mergeRuns(head.runs.concat(tail.runs)); if (!head.runs.length) head.runs = [{ text: "" }];
+        gone.add(key(last));
+      }
+      const removed = new Set(), emptied = new Set(), items = new Set(state.selection);
+      for (const [id, blocks] of texts) if (blocks.every(function (block) { return gone.has(id + "|" + block.id); })) (inRow(id) ? emptied : removed).add(id);
+      // The last words of a template leave a line to type on.
+      if (order.every(function (at) { return gone.has(key(at)); })) { removed.delete(first.node_id); emptied.add(first.node_id); }
+      // A row, or a box, with nothing left in it goes too.
+      const isGone = function (id) { return removed.has(id) || emptied.has(id) || items.has(id); }, kept = order.every(function (at) { return gone.has(key(at)); }) ? first.node_id : "";
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const id of Array.from(removed).concat(Array.from(emptied), Array.from(items))) {
+          const parent = parentOf(id), node = parent && parent.node;
+          if (!node || node.type !== "frame" || removed.has(node.id) || (node.props && (node.props.page_region || node.props.chain || node.props.overflow === "paginate")) || isDocumentBodyFrame(node)) continue;
+          if ((node.children || []).some(function (child) { return child.id === kept || (!isGone(child.id) && !isSpacer(child.id)); })) continue;
+          removed.add(node.id); grew = true;
+        }
+      }
+      const goes = function (id) { for (let parent = parentOf(id); parent; parent = parentOf(parent.node.id)) if (removed.has(parent.node.id)) return true; return false; };
+      const commands = [];
+      for (const [id, blocks] of texts) {
+        if (removed.has(id) || goes(id)) continue;
+        const left = blocks.filter(function (block) { return !gone.has(id + "|" + block.id); });
+        commands.push({ type: "text.edit", node_id: id, blocks: left.length ? left : [blocks[0]] });
+        if (!left.length) gone.delete(id + "|" + blocks[0].id);
+      }
+      for (const id of removed) if (!goes(id)) commands.push({ type: "node.remove", node_id: id });
+      const stands = function (at) { return !gone.has(key(at)) && !removed.has(at.node_id) && !goes(at.node_id); };
+      const start = order.findIndex(function (at) { return key(at) === key(first); });
+      let caret = stands(first) ? Object.assign({}, order[start], { offset: first.from + (typed || "").length }) : null;
+      for (let i = start - 1; i >= 0 && !caret; i -= 1) if (stands(order[i])) caret = Object.assign({}, order[i], { offset: paragraphText(order[i]).length });
+      for (let i = start + 1; i < order.length && !caret; i += 1) if (stands(order[i])) caret = Object.assign({}, order[i], { offset: 0 });
+      return { commands: commands, caret: caret };
+    }
+
+    function copyPicks(ev) {
+      if (!state.picks || !ev.clipboardData || isFormTarget(ev.target)) return;
+      const blocks = [], html = [];
+      for (const piece of pickedText()) {
+        const range = pickRange(piece), block = range && docProjection.blocksOf(piece.node_id).find(function (item) { return String(item.id) === piece.block_id; });
+        if (!block) continue;
+        blocks.push({ runs: runsAround(block.runs, piece)[1] });
+        const holder = document.createElement("p");
+        holder.appendChild(range.cloneContents());
+        holder.querySelectorAll("*").forEach(function (item) { for (const name of ["data-fmdoc-token", "contenteditable", "title", "class", "data-run-index"]) item.removeAttribute(name); });
+        html.push(holder);
+      }
+      if (!blocks.length) return;
+      ev.preventDefault();
+      ev.clipboardData.setData("text/plain", html.map(function (item) { return item.textContent; }).join("\n"));
+      ev.clipboardData.setData("text/html", html.map(function (item) { return item.outerHTML; }).join(""));
+      ev.clipboardData.setData(CLIP_TYPE, JSON.stringify(blocks));
+      if (ev.type === "cut") deleteSelection();
+    }
+
+    function wirePicks() {
+      dom.stage.addEventListener("pointerdown", pickPress, true);
+      // The browser would still put its caret where a taken press was.
+      for (const name of ["mousedown", "selectstart"]) dom.stage.addEventListener(name, function (ev) { if (state.pickPress || (name === "selectstart" && state.pickDrag && state.pickDrag.own)) ev.preventDefault(); }, true);
+      dom.stage.addEventListener("contextmenu", pickMenu, true);
+      dom.root.addEventListener("copy", copyPicks);
+      dom.root.addEventListener("cut", copyPicks);
+      const on = [["pointermove", pickMove], ["pointerup", pickEnd], ["pointercancel", pickEnd]];
+      for (const entry of on) document.addEventListener(entry[0], entry[1], true);
+      state.cleanups.push(function () { for (const entry of on) document.removeEventListener(entry[0], entry[1], true); });
     }
 
     // ---- copied and pasted ----
@@ -9132,6 +9687,7 @@
       /** All rendered parts of a source node, in page order (split parts of a
        *  chain block land in successive frames/pages and share the node id). */
       function partsFor(nodeId) {
+        if (P.parts) return P.parts.get(nodeId) || [];
         const parts = [];
         for (const pageEl of pageElements()) {
           for (const match of Array.prototype.slice.call(pageEl.querySelectorAll('[data-node-id="' + cssq(nodeId) + '"]'))) {
@@ -9140,6 +9696,18 @@
           }
         }
         return parts;
+      }
+
+      /** Runs something that looks for many texts and draws nothing anew: the pages are read once for all of them. */
+      function readingOnce(run) {
+        if (P.parts) return run();
+        P.parts = new Map();
+        for (const pageEl of pageElements()) for (const match of pageEl.querySelectorAll("[data-node-id]")) {
+          if (match.hasAttribute("data-chrome") || match.closest("[data-chrome]")) continue;
+          const id = match.getAttribute("data-node-id");
+          if (P.parts.has(id)) P.parts.get(id).push(match); else P.parts.set(id, [match]);
+        }
+        try { return run(); } finally { P.parts = null; }
       }
 
       function textLengthOf(node) {
@@ -10387,6 +10955,8 @@
 
       /** Blocks intersecting the current selection: [{node_id, block_id}]. */
       function caretTarget() {
+        const piece = pickedText()[0];
+        if (piece) return { chain_id: piece.chain_id || null, node_id: piece.node_id, block_id: piece.block_id, offset: piece.from };
         return serializeCaret() || (P.lastCaret ? { ...P.lastCaret } : null);
       }
 
@@ -10409,6 +10979,7 @@
       }
 
       function coveredBlockRefs() {
+        if (state.picks) return pickedText().map(function (piece) { return { node_id: piece.node_id, block_id: piece.block_id }; });
         const sel = root.getSelection ? root.getSelection() : null;
         const caret = caretTarget();
         const caretRef = caret && caret.node_id && caret.block_id ? [{ node_id: caret.node_id, block_id: caret.block_id }] : [];
@@ -10463,7 +11034,7 @@
             if (idx !== -1) commands.push({ type: "text.set_style_ref", node_id: nodeId, block_index: idx, ref: ref });
           }
         }
-        if (commands.length) commitNow("style", commands, caret);
+        if (commands.length) commitNow("style", commands, state.picks ? null : caret);
       }
 
       /** Block-level mutation (align, list toggle) over the covered blocks. */
@@ -10479,14 +11050,19 @@
         const commands = [];
         for (const nodeId of Object.keys(byNode)) {
           if (!state.nodeIndex.has(nodeId)) continue;
-          const blocks = parseBlocksFromParts(nodeId);
+          const blocks = state.picks ? blocksOf(nodeId) : parseBlocksFromParts(nodeId);
           for (const block of blocks) {
-            if (byNode[nodeId].has(block.id)) fn(block);
+            if (byNode[nodeId].has(block.id)) fn(block, nodeId);
           }
           commands.push({ type: "text.edit", node_id: nodeId, blocks: blocks });
           P.dirty.delete(nodeId);
         }
-        if (commands.length) commitNow(label, commands, caret);
+        if (commands.length) commitNow(label, commands, state.picks ? null : caret);
+      }
+      /** A text's paragraphs as they are on the page, the ones nobody changed as they were saved. */
+      function blocksOf(nodeId) {
+        const info = state.nodeIndex.get(nodeId);
+        return M.deepClone(untouchedKept(parseBlocksFromParts(nodeId), (info && info.node.props && info.node.props.blocks) || []));
       }
 
       /** Run-level toggles (bold/italic/underline) over the browser selection;
@@ -10528,6 +11104,7 @@
       }
 
       function format(command, value) {
+        if (state.picks) { if (!TOGGLES[command]) rememberTypingFormat(command, value); formatPicks(command, value); return; }
         const toggle = ["bold", "italic", "underline", "strikeThrough", "superscript", "subscript"].includes(command);
         const sel = root.getSelection ? root.getSelection() : null;
         if (!sel || !sel.rangeCount) {
@@ -10573,6 +11150,8 @@
        *  explicit toolbar choices then override it until the caret moves). */
       function syncTypingFormatFromCaret(beside) {
         const sel = root.getSelection ? root.getSelection() : null;
+        const several = state.picks ? pickElements() : null;
+        if (several && several[0]) { readLook(several[0], several); return; }
         if (!sel || !sel.rangeCount) return;
         // The same place again keeps the look taken from the value beside it.
         if (!beside && P.beside && P.beside.isConnected && sel.isCollapsed && P.formatNode === sel.anchorNode && P.formatOffset === sel.anchorOffset) beside = P.beside;
@@ -10587,9 +11166,13 @@
           const runEl = child && (child.nodeType === 3 ? child.parentElement : child);
           if (runEl && runEl.nodeType === 1 && !docSkipEl(runEl)) element = runEl;
         }
+        P.formatNode = sel.anchorNode; P.formatOffset = sel.anchorOffset;
+        readLook(element);
+      }
+      /** The toolbar shows how an element looks; of several, a button is on when all of them have it. */
+      function readLook(element, several) {
         const css = root.getComputedStyle ? root.getComputedStyle(element) : null;
         if (!css) return;
-        P.formatNode = sel.anchorNode; P.formatOffset = sel.anchorOffset;
         const f = state.typingFormat;
         // Chromium can report the concrete @font-face name here (for example
         // `Montserrat-Regular`) even though the user chose the catalog family
@@ -10608,6 +11191,7 @@
         f.strikeThrough = deco.indexOf("line-through") !== -1;
         f.superscript = css.verticalAlign === "super";
         f.subscript = css.verticalAlign === "sub";
+        if (several) for (const command of Object.keys(TOGGLES)) f[command] = several.every(function (item) { return hasLook(item, command); });
         updateDocToolbarFromCaret();
       }
 
@@ -10615,6 +11199,12 @@
        *  DOM is mutated in place and re-parsed by the normal commit pipeline,
        *  so run boundaries and formatting are untouched. */
       function transformSelectionText(fn) {
+        if (state.picks) {
+          for (const piece of pickedText()) { piece.drawn = null; piece.said = piece.said.split(/(\{\{(?:(?!\}\}).)+\}\})/).map(function (text, at) { return at % 2 ? text : fn(text); }).join(""); }
+          changePicks("transform-case", function (runs) { for (const run of runs) run.text = run.text.split(/(\{\{(?:(?!\}\}).)+\}\})/).map(function (text, at) { return at % 2 ? text : fn(text); }).join(""); });
+          drawSelection();
+          return true;
+        }
         const sel = root.getSelection ? root.getSelection() : null;
         if (!sel || !sel.rangeCount || sel.isCollapsed) { hintMsg("Select the text to change first"); return false; }
         const range = sel.getRangeAt(0);
@@ -10911,8 +11501,13 @@
       }
       /** The caret in some words nearest a point. */
       function caretInText(element, x, y) {
+        const near = nearestInText(element, x, y);
+        return !!near && placeCaret(element, near.block, near.offset);
+      }
+      /** The place in some words nearest a point: { block, offset } in that drawn paragraph. */
+      function nearestInText(element, x, y) {
         const blocks = Array.prototype.slice.call(element.querySelectorAll(".fmdoc-block")).filter(function (block) { return block.closest(".fmde-docedit") === element; });
-        if (!blocks.length) return false;
+        if (!blocks.length) return null;
         let block = blocks[0], best = Infinity;
         for (const candidate of blocks) {
           const r = candidate.getBoundingClientRect(), away = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
@@ -10923,7 +11518,7 @@
         const cy = clamp(y, r.top + half, r.bottom - half), cx = clamp(x, r.left + 1, r.right - 1);
         const point = pointNearest(block, cx, cy);
         const offset = point ? textOffsetWithin(block, point.node, point.offset) : (y > r.bottom || x > r.right ? textLengthOf(block) : 0);
-        return placeCaret(element, block, offset);
+        return { block: block, offset: offset };
       }
       /** The place between two characters of a block nearest a point, measured from the characters themselves
        *  (the browser's own lookup is wrong on a zoomed page). */
@@ -11261,7 +11856,7 @@
        *  exact offset may not survive the inverse ops — block start is the
        *  documented behavior). */
       function caretToAffectedBlock() {
-        if (!isActive()) return;
+        if (!isActive() || state.picks) return;
         const caret = caretTarget();
         if (caret) P.caretAfter = caret.end ? caret : { chain_id: caret.chain_id, node_id: caret.node_id, block_id: caret.block_id, offset: 0 };
       }
@@ -11310,6 +11905,9 @@
         partsFor: partsFor, pointAt: pointAt, restoreCaret: restoreCaret, textOffsetWithin: textOffsetWithin,
         touched: function (nodeId) { if (nodeId) { P.dirty.add(nodeId); commitNow("value"); } },
         pasteBlocks: pasteBlocks,
+        nearestInText: nearestInText, blocksOf: blocksOf, readingOnce: readingOnce,
+        /** The caret at a place in a paragraph, and nothing else selected. */
+        caretAt: function (at, offset) { state.picks = null; if (state.selection.length) setSelection([]); restoreCaret({ chain_id: at.chain_id || null, node_id: at.node_id, block_id: at.block_id, offset: offset }); drawSelection(); settlePickTray(); },
         domRangeFor: domRangeFor,
         tableCellFrom: tableCellFrom,
         applySuggestion: applySuggestion,
@@ -13028,7 +13626,7 @@
           else startCropSession(node.id, sourceEl || renderedNodeElement(node.id));
         } });
       }
-      items.push({ label: (globalThis.PlatformLanguage?.text("doc-editor","m_4fc60207629a44","Delete") ?? "Delete"), icon: "trash", onClick: deleteSelection, shortcut: "Delete" });
+      items.push({ label: (globalThis.PlatformLanguage?.text("doc-editor","m_4fc60207629a44","Delete") ?? "Delete"), icon: "trash", onClick: function () { deleteSelection(); }, shortcut: "Delete" });
       showMenu(null, items, {
         point: { x: clientX, y: clientY },
         className: "fmde-element-context",
@@ -16495,8 +17093,15 @@
 
     function renderMultiInspector(target) {
       const head = sectionBox(null);
-      head.body.appendChild(el("div", { class: "fmde-inspector-head", text: state.selection.length + " elements selected" }));
-      target.appendChild(head.root);
+      head.body.appendChild(el("div", { class: "fmde-inspector-head", text: pickedCount() + " elements selected" }));
+      if (!state.picks || !trayOn) target.appendChild(head.root);
+      if (state.picks) {
+        const look = el("div", { class: "fmde-align-grid" }), hold = function (button) { button.addEventListener("pointerdown", function (ev) { ev.preventDefault(); }); look.appendChild(button); };
+        for (const spec of [["bold", "Bold (Ctrl+B)", "bold"], ["italic", "Italic (Ctrl+I)", "italic"], ["underline", "Underline (Ctrl+U)", "underline"]]) hold(iconBtn(spec[0], spec[1], function () { docProjection.format(spec[2]); }));
+        hold(iconBtn("trash", says("m_4fc60207629a44", "Delete"), function () { deleteSelection(); }));
+        target.appendChild(look);
+      }
+      if (state.selection.length < 2) return;
       if (can("free_transform")) {
         const align = sectionBox("Align");
         const grid = el("div", { class: "fmde-align-grid" });
@@ -17112,6 +17717,8 @@
     }
 
     function onDocSelectionChange() {
+      const typed = state.picks && !state.destroyed && textSelection();
+      if (typed && typed.rangeCount && textSurface(typed.anchorNode)) dropPicks();
       readField();
       if (state.destroyed || state.mode !== "doc") return;
       clearTimeout(onDocSelectionChange._timer);
@@ -17167,7 +17774,7 @@
         isBody: isDocumentBodyFrame, itemBehind: itemBehind, tookClick: function () { return state.caretClick === true; }, select: function (id) { if (state.selection.length !== 1 || state.selection[0] !== id) setSelection([id]); },
         setOpen: function (open) { setSideCollapsed("inspector", !open); },
         commit: function (commands, label) { return commitGuarded(commands, label); },
-        commitText: function () { if (state.textEditing) commitTextEdit(); docProjection.commitNow("fullview"); },
+        picked: pickedCount, commitText: function () { if (state.textEditing) commitTextEdit(); docProjection.commitNow("fullview"); },
         locked: function (node) { return lockBlocked(node, "content"); },
         definition: function () { return state.doc; },
         canFill: function (ref) { const info = state.nodeIndex.get(ref.node_id); return !!info && !lockBlocked(info.node, "content"); },
