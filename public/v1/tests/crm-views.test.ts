@@ -134,8 +134,20 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   // GP-715: each of those offers its one layout (no switch); My Projects and My Contacts offer several, the first primary.
   const offered = (key: string) => { const v = views.find((x: any) => x.preset_key === key); return `${v.definition.icon}:${v.definition.layout}:${v.definition.layouts.join(",")}`; };
   assert.deepEqual(["projects_map", "project_stages", "project_tiles", "contact_list", "contact_tiles", "my_projects", "my_contacts"].map(offered),
-    ["fa-map-location-dot:map:map", "fa-table-columns:board:board", "fa-grip:tiles:tiles", "fa-address-book:list:list", "fa-id-card:tiles:tiles", "fa-briefcase:map:map,board,tiles,list", "fa-address-book:list:list,tiles"]);
-  const { viewDefinitionSchema, offeredLayouts, settleLayout } = await import("../crm/views.js");
+    ["fa-map-location-dot:map:map", "fa-table-columns:board:board", "fa-grip:tiles:tiles", "fa-address-book:list:list", "fa-id-card:tiles:tiles", "fa-briefcase:map:map,board,tiles,list", "fa-address-book:tiles:tiles,list"]);
+  const { viewDefinitionSchema, offeredLayouts, settleLayout, replacePresetDefaults } = await import("../crm/views.js");
+  // GP-734: My Contacts opens on tiles. A copy installed on the list follows once; one somebody saved is their choice.
+  const { REPLACED_BASE_DEFAULTS } = await import("../crm/presets.js");
+  const myContacts = async () => { const v = (await client.request("GET", `${base}/views`)).views.find((x: any) => x.preset_key === "my_contacts"); return `${v.definition.layout}:${v.definition.layouts.join(",")}:${v.definition.sort[0]?.key}:${v.revision}`; };
+  const storeContacts = (revision: number) => crmViewStore().prepare("UPDATE crm_views SET definition_json=?,revision=? WHERE organization_id=? AND preset_key='my_contacts'")
+    .run('{"layout":"list","layouts":["list","tiles"],"sort":[{"key":"name","dir":"asc"}]}', revision, orgId);
+  await storeContacts(1);
+  assert.equal(await replacePresetDefaults(orgId, REPLACED_BASE_DEFAULTS), 1);
+  assert.equal(await myContacts(), "tiles:tiles,list:name:2");
+  assert.equal(await replacePresetDefaults(orgId, REPLACED_BASE_DEFAULTS), 0, "replaced once");
+  await storeContacts(3);
+  assert.equal(await replacePresetDefaults(orgId, REPLACED_BASE_DEFAULTS), 0, "someone who put the list first keeps it");
+  assert.equal(await myContacts(), "list:list,tiles:name:3");
   assert.equal(settleLayout(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] })).layout, "board", "a view is drawn in a layout it offers");
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] }).layouts, ["board", "map"]);
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "tiles" }).layouts, [], "a view saved before GP-715 offers every layout");
