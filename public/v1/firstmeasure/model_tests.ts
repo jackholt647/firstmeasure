@@ -6,7 +6,7 @@
  * the measure editor and need nothing here. See docs/architecture/auto-draft.md.
  */
 import { randomBytes } from "node:crypto";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 
 import { deleteInternalDocument, listInternalDocuments, readInternalDocument, saveInternalDocument } from "../internal/storage.js";
 import { readAppleKeyStore } from "./apple.js";
@@ -17,7 +17,7 @@ import { acquireFirstMeasureLock } from "./locks.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
 type Json = Record<string, unknown>;
-const RUNS = "model_test_runs", DRAWINGS = "model_test_drawings", OPEN = "model_test_open", NOTES = "model_test_notes", HOUSES = "model_test_houses", STATE = "model_test_state";
+const RUNS = "model_test_runs", DRAWINGS = "model_test_drawings", OPEN = "model_test_open", NOTES = "model_test_notes", HOUSES = "model_test_houses", STATE = "model_test_state", SHOTS = "model_test_shots", VIEWS = "model_test_views";
 const BEAT_MS = 20_000, SILENT_MS = 90_000, MAX_STARTS = 3, MAX_AT_ONCE = 20;
 
 const record = (value: unknown): Json => value && typeof value === "object" && !Array.isArray(value) ? value as Json : {};
@@ -51,21 +51,45 @@ async function houses(): Promise<Json[]> {
 
 const cleanTags = (value: unknown) => [...new Set(list(value).map((t) => text(t).replace(/\s+/g, " ").slice(0, 60)).filter(Boolean))].slice(0, 40);
 
+/** A finished drawing by the name the page uses: an attempt's id, or first-<project> for the order's own draft as it is now. */
+async function drawingOf(projectId: string, id: string) {
+  if (id === `first-${projectId}`) {
+    const saved = await one("auto_drafts", projectId), metadata = record(await readAppMetadata(projectId).catch(() => null)); if (!record(metadata.geometry).points) return null;
+    return { id, label: "the order's own draft", answer: saved.answer ?? null, view_px: saved.view_px ?? null, metadata: { imageWidth: metadata.imageWidth, imageHeight: metadata.imageHeight, imageMetersPerPx: metadata.imageMetersPerPx, geometry: metadata.geometry } };
+  }
+  const run = await one(RUNS, id), drawing = await one(DRAWINGS, id); if (run.project_id !== projectId || !drawing.metadata) return null;
+  return { id, label: `drawing #${Number(run.n)}`, answer: drawing.answer ?? null, view_px: record(run.config).view_px ?? null, metadata: drawing.metadata };
+}
+
+/** What a follow-up works from: which drawings, the screenshots with their words, and a message about the whole. */
+async function cleanFollow(projectId: string, value: Json) {
+  const parents = [...new Set(list(value.parents).map(text).filter(Boolean))]; if (!parents.length || parents.length > 6) throw bad("Pick between 1 and 6 drawings to work from.");
+  for (const id of parents) if (!await drawingOf(projectId, id)) throw bad("One of those has no drawing to work from.");
+  const notes: Json[] = []; if (list(value.notes).length > 20) throw bad("20 screenshots is the most.");
+  for (const n of list(value.notes).map(record)) {
+    const shot = await one(SHOTS, text(n.shot)); if (shot.project_id !== projectId || !parents.includes(text(n.parent))) throw bad("One of the screenshots is missing. Take it again.");
+    const area = list(n.area).map((v) => Math.round(Number(v))); notes.push({ shot: shot.id, parent: text(n.parent), view: text(n.view).slice(0, 120), area: area.length === 4 && area.every(Number.isFinite) ? area : null, text: String(n.text ?? "").slice(0, 4000) });
+  }
+  const message = String(value.text ?? "").slice(0, 10_000); if (!message.trim() && !notes.some((n) => text(n.text))) throw bad("Say what should change.");
+  return { parents, notes, text: message };
+}
+
 /** Lines up `count` attempts for each choice. Each is numbered within its property, so "#4" always means the same one. */
-export async function addRuns(projectId: string, choices: Json[], count: number) {
+export async function addRuns(projectId: string, choices: Json[], count: number, followed: Json | null = null) {
   if (!choices.length || !(count >= 1) || choices.length * count > MAX_AT_ONCE) throw bad(`Pick between 1 and ${MAX_AT_ONCE} attempts at a time.`);
   const manifest = await readManifest(projectId), offered = record(await one(STATE, "options")), known = (group: string, id: unknown) => list(offered[group]).some((x) => record(x).id === id);
   const clean = choices.map((c) => {
     if (!known("approaches", c.approach) || !known("models", c.model) || (c.check_model && !known("models", c.check_model))) throw bad("That approach or model is not available on this server.");
+    if ((record(list(offered.approaches).find((x) => record(x).id === c.approach)).kind === "fix") !== Boolean(followed)) throw bad(followed ? "That approach cannot follow up on a drawing." : "That approach needs a drawing to work from.");
     if (c.effort && !list(offered.efforts).includes(c.effort)) throw bad("That thinking level does not exist.");
     const extra = record(c.extra); if (JSON.stringify(extra).length > 4000) throw bad("Those extra settings are too long.");
     return { approach: c.approach, model: c.model, ...(c.check_model ? { check_model: c.check_model } : {}), ...(c.effort ? { effort: c.effort } : {}), ...(Object.keys(extra).length ? { extra } : {}) };
   });
-  const release = await acquireFirstMeasureLock(`model_test_add:${projectId}`, { ttlMs: 30_000, waitMs: 20_000 });
+  const follow = followed ? await cleanFollow(projectId, followed) : null, release = await acquireFirstMeasureLock(`model_test_add:${projectId}`, { ttlMs: 30_000, waitMs: 20_000 });
   try {
     let n = Math.max(0, ...(await all(RUNS)).filter((r) => r.project_id === projectId).map((r) => Number(r.n) || 0)); const made: Json[] = [];
     for (const choice of clean) for (let i = 0; i < count; i++) {
-      const id = randomBytes(8).toString("hex"), run = { id, project_id: projectId, address: manifest.address, n: ++n, choice, status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() };
+      const id = randomBytes(8).toString("hex"), run = { id, project_id: projectId, address: manifest.address, n: ++n, choice, ...(follow ? { follow } : {}), status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() };
       await saveInternalDocument(RUNS, id, { data: run }); await saveInternalDocument(OPEN, id, { data: { id, created_at: run.created_at, n } }); made.push(run);
     }
     return made.map(brief);
@@ -74,19 +98,35 @@ export async function addRuns(projectId: string, choices: Json[], count: number)
 
 async function finish(id: string, patch: Json) { await patchRun(id, { ...patch, finished_at: now() }); await deleteInternalDocument(OPEN, id); }
 
+const modules = () => { const file = (name: string) => import.meta.resolve(name); return { sharp: file("sharp"), geotiff: file("geotiff"), playwright: file("playwright-core") }; };
+const reader = (projectId: string) => async (name: string) => { try { return Buffer.from((await readArtifact(projectId, name)).content); } catch { return null; } };
+
+/** The pictures for the fix window, made once per property by the worker, which has everything that takes. */
+async function makeViews(projectId: string) {
+  try {
+    const { pipeline } = await loadPipeline() as unknown as { pipeline: { makeTestViews: (save: (p: Json) => Promise<void>, deps: Json) => Promise<unknown> } }, [manifest, apple] = await Promise.all([readManifest(projectId), readAppleKeyStore().catch(() => null)]); let made: Json = {};
+    await pipeline.makeTestViews(async (patch) => { made = { ...made, ...patch }; }, {
+      functions: { read: reader(projectId), saveView: async (name: string, jpeg: Uint8Array) => { await saveInternalDocument(VIEWS, `${projectId}-${name}`, { data: { image: Buffer.from(jpeg).toString("base64") } }); } },
+      data: { manifest: JSON.parse(JSON.stringify(manifest)), apiKey: "", apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules() }
+    });
+    await saveInternalDocument(VIEWS, projectId, { data: { ...made, status: "ready", made_at: now() } });
+  } catch (error) { await saveInternalDocument(VIEWS, projectId, { data: { status: "failed", reason: text((error as Error)?.message || error).replace(/accessKey=[^&\s]+/g, "***").slice(0, 300), made_at: now() } }); } finally { await deleteInternalDocument(OPEN, `views-${projectId}`); }
+}
+
 async function runOne(id: string) {
   const run = await one(RUNS, id), projectId = text(run.project_id), beat = setInterval(() => { void patchRun(id, { beat_at: now() }).catch(() => null); }, BEAT_MS);
   try {
     const { pipeline, version } = await loadPipeline() as unknown as { version: string; pipeline: { runModelTest: (r: Json, save: (p: Json) => Promise<void>, deps: Json) => Promise<unknown> } };
     await patchRun(id, { version }); // which edition of the prompts and settings drew it
-    const [manifest, apple] = await Promise.all([readManifest(projectId), readAppleKeyStore().catch(() => null)]), file = (name: string) => import.meta.resolve(name);
+    const [manifest, apple] = await Promise.all([readManifest(projectId), readAppleKeyStore().catch(() => null)]), asked = record(run.follow);
+    const follow = run.follow ? { text: asked.text, parents: await Promise.all(list(asked.parents).map(async (p) => { const d = await drawingOf(projectId, text(p)); if (!d) throw new Error("A drawing this follows up on is gone."); return d; })), notes: await Promise.all(list(asked.notes).map(record).map(async (n) => { const shot = await one(SHOTS, text(n.shot)); return { ...n, image: shot.image, type: shot.type }; })) } : null;
     await pipeline.runModelTest(run, async (patch) => { await patchRun(id, patch); }, {
       functions: {
-        read: async (name: string) => { try { return Buffer.from((await readArtifact(projectId, name)).content); } catch { return null; } },
+        read: reader(projectId),
         saveDrawing: async (drawing: Json) => { await saveInternalDocument(DRAWINGS, id, { data: { ...drawing, id, project_id: projectId } }); await patchRun(id, { sketch: sketchOf(record(drawing.metadata).geometry) }); },
         onUsage: (turn: Json) => noteUsage(turn, text(record(manifest.organization_ref).id), "model_test")
       },
-      data: { manifest: JSON.parse(JSON.stringify(manifest)), apiKey: await anthropicKey(), apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: { sharp: file("sharp"), geotiff: file("geotiff"), playwright: file("playwright-core") } }
+      data: { manifest: JSON.parse(JSON.stringify(manifest)), apiKey: await anthropicKey(), apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules(), ...(follow ? { follow: JSON.parse(JSON.stringify(follow)) } : {}) }
     });
     await finish(id, { status: "done", reason: null });
   } catch (error) {
@@ -96,11 +136,13 @@ async function runOne(id: string) {
 
 /** One pass over the open attempts. Exported for tests. */
 export async function tickModelTests(running: Set<string>, limit: number) {
-  if (running.size >= limit) return;
-  const open = (await all(OPEN)).sort((a, b) => text(a.created_at).localeCompare(text(b.created_at)) || Number(a.n) - Number(b.n)); if (!open.length) return;
+  const waiting = await all(OPEN);
+  for (const v of waiting) { const key = text(v.id); if (v.kind !== "views" || running.has(key)) continue; running.add(key); void makeViews(text(v.project_id)).catch((error) => console.warn("[model-test]", key, text((error as Error)?.message || error).slice(0, 200))).finally(() => running.delete(key)); }
+  const full = () => [...running].filter((id) => !id.startsWith("views-")).length >= limit; if (full()) return; // someone is looking at the page while pictures are made, so those never wait for attempts
+  const open = waiting.filter((v) => v.kind !== "views").sort((a, b) => text(a.created_at).localeCompare(text(b.created_at)) || Number(a.n) - Number(b.n)); if (!open.length) return;
   const ready = await autoDraftReady();
   for (const item of open) {
-    const id = text(item.id); if (!id || running.has(id)) continue; if (running.size >= limit) return;
+    const id = text(item.id); if (!id || running.has(id)) continue; if (full()) return;
     const release = await acquireFirstMeasureLock(`model_test:${id}`, { ttlMs: 30_000, waitMs: 0 }).catch(() => null); if (!release) continue;
     try {
       const run = await one(RUNS, id); if (!run.id || run.finished_at) { await deleteInternalDocument(OPEN, id); continue; }
@@ -121,7 +163,7 @@ export function startModelTests(app: FastifyInstance) {
   });
   app.post("/admin/model-tests/runs", async (request) => {
     const body = record(request.body), projectId = text(body.project_id); if (!projectId) throw bad("Pick a property first.");
-    return { ok: true, runs: await addRuns(projectId, list(body.choices).map(record), Math.floor(Number(body.count) || 1)) };
+    return { ok: true, runs: await addRuns(projectId, list(body.choices).map(record), Math.floor(Number(body.count) || 1), body.follow ? record(body.follow) : null) };
   });
   // Everything about one attempt, its drawing included: what the editor opens, and what to read when looking into it.
   app.get("/admin/model-tests/runs/:id", async (request) => {
@@ -136,7 +178,21 @@ export function startModelTests(app: FastifyInstance) {
     const body = record(request.body), manifest = await readManifest(text(body.project_id)), projectId = text(manifest.id) || text(body.project_id);
     await saveInternalDocument(HOUSES, projectId, { data: { project_id: projectId, address: manifest.address, added_at: now() } }); return { ok: true, project_id: projectId };
   });
-  app.get("/admin/model-tests/houses/:id/sketch", async (request) => ({ ok: true, sketch: sketchOf(record(await readAppMetadata(text(record(request.params).id)).catch(() => null)).geometry) }));
+  app.get("/admin/model-tests/houses/:id/sketch", async (request) => { const id = text(record(request.params).id), drawing = await drawingOf(id, `first-${id}`); return { ok: true, sketch: sketchOf(record(drawing?.metadata).geometry), drawing: drawing ? { metadata: drawing.metadata } : null }; });
+  // The fix window's pictures. The first ask lines them up; the page asks again until they are ready. `?again=1` retries after a failure.
+  app.get("/admin/model-tests/houses/:id/views", async (request) => {
+    const id = text(record(request.params).id), made = await one(VIEWS, id); if (made.status === "ready" || (made.status === "failed" && record(request.query).again !== "1")) return { ok: true, views: made };
+    await readManifest(id); if (!(await one(OPEN, `views-${id}`)).id) { if (made.status) await saveInternalDocument(VIEWS, id, { data: { status: "making" } }); await saveInternalDocument(OPEN, `views-${id}`, { data: { id: `views-${id}`, kind: "views", project_id: id, created_at: now() } }); }
+    return { ok: true, views: { status: "making" } };
+  });
+  const picture = (reply: FastifyReply, image: unknown, type: string) => { if (!image) throw new FirstMeasureError("model_test_not_found", 404, "There is no such picture."); return reply.header("cache-control", "private, max-age=86400").header("x-content-type-options", "nosniff").type(type).send(Buffer.from(String(image), "base64")); };
+  app.get("/admin/model-tests/houses/:id/views/:layer", async (request, reply) => { const p = record(request.params); return picture(reply, (await one(VIEWS, `${text(p.id)}-${text(p.layer)}`)).image, "image/jpeg"); });
+  app.post("/admin/model-tests/shots", { bodyLimit: 6 * 1024 * 1024 }, async (request) => {
+    const body = record(request.body), projectId = text(body.project_id), found = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image ?? "")); if (!projectId || !found) throw bad("That screenshot could not be read.");
+    const bytes = Buffer.from(found[2]!, "base64"), jpeg = bytes[0] === 0xff && bytes[1] === 0xd8, png = bytes[0] === 0x89 && bytes[1] === 0x50; if (bytes.length > 4_000_000 || !(found[1] === "image/png" ? png : jpeg)) throw bad("That screenshot could not be read.");
+    await readManifest(projectId); const id = randomBytes(8).toString("hex"); await saveInternalDocument(SHOTS, id, { data: { id, project_id: projectId, type: found[1], image: found[2], created_at: now() } }); return { ok: true, id };
+  });
+  app.get("/admin/model-tests/shots/:id", async (request, reply) => { const shot = await one(SHOTS, text(record(request.params).id)); return picture(reply, shot.image, shot.type === "image/png" ? "image/png" : "image/jpeg"); });
   // Notes on a property (house-<project>), an attempt (run-<id>) or the order's own draft (first-<project>). Only what is sent changes.
   app.post("/admin/model-tests/notes", async (request) => {
     const body = record(request.body), target = text(body.target); if (!/^(house|run|first)-[a-z0-9_-]{8,80}$/.test(target)) throw bad("That note has nowhere to go.");
