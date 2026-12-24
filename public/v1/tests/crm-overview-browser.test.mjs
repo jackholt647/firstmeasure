@@ -1736,6 +1736,97 @@ test('the pipeline boards: sources placed under a stage unfold there, and the co
   } finally { EDIT.deepSource = false; await browser.close(); }
 });
 
+// `line`: the page height near which the full list stops fitting (swept closely around, down and back up). Alone the
+// pipeline is never given less than its boards want, so it takes more sources to pass the line there.
+for (const { view, count, line, others } of [
+  { view: 'GP-741 dashboard', count: 8, line: 794, others: [{ id: 'w2', kind: 'schedule', span: 12 }, { id: 'w3', kind: 'summary', span: 12 }] },
+  { view: 'GP-741 alone', count: 12, line: 632, others: [] }
+]) test(`the pipeline boards: sources fold exactly when the full list does not fit (${view})`, async () => {
+  // Jack, 2026-12-23: eight sources stayed unfolded in a band six rows high and spilled out of the top of the widget,
+  // the first one cut off with nothing to scroll. His dashboard: two stages stacked in the first column, two sources
+  // straight to the second one, other widgets under the pipeline.
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const TILE = '.fmd-tile[data-kind="pipeline"]', ROW = 36, WIDTH = 1520;
+  SOURCE_COUNT = count; EDIT.deepSource = true;
+  // The band is where the boards beside the sources are laid out; a row is 28 px and an 8 px gap.
+  const read = (page) => page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"]`).evaluate((seg) => {
+    const r = (el) => el.getBoundingClientRect(), col = seg.querySelector(':scope > .is-sources'), srcs = [...col.querySelectorAll('.crm-ov-src')], clip = r(seg.closest('.crm-ov-scroll'));
+    const boards = [...seg.querySelectorAll(':scope > .crm-ov-bcol:not(.is-sources) > .crm-ov-bd')].map(r), top = Math.min(...boards.map((b) => b.top)), bottom = Math.max(...boards.map((b) => b.bottom));
+    return { band: Math.floor(bottom - top), rows: srcs.length, folded: srcs.filter((el) => el.matches('.is-more, .is-group')).length, sum: srcs.reduce((n, el) => n + Number(el.dataset.ovCount || 0), 0),
+      above: Math.round(Math.max(0, Math.max(top, clip.top) - r(srcs[0]).top)), below: Math.round(Math.max(0, r(srcs.at(-1)).bottom - Math.min(bottom, clip.bottom))) };
+  });
+  const check = (got, at) => {
+    const seen = `${at}: ${JSON.stringify(got)}`, need = SOURCE_COUNT * ROW - 8;
+    assert.deepEqual([got.above <= 1, got.below <= 1, got.sum], [true, true, sourceTotal], `every source row inside the band, every lead counted, ${seen}`);
+    // Within a pixel of the line either answer is right (layout rounds half pixels).
+    if (Math.abs(got.band - need) > 1) assert.equal(got.folded > 0, got.band < need, `folds exactly when the full list does not fit, ${seen}`);
+  };
+  try {
+    const probe = await openPage(browser, { width: WIDTH, height: 1000 }, HARNESS, { boards: true });
+    await pickView(probe.page, 'Pipeline');
+    await probe.page.waitForSelector('.crm-board');
+    await settle(probe.page);
+    await probe.page.locator('.crm-head [data-layout="overview"]').click();
+    await probe.page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
+    const where = await probe.page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"]`).evaluate((seg) => ({
+      template: seg.dataset.ovSeg.split('|').slice(1).join('|'),
+      stages: [...seg.querySelectorAll('.crm-ov-bcol:not(.is-sources) [data-ov-board^="st:"]')].slice(0, 2).map((el) => el.dataset.ovBoard)
+    }));
+    await probe.page.close();
+    const layout = { [where.template]: { [where.stages[0]]: { c: 1, o: 0 }, [where.stages[1]]: { c: 1, o: 1 } } };
+    const save = async (name, widgets) => {
+      const def = { filter: { match: 'all', rules: [] }, sort: [{ key: 'created_at', dir: 'desc' }], group_by: 'stage_id', layout: 'overview', columns: [], search: '', description: '', overview: { widgets } };
+      const made = await app.inject({ method: 'POST', url: `/v1/crm/organizations/${orgId}/views`, headers: { cookie: `fm_platform_session=${session.session}; fm_platform_session_csrf=${session.csrf}`, 'x-csrf-token': session.csrf }, payload: { collection: 'opportunities', name, visibility: 'private', definition: def } });
+      assert.equal(made.statusCode, 201, made.body);
+    };
+    const pipeline = { id: 'w1', kind: 'pipeline', style: 'board', span: 12, options: { layout } };
+    await save(view, [pipeline, ...others]);
+    const { page, errors } = await openPage(browser, { width: WIDTH, height: 1000 }, HARNESS, { boards: true });
+    await pickView(page, view);
+    await page.waitForSelector(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-src`, { timeout: 20000 });
+    await page.waitForTimeout(1200);
+    const bands = [];
+    const at = async (height) => { await page.setViewportSize({ width: WIDTH, height }); await page.waitForTimeout(300); const got = await read(page); bands.push(got); check(got, `${view} at ${height}`); };
+    // Down through the threshold and back up.
+    const heights = [1000, line + 60, ...Array.from({ length: 9 }, (_, i) => line + 12 - i * 3), line - 40, line - 80, 420];
+    for (const height of [...heights, ...heights.slice(0, -1).reverse()]) await at(height);
+    assert.ok(bands.some((b) => b.folded) && bands.some((b) => !b.folded), `${view}: both sides of the line seen ${JSON.stringify(bands.map((b) => [b.band, b.rows]))}`);
+    // The widget restored from minimized: the dashboard eases it open with a scale, which must not be read as room.
+    const height = line - 40;
+    await page.setViewportSize({ width: WIDTH, height }); await page.waitForTimeout(350);
+    if (others.length) for (let i = 0; i < 2; i++) {
+      await page.locator(`${TILE} [data-fmd-menu]`).click();
+      await page.locator('.fmd-menu [data-fmd-minimize="1"]').click();
+      await page.waitForTimeout(500);
+      await page.locator(`${TILE} [data-fmd-restore]`).click();
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(700);
+      const got = await read(page);
+      check(got, `${view} restored at ${height}`);
+    }
+    // A redraw while the tile is drawn scaled (the dashboard eases one that changes size), and one while a board is
+    // taller for a moment: the same size gives the same rows afterwards.
+    const seg = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"]`);
+    // Edit mode on and off again: the boards are drawn again at the same size.
+    const redraw = async () => { for (let i = 0; i < 2; i++) { await page.locator(`${TILE} [data-ov-style]`).evaluate((el) => el.dispatchEvent(new CustomEvent('ov:edit-toggle'))); await page.waitForTimeout(450); } };
+    const before = await read(page);
+    for (const [name, on, off] of [
+      ['scaled', (el) => { el.closest('.fmd-tile').style.transform = 'scale(1,1.6)'; }, (el) => { el.closest('.fmd-tile').style.transform = ''; }],
+      ['taller', () => { const st = document.createElement('style'); st.id = 'gp741'; st.textContent = '.crm-ov-bseg[data-ov-level="0"] .crm-ov-bd[data-ov-board^="st:"]{min-height:460px}'; document.head.append(st); }, () => document.getElementById('gp741').remove()]
+    ]) {
+      await seg.evaluate(on); await redraw();
+      if (name === 'taller') { const tall = await read(page); assert.deepEqual([tall.above, tall.folded], [0, 0], `a taller board gives the sources its room, from the top down: ${JSON.stringify(tall)}`); }
+      await seg.evaluate(off); await redraw();
+      const got = await read(page);
+      check(got, `${view} after ${name}`);
+      assert.equal(got.rows, before.rows, `the same rows after ${name}`);
+    }
+    await shotTile(page, `boards-sources-exact-${view.split(' ')[1]}`);
+    assert.deepEqual(errors, []);
+    await page.close();
+  } finally { EDIT.deepSource = false; SOURCE_COUNT = 8; await browser.close(); }
+});
+
 test('the overview fills the height, and widgets minimize and restore', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {

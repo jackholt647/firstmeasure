@@ -509,8 +509,11 @@ was there before it. `GET /v1/crm/organizations/:orgId/config/:kind/versions` an
   3. what is still left is one "+N more" row, with an arrow to each of its destinations.
   A source that lands past the first stage (a web form straight to Appointment) is always last in the column, so its
   line leaves below the others. The rows' counts always add up to the sources'. How many rows fit
-  is decided from the column's height when the size or the data changes, giving rows up at once and taking them back
-  only with 12 px to spare.
+  is decided from the column's height when the size or the data changes: always the most that fit, with nothing
+  remembered from earlier sizes, so sources fold exactly when the full list does not fit and one size always gives one
+  answer (`fitRows`; Jack, 2026-12-23: eight sources stayed unfolded in a band six rows high). The room is read from
+  layout offsets, never `getBoundingClientRect`: the dashboard scales a tile that changes size, and a drawn size read
+  then is not the room. Should rows ever overflow, the column starts at its top, so the first one is never cut off.
 - **Outcome boards.** With a won stage (`won_stage_id`, Signed; Jack, 2026-12-15) the stages before it come first,
   then one column with the won stage over Cancelled and Lost, then a column of the hand-offs and field moves:
   - The won stage keeps its stage board (count, days, ⚡, its automations by phase) in the won tint, with "n in 30
