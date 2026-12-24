@@ -2439,6 +2439,10 @@
         (openShell ? " fmde-shell-open" + (state.openSize === "wide" ? "" : " fmde-open-mid") + (state.openSize === "small" ? " fmde-open-small" : "") + (state.headSize === "mid" || state.headSize === "small" ? " fmde-head-" + state.headSize : "") + (state.openTight ? " fmde-open-tight" : "") + (state.openRoomy ? " fmde-open-roomy" : "") + (state.fitMode && !state.viewportWidth ? " fmde-open-fitted" : "") : "") +
         (state.railCollapsed ? " fmde-rail-collapsed" : "") +
         (state.inspectorCollapsed ? " fmde-insp-collapsed" : "");
+      // Whichever way the panel opened or closed: a host with a tray of its own beside it lets one give way (GP-739).
+      const open = !state.inspectorCollapsed, was = state.inspectorShown;
+      state.inspectorShown = open;
+      if (was !== undefined && was !== open) emit("inspector", open);
     }
 
     function sidePanelPref(key) {
@@ -17930,6 +17934,7 @@
         if (state.inspectorCollapsed) setSideCollapsed("inspector", false, openShell && state.openSize !== "wide" ? { temporary: true } : undefined);
         renderInspector();
       },
+      sidePanelOpen: function () { return !state.inspectorCollapsed; },
       closeSidePanel: function () {
         if (!state.inspectorCollapsed) setSideCollapsed("inspector", true, { temporary: true });
       },

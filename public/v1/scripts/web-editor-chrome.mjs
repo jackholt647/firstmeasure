@@ -165,7 +165,7 @@ check("configured appointment forms appear as customer scheduling widgets",
 await page.click('#tab_web_editor [data-ch-tab="widgets"]');
 await page.waitForTimeout(250);
 
-// ---- 2. panel open/close + collapse handle + animation ----------------------
+// ---- 2. panel open/close + its X + animation ----------------------
 const panelTransition = await page.evaluate(() => {
   const panel = document.querySelector("#tab_web_editor [data-ch-panel]");
   const cs = getComputedStyle(panel);
@@ -182,7 +182,7 @@ let panelState = await page.evaluate(() => ({
   active: document.querySelector('#tab_web_editor [data-ch-tab="templates"]').classList.contains("active"),
   cards: document.querySelectorAll("#tab_web_editor [data-ch-tpl-card]").length
 }));
-check("templates panel opens with active rail icon", panelState.open && panelState.active && panelState.width > 350, panelState);
+check("templates panel opens with active rail icon", panelState.open && panelState.active && Math.round(panelState.width) === 336, panelState);
 check("template registry renders section + page cards", panelState.cards >= 11, { cards: panelState.cards });
 await page.click('#tab_web_editor [data-ch-tab="templates"]');
 await page.waitForTimeout(350);
@@ -196,7 +196,7 @@ await page.waitForTimeout(350);
 await page.click("#tab_web_editor [data-ch-collapse]");
 await page.waitForTimeout(350);
 panelState = await page.evaluate(() => !document.querySelector("#tab_web_editor [data-ch-panel]").classList.contains("hidden"));
-check("collapse handle closes the panel", panelState === false);
+check("the X closes the panel", panelState === false);
 
 // ---- 3. templates: insert a section -----------------------------------------
 await page.click('#tab_web_editor [data-ch-tab="templates"]');
@@ -831,7 +831,7 @@ const dockState = await page.evaluate(() => {
     railActive: document.querySelector('#tab_web_editor [data-ch-tab="markup"]').classList.contains("active")
   };
 });
-check("Markup opens a slim dock at the canvas's left edge — NOT the 400px panel",
+check("Markup opens a slim dock at the canvas's left edge — NOT the wide panel",
   dockState.panelHidden && dockState.dock && dockState.slim && dockState.hugsLeft, dockState);
 check("dock has pen/arrow/text/eraser + color + undo + Done, rail tab active",
   dockState.tools.join(",") === "pen,arrow,text,eraser" && dockState.colors && dockState.undo && dockState.done && dockState.railActive, dockState);
