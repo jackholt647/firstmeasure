@@ -67,6 +67,13 @@ const inject = async (method, url, payload) => {
 async function seed() {
   const base = `/v1/crm/organizations/${orgId}`;
   await inject('POST', `${base}/presets/apply`, { industry: 'roofing', employees: 30, capabilities: true });
+  // These tests look at the leads in every layout; the preset views offer only the ones that suit them (GP-735).
+  const { crmViewStore } = await import('../crm/views.js');
+  for (const [key, layout] of [['new_leads', 'list'], ['pipeline', 'board']]) {
+    const row = await crmViewStore().prepare('SELECT definition_json FROM crm_views WHERE organization_id=? AND preset_key=?').get(orgId, key);
+    await crmViewStore().prepare('UPDATE crm_views SET definition_json=?,revision=revision+1 WHERE organization_id=? AND preset_key=?')
+      .run(JSON.stringify({ ...JSON.parse(row.definition_json), layout, layouts: [layout, ...['overview', 'list', 'board', 'pipeline', 'tiles', 'map'].filter((id) => id !== layout)] }), orgId, key);
+  }
   const { receiveLead } = await import('../leads/receive.js');
   const { drainWorkEvents } = await import('../work/engine.js');
   const { updateProjectData } = await import('../platform/project_document_mutation.js');

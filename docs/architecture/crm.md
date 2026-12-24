@@ -64,13 +64,19 @@ icons (`BASE_VIEWS`). The one-layout Project map, Project stages, Project tiles,
 are no longer installed (GP-720, `RETIRED_BASE_VIEWS`); an organization that has them keeps them until someone deletes them.
 
 **Layouts a view offers** (GP-715). `layouts` lists the layouts in the view's layout switch, in order; the first is its
-primary. Empty (every view saved before it) offers every layout its collection can be drawn in (`COLLECTION_LAYOUTS` in
-`crm/views.ts`, `collectionLayouts` in `app.js`); one layout shows no switch. A view that lists them opens on the first,
-and switching between them is not an unsaved change; `layout` is saved as the first. Display › Layouts picks them and
+primary; one layout shows no switch. No view offers every layout by default (GP-735): one that lists none (stored empty)
+is read with the layout it opens on and its collection's usual ones (`offeredLayouts` in `crm/views.ts`,
+`defaultLayouts` in `app.js`), a new view starts with those, and offering all of them (`COLLECTION_LAYOUTS`) is saved as
+the whole list. **Every preset view and suggestion lists the layouts that suit it**, in `crm/presets.ts` and
+`crm/suggestions.ts`; a new one must (`tests/crm-views.test.ts` checks). Pipeline is the pipeline alone, work lists (New
+leads, Follow-ups due, Gone quiet, Won, Lost) the list alone, Upcoming appointments the agenda and the list, contact
+views the list and tiles, Referral partners the overview, board and list, a pipeline's own view the board and pipeline.
+A view that lists them opens on the first, and switching between them is not an unsaved change; `layout` is saved as the first. Display › Layouts picks them and
 their order. Switching to a layout the view does not offer (an overview's Show these rows) adds it, an ordinary unsaved
 change. Preset views that gained `layouts` after organizations had them get it through `ADDED_TO_BASE_VIEWS`, unless
-someone left the view on another layout or saved it with every layout. A default that changed later (GP-734: My Contacts
-opens on tiles) goes through `REPLACED_BASE_DEFAULTS`, which moves only copies nobody has saved. The roofing Dashboard is the overview only (GP-730).
+someone left the view on another layout or saved it with layouts of their own. A default that changed later (My Contacts
+opens on tiles, GP-734; Pipeline is the pipeline, GP-735) goes through `REPLACED_BASE_DEFAULTS`, which moves only copies
+nobody has saved. The roofing Dashboard is the overview only (GP-730).
 
 **The assistant with a view** (GP-732). `assistant_open: true` opens the page's assistant whenever the view is opened,
 until the person closes it on that view (kept in their browser per view; `PlatformAssistant.dock.setView`,
@@ -210,9 +216,9 @@ no list of actions of its own: adding one is a `list_action` entry and a handler
 
 ### A board per pipeline
 
-With one sales pipeline, the base **Pipeline** view is its board. When an
+With one sales pipeline, the base **Pipeline** view shows it. When an
 organization has more than one scope template in the `sales` category, each gets its
-own board view named after the pipeline (`ensurePipelineViews`, preset key
+own view named after the pipeline, a board that also offers the Pipeline layout (`ensurePipelineViews`, preset key
 `pipeline_<template id>`): open leads in that pipeline, by stage, pinned. Pipeline
 stays and still shows every pipeline's stages side by side. Like every preset this
 only adds: a board someone renamed, changed or deleted is left as they left it. The

@@ -335,12 +335,14 @@ test('CRM settings › Automations is the Automations app, and the CRM automatio
 test('the lead drawer shows a cadence part-way, and leads to its stage automations', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
+    // A board of every lead: Pipeline itself is the pipeline alone (GP-735).
+    const { view } = await inject('POST', `/v1/crm/organizations/${orgId}/views`, { name: 'Every lead', collection: 'opportunities', definition: { layout: 'board', group_by: 'stage_id' } });
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
     // ---- The lead drawer ----
     await page.evaluate(() => document.querySelector('.crm-view-pick')?.click());
     await page.waitForFunction(() => document.querySelector('.crm')?.classList.contains('rail-open'));
-    // Ada has a sales scope, so she is on the pipeline, not among new leads (the rail's first view).
-    await page.locator('.crm-rail [data-open-view="view_pipeline"]').click();
+    // Ada has a sales scope, so she is not among new leads (the rail's first view).
+    await page.locator(`.crm-rail [data-open-view="${view.id}"]`).click();
     await page.waitForSelector('.crm-content [data-row]', { timeout: 20000 });
     await page.locator('.crm-content [data-row]', { hasText: 'Ada Cadence' }).first().click();
     const section = page.locator('.crm-drawer [data-automation-slot]');

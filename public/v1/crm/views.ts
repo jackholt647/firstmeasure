@@ -153,11 +153,23 @@ export const COLLECTION_LAYOUTS: Record<CrmCollection, ViewLayout[]> = {
   appointments: ["overview", "list", "calendar", "board"],
   outreach: ["overview"]
 };
-/** The layouts a view offers in its switch, in order (GP-715): its own `layouts`, else every layout of its collection. */
-export function offeredLayouts(collection: CrmCollection, definition: Pick<ViewDefinition, "layouts">) {
+/** The layouts a view of each collection offers when it does not say (GP-735; app.js defaultLayouts): the ones that suit most views of it, not every one. */
+const DEFAULT_LAYOUTS: Record<CrmCollection, ViewLayout[]> = {
+  opportunities: ["list", "board"],
+  projects: ["list", "board", "map"],
+  contacts: ["list", "tiles"],
+  follow_ups: ["list"],
+  appointments: ["list", "calendar"],
+  outreach: ["overview"]
+};
+/**
+ * The layouts a view offers in its switch, in order (GP-715): its own `layouts`, else the one it opens on and its
+ * collection's usual ones (GP-735). Every layout is offered only by a view that lists every one.
+ */
+export function offeredLayouts(collection: CrmCollection, definition: Pick<ViewDefinition, "layout" | "layouts">): ViewLayout[] {
   const all = COLLECTION_LAYOUTS[collection] || ["list"];
   const own = definition.layouts.filter(layout => all.includes(layout));
-  return own.length ? own : all;
+  return own.length ? own : [...new Set([definition.layout, ...(DEFAULT_LAYOUTS[collection] || ["list"])])].filter(layout => all.includes(layout));
 }
 export const viewDefinitionSchema = z.object({
   filter: z.object({}).passthrough().default({ match: "all", rules: [] }),
@@ -167,7 +179,7 @@ export const viewDefinitionSchema = z.object({
   layout: z.enum(VIEW_LAYOUTS).default("list"),
   /**
    * The layouts (sub-views) the view offers in its layout switch, in order, the first being its primary (GP-715). Empty,
-   * every layout its collection can be drawn in; one, no switch at all.
+   * nobody chose: a view is read with its collection's usual ones (offeredLayouts, GP-735). One, no switch at all.
    */
   layouts: z.array(z.enum(VIEW_LAYOUTS)).max(VIEW_LAYOUTS.length).default([]).transform(list => [...new Set(list)]),
   /** The overview layout's widgets (docs/architecture/crm-overview.md); kept when the layout changes. */
@@ -225,9 +237,12 @@ export type CrmView = {
 };
 
 function viewFromRow(row: JsonObject): CrmView {
+  const collection = text(row.collection) as CrmCollection, definition = viewDefinitionSchema.parse(parse(row.definition_json, {}));
+  // A view always says which layouts it offers (GP-735), so nothing that reads one needs the defaults.
+  if (!definition.layouts.length) definition.layouts = offeredLayouts(collection, definition);
   return {
-    id: text(row.id), collection: text(row.collection) as CrmCollection, name: text(row.name),
-    definition: viewDefinitionSchema.parse(parse(row.definition_json, {})), owner_user_id: text(row.owner_user_id),
+    id: text(row.id), collection, name: text(row.name),
+    definition, owner_user_id: text(row.owner_user_id),
     visibility: (text(row.visibility) || "private") as CrmView["visibility"], role_ids: strings(parse(row.role_ids_json, [])),
     default_role_ids: strings(parse(row.default_role_ids_json, [])), preset_key: text(row.preset_key),
     position: Number(row.position || 0), revision: Number(row.revision || 1), created_at: text(row.created_at), updated_at: text(row.updated_at)
@@ -362,17 +377,17 @@ export async function renamePresetViews(orgId: string, renames: { key: string; f
 /**
  * A setting added to a preset view after organizations had it: views of that preset that do not have the setting get
  * it. A view that has its own value keeps it, and so does one whose settings named in `when` were changed from these.
- * An empty list in a view nobody has saved (revision 1) is the schema's default, not a choice, so it counts as not set;
- * in a view someone saved it is their choice (every layout) and stays.
+ * An empty list is the schema's default, never a choice (every layout is saved as the whole list, GP-735), so it counts
+ * as not set.
  */
 export async function addToPresetViews(orgId: string, additions: { key: string; definition: Partial<ViewDefinition>; when?: Record<string, unknown> }[]) {
   let changed = 0;
   const db = crmViewStore();
   // A view's additions are read against what was stored and written once, so one does not hide the next behind defaults.
   for (const key of [...new Set(additions.map(addition => addition.key))]) {
-    for (const row of await db.prepare("SELECT id,definition_json,revision FROM crm_views WHERE organization_id=? AND preset_key=? AND deleted_at=''").all(orgId, key)) {
+    for (const row of await db.prepare("SELECT id,definition_json FROM crm_views WHERE organization_id=? AND preset_key=? AND deleted_at=''").all(orgId, key)) {
       const stored = object(parse(row.definition_json, {}));
-      const unset = (value: unknown) => value === undefined || (Number(row.revision) === 1 && Array.isArray(value) && !value.length);
+      const unset = (value: unknown) => value === undefined || (Array.isArray(value) && !value.length);
       const missing: JsonObject = {};
       for (const addition of additions.filter(addition => addition.key === key)) {
         if (Object.entries(addition.when || {}).some(([name, value]) => JSON.stringify(stored[name]) !== JSON.stringify(value))) continue;
