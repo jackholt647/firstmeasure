@@ -173,6 +173,7 @@
 .fmpe-sizeseg button.on{border-color:var(--fmde-accent);color:var(--fmde-accent);background:var(--fmde-accent-soft)}
 /* Interactive rail tab */
 .fmpe-rail{display:flex;flex-direction:column;gap:16px}
+.fmpe-rail-head{padding-right:34px}
 .fmpe-rail-head strong{display:block;font-size:14.5px;font-weight:900;letter-spacing:-.01em}
 .fmpe-rail-head span{display:block;margin-top:3px;color:#667085;font-size:11.5px;line-height:1.4}
 .fmpe-rail .fmpe-check{padding:8px 10px;border-radius:9px;background:#f4f5f8}
