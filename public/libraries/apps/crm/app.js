@@ -192,10 +192,15 @@
       // for projects, leads and contacts; the map for projects and leads.
       return ['overview', 'list', 'board', ...(['projects', 'opportunities', 'contacts'].includes(collection) ? ['pipeline', 'tiles'] : []), ...(['projects', 'opportunities'].includes(collection) ? ['map'] : [])];
     }
-    /** The layouts a view offers in its switch (GP-715): its own list, else every layout of its collection. */
+    /** The layouts a view that does not say offers (GP-735, offeredLayouts in crm/views.ts): the one it opens on and its collection's usual ones. */
+    function defaultLayouts(collection, layout){
+      const usual = { opportunities: ['list', 'board'], projects: ['list', 'board', 'map'], contacts: ['list', 'tiles'], appointments: ['list', 'calendar'], outreach: ['overview'] }[collection] || ['list'];
+      return [...new Set([layout, ...usual])].filter((id) => collectionLayouts(collection).includes(id));
+    }
+    /** The layouts a view offers in its switch (GP-715): its own list; the server sends every saved view with one. */
     function offeredLayouts(def, collection){
       const all = collectionLayouts(collection), own = arr(def?.layouts).filter((id) => all.includes(id));
-      return own.length ? own : all;
+      return own.length ? own : defaultLayouts(collection, text(def?.layout) || 'list');
     }
     const LAYOUT_LOOK = () => ({ overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], pipeline: ['fa-diagram-next', L('pipeline_layout', 'Pipeline')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] });
     /** Draws the view in a layout; one the view does not offer yet is added to the ones it offers. */
@@ -241,7 +246,7 @@
       // A new view starts as an overview (docs/architecture/crm-overview.md). Outreach lists nothing: its overview is
       // what goes out, the week and everything scheduled, with no pipeline or list.
       const overview = collection === 'outreach' ? { overview: { widgets: [{ id:'w1', kind:'schedule', style:'week', span:12 }, { id:'w2', kind:'schedule', style:'agenda', span:12 }] } } : {};
-      return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'overview', columns:[], ...overview } };
+      return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'overview', layouts: defaultLayouts(collection, 'overview'), columns:[], ...overview } };
     }
 
     // The counts wait for the open view's rows, so a click never queues behind the sidebar's numbers, and then come in
@@ -1475,10 +1480,8 @@
             return `<div class="crm-option"><input type="checkbox" data-dlayout="${id}" ${on ? 'checked' : ''} ${on && offered.length === 1 ? 'disabled' : ''} id="crm-dl-${id}"><label for="crm-dl-${id}" style="flex:1"><i class="fas ${look[id][0]}" aria-hidden="true" style="width:18px;color:var(--crm-muted,#667085)"></i> ${esc(look[id][1])}</label>${on ? `<button type="button" class="crm-btn icon ghost small" data-dlayout-up="${i}" aria-label="${esc(L('move_up', 'Move up'))}" ${i === 0 ? 'disabled' : ''}><i class="fas fa-chevron-up"></i></button>` : ''}</div>`;
           }).join('')}</div>`;
       }
-      /** Saves the offered layouts; the collection's own list in its own order is no list at all. */
       const setLayouts = (list) => changeDraft((d) => {
-        const all = collectionLayouts(state.draft.collection);
-        if (same(list, all)) delete d.layouts; else d.layouts = list;
+        d.layouts = list;
         // Off is the layout it is drawn in: it is drawn in the first one left.
         if (!list.includes(d.layout)) { d.layout = list[0]; if (list[0] === 'board' && !d.group_by) d.group_by = defaultGroup(state.draft.collection); }
       }, { query: !list.includes(normalizedDefinition(state.draft.definition).layout) });
@@ -1733,9 +1736,12 @@
           if (def.layout === 'calendar' && next !== 'appointments') def.layout = 'list';
           if (def.layout === 'pipeline' && !['projects', 'opportunities', 'contacts'].includes(next)) def.layout = 'list';
         }
-        // The layouts it offers that the new collection cannot be drawn in go (GP-715); none left, every layout.
-        if (arr(def.layouts).length) { def.layouts = def.layouts.filter((id) => collectionLayouts(next).includes(id)); if (!def.layouts.includes(def.layout)) def.layout = def.layouts[0] || def.layout; if (!def.layouts.length) delete def.layouts; }
-        if (!collectionLayouts(next).includes(def.layout)) def.layout = collectionLayouts(next).includes('list') ? 'list' : 'overview';
+        // The layouts it offers that the new collection cannot be drawn in go (GP-715). A view that offered the old
+        // collection's usual ones, or has none left, offers the new one's (GP-735).
+        const own = arr(def.layouts), usual = !own.length || same(own, defaultLayouts(from, own[0]));
+        const kept = usual ? [] : own.filter((id) => collectionLayouts(next).includes(id));
+        if (!(kept.length ? kept : collectionLayouts(next)).includes(def.layout)) def.layout = kept[0] || (collectionLayouts(next).includes('list') ? 'list' : 'overview');
+        def.layouts = kept.length ? kept : defaultLayouts(next, def.layout);
       });
       const info = collectionInfo(next);
       const note = dropped.length
@@ -2269,7 +2275,7 @@
         const ms = group?.milestones.find((m) => m.id === mId); if (!ms) return;
         const label = `${group.label} · ${term(milestones.find((m) => m.id === mId)?.term, milestones.find((m) => m.id === mId)?.label || mId)}`;
         state.panel = 'view'; state.saved = null;
-        state.draft = { ...blankDraft('opportunities'), name: label, definition: { filter:{ match:'all', rules:[{ field:'id', operator:'in', value: ms.project_ids }] }, sort:[{ key:'created_at', dir:'desc' }], group_by:'', layout:'list', columns:[] } };
+        state.draft = { ...blankDraft('opportunities'), name: label, definition: { filter:{ match:'all', rules:[{ field:'id', operator:'in', value: ms.project_ids }] }, sort:[{ key:'created_at', dir:'desc' }], group_by:'', layout:'list', layouts: defaultLayouts('opportunities', 'list'), columns:[] } };
         renderShell(); query(); assistantFollowsView();
       }));
     }

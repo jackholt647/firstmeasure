@@ -18,41 +18,45 @@ const all = (...rules: JsonObject[]) => ({ match: "all", rules });
 /** Project tiles show each project's cover photo, its stage and where it is, and no line of text (GP-700). */
 const PROJECT_TILES = { image: "cover" as const, pills: ["stage_id", "phase"], text: "" };
 
+// Every preset view lists the layouts it is worth looking at in (GP-735), the first the one it opens on; a view drawn in
+// one has no layout switch. Lists people work through are the list alone; leads have no map here (My Projects does).
+const PIPELINE_DESCRIPTION = "Every open lead, stage by stage, and where they go next.";
+
 /** The views every organization starts with. Pinned ones show in everyone's rail. */
 export const BASE_VIEWS: PresetView[] = [
   { key: "new_leads", name: "New leads", collection: "opportunities", pinned: true, definition: {
-    filter: all(any("state", ["new_lead"])), sort: [{ key: "created_at", dir: "desc" }], columns: ["contact_name", "contact_phone", "source_id", "created_at", "age_days"],
+    filter: all(any("state", ["new_lead"])), layout: "list", layouts: ["list"], sort: [{ key: "created_at", dir: "desc" }], columns: ["contact_name", "contact_phone", "source_id", "created_at", "age_days"],
     icon: "fa-bolt", description: "Leads nobody has started a scope on yet." } },
   { key: "pipeline", name: "Pipeline", collection: "opportunities", pinned: true, definition: {
-    filter: all(any("state", ["new_lead", "open"])), layout: "board", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
-    icon: "fa-table-columns", description: "Every open lead by stage. Drag a card to move it." } },
+    filter: all(any("state", ["new_lead", "open"])), layout: "pipeline", layouts: ["pipeline"], group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
+    icon: "fa-table-columns", description: PIPELINE_DESCRIPTION } },
   // The pipeline widget over the whole view (GP-717): every open lead and new lead, stage by stage, and where they go next.
   { key: "lead_pipeline", name: "Lead pipeline", collection: "opportunities", pinned: true, definition: {
-    filter: all(any("state", ["new_lead", "open"])), layout: "pipeline", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
+    filter: all(any("state", ["new_lead", "open"])), layout: "pipeline", layouts: ["pipeline"], group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
     icon: "fa-diagram-next", description: "Every lead in the pipeline, stage by stage, and where they go next." } },
   { key: "follow_ups_due", name: "Follow-ups due", collection: "follow_ups", pinned: true, definition: {
-    filter: all({ field: "due_at", operator: "before", value: "now+1d" }), sort: [{ key: "due_at", dir: "asc" }],
+    filter: all({ field: "due_at", operator: "before", value: "now+1d" }), layout: "list", layouts: ["list"], sort: [{ key: "due_at", dir: "asc" }],
     icon: "fa-phone-volume", description: "Calls and follow-ups due today or overdue." } },
   { key: "upcoming_appointments", name: "Upcoming appointments", collection: "appointments", pinned: true, definition: {
-    filter: all({ field: "upcoming", operator: "equals", value: true }), layout: "calendar", sort: [{ key: "start_at", dir: "asc" }],
+    filter: all({ field: "upcoming", operator: "equals", value: true }), layout: "calendar", layouts: ["calendar", "list"], sort: [{ key: "start_at", dir: "asc" }],
     icon: "fa-calendar-check", description: "Booked appointments from now on." } },
   { key: "unconfirmed_soon", name: "Unconfirmed in the next 2 days", collection: "appointments", definition: {
     filter: all({ field: "start_at", operator: "after", value: "now" }, { field: "start_at", operator: "before", value: "now+2d" }, any("confirmation", ["pending"])),
-    sort: [{ key: "start_at", dir: "asc" }], icon: "fa-circle-question", description: "Appointments soon that the customer has not confirmed." } },
+    layout: "list", layouts: ["list"], sort: [{ key: "start_at", dir: "asc" }], icon: "fa-circle-question", description: "Appointments soon that the customer has not confirmed." } },
   { key: "stale_leads", name: "Gone quiet", collection: "opportunities", definition: {
     filter: all(any("state", ["open"]), { match: "any", rules: [{ field: "last_touch_at", operator: "before", value: "now-14d" }, { field: "last_touch_at", operator: "is_missing" }] }),
-    sort: [{ key: "last_touch_at", dir: "asc" }], icon: "fa-hourglass-end", description: "Open leads nobody has reached in two weeks." } },
+    layout: "list", layouts: ["list"], sort: [{ key: "last_touch_at", dir: "asc" }], icon: "fa-hourglass-end", description: "Open leads nobody has reached in two weeks." } },
   { key: "won_recently", name: "Won in the last 30 days", collection: "opportunities", definition: {
-    filter: all(any("state", ["won"]), { field: "won_at", operator: "after", value: "now-30d" }), sort: [{ key: "won_at", dir: "desc" }],
+    filter: all(any("state", ["won"]), { field: "won_at", operator: "after", value: "now-30d" }), layout: "list", layouts: ["list"], sort: [{ key: "won_at", dir: "desc" }],
     columns: ["contact_name", "scope_template_id", "value_cents", "source_id", "won_at"], icon: "fa-trophy" } },
   { key: "lost_recently", name: "Lost in the last 30 days", collection: "opportunities", definition: {
-    filter: all(any("state", ["lost"]), { field: "lost_at", operator: "after", value: "now-30d" }), group_by: "lost_reason", sort: [{ key: "lost_at", dir: "desc" }],
+    filter: all(any("state", ["lost"]), { field: "lost_at", operator: "after", value: "now-30d" }), layout: "list", layouts: ["list"], group_by: "lost_reason", sort: [{ key: "lost_at", dir: "desc" }],
     icon: "fa-circle-xmark", description: "Grouped by why they were lost." } },
-  { key: "all_contacts", name: "All contacts", collection: "contacts", definition: { sort: [{ key: "last_activity_at", dir: "desc" }], icon: "fa-address-book" } },
+  { key: "all_contacts", name: "All contacts", collection: "contacts", definition: { layout: "list", layouts: ["list", "tiles"], sort: [{ key: "last_activity_at", dir: "desc" }], icon: "fa-address-book" } },
   { key: "customers", name: "Customers", collection: "contacts", definition: {
-    filter: all({ field: "customer", operator: "equals", value: true }), sort: [{ key: "last_activity_at", dir: "desc" }], icon: "fa-user-check" } },
+    filter: all({ field: "customer", operator: "equals", value: true }), layout: "list", layouts: ["list", "tiles"], sort: [{ key: "last_activity_at", dir: "desc" }], icon: "fa-user-check" } },
   { key: "referral_partners", name: "Who sent you leads", collection: "contacts", definition: {
-    filter: all({ field: "leads_referred", operator: "greater_or_equal", value: 1 }), sort: [{ key: "leads_referred", dir: "desc" }],
+    filter: all({ field: "leads_referred", operator: "greater_or_equal", value: 1 }), layout: "list", layouts: ["list"], sort: [{ key: "leads_referred", dir: "desc" }],
     columns: ["name", "phone", "leads_referred", "value_won_cents", "last_activity_at"], icon: "fa-handshake", description: "Everyone who has sent you a lead." } },
   // The views that work like the My Projects and My Contacts apps, with their icons (GP-715): My Projects opens on the
   // full-screen map and switches to the board by stage, tiles and the list; My Contacts opens on
@@ -165,22 +169,22 @@ export const DASHBOARD_VIEW: PresetView = { key: "dashboard", name: "Dashboard",
   assistant_open: true,
   icon: "fa-gauge-high", description: "Your pipeline, this week's calendar and the numbers that matter, in one place." } };
 
-const PACK_VIEWS: Record<string, PresetView[]> = {
+export const PACK_VIEWS: Record<string, PresetView[]> = {
   roofing: [
     DASHBOARD_VIEW,
     { key: "roofing_claims_open", name: "Open claims", collection: "opportunities", definition: {
-      filter: all(any("state", ["open"]), any("cf.claim.status", ["filed", "adjuster_scheduled", "supplement"])), group_by: "cf.claim.status", sort: [{ key: "created_at", dir: "asc" }],
+      filter: all(any("state", ["open"]), any("cf.claim.status", ["filed", "adjuster_scheduled", "supplement"])), layout: "list", layouts: ["list", "board"], group_by: "cf.claim.status", sort: [{ key: "created_at", dir: "asc" }],
       icon: "fa-file-contract", description: "Insurance sales waiting on the carrier." } }
   ],
   in_home: [
     { key: "in_home_in_window", name: "In the cancellation window", collection: "opportunities", definition: {
-      filter: all({ field: "rescission_until", operator: "after", value: "now" }), sort: [{ key: "rescission_until", dir: "asc" }], columns: ["contact_name", "value_cents", "won_at", "rescission_until"],
+      filter: all({ field: "rescission_until", operator: "after", value: "now" }), layout: "list", layouts: ["list"], sort: [{ key: "rescission_until", dir: "asc" }], columns: ["contact_name", "value_cents", "won_at", "rescission_until"],
       icon: "fa-hourglass-half", description: "Sold, and the customer can still cancel." } }
   ],
   appointments: [
     { key: "appointments_rebook", name: "Due to rebook", collection: "contacts", definition: {
       filter: all({ field: "customer", operator: "equals", value: true }, { field: "next_appointment_at", operator: "is_missing" }, { field: "last_activity_at", operator: "before", value: "now-42d" }),
-      sort: [{ key: "last_activity_at", dir: "asc" }], icon: "fa-rotate", description: "Clients with nothing booked who have not been in for six weeks." } }
+      layout: "list", layouts: ["list"], sort: [{ key: "last_activity_at", dir: "asc" }], icon: "fa-rotate", description: "Clients with nothing booked who have not been in for six weeks." } }
   ]
 };
 
@@ -202,7 +206,7 @@ export const PARTNER_FIELD_DEFINITION: JsonObject = {
   description: "Where a referral partner (a realtor, an insurance agent, a property manager) is in your relationship with them."
 };
 export const PARTNER_VIEW: PresetView = { key: "referral_partner_board", name: "Referral partners", collection: "contacts", pinned: true, definition: {
-  filter: all({ field: "tags", operator: "contains", value: PARTNER_TAG }), group_by: `cf.${PARTNER_FIELD}`, layout: "overview",
+  filter: all({ field: "tags", operator: "contains", value: PARTNER_TAG }), group_by: `cf.${PARTNER_FIELD}`, layout: "overview", layouts: ["overview", "board", "list"],
   sort: [{ key: "leads_referred", dir: "desc" }], columns: ["name", "phone", `cf.${PARTNER_FIELD}`, "leads_referred", "value_won_cents", "last_activity_at"],
   icon: "fa-handshake", description: "Realtors and other partners tagged Referral Partner, by partner stage." } };
 const stageIs = (value: string) => ({ match: "all", rules: [{ field: `contact.cf.${PARTNER_FIELD}`, operator: "equals", value }] });
@@ -294,23 +298,19 @@ async function hasModule(orgId: string, moduleId: string) {
 
 /** Base views whose default name changed after organizations had them (GP-700: "Projects map" is "Project map"). */
 export const RENAMED_BASE_VIEWS = [{ key: "projects_map", from: "Projects map", to: "Project map" }];
-/** Settings added to base views after organizations had them (GP-700: Project tiles' tile setting; GP-715: one layout each; GP-732: the Dashboard opens the assistant). */
+/** Settings added to preset views after organizations had them (GP-700: Project tiles' tile setting; GP-732: the Dashboard opens the assistant; GP-715, GP-730 and GP-735: the layouts each offers). */
 export const ADDED_TO_BASE_VIEWS: { key: string; definition: Partial<ViewDefinition>; when?: Record<string, unknown> }[] = [
   { key: "dashboard", definition: { assistant_open: true } },
   { key: "project_tiles", definition: { tiles: PROJECT_TILES } },
-  // GP-715: each of these is drawn in one layout, so it has no layout switch (Project stages is the board only). A view
-  // someone left on another layout keeps every layout.
-  { key: "projects_map", definition: { layouts: ["map"] }, when: { layout: "map" } },
-  { key: "project_stages", definition: { layouts: ["board"] }, when: { layout: "board" } },
-  { key: "project_tiles", definition: { layouts: ["tiles"] }, when: { layout: "tiles" } },
-  { key: "contact_list", definition: { layouts: ["list"] }, when: { layout: "list" } },
-  { key: "contact_tiles", definition: { layouts: ["tiles"] }, when: { layout: "tiles" } },
-  // GP-730: the roofing pack's Dashboard is its overview only; an organization without it is left alone.
-  { key: "dashboard", definition: { layouts: ["overview"] }, when: { layout: "overview" } }
+  // Every preset view, pack and partner ones included, offers the layouts it ships with. A view someone left on another
+  // layout keeps it, with its collection's usual ones; an organization without the view is not given one.
+  ...[...BASE_VIEWS, ...RETIRED_BASE_VIEWS, ...Object.values(PACK_VIEWS).flat(), PARTNER_VIEW]
+    .map(({ key, definition }) => ({ key, definition: { layouts: definition.layouts! }, when: { layout: definition.layout! } }))
 ];
-/** Base views whose defaults changed after organizations had them; only copies nobody has saved follow (GP-734: My Contacts opens on tiles). */
+/** Base views whose defaults changed after organizations had them; only copies nobody has saved follow (GP-734: My Contacts opens on tiles; GP-735: Pipeline is the pipeline, not a board). */
 export const REPLACED_BASE_DEFAULTS: { key: string; from: Partial<ViewDefinition>; to: Partial<ViewDefinition> }[] = [
-  { key: "my_contacts", from: { layout: "list", layouts: ["list", "tiles"] }, to: { layout: "tiles", layouts: ["tiles", "list"], description: "Every contact as tiles and as a list." } }
+  { key: "my_contacts", from: { layout: "list", layouts: ["list", "tiles"] }, to: { layout: "tiles", layouts: ["tiles", "list"], description: "Every contact as tiles and as a list." } },
+  { key: "pipeline", from: { layout: "board", group_by: "stage_id" }, to: { layout: "pipeline", layouts: ["pipeline"], description: PIPELINE_DESCRIPTION } }
 ];
 const baseInstalled = new Set<string>();
 /** Installs the base views once per organization (cheap after the first call in a process). */
@@ -329,7 +329,9 @@ export const pipelineViewKey = (templateId: string) => `pipeline_${templateId}`;
 const PIPELINE_CHECK_MS = 60_000;
 /** Pipeline boards sit after every base and pack view in the menu. */
 const PIPELINE_VIEW_POSITION = 1000;
-const pipelinesChecked = new Map<string, number>();
+const pipelinesChecked = new Map<string, number>(), pipelineLayoutsAdded = new Set<string>();
+/** One pipeline's own view: its cards to drag from stage to stage, and the pipeline they move through (GP-735). */
+const PIPELINE_VIEW_LAYOUTS: ViewDefinition["layouts"] = ["board", "pipeline"];
 /**
  * A board per sales pipeline (docs/architecture/crm.md, "A board per pipeline"). With one sales pipeline the base
  * Pipeline view is its board. With more than one, each pipeline gets its own board view named after it: open leads
@@ -345,12 +347,17 @@ export async function ensurePipelineViews(orgId: string, options: { force?: bool
   const { isSalesTemplate } = await import("../scopes/categories.js");
   const sales = (await listScopeTemplates(orgId, "default")).filter(template => isSalesTemplate(template.definition));
   if (sales.length < 2) return 0;
+  // Boards made before they listed their layouts, once per organization in a process.
+  if (!pipelineLayoutsAdded.has(orgId)) {
+    await addToPresetViews(orgId, sales.map(template => ({ key: pipelineViewKey(String(template.id)), definition: { layouts: PIPELINE_VIEW_LAYOUTS }, when: { layout: "board" } })));
+    pipelineLayoutsAdded.add(orgId);
+  }
   // After the base views (New leads first) whether they were installed before or after these boards.
   return installPresetViews(orgId, sales.map((template, index) => ({
     key: pipelineViewKey(String(template.id)), name: String(template.name || template.id).slice(0, 80), collection: "opportunities" as const, pinned: true,
     position: PIPELINE_VIEW_POSITION + index,
     definition: {
-      filter: all(any("state", ["open"]), any("scope_template_id", [String(template.id)])), layout: "board", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
+      filter: all(any("state", ["open"]), any("scope_template_id", [String(template.id)])), layout: "board", layouts: PIPELINE_VIEW_LAYOUTS, group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
       icon: "fa-table-columns"
     }
   })));
