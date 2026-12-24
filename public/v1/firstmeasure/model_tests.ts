@@ -17,8 +17,8 @@ import { acquireFirstMeasureLock } from "./locks.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
 type Json = Record<string, unknown>;
-const RUNS = "model_test_runs", DRAWINGS = "model_test_drawings", OPEN = "model_test_open", NOTES = "model_test_notes", HOUSES = "model_test_houses", STATE = "model_test_state", SHOTS = "model_test_shots", VIEWS = "model_test_views";
-const BEAT_MS = 20_000, SILENT_MS = 90_000, MAX_STARTS = 3, MAX_AT_ONCE = 20;
+const RUNS = "model_test_runs", DRAWINGS = "model_test_drawings", OPEN = "model_test_open", NOTES = "model_test_notes", HOUSES = "model_test_houses", STATE = "model_test_state", SHOTS = "model_test_shots", VIEWS = "model_test_views", ANSWERS = "model_test_answers";
+const BEAT_MS = 20_000, SILENT_MS = 90_000, MAX_CRASHES = 3, MAX_STARTS = 15, MAX_AT_ONCE = 20;
 
 const record = (value: unknown): Json => value && typeof value === "object" && !Array.isArray(value) ? value as Json : {};
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
@@ -120,7 +120,29 @@ export async function addRuns(projectId: string, choices: Json[], count: number,
   } finally { await release().catch(() => null); }
 }
 
-async function finish(id: string, patch: Json) { await patchRun(id, { ...patch, finished_at: now() }); await deleteInternalDocument(OPEN, id); }
+/** Paid answers of an unfinished attempt, so one cut off by a restart carries on from them instead of paying again. */
+const answerKey = (id: string, key: string) => `${id}-${key.replace(/[^\w-]/g, "")}`;
+const forgetAnswers = async (id: string) => { for (const d of await all(ANSWERS)) if (d.run === id) await deleteInternalDocument(ANSWERS, answerKey(id, text(d.key))); };
+async function finish(id: string, patch: Json, keepAnswers = false) { await patchRun(id, { ...patch, finished_at: now() }); await deleteInternalDocument(OPEN, id); if (!keepAnswers) await forgetAnswers(id).catch(() => null); }
+
+/** The worker is stopping, usually for a release: its attempts go back in line at once, and this does not count against them. */
+const parkings = new WeakMap<Set<string>, Promise<void>>(), ending = new Set<string>();
+export function parkModelTests(running: Set<string>) {
+  const under = parkings.get(running); if (under) return under;
+  const parking = Promise.all([...running].filter((id) => !id.startsWith("views-") && !ending.has(id)).map((id) => patchRun(id, { status: "waiting", cut_off: true, beat_at: null }).catch(() => null))).then(() => undefined);
+  parkings.set(running, parking); return parking;
+}
+
+/** Runs a failed or stopped attempt again under its own number, with the same settings, notes and screenshots. What it cost before stays on it. */
+export async function retryRun(id: string) {
+  const release = await acquireFirstMeasureLock(`model_test:${id}`, { ttlMs: 30_000, waitMs: 5_000 });
+  try {
+    const run = await one(RUNS, id); if (!run.id) throw new FirstMeasureError("model_test_not_found", 404, "There is no such attempt.");
+    if (!["failed", "stopped"].includes(text(run.status))) throw conflict("model_test_not_failed", "Only an attempt that failed or was stopped can be tried again.");
+    await patchRun(id, { status: "waiting", starts: 0, crashes: 0, cut_off: false, reason: null, started_at: null, beat_at: null, finished_at: null, retries: Number(run.retries || 0) + 1 });
+    await saveInternalDocument(OPEN, id, { data: { id, created_at: run.created_at, ...(run.kind ? { kind: run.kind } : { n: run.n }) } }); return brief(await one(RUNS, id));
+  } finally { await release().catch(() => null); }
+}
 
 const modules = () => { const file = (name: string) => import.meta.resolve(name); return { sharp: file("sharp"), geotiff: file("geotiff"), playwright: file("playwright-core") }; };
 const reader = (projectId: string) => async (name: string) => { try { return Buffer.from((await readArtifact(projectId, name)).content); } catch { return null; } };
@@ -137,8 +159,9 @@ async function makeViews(projectId: string) {
   } catch (error) { await saveInternalDocument(VIEWS, projectId, { data: { status: "failed", reason: text((error as Error)?.message || error).replace(/accessKey=[^&\s]+/g, "***").slice(0, 300), made_at: now() } }); } finally { await deleteInternalDocument(OPEN, `views-${projectId}`); }
 }
 
-async function runOne(id: string) {
-  const run = await one(RUNS, id), projectId = text(run.project_id), beat = setInterval(() => { void patchRun(id, { beat_at: now() }).catch(() => null); }, BEAT_MS);
+async function runOne(id: string, running: Set<string>) {
+  const end = async (patch: Json) => { ending.add(id); try { await parkings.get(running); await finish(id, patch); } finally { ending.delete(id); } };
+  const run = await one(RUNS, id), projectId = text(run.project_id), beat = setInterval(() => { void patchRun(id, { beat_at: now() }).catch(() => null); }, BEAT_MS); beat.unref();
   try {
     const { pipeline, version } = await loadPipeline() as unknown as { version: string; pipeline: { runModelTest: (r: Json, save: (p: Json) => Promise<void>, deps: Json) => Promise<unknown> } };
     await patchRun(id, { version }); // which edition of the prompts and settings drew it
@@ -149,13 +172,15 @@ async function runOne(id: string) {
       functions: {
         read: reader(projectId),
         saveDrawing: async (drawing: Json) => { await saveInternalDocument(DRAWINGS, id, { data: { ...drawing, id, project_id: projectId } }); await patchRun(id, { sketch: sketchOf(record(drawing.metadata).geometry) }); },
+        recall: async (key: string) => (await one(ANSWERS, answerKey(id, key))).message ?? null,
+        remember: async (key: string, message: string) => { await saveInternalDocument(ANSWERS, answerKey(id, key), { data: { run: id, key, message, created_at: now() } }); },
         onUsage: (turn: Json) => noteUsage(turn, text(record(manifest.organization_ref).id), "model_test")
       },
       data: { manifest: JSON.parse(JSON.stringify(manifest)), apiKey: await anthropicKey(), apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules(), ...(follow ? { follow: JSON.parse(JSON.stringify(follow)) } : {}) }
     });
-    await finish(id, { status: "done", reason: null });
+    await end({ status: "done", reason: null });
   } catch (error) {
-    await finish(id, { status: "failed", reason: text((error as Error)?.message || error).replace(/accessKey=[^&\s]+|sk-ant-[\w-]+/g, "***").slice(0, 400) });
+    await end({ status: "failed", reason: text((error as Error)?.message || error).replace(/accessKey=[^&\s]+|sk-ant-[\w-]+/g, "***").slice(0, 400) });
   } finally { clearInterval(beat); }
 }
 
@@ -167,16 +192,18 @@ export async function tickModelTests(running: Set<string>, limit: number) {
   const open = waiting.filter((v) => v.kind !== "views").sort((a, b) => Number(b.kind === "ask") - Number(a.kind === "ask") || byTime(a, b) || Number(a.n) - Number(b.n)).filter((v) => !full(v)); if (!open.length) return;
   const ready = await autoDraftReady();
   for (const item of open) {
-    const id = text(item.id); if (!id || running.has(id) || full(item)) continue;
+    const id = text(item.id); if (parkings.has(running)) return; if (!id || running.has(id) || full(item)) continue;
     const release = await acquireFirstMeasureLock(`model_test:${id}`, { ttlMs: 30_000, waitMs: 0 }).catch(() => null); if (!release) continue;
     try {
       const run = await one(RUNS, id); if (!run.id || run.finished_at) { await deleteInternalDocument(OPEN, id); continue; }
       if (!ready) { await finish(id, { status: "failed", reason: "This server has no Anthropic key." }); continue; }
       if (run.status === "running" && Date.now() - Date.parse(text(run.beat_at)) < SILENT_MS) continue; // another worker has it
-      const starts = Number(run.starts || 0) + 1; if (starts > MAX_STARTS) { await finish(id, { status: "failed", reason: "The server restarted during each try." }); continue; }
-      await patchRun(id, { status: "running", starts, started_at: now(), beat_at: now() }); running.add(id);
+      // Silence without being put back in line means the server died, perhaps from this very attempt, so that counts for more.
+      const starts = Number(run.starts || 0) + 1, crashes = Number(run.crashes || 0) + (run.status === "running" ? 1 : 0);
+      if (crashes >= MAX_CRASHES || starts > MAX_STARTS) { await finish(id, { status: "failed", reason: crashes >= MAX_CRASHES ? `The server stopped unexpectedly during ${crashes} tries.` : `The server restarted during ${MAX_STARTS} tries.` }, true); continue; }
+      await patchRun(id, { status: "running", starts, crashes, cut_off: false, started_at: now(), beat_at: now() }); running.add(id);
     } finally { await release().catch(() => null); }
-    void runOne(id).catch((error) => console.warn("[model-test]", id, text((error as Error)?.message || error).slice(0, 200))).finally(() => running.delete(id));
+    void runOne(id, running).catch((error) => console.warn("[model-test]", id, text((error as Error)?.message || error).slice(0, 200))).finally(() => running.delete(id));
   }
 }
 
@@ -205,6 +232,7 @@ export function startModelTests(app: FastifyInstance) {
     const id = text(record(request.params).id), release = await acquireFirstMeasureLock(`model_test:${id}`, { ttlMs: 30_000, waitMs: 5_000 });
     try { if ((await one(RUNS, id)).status !== "waiting") throw conflict("model_test_started", "It has already started."); await finish(id, { status: "stopped", reason: null }); return { ok: true }; } finally { await release().catch(() => null); }
   });
+  app.post("/admin/model-tests/runs/:id/retry", async (request) => ({ ok: true, run: await retryRun(text(record(request.params).id)) }));
   app.post("/admin/model-tests/houses", async (request) => {
     const body = record(request.body), manifest = await readManifest(text(body.project_id)), projectId = text(manifest.id) || text(body.project_id);
     await saveInternalDocument(HOUSES, projectId, { data: { project_id: projectId, address: manifest.address, added_at: now() } }); return { ok: true, project_id: projectId };
@@ -239,5 +267,6 @@ export function startModelTests(app: FastifyInstance) {
   // Only the worker says what can be run, because it is the one that runs it. A new approach is offered as soon as it arrives.
   const tell = async () => { const { pipeline, version } = await loadPipeline() as unknown as { version: string; pipeline: { testOptions?: () => Promise<Json> } }, ready = await autoDraftReady(), key = `${version} ${ready}`; if (key === told || !pipeline.testOptions) return; await saveInternalDocument(STATE, "options", { data: { ...await pipeline.testOptions(), version, ready, at_once: limit } }, { replace: true }); told = key; };
   const timer = setInterval(() => { if (busy) return; busy = true; void tell().catch((error) => app.log.warn({ err: error }, "model test options failed")).then(() => tickModelTests(running, limit)).catch((error) => app.log.warn({ err: error }, "model test check failed")).finally(() => { busy = false; }); }, 4_000);
-  timer.unref(); app.addHook("onClose", async () => clearInterval(timer));
+  const park = () => { clearInterval(timer); return parkModelTests(running); }, stopping = () => { void park(); }; process.once("SIGTERM", stopping);
+  timer.unref(); app.addHook("onClose", async () => { process.removeListener("SIGTERM", stopping); await park(); });
 }

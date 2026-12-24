@@ -16,6 +16,8 @@ test("model tests run blind attempts beside the project", async (t) => {
       await save({ turns: [{ model: record.choice.model, cost: .05, usage: { input_tokens: 10, output_tokens: 5 } }], cost_usd: .05 });
       if (deps.data.follow) await save({ seen: { labels: deps.data.follow.parents.map((p) => p.label), images: deps.data.follow.notes.map((n) => n.image.length > 0), points: deps.data.follow.parents[0].metadata.geometry.points.length } });
       if (record.kind === "ask") return save({ reply: "Answer to " + deps.data.follow.text, marks: [], heard: deps.data.follow.before.map((b) => b.kind + ":" + b.text + ">" + b.reply + ":" + b.notes.filter((n) => n.image).length), drawings: deps.data.follow.drawings.length });
+      const kept = await deps.functions.recall("k-0"); if (kept) await save({ recalled: kept }); else await deps.functions.remember("k-0", "paid answer");
+      if (globalThis.holdModelTest) { globalThis.heldModelTests = (globalThis.heldModelTests || 0) + 1; await globalThis.holdModelTest; }
       if (record.choice.model === "bad") throw new Error("broke sk-ant-secret123");
       await deps.functions.saveDrawing({ metadata: { geometry: { points: [{ x: 10, y: 10 }, { x: 60, y: 10 }, { x: 60, y: 35 }], manualFaces: [{ layer: 2, pointIndices: [0, 1, 2] }] } } });
       await save({ quality: { facets: 1 } });
@@ -26,6 +28,7 @@ test("model tests run blind attempts beside the project", async (t) => {
     const made = await storage.createProject({ address: "1 Test Way", pins: [{ lat: 35, lng: -80 }] } as never) as Record<string, any>, id = String(made.project_id ?? made.projectId ?? made.id ?? made.manifest?.id), before = JSON.stringify(await storage.readManifest(id));
     const read = async (run: string) => (await internal.readInternalDocument("model_test_runs", run))?.data as Record<string, any>, pick = (model: string, more = {}) => ({ approach: "a", model, ...more });
     const settle = async (running: Set<string>) => { for (let i = 0; i < 400 && running.size; i++) await new Promise((r) => setTimeout(r, 25)); assert.equal(running.size, 0); };
+    const deleteRuns = async (ids: string[]) => { for (const key of ids) await internal.deleteInternalDocument("model_test_runs", key); };
     await assert.rejects(tests.addRuns(id, [pick("good")], 1), /not available/);
     await internal.saveInternalDocument("model_test_state", "options", { data: { approaches: [{ id: "a", kind: "draw" }, { id: "f", kind: "fix" }, { id: "q", kind: "ask" }], models: [{ id: "good" }, { id: "bad" }], efforts: ["low"] } });
     let runs: Record<string, any>[] = [];
@@ -42,6 +45,28 @@ test("model tests run blind attempts beside the project", async (t) => {
       const [run] = await tests.addRuns(id, [pick("good")], 1), running = new Set<string>(); assert.equal(run!.n, 5);
       await internal.saveInternalDocument("model_test_runs", run!.id as string, { data: { status: "running", starts: 1, beat_at: new Date().toISOString() } }); await tests.tickModelTests(running, 3); assert.equal(running.size, 0);
       await internal.saveInternalDocument("model_test_runs", run!.id as string, { data: { beat_at: new Date(Date.now() - 200_000).toISOString() } }); await tests.tickModelTests(running, 3); await settle(running); const r = await read(run!.id as string); assert.equal(r.status, "done"); assert.equal(r.starts, 2);
+    });
+    await t.test("releases never use up an attempt, a server that keeps dying does, and paid answers are kept", async () => {
+      const [run] = await tests.addRuns(id, [pick("good")], 1), key = run!.id as string, g = globalThis as Json; let r: Json = {};
+      const held: (() => void)[] = []; g.holdModelTest = undefined; // six releases in a row, each cutting it off after its first answer
+      for (let i = 1; i <= 6; i++) {
+        const running = new Set<string>(); g.holdModelTest = new Promise<void>((go) => { held.push(go); }); await tests.tickModelTests(running, 3); assert.equal(running.size, 1);
+        for (let n = 0; n < 500 && g.heldModelTests !== i; n++) await new Promise((d) => setTimeout(d, 10));
+        await tests.parkModelTests(running); r = await read(key); assert.deepEqual([r.status, r.cut_off, r.starts, r.crashes], ["waiting", true, i, 0]); await tests.tickModelTests(running, 3); assert.equal((await read(key)).starts, i); // a stopping worker takes nothing new
+      }
+      delete g.holdModelTest; const running = new Set<string>(); await tests.tickModelTests(running, 3); await settle(running); r = await read(key); assert.equal(r.status, "done"); assert.equal(r.recalled, "paid answer");
+      held.at(-1)!(); await new Promise((d) => setTimeout(d, 300)); assert.equal((await read(key)).status, "done"); // a copy that was still winding down leaves it finished
+      assert.equal((await internal.listInternalDocuments("model_test_answers")).length, 0); assert.equal((await internal.listInternalDocuments("model_test_open")).length, 0); await deleteRuns([key]);
+    });
+    await t.test("a failed attempt can be tried again under its own number, others cannot", async () => {
+      const [run] = await tests.addRuns(id, [pick("good")], 1), key = run!.id as string, gone = { data: { status: "running", beat_at: new Date(Date.now() - 200_000).toISOString() } }, idle = new Set<string>();
+      await internal.saveInternalDocument("model_test_answers", `${key}-k-0`, { data: { run: key, key: "k-0", message: "from before" } });
+      await internal.saveInternalDocument("model_test_runs", key, { data: { ...gone.data, crashes: 2, starts: 3, cost_usd: .2 } }); await tests.tickModelTests(idle, 3); let r = await read(key); assert.equal(r.status, "failed"); assert.match(r.reason, /unexpectedly during 3/); assert.equal((await internal.listInternalDocuments("model_test_open")).length, 0);
+      await assert.rejects(tests.retryRun(runs[0]!.id), /failed or was stopped/); await assert.rejects(tests.retryRun("nope1234"), /no such/);
+      const again = await tests.retryRun(key); assert.equal(again.status, "waiting"); assert.equal(again.n, run!.n); assert.equal(again.reason, null); assert.equal(again.cost_usd, .2);
+      const running = new Set<string>(); await tests.tickModelTests(running, 3); await settle(running); r = await read(key); assert.equal(r.status, "done"); assert.equal(r.recalled, "from before"); assert.equal(r.retries, 1); await deleteRuns([key]);
+      // An attempt that failed on its own starts fresh: its old answer is what failed.
+      await tests.retryRun(runs[2]!.id); const second = new Set<string>(); await tests.tickModelTests(second, 3); await settle(second); r = await read(runs[2]!.id); assert.equal(r.status, "failed"); assert.equal(r.recalled, undefined);
     });
     await t.test("a follow-up gets its drawings and screenshots, and refuses what is not there", async () => {
       await internal.saveInternalDocument("model_test_shots", "shot1", { data: { id: "shot1", project_id: id, type: "image/jpeg", image: "/9j/" } }); const fix = [{ approach: "f", model: "good" }], parents = [runs[0]!.id, runs[1]!.id], notes = [{ shot: "shot1", parent: parents[0], view: "2D", area: [1.4, 2, 3, 4], text: "here" }];

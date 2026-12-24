@@ -67,8 +67,17 @@ Tests: `public/v1/tests/firstmeasure-auto-draft.test.ts`.
 keeps the attempts (`model_test_runs`, drawings apart in `model_test_drawings`) and the notes, tags and verdicts (`model_test_notes`);
 an attempt never writes to its project. The worker runs up to six at once (`FIRSTMEASURE_MODEL_TEST_CONCURRENCY`).
 
+A release restarts the worker. It puts its attempts back in line first, which does not count against them, and each paid answer is kept
+in `model_test_answers` until the attempt ends, so the next start carries on from there. Only an answer still being written is lost.
+Three unexpected stops, or 15 starts, end an attempt. `POST /admin/model-tests/runs/:id/retry` runs a failed or stopped one again under
+its own number.
+
 To add an approach, put `approach_<id>.mjs.php` in `.auto_draft/` (settings over the live ones, or a `run` function of its own; the
 rules are at the top of `model_test.mjs.php`). To add a model, add it to `models.json.php`. Both appear on the page by themselves.
+An approach may list its `steps` instead (`approach_steps.mjs.php`, rules at the top of `steps.mjs.php`): the page then shows each with
+a switch and, where a model does it, its own model and thinking level. What was picked travels as `choice.extra.steps`; what each step
+did, cost and used comes back as the attempt's `steps`. Its "Square it up" step (`turn.mjs.php`) turns heights, mask, photos and pins
+together before the drawing and turns the finished roof back, so what is saved is always north-up.
 An approach with `kind: "fix"` follows up on finished drawings: the attempt's `follow` holds the drawings (`parents`), the screenshots
 (`model_test_shots`) with their words, and a message. The result is an attempt of its own; the originals never change. The pictures and
 ground for the page's fix window are made once per property by the worker (`model_test_views`).
