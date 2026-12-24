@@ -986,6 +986,7 @@ test('the pipeline boards: edit mode', async () => {
     {
       const { page, errors } = await open();
       assert.deepEqual([await page.locator(`${TILE} [data-ov-edit]`).count(), await page.locator(`${TILE} .crm-ov-gap, ${TILE} [data-ov-rename]`).count()], [0, 0], 'not editable: no edit mode');
+      assert.equal(await page.locator(`${TILE} [data-ov-add-auto]`).count(), 0, 'not editable: no + for automations');
       assert.ok(!(await menuLabels(page)).some((x) => /edit pipeline|done editing/i.test(x)), 'not editable: no menu item');
       assert.deepEqual(errors, []);
       await page.close();
@@ -995,6 +996,19 @@ test('the pipeline boards: edit mode', async () => {
     // Off until the person turns it on (Edit pipeline in the ⋯ menu): no +, and no Stage group in a stage's menu.
     assert.equal(await page.locator(`${TILE} [data-ov-edit="off"]`).count(), 1, 'editable: off at first');
     assert.equal(await page.locator(`${TILE} .crm-ov-gap, ${TILE} [data-ov-parallel]`).count(), 0, 'no edit tools at first');
+    // The + line under a stage's automations is there without edit mode (GP-736): last in the list, on every stage board
+    // and in a board's popover, opening the editor for a new automation on that stage.
+    const adds = await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bd[data-ov-stage]`).evaluateAll((bds) => bds.map((bd) => bd.querySelector('.crm-ov-bd-list')?.lastElementChild?.dataset.ovAddAuto?.split('|')[1] === bd.dataset.ovStage));
+    assert.ok(adds.length >= 3 && adds.every(Boolean), `a + line under each stage's automations: ${JSON.stringify(adds)}`);
+    await page.evaluate(() => { const AE = window.FirstMateAutomationEditor ||= {}; window.__realOpen = AE.open; window.__added = []; AE.open = (o) => { window.__added.push(o.target); }; });
+    const plus = page.locator(`${TILE} [data-ov-add-auto]`).first(), wanted = (await plus.getAttribute('data-ov-add-auto')).split('|');
+    await plus.click();
+    assert.equal(await page.locator('.fmd-layer .crm-ov-pop').count(), 0, 'the + is not a click on the board');
+    await page.locator(`${TILE} .crm-ov-bd[data-ov-stage] .crm-ov-bd-stats`).first().click();
+    await page.locator('.fmd-layer .crm-ov-pop [data-ov-add-auto]').click();
+    assert.deepEqual(await page.evaluate(() => window.__added), Array(2).fill({ scope_template_id: wanted[0], stage_id: wanted[1] }), 'a new automation on that stage, from the board and its popover');
+    assert.equal(await page.locator('.fmd-layer .crm-ov-pop').count(), 0, 'the popover closes for the editor');
+    await page.evaluate(() => { window.FirstMateAutomationEditor.open = window.__realOpen; });
     await page.locator(`${TILE} .crm-ov-bd[data-ov-stage] .fm-stage-menu [data-fla-button]`).first().click();
     await page.waitForSelector('.fla-pop [data-fla-run], .fla-pop [data-fla-section]', { timeout: 5000 });
     assert.equal(await page.locator('.fla-pop [data-fla-section="stage"]').count(), 0, 'no Stage group before edit mode');
