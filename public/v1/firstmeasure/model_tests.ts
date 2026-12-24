@@ -59,7 +59,7 @@ const cleanTags = (value: unknown) => [...new Set(list(value).map((t) => text(t)
 async function drawingOf(projectId: string, id: string) {
   if (id === `first-${projectId}`) {
     const saved = await one("auto_drafts", projectId), metadata = record(await readAppMetadata(projectId).catch(() => null)); if (!record(metadata.geometry).points) return null;
-    return { id, label: "the order's own draft", answer: saved.answer ?? null, view_px: saved.view_px ?? null, metadata: { imageWidth: metadata.imageWidth, imageHeight: metadata.imageHeight, imageMetersPerPx: metadata.imageMetersPerPx, geometry: metadata.geometry } };
+    return { id, label: "the order's own draft", answer: saved.answer ?? null, view_px: saved.view_px ?? null, metadata: { imageWidth: metadata.imageWidth, imageHeight: metadata.imageHeight, imageMetersPerPx: metadata.imageMetersPerPx, ...(Number(metadata.viewRotation) ? { viewRotation: metadata.viewRotation } : {}), geometry: metadata.geometry } }; // turned as whoever drew it left it
   }
   const run = await one(RUNS, id), drawing = await one(DRAWINGS, id); if (run.project_id !== projectId || !drawing.metadata) return null;
   return { id, label: `drawing #${Number(run.n)}`, answer: drawing.answer ?? null, view_px: record(run.config).view_px ?? null, metadata: drawing.metadata };
