@@ -728,11 +728,13 @@
 
 /* ---- slide-out panel ---- */
 /* Opens/closes with a slide + width transition; the inner clip keeps the
-   panel content at full width during the animation (no reflow jank). */
+   panel content at full width during the animation (no reflow jank).
+   As wide as the settings panel (.fmde-inspector), so one takes the other's place (GP-739). */
+.fmve-chrome { --fmwe-tray: 336px; }
 .fmwe-ch-panel {
   position: relative;
-  flex: 0 0 400px;
-  max-width: 400px;
+  flex: 0 0 var(--fmwe-tray);
+  max-width: var(--fmwe-tray);
   background: #fff;
   border-right: 1px solid #e4e7ec;
   display: flex;
@@ -745,7 +747,8 @@
   max-width: 0;
   border-right-color: transparent;
 }
-.fmwe-ch-panel.hidden .fmwe-ch-collapse { opacity: 0; pointer-events: none; }
+.fmwe-ch-panel.swap { transition: none !important; }
+.fmwe-ch-panel.hidden .fmwe-ch-collapse { visibility: hidden; }
 .fmwe-ch-panel-clip {
   flex: 1;
   min-width: 0;
@@ -753,32 +756,32 @@
   display: flex;
 }
 .fmwe-ch-panel-body {
-  width: 400px;
-  flex: 0 0 400px;
+  box-sizing: border-box;
+  width: var(--fmwe-tray);
+  flex: 0 0 var(--fmwe-tray);
   overflow-y: auto;
   padding: 14px 16px 20px;
 }
+/* Its X, at the card's top right over what scrolls, as the settings panel's own. */
 .fmwe-ch-collapse {
   position: absolute;
-  right: -15px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 15px;
-  height: 72px;
-  border: 1px solid #e4e7ec;
-  border-left: 0;
-  border-radius: 0 9px 9px 0;
-  background: #fff;
-  color: #98a2b3;
-  font-size: 9px;
-  cursor: pointer;
+  top: 10px;
+  right: 12px;
+  z-index: 3;
   display: grid;
   place-items: center;
-  z-index: 25;
-  box-shadow: 3px 0 8px rgba(16, 24, 40, .05);
-  transition: opacity .18s ease;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--fmde-open-card, #fff);
+  color: #667085;
+  font-size: 14px;
+  cursor: pointer;
 }
-.fmwe-ch-collapse:hover { color: var(--fmwe-primary); }
+.fmwe-ch-collapse:hover { background: var(--fmde-hover, #f2f4f7); color: var(--fm-text, #101828); }
+.fmwe-ch-collapse:focus-visible { outline: 2px solid var(--fmwe-primary); outline-offset: 1px; }
 
 .fmwe-ch-head {
   margin: 2px 0 12px;
@@ -786,6 +789,7 @@
   align-items: center;
   gap: 8px;
 }
+.fmwe-ch-panel-body > .fmwe-ch-head:first-child { padding-right: 34px; }
 .fmwe-ch-head strong { font-size: 14.5px; font-weight: 900; letter-spacing: -.01em; }
 .fmwe-ch-search { margin-bottom: 14px; }
 .fmwe-ch-search input[type="search"] {
@@ -2014,7 +2018,7 @@
 .fmde-shell-open .fmwe-ch-panel.hidden { margin-left: calc(-1 * var(--fmde-open-gap, 12px)); border: 0; background: transparent; box-shadow: none; }
 .fmde-shell-open .fmwe-ch-panel-clip { border-radius: 15px; }
 .fmde-shell-open .fmwe-ch-bottom { margin: 8px 12px 2px; border-radius: 12px; overflow-x: auto; scrollbar-width: none; }
-.fmde-shell-open.fmde-open-mid .fmwe-ch-panel:not(.hidden) { position: absolute; left: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); top: 0; bottom: 0; width: min(320px, calc(100% - var(--fmwe-open-rail, 86px) - 16px)); max-width: none; z-index: 29; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
+.fmde-shell-open.fmde-open-mid .fmwe-ch-panel:not(.hidden) { position: absolute; left: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); top: 0; bottom: 0; width: min(var(--fmwe-tray), calc(100% - var(--fmwe-open-rail, 86px) - 16px)); max-width: none; z-index: 29; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
 .fmde-shell-open.fmde-open-mid .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
 .fmde-shell-open.fmde-open-small { --fmwe-open-rail: 48px; }
 .fmde-shell-open.fmde-open-small .fmwe-ch-rail { padding: 6px 3px; }
@@ -2025,8 +2029,6 @@
 .fmve-palette-right .fmde-body > .fmwe-ch-panel { order: 8; }
 .fmve-palette-right .fmde-body > .fmwe-ch-rail { order: 9; }
 .fmve-palette-right .fmde-root:not(.fmde-shell-open) > .fmde-body > :is(.fmwe-ch-rail, .fmwe-ch-panel) { border-right: 0; border-left: 1px solid #e4e7ec; }
-.fmve-palette-right .fmwe-ch-collapse { right: auto; left: -15px; border-left: 1px solid #e4e7ec; border-right: 0; border-radius: 9px 0 0 9px; box-shadow: -3px 0 8px rgba(16, 24, 40, .05); }
-.fmve-palette-right .fmwe-ch-collapse i { transform: scaleX(-1); }
 .fmve-palette-right .fmde-shell-open .fmwe-ch-panel.hidden { margin-left: 0; margin-right: calc(-1 * var(--fmde-open-gap, 12px)); }
 .fmve-palette-right .fmde-shell-open.fmde-open-mid .fmwe-ch-panel:not(.hidden) { left: auto; right: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); }
 .fmve-palette-right .fmde-shell-open.fmde-open-mid .fmde-inspector { right: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); }
@@ -2037,9 +2039,11 @@
 .fmwe-ch-hstrip .fmwe-ch-railbtn { flex: none; flex-direction: row; gap: 7px; padding: 7px 11px; }
 .fmwe-ch-hstrip .fmwe-ch-railbtn i { font-size: 13px; }
 .fmwe-ch-hstrip .fmwe-ch-railbtn span { white-space: nowrap; }
-.fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel:not(.hidden) { position: absolute; left: 0; right: auto; top: calc(100% + 8px); bottom: auto; width: 400px; max-width: min(400px, 100%); height: min(560px, 62vh); flex: none; z-index: 29; border: 1px solid #e4e7ec; border-radius: 14px; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
+.fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel:not(.hidden) { position: absolute; left: 0; right: auto; top: calc(100% + 8px); bottom: auto; width: var(--fmwe-tray); max-width: 100%; height: min(560px, 62vh); flex: none; z-index: 29; border: 1px solid #e4e7ec; border-radius: 14px; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
 .fmve-palette-bottom .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel:not(.hidden) { top: auto; bottom: calc(100% + 8px); }
-.fmwe-ch-hstrip > .fmwe-ch-panel.hidden, .fmwe-ch-hstrip .fmwe-ch-collapse { display: none; }
+.fmwe-ch-hstrip > .fmwe-ch-panel.hidden { display: none; }
+/* The page's own layers stay under the palette's panel, which opens over it. */
+:is(.fmve-palette-top, .fmve-palette-bottom) .fmwe-ch-canvas-column > .fmde-canvas { isolation: isolate; }
 .fmve-chrome .fmwe-ch-hstrip .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
 .fmve-palette-top .fmde-shell-open .fmwe-ch-hstrip { margin: 0 12px 8px; }
 .fmve-palette-bottom .fmde-shell-open .fmwe-ch-hstrip { margin: 8px 12px 0; }
@@ -2048,7 +2052,7 @@
 .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-rail { z-index: 32; }
 .fmve-palette-over:is(.fmve-palette-left, .fmve-palette-right) .fmde-shell-open .fmde-body > .fmwe-ch-panel {
   position: absolute; top: 0; bottom: 0; flex: none; z-index: 31; margin: 0;
-  width: min(360px, calc(100% - var(--fmwe-open-rail, 56px) - 16px)); max-width: none;
+  width: min(var(--fmwe-tray), calc(100% - var(--fmwe-open-rail, 56px) - 16px)); max-width: none;
   border: 1px solid var(--fmde-open-line, #e4e7ec); border-radius: 16px; background: var(--fmde-open-card, #fff);
   box-shadow: 0 2px 6px rgba(16, 24, 40, .08), 0 18px 48px rgba(16, 24, 40, .2);
   transition: transform .28s cubic-bezier(.2, .8, .25, 1), opacity .2s ease, visibility 0s;
@@ -2059,13 +2063,10 @@
   transform: translateX(var(--fmwe-over-from)); opacity: 0; visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, .28s;
 }
 .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
-.fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel .fmwe-ch-collapse { display: none; }
 @media (prefers-reduced-motion: reduce) { .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel { transition: none !important; } }
 
 @media (max-width: 760px) {
-  .fmwe-ch-panel { flex-basis: 300px; max-width: 300px; }
-  .fmwe-ch-panel.hidden { flex-basis: 0; max-width: 0; }
-  .fmwe-ch-panel-body { width: 300px; flex-basis: 300px; }
+  .fmve-chrome { --fmwe-tray: 300px; }
 }
 `;
 
@@ -2514,7 +2515,7 @@
           <div class="fmwe-ch-panel-clip">
             <div class="fmwe-ch-panel-body" data-ch-panel-body></div>
           </div>
-          <button type="button" class="fmwe-ch-collapse" data-ch-collapse title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_fc21a1d372a9b3","Close panel") ?? "Close panel")}"><i class="fas fa-chevron-left"></i></button>
+          <button type="button" class="fmwe-ch-collapse" data-ch-collapse title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_fc21a1d372a9b3","Close panel") ?? "Close panel")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_fc21a1d372a9b3","Close panel") ?? "Close panel")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
         </aside>
         <div class="fmwe-ch-center">
           ${String(bannerHtml || '')}
@@ -2932,7 +2933,26 @@
       const next = state.chromeTab === tabId ? '' : cleanText(tabId);
       if (state.chromeTab === 'markup' && next !== 'markup') endMarkupSession();
       state.chromeTab = next;
-      renderChromePanel();
+      const swap = trayOpen() && !!editorHandle?.sidePanelOpen?.() && sharesPanelRoom();
+      const apply = () => { renderChromePanel(); if (swap) editorHandle.closeSidePanel(); };
+      if (swap) swapTrays(apply); else apply();
+    }
+
+    /* One tray at a time (GP-739): the palette's panel and the editor's settings panel take the same room when they are
+       on the same side, when the palette opens over the canvas, and wherever the editor is too narrow for both. Opening
+       one closes the other, so the page always keeps its room. A left palette on a wide editor leaves room for both. */
+    function trayOpen(){ return !!state.chromeTab && state.chromeTab !== 'markup'; }
+    function sharesPanelRoom(){
+      return chromeOpts.paletteOver === true || state.palette === 'right' || !!stage?.querySelector('.fmde-root.fmde-open-mid');
+    }
+    /** One in the other's place: beside the canvas neither slides, or the canvas would widen and narrow again. */
+    function swapTrays(apply){
+      const panel = root.querySelector('[data-ch-panel]');
+      if (!panel || chromeOpts.paletteOver) { apply(); return; }
+      panel.classList.add('swap');
+      apply();
+      void panel.offsetWidth;
+      panel.classList.remove('swap');
     }
 
     function renderChromePanel(){
@@ -5201,6 +5221,8 @@
     }
     rootEl.classList.toggle('fmve-palette-over', chromeOpts.paletteOver === true);
     placePalette(chromeOpts.palette);
+    editorHandle.on?.('inspector', (open) => { if (!destroyed && open && trayOpen() && sharesPanelRoom()) swapTrays(() => setChromeTab('')); });
+    if (trayOpen() && sharesPanelRoom()) editorHandle.closeSidePanel?.();
     // Over the canvas, the panel goes when the page under it is taken up again.
     if (chromeOpts.paletteOver) chromeCanvasEl()?.addEventListener('pointerdown', () => { if (state.chromeTab && state.chromeTab !== 'markup') setChromeTab(''); }, true);
 
