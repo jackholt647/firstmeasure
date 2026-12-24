@@ -719,8 +719,16 @@ test('A view offers its own layouts: My Projects is the map, board, tiles and li
     const { installPresetViews } = await import('../crm/views.ts');
     const { RETIRED_BASE_VIEWS } = await import('../crm/presets.ts');
     await installPresetViews(orgId, RETIRED_BASE_VIEWS.filter((view) => view.key === 'project_stages'));
+    // A view that does not say offers the layout it opens on and the usual ones, not every one (GP-735).
+    await inject('POST', `/v1/crm/organizations/${orgId}/views`, { name: 'Says nothing', collection: 'opportunities', definition: { layout: 'overview' } });
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
     const switchIds = () => page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => `${el.dataset.layout}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`));
+    await pickView(page, 'Lead pipeline');
+    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Lead pipeline');
+    assert.equal(await page.locator('.crm-head .crm-seg').count(), 0, 'the pipeline alone');
+    await pickView(page, 'Says nothing');
+    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Says nothing');
+    assert.deepEqual(await switchIds(), ['overview*', 'list', 'board']);
     // Project stages is drawn as a board and has no layout switch.
     await pickView(page, 'Project stages');
     await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Project stages');
@@ -764,8 +772,8 @@ test('A view offers its own layouts: My Projects is the map, board, tiles and li
 test('Only a real edit offers Save, a small pill at the bottom right; switching layouts is looking, not editing (GP-722)', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
-    // A view saved before views listed their layouts (GP-715): a list with no grouping and no `layouts`.
-    await inject('POST', `/v1/crm/organizations/${orgId}/views`, { name: 'Leads as a list', collection: 'opportunities', definition: { filter: { match: 'all', rules: [] }, sort: [{ key: 'created_at', dir: 'desc' }], group_by: '', layout: 'list', columns: [] } });
+    // A list with no grouping that offers every layout.
+    await inject('POST', `/v1/crm/organizations/${orgId}/views`, { name: 'Leads as a list', collection: 'opportunities', definition: { filter: { match: 'all', rules: [] }, sort: [{ key: 'created_at', dir: 'desc' }], group_by: '', layout: 'list', layouts: ['list', 'overview', 'board', 'pipeline', 'tiles', 'map'], columns: [] } });
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
     await pickView(page, 'Leads as a list');
     await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Leads as a list');
