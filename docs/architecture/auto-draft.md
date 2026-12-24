@@ -78,6 +78,11 @@ An approach may list its `steps` instead (`approach_steps.mjs.php`, rules at the
 a switch and, where a model does it, its own model and thinking level. What was picked travels as `choice.extra.steps`; what each step
 did, cost and used comes back as the attempt's `steps`. Its "Square it up" step (`turn.mjs.php`) turns heights, mask, photos and pins
 together before the drawing and turns the finished roof back, so what is saved is always north-up.
+A step with `repeat` can be added several times (`check1`, `check2`, ...), and a step can have `options`, such as which pictures a
+check sees or how its answer is solved (`WAYS` in `solve.mjs.php`; the usual way is what live orders use).
+Every round of an attempt is kept in its drawing's record as `rounds` (`rounds.mjs.php`): the model's answer, the solved roof, whether
+it was used and why not, and how crooked each was. The page's "Step through" shows them. `straight.mjs.php` decides what counts as
+crooked, for the pipeline and for older attempts on the page. The list is written whole each time, so a restart cannot double a round.
 An approach with `kind: "fix"` follows up on finished drawings: the attempt's `follow` holds the drawings (`parents`), the screenshots
 (`model_test_shots`) with their words, and a message. The result is an attempt of its own; the originals never change. The pictures and
 ground for the page's fix window are made once per property by the worker (`model_test_views`).
