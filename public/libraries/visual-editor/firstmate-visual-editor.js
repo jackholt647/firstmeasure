@@ -800,8 +800,6 @@
   color: #101828;
 }
 .fmwe-ch-search input:focus { outline: none; border-color: var(--fmwe-primary); box-shadow: 0 0 0 3px var(--fmwe-tint); }
-.fmwe-ch-search .row { display: flex; gap: 8px; margin-top: 9px; }
-.fmwe-ch-search .row .fmwe-btn { flex: 1; justify-content: center; }
 .fmwe-ch-quiet {
   margin: 8px 0 12px;
   color: #98a2b3;
@@ -3024,15 +3022,13 @@
       body.innerHTML = `
         <div class="fmwe-ch-head"><strong>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_6831430b8abcaa","Templates") ?? "Templates")}</strong></div>
         <div class="fmwe-ch-search">
-          <input type="search" data-ch-tpl-search placeholder="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_32b44508ef586b","Describe your ideal design") ?? "Describe your ideal design")}" value="${String(esc(firstText(state.chromeSearch.templates)))}">
-          <div class="row">
-            <button type="button" class="fmwe-btn primary fmwe-ch-generate" data-ch-tpl-generate><i class="fas fa-magic"></i>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_a4303b8472a90b"," Generate ") ?? " Generate ")}<i class="fas fa-caret-down" style="opacity:.7"></i></button>
-            <button type="button" class="fmwe-btn" data-ch-tpl-searchbtn><i class="fas fa-search"></i>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_df7ced82563784"," Search") ?? " Search")}</button>
-          </div>
+          <input type="search" data-ch-tpl-search placeholder="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_7f0fd4e2e8569b","Search templates") ?? "Search templates")}" value="${String(esc(firstText(state.chromeSearch.templates)))}">
         </div>
-        <div class="fmwe-ch-template-groups">${String(groups.map(groupHtml).join(''))}</div>`;
+        <div class="fmwe-ch-template-groups">${String(groups.map(groupHtml).join(''))}</div>
+        <span class="fmwe-ch-quiet" data-ch-tpl-empty hidden>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_b89b95a8c655d5","Nothing matches that search.") ?? "Nothing matches that search.")}</span>`;
       const applyFilter = () => {
         const q = cleanText(state.chromeSearch.templates).toLowerCase();
+        let found = 0;
         body.querySelectorAll('[data-ch-tpl-group]').forEach((groupEl) => {
           let visible = 0;
           groupEl.querySelectorAll('[data-ch-tpl-card]').forEach((el) => {
@@ -3040,16 +3036,14 @@
             el.style.display = matches ? '' : 'none';
             if (matches) visible += 1;
           });
+          found += visible;
           groupEl.hidden = visible === 0;
           groupEl.classList.toggle('search-open', Boolean(q));
         });
+        body.querySelector('[data-ch-tpl-empty]').hidden = !q || found > 0;
       };
       const search = body.querySelector('[data-ch-tpl-search]');
       search?.addEventListener('input', () => { state.chromeSearch.templates = search.value; applyFilter(); });
-      body.querySelector('[data-ch-tpl-searchbtn]')?.addEventListener('click', applyFilter);
-      body.querySelector('[data-ch-tpl-generate]')?.addEventListener('click', () => {
-        toast((globalThis.PlatformLanguage?.text("visual-editor","m_40094867d03df4","Design generation arrives with Smart Media — coming soon.") ?? "Design generation arrives with Smart Media — coming soon."), true);
-      });
       body.querySelectorAll('[data-ch-tpl-group-toggle]').forEach((button) => button.addEventListener('click', () => {
         if (cleanText(state.chromeSearch.templates)) return;
         const id = cleanText(button.dataset.chTplGroupToggle);

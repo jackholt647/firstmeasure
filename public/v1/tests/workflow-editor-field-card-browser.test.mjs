@@ -86,6 +86,22 @@ test('a workflow field is edited at the field and its controls follow the page',
   await page.mouse.move(card.x-80,card.y+60,{steps:4});await page.mouse.move(sheet.x+sheet.width-60,sheet.y+sheet.height-60,{steps:4});await page.mouse.up();
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(()=>window.wf.getDefinition().steps[0].sections[0].items.length),2,'a field can be dropped where the panel was');
+
+  // Templates have one plain search, like Elements and Widgets: the assistant designs, the panel does not (GP-740).
+  await page.locator('[data-ch-tab="templates"]').click();await page.waitForTimeout(400);
+  const cards=page.locator('[data-ch-tpl-card]:visible'),all=await cards.count(),none=page.locator('[data-ch-tpl-empty]');
+  if(process.env.SHOT)await page.screenshot({path:process.env.SHOT});
+  assert.ok(all>1);
+  assert.equal(await page.locator('.fmwe-ch-search button').count(),0,'nothing to press beside the search');
+  const search=page.locator('[data-ch-tpl-search]');
+  assert.equal(await search.getAttribute('placeholder'),'Search templates');
+  await search.fill('gallery');
+  const found=await cards.count();assert.ok(found>0&&found<all,'typing filters the templates');
+  assert.equal(await none.isVisible(),false);
+  await search.fill('zzzz');
+  assert.equal(await cards.count(),0);assert.equal(await none.isVisible(),true,'a search with no match says so');
+  await search.fill('');
+  assert.equal(await cards.count(),all);assert.equal(await none.isVisible(),false);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
