@@ -301,7 +301,7 @@
       .fmchat-shell[data-size=phone] .fmchat-search>i{left:14px;font-size:14px}
       .fmchat-shell[data-size=phone] .fmchat-search input{font-size:16px;padding:0 38px 0 38px}
       .fmchat-shell[data-size=phone] .fmchat-search-clear{right:6px;width:32px;height:32px}
-      .fmchat-shell[data-size=phone] .fmchat-filter-select{display:block;width:118px;max-width:34%;height:42px;padding:0 24px 0 11px;border-radius:12px;font-size:14px}
+      .fmchat-shell[data-size=phone] .fmchat-filter-select{display:block;width:132px;max-width:40%;height:42px;padding:0 24px 0 11px;border-radius:12px;font-size:14px}
       .fmchat-shell[data-size=phone] .fmchat-filters{display:none}
 
       .fmchat-shell[data-size=phone] .fmchat-channels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;padding:0 12px 10px;border-bottom:1px solid #eef1f4}
