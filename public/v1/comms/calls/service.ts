@@ -64,12 +64,18 @@ export interface QueueTask extends Json {id:string;project_id:string;work_node_i
 export async function queues(ctx:PlatformAuthContext,departmentId=""){
   const result=await callListQueue(ctx.orgId,callListViewer(ctx));
   result.columns=result.columns.filter(list=>matchesDepartmentFilter(ctx,object(list.metadata),departmentId)&&hasResourcePermission(ctx,callViewPermission,object(list.metadata)));
+  // Read once for the whole queue, not per person on it: which entries have calls, which numbers may not be called, who holds what.
+  const [callRows,suppressedRows,claimRows]=await Promise.all([
+    store.database().prepare("SELECT DISTINCT entry_id FROM customer_calls WHERE organization_id=? AND entry_id<>''").all(ctx.orgId),
+    store.database().prepare("SELECT id FROM customer_voice_resources WHERE organization_id=? AND kind='suppression'").all(ctx.orgId),
+    store.database().prepare("SELECT resource,owner_user_id,expires_at FROM customer_call_claims WHERE organization_id=? AND resource LIKE 'entry:%'").all(ctx.orgId)]);
+  const called=new Set(callRows.map(row=>text(object(row).entry_id))),suppressed=new Set(suppressedRows.map(row=>text(object(row).id))),claims=new Map(claimRows.map(row=>[text(object(row).resource),object(row)]));
   return {...result,can_manage_departments:canUseScopedPermission(ctx,'manage_communications|manage_company_settings'),department_context:relevantDepartmentContext(ctx),columns:(await Promise.all(result.columns.map(async list=>({...list,tasks:(await Promise.all(list.tasks.filter(task=>manageCalls(ctx)||text(object(task.project).branch_id||"default")===(ctx.branchId||"default")).map(async task=>{
-    const calls=(await store.listCalls(ctx.orgId,callListDepartmentFilter(ctx,{entry_id:task.id,limit:1})));const phone=text(task.phone);let reason="";
+    const calls=called.has(task.id)?await store.listCalls(ctx.orgId,callListDepartmentFilter(ctx,{entry_id:task.id,limit:1})):{calls:[],total:0};const phone=text(task.phone);let reason="";
     if(!phone)reason="Missing phone number";
-    else{try{if((await store.resource(ctx.orgId,"suppression",normalizePhone(phone))))reason="Do not call";}catch{reason="Invalid phone number";}}
+    else{try{if(suppressed.has(normalizePhone(phone)))reason="Do not call";}catch{reason="Invalid phone number";}}
     if(!reason&&task.upcoming)reason="Not due yet";
-    const claim=object((await store.database().prepare("SELECT owner_user_id,expires_at FROM customer_call_claims WHERE organization_id=? AND resource=?").get(ctx.orgId,`entry:${task.id}`)));
+    const claim=object(claims.get(`entry:${task.id}`));
     if(!reason&&claim.owner_user_id!==ctx.userId&&text(claim.expires_at)>store.now())reason="In progress with another caller";
     return {...task,blocked_reason:reason,ready:!reason,attempt_count:calls.total,last_attempt:calls.calls[0]||null} as QueueTask;
   })))}))))};

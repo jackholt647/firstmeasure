@@ -649,7 +649,7 @@
         versionedBundle('comms/phone-tray.js', '20261221-gp694'), versionedBundle('comms/calling-runtime.js', '20261225-upcoming'), versionedBundle('comms/phone-modal.js', '20261207-gp583'),
         versionedBundle('comms/call-tray.js', '20261225-upcoming'),
         versionedBundle('comms/workspace.js', '20261225-upcoming'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'),
-        versionedBundle('chat/app.js', '20261225-upcoming')
+        versionedBundle('chat/app.js', '20261225-upcoming2')
       ]
     },
     {
