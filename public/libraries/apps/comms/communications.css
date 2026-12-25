@@ -82,8 +82,8 @@
 .fmcm-inbox .fmchat-shell{height:100%;min-height:0}
 .fmchat-list-tools{display:flex;align-items:center;gap:8px;padding:10px 12px;min-height:48px;border-bottom:1px solid var(--cm-line);flex-wrap:wrap}
 .fmchat-list-tools .fmchat-live{font-size:10px;padding:3px 6px}.fmchat-list-tools .fmchat-live[hidden]{display:none!important}
-.fmcm-inbox .fmchat-channels{padding:8px 10px 4px;gap:4px}.fmcm-inbox .fmchat-filters{display:flex;flex-wrap:wrap;padding:4px 10px 8px;gap:3px}
-.fmcm-inbox .fmchat-filter{flex:0 0 auto;font-size:10px;min-height:26px;padding:4px 6px}.fmcm-inbox .fmchat-channel{min-height:28px;padding:4px 6px;font-size:11px}
+.fmcm-inbox .fmchat-channels{padding:8px 10px 4px;gap:4px}.fmcm-inbox .fmchat-filters{display:flex;flex-wrap:wrap;padding:4px 10px 8px;gap:2px}
+.fmcm-inbox .fmchat-filter{flex:1 0 auto;font-size:10px;min-height:26px;padding:4px 3px;border-color:transparent}.fmcm-inbox .fmchat-channel{min-height:28px;padding:4px 6px;font-size:11px}
 .fmcm-inbox .fmchat-list{padding:4px 6px}.fmcm-inbox .fmchat-row{padding:9px 10px;gap:3px;border-color:transparent;min-height:58px;border-radius:7px}
 .fmcm-inbox .fmchat-row.active{background:rgba(var(--primary-rgb,217,48,37),.07);border-color:rgba(var(--primary-rgb,217,48,37),.22)}
 .fmcm-inbox .fmchat-thread-head{padding:12px 16px}.fmcm-inbox .fmchat-ctx-col{padding:12px}
