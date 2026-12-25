@@ -107,6 +107,18 @@ The corners themselves are stored on the height map, north up, so photos, height
 through", the fix window and the cards all show it that way, and a fix or a question starts from the same turn, or from the one a person left
 the drawing at. Orders do not square up.
 
+**System prompts.** `prompts.mjs.php` says which system prompt each approach sends (`prompt`: one shared by all that answer in one go, one for piece by piece)
+and what else it says (`messages`, made by the functions that make the real ones, with a made-up roof). The page shows both. People can save their own
+versions of a system prompt there (`model_test_prompts`) and run attempts with them. What to know:
+
+- The text is copied onto the attempt (`prompt`: base, id, name, text, hash) when it is lined up, never looked up later, because every start has to ask
+  exactly the same. A standard attempt keeps the text it started with in the same place (`promptFor`), with no `id`. A retry uses it again.
+- `deps.system` carries it to the calls. Orders never set that, so they always get the standard one. The form of the answer (the schema) is sent apart.
+- An edited shared prompt goes with every question of the attempt that has a system prompt: drawing, corrections, checks. "Square it up" by a model has none.
+  Fixes and questions, and any checks added to piece by piece, get the standard shared one.
+- Results never mixes attempts whose `prompt.hash` differs. Attempts from before this (24 December) have none and stay a group of their own.
+- There is no way yet to make an edited version the standard: change `prompt.mjs.php` and ship it.
+
 **Thinking.** Test attempts ask for `thinking.display: "summarized"`, which changes neither the answer nor its price. The summary is kept with
 its round. Orders do not ask for it.
 

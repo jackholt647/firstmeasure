@@ -5,7 +5,7 @@
  * can be run (approaches, models) comes from the drafting pipeline in `measure/internal/.auto_draft/`, so new ones ship with
  * the measure editor and need nothing here. See docs/architecture/auto-draft.md.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,7 +21,7 @@ import { acquireFirstMeasureLock } from "./locks.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
 type Json = Record<string, unknown>;
-const RUNS = "model_test_runs", DRAWINGS = "model_test_drawings", OPEN = "model_test_open", NOTES = "model_test_notes", HOUSES = "model_test_houses", STATE = "model_test_state", SHOTS = "model_test_shots", VIEWS = "model_test_views", ANSWERS = "model_test_answers", WORKERS = "model_test_workers";
+const RUNS = "model_test_runs", DRAWINGS = "model_test_drawings", OPEN = "model_test_open", NOTES = "model_test_notes", HOUSES = "model_test_houses", STATE = "model_test_state", SHOTS = "model_test_shots", VIEWS = "model_test_views", ANSWERS = "model_test_answers", WORKERS = "model_test_workers", PROMPTS = "model_test_prompts";
 const BEAT_MS = 20_000, SILENT_MS = 90_000, MAX_CRASHES = 3, MAX_STARTS = 15, LIMIT_MS = 40 * 60_000;
 /** How many one click may line up. Not a limit on how many run, which has none: it only catches a slip while typing. */
 const MOST_PER_CLICK = 1000;
@@ -51,7 +51,9 @@ export function sketchOf(geometry: unknown) {
 const calls = (turns: unknown) => list(turns).map(record).map((t) => { const u = record(t.usage), n = (k: string) => Number(u[k]) || 0; return { model: t.model, check: t.check || null, verdict: t.verdict, kept: t.kept, problem: t.problem, cost: t.cost, ms: t.ms, tokens_in: n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens"), tokens_cached: n("cache_read_input_tokens"), tokens_out: n("output_tokens") }; });
 /** draw_ms is what the drawing itself took. An attempt also stands in line and waits while Claude is busy, which says nothing about it. */
 const seconds = (r: Json) => r.draw_ms ? Math.round(Number(r.draw_ms) / 1000) : lasted(r), lasted = (r: Json) => r.finished_at && r.started_at ? Math.round((Date.parse(text(r.finished_at)) - Date.parse(text(r.started_at))) / 1000) : null;
-const brief = ({ turns, answers: _answers, ...run }: Json): Json => ({ ...run, calls: calls(turns), seconds: seconds(run), waited: Math.max(0, (lasted(run) ?? 0) - (seconds(run) ?? 0)) });
+/** Which system prompt an attempt ran with. Its text is read with the attempt itself. */
+const promptName = (value: unknown) => { const { text: _text, ...prompt } = record(value); return Object.keys(prompt).length ? { prompt } : {}; };
+const brief = ({ turns, answers: _answers, prompt, ...run }: Json): Json => ({ ...run, ...promptName(prompt), calls: calls(turns), seconds: seconds(run), waited: Math.max(0, (lasted(run) ?? 0) - (seconds(run) ?? 0)) });
 
 /** Every property drafted by software so far, plus any added by hand. The first draft is the one its order got. */
 async function houses(): Promise<Json[]> {
@@ -99,6 +101,20 @@ async function cleanFollow(projectId: string, value: Json) {
   return { parents, notes, text: message, ...(talk ? { talk } : {}), turns: said.filter((r) => r.status === "done").map((r) => r.id) }; // which answers it knows, so later ones never change what it was told
 }
 
+/** The same short name for the same text as the pipeline gives (prompts.mjs), so the page can tell which attempts ran with the same one. */
+const hashOf = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 12);
+const standardPrompt = (offered: Json, base: unknown) => list(offered.prompts).map(record).find((p) => p.id === base);
+
+/** Saves an edited system prompt: a new one, or another text for one there is. Attempts carry a copy of the text they were made with, so this never changes them. */
+export async function savePrompt(value: Json) {
+  const id = text(value.id), was = id ? await one(PROMPTS, id) : {}; if (id && !was.id) throw new FirstMeasureError("model_test_not_found", 404, "That version is gone. Save it as a new one.");
+  const base = was.base ?? value.base, name = text(value.name).replace(/\s+/g, " ").slice(0, 60), words = String(value.text ?? "").replace(/\r\n?/g, "\n");
+  if (!standardPrompt(await one(STATE, "options"), base)) throw bad("There is no such system prompt on this server."); if (!name) throw bad("Give this version a name."); if (!words.trim()) throw bad("The system prompt is empty.");
+  if (words.length > 100_000) throw bad("That is too long: 100,000 characters is the most."); if (/^standard$/i.test(name)) throw bad("That name is taken by the standard one.");
+  if ((await all(PROMPTS)).some((p) => p.base === base && p.id !== id && text(p.name).toLowerCase() === name.toLowerCase())) throw bad(`There is already a version called "${name}".`);
+  const saved = { id: id || randomBytes(8).toString("hex"), base, name, text: words, hash: hashOf(words), created_at: was.created_at ?? now(), updated_at: now() }; await saveInternalDocument(PROMPTS, saved.id, { data: saved }); return saved;
+}
+
 /** Lines up `count` attempts for each choice. Each is numbered within its property, so "#4" always means the same one. */
 export async function addRuns(projectId: string, choices: Json[], count: number, followed: Json | null = null) {
   if (!choices.length || !(count >= 1)) throw bad("Pick at least one attempt."); if (choices.length * count > MOST_PER_CLICK) throw bad(`That is ${choices.length * count} attempts. ${MOST_PER_CLICK} is the most for one click, in case of a typing slip; click again for more.`);
@@ -110,17 +126,22 @@ export async function addRuns(projectId: string, choices: Json[], count: number,
     const extra = record(c.extra); if (JSON.stringify(extra).length > 4000) throw bad("Those extra settings are too long.");
     return { approach: c.approach, model: c.model, ...(c.check_model ? { check_model: c.check_model } : {}), ...(c.effort ? { effort: c.effort } : {}), ...(Object.keys(extra).length ? { extra } : {}) };
   });
+  // The text goes on the attempt itself. It starts again after every answer and has to ask exactly the same each time, whatever happens to the version meanwhile.
+  const prompts = await Promise.all(choices.map(async (c) => {
+    if (!c.prompt) return {}; const saved = await one(PROMPTS, text(c.prompt)), base = record(list(offered.approaches).find((x) => record(x).id === c.approach)).prompt; if (!saved.id) throw bad("That version of the system prompt is gone. Pick another."); if (!base || saved.base !== base) throw bad("That version of the system prompt is for another approach.");
+    return { prompt: { base, id: saved.id, name: saved.name, text: saved.text, hash: saved.hash } };
+  }));
   const ask = clean.some((c) => kindOf(c.approach) === "ask"); if (ask && (clean.length > 1 || count > 1)) throw bad("Ask one model at a time.");
   const release = await acquireFirstMeasureLock(`model_test_add:${projectId}`, { ttlMs: 180_000, waitMs: 60_000 });
   try {
     const follow: Json | null = followed ? await cleanFollow(projectId, followed) : null;
     if (ask) { // a question has no number: only drawings do
-      const id = randomBytes(8).toString("hex"), run = { id, kind: "ask", project_id: projectId, address: manifest.address, choice: clean[0], follow: { ...follow, talk: follow!.talk || id }, status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() };
+      const id = randomBytes(8).toString("hex"), run = { id, kind: "ask", project_id: projectId, address: manifest.address, choice: clean[0], ...prompts[0], follow: { ...follow, talk: follow!.talk || id }, status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() };
       await saveInternalDocument(RUNS, id, { data: run }); await saveInternalDocument(OPEN, id, { data: { id, kind: "ask", created_at: run.created_at } }); return [brief(run)];
     }
     let n = Math.max(0, ...(await all(RUNS)).filter((r) => r.project_id === projectId).map((r) => Number(r.n) || 0)); const made: Json[] = [];
-    for (const choice of clean) for (let i = 0; i < count; i++) {
-      const id = randomBytes(8).toString("hex"), run = { id, project_id: projectId, address: manifest.address, n: ++n, choice, ...(follow ? { follow } : {}), status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() }; made.push(run);
+    for (const [k, choice] of clean.entries()) for (let i = 0; i < count; i++) {
+      const id = randomBytes(8).toString("hex"), run = { id, project_id: projectId, address: manifest.address, n: ++n, choice, ...prompts[k], ...(follow ? { follow } : {}), status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() }; made.push(run);
     }
     for (let i = 0; i < made.length; i += 4) await Promise.all(made.slice(i, i + 4).map(async (run) => { await saveInternalDocument(RUNS, text(run.id), { data: run }); await saveInternalDocument(OPEN, text(run.id), { data: { id: run.id, created_at: run.created_at, n: run.n } }); })); // a few at a time: the database has few connections
     return made.map(brief);
@@ -147,7 +168,7 @@ export function parkModelTests(running: Set<string>) {
   parkings.set(running, parking); return parking;
 }
 
-/** Runs a failed or stopped attempt again under its own number, with the same settings, notes and screenshots. What it cost before stays on it. */
+/** Runs a failed or stopped attempt again under its own number, with the same settings, system prompt, notes and screenshots. What it cost before stays on it. */
 export async function retryRun(id: string) {
   const release = await acquireFirstMeasureLock(`model_test:${id}`, { ttlMs: 30_000, waitMs: 5_000 });
   try {
@@ -284,15 +305,17 @@ export async function redrawSketches() {
 }
 
 export function startModelTests(app: FastifyInstance) {
-  // `?runs=1` leaves out the properties, for a page that is only waiting for attempts.
+  // `?runs=1` leaves out the properties and the texts of prompts, for a page that is only waiting for attempts.
   app.get("/admin/model-tests", async (request) => {
-    const only = record(request.query).runs === "1", [runs, notes, options, places] = await Promise.all([redrawSketches(), all(NOTES), one(STATE, "options"), only ? null : houses()]);
-    return { ok: true, runs: runs.map(brief).sort((a, b) => text((a as Json).created_at).localeCompare(text((b as Json).created_at))), notes, options, ...(places ? { houses: places } : {}) };
+    const only = record(request.query).runs === "1", [runs, notes, { prompts, messages, ...options }, places, versions] = await Promise.all([redrawSketches(), all(NOTES), one(STATE, "options"), only ? null : houses(), only ? null : all(PROMPTS)]);
+    return { ok: true, runs: runs.map(brief).sort((a, b) => text((a as Json).created_at).localeCompare(text((b as Json).created_at))), notes, options: only ? options : { ...options, prompts, messages }, ...(places ? { houses: places } : {}), ...(versions ? { prompts: versions.sort(byTime) } : {}) };
   });
   app.post("/admin/model-tests/runs", async (request) => {
     const body = record(request.body), projectId = text(body.project_id); if (!projectId) throw bad("Pick a property first.");
     return { ok: true, runs: await addRuns(projectId, list(body.choices).map(record), Math.floor(Number(body.count) || 1), body.follow ? record(body.follow) : null) };
   });
+  app.post("/admin/model-tests/prompts", async (request) => ({ ok: true, prompt: await savePrompt(record(request.body)) }));
+  app.post("/admin/model-tests/prompts/:id/delete", async (request) => { await deleteInternalDocument(PROMPTS, text(record(request.params).id)); return { ok: true }; });
   // Everything about one attempt, its drawing included: what the editor opens, and what to read when looking into it.
   app.get("/admin/model-tests/runs/:id", async (request) => {
     const id = text(record(request.params).id), run = await one(RUNS, id); if (!run.id) throw new FirstMeasureError("model_test_not_found", 404, "There is no such attempt.");
