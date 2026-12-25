@@ -562,7 +562,7 @@ export async function followUpRows(src: CrmSources, ctx: PlatformAuthContext | n
     { key: "contact_name", label: "Contact", term: "contacts.contact", type: "text", column: true, sub: "project_title" },
     { key: "phone", label: "Phone", type: "text", column: true, groupable: false },
     { key: "title", label: "To-do", type: "text", column: true, groupable: false },
-    { key: "list_key", label: "List", term: "crm.call_list", type: "select", column: true, options: listOptions },
+    { key: "list_key", label: "List", type: "select", column: true, options: listOptions },
     { key: "due_at", label: "Due", type: "date", column: true, groupable: false },
     { key: "overdue", label: "Overdue", type: "bool" },
     { key: "attempts", label: "Attempts", type: "number", column: true, groupable: false },
