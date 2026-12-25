@@ -58,7 +58,7 @@ control). Payroll configuration is a normal Payroll tab. New Call belongs to cal
 views; Off-cycle run belongs to Upcoming payroll. Routine refresh controls are
 removed from these group headers and Communications toolbars. Existing event
 refreshes remain, with visible-view polling for financial/payroll data and call
-lists/history/follow-ups. Settings forms are excluded from polling.
+lists/history. Settings forms are excluded from polling.
 
 The Inbox currently owns a shared conversation/draft session. Its group and
 standalone placements reattach that same DOM/session when activated, preserving

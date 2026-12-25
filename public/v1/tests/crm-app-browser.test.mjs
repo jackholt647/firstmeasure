@@ -212,7 +212,7 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     assert.equal(await page.locator('.crm-view-pick').getAttribute('aria-expanded'), 'true');
     assert.ok(await page.evaluate(() => document.activeElement?.matches('.crm-rail .crm-rail-item')), 'focus moves into the menu');
     const rail = await page.locator('.crm-rail').innerText();
-    for (const name of ['New leads', 'Pipeline', 'Follow-ups due', 'Upcoming appointments']) assert.ok(rail.includes(name), `rail shows ${name}`);
+    for (const name of ['New leads', 'Pipeline', 'To-dos due', 'Upcoming appointments']) assert.ok(rail.includes(name), `rail shows ${name}`);
     await shot(page, '01-views-menu');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Escape');
@@ -847,7 +847,8 @@ test('New view starts from suggestions, pins one, makes a Projects board; Displa
     await page.locator('.crm-rail [data-new-view]').click();
     await page.waitForSelector('.crm-pop [data-nvp-pick]');
     const names = await page.locator('.crm-pop .crm-nvp-pick b').allInnerTexts();
-    for (const name of ['Leads', 'Customers (current and past)', 'Everyone I sell to', 'Past customers', 'Projects in production', 'Who sent you leads', 'Follow-ups due', 'Upcoming appointments']) assert.ok(names.includes(name), `suggests ${name}: ${names}`);
+    for (const name of ['Leads', 'Customers (current and past)', 'Everyone I sell to', 'Past customers', 'Projects in production', 'Who sent you leads', 'Upcoming appointments']) assert.ok(names.includes(name), `suggests ${name}: ${names}`);
+    assert.ok(names.some((name) => ['To-dos due', 'Follow-ups due'].includes(name)), 'suggests what is due, in the words the terminology entry gives');
     await shot(page, '20-new-view-suggestions');
 
     // Pinning a suggestion: an admin is asked for whom; "Me" saves it as their own pinned view.

@@ -27,7 +27,7 @@ const row = { type: "object", required: ["id"], properties: { id: { type: "strin
 const DESCRIPTIONS: Record<CrmCollection, string> = {
   opportunities: "Leads and opportunities: one row per project that arrived as a lead or has a sales scope, with its state, scope and stage, source, value, owner fields (cf.<path>), next appointment and follow-up, last touch, outcome and funnel milestones.",
   contacts: "Contacts with what their projects say: relationship, lead, customer, open opportunities, last activity, leads referred and value won.",
-  follow_ups: "Open follow-up to-dos and call-list entries: due, overdue, list, attempts, assignees, the project and contact.",
+  follow_ups: "Open to-dos somebody made and call-list entries: due, overdue, list, attempts, assignees, the project and contact.",
   appointments: "Appointments on projects: start, type, who it is with, confirmation, status and whether it is upcoming."
 };
 

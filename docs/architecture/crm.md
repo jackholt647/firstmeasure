@@ -3,7 +3,7 @@
 The CRM is a way of looking at and working records that already exist. It adds no
 lead record. The records are a **contact** ([contacts](contacts.md)), a **project**
 with its **opportunities** ([opportunities](opportunities.md)), **schedule events**
-([schedule events](schedule-events.md)) and **to-dos** (follow-ups). The CRM adds
+([schedule events](schedule-events.md)) and **to-dos**. The CRM adds
 four things on top of them:
 
 1. **Views**: saved filters over a collection of those records, shown as a list, a
@@ -38,7 +38,7 @@ organization's own data, like stage titles, and are not terminology keys.
 | `crm.lead_state` / `crm.relationship` | Lead state / Relationship | The state fields of the two collections |
 | `crm.source` / `crm.sources` / `crm.source_type` | Source / Sources / Source type | Where a lead came from |
 | `crm.disposition` | Result | What happened on a touch |
-| `crm.follow_ups` | Follow-ups | The follow-ups collection |
+| `crm.follow_ups` | To-dos | The `follow_ups` collection: to-dos and calls to make |
 | `crm.appointment` / `crm.appointments` / `crm.next_appointment` | Appointment / Appointments / Next appointment | Booked meetings |
 | `crm.call_list` / `crm.worklist` | Call list / Worklist | Lists worked by phone |
 | `crm.funnel` | Funnel | Steps from lead to net sale |
@@ -69,7 +69,7 @@ is read with the layout it opens on and its collection's usual ones (`offeredLay
 `defaultLayouts` in `app.js`), a new view starts with those, and offering all of them (`COLLECTION_LAYOUTS`) is saved as
 the whole list. **Every preset view and suggestion lists the layouts that suit it**, in `crm/presets.ts` and
 `crm/suggestions.ts`; a new one must (`tests/crm-views.test.ts` checks). Pipeline is the pipeline alone, work lists (New
-leads, Follow-ups due, Gone quiet, Won, Lost) the list alone, Upcoming appointments the agenda and the list, contact
+leads, To-dos due, Gone quiet, Won, Lost) the list alone, Upcoming appointments the agenda and the list, contact
 views the list and tiles, Referral partners the overview, board and list, a pipeline's own view the board and pipeline.
 A view that lists them opens on the first, and switching between them is not an unsaved change; `layout` is saved as the first. Display › Layouts picks them and
 their order. Switching to a layout the view does not offer (an overview's Show these rows) adds it, an ordinary unsaved
@@ -115,7 +115,7 @@ records, with a field catalog the browser shows as filters, columns and groups:
 - `contacts`: one row per contact: name, kind, phone, email, tags, and what their
   projects say: relationship, lead, new lead, customer, open opportunities, last
   activity, leads referred and value won.
-- `follow_ups`: one row per open follow-up to-do or call-list entry: due, overdue,
+- `follow_ups`: one row per open to-do someone made or call-list entry (a call to make is one row): due, overdue,
   list, attempts, channel, the project and contact.
 - `appointments`: one row per project event of an appointment type or preset: start,
   type, who it is with, confirmation, status, upcoming, the project and contact.
@@ -142,7 +142,7 @@ the [optimization backlog](../optimization-backlog.md).
 **Starting a view.** New view opens a short list of suggestions (`crm/suggestions.ts`, served by
 `GET .../view-suggestions`): leads; customers, current and past; everyone you sell to (contacts who are
 leads or customers, so suppliers and subcontractors are left out); past customers; projects in
-production; who sent you leads; follow-ups due; upcoming appointments. Names use the terminology words
+production; who sent you leads; to-dos due; upcoming appointments. Names use the terminology words
 and `sg_*` language keys. "Customer" is the contact types rule (the `customer` field, or the `customer`
 tag that `contact-types.js` reads), as conditions in the one contract. Picking one asks for a name and
 offers to adjust its filters before saving. **Start from scratch** asks what the view lists (people,
@@ -235,15 +235,26 @@ follow-up outcomes, a note and when to try again, then **Save and next**. Skip (
 and Back move without recording.
 
 - A result is `POST /v1/crm/organizations/:orgId/results` (`crm/results.ts`). On a
-  call-list entry the call-list disposition path runs; on a follow-up to-do the
-  follow-up outcome path runs (retry ladder, successor follow-up). On any other row a
-  follow-up outcome creates a follow-up (on the date given, or by the follow-up
-  schedule), and a lost outcome marks the opportunity lost. A note becomes a
+  call-list entry the call-list disposition path runs; on a call to make the
+  outcome path runs (retry ladder, the next call). On any other row an outcome that
+  tries again makes a call to make, or a plain to-do for another channel (on the date
+  given, or by the retry schedule), and a lost outcome marks the opportunity lost. A note becomes a
   `call_note` message on the project channel. Every result is kept (`crm_results`)
   and emits `crm.disposition.recorded`, so organization rules decide what follows.
 - Rows already worked or skipped in the session are not shown again.
 - Call lists stay: automations add entries (`crm.callLists.add.v1`, `lists.add.v1`),
-  and a call list is worked like any view of follow-ups.
+  and a call list is worked like any view of to-dos.
+
+## Upcoming messages
+
+The Inbox's **Upcoming** filter lists the texts and emails waiting to go out, soonest
+first: an automation's next message on a lead, a scheduled text or email action, a
+message someone timed, and a text blast or email run set for later. Nothing is stored
+for it: `comms/upcoming.ts` reads each from where it already waits, with the words as
+they stand now, and shows only what the reader may open (the project's own access, or
+the Inbox's branch rule when there is no project). A later step of a sequence appears
+once the step before it is done. Route: `GET /v1/comms/organizations/:orgId/upcoming`.
+Run `tests/upcoming-messages.test.ts` for changes here.
 
 **The runner is its own library.** The worklist is drawn by
 `public/libraries/list-actions/list-runner.js` (`FirstMateListRunner.open`), not by the
@@ -257,7 +268,7 @@ and carries on in it.
 
 **Where saved lists are.** The views menu has a **Lists** section: the person's own
 and assigned lists that still have entries, each with how many are left; opening one
-resumes it in the runner. Call lists are also in the Calls tab and the follow-ups
+resumes it in the runner. Call lists are also in the Calls tab and the `follow_ups`
 collection, as before; worklists and flow lists are only here. Lists are made from
 the action button (`call_list`, `worklist`, a flow action), by the assistant
 (`crm_list_create`, `crm_list_add`) or by an automation (`lists.add.v1`).

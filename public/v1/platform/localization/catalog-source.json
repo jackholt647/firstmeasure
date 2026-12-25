@@ -1632,7 +1632,31 @@
     },
     "m_9ab26fbc6d51de": "App layout",
     "m_3fc8cf5dfaa6ff": "FirstMate calling is off.",
-    "m_84c0e52466d0ea": " Call lists, call notes, scripts and follow-ups work from each person's own phone. To call from the browser on company numbers, turn on FirstMate Calling under Communications in Settings › Apps."
+    "m_84c0e52466d0ea": " Call lists, call notes, scripts and follow-ups work from each person's own phone. To call from the browser on company numbers, turn on FirstMate Calling under Communications in Settings › Apps.",
+    "m_13f8e4e4bd3264": "Call tabs",
+    "m_8c7dfa99f562a5": {
+      "message": "{v0}First call",
+      "format": "icu"
+    },
+    "m_12e31fb4ddeadf": {
+      "message": "{v0}Due {v1}",
+      "format": "icu"
+    },
+    "m_216795b22a5122": "Calling about",
+    "m_2767211a1bba25": {
+      "message": "{v0} Call from my phone",
+      "format": "icu"
+    },
+    "m_dc328f6de4494f": "Loading messages…",
+    "m_28ddd6024903ed": {
+      "message": "All available {v0}",
+      "format": "icu"
+    },
+    "m_aee5caa035aefc": "Lists",
+    "m_11239b6f951d37": "All lists",
+    "m_cfdfd98281fe33": "Reschedule",
+    "m_9661d08a9a250f": "Show all lists",
+    "m_100a71dc98af2f": " Call lists, call notes and scripts work from each person's own phone. To call from the browser on company numbers, turn on FirstMate Calling under Communications in Settings › Apps."
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -2927,7 +2951,17 @@
       "format": "icu"
     },
     "m_254c9a073d4804": "Video",
-    "m_9aa4740fd235ab": "Photo"
+    "m_9aa4740fd235ab": "Photo",
+    "m_e2c4f1fffe5ff8": {
+      "message": "Proposal — {v0}",
+      "format": "icu"
+    },
+    "m_4fb96349667857": "INV-1042",
+    "m_1d5ea39cc421fc": "Invoice",
+    "m_64c76bd9093f16": "Before install day",
+    "m_580e32ef6a5915": "A few things that help the crew start on time.",
+    "m_eb3b751277fbeb": "Final payment",
+    "m_43506660c54867": "Inspection fee"
   },
   "docs": {
     "m_fc54001a0cc000": "Receipts",
@@ -10984,7 +11018,9 @@
     "m_aaebd7ccba0b30": "Project",
     "m_3b6f930315dd91": "Resource",
     "m_b1ff370fe0ed2e": "One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to.",
-    "m_4b99865b7d9e8d": "Appointment types"
+    "m_4b99865b7d9e8d": "Appointment types",
+    "m_78b3c6c37fa9c0": "Add for part of this item",
+    "m_324a23dfd3aab8": "This project has no work items yet. Add work items to the project first."
   },
   "settings": {
     "m_a54bc20fe42cea": " Loading your board…",
@@ -16736,7 +16772,28 @@
     "m_d4dc5597fbcaa9": {
       "message": "Stop syncing with {v0}?",
       "format": "icu"
-    }
+    },
+    "m_b8640a5c1a45b5": "Account",
+    "m_966cfb60bd9616": "Button on posts",
+    "m_77882a9c01fabf": "Calendar",
+    "m_15f110a2c710bd": "Open in Google Calendar Remove this calendar",
+    "m_435f3ff7540914": "Calendars",
+    "m_8bd9547de561b6": "Events",
+    "m_8f69e297571711": "Feeds",
+    "m_32194e0623d7a1": "Google ID",
+    "m_2dd136c81ba5be": "How records are kept",
+    "m_3d866fe920a353": "Invoices and payments",
+    "m_4863484b4d606e": "Job costs",
+    "m_3278a4911e32f6": "New posts",
+    "m_407f23fe9bb095": "Reaches",
+    "m_5e6e2e68dba46e": "Sample calendars",
+    "m_5dd5837e65af9e": "Sign-in",
+    "m_fe6648292f93ec": "What do you want to connect",
+    "m_31136fc241abf1": "What to send",
+    "m_1cd6e9c8171877": "Add Clear all",
+    "m_3bc76f9dbc83a2": "Save Delete",
+    "m_de13b6f0aedccd": "Logo fill",
+    "m_c248816a3a4b75": "Canvassing team"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -22001,9 +22058,9 @@
     "voice_capacity": "All phone lines are busy. Try again shortly.",
     "voice_daily_limit": "Your daily call limit has been reached.",
     "outcome_invalid": "Choose a supported configured outcome.",
-    "outcome_work_required": "Select the follow-up work this outcome resolves.",
+    "outcome_work_required": "Select the call this outcome resolves.",
     "call_still_active": "End the phone call before saving its outcome.",
-    "follow_up_due_required": "Choose a due date for this follow-up.",
+    "follow_up_due_required": "Choose when to try again.",
     "timezone_invalid": "Choose a valid timezone.",
     "source_work_mismatch": "Choose an obligation linked to this call.",
     "appointment_required": "Select the appointment booked for this call.",
@@ -22011,7 +22068,7 @@
     "source_work_missing": "Linked work is no longer available.",
     "follow_up_unavailable": "This follow-up is unavailable.",
     "follow_up_owner_required": "Only the assigned user or a manager can change this task.",
-    "due_date_required": "Choose a valid due date.",
+    "due_date_required": "Choose when to call.",
     "follow_up_action_invalid": "Choose complete, cancel, or snooze.",
     "script_archived": "This script has been archived.",
     "script_not_found": "This script is unavailable.",
@@ -22900,10 +22957,10 @@
     "scope_code_input_changed": "This execution identity was used with different inputs or code.",
     "scope_code_outcome_uncertain": "This execution started already and requires reconciliation.",
     "scope_code_output_invalid": "Scope code must publish an object of named outputs.",
-    "not_a_follow_up": "Only tagged follow-up to-dos use follow-up outcomes.",
-    "invalid_follow_up_outcome": "Choose one of the configured follow-up outcomes.",
-    "follow_up_due_at_required": "Choose when the next follow-up is due.",
-    "follow_up_appointment_required": "Schedule the appointment before completing this follow-up.",
+    "not_a_follow_up": "A step of a scope is finished where the scope says, not with a result.",
+    "invalid_follow_up_outcome": "Choose one of the configured results.",
+    "follow_up_due_at_required": "Choose when to try again.",
+    "follow_up_appointment_required": "Schedule the appointment before completing this to-do.",
     "work_assignment_required": "This work item requires an assignment.",
     "work_assignment_not_allowed": "One or more work-item assignees do not satisfy this assignment policy.",
     "work_plan_not_found": "Work plan was not found.",
@@ -22970,7 +23027,7 @@
     "punch_list_not_submitted": "The customer has not submitted this list yet.",
     "sales_permission_denied": "This user does not have access to this Sales action.",
     "sales_project_forbidden": "This project has no sales appointment assigned to this user.",
-    "follow_up_title_required": "A follow-up title is required.",
+    "follow_up_title_required": "Say what needs to be done.",
     "workforce_user_not_found": "Organization user was not found.",
     "capability_scope_not_found": "Capability scopes must reference templates available to the resource's branch.",
     "assignment_tag_not_found": "Assignment tags must reference active workforce tag definitions.",
@@ -24485,7 +24542,26 @@
     "marketing_piece_edited": "This piece was changed in the editor. A new look starts it again from the design, and those changes are replaced.",
     "workflow_icon": "An icon is a Font Awesome name such as fa-file-signature.",
     "workflow_unpublished": "This workflow has no published version yet; set its icon in the editor's Setup and publish it.",
-    "workflow_icon_user": "A signed-in user is required to set a workflow's icon."
+    "workflow_icon_user": "A signed-in user is required to set a workflow's icon.",
+    "appointment_widget_person": "Appointment times are read for a signed-in person.",
+    "appointment_type_unknown": "That appointment type does not exist.",
+    "assignee_availability_revision_conflict": "This availability changed elsewhere. Reload and try again.",
+    "assignee_availability_unknown": "This availability entry is unavailable.",
+    "call_script_not_found": "That call script was not found.",
+    "call_script_pages_invalid": "pages must be a list of at least one page.",
+    "call_scripts_user": "A signed-in user is required to edit call scripts.",
+    "call_scripts_edit_denied": "Editing call scripts needs company settings or communications access.",
+    "workflow_not_found": "That workflow was not found.",
+    "workflow_edit_user": "A signed-in user is required to change workflows.",
+    "auto_draft_no_drawing": "There is no saved drawing to send again.",
+    "auto_draft_taken": "Someone already has this order.",
+    "model_test_answering": "It is still answering. Wait for that first.",
+    "model_test_not_failed": "Only an attempt that failed or was stopped can be tried again.",
+    "model_test_over": "It is over already.",
+    "flow_play_agentic": "An agentic flow opens in its own workspace, not here.",
+    "flow_play_audience": "Only staff flows are played here.",
+    "websites_user": "A signed-in user is required to work with website pages.",
+    "portal_style_not_supported": "Only the customer portal has a portal style."
   },
   "notifications": {
     "document_greeting": {

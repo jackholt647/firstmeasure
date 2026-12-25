@@ -1,7 +1,7 @@
 import { readWorkConfiguration } from '../../work/config.js';
 import { readNodeRecord } from '../../work/storage.js';
 import { voiceSettings } from './settings.js';
-import { isFollowUpWorkNode } from '../../work/followups.js';
+import { todoCall } from '../../work/followups.js';
 import { text,object,strings,type CustomerCall,type Json } from './storage.js';
 
 /** Calendar intervals use the organization's civil date, independent of the server timezone. */
@@ -20,13 +20,14 @@ export async function followUpOptions(call:CustomerCall,now=new Date()){
   const settings=object(call.metadata.list_settings),overrides={...settings,...object(settings.follow_ups)};
   const resolved:Json={...global,...overrides,retry_policy:{...object(global.retry_policy),...object(overrides.retry_policy)}};
   const policy=object(resolved.retry_policy),steps=(Array.isArray(policy.steps)?policy.steps:[]).map(object);
-  const node=(await Promise.all(strings(call.metadata.source_node_ids).map(async id=>(await readNodeRecord(call.organization_id,id))))).find(Boolean);
-  const previous=object(object(node?.metadata).follow_up),timezone=(await voiceSettings(call.organization_id)).timezone;
+  // The call to make this call was placed for says how far along the retry schedule it is.
+  const nodes=(await Promise.all(strings(call.metadata.source_node_ids).map(async id=>(await readNodeRecord(call.organization_id,id))))).filter(node=>!!node);
+  const previous=object(nodes.map(todoCall).find(Boolean)),timezone=(await voiceSettings(call.organization_id)).timezone;
   let index=Number.isInteger(previous.policy_step_index)?Number(previous.policy_step_index)+1:0;
   if(index>=steps.length)index=policy.after_last==='stop'?-1:steps.length-1;
   const step=steps[index],suggestions:Record<string,Json>={};
   if(policy.enabled!==false&&step)for(const trigger of strings(policy.triggers))suggestions[trigger]={due_at:policyDueAt(timezone,Math.max(1,Number(step.amount)||1),text(step.unit)||'days',text(resolved.default_time),now),policy_step_index:index,policy_step_id:text(step.id),policy_step_label:text(step.label),policy_trigger:trigger};
   const quick=(Array.isArray(resolved.quick_options)?resolved.quick_options:[]).map(object).map(option=>({label:text(option.label),due_at:policyDueAt(timezone,Math.max(1,Number(option.amount)||1),text(option.unit)||'days',text(resolved.default_time),now)}));
   const outcomes=(Array.isArray(resolved.outcomes)?resolved.outcomes:[]).map(object);
-  return {timezone,suggestions,quick_options:quick,outcomes,follow_up_node_ids:(await Promise.all(strings(call.metadata.source_node_ids).map(async id=>({id,keep:isFollowUpWorkNode(await readNodeRecord(call.organization_id,id))})))).filter(item=>item.keep).map(item=>item.id)};
+  return {timezone,suggestions,quick_options:quick,outcomes,follow_up_node_ids:nodes.filter(node=>!!todoCall(node)).map(node=>text(node!.id))};
 }

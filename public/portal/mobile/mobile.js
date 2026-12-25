@@ -279,10 +279,10 @@
     return !!(end && end.getTime() < Date.now() && !workflow.includes('sold') && !workflow.includes('lost'));
   }
 
-  function isFollowUpTodo(item = {}){
+  // A call to make: an ordinary to-do that says who to call.
+  function isCallTodo(item = {}){
     const metadata = item?.metadata && typeof item.metadata === 'object' ? item.metadata : {};
-    const tags = Array.isArray(metadata.type_tags) ? metadata.type_tags.map(clean) : [];
-    return clean(item.kind || metadata.kind) === 'follow_up' || tags.includes('follow_up');
+    return !!(metadata.call || metadata.follow_up);
   }
 
   function needsFollowUp(project = {}){
@@ -345,7 +345,7 @@
         API.work?.todos ? API.work.todos(orgId(), { includeFuture:true }) : Promise.resolve({ todos:[] })
       ]);
       state.projects = normalizeProjects(result);
-      state.followUps = (Array.isArray(todosResult?.todos) ? todosResult.todos : []).filter(isFollowUpTodo);
+      state.followUps = (Array.isArray(todosResult?.todos) ? todosResult.todos : []).filter(isCallTodo);
       state.appointments = buildAppointments(state.projects);
       renderAppointments();
       setStatus('Synced');

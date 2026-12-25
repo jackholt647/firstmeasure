@@ -59,7 +59,7 @@ export const VIEW_SUGGESTIONS: ViewSuggestion[] = [
     definition: { filter: all({ field: "leads_referred", operator: "greater_or_equal", value: 1 }), sort: [{ key: "leads_referred", dir: "desc" }],
       columns: ["name", "phone", "leads_referred", "value_won_cents", "last_activity_at"], layout: "list", layouts: ["list"], icon: "fa-handshake" } },
   { id: "follow_ups_due", collection: "follow_ups", icon: "fa-phone-volume",
-    name: { key: "sg_follow_ups", text: "{follow_ups} due", terms: { follow_ups: { term: "crm.follow_ups", text: "Follow-ups" } } },
+    name: { key: "sg_follow_ups", text: "{follow_ups} due", terms: { follow_ups: { term: "crm.follow_ups", text: "To-dos" } } },
     hint: { key: "sg_follow_ups_hint", text: "Calls and to-dos due today or overdue" },
     definition: { filter: all({ field: "due_at", operator: "before", value: "now+1d" }), sort: [{ key: "due_at", dir: "asc" }], layout: "list", layouts: ["list"], icon: "fa-phone-volume" } },
   { id: "upcoming_appointments", collection: "appointments", icon: "fa-calendar-check",
@@ -69,13 +69,13 @@ export const VIEW_SUGGESTIONS: ViewSuggestion[] = [
 ];
 
 /**
- * "Start from scratch": a plain question about what the view lists. People are contacts, to-dos are follow-ups; leads
+ * "Start from scratch": a plain question about what the view lists. People are contacts, to-dos are the follow_ups collection; leads
  * are a suggestion of their own. Outreach lists nothing and holds what goes out.
  */
 export const SCRATCH_CHOICES: Array<{ id: string; collection: CrmCollection; icon: string; name: SuggestionCopy; hint: SuggestionCopy }> = [
   { id: "people", collection: "contacts", icon: "fa-address-book", name: { key: "sg_scratch_people", text: "People" }, hint: { key: "sg_scratch_people_hint", text: "Contacts and companies" } },
   { id: "projects", collection: "projects", icon: "fa-helmet-safety", name: { key: "sg_scratch_projects", text: "{projects}", terms: { projects: PROJECTS } }, hint: { key: "sg_scratch_projects_hint", text: "Jobs at any stage, done ones too" } },
-  { id: "todos", collection: "follow_ups", icon: "fa-list-check", name: { key: "sg_scratch_todos", text: "To-dos" }, hint: { key: "sg_scratch_todos_hint", text: "Calls and follow-ups to do" } },
+  { id: "todos", collection: "follow_ups", icon: "fa-list-check", name: { key: "sg_scratch_todos", text: "To-dos" }, hint: { key: "sg_scratch_todos_hint", text: "Calls and to-dos" } },
   { id: "appointments", collection: "appointments", icon: "fa-calendar-check", name: { key: "sg_scratch_appointments", text: "{appointments}", terms: { appointments: { term: "crm.appointments", text: "Appointments" } } }, hint: { key: "sg_scratch_appointments_hint", text: "Booked meetings" } },
   { id: "outreach", collection: "outreach", icon: "fa-bullhorn", name: { key: "sg_scratch_outreach", text: "Outreach" }, hint: { key: "sg_scratch_outreach_hint", text: "Posts, campaigns and announcements you send out" } }
 ];

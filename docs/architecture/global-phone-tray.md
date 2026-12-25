@@ -36,7 +36,7 @@ reopen it. A reopen waits for the previous lease cleanup. Minimize, dock and flo
 retain the connection. The first-device microphone/network readiness check and
 incoming-call availability remain separate from automatic registration.
 
-Dialer, Contacts, Call lists and Follow-ups share the call session. Contact lookup
+Dialer, Contacts and Call lists share the call session. Contact lookup
 uses the existing organization/branch calling authorization. Live input/output
 traces use the SDK peer's existing audio tracks through Web Audio analysers;
 they do not acquire a second microphone or generate simulated activity.

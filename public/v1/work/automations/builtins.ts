@@ -312,7 +312,10 @@ async function createTodo(context: WorkAutomationContext, input: JsonObject) {
   const projectId = cleanText(context.project.id || context.plan.project_id);
   const title = cleanText(resolved.title || "Follow up");
   const metadata = asObject(resolved.metadata);
-  const followUp = cleanText(metadata.kind) === "follow_up" || asArray(metadata.type_tags).map(cleanText).includes("follow_up");
+  // Rules written before 2026-12-24 ask for a to-do that checks itself off when the appointment is booked by calling it a follow-up.
+  const untilBooked = resolved.until_appointment === true || cleanText(metadata.kind) === "follow_up" || asArray(metadata.type_tags).map(cleanText).includes("follow_up");
+  if (cleanText(metadata.kind) === "follow_up") metadata.kind = "manual";
+  if (Array.isArray(metadata.type_tags)) metadata.type_tags = metadata.type_tags.map(cleanText).filter((tag) => tag && tag !== "follow_up");
   // A to-do from a contact rule has no project: it names the contact, and opening it opens the contact.
   const contactId = projectId ? "" : cleanText(context.contact?.id);
   if (contactId && !asObject(metadata.frontend_action).kind) metadata.frontend_action = { kind: "open_contact", contact_id: contactId, name: cleanText(context.contact?.name) };
@@ -348,8 +351,8 @@ async function createTodo(context: WorkAutomationContext, input: JsonObject) {
       assigned_resource_group_ids: [...new Set([...asArray(resolved.assigned_resource_group_ids).map(cleanText), ...(onJob?.group_ids || [])].filter(Boolean))],
       priority: Math.max(0, Math.round(Number(resolved.priority) || 0)),
       ...(Number(resolved.due_offset_minutes || 0) > 0 ? { due_offset_minutes: Number(resolved.due_offset_minutes) } : {}),
-      ...(followUp ? { external_triggers: [{ event:"project.event_scheduled", transition:"completed", conditions:{ "payload.event_type_default_id":"sales_appointment" } }] } : {}),
-      metadata: { automation: "work.createTodo.v1", ...metadata, ...(followUp ? { kind:"follow_up", type_tags:[...new Set([...asArray(metadata.type_tags).map(cleanText).filter(Boolean), "follow_up"])] } : {}) }
+      ...(untilBooked ? { external_triggers: [{ event:"project.event_scheduled", transition:"completed", conditions:{ "payload.event_type_default_id":"sales_appointment" } }] } : {}),
+      metadata: { automation: "work.createTodo.v1", ...metadata, ...(untilBooked ? { manual_completion: true } : {}) }
     }],
     context: { project_id: projectId, parent_work_plan_id: context.plan.id, parent_work_node_id: context.node.id, ...(contactId ? { contact_id: contactId } : {}) },
     metadata: { hide_from_boards: true, automation: "work.createTodo.v1", ...(contactId ? { contact_id: contactId } : {}) },

@@ -9,6 +9,8 @@ export const DEFAULT_FOLLOW_UP_CONFIGURATION = {
   label: "Follow-up",
   default_title: "Follow-up call",
   default_time: "",
+  // The list calls to make go on when they did not come from one (made on first use; the organization renames it).
+  call_list: { key: "call_backs", title: "Call backs" },
   quick_options: [
     { id: "one_day", label: "1 day", amount: 1, unit: "days" as const },
     { id: "two_days", label: "2 days", amount: 2, unit: "days" as const },

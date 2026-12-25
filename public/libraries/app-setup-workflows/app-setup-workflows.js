@@ -89,7 +89,7 @@
 
     workflow('apps.sales', 'Sales (Field App)', 'required', 'fa-handshake', 'Choose the sales workspace and confirm the people who will use it.', [
       step('workspace', 'Workspace', 'Shape the sales workspace', 'Pick the everyday information salespeople should see in the field.', [
-        field('sales_tools', 'Sales tools', 'multi', { required:true, defaultValue:['schedule','followups','documents'], options:[option('schedule','Appointments'),option('followups','Follow-ups'),option('documents','Proposal and document status'),option('earnings','Personal earnings'),option('team_stats','Team performance')] }),
+        field('sales_tools', 'Sales tools', 'multi', { required:true, defaultValue:['schedule','followups','documents'], options:[option('schedule','Appointments'),option('followups','To-dos'),option('documents','Proposal and document status'),option('earnings','Personal earnings'),option('team_stats','Team performance')] }),
         field('customer_scope', 'Customer visibility', 'radio', { required:true, defaultValue:'assigned', options:[option('assigned','Assigned customers only'),option('team','Sales team customers')] })
       ]),
       step('people', 'People', 'Assign the sales team', 'User roles and permissions remain in Company Settings, where administrators can audit them.', [

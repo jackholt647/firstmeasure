@@ -1,7 +1,7 @@
 # To-dos and agent publication
 
-Work plans and nodes own to-dos. Project trays, the personal global list, sales
-follow-ups and the header tray all consume the same records; they do not own
+Work plans and nodes own to-dos. Project trays, the personal global list, the
+sales Today screen and the header tray all consume the same records; they do not own
 independent copies. The older Platform action-items API remains a compatibility
 adapter. Personal display state belongs to the organization user.
 
@@ -12,7 +12,7 @@ the authenticated caller's assignment view; `includeAll` deliberately requests
 all assignments with the existing `view_projects` management permission. Project
 and branch filters, completed/canceled/future/hidden filters, contact, kind, status
 and due-date filters are discoverable. Records include title, description, dates,
-priority, assignments, parent identity, notes, follow-up data and the
+priority, assignments, parent identity, notes, the call it asks for and the
 caller's display state. Read `work.plan.read` with the plan identity for dependency and workflow structure.
 Internal automation context is not exported. Bounded
 pages use cursors tied to the caller, source and current result. Frozen reads
@@ -34,7 +34,7 @@ Resource operations authorize the current caller and project before receipt
 replay. Caller display-state writes cannot name another user. Setting seen,
 hidden or dismissed to false clears that personal mark.
 
-Read operations require `view_projects`; domain edits and follow-up outcomes
+Read operations require `view_projects`; domain edits and call outcomes
 require `manage_projects`. Branch configuration writes require
 `manage_company_settings`. Personal state requires authenticated record visibility.
 The assistant's project-data scope restriction also covers `todos.items`; disabling
@@ -43,10 +43,31 @@ human or autonomous agent authority. Autonomous
 system grants without a human principal do not inherit this personal surface;
 `work.createTodo.v1` remains available to the trusted Work engine.
 
-Follow-ups keep their configured outcome requirements. Rescheduling creates a
-successor through the existing cadence service; scheduled outcomes still require
-an actual project appointment. The published outcome does not accept an override
-that fabricates appointment completion.
+Calling again creates a successor through the cadence service; scheduled outcomes
+still require an actual project appointment. The published outcome does not accept
+an override that fabricates appointment completion.
+
+## Calls to make
+
+There is no follow-up kind of work (`work/followups.ts`). Something to do later is an
+ordinary manual to-do with a due date and an assignee: knocking on a door again,
+dropping off samples. Two things are more than that:
+
+- **A call to make** is the same to-do with `metadata.call` (contact, number, which try)
+  and an ordinary entry on a call list, due when the to-do is. Completing, moving or
+  removing one does the same to the other. A call worked from a list stays on that
+  list; others go on the list `follow_ups.call_list` in the Work configuration names.
+  `todoCall(node)` answers whether a to-do is a call; never test a kind or a tag.
+- **A text or an email** is sent by an automation, not by a to-do. What is waiting to go
+  out is in the Inbox ([CRM](crm.md), "Upcoming messages").
+
+How many times someone was tried is counted from the call list entry's history, never
+typed. The function and route names (`createFollowUpTodo`, `work.followUps.outcome`,
+the configuration key `follow_ups`) and the CRM collection key `follow_ups` are kept
+because they are stored in views and called by agents.
+
+Records made before December 24, 2026 say `metadata.kind: "follow_up"` and
+`metadata.follow_up`. They are still read, and converted when the call queue is read.
 
 ## Global header tray
 

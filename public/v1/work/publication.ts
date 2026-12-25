@@ -12,7 +12,7 @@ import { createTodo } from "./todos.js";
 import { patchWorkNode, transitionWorkNode } from "./service.js";
 import { patchWorkNodeSchema, transitionWorkNodeSchema, workConfigurationSchema } from "./schemas.js";
 import { readWorkConfiguration, saveWorkConfiguration } from "./config.js";
-import { resolveFollowUpOutcome } from "./followups.js";
+import { resolveFollowUpOutcome, todoCall } from "./followups.js";
 import { listEventRecords } from "./storage.js";
 
 const text = z.string().trim().max(500);
@@ -41,7 +41,7 @@ const properties:Record<string,unknown> = {
 const itemSchema = {type:"object",properties,required:["id","title","status"],additionalProperties:false};
 function projectItem(value:Record<string,unknown>) {
   const metadata = value.metadata as Record<string,unknown> | undefined;
-  const publicValue = {...value,priority:Number(value.work_priority || 0),assignment_policy:(value.metadata as Record<string,unknown>)?.assignment_policy,follow_up:metadata?.follow_up,type_tags:metadata?.type_tags};
+  const publicValue = {...value,priority:Number(value.work_priority || 0),assignment_policy:(value.metadata as Record<string,unknown>)?.assignment_policy,follow_up:todoCall(value) || undefined,type_tags:metadata?.type_tags};
   return Object.fromEntries(Object.keys(properties).filter(key=>publicValue[key as keyof typeof publicValue]!==undefined).map(key=>[key,(publicValue as Record<string,unknown>)[key]]));
 }
 async function rows(ctx:PublicationContext,ref:SourceRef) {
@@ -74,15 +74,15 @@ export function registerTodoPublication() {
   }
   publish("work.todos.list","List the caller's to-dos across projects, or filter to a project. includeAll includes other assignments for authorized project viewers.",query,"view_projects","read",async(ctx,target,input)=>rows(ctx,{provider:"todos",export:"items",target,args:input}));
   publish("work.todos.read","Read one visible to-do with assignment, follow-up and personal display state.",z.object({}).strict(),"view_projects","read",async(ctx,target)=>projectItem(await item(ctx,target)),true);
-  publish("work.todos.create","Create a manual to-do or tagged follow-up, with assignment, due date, priority and contacts. Use the target projectId to link a project.",create,"manage_projects","write",async(ctx,target,input,receiptId)=>{
+  publish("work.todos.create","Create a to-do, or a call to make later (kind follow_up; it goes on a call list), with assignment, due date, priority and contacts. Use the target projectId to link a project.",create,"manage_projects","write",async(ctx,target,input,receiptId)=>{
     const result=await createTodo(ctx.organizationId,{...input,id:`publication_todo_${contentHash(receiptId)}`,project_id:target.projectId || ctx.projectId || "",branch_id:target.branchId || ctx.branchId},principal(ctx));
     if(!result.todo)throw badRequest("todo_creation_failed","The created plan has no to-do.");
     return projectItem(await item(ctx,{...target,id:String(result.todo.id)}));
   });
   publish("work.todos.patch","Edit title, description, assignments, priority, due date, notes, assignment policy and metadata using Work validation.",patchWorkNodeSchema.omit({status:true}).strict(),"manage_projects","write",async(ctx,target,input)=>{if(!hasResourcePermission(principal(ctx),"manage_projects",{...await item(ctx,target),...input}))throw forbidden("work_department_denied","The destination department is outside your access.");await patchWorkNode(ctx.organizationId,target.id!,input);return projectItem(await item(ctx,target));},true);
-  publish("work.todos.transition","Claim/start, complete, cancel, skip or deliberately reopen a to-do. Follow-ups require their outcome operation.",transitionWorkNodeSchema.extend({expected_updated_at:z.string().optional()}).strict(),"manage_projects","write",async(ctx,target,input)=>{await transitionWorkNode(ctx.organizationId,target.id!,input.status,{...input,actor_user_id:principal(ctx).userId,actor_email:String(principal(ctx).identity.email || "")});return projectItem(await item(ctx,target));},true);
+  publish("work.todos.transition","Claim/start, complete, cancel, skip or deliberately reopen a to-do.",transitionWorkNodeSchema.extend({expected_updated_at:z.string().optional()}).strict(),"manage_projects","write",async(ctx,target,input)=>{await transitionWorkNode(ctx.organizationId,target.id!,input.status,{...input,actor_user_id:principal(ctx).userId,actor_email:String(principal(ctx).identity.email || "")});return projectItem(await item(ctx,target));},true);
   publish("work.todos.userState","Set only the caller's seen, hidden, dismissed, pinned or snoozed state for a visible to-do.",state,"","write",async(ctx,target,input)=>setUserActionItemState(ctx.organizationId,principal(ctx).userId,target.id!,input),true);
-  publish("work.followUps.outcome","Resolve a tagged follow-up through its configured reschedule, scheduled or lost outcome, retaining cadence and project effects.",outcome,"manage_projects","write",async(ctx,target,input)=>resolveFollowUpOutcome(ctx.organizationId,target.id!,{...input,actor_user_id:principal(ctx).userId,actor_email:String(principal(ctx).identity.email || "")}),true);
+  publish("work.followUps.outcome","Record how a call to make (or another to-do somebody made) went with a configured result: try again later, appointment scheduled or lost.",outcome,"manage_projects","write",async(ctx,target,input)=>resolveFollowUpOutcome(ctx.organizationId,target.id!,{...input,actor_user_id:principal(ctx).userId,actor_email:String(principal(ctx).identity.email || "")}),true);
   publish("work.todos.history","Read lifecycle events for one visible to-do.",z.object({}).strict(),"view_projects","read",async(ctx,target)=>{const value=await item(ctx,target);return {transitions:(value.metadata as Record<string,unknown>)?.history || [],events:(await listEventRecords(ctx.organizationId,{node_id:target.id})).map(event=>({id:event.id,type:event.type,created_at:event.created_at,node_id:event.node_id,status:event.status}))};},true);
   publish("work.configuration.read","Read branch Work terminology, follow-up cadence and configured outcomes.",z.object({}).strict(),"view_projects","read",async(ctx,target)=>readWorkConfiguration(ctx.organizationId,target.branchId || ctx.branchId || "default"));
   publish("work.configuration.save","Update validated branch Work terminology and follow-up configuration.",workConfigurationSchema,"manage_company_settings","write",async(ctx,target,input)=>saveWorkConfiguration(ctx.organizationId,target.branchId || ctx.branchId || "default",input));

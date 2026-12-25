@@ -6,7 +6,7 @@
  * The page makes a manual to-do's id (`action_item_manual_<time>_<random>`), and the server derives the plan
  * and the to-do's own id from it (work/service.ts stableId), so the device can name the record before the server
  * has it: plan `work_plan_` + sha256("<org>:manual_todo:<id>")[0..24], to-do `work_node_` + sha256("<plan>:task")[0..24].
- * A repeat of the same id answers with the to-do that exists. Follow-ups are made by the server and need a
+ * A repeat of the same id answers with the to-do that exists. Calls to make are placed on a call list by the server and need a
  * connection.
  */
 (function () {
@@ -33,7 +33,7 @@
   }
   const projectOf = (body) => text(body.project_id) || text(list(body.project_ids)[0]);
 
-  /** A manual to-do the page named: not a follow-up (the server makes those). */
+  /** A manual to-do the page named: not a call to make (the server places those on a list). */
   const manualTodo = (ctx) => isObject(ctx.body) && !!text(ctx.body.id) && text(ctx.body.kind) !== 'follow_up';
 
   /** The to-do the create route answers with, as far as the device can know it. */

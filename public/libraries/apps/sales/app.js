@@ -176,7 +176,7 @@
       ? `<button type="button" class="sales-btn small" data-fu-claim="${String(esc(clean(item.id)))}"><i class="fas fa-hand"></i>${(globalThis.PlatformLanguage?.htmlText("sales","m_37d72291d3fdcc"," Claim") ?? " Claim")}</button>`
       : `<button type="button" class="sales-btn small" data-fu-done="${String(esc(clean(item.id)))}"><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("sales","m_224bc948fd9fdf"," Done") ?? " Done")}</button>`;
     return `<div class="sales-fu ${meta.past ? 'past' : ''}">
-      <div class="sales-fu-copy"><strong>${esc(first(item.title, 'Follow-up'))}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
+      <div class="sales-fu-copy"><strong>${esc(first(item.title, 'To-do'))}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
       ${meta.text ? `<span class="sales-fu-due ${meta.past ? 'past' : ''}">${esc(meta.text)}</span>` : ''}
       <div class="sales-fu-actions">${actions}</div>
     </div>`;
@@ -184,11 +184,12 @@
 
   function outcomeModal(item, context, reload){
     const tomorrow = addLocalDays(nowDate(), 1);
-    const handle = modal(`<h2>${String(esc(first(item.title, 'Follow-up')))}</h2>
+    const handle = modal(`<h2>${String(esc(first(item.title, 'To-do')))}</h2>
       <p class="sales-sub">${(globalThis.PlatformLanguage?.htmlText("sales","m_68fa6f35b11153","How did it go?") ?? "How did it go?")}</p>
       <div class="sales-form">
         <div class="sales-field wide">${(globalThis.PlatformLanguage?.htmlText("sales","m_48f6e986c5a7fb","Reschedule for") ?? "Reschedule for")}<input type="date" value="${String(esc(tomorrow))}" data-outcome-date></div>
         <div class="sales-form-actions" style="justify-content:stretch;display:grid;gap:8px">
+          <button type="button" class="sales-btn" data-outcome="done"><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("sales","m_224bc948fd9fdf"," Done") ?? " Done")}</button>
           <button type="button" class="sales-btn" data-outcome="reschedule"><i class="fas fa-rotate-right"></i>${(globalThis.PlatformLanguage?.htmlText("sales","m_6d0d95f6b13838"," Reschedule") ?? " Reschedule")}</button>
           <button type="button" class="sales-btn primary" data-outcome="scheduled"><i class="fas fa-calendar-check"></i>${(globalThis.PlatformLanguage?.htmlText("sales","m_3d6ff50913e97b"," Appointment booked") ?? " Appointment booked")}</button>
           <button type="button" class="sales-btn danger" data-outcome="lost"><i class="fas fa-xmark"></i>${(globalThis.PlatformLanguage?.htmlText("sales","m_ee24fc01e458db"," Mark lost") ?? " Mark lost")}</button>
@@ -202,10 +203,10 @@
         if (outcome === 'reschedule') payload.due_at = clean(handle.el.querySelector('[data-outcome-date]')?.value) || tomorrow;
         await window.SalesAPI.followups.outcome(orgId(context), clean(item.id), payload);
         handle.close();
-        showToast((globalThis.PlatformLanguage?.text("sales","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up"), outcome === 'reschedule' ? 'Rescheduled.' : 'Completed.', true);
+        showToast((globalThis.PlatformLanguage?.text("sales","todo","To-do") ?? "To-do"), outcome === 'reschedule' ? 'Rescheduled.' : 'Completed.', true);
         await reload();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("sales","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up"), statusError(error), false);
+        showToast((globalThis.PlatformLanguage?.text("sales","todo","To-do") ?? "To-do"), statusError(error), false);
         button.disabled = false;
       }
     }));
@@ -216,16 +217,26 @@
       button.disabled = true;
       try {
         await window.SalesAPI.followups.claim(orgId(context), button.dataset.fuClaim);
-        showToast((globalThis.PlatformLanguage?.text("sales","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up"), (globalThis.PlatformLanguage?.text("sales","m_8e00be64bb4abf","Claimed — it is on your list now.") ?? "Claimed — it is on your list now."), true);
+        showToast((globalThis.PlatformLanguage?.text("sales","todo","To-do") ?? "To-do"), (globalThis.PlatformLanguage?.text("sales","m_8e00be64bb4abf","Claimed — it is on your list now.") ?? "Claimed — it is on your list now."), true);
         await reload();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("sales","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up"), statusError(error), false);
+        showToast((globalThis.PlatformLanguage?.text("sales","todo","To-do") ?? "To-do"), statusError(error), false);
         button.disabled = false;
       }
     }));
-    root.querySelectorAll('[data-fu-done]').forEach((button) => button.addEventListener('click', () => {
+    root.querySelectorAll('[data-fu-done]').forEach((button) => button.addEventListener('click', async () => {
       const item = [...arr(followups.mine), ...arr(followups.unclaimed)].find((entry) => clean(entry.id) === button.dataset.fuDone);
-      if (item) outcomeModal(item, context, reload);
+      if (!item) return;
+      // A call has a result; anything else is simply done.
+      if (item.channel === 'call') { outcomeModal(item, context, reload); return; }
+      button.disabled = true;
+      try {
+        await window.SalesAPI.followups.outcome(orgId(context), clean(item.id), { outcome_id:'done' });
+        await reload();
+      } catch (error) {
+        showToast((globalThis.PlatformLanguage?.text("sales","todo","To-do") ?? "To-do"), statusError(error), false);
+        button.disabled = false;
+      }
     }));
   }
 
@@ -243,7 +254,7 @@
       pulseRoot.innerHTML = `<div class="sales-pulse">
         <div class="sales-pulse-chip"><i class="fas fa-handshake"></i><div class="sales-pulse-copy"><span>${(globalThis.PlatformLanguage?.htmlText("sales","m_7316f560df772e","Appointments today") ?? "Appointments today")}</span><strong>${String(Number(pulse.appointments_today || 0))}</strong></div></div>
         <div class="sales-pulse-chip"><i class="fas fa-calendar-week"></i><div class="sales-pulse-copy"><span>${(globalThis.PlatformLanguage?.htmlText("sales","m_c807cbebf700fa","This week") ?? "This week")}</span><strong>${String(Number(pulse.appointments_week || 0))}</strong></div></div>
-        <div class="sales-pulse-chip ${String(Number(pulse.followups_overdue || 0) > 0 ? 'warn' : '')}"><i class="fas fa-phone"></i><div class="sales-pulse-copy"><span>${(globalThis.PlatformLanguage?.htmlText("sales","m_c7ef448d322276","Open follow-ups") ?? "Open follow-ups")}</span><strong>${String(Number(pulse.followups_open || 0))}${String(Number(pulse.followups_overdue || 0) ? ` <small style="color:#d92d20;font-size:10px">${((v0) => globalThis.PlatformLanguage?.htmlText("sales","m_1390c17284de2d",`(${v0} late)`,{v0}) ?? `(${v0} late)`)(Number(pulse.followups_overdue))}</small>` : '')}</strong></div></div>
+        <div class="sales-pulse-chip ${String(Number(pulse.followups_overdue || 0) > 0 ? 'warn' : '')}"><i class="fas fa-phone"></i><div class="sales-pulse-copy"><span>${(globalThis.PlatformLanguage?.htmlText("sales","open_todos","Open to-dos") ?? "Open to-dos")}</span><strong>${String(Number(pulse.followups_open || 0))}${String(Number(pulse.followups_overdue || 0) ? ` <small style="color:#d92d20;font-size:10px">${((v0) => globalThis.PlatformLanguage?.htmlText("sales","m_1390c17284de2d",`(${v0} late)`,{v0}) ?? `(${v0} late)`)(Number(pulse.followups_overdue))}</small>` : '')}</strong></div></div>
       </div>`;
     };
     const renderDashboard = () => {
@@ -256,9 +267,9 @@
       dashboardRoot.innerHTML = `
         <section class="sales-card"><div class="sales-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("sales","m_e90a3398222f9d","Today's appointments") ?? "Today's appointments")}</h3><small>${String(appointments.length)}</small></div>${String(appointments.length ? `<div class="sales-appt-list">${appointments.map((item) => appointmentCard(item)).join('')}</div>` : stateHtml('empty','No appointments scheduled today.'))}</section>
         ${String(upcoming.length ? `<section class="sales-card"><div class="sales-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("sales","m_7d814e419cd412","Coming up") ?? "Coming up")}</h3><small>${upcoming.length}</small></div><div class="sales-appt-list">${upcoming.map((item) => appointmentCard(item, { showDate:true })).join('')}</div></section>` : '')}
-        <section class="sales-card"><div class="sales-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("sales","m_40d434de84f84c","Your follow-ups") ?? "Your follow-ups")}</h3>${String(canManageFollowups ? `<button type="button" class="sales-btn small" data-fu-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("sales","m_5fe01108f83039"," New") ?? " New")}</button>` : `<small>${mine.length}</small>`)}</div>
-          ${String(canManageFollowups ? `<div class="sales-inline-form sales-form" data-fu-form style="margin-bottom:11px"><div class="sales-form-grid"><div class="sales-field wide">${(globalThis.PlatformLanguage?.htmlText("sales","m_da96fc7ac6b2fa","What needs doing?") ?? "What needs doing?")}<input type="text" placeholder="${(globalThis.PlatformLanguage?.htmlText("sales","m_bf01c40d236456","Call the customer back") ?? "Call the customer back")}" data-fu-title></div><div class="sales-field">${(globalThis.PlatformLanguage?.htmlText("sales","m_3dac4d5769efeb","Due") ?? "Due")}<input type="date" value="${esc(addLocalDays(nowDate(), 1))}" data-fu-due></div><div class="sales-field">${(globalThis.PlatformLanguage?.htmlText("sales","m_ed28d6fb9ea58c","Channel") ?? "Channel")}<select data-fu-channel><option value="call">${(globalThis.PlatformLanguage?.htmlText("sales","m_8d4eaa0da004be","Call") ?? "Call")}</option><option value="text">${(globalThis.PlatformLanguage?.htmlText("sales","m_124287f184b88b","Text") ?? "Text")}</option><option value="email">${(globalThis.PlatformLanguage?.htmlText("sales","m_5d2b9327181e33","Email") ?? "Email")}</option><option value="visit">${(globalThis.PlatformLanguage?.htmlText("sales","m_d8d2e84c5e4d8b","Visit") ?? "Visit")}</option></select></div></div><div class="sales-form-actions"><button type="button" class="sales-btn" data-fu-cancel>${(globalThis.PlatformLanguage?.htmlText("sales","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="sales-btn primary" data-fu-save>${(globalThis.PlatformLanguage?.htmlText("sales","m_cd06f62a7707a3","Add follow-up") ?? "Add follow-up")}</button></div></div>` : '')}
-          ${String(mine.length ? `<div class="sales-row-list">${mine.map((item) => followUpRow(item)).join('')}</div>` : stateHtml('empty','No open follow-ups. Nice.'))}
+        <section class="sales-card"><div class="sales-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("sales","your_todos","Your to-dos") ?? "Your to-dos")}</h3>${String(canManageFollowups ? `<button type="button" class="sales-btn small" data-fu-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("sales","m_5fe01108f83039"," New") ?? " New")}</button>` : `<small>${mine.length}</small>`)}</div>
+          ${String(canManageFollowups ? `<div class="sales-inline-form sales-form" data-fu-form style="margin-bottom:11px"><div class="sales-form-grid"><div class="sales-field wide">${(globalThis.PlatformLanguage?.htmlText("sales","m_da96fc7ac6b2fa","What needs doing?") ?? "What needs doing?")}<input type="text" placeholder="${(globalThis.PlatformLanguage?.htmlText("sales","m_bf01c40d236456","Call the customer back") ?? "Call the customer back")}" data-fu-title></div><div class="sales-field">${(globalThis.PlatformLanguage?.htmlText("sales","m_3dac4d5769efeb","Due") ?? "Due")}<input type="date" value="${esc(addLocalDays(nowDate(), 1))}" data-fu-due></div><div class="sales-field">${(globalThis.PlatformLanguage?.htmlText("sales","m_ed28d6fb9ea58c","Channel") ?? "Channel")}<select data-fu-channel><option value="call">${(globalThis.PlatformLanguage?.htmlText("sales","m_8d4eaa0da004be","Call") ?? "Call")}</option><option value="text">${(globalThis.PlatformLanguage?.htmlText("sales","m_124287f184b88b","Text") ?? "Text")}</option><option value="email">${(globalThis.PlatformLanguage?.htmlText("sales","m_5d2b9327181e33","Email") ?? "Email")}</option><option value="visit">${(globalThis.PlatformLanguage?.htmlText("sales","m_d8d2e84c5e4d8b","Visit") ?? "Visit")}</option></select></div></div><div class="sales-form-actions"><button type="button" class="sales-btn" data-fu-cancel>${(globalThis.PlatformLanguage?.htmlText("sales","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="sales-btn primary" data-fu-save>${(globalThis.PlatformLanguage?.htmlText("sales","add_todo","Add to-do") ?? "Add to-do")}</button></div></div>` : '')}
+          ${String(mine.length ? `<div class="sales-row-list">${mine.map((item) => followUpRow(item)).join('')}</div>` : stateHtml('empty','Nothing to do.'))}
         </section>
         ${String(unclaimed.length ? `<section class="sales-card"><div class="sales-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("sales","m_b41d2411422a87","Unclaimed (your role)") ?? "Unclaimed (your role)")}</h3><small>${unclaimed.length}</small></div><div class="sales-row-list">${unclaimed.map((item) => followUpRow(item, { claim:canManageFollowups })).join('')}</div></section>` : '')}`;
       bindAppointmentCards(dashboardRoot, [...appointments, ...upcoming], context);
@@ -268,7 +279,7 @@
       dashboardRoot.querySelector('[data-fu-cancel]')?.addEventListener('click', () => form?.classList.remove('open'));
       dashboardRoot.querySelector('[data-fu-save]')?.addEventListener('click', async (event) => {
         const title = clean(form?.querySelector('[data-fu-title]')?.value);
-        if (!title) { showToast((globalThis.PlatformLanguage?.text("sales","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up"), (globalThis.PlatformLanguage?.text("sales","m_4db69e84360a07","Give the follow-up a title.") ?? "Give the follow-up a title."), false); return; }
+        if (!title) { showToast((globalThis.PlatformLanguage?.text("sales","todo","To-do") ?? "To-do"), (globalThis.PlatformLanguage?.text("sales","todo_title_required","Give the to-do a title.") ?? "Give the to-do a title."), false); return; }
         event.currentTarget.disabled = true;
         try {
           await window.SalesAPI.followups.create(orgId(context), {
@@ -276,10 +287,10 @@
             due_at: clean(form?.querySelector('[data-fu-due]')?.value),
             channel: clean(form?.querySelector('[data-fu-channel]')?.value) || 'call'
           });
-          showToast((globalThis.PlatformLanguage?.text("sales","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up"), (globalThis.PlatformLanguage?.text("sales","m_21856c619234ec","Added to your list.") ?? "Added to your list."), true);
+          showToast((globalThis.PlatformLanguage?.text("sales","todo","To-do") ?? "To-do"), (globalThis.PlatformLanguage?.text("sales","m_21856c619234ec","Added to your list.") ?? "Added to your list."), true);
           await load();
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("sales","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up"), statusError(error), false);
+          showToast((globalThis.PlatformLanguage?.text("sales","todo","To-do") ?? "To-do"), statusError(error), false);
           event.currentTarget.disabled = false;
         }
       });
@@ -479,7 +490,7 @@
         ${String(chips ? `<div class="sales-strip">${chips}</div>` : '')}
         ${String(stage || clean(project.sale_status) ? `<div class="sales-strip">${stage ? `<div class="sales-strip-chip"><i class="fas fa-flag-checkered"></i><div class="sales-strip-copy"><span>${(globalThis.PlatformLanguage?.htmlText("sales","m_43f2c4d59757a1","Stage") ?? "Stage")}</span><strong>${esc(stage)}</strong></div></div>` : ''}${clean(project.sale_status) ? `<div class="sales-strip-chip"><i class="fas fa-circle-info"></i><div class="sales-strip-copy"><span>Sale</span><strong>${esc({ open:'Open', won:'Won', lost:'Lost' }[project.sale_status] || project.sale_status)}</strong></div></div>` : ''}</div>` : '')}
         <section class="sales-card"><div class="sales-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("sales","m_17bb11ec04c41f","Appointments") ?? "Appointments")}</h3><small>${String(appointments.length)}</small></div>${String(appointments.length ? `<div class="sales-row-list">${appointments.map(appointmentRow).join('')}</div>` : stateHtml('empty','No sales appointments on this project.'))}</section>
-        <section class="sales-card"><div class="sales-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("sales","m_6d21d1db92b8a6","Follow-ups") ?? "Follow-ups")}</h3><small>${String(followups.length)}</small></div>${String(followups.length ? `<div class="sales-row-list">${followups.map((item) => followUpRow(item, { claim: item.mine !== true })).join('')}</div>` : stateHtml('empty','No open follow-ups on this project.'))}</section>
+        <section class="sales-card"><div class="sales-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("sales","todos","To-dos") ?? "To-dos")}</h3><small>${String(followups.length)}</small></div>${String(followups.length ? `<div class="sales-row-list">${followups.map((item) => followUpRow(item, { claim: item.mine !== true })).join('')}</div>` : stateHtml('empty','No open to-dos on this project.'))}</section>
         <section class="sales-card"><div class="sales-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("sales","m_de7d6168ae1ad6","Notes") ?? "Notes")}</h3></div><div class="sales-notes">${String(esc(clean(project.notes) || 'No notes have been added.'))}</div></section>
       </div></div>`;
       bindFollowUps(root, { mine: followups.filter((item) => item.mine === true), unclaimed: followups.filter((item) => item.mine !== true) }, context, load);

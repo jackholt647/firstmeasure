@@ -5,10 +5,10 @@ import { hasPermission, type PlatformAuthContext } from "../../platform/auth.js"
 import {hasResourcePermission,canUseScopedPermission,relevantDepartmentContext,matchesDepartmentFilter,scopedPermissionBranchIds,resourcePermissionRules} from '../../workforce/department-access.js';
 import { badRequest, conflict, forbidden, notFound } from "../../platform/errors.js";
 import { listDocuments, readDocument } from "../../platform/storage.js";
-import { callListQueue, ensureCallListDatabase, getCallListDatabase, recordCallListDisposition } from "../call-lists.js";
-import { listNodeRecords, readNodeRecord } from "../../work/storage.js";
-import { createFollowUpTodo, isFollowUpWorkNode, resolveFollowUpOutcome } from "../../work/followups.js";
-import { patchWorkNode, transitionWorkNode } from "../../work/service.js";
+import { callListQueue, callTodoEntry, ensureCallListDatabase, getCallListDatabase, recordCallListDisposition } from "../call-lists.js";
+import { readNodeRecord } from "../../work/storage.js";
+import { createFollowUpTodo, resolveFollowUpOutcome, todoCall } from "../../work/followups.js";
+import { transitionWorkNode } from "../../work/service.js";
 import { emitWorkEvent } from "../../work/engine.js";
 import { requireVoiceEnvironment, voiceWebhookUrl } from "../../telephony/telnyx.js";
 import { normalizePhone, voiceSettings, voiceFeatureOn } from "./settings.js";
@@ -68,7 +68,7 @@ export async function queues(ctx:PlatformAuthContext,departmentId=""){
     const calls=(await store.listCalls(ctx.orgId,callListDepartmentFilter(ctx,{entry_id:task.id,limit:1})));const phone=text(task.phone);let reason="";
     if(!phone)reason="Missing phone number";
     else{try{if((await store.resource(ctx.orgId,"suppression",normalizePhone(phone))))reason="Do not call";}catch{reason="Invalid phone number";}}
-    if(!reason&&text(task.due_at).includes("T")&&Date.parse(text(task.due_at))>Date.now())reason="Not due yet";
+    if(!reason&&task.upcoming)reason="Not due yet";
     const claim=object((await store.database().prepare("SELECT owner_user_id,expires_at FROM customer_call_claims WHERE organization_id=? AND resource=?").get(ctx.orgId,`entry:${task.id}`)));
     if(!reason&&claim.owner_user_id!==ctx.userId&&text(claim.expires_at)>store.now())reason="In progress with another caller";
     return {...task,blocked_reason:reason,ready:!reason,attempt_count:calls.total,last_attempt:calls.calls[0]||null} as QueueTask;
@@ -99,7 +99,7 @@ export async function createCall(ctx:PlatformAuthContext,input:unknown){
   const existing=object((await store.database().prepare("SELECT id,payload_hash FROM customer_call_operations WHERE id=?").get(store.id("cop",`${ctx.orgId}:create:${body.operation_id}`))));
   if(existing.id){const op=(await store.operation(ctx.orgId,"create",body.operation_id,callId,{...body,actor:ctx.userId}));const accepted=(await store.readCall(ctx.orgId,text(op.response.call_id)||callId));return requireCallAccess(ctx,accepted,true);}
   const linked=body.entry_id?await readEntry(ctx,body.entry_id):null;
-  if(linked?.entry.blocked_reason&&!(body.customer_number&&['Missing phone number','Invalid phone number'].includes(linked.entry.blocked_reason)))throw conflict("call_entry_blocked",linked.entry.blocked_reason);
+  if(linked?.entry.blocked_reason&&!(linked.entry.blocked_reason==='Not due yet'&&!body.power_dial)&&!(body.customer_number&&['Missing phone number','Invalid phone number'].includes(linked.entry.blocked_reason)))throw conflict("call_entry_blocked",linked.entry.blocked_reason);
   const projectId=linked?.entry.project_id||body.project_id;
   const project=await projectContext(ctx,projectId);const contacts=Array.isArray(project?.contacts)?project.contacts.map(object):[];
   if(body.contact_id&&!contacts.some(c=>text(c.id||c.contact_id)===body.contact_id)){
@@ -193,13 +193,13 @@ export async function saveWrapUp(ctx:PlatformAuthContext,callId:string,input:unk
   if(body.outcome_id){
     const outcome=(await followUpOptions(call)).outcomes.find(o=>o.id===body.outcome_id);
     if(!outcome||!['lost'].includes(text(outcome.action)))throw badRequest('outcome_invalid','Choose a supported configured outcome.');
-    if(body.next_action!=='complete'||!body.source_node_ids.length||(await Promise.all(body.source_node_ids.map(async id=>!isFollowUpWorkNode(await readNodeRecord(ctx.orgId,id))))).some(Boolean))throw badRequest('outcome_work_required','Select the follow-up work this outcome resolves.');
+    if(body.next_action!=='complete'||!body.source_node_ids.length||(await Promise.all(body.source_node_ids.map(async id=>!todoCall(await readNodeRecord(ctx.orgId,id))))).some(Boolean))throw badRequest('outcome_work_required','Select the call this outcome resolves.');
     configuredOutcome=outcome;
   }
   const policy=body.next_action==='follow_up'&&body.use_policy?(await followUpOptions(call)).suggestions[['voicemail','no_answer'].includes(body.disposition)?body.disposition:'manual_follow_up']:undefined;
   if(policy&&!body.due_at)body.due_at=text(policy.due_at);
   if(call.mode==="browser"&&!store.terminal.has(call.state))throw conflict("call_still_active","End the phone call before saving its outcome.");
-  if(body.next_action==="follow_up"&&(!body.due_at||!Number.isFinite(Date.parse(body.due_at))))throw badRequest("follow_up_due_required","Choose a due date for this follow-up.");
+  if(body.next_action==="follow_up"&&(!body.due_at||!Number.isFinite(Date.parse(body.due_at))))throw badRequest("follow_up_due_required","Choose when to try again.");
   if(body.timezone){try{new Intl.DateTimeFormat("en",{timeZone:body.timezone});}catch{throw badRequest("timezone_invalid","Choose a valid timezone.");}}
   if(body.assigned_user_id&&body.assigned_user_id!==ctx.userId&&!hasResourcePermission(ctx,'manage_communications|manage_company_settings',callDepartmentResource(call)))throw forbidden("assignment_forbidden","A manager must assign callbacks to other staff.");
   if(body.assigned_user_id)await readDocument(ctx.orgId,"users",body.assigned_user_id);
@@ -235,9 +235,14 @@ export async function applyWrapUpEffects(orgId:string,callId:string,payload:Json
     (await store.appendEvent(orgId,callId,'communication.call.wrap_up_saved',{},`${callId}:wrap-up`));return;
   }
   if(payload.next_action==="follow_up"&&!checkpoint().follow_up){
+    // Calling again: the entry this call was worked from (or the one of the to-do it was made for) stays on its list, due then.
+    const entries=payload.channel==='call'||!payload.channel?(await Promise.all(strings(call.metadata.source_node_ids).map(id=>callTodoEntry(orgId,id)))).filter(Boolean):[];
+    const entryId=call.entry_id||text(entries[0]?.id),replaced=text(entries.find(entry=>entry!.id===entryId&&entry!.status==='pending')?.work_node_id);
     const result=await createFollowUpTodo(orgId,{id:store.id("fu",call.id),source_key:`communication-call:${call.id}:follow-up`,project_id:call.project_id,branch_id:call.branch_id,
       department_ids:strings(call.metadata.department_ids),due_at:payload.due_at,channel:payload.channel,title:text(payload.title)||`Follow up with ${call.customer_name}`,body:call.notes,assigned_user_ids:[text(payload.assigned_user_id)||text(payload.actor_user_id)],
-      metadata:{follow_up:{...object(payload.policy),call_id:call.id,contact_id:call.contact_id,phone:call.customer_number,timezone:text(payload.timezone)||(await voiceSettings(orgId)).timezone,purpose:text(call.metadata.purpose),completion_policy:"explicit"}}});
+      metadata:{follow_up:{...object(payload.policy),call_id:call.id,entry_id:entryId,parent_todo_id:replaced,contact_id:call.contact_id,contact_name:call.customer_name,phone:call.customer_number,timezone:text(payload.timezone)||(await voiceSettings(orgId)).timezone,purpose:text(call.metadata.purpose),completion_policy:"explicit"}}});
+    // The next try takes the place of the call this was, whether or not it was ticked.
+    if(replaced){const node=await readNodeRecord(orgId,replaced);if(node&&!["completed","canceled","skipped"].includes(text(node.status)))await transitionWorkNode(orgId,replaced,"completed",{reason:"communication_call_outcome",follow_up_outcome:"follow_up",actor_user_id:payload.actor_user_id,payload:{call_id:call.id}});}
     (await done("follow_up",text(object(result.node).id)));
   }
   if(["complete","follow_up","scheduled"].includes(text(payload.next_action))){
@@ -253,7 +258,8 @@ export async function applyWrapUpEffects(orgId:string,callId:string,payload:Json
   if(call.entry_id&&!checkpoint().entry){
     await ensureCallListDatabase();
     const remaining=(await Promise.all(strings(call.metadata.source_node_ids).map(async nodeId=>{const node=await readNodeRecord(orgId,nodeId);return node&&!['completed','canceled','skipped'].includes(text(node.status));}))).some(Boolean);
-    const status=payload.disposition==='do_not_call'?'removed':remaining||payload.next_action==='none'?'pending':'completed';
+    const again=checkpoint().follow_up?(await callTodoEntry(orgId,text(checkpoint().follow_up)))?.id===call.entry_id:false;
+    const status=payload.disposition==='do_not_call'?'removed':again||remaining||payload.next_action==='none'?'pending':'completed';
     (await getCallListDatabase().prepare("UPDATE crm_call_list_entries SET status=?,result_json=?,updated_at=?,completed_at=? WHERE organization_id=? AND id=?")
       .run(status,JSON.stringify({call_id:call.id,...call.result}),store.now(),status==='pending'?'':store.now(),orgId,call.entry_id));(await done("entry"));
   }
@@ -267,26 +273,6 @@ export async function applyWrapUpEffects(orgId:string,callId:string,payload:Json
   }, orgId));
 }
 
-export async function followUps(ctx:PlatformAuthContext,filters:Json={}){
-  return (await listNodeRecords(ctx.orgId,{open_only:filters.include_completed!==true,actionable:true})).filter(isFollowUpWorkNode).filter(node=>
-    (hasResourcePermission(ctx,"manage_communications|manage_company_settings",node)||text(node.branch_id||"default")===(ctx.branchId||"default"))&&(!text(filters.project_id)||node.project_id===filters.project_id)&&
-    matchesDepartmentFilter(ctx,node,text(filters.department_id))&&hasResourcePermission(ctx,callViewPermission,node)&&
-    (!text(filters.channel)||object(object(node.metadata).follow_up).channel===filters.channel)&&
-    (filters.owner!=="mine"||strings(node.assigned_user_ids).includes(ctx.userId))
-  );
-}
-export async function changeFollowUp(ctx:PlatformAuthContext,nodeId:string,input:Json){
-  const node=(await readNodeRecord(ctx.orgId,nodeId));if(!node||!isFollowUpWorkNode(node)||(!manageCalls(ctx)&&text(node.branch_id||'default')!==(ctx.branchId||'default')))throw notFound("follow_up_unavailable","This follow-up is unavailable.");
-  if(!hasResourcePermission(ctx,callViewPermission,node))throw forbidden('follow_up_department_denied','This follow-up is not available.');
-  if(!hasResourcePermission(ctx,'manage_communications|manage_company_settings',node)&&strings(node.assigned_user_ids).length&&!strings(node.assigned_user_ids).includes(ctx.userId))throw forbidden("follow_up_owner_required","Only the assigned user or a manager can change this task.");
-  if((input.action==='complete'&&node.status==='completed')||(input.action==='cancel'&&node.status==='canceled'))return node;
-  if(input.action==="complete"||input.action==="cancel")return transitionWorkNode(ctx.orgId,nodeId,input.action==="complete"?"completed":"canceled",{reason:"communication_follow_up",follow_up_outcome:"explicit",actor_user_id:ctx.userId});
-  if(input.action==="snooze"){
-    if(!text(input.due_at)||!Number.isFinite(Date.parse(text(input.due_at))))throw badRequest("due_date_required","Choose a valid due date.");
-    return patchWorkNode(ctx.orgId,nodeId,{due_at:input.due_at});
-  }
-  throw badRequest("follow_up_action_invalid","Choose complete, cancel, or snooze.");
-}
 export async function people(ctx:PlatformAuthContext){
   return (await listDocuments(ctx.orgId,"users")).map(d=>({id:d.id,...object(d.data)} as Json)).filter(d=>!d.disabled).map(d=>({id:text(d.id),name:text(d.name||d.email),branch_id:text(d.branch_id||"default")}));
 }

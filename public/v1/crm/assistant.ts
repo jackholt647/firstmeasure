@@ -47,7 +47,7 @@ const GUIDE = `A CRM view is { collection, filter, sort, group_by, layout, layou
 - A filter that matches nothing is not an error: check with crm_rows or crm_stats before you show it, and say so if nothing matches.`;
 
 export const crmInstructions = `## CRM
-The CRM tab shows saved views (filtered, sorted and grouped lists, boards and agendas) of leads, contacts, follow-ups and appointments. With crm_fields (the fields, their values and the view format; call it before your first filter on a collection), crm_rows (fetch matching rows) and crm_stats (counts, sums, averages, medians, percentiles and breakdowns by any field or by day, week or month) you can answer questions about the pipeline and decide on filters from the data itself. crm_views lists saved views. crm_show changes what the CRM tab shows (only in the CRM tab's own conversation); crm_save_view saves a view for the user, private unless they ask to share it. Describe filters in plain words, never as JSON or field keys.
+The CRM tab shows saved views (filtered, sorted and grouped lists, boards and agendas) of leads, contacts, to-dos and appointments. With crm_fields (the fields, their values and the view format; call it before your first filter on a collection), crm_rows (fetch matching rows) and crm_stats (counts, sums, averages, medians, percentiles and breakdowns by any field or by day, week or month) you can answer questions about the pipeline and decide on filters from the data itself. crm_views lists saved views. crm_show changes what the CRM tab shows (only in the CRM tab's own conversation); crm_save_view saves a view for the user, private unless they ask to share it. Describe filters in plain words, never as JSON or field keys.
 A list is a set of leads, projects or contacts someone works one entry at a time: a call list (every entry is a call, also shown in the Calls tab), a worklist (mixed: they choose per entry to call, text, email or skip) or a list that plays a flow per entry. crm_lists shows the user's lists and how far each is; crm_list_create makes one from a view's rows or from ids, and crm_list_add puts more on one. Check how many rows match before you make a list, tell the user how many went on and how many were left out, and that they open it from the CRM's views menu under Lists (a call list also from the Calls tab). Never make a list the user did not ask for.`;
 
 function auth(run: AgentRun): PlatformAuthContext {
@@ -332,7 +332,7 @@ function tool(name: string, description: string, properties: JsonObject, require
 }
 
 const string = { type: "string" };
-const collectionArg = { type: "string", enum: CRM_COLLECTIONS, description: "opportunities (leads and sales), contacts, follow_ups, appointments, projects (every project at any stage, done ones too) or outreach (no rows; holds scheduled posts and campaigns)." };
+const collectionArg = { type: "string", enum: CRM_COLLECTIONS, description: "opportunities (leads and sales), contacts, follow_ups (to-dos and calls to make), appointments, projects (every project at any stage, done ones too) or outreach (no rows; holds scheduled posts and campaigns)." };
 const definitionArg = { type: "string", description: "The view as a JSON object string: { filter, sort, group_by, layout, columns, overview, assistant_open }. See crm_fields for the format." };
 
 async function viewSummary(run: AgentRun, collection: CrmCollection, definition: ViewDefinition) {

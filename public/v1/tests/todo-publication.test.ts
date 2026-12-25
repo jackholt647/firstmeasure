@@ -42,10 +42,10 @@ test("permissions, tenant, project scope and caller-owned state are enforced, in
   await invoke("work.todos.patch",{assigned_user_ids:["other"]},id,"reassign");
   await assert.rejects(invoke("work.todos.userState",{hidden:true,pinned:true},id,"hide",ctx("reader",{view_projects:true})),{code:"action_item_not_visible"});
 });
-test("follow-up creation retains normal outcomes and cadence; schema rejects malformed dates and extra authority",async()=>{
+test("a call to make takes its result, tries again as a new to-do, and can simply be checked off; schema rejects malformed dates and extra authority",async()=>{
   const result=await invoke("work.todos.create",{title:"Follow up",kind:"follow_up",assigned_user_ids:["reader"]},undefined,"follow-up",ctx(),"p1");const id=String((result.value as any).id);
-  await assert.rejects(invoke("work.todos.transition",{status:"completed"},id,"no-outcome"),{code:"follow_up_outcome_required"});
-  const outcome=await invoke("work.followUps.outcome",{outcome:"follow_up",due_at:"2026-11-04T12:00:00Z",policy_trigger:"manual_follow_up"},id,"reschedule");assert.equal((outcome.value as any).completed.status,"completed");assert.equal((outcome.value as any).successor.metadata.kind,"follow_up");
+  const outcome=await invoke("work.followUps.outcome",{outcome:"follow_up",due_at:"2026-11-04T12:00:00Z",policy_trigger:"manual_follow_up"},id,"reschedule");assert.equal((outcome.value as any).completed.status,"completed");const next=(outcome.value as any).successor;assert.equal(next.metadata.kind,"manual");assert.equal(next.metadata.call.parent_todo_id,id);
+  assert.equal(((await invoke("work.todos.transition",{status:"completed"},next.id,"checked-off")).value as any).status,"completed");
   await assert.rejects(invoke("work.todos.create",{title:"Invalid",due_at:"garbage"},undefined,"invalid"));
   await assert.rejects(invoke("work.todos.create",{title:"Invalid",project_id:"p2"},undefined,"override"));
   const configuration=await invoke("work.configuration.read");assert.ok((configuration.value as any).follow_ups.retry_policy);

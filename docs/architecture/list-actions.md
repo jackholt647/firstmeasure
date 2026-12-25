@@ -351,7 +351,7 @@ any kind". Browser calls go through `PlatformAPI.lists`.
 const handle = FirstMateListRunner.open({
   el,            // a panel to draw in; without one the runner covers the page
   orgId, title,
-  rows,          // a transient set: rows with project_id / contact_id (and entry_id / node_id for follow-ups)
+  rows,          // a transient set: rows with project_id / contact_id (and entry_id / node_id for calls and to-dos)
   listKey,       // or a saved list, worked through /v1/lists (claims, state, resume)
   kind,          // "call" | "mixed" | "flow"; flowId for a flow list
   outcomes, features, loadRecord, timeline, toast, canSave, onClose
@@ -376,13 +376,13 @@ register three handlers:
 | `flow` | Plays `action.run.flow_id` per subject: confirms, makes a `flow` list and opens it in the runner. Every `run.kind: "flow"` action uses this one handler, so an organization's "flow that takes a list" needs no code. |
 
 Subjects may carry `row` (the CRM row), or `row_id`, `entry_id` and `node_id`, so a
-follow-up row is worked through its own entry. `FirstMateLists.work({ rows | subjects,
+to-do row is worked through its own entry. `FirstMateLists.work({ rows | subjects,
 title, orgId })` and `FirstMateLists.openList({ key })` are for any app (My Projects'
 bulk bar); `FirstMateLists.registerHost({ open })` lets an app draw the runner in its
 own panel, as the CRM does. After a run `fm:list-actions:done` is dispatched so a view
 can patch itself.
 
-**Where lists are worked.** Call lists: the Calls tab and the CRM's follow-ups, as
+**Where lists are worked.** Call lists: the Calls tab and the CRM's to-dos, as
 before. Every saved list, of any kind, that still has entries: the **Lists** section
 of the CRM's views menu. Nothing else was added.
 

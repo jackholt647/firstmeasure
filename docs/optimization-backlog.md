@@ -1371,3 +1371,15 @@ so the list reads only rows, and read the templates' `default_workflow_id` with 
 
 **Why it can wait.** An organization has a dozen or so workflows, the reads run together, and the list is read when
 Template Studio's Workflows tab opens. Linked from docs/architecture/document-thumbnails.md.
+
+## Upcoming messages and the call queue read every open to-do and timer
+
+**Today.** The Inbox's Upcoming filter (`comms/upcoming.ts`) reads all of an organization's waiting automation timers to
+find the ones that send a text or an email. Reading the call queue (`comms/call-lists.ts`) reads the organization's open
+to-dos made by people, to keep calls to make and their list entries in step.
+
+**Where the change goes.** Record on a waiting timer which channel it sends on, and read by channel and due time. Keep
+to-dos and entries in step from the to-do writer, and drop the pass on the read.
+
+**Why it can wait.** An organization has at most a few thousand of either, Upcoming is read only while that filter is
+open (every 30 seconds), and both are single indexed reads. Linked from docs/architecture/crm.md.
