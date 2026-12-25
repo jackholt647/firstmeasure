@@ -9,12 +9,11 @@ import { requirePlatformAuth, hasPermission, type PlatformAuthContext } from "..
 import {canUseScopedPermission,hasResourcePermission,relevantDepartmentContext,matchesDepartmentFilter} from '../../workforce/department-access.js';
 import {callListDepartmentFilter,callDepartmentResource} from './service.js';
 import { PlatformError, forbidden, badRequest, conflict } from "../../platform/errors.js";
-import { createFollowUpTodo } from "../../work/followups.js";
 import { readNodeRecord } from '../../work/storage.js';
-import { ensureCallList, upsertCallListEntry, removeCallListEntry,readCallList } from "../call-lists.js";
+import { ensureCallList, rescheduleCallListEntry,upsertCallListEntry, removeCallListEntry,readCallList } from "../call-lists.js";
 import { verifyTelnyxWebhook } from "../../messaging/telnyx_webhooks.js";
 import { voiceSettings, updateVoiceSettings } from "./settings.js";
-import { phoneContacts, createCall, saveDraft, saveWrapUp, requireCallAccess, queues, readEntry, followUps, changeFollowUp, people, projectContext, callContext, manageCalls } from "./service.js";
+import { phoneContacts, createCall, saveDraft, saveWrapUp, requireCallAccess, queues, readEntry, people, projectContext, callContext, manageCalls } from "./service.js";
 import { voiceStatus, provisionVoice, configureVoice, bindNumber, disconnectNumber, endpointToken, disconnectEndpoint, presence, saveDiagnostic, startDiagnostic, callAction } from "./voice.js";
 import { startCallWorker } from "./worker.js";
 import { streamRecording, deleteArtifact } from "./media.js";
@@ -175,19 +174,12 @@ export const registerCustomerCallsApi:FastifyPluginAsync=async app=>{
     (await s.database().prepare("DELETE FROM customer_call_claims WHERE organization_id=? AND resource=? AND owner_user_id=? AND call_id=''").run(ctx.orgId,`entry:${entry.id}`,ctx.userId));
     return {ok:true,skipped};
   });
+  app.post("/organizations/:orgId/call-list-entries/:entryId/due",async req=>{
+    const ctx=await auth(req,true);await readEntry(ctx,param(req,"entryId"));return await rescheduleCallListEntry(ctx.orgId,param(req,"entryId"),z.object({due_at:z.string().min(1).max(100)}).strict().parse(body(req)).due_at);
+  });
   app.delete("/organizations/:orgId/call-list-entries/:entryId",async req=>{
     const ctx=await auth(req,true,true);await readEntry(ctx,param(req,"entryId"));return (await removeCallListEntry(ctx.orgId,{entry_id:param(req,"entryId")}));
   });
-  app.get("/organizations/:orgId/follow-ups",async req=>{const ctx=await auth(req);return {ok:true,department_context:relevantDepartmentContext(ctx),tasks:await followUps(ctx,query(req))};});
-  app.post("/organizations/:orgId/follow-ups",async req=>{
-    const ctx=await auth(req,true);const input=z.object({department_ids:z.array(z.string().min(1).max(120)).max(200).optional(),operation_id:boundedId,project_id:z.string().max(180).default(""),contact_id:z.string().max(180).default(""),phone:z.string().max(40).default(""),title:z.string().min(1).max(500),due_at:z.string().min(1).max(100),channel:z.enum(["call","email","sms"]).default("call"),timezone:z.string().max(100).default("")}).parse(body(req));
-    if(!Number.isFinite(Date.parse(input.due_at)))throw badRequest("due_date_invalid","Choose a valid due date.");await projectContext(ctx,input.project_id);
-    const context=relevantDepartmentContext(ctx),department_ids=input.department_ids||context.member_department_ids;
-    if(department_ids.some(id=>!context.department_ids.includes(id))||!hasResourcePermission(ctx,'make_calls|manage_projects|manage_communications|manage_company_settings',{department_ids,branch_id:ctx.branchId}))throw forbidden('follow_up_department_denied','Choose a department you can work in.');
-    const result=await createFollowUpTodo(ctx.orgId,{...input,id:s.id("fu",`${ctx.orgId}:${ctx.userId}:${input.operation_id}`),source_key:`comms:${ctx.userId}:${input.operation_id}`,branch_id:ctx.branchId||"default",department_ids,assigned_user_ids:[ctx.userId],metadata:{follow_up:{contact_id:input.contact_id,phone:input.phone,timezone:input.timezone||(await voiceSettings(ctx.orgId)).timezone,completion_policy:"explicit"}}});
-    return {ok:true,task:result.node};
-  });
-  app.post("/organizations/:orgId/follow-ups/:nodeId/actions",async req=>({ok:true,task:await changeFollowUp(await auth(req,true),param(req,"nodeId"),body(req))}));
   app.get("/organizations/:orgId/voice/status",async req=>({ok:true,...(await voiceStatus(await auth(req)))}));
   app.put('/organizations/:orgId/voice/default-number',async req=>{
     const ctx=await auth(req,true),phone=z.string().max(40).parse(body(req).phone_number);

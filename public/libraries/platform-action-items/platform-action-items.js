@@ -144,9 +144,16 @@
     return cleanText(item?.status || 'open').toLowerCase() === 'completed' || !!cleanText(item?.completed_at);
   }
 
-  function isFollowUpItem(item){
-    const tags = Array.isArray(item?.type_tags) ? item.type_tags : (Array.isArray(item?.metadata?.type_tags) ? item.metadata.type_tags : []);
-    return cleanText(item?.kind) === 'follow_up' || tags.map(cleanText).includes('follow_up');
+  /** What a to-do says about the call it asks for (`metadata.call`), or null. Read `metadata.follow_up` on records from before December 24, 2026. */
+  function itemCall(item){
+    const metadata = item?.metadata || {};
+    if (metadata.call && typeof metadata.call === 'object') return metadata.call;
+    const old = metadata.follow_up;
+    return old && typeof old === 'object' && (cleanText(old.channel) || 'call') === 'call' ? old : null;
+  }
+
+  function isCallItem(item){
+    return !!itemCall(item);
   }
 
   function automatedCompletionTrigger(item){
@@ -892,8 +899,8 @@
     const row = document.createElement('div');
     row.setAttribute('role', completed || future ? 'presentation' : 'button');
     if (!completed && !future) row.tabIndex = 0;
-    const followUp = isFollowUpItem(item);
-    const outcomeAction = followUp || cleanText(item?.kind) === 'sales_contact';
+    const call = isCallItem(item);
+    const outcomeAction = call || cleanText(item?.kind) === 'sales_contact';
     const completionTrigger = automatedCompletionTrigger(item);
     const canCompleteManually = manualCompletionAllowed(item);
     const completionExplainer = cleanText(completionTrigger?.explainer) || 'This item checks itself off when the linked work is completed.';
@@ -913,13 +920,13 @@
         </svg>
       </button>` : `
       <span class="pai-status-zone pai-automatic" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_97537c9c543ff9","Completes automatically") ?? "Completes automatically")}" title="${String(escapeHtml(completionExplainer))}"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i></span>`;
-    row.className = `pai-row pai-tone-${meta.tone || 'current'}${completed ? ' pai-completed' : ''}${future ? ' pai-future' : ''}${!completed && !future && itemIsActionable(item) ? ' pai-actionable' : ''}${!completed && prioritySortValue(item) > 0 ? ' pai-priority' : ''}${followUp ? ' pai-follow-up' : ''}`;
+    row.className = `pai-row pai-tone-${meta.tone || 'current'}${completed ? ' pai-completed' : ''}${future ? ' pai-future' : ''}${!completed && !future && itemIsActionable(item) ? ' pai-actionable' : ''}${!completed && prioritySortValue(item) > 0 ? ' pai-priority' : ''}${call ? ' pai-follow-up' : ''}`;
     row.dataset.actionItemId = itemId(item);
     row.setAttribute('data-fm-tooltip-html', tooltipHtml(item, text));
     row.innerHTML = `
       ${leadingControl}
       <span class="pai-text">
-        <span class="pai-title">${followUp ? ("<i class=\"fas fa-phone pai-follow-up-icon\" title=\"" + (globalThis.PlatformLanguage?.htmlText("platform-action-items","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up") + "\" aria-label=\"" + (globalThis.PlatformLanguage?.htmlText("platform-action-items","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up") + "\"></i>") : ''}${!completed && prioritySortValue(item) > 0 ? ("<i class=\"fas fa-flag pai-flag\" title=\"" + (globalThis.PlatformLanguage?.htmlText("platform-action-items","m_6484e03a4531ae","Priority") ?? "Priority") + "\"></i>") : ''}${escapeHtml(text.title)}</span>
+        <span class="pai-title">${call ? ("<i class=\"fas fa-phone pai-follow-up-icon\" title=\"" + (globalThis.PlatformLanguage?.htmlText("platform-action-items","call_todo","Call") ?? "Call") + "\" aria-label=\"" + (globalThis.PlatformLanguage?.htmlText("platform-action-items","call_todo","Call") ?? "Call") + "\"></i>") : ''}${!completed && prioritySortValue(item) > 0 ? ("<i class=\"fas fa-flag pai-flag\" title=\"" + (globalThis.PlatformLanguage?.htmlText("platform-action-items","m_6484e03a4531ae","Priority") ?? "Priority") + "\"></i>") : ''}${escapeHtml(text.title)}</span>
         ${text.stub ? `<span class="pai-stub">${escapeHtml(text.stub)}</span>` : ''}
       </span>
       <span class="pai-meta">${escapeHtml(meta.text)}</span>
@@ -1365,7 +1372,7 @@
     }
 
     function configuredFollowUps(){
-      return followUpConfig || { label:(globalThis.PlatformLanguage?.text("platform-action-items","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up"), default_time:'', quick_options:[{id:'one_day',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_8441977801a24a","1 day") ?? "1 day"),amount:1,unit:'days'},{id:'two_days',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_7a359eeea665a9","2 days") ?? "2 days"),amount:2,unit:'days'},{id:'one_week',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_54b3cb847f34e8","1 week") ?? "1 week"),amount:1,unit:'weeks'},{id:'one_month',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_48052eca696251","1 month") ?? "1 month"),amount:1,unit:'months'}], retry_policy:{enabled:true,triggers:['voicemail','no_answer','manual_follow_up'],after_last:'repeat_last',steps:[{id:'day_1',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_77908544a07e3e","Day 1") ?? "Day 1"),amount:1,unit:'days'},{id:'day_2',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_a384a1eab38925","Day 2") ?? "Day 2"),amount:1,unit:'days'},{id:'day_3',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_c2feb613d465e8","Day 3") ?? "Day 3"),amount:1,unit:'days'},{id:'day_5',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_db418c4e25b6f4","Day 5") ?? "Day 5"),amount:2,unit:'days'},{id:'weekly',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_d66730452e144d","Then weekly") ?? "Then weekly"),amount:1,unit:'weeks'}]}, outcomes:[{id:'follow_up',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_d9420394906975","Follow up again") ?? "Follow up again"),action:'reschedule',color:'#2e90fa'},{id:'scheduled',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_da42e64e20d9f0","Appointment scheduled") ?? "Appointment scheduled"),action:'scheduled',color:'#12b76a'},{id:'lost',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_235d86f4916a45","Lost") ?? "Lost"),action:'lost',color:'#f04438'}] };
+      return followUpConfig || { label:(globalThis.PlatformLanguage?.text("platform-action-items","call_todo","Call") ?? "Call"), default_time:'', quick_options:[{id:'one_day',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_8441977801a24a","1 day") ?? "1 day"),amount:1,unit:'days'},{id:'two_days',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_7a359eeea665a9","2 days") ?? "2 days"),amount:2,unit:'days'},{id:'one_week',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_54b3cb847f34e8","1 week") ?? "1 week"),amount:1,unit:'weeks'},{id:'one_month',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_48052eca696251","1 month") ?? "1 month"),amount:1,unit:'months'}], retry_policy:{enabled:true,triggers:['voicemail','no_answer','manual_follow_up'],after_last:'repeat_last',steps:[{id:'day_1',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_77908544a07e3e","Day 1") ?? "Day 1"),amount:1,unit:'days'},{id:'day_2',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_a384a1eab38925","Day 2") ?? "Day 2"),amount:1,unit:'days'},{id:'day_3',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_c2feb613d465e8","Day 3") ?? "Day 3"),amount:1,unit:'days'},{id:'day_5',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_db418c4e25b6f4","Day 5") ?? "Day 5"),amount:2,unit:'days'},{id:'weekly',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_d66730452e144d","Then weekly") ?? "Then weekly"),amount:1,unit:'weeks'}]}, outcomes:[{id:'follow_up',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_d9420394906975","Follow up again") ?? "Follow up again"),action:'reschedule',color:'#2e90fa'},{id:'scheduled',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_da42e64e20d9f0","Appointment scheduled") ?? "Appointment scheduled"),action:'scheduled',color:'#12b76a'},{id:'lost',label:(globalThis.PlatformLanguage?.text("platform-action-items","m_235d86f4916a45","Lost") ?? "Lost"),action:'lost',color:'#f04438'}] };
     }
 
     function quickFollowUpDate(option){
@@ -1402,7 +1409,7 @@
     function policyFollowUpDate(item){
       const config=configuredFollowUps(),policy=config.retry_policy||{},steps=Array.isArray(policy.steps)?policy.steps:[];
       if(policy.enabled===false||!(policy.triggers||[]).includes('manual_follow_up')||!steps.length)return null;
-      const followUp=item?.metadata?.follow_up||{};
+      const followUp=itemCall(item)||{};
       const currentIndex=Number.isInteger(Number(followUp.policy_step_index))?Number(followUp.policy_step_index):-1;
       let index=currentIndex+1;if(index>=steps.length){if(policy.after_last==='stop')return null;index=steps.length-1;}
       const date=quickFollowUpDate(steps[index]);
@@ -1441,11 +1448,12 @@
 
     function followUpOutcomeMarkup(){
       const config=configuredFollowUps();
-      return `<div class="pai-dispo-label">${((v0) => globalThis.PlatformLanguage?.htmlText("platform-action-items","m_a9f7741cb25d8c",`${v0} outcome`,{v0}) ?? `${v0} outcome`)(escapeHtml(config.label||'Follow-up'))}</div><div class="pai-dispo-row pai-dispo-outcomes">${String((config.outcomes||[]).map((outcome)=>`<button style="--choice:${escapeHtml(outcome.color||'#64748b')}" data-follow-outcome="${escapeHtml(outcome.id)}" data-follow-action="${escapeHtml(outcome.action)}">${escapeHtml(outcome.label)}</button>`).join(''))}</div><div class="pai-dispo-next" data-dispo-next hidden aria-hidden="true"></div>`;
+      return `<div class="pai-dispo-label">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_8ea60ad82dc43f","Call result") ?? "Call result")}</div><div class="pai-dispo-row pai-dispo-outcomes">${String((config.outcomes||[]).map((outcome)=>`<button style="--choice:${escapeHtml(outcome.color||'#64748b')}" data-follow-outcome="${escapeHtml(outcome.id)}" data-follow-action="${escapeHtml(outcome.action)}">${escapeHtml(outcome.label)}</button>`).join(''))}<button style="--choice:#12b76a" data-call-done>${(globalThis.PlatformLanguage?.htmlText("platform-action-items","call_done","Done") ?? "Done")}</button></div><div class="pai-dispo-next" data-dispo-next hidden aria-hidden="true"></div>`;
     }
 
     function bindFollowUpOutcome(disposition,item,controller){
       const next=disposition.querySelector('[data-dispo-next]');
+      disposition.querySelector('[data-call-done]')?.addEventListener('click',async(event)=>{event.currentTarget.disabled=true;await complete(orgId,itemId(item),{reason:'done'},{reload:false});await controller.load({quiet:true});});
       disposition.querySelectorAll('[data-follow-outcome]').forEach((button)=>button.addEventListener('click',async()=>{
         disposition.querySelectorAll('[data-follow-outcome]').forEach((choice)=>choice.classList.toggle('is-selected',choice===button));
         const action=button.dataset.followAction;
@@ -1461,7 +1469,7 @@
         }
         const config=configuredFollowUps();
         const policy=policyFollowUpDate(item);
-        next.innerHTML=`<div class="pai-dispo-label">${((v0) => globalThis.PlatformLanguage?.htmlText("platform-action-items","m_60e2d51aed36ce",`Schedule next ${v0}`,{v0}) ?? `Schedule next ${v0}`)(escapeHtml(config.label||'follow-up'))}</div><div class="pai-dispo-row pai-dispo-quick">${String((config.quick_options||[]).map((option)=>`<button data-follow-quick="${escapeHtml(option.id)}">${escapeHtml(option.label)}</button>`).join(''))}</div><div class="pai-dispo-custom">${String(followUpDateControlMarkup('data-follow-custom',policy?.dueAt||'','Custom follow-up date'))}<button data-follow-custom-save>${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_fc05a804bd034c","Schedule") ?? "Schedule")}</button></div>`;
+        next.innerHTML=`<div class="pai-dispo-label">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","call_again_on","Call again on") ?? "Call again on")}</div><div class="pai-dispo-row pai-dispo-quick">${String((config.quick_options||[]).map((option)=>`<button data-follow-quick="${escapeHtml(option.id)}">${escapeHtml(option.label)}</button>`).join(''))}</div><div class="pai-dispo-custom">${String(followUpDateControlMarkup('data-follow-custom',policy?.dueAt||'','Another day'))}<button data-follow-custom-save>${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_fc05a804bd034c","Schedule") ?? "Schedule")}</button></div>`;
         openDispositionNext(next);
         bindFollowUpAddTime(next,'[data-follow-custom]');
         next.querySelectorAll('[data-follow-quick]').forEach((quickButton)=>quickButton.addEventListener('click',async()=>{const option=(config.quick_options||[]).find((entry)=>entry.id===quickButton.dataset.followQuick);quickButton.disabled=true;await PlatformAPI.actionItems.followUpOutcome(orgId,itemId(item),{outcome:button.dataset.followOutcome,due_at:followUpDueValue(quickFollowUpDate(option)),policy_trigger:'manual_follow_up'});await controller.load({quiet:true});}));
@@ -1473,7 +1481,7 @@
       items.forEach((item) => {
         const row = renderRow(item, { showProjectContext: options.showProjectContext, ...toneOptions, now: new Date() });
         const hasDisposition = cleanText(item?.kind) === 'sales_contact';
-        const followUpDisposition = isFollowUpItem(item);
+        const followUpDisposition = isCallItem(item);
         const disposition = hasDisposition || followUpDisposition ? document.createElement('div') : null;
         if (disposition) {
           disposition.className = 'pai-dispo';
@@ -1523,7 +1531,7 @@
           const next = disposition.querySelector('[data-dispo-next]');
           const followUpChoices = () => {
             const config=configuredFollowUps();
-            next.innerHTML = `<div class="pai-dispo-label">${((v0) => globalThis.PlatformLanguage?.htmlText("platform-action-items","m_f6c680ed795324",`Schedule ${v0}`,{v0}) ?? `Schedule ${v0}`)(escapeHtml(config.label||'follow-up'))}</div><div class="pai-dispo-row pai-dispo-quick">${String((config.quick_options||[]).map((option)=>`<button data-followup="${escapeHtml(option.id)}">${escapeHtml(option.label)}</button>`).join(''))}</div><div class="pai-dispo-custom">${String(followUpDateControlMarkup('data-followup-time','','Custom follow-up date'))}<button data-followup="custom">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_fc05a804bd034c","Schedule") ?? "Schedule")}</button></div>`;
+            next.innerHTML = `<div class="pai-dispo-label">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","call_again_on","Call again on") ?? "Call again on")}</div><div class="pai-dispo-row pai-dispo-quick">${String((config.quick_options||[]).map((option)=>`<button data-followup="${escapeHtml(option.id)}">${escapeHtml(option.label)}</button>`).join(''))}</div><div class="pai-dispo-custom">${String(followUpDateControlMarkup('data-followup-time','','Another day'))}<button data-followup="custom">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_fc05a804bd034c","Schedule") ?? "Schedule")}</button></div>`;
             openDispositionNext(next);
             bindFollowUpAddTime(next,'[data-followup-time]');
             next.querySelectorAll('[data-followup]').forEach((button) => button.addEventListener('click', async () => {
@@ -1532,7 +1540,7 @@
               const projectId = projectIdForAction(item);
               if (!projectId || !dueAt) return;
               button.disabled = true;
-              await PlatformAPI.actionItems.create(orgId,{kind:'follow_up',title:config.default_title||'Follow-up call',due_at:dueAt,project_id:projectId,assigned_user_ids:item.assigned_user_ids||[],assigned_role_ids:item.assigned_role_ids||[],metadata:{type_tags:['follow_up'],follow_up:{channel:'call',origin:'sales_contact'}}});
+              await PlatformAPI.actionItems.create(orgId,{kind:'follow_up',title:config.default_title||'Follow-up call',due_at:dueAt,project_id:projectId,assigned_user_ids:item.assigned_user_ids||[],assigned_role_ids:item.assigned_role_ids||[],metadata:{call:{origin:'sales_contact'}}});
               await complete(orgId,itemId(item),{reason:'follow_up_scheduled',outcome:'follow_up'},{reload:false});
               await controller.load({ quiet:true });
             }));
@@ -1955,7 +1963,7 @@
   });
 
   registerKind('follow_up', {
-    label: (globalThis.PlatformLanguage?.text("platform-action-items","m_cfc813aecc8dd9","Follow-up") ?? "Follow-up"),
+    label: (globalThis.PlatformLanguage?.text("platform-action-items","call_todo","Call") ?? "Call"),
     orderKey: '05_follow_up',
     open(item){
       return openProjectAction(item, item?.frontend_action || {}, 'map');

@@ -4,8 +4,8 @@ import type { PlatformAuthContext } from "../platform/auth.js";
 import { hasPermission, requirePlatformAuth } from "../platform/auth.js";
 import { badRequest, forbidden, notFound } from "../platform/errors.js";
 import { listDocuments, readDocument, type JsonObject } from "../platform/storage.js";
-import { createFollowUpTodo, isFollowUpWorkNode, resolveFollowUpOutcome } from "../work/followups.js";
-import { listWorkTodos, patchWorkNode } from "../work/service.js";
+import { createFollowUpTodo, isMadeTodo, MADE_TODO_SOURCES, resolveFollowUpOutcome, todoCall } from "../work/followups.js";
+import { listWorkTodos, patchWorkNode, transitionWorkNode } from "../work/service.js";
 import { readNodeRecord } from "../work/storage.js";
 import { resolveAccessProfile } from "./access.js";
 import { assignedSalesAppointmentEvents } from "./assignment_scope.js";
@@ -208,7 +208,7 @@ async function allAssignedAppointments(orgId: string, actor: SalesActor) {
 
 function todoView(node: JsonObject, mine: boolean) {
   const metadata = asObject(node.metadata);
-  const followUp = asObject(metadata.follow_up);
+  const call = todoCall(node);
   return {
     id: cleanText(node.id),
     title: cleanText(node.title),
@@ -217,8 +217,8 @@ function todoView(node: JsonObject, mine: boolean) {
     due_at: cleanText(node.due_at),
     priority: Number(node.priority || 0),
     project_id: cleanText(node.project_id),
-    channel: cleanText(followUp.channel || "call") || "call",
-    origin: cleanText(followUp.origin),
+    channel: call ? "call" : "",
+    origin: cleanText(call?.origin || metadata.origin),
     assigned_user_ids: asArray(node.assigned_user_ids).map(cleanText).filter(Boolean),
     assigned_role_ids: asArray(node.assigned_role_ids).map(cleanText).filter(Boolean),
     mine
@@ -250,9 +250,10 @@ async function salesFollowUps(orgId: string, actor: SalesActor) {
     role_ids: roleTokens,
     resource_group_ids: [],
     include_unassigned: false,
-    include_completed: false
+    include_completed: false,
+    plan_source_types: MADE_TODO_SOURCES
   })) as JsonObject[];
-  const followUps = todos.filter((node) => isFollowUpWorkNode(node));
+  const followUps = todos;
   const mine = followUps.filter((node) => asArray(node.assigned_user_ids).map(cleanText).includes(actor.ctx.userId));
   const mineIds = new Set(mine.map((node) => cleanText(node.id)));
   const unclaimed = followUps.filter((node) => !mineIds.has(cleanText(node.id)));
@@ -328,9 +329,10 @@ export const registerSalesApi: FastifyPluginAsync = async (app) => {
       role_ids: roleTokens,
       resource_group_ids: [],
       include_unassigned: false,
-      include_completed: false
+      include_completed: false,
+      plan_source_types: MADE_TODO_SOURCES
     })) as JsonObject[];
-    const followups = todos.filter((node) => isFollowUpWorkNode(node)).map((node) =>
+    const followups = todos.map((node) =>
       todoView(node, asArray(node.assigned_user_ids).map(cleanText).includes(actor.ctx.userId)));
     const contact = projectPrimaryContact(project);
     return {
@@ -376,7 +378,7 @@ export const registerSalesApi: FastifyPluginAsync = async (app) => {
     const actor = await requireSalesActor(request, orgId, "sales.followups.manage", true);
     const body = requestBody(request);
     const title = cleanText(body.title);
-    if (!title) throw badRequest("follow_up_title_required", "A follow-up title is required.");
+    if (!title) throw badRequest("follow_up_title_required", "Say what needs to be done.");
     const result = await createFollowUpTodo(orgId, {
       project_id: cleanText(body.project_id || body.projectId),
       title,
@@ -398,8 +400,8 @@ export const registerSalesApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const actor = await requireSalesActor(request, orgId, "sales.followups.manage", true);
     const node = (await readNodeRecord(orgId, getParam(request.params, "nodeId")));
-    if (!node || !isFollowUpWorkNode(node) || !followUpVisibleToActor(node, actor)) {
-      throw notFound("follow_up_not_found", "This follow-up was not found or is not available to this user.");
+    if (!node || !(await isMadeTodo(orgId, node)) || !followUpVisibleToActor(node, actor)) {
+      throw notFound("follow_up_not_found", "This to-do was not found or is not available to this user.");
     }
     const assigned = [...new Set([...asArray(node.assigned_user_ids).map(cleanText).filter(Boolean), actor.ctx.userId])];
     const updated = await patchWorkNode(orgId, cleanText(node.id), { assigned_user_ids: assigned });
@@ -410,10 +412,14 @@ export const registerSalesApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const actor = await requireSalesActor(request, orgId, "sales.followups.manage", true);
     const node = (await readNodeRecord(orgId, getParam(request.params, "nodeId")));
-    if (!node || !isFollowUpWorkNode(node) || !followUpVisibleToActor(node, actor)) {
-      throw notFound("follow_up_not_found", "This follow-up was not found or is not available to this user.");
+    if (!node || !(await isMadeTodo(orgId, node)) || !followUpVisibleToActor(node, actor)) {
+      throw notFound("follow_up_not_found", "This to-do was not found or is not available to this user.");
     }
     const body = requestBody(request);
+    if (cleanText(body.outcome_id || body.outcome) === "done") {
+      const completed = await transitionWorkNode(orgId, cleanText(node.id), "completed", { reason: "done", actor_user_id: actor.ctx.userId });
+      return { ok: true, outcome: { id: "done", action: "done" }, completed, successor: null };
+    }
     const result = await resolveFollowUpOutcome(orgId, cleanText(node.id), {
       ...body,
       actor_user_id: actor.ctx.userId,

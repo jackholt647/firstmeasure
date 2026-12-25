@@ -48,7 +48,7 @@ import { evaluateConditions } from "../work/conditions.js";
 import { VISIT_WORKFLOW_KIND, type LibraryVisitWorkflow } from "../config-library/kinds/visit_workflow.js";
 import { CREW_JOB_COLUMNS, CREW_JOB_STAGES, CREW_JOB_TILE_KINDS } from "../platform/overview/layout.js";
 import { emitWorkEvent } from "../work/engine.js";
-import { createFollowUpTodo } from "../work/followups.js";
+import { createFollowUpTodo, todoCall } from "../work/followups.js";
 import { listWorkTodos, transitionWorkNode } from "../work/service.js";
 import { listNodeRecords, listPlanRecords, readNodeRecord } from "../work/storage.js";
 import { eventEquipment, eventPrimaryAssignee } from "../scheduling/event-model.js";
@@ -1622,7 +1622,7 @@ async function crewVisitView(orgId: string, projectId: string, assigned: Awaited
     publicProjectDetail(orgId, project, assigned.events)
   ]);
   const followUps = nodes
-    .filter((node) => cleanText(asObject(node.metadata).kind) === "follow_up")
+    .filter((node) => !!cleanText(asObject(node.metadata).visit_event_id) || !!todoCall(node))
     .map((node) => ({ id:cleanText(node.id), title:cleanText(node.title || "Customer follow-up"), status:cleanText(node.status), due_at:cleanText(node.due_at) }));
   const contact = projectPrimaryContact(project);
   const routing = asObject(event.routing);

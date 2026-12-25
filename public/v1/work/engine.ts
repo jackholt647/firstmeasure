@@ -114,7 +114,7 @@ async function projectForEvent(event: JsonObject, plan: JsonObject): Promise<Jso
  * The contact an event is about: a contact event names it; for a project event it is the project's primary
  * contact, read only when a rule or binding mentions `contact` (docs/architecture/automation-authoring.md).
  */
-async function contactForEvent(event: JsonObject, project: JsonObject): Promise<JsonObject> {
+export async function contactForEvent(event: JsonObject, project: JsonObject): Promise<JsonObject> {
   const orgId = cleanText(event.organization_id);
   let contactId = cleanText(asObject(event.payload).contact_id || asObject(event.context).contact_id);
   if (!contactId && cleanText(project.id)) {

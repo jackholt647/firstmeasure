@@ -30,11 +30,11 @@ Node statuses are `pending`, `blocked`, `ready`, `active`, `completed`, `skipped
 
 Branch configuration controls the displayed words for `phase`, `stage`, `task`, and `board`; those labels do not alter the stored shape.
 
-## Follow-ups
+## Calls and other things to do later
 
-Follow-ups are not a parallel task model. They are dated actionable Work nodes with `metadata.kind: "follow_up"` and the `follow_up` value in `metadata.type_tags`. Any feature can recognize the tag while completion, assignment, postponement, and list visibility continue to use the normal Work runtime.
+Nothing here is a follow-up type of work. Something to do later is a dated manual to-do. When it is a call it also carries `metadata.call` (who, which number, which try) and waits on a call list ([to-dos](../../../docs/architecture/todos.md), "Calls to make").
 
-The branch Work configuration defines follow-up terminology, default title/time, quick reschedule intervals, an ordered automatic contact cadence, and the `reschedule`, `scheduled`, and `lost` outcomes. The cadence can apply independently to voicemail, no-answer, and the manual follow-up outcome; its final interval can repeat or stop. Tagged nodes must be completed through an outcome. Rescheduling creates a successor tagged node that records its cadence step, a sales appointment event can complete the node automatically, and a lost outcome can move its project to the configured stage. The CRM Follow-up Calls list is a projection of due tagged nodes.
+The branch Work configuration (`follow_ups`) defines the default title and time, quick intervals, the ordered retry cadence, the list calls go on, and the `reschedule`, `scheduled` and `lost` outcomes. Outcomes are for calls; any to-do, a call included, can simply be marked done. Calling again closes this to-do and makes the next one with its cadence step, a booked sales appointment closes it, and a lost outcome closes the project as lost.
 
 ## Automations
 

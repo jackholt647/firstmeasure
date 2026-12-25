@@ -284,9 +284,7 @@
 .fmcm .fmcm-list-pills>button[aria-selected="true"]{border-color:color-mix(in srgb,var(--cm-accent) 45%,var(--cm-line));background:color-mix(in srgb,var(--cm-accent) 10%,#fff);color:var(--cm-readable)}
 .fmcm-list-pill-count{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:rgba(15,23,42,.08);font-size:10px}
 }
-/* GP-693: a follow-up row: what kind it is, then its words, then its buttons stacked on the right, at every width. */
-.fmcm-followup-place{display:block;margin-top:2px;font-size:13px;color:var(--cm-ink);overflow-wrap:anywhere}
-.fmcm-overdue{color:#b42318;font-weight:600}
-.fmcm-row-actions{display:flex;gap:6px;flex:none;margin-left:auto}
-.fmcm .fmcm-row-actions>button{width:36px;padding:0}
-@media(max-width:600px){.fmcm .fmcm-list-item.fmcm-followup-row{flex-wrap:nowrap;align-items:center}.fmcm-followup-row .fmcm-item-text{flex:1 1 0}.fmcm-row-actions{flex-direction:column}}
+/* A call list's later part: the calls waiting for their day, under the ones to make now. */
+.fmcm-list-later{display:flex;align-items:center;gap:6px;margin:0;padding:10px 18px 6px;border-bottom:1px solid var(--fm-border,#edf0f3);font-size:11px;font-weight:650;color:var(--fm-text-3,#62758b)}
+.fmcm-list-later span{font-weight:500}
+.fmcm-call-row.is-upcoming .fmcm-avatar{opacity:.6}

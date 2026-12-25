@@ -128,6 +128,7 @@
     feed(orgId, projectId, params){ return request(projectPath(orgId, projectId, '/feed') + query(params)); },
     // Org-wide (the global communications center)
     inbox(orgId, params){ return request(`organizations/${enc(orgId)}/inbox${query(params)}`); },
+    upcoming(orgId){ return request(`organizations/${enc(orgId)}/upcoming`); },
     orgFeed(orgId, params){ return request(`organizations/${enc(orgId)}/feed${query(params)}`); },
     conversation(orgId, conversationId){ return request(`organizations/${enc(orgId)}/conversations/${enc(conversationId)}`); },
     reply(orgId, conversationId, body){ return request(`organizations/${enc(orgId)}/conversations/${enc(conversationId)}/reply`, { method:'POST', body:object(body) }); },

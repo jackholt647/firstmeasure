@@ -26,7 +26,7 @@ test('Calls consumes configured tagged follow-ups instead of project follow-up f
 });
 
 test('Today renders and resolves follow-up to-dos through the shared outcome API', () => {
-  assert.match(actionItems, /type_tags/);
+  assert.match(actionItems, /metadata\.call/);
   assert.match(actionItems, /pai-follow-up-icon/);
   assert.doesNotMatch(actionItems, /pai-follow-up-badge|border-left:3px solid #7f56d9|#f9f5ff/);
   assert.match(actionItems, /followUpOutcome/);
@@ -93,6 +93,6 @@ test('CRM settings expose terminology, quick options, and standard outcomes', ()
 
 test('mobile sales follow-up projection consumes tagged Work to-dos', () => {
   assert.match(mobile, /API\.work\?\.todos/);
-  assert.match(mobile, /metadata\.type_tags/);
+  assert.match(mobile, /metadata\.call/);
   assert.doesNotMatch(mobile, /project\.follow_up_at|project\.followup_at|project\.next_follow_up_at/);
 });

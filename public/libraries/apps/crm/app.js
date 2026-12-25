@@ -702,7 +702,7 @@
     }
     /** "1 lead", "12 leads": the collection's own words, from the terminology catalog. */
     function countLabel(collection, n){
-      const nouns = { opportunities: [['crm.lead', 'Lead'], ['crm.leads', 'Leads']], contacts: [['contacts.contact', 'Contact'], ['contacts.contacts', 'Contacts']], follow_ups: [['', L('follow_up', 'Follow-up')], ['crm.follow_ups', 'Follow-ups']], appointments: [['crm.appointment', 'Appointment'], ['crm.appointments', 'Appointments']], projects: [['projects.project', 'Project'], ['projects.projects', 'Projects']] }[collection] || [['', ''], ['', '']];
+      const nouns = { opportunities: [['crm.lead', 'Lead'], ['crm.leads', 'Leads']], contacts: [['contacts.contact', 'Contact'], ['contacts.contacts', 'Contacts']], follow_ups: [['', L('one_todo', 'To-do')], ['crm.follow_ups', 'To-dos']], appointments: [['crm.appointment', 'Appointment'], ['crm.appointments', 'Appointments']], projects: [['projects.project', 'Project'], ['projects.projects', 'Projects']] }[collection] || [['', ''], ['', '']];
       if (collection === 'outreach') return '';
       const [key, fallback] = nouns[n === 1 ? 0 : 1];
       return `${Number(n).toLocaleString()} ${term(key, fallback).toLowerCase()}`;
@@ -2099,7 +2099,7 @@
               ${row.source_id || project.lead_source ? `<div class="crm-f"><dt>${esc(term('crm.source', 'Source'))}</dt><dd>${esc(text(project.lead_source?.source_path) || text(project.lead_source?.provider || project.lead_source?.kind || project.source).replace(/_/g, ' ') || '—')}</dd></div>` : ''}
               ${row.value_cents ? `<div class="crm-f"><dt>${esc(L('value', 'Value'))}</dt><dd>${esc(money(row.value_cents))}</dd></div>` : ''}
               ${row.next_appointment_at ? `<div class="crm-f"><dt>${esc(term('crm.next_appointment', 'Next appointment'))}</dt><dd>${esc(fullDate(row.next_appointment_at))}</dd></div>` : ''}
-              ${row.next_follow_up_at ? `<div class="crm-f"><dt>${esc(L('next_follow_up', 'Next follow-up'))}</dt><dd>${esc(when(row.next_follow_up_at))}</dd></div>` : ''}
+              ${row.next_follow_up_at ? `<div class="crm-f"><dt>${esc(L('next_todo', 'Next to-do'))}</dt><dd>${esc(when(row.next_follow_up_at))}</dd></div>` : ''}
               ${life.sold_at ? `<div class="crm-f"><dt>${esc(L('won', 'Won'))}</dt><dd>${esc(fullDate(life.sold_at))}</dd></div>` : ''}
               ${row.feedback_rating != null && row.feedback_rating !== '' ? `<div class="crm-f"><dt>${esc(term('feedback.rating', 'Rating'))}</dt><dd><span class="crm-stars" aria-label="${esc(L('rating_of', '{n} out of 5', { n: row.feedback_rating }))}">${'★'.repeat(Math.max(0, Math.min(5, Math.round(Number(row.feedback_rating) || 0))))}${'☆'.repeat(5 - Math.max(0, Math.min(5, Math.round(Number(row.feedback_rating) || 0))))}</span></dd></div>` : ''}
               ${project.address && project.address !== contact?.address ? `<div class="crm-f wide"><dt>${esc(L('address', 'Address'))}</dt><dd>${esc(project.address)}</dd></div>` : ''}

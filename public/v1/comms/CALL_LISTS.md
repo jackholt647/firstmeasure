@@ -25,7 +25,7 @@ Call lists are durable, organization-scoped CRM objects. A list owns presentatio
 
 An empty assignment means organization-wide visibility. If users or roles are present, the queue endpoint returns the list only to matching callers. Managers and administrative tools can pass `include_all: true` when an unfiltered view is authorized by the caller.
 
-For backward compatibility, the queue read ensures the `new_leads`, `follow_ups`, and `new_customers` list objects exist. `new_leads` is synchronized from current project stage, while `new_customers` is populated by scope automation rather than stage inference. The `follow_ups` list is a read projection of open, due Work nodes tagged `follow_up`; it does not own separate follow-up state. Legacy project follow-up date fields are migrated into tagged Work nodes and cleared when the queue synchronizes.
+For backward compatibility, the queue read ensures the `new_leads` and `new_customers` list objects exist. `new_leads` is synchronized from current project stage, while `new_customers` is populated by scope automation rather than stage inference. Legacy project follow-up date fields are migrated into calls to make and cleared when the queue synchronizes.
 
 ## Lists of any kind
 
@@ -33,7 +33,7 @@ A call list is one kind of **list** ([list actions](../../../docs/architecture/l
 
 | `list_kind` | What an entry is | Worked with |
 |---|---|---|
-| `call` (the default; every list made before this) | a call | the Calls tab, the CRM's follow-ups, the list runner |
+| `call` (the default; every list made before this) | a call | the Calls tab, the CRM's to-dos, the list runner |
 | `mixed` | a worklist entry: call, text, email or skip | the list runner |
 | `flow` | one run of the list's `flow_id` | the list runner, which plays the flow |
 
@@ -69,11 +69,15 @@ A call on a call-list entry is still recorded by the disposition route below; a 
 
 The `crm` provider publishes `lists` and `list_entries` (read-only, filtered by the same visibility). The assistant has `crm_lists`, `crm_list_create` (from a view definition or rows) and `crm_list_add`, which run through `comms/lists.ts` as the person. Run `tests/lists.test.ts` and `tests/list-runner-browser.test.mjs` for changes here.
 
-## Follow-ups
+## Calls due later
 
-A follow-up is a normal dated Work to-do with `metadata.kind: "follow_up"` and `metadata.type_tags` containing `follow_up`. It is checked off through the configured follow-up outcome API rather than through an independent Calls-only record. Rescheduling completes the current node and creates an assigned successor node, booking a sales appointment completes it through the project event trigger, and the lost outcome updates the project stage before completion.
+There is no follow-ups list. A call to make later is an ordinary entry on an ordinary list with a due date, and an ordinary to-do beside it for the person it is assigned to ([to-dos](../../../docs/architecture/todos.md), "Calls to make"); the entry names the to-do in `work_node_id` and `metadata.call_todo_id`, and closing either closes the other. A call worked from a list stays on that list, so its attempts keep counting; any other goes on the list the Work configuration names (`follow_ups.call_list`, "Call backs").
 
-Company Settings stores the shared label, default title/time, quick reschedule intervals, automatic retry cadence, outcome terminology, and scheduled/lost stage mappings in the Work configuration. The retry cadence is an ordered set of waits used after voicemail, no-answer, and optionally a manual follow-up outcome. Calls and the Today to-do list consume the same configuration and the same node state.
+Until it is due an entry is `upcoming`: listed under Upcoming with its day, not `ready`, and left out of power dialing, but it can still be opened and called. `POST /organizations/:orgId/call-list-entries/:entryId/due` moves it.
+
+Company Settings stores the quick intervals, the retry cadence and the outcomes in the Work configuration. The cadence is an ordered set of waits used after voicemail, no answer and, when chosen, a manual "call again". Lists, Today and the CRM read the same configuration.
+
+Records from before December 24, 2026 (`metadata.kind: "follow_up"`) are converted when the call queue is read: a call moves to a list, anything else becomes a plain to-do.
 
 ## Company settings
 

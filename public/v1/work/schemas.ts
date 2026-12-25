@@ -95,6 +95,7 @@ export const followUpConfigurationSchema = jsonObjectSchema.extend({
   label: z.string().trim().min(1).max(120).default("Follow-up"),
   default_title: z.string().trim().min(1).max(500).default("Follow-up call"),
   default_time: z.string().trim().regex(/^(?:|(?:[01]\d|2[0-3]):[0-5]\d)$/).default(""),
+  call_list: z.object({ key: z.string().trim().min(1).max(120), title: z.string().trim().min(1).max(250) }).default({ key: "call_backs", title: "Call backs" }),
   quick_options: z.array(followUpQuickOptionSchema).min(1).max(20),
   retry_policy: followUpRetryPolicySchema,
   outcomes: z.array(followUpOutcomeSchema).min(3).max(20)

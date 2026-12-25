@@ -117,7 +117,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual([created.view.visibility, created.view.owner_user_id], ["private", userId]);
   let views = (await client.request("GET", `${base}/views`)).views;
   // A board per sales pipeline joins these when there are several (list-actions.test.ts covers them).
-  assert.deepEqual(views.filter((v: any) => v.pinned && !v.id.startsWith("view_pipeline_")).map((v: any) => v.name).sort(), ["Follow-ups due", "Lead pipeline", "My Contacts", "My Projects", "My follow-ups", "New leads", "Pipeline", "Upcoming appointments"], "the base views install themselves; pinned ones show for everyone");
+  assert.deepEqual(views.filter((v: any) => v.pinned && !v.id.startsWith("view_pipeline_")).map((v: any) => v.name).sort(), ["Lead pipeline", "My Contacts", "My Projects", "My follow-ups", "New leads", "Pipeline", "To-dos due", "Upcoming appointments"], "the base views install themselves; pinned ones show for everyone");
   assert.ok(views.some((v: any) => v.name === "All contacts" && !v.pinned), "a base view that is not pinned is under More views");
   // GP-720: the one-layout project and contact views (GP-700) are no longer installed; My Projects and My Contacts do it all.
   const retiredKeys = ["projects_map", "project_stages", "project_tiles", "contact_list", "contact_tiles"];

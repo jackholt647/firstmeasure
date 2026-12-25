@@ -4,7 +4,7 @@ import { can, hasPermission, requirePlatformAuth, type PlatformAuthContext } fro
 import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import { listNodeRecords } from "../work/storage.js";
-import { isFollowUpWorkNode } from "../work/followups.js";
+import { MADE_TODO_SOURCES } from "../work/followups.js";
 import { appointmentRows, contactRows, crmSources, followUpRows, opportunityRows, projectRows, CRM_COLLECTIONS, type CrmCollection } from "./records.js";
 import { canManageSharedViews, collectionPermission, deleteView, listViews, matchingRows, readView, runQuery, saveView, setViewPreference, viewDefinitionSchema } from "./views.js";
 import { readSourceCatalog, saveSourceCatalog, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
@@ -76,15 +76,15 @@ export async function collectionFor(ctx: PlatformAuthContext | null, orgId: stri
   if (collection === "appointments") return timing.time("appointment_rows", appointmentRows(src, ctx));
   const [catalog, touches, nodes, active] = await Promise.all([
     timing.time("source_catalog", readSourceCatalog(orgId)), timing.time("last_results", lastResults(orgId)),
-    // Only follow-up nodes and stage nodes are used below: the SQL narrows to rows that can be one, the filters decide.
-    timing.time("open_nodes", listNodeRecords(orgId, { actionable: true, open_only: true, metadata_contains: "follow_up" })),
+    // The next thing to do on a project is a to-do somebody made (a call to make included), never a step of its scope.
+    timing.time("open_nodes", listNodeRecords(orgId, { actionable: true, open_only: true, plan_source_types: MADE_TODO_SOURCES })),
     timing.time("active_nodes", listNodeRecords(orgId, { status: "active", terminology_contains: "stage" }))
   ]);
   // When each plan reached the stage it is in (days in stage, GP-521), keyed by plan and stage.
   const stageEntered = new Map<string, string>();
   for (const node of active) if (text(node.terminology_key).endsWith("stage") && text(node.started_at || node.ready_at)) stageEntered.set(`${text(node.plan_id)}:${text(node.template_node_id)}`, text(node.started_at || node.ready_at));
   const followUps = new Map<string, string>();
-  for (const node of nodes.filter(isFollowUpWorkNode)) {
+  for (const node of nodes) {
     const at = text(node.due_at), projectId = text(node.project_id);
     if (projectId && at && (!followUps.get(projectId) || at < followUps.get(projectId)!)) followUps.set(projectId, at);
   }

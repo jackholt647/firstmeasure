@@ -239,7 +239,8 @@ test('conference capacity reserves pending supervisors and correlated events cle
     assert.equal((await f.detail()).call.state,'connected');
   }finally{f.close();}
 });
-test("call creation and wrap-up retries keep one attempt and one follow-up",async()=>{
+const madeTodos=async(orgId:string)=>(await import('../work/storage.js')).listNodeRecords(orgId,{open_only:true,show_in_todo_list:true,plan_source_types:['manual_todo']});
+test("call creation and wrap-up retries keep one attempt and one call to make",async()=>{
   const {c,orgId}=await owner();const base=`/v1/comms/organizations/${orgId}`;
   const input={operation_id:"idempotent-create",customer_name:"Avery",customer_number:"+12065550101"};
   const first=await c.request("POST",`${base}/calls`,input);const retry=await c.request("POST",`${base}/calls`,input);assert.equal(first.call.id,retry.call.id);
@@ -248,8 +249,8 @@ test("call creation and wrap-up retries keep one attempt and one follow-up",asyn
   await c.request("POST",`${base}/calls/${first.call.id}/wrap-up`,wrap);await c.request("POST",`${base}/calls/${first.call.id}/wrap-up`,wrap);
   await worker.processOneJob("test-worker");
   const detail=await c.request("GET",`${base}/calls/${first.call.id}`);assert.equal(detail.call.wrap_up_state,"saved");assert.equal(detail.call.notes,"");assert.equal(detail.call.connected_at,"");
-  const tasks=await c.request("GET",`${base}/follow-ups`);assert.equal(tasks.tasks.length,1);assert.equal(tasks.tasks[0].metadata.follow_up.call_id,first.call.id);
-  assert.deepEqual(tasks.tasks[0].external_triggers,[]);
+  const tasks=await madeTodos(orgId);assert.equal(tasks.length,1);assert.equal((tasks[0]!.metadata as any).call.call_id,first.call.id);
+  assert.deepEqual(tasks[0]!.external_triggers,[]);
   assert.equal((await c.request("GET",`${base}/calls`)).total,1);
 });
 test("draft revisions protect notes and a saved wrap-up cannot create another outcome",async()=>{
@@ -493,7 +494,7 @@ test('legacy migration is a dry run by default and imports an outcome once witho
   const {migrateLegacyCalls}=await import('../comms/calls/migration.js');
   assert.equal((await migrateLegacyCalls(orgId)).eligible,1);assert.equal((await store.listCalls(orgId)).total,0);
   assert.equal((await migrateLegacyCalls(orgId,true)).imported,1);assert.equal((await migrateLegacyCalls(orgId,true)).existing,1);
-  assert.equal((await store.listCalls(orgId)).calls[0]?.connected_at,'');assert.equal((await c.request('GET',`${base}/follow-ups`)).tasks.length,0);
+  assert.equal((await store.listCalls(orgId)).calls[0]?.connected_at,'');assert.equal((await madeTodos(orgId)).length,0);
 });
 
 test('warm transfer offers the teammate, reserves availability, and keeps the customer connected after handoff',async()=>{
@@ -617,7 +618,7 @@ test('keeping work open leaves a manual entry queued and a retry with a newer re
   const wrap={operation_id:'retry-new-revision',revision:second.revision,disposition:'no_answer',next_action:'follow_up',due_at:'2026-10-01'};
   await c.request('POST',`${base}/calls/${second.id}/wrap-up`,wrap);await worker.processOneJob('keep-open-worker','background',second.id);
   await c.request('POST',`${base}/calls/${second.id}/wrap-up`,{...wrap,revision:(await store.readCall(orgId,second.id)).revision});
-  assert.equal((await c.request('GET',`${base}/follow-ups`)).tasks.length,1);
+  assert.equal((await madeTodos(orgId)).length,1);
 });
 
 test('a number binding retry preserves its original route and refuses to overwrite an external reroute',async()=>{

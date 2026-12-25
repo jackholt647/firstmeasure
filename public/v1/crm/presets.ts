@@ -34,9 +34,9 @@ export const BASE_VIEWS: PresetView[] = [
   { key: "lead_pipeline", name: "Lead pipeline", collection: "opportunities", pinned: true, definition: {
     filter: all(any("state", ["new_lead", "open"])), layout: "pipeline", layouts: ["pipeline"], group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
     icon: "fa-diagram-next", description: "Every lead in the pipeline, stage by stage, and where they go next." } },
-  { key: "follow_ups_due", name: "Follow-ups due", collection: "follow_ups", pinned: true, definition: {
+  { key: "follow_ups_due", name: "To-dos due", collection: "follow_ups", pinned: true, definition: {
     filter: all({ field: "due_at", operator: "before", value: "now+1d" }), layout: "list", layouts: ["list"], sort: [{ key: "due_at", dir: "asc" }],
-    icon: "fa-phone-volume", description: "Calls and follow-ups due today or overdue." } },
+    icon: "fa-phone-volume", description: "Calls and to-dos due today or overdue." } },
   { key: "upcoming_appointments", name: "Upcoming appointments", collection: "appointments", pinned: true, definition: {
     filter: all({ field: "upcoming", operator: "equals", value: true }), layout: "calendar", layouts: ["calendar", "list"], sort: [{ key: "start_at", dir: "asc" }],
     icon: "fa-calendar-check", description: "Booked appointments from now on." } },
@@ -264,7 +264,7 @@ export const INDUSTRY_PACKS = {
   in_home: { label: "In-home sales", scopes: ["in_home_sale"], description: "Set, sit and sell at the table, with a cancellation window before production." },
   home_services: { label: "Home services and repair", scopes: [], description: "Fast response, same-day visits and repeat customers." },
   appointments: { label: "Appointment businesses", scopes: [], description: "Clients who book visits, such as salons, clinics and studios. Booked and visited, and who is due back." },
-  general: { label: "Something else", scopes: [], description: "The base CRM: leads, follow-ups, appointments and sources." }
+  general: { label: "Something else", scopes: [], description: "The base CRM: leads, to-dos, appointments and sources." }
 } as const;
 export type IndustryPack = keyof typeof INDUSTRY_PACKS;
 export const isIndustryPack = (value: unknown): value is IndustryPack => typeof value === "string" && value in INDUSTRY_PACKS;
@@ -297,7 +297,7 @@ async function hasModule(orgId: string, moduleId: string) {
 }
 
 /** Base views whose default name changed after organizations had them (GP-700: "Projects map" is "Project map"). */
-export const RENAMED_BASE_VIEWS = [{ key: "projects_map", from: "Projects map", to: "Project map" }];
+export const RENAMED_BASE_VIEWS = [{ key: "projects_map", from: "Projects map", to: "Project map" }, { key: "follow_ups_due", from: "Follow-ups due", to: "To-dos due" }];
 /** Settings added to preset views after organizations had them (GP-700: Project tiles' tile setting; GP-732: the Dashboard opens the assistant; GP-715, GP-730 and GP-735: the layouts each offers). */
 export const ADDED_TO_BASE_VIEWS: { key: string; definition: Partial<ViewDefinition>; when?: Record<string, unknown> }[] = [
   { key: "dashboard", definition: { assistant_open: true } },

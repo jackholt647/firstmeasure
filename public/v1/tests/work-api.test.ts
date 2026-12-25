@@ -513,7 +513,7 @@ test("scope call-list automations create queues and dispositions complete their 
   assert.equal(after.columns.find((column: any) => column.key === "new_customers").tasks.length, 0);
 });
 
-test("tagged follow-up to-dos are the single source for Calls and configured outcomes", async () => {
+test("calls to make are ordinary to-dos on call lists: retries keep their entry, future ones are upcoming, results work", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
   const projectId = "project_canonical_follow_up";
@@ -548,9 +548,9 @@ test("tagged follow-up to-dos are the single source for Calls and configured out
     disposition: "no_answer",
     actor_email: "owner@example.test"
   });
-  assert.equal(firstAutomaticRetry.follow_up_result.successor.metadata.follow_up.policy_step_index, 0);
-  assert.equal(firstAutomaticRetry.follow_up_result.successor.metadata.follow_up.policy_step_label, "Three-day first retry");
-  assert.equal(firstAutomaticRetry.follow_up_result.successor.metadata.follow_up.policy_trigger, "no_answer");
+  assert.equal(firstAutomaticRetry.follow_up_result.successor.metadata.call.policy_step_index, 0);
+  assert.equal(firstAutomaticRetry.follow_up_result.successor.metadata.call.policy_step_label, "Three-day first retry");
+  assert.equal(firstAutomaticRetry.follow_up_result.successor.metadata.call.policy_trigger, "no_answer");
   assert.match(firstAutomaticRetry.follow_up_result.successor.due_at, /^\d{4}-\d{2}-\d{2}$/);
   const expectedFirstRetry = new Date();
   expectedFirstRetry.setDate(expectedFirstRetry.getDate() + 3);
@@ -558,15 +558,23 @@ test("tagged follow-up to-dos are the single source for Calls and configured out
   assert.equal(firstAutomaticRetry.follow_up_result.successor.due_at, expectedFirstRetryDate);
 
   const automaticNodeId = firstAutomaticRetry.follow_up_result.successor.id;
+  // The lead keeps its place on the list it was called from: the same entry, waiting for its day.
+  const waitingQueue = await client.request("POST", `/v1/call-lists/organizations/${orgId}/call-lists/queue`, { branch_id: "default" });
+  const waiting = waitingQueue.columns.find((column: any) => column.key === "new_leads").tasks.find((task: any) => task.id === newLeadEntry.id);
+  assert.equal(waiting.work_node_id, automaticNodeId);
+  assert.equal(waiting.upcoming, true);
+  assert.equal(waiting.ready, false);
   await client.request("PATCH", `/v1/work/organizations/${orgId}/nodes/${automaticNodeId}`, { due_at: new Date(Date.now() - 45_000).toISOString() });
   const automaticDueQueue = await client.request("POST", `/v1/call-lists/organizations/${orgId}/call-lists/queue`, { branch_id: "default" });
-  const automaticEntry = automaticDueQueue.columns.find((column: any) => column.key === "follow_ups").tasks.find((task: any) => task.work_node_id === automaticNodeId);
+  const automaticEntry = automaticDueQueue.columns.find((column: any) => column.key === "new_leads").tasks.find((task: any) => task.work_node_id === automaticNodeId);
+  assert.equal(automaticEntry.id, newLeadEntry.id);
+  assert.equal(automaticEntry.upcoming, false);
   const secondAutomaticRetry = await client.request("POST", `/v1/call-lists/organizations/${orgId}/call-list-entries/${automaticEntry.id}/disposition`, {
     disposition: "voicemail",
     actor_email: "owner@example.test"
   });
-  assert.equal(secondAutomaticRetry.follow_up_result.successor.metadata.follow_up.policy_step_index, 1);
-  assert.equal(secondAutomaticRetry.follow_up_result.successor.metadata.follow_up.policy_trigger, "voicemail");
+  assert.equal(secondAutomaticRetry.follow_up_result.successor.metadata.call.policy_step_index, 1);
+  assert.equal(secondAutomaticRetry.follow_up_result.successor.metadata.call.policy_trigger, "voicemail");
 
   const dueAt = new Date(Date.now() - 60_000).toISOString();
   const created = await client.request("POST", `/v1/work/organizations/${orgId}/todos`, {
@@ -575,14 +583,12 @@ test("tagged follow-up to-dos are the single source for Calls and configured out
     project_id: projectId,
     due_at: dueAt
   });
-  assert.equal(created.todo.metadata.kind, "follow_up");
-  assert.deepEqual(created.todo.metadata.type_tags, ["follow_up"]);
-  const directCompletion = await client.raw("POST", `/v1/work/organizations/${orgId}/nodes/${created.todo.id}/transition`, {
-    status: "completed",
-    reason: "manual"
-  });
-  assert.equal(directCompletion.statusCode, 400);
-  assert.equal(directCompletion.data.error, "follow_up_outcome_required");
+  assert.equal(created.todo.metadata.kind, "manual");
+  assert.equal(created.todo.metadata.type_tags, undefined);
+  assert.ok(created.todo.metadata.call);
+  // Checked off by hand like any to-do, and its call leaves the list with it.
+  const byHand = await client.request("POST", `/v1/work/organizations/${orgId}/todos`, { kind: "follow_up", title: "Checked off by hand", project_id: projectId, due_at: dueAt });
+  await client.request("POST", `/v1/work/organizations/${orgId}/nodes/${byHand.todo.id}/transition`, { status: "completed", reason: "manual" });
 
   const today = new Date();
   const todayDateOnly = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -597,7 +603,8 @@ test("tagged follow-up to-dos are the single source for Calls and configured out
 
   const queue = await client.request("POST", `/v1/call-lists/organizations/${orgId}/call-lists/queue`, { branch_id: "default" });
   assert.deepEqual(queue.follow_up_configuration.quick_options.map((item: any) => item.label), ["1 day", "2 days", "1 week", "1 month"]);
-  const followUpList = queue.columns.find((column: any) => column.key === "follow_ups");
+  assert.equal(queue.columns.find((column: any) => column.key === "follow_ups"), undefined);
+  const followUpList = queue.columns.find((column: any) => column.key === "call_backs");
   assert.equal(followUpList.tasks.length, 3);
   assert.equal(followUpList.tasks[0].work_node_id, created.todo.id);
   assert.equal(followUpList.tasks[1].work_node_id, untimedToday.todo.id);
@@ -611,15 +618,17 @@ test("tagged follow-up to-dos are the single source for Calls and configured out
     followup: { due_at: nextDueAt }
   });
   assert.equal(disposition.follow_up_result.outcome.action, "reschedule");
-  assert.equal(disposition.follow_up_result.successor.metadata.follow_up.parent_follow_up_id, created.todo.id);
-  assert.deepEqual(disposition.follow_up_result.successor.metadata.type_tags, ["follow_up"]);
+  assert.equal(disposition.follow_up_result.successor.metadata.call.parent_todo_id, created.todo.id);
 
   const afterReschedule = await client.request("POST", `/v1/call-lists/organizations/${orgId}/call-lists/queue`, { branch_id: "default" });
-  assert.equal(afterReschedule.columns.find((column: any) => column.key === "follow_ups").tasks.length, 2);
+  const afterTasks = afterReschedule.columns.find((column: any) => column.key === "call_backs").tasks;
+  assert.equal(afterTasks.length, 3);
+  assert.equal(afterTasks.at(-1).id, followUpList.tasks[0].id);
+  assert.equal(afterTasks.at(-1).upcoming, true);
   const successorId = disposition.follow_up_result.successor.id;
   await client.request("PATCH", `/v1/work/organizations/${orgId}/nodes/${successorId}`, { due_at: new Date(Date.now() - 30_000).toISOString() });
   const dueAgain = await client.request("POST", `/v1/call-lists/organizations/${orgId}/call-lists/queue`, { branch_id: "default" });
-  const lostEntry = dueAgain.columns.find((column: any) => column.key === "follow_ups").tasks[0];
+  const lostEntry = dueAgain.columns.find((column: any) => column.key === "call_backs").tasks[0];
   await client.request("POST", `/v1/call-lists/organizations/${orgId}/call-list-entries/${lostEntry.id}/disposition`, {
     actor_email: "owner@example.test",
     disposition: "answered",

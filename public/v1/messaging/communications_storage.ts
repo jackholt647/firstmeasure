@@ -605,6 +605,12 @@ export async function listMessageRecordsByIds(organizationId: string, ids: strin
   return found;
 }
 
+/** Messages with a time to go out that is still ahead, soonest first. */
+export async function listScheduledMessageRecords(organizationId: string, after: string, limit = 200) {
+  return (await getCommunicationsDatabase().prepare(`SELECT * FROM communication_messages WHERE organization_id = ? AND status = 'scheduled' AND scheduled_for > ?
+    ORDER BY scheduled_for ASC LIMIT ?`).all(organizationId, after, limit)).map(messageFromRow);
+}
+
 export async function createMessageRecord(input: CommunicationsJson) {
   return (await getCommunicationsDatabase().transaction(async () => {
   const db = getCommunicationsDatabase();

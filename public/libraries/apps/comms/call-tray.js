@@ -1,4 +1,4 @@
-/* GP-694: the call tray. A call with one person (a call-list entry, a follow-up, a call back, a call from the history)
+/* GP-694: the call tray. A call with one person (a call-list entry, a call back, a call from the history)
  * opens here, not in the phone (phone-tray.js): who they are and what the call is about, the number and Start call,
  * the call's script, and a Text tab with their texts. No dialer, no contacts, no voicemail: it is one call.
  * The call itself is the one call panel (calling-runtime.js), shown here the way a project window's Call tray shows it

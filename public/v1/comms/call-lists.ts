@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import { badRequest, conflict, notFound } from "../platform/errors.js";
-import { listDocuments, readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { listDocuments, readDocument, type JsonObject } from "../platform/storage.js";
 import { readWorkConfiguration } from "../work/config.js";
 import { emitWorkEvent } from "../work/engine.js";
-import { createFollowUpTodo, isFollowUpWorkNode, nextFollowUpPolicySchedule, resolveFollowUpOutcome } from "../work/followups.js";
+import { MADE_TODO_SOURCES, convertOldFollowUp, createFollowUpTodo, isCallTodo, nextFollowUpPolicySchedule, resolveFollowUpOutcome, todoCall } from "../work/followups.js";
 import { listNodeRecords, readNodeRecord } from "../work/storage.js";
 import path from "node:path";
 import { env } from "../src/config/env.js";
@@ -41,35 +41,34 @@ function nowIso() {
   return new Date().toISOString();
 }
 
-function dueTimestamp(value: unknown) {
-  const dueAt = cleanText(value);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(dueAt) ? new Date(`${dueAt}T00:00:00`) : new Date(dueAt);
-  return date.getTime();
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Today's date somewhere: "due today" is a matter of the calendar where the calls are made, not of the server. */
+function dayIn(timezone: unknown, now = new Date()) {
+  const format = (timeZone?: string) => new Intl.DateTimeFormat("en-CA", { ...(timeZone ? { timeZone } : {}), year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  try { return format(cleanText(timezone) || undefined); } catch { return format(); }
 }
 
-function localDateKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+async function organizationTimezone(orgId: string) {
+  return cleanText((await (await import("./calls/settings.js")).voiceSettings(orgId)).timezone);
 }
 
-function dueCalendarKey(value: unknown) {
-  const dueAt = cleanText(value);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(dueAt)) return dueAt;
-  const date = new Date(dueAt);
-  return Number.isNaN(date.getTime()) ? "" : localDateKey(date);
+/** Whether an entry is for later: its day (or, when it has a time, its moment) has not come. */
+export function entryIsUpcoming(dueAtValue: unknown, timezone: unknown = "", now = new Date()) {
+  const dueAt = cleanText(dueAtValue);
+  if (!dueAt) return false;
+  if (DATE_ONLY.test(dueAt)) return dueAt > dayIn(timezone, now);
+  return Date.parse(dueAt) > now.getTime();
 }
 
-function sortFollowUpEntries(entries: JsonObject[], now = Date.now()) {
-  return entries.sort((left, right) => {
-    const leftTimed = /T\d{2}:\d{2}/.test(cleanText(left.due_at));
-    const rightTimed = /T\d{2}:\d{2}/.test(cleanText(right.due_at));
-    const leftDue = dueTimestamp(left.due_at);
-    const rightDue = dueTimestamp(right.due_at);
-    const leftRank = leftTimed ? (leftDue <= now ? 0 : 2) : 1;
-    const rightRank = rightTimed ? (rightDue <= now ? 0 : 2) : 1;
-    if (leftRank !== rightRank) return leftRank - rightRank;
-    if (leftTimed && rightTimed && leftDue !== rightDue) return leftDue - rightDue;
-    return Number(right.priority || 0) - Number(left.priority || 0);
-  });
+/** Working order: what can be called now by priority and due time (a time that has passed before a day), then what is upcoming. */
+function sortCallEntries<T extends { upcoming: boolean; due_at: string; priority: number; created_at: string }>(entries: T[]) {
+  const when = (entry: T) => Date.parse(entry.due_at) || Date.parse(entry.created_at) || 0;
+  const rank = (entry: T) => entry.upcoming ? 1 : 0;
+  return entries.sort((left, right) => rank(left) - rank(right)
+    || (left.upcoming ? 0 : right.priority - left.priority)
+    || (left.upcoming ? 0 : Number(DATE_ONLY.test(left.due_at)) - Number(DATE_ONLY.test(right.due_at)))
+    || when(left) - when(right));
 }
 
 function stableId(prefix: string, value: string) {
@@ -328,16 +327,24 @@ async function upsertEntryIn(db: SqlStore, orgId: string, list: ReturnType<typeo
   const subject = entrySubject(input, row);
   // Back to pending is a fresh turn: the last result, flow run and claim are cleared with it.
   const reopened = cleanText(row.status) !== "pending";
+  // An entry somebody promised to call back keeps that promise when an automation adds its project again.
+  const promised = !reopened && !!promisedNode(row) && !cleanText(asObject(input.metadata).call_todo_id);
   (await db.prepare(`UPDATE crm_call_list_entries SET subject_type=?, subject_id=?, project_id=?, contact_id=?, work_plan_id=?, work_node_id=?, title=?,
     status='pending', priority=?, due_at=?, payload_json=?, metadata_json=?, result_json='{}', updated_at=?, completed_at='', flow_run_id=?, claimed_by_user_id=?, claim_expires_at=? WHERE id=?`).run(
       subject.type, subject.subjectId, subject.projectId, subject.contactId, cleanText(input.work_plan_id || row.work_plan_id),
-      cleanText(input.work_node_id || row.work_node_id), cleanText(input.title || row.title),
-      Object.hasOwn(input, "priority") ? Number(input.priority || 0) : Number(row.priority || 0), cleanText(input.due_at || row.due_at),
+      promised ? cleanText(row.work_node_id) : cleanText(input.work_node_id || row.work_node_id), cleanText(input.title || row.title),
+      Object.hasOwn(input, "priority") ? Number(input.priority || 0) : Number(row.priority || 0), promised ? cleanText(row.due_at) : cleanText(input.due_at || (reopened ? "" : row.due_at)),
       json({ ...asObject(parseJson(row.payload_json, {})), ...asObject(input.payload) }),
       json({ ...asObject(parseJson(row.metadata_json, {})), ...asObject(input.metadata) }), now,
       reopened ? "" : cleanText(row.flow_run_id), reopened ? "" : cleanText(row.claimed_by_user_id), reopened ? "" : cleanText(row.claim_expires_at), cleanText(row.id)
     ));
   return { entry: await read(), created: false };
+}
+
+/** The to-do an entry is the call for (docs/architecture/todos.md, "Calls to make"); entries made before 2026-12-24 say it the old way. */
+function promisedNode(rowValue: unknown) {
+  const row = rowObject(rowValue), metadata = asObject(parseJson(row.metadata_json, {})), nodeId = cleanText(row.work_node_id);
+  return nodeId && (cleanText(metadata.call_todo_id) === nodeId || metadata.work_follow_up_projection === true) ? nodeId : "";
 }
 
 export async function upsertCallListEntry(orgIdValue: unknown, listKeyValue: unknown, inputValue: JsonObject = {}) {
@@ -389,6 +396,18 @@ export async function removeCallListEntry(orgIdValue: unknown, inputValue: JsonO
     conditions.push("call_list_id IN (SELECT id FROM crm_call_lists WHERE organization_id = ? AND list_key = ?)");
     params.push(orgId, cleanText(input.list_key));
   }
+  // Taking a project off a list (its lead moved on) does not undo a promised call: that entry moves to the list for calls to make.
+  if (!cleanText(input.entry_id) && !cleanText(input.work_node_id)) {
+    const rows = ((await withCallListDb(async (db) => (await db.prepare(`SELECT * FROM crm_call_list_entries WHERE ${conditions.join(" AND ")}`).all(...params)) as unknown[], orgId))).map(rowObject);
+    for (const row of rows.filter(promisedNode)) {
+      const node = await readNodeRecord(orgId, promisedNode(row));
+      if (!node || !OPEN_NODE.has(cleanText(node.status))) continue;
+      const home = await callsToMakeList(orgId, cleanText(node.branch_id));
+      if (home.id === cleanText(row.call_list_id)) { conditions.push("id<>?"); params.push(cleanText(row.id)); continue; }
+      await withCallListDb(async (db) => (await db.prepare("UPDATE crm_call_list_entries SET call_list_id=?, source_key=?, updated_at=? WHERE organization_id=? AND id=?")
+        .run(home.id, `todo:${cleanText(node.id)}`, now, orgId, cleanText(row.id))), orgId);
+    }
+  }
   return (await withCallListDb(async (db) => {
     const result = (await db.prepare(`UPDATE crm_call_list_entries SET status='removed', updated_at=?, completed_at=? WHERE ${conditions.join(" AND ")}`)
       .run(now, now, ...params));
@@ -419,90 +438,144 @@ function contactForProject(project: JsonObject) {
   };
 }
 
-// No blessed lists: every call list is data, created by automations
-// (crm.callLists.add.v1 bindings and org rules), the follow-up projection
-// below, or the call-list settings API.
-async function syncProjectBackedLists(orgId: string) {
-  const projects = await listDocuments(orgId, "projects");
-  const projectsById = new Map(projects.map(document => [document.id, document]));
-  const desired = new Set<string>();
-  const now = Date.now();
-  const todayKey = localDateKey(new Date(now));
-  // New-lead calls are published by the pipeline scope's `contact_lead` node
-  // through `crm.callLists.add.v1` bindings — no stage inference here.
-  for (const document of projects) {
-    const project: JsonObject = { id: document.id, ...asObject(document.data) };
-    if (!contactForProject(project).phone) continue;
-    const legacyFollowupAt = cleanText(project.call_followup_at || project.followup_at || project.next_followup_at);
-    if (legacyFollowupAt && Number.isFinite(Date.parse(legacyFollowupAt))) {
-      await createFollowUpTodo(orgId, {
-        branch_id: cleanText(project.branch_id || "default") || "default",
-        project_id: document.id,
-        source_key: `follow_up:legacy_project:${document.id}:${legacyFollowupAt}`,
-        due_at: legacyFollowupAt,
-        origin: "legacy_project_field",
-        metadata: { legacy_follow_up_at: legacyFollowupAt }
-      });
-      await upsertDocument(orgId, "projects", {
-        id: document.id,
-        expected_revision: document.revision,
-        data: { ...project, call_followup_at: null, followup_at: null, next_followup_at: null, updated_at: nowIso() },
-        metadata: document.metadata
-      });
+// No blessed lists: every call list is data, made by automations (crm.callLists.add.v1 bindings and org rules), the
+// call-list settings, or the first call somebody has to make that came from no list.
+
+const OPEN_NODE = new Set(["pending", "ready", "active", "blocked"]);
+
+/** The list calls to make go on when they came from none (work configuration, `follow_ups.call_list`). */
+async function callsToMakeList(orgId: string, branchId = "default") {
+  const wanted = asObject(asObject((await readWorkConfiguration(orgId, branchId || "default")).follow_ups).call_list);
+  const key = listKey(wanted.key);
+  await adoptOldFollowUpList(orgId, key, cleanText(wanted.title));
+  return ensureCallList(orgId, { key, title: cleanText(wanted.title), icon: "fa-phone", tone: "followup", sort_order: 20, create_only: true });
+}
+
+/** The special "Follow-ups" list of before 2026-12-24 becomes the ordinary list for calls to make: same entries, same attempts. */
+async function adoptOldFollowUpList(orgId: string, keyValue = "", titleValue = "") {
+  const wanted = keyValue ? {} : asObject(asObject((await readWorkConfiguration(orgId, "default")).follow_ups).call_list);
+  const key = listKey(keyValue || wanted.key), title = titleValue || cleanText(wanted.title);
+  await withCallListDb(async (db) => {
+    const old = rowObject(await db.prepare("SELECT * FROM crm_call_lists WHERE organization_id=? AND list_key='follow_ups' AND kind='follow_up' AND status<>'archived'").get(orgId));
+    if (!cleanText(old.id)) return;
+    const now = nowIso(), current = rowObject(await db.prepare("SELECT id FROM crm_call_lists WHERE organization_id=? AND list_key=?").get(orgId, key));
+    if (cleanText(current.id)) {
+      await db.prepare("UPDATE crm_call_list_entries SET call_list_id=?, updated_at=? WHERE organization_id=? AND call_list_id=?").run(cleanText(current.id), now, orgId, cleanText(old.id));
+      await db.prepare("UPDATE crm_call_lists SET status='archived', updated_at=? WHERE id=?").run(now, cleanText(old.id));
+      return;
     }
+    await db.prepare("UPDATE crm_call_lists SET list_key=?, title=?, description=?, kind='', icon='fa-phone', updated_at=? WHERE id=?")
+      .run(key, cleanText(old.title) === "Follow-ups" ? title : cleanText(old.title), cleanText(old.description) === "Due call follow-ups." ? "" : cleanText(old.description), now, cleanText(old.id));
+  }, orgId);
+}
+
+/** The entry that is the call for a to-do, whatever its state. */
+export async function callTodoEntry(orgIdValue: unknown, nodeIdValue: unknown) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue);
+  const rows = (await withCallListDb(async (db) => (await db.prepare(`${ENTRY_SELECT} WHERE e.organization_id=? AND e.work_node_id=? ORDER BY e.updated_at DESC`).all(orgId, cleanText(nodeIdValue))) as unknown[], orgId)).filter(promisedNode);
+  const row = rows.find((value) => cleanText(rowObject(value).status) === "pending") || rows[0];
+  return row ? normalizeEntry(row) : null;
+}
+
+/**
+ * Puts a call to make on its list: back on the entry it came from (`call.entry_id`), so that entry's attempts keep
+ * counting, else on the list for calls to make. Placing the same to-do again only brings its entry up to date.
+ */
+export async function placeCallTodo(orgIdValue: unknown, node: JsonObject) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue), nodeId = cleanText(node.id), call = todoCall(node);
+  if (!nodeId || !call || !OPEN_NODE.has(cleanText(node.status))) return null;
+  const given = cleanText(call.entry_id);
+  const from = given ? rowObject(await withCallListDb(async (db) => db.prepare(`SELECT e.*, l.list_key, l.list_kind FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id
+    WHERE e.organization_id=? AND e.id=? AND l.status='active'`).get(orgId, given), orgId)) : {};
+  const own = await callTodoEntry(orgId, nodeId);
+  let place: { list_key: string; source_key: string; replaced: string } | null = own ? { list_key: own.list_key, source_key: own.source_key, replaced: "" } : null;
+  // Only a list worked by calling holds a call for later; a worklist or flow list is done with its entry.
+  if (!place && cleanText(from.id) && listKind(from.list_kind) === "call") {
+    const holder = promisedNode(from), held = holder && cleanText(from.status) === "pending" ? await readNodeRecord(orgId, holder) : null;
+    // Taken back from the to-do this one replaces; another person's open promise on the entry stays theirs.
+    if (!held || holder === cleanText(call.parent_todo_id) || !OPEN_NODE.has(cleanText(held.status))) place = { list_key: cleanText(from.list_key), source_key: cleanText(from.source_key), replaced: holder };
   }
-  const followUps = (await listNodeRecords(orgId, { actionable: true, open_only: true })).filter(isFollowUpWorkNode)
-    .filter(node => ["ready","active"].includes(cleanText(node.status)) && cleanText(asObject(asObject(node.metadata).follow_up).channel || "call") === "call");
-  for (const node of followUps) {
-    const followUp = asObject(asObject(node.metadata).follow_up);
-    const dueAt = cleanText(node.due_at);
-    const dueAtTimestamp = dueTimestamp(dueAt);
-    let nodeToday = todayKey;
-    if (cleanText(followUp.timezone)) {
-      try { nodeToday = new Intl.DateTimeFormat("en-CA", { timeZone:cleanText(followUp.timezone),year:"numeric",month:"2-digit",day:"2-digit" }).format(new Date(now)); } catch { /* legacy invalid zones retain branch/server behavior */ }
-    }
-    if (!dueAt || !Number.isFinite(dueAtTimestamp) || dueCalendarKey(dueAt) > nodeToday) continue;
-    const projectId = cleanText(node.project_id);
-    const projectDocument = projectsById.get(projectId);
-    const project = projectDocument ? { id: projectDocument.id, ...asObject(projectDocument.data) } : {};
-    if (!contactForProject(project).phone && !cleanText(followUp.phone)) continue;
-    const sourceKey = `work_follow_up:${cleanText(node.id)}`;
-    desired.add(sourceKey);
-    await upsertCallListEntry(orgId, "follow_ups", {
-      list: {
-        key: "follow_ups", title: "Follow-ups", description: "Due call follow-ups.", kind: "follow_up",
-        icon: "fa-clock", tone: "followup", sort_order: 20, create_only: true,
-        metadata: { managed_by: "follow_up_projection" }
-      },
-      source_key: sourceKey,
-      project_id: projectId,
-      work_plan_id: node.plan_id,
-      work_node_id: node.id,
-      title: cleanText(node.title || "Follow-up call"),
-      due_at: dueAt,
-      priority: Number(node.priority || 0),
-      payload: { phone:cleanText(followUp.phone),contact_id:cleanText(followUp.contact_id),name:cleanText(followUp.contact_name || node.title) },
-      metadata: { work_follow_up_projection: true, follow_up: asObject(asObject(node.metadata).follow_up) }
-    });
+  if (!place) place = { list_key: (await callsToMakeList(orgId, cleanText(node.branch_id))).key, source_key: `todo:${nodeId}`, replaced: "" };
+  const entry = await upsertCallListEntry(orgId, place.list_key, {
+    list: { create_only: true },
+    source_key: place.source_key,
+    ...(cleanText(node.project_id) ? { project_id: node.project_id } : cleanText(call.contact_id) ? { subject_type: "contact", contact_id: call.contact_id } : {}),
+    work_plan_id: node.plan_id,
+    work_node_id: nodeId,
+    title: cleanText(node.title),
+    due_at: cleanText(node.due_at),
+    priority: Number(node.priority || 0),
+    payload: Object.fromEntries(Object.entries({ phone: cleanText(call.phone), contact_id: cleanText(call.contact_id), name: cleanText(call.contact_name) }).filter(([, value]) => value)),
+    metadata: { call_todo_id: nodeId, timezone: cleanText(call.timezone), department_ids: stringArray(node.department_ids) }
+  });
+  if (place.replaced && place.replaced !== nodeId) await withCallListDb(async (db) => (await db.prepare("DELETE FROM crm_call_entry_sources WHERE organization_id=? AND entry_id=? AND work_node_id=?").run(orgId, entry.id, place!.replaced)), orgId);
+  return entry;
+}
+
+/** Another day for one entry: a promised call moves with its to-do, any other just waits on its list until then. */
+export async function rescheduleCallListEntry(orgIdValue: unknown, entryIdValue: unknown, dueAtValue: unknown) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue), entryId = cleanText(entryIdValue), dueAt = cleanText(dueAtValue);
+  if (!dueAt || !Number.isFinite(Date.parse(dueAt))) throw badRequest("due_date_required", "Choose when to call.");
+  const row = rowObject(await withCallListDb(async (db) => db.prepare("SELECT * FROM crm_call_list_entries WHERE organization_id=? AND id=? AND status='pending'").get(orgId, entryId), orgId));
+  if (!cleanText(row.id)) throw notFound("call_list_entry_not_found", "The call-list entry was not found.");
+  const nodeId = promisedNode(row);
+  if (nodeId) await (await import("../work/service.js")).patchWorkNode(orgId, nodeId, { due_at: dueAt });
+  else await withCallListDb(async (db) => (await db.prepare("UPDATE crm_call_list_entries SET due_at=?, updated_at=? WHERE organization_id=? AND id=?").run(dueAt, nowIso(), orgId, entryId)), orgId);
+  return { ok: true };
+}
+
+/** One call to make changed: its entry takes the new date and title, or leaves the list with it. */
+export async function syncCallTodo(orgIdValue: unknown, node: JsonObject) {
+  const orgId = cleanText(orgIdValue), entry = await callTodoEntry(orgId, node.id);
+  if (!entry || entry.status !== "pending") return;
+  const status = cleanText(node.status), now = nowIso();
+  if (OPEN_NODE.has(status)) {
+    if (entry.due_at === cleanText(node.due_at) && entry.title === cleanText(node.title) && entry.priority === Number(node.priority || 0)) return;
+    await withCallListDb(async (db) => (await db.prepare("UPDATE crm_call_list_entries SET due_at=?, title=?, priority=?, updated_at=? WHERE organization_id=? AND id=? AND status='pending'")
+      .run(cleanText(node.due_at), cleanText(node.title), Number(node.priority || 0), now, orgId, entry.id)), orgId);
+    return;
   }
-  (await withCallListDb(async (db) => {
-    const legacyPending = (await db.prepare(`SELECT e.id, e.source_key FROM crm_call_list_entries e
-      JOIN crm_call_lists l ON l.id=e.call_list_id WHERE e.organization_id=? AND e.status='pending'
-      AND l.list_key IN ('new_leads','follow_ups') AND (e.source_key LIKE 'project_stage:new_lead:%' OR e.source_key LIKE 'project_followup:%' OR e.source_key LIKE 'work_follow_up:%')`).all(orgId)) as unknown[];
-    const nowValue = nowIso();
-    for (const value of legacyPending) {
-      const row = rowObject(value);
-      if (!desired.has(cleanText(row.source_key))) (await db.prepare("UPDATE crm_call_list_entries SET status='removed', updated_at=?, completed_at=? WHERE id=?").run(nowValue, nowValue, cleanText(row.id)));
-    }
-  }, orgId));
-  return projects;
+  await withCallListDb(async (db) => (await db.prepare("UPDATE crm_call_list_entries SET status=?, updated_at=?, completed_at=? WHERE organization_id=? AND id=? AND status='pending'")
+    .run(status === "completed" ? "completed" : "removed", now, now, orgId, entry.id)), orgId);
+}
+
+/**
+ * Every open call to make has its entry, and no entry outlives its to-do. The writers keep the two together; this catches
+ * what they cannot see (a copied organization, a plan stopped as a whole) and converts records made before 2026-12-24.
+ */
+async function syncCallTodos(orgId: string) {
+  await adoptOldFollowUpList(orgId);
+  const open = new Map<string, JsonObject>();
+  for (const node of (await listNodeRecords(orgId, { actionable: true, open_only: true, plan_source_types: MADE_TODO_SOURCES }))) {
+    const current = await convertOldFollowUp(orgId, node), old = current !== node;
+    if (!isCallTodo(current)) continue;
+    open.set(cleanText(current.id), current);
+    // Until 2026-12-24 a call for a later day had no entry, or one marked removed.
+    if (old) await placeCallTodo(orgId, current);
+  }
+  const rows = (await withCallListDb(async (db) => (await db.prepare(`SELECT id, status, work_node_id, metadata_json, due_at, title, priority FROM crm_call_list_entries WHERE organization_id=? AND work_node_id<>''
+    AND (metadata_json LIKE '%"call_todo_id":%' OR metadata_json LIKE '%"work_follow_up_projection":true%')`).all(orgId)) as unknown[], orgId)).map(rowObject);
+  const known = new Set(rows.map(promisedNode).filter(Boolean));
+  for (const row of rows) {
+    const nodeId = promisedNode(row);
+    if (!nodeId || cleanText(row.status) !== "pending") continue;
+    const node = open.get(nodeId) || await readNodeRecord(orgId, nodeId);
+    if (node && OPEN_NODE.has(cleanText(node.status)) && cleanText(row.due_at) === cleanText(node.due_at) && cleanText(row.title) === cleanText(node.title) && Number(row.priority || 0) === Number(node.priority || 0)) continue;
+    await syncCallTodo(orgId, node || { id: nodeId, status: "canceled" });
+  }
+  for (const [nodeId, node] of open) if (!known.has(nodeId)) await placeCallTodo(orgId, node);
 }
 
 export async function callListQueue(orgIdValue: unknown, viewerValue: JsonObject = {}) {
   await ensureCallListDatabase();
   const orgId = cleanText(orgIdValue);
   const viewer = asObject(viewerValue);
-  const projectDocuments = await syncProjectBackedLists(orgId);
+  await syncCallTodos(orgId);
+  const projectDocuments = await listDocuments(orgId, "projects");
+  const timezone = await organizationTimezone(orgId);
   const raw = (await withCallListDb(async (db) => {
     const lists = ((await db.prepare("SELECT * FROM crm_call_lists WHERE organization_id=? AND status='active' ORDER BY sort_order ASC, created_at ASC").all(orgId)) as unknown[])
       // The Calls tab works call lists; worklists and flow lists are worked in the list runner.
@@ -512,7 +585,6 @@ export async function callListQueue(orgIdValue: unknown, viewerValue: JsonObject
       entries: ((await db.prepare("SELECT e.*, ? AS list_key FROM crm_call_list_entries e WHERE e.organization_id=? AND e.call_list_id=? AND e.status='pending' ORDER BY priority DESC, COALESCE(NULLIF(due_at,''), created_at) ASC").all(list.key, orgId, list.id)) as unknown[]).map(normalizeEntry)
     }))));
   }, orgId));
-  // Reuse the projection's snapshot instead of reading every queued project again.
   const projects = new Map<string, JsonObject>(projectDocuments.map(document => [document.id, { id:document.id, ...asObject(document.data) }]));
   const branchId = cleanText(viewer.branch_id || viewer.branchId || "default") || "default";
   const configuration = await readWorkConfiguration(orgId, branchId);
@@ -524,10 +596,10 @@ export async function callListQueue(orgIdValue: unknown, viewerValue: JsonObject
         const project = projects.get(entry.project_id) || {};
         const contact=contactForProject(project);
         const sourceIds=(await withCallListDb(async db=>(await db.prepare("SELECT work_node_id FROM crm_call_entry_sources WHERE organization_id=? AND entry_id=?").all(orgId,entry.id)), orgId)) as unknown[];
-        return { ...entry, ...contact,phone:cleanText(asObject(entry.payload).phone)||contact.phone,name:cleanText(asObject(entry.payload).name)||contact.name,
+        return { ...entry, upcoming: entryIsUpcoming(entry.due_at, entry.metadata.timezone || timezone), ...contact,phone:cleanText(asObject(entry.payload).phone)||contact.phone,name:cleanText(asObject(entry.payload).name)||contact.name,
           work_node_ids:[...new Set([...sourceIds.map(row=>cleanText(rowObject(row).work_node_id)),entry.work_node_id].filter(Boolean))],project, meta: cleanText(entry.title || list.title) };
       })));
-      return { ...list, tasks: list.kind === "follow_up" ? sortFollowUpEntries(tasks) : tasks };
+      return { ...list, tasks: sortCallEntries(tasks) };
     })))
   };
 }
@@ -554,9 +626,6 @@ export async function recordCallListDisposition(orgIdValue: unknown, entryIdValu
     : normalizedOutcome === "follow_up" ? "manual_follow_up" : "";
   const policySchedule = policyTrigger ? nextFollowUpPolicySchedule(configuration.follow_ups, linkedNode, policyTrigger) : null;
   if (!normalizedOutcome && policySchedule && ["voicemail", "no_answer"].includes(disposition)) normalizedOutcome = "follow_up";
-  if (linkedNode && isFollowUpWorkNode(linkedNode) && !normalizedOutcome) {
-    throw badRequest("follow_up_outcome_required", "Choose whether to follow up again, schedule the appointment, or mark the lead lost.");
-  }
   const completedAt = cleanText(input.completed_at) || nowIso();
   const noteText = cleanText(input.note_text || input.note);
   const noteId = noteText ? (cleanText(input.call_id) ? `note_${cleanText(input.call_id)}` : `note_${randomBytes(8).toString("hex")}`) : "";
@@ -602,7 +671,7 @@ export async function recordCallListDisposition(orgIdValue: unknown, entryIdValu
     }
   }
   let followUpResult: JsonObject | null = null;
-  if (linkedNode && isFollowUpWorkNode(linkedNode)) {
+  if (linkedNode && isCallTodo(linkedNode) && normalizedOutcome) {
     followUpResult = await resolveFollowUpOutcome(orgId, entry.work_node_id, {
       outcome: normalizedOutcome,
       due_at: event.followup_at,
@@ -621,11 +690,8 @@ export async function recordCallListDisposition(orgIdValue: unknown, entryIdValu
       channel: "call",
       assigned_user_ids: cleanText(input.actor_user_id) ? [cleanText(input.actor_user_id)] : [],
       source_key: `follow_up:call_disposition:${entry.id}:${event.id}`,
-      metadata: {
-        originating_call_list_key: entry.list_key,
-        originating_call_list_entry_id: entry.id,
-        follow_up: policySchedule || {}
-      }
+      ...(entry.title ? { title: entry.title } : {}),
+      metadata: { call: { ...(policySchedule || {}), entry_id: entry.id, phone: cleanText(entry.payload.phone), contact_id: entry.contact_id || cleanText(entry.payload.contact_id), contact_name: cleanText(entry.payload.name || entry.payload.contact_name) } }
     });
     followUpResult = { successor: created.node };
   } else if (entry.work_node_id) {
@@ -634,7 +700,10 @@ export async function recordCallListDisposition(orgIdValue: unknown, entryIdValu
       reason: "call_list_disposition", actor_email: cleanText(input.actor_email), payload: { disposition, call_list_key: entry.list_key, call_list_entry_id: entry.id }
     });
   }
-  (await withCallListDb(async (db) => (await db.prepare("UPDATE crm_call_list_entries SET status='completed', result_json=?, updated_at=?, completed_at=?, worked_by_user_id=?, claimed_by_user_id='', claim_expires_at='' WHERE organization_id=? AND id=?")
+  // Calling again later keeps this entry on its list, due then; anything else is done with it.
+  const next = asObject(asObject(followUpResult).successor);
+  const kept = cleanText(next.id) ? (await callTodoEntry(orgId, next.id))?.id === entryId : false;
+  if (!kept) (await withCallListDb(async (db) => (await db.prepare("UPDATE crm_call_list_entries SET status='completed', result_json=?, updated_at=?, completed_at=?, worked_by_user_id=?, claimed_by_user_id='', claim_expires_at='' WHERE organization_id=? AND id=?")
     .run(json(event), completedAt, completedAt, cleanText(input.actor_user_id || input.actor_id), orgId, entryId)), orgId));
   await emitWorkEvent({
     organization_id: orgId,
@@ -656,13 +725,13 @@ export async function recordCallListDisposition(orgIdValue: unknown, entryIdValu
       actor_name: cleanText(input.actor_name)
     }
   });
-  return { ok: true, success: true, note: callNote, follow_up_result: followUpResult, entry: { ...entry, status: "completed", result: event, completed_at: completedAt } };
+  return { ok: true, success: true, note: callNote, follow_up_result: followUpResult, entry: { ...entry, status: kept ? "pending" : "completed", result: event, completed_at: kept ? "" : completedAt, ...(kept ? { due_at: cleanText(next.due_at) } : {}) } };
 }
 
 export async function listCallLists(orgIdValue: unknown) {
   await ensureCallListDatabase();
   const orgId = cleanText(orgIdValue);
-  await syncProjectBackedLists(orgId);
+  await syncCallTodos(orgId);
   return (await withCallListDb(async (db) => ({
     ok: true, success: true,
     call_lists: ((await db.prepare(`SELECT l.*, (SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='pending') AS pending_count
@@ -683,30 +752,41 @@ export async function listFlowsByKey(orgIdValue: unknown): Promise<Map<string, s
 // docs/architecture/list-actions.md, "Lists". The Calls tab keeps its own queue and claims (comms/calls); these are for
 // the list runner (public/libraries/list-actions/list-runner.js), which works any kind of list.
 
-const COUNT_SQL = `(SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='pending') AS pending_count,
+// On a list worked by calling, a due date is when to call: until then the entry is upcoming, not left to do.
+const UPCOMING_SQL = `(COALESCE(l.list_kind,'call')='call' AND COALESCE(e.due_at,'')<>'' AND ((LENGTH(e.due_at)=10 AND e.due_at>?) OR (LENGTH(e.due_at)>10 AND e.due_at>?)))`;
+const COUNT_SQL = `(SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='pending' AND NOT ${UPCOMING_SQL}) AS pending_count,
+  (SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='pending' AND ${UPCOMING_SQL}) AS upcoming_count,
   (SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='completed') AS done_count,
   (SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='skipped') AS skipped_count`;
 
 function withCounts(row: unknown) {
   const raw = rowObject(row), pending = Number(raw.pending_count || 0), done = Number(raw.done_count || 0), skipped = Number(raw.skipped_count || 0);
-  return { ...normalizeList(row), counts: { pending, done, skipped, total: pending + done + skipped } };
+  return { ...normalizeList(row), counts: { pending, done, skipped, upcoming: Number(raw.upcoming_count || 0), total: pending + done + skipped } };
 }
 
-/** The active lists a viewer may work, with how far each is. No projection runs here: follow-ups stay with the Calls queue. */
+/** The active lists a viewer may work, with how far each is. Entries for later are not counted as left to do. */
+async function upcomingParams(orgId: string) {
+  const day = dayIn(await organizationTimezone(orgId)), now = nowIso();
+  return [day, now, day, now];
+}
+
 export async function listLists(orgIdValue: unknown, viewerValue: JsonObject = {}, options: { kinds?: readonly string[]; mine?: boolean } = {}) {
   await ensureCallListDatabase();
   const orgId = cleanText(orgIdValue), viewer = asObject(viewerValue);
   const users = stringArray(viewer.user_ids || [viewer.user_id]);
-  const rows = (await withCallListDb(async db => (await db.prepare(`SELECT l.*, ${COUNT_SQL} FROM crm_call_lists l WHERE l.organization_id=? AND l.status='active' ORDER BY l.sort_order ASC, l.created_at ASC`).all(orgId)) as unknown[], orgId));
+  await adoptOldFollowUpList(orgId);
+  const params = await upcomingParams(orgId);
+  const rows = (await withCallListDb(async db => (await db.prepare(`SELECT l.*, ${COUNT_SQL} FROM crm_call_lists l WHERE l.organization_id=? AND l.status='active' ORDER BY l.sort_order ASC, l.created_at ASC`).all(...params, orgId)) as unknown[], orgId));
   return rows.map(withCounts)
-    .filter(list => list.kind !== "follow_up" && (!options.kinds?.length || options.kinds.includes(list.list_kind)))
+    .filter(list => !options.kinds?.length || options.kinds.includes(list.list_kind))
     .filter(list => options.mine ? users.includes(list.owner_user_id) || list.assigned_user_ids.some(id => users.includes(id)) : listVisibleTo(list, viewer));
 }
 
 export async function readListWithCounts(orgIdValue: unknown, key: unknown) {
   await ensureCallListDatabase();
   const orgId = cleanText(orgIdValue);
-  const row = await withCallListDb(async db => db.prepare(`SELECT l.*, ${COUNT_SQL} FROM crm_call_lists l WHERE l.organization_id=? AND l.list_key=?`).get(orgId, listKey(key)), orgId);
+  const params = await upcomingParams(orgId);
+  const row = await withCallListDb(async db => db.prepare(`SELECT l.*, ${COUNT_SQL} FROM crm_call_lists l WHERE l.organization_id=? AND l.list_key=?`).get(...params, orgId, listKey(key)), orgId);
   return row ? withCounts(row) : null;
 }
 
@@ -736,11 +816,14 @@ export async function claimNextListEntry(orgIdValue: unknown, key: unknown, user
   await ensureCallListDatabase();
   const orgId = cleanText(orgIdValue), userId = cleanText(userIdValue);
   if (!userId) throw badRequest("list_worker_required", "Working a list needs a signed-in person.");
-  const wanted = cleanText(options.entry_id), excluded = new Set(stringArray(options.exclude_ids));
+  const wanted = cleanText(options.entry_id), excluded = new Set(stringArray(options.exclude_ids)), timezone = await organizationTimezone(orgId);
   return (await withCallListDb(async (db) => {
     const now = nowIso(), expires = new Date(Date.now() + (options.ttl_ms || ENTRY_CLAIM_MS)).toISOString();
+    const byCalling = listKind(rowObject(await db.prepare("SELECT list_kind FROM crm_call_lists WHERE organization_id=? AND list_key=?").get(orgId, listKey(key))).list_kind) === "call";
+    // A call for later is not offered before its time; opening it by name still works.
     const pending = ((await db.prepare(`${ENTRY_SELECT} WHERE e.organization_id=? AND l.list_key=? AND e.status='pending'
-      ORDER BY e.priority DESC, COALESCE(NULLIF(e.due_at,''), e.created_at) ASC, e.id ASC`).all(orgId, listKey(key))) as unknown[]).map(normalizeEntry);
+      ORDER BY e.priority DESC, COALESCE(NULLIF(e.due_at,''), e.created_at) ASC, e.id ASC`).all(orgId, listKey(key))) as unknown[]).map(normalizeEntry)
+      .filter(entry => entry.id === wanted || !byCalling || !entryIsUpcoming(entry.due_at, entry.metadata.timezone || timezone));
     const free = (entry: ReturnType<typeof normalizeEntry>) => !entry.claimed_by_user_id || entry.claimed_by_user_id === userId || entry.claim_expires_at <= now;
     const candidates = wanted ? pending.filter(entry => entry.id === wanted) : pending.filter(entry => !excluded.has(entry.id));
     let taken: ReturnType<typeof normalizeEntry> | null = null;

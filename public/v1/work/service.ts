@@ -342,6 +342,11 @@ async function blockOpenWorkBehindReopened(orgId: string, planId: string, except
   }
 }
 
+/** A to-do that is a call has an entry on a call list: it is due when the to-do is, and leaves the list with it. */
+async function syncCallTodoEntry(orgId: string, node: JsonObject | null) {
+  if (node && Object.keys(asObject(asObject(node.metadata).call)).length) await (await import("../comms/call-lists.js")).syncCallTodo(orgId, node);
+}
+
 export async function transitionWorkNode(orgId: string, nodeId: string, statusValue: string, input: JsonObject = {}) {
   const result=await withDeferredWorkEvents(()=>getWorkDatabase().transaction(async()=>{
   const status = workNodeStatusSchema.parse(statusValue);
@@ -349,13 +354,6 @@ export async function transitionWorkNode(orgId: string, nodeId: string, statusVa
   if (!node) throw notFound("work_node_not_found", "Work node was not found.");
   if(input.expected_updated_at!==undefined&&input.expected_updated_at!==node.updated_at)throw conflict("work_node_changed","This work item changed. Reload it before updating.");
   const statusChanged = cleanText(node.status) !== status;
-  const metadata = asObject(node.metadata);
-  const typeTags = Array.isArray(metadata.type_tags) ? metadata.type_tags.map(cleanText) : [];
-  const isFollowUp = cleanText(metadata.kind) === "follow_up" || typeTags.includes("follow_up");
-  const reason = cleanText(input.reason);
-  if (status === "completed" && isFollowUp && !cleanText(input.follow_up_outcome) && !reason.startsWith("external_event:")) {
-    throw badRequest("follow_up_outcome_required", "Choose a follow-up outcome before completing this to-do.");
-  }
   const reopening = terminalNodeStatus(node.status) && cleanText(node.status) !== status;
   if (reopening && input.allow_reopen === true) {
     const plan = (await readPlanRecord(orgId, cleanText(node.plan_id)));
@@ -382,6 +380,7 @@ export async function transitionWorkNode(orgId: string, nodeId: string, statusVa
   return (await readNodeRecord(orgId, nodeId)) || next;
   }, orgId));
   await dispatchDeferredWorkEvents();
+  await syncCallTodoEntry(orgId, result);
   return result;
 }
 
@@ -436,6 +435,7 @@ export async function patchWorkNode(orgId: string, nodeId: string, patch: JsonOb
   if (cleanText(patch.status) && cleanText(patch.status) !== cleanText(node.status)) {
     return await transitionWorkNode(orgId, nodeId, cleanText(patch.status), patch);
   }
+  await syncCallTodoEntry(orgId, next);
   return next;
 }
 
@@ -578,6 +578,7 @@ export async function listWorkTodos(orgId: string, options: JsonObject = {}) {
     project_id: contactScope.active ? undefined : options.project_id,
     actionable: true,
     show_in_todo_list: true,
+    plan_source_types: options.plan_source_types,
     open_only: options.include_completed !== true
   }));
   if (contactScope.active) nodes = nodes.filter((node) => nodeMatchesContactScope(node, contactScope));

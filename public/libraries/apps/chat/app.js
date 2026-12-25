@@ -349,6 +349,22 @@
   // --- Data ---------------------------------------------------------------
 
   async function loadInbox(options = {}){
+    // Upcoming lists what has not gone out yet: no conversations are read for it.
+    if (state.filter === 'upcoming' && commsChannelsEnabled()) {
+      // The inbox polls every few seconds; what is planned changes slowly.
+      if (!options.reset && state.upcomingLoaded && Date.now() - (state.upcomingAt || 0) < 30000) return;
+      state.upcomingAt = Date.now();
+      try {
+        const data = await commsApi().upcoming(orgId());
+        state.upcoming = Array.isArray(data?.messages) ? data.messages : [];
+        state.upcomingError = '';
+      } catch (error) { state.upcomingError = error.message; }
+      state.upcomingLoaded = true;
+      if (state.activeId && state.activeKind !== 'webchat') await syncActiveCommsDetail();
+      updateHeader();
+      updateList();
+      return;
+    }
     const tasks = [];
     if (chatChannelEnabled()) {
       const params = new URLSearchParams();
@@ -838,9 +854,45 @@
 
   // The 3-second poll redraws the list through here: rows are matched by conversation id, an unchanged row stays the
   // same node, and a row whose time or preview moved on is updated in place.
+  /** When it goes out, in words a person plans by. */
+  function goesOut(value){
+    const at = new Date(value), day = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    if (!Number.isFinite(at.getTime())) return '';
+    const days = Math.round((day(at) - day(new Date())) / 86400000), time = at.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
+    if (days <= 0) return time;
+    return `${days === 1 ? (globalThis.PlatformLanguage?.text("chat","upcoming_tomorrow","Tomorrow") ?? "Tomorrow") : at.toLocaleDateString([], { ...(days < 7 ? { weekday:'short' } : { month:'short', day:'numeric' }) })} ${time}`;
+  }
+
+  function upcomingRowHtml(row){
+    const name = row.contact_name || row.project_title || row.source_title || (row.channel === 'sms' ? 'Text' : 'Email');
+    const words = [row.subject, row.text].filter(Boolean).join(' — ');
+    const under = [row.contact_name ? row.project_title : '', row.source_title === name ? '' : row.source_title].filter(Boolean).join(' · ');
+    const inside = `<div class="fmchat-row-top">
+        <span class="fmchat-row-name"><span class="fmchat-row-channel"><i class="fas ${row.channel === 'sms' ? 'fa-comment-sms' : 'fa-envelope'}"></i></span><span>${esc(name)}</span></span>
+        <span class="fmchat-row-time" title="${esc(new Date(row.due_at).toLocaleString())}">${esc(goesOut(row.due_at))}</span>
+      </div>
+      ${words ? `<span class="fmchat-row-preview">${esc(words)}</span>` : ''}
+      ${under ? `<span class="fmchat-row-project">${esc(under)}</span>` : ''}`;
+    return row.project_id
+      ? `<button type="button" class="fmchat-row fmchat-hit" data-upcoming="${esc(row.id)}" data-upcoming-project="${esc(row.project_id)}">${inside}</button>`
+      : `<div class="fmchat-row fmchat-hit" data-upcoming="${esc(row.id)}">${inside}</div>`;
+  }
+
+  function updateUpcoming(list){
+    const terms = searchTerms();
+    const rows = (state.upcoming || []).filter((row) => (state.channel === 'all' || row.channel === state.channel)
+      && terms.every((term) => [row.contact_name, row.project_title, row.subject, row.text, row.source_title].join(' ').toLowerCase().includes(term)));
+    const html = rows.length ? rows.map(upcomingRowHtml).join('')
+      : state.upcomingError ? `<div class="fmchat-empty" role="alert">${esc(state.upcomingError)}</div>`
+      : !state.upcomingLoaded ? `<div class="fmchat-empty" data-list-key="upcoming-loading">${(globalThis.PlatformLanguage?.htmlText("chat","upcoming_loading","Loading…") ?? "Loading…")}</div>`
+      : `<div class="fmchat-empty" data-list-key="upcoming-none">${(globalThis.PlatformLanguage?.htmlText("chat","upcoming_none","No messages are waiting to go out.") ?? "No messages are waiting to go out.")}</div>`;
+    patchRegion(list, html, bindListRows, (node) => node.dataset?.upcoming || node.dataset?.listKey || null);
+  }
+
   function updateList(){
     const list = $('.fmchat-list', state.root);
     if (!list) return;
+    if (state.filter === 'upcoming') { updateUpcoming(list); return; }
     const rows = mergedRows();
     const hits = shownSearchHits(rows);
     const searching = Boolean(state.query.trim());
@@ -854,6 +906,7 @@
 
   function bindListRows(scope){
     scope.querySelectorAll('[data-conversation]').forEach((el) => el.addEventListener('click', () => openConversation(el.dataset.conversation)));
+    scope.querySelectorAll('[data-upcoming-project]').forEach((el) => el.addEventListener('click', () => window.Portal?.CommunicationsUI?.project?.(el.dataset.upcomingProject)));
     scope.querySelectorAll('[data-search-hit]').forEach((el) => el.addEventListener('click', () => {
       const id = el.dataset.hitId, kind = el.dataset.hitKind;
       if (kind === 'call') { window.Portal?.CustomerPhone?.open?.({ call_id: id }); return; }
@@ -1358,12 +1411,12 @@
           <div class="fmchat-list-col">
             <div class="fmchat-list-tools">
               <label class="fmchat-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-inbox-search autocomplete="off" enterkeyhint="search" spellcheck="false" placeholder="${(globalThis.PlatformLanguage?.htmlText("chat","m_7812bba394b201","Search conversations") ?? "Search conversations")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_7812bba394b201","Search conversations") ?? "Search conversations")}" value="${esc(state.query)}"><button type="button" class="fmchat-search-clear" data-inbox-search-clear aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_2b1cc27589fe13","Clear search") ?? "Clear search")}" ${state.query ? '' : 'hidden'}><i class="fas fa-xmark" aria-hidden="true"></i></button></label>
-              <select class="fmchat-filter-select" data-filter-select aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_7742d76a3cd8f9","Show conversations") ?? "Show conversations")}">${FILTERS.map((filter) => `<option value="${filter}" ${state.filter === filter ? 'selected' : ''}>${filterLabel(filter)}</option>`).join('')}</select>
+              <select class="fmchat-filter-select" data-filter-select aria-label="${(globalThis.PlatformLanguage?.htmlText("chat","m_7742d76a3cd8f9","Show conversations") ?? "Show conversations")}">${shownFilters().map((filter) => `<option value="${filter}" ${state.filter === filter ? 'selected' : ''}>${filterLabel(filter)}</option>`).join('')}</select>
               <div class="fmchat-live" role="status"><i></i><span>${(globalThis.PlatformLanguage?.htmlText("chat","m_4e930690c170d1","Checking…") ?? "Checking…")}</span></div>
             </div>
             ${String(showChannels ? `<div class="fmchat-channels">${channelTabs().map((tab) => `<button type="button" class="fmchat-channel ${state.channel === tab.id ? 'active' : ''}" data-channel="${tab.id}"><i class="fas ${tab.icon}"></i>${tab.label}</button>`).join('')}</div>` : '')}
             <div class="fmchat-filters">
-              ${String(FILTERS.map((filter) => `<button type="button" class="fmchat-filter ${state.filter === filter ? 'active' : ''}" data-filter="${filter}">${filterLabel(filter)}</button>`).join(''))}
+              ${String(shownFilters().map((filter) => `<button type="button" class="fmchat-filter ${state.filter === filter ? 'active' : ''}" data-filter="${filter}">${filterLabel(filter)}</button>`).join(''))}
             </div>
             <div class="fmchat-list"></div>
           </div>
@@ -1389,13 +1442,16 @@
     renderContext();
   }
 
-  const FILTERS = ['open', 'mine', 'unclaimed', 'snoozed', 'closed'];
+  const FILTERS = ['open', 'mine', 'unclaimed', 'upcoming', 'snoozed', 'closed'];
+  // Upcoming holds texts and emails, so it needs the channels that send them.
+  const shownFilters = () => FILTERS.filter((filter) => filter !== 'upcoming' || commsChannelsEnabled());
   function filterLabel(filter){ return `${filter[0].toUpperCase()}${filter.slice(1)}`; }
   function setFilter(filter){
-    if (!FILTERS.includes(filter)) return;
+    if (!shownFilters().includes(filter)) return;
     state.filter = filter;
     if(!Portal.navigation?.applying)Portal.navigation?.replace?.({chatFilter:state.filter});
     syncFilterControls();
+    if (filter === 'upcoming') updateList();
     loadInbox({ reset: true }).catch(() => {});
   }
   function syncFilterControls(){
@@ -1618,7 +1674,7 @@
         window.AppChrome.registerGroup({id:'communications',parent:'portal.chat',routeParam:'communicationsView',title:(globalThis.PlatformLanguage?.text("chat","m_643fa01aa77d59","Communications") ?? "Communications"),icon:'fa-comments',default:'inbox',
           settings:[{id:'setup',title:(globalThis.PlatformLanguage?.text("chat","m_4b0a902bd57893","Phone setup") ?? "Phone setup")},{id:'layout',title:(globalThis.PlatformLanguage?.text("chat","m_9ab26fbc6d51de","App layout") ?? "App layout")}],
           // FM-550: the short name is what the tab strip shows when the full names do not fit.
-          members:[['inbox','Inbox','fa-inbox','Inbox'],['lists','Call lists','fa-list-check','Lists'],['followups','Follow-ups','fa-calendar-check','Follow'],['history','History','fa-clock-rotate-left','History'],['center','Call center','fa-headset','Center'],['scripts','Call scripts','fa-file-lines','Scripts']].map(([id,title,icon,short])=>({id,title,icon,short,...(id==='center'?{defaultPlacement:'standalone',available:()=>window.Portal?.CommunicationsUI?.voiceOn?.()!==false}:{})})),
+          members:[['inbox','Inbox','fa-inbox','Inbox'],['lists','Call lists','fa-list-check','Lists'],['history','History','fa-clock-rotate-left','History'],['center','Call center','fa-headset','Center'],['scripts','Call scripts','fa-file-lines','Scripts']].map(([id,title,icon,short])=>({id,title,icon,short,...(id==='center'?{defaultPlacement:'standalone',available:()=>window.Portal?.CommunicationsUI?.voiceOn?.()!==false}:{})})),
           mount:(view,context)=>window.Portal.CommunicationsWorkspace.mount(context.root || context.roots.main,{standalone:view,mountInbox})});
         window.Portal.tabs.renderTabs?.();
       } else if (!on && registered) {

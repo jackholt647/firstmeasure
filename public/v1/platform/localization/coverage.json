@@ -1,7 +1,7 @@
 {
-  "files": 470,
+  "files": 481,
   "namespaces": 137,
-  "messages": 21439,
+  "messages": 21524,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -137,6 +137,13 @@
       "edits": 4
     },
     {
+      "file": "public/libraries/appointment-booking/widgets.js",
+      "namespace": "appointment-booking",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/app-studio/panels.js",
       "namespace": "app-studio",
       "references": 0,
@@ -237,7 +244,7 @@
     {
       "file": "public/libraries/apps/chat/app.js",
       "namespace": "chat",
-      "references": 94,
+      "references": 97,
       "candidates": 0,
       "edits": 0
     },
@@ -247,6 +254,13 @@
       "references": 234,
       "candidates": 3,
       "edits": 2
+    },
+    {
+      "file": "public/libraries/apps/comms/call-tray.js",
+      "namespace": "comms",
+      "references": 0,
+      "candidates": 20,
+      "edits": 16
     },
     {
       "file": "public/libraries/apps/comms/calling-runtime.js",
@@ -293,9 +307,9 @@
     {
       "file": "public/libraries/apps/comms/workspace.js",
       "namespace": "comms",
-      "references": 88,
-      "candidates": 81,
-      "edits": 46
+      "references": 87,
+      "candidates": 90,
+      "edits": 54
     },
     {
       "file": "public/libraries/apps/contacts/app.js",
@@ -382,6 +396,20 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/crm/layouts.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/crm/map-widget.js",
+      "namespace": "crm",
+      "references": 32,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/crm/overview-schedule.js",
       "namespace": "crm",
       "references": 0,
@@ -447,7 +475,7 @@
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 228,
+      "references": 193,
       "candidates": 7,
       "edits": 7
     },
@@ -1035,16 +1063,23 @@
     {
       "file": "public/libraries/apps/sales/app.js",
       "namespace": "sales",
-      "references": 60,
+      "references": 62,
       "candidates": 1,
       "edits": 1
     },
     {
       "file": "public/libraries/apps/scheduling/app.js",
       "namespace": "scheduling",
-      "references": 378,
-      "candidates": 120,
-      "edits": 110
+      "references": 503,
+      "candidates": 2,
+      "edits": 2
+    },
+    {
+      "file": "public/libraries/apps/scheduling/event-blocks.js",
+      "namespace": "scheduling",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/api-agents.js",
@@ -1077,7 +1112,7 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1275,
+      "references": 1272,
       "candidates": 57,
       "edits": 82
     },
@@ -1105,7 +1140,7 @@
     {
       "file": "public/libraries/apps/settings/domains.js",
       "namespace": "settings",
-      "references": 139,
+      "references": 140,
       "candidates": 43,
       "edits": 26
     },
@@ -1218,8 +1253,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1263,
-      "edits": 1263
+      "candidates": 1211,
+      "edits": 1211
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -1301,7 +1336,7 @@
     {
       "file": "public/libraries/apps/web-editor/app.js",
       "namespace": "web-editor",
-      "references": 196,
+      "references": 195,
       "candidates": 0,
       "edits": 0
     },
@@ -1350,6 +1385,20 @@
     {
       "file": "public/libraries/automation-marks/marks.js",
       "namespace": "automation-marks",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/availability/firstmate-availability-editor.js",
+      "namespace": "availability",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/availability/firstmate-availability.js",
+      "namespace": "availability",
       "references": 0,
       "candidates": 0,
       "edits": 0
@@ -1521,6 +1570,13 @@
       "references": 0,
       "candidates": 2,
       "edits": 2
+    },
+    {
+      "file": "public/libraries/day-view/day-view.js",
+      "namespace": "day-view",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/demo-history-notice/demo-history-notice.js",
@@ -1714,7 +1770,7 @@
     {
       "file": "public/libraries/doc-editor/firstmate-doc-editor.js",
       "namespace": "doc-editor",
-      "references": 453,
+      "references": 455,
       "candidates": 7,
       "edits": 4
     },
@@ -1826,7 +1882,7 @@
     {
       "file": "public/libraries/doc-widgets/firstmate-doc-widgets.js",
       "namespace": "doc-widgets",
-      "references": 134,
+      "references": 135,
       "candidates": 7,
       "edits": 7
     },
@@ -1847,7 +1903,7 @@
     {
       "file": "public/libraries/doc-workflow/firstmate-workflow-editor.js",
       "namespace": "doc-workflow",
-      "references": 85,
+      "references": 117,
       "candidates": 0,
       "edits": 0
     },
@@ -2104,6 +2160,13 @@
       "edits": 1
     },
     {
+      "file": "public/libraries/flows/play-widget.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/flows/run-view.js",
       "namespace": "flows",
       "references": 0,
@@ -2126,6 +2189,13 @@
     },
     {
       "file": "public/libraries/flows/styles/document-stepper.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/styles/event-editor.js",
       "namespace": "flows",
       "references": 0,
       "candidates": 0,
@@ -2540,7 +2610,7 @@
     {
       "file": "public/libraries/platform-action-items/platform-action-items.js",
       "namespace": "platform-action-items",
-      "references": 92,
+      "references": 93,
       "candidates": 0,
       "edits": 0
     },
@@ -2562,8 +2632,8 @@
       "file": "public/libraries/platform-assistant/platform-assistant.js",
       "namespace": "platform-assistant",
       "references": 81,
-      "candidates": 65,
-      "edits": 31
+      "candidates": 63,
+      "edits": 29
     },
     {
       "file": "public/libraries/platform-banners/platform-banners.js",
@@ -2764,7 +2834,7 @@
     {
       "file": "public/libraries/platform-schedule-view/platform-schedule-view.js",
       "namespace": "platform-schedule-view",
-      "references": 73,
+      "references": 74,
       "candidates": 8,
       "edits": 6
     },
@@ -3198,9 +3268,9 @@
     {
       "file": "public/libraries/visual-editor/firstmate-visual-editor.js",
       "namespace": "visual-editor",
-      "references": 153,
-      "candidates": 0,
-      "edits": 0
+      "references": 152,
+      "candidates": 3,
+      "edits": 3
     },
     {
       "file": "public/libraries/web-widgets/firstmate-web-widgets.js",
@@ -3292,6 +3362,13 @@
       "references": 205,
       "candidates": 17,
       "edits": 15
+    },
+    {
+      "file": "public/customer_portal/sample.js",
+      "namespace": "customer-portal",
+      "references": 0,
+      "candidates": 19,
+      "edits": 19
     }
   ]
 }

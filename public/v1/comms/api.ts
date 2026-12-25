@@ -457,6 +457,14 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
     };
   });
 
+  // Messages waiting to go out: automation steps, planned sends and messages somebody timed.
+  app.get("/organizations/:orgId/upcoming", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, permission: VIEW_PERMISSION, capability: "apps.comms" });
+    const { upcomingMessages } = await import("./upcoming.js");
+    return { ok: true, ...await upcomingMessages(ctx) };
+  });
+
   app.get("/organizations/:orgId/feed", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx=await requirePlatformAuth(request, { orgId, permission: VIEW_PERMISSION, capability: "apps.comms" });

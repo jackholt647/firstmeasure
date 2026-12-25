@@ -79,7 +79,7 @@ test("the store: kinds, contact entries, states, and two people working one list
 
   // Projects and contacts go on in one transaction; a subject has one entry per list.
   const added = await lists.addListEntries(orgId, "sweep", { list: { title: "Sweep", list_kind: "mixed", owner_user_id: "u1" },
-    subjects: [{ project_id: "p1", contact_id: "c1" }, { project_id: "p2" }, { subject_type: "contact", contact_id: "c9" }, { project_id: "p1" }] });
+    subjects: [{ project_id: "p1", contact_id: "c1", priority: 2 }, { project_id: "p2", priority: 1 }, { subject_type: "contact", contact_id: "c9" }, { project_id: "p1" }] });
   assert.equal(added.list.list_kind, "mixed");
   assert.deepEqual([added.added, added.existing], [3, 1]);
   let entries = await lists.listEntries(orgId, "sweep");
@@ -105,7 +105,7 @@ test("the store: kinds, contact entries, states, and two people working one list
   const skipped = await lists.setListEntryState(orgId, b.entry!.id, { state: "skipped", user_id: "u2" });
   assert.equal(skipped.state, "skipped");
   let counts = (await lists.readListWithCounts(orgId, "sweep"))!.counts;
-  assert.deepEqual(counts, { pending: 1, done: 1, skipped: 1, total: 3 });
+  assert.deepEqual(counts, { pending: 1, done: 1, skipped: 1, upcoming: 0, total: 3 });
   assert.equal((await lists.setListEntryState(orgId, b.entry!.id, { state: "pending", user_id: "u2" })).state, "pending");
   await assert.rejects(() => lists.setListEntryState(orgId, b.entry!.id, { state: "finished" }), /one of/);
 
@@ -160,7 +160,7 @@ test("people make and work lists: access, results, a flow list that resumes, aut
     subjects: [...leads.map(project_id => ({ type: "project", project_id })), { type: "project", project_id: "not_a_project" }], origin: { kind: "stage", stage_id: "estimate_sent" } });
   assert.deepEqual([made.added, made.left_out, made.list.list_kind, made.list.owner_user_id], [3, 1, "mixed", userId]);
   assert.deepEqual(made.list.assigned_user_ids, [userId]);
-  assert.deepEqual(made.list.counts, { pending: 3, done: 0, skipped: 0, total: 3 });
+  assert.deepEqual(made.list.counts, { pending: 3, done: 0, skipped: 0, upcoming: 0, total: 3 });
   const key = made.list.key as string;
   assert.ok((await client.request("GET", `${base}/lists?mine=1&kinds=mixed`)).lists.some((l: any) => l.key === key));
   const read = await client.request("GET", `${base}/lists/${key}`);

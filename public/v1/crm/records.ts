@@ -1,7 +1,7 @@
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { listDocuments, type JsonObject } from "../platform/storage.js";
 import { listNodeRecords, listPlanRecords } from "../work/storage.js";
-import { isFollowUpWorkNode } from "../work/followups.js";
+import { MADE_TODO_SOURCES, isCallTodo, todoCall } from "../work/followups.js";
 import { isIntakePlan } from "../work/opportunities.js";
 import { listAllContactLinks, listAllContacts } from "../contacts/records.js";
 import { customFieldValueAtPath } from "../custom_fields/service.js";
@@ -235,7 +235,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
     { key: "source_provider", label: "Provider", type: "text" },
     { key: "value_cents", label: "Value", type: "money", column: true, groupable: false },
     { key: "next_appointment_at", label: "Next appointment", term: "crm.next_appointment", type: "date", column: true, groupable: false },
-    { key: "next_follow_up_at", label: "Next follow-up", type: "date", groupable: false },
+    { key: "next_follow_up_at", label: "Next to-do", type: "date", groupable: false },
     { key: "last_touch_at", label: "Last touch", type: "date", groupable: false },
     { key: "created_at", label: "Created", type: "date", column: true, groupable: false },
     { key: "age_days", label: "Age (days)", type: "number", groupable: false },
@@ -413,7 +413,7 @@ export async function projectRows(src: CrmSources, ctx: PlatformAuthContext | nu
     { key: "completed_at", label: "Completed", type: "date", groupable: false },
     { key: "won_at", label: "Won", type: "date", groupable: false },
     { key: "next_appointment_at", label: "Next appointment", term: "crm.next_appointment", type: "date", groupable: false },
-    { key: "next_follow_up_at", label: "Next follow-up", type: "date", groupable: false },
+    { key: "next_follow_up_at", label: "Next to-do", type: "date", groupable: false },
     { key: "last_touch_at", label: "Last touch", type: "date", groupable: false },
     { key: "created_at", label: "Created", type: "date", column: true, groupable: false },
     { key: "age_days", label: "Age (days)", type: "number", groupable: false },
@@ -518,34 +518,41 @@ export async function followUpRows(src: CrmSources, ctx: PlatformAuthContext | n
   const access = rowAccess(ctx);
   const projects = new Map(src.projects.map(p => [text(p.id), p]));
   const now = Date.now(), rows: CrmRow[] = [];
-  const nodes = (await listNodeRecords(src.org, { actionable: true, open_only: true, metadata_contains: "follow_up" })).filter(isFollowUpWorkNode)
+  // What people have to do that no scope says: to-dos somebody made, and everything waiting on a call list. A call to
+  // make is both (docs/architecture/todos.md); its list entry is the row, with the to-do's people and place on the schedule.
+  const nodes = (await listNodeRecords(src.org, { actionable: true, open_only: true, plan_source_types: MADE_TODO_SOURCES }))
     .filter(n => ["ready", "active", "pending"].includes(text(n.status)));
+  const { getCallListDatabase, ensureCallListDatabase } = await import("../comms/call-lists.js");
+  await ensureCallListDatabase();
+  const entries = (await getCallListDatabase().prepare(`SELECT e.*, l.list_key AS list_key, l.title AS list_title FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id
+    WHERE e.organization_id=? AND e.status='pending' AND l.status='active' AND COALESCE(l.list_kind,'call')='call' ORDER BY e.priority DESC, e.created_at`).all(src.org)).map(object);
+  const calls = new Map(nodes.filter(isCallTodo).map(node => [text(node.id), node]));
+  const listed = new Set(entries.map(entry => text(entry.work_node_id)));
   for (const node of nodes) {
+    if (calls.has(text(node.id)) && listed.has(text(node.id))) continue;
     const project = projects.get(text(node.project_id)) || {};
     if (Object.keys(project).length && !access.project(project)) continue;
-    const followUp = object(object(node.metadata).follow_up);
+    const call = todoCall(node), followUp: JsonObject = call || object(list(object(node.metadata).contact_refs)[0]);
     rows.push({
-      id: `node:${text(node.id)}`, node_id: text(node.id), kind: "follow_up", channel: text(followUp.channel || "call"),
-      title: text(node.title) || "Follow-up", due_at: text(node.due_at), overdue: Number.isFinite(time(node.due_at)) && time(node.due_at) < now,
+      id: `node:${text(node.id)}`, node_id: text(node.id), kind: call ? "call" : "todo", channel: call ? "call" : "",
+      title: text(node.title) || "To-do", due_at: text(node.due_at), overdue: Number.isFinite(time(node.due_at)) && time(node.due_at) < now,
       attempts: Number(followUp.policy_step_index ?? followUp.attempt ?? 0), project_id: text(node.project_id),
-      project_title: text(project.title || project.address), contact_name: text(followUp.contact_name || project.primary_contact_name || project.customer_name),
+      project_title: text(project.title || project.address), contact_name: text(followUp.contact_name || followUp.name || project.primary_contact_name || project.customer_name),
       phone: text(followUp.phone || project.primary_contact_phone || project.customer_phone), branch_id: text(node.branch_id || project.branch_id) || "default",
-      assigned_user_ids: strings(node.assigned_user_ids), list_key: "follow_ups", list_title: "Follow-ups"
+      assigned_user_ids: strings(node.assigned_user_ids), list_key: "todos", list_title: "To-dos"
     });
   }
-  const { getCallListDatabase } = await import("../comms/call-lists.js");
-  const entries = await getCallListDatabase().prepare(`SELECT e.*, l.list_key AS list_key, l.title AS list_title, l.kind AS list_kind FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id
-    WHERE e.organization_id=? AND e.status='pending' AND l.status='active' AND l.kind<>'follow_up' AND COALESCE(l.list_kind,'call')='call' ORDER BY e.priority DESC, e.created_at`).all(src.org).catch(() => [] as JsonObject[]);
-  for (const entry of entries.map(object)) {
+  for (const entry of entries) {
     const project = projects.get(text(entry.project_id)) || {};
     if (Object.keys(project).length && !access.project(project)) continue;
+    const todo = calls.get(text(entry.work_node_id));
     const payload = (() => { try { return object(JSON.parse(text(entry.payload_json) || "{}")); } catch { return {}; } })();
     rows.push({
       id: `entry:${text(entry.id)}`, entry_id: text(entry.id), kind: "call", channel: "call", title: text(entry.title) || text(entry.list_title),
-      due_at: text(entry.due_at), overdue: Number.isFinite(time(entry.due_at)) && time(entry.due_at) < now, attempts: Number(entry.attempt_count || entry.attempts || 0),
+      due_at: text(entry.due_at), overdue: Number.isFinite(time(entry.due_at)) && time(entry.due_at) < now, attempts: Number(todoCall(todo)?.policy_step_index ?? 0),
       project_id: text(entry.project_id), project_title: text(project.title || project.address),
       contact_name: text(payload.name || project.primary_contact_name || project.customer_name), phone: text(payload.phone || project.primary_contact_phone || project.customer_phone),
-      branch_id: text(project.branch_id) || "default", assigned_user_ids: [], list_key: text(entry.list_key), list_title: text(entry.list_title),
+      branch_id: text(project.branch_id || todo?.branch_id) || "default", assigned_user_ids: strings(todo?.assigned_user_ids), list_key: text(entry.list_key), list_title: text(entry.list_title),
       // The flow the entry is worked with (docs/architecture/flows.md): the worklist plays it instead of the fixed result form.
       flow_id: text(object((() => { try { return JSON.parse(text(entry.metadata_json) || "{}"); } catch { return {}; } })()).flow_id)
     });

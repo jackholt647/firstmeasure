@@ -8,8 +8,8 @@ import { emitWorkEvent } from "../work/engine.js";
 import { crmViewStore } from "./views.js";
 
 // Recording what happened on a touch (docs/architecture/crm.md, "Worklists"). A result
-// on a call-list row or a follow-up runs the existing disposition path (retry ladder,
-// next follow-up); on any other row a follow-up is created when the outcome asks for
+// on a call-list row or a to-do runs the existing disposition path (retry ladder,
+// next call); on any other row a to-do is created when the outcome asks for
 // one. Every result is logged and emitted as crm.disposition.recorded, so organization
 // rules decide what else follows.
 
@@ -64,7 +64,7 @@ export async function recordResult(ctx: PlatformAuthContext, value: unknown) {
     detail = object(await recordCallListDisposition(ctx.orgId, input.entry_id, { disposition: callDisposition, outcome_id: outcome.id, note_text: input.note, followup_at: input.follow_up_at, ...actor }));
     path = "call_list";
   } else if (input.node_id) {
-    // A follow-up to-do: resolve it with the outcome (reschedule on the retry ladder, require an appointment, or lose).
+    // A to-do somebody made: resolve it with the outcome (reschedule on the retry ladder, require an appointment, or lose).
     const { resolveFollowUpOutcome } = await import("../work/followups.js");
     detail = object(await resolveFollowUpOutcome(ctx.orgId, input.node_id, { outcome_id: outcome.id, due_at: input.follow_up_at, use_policy: !input.follow_up_at, policy_trigger: retryTrigger, ...actor }));
     path = "follow_up";
@@ -77,8 +77,8 @@ export async function recordResult(ctx: PlatformAuthContext, value: unknown) {
       if (!dueAt) throw badRequest("crm_result_follow_up_at", "Choose when to try again.");
       detail = object(await createFollowUpTodo(ctx.orgId, {
         branch_id: branchId, project_id: input.project_id, due_at: dueAt, origin: "crm_result",
-        assigned_user_ids: [ctx.userId], channel: input.channel === "text" ? "text" : "call",
-        metadata: { follow_up: { channel: input.channel, contact_id: input.contact_id, ...(policy && !input.follow_up_at ? policy : {}), origin: "crm_result" } }
+        assigned_user_ids: [ctx.userId],
+        metadata: { call: { channel: input.channel, contact_id: input.contact_id, ...(policy && !input.follow_up_at ? policy : {}), origin: "crm_result" } }
       }));
       path = "follow_up_created";
     } else if (outcome.action === "lost") {

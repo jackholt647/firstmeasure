@@ -508,6 +508,11 @@ export async function listNodeRecords(orgId: string, options: JsonObject = {}) {
     }
   }
   if (options.actionable === true) where.push("actionable = 1");
+  // Work of plans with one of these source types only ("manual_todo": to-dos made on their own, not a scope's steps).
+  if (Array.isArray(options.plan_source_types) && options.plan_source_types.length) {
+    where.push(`plan_id IN (SELECT id FROM work_plans WHERE organization_id = ? AND source_type IN (${options.plan_source_types.map(() => "?").join(", ")}))`);
+    params.push(orgId, ...options.plan_source_types.map(cleanText));
+  }
   if (options.show_in_todo_list === true) where.push("show_in_todo_list = 1");
   if (options.open_only === true) where.push("status NOT IN ('completed','skipped','canceled')");
   // Narrowing hints: only rows whose stored text contains the value (a superset the caller still filters exactly).
