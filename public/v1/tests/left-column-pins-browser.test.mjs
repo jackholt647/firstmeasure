@@ -15,6 +15,7 @@ const [core, index, manifestSource, viewer] = await Promise.all([
   read('libraries/apps/projects/viewer.js')
 ]);
 const insertSidebarSubviewLinks = core.slice(core.indexOf('  function insertSidebarSubviewLinks('), core.indexOf('  function renderTabs(){'));
+const launchSource = core.slice(core.indexOf('  function portalHomeTab('), core.indexOf('  // --- App catalog'));
 const sidebarLinksCss = (() => {
   const start = core.indexOf("injectCSS('sidebar_links', `") + "injectCSS('sidebar_links', `".length;
   return core.slice(start, core.indexOf('`);', start));
@@ -90,6 +91,15 @@ const harness = ({ preferences = {}, flags = {}, patchFails = false, orderedSwit
   const advancedAppMenuEnabled = () => true;
   const terminologyLabel = (key, fallback) => fallback;
   const sortPortalTabs = (tabs) => [...tabs].sort((a, b) => a.order - b.order);
+  const sidebarPortalTabs = () => sortPortalTabs([...TabRegistry.tabs.values()]);
+  const cleanText = (value) => String(value ?? '').trim();
+  const routeState = () => window.Portal.navigation.read();
+  const setRouteState = (patch, options) => { window.Portal.navigation[options.history === 'replace' ? 'replace' : 'navigate'](patch, options); return routeState(); };
+  window.activated = [];
+  const activateTab = (id) => { window.activated.push(id); setRouteState({ tab: id }, { history:'replace' }); };
+  ${launchSource}
+  window.launch = () => { const id = openPortalDefault(sidebarPortalTabs()); setRouteState({ tab: id }, { history:'replace' }); return id; };
+  window.settleLaunchedPin = settleLaunchedPin;
   ${insertSidebarSubviewLinks}
   window.insertSidebarSubviewLinks = insertSidebarSubviewLinks;
   window.pinnedApps = [];
@@ -246,6 +256,81 @@ test('a pinned view is its own app: opened from its pin it stands alone, and its
     assert.equal(await page.evaluate(() => new URLSearchParams(location.search).get('pinnedView')), null);
     assert.deepEqual(await page.evaluate(() => AppChrome.shownSubtabs('portal.demo', [{ id:'inbox' }, { id:'lists' }, { id:'history' }]).map((item) => item.id)), ['history']);
     await context.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('with no route the portal opens the first item of the left column, a pinned view included (GP-742)', async () => {
+  const browser = await launch();
+  const key = 'portal.crm:view_dashboard';
+  const start = async (preferences, setup = () => {}) => {
+    const { context, page } = await openPage(browser, { flags: { 'apps.project_map': true }, preferences });
+    const result = await page.evaluate((source) => {
+      history.replaceState({}, '', '/portal');
+      window.navigations = [];
+      new Function(source)();
+      const tab = window.launch();
+      return { tab, route: window.Portal.navigation.read(), pushed: window.navigations.filter((entry) => !entry.replace).length };
+    }, `(${setup})()`);
+    return { context, page, result };
+  };
+  const declare = `AppChrome.registerSubtabs('portal.crm', { param:'crmView', items: () => window.crmViews || [] });`;
+  try {
+    const top = { left_column_pins: ['portal.viewer:map'], left_column_pin_places: { 'portal.viewer:map': '' } };
+    let run = await start(top);
+    assert.deepEqual(run.result, { tab: 'viewer', route: { tab: 'viewer', projectView: 'map', pinnedView: 'portal.viewer:map' }, pushed: 0 }, 'a pin at the top opens, with nothing to go back to');
+    await run.context.close();
+
+    run = await start({ left_column_pins: ['portal.viewer:map'] });
+    assert.deepEqual(run.result.route, { tab: 'viewer' }, 'a pin under its app does not: the app is first');
+    await run.context.close();
+
+    run = await start(top, () => { window.Portal.appExperience = { home: { desktop: 'portal.contacts' } }; window.FirstMateEmbeddableApps.device = () => ({ type: 'desktop' }); });
+    assert.deepEqual(run.result.route, { tab: 'contacts' }, 'a home app that was set still wins');
+    await run.context.close();
+
+    // A CRM saved view: declared only once the CRM has loaded.
+    const crm = { left_column_pins: [key], left_column_pin_places: { [key]: '' } };
+    run = await start(crm);
+    assert.deepEqual(run.result.route, { tab: 'crm', pinnedView: key }, 'the CRM opens on the pin at once, never the first app');
+    assert.deepEqual(await run.page.evaluate((source) => {
+      window.addEventListener('fm:left-column-pins:updated', () => window.settleLaunchedPin());
+      new Function(source)();
+      window.crmViews = [{ id: 'view_dashboard', title: 'Dashboard' }];
+      FirstMateLeftColumnPins.refresh();
+      FirstMateLeftColumnPins.declared('portal.crm');
+      return { route: window.Portal.navigation.read(), active: document.querySelector('.fm-link-subview').classList.contains('active'), activated: window.activated, pushed: window.navigations.filter((entry) => !entry.replace).length };
+    }, declare), { route: { tab: 'crm', crmView: 'view_dashboard', pinnedView: key }, active: true, activated: [], pushed: 0 }, 'its route is completed in place');
+    await run.context.close();
+
+    // The view was deleted: the next item opens, now and at the next start.
+    run = await start(crm);
+    assert.deepEqual(await run.page.evaluate((source) => {
+      window.addEventListener('fm:left-column-pins:updated', () => window.settleLaunchedPin());
+      new Function(source)();
+      window.crmViews = [{ id: 'other', title: 'Other' }];
+      FirstMateLeftColumnPins.refresh();
+      const waiting = window.Portal.navigation.read();
+      FirstMateLeftColumnPins.declared('portal.crm');
+      const settled = window.Portal.navigation.read();
+      history.replaceState({}, '', '/portal');
+      window.launch();
+      return { waiting, settled, activated: window.activated, next: window.Portal.navigation.read() };
+    }, declare), { waiting: { tab: 'crm', pinnedView: key }, settled: { tab: 'viewer' }, activated: ['viewer'], next: { tab: 'viewer' } });
+    await run.context.close();
+
+    // Someone who went elsewhere meanwhile stays there.
+    run = await start(crm);
+    assert.deepEqual(await run.page.evaluate((source) => {
+      window.addEventListener('fm:left-column-pins:updated', () => window.settleLaunchedPin());
+      window.Portal.navigation.navigate({ tab: 'contacts', pinnedView: null });
+      new Function(source)();
+      window.crmViews = [{ id: 'view_dashboard', title: 'Dashboard' }];
+      FirstMateLeftColumnPins.refresh();
+      return window.Portal.navigation.read();
+    }, declare), { tab: 'contacts' });
+    await run.context.close();
   } finally {
     await browser.close();
   }

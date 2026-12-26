@@ -3358,6 +3358,13 @@
     }
   };
 
+  function portalHomeTab(list = []){
+    const home = window.Portal?.appExperience?.home;
+    if (!home || typeof home !== 'object') return null;
+    const device = cleanText(window.FirstMateEmbeddableApps?.device?.()?.type);
+    const appId = cleanText(device && home[device]);
+    return (appId && list.find((entry) => entry?.appId === appId)) || null;
+  }
   function defaultPortalTab(list = []){
     // With no explicit route, the person's home app on this device type
     // (GP-641: `app_experience.home`, resolved on the server from roles,
@@ -3365,14 +3372,38 @@
     // otherwise the sidebar order is the navigation contract. Entitlement
     // `defaultHome` hints are useful inside embedded/project surfaces, but
     // must not jump the top-level portal past its first app.
-    const home = window.Portal?.appExperience?.home;
-    if (home && typeof home === 'object') {
-      const device = cleanText(window.FirstMateEmbeddableApps?.device?.()?.type);
-      const appId = cleanText(device && home[device]);
-      const tab = appId ? list.find((entry) => entry?.appId === appId) : null;
-      if (tab?.id) return tab.id;
-    }
+    const home = portalHomeTab(list);
+    if (home?.id) return home.id;
     return list[0]?.id || null;
+  }
+
+  // What opens with no route: the home app when one is set, else the first item of the left column, a pinned view or
+  // sub-tab included (GP-742). The whole route is written, replacing the empty one, before the app mounts and reads it.
+  let launchedPin = '';
+  function openPortalDefault(list = [], source = 'portal-launch'){
+    const tabId = defaultPortalTab(list);
+    const pin = tabId && tabId === list[0]?.id && !portalHomeTab(list) ? window.FirstMateLeftColumnPins?.launchPin?.(list) : null;
+    launchedPin = pin && !window.FirstMateLeftColumnPins.launchRoute(pin.key) ? pin.key : '';
+    if (pin) setRouteState(pin.patch, { history:'replace', source, ownedKeys:Object.keys(pin.patch) });
+    return pin?.tabId || tabId;
+  }
+  // The view launched on was not declared yet (the CRM's saved views load with the CRM): complete its route once it is,
+  // or open the next item when it no longer exists. Nothing happens once the person has gone somewhere else.
+  function settleLaunchedPin(){
+    if (!launchedPin) return;
+    const pins = window.FirstMateLeftColumnPins;
+    const key = launchedPin;
+    if (cleanText(routeState().pinnedView).toLowerCase() !== key) { launchedPin = ''; return; }
+    const route = pins?.launchRoute?.(key);
+    if (route) {
+      launchedPin = '';
+      setRouteState(route, { history:'replace', source:'portal-launch', ownedKeys:Object.keys(route) });
+    } else if (pins?.isMissing?.(key)) {
+      const list = sidebarPortalTabs();
+      setRouteState({ pinnedView:null }, { history:'replace', source:'portal-launch', ownedKeys:['pinnedView'] });
+      const next = openPortalDefault(list);
+      if (next) activateTab(next, true);
+    }
   }
 
   // --- App catalog ----------------------------------------------------------
@@ -3826,7 +3857,8 @@
     const entries = appLauncherEntries();
     // Pinned apps lead in the left column's order, its home app first (GP-52).
     const pinnedOrder = pinnedAppIds();
-    const homeAppId = pinnedOrder[0] || '';
+    // A pinned view above every app opens first, so no app wears the house then (GP-742).
+    const homeAppId = window.FirstMateLeftColumnPins?.launchPin?.(sidebarPortalTabs()) ? '' : pinnedOrder[0] || '';
     const pinnedRank = (entry) => {
       const index = pinnedOrder.indexOf(entry.appId);
       return index < 0 ? pinnedOrder.length : index;
@@ -4837,6 +4869,13 @@
     return saveSidebarAppOrder(ids);
   }
 
+  // The tabs the portal can open, in the left column's order.
+  function sidebarPortalTabs(){
+    return sortPortalTabs([...TabRegistry.tabs.values()].filter((tab) => (
+      tab.placement !== 'hidden' && (tab.placement !== 'settings' || tab.id === 'company_settings')
+    )));
+  }
+
   // Pinned app subviews are personal (left-column-pins.js). Each sits where
   // the person dragged it (after an app's link, or at the top; GP-474), else
   // follows its app's link, or the last link before it when the app is not pinned.
@@ -4844,8 +4883,7 @@
     const pins = window.FirstMateLeftColumnPins;
     if (!mainLinks || !pins?.pinnedSubviews) return;
     mainLinks.querySelectorAll('.fm-link-subview').forEach((node) => node.remove());
-    const tabs = list || sortPortalTabs([...TabRegistry.tabs.values()]
-      .filter((tab) => tab.placement !== 'hidden' && (tab.placement !== 'settings' || tab.id === 'company_settings')));
+    const tabs = list || sidebarPortalTabs();
     const placed = pins.placedSubviews?.(tabs.map((tab) => tab.id));
     let cursor = null;
     const add = (subview) => {
@@ -4875,9 +4913,7 @@
     const panels = document.getElementById('mainPanels');
     if (!links || !panels) return;
 
-    const list = sortPortalTabs([...TabRegistry.tabs.values()].filter((tab) => (
-      tab.placement !== 'hidden' && (tab.placement !== 'settings' || tab.id === 'company_settings')
-    )));
+    const list = sidebarPortalTabs();
     const availableIds = new Set(list.map((tab) => tab.id));
     let currentRoute = routeState();
     // A tab we do not recognise yet may belong to a project modal — but not
@@ -4955,6 +4991,7 @@
       .sidebar-advanced-apps-open .fm-sidebar-app-pin{opacity:1;pointer-events:auto;transform:translate(0,-50%);animation:fmSidebarPinIn .28s cubic-bezier(.2,.9,.25,1) both}
       .fm-sidebar-app-home,.fm-sidebar-app-move{display:none}
       .sidebar-advanced-apps-open .fm-link[data-sidebar-app]{padding-right:32px}
+      #sidebarMainLinks>.fm-link:not(:first-child) .fm-sidebar-app-home{display:none}
       .sidebar-advanced-apps-open .fm-sidebar-app-home{display:inline-grid;place-items:center;flex:0 0 auto;width:20px;height:20px;margin-left:auto;border-radius:6px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:10px}
       .sidebar-advanced-apps-open .fm-sidebar-app-move{position:absolute;top:50%;right:32px;display:flex;gap:2px;padding:2px;border-radius:8px;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.14);opacity:0;pointer-events:none;transform:translateY(-50%);transition:opacity .14s ease}
       .sidebar-advanced-apps-open .fm-link[data-sidebar-app]:hover .fm-sidebar-app-move,.sidebar-advanced-apps-open .fm-link[data-sidebar-app]:focus-within .fm-sidebar-app-move{opacity:1;pointer-events:auto}
@@ -5159,7 +5196,7 @@
     if (!routeTab && currentRoute.tab && TabRegistry.routesReady) {
       const fallbackTab = (TabRegistry.activeId && availableIds.has(TabRegistry.activeId))
         ? TabRegistry.activeId
-        : defaultPortalTab(list);
+        : openPortalDefault(list, 'unavailable-tab-fallback');
       if (fallbackTab) {
         currentRoute = setRouteState({ tab:fallbackTab }, { history:'replace', source:'unavailable-tab-fallback', ownedKeys:['tab'] });
         routeTab = fallbackTab;
@@ -5180,7 +5217,7 @@
       TabRegistry.activeId = routeTab;
     }
     if (!routeTab && !currentRoute.tab && TabRegistry.routesReady) {
-      TabRegistry.activeId = defaultPortalTab(list);
+      TabRegistry.activeId = openPortalDefault(list);
       TabRegistry.preferDefaultHome = false;
     }
     if (!TabRegistry.activeId || !availableIds.has(TabRegistry.activeId)){
@@ -6603,7 +6640,7 @@
     closeOverlay: () => closeAdvancedAppMenu({ restoreFocus:false }),
     beforeOpen: () => closeAdvancedAppMenu({ restoreFocus:false })
   });
-  window.addEventListener('fm:left-column-pins:updated', () => insertSidebarSubviewLinks());
+  window.addEventListener('fm:left-column-pins:updated', () => { insertSidebarSubviewLinks(); settleLaunchedPin(); });
   window.addEventListener('fm:perms:updated', () => renderTabs());
   window.addEventListener('fm:app-flags:updated', () => renderTabs());
   window.addEventListener('fm:guides:updated', () => {
