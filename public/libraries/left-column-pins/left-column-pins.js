@@ -193,6 +193,52 @@
     return { top, after };
   }
 
+  // What the portal opens when no route asks for a tab, when the left column starts with a pinned view (GP-742):
+  // { key, tabId, patch }, else null (the first app). `tabs` are the portal's tabs in column order ({ id, placement }).
+  // A dynamic app's pin counts before its bundle has declared it: `pinnedView` alone opens the app on that view, and
+  // launchRoute() gives the rest of the route once it is declared.
+  function launchPin(tabs = []){
+    const tabIds = new Set(tabs.map((tab) => clean(tab?.id)));
+    const places = pinPlaces();
+    const candidates = pinnedKeys().map((key) => {
+      const appId = appOfKey(key);
+      const subview = subviewByKey(key);
+      const waiting = !subview && manifestFor(appId)?.dynamicSubviews === true && !missingKeys().includes(key);
+      const tabId = tabIdOf(appId);
+      return (subview || waiting) && tabIds.has(tabId) ? { key, tabId, patch:{ tab:tabId, ...(subview?.route || {}), [STANDALONE_KEY]:key } } : null;
+    }).filter(Boolean);
+    const top = candidates.find((pin) => places[pin.key] === '');
+    if (top) return top;
+    // Only with no app of its own in the column does a pin that follows an app come first.
+    if (tabs[0]?.placement === 'sidebar') return null;
+    const first = placedSubviews([...tabIds]).after;
+    for (const id of tabIds) {
+      const pin = candidates.find((item) => item.key === first.get(id)?.[0]?.key);
+      if (pin) return pin;
+    }
+    return candidates[0] || null;
+  }
+
+  // The route of a pinned view once its app has declared it, else null.
+  function launchRoute(key){
+    return subviewByKey(key)?.route || null;
+  }
+
+  // Pins whose app read its whole list without finding them (a CRM view that was deleted): kept on this device, so the
+  // portal does not start on them again. One that comes back is taken off the list.
+  const missingStoreKey = () => `fm:left-column-pins:missing:${clean(root.__APP?.userOrgId || root.__APP?.orgId) || 'default'}`;
+  function missingKeys(){
+    try { return normalizePins(JSON.parse(root.localStorage.getItem(missingStoreKey()) || '[]')); } catch (_) { return []; }
+  }
+  function noteDeclared(appId){
+    const id = clean(appId).toLowerCase();
+    const before = missingKeys();
+    const next = [...before.filter((key) => appOfKey(key) !== id && isPinned(key)), ...pinnedKeys().filter((key) => appOfKey(key) === id && !subviewByKey(key))];
+    if (JSON.stringify(next) === JSON.stringify(before)) return false;
+    try { root.localStorage.setItem(missingStoreKey(), JSON.stringify(next)); } catch (_) { return false; }
+    return true;
+  }
+
   // A pin of a `dynamicSubviews` app that its subviews do not hold yet: load the app's bundle (once), which declares
   // them, then draw the pins again.
   function prepareDynamicApps(){
@@ -1373,6 +1419,11 @@
     saveColumnPlaces,
     // An app's dynamic subviews changed (a CRM view saved, renamed or deleted): draw the pins again.
     refresh:() => emitPinsUpdated(),
+    // An app read its whole list of dynamic subviews: a pin not among them is gone.
+    declared:(appId) => { if (noteDeclared(appId)) emitPinsUpdated(); },
+    isMissing:(key) => missingKeys().includes(clean(key).toLowerCase()),
+    launchPin,
+    launchRoute,
     open,
     routeMatches,
     syncActive,

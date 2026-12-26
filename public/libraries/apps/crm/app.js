@@ -87,10 +87,13 @@
   // left out, except a view someone already dragged onto the left column, so that pin keeps working.
   function setPinnableViews(views){
     const next = arr(views).filter((v) => text(v?.id) && !v.hidden).map((v) => ({ id: text(v.id), title: text(v.name) || text(v.id), icon: text(v.definition?.icon) || 'fa-filter', menu: v.pinned === true }));
-    if (same(next, pinnableViews)) return;
-    pinnableViews = next;
-    try { localStorage.setItem(viewsCacheKey(), JSON.stringify(next)); } catch { /* the pins still draw once the CRM opens */ }
-    pins()?.refresh?.();
+    if (!same(next, pinnableViews)) {
+      pinnableViews = next;
+      try { localStorage.setItem(viewsCacheKey(), JSON.stringify(next)); } catch { /* the pins still draw once the CRM opens */ }
+      pins()?.refresh?.();
+    }
+    // The whole list was read: a pin of a view that is not in it is gone (GP-742).
+    pins()?.declared?.(APP_ID);
   }
   const menuSubviews = () => {
     const onLeft = new Set(arr(pins()?.pinnedKeys?.()));

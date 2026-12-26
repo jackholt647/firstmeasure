@@ -125,7 +125,7 @@ test('the left column follows the organization order, its first app is the home 
   assert.deepEqual(ids(['portal.new', 'portal.crm']), ['new', 'crm', 'projects', 'feed', 'settings'], 'listed apps lead, even a new one; unlisted follow');
   assert.deepEqual(ids(['portal.feed', 'portal.crm']), ['crm', 'projects', 'new', 'feed', 'settings'], 'an unpinned app in the order stays out of the left column');
   const render = slice('  function renderTabs(){', '  function ensurePortalTabLoadingStyles(){');
-  assert.match(core, /function defaultPortalTab\(list = \[\]\)\{[\s\S]{0,400}return list\[0\]\?\.id \|\| null;/, 'the portal opens the top app');
+  assert.match(core, /function defaultPortalTab\(list = \[\]\)\{[\s\S]{0,900}return list\[0\]\?\.id \|\| null;/, 'the portal opens the top app');
   assert.match(render, /orderIndex === 0 \? `<span class="fm-sidebar-app-home"/, 'the top app shows the house');
   assert.match(render, /data-sidebar-app-move="-1"[\s\S]{0,400}data-sidebar-app-move="1"/, 'up and down arrows');
   assert.match(render, /moveSidebarApp\(appId, Number\(button\.dataset\.sidebarAppMove\)\)/);

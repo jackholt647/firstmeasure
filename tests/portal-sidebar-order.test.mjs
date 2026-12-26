@@ -39,8 +39,9 @@ test('with no pills the order is placement, then the tab order', () => {
 });
 
 test('renderTabs and the pinned subviews both use the shared sort', () => {
-  assert.match(functionSource('renderTabs'), /sortPortalTabs\(/);
-  assert.match(functionSource('insertSidebarSubviewLinks'), /sortPortalTabs\(/);
+  assert.match(functionSource('sidebarPortalTabs'), /sortPortalTabs\(/);
+  assert.match(functionSource('renderTabs'), /= sidebarPortalTabs\(\)/);
+  assert.match(functionSource('insertSidebarSubviewLinks'), /list \|\| sidebarPortalTabs\(\)/);
   // No second copy of the old placement-then-order sort that ignores the pills.
   assert.doesNotMatch(source, /\?\? 3\) \|\| a\.order - b\.order/);
 });

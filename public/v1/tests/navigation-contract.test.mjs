@@ -287,7 +287,7 @@ test('an empty portal route defaults to the first visible app, not an entitlemen
   assert.match(defaultSelector, /return list\[0\]\?\.id \|\| null;/);
   assert.doesNotMatch(defaultSelector, /find\([^\n]*defaultHome|company_settings|TabRegistry\.tabs\.has\('dashboard'\)/);
   assert.match(core, /if \(!currentRoute\.tab && !TabRegistry\.routesReady\) \{\s*TabRegistry\.activeId = null;[\s\S]*?return;\s*\}/);
-  assert.match(core, /if \(!routeTab && !currentRoute\.tab && TabRegistry\.routesReady\) \{\s*TabRegistry\.activeId = defaultPortalTab\(list\);/);
+  assert.match(core, /if \(!routeTab && !currentRoute\.tab && TabRegistry\.routesReady\) \{\s*TabRegistry\.activeId = openPortalDefault\(list\);/);
 });
 
 test('shared packages scope nested routes to the app that actually owns them', async () => {

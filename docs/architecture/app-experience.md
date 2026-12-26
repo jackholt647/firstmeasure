@@ -442,6 +442,19 @@ opens on it when no tab is asked for (`defaultPortalTab`). Once the column has
 an order, a newly pinned app joins it at the bottom. The overlay lists pinned
 tiles in the same order.
 
+**The first item opens, pinned views included (GP-742).** With no route and no
+home app, the portal opens whatever is first in the left column: when that is
+a pinned view, `openPortalDefault` (`core.js`) writes its route
+(`FirstMateLeftColumnPins.launchPin`: tab, the view's params, `pinnedView`)
+with replace before the app mounts. A dynamic app's view (a CRM saved view) is
+not declared until its bundle loads, so the portal starts on `tab` plus
+`pinnedView`, which already opens that view alone, and `settleLaunchedPin`
+completes the route once it is declared. The app calls
+`FirstMateLeftColumnPins.declared(appId)` when it has read its whole list; a
+pin not in it is gone: the portal moves on to the next item and this device
+remembers not to start there. A route with a tab always wins, and a home app
+set below still comes before the column.
+
 **Home app per device (GP-641).** A role, group, department or person can name
 the app a device type opens on: `{ experience: { params: { home: { mobile:
 "portal.canvassing" } } } }`, stored with the layer's app settings beside the
