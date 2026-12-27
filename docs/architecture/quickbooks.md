@@ -148,6 +148,9 @@ cost record whose project has no customer is refused on the record ("no customer
   - `params` {po_number, supplier, lines with `total_cents`, `delivery_cents`, notes}.
   - When an order names one (`po_document_id`), that document is the purchase order: its lines and delivery are sent,
     its number is the `DocNumber`, and every order that names it shares the one QuickBooks purchase order.
+  - A document made with prices off (`materials.prices`) names no amounts; the orders' own prices go instead. An order
+    with no price anywhere goes at 0.00 (QuickBooks closes it at once) and the record says why.
+  - An order sent before its document existed stays the same purchase order there: the document takes over its link.
 - **Suppliers** (organization connections with the material supplier or equipment rental role, `listSuppliers`).
   - Name, order email, phone. An order's supplier is its `supplier_id`, else its vendor name.
   - Vendors are adopted like customers: an unlinked vendor with the same email, then phone, then name where nothing

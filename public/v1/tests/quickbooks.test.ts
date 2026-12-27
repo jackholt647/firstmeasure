@@ -475,7 +475,7 @@ test("an order QuickBooks already billed keeps its lines, and a supplier's unpai
   await putProjectContacts(owner, orgId, projectId, [{ primary: true, name: "Jin Kim" }]);
   const { upsertDocument } = await import("../platform/storage.js");
   await upsertDocument(orgId, "material_lists", { id: "ml_kim", data: { id: "ml_kim", project_id: projectId, title: "Roof", resource_type: "material", status: "ordered", current_items: [] } }, { replace: true });
-  const order = (items: any[]) => upsertDocument(orgId, "material_orders", { id: "order_kim", data: { id: "order_kim", project_id: projectId, material_list_id: "ml_kim", status: "ordered", ordered_at: today, vendor: { name: "ABC Supply" }, metadata: { po_number: "PO-7" }, items } }, { replace: true });
+  const order = (items: any[], metadata: any = {}) => upsertDocument(orgId, "material_orders", { id: "order_kim", data: { id: "order_kim", project_id: projectId, material_list_id: "ml_kim", status: "ordered", ordered_at: today, vendor: { name: "ABC Supply" }, metadata: { po_number: "PO-7", ...metadata }, items } }, { replace: true });
   await order([{ name: "Shingles", quantity: 1, quoted_total: 200 }, { name: "Nails", quantity: 1, quoted_total: 50 }]);
   await upsertDocument(orgId, "payment_receipts", { id: "receipt_kim", data: { id: "receipt_kim", project_id: projectId, status: "applied", uploaded_at: today,
     extraction: { document_kind: "invoice", vendor_name: "ABC Supply", title: "ABC invoice 88", total_cents: 30_000, currency: "USD", due_date: "2030-02-01" }, attributed_target_keys: ["scope_resource_list:ml_kim"] } }, { replace: true });
@@ -492,6 +492,19 @@ test("an order QuickBooks already billed keeps its lines, and a supplier's unpai
   const [po] = await books("PurchaseOrder");
   assert.match(po.Line[0].Description, /darker/);
   assert.deepEqual(po.Line.map((l: any) => l.Id), ["1", "2"]);
+  // Its document is made afterwards, with prices off: still the same order there, at what the order costs.
+  const { saveDocumentInstance } = await import("../documents/storage.js");
+  await saveDocumentInstance(orgId, "doc_kim_po", { id: "doc_kim_po", organization_id: orgId, project_id: projectId, document_type: "purchase_order", title: "PO-7", status: "draft", created_at: today,
+    params: { po_number: "PO-7", supplier: { name: "ABC Supply" }, lines: [{ name: "Shingles", quantity: 1, total_cents: null }, { name: "Nails", quantity: 1, total_cents: null }] } });
+  await order([{ name: "Shingles", quantity: 1, quoted_total: 210 }, { name: "Nails", quantity: 1, quoted_total: 50 }], { po_document_id: "doc_kim_po" });
+  await sync(); await sync();
+  assert.deepEqual((await books("PurchaseOrder")).map(o => [o.Id, o.TotalAmt]), [[po.Id, 260]]);
+  // No prices anywhere: it goes, and the record says why it is 0.
+  await order([{ name: "Shingles", quantity: 1 }, { name: "Nails", quantity: 1 }], { po_document_id: "doc_kim_po" });
+  await sync(); await sync();
+  const orders = (await owner.request("GET", `${base(orgId)}/records?kind=purchase_order`)).records;
+  assert.equal(orders.length, 1);
+  assert.match(orders[0].warning, /no prices/);
 });
 
 test("a record QuickBooks refuses is kept with its reason and retried without holding up the rest", async () => {

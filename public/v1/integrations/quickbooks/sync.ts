@@ -70,7 +70,8 @@ export async function readRef(org: string, acct: string, entity: string, qbId: s
   return read(org, REF, `${acct}:${entity}:${qbId}`);
 }
 export async function listLinks(org: string, acct: string) {
-  return (await list(org, LINK)).filter(l => text(l.id).startsWith(`${acct}:`));
+  // A link that moved to another record (adoptOrderLink) says nothing any more.
+  return (await list(org, LINK)).filter(l => text(l.id).startsWith(`${acct}:`) && l.state !== "moved");
 }
 
 // ── One pass ──────────────────────────────────────────────────────────────────
@@ -704,9 +705,37 @@ export function purchaseOrderKey(order: CostOrder) {
   return text(order.metadata.po_document_id) || order.id;
 }
 
+/**
+ * What a purchase order is made of: its document's lines and delivery fee when it had one, otherwise each order's own.
+ * A document made with prices off names none (materials.prices); the orders behind it still know what they cost.
+ */
+export function purchaseOrderLines(document: Obj | null, orders: CostOrder[]): Array<{ cents: number; description: string }> {
+  const params = object(document?.params), rows = array(params.lines).map(object), own = orders.filter(o => !o.cancelled).flatMap(o => o.lines);
+  const written = rows.map(l => ({ cents: Math.round(Number(l.total_cents ?? 0)) || 0, description: [text(l.name), quantityText(l.quantity, l.unit), text(l.sku) ? `SKU ${text(l.sku)}` : ""].filter(Boolean).join(" · ") }));
+  if (!document || (rows.every(l => l.total_cents == null) && own.some(l => l.cents > 0))) return own;
+  const delivery = Math.round(Number(params.delivery_cents || 0));
+  return [...written, ...(delivery > 0 ? [{ cents: delivery, description: "Delivery" }] : [])];
+}
+/** An order sent before it had its purchase order document is the same order: the document takes over what was sent. */
+async function adoptOrderLink(pass: Pass, ourId: string, orders: CostOrder[]) {
+  const link = await readLink(pass.org, pass.acct, "purchase_order", ourId);
+  if (link?.qbId) return link;
+  for (const o of orders) {
+    const prior = o.id === ourId ? null : await readLink(pass.org, pass.acct, "purchase_order", o.id);
+    if (!prior?.qbId || prior.state === "deleted") continue;
+    const { id: _i, revision: _r, kind: _k, ourId: _o, at: _a, ...sent } = prior;
+    await writeLink(pass.org, pass.acct, "purchase_order", o.id, { qbId: "", state: "moved", error: "", warning: "" });
+    return writeLink(pass.org, pass.acct, "purchase_order", ourId, sent);
+  }
+  return link;
+}
+
 async function syncPurchaseOrder(pass: Pass, order: CostOrder) {
-  const ourId = purchaseOrderKey(order), link = await readLink(pass.org, pass.acct, "purchase_order", ourId);
+  const ourId = purchaseOrderKey(order);
   const costs = await loadCosts(pass), together = costs.orders.filter(o => purchaseOrderKey(o) === ourId);
+  const link = await adoptOrderLink(pass, ourId, together);
+  // Orders sent on their own before one document covered them all are now lines of that one.
+  for (const o of together) if (o.id !== ourId) await removeIfSent(pass, "purchase_order", o.id);
   if (together.every(o => o.cancelled)) return removeIfSent(pass, "purchase_order", ourId);
   if (!costKindReady(pass, "purchaseOrders") && !link?.qbId) return null;
   const document = await poDocument(pass, text(order.metadata.po_document_id));
@@ -715,11 +744,7 @@ async function syncPurchaseOrder(pass: Pass, order: CostOrder) {
   const job = await jobFor(pass, order.projectId);
   return step(pass, "purchase_order", ourId, async () => {
     const account = pass.settings.accounts.purchaseOrders;
-    // The purchase order document's lines and delivery fee when it had one; otherwise each order's own lines.
-    const lines = document
-      ? [...array(params.lines).map(object).map(l => costLine(Math.round(Number(l.total_cents ?? 0)) || 0, [text(l.name), quantityText(l.quantity, l.unit), text(l.sku) ? `SKU ${text(l.sku)}` : ""].filter(Boolean).join(" · "), account, job)),
-         ...(Math.round(Number(params.delivery_cents || 0)) > 0 ? [costLine(Math.round(Number(params.delivery_cents)), "Delivery", account, job)] : [])]
-      : together.filter(o => !o.cancelled).flatMap(o => o.lines).map(l => costLine(l.cents, l.description, account, job));
+    const lines = purchaseOrderLines(document, together).map(l => costLine(l.cents, l.description, account, job));
     if (!lines.length) throw new Error("The purchase order has no lines.");
     const number = text(order.metadata.po_number || params.po_number);
     const payload: Obj = {
@@ -730,7 +755,9 @@ async function syncPurchaseOrder(pass: Pass, order: CostOrder) {
       PrivateNote: `FirstMate purchase order${number ? ` ${number}` : ""}${order.title ? `: ${order.title}` : ""}`.slice(0, 4000),
       ...placement(pass, order.branchId),
     };
-    return put(pass, "purchase_order", ourId, payload, link);
+    const saved = await put(pass, "purchase_order", ourId, payload, link), unpriced = "This order has no prices, so QuickBooks shows it at 0.00. Add prices to the order here.";
+    const priced = lines.some(l => Number(object(l).Amount) > 0);
+    return !priced && !text(saved?.warning) ? writeLink(pass.org, pass.acct, "purchase_order", ourId, { warning: unpriced }) : priced && saved?.warning === unpriced ? writeLink(pass.org, pass.acct, "purchase_order", ourId, { warning: "" }) : saved;
   });
 }
 
