@@ -13,6 +13,7 @@ import { z } from "zod";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest } from "../platform/errors.js";
 import { listDocuments } from "../platform/storage.js";
+import { resolveOrganizationTimezone, safeTimezone, zonedParts } from "../platform/timezone.js";
 import { scopedBatch, type PayeeScope } from "./payee-scope.js";
 import { asArray, asObject, cleanText, listPayrollExportTemplates, readPayrollBatch, readPayrollExportTemplate, savePayrollExportTemplate, type JsonObject } from "./storage.js";
 
@@ -51,9 +52,28 @@ export function payRunSection(item: JsonObject): PayRunSection {
   if (cleanText(asObject(item.metadata).paid_through) === "payables") return "bills";
   return isEmployee(item) ? "employees" : "contractors";
 }
-export function payRunMemo(batch: JsonObject, extra = "") {
-  const period = cleanText(batch.period_start) ? `period ${cleanText(batch.period_start).slice(0, 10)} to ${cleanText(batch.period_end).slice(0, 10)}` : "";
+/** A pay run's period as days. A regular run stores where its first day starts and its last day ends in its pay schedule's zone, so they are days only there; an off-cycle run stores days. */
+export const periodDays = (batch: JsonObject, scheduleTimezone?: string) => ({ from: dayIn(batch.period_start, scheduleTimezone), through: dayIn(batch.period_end, scheduleTimezone) });
+export const scheduleTimezone = (schedule: unknown) => safeTimezone(asObject(schedule).timezone, "UTC");
+export function payRunMemo(batch: JsonObject, extra = "", timezone?: string) {
+  const { from, through } = periodDays(batch, timezone), period = from ? `period ${from} to ${through}` : "";
   return [`Pay date ${cleanText(batch.pay_date)}`, period, extra].filter(Boolean).join(", ");
+}
+
+/** The time zone files are written in: the organization's. */
+export const exportTimezone = async (orgId: string) => await resolveOrganizationTimezone(orgId, "default").catch(() => "UTC") || "UTC";
+/** A moment as files show it, in that zone: 2026-12-21 06:59. What is not a moment is left as it is. */
+export function momentIn(value: unknown, timezone?: string) {
+  const text = cleanText(value), at = Date.parse(text);
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(text) || !Number.isFinite(at)) return text;
+  const { year, month, day, hour, minute } = zonedParts(new Date(at), timezone || "UTC"), two = (part: number) => String(part).padStart(2, "0");
+  return `${year}-${two(month)}-${two(day)} ${two(hour)}:${two(minute)}`;
+}
+export const dayIn = (value: unknown, timezone?: string) => momentIn(value, timezone).slice(0, 10);
+/** The day an earning counts from. A payment made outside a run, and an earning of a whole day, hold a day written as midnight or noon UTC, not a moment. */
+export function earnedDay(entry: JsonObject, timezone?: string) {
+  const at = cleanText(entry.eligible_at);
+  return cleanText(entry.subgroup) === "off_cycle" || at.endsWith("T12:00:00.000Z") ? at.slice(0, 10) : dayIn(at, timezone);
 }
 const dollars = (cents: number) => (Math.abs(cents) / 100).toFixed(2);
 const humanize = (value: unknown) => { const text = cleanText(value).replace(/[_-]+/g, " "); return text ? text.charAt(0).toUpperCase() + text.slice(1) : ""; };
@@ -67,6 +87,10 @@ type Line = { key: string; label: string; amount: number; description: string };
 /** What a template reads besides the pay run: emails, branches, departments, approved hours, custom fields. */
 export type TemplateContext = {
   batch: JsonObject;
+  /** The organization's time zone: moments and the days they fall on are shown in it. UTC when left out. */
+  timezone?: string;
+  /** The pay schedule's time zone, whose days a pay run's period is. UTC when left out. */
+  schedule_timezone?: string;
   emails: Map<string, string>;
   schedule_name?: string;
   people?: Map<string, { branches: string[]; departments: string[] }>;
@@ -190,10 +214,12 @@ export const EXPORT_SOURCES: SourceDef[] = [
   { id: "reimbursement.amount", group: "Reimbursement", kind: "money", label: "Reimbursement amount", description: "The amount asked for or approved." },
   { id: "reimbursement.currency", group: "Reimbursement", kind: "text", label: "Reimbursement currency", description: "The reimbursement's currency code." },
   { id: "reimbursement.status", group: "Reimbursement", kind: "text", label: "Reimbursement status", description: "Submitted, Approved, Paid, Rejected and so on." },
-  { id: "reimbursement.requested_on", group: "Reimbursement", kind: "date", label: "Requested on (date)", description: "The day it was asked for." },
-  { id: "reimbursement.requested_at", group: "Reimbursement", kind: "text", label: "Requested on", description: "The moment it was asked for, as stored." },
-  { id: "reimbursement.approved_at", group: "Reimbursement", kind: "text", label: "Approved on", description: "The moment it was approved, as stored." },
-  { id: "reimbursement.paid_at", group: "Reimbursement", kind: "text", label: "Paid on", description: "The moment it was paid, as stored." },
+  { id: "reimbursement.requested_on", group: "Reimbursement", kind: "date", label: "Requested on", description: "The day it was asked for." },
+  { id: "reimbursement.approved_on", group: "Reimbursement", kind: "date", label: "Approved on", description: "The day it was approved." },
+  { id: "reimbursement.paid_on", group: "Reimbursement", kind: "date", label: "Paid on", description: "The day it was paid back." },
+  { id: "reimbursement.requested_at", group: "Reimbursement", kind: "text", label: "Requested (date and time)", description: "The moment it was asked for, as stored." },
+  { id: "reimbursement.approved_at", group: "Reimbursement", kind: "text", label: "Approved (date and time)", description: "The moment it was approved, as stored." },
+  { id: "reimbursement.paid_at", group: "Reimbursement", kind: "text", label: "Paid (date and time)", description: "The moment it was paid, as stored." },
   { id: "reimbursement.timing", group: "Reimbursement", kind: "text", label: "Paid how", description: "With the next payroll, or off cycle." },
   { id: "reimbursement.note", group: "Reimbursement", kind: "text", label: "Reimbursement note", description: "The note given with the request." },
   { id: "shift.worker", group: "Shift", kind: "text", label: "Worker", description: "Who clocked in." },
@@ -201,9 +227,9 @@ export const EXPORT_SOURCES: SourceDef[] = [
   { id: "shift.worker_id", group: "Shift", kind: "text", label: "Worker platform ID", description: "The ID this platform keeps for who clocked in. It never changes." },
   { id: "shift.project", group: "Shift", kind: "text", label: "Shift project", description: "The project the shift was clocked in to, when it was clocked in to one." },
   { id: "shift.project_id", group: "Shift", kind: "text", label: "Shift project ID", description: "The project's ID." },
-  { id: "shift.date", group: "Shift", kind: "date", label: "Shift date", description: "The day the shift was clocked in, in UTC." },
-  { id: "shift.clocked_in_at", group: "Shift", kind: "text", label: "Clocked in", description: "The moment of clocking in, as stored." },
-  { id: "shift.clocked_out_at", group: "Shift", kind: "text", label: "Clocked out", description: "The moment of clocking out, as stored; blank while the shift is open." },
+  { id: "shift.date", group: "Shift", kind: "date", label: "Shift date", description: "The day the shift was clocked in." },
+  { id: "shift.clocked_in_at", group: "Shift", kind: "text", label: "Clocked in", description: "The day and time of clocking in, in the company's time zone." },
+  { id: "shift.clocked_out_at", group: "Shift", kind: "text", label: "Clocked out", description: "The day and time of clocking out, in the company's time zone; blank while the shift is open." },
   { id: "shift.hours", group: "Shift", kind: "number", label: "Hours worked", description: "Hours worked on the shift, net of breaks." },
   { id: "shift.break_hours", group: "Shift", kind: "number", label: "Break hours", description: "Hours on break during the shift." },
   { id: "shift.status", group: "Shift", kind: "text", label: "Open or closed", description: "Active while clocked in, Closed after." },
@@ -280,7 +306,7 @@ const kindColumns = [
   money("Already paid outside a pay run", "pay.off_cycle", "off_cycle_cents"), money("Clawback or correction", "pay.taken_back", "taken_back_cents")
 ];
 const ledgerColumns = [
-  { header: "Earned on", source: "entry.earned_at", key: "eligible_at" }, { header: "Worker or company", source: "person.name", key: "payee_name" },
+  { header: "Earned on", source: "entry.earned_on", key: "eligible_at" }, { header: "Worker or company", source: "person.name", key: "payee_name" },
   { header: "Paid as", source: "person.classification", key: "worker_classification" }, { header: "Earning type", source: "entry.kind", key: "earning_kind" },
   { header: "Project", source: "entry.project_title", key: "project_title" }, { header: "Description", source: "entry.description", key: "description" },
   { header: "Amount", source: "entry.amount", key: "amount_cents" }, { header: "Already included", source: "entry.applied", key: "applied_cents" },
@@ -289,7 +315,8 @@ const ledgerColumns = [
 const period = [{ header: "Pay date", source: "run.pay_date", key: "pay_date" }, { header: "Period start", source: "run.period_start", key: "period_start" }, { header: "Period end", source: "run.period_end", key: "period_end" }];
 /**
  * The files Payroll has always offered, as templates. Each makes exactly the file it made before it was a template
- * (tests/payroll-export-templates.test.ts holds those files), so most people just download one.
+ * (tests/payroll-export-templates.test.ts holds those files), so most people just download one. The reports for dates
+ * show a column that names a day as the day; the moment stays available as a source of its own.
  */
 export const BUILT_IN_TEMPLATES: ExportTemplate[] = ([
   { id: "pay_run_summary", formats: ["csv", "pdf"], definition: { name: "Pay run summary", description: "Everyone in the pay run, employees, contractors paid with payroll and bills, with earnings by kind, what was taken off and the amount to pay, with totals.", rows: "person", people: ["employees", "contractors", "bills"], sort: "name", group: "section", totals: "sections",
@@ -311,7 +338,7 @@ export const BUILT_IN_TEMPLATES: ExportTemplate[] = ([
   { id: "timesheets", formats: ["csv", "pdf"], definition: { name: "Timesheet report", description: "Time clock shifts clocked in during the dates, with worked and break hours, the project and whether each was approved.", rows: "shift", people: ["employees", "contractors"], sort: "none", group: "none", totals: "none",
     columns: [{ header: "Worker", source: "shift.worker", key: "worker_name" }, { header: "Project", source: "shift.project", key: "project_title" }, { header: "Clocked in", source: "shift.clocked_in_at", key: "clocked_in_at" }, { header: "Clocked out", source: "shift.clocked_out_at", key: "clocked_out_at" }, { header: "Hours worked", source: "shift.hours", key: "worked_hours" }, { header: "Break hours", source: "shift.break_hours", key: "break_hours" }, { header: "Approval status", source: "shift.approval_status", key: "approval_status" }, { header: "Manager note", source: "shift.note", key: "manager_note" }] } },
   { id: "reimbursements", formats: ["csv", "pdf"], definition: { name: "Reimbursement report", description: "Reimbursements asked for in the dates, with their status.", rows: "reimbursement", people: ["employees", "contractors"], sort: "none", group: "none", totals: "none",
-    columns: [{ header: "Employee", source: "reimbursement.requested_by", key: "requested_by_name" }, { header: "Project", source: "reimbursement.project_id", key: "project_id" }, { header: "Amount", source: "reimbursement.amount", key: "amount_cents" }, { header: "Currency", source: "reimbursement.currency", key: "currency" }, { header: "Status", source: "reimbursement.status", key: "status" }, { header: "Requested on", source: "reimbursement.requested_at", key: "requested_at" }, { header: "Approved on", source: "reimbursement.approved_at", key: "approved_at" }, { header: "Paid on", source: "reimbursement.paid_at", key: "paid_at" }, { header: "Note", source: "reimbursement.note", key: "note" }] } }
+    columns: [{ header: "Employee", source: "reimbursement.requested_by", key: "requested_by_name" }, { header: "Project", source: "reimbursement.project_id", key: "project_id" }, { header: "Amount", source: "reimbursement.amount", key: "amount_cents" }, { header: "Currency", source: "reimbursement.currency", key: "currency" }, { header: "Status", source: "reimbursement.status", key: "status" }, { header: "Requested on", source: "reimbursement.requested_on", key: "requested_at" }, { header: "Approved on", source: "reimbursement.approved_on", key: "approved_at" }, { header: "Paid on", source: "reimbursement.paid_on", key: "paid_at" }, { header: "Note", source: "reimbursement.note", key: "note" }] } }
 ] as Array<{ id: string; formats: string[]; definition: unknown }>).map((entry) => { const definition = templateDefinitionSchema.parse(entry.definition); return { id: entry.id, name: definition.name, built_in: true, based_on: "", revision: 0, formats: entry.formats, scope: templateScope(definition), definition }; });
 export const isBuiltInTemplate = (id: string) => BUILT_IN_TEMPLATES.some((template) => template.id === id);
 
@@ -323,11 +350,12 @@ function valueOf(source: string, column: TemplateDefinition["columns"][number], 
   const text = (value: unknown): Value => ({ kind: "text", value: cleanText(value) });
   const cents = (value: number): Value => ({ kind: "money", value });
   const date = (value: unknown): Value => ({ kind: "date", value: cleanText(value).slice(0, 10) });
+  const day = (moment: unknown): Value => date(dayIn(moment, ctx.timezone));
   if (source === "range.from") return date(ctx.range?.from);
   if (source === "range.through") return date(ctx.range?.through);
   if (source.startsWith("entry.")) {
     const entry = asObject(person?.item);
-    if (source === "entry.earned_on") return date(entry.eligible_at);
+    if (source === "entry.earned_on") return date(earnedDay(entry, ctx.timezone));
     if (source === "entry.earned_at") return text(entry.eligible_at);
     if (source === "entry.kind") return text(humanize(entry.kind));
     if (source === "entry.kind_key") return text(entry.kind);
@@ -345,7 +373,9 @@ function valueOf(source: string, column: TemplateDefinition["columns"][number], 
     if (source === "reimbursement.amount") return cents(Number(request.amount_cents || 0));
     if (source === "reimbursement.currency") return text(request.currency || "USD");
     if (source === "reimbursement.status") return text(humanize(request.status));
-    if (source === "reimbursement.requested_on") return date(request.requested_at);
+    if (source === "reimbursement.requested_on") return day(request.requested_at);
+    if (source === "reimbursement.approved_on") return day(request.approved_at);
+    if (source === "reimbursement.paid_on") return day(request.paid_at);
     if (source === "reimbursement.timing") return text(humanize(request.payment_timing));
     return text(request[source.slice("reimbursement.".length).replace(/^requested_at$/, "requested_at")]);
   }
@@ -355,7 +385,8 @@ function valueOf(source: string, column: TemplateDefinition["columns"][number], 
     if (source === "shift.worker_email") return text(user.email);
     if (source === "shift.worker_id") return text(shift.user_id);
     if (source === "shift.project") return text(asObject(shift.project).title);
-    if (source === "shift.date") return date(shift.clocked_in_at);
+    if (source === "shift.date") return day(shift.clocked_in_at);
+    if (source === "shift.clocked_in_at" || source === "shift.clocked_out_at") return text(momentIn(shift[source.slice("shift.".length)], ctx.timezone));
     if (source === "shift.hours") return { kind: "number", value: Number(shift.worked_seconds || 0) / 3600 };
     if (source === "shift.break_hours") return { kind: "number", value: Number(shift.break_seconds || 0) / 3600 };
     if (source === "shift.status" || source === "shift.approval_status") return text(humanize(shift[source.slice("shift.".length)]));
@@ -365,8 +396,8 @@ function valueOf(source: string, column: TemplateDefinition["columns"][number], 
   if (source.startsWith("run.") || source === "fixed") {
     if (source === "fixed") return text(column.value);
     if (source === "run.pay_date") return date(batch.pay_date);
-    if (source === "run.period_start") return date(batch.period_start);
-    if (source === "run.period_end") return date(batch.period_end);
+    if (source === "run.period_start") return date(periodDays(batch, ctx.schedule_timezone).from);
+    if (source === "run.period_end") return date(periodDays(batch, ctx.schedule_timezone).through);
     if (source === "run.schedule") return text(ctx.schedule_name);
     if (source === "run.type") return text(humanize(batch.run_type || "regular"));
     if (source === "run.status") return text(humanize(batch.status));
@@ -378,7 +409,7 @@ function valueOf(source: string, column: TemplateDefinition["columns"][number], 
     if (source === "person.section") return text(total.section === "all" ? "Total" : SECTION_LABELS[total.section]);
     if (source === "person.name") return text(total.section === "all" ? "Pay run total" : `${SECTION_LABELS[total.section]} total`);
     if (source === "item.status") return text(total.section === "all" ? humanize(batch.status) : "");
-    if (source === "run.memo") return text(payRunMemo(batch));
+    if (source === "run.memo") return text(payRunMemo(batch, "", ctx.schedule_timezone));
     return text("");
   }
   const row = person!, payee = row.payee, metadata = asObject(row.item.metadata), key = `${cleanText(payee.type)}:${cleanText(payee.id)}`;
@@ -409,11 +440,11 @@ function valueOf(source: string, column: TemplateDefinition["columns"][number], 
     case "line.amount": return cents(Number(line?.amount || 0));
     case "line.key": return text(line?.key);
     case "line.description": return text(line?.description);
-    case "run.memo": return text(payRunMemo(batch));
-    case "run.memo_deductions": return text(payRunMemo(batch, row.deductions ? `after ${dollars(row.deductions)} already paid or taken back` : ""));
+    case "run.memo": return text(payRunMemo(batch, "", ctx.schedule_timezone));
+    case "run.memo_deductions": return text(payRunMemo(batch, row.deductions ? `after ${dollars(row.deductions)} already paid or taken back` : "", ctx.schedule_timezone));
     case "item.status": return text(humanize(row.item.status));
     case "item.payment_reference": return text(row.item.payment_reference);
-    case "item.paid_on": return date(row.item.paid_at);
+    case "item.paid_on": return day(row.item.paid_at);
     case "bill.number": return text(`${cleanText(batch.pay_date)}-${cleanText(payee.id).slice(-8)}`);
     case "bill.date": return date(batch.pay_date);
     case "bill.due_date": return date(row.due_date || batch.pay_date);
@@ -532,39 +563,46 @@ export function fileTypeOf(definition: TemplateDefinition) {
 
 // ---- What a template needs read ------------------------------------------------------------------------------------
 
+const dayAfter = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00.000Z`) + days * 86_400_000).toISOString().slice(0, 10);
 /**
  * Reads only what the template's columns use. Branches and departments come from the organization structure; approved
  * hours from the time clock in the pay period; a custom field only when the viewer may read it (custom_fields).
  */
 export async function templateContext(orgId: string, batch: JsonObject, definition: TemplateDefinition, auth?: PlatformAuthContext | null, range?: { from: string; through: string; include_projected?: boolean; scope?: PayeeScope }): Promise<TemplateContext> {
   const uses = new Set(definition.columns.map((column) => column.source));
-  const ctx: TemplateContext = { batch, emails: new Map(), warnings: [], ...(range ? { range: { from: range.from, through: range.through } } : {}) };
+  const timezone = await exportTimezone(orgId);
+  const ctx: TemplateContext = { batch, timezone, emails: new Map(), warnings: [], ...(range ? { range: { from: range.from, through: range.through } } : {}) };
+  const within = (day: string) => !range || (day >= range.from && day <= range.through);
   if (range && definition.rows === "earning") {
     // The ledger for the dates, as the earnings report always read it: by eligible day, forecasts only when asked for.
     const projected = range.include_projected === true || definition.include_projected === true;
     // The database applies the dates and the forecast switch, and the read has no row cap: a recent period exports in
-    // full however long the ledger is.
+    // full however long the ledger is. It compares UTC days, so it reads a day more at each end and the earned day decides.
     const entries = await (await import("./storage.js")).listAllPayrollLedgerEntries(orgId, {
-      eligible_day_from: range.from, eligible_day_through: range.through, ...(projected ? {} : { exclude_projected: true })
+      eligible_day_from: dayAfter(range.from, -1), eligible_day_through: dayAfter(range.through, 1), ...(projected ? {} : { exclude_projected: true })
     });
-    ctx.entries = entries.filter((entry) => !range.scope || range.scope.visible(asObject(entry.payee)));
+    ctx.entries = entries.filter((entry) => within(earnedDay(entry, timezone)) && (!range.scope || range.scope.visible(asObject(entry.payee))));
   }
   if (range && definition.rows === "reimbursement") {
     const receipts = await listDocuments(orgId, "payment_receipts");
     ctx.reimbursements = receipts.map((doc) => asObject(asObject(doc.data).reimbursement_request)).filter((request) => cleanText(request.id)
-      && cleanText(request.requested_at).slice(0, 10) >= range.from && cleanText(request.requested_at).slice(0, 10) <= range.through
+      && within(dayIn(request.requested_at, timezone))
       && (!range.scope || range.scope.visible({ type: "organization_user", id: cleanText(asObject(request.requested_by).user_id) })));
   }
   if (range && definition.rows === "shift") {
     // The time clock's shifts clocked in during the dates, as the timesheet report always read them (the first 1,000).
     const { listPayrollTimesheets } = await import("./timesheets.js");
-    const result = await listPayrollTimesheets(orgId, { from: range.from, through: range.through, limit: 1000 });
+    const result = await listPayrollTimesheets(orgId, { from: range.from, through: range.through, limit: 1000 }, timezone);
     ctx.shifts = asArray(result.timesheets).map(asObject).filter((shift) => !range.scope || range.scope.visible({ type: "organization_user", id: cleanText(shift.user_id) }));
     if (asArray(result.timesheets).length >= 1000) ctx.warnings!.push("Shifts were read from the first 1,000 of the dates only.");
   }
   const users = uses.has("person.email") || uses.has("person.field") ? await listDocuments(orgId, "users") : [];
   ctx.emails = new Map(users.map((row) => [cleanText(row.id), cleanText(asObject(row.data).email)]));
-  if (uses.has("run.schedule")) ctx.schedule_name = cleanText((await (await import("./storage.js")).readPayrollSchedule(orgId, cleanText(batch.schedule_id)).catch(() => null))?.name);
+  if (cleanText(batch.schedule_id)) {
+    const schedule = await (await import("./storage.js")).readPayrollSchedule(orgId, cleanText(batch.schedule_id)).catch(() => null);
+    ctx.schedule_name = cleanText(schedule?.name);
+    ctx.schedule_timezone = scheduleTimezone(schedule);
+  }
   if (uses.has("person.branch") || uses.has("person.department")) {
     const structure = await (await import("../workforce/organization-structure.js")).resolveOrganizationStructure(orgId);
     const branchName = new Map(structure.branches.map((branch) => [branch.id, branch.name || (branch.is_default ? "Main branch" : branch.id)]));
@@ -576,7 +614,7 @@ export async function templateContext(orgId: string, batch: JsonObject, definiti
   }
   if (uses.has("person.hours")) {
     const { listPayrollTimesheets } = await import("./timesheets.js");
-    const result = await listPayrollTimesheets(orgId, { from: cleanText(batch.period_start || range?.from).slice(0, 10), through: cleanText(batch.period_end || range?.through).slice(0, 10), approval_status: "approved", limit: 1000 });
+    const result = await listPayrollTimesheets(orgId, { ...(range ? { from: range.from, through: range.through } : periodDays(batch, ctx.schedule_timezone)), approval_status: "approved", limit: 1000 }, range ? timezone : ctx.schedule_timezone);
     ctx.hours = new Map();
     for (const shift of asArray(result.timesheets).map(asObject).filter((row) => cleanText(row.status) === "closed")) ctx.hours.set(cleanText(shift.user_id), (ctx.hours.get(cleanText(shift.user_id)) || 0) + Number(shift.worked_seconds || 0));
     if (asArray(result.timesheets).length >= 1000) ctx.warnings!.push("Approved hours were read from the first 1,000 shifts of the period only.");

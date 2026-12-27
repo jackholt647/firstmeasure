@@ -41,7 +41,7 @@
   function loadScript(path){const want=pathOf(path);if([...document.querySelectorAll('script[src]')].some(script=>pathOf(script.src)===want))return document.readyState==='loading'?new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true})):Promise.resolve();return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=new URL(path,base);script.onload=resolve;script.onerror=()=>reject(Error('Widget dependency unavailable'));document.head.append(script);});}
   let typeGraph;
   const typeReady=Promise.all([fetch(new URL('types.json?v=20261009',base)).then(r=>{if(!r.ok)throw Error('Widget types unavailable');return r.json();}),loadScript('types.js?v=20261009')]).then(([rows])=>{typeGraph=global.FirstMateWidgetTypes.create(rows);});
-  const catalogReady=fetch(new URL('catalog.json?v=20261221-hosts',base),{credentials:'same-origin',cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Widget catalog unavailable');return r.json();}).then(rows=>rows.forEach(def=>register(def)));
+  const catalogReady=fetch(new URL('catalog.json?v=20261227-gp743',base),{credentials:'same-origin',cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Widget catalog unavailable');return r.json();}).then(rows=>rows.forEach(def=>register(def)));
   const ready=Promise.all([typeReady,catalogReady]).then(()=>{typeGraph.validateDefinitions([...definitions.values()]);return Promise.all([loadScript('gifs.js?v=20261012-composer-media-fixes-v1'),loadScript('grouped-widgets.js?v=20261205-gp545-hover-open'),loadScript('extended-widgets.js?v=20261221-dash-pool'),loadScript('../flows/run-view.js?v=20261207-run-view').then(()=>global.FirstMateFlowRunView?.attachWidget?.(),()=>{})]);});
   ready.catch(()=>{});
   function styles(){
@@ -113,7 +113,8 @@
         if(definition.children){content.className='fm-widget-stack';content.style.height='auto';for(const child of definition.children){const el=document.createElement('div');content.append(el);children.push(mount(el,child,{...context,target:ref.target||context.target}));}await Promise.all(children.map(c=>c.ready));return;}
         if(!renderer)throw Error('The widget renderer is unavailable');
         if(!quiet)status(content,'Loading…');
-        const source=definition.sources[0],target=ref.target||context.target;let data=context.data?.[ref.id];
+        // An entry with drawsOwnData reads through its own store: reading its source here too would only hold back its first draw.
+        const source=definition.drawsOwnData?null:definition.sources[0],target=ref.target||context.target;let data=context.data?.[ref.id];
         if(data===undefined&&source){
           if(!target?.organizationId||(target.scope!=='organization'&&!target?.projectId))throw Error('Choose a project to display this widget');
           const result=await (context.read||((source,target)=>global.PlatformAPI.publication.read(target.organizationId,{...source,target})))(source,target);

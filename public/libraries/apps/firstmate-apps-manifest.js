@@ -48,13 +48,13 @@
     versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-    versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp449'),
+    versionedBundle('../platform-assistant/platform-assistant.js', '20261227-gp743b'),
     versionedBundle('photos/feed.js', '20261207-gp583'),
     versionedBundle('../markup/firstmate-markup.js', '20261207-gp583'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
     versionedBundle('../project-notes/project-notes.js', '20261207-gp583'),
     versionedBundle('../project-trays/activity-presenter.js', '20261205-gp533-contact'),
-    versionedBundle('../project-trays/project-trays.js', '20261205-gp533-contact')
+    versionedBundle('../project-trays/project-trays.js', '20261227-gp743b')
   ];
   const fieldApprovalBundles = [
     versionedBundle('../crew-api/crew-api.js', '20261207-timeclock-edge-cases'),
@@ -79,19 +79,19 @@
     versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'),
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
-    versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'),
+    versionedBundle('payroll/my-pay.js', '20261227-gp743b'),
     versionedBundle('crew/today.js', '20261207-timeclock-edge-cases'),
     versionedBundle('crew/job-layout.js', '20261206-crew-checklist-min-slide'),
     versionedBundle('crew/receipts.js', '20261206-crew-receipts-offline'),
-    versionedBundle('crew/app.js', '20261207-timeclock-dev-fixes')
+    versionedBundle('crew/app.js', '20261227-gp743b')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];
   const salesBundles = [
     ...fieldApprovalBundles,
     versionedBundle('../sales-api/sales-api.js', '20260801-field-flows-v4'),
     versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'),
-    versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'),
-    versionedBundle('sales/app.js', '20261225-upcoming')
+    versionedBundle('payroll/my-pay.js', '20261227-gp743b'),
+    versionedBundle('sales/app.js', '20261227-gp743b')
   ];
 
   const apps = [
@@ -130,7 +130,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261221-pw'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261219-sch2'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261221-gp700b'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261225-upcoming')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261227-gp743b'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261219-sch2'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261221-gp700b'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261225-upcoming')]
     },
     {
       id: 'portal.contacts',
@@ -449,7 +449,7 @@
       portalTabId: 'scheduling',
       settingsTabId: 'scheduling',
       // The day window (libraries/day-view) draws a day on the one dashboard renderer.
-      bundles: [bookingBundle, versionedBundle('../platform-dashboard/dashboard.js', '20261221-pw'), versionedBundle('../day-view/day-view.js', '20261221-pw'), schedulingAppBundle]
+      bundles: [bookingBundle, versionedBundle('../platform-dashboard/dashboard.js', '20261227-gp743b'), versionedBundle('../day-view/day-view.js', '20261221-pw'), schedulingAppBundle]
     },
     {
       id: 'portal.training',
@@ -603,7 +603,7 @@
       },
       bundles: [
         versionedBundle('../stats-api/stats-api.js', '20260722-stats-v10'),
-        versionedBundle('../platform-dashboard/dashboard.js', '20261221-pw'),
+        versionedBundle('../platform-dashboard/dashboard.js', '20261227-gp743b'),
         versionedBundle('stats/app.js', '20261221-hosts')
       ]
     },
@@ -618,7 +618,7 @@
       portalTabId: 'payroll',
       settingsTabId: 'payroll',
       order: 55,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('settings/payroll.js', '20261207-gp619'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-gp619'), versionedBundle('payroll/time-claims.js', '20261207-timeclock-edge-cases'), versionedBundle('payroll/journey-map.js', '20261207-gp583')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('settings/payroll.js', '20261227-gp743b'), versionedBundle('people/people-kit.js', '20261227-gp743b'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261227-gp743b'), versionedBundle('payroll/core.js', '20261227-gp743b'), versionedBundle('payroll/app.js', '20261227-gp743b'), versionedBundle('payroll/time-claims.js', '20261227-gp743b'), versionedBundle('payroll/journey-map.js', '20261227-gp743b')]
     },
     {
       // docs/architecture/timesheets.md: Payroll's Timesheets view as an app of its own (payroll/app.js registers both).
@@ -630,7 +630,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'timesheets',
       order: 54,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-gp619'), versionedBundle('payroll/time-claims.js', '20261207-timeclock-edge-cases'), versionedBundle('payroll/journey-map.js', '20261207-gp583')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('people/people-kit.js', '20261227-gp743b'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261227-gp743b'), versionedBundle('payroll/core.js', '20261227-gp743b'), versionedBundle('payroll/app.js', '20261227-gp743b'), versionedBundle('payroll/time-claims.js', '20261227-gp743b'), versionedBundle('payroll/journey-map.js', '20261227-gp743b')]
     },
     {
       id: 'portal.chat',
@@ -671,7 +671,7 @@
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp449'),
+        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261227-gp743b'),
         versionedBundle('photos/feed.js', '20261207-gp583'),
     versionedBundle('../markup/firstmate-markup.js', '20261207-gp583'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
@@ -693,7 +693,7 @@
       order: 45,
       placement: 'more',
       fullBleed: true,
-      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp449')]
+      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261227-gp743b')]
     },
     {
       id: 'portal.canvassing',
@@ -785,7 +785,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'company_settings',
       placement: 'settings',
-      bundles: [priorityFieldsBundle, versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('../custom-fields/firstmate-custom-fields.js', '20261207-gp583'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../websites-api/websites-api.js', '20260731-domains-v10'), versionedBundle('../domains-api/domains-api.js', '20261116-fm516'), versionedBundle('../insights/firstmate-insights.js', '20260901-insights-v1'), versionedBundle('settings/domains.js', '20261221-tiles'), versionedBundle('settings/crm.js', '20261225-upcoming'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('settings/payroll.js', '20261207-gp619'), versionedBundle('settings/money-overlay-enforcer.js', '20261119-gp118'), versionedBundle('settings/platform-billing.js', '20261201-gp440'), versionedBundle('../brand-kit/brand-kit.js', '20261006-firstmeasure-localization-v1'), bundle('../platform-terminology/editor.js'), versionedBundle('settings/feed.js', '20261011-feed-settings-ui-v2'), versionedBundle('settings/phone-marketing.js', '20261012-phone-marketing-v1'), versionedBundle('settings/phone.js', '20261205-audio-player'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('people/hover-card.js', '20261014-people-v4'), versionedBundle('people/permissions-panel.js', '20261014-people-v5'), versionedBundle('people/app-grid.js', '20261205-gp563'), versionedBundle('people/slots.js', '20261019-people-gaps-v1'), versionedBundle('people/people-data.js', '20261205-gp563'), versionedBundle('people/people-directory.js', '20261019-people-gaps-v1'), versionedBundle('people/fields-panel.js', '20261205-audio-player'), versionedBundle('people/compensation-panel.js', '20261019-payroll-closeout-v1'), versionedBundle('people/pay-sheets-model.js', '20261123-gp162'), versionedBundle('people/pay-sheets-editor.js', '20261123-gp162'), versionedBundle('people/pay-sheets-list.js', '20261019-pay-sheets-v1'), versionedBundle('people/page-kit.js', '20261019-people-gaps-v1'), versionedBundle('people/people-lists.js', '20261201-gp404'), versionedBundle('people/branches.js', '20261201-gp404'), versionedBundle('people/onboarding.js', '20261019-people-gaps-v1'), versionedBundle('people/users-page.js', '20261029-owner-handover-v1'), versionedBundle('people/groups-page.js', '20261019-people-gaps-v1'), versionedBundle('people/departments-page.js', '20261019-people-gaps-v1'), versionedBundle('people/companies-page.js', '20261019-people-gaps-v1'), versionedBundle('people/people-home.js', '20261201-gp404'), versionedBundle('people/people-settings.js', '20261119-gp120'), versionedBundle('materials/settings.js', '20261207-gp624'), versionedBundle('settings/sms-registration.js', '20261201-gp440'), versionedBundle('../brand-colorize/brand-colorize.js', '20261119-gp118'), versionedBundle('../payments-widgets/payments-widgets.js', '20261120-gp134'), versionedBundle('settings/company.js', '20261225-upcoming')]
+      bundles: [priorityFieldsBundle, versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('../custom-fields/firstmate-custom-fields.js', '20261207-gp583'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../websites-api/websites-api.js', '20260731-domains-v10'), versionedBundle('../domains-api/domains-api.js', '20261116-fm516'), versionedBundle('../insights/firstmate-insights.js', '20260901-insights-v1'), versionedBundle('settings/domains.js', '20261221-tiles'), versionedBundle('settings/crm.js', '20261225-upcoming'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('settings/payroll.js', '20261227-gp743b'), versionedBundle('settings/money-overlay-enforcer.js', '20261119-gp118'), versionedBundle('settings/platform-billing.js', '20261201-gp440'), versionedBundle('../brand-kit/brand-kit.js', '20261006-firstmeasure-localization-v1'), bundle('../platform-terminology/editor.js'), versionedBundle('settings/feed.js', '20261011-feed-settings-ui-v2'), versionedBundle('settings/phone-marketing.js', '20261012-phone-marketing-v1'), versionedBundle('settings/phone.js', '20261205-audio-player'), versionedBundle('people/people-kit.js', '20261227-gp743b'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('people/hover-card.js', '20261014-people-v4'), versionedBundle('people/permissions-panel.js', '20261014-people-v5'), versionedBundle('people/app-grid.js', '20261205-gp563'), versionedBundle('people/slots.js', '20261019-people-gaps-v1'), versionedBundle('people/people-data.js', '20261205-gp563'), versionedBundle('people/people-directory.js', '20261019-people-gaps-v1'), versionedBundle('people/fields-panel.js', '20261205-audio-player'), versionedBundle('people/compensation-panel.js', '20261227-gp743b'), versionedBundle('people/pay-sheets-model.js', '20261123-gp162'), versionedBundle('people/pay-sheets-editor.js', '20261123-gp162'), versionedBundle('people/pay-sheets-list.js', '20261019-pay-sheets-v1'), versionedBundle('people/page-kit.js', '20261019-people-gaps-v1'), versionedBundle('people/people-lists.js', '20261201-gp404'), versionedBundle('people/branches.js', '20261201-gp404'), versionedBundle('people/onboarding.js', '20261019-people-gaps-v1'), versionedBundle('people/users-page.js', '20261029-owner-handover-v1'), versionedBundle('people/groups-page.js', '20261019-people-gaps-v1'), versionedBundle('people/departments-page.js', '20261019-people-gaps-v1'), versionedBundle('people/companies-page.js', '20261019-people-gaps-v1'), versionedBundle('people/people-home.js', '20261201-gp404'), versionedBundle('people/people-settings.js', '20261119-gp120'), versionedBundle('materials/settings.js', '20261207-gp624'), versionedBundle('settings/sms-registration.js', '20261201-gp440'), versionedBundle('../brand-colorize/brand-colorize.js', '20261119-gp118'), versionedBundle('../payments-widgets/payments-widgets.js', '20261120-gp134'), versionedBundle('settings/company.js', '20261225-upcoming')]
     },
     {
       id: 'portal.crew_overview',
@@ -1134,6 +1134,8 @@
     'pricebook.bridge': { mount: () => noopHandle }
   };
 
+  // A parameter with `about` is a place the assistant can take someone to (docs/architecture/agent-navigation.md
+  // "Places inside an app"): what it opens and what its value is, in plain words.
   const nestedRouteParams = {
     projects: {
       projectView:{ default:'stages', values:['stages','tiles','list','map','drafts'], history:'push' },
@@ -1148,7 +1150,9 @@
     sales: { salesScheduleView:{ default:'week', values:['list','day','4day','week','month'], history:'push', apps:['portal.sales_schedule'] }, salesScheduleDate:{ history:'replace', apps:['portal.sales_schedule'] } },
     training: { trainingTab:{ default:'home', values:['home','decks','quizzes'], history:'push', apps:['portal.training'] }, course:{ history:'push', apps:['portal.training'] }, lesson:{ history:'push', apps:['portal.training'] } },
     equipment: { equipmentView:{ default:'fleet', values:['fleet','timeline','maintenance','utilization','settings'], history:'push' }, equipmentItem:{ history:'push' }, equipmentType:{ history:'replace' }, equipmentCategory:{ history:'replace' }, equipmentStatus:{ history:'replace' } },
-    payroll: { payrollView:{ default:'upcoming', values:['upcoming','review','timesheets','payees','history','exports','approvals','mine','settings'], history:'push' }, settingsEntity:{ history:'push' } },
+    payroll: { payrollView:{ default:'upcoming', values:['upcoming','review','timesheets','payees','history','exports','approvals','mine','settings'], history:'push', about:'the part of Payroll: upcoming is Pay runs, payees is People, timesheets, mine is My pay, review is Needs attention, exports is Export' }, payrollRun:{ history:'push', about:'a pay run, under upcoming: its id, or <schedule id>~<pay date> when it is not drafted' }, payrollWhy:{ history:'push', about:'one person, why they are paid what they are: <payee type>:<payee id>, under payees' }, payrollWhyTab:{ history:'replace' }, payrollWeek:{ history:'replace', about:'the week Timesheets shows: the date of its Monday' }, payrollPerson:{ history:'push', about:'whose hours are open in Timesheets: <user id>, or <user id>~<date> for one day' }, settingsEntity:{ history:'push' } },
+    // The same places in the Timesheets app (payroll/app.js).
+    timesheets: { payrollWhy:{ history:'push' }, payrollWhyTab:{ history:'replace' }, payrollWeek:{ history:'replace', about:'the week it shows: the date of its Monday' }, payrollPerson:{ history:'push', about:'whose hours are open: <user id>, or <user id>~<date> for one day' } },
     chat: { callQueue:{ history:'push' },callIndex:{ history:'replace' },callStep:{ history:'replace' },chatConversation:{ history:'push' },chatFilter:{history:'replace',values:['open','mine','unclaimed','upcoming','snoozed','closed']},chatChannel:{history:'replace',values:['all','email','sms','call','webchat']} },
     channels: { channel:{ history:'push' }, channelThread:{ history:'replace' }, channelMessage:{ history:'replace' }, channelsView:{ default:'channel', values:['channel','saved','search'], history:'replace' } },
     canvassing: { door:{ history:'push' }, door_list:{ history:'push' } },
@@ -1266,9 +1270,9 @@
   };
 
   apps.forEach((app) => {
-    app.bundles = [versionedBundle('../app-runtime/app-chrome.js', '20261207-gp617'), ...(app.bundles || [])];
+    app.bundles = [versionedBundle('../app-runtime/app-chrome.js', '20261227-gp743b'), ...(app.bundles || [])];
     // Slots (docs/architecture/slots.md): the condition contract, resolveSlot and AppSlots load before app bundles.
-    app.bundles = [versionedBundle('../conditions/conditions.js', '20261127-slots'), versionedBundle('../app-runtime/slot-resolve.js', '20261127-slots'), versionedBundle('../app-runtime/app-slots.js', '20261219-shown'), ...(app.bundles || [])];
+    app.bundles = [versionedBundle('../conditions/conditions.js', '20261127-slots'), versionedBundle('../app-runtime/slot-resolve.js', '20261127-slots'), versionedBundle('../app-runtime/app-slots.js', '20261227-gp743b'), ...(app.bundles || [])];
     app.bundles = [versionedBundle('../date-time-picker/date-time-picker.js', '20260930-scheduling-qa-v2'), ...(app.bundles || [])];
     const capability = appCapabilities[app.id];
     if (capability) app.access = { ...(app.access || {}), capability };

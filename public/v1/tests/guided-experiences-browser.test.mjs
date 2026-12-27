@@ -71,6 +71,7 @@ const TOUR={id:'materials.tab_tutorial',version:1,kind:'overlay',scope:'person',
   completion:{action:null,say:[],then:[]},progress:null};
 const FAQS={'project.materials':{tab:'project.materials',questions:[{id:'materials.how_generate',text:t('gx_faq_mat_how_generate','How do I generate the materials list?'),action:'ask'},{id:'materials.tour',text:t('gx_faq_mat_tour','Show me the tutorial again'),action:'play',experience:'materials.tab_tutorial'}]},
   'portal.financials':{tab:'portal.financials',questions:[{id:'financials.owed',text:t('gx_faq_financials_owed','Who owes us money?'),action:'ask'}]},
+  'portal.financials.cashflow.short':{tab:'portal.financials.cashflow.short',questions:[{id:'financials_cashflow.cover',text:t('gx_faq_financials_cashflow_cover','How do we cover the gap?'),action:'ask'}]},
   'portal.financials.cashflow':{tab:'portal.financials.cashflow',questions:[{id:'financials_cashflow.next_month',text:t('gx_faq_financials_cashflow_next_month','What will our cash look like next month?'),action:'ask'}]},
   'project.photos':{tab:'project.photos',questions:[{id:'photos.add',text:t('gx_faq_photos_add','How do I add photos to this project?'),action:'ask'}]},
   'project.docs':{tab:'project.docs',questions:[...['How do I make a proposal for this project?','How does the customer sign?','Can I send a document by text message?','What happens after the customer signs?','How do I change a price on a sent proposal?','Where do signed documents go?'].map((text,i)=>({id:'docs.q'+i,text:t('gx_faq_docs_'+i,text),action:'ask'})),{id:'docs.tour',text:t('gx_faq_mat_tour','Show me the tutorial again'),action:'play',experience:'materials.tab_tutorial'}]}};
@@ -622,6 +623,15 @@ test('the assistant beside a portal app suggests its sub-tab\'s questions, then 
       window.faqHandle=window.FirstMateGuides.attachAssistant(document.querySelector('.fma-drawer'),{getContext:()=>window.place,ask(){},onQuestions:(tab,questions)=>window.heard.push([tab,questions.map(q=>q.id)])});});
     await page.waitForFunction(()=>document.querySelector('.gx-faq')?.textContent==='What will our cash look like next month?');
     assert.deepEqual(await page.evaluate(()=>window.heard.at(-1)),['portal.financials.cashflow',['financials_cashflow.next_month']]);
+    // What the app shows changes in place (its `suggest` word): its state's questions, else the sub-tab's, with no blank strip between.
+    await page.evaluate(()=>{window.blank=0;new MutationObserver(()=>{if(document.querySelector('.gx-faqs-wrap').hidden)window.blank+=1;}).observe(document.querySelector('.gx-faqs-wrap'),{attributes:true});
+      window.place={...window.place,detail:{suggest:'short'}};window.dispatchEvent(new Event('fm:assistant-context:updated'));});
+    await page.waitForFunction(()=>document.querySelector('.gx-faq')?.textContent==='How do we cover the gap?');
+    await page.evaluate(()=>{window.place={...window.place,detail:{suggest:'fine'}};window.dispatchEvent(new Event('fm:assistant-context:updated'));});
+    await page.waitForFunction(()=>document.querySelector('.gx-faq')?.textContent==='What will our cash look like next month?');
+    assert.equal(await page.evaluate(()=>window.blank),0);
+    assert.deepEqual(await page.evaluate(()=>window.FirstMateGuides.faqTabs({surface:'global',app:'portal.timesheets',tab:'timesheets',detail:{suggest:'waiting'}})),['portal.timesheets.waiting','portal.timesheets'],'an app without sub-tabs');
+    assert.deepEqual(await page.evaluate(()=>window.FirstMateGuides.faqTabs({surface:'global',app:'portal.timesheets',tab:'timesheets',detail:{suggest:'Not A Word'}})),['portal.timesheets']);
     await page.evaluate(()=>{window.place={surface:'global',app:'portal.financials',tab:'financials',subtab:'payouts'};window.dispatchEvent(new CustomEvent('fm:route-state:updated'));});
     await page.waitForFunction(()=>document.querySelector('.gx-faq')?.textContent==='Who owes us money?');
     assert.equal(await page.evaluate(()=>window.faqHandle.current().tab),'portal.financials','no Payouts questions: the app\'s');

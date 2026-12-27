@@ -1,5 +1,6 @@
 import { badRequest, conflict } from "../platform/errors.js";
 import { readDocument, listDocuments } from "../platform/storage.js";
+import { resolveOrganizationTimezone, zonedInstant } from "../platform/timezone.js";
 import {
   listCrewTimeShifts,
   patchCrewTimeShift,
@@ -20,14 +21,19 @@ function locationSummary(shift: JsonObject, action: string) {
   return event ? eventLocation(event) : { status: "unavailable", captured_at: "", reason: "not_recorded" };
 }
 
-export async function listPayrollTimesheets(orgId: string, options: JsonObject = {}) {
+/** `from` and `through` are UTC days, or with `timezone` (a file for dates, export-templates.ts) days there. */
+export async function listPayrollTimesheets(orgId: string, options: JsonObject = {}, timezone?: string) {
   const from = cleanText(options.from);
   const through = cleanText(options.through);
+  const startOf = (day: string, add = 0) => {
+    const [year, month, date] = day.split("-").map(Number);
+    return zonedInstant(year!, month!, date! + add, 0, 0, timezone!).getTime();
+  };
   const shifts = (await listCrewTimeShifts(orgId, {
     user_id: cleanText(options.user_id),
     status: cleanText(options.shift_status),
-    ...(from ? { from: `${from}T00:00:00.000Z` } : {}),
-    ...(through ? { through: `${through}T23:59:59.999Z` } : {}),
+    ...(from ? { from: timezone ? new Date(startOf(from)).toISOString() : `${from}T00:00:00.000Z` } : {}),
+    ...(through ? { through: timezone ? new Date(startOf(through, 1) - 1).toISOString() : `${through}T23:59:59.999Z` } : {}),
     limit: Math.min(1000, Math.max(1, Number(options.limit || 500)))
   })).filter((shiftValue) => {
     const shift = asObject(shiftValue);
@@ -44,7 +50,6 @@ export async function listPayrollTimesheets(orgId: string, options: JsonObject =
   // Overnight, days open and far from the job (workforce/clock-out-review.ts shiftFlags), in the shift's own zone.
   const { clockRules, shiftFlags } = await import("../workforce/clock-out-review.js");
   const rules = await clockRules(orgId);
-  const { resolveOrganizationTimezone } = await import("../platform/timezone.js");
   const zone = await resolveOrganizationTimezone(orgId, "default").catch(() => "UTC") || "UTC";
   const rows: JsonObject[] = shifts.map((shiftValue) => {
     const shift = asObject(shiftValue);

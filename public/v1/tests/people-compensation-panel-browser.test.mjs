@@ -78,7 +78,7 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
     assert.doesNotMatch(warning, /0\.00|\$0/, 'and is never shown as an amount');
     assert.equal(await user.locator('[data-comp-distribution]').count(), 0, 'a person has no members to divide pay among');
     assert.match(await user.locator('[data-comp-schedule="*"]').innerText(), /All earnings[\s\S]*Organization/);
-    assert.equal(await user.locator('[data-comp-schedule="*"] option').first().innerText(), 'Inherit (Weekly)');
+    assert.equal(await user.locator('[data-comp-schedule="*"] option').first().innerText(), 'Default (Weekly)');
     assert.equal(await user.locator('[data-comp-date]').inputValue(), '2026-06-01');
     assert.equal(await user.locator('[data-comp-save]').count(), 0, 'the modal owns Save; the panel only previews');
     assert.equal(await user.locator('[data-comp-preview-run]').innerText(), 'Preview changes');
@@ -95,7 +95,7 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
     await user.locator('[data-comp-add-rule]').selectOption('bonus');
     assert.equal(await user.locator('[data-comp-rule="bonus"]').getAttribute('data-comp-state'), 'own');
     await user.locator('[data-comp-schedule="*"] [data-comp-schedule-pick]').selectOption('monthly');
-    assert.match(await user.locator('[data-comp-rule="hourly"]').innerText(), /Hourly rate: 30\.00/);
+    assert.equal(await user.locator('[data-comp-rule="hourly"] [data-comp-param="rate_cents"]').inputValue(), '30');
     // The modal's Save before a preview: the panel shows the preview and declines with a code the modal treats as a notice.
     assert.deepEqual(await page.evaluate(() => handles.user.save().then(() => ['saved'], (error) => [error.code, error.message])), ['preview_required', 'Check what this changes, then save again']);
     await user.locator('[data-comp-preview]').waitFor();

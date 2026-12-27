@@ -1,0 +1,23 @@
+/* A panel inside an app (side-panel.js). */
+.fmsp-host{position:relative;overflow:hidden}
+.fmsp{position:absolute;z-index:30;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:min(var(--fmsp-w,460px),100%);background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border-left:1px solid var(--fm-border,#e4e7ec);box-shadow:-18px 0 40px rgba(16,24,40,.08);transform:translateX(calc(100% + 24px));transition:transform .3s cubic-bezier(.22,.8,.24,1),box-shadow .3s ease;outline:none}
+.fmsp *{box-sizing:border-box}
+.fmsp.in{transform:none}
+.fmsp.closing{pointer-events:none;transition-duration:.22s;transition-timing-function:cubic-bezier(.4,0,.8,.4)}
+.fmsp.narrow{left:0;width:100%;border-left:0;border-radius:16px 16px 0 0;box-shadow:0 -12px 40px rgba(16,24,40,.16);transform:translateY(calc(100% + 24px))}
+.fmsp.narrow.in{transform:none}
+.fmsp.dragging{transition:none}
+.fmsp-grab{display:none;flex:none;width:36px;height:4px;margin:8px auto -4px;border-radius:2px;background:var(--fm-border-strong,#d0d5dd)}
+.fmsp.narrow .fmsp-grab{display:block}
+.fmsp-head{flex:none;display:flex;align-items:center;gap:8px;min-height:64px;padding:12px 12px 12px 20px}
+.fmsp.narrow .fmsp-head{padding-left:16px;touch-action:none}
+.fmsp-title{flex:1;min-width:0}
+.fmsp-actions{display:flex;align-items:center;gap:6px;flex:none}
+.fmsp-actions:empty{display:none}
+@media (pointer:coarse){.fmsp-x::after{content:"";position:absolute;inset:-3px}}
+.fmsp-x{position:relative;flex:none;display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:9px;background:none;color:var(--fm-text-3,#667085);font-size:15px;cursor:pointer;transition:background-color .14s ease,color .14s ease}
+.fmsp-x:hover{background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text,#101828)}
+.fmsp-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.fmsp.swap .fmsp-head,.fmsp.swap .fmsp-body{animation:fmsp-swap .22s ease both}
+@keyframes fmsp-swap{from{opacity:0;transform:translateX(10px)}}
+@media (prefers-reduced-motion:reduce){.fmsp{transition:none}.fmsp.swap .fmsp-head,.fmsp.swap .fmsp-body{animation:none}}

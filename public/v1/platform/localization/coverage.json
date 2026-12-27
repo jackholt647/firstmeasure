@@ -1,7 +1,7 @@
 {
-  "files": 481,
+  "files": 493,
   "namespaces": 137,
-  "messages": 21524,
+  "messages": 21541,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -560,8 +560,8 @@
       "file": "public/libraries/apps/invoices/app.js",
       "namespace": "invoices",
       "references": 110,
-      "candidates": 1,
-      "edits": 1
+      "candidates": 2,
+      "edits": 2
     },
     {
       "file": "public/libraries/apps/invoices/batch.js",
@@ -686,8 +686,8 @@
       "file": "public/libraries/apps/money/project-c.js",
       "namespace": "money",
       "references": 198,
-      "candidates": 4,
-      "edits": 4
+      "candidates": 6,
+      "edits": 5
     },
     {
       "file": "public/libraries/apps/money/project.js",
@@ -748,7 +748,35 @@
     {
       "file": "public/libraries/apps/payroll/app.js",
       "namespace": "payroll",
-      "references": 10,
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/payroll/attention.js",
+      "namespace": "payroll",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/payroll/core.js",
+      "namespace": "payroll",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/payroll/dashboard.js",
+      "namespace": "payroll",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/payroll/export.js",
+      "namespace": "payroll",
+      "references": 0,
       "candidates": 1,
       "edits": 1
     },
@@ -767,6 +795,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/payroll/ledger.js",
+      "namespace": "payroll",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/payroll/my-pay.js",
       "namespace": "payroll",
       "references": 0,
@@ -774,7 +809,35 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/payroll/people.js",
+      "namespace": "payroll",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/payroll/person.js",
+      "namespace": "payroll",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/payroll/runs.js",
+      "namespace": "payroll",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/payroll/time-claims.js",
+      "namespace": "payroll",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/payroll/timesheets.js",
       "namespace": "payroll",
       "references": 0,
       "candidates": 0,
@@ -1203,9 +1266,9 @@
     {
       "file": "public/libraries/apps/settings/payroll.js",
       "namespace": "settings",
-      "references": 36,
-      "candidates": 177,
-      "edits": 43
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/phone-marketing.js",
@@ -1563,6 +1626,13 @@
       "references": 154,
       "candidates": 62,
       "edits": 51
+    },
+    {
+      "file": "public/libraries/data-grid/data-grid.js",
+      "namespace": "data-grid",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/date-time-picker/date-time-picker.js",
@@ -2526,7 +2596,7 @@
     {
       "file": "public/libraries/navigation/platform-navigator.js",
       "namespace": "navigation",
-      "references": 23,
+      "references": 24,
       "candidates": 0,
       "edits": 0
     },
@@ -2947,8 +3017,8 @@
       "file": "public/libraries/platform-widgets/payroll-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
-      "candidates": 5,
-      "edits": 2
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/platform-widgets/picker-widgets.js",
@@ -2970,6 +3040,13 @@
       "references": 0,
       "candidates": 8,
       "edits": 8
+    },
+    {
+      "file": "public/libraries/platform-widgets/quickbooks-marks.js",
+      "namespace": "platform-widgets",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/platform-widgets/quickbooks-widgets.js",
@@ -3194,6 +3271,13 @@
       "references": 7,
       "candidates": 1,
       "edits": 1
+    },
+    {
+      "file": "public/libraries/side-panel/side-panel.js",
+      "namespace": "side-panel",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/signup-language/handoff.js",

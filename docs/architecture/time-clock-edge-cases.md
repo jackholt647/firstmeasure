@@ -79,8 +79,8 @@ before it (claiming more time than location shows), contradicts the claim;
 anything less certain is no data. Both go to an approver with what location
 showed.
 
-**Otherwise an approver decides** (Payroll or Timesheets › Timesheets, *End
-times to decide* at the top of Needs approval, `apps/payroll/time-claims.js`;
+**Otherwise an approver decides** (in the shift's own panel in Timesheets, the
+view `time-claims`, `apps/payroll/time-claims.js`;
 `POST /timesheets/:id/clock-out-review`,
 published `payroll.timesheet.clockOutDecide`): "Chris Field was clocked out at
 11:40 PM but says they stopped at 4:30 PM (forgot to clock out)", the person's

@@ -543,6 +543,7 @@ const HOSTED_POOL = {
   kinds: {
     chart: POOL.kinds.chart,
     the_day: { family: 'demo', group: 'production', takes: ['period'], needs: ['period'], own: {}, hosts: ['schedule_day'] },
+    company: { family: 'demo', group: 'production', takes: ['organization'], needs: [], own: {}, hosts: ['money'] },
     platform_widget: { family: 'platform', group: 'content', takes: ['project', 'period'], needs: [], own: { project: 'options.project_id' } }
   }
 };
@@ -550,6 +551,8 @@ const CATALOG = [
   { id: 'sched.day', version: '1', title: 'The day', surfaces: ['dashboard'], targets: ['organization'], scopeConfig: { date: 'period.day' }, hosts: ['schedule_day'] },
   { id: 'who.on', version: '1', title: 'Who is on', surfaces: ['dashboard'], targets: ['organization'], scopeConfig: { date: 'period.day' } },
   { id: 'forms.preview', version: '1', title: 'Form', surfaces: ['dashboard'], targets: ['organization'] },
+  // Dates it uses when the dashboard has them, and does without (a path that ends in "?").
+  { id: 'pay.shifts', version: '1', title: 'Shifts', surfaces: ['dashboard'], targets: ['organization'], hosts: ['money'], scopeConfig: { from: 'period.from?', through: 'period.through?' } },
   // A full tile from data alone: its icon, a menu item the renderer runs, and settings whose choices the host gives.
   { id: 'day.numbers', version: '1', title: 'Numbers', icon: 'fa-chart-column', surfaces: ['dashboard'], targets: ['organization'], scopeConfig: { date: 'period.day' },
     configSchema: { type: 'object', properties: { date: { type: 'string' }, stats: { type: 'array', items: { type: 'string' } }, look: { type: 'string', enum: ['tiles', 'row'] } } },
@@ -661,6 +664,33 @@ test('platform_widget: the widget sizes its tile with onSize, its entry adds men
   // A configuration change updates the widget in place with its scope's date kept.
   await page.waitForFunction(() => window.configured.length > 0);
   assert.deepEqual(await page.evaluate(() => [window.mounted.length, window.configured.at(-1)]), [2, { date: '2026-12-21', look: 'row' }]);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('a kind about the whole company is offered where it lists the host, unless it has nothing for this person; a scope path ending in "?" is never missing', async () => {
+  const range = await openHosted('money', { from: '2026-12-01', through: '2026-12-31' }, { widget: 'pay.shifts@1' });
+  await range.waitForFunction(() => window.mounted.length > 0);
+  assert.deepEqual(await range.evaluate(() => window.mounted[0].ref.config), { from: '2026-12-01', through: '2026-12-31' });
+  assert.deepEqual(range.errors, []);
+  await range.close();
+  const page = await openHosted('money', 'last_month', { widget: 'pay.shifts@1' });
+  await page.waitForFunction(() => window.mounted.length > 0);
+  assert.deepEqual(await page.evaluate(() => {
+    const now = new Date(), key = (day) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    return [window.mounted[0].ref.config, { from: key(new Date(now.getFullYear(), now.getMonth() - 1, 1, 12)), through: key(new Date(now.getFullYear(), now.getMonth(), 0, 12)) }].map((c) => JSON.stringify(c));
+  }).then(([config, month]) => config === month), true, 'a preset reaches the widget as its two days');
+  const ever = await openHosted('money', 'all_time', { widget: 'pay.shifts@1' });
+  await ever.waitForFunction(() => window.mounted.length > 0);
+  assert.deepEqual(await ever.evaluate(() => window.mounted[0].ref.config || {}), {}, 'all time has no days: the widget shows its own');
+  await ever.close();
+  assert.ok((await page.evaluate(() => FirstMateDashboard.pool.offered(['organization', 'period'], 'money'))).includes('company'));
+  // The picker leaves out what a kind says this person has nothing in.
+  const cards = async () => { await page.evaluate(() => window.dash.edit(true)); await page.locator('[data-fmd-add]').first().click(); await page.waitForSelector('[data-fmd-kind]'); const kinds = await page.$$eval('[data-fmd-kind]', (all) => all.map((card) => card.dataset.fmdKind)); await page.click('.fmd-lib [data-fmd-lib-close]'); await page.waitForSelector('.fmd-lib', { state: 'detached' }); return kinds; };
+  await page.evaluate(() => { window.theirs = true; FirstMateDashboard.pool.register('company', { title: 'Company', available: () => window.theirs, mount: () => ({ destroy(){} }) }); });
+  assert.ok((await cards()).includes('company'));
+  await page.evaluate(() => { window.theirs = false; });
+  assert.ok(!(await cards()).includes('company'));
   assert.deepEqual(page.errors, []);
   await page.close();
 });

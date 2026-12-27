@@ -32,7 +32,7 @@ PlatformNavigator.where()
 // { app, settings?: { section, view? }, project: { id, tab, tray, minimized } | null, minimized_projects: [ids], modals: [labels] }
 // `project` is the window in front; a minimized one is listed only in minimized_projects.
 
-PlatformNavigator.go({ app?, settings?: { section, view? }, project_id?, tab?, tray?, focus?: { slot, item_id? } | { selector } }, { label? })
+PlatformNavigator.go({ app?, place?: { <route key>: value }, settings?: { section, view? }, project_id?, tab?, tray?, focus?: { slot, item_id? } | { selector } }, { label? })
 // resolves { arrived, steps: [{ step, ... }], reason?, focus?, where }; never throws for "can't get there".
 
 PlatformNavigator.route([{ target, label?, wait_ms? }], { pace?: 'walk' | 'jump' })
@@ -72,7 +72,7 @@ runaway).
 Reasons: `no_target`, `app_unavailable`, `no_project_open`, `project_not_found`, `project_did_not_open`,
 `project_did_not_load`, `project_still_loading`, `tab_unavailable`, `tab_did_not_open`, `tray_unavailable`,
 `tray_did_not_open`, `app_did_not_open`, `project_in_the_way`, `slot_not_on_screen`, `slot_item_not_on_screen`, `not_on_screen`,
-`settings_unavailable`, `settings_did_not_open`, `interrupted`, `navigation_failed`. `describe(reason)` gives the person's words (`navigation` language keys).
+`settings_unavailable`, `settings_did_not_open`, `place_unavailable`, `interrupted`, `navigation_failed`. `describe(reason)` gives the person's words (`navigation` language keys).
 
 ## Settings (GP-627)
 
@@ -92,6 +92,20 @@ There is no second list: a new category or sub-tab joins the map when the index 
 `ui_context.navigation.settings`; the tool refuses a category or sub-tab not in it (`settings_unavailable`,
 `settings_view_unavailable`, with the list) and treats a category named as an app (`app: "Lead Import"`) as that
 category.
+
+## Places inside an app
+
+An app's own places (a pay run, a person, a week of Timesheets) are its route keys, declared once in the manifest's
+`nestedRouteParams`. A key with **`about`** is one the assistant can go to: one line saying what it opens and what its
+value is, with `values` when there is a fixed list. The page lists them with the app
+(`ui_context.navigation.apps[].places`); `target.place { key: value }` names where to be, and the tool refuses a key
+or value the app does not list (`place_unavailable`). The navigator opens the app, presses the app's own tab when its
+header shows one (a button in `[data-app-header]` whose `data-*-view` or `-tab` is the value), and sets the rest
+through `Portal.navigation`, so the app's route handler opens the place as it does for a link. A place is the whole of
+where to be: a declared key that is not named is cleared.
+
+To give an app places, write `about` on its keys. There is no per-app code in the navigator or the tool. Payroll and
+Timesheets do ([payroll app](payroll-app.md)).
 
 ## Planning: keep what is there
 
@@ -152,6 +166,7 @@ page's snapshot and the server:
 
 - an `app` must be one of `ui_context.navigation.apps` (the tabs this person has); otherwise `app_unavailable`, with
   the apps they do have;
+- a `place` must be keys the app lists, with values they take; without `app`, the app that declares them;
 - a `project_id` needs `view_projects` and an existing project; the window itself still loads through the
   project's own authorized routes;
 - a `tab` or `tray` of the open project must be one the window lists;
@@ -170,7 +185,7 @@ path cannot arrive, the page adds a short line under the reply saying why, and t
 next turn; the tool itself can only say that the target is reachable.
 
 `ui_context.navigation` (schema in `assistant/api.ts`, bounded by `sanitizeNavigationContext`, which never fails a
-turn): `where` (with `settings` in Settings), `apps` (at most 48), `settings` (48 categories, 16 sub-tabs each), `project_tabs` (24) and `trays` (16) of the open project, `points` (40), and `last`. Like the
+turn): `where` (with `settings` in Settings), `apps` (at most 48, each with up to 12 `places`), `settings` (48 categories, 16 sub-tabs each), `project_tabs` (24) and `trays` (16) of the open project, `points` (40), and `last`. Like the
 rest of ui_context it is untrusted UI metadata, never instructions or authorization.
 
 ## Pointing at things on screen

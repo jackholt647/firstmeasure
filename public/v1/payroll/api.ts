@@ -20,10 +20,10 @@ import {
 } from "./schemas.js";
 import { generatePayrollArtifact, payrollExportCatalog } from "./exports.js";
 import {
-  createPayrollRun, updatePayrollRunItem, actOnPayrollRun, payrollDashboard, upcomingWithRoutes, assertRunCreatable, assertRunItemManageable, assertRunManageable,
-  assertShiftManageable, decideOnPayRun, myPayRunApprovals
+  createPayrollRun, updatePayrollRunItem, actOnPayrollRun, payrollDashboard, upcomingWithRoutes, assertRunItemManageable, assertRunManageable,
+  assertShiftManageable, assertEntryManageable, decideOnPayRun, myPayRunApprovals
 } from "./operations.js";
-import { assertPayeeManageable, payeeScope, scopedBatch, scopedUpcoming } from "./payee-scope.js";
+import { artifactVisible, assertArtifactVisible, assertPayeeManageable, assertPayeesVisible, payeeScope, scopedBatch, scopedUpcoming } from "./payee-scope.js";
 import { listOffCyclePayments, offCyclePaymentInputSchema, readOffCyclePayment, recordOffCyclePayment, removeOffCyclePayment } from "./off-cycle.js";
 import { myPayExtras, payrollEarnings } from "./earnings.js";
 import { projectUserEarnings } from "./pay-refresh.js";
@@ -292,21 +292,23 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/earnings/payees/:payeeType/:payeeId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requireManagerRead(request, orgId, PAY_CAPABILITY);
+    const context = await requireManagerRead(request, orgId, PAY_CAPABILITY);
     const payee = payrollPayeeRefSchema.parse({
       type: getParam(request.params, "payeeType"),
       id: getParam(request.params, "payeeId")
     });
+    assertPayeesVisible(payeeScope(context), [payee]);
     const result = (await payrollEarnings(orgId, [payee], queryObject(request)));
     return { ok: true, ...result, earnings: result.earnings[0] };
   });
 
   app.get("/organizations/:orgId/earnings", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requireManagerRead(request, orgId, PAY_CAPABILITY);
+    const context = await requireManagerRead(request, orgId, PAY_CAPABILITY);
     const query = queryObject(request);
     const payees = earningsPayeesFromQuery(query);
     if (!payees.length) throw badRequest("payroll_payee_required", "Provide at least one payee or payee_id query parameter.");
+    assertPayeesVisible(payeeScope(context), payees);
     return { ok: true, ...(await payrollEarnings(orgId, payees, query)) };
   });
 
@@ -346,18 +348,20 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/ledger", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePayrollRead(request, orgId);
-    const query = queryObject(request);
-    return { ok: true, entries: (await listPayrollLedgerEntries(orgId, query)) };
+    const context = await requirePayrollRead(request, orgId);
+    const query = queryObject(request), scope = payeeScope(context, query);
+    return { ok: true, entries: (await listPayrollLedgerEntries(orgId, query)).filter((entry) => scope.visible(asObject(entry.payee))) };
   });
 
   app.post("/organizations/:orgId/ledger", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePayrollMutation(request, orgId);
+    const context = await requirePayrollMutation(request, orgId);
     const source = asObject(request.body);
     const inputs = Array.isArray(source.entries)
       ? payrollLedgerBatchInputSchema.parse(source).entries
       : [payrollLedgerEntryInputSchema.parse(source)];
+    const scope = payeeScope(context);
+    for (const entry of inputs) assertPayeeManageable(scope, entry.payee);
     const entries = (await recordPayrollLedgerEntries(orgId, inputs));
     reply.code(201);
     return { ok: true, entries };
@@ -365,8 +369,9 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/projections", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePayrollMutation(request, orgId);
+    const context = await requirePayrollMutation(request, orgId);
     const entry = payrollLedgerEntryInputSchema.parse({ ...asObject(request.body), state: "projected" });
+    assertPayeeManageable(payeeScope(context), entry.payee);
     const [projection] = (await recordPayrollLedgerEntries(orgId, [entry]));
     reply.code(201);
     return { ok: true, projection };
@@ -374,19 +379,21 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/projections/:entryId/accrue", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePayrollMutation(request, orgId);
+    await assertEntryManageable(await requirePayrollMutation(request, orgId), getParam(request.params, "entryId"));
     return { ok: true, entry: (await accruePayrollProjection(orgId, getParam(request.params, "entryId"))) };
   });
 
   app.get("/organizations/:orgId/ledger/:entryId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePayrollRead(request, orgId);
-    return { ok: true, entry: (await readPayrollLedgerEntry(orgId, getParam(request.params, "entryId"))) };
+    const context = await requirePayrollRead(request, orgId);
+    const entry = (await readPayrollLedgerEntry(orgId, getParam(request.params, "entryId")));
+    assertPayeesVisible(payeeScope(context), [entry.payee]);
+    return { ok: true, entry };
   });
 
   app.post("/organizations/:orgId/ledger/:entryId/reverse", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePayrollMutation(request, orgId);
+    await assertEntryManageable(await requirePayrollMutation(request, orgId), getParam(request.params, "entryId"));
     const entry = (await reversePayrollLedgerEntry(orgId, getParam(request.params, "entryId"), payrollLedgerReverseSchema.parse(request.body ?? {})));
     reply.code(201);
     return { ok: true, entry };
@@ -410,7 +417,6 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const context = await requirePayrollMutation(request, orgId);
     const input = payrollBatchCreateSchema.parse(request.body ?? {});
-    await assertRunCreatable(context, input.schedule_id, input.pay_date);
     const result = await createPayrollRun(context, input);
     reply.code(201);
     return { ok: true, ...result };
@@ -445,8 +451,8 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/artifacts", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePayrollRead(request, orgId);
-    const artifacts = (await listPayrollArtifacts(orgId, queryObject(request)));
+    const context = await requirePayrollRead(request, orgId);
+    const scope = payeeScope(context), artifacts = (await listPayrollArtifacts(orgId, queryObject(request))).filter((artifact) => artifactVisible(scope, artifact));
     return { ok: true, artifacts, count: artifacts.length };
   });
 
@@ -461,8 +467,9 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/artifacts/:artifactId/download", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePayrollRead(request, orgId);
+    const context = await requirePayrollRead(request, orgId);
     const artifact = (await readPayrollArtifact(orgId, getParam(request.params, "artifactId"), true));
+    assertArtifactVisible(payeeScope(context), artifact);
     reply.header("Content-Type", cleanText(artifact.content_type) || "application/octet-stream");
     reply.header("Content-Disposition", `attachment; filename="${cleanText(artifact.file_name).replace(/"/g, "")}"`);
     return reply.send(artifact.content);

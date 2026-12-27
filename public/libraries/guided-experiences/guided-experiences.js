@@ -1857,15 +1857,15 @@
     .gx-faqs-wrap{padding:0 2px 5px}
     .gx-faqs-wrap[hidden]{display:none}
     .gx-faqs{display:flex;flex-wrap:wrap;align-items:stretch;gap:4px;overflow:hidden;transition:height .28s cubic-bezier(.22,1,.36,1)}
-    .gx-faq{flex:1 1 100%;min-width:0;display:flex;align-items:center;gap:6px;min-height:26px;padding:4px 11px;border:1px solid #e4e7ec;border-radius:14px;background:#fff;color:#344054;font:inherit;font-size:12px;line-height:1.25;font-weight:600;text-align:left;cursor:pointer;white-space:normal;box-sizing:border-box;transition:background .15s,border-color .15s,transform .15s;animation:gxChip .35s cubic-bezier(.22,1,.36,1) both}
+    .gx-faq{flex:1 1 100%;min-width:0;display:flex;align-items:center;gap:6px;min-height:26px;padding:4px 11px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:12px;line-height:1.25;font-weight:600;text-align:left;cursor:pointer;white-space:normal;box-sizing:border-box;transition:background .15s,border-color .15s,transform .15s;animation:gxChip .35s cubic-bezier(.22,1,.36,1) both}
     .gx-faq[hidden]{display:none}
     .gx-faq-text{min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
     /* One question per row, read in full (FM-443); the row before More shares it with More. */
     .gx-faqs[data-collapsed=true] .gx-faq:nth-child(3),.gx-faqs[data-collapsed=false] .gx-faq:has(+ .gx-faq-more){flex:1 1 0}
-    .gx-faq-more{flex:none;min-height:26px;padding:3px 10px;border:1px dashed #d0d5dd;border-radius:14px;background:#f9fafb;color:#475467;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+    .gx-faq-more{flex:none;min-height:26px;padding:3px 10px;border:1px dashed var(--fm-border-strong,#d0d5dd);border-radius:14px;background:var(--fm-surface-2,#f9fafb);color:var(--fm-text-2,#475467);font:inherit;font-size:12px;font-weight:650;cursor:pointer}
     .gx-faq-more:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
     @media(prefers-reduced-motion:reduce){.gx-faqs{transition:none}}
-    .gx-faq:hover{background:#f9fafb;border-color:#98a2b3;transform:translateY(-1px)}
+    .gx-faq:hover{background:var(--fm-surface-2,#f9fafb);border-color:var(--fm-border-strong,#98a2b3);transform:translateY(-1px)}
     .gx-faq i{color:var(--primary,#d93025);font-size:11px}
     .gx-faq:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
     @keyframes gxChip{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -1889,7 +1889,9 @@
    * The tab ids whose questions fit where an assistant is, most specific first (GP-513): a sub-tab or sub-view
    * (`portal.financials.cashflow`, `portal.documents.invoices`) before its app (`portal.financials`). `context` is
    * the assistant's: a project window's ({ surface: 'project', tab }), a contact window's ({ surface: 'contact' }) or
-   * the portal's (Portal.assistantContext: { app, tab, subtab, route }).
+   * the portal's (Portal.assistantContext: { app, tab, subtab, route }). An app may also say what state it shows with
+   * one word, `suggest`, in what it adds to that context (a pay run still a draft): `portal.payroll.upcoming.draft`,
+   * before the sub-tab's own questions.
    */
   function faqTabs(context, doc){
     const surface = clean(context.surface), tab = clean(context.tab), route = object(context.route);
@@ -1903,7 +1905,10 @@
     if (clean(route.project) && clean(route.projectTab)) add(clean(route.projectTab).includes('.') ? clean(route.projectTab) : `project.${clean(route.projectTab)}`);
     const app = clean(context.app) || (tab ? (tab.includes('.') ? tab : `portal.${tab}`) : '');
     const subtab = clean(context.subtab || object(context.detail).subtab).toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
-    if (app && subtab && /^[a-z]/.test(subtab)) add(`${app}.${subtab}`);
+    const view = app && subtab && /^[a-z]/.test(subtab) ? `${app}.${subtab}` : app;
+    const suggest = clean(object(context.detail).suggest);
+    if (view && /^[a-z][a-z0-9_]{0,39}$/.test(suggest)) add(`${view}.${suggest}`);
+    add(view);
     add(app);
     if (!out.length) add((doc?.defaultView?.FirstMateGuides?.where?.() || where()).tab);
     return out;
@@ -1947,8 +1952,11 @@
       heard = key;
       try { assistant.onQuestions?.(tab, questions); } catch (error) { console.warn('[guides] assistant questions hook failed', error); }
     };
+    // The questions of one app stay up while those of its new state are read, so the strip does not blink.
+    const sameApp = (a, b) => a.split('.').slice(0, 2).join('.') === b.split('.').slice(0, 2).join('.');
     const render = () => {
       const tab = tabNow();
+      if (!state.faqs.has(tab) && !wrap.hidden && sameApp(tab, shownTab)) return;
       const questions = faqs(tab);
       tell(tab, questions);
       if (!questions.length) { wrap.hidden = true; strip.innerHTML = ''; shownTab = tab; return; }
@@ -1983,7 +1991,7 @@
       answer(event.target.closest?.('[data-gx-faq]')?.dataset.gxFaq);
     });
     function answer(id){
-      const question = faqs(tabNow()).find((entry) => entry.id === id);
+      const question = [...faqs(tabNow()), ...faqs(shownTab)].find((entry) => entry.id === id);
       if (!question) return false;
       const experience = question.experience && state.experiences.get(question.experience);
       root.FirstMateStatsig?.track?.('guided_faq', { question: question.id, tab: tabNow() });
@@ -1996,7 +2004,8 @@
     const onChange = () => render();
     // The tray may sit in a project window frame: follow its tab changes there as well as here.
     const windows = [...new Set([root, doc.defaultView].filter(Boolean))];
-    const names = ['fm:guides:updated', 'fm:route-state:updated', 'fm:project-window:placement', 'fm:project-tab:opened'];
+    // `fm:assistant-context:updated`: an app's state changed in place (its `suggest` word), without a route change.
+    const names = ['fm:guides:updated', 'fm:route-state:updated', 'fm:assistant-context:updated', 'fm:project-window:placement', 'fm:project-tab:opened'];
     windows.forEach((win) => names.forEach((name) => win.addEventListener(name, onChange)));
     render();
     return { render, answer, current: () => { const tab = tabNow(); return { tab, questions: faqs(tab) }; }, destroy(){ windows.forEach((win) => names.forEach((name) => win.removeEventListener(name, onChange))); wrap.remove(); } };

@@ -18,7 +18,7 @@ async function open(browser, origin){
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route(`${origin}/**`, async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'application/javascript; charset=utf-8', body: await readFile(new URL('../../libraries/' + pathname.slice('/libraries/'.length), import.meta.url)) });
+    if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'application/javascript; charset=utf-8', body: await readFile(new URL('../../libraries/' + pathname.slice('/libraries/'.length), import.meta.url)) });
     return route.fulfill({ contentType: 'text/html', body: html });
   });
   await page.addInitScript(() => {
@@ -93,21 +93,16 @@ test('payroll settings write, preview, version and archive split rules with the 
         }
       };
     }, { split, vocabulary });
-    await page.addScriptTag({ url: 'https://settings.test/libraries/apps/settings/payroll.js' });
+    for (const file of ['platform-ui/platform-ui.js', 'apps/people/people-kit.js', 'apps/payroll/core.js', 'apps/settings/payroll.js']) await page.addScriptTag({ url: `https://settings.test/libraries/${file}` });
     await page.evaluate(() => { window.settings = FirstMatePayrollSettings.mount(document.querySelector('#host'), { orgId: 'org', showToast: (...values) => toasts.push(values) }); });
     const lastCall = (op) => page.evaluate((name) => calls.filter((call) => call.op === name).at(-1), op);
 
-    // The list: what the rule reads in words, its versions, and the formula only when Advanced is opened.
-    await page.locator('[data-pay-section="pay"]').click();
+    // The list names each split; what it reads and its formula are in its editor, the formula behind Advanced.
+    const openFold = async (id) => { const head = page.locator(`[data-fold="${id}"]`).first(); if (await head.getAttribute('aria-expanded') !== 'true') await head.click(); };
+    await page.locator('[data-pay-section="splits"]').click();
     const card = page.locator('[data-pay-card="split:by_hours_on_the_job"]');
     await card.waitFor();
-    await card.locator('> summary').click();
-    const cardText = await card.innerText();
-    for (const expected of ['payroll.time_shifts', 'about the member in assignee_key', 'project_id = $earning.project_id', 'from any time before', 'In effect since Jan 1, 2026'])
-      assert.ok(cardText.includes(expected), `the card says ${expected}`);
-    assert.equal(await card.locator('[data-split-code]').isVisible(), false, 'the formula is behind Advanced');
-    await card.locator('.pycfg-advanced > summary').click();
-    assert.match(await card.locator('[data-split-code]').innerText(), /approved hours on this job/);
+    assert.match(await card.innerText(), /By hours on the job/);
     await shot('split-rules-list', page.locator('[data-pay-list="splits"]'));
 
     // Edit: the form is filled from the version, the formula stays folded away, and a parameter is added.
@@ -115,53 +110,63 @@ test('payroll settings write, preview, version and archive split rules with the 
     const form = page.locator('[data-pay-form="split"]');
     await form.waitFor();
     assert.equal(await form.locator('[data-split="name"]').inputValue(), 'By hours on the job');
-    assert.equal(await form.locator('[data-split-advanced]').evaluate((element) => element.open), false);
+    assert.equal(await form.locator('[data-split="code"]').isVisible(), false, 'the formula is behind Advanced');
+    await openFold('history');
+    assert.match(await form.locator('.fmp-set-history').innerText(), /Jan 1, 2026[\s\S]*In effect/);
+    await openFold('advanced');
+    await form.locator('[data-split="code"]').waitFor();
+    assert.match(await form.locator('[data-split="code"]').inputValue(), /approved hours on this job/);
+    assert.equal(await form.locator('[data-rule-input="0"] [data-in="source"]').inputValue(), 'payroll.time_shifts');
     assert.equal(await form.locator('[data-rule-input="0"] [data-in="member"]').inputValue(), 'assignee_key');
     assert.equal(await form.locator('[data-rule-input="0"] [data-m="token"]').inputValue(), '$earning.project_id');
     assert.equal(await form.locator('[data-rule-input="0"] [data-in="window_from"]').inputValue(), 'any');
     await form.locator('[data-rule-add-param]').click();
-    await form.locator('[data-rule-param] [data-p="key"]').fill('minimum_minutes');
-    await form.locator('[data-rule-param] [data-p="label"]').fill('Minutes before a shift counts');
+    await form.locator('[data-rule-param-more] [data-p="key"]').fill('minimum_minutes');
+    await form.locator('[data-rule-param-more] [data-p="label"]').fill('Minutes before a shift counts');
     await form.locator('[data-rule-param] [data-p="default"]').fill('15');
 
     // Preview: who it reaches, the pay date each changed earning lands on, and how the group's latest earning divides.
-    await form.locator('[data-pay-preview]').click();
-    await form.locator('[data-split-sample="p7:main"]').waitFor();
-    const previewText = await form.locator('[data-pay-preview-result]').innerText();
-    assert.match(previewText, /North Install[\s\S]*Ana Ames, p7: 300\.00 to 315\.00, paid Jun 5, 2026 on Weekly · Ben Bell, p7: 300\.00 to 285\.00, paid Jun 5, 2026 on Weekly/);
-    assert.match(previewText, /Earned May 29, 2026, 600\.00: Ana Ames 52\.5% \(315\.00\): 5\.25 approved hours on this job · Ben Bell 47\.5% \(285\.00\)/);
-    assert.match(previewText, /2 earnings would come to a different amount for 1 payee: \+0\.00 in total/);
+    const result = form.locator('[data-pay-preview-result]:not(.stale)');
+    await result.locator('[data-split-sample="p7:main"]').waitFor();
+    const previewText = await result.innerText();
+    assert.match(previewText, /North Install[\s\S]*Ana Ames[\s\S]*300\.00[\s\S]*315\.00[\s\S]*Paid Jun 5[\s\S]*Ben Bell[\s\S]*300\.00[\s\S]*285\.00[\s\S]*Paid Jun 5/);
+    assert.match(await result.locator('[data-pay-preview-payee] [data-fm-tooltip]').first().getAttribute('data-fm-tooltip'), /p7: \$300\.00 to \$315\.00, paid Jun 5, 2026 on Weekly/);
+    const sample = result.locator('[data-split-sample="p7:main"]');
+    assert.match(await sample.innerText(), /May 29, 2026[\s\S]*600\.00[\s\S]*Ana Ames[\s\S]*52\.5%[\s\S]*315\.00[\s\S]*Ben Bell[\s\S]*47\.5%[\s\S]*285\.00/);
+    assert.deepEqual(await sample.locator('[data-fm-tooltip]').evaluateAll((rows) => rows.map((row) => row.dataset.fmTooltip)), ['5.25 approved hours on this job', '4.75 approved hours on this job']);
+    assert.match(await form.locator('[data-pay-preview-summary]').innerText(), /People\s*1\s*Earnings changed\s*2\s*In total/i);
     const previewed = (await lastCall('split.preview')).payload;
     assert.equal(previewed.id, 'by_hours_on_the_job');
     assert.equal(previewed.expected_revision, 2);
     await shot('split-rule-editor', page.locator('[data-pay-form="split"]'));
 
     await form.locator('button[type="submit"]').click();
-    await page.locator('[data-pay-list="splits"]').waitFor();
+    await form.waitFor({ state: 'detached' });
     const saved = (await lastCall('split.save')).payload;
     assert.deepEqual(saved.definition, { ...byHours.definition, parameters: { minimum_minutes: { label: 'Minutes before a shift counts', type: 'number', default: 15 } } });
     assert.equal(saved.effective_from, '2026-06-01');
     assert.equal(paySplitRuleSaveSchema.safeParse(saved).success, true, JSON.stringify(paySplitRuleSaveSchema.safeParse(saved).error?.issues));
-    assert.match(await page.locator('[data-pay-card="split:by_hours_on_the_job"]').innerText(), /2 versions/);
+    assert.equal(await page.evaluate(() => db.splits[0].versions.length), 2, 'the earlier version is kept');
 
     // A new split rule from the published roster: whom each row is about, rows on the earning's project, by time.
-    await page.locator('[data-pay-new="split"]').click();
+    await page.locator('[data-pay-new="split"]').first().click();
     const fresh = page.locator('[data-pay-form="split"]');
-    assert.equal(await fresh.locator('[data-split-advanced]').evaluate((element) => element.open), true, 'a new rule shows its starting formula');
+    assert.equal(await fresh.locator('[data-split="code"]').isVisible(), true, 'a new rule shows its starting formula');
     await fresh.locator('[data-split="name"]').fill('On the roster');
     await fresh.locator('button[type="submit"]').click();
-    await page.locator('[data-pay-list="splits"]').waitFor();
+    await fresh.waitFor({ state: 'detached' });
     const equal = (await lastCall('split.save')).payload;
     assert.deepEqual(equal.definition.inputs, {});
     assert.match(equal.definition.code, /members\.map/);
     await page.locator('[data-pay-card="split:on_the_roster"] [data-pay-edit]').click();
+    await openFold('advanced');
     await fresh.locator('[data-rule-add-input]').click();
     await fresh.locator('[data-rule-input="0"] [data-in="name"]').fill('roster');
     await fresh.locator('[data-rule-input="0"] [data-in="source"]').selectOption('payroll.work_roster');
     await fresh.locator('[data-rule-input="0"] [data-in="member"]').fill('assignee_key');
     await fresh.locator('[data-rule-input="0"] [data-in-add-match]').click();
     await fresh.locator('[data-rule-input="0"] [data-m="field"]').fill('project_id');
-    await fresh.locator('[data-rule-input="0"] [data-in="window_on"]').check();
+    await fresh.locator('[data-rule-input="0"] [data-in="window_on"]').click();
     await fresh.locator('[data-rule-input="0"] [data-in="window_start"]').fill('from');
     await fresh.locator('[data-rule-input="0"] [data-in="window_end"]').fill('until');
     await fresh.locator('[data-rule-input="0"] [data-in="window_from"]').selectOption('days');
@@ -169,15 +174,17 @@ test('payroll settings write, preview, version and archive split rules with the 
     assert.match(await fresh.locator('[data-form-status]').innerText(), /say how many days before/);
     await fresh.locator('[data-rule-input="0"] [data-in="window_days"]').fill('2');
     await fresh.locator('button[type="submit"]').click();
-    await page.locator('[data-pay-list="splits"]').waitFor();
+    await fresh.waitFor({ state: 'detached' });
     const roster = (await lastCall('split.save')).payload;
     assert.deepEqual(roster.definition.inputs, { roster: { source: { provider: 'payroll', export: 'work_roster' }, member: 'assignee_key', match: { project_id: '$earning.project_id' }, window: { start: 'from', end: 'until', days_before: 2 } } });
     assert.equal(roster.expected_revision, 1);
     assert.equal(paySplitRuleSaveSchema.safeParse(roster).success, true, JSON.stringify(paySplitRuleSaveSchema.safeParse(roster).error?.issues));
 
-    // Archive: no longer offered to groups; the card says so.
-    await page.locator('[data-pay-card="split:on_the_roster"] [data-pay-archive]').click();
-    await page.locator('[data-pay-card="split:on_the_roster"] .pycfg-pill.off').waitFor();
+    // Archive: asked first, then no longer offered to groups and moved under Archived.
+    await page.locator('[data-pay-menu="split:on_the_roster"]').click();
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
+    await page.locator('[data-confirm="yes"]').click();
+    await page.locator('[data-pay-card="split:on_the_roster"][data-archived]').waitFor({ state: 'attached' });
     assert.deepEqual(await lastCall('split.archive'), { op: 'split.archive', id: 'on_the_roster', revision: 2 });
     assert.deepEqual(errors, []);
   } finally {
@@ -191,13 +198,14 @@ test('Why shows how a group earning was divided and a member’s shares, and ope
     const { page, errors, shot } = await open(browser, 'https://payroll.test');
     await page.evaluate(() => {
       window.__APP = { userOrgId: 'org', userId: 'manager' };
-      window.FirstMateEmbeddableApps = { registerApp: () => {} };
+      window.apps = {};
+      window.FirstMateEmbeddableApps = { registerApp: (app) => { apps[app.id] = app; } };
       window.AppChrome = { registerGroup: () => {}, resolve: (_app, view) => view || 'payees', header: (o) => `<header><h2>${o.title}</h2></header>`, tabs: () => '', settings: () => '' };
       window.Portal = { currentUser: { id: 'manager', permissions: { manage_payroll: true } }, ui: { showToast: () => {} } };
       // The route a link from People › Compensation sets: the payee and the Divided tab.
       window.route = { tab: 'payroll', payrollView: 'payees', payrollWhy: 'resource_group:north', payrollWhyTab: 'divided' };
       window.handlers = {};
-      window.Portal.navigation = { read: () => window.route, registerHandler: (id, handler) => { handlers[id] = handler; return () => delete handlers[id]; }, navigate: () => {}, push: () => {} };
+      window.Portal.navigation = { read: () => window.route, registerHandler: (id, handler) => { handlers[id] = handler; return () => delete handlers[id]; }, navigate: (next) => { window.route = { ...window.route, ...next }; } };
       const ana = { type: 'organization_user', id: 'ana', name: 'Ana Ames' };
       const split = { method: 'rule', members: ['ana', 'ben'], split_rule_id: 'by_hours_on_the_job', split_rule_version: 'abc1234f00', params: { minimum_minutes: 15 },
         lines: { main: { amount_cents: 60000, total_weight: 36000, shares: [{ id: 'ana', weight: 18900, cents: 31500, reason: '5.25 approved hours on this job' }, { id: 'ben', weight: 17100, cents: 28500, reason: '4.75 approved hours on this job' }] } } };
@@ -214,34 +222,41 @@ test('Why shows how a group earning was divided and a member’s shares, and ope
           let value = {};
           if (action === 'payroll.dashboard.read') value = { schedules: [], diagnostics: [], history: [], upcoming: [] };
           else if (action === 'payroll.ledger.list') value = ledger.filter((row) => !input.payee_id || row.payee.id === input.payee_id);
-          else if (action === 'payroll.earnings.read') value = { earnings: [{ currency: 'USD', totals: {}, payments: [], off_cycle_payments: [] }] };
+          else if (action === 'payroll.earnings.read') value = { earnings: [{ currency: 'USD', totals: {}, entries: ledger.filter((row) => row.payee.id === input.payees?.[0]?.id), payments: [], off_cycle_payments: [] }] };
           else if (action === 'payroll.directory.read' || action.endsWith('directory')) value = directory;
           return { receipt: { status: 'succeeded' }, value: JSON.parse(JSON.stringify(value)) };
         } } };
     });
-    for (const script of ['apps/people/people-kit.js', 'apps/people/entity-modal.js', 'payroll-api/payroll-api.js', 'apps/payroll/app.js']) await page.addScriptTag({ url: 'https://payroll.test/libraries/' + script });
-    // Opening the Earnings view with the route opens the group's Why on how its pay was divided.
-    await page.evaluate(() => { window.view = FirstMatePayroll.mountView({ root: document.querySelector('#host'), orgId: 'org', params: { standalone: 'payees' } }); });
-    const why = page.locator('.pp-modal');
-    const divided = why.locator('[data-modal-panel="divided"]');
-    await divided.locator('[data-divided-unit="install_pay:p7"]').waitFor();
-    assert.match(await why.innerText(), /North Install/);
-    const groupText = await divided.innerText();
-    for (const expected of ['Install pay', 'Divided by the split rule By hours on the job', 'minimum minutes: 15', 'Install, Jones roof', '$600.00', 'Ana Ames', '52.5%', '$315.00', '5.25 approved hours on this job', 'Ben Bell', '47.5%', '$285.00'])
-      assert.ok(groupText.includes(expected), `the division shows ${expected}`);
-    await shot('why-divided-group', why);
+    for (const script of ['platform-ui/platform-ui.js', 'apps/people/people-kit.js', 'payroll-api/payroll-api.js', 'data-grid/data-grid.js', 'side-panel/side-panel.js', 'apps/payroll/core.js', 'apps/payroll/app.js', 'apps/payroll/my-pay.js', 'apps/payroll/attention.js', 'apps/payroll/people.js', 'apps/payroll/person.js']) await page.addScriptTag({ url: 'https://payroll.test/libraries/' + script });
+    // Opening People with the route opens the group, on how its pay was divided.
+    await page.evaluate(() => { window.view = apps['portal.payroll'].mount({ root: document.querySelector('#host'), orgId: 'org' }); });
+    const person = page.locator('.fmp-who');
+    const unit = person.locator('[data-divided-unit="install_pay:p7"]');
+    await unit.waitFor();
+    assert.match(await page.locator('.fmsp').innerText(), /North Install/);
+    const head = await unit.innerText();
+    for (const expected of ['Install, Jones roof', 'By hours on the job', '$600.00']) assert.ok(head.includes(expected), `the division shows ${expected}`);
+    await unit.locator('[data-line]').click();
+    await unit.locator('[data-divided-member="ben"]').waitFor();
+    const members = await unit.innerText();
+    for (const expected of ['Ana Ames', '52.5%', '$315.00', '5.25 approved hours on this job', 'Ben Bell', '47.5%', '$285.00']) assert.ok(members.includes(expected), `the division shows ${expected}`);
+    await shot('why-divided-group', person);
     await page.keyboard.press('Escape');
-    await why.waitFor({ state: 'detached' });
+    await person.waitFor({ state: 'detached' });
 
-    // The same route again does not reopen it; a route naming a member opens what share they were paid.
+    // Closing takes the person out of the route, so coming back does not reopen it; a route naming a member opens what share they were paid.
     await page.evaluate(() => { for (const handler of Object.values(handlers)) handler.apply(window.route); });
-    assert.equal(await why.count(), 0);
+    assert.equal(await page.evaluate(() => window.route.payrollWhy), null);
+    assert.equal(await person.count(), 0);
     await page.evaluate(() => { window.route = { tab: 'payroll', payrollView: 'payees', payrollWhy: 'organization_user:ana', payrollWhyTab: 'divided' }; for (const handler of Object.values(handlers)) handler.apply(window.route); });
-    await divided.locator('[data-divided-entry="l1"]').waitFor();
-    const memberText = await divided.innerText();
-    for (const expected of ['Shares of group earnings', 'Install, Jones roof', 'of $600.00', 'North Install', '18900 / 36000', '$315.00', '5.25 approved hours on this job'])
-      assert.ok(memberText.includes(expected), `the member's shares show ${expected}`);
-    await shot('why-divided-member', why);
+    const share = person.locator('.fmp-p-line').filter({ hasText: 'Install, Jones roof' });
+    await share.waitFor();
+    assert.match(await share.innerText(), /Share of a group[\s\S]*\$315\.00/);
+    await share.locator('[data-line]').click();
+    await share.locator('.fmp-p-facts').waitFor();
+    const facts = await share.innerText();
+    for (const expected of ['Install pay', 'Share of North Install', '$600.00', '52.5%', '5.25 approved hours on this job']) assert.ok(facts.includes(expected), `the member's share shows ${expected}`);
+    await shot('why-divided-member', person);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

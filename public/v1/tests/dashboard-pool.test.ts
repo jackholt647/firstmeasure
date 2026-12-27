@@ -106,6 +106,10 @@ test("the scope resolver merges the host's scope and the widget's own wins; the 
   assert.ok(["platform_widget", "kpi"].every((kind) => day.includes(kind)));
   assert.equal(offers({ takes: ["period"], needs: [], hosts: ["schedule_day"] }, ["organization", "period"]), false);
   assert.ok(validatePool({ scopes: { organization: { label: "", about: "" }, period: { label: "", about: "" } }, groups: { g: { label: "" } }, families: { f: { files: [] } }, kinds: { k: { family: "f", group: "g", title: "", about: "", takes: ["period"], needs: [], own: {}, hosts: ["Bad host"] } } } as any).some((e) => e.includes("hosts")));
+  // One about the whole company takes only the organization, so it names the hosts that offer it; naming none, nobody does.
+  assert.ok(["payroll_next_run", "payroll_attention", "payroll_timesheets", "payroll_people", "payroll_my_pay"].every((kind) => stats.includes(kind) && !crm.includes(kind) && !day.includes(kind)));
+  assert.equal(offers({ takes: ["organization"], needs: [] }, ["organization", "period"], "stats"), false);
+  assert.equal(offers({ takes: ["organization"], needs: ["project"], hosts: ["stats"] }, ["organization", "period"], "stats"), false);
   assert.deepEqual(offeredKinds(["organization"]), []);
   assert.ok(offeredKinds(["organization", "project"]).includes("platform_widget"));
   // A day host (period, assignee) offers the charts; groups play no part.

@@ -145,7 +145,7 @@ export async function listOffCyclePayments(orgId: string, options: { payee_type?
 
 export async function readOffCyclePayment(orgId: string, entryId: string) {
   const entry = await readPayrollLedgerEntry(orgId, entryId);
-  if (!isOffCyclePayment(entry)) throw notFound("off_cycle_payment_not_found", "That off-cycle payment was not found.");
+  if (!isOffCyclePayment(entry)) throw notFound("off_cycle_payment_not_found", "That payment is no longer there. Reload the page.");
   return entry;
 }
 
@@ -154,7 +154,7 @@ export async function removeOffCyclePayment(orgId: string, entryId: string, acto
   const entry = await readOffCyclePayment(orgId, entryId);
   if (cleanText(entry.state) === "void") return offCycleView(entry, []);
   if (Number(entry.applied_cents || 0) !== 0) {
-    throw conflict("off_cycle_payment_used", "A pay run has already taken this payment off. It cannot be removed; record an adjustment instead.");
+    throw conflict("off_cycle_payment_used", "A pay run has already taken this payment off, so it cannot be removed. Add a correction for the person instead.");
   }
   const removed = await voidPayrollLedgerEntry(orgId, entryId, { off_cycle_payment_removed: { by_user_id: actor.userId, by_name: cleanText(actor.name), at: nowIso() } });
   return offCycleView(removed, []);

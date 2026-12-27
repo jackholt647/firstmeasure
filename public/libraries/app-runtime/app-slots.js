@@ -1308,7 +1308,7 @@
     .app-header-tools{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0;flex-wrap:wrap}
     .app-tabs,[data-app-tab-row]{display:flex;align-items:center;gap:4px;max-width:100%;overflow-x:auto}.app-header-tools>.app-tabs{padding:3px;border:1px solid var(--border,#dadce0);border-radius:10px;background:var(--panel,#fff);gap:2px;scrollbar-width:thin}.app-header-tools>button{display:inline-flex;align-items:center;justify-content:center;min-width:36px;border:1px solid var(--border,#dadce0);background:var(--panel,#fff);color:var(--muted,#5f6368);cursor:pointer}.app-header-tools>button:hover{color:var(--primary-readable,var(--primary,#d93025));border-color:var(--primary,#d93025)}
     [data-app-header="shared"] .app-tabs button,.app-tabs button{border:0;background:transparent;padding:8px 10px;border-radius:7px;white-space:nowrap;color:var(--muted,#5f6368);font-family:inherit;font-size:12px;font-weight:600;line-height:1.3;cursor:pointer}
-    [data-app-header="shared"] .app-tabs button[aria-current=page],.app-tabs button[aria-current=page]{color:var(--primary-readable,var(--primary,#245cc5));background:color-mix(in srgb,var(--primary,#245cc5) 9%,white)}
+    [data-app-header="shared"] .app-tabs button[aria-current=page],.app-tabs button[aria-current=page]{color:var(--primary-readable,var(--primary,#245cc5));background:color-mix(in srgb,var(--primary,#245cc5) 9%,var(--fm-surface,#fff))}
     .app-tabs button:focus-visible{outline:2px solid var(--primary,#245cc5);outline-offset:2px}
     /* FM-550: the shared app tab strip, a full-width row of icon + label tabs like the project view's. When the full
        labels do not fit it uses each tab's short label, then icons only; a narrow strip gives every tab an equal

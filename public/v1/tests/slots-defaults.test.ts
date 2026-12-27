@@ -51,7 +51,8 @@ const SHIPPED: Record<string, Record<string, string>> = {
   // No built-in buttons: an organization adds its own (docs/architecture/project-overview.md "Buttons").
   "crew_job.actions": {},
   "project.overview.actions": {},
-  "crm.view.header": { new_contact: "button" }
+  "crm.view.header": { new_contact: "button" },
+  "payroll.header.end": { attention: "button", export: "button", settings: "button" }
 };
 
 test("every declared slot has a defaults entry the running code accepts", () => {

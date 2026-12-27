@@ -8,7 +8,8 @@ test('app groups preserve access, defaults, standalone mounting, saved layouts a
   try{
     const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
     page.on('pageerror',error=>errors.push(error.message));
-    await page.setContent('<style>body{margin:0;font:14px Arial}main{height:600px}</style><main></main>');
+    await page.route('http://app-groups.test/**',route=>route.fulfill({contentType:'text/html',body:'<style>body{margin:0;font:14px Arial}main{height:600px}</style><main></main>'}));
+    await page.goto('http://app-groups.test/');
     await page.evaluate(()=>{
       window.__APP={userOrgId:'org-one'};
       window.Portal={currentUser:{permissions:{manage_company_settings:true},applicationAccess:{management:{enabled:true}}}};
@@ -57,7 +58,9 @@ test('Communications, Financials and Payroll render declared tabs and scope thei
   try{
     const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.route('http://app-groups.test/**',route=>route.fulfill({contentType:'text/html',body:'<style>body{margin:0;font:14px Arial}main{height:850px}</style><div id="mainPanels"></div><main></main>'}));
+    // An app loads its own screens when they are first opened (FirstMateEmbeddableApps.ensureFiles).
+    await page.route('http://app-groups.test/libraries/**',async route=>{const file=new URL(route.request().url()).pathname;await route.fulfill({contentType:file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':'text/javascript',body:await readFile(new URL('../../'+file.slice(1),import.meta.url))}).catch(()=>route.abort());});
+    await page.route('http://app-groups.test/',route=>route.fulfill({contentType:'text/html',body:'<style>body{margin:0;font:14px Arial}main{height:850px}</style><div id="mainPanels"></div><main></main>'}));
     await page.goto('http://app-groups.test/');
     await page.evaluate(()=>{
       window.__APP={userOrgId:'test',userId:'owner'};
@@ -73,14 +76,16 @@ test('Communications, Financials and Payroll render declared tabs and scope thei
     const script=async file=>page.addScriptTag({content:await readFile(new URL('../../libraries/'+file,import.meta.url),'utf8')});
     await script('app-runtime/firstmate-embeddable-apps.js');await script('app-runtime/app-chrome.js');await script('app-runtime/app-slots.js');
     await page.evaluate(()=>{window.Portal.apps={registerPortalApp:def=>window.FirstMateEmbeddableApps.registerApp({...def,surfaces:['portal_tab'],mount:context=>def.mount(context.root,context)})};});
-    for(const file of ['apps/comms/communications-ui.js','apps/comms/workspace.js','apps/chat/app.js','apps/financials/app.js','apps/payroll/app.js'])await script(file);
+    for(const file of ['apps/comms/communications-ui.js','apps/comms/workspace.js','apps/chat/app.js','apps/financials/app.js','data-grid/data-grid.js','side-panel/side-panel.js','apps/payroll/core.js','apps/payroll/app.js'])await script(file);
     await page.waitForFunction(()=>window.FirstMateEmbeddableApps.getApp('portal.chat.center'));
     await page.addStyleTag({content:await readFile(new URL('../../libraries/apps/comms/communications.css',import.meta.url),'utf8')});
     const mount=async(id,params={})=>page.evaluate(async({id,params})=>{window.handle?.destroy();window.handle=await window.FirstMateEmbeddableApps.mount(document.querySelector('main'),id,{surface:'portal_tab',orgId:'test',permissions:{'*':true},params});}, {id,params});
     await mount('portal.chat');
     await page.waitForSelector('[data-action=new-call]');
     assert.equal(await page.locator('[data-app-header] h1').textContent(),'Communications');
-    assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),5);
+    // The declared tabs, whichever of AppChrome's two rows draws them.
+    const strip=()=>page.locator('[data-app-header] :is(.app-tabs,.app-tabstrip) button').evaluateAll(list=>list.map(b=>b.dataset.view||b.dataset.fnView));
+    assert.deepEqual(await strip(),['inbox','lists','history','scripts']);
     assert.equal(await page.locator('[data-app-header] [data-action=new-call]').count(),0);
     if(process.env.APP_GROUP_SCREENSHOT_DIR)await page.screenshot({path:process.env.APP_GROUP_SCREENSHOT_DIR+'/communications-desktop.png'});
     // GP-623: the gear opens Communications settings in the shared settings window; App layout is one of its tabs.
@@ -94,16 +99,19 @@ test('Communications, Financials and Payroll render declared tabs and scope thei
     assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),0);
     await mount('portal.financials');
     await page.waitForSelector('[data-fn-view=payouts]');
-    assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),4);
+    assert.deepEqual(await strip(),['projects','cashflow','payouts','receipts','disputes']);
     assert.equal(await page.locator('[data-app-header] [data-fn-action=refresh]').count(),0);
     await mount('portal.payroll');
-    // Payroll's tabs this person may open, in one header; nothing else in it. Review, Approvals, Earnings and History are inside Pay runs.
-    assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),5);
+    // Payroll's tabs this person may open, in one header, with what the whole app offers at its end. Attention, approvals, history and
+    // Export open inside Pay runs; Settings opens over the tab from the gear.
+    assert.deepEqual(await page.locator('[data-app-header] .app-tabs button').evaluateAll(list=>list.map(b=>b.dataset.payrollView)),['upcoming','payees','timesheets','mine']);
     assert.equal(await page.locator('[data-app-header] h1').textContent(),'Payroll');
-    await page.locator('[data-payroll-view=settings]').click();
-    assert.equal(await page.locator('[data-payroll-settings-host]').textContent(),'Payroll settings content');
-    assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),5);
-    await page.evaluate(async()=>{window.handle.destroy();window.handle=await window.FirstMateEmbeddableApps.mount(document.querySelector('main'),'portal.financials',{surface:'portal_tab',orgId:'test',permissions:{'*':true},entitlements:Object.fromEntries(['projects','cashflow','reconcile','payouts'].map(id=>['portal.financials.'+id,false]))});});
+    assert.deepEqual(await page.locator('[data-app-header] [data-payroll-act]').evaluateAll(list=>list.map(b=>b.dataset.payrollAct)),['export','settings']);
+    await page.locator('[data-payroll-act=settings]').click();
+    assert.equal(await page.locator('.fm-settings-modal [data-payroll-settings-host]').textContent(),'Payroll settings content');
+    await page.locator('[data-settings-modal-close]').click();
+    assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),4);
+    await page.evaluate(async()=>{window.handle.destroy();window.handle=await window.FirstMateEmbeddableApps.mount(document.querySelector('main'),'portal.financials',{surface:'portal_tab',orgId:'test',permissions:{'*':true},entitlements:Object.fromEntries(['projects','cashflow','payouts','invoices','receipts','disputes'].map(id=>['portal.financials.'+id,false]))});});
     assert.match(await page.locator('main').textContent(),/No accessible apps/);
     await mount('portal.chat');
     await page.setViewportSize({width:390,height:844});

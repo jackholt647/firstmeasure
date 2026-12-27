@@ -9,7 +9,7 @@ Earnings are derived: pay rules read published data and a refresh posts only
 the difference to the ledger. Read
 [pay rules](../../../docs/architecture/pay-rules.md) before changing how anyone
 is paid. There are no commission rules on scope templates and no project payee
-roles.
+roles. The browser app is [the Payroll app](../../../docs/architecture/payroll-app.md).
 
 ## Model
 
@@ -38,7 +38,8 @@ roles.
 - Reimbursements are paid in full: deductions come off earnings only.
 - A **payment made outside a pay run** is a negative accrued entry of the kind
   it paid (`off-cycle.ts`); the next run takes it off, in full up to what that
-  run pays, before any clawback. See
+  run pays, before any clawback. With `entry_id` it settles back pay that was
+  asked to be paid outside a run, once. See
   [pay rules](../../../docs/architecture/pay-rules.md#payments-made-outside-a-pay-run).
 
 Employee and subcontractor items share a batch only when they share the exact
@@ -170,6 +171,14 @@ reimbursement) are templates too, made with `from` and `through` instead of a
 pay run; every template, built in or not, makes a CSV and a PDF. See
 [export templates](../../../docs/architecture/pay-rules.md#export-templates).
 
+## What waits on a person
+
+`attention.ts`, published as `payroll.attention`: earnings that could not be
+worked out, open end times, shifts waiting for approval, held corrections, back
+pay, finalized work that earned nothing, money on no schedule and bills paid
+but not settled, in one list. It calls the readers that already know each and
+adds no calculation; a reader that fails is listed in `unavailable`.
+
 ## Branch scope
 
 `payee-scope.ts`. With several branches, payee lists (upcoming, runs, ledger,
@@ -178,8 +187,12 @@ out payees of branches the viewer cannot see, and take `branch_ids`
 (`mine`, `region`, `all` or ids) like the People lists. Writes about one payee
 need the payee in a branch the viewer manages; drafting, asking for approval,
 making final, running, paying, reopening or voiding a whole run needs every
-payee in it to be. An approval decision is not branch-scoped: the approver is
-named on the run.
+payee in it to be. Drafting and reopening ask that of everyone the run would
+pay, while it is worked out (`mayPay` in `service.ts`), so earnings named by id
+and what came due since are covered; the refusal keeps nothing. HTTP and the
+published actions refuse alike (`branch_scope_denied`). A made file is listed
+and opened only for someone who sees every branch it was made for. An approval
+decision is not branch-scoped: the approver is named on the run.
 
 ## Audit and idempotency invariants
 

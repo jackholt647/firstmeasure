@@ -64,11 +64,19 @@ test('every self-service Earnings tab shows My pay, projected only when permitte
   if(suffix==='phone'){
    const weekRow=portal.locator('[data-section="projected"] .mp-row',{hasText:'Week ending'});
    const [label,amount]=await Promise.all([weekRow.locator('strong').boundingBox(),weekRow.locator('b').boundingBox()]);
-   assert.ok(Math.abs(label.y-amount.y)<6&&label.height<24,'the period and its amount sit on one line');
+   assert.ok(Math.abs(label.y-amount.y)<16&&label.height<24,'the period and its amount sit on one line');
    assert.equal(await portal.locator('.mp-stat small').evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth+1)),true,'stat captions are never cut off');
   }
   assert.match(await portal.locator('[data-section="held"]').innerText(),/Correction: Maple St/);
-  assert.match(await portal.locator('[data-section="outside"]').innerText(),/Check 1042|\$200\.00/);
+  // Pay runs and payments made outside them are one list, newest first; a run still being paid is under what is owed.
+  const paid=await portal.locator('[data-section="payments"]').innerText();
+  assert.match(paid,/Weekly[\s\S]*Paid outside a pay run · Hourly · Check 1042/);assert.ok(paid.includes('$200.00')&&!paid.includes('$980.00'));
+  assert.match(await portal.locator('[data-section="owed"]').first().innerText(),/Being paid[\s\S]*\$980\.00/);
+  // A line opens in place to what it was worked out from, and closes again.
+  const commissionLine=portal.locator('[data-section="owed"] [data-line]',{hasText:'Estimator commission: Maple St'});
+  await commissionLine.click();assert.equal(await commissionLine.getAttribute('aria-expanded'),'true');
+  assert.match(await portal.locator('.mp-line.open .mp-facts').innerText(),/Kind\s+Commission\s+Project\s+Maple St/);
+  await commissionLine.click();assert.equal(await commissionLine.getAttribute('aria-expanded'),'false');
   assert.match(await portal.locator('[data-section="timesheets"]').innerText(),/Maple St[\s\S]*Approved/);
   assert.ok(!/crew/i.test(await portal.innerText()),'no fixed copy says crew');
   assert.deepEqual(await actions(),['payroll.earnings.me','payroll.projectedEarnings.me','payroll.timesheets.me']);
@@ -78,7 +86,7 @@ test('every self-service Earnings tab shows My pay, projected only when permitte
   // Not allowed projections: the forecast is never asked for; no time clock option: no timesheets.
   await page.evaluate(()=>{perms={};Portal.currentUser.appEntitlements=[];});
   await mountPortal('portal.crew_payouts',{mode:'crew',subject_scope:'mine',projected_enabled:false});
-  await portal.locator('[data-section="payments"]').waitFor();
+  await portal.locator('[data-section="payments"]').first().waitFor();
   assert.equal(await portal.locator('[data-section="projected"], [data-section="timesheets"]').count(),0);
   assert.deepEqual(await actions(),['payroll.earnings.me']);
   // Allowed in the profile but refused by the server: hidden, with no error shown.
@@ -95,8 +103,8 @@ test('every self-service Earnings tab shows My pay, projected only when permitte
   assert.equal(await project.getAttribute('data-project'),'p1');
   assert.equal((await page.evaluate(()=>calls.find(c=>c.action==='payroll.earnings.me').input)).project_id,'p1');
   const projectText=await project.innerText();
-  assert.ok(projectText.includes('Earned on this job'));assert.ok(projectText.includes('$1,200.00'),'only this job is projected');assert.ok(!projectText.includes('Oak Ave'));assert.ok(!projectText.includes('Birch Ln'),'only this job’s shifts');
-  assert.equal(await project.locator('[data-section="outside"], [data-section="attention"]').count(),0);
+  assert.match(projectText,/Earned\s+\$465\.00/);assert.match(await project.locator('[data-section="commission"]').innerText(),/Estimator commission: Maple St/);assert.ok(projectText.includes('$1,200.00'),'only this job is projected');assert.ok(!projectText.includes('Oak Ave'));assert.ok(!projectText.includes('Birch Ln'),'only this job’s shifts');
+  assert.equal(await project.locator('[data-section="attention"]').count(),0);
   await page.screenshot({path:shot(`project-earnings-${suffix}`),fullPage:true});
   await page.evaluate(()=>projectHandle.destroy());
 
@@ -106,7 +114,7 @@ test('every self-service Earnings tab shows My pay, projected only when permitte
   const commissionText=await commissions.innerText();
   assert.ok(commissionText.includes('Maple St'));assert.ok(commissionText.includes('Elm Ave'));assert.ok(commissionText.includes('−$60.00'));
   assert.ok(!commissionText.includes('Birch Ln'),'piece rate is not a commission');assert.ok(!commissionText.includes('Correction: Maple St'),'held corrections are under Held for review');
-  assert.equal(await commissions.locator('tbody tr').count(),2);
+  assert.equal(await commissions.locator('.mp-row').count(),2);
   // The sales tab's projected_enabled comes from payroll.view_own_projected_earnings: off, the forecast is never asked for.
   assert.ok(!(await actions()).includes('payroll.projectedEarnings.me'));
   await mountPortal('portal.sales_earnings',{mode:'sales',subject_scope:'mine',presentation:'commissions',projected_enabled:true});

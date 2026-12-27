@@ -26,12 +26,12 @@ import {
 } from "./pay-rules.js";
 import { offeredPayKinds, offeredScheduleKinds, payKindSwitches, payKindsSetSchema, setPayKinds } from "./pay-kinds.js";
 import { paySourceExports } from "./pay-sources.js";
-import { assertPayeeManageable, payeeScope } from "./payee-scope.js";
+import { assertPayeeManageable, assertPayeesVisible, payeeScope } from "./payee-scope.js";
 import { listPayrollSchedules } from "./storage.js";
 
 /** Pay rules decide what people are paid, so reading and changing them is payroll management. */
 const manage: AccessPolicy = { scopes: ["organization"], permissions: ["manage_payroll|manage_company_settings"], capabilities: [PAY_CAPABILITY], authorize: (ctx) => {
-  if (ctx.auth && !hasPermission(ctx.auth, "manage_payroll|manage_company_settings")) throw forbidden("payroll_access", "Payroll management access is required.");
+  if (ctx.auth && !hasPermission(ctx.auth, "manage_payroll|manage_company_settings")) throw forbidden("payroll_access", "You need to be able to manage payroll for this.");
 } };
 /**
  * A payee's own projected earnings: signed in, the self-service earnings feature on, and the permission to see
@@ -60,6 +60,13 @@ function subjectOf(target: TargetRef): PayDefaultSubject {
   const parsed = z.object({ type: z.enum(PAY_DEFAULT_SUBJECTS), id: z.string().min(1).max(200) }).safeParse({ type, id: rest.join(":") });
   if (!parsed.success) throw badRequest("pay_default_subject", "Name the default as type:id, for example role:crew_foreman or group_type:crew.");
   return parsed.data;
+}
+/** One payee's projection, or everyone's totals: only of people this viewer may see. */
+async function projectionsFor(ctx: PublicationContext, payee?: Assignee) {
+  const scope = payeeScope(ctx.auth);
+  if (payee) { assertPayeesVisible(scope, [payee]); return projectPayeeEarnings(ctx.organizationId, payee); }
+  const all = await projectOrganizationEarnings(ctx.organizationId), shown = all.payees.filter((row) => scope.visible(row.payee));
+  return { ...all, payees: shown, total_cents: shown.reduce((sum, row) => sum + row.total_cents, 0), ...(shown.length < all.payees.length ? { hidden_payee_count: all.payees.length - shown.length } : {}) };
 }
 const actor = (ctx: PublicationContext) => {
   if (!ctx.auth) throw forbidden("payroll_principal", "A signed-in user is required to change how people are paid.");
@@ -192,11 +199,7 @@ export function payRuleExports(): Record<string, DataExport> {
       read: async (ctx) => { const value = await selectableSources(ctx); return { value, revision: revision(value) }; } },
     projected_earnings: { description: `${PROJECTION} Name a payee in target.id as type:id for their projection, or leave it out for everyone whose pay comes from rules, with totals only (at most 200 payees; \`truncated\` says when there are more).`, schema: loose, schemaVersion: "1", access: manage,
       read: async (ctx, ref) => {
-        const scope = payeeScope(ctx.auth);
-        if (ref.target.id && !scope.visible(payeeOf(ref.target))) throw forbidden("branch_scope_denied", "This payee belongs to a branch you cannot see.");
-        const all = ref.target.id ? null : await projectOrganizationEarnings(ctx.organizationId);
-        const shown = all ? all.payees.filter((row) => scope.visible(row.payee)) : [];
-        const value = all ? { ...all, payees: shown, total_cents: shown.reduce((sum, row) => sum + row.total_cents, 0), ...(shown.length < all.payees.length ? { hidden_payee_count: all.payees.length - shown.length } : {}) } : await projectPayeeEarnings(ctx.organizationId, payeeOf(ref.target));
+        const value = await projectionsFor(ctx, ref.target.id ? payeeOf(ref.target) : undefined);
         return { value, revision: revision(value) };
       } },
     my_projected_earnings: { description: `The signed-in user's own projected earnings: their own rules, and their share of a group's when the group's pay is split among its members. ${PROJECTION}`, schema: loose, schemaVersion: "1", access: ownProjection,
@@ -241,9 +244,9 @@ export function registerPayRuleActions() {
     (ctx, _target, value) => previewPayPlanSave(ctx.organizationId, value, actor(ctx)));
   add("payroll.payPlan.archive", "Stop offering a pay plan for new setups.", archive, "write", (ctx, _target, value) => archivePayPlan(ctx.organizationId, value));
   add("payroll.paySetup.preview", "Work out what replacing a payee's pay setup would change, earning by earning, without changing anything. Use it before backdating a change.", paySetupSaveSchema, "read",
-    async (ctx, _target, value) => previewPaySetup(ctx.organizationId, value.payee, await normalizePaySetup(ctx.organizationId, value, actor(ctx), await readPaySetup(ctx.organizationId, value.payee))));
+    async (ctx, _target, value) => { assertPayeesVisible(payeeScope(ctx.auth), [value.payee]); return previewPaySetup(ctx.organizationId, value.payee, await normalizePaySetup(ctx.organizationId, value, actor(ctx), await readPaySetup(ctx.organizationId, value.payee))); });
   add("payroll.paySetup.save", "Replace a payee's own pay setup: the plans they are on and the rules added, removed or overridden for them, each with effective dates. `schedules` says which pay schedule pays them, from a date, for every kind of earning (`earning_kind: \"*\"`, the default) or one kind, optionally overriding the schedule's timing_basis and clawback_cap_percent; leave `schedules` out to keep what is stored, or send an empty list to go back to what their defaults say. For a group of users, `distribution` says from which date its earnings are paid as one or split among members: `equal`, fixed `shares`, or `method: \"rule\"` with a `split_rule_id` and `params`. Earnings change at the next refresh; nothing already paid is edited.", paySetupSaveSchema, "write",
-    (ctx, _target, value) => savePaySetup(ctx.organizationId, value, actor(ctx)));
+    (ctx, _target, value) => { assertPayeeManageable(payeeScope(ctx.auth), value.payee); return savePaySetup(ctx.organizationId, value, actor(ctx)); });
   add("payroll.payDefault.save", "Replace the pay every payee a subject covers starts from. Subjects, lowest first: organization (id is the organization id), assignee_kind (organization_user, resource_group or organization_connection), worker_classification (employee or independent_contractor), role (an access role id: every user who has that role), group_type (a kind of group: read assignee-directory.types) and company_type (a type of outside company). Same entries as a pay setup, and the same `schedules`: which pay schedule pays the people it covers, per kind of earning or for all (left out, the stored choices are kept). For groups it may also say whether earnings are paid as one or split among members (equally, by fixed shares, or by a split rule); only organization, assignee_kind resource_group and group_type may. A payee's own setup sits on top.", payDefaultSaveSchema, "write",
     (ctx, _target, value) => savePayDefault(ctx.organizationId, value, actor(ctx)));
   add("payroll.payDefault.preview", `Work out what saving this pay default would change across everyone its subject covers, without changing anything. Takes exactly what payroll.payDefault.save takes. ${changes}`, payDefaultSaveSchema, "read",
@@ -253,7 +256,7 @@ export function registerPayRuleActions() {
   add("payroll.earnings.refresh", "Work out what payees have earned from their pay rules and post any difference to the ledger. Leave payees out to refresh everyone with a setup.", z.object({ payees: z.array(payeeArg).max(500).optional() }).strict(), "write",
     (ctx, _target, value) => refreshOrganizationEarnings(ctx.organizationId, { payees: value.payees }));
   add("payroll.projectedEarnings.read", `Work out one payee's projected earnings (name them under payee), or leave payee out for projected totals for everyone whose pay comes from rules. ${PROJECTION}`, z.object({ payee: payeeArg.optional() }).strict(), "read",
-    (ctx, _target, value) => value.payee ? projectPayeeEarnings(ctx.organizationId, value.payee) : projectOrganizationEarnings(ctx.organizationId));
+    (ctx, _target, value) => projectionsFor(ctx, value.payee));
   registerAction({
     id: "payroll.projectedEarnings.me", version: "1", implementation: contentHash({ artifact: backendImplementationDigest(), id: "payroll.projectedEarnings.me", source: projectUserEarnings.toString() }), domain: "payroll",
     description: `The signed-in user's own projected earnings. ${PROJECTION}`, inputSchema: json(z.object({}).strict()), validateInput: (value) => z.object({}).strict().parse(value ?? {}), outputSchema: loose,

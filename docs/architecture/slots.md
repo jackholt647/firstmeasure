@@ -43,6 +43,7 @@ written to the config library with the CLI.
 | (AppChrome apps) | wave 0 | `app-runtime/app-chrome.js` | Partners, Financials, Payroll, Communications, call scripts, channels: header and strip markup unchanged |
 | `project.operations.header.end` | P25 | `apps/materials/project.js` | new_category, icon_toggles (control `materials.icon_toggles`: the units toggle), regenerate (handler `materials.regenerate`; while the defaults have no `regenerate` item it stays inside the control), work_order_* (source `materials.work_order_actions`), reserve_equipment, order_materials, schedule_job, closeout (`when` work order lines > 0; handler `materials.closeout` until the closeout flow), settings. GP-376: everything but the units toggle, Order Materials, Schedule and the organization's own buttons is in the More (⋯) menu by default (`presentation` in the defaults; the work order items through the library overlay `slot_overlay/project.operations.header.end`, fixture `tests/fixtures/slot-overlays/`) |
 | `project.money.header.end` | P37 | `apps/money/project.js` | take_payment, upload_receipts, receipt_input (control), invoice, separator (control), reports, add_menu, settings |
+| `payroll.header.end` | GP-743 | `apps/payroll/app.js` | attention (`when` payroll.attention > 0; the count is the handler's badge), export, settings. Each is hidden by its handler for someone who may not use it. A pay run's steps and the Timesheets tools are not slots: a run's one button follows the server's state of that run, and the same row is on screen several times (the tab, a dashboard, the assistant) |
 | `project.comms.header` | P42 | `apps/comms/project.js` | the whole head row: icon, channels, spacer, send, search (controls), settings |
 | `project.customer_portal.header.end` | P43 | `apps/customer-portal/project.js` | sync, preview (controls: the preview is a link the app keeps current) |
 | `project.checklists.header.end` | P44 | `apps/checklists/app.js` | settings (`pinned: first`, as today), department (control), new_checklist, new_audio |
@@ -57,7 +58,8 @@ written to the config library with the CLI.
 
 **Exceptions to revisit (decision 13: hidden by a permission today, kept as the app's own decision):** Money's Take a
 payment, Upload receipts, Generate invoice, separator and Settings (`canManageMoney()`); Operations' gear (shown only
-with an Operations settings section the person may open); Checklists' gear (`canManageDefaults()`). The template
+with an Operations settings section the person may open); Checklists' gear (`canManageDefaults()`); Payroll's three
+(`FirstMatePayroll.ACTIONS`, in each handler's `state`). The template
 still decides; the slot hides an item the template did not draw. Wave 1c (gallery and viewer rail) keeps as the host's decision: the gallery's Upload (`uploadLabel`/`onUpload`), Download
 (`downloadEnabled`), Delete (`deleteEnabled`), Trash mode's Restore and Delete forever (`trashMode`), selection itself
 (`selectionEnabled`) and Docs' New (`canCreateDocuments()`, capability `platform.documents`); the viewer's document

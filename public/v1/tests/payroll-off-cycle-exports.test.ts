@@ -145,7 +145,7 @@ test('off-cycle payments subtract from the next pay run, exports follow Gusto an
       assert.equal(mine.count, 1); assert.equal(mine.approvals[0].id, next.id); assert.equal(mine.approvals[0].items[0].payee.name, 'Alice Archer');
       assert.equal(JSON.stringify(mine).includes('source_event_id'), false, 'the approver sees amounts, not ledger detail');
       assert.equal((await read(userPublicationContext(auth('cora', {})), 'my_approvals')).value.count, 0);
-      await assert.rejects(run(userPublicationContext(auth('cora', {}), { mode: 'command' }), 'payroll.batch.decide', { decision: 'approve' }, next.id), /named approver/);
+      await assert.rejects(run(userPublicationContext(auth('cora', {}), { mode: 'command' }), 'payroll.batch.decide', { decision: 'approve' }, next.id), /asked to approve this pay run/);
       const decided = await run(userPublicationContext(crew, { mode: 'command' }), 'payroll.batch.decide', { decision: 'approve' }, next.id);
       assert.equal(decided.approval.status, 'approved'); assert.equal(decided.my_decision, 'approved');
     });
@@ -180,7 +180,7 @@ test('off-cycle payments subtract from the next pay run, exports follow Gusto an
       await service.recordPayrollLedgerEntries(org, [earning(dana, 'hourly', 9000, 'hours-dana-2')] as any);
       const next = (await read(userPublicationContext(manager), 'upcoming')).value.upcoming.find((row: any) => !row.batch && row.employees.some((entry: any) => entry.payee.id === 'dana'));
       const gated = (await run(command, 'payroll.batch.create', { schedule_id: schedule.id, pay_date: next.pay_date })).batch;
-      await assert.rejects(run(command, 'payroll.batch.action', { action: 'paid' }, gated.id), /need approval/);
+      await assert.rejects(run(command, 'payroll.batch.action', { action: 'paid' }, gated.id), /has to be approved/);
       // With approval off, a run someone was asked to approve waits for them.
       await run(command, 'payroll.settings.save', { approval_required: false });
       await run(command, 'payroll.batch.action', { action: 'submit_approval', approvers: [{ user_id: 'alice' }] }, gated.id);
@@ -207,7 +207,7 @@ test('off-cycle payments subtract from the next pay run, exports follow Gusto an
       const header = (await read(userPublicationContext(local), 'dashboard')).value.history.find((row: any) => row.id === batch.id);
       assert.deepEqual(header.items, []); assert.equal(header.item_count, 2); assert.equal(header.total_cents, 99200 + 81500);
       assert.equal((await read(userPublicationContext(local), 'off_cycle_payments')).value.some((row: any) => row.payee.id === 'bob'), false);
-      await assert.rejects(run(userPublicationContext(local, { mode: 'command' }), 'payroll.offCycle.record', { payee: { type: 'organization_user', id: 'bob' }, kind: 'hourly', amount_cents: 100, paid_on: day(-1) }), /cannot manage/);
+      await assert.rejects(run(userPublicationContext(local, { mode: 'command' }), 'payroll.offCycle.record', { payee: { type: 'organization_user', id: 'bob' }, kind: 'hourly', amount_cents: 100, paid_on: day(-1) }), /you do not manage/);
       await assert.rejects(run(userPublicationContext(local, { mode: 'command' }), 'payroll.batch.action', { action: 'void' }, batch.id), /branches you do not manage/);
       const everyone = auth('alice', { manage_payroll: true, view_all_branches: true, manage_all_branches: true }, { organizationStructure: structure, user: { id: 'alice', name: 'Alice', branch_id: 'default' }, capabilities: { effectiveByKey: { ...caps.effectiveByKey, 'platform.multiple_branches': true } } });
       assert.equal((await read(userPublicationContext(everyone), 'batches')).value.find((row: any) => row.id === batch.id).items.length, 3);

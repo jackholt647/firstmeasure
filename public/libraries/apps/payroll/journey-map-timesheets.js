@@ -16,7 +16,15 @@
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const t = (key, fallback) => globalThis.PlatformLanguage?.text?.('payroll', `journey_${key}`, fallback) ?? fallback;
   const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-  const lastDay = (through) => { const today = todayKey(); const key = clean(through); return /^\d{4}-\d{2}-\d{2}$/.test(key) && key < today ? key : today; };
+  // The day the map opens on: the last one of the week anybody worked, else its last day, never one to come.
+  function lastDay({ through, shifts } = {}){
+    const today = todayKey(), key = clean(through), end = /^\d{4}-\d{2}-\d{2}$/.test(key) && key < today ? key : today;
+    const latest = (Array.isArray(shifts) ? shifts : []).reduce((last, shift) => (clean(shift?.clocked_in_at) > clean(last?.clocked_in_at) ? shift : last), null);
+    if (!latest) return end;
+    let day = '';
+    try { day = new Intl.DateTimeFormat('en-CA', { timeZone:clean(latest.time_zone) || undefined, year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date(latest.clocked_in_at)); } catch (_) {}
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) && day < end ? day : end;
+  }
 
   function trackingShown(all){
     const state = (window.Portal?.capabilities || window.PlatformAPI?.capabilities)?.current?.();
@@ -36,19 +44,19 @@
   function mountWhenReady(host, options){
     let handle = null, gone = false;
     const load = () => {
-      host.innerHTML = `<div class="jm-loading" role="status" style="padding:24px;color:#667085">${esc(t('loading', 'Loading the day…'))}</div>`;
+      host.innerHTML = `<div class="jm-loading" role="status" style="padding:24px;color:var(--fm-text-3,#667085)">${esc(t('loading', 'Loading the day…'))}</div>`;
       viewer().then((map) => {
         if (gone) return;
         host.innerHTML = '';
         handle = map.mount(host, options);
       }).catch(() => {
         if (gone) return;
-        host.innerHTML = `<div role="alert" style="padding:24px;color:#667085">${esc(t('load_failed', 'The day could not be loaded.'))} <button type="button" class="jm-retry">${esc(t('retry', 'Try again'))}</button></div>`;
+        host.innerHTML = `<div role="alert" style="padding:24px;color:var(--fm-text-3,#667085)">${esc(t('load_failed', 'The day could not be loaded.'))} <button type="button" class="fmp-btn jm-retry">${esc(t('retry', 'Try again'))}</button></div>`;
         host.querySelector('.jm-retry')?.addEventListener('click', load, { once:true });
       });
     };
     load();
-    return { destroy(){ gone = true; try { handle?.destroy?.(); } catch (_) {} handle = null; } };
+    return { setDate(date){ handle?.setDate?.(date); return !!handle; }, destroy(){ gone = true; try { handle?.destroy?.(); } catch (_) {} handle = null; } };
   }
 
   // Before Timesheets can switch to a view from a row (ctx.showView), the shift's map opens in a sheet of its own.
@@ -87,13 +95,20 @@
       views:[{ id:'map', label:t('map', 'Map'), icon:'fa-route',
         available:({ all } = {}) => trackingShown(all),
         mount(host, data = {}){
-          let shiftId = clean(data.params?.shiftId);
-          const open = (d) => mountWhenReady(host, { orgId:clean(d.orgId), shiftId, date:lastDay(d.through), userId:clean(d.person), canEditColors:true, canManage:true });
+          let shiftId = clean(data.params?.shiftId), date = lastDay(data), userId = clean(data.person), through = clean(data.through), known = Array.isArray(data.shifts) && data.shifts.length > 0;
+          const open = (d) => mountWhenReady(host, { orgId:clean(d.orgId), shiftId, date, userId, canEditColors:true, canManage:true });
           let handle = open(data);
           return {
+            // Another shift, person or week opens there. The same ones leave the map as the person has it, whatever
+            // day they went to; only shifts that were still being read when it opened may move it.
             update(next = {}){
-              const wanted = clean(next.params?.shiftId);
-              if (wanted && wanted !== shiftId) { shiftId = wanted; handle.destroy(); handle = open(next); }
+              const wanted = clean(next.params?.shiftId), who = clean(next.person), week = clean(next.through);
+              const moved = week !== through || (!known && next.shifts?.length > 0), day = moved ? lastDay(next) : date;
+              known = next.shifts?.length > 0 || (known && week === through); through = week;
+              if ((wanted && wanted !== shiftId) || who !== userId) { shiftId = wanted; userId = who; date = day; handle.destroy(); handle = open(next); return; }
+              if (day === date) return;
+              shiftId = ''; date = day;
+              if (!handle.setDate(date)) { handle.destroy(); handle = open(next); }
             },
             destroy(){ handle.destroy(); }
           };

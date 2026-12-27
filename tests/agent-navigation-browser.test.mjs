@@ -268,6 +268,31 @@ test('opening a second project minimizes the first', async (t) => {
   assert.deepEqual(second.where.minimized_projects, ['project_1']);
 });
 
+test('goes to a place inside an app: its own tab is pressed, the rest is its route, and an undeclared key goes nowhere', async (t) => {
+  const page = await open(t);
+  const result = await page.evaluate(async () => {
+    // An app as the manifest declares it, with a tab strip in its header and a route handler (Payroll's shape).
+    window.FirstMateAppsManifest = { apps: [{ id: 'portal.scheduling', route: { params: { tab: { history: 'push' }, planView: { values: ['runs', 'sheets'], history: 'push', about: 'the part of the app' }, planWeek: { history: 'replace', about: 'the week it shows' }, planRun: { history: 'push', about: 'a run' }, planTab: { history: 'replace' } } } }] };
+    const panel = document.getElementById('tab_scheduling'), route = { planRun: 'run_1' }, applied = [];
+    panel.innerHTML = '<header data-app-header="shared"><button data-plan-view="runs">Runs</button><button data-plan-view="sheets">Sheets</button></header>';
+    Portal.navigation.read = () => ({ tab: Portal.tabs.activeId, ...route });
+    Portal.navigation.navigate = (patch, options) => { for (const [key, value] of Object.entries(patch)) if (value) route[key] = value; else delete route[key]; applied.push({ patch, owned: options.ownedKeys }); };
+    panel.addEventListener('click', (event) => { const view = event.target.closest('[data-plan-view]'); if (view) { window.__clicks.push({ what: `view:${view.dataset.planView}`, at: performance.now() }); route.planView = view.dataset.planView; } });
+    const listed = PlatformNavigator.context().apps.find((app) => app.id === 'scheduling').places;
+    const there = await PlatformNavigator.go({ app: 'scheduling', place: { planView: 'sheets', planWeek: '2026-12-14' } });
+    const again = await PlatformNavigator.go({ app: 'scheduling', place: { planView: 'sheets', planWeek: '2026-12-14' } });
+    const nowhere = await PlatformNavigator.go({ app: 'scheduling', place: { planTab: 'x' } });
+    return { listed, there, again, nowhere, route, applied, clicks: window.__clicks.map((click) => click.what), said: PlatformNavigator.describe('place_unavailable') };
+  });
+  assert.deepEqual(result.listed.map((place) => place.key), ['planView', 'planWeek', 'planRun'], 'only keys that say what they open');
+  assert.equal(result.there.arrived, true);
+  assert.deepEqual(result.clicks, ['link:scheduling', 'view:sheets']);
+  assert.deepEqual(result.route, { tab: 'scheduling', planView: 'sheets', planWeek: '2026-12-14' }, 'what else the app had open is not kept');
+  assert.equal(result.applied.length, 1, 'already there: nothing to do');
+  assert.equal(result.again.arrived, true);
+  assert.equal(result.nowhere.reason, 'place_unavailable'); assert.match(result.said, /no such place/);
+});
+
 test('spotlights a slot item without clicking it, and go() finds the slot\'s app', async (t) => {
   const page = await open(t);
   await go(page, { app: 'scheduling' });

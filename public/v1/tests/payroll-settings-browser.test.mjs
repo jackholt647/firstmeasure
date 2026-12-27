@@ -67,7 +67,7 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route('https://settings.test/**', async (route) => {
       const pathname = new URL(route.request().url()).pathname;
-      if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType: 'application/javascript; charset=utf-8', body: await readFile(new URL('../../libraries/' + pathname.slice('/libraries/'.length), import.meta.url)) });
+      if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'application/javascript; charset=utf-8', body: await readFile(new URL('../../libraries/' + pathname.slice('/libraries/'.length), import.meta.url)) });
       return route.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><style>body{font-family:Arial;margin:20px}</style><div id="host"></div>' });
     });
     await page.addInitScript(() => {
@@ -130,10 +130,14 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
         }
       };
     }, { rules: [estimatorRule, hourlyRule], operators: CONDITION_OPERATORS, vocabulary });
-    await page.addScriptTag({ url: 'https://settings.test/libraries/apps/settings/payroll.js' });
+    for (const file of ['platform-ui/platform-ui.js', 'apps/people/people-kit.js', 'apps/payroll/core.js', 'apps/settings/payroll.js']) await page.addScriptTag({ url: `https://settings.test/libraries/${file}` });
     await page.evaluate(() => { window.settings = FirstMatePayrollSettings.mount(document.querySelector('#host'), { orgId: 'org', showToast: (...values) => toasts.push(values) }); });
     const lastCall = (op) => page.evaluate((name) => calls.filter((call) => call.op === name).at(-1), op);
     const previewDates = () => page.locator('[data-cadence-preview] [data-pay-date]').evaluateAll((items) => items.map((item) => item.dataset.payDate));
+    // Editors slide in over the list and back; a step waits for the slide it caused to have settled.
+    const saved = async (kind) => { await page.locator(`[data-pay-form="${kind}"] button[type="submit"]`).click(); await page.locator(`[data-pay-form="${kind}"]`).waitFor({ state: 'detached' }); };
+    const openFold = async (id) => { const head = page.locator(`[data-fold="${id}"]`).first(); if (await head.getAttribute('aria-expanded') !== 'true') await head.click(); };
+    const more = async (key, verb) => { await page.locator(`[data-pay-menu="${key}"]`).click(); await page.getByRole('menuitem', { name: verb }).click(); };
     const shots = process.env.PAYROLL_SETTINGS_SHOTS;
     const shot = async (name) => { if (shots) { await mkdir(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: true }); } };
 
@@ -146,14 +150,14 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
     // A new schedule starts weekly on Friday; the 3rd Thursday is a preset, one day off and one position on.
     await page.locator('[data-add-schedule]').first().click();
     await page.locator('[data-schedule-name]').fill('Salaries');
-    assert.match(await page.locator('[data-cadence-summary]').innerText(), /^Weekly on Friday\.$/);
+    assert.match(await page.locator('[data-cadence-summary]').innerText(), /^Weekly on Friday$/);
     assert.deepEqual((await previewDates()).slice(0, 2), ['2026-06-05', '2026-06-12']);
     await page.locator('[data-cadence-preset="monthly"]').click();
     await page.locator('[data-cadence-add-position]').click();
     await page.locator('[data-cadence-day="1"]').click();
     assert.equal(await page.locator('[data-cadence-nth]').inputValue(), '3');
     assert.equal(await page.locator('[data-cadence-position-weekday]').inputValue(), '4');
-    assert.equal(await page.locator('[data-cadence-summary]').innerText(), 'Monthly on the 3rd Thursday.');
+    assert.equal(await page.locator('[data-cadence-summary]').innerText(), 'Monthly on the 3rd Thursday');
     assert.deepEqual(await previewDates(), ['2026-06-18', '2026-07-16', '2026-08-20', '2026-09-17', '2026-10-15', '2026-11-19']);
     await shot('schedule-third-thursday');
     await page.locator('[data-schedule-form] button[type="submit"]').click();
@@ -168,9 +172,14 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
     await page.locator('[data-add-schedule]').first().click();
     await page.locator('[data-schedule-name]').fill('Office');
     await page.locator('[data-cadence-preset="twice_monthly"]').click();
-    await page.locator('[data-cadence-adjust]').selectOption('previous_weekday');
-    assert.equal(await page.locator('[data-cadence-summary]').innerText(), 'Monthly on the 1st and the 15th. A pay day on a weekend moves to the Friday before.');
+    await page.locator('[data-cadence-adjust="previous_weekday"]').click();
+    // The weekend rule is its own row, not a second sentence; anywhere else the whole of it is said.
+    assert.equal(await page.locator('[data-cadence-summary]').innerText(), 'Monthly on the 1st and the 15th');
+    assert.equal(await page.locator('[data-cadence-adjust][aria-pressed="true"]').innerText(), 'Friday before');
+    assert.equal(await page.evaluate(() => FirstMatePayrollSettings.describeRecurrence({ frequency: 'semi_monthly', days: [1, 15], adjust: 'previous_weekday' })), 'Monthly on the 1st and the 15th. A pay day on a weekend moves to the Friday before');
     assert.deepEqual(await previewDates(), ['2026-06-01', '2026-06-15', '2026-07-01', '2026-07-15', '2026-07-31', '2026-08-14']);
+    assert.equal(await page.locator('[data-correction-decrease]').isVisible(), false, 'cutoffs, corrections and clawback wait behind Advanced');
+    await openFold('advanced');
     await page.locator('[data-correction-decrease]').selectOption('next_run');
     await page.locator('[data-correction-increase]').selectOption('off_cycle');
     await page.locator('[data-schedule-form] button[type="submit"]').click();
@@ -181,8 +190,11 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
     assert.equal(payrollScheduleInputSchema.safeParse(twiceMonthly).success, true);
 
     // The saved schedule opens with what was saved, and the rest of the patterns come out as the server expects them.
-    assert.equal(await page.locator('[data-cadence-adjust]').inputValue(), 'previous_weekday');
+    await page.locator('[data-select-schedule="schedule_2"]').click();
+    assert.equal(await page.locator('[data-cadence-adjust="previous_weekday"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('[data-correction-decrease]').inputValue(), 'next_run');
+    await page.locator('[data-pay-close]').click();
+    await page.locator('[data-schedule-form]').waitFor({ state: 'detached' });
     const built = async (steps) => {
       await page.locator('[data-add-schedule]').first().click();
       await steps();
@@ -193,23 +205,26 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
         return new Promise((resolve) => setTimeout(() => resolve(calls.filter((call) => call.op === 'schedule.create').at(-1).payload.recurrence), 50));
       });
       assert.equal(payrollRecurrenceSchema.safeParse(recurrence).success, true, JSON.stringify(recurrence));
-      await page.locator('[data-schedule-form][data-schedule-id^="schedule_"]').waitFor();
+      await page.locator('[data-schedule-form]').waitFor({ state: 'detached' });
       return recurrence;
     };
     assert.deepEqual(await built(async () => { await page.locator('[data-cadence-preset="biweekly"]').click(); }), { frequency: 'biweekly', weekday: 5, anchor_date: '2026-06-05' });
     assert.deepEqual(await built(async () => { await page.locator('[data-cadence-weekday="2"]').click(); }), { frequency: 'weekly', weekdays: [2, 5] });
     assert.deepEqual(await built(async () => {
+      await page.locator('[data-cadence-custom]').click();
       await page.locator('[data-cadence-unit]').selectOption('month');
       await page.locator('[data-cadence-day="1"]').click();
       await page.locator('[data-cadence-day="-1"]').click();
     }), { frequency: 'monthly', day: -1 });
     assert.deepEqual(await built(async () => {
+      await page.locator('[data-cadence-custom]').click();
       await page.locator('[data-cadence-unit]').selectOption('quarter');
       await page.locator('[data-cadence-day="1"]').click();
       await page.locator('[data-cadence-day="10"]').click();
       await page.locator('[data-cadence-quarter]').selectOption('1');
     }), { frequency: 'quarterly', day: 10, anchor_date: '2026-02-01' });
     assert.deepEqual(await built(async () => {
+      await page.locator('[data-cadence-custom]').click();
       await page.locator('[data-cadence-unit]').selectOption('year');
       await page.locator('[data-cadence-month="1"]').click();
       await page.locator('[data-cadence-month="12"]').click();
@@ -217,10 +232,11 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
       await page.locator('[data-cadence-add-position]').click();
       await page.locator('[data-cadence-nth]').selectOption('2');
       await page.locator('[data-cadence-position-weekday]').selectOption('1');
-      assert.equal(await page.locator('[data-cadence-summary]').innerText(), 'Yearly in December on the 2nd Monday.');
+      assert.equal(await page.locator('[data-cadence-summary]').innerText(), 'Yearly in December on the 2nd Monday');
       assert.deepEqual((await previewDates()).slice(0, 2), ['2026-12-14', '2027-12-13']);
     }), { frequency: 'yearly', nth_weekdays: [{ nth: 2, weekday: 1 }], months: [12] });
     assert.deepEqual(await built(async () => {
+      await page.locator('[data-cadence-custom]').click();
       await page.locator('[data-cadence-unit]').selectOption('day');
       await page.locator('[data-cadence-interval]').fill('3');
       await page.locator('[data-cadence-interval]').blur();
@@ -228,6 +244,7 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
       assert.deepEqual((await previewDates()).slice(0, 3), ['2026-06-01', '2026-06-04', '2026-06-07']);
     }), { frequency: 'daily', interval: 3, anchor_date: '2026-06-01' });
     assert.deepEqual(await built(async () => {
+      await page.locator('[data-cadence-custom]').click();
       await page.locator('[data-cadence-interval]').fill('3');
       await page.locator('[data-cadence-interval]').blur();
     }), { frequency: 'weekly', weekday: 5, interval: 3, anchor_date: '2026-06-05' });
@@ -236,6 +253,8 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
     assert.equal(await page.locator('[data-when-kind="*"] [data-when-schedule]').inputValue(), '');
     assert.equal(await page.locator('[data-when-kind]').count(), 8, 'everyone, and one row per kind of earning');
     assert.equal(await page.locator('[data-policy-form],[data-add-assignment]').count(), 0, 'the per-person assignment panel is gone');
+    assert.equal(await page.locator('[data-when-kind="salary"] [data-when-schedule]').isVisible(), false, 'a kind of pay on its own schedule is the exception, folded away');
+    await openFold('kinds');
     await page.locator('[data-when-kind="*"] [data-when-schedule]').selectOption('schedule_2');
     await page.locator('[data-when-kind="salary"] [data-when-schedule]').selectOption('schedule_1');
     await shot('when-people-are-paid');
@@ -246,91 +265,111 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
     const chosen = (await lastCall('default.save')).payload;
     assert.deepEqual(chosen, { subject: { type: 'organization', id: 'org' }, entries: [{ kind: 'add', rule_id: 'hourly_time_clock', effective_from: '2026-01-01' }], expected_revision: 4,
       schedules: [{ effective_from: '2026-06-01', earning_kind: '*', schedule_id: 'schedule_2' }, { effective_from: '2026-06-01', earning_kind: 'salary', schedule_id: 'schedule_1' }] });
-    assert.match(await page.locator('[data-when-kind="salary"] small').innerText(), /On Salaries since Jun 1, 2026/);
+    assert.match(await page.locator('[data-when-kind="salary"] [data-fm-tooltip]').first().getAttribute('data-fm-tooltip'), /On Salaries since Jun 1, 2026/);
     // From July salary goes back to the company's schedule: the choice is ended the day before, not rewritten.
-    await page.locator('[data-when-from]').fill('2026-07-01');
     await page.locator('[data-when-kind="salary"] [data-when-schedule]').selectOption('');
+    await page.locator('[data-when-from]').fill('2026-07-01');
     await page.locator('[data-when-form] button[type="submit"]').click();
-    await page.locator('.pycfg-notice', { hasText: 'Jul 1, 2026' }).waitFor();
+    await page.locator('[data-when-kind="salary"] small', { hasText: 'Jul 1, 2026' }).waitFor();
     const ended = (await lastCall('default.save')).payload;
     assert.deepEqual([ended.expected_revision, ended.schedules], [5, [{ effective_from: '2026-06-01', earning_kind: '*', schedule_id: 'schedule_2' }, { effective_from: '2026-06-01', effective_through: '2026-06-30', earning_kind: 'salary', schedule_id: 'schedule_1' }]]);
-    await page.locator('[data-when-form] button[type="submit"]').click();
-    assert.equal(await page.locator('[data-when-form] [data-form-status]').innerText(), 'Nothing has changed.');
+    // With nothing picked differently there is nothing to save, so Save is not there to press.
+    await page.locator('[data-when-form] button[type="submit"]').waitFor({ state: 'hidden' });
     assert.equal((await page.evaluate(() => calls.filter((call) => call.op === 'default.save').length)), 2);
 
-    // Pay plans and rules: a rule shows what it reads and its formula.
+    // Pay plans and rules: each says what it pays in words; what a rule reads and its formula wait behind Advanced.
     await page.locator('[data-pay-section="pay"]').click();
-    await page.locator('[data-pay-card="rule:estimator_commission_sold"]').waitFor();
-    await page.locator('[data-pay-card="rule:estimator_commission_sold"] > summary').click();
-    const ruleCard = await page.locator('[data-pay-card="rule:estimator_commission_sold"]').innerText();
-    assert.match(ruleCard, /In effect since Jan 1, 2026/);
-    assert.match(ruleCard, /entered Jan 2, 2026 by Olive Owner/, 'history says who entered a version, by name');
-    assert.match(ruleCard, /Once per row of projects/);
-    assert.match(ruleCard, /sold_at/);
-    assert.match(ruleCard, /assignee_keys\.assignments\.estimator contains \$payee\.key and canceled_at is empty/);
-    assert.match(ruleCard, /default 500/);
-    assert.match(ruleCard, /contract_cents \* params\.rate_bps/);
+    await openFold('rules');
+    const ruleCard = page.locator('[data-pay-card="rule:estimator_commission_sold"]');
+    await ruleCard.waitFor();
+    assert.match(await ruleCard.innerText(), /Estimator commission when sold/);
+    assert.match(await page.locator('[data-pay-card="rule:hourly_time_clock"]').innerText(), /Hourly rate set per person[\s\S]*overtime after 40\sh/);
+    await ruleCard.locator('[data-pay-edit]').click();
+    assert.equal(await page.locator('[data-rule="code"]').isVisible(), false, 'the formula is behind Advanced');
+    await openFold('advanced');
+    await page.locator('[data-rule="code"]').waitFor();
+    assert.match(await page.locator('[data-rule="code"]').inputValue(), /contract_cents \* params\.rate_bps/);
+    assert.equal(await page.locator('[data-rule="grain"]').inputValue(), 'record');
+    assert.equal(await page.locator('[data-rule="earned_at"]').inputValue(), 'sold_at');
+    assert.equal(await page.locator('[data-rule-param="0"] [data-p="default"]').inputValue(), '500');
+    await openFold('input-0');
+    const conditions = (name) => page.locator(`[data-rule-input="0"] [data-c="${name}"]`).evaluateAll((fields) => fields.map((entry) => entry.value));
+    assert.deepEqual([await conditions('field'), await conditions('operator'), await conditions('value')], [['assignee_keys.assignments.estimator', 'canceled_at'], ['contains', 'is_missing'], ['$payee.key']]);
+    await openFold('history');
+    assert.match(await page.locator('.fmp-set-history').innerText(), /Jan 1, 2026[\s\S]*In effect[\s\S]*Entered Jan 2, 2026 by Olive Owner/, 'history says who entered a version, by name');
+    await page.locator('[data-pay-close]').click();
+    await page.locator('[data-pay-form]').waitFor({ state: 'detached' });
 
     // A plan from two rules, with one parameter the plan sets.
-    await page.locator('[data-pay-new="plan"]').click();
+    await page.locator('[data-pay-new="plan"]').first().click();
     await page.locator('[data-plan="name"]').fill('Estimators');
-    await page.locator('[data-plan-rule="estimator_commission_sold"] [data-plan-include]').check();
-    await page.locator('[data-plan-rule="hourly_time_clock"] [data-plan-include]').check();
-    assert.equal(await page.locator('[data-plan-count]').innerText(), '2 selected');
+    await page.locator('[data-plan-rule="estimator_commission_sold"] [data-plan-include]').click();
+    await page.locator('[data-plan-rule="hourly_time_clock"] [data-plan-include]').click();
+    assert.equal(await page.locator('[data-plan-rule] [data-plan-include]:checked').count(), 2);
     await page.locator('[data-plan-rule="estimator_commission_sold"] [data-plan-param="rate_bps"]').fill('250');
     assert.equal(await page.locator('[data-plan-rule="hourly_time_clock"] [data-plan-param]').count(), 2);
     // A parameter declared as money is typed in whole units and stored in cents.
     assert.equal(await page.locator('[data-plan-rule="hourly_time_clock"] [data-plan-param="rate_cents"]').getAttribute('data-param-type'), 'cents');
     await page.locator('[data-plan-rule="hourly_time_clock"] [data-plan-param="rate_cents"]').fill('25.50');
-    await page.locator('[data-pay-preview]').click();
+    // What it would change is worked out by itself, once typing stops.
+    await page.locator('[data-pay-preview-result]:not(.stale) [data-pay-preview-summary]').waitFor();
     assert.match(await page.locator('[data-pay-preview-summary]').innerText(), /Nobody is paid by this yet/);
     assert.deepEqual((await lastCall('plan.preview')).payload.rules, [{ rule_id: 'estimator_commission_sold', params: { rate_bps: 250 } }, { rule_id: 'hourly_time_clock', params: { rate_cents: 2550 } }]);
     assert.equal(await page.locator('[data-backdated]').count(), 0);
     await page.locator('[data-plan="effective_from"]').fill('2026-03-01');
     await page.locator('[data-backdated]').waitFor();
-    assert.match(await page.locator('[data-backdated]').innerText(), /backdated[\s\S]*next refresh[\s\S]*correction/);
+    assert.match(await page.locator('[data-backdated]').innerText(), /Backdated/);
+    assert.match(await page.locator('[data-backdated]').getAttribute('data-fm-tooltip'), /worked out again[\s\S]*correction/);
     assert.equal(await page.locator('[data-plan-rule="estimator_commission_sold"] [data-plan-param="rate_bps"]').inputValue(), '250');
     await shot('plan-editor');
-    await page.locator('[data-pay-form="plan"] button[type="submit"]').click();
+    // Escape in an edited form asks before it lets the changes go, and never reaches the window the page is in, which
+    // listens from the document as the portal does (Portal.modals).
+    await page.evaluate(() => { window.windowClosed = 0; document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !event.defaultPrevented) windowClosed += 1; }, true); });
+    await page.locator('[data-plan="name"]').press('Escape');
+    await page.locator('[data-confirm="no"]').click();
+    assert.equal(await page.locator('[data-plan="name"]').inputValue(), 'Estimators');
+    assert.equal(await page.evaluate(() => windowClosed), 0);
+    await saved('plan');
     await page.locator('[data-pay-list="plans"] [data-pay-card]').waitFor();
     const plan = (await lastCall('plan.save')).payload;
     assert.deepEqual(plan, { name: 'Estimators', description: '', effective_from: '2026-03-01', rules: [{ rule_id: 'estimator_commission_sold', params: { rate_bps: 250 } }, { rule_id: 'hourly_time_clock', params: { rate_cents: 2550 } }] });
     const planCard = await page.locator('[data-pay-list="plans"] [data-pay-card]').innerText();
     assert.match(planCard, /Estimators/);
-    assert.match(planCard, /2 rules/);
-    assert.match(planCard, /Share of contract \(basis points\): 250/);
-    assert.match(planCard, /Weekly hours before overtime: 40 \(rule default\)/);
-    assert.match(planCard, /Hourly rate: 25\.50/);
-    assert.match(await page.locator('.pycfg-notice').innerText(), /in the past/);
+    assert.match(planCard, /share of contract \(basis points\): 250/i);
+    assert.match(planCard, /25\.50\/hr[\s\S]*overtime after 40\sh/);
 
     // Editing a rule saves a new version of the same definition from an effective date.
     await page.locator('[data-pay-card="rule:estimator_commission_sold"] [data-pay-edit]').click();
     assert.equal(await page.locator('[data-rule="effective_from"]').inputValue(), '2026-06-01');
+    await openFold('advanced');
+    await openFold('input-0');
     assert.equal(await page.locator('[data-rule-input] [data-c="field"]').first().inputValue(), 'assignee_keys.assignments.estimator');
     // The collection is picked from what the server publishes, and the conditions offered are the server's list.
     assert.equal(await page.locator('[data-rule-input] [data-in="source"]').inputValue(), 'payroll.project_records');
     assert.equal(await page.locator('[data-rule-input] [data-in="provider"]').count(), 0);
-    assert.match(await page.locator('[data-in-source-help]').innerText(), /Every project with its stored custom field values\. Options it takes: facts\./);
+    assert.match(await page.locator('[data-rule-input="0"] [data-fm-tooltip^="Every project"]').getAttribute('data-fm-tooltip'), /Every project with its stored custom field values\. Options it takes: facts\./);
     assert.deepEqual(await page.locator('[data-rule-input] [data-c="operator"]').first().locator('option').evaluateAll((options) => options.map((option) => option.value)), CONDITION_OPERATORS.map((operator) => operator.id));
-    assert.deepEqual(await page.locator('[data-rule-param] [data-p="type"]').first().locator('option').evaluateAll((options) => options.map((option) => option.value)), [...PAY_PARAMETER_TYPES], 'the parameter kinds come from the server');
-    await page.locator('[data-rule-param] [data-p="default"]').fill('600');
+    assert.deepEqual(await page.locator('[data-rule-param-more] [data-p="type"]').first().locator('option').evaluateAll((options) => options.map((option) => option.value)), [...PAY_PARAMETER_TYPES], 'the parameter kinds come from the server');
     await page.locator('[data-rule-add-param]').click();
-    await page.locator('[data-rule-param] [data-p="key"]').nth(1).fill('minimum_cents');
-    await page.locator('[data-rule-param] [data-p="label"]').nth(1).fill('Smallest commission (cents)');
+    await page.locator('[data-rule-param-more] [data-p="key"]').nth(1).fill('minimum_cents');
+    await page.locator('[data-rule-param-more] [data-p="label"]').nth(1).fill('Smallest commission (cents)');
     await page.locator('[data-rule="code"]').fill('return Math.max(params.minimum_cents || 0, Math.round(unit.record.contract_cents * params.rate_bps / 10000));');
-    // A preview sends exactly what a save would, says who it reaches, and goes away when the form is edited again.
-    await page.locator('[data-rule-param] [data-p="type"]').first().selectOption('basis_points');
-    await page.locator('[data-pay-preview]').click();
-    assert.equal(await page.locator('[data-pay-preview-summary]').innerText(), 'It reaches 2 payees. 1 earning would come to a different amount for 1 payee: +20.00 in total. Nothing has been saved.');
-    assert.match(await page.locator('[data-pay-preview-payee="organization_user:ana"]').innerText(), /Ana[\s\S]*p1: 500\.00 to 520\.00[\s\S]*\+20\.00/);
+    // A preview sends exactly what a save would, says who it reaches, and is marked as outdated while the form is edited again.
+    await page.locator('[data-rule-param-more] [data-p="type"]').first().selectOption('basis_points');
+    // A share is typed as a percentage and stored in basis points.
+    await page.locator('[data-rule-param="0"] [data-p="default"]').fill('6');
+    await page.locator('[data-pay-preview-result]:not(.stale) [data-pay-preview-payee]').waitFor();
+    assert.match(await page.locator('[data-pay-preview-summary]').innerText(), /People\s*2\s*Earnings changed\s*1\s*In total\s*\+\$20\.00/i);
+    const reached = page.locator('[data-pay-preview-payee="organization_user:ana"]');
+    assert.match(await reached.innerText(), /Ana[\s\S]*500\.00[\s\S]*520\.00[\s\S]*\+\$20\.00/);
+    assert.match(await reached.locator('[data-fm-tooltip]').first().getAttribute('data-fm-tooltip'), /p1: \$500\.00 to \$520\.00/);
     const previewed = (await lastCall('rule.preview')).payload;
     assert.equal(await page.evaluate(() => calls.filter((call) => call.op === 'rule.save').length), 0, 'a preview saves nothing');
     await shot('rule-editor');
-    await page.locator('[data-rule-param] [data-p="label"]').nth(1).fill('Smallest commission');
-    assert.equal(await page.locator('[data-pay-preview-result]').count(), 0);
-    await page.locator('[data-rule-param] [data-p="label"]').nth(1).fill('Smallest commission (cents)');
-    await page.locator('[data-pay-form="rule"] button[type="submit"]').click();
-    await page.locator('[data-pay-list="rules"]').waitFor();
+    await page.locator('[data-rule-param-more] [data-p="label"]').nth(1).fill('Smallest commission');
+    assert.equal(await page.locator('[data-pay-preview-result]').evaluate((element) => element.classList.contains('stale')), true);
+    await page.locator('[data-rule-param-more] [data-p="label"]').nth(1).fill('Smallest commission (cents)');
+    await saved('rule');
     const rule = (await lastCall('rule.save')).payload;
     assert.deepEqual(rule, {
       id: 'estimator_commission_sold', name: 'Estimator commission when sold', description: 'A share of the contract.', effective_from: '2026-06-01', expected_revision: 3,
@@ -342,35 +381,50 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
       }
     });
     assert.deepEqual(previewed, rule);
-    assert.match(await page.locator('[data-pay-card="rule:estimator_commission_sold"]').innerText(), /2 versions/);
+    assert.match(await ruleCard.innerText(), /6% of contract/);
+    await ruleCard.locator('[data-pay-edit]').click();
+    await openFold('history');
+    assert.equal(await page.locator('.fmp-set-history > li').count(), 2, 'both versions are kept');
+    await page.locator('[data-pay-close]').click();
+    await page.locator('[data-pay-form]').waitFor({ state: 'detached' });
 
     // A period rule keeps its shape through the form, and a new rule is checked before it is sent.
-    await page.locator('[data-pay-card="rule:hourly_time_clock"] > summary').click();
+    // Saved with nothing changed, it only closes: no new version is made.
+    const versions = () => page.evaluate(() => calls.filter((call) => call.op === 'rule.save').length), madeSoFar = await versions();
     await page.locator('[data-pay-card="rule:hourly_time_clock"] [data-pay-edit]').click();
-    await page.locator('[data-pay-form="rule"] button[type="submit"]').click();
-    await page.locator('[data-pay-list="rules"]').waitFor();
+    await saved('rule');
+    assert.equal(await versions(), madeSoFar);
+    await page.locator('[data-pay-card="rule:hourly_time_clock"] [data-pay-edit]').click();
+    await openFold('advanced');
+    await page.locator('[data-rule="description"]').fill('Approved hours, paid by the week.');
+    await saved('rule');
     const hourly = (await lastCall('rule.save')).payload;
+    assert.equal(hourly.id, 'hourly_time_clock');
+    assert.equal(hourly.description, 'Approved hours, paid by the week.');
     assert.deepEqual(hourly.definition, { grain: 'period', period: 'week', week_starts: 1, kind: 'hourly', inputs: hourlyRule.versions[0].definition.inputs, parameters: { rate_cents: { label: 'Hourly rate', type: 'cents' }, overtime_after_hours: { label: 'Weekly hours before overtime', type: 'number', default: 40 } }, code: hourlyRule.versions[0].definition.code });
-    await page.locator('[data-pay-new="rule"]').click();
+    await page.locator('[data-pay-new="rule"]').first().click();
     await page.locator('[data-rule="name"]').fill('Flat bonus');
     await page.locator('[data-pay-form="rule"] button[type="submit"]').click();
     assert.match(await page.locator('[data-pay-form="rule"] [data-form-status]').innerText(), /Input 1: name it/);
+    await page.locator('[data-rule="kind"]').selectOption('commission');
     await page.locator('[data-rule="grain"]').selectOption('period');
     await page.locator('[data-rule-remove-input]').click();
     await page.locator('[data-rule="period"]').selectOption('month');
-    await page.locator('[data-rule="always"]').check();
+    await page.locator('[data-rule="always"]').click();
     await page.locator('[data-rule="code"]').fill('return 50000;');
-    await page.locator('[data-pay-form="rule"] button[type="submit"]').click();
-    await page.locator('[data-pay-list="rules"]').waitFor();
+    await saved('rule');
     const bonus = (await lastCall('rule.save')).payload;
     assert.deepEqual(bonus, { name: 'Flat bonus', description: '', effective_from: '2026-06-01', definition: { grain: 'period', period: 'month', always: true, kind: 'commission', inputs: {}, parameters: {}, code: 'return 50000;' } });
 
     // Archive, for a plan and for a rule.
-    await page.locator('[data-pay-list="plans"] [data-pay-archive]').click();
-    await page.locator('[data-pay-list="plans"] .pycfg-pill.off').waitFor();
+    await more('plan:new_1', 'Archive');
+    assert.equal(await page.evaluate(() => calls.some((call) => call.op === 'plan.archive')), false, 'archiving asks first');
+    await page.locator('[data-confirm="yes"]').click();
+    await page.locator('[data-pay-card="plan:new_1"][data-archived]').waitFor({ state: 'attached' });
     assert.deepEqual(await lastCall('plan.archive'), { op: 'plan.archive', id: 'new_1', revision: 1 });
-    await page.locator('[data-pay-card="rule:hourly_time_clock"] [data-pay-archive]').click();
-    await page.locator('[data-pay-card="rule:hourly_time_clock"] .pycfg-pill.off').waitFor();
+    await more('rule:hourly_time_clock', 'Archive');
+    await page.locator('[data-confirm="yes"]').click();
+    await page.locator('[data-pay-card="rule:hourly_time_clock"][data-archived]').waitFor({ state: 'attached' });
     assert.deepEqual(await lastCall('rule.archive'), { op: 'rule.archive', id: 'hourly_time_clock', revision: 2 });
     await shot('pay-lists');
 

@@ -36,7 +36,7 @@ test('the built-in date-range reports make exactly the files they made before, a
   const dated = templates.BUILT_IN_TEMPLATES.filter((template) => template.scope === 'date_range');
   // Every report Reports lists is one, so every one can be duplicated and changed (GP-593).
   assert.deepEqual(dated.map((template) => [template.id, template.formats.join()]), [['contractor_payments', 'csv,pdf'], ['earnings_ledger', 'csv,pdf'], ['commissions', 'csv,pdf'], ['timesheets', 'csv,pdf'], ['reimbursements', 'csv,pdf']]);
-  const ctx = (projected = false): any => ({ batch: {}, emails: new Map(), range: range.range,
+  const ctx = (projected = false): any => ({ batch: {}, emails: new Map(), timezone: range.timezone, range: range.range,
     entries: range.entries.filter((entry: any) => entry.eligible_at.slice(0, 10) >= range.range.from && entry.eligible_at.slice(0, 10) <= range.range.through && (projected || entry.state !== 'projected')),
     reimbursements: range.receipts.map((receipt: any) => receipt.reimbursement_request).filter((request: any) => request.id && request.requested_at.slice(0, 10) >= range.range.from && request.requested_at.slice(0, 10) <= range.range.through),
     shifts: range.timesheets });
@@ -61,6 +61,38 @@ test('the built-in date-range reports make exactly the files they made before, a
     ['Ana Lopez', 'ana@example.com', '07/06/2026', '8.0', 'Closed', '07/01/2026'], ['Ana Lopez', 'ana@example.com', '07/31/2026', '0.0', 'Active', '07/01/2026']]);
   assert.throws(() => parse({ name: 'x', rows: 'shift', people: ['employees'], columns: [{ header: 'Name', source: 'person.name' }] }), /one row per person of a pay run/);
   assert.throws(() => parse({ name: 'x', rows: 'earning', people: ['employees'], columns: [{ header: 'Hours', source: 'shift.hours' }] }), /one row per shift/);
+});
+
+test('days and times are the company\'s, and a day written as a moment stays that day', () => {
+  const evening = '2026-12-21T01:30:00.000Z', chicago = 'America/Chicago', user = { type: 'organization_user', id: 'u', name: 'Uma', worker_type: 'employee' };
+  const earned = (more: Record<string, unknown>) => ({ payee: user, kind: 'hourly', subgroup: 'hourly', amount_cents: 100, eligible_at: evening, ...more });
+  const render = (rows: string, sources: string[], extra: Record<string, unknown>, timezone: string | undefined = chicago) => templates.renderTemplate(parse({ name: 'x', rows, people: ['employees'], columns: sources.map((source) => ({ header: source, source })) }), { batch: {}, emails: new Map(), timezone, ...extra } as any).rows;
+  const entries = [earned({}), earned({ subgroup: 'off_cycle', eligible_at: '2026-12-21T00:00:00.000Z' }), earned({ eligible_at: '2026-12-21T12:00:00.000Z' }), earned({ eligible_at: '2026-12-21' }), earned({ eligible_at: '' })];
+  assert.deepEqual(render('earning', ['entry.earned_on'], { entries }), [['2026-12-20'], ['2026-12-21'], ['2026-12-21'], ['2026-12-21'], ['']]);
+  assert.deepEqual(render('earning', ['entry.earned_on'], { entries }, 'Pacific/Auckland'), [['2026-12-21'], ['2026-12-21'], ['2026-12-21'], ['2026-12-21'], ['']]);
+  assert.deepEqual(render('earning', ['entry.earned_on', 'entry.earned_at'], { entries: entries.slice(0, 1) }, ''), [['2026-12-21', evening]], 'no zone given: UTC; the exact moment stays as stored');
+  const shifts = [{ user: { name: 'Uma' }, clocked_in_at: evening, clocked_out_at: '2026-12-21T06:05:59.000Z' }, { user: { name: 'Uma' }, clocked_in_at: '2026-07-01T12:59:00.000Z', clocked_out_at: '' }];
+  assert.deepEqual(render('shift', ['shift.date', 'shift.clocked_in_at', 'shift.clocked_out_at'], { shifts }), [['2026-12-20', '2026-12-20 19:30', '2026-12-21 00:05'], ['2026-07-01', '2026-07-01 07:59', '']]);
+  const reimbursements = [{ requested_by: { name: 'Uma' }, requested_at: evening, approved_at: evening, paid_at: '' }];
+  assert.deepEqual(render('reimbursement', ['reimbursement.requested_on', 'reimbursement.approved_on', 'reimbursement.paid_on'], { reimbursements }), [['2026-12-20', '2026-12-20', '']]);
+});
+
+// Nothing that pays people in UTC may change, and nothing at all when no zone is given: the golden files hold both.
+test('a pay run\'s period is days in its pay schedule\'s zone, in Gusto, QuickBooks and a company\'s file', async () => {
+  const { payrollOccurrence } = await import('../payroll/schedule.js');
+  const files = (batch: any, schedule_timezone?: string) => Object.fromEntries(templates.BUILT_IN_TEMPLATES.filter((template) => template.scope === 'pay_run').map((template) => [template.id, templates.tableCsv(templates.renderTemplate(template.definition, contextOf({ batch, schedule_timezone })), template.definition)]));
+  assert.deepEqual(files(golden.batch, 'UTC'), golden.files, 'UTC');
+  for (const zone of ['America/Chicago', 'Europe/Zurich', 'Pacific/Auckland']) {
+    const occurrence = payrollOccurrence({ timezone: zone, recurrence: { frequency: 'weekly', weekday: 5 } }, golden.batch.pay_date)!;
+    const batch = { ...golden.batch, period_start: occurrence.period_start, period_end: occurrence.period_end };
+    assert.notEqual(batch.period_start, golden.batch.period_start);
+    // The same week in another zone: every file, Memo included, is the one the UTC schedule makes.
+    assert.deepEqual(files(batch, zone), golden.files, zone);
+    const own = parse({ name: 'Own', rows: 'person', people: ['employees'], date: 'MM/DD/YYYY', columns: ['run.period_start', 'run.period_end', 'run.memo_deductions'].map((source) => ({ header: source, source })) });
+    assert.deepEqual(templates.renderTemplate(own, contextOf({ batch, schedule_timezone: zone })).rows, templates.renderTemplate(own, contextOf()).rows, zone);
+  }
+  const days = { ...golden.batch, period_start: '2026-07-04', period_end: '2026-07-10' };
+  assert.deepEqual(files(days, 'America/Chicago'), golden.files, 'an off-cycle run stores days');
 });
 
 test('a company template sets its columns, their order, formatting and who is in the file', () => {
@@ -196,6 +228,61 @@ test('templates are stored per organization, previewed, used for files, gated by
       assert.equal(gusto.metadata.template.id, 'gusto_employees'); assert.equal(gusto.report_type, 'gusto_employees');
       const summaryPdf = await run(command, 'payroll.artifact.generate', { type: 'pay_run_summary', format: 'pdf', batch_id: batch.id });
       assert.equal(summaryPdf.content_type, 'application/pdf');
+    });
+
+    await t.test('a report for dates takes the company\'s days, and so do the pay run\'s own reports', async () => {
+      const tz = 'org_templates_zone', zoned = { scope: 'organization' as const, organizationId: tz };
+      await core.createOrganization({ id: tz, name: 'Zone' }); await core.patchOrganization(tz, { timezone: 'America/Chicago' });
+      await saveCapabilityValues(tz, { 'platform.expanded_access': true, 'apps.payroll': true, 'payroll.pay_runs': true, 'platform.money': true });
+      await core.upsertDocument(tz, 'users', { id: 'alice', data: { name: 'Alice', email: 'alice@example.com', status: 'active', worker_classification: 'employee' } });
+      const by = userPublicationContext({ ...manager, orgId: tz }, { mode: 'command' });
+      const act = async (action: string, input: any, id?: string) => (await invokeAction(by, { action, target: { ...zoned, ...(id ? { id } : {}) } }, input, { idempotencyKey: `${action}:${++key}` })).value as any;
+      const file = async (input: any) => rows((await store.readPayrollArtifact(tz, (await act('payroll.artifact.generate', input)).id, true) as any).content.toString('utf8'));
+      const weekly = await store.createPayrollSchedule(tz, { name: 'Weekly', timezone: 'America/Chicago', recurrence: { frequency: 'weekly', weekday: 5 } } as any);
+      const first = '2026-07-01T02:00:00.000Z', last = '2026-08-01T02:00:00.000Z', payee = { type: 'organization_user', id: 'alice', name: 'Alice' };
+      // Evenings in Chicago: June 30 and July 31.
+      for (const [at, cents] of [[first, 100], [last, 200]] as const) await service.recordPayrollLedgerEntries(tz, [{ payee, schedule_id: weekly.id, kind: 'hourly', state: 'accrued', amount_cents: cents, currency: 'USD', worked_at: at, source_event_id: `evening-${cents}` } as any]);
+      const july = { from: '2026-07-01', through: '2026-07-31' }, june = { from: '2026-06-30', through: '2026-06-30' };
+      const earned = async (dates: any) => (await file({ type: 'earnings_ledger', ...dates })).slice(1).map((row) => [row[0], row[6]]);
+      assert.deepEqual([await earned(july), await earned(june)], [[['2026-07-31', '2.00']], [['2026-06-30', '1.00']]]);
+      const crew = await import('../workforce/crew_storage.js'), { getWorkforceDatabase } = await import('../workforce/storage.js');
+      await crew.listCrewTimeShifts(tz);
+      const db = getWorkforceDatabase();
+      for (const [index, at] of [first, last].entries()) await db.prepare("INSERT INTO crew_time_shifts (id, organization_id, user_id, status, clocked_in_at, clocked_out_at, created_at, updated_at) VALUES (?, ?, 'alice', 'closed', ?, ?, ?, ?)").run(`shift_${index}`, tz, at, new Date(Date.parse(at) + 3600_000).toISOString(), at, at);
+      const clocked = async (dates: any) => (await file({ type: 'timesheets', ...dates })).slice(1).map((row) => row.slice(2, 4));
+      assert.deepEqual([await clocked(july), await clocked(june)], [[['2026-07-31 21:00', '2026-07-31 22:00']], [['2026-06-30 21:00', '2026-06-30 22:00']]]);
+      const paid = (await act('payroll.batch.create', { schedule_id: weekly.id, pay_date: '2026-08-07' })).batch;
+      const detail = await file({ type: 'batch_detail', batch_id: paid.id });
+      assert.deepEqual(detail.slice(1).map((row) => row[detail[0]!.indexOf('Earned on')]), ['2026-06-30', '2026-07-31']);
+    });
+
+    await t.test('files of a real run take the days, and the approved hours, of its schedule\'s zone', async () => {
+      const { getWorkforceDatabase } = await import('../workforce/storage.js'), { zonedInstant } = await import('../platform/timezone.js');
+      for (const zone of ['UTC', 'America/Chicago', 'Europe/Zurich']) {
+        const id = `org_period_${zone.toLowerCase().replace('/', '_')}`, here = { scope: 'organization' as const, organizationId: id };
+        // The company sits in another zone than the schedule, whose zone it is that counts.
+        await core.createOrganization({ id, name: zone }); await core.patchOrganization(id, { timezone: 'Asia/Tokyo' });
+        await saveCapabilityValues(id, { 'platform.expanded_access': true, 'apps.payroll': true, 'payroll.pay_runs': true, 'platform.money': true });
+        await core.upsertDocument(id, 'users', { id: 'alice', data: { name: 'Alice Archer', email: 'alice@example.com', status: 'active', worker_classification: 'employee' } });
+        const by = userPublicationContext({ ...manager, orgId: id }, { mode: 'command' });
+        const act = async (action: string, input: any) => (await invokeAction(by, { action, target: here }, input, { idempotencyKey: `${action}:${++key}` })).value as any;
+        const file = async (input: any) => rows((await store.readPayrollArtifact(id, (await act('payroll.artifact.generate', input)).id, true) as any).content.toString('utf8'));
+        const weekly = await store.createPayrollSchedule(id, { name: 'Weekly', timezone: zone, recurrence: { frequency: 'weekly', weekday: 5 } } as any);
+        await service.recordPayrollLedgerEntries(id, [{ payee: { type: 'organization_user', id: 'alice', name: 'Alice Archer' }, schedule_id: weekly.id, kind: 'hourly', state: 'accrued', amount_cents: 100, currency: 'USD', worked_at: '2026-07-06T15:00:00.000Z', source_event_id: 'h' } as any]);
+        const crew = await import('../workforce/crew_storage.js'); await crew.listCrewTimeShifts(id);
+        // Clocked in at the very start (2 hours) and end (4 hours) of the week, and just before it (1) and after it (8).
+        for (const [index, [day, hour]] of ([[3, 22], [4, 0], [10, 22], [11, 0]] as const).entries()) {
+          const start = zonedInstant(2026, 7, day, hour, 30, zone), at = start.toISOString(), hours = 2 ** index;
+          await getWorkforceDatabase().prepare("INSERT INTO crew_time_shifts (id, organization_id, user_id, status, clocked_in_at, clocked_out_at, created_at, updated_at) VALUES (?, ?, 'alice', 'closed', ?, ?, ?, ?)").run(`${id}_${index}`, id, at, new Date(start.getTime() + hours * 3600_000).toISOString(), at, at);
+          await crew.setCrewTimeShiftApproval(id, `${id}_${index}`, { status: 'approved' }, 'alice');
+        }
+        const batch_id = (await act('payroll.batch.create', { schedule_id: weekly.id, pay_date: '2026-07-10' })).batch.id;
+        const columns = [['Period start', 'run.period_start'], ['Period end', 'run.period_end'], ['Hours', 'person.hours']].map(([header, source]) => ({ header, source }));
+        const shown = async (input: any) => { const [head, first] = await file({ ...input, batch_id }); return [first![head!.indexOf('Period start')], first![head!.indexOf('Period end')]]; };
+        for (const type of ['gusto_employees', 'quickbooks_payroll', 'batch_summary']) assert.deepEqual(await shown({ type }), ['2026-07-04', '2026-07-10'], `${zone} ${type}`);
+        const preview = await act('payroll.exportTemplate.preview', { batch_id, definition: { name: 'Own', rows: 'person', people: ['employees'], columns: [...columns, { header: 'Memo', source: 'run.memo' }] } });
+        assert.deepEqual(preview.rows, [['2026-07-04', '2026-07-10', '6.00', 'Pay date 2026-07-10, period 2026-07-04 to 2026-07-10']], zone);
+      }
     });
 
     await t.test('a private custom field is left blank for someone who may not read it', async () => {

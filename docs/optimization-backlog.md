@@ -1383,3 +1383,15 @@ to-dos and entries in step from the to-do writer, and drop the pass on the read.
 
 **Why it can wait.** An organization has at most a few thousand of either, Upcoming is read only while that filter is
 open (every 30 seconds), and both are single indexed reads. Linked from docs/architecture/crm.md.
+
+## Projected pay runs a sandbox for every payee and rule
+
+**Today.** `projectOrganizationEarnings` (`payroll/pay-refresh.ts`) reads each source once and works out four payees at
+a time, but starts one sandbox worker per payee and rule version. With 32 of them it takes about 2 seconds compiled.
+`refreshOrganizationEarnings` goes one payee at a time and reads the sources again for each.
+
+**Where the change goes.** Evaluate every payee's units of one rule version in one worker, and hand the refresh the
+shared reads the projection uses (`projectionReads`).
+
+**Why it can wait.** Projected totals fill in on their own after the People list is shown, and a refresh runs before a
+draft or quietly behind a screen. Linked from docs/architecture/pay-rules.md.

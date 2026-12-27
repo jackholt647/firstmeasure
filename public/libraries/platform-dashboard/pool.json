@@ -68,6 +68,11 @@
     },
     "platform": {
       "files": []
+    },
+    "payroll": {
+      "files": [
+        "libraries/apps/payroll/dashboard.js"
+      ]
     }
   },
   "kinds": {
@@ -344,6 +349,76 @@
         "period": "time_preset"
       },
       "about": "Two stats breakdowns shaded by value."
+    },
+    "payroll_next_run": {
+      "family": "payroll",
+      "group": "money",
+      "title": "Next pay run",
+      "takes": [
+        "organization"
+      ],
+      "needs": [],
+      "own": {},
+      "hosts": [
+        "stats"
+      ],
+      "about": "The pay run being worked on: its pay date, what it pays, who is in it and its next step (draft, approve, mark paid). For payroll managers and a pay run's named approvers."
+    },
+    "payroll_attention": {
+      "family": "payroll",
+      "group": "money",
+      "title": "Payroll needs attention",
+      "takes": [
+        "organization"
+      ],
+      "needs": [],
+      "own": {},
+      "hosts": [
+        "stats"
+      ],
+      "about": "What has to be settled before people are paid: missing rates, held corrections, shifts and end times to approve, work not earned. For payroll managers."
+    },
+    "payroll_timesheets": {
+      "family": "payroll",
+      "group": "money",
+      "title": "Timesheets to approve",
+      "takes": [
+        "organization"
+      ],
+      "needs": [],
+      "own": {},
+      "hosts": [
+        "stats"
+      ],
+      "about": "The week's hours by person, waiting ones first to approve. Someone with only the time clock sees their own."
+    },
+    "payroll_people": {
+      "family": "payroll",
+      "group": "money",
+      "title": "People owed",
+      "takes": [
+        "organization"
+      ],
+      "needs": [],
+      "own": {},
+      "hosts": [
+        "stats"
+      ],
+      "about": "What each person is owed and when it is paid. For payroll managers."
+    },
+    "payroll_my_pay": {
+      "family": "payroll",
+      "group": "money",
+      "title": "My pay",
+      "takes": [
+        "organization"
+      ],
+      "needs": [],
+      "own": {},
+      "hosts": [
+        "stats"
+      ],
+      "about": "What the person looking has earned, been paid and is projected to earn."
     },
     "platform_widget": {
       "family": "platform",

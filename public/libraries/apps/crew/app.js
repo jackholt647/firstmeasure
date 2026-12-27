@@ -581,7 +581,7 @@
   registerPortal({ id:'portal.crew_overview', tabId:'crew_overview', fullBleed:true, title:(globalThis.PlatformLanguage?.text("crew","crew_tab_home","Home") ?? "Home"), icon:'fa-house', order:1, defaultHome:true, mount:mountCrewOverview });
   registerPortal({ id:'portal.crew_receipts', tabId:'crew_receipts', fullBleed:true, title:(globalThis.PlatformLanguage?.text("crew","m_fc54001a0cc000","Receipts") ?? "Receipts"), icon:'fa-receipt', order:12, mount:mountCrewReceipts });
   registerPortal({ id:'portal.crew_timesheets', tabId:'crew_timesheets', fullBleed:true, title:(globalThis.PlatformLanguage?.text("crew","cts_tab","Timesheets") ?? "Timesheets"), icon:'fa-business-time', order:13, mount:mountCrewTimesheets });
-  registerPortal({ id:'portal.crew_payouts', tabId:'crew_payouts', title:(globalThis.PlatformLanguage?.text("crew","m_685ff0ff145929","Earnings") ?? "Earnings"), icon:'fa-wallet', order:14, mount:mountCrewPayouts });
+  registerPortal({ id:'portal.crew_payouts', tabId:'crew_payouts', fullBleed:true, title:(globalThis.PlatformLanguage?.text("crew","m_685ff0ff145929","Earnings") ?? "Earnings"), icon:'fa-wallet', order:14, mount:mountCrewPayouts });
   registerPortal({ id:'portal.crew_schedule', tabId:'crew_schedule', title:(globalThis.PlatformLanguage?.text("crew","m_fc05a804bd034c","Schedule") ?? "Schedule"), icon:'fa-calendar-days', order:18, fullBleed:true, params:{ mode:'crew', crewMode:true, assignedOnly:true }, mount:mountCrewSchedule, onShow:() => window.FirstMateScheduling?.showCrew?.() });
 
   // Labelled tabs on a phone: a crew member reads Visit, Materials, Checklists, never guesses an icon.

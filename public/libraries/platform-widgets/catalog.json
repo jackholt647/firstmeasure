@@ -550,7 +550,7 @@
     "id": "payroll.upcoming",
     "version": "1",
     "title": "Pay runs",
-    "description": "Upcoming pay dates with what each pays and to whom. Draft, approve, copy out to Gusto or QuickBooks, and mark paid.",
+    "description": "The pay runs coming up and past, with who is in each and what they are paid. Draft one, approve it, export it to Gusto or QuickBooks and mark it paid, right in the widget.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -559,8 +559,8 @@
     ],
     "sizing": {
       "mode": "fill",
-      "minWidth": 280,
-      "minHeight": 320,
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -597,13 +597,15 @@
     ],
     "targets": [
       "organization"
-    ]
+    ],
+    "icon": "fa-money-check-dollar",
+    "drawsOwnData": true
   },
   {
     "id": "payroll.review",
     "version": "1",
-    "title": "Payroll review",
-    "description": "Earnings that could not be worked out, corrections held for review, back pay asked to be paid off-cycle, payments made outside a pay run, finalized work orders and reimbursements waiting to be paid.",
+    "title": "Payroll needs attention",
+    "description": "What has to be settled before people are paid: pay that could not be worked out, corrections to accept or decline, back pay, shifts and end times to approve, finalized work that earned nothing, reimbursements and earnings on no pay schedule.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -612,8 +614,8 @@
     ],
     "sizing": {
       "mode": "fill",
-      "minWidth": 280,
-      "minHeight": 320,
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -636,7 +638,7 @@
     "sources": [
       {
         "provider": "payroll",
-        "export": "pay_review"
+        "export": "attention"
       }
     ],
     "actions": [
@@ -644,14 +646,21 @@
       "payroll.correction.decline",
       "payroll.earnings.refresh",
       "payroll.offCycle.record",
-      "payroll.offCycle.remove"
+      "payroll.offCycle.remove",
+      "payroll.timesheet.approve",
+      "payroll.timesheet.clockOutDecide"
+    ],
+    "icon": "fa-triangle-exclamation",
+    "drawsOwnData": true,
+    "targets": [
+      "organization"
     ]
   },
   {
     "id": "payroll.timesheets",
     "version": "1",
     "title": "Timesheets",
-    "description": "Everyone's clocked shifts: correct, approve or reject them.",
+    "description": "The week's hours for everyone, day by day: approve, correct or reject them, one shift or a whole week.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -660,8 +669,8 @@
     ],
     "sizing": {
       "mode": "fill",
-      "minWidth": 280,
-      "minHeight": 320,
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -690,14 +699,24 @@
     "actions": [
       "payroll.timesheet.correct",
       "payroll.timesheet.approve",
-      "payroll.timesheet.reject"
+      "payroll.timesheet.reject",
+      "payroll.timesheet.clockOutDecide"
+    ],
+    "icon": "fa-business-time",
+    "drawsOwnData": true,
+    "scopeConfig": {
+      "from": "period.from?",
+      "through": "period.through?"
+    },
+    "targets": [
+      "organization"
     ]
   },
   {
     "id": "payroll.my_timesheets",
     "version": "1",
     "title": "My timesheets",
-    "description": "Your own clocked shifts and whether each was approved.",
+    "description": "Your own hours for the week and whether they were approved.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -706,8 +725,8 @@
     ],
     "sizing": {
       "mode": "fill",
-      "minWidth": 280,
-      "minHeight": 320,
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -733,13 +752,22 @@
         "export": "my_timesheets"
       }
     ],
-    "actions": []
+    "actions": [],
+    "icon": "fa-business-time",
+    "drawsOwnData": true,
+    "scopeConfig": {
+      "from": "period.from?",
+      "through": "period.through?"
+    },
+    "targets": [
+      "organization"
+    ]
   },
   {
     "id": "payroll.payees",
     "version": "1",
-    "title": "Earnings by person",
-    "description": "What each person is owed on the upcoming pay runs and is projected to earn, and why.",
+    "title": "People owed",
+    "description": "What each person is owed, when it is paid and what they are projected to earn. Opening someone shows why and how they are paid.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -748,8 +776,8 @@
     ],
     "sizing": {
       "mode": "fill",
-      "minWidth": 280,
-      "minHeight": 320,
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -775,12 +803,17 @@
         "export": "upcoming"
       }
     ],
-    "actions": []
+    "actions": [],
+    "icon": "fa-user-group",
+    "drawsOwnData": true,
+    "targets": [
+      "organization"
+    ]
   },
   {
     "id": "payroll.history",
     "version": "1",
-    "title": "Pay run history",
+    "title": "Past pay runs",
     "description": "Every pay run with who was paid what, its files and who approved it.",
     "app": "payroll",
     "surfaces": [
@@ -790,8 +823,8 @@
     ],
     "sizing": {
       "mode": "fill",
-      "minWidth": 280,
-      "minHeight": 320,
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -821,13 +854,22 @@
       "payroll.batch.item.update",
       "payroll.batch.action",
       "payroll.artifact.generate"
+    ],
+    "icon": "fa-clock-rotate-left",
+    "drawsOwnData": true,
+    "scopeConfig": {
+      "from": "period.from?",
+      "through": "period.through?"
+    },
+    "targets": [
+      "organization"
     ]
   },
   {
     "id": "payroll.exports",
     "version": "1",
-    "title": "Payroll reports",
-    "description": "Reports for a date range as CSV or PDF, and files prepared before.",
+    "title": "Payroll export",
+    "description": "Export payroll to Gusto, QuickBooks, CSV, PDF or your own reports, and the files made before.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -836,8 +878,8 @@
     ],
     "sizing": {
       "mode": "fill",
-      "minWidth": 280,
-      "minHeight": 320,
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -865,13 +907,22 @@
     ],
     "actions": [
       "payroll.artifact.generate"
+    ],
+    "icon": "fa-arrow-up-from-bracket",
+    "drawsOwnData": true,
+    "scopeConfig": {
+      "from": "period.from?",
+      "through": "period.through?"
+    },
+    "targets": [
+      "organization"
     ]
   },
   {
     "id": "payroll.approvals",
     "version": "1",
     "title": "Pay run approvals",
-    "description": "Pay runs waiting for your approval as a named approver.",
+    "description": "Pay runs waiting for your approval as a named approver. Approve or reject right in the widget.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -880,8 +931,8 @@
     ],
     "sizing": {
       "mode": "fill",
-      "minWidth": 280,
-      "minHeight": 320,
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -909,6 +960,11 @@
     ],
     "actions": [
       "payroll.batch.decide"
+    ],
+    "icon": "fa-user-check",
+    "drawsOwnData": true,
+    "targets": [
+      "organization"
     ]
   },
   {
@@ -924,8 +980,8 @@
     ],
     "sizing": {
       "mode": "fill",
-      "minWidth": 280,
-      "minHeight": 320,
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -951,7 +1007,12 @@
         "export": "my_earnings"
       }
     ],
-    "actions": []
+    "actions": [],
+    "icon": "fa-wallet",
+    "drawsOwnData": true,
+    "targets": [
+      "organization"
+    ]
   },
   {
     "id": "payroll.settings",
@@ -1005,13 +1066,18 @@
       "payroll.payPlan.save",
       "payroll.payPlan.preview",
       "payroll.payPlan.archive"
+    ],
+    "icon": "fa-gear",
+    "drawsOwnData": true,
+    "targets": [
+      "organization"
     ]
   },
   {
     "id": "payroll.ledger",
     "version": "1",
-    "title": "Payroll ledger",
-    "description": "Earnings, balances, eligibility dates and source evidence.",
+    "title": "Earnings ledger",
+    "description": "Every earning with who it is for, its project, where it is, what is left to pay and when it can be paid. Can be narrowed to dates or one project.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -1019,9 +1085,9 @@
       "dashboard"
     ],
     "sizing": {
-      "mode": "content",
-      "minWidth": 280,
-      "minHeight": 0,
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -1037,6 +1103,10 @@
         },
         "include_projected": {
           "type": "boolean"
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 180
         }
       },
       "additionalProperties": false
@@ -1047,13 +1117,23 @@
         "export": "records"
       }
     ],
-    "actions": []
+    "actions": [],
+    "icon": "fa-receipt",
+    "drawsOwnData": true,
+    "scopeConfig": {
+      "from": "period.from?",
+      "through": "period.through?",
+      "project_id": "project?"
+    },
+    "targets": [
+      "organization"
+    ]
   },
   {
     "id": "payroll.commissions",
     "version": "1",
-    "title": "Payroll commissions",
-    "description": "Projected and accrued commissions and remaining balances.",
+    "title": "Commissions",
+    "description": "Every commission with who it is for, its project, where it is and what is left to pay. Can be narrowed to dates or one project.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -1061,9 +1141,9 @@
       "dashboard"
     ],
     "sizing": {
-      "mode": "content",
-      "minWidth": 280,
-      "minHeight": 0,
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -1079,6 +1159,10 @@
         },
         "include_projected": {
           "type": "boolean"
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 180
         }
       },
       "additionalProperties": false
@@ -1089,13 +1173,23 @@
         "export": "records"
       }
     ],
-    "actions": []
+    "actions": [],
+    "icon": "fa-percent",
+    "drawsOwnData": true,
+    "scopeConfig": {
+      "from": "period.from?",
+      "through": "period.through?",
+      "project_id": "project?"
+    },
+    "targets": [
+      "organization"
+    ]
   },
   {
     "id": "payroll.earnings",
     "version": "1",
-    "title": "Payee earnings",
-    "description": "Amounts owed, projected and paid to a selected user or external organization, with project breakdown and payment history.",
+    "title": "One person's pay",
+    "description": "What one person, group or company is owed, paid and projected to earn, and why. Needs a payee_id.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -1103,9 +1197,9 @@
       "dashboard"
     ],
     "sizing": {
-      "mode": "content",
-      "minWidth": 280,
-      "minHeight": 0,
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -1143,13 +1237,21 @@
         "export": "records"
       }
     ],
-    "actions": []
+    "actions": [],
+    "icon": "fa-user",
+    "drawsOwnData": true,
+    "scopeConfig": {
+      "payee_id": "assignee"
+    },
+    "targets": [
+      "organization"
+    ]
   },
   {
     "id": "payroll.my_earnings",
     "version": "1",
     "title": "My earnings",
-    "description": "Personal earnings, amounts owed, project breakdown and payment history for the current user.",
+    "description": "What you have earned, by project, and what you have been paid.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -1157,9 +1259,9 @@
       "dashboard"
     ],
     "sizing": {
-      "mode": "content",
-      "minWidth": 280,
-      "minHeight": 0,
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -1185,13 +1287,18 @@
         "export": "my_earnings"
       }
     ],
-    "actions": []
+    "actions": [],
+    "icon": "fa-wallet",
+    "drawsOwnData": true,
+    "targets": [
+      "organization"
+    ]
   },
   {
     "id": "payroll.batch",
     "version": "1",
-    "title": "Payroll run detail",
-    "description": "A selected payroll batch with per-payee status, gross pay, deductions, net amount and references.",
+    "title": "One pay run",
+    "description": "One pay run with who is in it and what each is paid, and its next step: approve it, export it or mark it paid. Needs a batch_id.",
     "app": "payroll",
     "surfaces": [
       "assistant",
@@ -1199,9 +1306,9 @@
       "dashboard"
     ],
     "sizing": {
-      "mode": "content",
-      "minWidth": 280,
-      "minHeight": 0,
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 160,
       "aspectRatio": null
     },
     "configSchema": {
@@ -1231,7 +1338,20 @@
         "export": "batches"
       }
     ],
-    "actions": []
+    "actions": [
+      "payroll.batch.create",
+      "payroll.batch.action",
+      "payroll.batch.item.update",
+      "payroll.batch.decide",
+      "payroll.artifact.generate",
+      "payroll.earnings.refresh",
+      "payroll.offCycle.record"
+    ],
+    "icon": "fa-money-check-dollar",
+    "drawsOwnData": true,
+    "targets": [
+      "organization"
+    ]
   },
   {
     "id": "media.picker",

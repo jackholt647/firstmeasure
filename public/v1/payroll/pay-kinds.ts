@@ -53,7 +53,7 @@ export const payKindsSetSchema = z.object({ commission: z.boolean().optional(), 
  */
 export async function setPayKinds(ctx: PublicationContext, input: z.infer<typeof payKindsSetSchema>) {
   if (!ctx.auth || ctx.auth.orgId !== ctx.organizationId || !hasPermission(ctx.auth, "manage_payroll|manage_company_settings")) {
-    throw forbidden("payroll_access", "Payroll management access is required.");
+    throw forbidden("payroll_access", "You need to be able to manage payroll for this.");
   }
   const values: Record<string, boolean> = {};
   for (const [kind, key] of Object.entries(SWITCHED_PAY_KINDS)) {

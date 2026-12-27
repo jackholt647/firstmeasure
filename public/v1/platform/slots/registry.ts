@@ -235,6 +235,27 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     overlay: "organization",
     overflow: "none",
   },
+  {
+    // The Payroll tab's header (GP-743), after the app's tabs (libraries/apps/payroll/app.js mountHeaderSlot): what needs
+    // a person with its count, Export and the gear. The app's own buttons are there until this data arrives and look the
+    // same (`legacy`); payroll.css drops the words when the app is narrow, so `overflow: "none"`.
+    id: "payroll.header.end",
+    style: "app_header",
+    side: "end",
+    app: "portal.payroll",
+    label: { key: "payroll.slot_header_end", fallback: "Payroll actions" },
+    context: ["app"],
+    context_fields: {
+      "payroll.view": { type: "string", label: { key: "payroll.slot_ctx_view", fallback: "The tab shown (upcoming, payees, timesheets, mine)" } },
+      "payroll.attention": { type: "number", label: { key: "payroll.slot_ctx_attention", fallback: "How many things need attention" } }
+    },
+    overlay: "organization",
+    overflow: "none",
+    legacy: {
+      container_class: "fmp-header-actions",
+      item_classes: { attention: "fmp-btn warn collapse", export: "fmp-btn collapse", settings: "fmp-icon-btn" }
+    }
+  },
   // ---- The job view and the Overview (docs/architecture/project-overview.md "Buttons") ------------------------------
   {
     // The field app's job view (apps/crew/job-layout.js): drawn where the layout's `buttons` tile is. No buttons until an

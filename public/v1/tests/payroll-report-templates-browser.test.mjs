@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { chromium } from 'playwright-core';
 
-// Reports for dates are export templates (docs/architecture/pay-rules.md "Export templates"): Payroll › Reports lists
+// Reports for dates are export templates (docs/architecture/pay-rules.md "Export templates"): Payroll › Export lists
 // the built-in ones, makes a company's own from one of them in the same editor pay run files use, with a preview of the
 // dates chosen (worked out here by the server's own renderTemplate over the captured July 2026 ledger), and downloads
 // it as CSV or PDF. Run with `--import tsx`. PAYROLL_UI_SHOTS=<dir> saves desktop and 390px screenshots.
@@ -15,7 +15,7 @@ const templates = await import('../payroll/export-templates.ts');
 const range = JSON.parse(await readFile(new URL('./fixtures/payroll-date-range-reports.json', import.meta.url), 'utf8'));
 const shotsDir = process.env.PAYROLL_UI_SHOTS;
 
-test('Reports makes a company’s own report for dates from a built-in one, previews the dates and downloads it', async () => {
+test('Export makes a company’s own report for dates from a built-in one, previews the dates and downloads it', async () => {
   const context = { batch: {}, emails: new Map(), range: range.range,
     entries: range.entries.filter((entry) => entry.eligible_at.slice(0, 10) >= range.range.from && entry.eligible_at.slice(0, 10) <= range.range.through && entry.state !== 'projected'),
     reimbursements: range.receipts.map((receipt) => receipt.reimbursement_request).filter((request) => request.id) };
@@ -40,7 +40,7 @@ test('Reports makes a company’s own report for dates from a built-in one, prev
     await page.evaluate((catalog) => {
       window.__APP = { userOrgId: 'org', userId: 'manager' };
       window.calls = [];
-      window.FirstMateEmbeddableApps = { registerApp: () => {} };
+      window.FirstMateEmbeddableApps = { registerApp: () => {}, ensureFiles: async () => {} };
       window.AppChrome = { registerGroup: () => {}, resolve: (_app, view) => view || 'exports', header: (o) => `<header><h2>${o.title}</h2></header>`, tabs: () => '', settings: () => '' };
       window.Portal = { currentUser: { id: 'manager', permissions: { manage_payroll: true } }, ui: { showToast: () => {} } };
       window.db = { catalog };
@@ -58,7 +58,7 @@ test('Reports makes a company’s own report for dates from a built-in one, prev
           return { receipt: { status: 'succeeded' }, value };
         } } };
     }, catalog);
-    for (const script of ['apps/people/people-kit.js', 'apps/people/entity-modal.js', 'payroll-api/payroll-api.js', 'apps/payroll/app.js']) await page.addScriptTag({ url: 'https://payroll.test/libraries/' + script });
+    for (const script of ['apps/people/people-kit.js', 'platform-ui/platform-ui.js', 'payroll-api/payroll-api.js', 'data-grid/data-grid.js', 'side-panel/side-panel.js', 'apps/payroll/core.js', 'apps/payroll/app.js', 'apps/payroll/export.js']) await page.addScriptTag({ url: 'https://payroll.test/libraries/' + script });
     await page.evaluate(() => {
       const report = (type, label) => ({ type, label, description: label, purpose: '', scope: 'date_range', formats: ['csv', 'pdf'] });
       PayrollAPI.artifacts.catalog = async () => ({ exports: [report('contractor_payments', 'Contractor payments'), report('earnings_ledger', 'All earnings'), report('commissions', 'Commission report'), report('timesheets', 'Timesheet report'), report('reimbursements', 'Reimbursement report')] });
@@ -67,20 +67,19 @@ test('Reports makes a company’s own report for dates from a built-in one, prev
       window.view = FirstMatePayroll.mountView({ root: document.querySelector('#host'), orgId: 'org', params: { standalone: 'exports' } });
     });
     const last = (action) => page.evaluate((name) => calls.filter((call) => call.action === name).at(-1), action);
-    const own = page.locator('[data-section="own-reports"]');
-    await own.waitFor();
-    assert.match(await own.innerText(), /You have not made a report of your own yet/);
     // Every report can be duplicated and changed: each row has the same options menu, with vertical dots (GP-593).
-    const reports = page.locator('[data-section="reports"] tbody tr');
+    const list = page.locator('[data-section="reports"]');
+    await list.waitFor();
+    const reports = list.locator('[data-file]');
     assert.equal(await reports.count(), 5);
-    assert.deepEqual(await reports.evaluateAll((rows) => rows.map((row) => row.querySelector('[data-report-menu] i.fa-ellipsis-vertical') ? row.querySelector('[data-report-menu]').dataset.reportMenu : '')), ['contractor_payments', 'earnings_ledger', 'commissions', 'timesheets', 'reimbursements']);
+    assert.deepEqual(await reports.evaluateAll((rows) => rows.map((row) => row.querySelector('[data-template-menu] i.fa-ellipsis-vertical') ? row.querySelector('[data-template-menu]').dataset.templateMenu : '')), ['contractor_payments', 'earnings_ledger', 'commissions', 'timesheets', 'reimbursements']);
     await page.locator('[data-report-from]').fill('2026-07-01');
     await page.locator('[data-report-through]').fill('2026-07-31');
 
     // Start from the commission report: earning rows, commissions only, previewed for July.
-    await own.locator('[data-report-new]').click();
+    await list.locator('[data-template-new]').click();
     await page.locator('.pp-menu .pp-menu-item', { hasText: 'Commission report' }).click();
-    const editor = page.locator('.pp-modal [data-template-editor]');
+    const editor = page.locator('[data-template-editor]');
     await editor.locator('[data-tpl-preview] table').waitFor();
     assert.equal(await editor.locator('[data-tpl="rows"]').inputValue(), 'earning');
     assert.equal(await editor.locator('[data-tpl-kind="commission"]').getAttribute('aria-pressed'), 'true');
@@ -100,13 +99,13 @@ test('Reports makes a company’s own report for dates from a built-in one, prev
     await editor.locator('[data-col-add]').click();
     const added = (await editor.locator('[data-col-header]').count()) - 1;
     await editor.locator(`[data-col-source="${added}"]`).selectOption('range.from');
-    await page.waitForFunction(() => /Ana Lopez/.test(document.querySelector('.pp-modal [data-tpl-preview]')?.textContent || '') && /Total/.test(document.querySelector('.pp-modal [data-tpl-preview]')?.textContent || ''));
+    await page.waitForFunction(() => /Ana Lopez/.test(document.querySelector('[data-tpl-preview]')?.textContent || '') && /Total/.test(document.querySelector('[data-tpl-preview]')?.textContent || ''));
     if (shotsDir) {
       await mkdir(shotsDir, { recursive: true });
-      for (const [suffix, width] of [['desktop', 1280], ['390', 390]]) { await page.setViewportSize({ width, height: 1000 }); await page.waitForTimeout(80); await page.locator('.pp-modal').screenshot({ path: path.join(shotsDir, `report-template-editor-${suffix}.png`) }); }
+      for (const [suffix, width] of [['desktop', 1280], ['390', 390]]) { await page.setViewportSize({ width, height: 1000 }); await page.waitForTimeout(80); await page.screenshot({ path: path.join(shotsDir, `report-template-editor-${suffix}.png`) }); }
       await page.setViewportSize({ width: 1280, height: 1000 });
     }
-    await editor.locator('[data-tpl-save]').click();
+    await page.locator('[data-tpl-save]').click();
     await page.waitForFunction(() => calls.some((call) => call.action === 'payroll.exportTemplate.save'));
     const saved = (await last('payroll.exportTemplate.save')).input;
     assert.equal(saved.based_on, 'commissions');
@@ -114,11 +113,12 @@ test('Reports makes a company’s own report for dates from a built-in one, prev
     assert.equal(saved.definition.totals, 'grand');
     assert.equal(saved.definition.columns.at(-1).source, 'range.from');
     assert.equal(templates.templateDefinitionSchema.safeParse(saved.definition).success, true, JSON.stringify(templates.templateDefinitionSchema.safeParse(saved.definition).error?.issues));
-    await page.locator('.pp-modal').waitFor({ state: 'detached' });
+    await editor.waitFor({ state: 'detached' });
 
     // The report is listed as the company's own, downloads for the dates as a PDF, and can be removed.
-    await own.locator('[data-own-report="pay_export_mine"]').waitFor();
-    assert.match(await own.innerText(), /Sales and hours[\s\S]*Your report, from Commission report/);
+    const own = list.locator('[data-file="pay_export_mine"]');
+    await own.waitFor();
+    assert.match(await own.innerText(), /Sales and hours[\s\S]*Your file, from Commission report/);
     if (shotsDir) {
       for (const [suffix, width] of [['desktop', 1280], ['390', 390]]) { await page.setViewportSize({ width, height: 1000 }); await page.waitForTimeout(80); await page.screenshot({ path: path.join(shotsDir, `reports-own-${suffix}.png`), fullPage: true }); }
       await page.setViewportSize({ width: 1280, height: 1000 });
@@ -126,11 +126,12 @@ test('Reports makes a company’s own report for dates from a built-in one, prev
     await own.locator('[data-report-template="pay_export_mine"][data-format="pdf"]').click();
     await page.waitForFunction(() => calls.some((call) => call.action === 'artifact.create'));
     assert.deepEqual((await last('artifact.create')).input, { template_id: 'pay_export_mine', format: 'pdf', from: '2026-07-01', through: '2026-07-31' });
-    await own.locator('[data-report-menu="pay_export_mine"]').click();
+    await own.locator('[data-template-menu="pay_export_mine"]').click();
     await page.locator('.pp-menu').getByRole('menuitem', { name: 'Remove', exact: true }).click();
     await page.locator('.pp-confirm [data-confirm], .pp-pop button.danger, button:has-text("Remove")').last().click();
     await page.waitForFunction(() => calls.some((call) => call.action === 'payroll.exportTemplate.archive'));
     assert.deepEqual((await last('payroll.exportTemplate.archive')).target.id, 'pay_export_mine');
+    await own.waitFor({ state: 'detached' });
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

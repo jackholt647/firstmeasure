@@ -66,12 +66,19 @@ export function payeeScope(ctx: PlatformAuthContext | null | undefined, query: u
 }
 
 export function assertPayeeManageable(scope: PayeeScope, payee: Payee) {
-  if (!scope.manageable(payee)) throw forbidden("branch_scope_denied", "This payee belongs to a branch you cannot manage.");
+  if (!scope.manageable(payee)) throw forbidden("branch_scope_denied", "This person is in a branch you do not manage. Ask someone who does.");
+}
+
+export function assertPayeesVisible(scope: PayeeScope, payees: Payee[]) {
+  if (payees.some((payee) => !scope.visible(payee))) throw forbidden("branch_scope_denied", "This person is in a branch you cannot see. Ask someone who can.");
 }
 
 /** A pay run as this viewer may see it: payees of other branches are left out and the totals are of those shown. */
 export function scopedBatch<T extends JsonObject>(batch: T, scope: PayeeScope): T {
   if (!scope.active || !batch) return batch;
+  // What dropped out of a run of chosen earnings (service.ts) names people too.
+  const dropped = asArray(asObject(batch.metadata).left_out).map(asObject);
+  if (dropped.some((entry) => !scope.visible(asObject(entry.payee)))) batch = { ...batch, metadata: { ...asObject(batch.metadata), left_out: dropped.filter((entry) => scope.visible(asObject(entry.payee))) } };
   const items = asArray(batch.items).map(asObject);
   const shown = items.filter((item) => scope.visible(asObject(item.payee)));
   if (shown.length === items.length) return batch;
@@ -102,4 +109,13 @@ export function scopedUpcoming<T extends JsonObject>(result: T, scope: PayeeScop
   });
   const history = result.history === undefined ? {} : { history: asArray(result.history).map((batch) => scopedBatch(asObject(batch), scope)) };
   return { ...result, upcoming, ...history, branch_scope: scope.summary };
+}
+
+/** A made file holds the people of whoever made it, so someone limited to some branches opens only files made for branches they see. */
+export function artifactVisible(scope: PayeeScope, artifact: JsonObject) {
+  const made = asObject(artifact.metadata).branch_ids;
+  return !scope.active || (Array.isArray(made) && made.every((id) => scope.branch_ids!.includes(cleanText(id))));
+}
+export function assertArtifactVisible(scope: PayeeScope, artifact: JsonObject) {
+  if (!artifactVisible(scope, artifact)) throw forbidden("branch_scope_denied", "This file may include people in branches you cannot see. Make your own file.");
 }

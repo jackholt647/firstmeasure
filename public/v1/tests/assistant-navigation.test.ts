@@ -45,6 +45,24 @@ test("going to an app the person has adds a render and a plan that keeps the pro
   assert.deepEqual(render.target, { app: "scheduling" });
 });
 
+test("a place inside an app is one the app lists, with a value it takes", async () => {
+  const places = [{ key: "payrollView", about: "the part of Payroll", values: ["upcoming", "timesheets"] }, { key: "payrollWeek", about: "the week Timesheets shows" }];
+  const ui = { ...NAVIGATION, where: { ...NAVIGATION.where, app: "payroll", project: null }, apps: [...NAVIGATION.apps, { id: "payroll", app_id: "portal.payroll", title: "Payroll", places }] };
+  assert.deepEqual(sanitizeNavigationContext(ui)!.apps.at(-1)!.places, places);
+  const go = async (target: unknown, navigation: unknown = ui) => { const turn = run(navigation); return { result: await tool.execute(turn, { target } as any) as any, render: navigationRenders(turn)[0] }; };
+  const week = await go({ app: "Payroll", place: { payrollView: "timesheets", payrollWeek: "2026-12-14" } });
+  assert.deepEqual(week.render!.target, { app: "payroll", place: { payrollView: "timesheets", payrollWeek: "2026-12-14" } });
+  assert.match(week.result.plan.at(-1), /payrollWeek 2026-12-14/);
+  // The app is found from its keys when it is not named.
+  assert.equal((await go({ place: { payrollWeek: "2026-12-14" } })).result.target.app, "payroll");
+  for (const target of [{ app: "payroll", place: { payrollView: "nope" } }, { app: "payroll", place: { tab: "contacts" } }, { app: "contacts", place: { payrollWeek: "2026-12-14" } }, { place: { someKey: "x" } }]) {
+    const refused = await go(target);
+    assert.equal(refused.result.reason, "place_unavailable"); assert.equal(refused.render, undefined);
+  }
+  // The outcome comes back with the place it was about.
+  assert.deepEqual(sanitizeNavigationContext({ ...ui, last: { target: { app: "payroll", place: { payrollWeek: "2026-12-14", "bad key": "x" } }, arrived: true } })!.last!.target, { app: "payroll", place: { payrollWeek: "2026-12-14" } });
+});
+
 test("an app the person does not have is refused, with the ones they do have", async () => {
   const turn = run();
   const result = await tool.execute(turn, { target: { app: "Payroll" } }) as any;

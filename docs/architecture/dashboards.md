@@ -53,6 +53,9 @@ it only by adding to it):
   timeline needs the schedule it has loaded) lists them: `hosts: ['schedule_day']` in pool.json. Only a dashboard
   mounted with one of those `host` ids offers it; elsewhere it is still legal and draws its own placeholder. Host ids
   today: `crm` (CRM overview), `stats` (Stats), `schedule_day` (the day window); the assistant's hosts use the same.
+  A kind about the whole company (Payroll's next pay run) lists the hosts it belongs on and takes only `organization`.
+- **Not for this person.** A registered kind's `available()` returning false leaves it out of the picker (its app is off
+  or not theirs). A tile already placed still draws, and says so itself.
 - **Placement**: any kind is legal on any dashboard. The library draws, moves, resizes and removes a kind the picker
   would not have offered exactly like any other; the hosts' saves keep it (a CRM view keeps a stats chart's fields, a
   Stats view keeps a pipeline's options).
@@ -71,7 +74,8 @@ list, read, write through the host's own save path, who may).
 `options.project_id`) and the catalog entry takes projects, else the organization. A catalog entry's `scopeConfig`
 fills configuration from the dashboard's scope, `{ <config key>: "<scope>" | "period.day" | "period.from" |
 "period.through" }` (`period.day` only when the period is one day); the widget's own `options.config` wins, and a value
-the scope cannot give shows "Not connected yet". It mounts with the host's context (`ctx.hostContext`, what the host
+the scope cannot give shows "Not connected yet". A path ending in `?` (`"period.from?"`) is optional: used when the
+dashboard has it, and nothing is missing without it. It mounts with the host's context (`ctx.hostContext`, what the host
 has loaded) under `surface: 'dashboard'`; when only its configuration changes (the day window moves to another day) it
 is updated in place (`configure`, then `refresh` with the new context), never mounted again. Its settings list catalog
 entries whose `surfaces` include `dashboard`, whose `targets` fit what the dashboard gives, whose `scopeConfig` the
