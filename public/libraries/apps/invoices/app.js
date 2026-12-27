@@ -345,9 +345,22 @@
           if (options.silent) refreshInPlace(); else render();
           // What the open invoice says (status, balance, which actions) follows what was just done to it.
           if (viewer && viewerInvoiceId && options.silent) viewer.refresh();
+          if (state.loadedAt) void loadQuickBooksMarks(token);
         }
       }
     }
+
+    // Which invoices are in QuickBooks: an extra read once the list is drawn, which only adds the mark to its rows.
+    async function loadQuickBooksMarks(token){
+      const marks = window.FirstMateQuickBooksMarks;
+      if (!marks) return;
+      const found = await marks.load(state.orgId, state.invoices.flatMap((invoice) => marks.keys('invoice', invoice)));
+      if (state.destroyed || token !== state.loadToken || JSON.stringify(found) === JSON.stringify(state.quickBooksMarks || {})) return;
+      state.quickBooksMarks = found;
+      refreshInPlace();
+      if (viewer && viewerInvoiceId) viewer.refresh();
+    }
+    const quickBooksMark = (invoice) => window.FirstMateQuickBooksMarks?.of(state.quickBooksMarks, 'invoice', invoice) || null;
 
     function invoiceById(id){
       return state.invoices.find((invoice) => clean(invoice.id) === clean(id)) || null;
@@ -611,7 +624,7 @@
           const late = status === 'overdue' ? daysPast(invoice.due_date) : 0;
           const hold = object(invoice.production_hold).enabled === true;
           return `<tr data-invoice="${esc(invoice.id)}" tabindex="0">
-            <td><strong>${esc(invoice.invoice_number)}</strong>${hold ? ` <i class="fas fa-hand inv-hold-flag" title="${(globalThis.PlatformLanguage?.htmlText("invoices","m_377b9133edb7df","Production hold") ?? "Production hold")}"></i>` : ''}</td>
+            <td><strong>${esc(invoice.invoice_number)}</strong>${quickBooksMark(invoice) ? ` ${window.FirstMateQuickBooksMarks.badge(quickBooksMark(invoice))}` : ''}${hold ? ` <i class="fas fa-hand inv-hold-flag" title="${(globalThis.PlatformLanguage?.htmlText("invoices","m_377b9133edb7df","Production hold") ?? "Production hold")}"></i>` : ''}</td>
             <td class="inv-proj"><strong>${esc(clean(project.title, 'Project'))}</strong><span>${esc(clean(project.address))}</span></td>
             <td>${esc(clean(customer.name, '—'))}</td>
             <td>${esc(shortDate(invoice.issue_date))}</td>
@@ -847,7 +860,8 @@
         { label:(globalThis.PlatformLanguage?.text("invoices","m_ae8e4953e07d70","Customer") ?? "Customer"), value:clean(customer.name, customer.email) },
         { label:(globalThis.PlatformLanguage?.text("invoices","m_103d1f897eea51","Issued") ?? "Issued"), value:clean(invoice.issue_date) ? shortDate(invoice.issue_date) : '' },
         { label:(globalThis.PlatformLanguage?.text("invoices","m_3dac4d5769efeb","Due") ?? "Due"), value:clean(invoice.due_date) ? shortDate(invoice.due_date) : '' },
-        { label:(globalThis.PlatformLanguage?.text("invoices","m_f827be7b7c38f3","Last sent") ?? "Last sent"), value:clean(last.recipient) ? `${clean(last.recipient)} · ${shortDate(last.attempted_at)}` : '' }
+        { label:(globalThis.PlatformLanguage?.text("invoices","m_f827be7b7c38f3","Last sent") ?? "Last sent"), value:clean(last.recipient) ? `${clean(last.recipient)} · ${shortDate(last.attempted_at)}` : '' },
+        { label:'QuickBooks', value:window.FirstMateQuickBooksMarks?.words(quickBooksMark(invoice)) || '', href:quickBooksMark(invoice)?.url || '' }
       ];
     }
 
@@ -1021,7 +1035,7 @@
     // GP-404: a background refresh (fm:money/projects/dashboard events, coming back to the tab, the readiness answer)
     // compares what it read with what is drawn and patches only the rows and figures that changed; it never redraws
     // the app (docs/architecture/incremental-refresh.md). Link signatures are new on every read, so they are left out.
-    const drawnKey = () => JSON.stringify([state.invoices, state.summary, state.settings, state.uninvoiced, paymentsSetupPending()],
+    const drawnKey = () => JSON.stringify([state.invoices, state.summary, state.settings, state.uninvoiced, paymentsSetupPending(), state.quickBooksMarks || null],
       (key, value) => typeof value === 'string' && /^https?:\/\//.test(value) ? value.split('?')[0] : value);
     const patchKey = (node) => node.dataset?.invoice || node.dataset?.invGroup || null;
     const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector) });

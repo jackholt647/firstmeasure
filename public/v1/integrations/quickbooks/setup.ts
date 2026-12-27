@@ -75,6 +75,7 @@ function suggestedSettings(account: Obj, reference: Obj) {
       bills: text(accounts.bills) || materials,
       expenses: text(accounts.expenses) || jobCosts,
       expensesPaidFrom: text(accounts.expensesPaidFrom) || find(acc, a => a.type === "Bank"),
+      billsPaidFrom: text(accounts.billsPaidFrom) || text(accounts.expensesPaidFrom) || find(acc, a => a.type === "Bank"),
     },
     items: {
       sales: text(items.sales) || sales,
@@ -106,6 +107,8 @@ export function waitingChoices(account: Obj): Array<{ kind: string; message: str
   if (s.send.estimates && !s.estimates.documentTypes.length) waiting.push({ kind: "estimates", message: "Choose which documents are estimates." });
   if (s.send.purchaseOrders && !s.accounts.purchaseOrders) waiting.push({ kind: "purchaseOrders", message: "Choose the cost account purchase orders are recorded to." });
   if (s.send.bills && !s.accounts.bills) waiting.push({ kind: "bills", message: "Choose the cost account supplier bills are recorded to." });
+  if (s.send.bills && !s.accounts.expensesPaidFrom) waiting.push({ kind: "receipts", message: "Choose the bank or credit card account receipts are paid from." });
+  if (s.send.billPayments && !s.accounts.billsPaidFrom) waiting.push({ kind: "billPayments", message: "Choose the bank or credit card account supplier bills are paid from." });
   if (s.send.expenses && !s.accounts.expenses) waiting.push({ kind: "expenses", message: "Choose the cost account project expenses are recorded to." });
   if (s.send.expenses && !s.accounts.expensesPaidFrom) waiting.push({ kind: "expenses", message: "Choose the bank or credit card account project expenses are paid from." });
   return waiting;

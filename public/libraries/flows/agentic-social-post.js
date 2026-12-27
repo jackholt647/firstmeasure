@@ -652,7 +652,7 @@
       if (!root.FirstMateConnections)
         await new Promise((resolve, reject) => {
           const tag = document.createElement('script');
-          tag.src = '/libraries/apps/settings/connections.js?v=20261219-connect8';
+          tag.src = '/libraries/apps/settings/connections.js?v=20261227-gp744';
           tag.onload = resolve;
           tag.onerror = () => reject(Error('Could not open the connection. Try again.'));
           document.head.append(tag);

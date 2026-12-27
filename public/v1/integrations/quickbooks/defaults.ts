@@ -9,11 +9,13 @@ export const QUICKBOOKS_DEFAULTS_KIND = "quickbooks_defaults";
 export const QUICKBOOKS_DEFAULTS_ID = "default";
 
 /** Every kind of record the connector can send; each has a `send.*` switch. */
-export const SEND_KINDS = ["customers", "invoices", "payments", "refunds", "deposits", "estimates", "purchaseOrders", "bills", "expenses"] as const;
+export const SEND_KINDS = ["customers", "invoices", "payments", "refunds", "deposits", "estimates", "purchaseOrders", "bills", "billPayments", "expenses"] as const;
 export type SendKind = typeof SEND_KINDS[number];
 
 export const quickbooksDefaultsSchema = z.object({
-  send: z.object(Object.fromEntries(SEND_KINDS.map(kind => [kind, z.boolean()])) as Record<SendKind, z.ZodBoolean>).strict(),
+  // `billPayments` came after the entry: an entry saved without it sends them where bills go.
+  send: z.preprocess(raw => raw && typeof raw === "object" && !("billPayments" in raw) && "bills" in raw ? { ...raw, billPayments: raw.bills } : raw,
+    z.object(Object.fromEntries(SEND_KINDS.map(kind => [kind, z.boolean()])) as Record<SendKind, z.ZodBoolean>).strict()),
   projects: z.enum(["sub_customer", "none"]),
   branches: z.enum(["none", "location", "class"]),
   tax: z.enum(["line", "quickbooks"]),

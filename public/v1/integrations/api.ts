@@ -467,6 +467,11 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
   });
   app.post(`${prefix}/quickbooks/sync`, async (r) => ({ account: await (await qbo()).sync.syncNow(await qboAuth(r)) }));
   app.get(`${prefix}/quickbooks/records`, async (r) => (await import("./quickbooks/records.js")).queryRecords(await qboAuth(r), r.query));
+  // The mark beside an invoice or payment in Money: for anyone who sees the money there, not only who manages QuickBooks.
+  app.get(`${prefix}/quickbooks/marks`, async (r) => {
+    const a = await requirePlatformAuth(r, { orgId: String(object(r.params).orgId), permission: "view_projects", capability: "platform.quickbooks" });
+    return (await import("./quickbooks/records.js")).quickbooksMarks(a.orgId, r.query);
+  });
   app.post(`${prefix}/quickbooks/records/:kind/:recordId/retry`, async (r) =>
     (await qbo()).sync.retryRecord(await qboAuth(r), String(object(r.params).kind), String(object(r.params).recordId)));
   // Customers on both sides: QuickBooks' and our contacts, matched by hand or from a suggestion.

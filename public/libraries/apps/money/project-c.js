@@ -707,8 +707,24 @@
       state.loading = false;
       renderAll();
       applyMoneyRoute();
-      if (state.summary && state.active) void loadLabor();
+      if (state.summary && state.active) { void loadLabor(); void loadQuickBooksMarks(); }
     }
+  }
+
+  // Which entries are in QuickBooks: an extra read once the ledger is drawn, which only adds the mark to its rows.
+  function quickBooksMark(row){
+    const marks = window.FirstMateQuickBooksMarks || rootWindow.FirstMateQuickBooksMarks;
+    return marks?.of(state.quickBooksMarks, row.kind, row.source) || null;
+  }
+
+  async function loadQuickBooksMarks(){
+    const marks = window.FirstMateQuickBooksMarks || rootWindow.FirstMateQuickBooksMarks;
+    if (!marks) return;
+    const sequence = state.loadSequence;
+    const found = await marks.load(orgId(), ledgerEntries().flatMap((row) => marks.keys(row.kind, row.source)));
+    if (sequence !== state.loadSequence || JSON.stringify(found) === JSON.stringify(state.quickBooksMarks || {})) return;
+    state.quickBooksMarks = found;
+    renderLedgerBody();
   }
 
   async function loadMoneySettings(){
@@ -1305,9 +1321,10 @@
       ? `<span class="mnc-amt doc">${row.amount ? escapeHtml(money(row.amount)) : '—'}</span>`
       : `<span class="mnc-amt ${row.signed < 0 ? 'out' : 'in'}">${row.signed < 0 ? '−' : '+'}${escapeHtml(money(Math.abs(row.signed)))}</span>`;
     const detail = [row.categoryLabel, row.detail].filter(Boolean).join(' · ');
+    const mark = (window.FirstMateQuickBooksMarks || rootWindow.FirstMateQuickBooksMarks)?.badge(quickBooksMark(row)) || '';
     return `<div class="mnc-row${flag ? ' has-flag' : ''}" role="button" tabindex="0" data-mnc-key="${escapeHtml(row.key)}" data-mnc-entry="${escapeHtml(row.key)}">
       ${icon}
-      <span class="mnc-row-main"><strong>${row.recurring ? `<i class="fas fa-repeat" aria-label="${escapeHtml(term('recurring'))}"></i>` : ''}${escapeHtml(row.title)}</strong><small>${escapeHtml(detail)}</small></span>
+      <span class="mnc-row-main"><strong>${row.recurring ? `<i class="fas fa-repeat" aria-label="${escapeHtml(term('recurring'))}"></i>` : ''}${escapeHtml(row.title)}${mark}</strong><small>${escapeHtml(detail)}</small></span>
       ${flag ? `<span class="mnc-flag ${escapeHtml(statusClass(row.kind === 'receipt' ? 'needs_review' : flag === 'Unpaid' ? 'overdue' : row.status))}">${escapeHtml(flag)}</span>` : ''}
       <span class="mnc-row-date">${escapeHtml(dayLabel(row.at) || '—')}</span>
       ${amount}
@@ -1977,6 +1994,8 @@
         ${manage ? `<button type="button" class="mnc-btn" data-mnc-invoice-email-existing="${escapeHtml(row.id)}" ${busyAttr()}><i class="fas fa-envelope"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_5d2b9327181e33","Email") ?? "Email")}</button>` : ''}
         ${manage && !['paid', 'due', 'overdue'].includes(status) ? `<button type="button" class="mnc-btn primary" data-mnc-invoice-due="${escapeHtml(row.id)}" ${busyAttr()} data-fm-tooltip="Publish to the customer portal for payment"><i class="fas fa-calendar-check"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_4ab97a813f8f30","Mark Due") ?? "Mark Due")}</button>` : ''}`;
     }
+    const mark = quickBooksMark(row);
+    if (mark) facts.push(mark.url ? `<div><span>QuickBooks</span><strong><a href="${escapeHtml(mark.url)}" target="_blank" rel="noopener" data-mnc-quickbooks>Open in QuickBooks</a></strong></div>` : fact('QuickBooks', 'Not accepted yet'));
     const notes = cleanText(source.notes) ? `<p class="mnc-note">${escapeHtml(source.notes)}</p>` : '';
     const body = `${hero}<div class="mnc-facts">${facts.filter(Boolean).join('')}</div>${notes}${extra}`;
     return modalFrame({ title:row.title, icon:row.icon, body, foot, size:row.kind === 'invoice' ? 'wide' : '' });

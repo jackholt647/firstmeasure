@@ -76,8 +76,9 @@ keeps sending. A company connected before the cost side existed keeps working un
 | `items.estimates` | The item estimate lines are recorded to (guess: the sales item). |
 | `accounts.purchaseOrders`, `accounts.bills` | The cost account purchase order and bill lines are recorded to (guess: a materials cost of goods sold account). |
 | `accounts.expenses` | The cost account project expenses are recorded to (guess: a job or other costs account). |
-| `accounts.expensesPaidFrom` | The bank or credit card account project expenses are paid from. |
-| `send.*` | Customers, invoices, payments, refunds, deposits, estimates, purchase orders, bills, expenses. |
+| `accounts.expensesPaidFrom` | The bank or credit card account project expenses and paid receipts come out of. |
+| `accounts.billsPaidFrom` | The bank or credit card account supplier bills are paid from. |
+| `send.*` | Customers, invoices, payments, refunds, deposits, estimates, purchase orders, bills (and receipts), bill payments, expenses. |
 
 ## What goes out
 
@@ -86,7 +87,7 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
 - **When it runs.** Every 5 minutes; 15 s later when its write budget (60) ran out; on **Send now**; and at once when
   Intuit's webhook names the company.
 - **Order.** Invoices first, each making its customer (and project) as needed; then payments, refunds and deposits;
-  then the cost side: estimates, purchase orders, bills from payables, bills from receipts, expenses.
+  then the cost side: estimates, purchase orders, bills from payables, receipts, expenses, payments on bills.
 
 | Ours | QuickBooks |
 | --- | --- |
@@ -101,9 +102,11 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
 | Estimate document (proposal, change order), accepted or sent | **Estimate**, `TxnStatus` Pending, Accepted, Rejected (declined) or Closed (expired). |
 | Material order or ledger order | **PurchaseOrder** to the supplier's **Vendor**. |
 | Supplier payable | **Bill**, linked to its purchase order where there is one. |
-| Supplier receipt (applied) | **Bill**, linked the same way. |
+| Payment recorded on a supplier payable | **BillPayment** (check or credit card) on that bill, from the bills-paid-from account. |
+| Supplier receipt (applied) | **Purchase**, already paid, from the paid-from account. One with a due date is a supplier's unpaid invoice: a **Bill**. |
 | Project expense with an actual amount | **Purchase** (cash or credit card) from the paid-from account. |
-| Any of these removed (voided, archived, cancelled, no longer counted) | **Deleted** there: QuickBooks cannot void these. |
+| A bill payment taken back | The bill payment is **voided** there, and the bill is owed again. |
+| Any other cost record removed (voided, archived, cancelled, no longer counted) | **Deleted** there: QuickBooks cannot void these. |
 
 - **Invoice.**
   - Customer: the project's sub-customer, or the customer.
@@ -155,11 +158,14 @@ cost record whose project has no customer is refused on the record ("no customer
     that are not suppliers (subcontractors), and the `labor`, `reimbursement` and payroll kinds stay here.
   - A payable made from a receipt is skipped, because the receipt goes.
   - The bill links its purchase order when the payable's targets name exactly one material list with one.
+- **Payments on payables** (`payment_disbursements`).
+  - Each settled one is a bill payment on the payable's bill, once the bill is in QuickBooks. One recorded here from
+    QuickBooks is never sent back.
 - **Receipts** (`payment_receipts`).
   - `extraction` overridden by `user_overrides`: vendor, total, purchase and due date, document number.
-  - Only an applied receipt that Money counts as a cost goes, as a Bill: the brief asked for receipts as bills. A
-    receipt is usually already paid, so in QuickBooks it shows as an open bill until it is paid there. Bill payments
-    are not sent.
+  - Only an applied receipt that Money counts as a cost goes, as a paid expense (Jack, 2026-12-27). A receipt marked
+    as an invoice with a due date, or one already sent as a bill before that date, is a Bill.
+  - QuickBooks' API cannot link an expense to a purchase order, so a receipt never closes one; a bill does.
 - **Project expenses** (`payment_expense_items`).
   - `projected_cents` and `actual_override_cents` (null means nothing spent yet), `status`, `project_id`.
   - Only an active expense with an actual amount goes. If a counted receipt is filed under the expense, the receipt
@@ -170,8 +176,17 @@ cost record whose project has no customer is refused on the record ("no customer
     date.
   - A draft is not sent; a voided one is deleted.
 
-**Not sent.** Payroll, subcontractor bills and hours (Jack, 2026-12-14); bill payments; legacy Proposals V1 records.
-Nothing on the cost side comes back from QuickBooks.
+**Not sent.** Payroll, subcontractor bills and hours (Jack, 2026-12-14); legacy Proposals V1 records.
+
+**What QuickBooks itself insists on** (proven on Intuit's sandbox, 2026-12-27; the sample company does the same):
+
+- A bill is linked to a purchase order twice: in the bill's own `LinkedTxn` and on each line with the order's line id
+  (`TxnLineId`). QuickBooks closes the order once every line is billed. If it refuses the link, the bill is sent
+  without it.
+- An order's lines keep their QuickBooks line ids when it is sent again; without them the order loses its bill.
+- Payments and bill payments are voided with `operation=update&include=void`; `operation=void` is refused for them.
+- A payment that is already in a deposit cannot be voided (error 6540): the deposit has to be changed first. The record
+  says so.
 
 ## Customers already in QuickBooks
 
@@ -190,7 +205,8 @@ Nothing on the cost side comes back from QuickBooks.
 
 ## What comes back
 
-Each pass first reads QuickBooks' change data (`cdc`, Invoice and Payment) since the last pass, at most 29 days back.
+Each pass first reads QuickBooks' change data (`cdc`, the entities in `WATCHED`) since the last pass, at most 29 days
+back. Webhooks only bring that pass forward; an entity Intuit's portal does not send waits for the 5-minute pass.
 
 - **Invoice.** The QuickBooks balance and total of each of our invoices is kept on its link.
 - **Payment.** With `paymentsFromQuickBooks: record`, a payment entered in QuickBooks and applied to one of our
@@ -199,7 +215,21 @@ Each pass first reads QuickBooks' change data (`cdc`, Invoice and Payment) since
   - method cash or check when QuickBooks' method says so, otherwise other, labelled "Recorded in QuickBooks";
   - with `metadata.source: "quickbooks"` and the QuickBooks payment id. That payment is recorded once and never sent
     back.
-  - A later change to it in QuickBooks is not followed; correct it here.
+  - Changed, voided or deleted there later, it is corrected here (`followRecorded`). That says nothing to the
+    customer and starts no "payment failed" work.
+- **Bill payment.** With the same setting, a bill of ours paid in QuickBooks is recorded as a payment on its payable
+  (`createDisbursement`), and followed the same way.
+- **Our own records, changed by someone in QuickBooks.** They are not overwritten from there: the record is flagged with
+  what happened (voided, deleted, or a different amount). One deleted there is left alone, not made again on the next
+  pass; **Send it again** makes it anew.
+- **Not brought back**: customer edits, and records that did not start here (other invoices, bills and expenses).
+
+## The mark in Money
+
+An invoice, payment, cost or receipt that is in QuickBooks carries QuickBooks' logo in the project's Financials ledger
+and in the Invoices tab, and its details link to it there. `GET /quickbooks/marks` answers it for anyone with
+`view_projects`: only the state and the address, never settings or reasons. The browser code is
+`platform-widgets/quickbooks-marks.js`, read after the screen is drawn.
 
 ## Links, failures and retries
 
@@ -248,7 +278,7 @@ together.
 
 ## Routes
 
-Under `/v1/integrations/organizations/:orgId/quickbooks`, all with `manage_company_settings`, `platform.quickbooks`
+Under `/v1/integrations/organizations/:orgId/quickbooks`, all but the marks with `manage_company_settings`, `platform.quickbooks`
 and CSRF on writes:
 
 | Route | What it does |
@@ -265,6 +295,7 @@ and CSRF on writes:
 | `POST /matches`, `POST /customers/unmatch` | Match pairs a person confirmed; undo one. |
 | `POST /customers/contacts`, `POST /customers/send` | Add contacts from QuickBooks customers; send contacts to QuickBooks now. |
 | `GET /sample/:entity` | The sample company's books. |
+| `GET /marks?ids=invoice:<id>,payment:<id>` | Which are in QuickBooks, for Money (`view_projects`). |
 
 Sign-in and webhooks are the app-wide provider-app routes.
 
@@ -274,8 +305,8 @@ These steps are Jack's: they need an Intuit developer account.
 
 1. **Create the app.** In the Intuit developer portal, create an app with the QuickBooks Online Accounting scope.
 2. **Redirect URI.** Add `https://<portal origin>/v1/integrations/apps/intuit/oauth/callback`.
-3. **Webhooks.** Point webhooks at `https://<portal origin>/v1/integrations/apps/intuit/webhook` for Invoice and
-   Payment.
+3. **Webhooks.** Point webhooks at `https://<portal origin>/v1/integrations/apps/intuit/webhook` for Invoice,
+   Payment and Bill Payment.
 4. **Server config.** A platform administrator enters the client id, client secret and webhook verifier token, and
    chooses sandbox or production, at `/v1/integrations/provider-keys` ([provider apps](provider-apps.md))
    (`intuit_client_id`, `intuit_client_secret`, `intuit_webhook_verifier`).
@@ -284,13 +315,10 @@ These steps are Jack's: they need an Intuit developer account.
 
 ## Not built
 
-- Bill payments, and anything on the cost side coming back from QuickBooks.
 - Tax outside the US: lines carry no tax code unless the company is in the US, which is enough for `tax: "line"`
   only.
 - Price book items are not created as QuickBooks items: every invoice line goes to the one sales item, because our
   invoice lines name no item.
-- A per-record "in QuickBooks" badge on invoices and payments in the Money app (the links are there; `GET
-  /quickbooks/records?id=`).
 - Full scans on each pass ([optimization backlog](../optimization-backlog.md#quickbooks-sync-reads-every-invoice-and-payment-on-each-pass)).
 
 Run `tests/quickbooks.test.ts` for changes here.

@@ -15,7 +15,7 @@
  *     load,                             // or async () => ({ document, title, subtitle, status, facts, notice })
  *     title, subtitle, icon,
  *     status: { key, label },           // the chip in the header (default: the document's own status)
- *     facts: [{ label, value }],        // shown at the top of the column
+ *     facts: [{ label, value, href? }], // shown at the top of the column
  *     notice: { icon, text },           // a highlighted line above the facts (a production hold)
  *     actionsTitle, actions: [{ id, label, icon, primary, danger, run(viewer, button) }],
  *     documentActions: { edit, send, pdf, project, void },   // which document actions to offer (all by default)
@@ -329,7 +329,7 @@
       const facts = view.facts.filter((fact) => fact && clean(fact.value));
       rail.innerHTML = `
         ${view.notice ? `<div class="fmdv-notice"><i class="fas ${esc(clean(view.notice.icon, 'fa-circle-info'))}" aria-hidden="true"></i><span>${esc(view.notice.text)}</span></div>` : ''}
-        ${facts.length ? `<dl class="fmdv-facts">${facts.map((fact) => `<div><dt>${esc(fact.label)}</dt><dd>${esc(fact.value)}</dd></div>`).join('')}</dl>` : ''}
+        ${facts.length ? `<dl class="fmdv-facts">${facts.map((fact) => `<div><dt>${esc(fact.label)}</dt><dd>${/^https:\/\//.test(clean(fact.href)) ? `<a href="${esc(fact.href)}" target="_blank" rel="noopener">${esc(fact.value)}</a>` : esc(fact.value)}</dd></div>`).join('')}</dl>` : ''}
         ${hostActions.length ? `<section class="fmdv-group">${view.actionsTitle ? `<h3>${esc(view.actionsTitle)}</h3>` : ''}${hostActions.map(buttonHtml).join('')}</section>` : ''}
         ${docActions.length ? `<section class="fmdv-group" data-fmdv-document-actions><h3>${esc(say(hostActions.length ? 'documentGroup' : 'actionsGroup'))}</h3>${docActions.map(buttonHtml).join('')}</section>` : ''}`;
       const byId = new Map([...hostActions, ...docActions].map((action) => [clean(action.id), action]));
