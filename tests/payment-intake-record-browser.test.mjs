@@ -108,6 +108,7 @@ test('record existing payment: kinds as buttons, required details from the setti
       notReadyTitle: 'Set up online payments',
       notReadyActions: [{ label: 'Record a cash or check payment', onClick: () => {} }],
       initialMethod: 'record',
+      onClose: () => { window.__closed = (window.__closed || 0) + 1; },
       recordExisting: {
         required: { check: ['check_number', 'payer'], cash: ['nonsense'] },
         onSubmit: async (payment) => { window.__recorded.push({ ...payment, record: { ...payment.record, file: payment.record.file?.name || null } }); return { id: 'payment_1' }; }
@@ -139,4 +140,6 @@ test('record existing payment: kinds as buttons, required details from the setti
   assert.deepEqual(recorded.record, { kind: 'check', kind_label: 'Check', received_at: '2026-12-01', check_number: '1042', payer: 'Susan Kelly', description: 'Deposit', file: 'check.pdf' });
   const fits = await tab.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   assert.equal(fits, true, 'the record pane fits a phone');
+  await tab.click('.fmpi-success [data-fmpi-close]');
+  assert.equal(await tab.evaluate(() => window.__closed), 1, 'Done closes the dialog the form sits in, not only the form');
 });

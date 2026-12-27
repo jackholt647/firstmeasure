@@ -3251,6 +3251,7 @@ ob_start('portalDocumentFilter');
               { label: 'Print receipt', onClick: (result) => printPaymentReceipt(result, { amountCents: result?.amountCents, customer: currentContact.name || currentContact.email || 'Customer payment', project: selectedProject ? paymentProjectTitle(selectedProject) : '' }) },
               { label: 'Close', primary: true, onClick: close }
             ],
+            onClose: close,
             onSubmit: async (payment) => {
               const methodLabel = payment.savedPaymentMethod?.label || String(payment.method || 'payment').replace(/_/g, ' ');
               // Charged through the processor; never recorded as paid without it.
