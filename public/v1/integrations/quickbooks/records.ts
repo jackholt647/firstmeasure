@@ -8,7 +8,7 @@ import { currentAccount, requireAccount } from "./connection.js";
 import type { SendKind } from "./defaults.js";
 import { waitingChoices } from "./setup.js";
 import {
-  PAYMENT_DONE, PAYMENT_UNDONE, estimateDate, estimateStatus, expenseSpent, listLinks, loadCosts, loadPass, payableSupplier, purchaseOrderKey,
+  PAYMENT_DONE, PAYMENT_UNDONE, estimateDate, estimateStatus, expenseSpent, listLinks, loadCosts, loadPass, payableSupplier, purchaseOrderKey, purchaseOrderLines,
   receiptCounts, receiptFacts, receiptKind, view, type Kind, type Pass,
 } from "./sync.js";
 
@@ -112,7 +112,7 @@ export async function quickbooksRecords(org: string, account: Obj): Promise<Quic
   }
   for (const o of costs.orders) {
     const id = purchaseOrderKey(o), together = costs.orders.filter(x => purchaseOrderKey(x) === id), number = text(o.metadata.po_number);
-    add({ kind: "purchase_order", id, title: number ? `Purchase order ${number}` : o.title || "Purchase order", number, detail: text(o.vendor.name), date: day(o.orderedAt), amountCents: together.filter(x => !x.cancelled).flatMap(x => x.lines).reduce((sum, l) => sum + l.cents, 0), projectId: o.projectId,
+    add({ kind: "purchase_order", id, title: number ? `Purchase order ${number}` : o.title || "Purchase order", number, detail: text(o.vendor.name), date: day(o.orderedAt), amountCents: purchaseOrderLines(costs.documents.find(d => text(d.id) === text(o.metadata.po_document_id)) || null, together).reduce((sum, l) => sum + l.cents, 0), projectId: o.projectId,
       status: together.every(x => x.cancelled) ? "cancelled" : "ordered", hold: together.every(x => x.cancelled) ? "The order was cancelled." : !o.projectId ? "Not on a project." : "" });
   }
   for (const p of costs.payables) {
