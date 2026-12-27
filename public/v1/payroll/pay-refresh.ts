@@ -4,7 +4,7 @@ import { backgroundAuthContext } from "../platform/auth.js";
 import { userPublicationContext } from "../platform/publication/context.js";
 import type { PublicationContext } from "../platform/publication/contracts.js";
 import { describeDataProvider } from "../platform/publication/providers.js";
-import { selectPublishedData, type SelectedRow } from "../platform/publication/select.js";
+import { selectionReads, selectPublishedData, type SelectedRow, type SelectionReads } from "../platform/publication/select.js";
 import { contentHash as hashJson } from "../platform/publication/validation.js";
 import {
   candidateRuleSlots, distributionOn, draftPayDefault, draftPayPlan, draftPayRule, draftPaySplitRule, effectiveRuleSlots, ensurePayRuleSchema, listPayDefaults, listPayPlans, listPayRules, listPaySetups, listPaySplitRules, payDefaultSubjectsFor, payeeKey, payLayersFor, resolvePaySchedule, resolvedParams, versionOn,
@@ -169,13 +169,13 @@ async function payeeRef(orgId: string, payee: Assignee, includeArchived = false)
 }
 
 /** `projected` names inputs read as their source projects them (`args.projected`); every other input is read as it is. */
-async function readInputs(ctx: PublicationContext, orgId: string, definition: PayRuleDefinition, payee: Assignee, projected?: ReadonlySet<string>) {
+async function readInputs(ctx: PublicationContext, orgId: string, definition: PayRuleDefinition, payee: Assignee, projected?: ReadonlySet<string>, reads?: SelectionReads) {
   const rows: Record<string, Row[]> = {};
   for (const [name, input] of Object.entries(definition.inputs)) {
     const args = projected?.has(name) ? { ...input.source.args, projected: true } : input.source.args;
     const result = await selectPublishedData(ctx, withTokens({
       provider: input.source.provider, export: input.source.export, target: { scope: "organization" as const, organizationId: orgId }, ...(args ? { args } : {})
-    }, payee), withTokens({ ...(input.where === undefined ? {} : { where: input.where }), limit: input.limit ?? 5000 }, payee));
+    }, payee), withTokens({ ...(input.where === undefined ? {} : { where: input.where }), limit: input.limit ?? 5000 }, payee), reads);
     if (result.status !== "ready") return { failure: `${name}: ${result.message}` };
     rows[name] = result.rows;
   }
@@ -885,6 +885,13 @@ export async function previewPaySplitRuleSave(orgId: string, input: unknown, act
   return previewPayChange(orgId, { split: { ...data, revision: current?.revision || 0 } }, options);
 }
 
+/** The answers for a list, in its order, worked out a few at a time. */
+async function severalAtOnce<T, R>(list: readonly T[], size: number, work: (entry: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(list.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(size, list.length) }, async () => { while (next < list.length) { const at = next++; results[at] = await work(list[at]!); } }));
+  return results;
+}
 /** Everyone who could be paid today: users, groups of users and outside companies that have not been removed. Reads only. */
 async function everyPayee(orgId: string): Promise<Assignee[]> {
   const { listDocuments } = await import("../platform/storage.js");
@@ -912,7 +919,9 @@ export async function payeesCoveredBy(orgId: string, subject: PayDefault["subjec
 export async function payeesWithPay(orgId: string, defaults?: Overrides["defaults"]): Promise<Assignee[]> {
   const found = new Map<string, Assignee>((await listPaySetups(orgId)).filter((setup) => setup.entries.length && !setup.closed).map((setup) => [payeeKey(setup.payee), setup.payee]));
   if ([...(await listPayDefaults(orgId)), ...(defaults || [])].some((entry) => entry.entries.length)) {
-    for (const payee of await everyPayee(orgId)) if (payee.id && !found.has(payeeKey(payee)) && (await payLayersFor(orgId, payee, undefined, { defaults })).some((layer) => layer.entries.length)) found.set(payeeKey(payee), payee);
+    const others = (await everyPayee(orgId)).filter((payee) => payee.id && !found.has(payeeKey(payee)));
+    const paid = await severalAtOnce(others, 8, async (payee) => (await payLayersFor(orgId, payee, undefined, { defaults })).some((layer) => layer.entries.length));
+    others.forEach((payee, index) => { if (paid[index]) found.set(payeeKey(payee), payee); });
   }
   return [...found.values()];
 }
@@ -968,9 +977,11 @@ export async function listUnresolvedPay(orgId: string) {
 export async function listPayReview(orgId: string) {
   const { listAllPayrollLedgerEntries } = await import("./storage.js");
   const fromRules = (entry: { metadata: JsonObject }) => entry.metadata.source === "pay_rule";
-  const held = (await listAllPayrollLedgerEntries(orgId, { state: "projected" })).filter((entry) => fromRules(entry) && entry.metadata.review_required === true);
-  const offCycle = (await listAllPayrollLedgerEntries(orgId, { state: "accrued", open_only: true })).filter((entry) => fromRules(entry) && entry.metadata.off_cycle_requested === true);
-  return { held, off_cycle: offCycle };
+  const held = (await listAllPayrollLedgerEntries(orgId, { state: "projected", metadata_key: "review_required" })).filter((entry) => fromRules(entry) && entry.metadata.review_required === true);
+  const offCycle = (await listAllPayrollLedgerEntries(orgId, { state: "accrued", open_only: true, metadata_key: "off_cycle_requested" })).filter((entry) => fromRules(entry) && entry.metadata.off_cycle_requested === true);
+  // Back pay recorded as paid is not waiting; removing the payment brings it back.
+  const paid = offCycle.length ? await (await import("./service.js")).correctionsPaidOutsideRuns(orgId) : new Set<string>();
+  return { held, off_cycle: offCycle.filter((entry) => !paid.has(entry.id)) };
 }
 
 // ---- Projected earnings: the same rules over the work that is not done yet ----
@@ -995,7 +1006,20 @@ export type PayProjection = {
   /** Projected earnings by job, soonest first; work with no expected date comes last. */
   projects: { project_id: string; project_title: string; total_cents: number; count: number; unresolved_count: number; next_expected_on: string }[];
 };
-export type PayProjectionOptions = Pick<PayRefreshOptions, "asOf" | "context">;
+export type PayProjectionOptions = Pick<PayRefreshOptions, "asOf" | "context"> & { shared?: ProjectionReads };
+/**
+ * What one projection request reads for many payees, read once: the sources the rules select from, the rules and plans,
+ * and the reader each rule runs as. Reading them again for every payee is what made everyone's projection take minutes.
+ */
+type ProjectionReads = { reads: SelectionReads; definitions: () => Promise<[PayRule[], PayPlan[]]>; contextOf: (userId: string) => Promise<PublicationContext> };
+function projectionReads(orgId: string): ProjectionReads {
+  const contexts = new Map<string, Promise<PublicationContext>>();
+  let definitions: Promise<[PayRule[], PayPlan[]]> | null = null;
+  return {
+    reads: selectionReads(), definitions: () => definitions ||= Promise.all([listPayRules(orgId), listPayPlans(orgId)]),
+    contextOf: (userId) => contexts.get(userId) || contexts.set(userId, backgroundAuthContext(orgId, userId).then((auth) => userPublicationContext(auth))).get(userId)!
+  };
+}
 
 /** How far ahead a rule that pays by period is projected: the periods that end within this many days of today. */
 export const PROJECTED_PERIOD_DAYS = 35;
@@ -1072,9 +1096,10 @@ export async function projectPayeeEarnings(orgId: string, payee: Assignee, optio
   const earnings: ProjectedEarning[] = [], unresolved: ProjectedUnresolved[] = [];
   const ref = await payeeRef(orgId, payee);
   if (!ref) return summarizeProjection(payee, "", asOf, [], [{ rule_id: "", reason: "This payee is no longer available in the organization." }]);
-  const layers = await payLayersFor(orgId, payee, undefined, { day });
-  const rules = new Map((await listPayRules(orgId)).map((rule) => [rule.id, rule]));
-  const plans = new Map<string, PayPlan>((await listPayPlans(orgId)).map((plan) => [plan.id, plan]));
+  const layers = await payLayersFor(orgId, payee, undefined, { day }), shared = options.shared || projectionReads(orgId);
+  const [allRules, allPlans] = await shared.definitions();
+  const rules = new Map(allRules.map((rule) => [rule.id, rule]));
+  const plans = new Map<string, PayPlan>(allPlans.map((plan) => [plan.id, plan]));
   // Earned already means not projected, whatever a projected reading says about the same record.
   const earned = new Set((await storedUnits(orgId, payee)).filter((unit) => unit.status === "ok" && unit.lines.length).map((unit) => `${unit.rule_id}\u0000${unit.unit_key}`));
   const titles = new Map<string, string>();
@@ -1116,10 +1141,10 @@ export async function projectPayeeEarnings(orgId: string, payee: Assignee, optio
         const projecting = new Set(Object.entries(definition.inputs).filter(([, input]) => input.date && projectsRows(input.source)).map(([name]) => name));
         if (!definition.always && !projecting.size) continue;
         let ctx = options.context;
-        if (!ctx) try { ctx = userPublicationContext(await backgroundAuthContext(orgId, sample.version.entered_by)); }
+        if (!ctx) try { ctx = await shared.contextOf(sample.version.entered_by); }
         catch { unresolved.push({ rule_id: ruleId, reason: "The person who last saved this rule can no longer read its inputs. Save the rule again." }); break; }
-        const actual = await readInputs(ctx, orgId, definition, payee);
-        const ahead = projecting.size ? await readInputs(ctx, orgId, definition, payee, projecting) : { rows: {} as Record<string, Row[]> };
+        const actual = await readInputs(ctx, orgId, definition, payee, undefined, shared.reads);
+        const ahead = projecting.size ? await readInputs(ctx, orgId, definition, payee, projecting, shared.reads) : { rows: {} as Record<string, Row[]> };
         if (!actual.rows || !ahead.rows) { unresolved.push({ rule_id: ruleId, reason: (actual.failure || ahead.failure)! }); break; }
         const rows: Record<string, Row[]> = Object.fromEntries(Object.keys(definition.inputs).map((name) => [name, [...(actual.rows![name] || []), ...(projecting.has(name) ? ahead.rows![name] || [] : [])]]));
         const schedule = definition.timezone ? null : await resolvePaySchedule(orgId, payee, definition.kind, day, layers).catch(() => null);
@@ -1140,14 +1165,14 @@ export async function projectPayeeEarnings(orgId: string, payee: Assignee, optio
       const primary = definition.grain === "record" ? Object.entries(definition.inputs).find(([, input]) => input.primary) : undefined;
       if (!primary || !projectsRows(primary[1].source)) continue;
       let ctx = options.context;
-      if (!ctx) try { ctx = userPublicationContext(await backgroundAuthContext(orgId, sample.version.entered_by)); }
+      if (!ctx) try { ctx = await shared.contextOf(sample.version.entered_by); }
       catch { unresolved.push({ rule_id: ruleId, reason: "The person who last saved this rule can no longer read its inputs. Save the rule again." }); break; }
-      const read = await readInputs(ctx, orgId, definition, payee, new Set([primary[0]]));
+      const read = await readInputs(ctx, orgId, definition, payee, new Set([primary[0]]), shared.reads);
       if (!read.rows) { unresolved.push({ rule_id: ruleId, reason: read.failure! }); break; }
       const rows = read.rows;
       const schedule = definition.timezone ? null : await resolvePaySchedule(orgId, payee, definition.kind, day, layers).catch(() => null);
       const timezone = definition.timezone || text((schedule?.schedule as JsonObject | undefined)?.timezone) || "UTC";
-      const shared: JsonObject = Object.fromEntries(Object.keys(definition.inputs).filter((name) => name !== primary[0]).map((name) => [name, rows[name]!.map((row) => row.value)]));
+      const others: JsonObject = Object.fromEntries(Object.keys(definition.inputs).filter((name) => name !== primary[0]).map((name) => [name, rows[name]!.map((row) => row.value)]));
       for (const row of rows[primary[0]]!) {
         if (earned.has(`${ruleId}\u0000${row.key}`) || planned.some((entry) => entry.key === row.key)) continue;
         const expected = rowDate(row.value, definition.earned_at!, timezone);
@@ -1159,7 +1184,7 @@ export async function projectPayeeEarnings(orgId: string, payee: Assignee, optio
         if (!slot || !rule || !version || shapeOf(version.definition) !== shape) continue;
         const record = row.value as JsonObject;
         planned.push({ key: row.key, date: expected?.date || "", earned_at: expected?.instant || "", payload: { record, earned_at: expected?.instant || "" }, evidence: [],
-          project_id: definition.project ? text(readField(record, definition.project)) : "", rule, version, params: resolvedParams(version.definition, slot.params), digest: "", shared, timezone, split: null, record });
+          project_id: definition.project ? text(readField(record, definition.project)) : "", rule, version, params: resolvedParams(version.definition, slot.params), digest: "", shared: others, timezone, split: null, record });
       }
     }
     const groups = new Map<string, typeof planned>();
@@ -1193,13 +1218,13 @@ export async function projectPayeeEarnings(orgId: string, payee: Assignee, optio
  */
 export async function projectUserEarnings(orgId: string, userId: string, options: PayProjectionOptions = {}): Promise<PayProjection> {
   const me: Assignee = { type: "organization_user", id: userId };
-  const own = await projectPayeeEarnings(orgId, me, options);
+  const shared = options.shared || projectionReads(orgId), own = await projectPayeeEarnings(orgId, me, { ...options, shared });
   const earnings = [...own.earnings], unresolved = [...own.unresolved];
   const groups = (await (await import("../workforce/storage.js")).listAssignmentGroups(orgId, true)).map((group) => group as JsonObject)
     .filter((group) => (Array.isArray(group.members) ? group.members as JsonObject[] : []).some((member) => text(member.user_id) === userId && text(member.status || "active") === "active"));
   for (const group of groups) {
     const payee: Assignee = { type: "resource_group", id: text(group.id) };
-    const projection = await projectPayeeEarnings(orgId, payee, options);
+    const projection = await projectPayeeEarnings(orgId, payee, { ...options, shared });
     const of = { payee: payeeKey(payee), payee_name: projection.payee_name || text(group.name) };
     const day = projection.as_of.slice(0, 10);
     // Only a group whose pay reaches its members matters here; one paid as one keeps its earnings, and its gaps, to itself.
@@ -1226,15 +1251,16 @@ export const PAY_PROJECTION_PAYEE_LIMIT = 200;
 /** Projected totals for everyone whose pay comes from rules, for payroll managers. Reads only. */
 export async function projectOrganizationEarnings(orgId: string, options: PayProjectionOptions = {}) {
   const payees = await payeesWithPay(orgId);
-  const rows = [];
-  for (const payee of payees.slice(0, PAY_PROJECTION_PAYEE_LIMIT)) {
+  const shared = options.shared || projectionReads(orgId);
+  // A few payees at a time: a rule runs in a sandbox worker of its own, and the reads are shared.
+  const rows = await severalAtOnce(payees.slice(0, PAY_PROJECTION_PAYEE_LIMIT), 4, async (payee) => {
     try {
-      const projection = await projectPayeeEarnings(orgId, payee, options);
-      rows.push({ id: payeeKey(payee), payee, payee_name: projection.payee_name, total_cents: projection.total_cents, count: projection.earnings.length, unresolved_count: projection.unresolved.length,
-        next_expected_on: projection.earnings.find((earning) => earning.expected_on)?.expected_on || "" });
+      const projection = await projectPayeeEarnings(orgId, payee, { ...options, shared });
+      return { id: payeeKey(payee), payee, payee_name: projection.payee_name, total_cents: projection.total_cents, count: projection.earnings.length, unresolved_count: projection.unresolved.length,
+        next_expected_on: projection.earnings.find((earning) => earning.expected_on)?.expected_on || "" };
     } catch (error) {
-      rows.push({ id: payeeKey(payee), payee, payee_name: "", total_cents: 0, count: 0, unresolved_count: 1, next_expected_on: "", error: text((error as Error).message) || "The projection could not be worked out." });
+      return { id: payeeKey(payee), payee, payee_name: "", total_cents: 0, count: 0, unresolved_count: 1, next_expected_on: "", error: text((error as Error).message) || "The projection could not be worked out." };
     }
-  }
+  });
   return { projected: true as const, as_of: options.asOf || nowIso(), payees: rows, payee_count: payees.length, total_cents: rows.reduce((sum, row) => sum + row.total_cents, 0), truncated: payees.length > PAY_PROJECTION_PAYEE_LIMIT };
 }

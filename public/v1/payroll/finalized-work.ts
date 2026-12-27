@@ -13,6 +13,7 @@ import { asObject, cleanText, listAllPayrollLedgerEntries, type JsonObject } fro
 export async function finalizedWorkToPay(orgId: string, scope?: PayeeScope) {
   const completions = (await listCompletions(orgId)).filter((entry) => entry.state === "finalized")
     .filter((entry) => !scope || scope.visible(entry.assignee));
+  if (!completions.length) return []; // the ledger is long: not read for nothing
   const ids = new Set(completions.map((entry) => entry.pay_unit || entry.commitment_id)); // a payout of part of a list earns under its own row
   const earnings = new Map<string, JsonObject[]>();
   for (const entry of await listAllPayrollLedgerEntries(orgId, { exclude_void: true })) {

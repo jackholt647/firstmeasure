@@ -165,6 +165,7 @@ export async function readCrewTimeShift(orgId: string, shiftId: string) {
   return timesheetShiftView(row, events) as JsonObject;
 }
 
+/** Newest first, with each shift's events; `events: false` leaves those out, and may read up to 10,000 shifts. */
 export async function listCrewTimeShifts(orgId: string, options: JsonObject = {}) {
   ensureCrewSchema();
   const conditions = ["organization_id=?"];
@@ -173,10 +174,11 @@ export async function listCrewTimeShifts(orgId: string, options: JsonObject = {}
   if (cleanText(options.from)) { conditions.push("clocked_in_at>=?"); params.push(cleanText(options.from)); }
   if (cleanText(options.through)) { conditions.push("clocked_in_at<=?"); params.push(cleanText(options.through)); }
   if (cleanText(options.status)) { conditions.push("status=?"); params.push(cleanText(options.status)); }
-  const limit = Math.min(1000, Math.max(1, Number(options.limit || 500)));
+  const limit = Math.min(options.events === false ? 10_000 : 1000, Math.max(1, Number(options.limit || 500)));
   const rows = (await getWorkforceDatabase().prepare(`SELECT * FROM crew_time_shifts WHERE ${conditions.join(" AND ")}
     ORDER BY clocked_in_at DESC LIMIT ?`).all(...params, limit));
   if (!rows.length) return [];
+  if (options.events === false) return rows.map((row) => timesheetShiftView(row));
   const ids = rows.map((row) => cleanText(asObject(row).id));
   const placeholders = ids.map(() => "?").join(",");
   const events = (await getWorkforceDatabase().prepare(`SELECT * FROM crew_time_events WHERE organization_id=?

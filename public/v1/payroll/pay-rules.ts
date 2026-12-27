@@ -774,6 +774,25 @@ export async function resolvePaySchedule(orgId: string, payee: Assignee, earning
   };
 }
 /**
+ * The clawback cap each payee's schedule choice carries today, or null when it carries none, for one request that asks
+ * about many payees. The same answer as `resolvePaySchedule` for each of them, but the defaults and setups are read once,
+ * a payee is resolved at most once, and nobody is resolved when no choice that could cover them names a cap (the usual case).
+ */
+export function chosenClawbackCaps(orgId: string): (payee: Assignee) => Promise<number | null> {
+  const capped = (value: { schedules?: PayScheduleChoice[] }) => (value.schedules || []).some((choice) => choice.clawback_cap_percent != null);
+  let choices: Promise<{ defaults: boolean; own: Set<string> }> | null = null;
+  const found = new Map<string, Promise<number | null>>();
+  return (payee) => {
+    const key = payeeKey(payee);
+    if (!found.has(key)) found.set(key, (async () => {
+      choices ||= (async () => ({ defaults: (await listPayDefaults(orgId)).some(capped), own: new Set((await listPaySetups(orgId)).filter(capped).map((setup) => payeeKey(setup.payee))) }))();
+      const { defaults, own } = await choices;
+      return defaults || own.has(key) ? (await resolvePaySchedule(orgId, payee, "*"))?.clawback_cap_percent ?? null : null;
+    })());
+    return found.get(key)!;
+  };
+}
+/**
  * The rules that apply to a payee on one day. Plans and added rules bring
  * rules in, removals take them out, and overrides change parameters or swap
  * the formula. A rule keeps its own id as its slot even when its formula is

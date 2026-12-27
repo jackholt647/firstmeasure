@@ -139,6 +139,29 @@ export async function approvePayrollTimesheet(orgId: string, shiftId: string, in
   return approved;
 }
 
+/**
+ * Approves every shift waiting in some days, except those the caller keeps back: "approve everyone except shifts over
+ * 12 hours" is one operation, not one per shift. A shift waits when it ended and was neither approved nor rejected.
+ * What is not approved is answered with the reason; a shift that fails never stops the others.
+ */
+export async function approveWaitingTimesheets(orgId: string, input: { from: string; through: string; user_ids?: string[]; except_ids?: string[]; max_hours?: number }, actorUserId: string, manageable: (userId: string) => boolean) {
+  const people = new Set(input.user_ids || []), except = new Set(input.except_ids || []);
+  const waiting = (await listCrewTimeShifts(orgId, { from: `${input.from}T00:00:00.000Z`, through: `${input.through}T23:59:59.999Z`, status: "closed", events: false, limit: 10_000 }))
+    .map(asObject).filter((shift) => !["approved", "rejected"].includes(cleanText(shift.approval_status)))
+    .filter((shift) => (!people.size || people.has(cleanText(shift.user_id))) && manageable(cleanText(shift.user_id)));
+  const names = new Map((waiting.length ? await listDocuments(orgId, "users") : []).map((row) => [cleanText(row.id), cleanText(asObject(row.data).name || asObject(row.data).email)]));
+  const approved: JsonObject[] = [], left: JsonObject[] = [];
+  for (const shift of waiting) {
+    const seconds = Math.round(Number(shift.worked_seconds || 0));
+    const line = { id: cleanText(shift.id), user_id: cleanText(shift.user_id), name: names.get(cleanText(shift.user_id)) || cleanText(shift.user_id), clocked_in_at: cleanText(shift.clocked_in_at), clocked_out_at: cleanText(shift.clocked_out_at), worked_seconds: seconds };
+    if (except.has(line.id)) { left.push({ ...line, reason: "Left out as asked." }); continue; }
+    if (input.max_hours && seconds > input.max_hours * 3600) { left.push({ ...line, reason: `Longer than ${input.max_hours} hours.` }); continue; }
+    try { await approvePayrollTimesheet(orgId, line.id, { expected_revision: Number(shift.revision || 0) }, actorUserId); approved.push(line); }
+    catch (error) { left.push({ ...line, reason: cleanText((error as Error)?.message) || "It could not be approved." }); }
+  }
+  return { approved_count: approved.length, approved_seconds: approved.reduce((sum, line) => sum + Number(line.worked_seconds), 0), people_count: new Set(approved.map((line) => line.user_id)).size, left_count: left.length, left: left.slice(0, 200) };
+}
+
 export async function rejectPayrollTimesheet(orgId: string, shiftId: string, input: JsonObject, actorUserId: string) {
   const current = (await readCrewTimeShift(orgId, shiftId));
   assertExpectedRevision(current, input);
@@ -173,7 +196,8 @@ const inDays = (value: unknown, from: string, through: string) => {
  * unresolved, never as zero.
  *
  * Per person:
- * - `earned_cents`: hourly earnings for days in `from`..`through` (a weekly rule's earning is dated the week's last day);
+ * - `earned_cents`: hourly earnings for days in `from`..`through` (a weekly rule's earning is dated the week's last day,
+ *   and a correction the day of what it corrects, not the day it was found);
  * - `owed_cents`: hourly earnings not paid yet, whenever earned: open in the ledger, or in a pay run not paid;
  * - `paid_cents` and `last_paid_on`: what was paid for hours, by pay runs or recorded as paid outside one;
  * - `unresolved`: hourly rules that could not be worked out for them, with the reason ("Set this payee's hourly rate.");
@@ -196,7 +220,7 @@ export async function timesheetPay(orgId: string, options: { from?: string; thro
   const people = await Promise.all(payees.map(async (payee) => {
     const earnings = asObject(report.earnings.find((row) => cleanText(asObject(row.subject).id) === payee.id));
     const entries = (Array.isArray(earnings.entries) ? earnings.entries : []).map(asObject).filter((entry) => cleanText(entry.kind) === HOURLY && cleanText(entry.state) === "accrued");
-    const earned = entries.filter((entry) => !asObject(entry.off_cycle_payment).paid_on && inDays(entry.worked_at, from, through));
+    const earned = entries.filter((entry) => !asObject(entry.off_cycle_payment).paid_on && inDays(asObject(entry.basis).earned_on || entry.worked_at, from, through));
     const open = entries.reduce((sum, entry) => sum + Number(entry.remaining_cents || 0), 0);
     let inPayRuns = 0, paidByRuns = 0, lastPaid = "";
     for (const payment of (Array.isArray(earnings.payments) ? earnings.payments : []).map(asObject)) {
