@@ -3279,6 +3279,7 @@
         { label: (globalThis.PlatformLanguage?.text("money","m_1641c7d3dd9d7c","Print receipt") ?? "Print receipt"), onClick: (result) => printReceipt(result) },
         { label: workspaceText('back_to_workspace', 'Back to {workspace}'), primary: true, onClick: () => { closeModal(); void loadData(); } }
       ],
+      onClose: () => { closeModal(); void loadData(); },
       onSubmit: async (payment) => {
         if (!canManageMoney() || moneyMutationBusy()) throw new Error('You do not have permission to record this payment, or another money change is still saving.');
         const requestedOrgId = orgId();

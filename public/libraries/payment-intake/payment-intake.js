@@ -566,6 +566,7 @@
       onSuccess: typeof options.onSuccess === 'function' ? options.onSuccess : null,
       successTitle: cleanText(options.successTitle || 'Payment went through'),
       successDescription: cleanText(options.successDescription || ''),
+      onClose: typeof options.onClose === 'function' ? options.onClose : null,
       successActions: Array.isArray(options.successActions) ? options.successActions : [],
       primaryColor,
       secondaryColor,
@@ -1084,6 +1085,8 @@
     hostNode.querySelectorAll('[data-fmpi-close]').forEach((btn) => btn.addEventListener('click', () => {
       if (ctx.forwardProcessing || ctx.bankConfirming) return;
       close(ctx);
+      // Mounted inside a host's own dialog, only the host can close that dialog.
+      ctx.options.onClose?.();
     }));
     hostNode.querySelectorAll('[data-fmpi-method]').forEach((btn) => btn.addEventListener('click', () => {
       if (ctx.forwardProcessing || ctx.recordSaving) return;
