@@ -9958,7 +9958,7 @@
       host.dataset.apiAccessMounted='1';
       const load=(src)=>new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=reject;document.head.append(script);});
       try {
-        if(!window.FirstMateConnections)await load('/libraries/apps/settings/connections.js?v=20261227-gp744');
+        if(!window.FirstMateConnections)await load('/libraries/apps/settings/connections.js?v=20261227-gp744b');
         host.connectionPanel=await window.FirstMateConnections.mountAgents(host,{orgId:currentOrgId()});
       }catch(error){host.innerHTML=`<div class="cs-note">${escapeHtml(error?.message||(globalThis.PlatformLanguage?.text("api-access","section_unavailable","API & agents could not be loaded.") ?? "API & agents could not be loaded."))}</div>`;delete host.dataset.apiAccessMounted;}
     }
@@ -9970,7 +9970,7 @@
         return;
       }
       host.dataset.connectionsMounted='1';host.textContent='Loading connections…';
-      try {if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261227-gp744';script.onload=resolve;script.onerror=reject;document.head.append(script);});
+      try {if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261227-gp744b';script.onload=resolve;script.onerror=reject;document.head.append(script);});
         host.connectionPanel=await window.FirstMateConnections.mount(host,{orgId:currentOrgId()});
       }catch(error){host.textContent=error.message||'Could not load connections.';delete host.dataset.connectionsMounted;}
     }
@@ -11241,7 +11241,7 @@
           <div data-lead-sources-panel></div>
         `;
         const sourceHost=panelEmail.querySelector('[data-lead-sources-panel]');
-        (async()=>{if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261227-gp744';script.onload=resolve;script.onerror=reject;document.head.append(script);});if(sourceHost.isConnected){leadSourcesController=await window.FirstMateConnections.mountLeadSources(sourceHost,{orgId,branchId,inboxElement:panelEmail.querySelector('.cs-row')});if(!sourceHost.isConnected)leadSourcesController.destroy();else leadPane._leadSourcesController=leadSourcesController;}})().catch(error=>{sourceHost.textContent=error.message;});
+        (async()=>{if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261227-gp744b';script.onload=resolve;script.onerror=reject;document.head.append(script);});if(sourceHost.isConnected){leadSourcesController=await window.FirstMateConnections.mountLeadSources(sourceHost,{orgId,branchId,inboxElement:panelEmail.querySelector('.cs-row')});if(!sourceHost.isConnected)leadSourcesController.destroy();else leadPane._leadSourcesController=leadSourcesController;}})().catch(error=>{sourceHost.textContent=error.message;});
         $('#liCopyEmail', panelEmail)?.addEventListener('click', async () => {
           const button = $('#liCopyEmail', panelEmail);
           try {
