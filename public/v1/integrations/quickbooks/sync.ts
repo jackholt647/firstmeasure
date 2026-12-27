@@ -223,6 +223,11 @@ function address(raw: unknown) {
   const match = value.match(/^(.*?),\s*([^,]+?),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)(?:,\s*(.+))?$/);
   return match ? { Line1: match[1]!.slice(0, 500), City: match[2]!.slice(0, 255), CountrySubDivisionCode: match[3]!.toUpperCase(), PostalCode: match[4], ...(match[5] ? { Country: match[5].slice(0, 255) } : {}) } : { Line1: value.slice(0, 500) };
 }
+/** "Bill to" on QuickBooks' own copy: the person and their address. Left out, a job's invoice prints only the job's name. */
+function billToAddress(customer: Obj): Obj {
+  const name = text(customer.name), where: Obj = address(customer.address) || {}, { Line1, ...rest } = where;
+  return name ? { BillAddr: { Line1: name.slice(0, 500), ...(Line1 ? { Line2: Line1 } : {}), ...rest } } : where.Line1 ? { BillAddr: where } : {};
+}
 type Person = { key: string; name: string; first?: string; last?: string; company?: string; email?: string; phone?: string; address?: string };
 function personFromContact(c: Obj): Person {
   const org = text(c.contact_kind) === "org";
@@ -359,6 +364,7 @@ async function syncInvoice(pass: Pass, invoice: Obj) {
     const payload: Obj = {
       CustomerRef: { value: text(target.qbId) }, DocNumber: text(invoice.invoice_number).slice(0, 21), TxnDate: day(invoice.issue_date || invoice.created_at),
       ...(day(invoice.due_date) ? { DueDate: day(invoice.due_date) } : {}), Line: lines,
+      ...billToAddress(customer),
       ...(text(customer.email) ? { BillEmail: { Address: text(customer.email).slice(0, 100) } } : {}),
       ...(text(invoice.notes) ? { CustomerMemo: { value: text(invoice.notes).slice(0, 1000) } } : {}),
       PrivateNote: `FirstMate invoice ${text(invoice.invoice_number)}`.slice(0, 4000),
@@ -687,6 +693,7 @@ async function syncEstimate(pass: Pass, document: Obj) {
       CustomerRef: { value: text(target.qbId) }, TxnDate: estimateDate(document), TxnStatus: status, Line: lines,
       ...(status === "Accepted" && day(object(document.delivery).signed_at) ? { AcceptedDate: day(object(document.delivery).signed_at) } : {}),
       ...(text(document.number || document.document_number) ? { DocNumber: text(document.number || document.document_number).slice(0, 21) } : {}),
+      ...billToAddress(customer),
       ...(email.includes("@") ? { BillEmail: { Address: email.slice(0, 100) } } : {}),
       PrivateNote: `FirstMate ${text(document.document_type).replace(/_/g, " ")} ${text(document.title)}`.slice(0, 4000),
       ...placement(pass, text(document.branch_id)),
