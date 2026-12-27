@@ -177,9 +177,11 @@ test("the sample company receives customers, projects, invoices, payments, refun
   assert.equal(checkPayment.Line[0].LinkedTxn[0].TxnId, invoice.Id, "applied to the invoice it paid");
   const cardPayment = payments.find(p => p.PrivateNote.includes(card.payment.id));
   assert.equal(cardPayment.TotalAmt, 2_000);
+  assert.match(cardPayment.PrivateNote, /^Pat Smith, Card \(FirstMate /, "says whose payment it is");
 
   const [refund] = await books("RefundReceipt");
   assert.equal(refund.TotalAmt, 250);
+  assert.equal(refund.Line[0].Description, "Refund: Gutter guard not installed");
   assert.equal(refund.DepositToAccountRef.value, "4");
 
   const [deposit] = await books("Deposit");
