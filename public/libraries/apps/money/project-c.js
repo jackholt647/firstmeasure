@@ -891,7 +891,8 @@
     });
     moneyRows.sort((left, right) => (Date.parse(left.at) || 0) - (Date.parse(right.at) || 0) || (Date.parse(left.createdAt) || 0) - (Date.parse(right.createdAt) || 0) || left.key.localeCompare(right.key));
     let balance = 0;
-    moneyRows.forEach((row) => { balance += row.signed; row.balance = balance; });
+    // A payment that failed, was returned or was voided stays listed, but it is not money that came in.
+    moneyRows.forEach((row) => { row.undone = ['failed', 'returned', 'voided', 'void'].includes(row.status); if (!row.undone) balance += row.signed; row.balance = balance; });
 
     // Invoices and receipts are records: listed with their amounts, never counted in the balance.
     const records = [];
@@ -1319,6 +1320,7 @@
     const flag = attentionLabel(row);
     const amount = row.type === 'record'
       ? `<span class="mnc-amt doc">${row.amount ? escapeHtml(money(row.amount)) : '—'}</span>`
+      : row.undone ? `<span class="mnc-amt doc" style="text-decoration:line-through">${escapeHtml(money(Math.abs(row.signed)))}</span>`
       : `<span class="mnc-amt ${row.signed < 0 ? 'out' : 'in'}">${row.signed < 0 ? '−' : '+'}${escapeHtml(money(Math.abs(row.signed)))}</span>`;
     const detail = [row.categoryLabel, row.detail].filter(Boolean).join(' · ');
     const mark = (window.FirstMateQuickBooksMarks || rootWindow.FirstMateQuickBooksMarks)?.badge(quickBooksMark(row)) || '';
@@ -1347,8 +1349,8 @@
       months.get(key).rows.push(row);
     });
     return [...months.values()].map((month) => {
-      const inbound = month.rows.filter((row) => row.type === 'in' && row.signed > 0).reduce((sum, row) => sum + row.signed, 0);
-      const outbound = month.rows.filter((row) => row.type !== 'record' && row.signed < 0).reduce((sum, row) => sum - row.signed, 0);
+      const inbound = month.rows.filter((row) => row.type === 'in' && row.signed > 0 && !row.undone).reduce((sum, row) => sum + row.signed, 0);
+      const outbound = month.rows.filter((row) => row.type !== 'record' && row.signed < 0 && !row.undone).reduce((sum, row) => sum - row.signed, 0);
       const label = month.key === 'undated' ? 'No date' : month.date.toLocaleDateString(undefined, { month:'long', year:'numeric' });
       return `<div class="mnc-month" data-mnc-key="month-${month.key}"><span>${escapeHtml(label)}</span><span>${inbound ? `<b class="in">+${escapeHtml(money(inbound))}</b>` : ''}${outbound ? `<b>−${escapeHtml(money(outbound))}</b>` : ''}</span></div>${month.rows.map(ledgerRowHtml).join('')}`;
     }).join('');

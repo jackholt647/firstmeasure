@@ -1100,7 +1100,7 @@ export async function refundPayment(orgId: string, paymentId: string, input: Jso
     metadata: { kind: "payment_transaction", project_id: cleanText(original.project_id), direction: "inbound", payment_kind: cleanText(original.kind), status: nextStatus }
   }, { replace: true });
   await recordLedger(orgId, refund, "payment.refunded", [{ account: "sales_returns", debit_cents: amount, credit_cents: 0 }, { account: "cash", debit_cents: 0, credit_cents: amount }]);
-  await recordPaymentEvent(orgId, "payment.refunded", { project_id: cleanText(original.project_id), payment_id: paymentId, refund_id: cleanText(refund.id), amount_cents: amount }, ctx);
+  await recordPaymentEvent(orgId, "payment.refunded", { project_id: cleanText(original.project_id), payment_id: paymentId, refund_id: cleanText(refund.id), amount_cents: amount, reason: cleanText(input.reason) }, ctx);
   await emitWorkEvent({
     organization_id: orgId,
     branch_id: cleanText(original.branch_id || "default"),
