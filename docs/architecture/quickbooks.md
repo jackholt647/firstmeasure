@@ -246,7 +246,9 @@ and in the Invoices tab, and its details link to it there. `GET /quickbooks/mark
 - **Re-sending.** A record is written again only when what we would send changes, as a sparse update. A stale
   SyncToken is read again once. Writes carry a request id derived from the record and its content, so a retried write
   returns the first result instead of a second record.
-- **Failures.** One refused record does not stop the pass. QuickBooks being down, rate limits and an expired sign-in
+- **Failures.** One refused record does not stop the pass. The usual refusals (an email address, closed books, a number already used) are
+  shown in plain words with what to do (`plainRefusal` in `client.ts`, applied when read; the link keeps QuickBooks' own text).
+  An address QuickBooks would refuse is left off invoices, estimates and orders (`billEmail`), so only the contact itself fails. QuickBooks being down, rate limits and an expired sign-in
   do stop it, with backoff (6 h when the person must reconnect).
 - **The view.** The widget Sync filtered to **Needs attention**: refused records with their reason and **Try again**, and
   flagged ones.
