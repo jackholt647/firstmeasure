@@ -47,6 +47,7 @@ import { quickbooksDefaultsKind } from "./quickbooks_defaults.js";
 import { scheduleLayerKind } from "./schedule_layer.js";
 import { documentWidgetKind } from "./document_widget.js";
 import { canvassingOutcomesKind } from "./canvassing_outcomes.js";
+import { collectionViewKind } from "./collection_view.js";
 
 /**
  * Every config library kind, registered once. One import and one call per kind file; a kind's file belongs to the
@@ -104,4 +105,5 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(quickbooksDefaultsKind);
   registerLibraryKind(scheduleLayerKind);
   registerLibraryKind(canvassingOutcomesKind);
+  registerLibraryKind(collectionViewKind);
 }

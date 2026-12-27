@@ -5,6 +5,10 @@
  * what they are paid (service.ts `planDeductions`), in full up to what that run pays them; what is left waits for
  * the run after. The earnings report counts it as paid (earnings.ts), so a payee's earned total is unchanged.
  *
+ * A payment may name the back pay it settles (`entry_id`, a correction pay_review lists under `off_cycle`). It then pays
+ * all of it, on the same schedule, so the run that would have paid the correction takes the payment off; while the
+ * payment stands, the correction is no longer listed as waiting and cannot be paid again.
+ *
  * A recorded payment that no pay run has taken off yet can be removed (the entry is voided, as any unused ledger
  * entry can be). Once a run has taken any of it off, it stays: correct it with an adjustment.
  */
@@ -13,7 +17,7 @@ import { z } from "zod";
 import { readAssignee } from "../labor/assignees.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { PAY_RULE_KINDS } from "./pay-rules.js";
-import { isOffCyclePayment, recordPayrollLedgerEntries } from "./service.js";
+import { correctionsPaidOutsideRuns, isOffCyclePayment, recordPayrollLedgerEntries } from "./service.js";
 import { PAYROLL_PAYEE_TYPES, isoDateSchema } from "./schemas.js";
 import {
   asObject, cleanText, generatedId, getPayrollDatabase, listAllPayrollLedgerEntries, nowIso, readPayrollLedgerEntry, voidPayrollLedgerEntry,
@@ -27,12 +31,27 @@ export const offCyclePaymentInputSchema = z.object({
   amount_cents: z.number().int().positive().max(100_000_000_00),
   /** The day it was paid. Not in the future. */
   paid_on: isoDateSchema,
+  /** The back pay this payment settles: a ledger entry pay_review lists under `off_cycle`, for the whole amount left of it. */
+  entry_id: z.string().trim().min(1).max(200).optional(),
   reference: z.string().trim().max(300).optional(),
   note: z.string().trim().max(1000).optional()
 }).strict();
 export type OffCyclePaymentInput = z.infer<typeof offCyclePaymentInputSchema>;
 
 type Actor = { userId: string; name?: string };
+
+/** The open back pay a payment says it settles, or a refusal. Called again under the payroll lock before the payment is written. */
+async function backPayToSettle(orgId: string, input: OffCyclePaymentInput) {
+  const entry = await readPayrollLedgerEntry(orgId, input.entry_id!).catch(() => null);
+  const metadata = asObject(entry?.metadata), payee = asObject(entry?.payee);
+  if (!entry || metadata.source !== "pay_rule" || metadata.off_cycle_requested !== true || cleanText(payee.type) !== input.payee.type || cleanText(payee.id) !== input.payee.id || entry.kind !== input.kind) {
+    throw badRequest("off_cycle_back_pay_unknown", "That back pay is not this person's. Reload and choose it again.");
+  }
+  if ((await correctionsPaidOutsideRuns(orgId)).has(entry.id)) throw conflict("off_cycle_back_pay_paid", "This back pay is already recorded as paid. If that was a mistake, remove that payment first.");
+  if (entry.state !== "accrued" || entry.remaining_cents <= 0) throw conflict("off_cycle_back_pay_closed", "This back pay is no longer waiting: a pay run already has it, or it was taken back.");
+  if (entry.remaining_cents !== input.amount_cents) throw badRequest("off_cycle_back_pay_amount", `This back pay is ${(entry.remaining_cents / 100).toFixed(2)} ${entry.currency}. Record the payment for exactly that amount.`, { amount_cents: entry.remaining_cents });
+  return entry;
+}
 
 export async function recordOffCyclePayment(orgId: string, value: unknown, actor: Actor) {
   const input = offCyclePaymentInputSchema.parse(value);
@@ -43,11 +62,14 @@ export async function recordOffCyclePayment(orgId: string, value: unknown, actor
   const classification = cleanText(asObject(found.record).worker_classification);
   const workerType = input.payee.type === "organization_connection" ? "subcontractor"
     : classification === "independent_contractor" || classification === "subcontractor" ? classification : "employee";
+  const settles = input.entry_id ? await backPayToSettle(orgId, input) : null;
   const id = generatedId("offcycle");
   const recordedAt = nowIso();
   const [entry] = await recordPayrollLedgerEntries(orgId, [{
     payee: { type: input.payee.type, id: input.payee.id, name: found.name, worker_type: workerType as "employee" },
     kind: input.kind,
+    // Taken off by the run that would have paid it, in its currency.
+    ...(settles ? { schedule_id: settles.schedule_id, currency: settles.currency } : {}),
     subgroup: "off_cycle",
     state: "accrued",
     amount_cents: -input.amount_cents,
@@ -60,11 +82,11 @@ export async function recordOffCyclePayment(orgId: string, value: unknown, actor
     metadata: {
       off_cycle_payment: {
         id, paid_on: input.paid_on, amount_cents: input.amount_cents, kind: input.kind,
-        reference: input.reference || "", note: input.note || "",
+        ...(settles ? { entry_id: settles.id } : {}), reference: input.reference || "", note: input.note || "",
         recorded_by_user_id: actor.userId, recorded_by_name: cleanText(actor.name), recorded_at: recordedAt
       }
     }
-  } as never]);
+  } as never], settles ? async () => { await backPayToSettle(orgId, input); } : undefined);
   return offCycleView(entry as JsonObject, []);
 }
 
@@ -89,6 +111,7 @@ function offCycleView(entry: JsonObject, uses: Use[]) {
     waiting_cents: removed ? 0 : amount - subtracted,
     status: removed ? "removed" : !subtracted ? "waiting" : subtracted < amount ? "partly_subtracted" : "subtracted",
     paid_on: cleanText(payment.paid_on),
+    entry_id: cleanText(payment.entry_id),
     reference: cleanText(payment.reference),
     note: cleanText(payment.note),
     recorded_by_name: cleanText(payment.recorded_by_name),

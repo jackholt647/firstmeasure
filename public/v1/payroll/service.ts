@@ -3,7 +3,7 @@ import type { SqlStore } from "../platform/sql_store.js";
 import { badRequest, conflict } from "../platform/errors.js";
 import { payrollEligibleAt, payrollOccurrence, payrollOccurrences } from "./schedule.js";
 import { payrollPayeeType, type PayrollLedgerEntryInput, type PayrollPayeeRef } from "./schemas.js";
-import { resolvePaySchedule } from "./pay-rules.js";
+import { chosenClawbackCaps, resolvePaySchedule } from "./pay-rules.js";
 import {
   asArray,
   asObject,
@@ -132,10 +132,11 @@ async function normalizedLedgerInput(orgId: string, inputValue: PayrollLedgerEnt
   } as PayrollLedgerEntryInput & JsonObject;
 }
 
-export async function recordPayrollLedgerEntries(orgId: string, inputs: Array<PayrollLedgerEntryInput & JsonObject>) {
+/** `check` runs inside the transaction, under the organization's payroll lock, before anything is written: it throws to refuse. */
+export async function recordPayrollLedgerEntries(orgId: string, inputs: Array<PayrollLedgerEntryInput & JsonObject>, check?: () => Promise<void>) {
   // Which schedule pays each entry is read before the transaction opens: it reads the payees' own records, which live in other stores.
   const normalized = await Promise.all(inputs.map((input) => normalizedLedgerInput(orgId, input)));
-  return (await withPayrollTransaction(async () => (await Promise.all(normalized.map(async (input) => (await upsertPayrollLedgerEntry(orgId, input))))), orgId));
+  return (await withPayrollTransaction(async () => { await check?.(); return Promise.all(normalized.map(async (input) => (await upsertPayrollLedgerEntry(orgId, input)))); }, orgId));
 }
 
 function storedEntryInput(entry: JsonObject) {
@@ -231,6 +232,12 @@ export function isOffCyclePayment(entry: JsonObject) {
   return cleanText(entry.subgroup) === "off_cycle" && Object.keys(asObject(asObject(entry.metadata).off_cycle_payment)).length > 0;
 }
 
+/** The corrections a recorded payment settles (`off_cycle_payment.entry_id`), while that payment has not been removed. */
+export async function correctionsPaidOutsideRuns(orgId: string): Promise<Set<string>> {
+  const payments = await listAllPayrollLedgerEntries(orgId, { subgroup: "off_cycle", exclude_void: true, metadata_key: "entry_id" });
+  return new Set(payments.map((entry) => cleanText(asObject(entry.metadata.off_cycle_payment).entry_id)).filter(Boolean));
+}
+
 /**
  * What deductions may come off: the check's earnings. Reimbursements give back what a person spent and are paid in
  * full; payments made outside a pay run, clawbacks and other negative entries never reduce them, and whatever the
@@ -259,21 +266,24 @@ function planDeductions(gross: number, negatives: JsonObject[], capPercent: numb
   return { plan, off_cycle_cents: offCycle, clawback_cents: clawback, deduction_cents: offCycle + clawback };
 }
 
-/** How much of one check a clawback may take: the payee's schedule choice may override the schedule's own cap. */
-async function clawbackCap(orgId: string, schedule: JsonObject, payee: PayrollPayeeRef, earningKind = "*") {
-  const chosen = (await resolvePaySchedule(orgId, { type: payee.type, id: payee.id }, earningKind));
-  const value = chosen?.clawback_cap_percent ?? schedule.clawback_cap_percent ?? 100;
-  return Math.max(0, Math.min(100, Number(value)));
+/**
+ * How much of one check a clawback may take: the payee's schedule choice may override the schedule's own cap. Made once
+ * for a preview or a run, so a payee paid on many dates is looked up once.
+ */
+type ClawbackCaps = (schedule: JsonObject, payee: PayrollPayeeRef) => Promise<number>;
+function clawbackCaps(orgId: string): ClawbackCaps {
+  const chosen = chosenClawbackCaps(orgId);
+  return async (schedule, payee) => Math.max(0, Math.min(100, Number(await chosen({ type: payee.type, id: payee.id }) ?? schedule.clawback_cap_percent ?? 100)));
 }
 
-async function previewPayee(orgId: string, schedule: JsonObject, entries: PreviewEntry[], projected: boolean) {
+function previewPayee(entries: PreviewEntry[], projected: boolean, capPercent: number) {
   const positives = entries.filter((entry) => entry.remaining_cents > 0 && (cleanText(entry.state) === "projected") === projected);
   const negatives = entries.filter((entry) => entry.remaining_cents < 0 && (
     projected ? true : cleanText(entry.state) !== "projected"
   ));
   const gross = positives.reduce((sum, entry) => sum + entry.remaining_cents, 0);
   const payee = entryPayee(entries[0] || {});
-  const deductions = planDeductions(deductibleCents(positives), negatives, await clawbackCap(orgId, schedule, payee));
+  const deductions = planDeductions(deductibleCents(positives), negatives, capPercent);
   const deduction = deductions.deduction_cents;
   const subgroups: Record<string, number> = {};
   for (const entry of positives) {
@@ -303,13 +313,25 @@ export async function upcomingPayroll(orgId: string, options: JsonObject = {}) {
   const from = cleanText(options.from || isoDate(today));
   const through = cleanText(options.through || options.to || isoDate(addDays(today, 90)));
   const includeProjected = options.include_projected !== false && cleanText(options.include_projected) !== "0";
-  const schedules = (await listPayrollSchedules(orgId, false));
-  const existingBatches = (await listPayrollBatches(orgId, { from, through, limit: 500 }));
+  // Everything open is read once and shared out by schedule: every screen waits for this answer.
+  const [schedules, existingBatches, open] = await Promise.all([
+    listPayrollSchedules(orgId, false), listPayrollBatches(orgId, { from, through, limit: 500 }), listAllPayrollLedgerEntries(orgId, { open_only: true })
+  ]);
+  const caps = clawbackCaps(orgId);
+  const bySchedule = new Map<string, typeof open>();
+  for (const entry of open) {
+    const scheduleId = cleanText(entry.schedule_id);
+    if (!bySchedule.has(scheduleId)) bySchedule.set(scheduleId, []);
+    bySchedule.get(scheduleId)!.push(entry);
+  }
+  // Where a cap has to be resolved per payee, several at a time; the loop below then finds them known.
+  const payees = [...new Map(open.map((entry) => entryPayee(entry)).map((payee) => [`${payee.type}:${payee.id}`, payee])).values()];
+  for (let at = 0; at < payees.length; at += 8) await Promise.all(payees.slice(at, at + 8).map((payee) => caps({}, payee)));
   const upcoming: JsonObject[] = [];
   const diagnostics: JsonObject[] = [];
 
   for (const schedule of schedules) {
-    const entries = (await listAllPayrollLedgerEntries(orgId, { schedule_id: schedule.id, open_only: true }))
+    const entries = (bySchedule.get(schedule.id) || [])
       .filter((entry) => cleanText(entry.state) === "accrued" || (includeProjected && cleanText(entry.state) === "projected"))
       .map((entry) => ({ ...entry, remaining_cents: Number(entry.remaining_cents || 0) } as PreviewEntry));
     for (const occurrence of payrollOccurrences(schedule, from, through)) {
@@ -326,12 +348,14 @@ export async function upcomingPayroll(orgId: string, options: JsonObject = {}) {
       for (const entry of eligible) {
         const payee = entryPayee(entry);
         const key = `${payee.type}:${payee.id}`;
-        groups.set(key, [...(groups.get(key) || []), entry]);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key)!.push(entry);
       }
       const items: JsonObject[] = [];
       for (const group of groups.values()) {
-        const accrued = (await previewPayee(orgId, schedule, group, false));
-        const projected = includeProjected ? (await previewPayee(orgId, schedule, group, true)) : { gross_cents: 0, deduction_cents: 0, net_cents: 0, subgroup_totals: {}, entry_count: 0 };
+        const cap = await caps(schedule, entryPayee(group[0]!));
+        const accrued = previewPayee(group, false, cap);
+        const projected = includeProjected ? previewPayee(group, true, cap) : { gross_cents: 0, deduction_cents: 0, net_cents: 0, subgroup_totals: {}, entry_count: 0 };
         if (!accrued.entry_count && !projected.entry_count) continue;
         items.push({
           payee: accrued.payee,
@@ -356,8 +380,7 @@ export async function upcomingPayroll(orgId: string, options: JsonObject = {}) {
       });
     }
   }
-  // Asked of the database directly: reading the oldest open entries and filtering here missed unassigned ones in a long ledger.
-  const unassigned = (await listAllPayrollLedgerEntries(orgId, { open_only: true, unassigned_only: true }));
+  const unassigned = bySchedule.get("") || [];
   if (unassigned.length) diagnostics.push({ code: "unassigned_entries", count: unassigned.length, entry_ids: unassigned.slice(0, 50).map((entry) => entry.id) });
   upcoming.sort((left, right) => cleanText(left.pay_date).localeCompare(cleanText(right.pay_date)) || cleanText(asObject(left.schedule).name).localeCompare(cleanText(asObject(right.schedule).name)));
   return { from, through, schedules, upcoming, diagnostics };
@@ -403,13 +426,13 @@ export function isBillItem(item: JsonObject) {
   return cleanText(asObject(item.metadata).paid_through) === "payables" && billAmountCents(item) > 0;
 }
 
-async function insertBatchItem(db: SqlStore, orgId: string, batchId: string, group: JsonObject[], schedule: JsonObject, payDate = "", routes?: PayeeRoutes) {
+async function insertBatchItem(db: SqlStore, orgId: string, batchId: string, group: JsonObject[], schedule: JsonObject, caps: ClawbackCaps, payDate = "", routes?: PayeeRoutes) {
   const payee = entryPayee(group[0] || {});
   const positives = group.filter((entry) => Number(entry.remaining_cents || 0) > 0);
   const negatives = group.filter((entry) => Number(entry.remaining_cents || 0) < 0);
   const gross = positives.reduce((sum, entry) => sum + Number(entry.remaining_cents || 0), 0);
   if (gross <= 0) return null;
-  const deductions = planDeductions(deductibleCents(positives), negatives, await clawbackCap(orgId, schedule, payee));
+  const deductions = planDeductions(deductibleCents(positives), negatives, await caps(schedule, payee));
   const deduction = deductions.deduction_cents;
   const subgroupTotals: Record<string, number> = {};
   for (const entry of positives) {
@@ -470,6 +493,9 @@ export async function createPayrollBatch(orgId: string, input: JsonObject, actor
       const found = new Set(entries.map((entry) => cleanText(entry.id)));
       const missing = asArray(input.entry_ids).map(cleanText).filter((id) => !found.has(id));
       if (missing.length) throw badRequest("off_cycle_entries_ineligible", "One or more selected earnings are unavailable or ineligible.", { entry_ids: missing });
+      // A run of chosen earnings does not take the payment off, so one already paid must not be chosen.
+      const paid = await correctionsPaidOutsideRuns(orgId), twice = [...found].filter((id) => paid.has(id));
+      if (twice.length) throw badRequest("off_cycle_entries_paid", "One or more selected earnings are already recorded as paid outside a pay run.", { entry_ids: twice });
     }
     const groups = new Map<string, JsonObject[]>();
     for (const entry of entries) {
@@ -486,8 +512,9 @@ export async function createPayrollBatch(orgId: string, input: JsonObject, actor
     let employeeTotal = 0;
     let subcontractorTotal = 0;
     let itemCount = 0;
+    const caps = clawbackCaps(orgId);
     for (const group of groups.values()) {
-      const item = (await insertBatchItem(db, orgId, batchId, group, schedule, cleanText(occurrence.pay_date), routes));
+      const item = (await insertBatchItem(db, orgId, batchId, group, schedule, caps, cleanText(occurrence.pay_date), routes));
       if (!item) continue;
       itemCount += 1;
       if (item.worker_type !== "employee") subcontractorTotal += item.net_cents;
@@ -539,8 +566,9 @@ async function rebuildDraftPayrollBatch(orgId: string, batch: JsonObject, routes
     let employeeTotal = 0;
     let subcontractorTotal = 0;
     let itemCount = 0;
+    const caps = clawbackCaps(orgId);
     for (const group of groups.values()) {
-      const item = (await insertBatchItem(db, orgId, cleanText(batch.id), group, schedule, cleanText(batch.pay_date), routes));
+      const item = (await insertBatchItem(db, orgId, cleanText(batch.id), group, schedule, caps, cleanText(batch.pay_date), routes));
       if (!item) continue;
       itemCount += 1;
       if (item.worker_type === "employee") employeeTotal += item.net_cents;

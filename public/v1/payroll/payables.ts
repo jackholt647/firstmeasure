@@ -250,7 +250,7 @@ export async function listPayrollBills(orgId: string, scope: PayeeScope, options
   const payables = await payrollBillPayables(orgId);
   const runs = new Map<string, JsonObject>();
   const runOf = async (id: string) => {
-    if (!runs.has(id)) runs.set(id, await readPayrollBatch(orgId, id).catch(() => ({}) as JsonObject));
+    if (!runs.has(id)) runs.set(id, await readPayrollBatch(orgId, id, { without_entries: true }).catch(() => ({}) as JsonObject));
     return runs.get(id)!;
   };
   const status = cleanText(options.status || "open");

@@ -181,7 +181,7 @@ export function payRuleExports(): Record<string, DataExport> {
       read: async (ctx, ref) => { const value = await listPayUnits(ctx.organizationId, payeeOf(ref.target)); return { value, revision: revision(value) }; } },
     pay_unresolved: { description: "Every earning that could not be worked out at the last refresh, for every payee: the payee and their name, the rule, the record or period (or `whole_rule` when the rule could not read its inputs at all) and the reason. An unresolved earning is not zero.", schema: list, schemaVersion: "1", access: manage,
       read: async (ctx) => { const scope = payeeScope(ctx.auth); const value = (await listUnresolvedPay(ctx.organizationId)).filter((item) => scope.visible(item.payee)); return { value, revision: revision(value) }; } },
-    pay_review: { description: "Corrections waiting on a person: `held` (projected ledger entries held for review; accrue to accept, payroll.correction.decline to refuse) and `off_cycle` (back pay asked to go on an off-cycle run and not yet in one).", schema: loose, schemaVersion: "1", access: manage,
+    pay_review: { description: "Corrections waiting on a person: `held` (projected ledger entries held for review; accrue to accept, payroll.correction.decline to refuse) and `off_cycle` (back pay asked to be paid outside a pay run and neither in one nor recorded as paid: payroll.offCycle.record with its id as `entry_id` settles it).", schema: loose, schemaVersion: "1", access: manage,
       read: async (ctx) => {
         // Payees of branches the viewer cannot see are left out (docs/architecture/branches.md).
         const scope = payeeScope(ctx.auth), review = await listPayReview(ctx.organizationId);

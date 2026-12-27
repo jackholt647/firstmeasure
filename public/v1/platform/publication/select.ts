@@ -114,7 +114,15 @@ export function selectionSupport(ref: Pick<SourceRef, "provider" | "export" | "v
   return { selectable: !!(exported.select || exported.list || exported.schema.type === "array"), indexed: !!exported.select };
 }
 
-export async function selectPublishedData(ctx: PublicationContext, ref: SourceRef, input: unknown): Promise<SelectionResult> {
+type Scanned = { failed: DataResult } | { rows: Record<string, unknown>[] };
+/**
+ * Whole collections already read for one request, so many selections over the same source (one per payee, say) read it
+ * once. Kept per reader (the context decides what may be seen) and thrown away with the request.
+ */
+export type SelectionReads = WeakMap<PublicationContext, Map<string, Promise<Scanned>>>;
+export const selectionReads = (): SelectionReads => new WeakMap();
+
+export async function selectPublishedData(ctx: PublicationContext, ref: SourceRef, input: unknown, reads?: SelectionReads): Promise<SelectionResult> {
   try {
     const selection = normalizeSelection(input);
     if (ref.provider.startsWith("external.")) await (await import("../../integrations/publication.js")).loadConnectionPublications(ctx.organizationId);
@@ -137,26 +145,33 @@ export async function selectPublishedData(ctx: PublicationContext, ref: SourceRe
       rows = result.items.map(asRow).map(selected);
       sourceRevision = result.revision || "";
     } else {
-      const items: unknown[] = [];
-      if (exported.list) {
-        let cursor: string | undefined;
-        let pages = 0;
-        do {
-          const page = await exported.list(ctx, ref, { limit: SCAN_PAGE, cursor });
-          if (page.items.length > SCAN_PAGE) throw badRequest("source_page_overflow", "Provider exceeded its page limit.");
-          items.push(...page.items);
-          cursor = page.nextCursor;
-          if (cursor && ++pages >= SCAN_PAGES) throw badRequest("selection_scan_limit", `This source has more than ${SCAN_PAGE * SCAN_PAGES} rows and no index for selections yet. Narrow the source arguments.`);
-        } while (cursor);
-      } else {
-        const whole = await exported.read(ctx, ref);
-        if ("status" in whole) return whole;
-        if (exported.schema.type !== "array" || !Array.isArray(whole.value)) throw badRequest("source_not_selectable", "This export does not publish a collection.");
-        items.push(...whole.value);
-      }
-      scanned = items.length;
+      const scan = async (): Promise<Scanned> => {
+        const items: unknown[] = [];
+        if (exported.list) {
+          let cursor: string | undefined;
+          let pages = 0;
+          do {
+            const page = await exported.list(ctx, ref, { limit: SCAN_PAGE, cursor });
+            if (page.items.length > SCAN_PAGE) throw badRequest("source_page_overflow", "Provider exceeded its page limit.");
+            items.push(...page.items);
+            cursor = page.nextCursor;
+            if (cursor && ++pages >= SCAN_PAGES) throw badRequest("selection_scan_limit", `This source has more than ${SCAN_PAGE * SCAN_PAGES} rows and no index for selections yet. Narrow the source arguments.`);
+          } while (cursor);
+        } else {
+          const whole = await exported.read(ctx, ref);
+          if ("status" in whole) return { failed: whole };
+          if (exported.schema.type !== "array" || !Array.isArray(whole.value)) throw badRequest("source_not_selectable", "This export does not publish a collection.");
+          items.push(...whole.value);
+        }
+        return { rows: items.map(asRow) };
+      };
+      const known = reads && (reads.get(ctx) || reads.set(ctx, new Map()).get(ctx)!), key = known ? contentHash(ref) : "";
+      if (known && !known.has(key)) known.set(key, scan());
+      const read = await (known ? known.get(key)! : scan());
+      if ("failed" in read) return read.failed as Exclude<DataResult, { status: "ready" }>;
+      scanned = read.rows.length;
       const now = selection.asOf || new Date().toISOString();
-      rows = items.map(asRow).filter((row) => rowInSelection(row, selection, now)).map(selected);
+      rows = read.rows.filter((row) => rowInSelection(row, selection, now)).map(selected);
     }
     if (rows.length > selection.limit) throw badRequest("selection_too_large", `The selection matches more than ${selection.limit} rows. Narrow it or raise its limit.`);
     const order = selection.orderBy;

@@ -57,7 +57,8 @@ function basisOf(entry: JsonObject) {
     else if (typeof value === "boolean") details[key] = value;
     else if (typeof value === "string" && value.length <= 200) details[key] = value;
   }
-  return { rule_id: cleanText(rule.rule_id), unit: cleanText(rule.unit), details };
+  // `earned_on` is the day it was worked for; a correction is posted, and dated, when it was found.
+  return { rule_id: cleanText(rule.rule_id), unit: cleanText(rule.unit), earned_on: cleanText(rule.earned_on), details };
 }
 
 function publicEntry(value: unknown) {

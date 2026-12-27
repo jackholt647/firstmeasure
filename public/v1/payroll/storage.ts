@@ -392,9 +392,10 @@ function ledgerEntryView(rowValue: unknown) {
   };
 }
 
+// The allocation index starts with the organization: without it in the match, Postgres reads every allocation there is for each entry.
 function ledgerSelect() {
   return `SELECT l.*, COALESCE((SELECT SUM(a.applied_cents) FROM payroll_allocations a
-    JOIN payroll_batches b ON b.id=a.batch_id WHERE a.ledger_entry_id=l.id AND b.status<>'void'), 0) AS applied_cents
+    JOIN payroll_batches b ON b.id=a.batch_id WHERE a.organization_id=l.organization_id AND a.ledger_entry_id=l.id AND b.status<>'void'), 0) AS applied_cents
     FROM payroll_ledger_entries l`;
 }
 
@@ -425,6 +426,8 @@ function ledgerConditions(orgId: string, options: JsonObject) {
   // Whole eligible days (YYYY-MM-DD), the way the earnings reports and exports compare them.
   if (cleanText(options.eligible_day_from)) { conditions.push("substr(l.eligible_at, 1, 10)>=?"); params.push(cleanText(options.eligible_day_from)); }
   if (cleanText(options.eligible_day_through)) { conditions.push("substr(l.eligible_at, 1, 10)<=?"); params.push(cleanText(options.eligible_day_through)); }
+  // Only entries whose metadata names this key: narrows a long ledger in the database; the caller still checks the value.
+  if (cleanText(options.metadata_key)) { conditions.push("l.metadata_json LIKE ?"); params.push(`%"${cleanText(options.metadata_key)}"%`); }
   if (options.exclude_projected === true) conditions.push("l.state<>'projected'");
   if (options.exclude_void === true) conditions.push("l.state<>'void'");
   if (options.unassigned_only === true) conditions.push("(l.schedule_id IS NULL OR l.schedule_id='')");
@@ -435,7 +438,7 @@ function ledgerConditions(orgId: string, options: JsonObject) {
   }
   if (options.open_only === true || cleanText(options.open_only) === "1") {
     conditions.push(`l.state<>'void' AND (l.amount_cents - COALESCE((SELECT SUM(a2.applied_cents) FROM payroll_allocations a2
-      JOIN payroll_batches b2 ON b2.id=a2.batch_id WHERE a2.ledger_entry_id=l.id AND b2.status<>'void'), 0)) <> 0`);
+      JOIN payroll_batches b2 ON b2.id=a2.batch_id WHERE a2.organization_id=l.organization_id AND a2.ledger_entry_id=l.id AND b2.status<>'void'), 0)) <> 0`);
   }
   return { conditions, params };
 }
@@ -760,10 +763,11 @@ async function withPayrollBatchItems(orgId: string, batches: ReturnType<typeof b
   return batches.map((batch) => ({ ...batch, items: itemsByBatch.get(batch.id) || [] }));
 }
 
-export async function readPayrollBatch(orgId: string, batchId: string) {
+/** One pay run. `without_entries` keeps who is paid what and leaves out the earnings each is paid from. */
+export async function readPayrollBatch(orgId: string, batchId: string, options: { without_entries?: boolean } = {}) {
   const row = (await getPayrollDatabase().prepare("SELECT * FROM payroll_batches WHERE organization_id=? AND id=?").get(orgId, batchId));
   if (!row) throw notFound("payroll_batch_not_found", "Payroll batch was not found.");
-  return (await withPayrollBatchItems(orgId, [batchView(row)]))[0]!;
+  return (await withPayrollBatchItems(orgId, [batchView(row)], options.without_entries === true))[0]!;
 }
 
 /**
