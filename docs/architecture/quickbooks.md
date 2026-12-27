@@ -97,7 +97,7 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
 | Invoice voided | The invoice is **voided** there. |
 | Customer payment (settled) | **Payment**. |
 | Payment failed, returned or voided | The payment is **voided** there. |
-| Refund | **RefundReceipt**: from the refunds account, on the sales item. |
+| Refund | **RefundReceipt**: from the refunds account, on the sales item, with its reason. FirstMate counts a refunded amount as owed again; QuickBooks leaves the invoice paid and counts the refund as less income. Paid again, it is a payment not applied to anything there (a credit). |
 | Processor payout (arrived) | **Deposit**. |
 | Estimate document (proposal, change order), accepted or sent | **Estimate**, `TxnStatus` Pending, Accepted, Rejected (declined) or Closed (expired). |
 | Material order or ledger order | **PurchaseOrder** to the supplier's **Vendor**. |

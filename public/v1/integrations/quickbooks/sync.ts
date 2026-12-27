@@ -395,6 +395,8 @@ function referenceNumber(payment: Obj) {
   return text(check?.[1] || method.last4 || "").slice(0, 21);
 }
 
+const payerName = (payment: Obj, invoice: Obj | null) => object(invoice?.customer).name || object(payment.contact_ref).name;
+
 async function syncPayment(pass: Pass, payment: Obj) {
   const ourId = text(payment.id), link = await readLink(pass.org, pass.acct, "payment", ourId), status = text(payment.status);
   if (PAYMENT_UNDONE.has(status)) {
@@ -429,7 +431,8 @@ async function syncPayment(pass: Pass, payment: Obj) {
       CustomerRef: { value: text(target.qbId) }, TotalAmt: dollars(payment.amount_cents), TxnDate: day(payment.received_at || payment.created_at),
       DepositToAccountRef: { value: pass.settings.accounts.deposit }, Line: lines, ...paymentMethod(pass, object(payment.method)),
       ...(referenceNumber(payment) ? { PaymentRefNum: referenceNumber(payment) } : {}),
-      PrivateNote: `FirstMate payment ${ourId}`.slice(0, 4000),
+      // QuickBooks copies this onto the payment's line in the bank deposit, so it says whose payment it is.
+      PrivateNote: `${[text(payerName(payment, customerSource)), text(object(payment.method).label)].filter(Boolean).join(", ") || "Payment"} (FirstMate ${ourId})`.slice(0, 4000),
     };
     return put(pass, "payment", ourId, payload, link);
   });
@@ -445,10 +448,11 @@ async function syncRefund(pass: Pass, refund: Obj) {
   const original = pass.transactions.find(t => text(t.id) === text(object(refund.metadata).related_payment_id));
   const source = original || refund;
   const target = await billTo(pass, text(object(source.contact_ref).id || source.customer_id), object(source.contact_ref), text(source.project_id || refund.project_id));
+  const reason = text(object(refund.metadata).refund_reason || refund.notes);
   return step(pass, "refund", ourId, async () => {
     const payload: Obj = {
       CustomerRef: { value: text(target.qbId) }, TxnDate: day(refund.received_at || refund.created_at), DepositToAccountRef: { value: pass.settings.accounts.refunds },
-      Line: [{ DetailType: "SalesItemLineDetail", Amount: dollars(refund.amount_cents), Description: text(refund.notes || "Refund").slice(0, 4000), SalesItemLineDetail: { ItemRef: { value: pass.settings.items.sales }, Qty: 1, UnitPrice: dollars(refund.amount_cents) } }],
+      Line: [{ DetailType: "SalesItemLineDetail", Amount: dollars(refund.amount_cents), Description: `Refund${reason ? `: ${reason}` : ""}`.slice(0, 4000), SalesItemLineDetail: { ItemRef: { value: pass.settings.items.sales }, Qty: 1, UnitPrice: dollars(refund.amount_cents) } }],
       ...paymentMethod(pass, object(refund.method)), PrivateNote: `FirstMate refund ${ourId}`.slice(0, 4000),
     };
     return put(pass, "refund", ourId, payload, link);
