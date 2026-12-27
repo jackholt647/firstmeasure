@@ -1135,9 +1135,10 @@ export async function settlePendingPayment(orgId: string, paymentId: string, pat
 /**
  * A recorded payment that did not go through after all (a bank debit failed
  * or came back, or the charge was voided at the processor): what it paid for
- * is reopened, the books are reversed and the failure is announced.
+ * is reopened, the books are reversed and the failure is announced. `quiet` is for a correction of the books (a payment
+ * entered in QuickBooks and removed there): it is kept in the history without announcing that a charge failed.
  */
-export async function failRecordedPayment(orgId: string, paymentId: string, input: { status: "failed" | "returned" | "voided"; reason?: string; processor?: JsonObject }) {
+export async function failRecordedPayment(orgId: string, paymentId: string, input: { status: "failed" | "returned" | "voided"; reason?: string; processor?: JsonObject; quiet?: boolean }) {
   const payment = documentView(await readDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, paymentId));
   if (cleanText(payment.direction) !== "inbound" || ["failed", "returned", "voided", "refunded"].includes(cleanText(payment.status))) return payment;
   const wasCounted = ["settled", "partially_refunded"].includes(cleanText(payment.status));
@@ -1168,7 +1169,7 @@ export async function failRecordedPayment(orgId: string, paymentId: string, inpu
   // createPayment booked the cash when the payment was recorded; take it back.
   await recordLedger(orgId, data, "payment.failed", [{ account: "accounts_receivable", debit_cents: amount, credit_cents: 0 }, { account: "cash", debit_cents: 0, credit_cents: amount }]);
   await recordPaymentEvent(orgId, "payment.failed", { project_id: cleanText(data.project_id), payment_id: paymentId, status: input.status, reason: cleanText(input.reason), amount_cents: amount }, null);
-  if (cleanText(data.project_id)) {
+  if (cleanText(data.project_id) && !input.quiet) {
     await emitWorkEvent({
       organization_id: orgId,
       branch_id: cleanText(data.branch_id || "default"),
@@ -1428,6 +1429,40 @@ export async function createDisbursement(orgId: string, input: JsonObject, ctx: 
   // A payroll bill paid here marks its pay run item paid, once (payroll/payables.ts).
   await import("../payroll/payables.js").then(({ settlePaidPayrollBills }) => settlePaidPayrollBills(orgId, payableIds, documentView(doc), ctx));
   return { disbursement: documentView(doc), payment };
+}
+
+/**
+ * Takes back a payment out on one bill: what it paid is owed again and the books are reversed. For a payment that was
+ * entered in QuickBooks and removed there (integrations/quickbooks/sync.ts), which records one per bill.
+ */
+export async function voidDisbursement(orgId: string, disbursementId: string, reason: string, ctx: PlatformAuthContext) {
+  const disbursement = documentView(await readDocument(orgId, PAYMENT_DISBURSEMENT_COLLECTION, disbursementId));
+  if (cleanText(disbursement.status) === "voided") return disbursement;
+  const payableIds = asArray(disbursement.payable_ids).map(cleanText).filter(Boolean);
+  if (payableIds.length > 1) throw badRequest("disbursement_covers_several", "A payment that covers several bills can't be taken back as one.");
+  const amount = Math.max(0, Math.round(Number(disbursement.amount_cents || 0))), now = nowIso(), projectId = cleanText(disbursement.project_id);
+  for (const payableId of payableIds) {
+    const payable = documentView(await readDocument(orgId, PAYMENT_PAYABLE_COLLECTION, payableId));
+    const paidCents = Math.max(0, Math.round(Number(payable.paid_cents || 0)) - amount), status = cleanText(payable.status) === "void" ? "void" : paidCents > 0 ? "partially_paid" : "open";
+    await upsertDocument(orgId, PAYMENT_PAYABLE_COLLECTION, {
+      id: payableId, data: { ...payable, paid_cents: paidCents, status, updated_by_user_id: ctx.userId, updated_at: now },
+      metadata: { kind: "payment_payable", project_id: cleanText(payable.project_id), payable_kind: cleanText(payable.kind), status }
+    }, { replace: true });
+  }
+  const doc = await upsertDocument(orgId, PAYMENT_DISBURSEMENT_COLLECTION, {
+    id: disbursementId, data: { ...disbursement, status: "voided", voided_at: now, void_reason: cleanText(reason), updated_by_user_id: ctx.userId, updated_at: now },
+    metadata: { kind: "payment_disbursement", project_id: projectId, disbursement_kind: cleanText(disbursement.kind), status: "voided" }
+  }, { replace: true });
+  // The payment out createDisbursement recorded beside it.
+  const paid = (await listDocuments(orgId, PAYMENT_TRANSACTION_COLLECTION)).map(documentView).find((item) => cleanText(asObject(item.metadata).disbursement_id) === disbursementId);
+  if (paid && cleanText(paid.status) !== "voided") {
+    const data: JsonObject = { ...paid, status: "voided", failure_reason: cleanText(reason), updated_at: now };
+    await upsertDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, { id: cleanText(paid.id), data, metadata: { kind: "payment_transaction", project_id: projectId, direction: "outbound", payment_kind: cleanText(paid.kind), status: "voided" } }, { replace: true });
+    await recordLedger(orgId, data, "payment.voided", [{ account: "cash", debit_cents: amount, credit_cents: 0 }, { account: "accounts_payable", debit_cents: 0, credit_cents: amount }]);
+  }
+  await recordPaymentEvent(orgId, "payment_disbursement.voided", { project_id: projectId, disbursement_id: disbursementId, amount_cents: amount, reason: cleanText(reason) }, ctx);
+  await patchProjectFinancialRefs(orgId, projectId);
+  return documentView(doc);
 }
 
 async function materialTotals(orgId: string, projectId: string) {

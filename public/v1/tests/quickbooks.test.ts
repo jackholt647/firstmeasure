@@ -335,27 +335,31 @@ test("the cost side reaches the sample company: estimates, purchase orders, bill
   assert.match(gutters.Line[0].Description, /Gutter · 4 piece/);
 
   const bills = await books("Bill");
-  assert.equal(bills.length, 2);
+  assert.equal(bills.length, 1, "a receipt is already paid, so it is not a bill");
   const nortonBill = bills.find(b => b.VendorRef.value === "1");
   assert.equal(nortonBill.TotalAmt, 1_275);
   assert.equal(nortonBill.DueDate, "2030-01-15");
   assert.equal(nortonBill.Line[0].LinkedTxn[0].TxnId, norton.Id, "the bill names the purchase order it bills");
   assert.equal(nortonBill.Line[0].LinkedTxn[0].TxnType, "PurchaseOrder");
-  const receiptBill = bills.find(b => b.VendorRef.value !== "1");
-  assert.equal(receiptBill.TotalAmt, 45.99);
-  assert.equal(receiptBill.DocNumber, "4410-22");
-  assert.equal(receiptBill.Line[0].AccountBasedExpenseLineDetail.CustomerRef.value, job.Id);
+  assert.deepEqual(nortonBill.LinkedTxn, [{ TxnId: norton.Id, TxnType: "PurchaseOrder" }], "and on the bill itself, or QuickBooks refuses it");
+  assert.deepEqual(nortonBill.Line.map((l: any) => [l.Amount, l.LinkedTxn[0].TxnLineId]), [[1_200, "1"], [75, "2"]], "a bill for the whole order bills each of its lines");
 
   const purchases = await books("Purchase");
-  assert.equal(purchases.length, 1, "only what was spent goes");
-  assert.equal(purchases[0].TotalAmt, 350);
-  assert.equal(purchases[0].AccountRef.value, "4");
-  assert.equal(purchases[0].PaymentType, "Cash");
-  assert.equal(purchases[0].Line[0].AccountBasedExpenseLineDetail.AccountRef.value, "10");
-  assert.equal(purchases[0].Line[0].AccountBasedExpenseLineDetail.CustomerRef.value, job.Id);
+  assert.equal(purchases.length, 2, "only what was spent goes");
+  const rental = purchases.find(p => p.TotalAmt === 350), store = purchases.find(p => p.TotalAmt === 45.99);
+  assert.equal(rental.AccountRef.value, "4");
+  assert.equal(rental.PaymentType, "Cash");
+  assert.equal(rental.Line[0].AccountBasedExpenseLineDetail.AccountRef.value, "10");
+  assert.equal(rental.Line[0].AccountBasedExpenseLineDetail.CustomerRef.value, job.Id);
+  // The receipt: an expense already paid, to the store, on the job's material costs.
+  assert.equal(store.DocNumber, "4410-22");
+  assert.equal(store.AccountRef.value, "4");
+  assert.equal(vendors.find(v => v.Id === store.EntityRef.value).DisplayName, "Home Depot");
+  assert.equal(store.Line[0].AccountBasedExpenseLineDetail.AccountRef.value, "6");
+  assert.equal(store.Line[0].AccountBasedExpenseLineDetail.CustomerRef.value, job.Id);
 
   // The view counts each kind of record.
-  for (const kind of ["estimate", "purchase_order", "bill", "expense", "vendor"]) assert.ok(synced.counts[kind]?.synced || synced.counts[kind]?.matched, `${kind} is counted`);
+  for (const kind of ["estimate", "purchase_order", "bill", "receipt", "expense", "vendor"]) assert.ok(synced.counts[kind]?.synced || synced.counts[kind]?.matched, `${kind} is counted`);
 
   // A second pass writes nothing.
   const snapshot = async () => JSON.stringify(await Promise.all(["Estimate", "PurchaseOrder", "Bill", "Purchase", "Vendor"].map(books)));
@@ -367,8 +371,8 @@ test("the cost side reaches the sample company: estimates, purchase orders, bill
   await owner.request("DELETE", `${money(orgId)}/payables/${bill.id}`);
   await owner.request("PATCH", `${money(orgId)}/projects/${projectId}/expenses/${dumpster.id}`, { status: "archived" });
   await owner.request("POST", `${base(orgId)}/sync`, {});
-  assert.equal((await books("Bill")).length, 1);
-  assert.equal((await books("Purchase")).length, 0);
+  assert.equal((await books("Bill")).length, 0);
+  assert.deepEqual((await books("Purchase")).map(p => p.TotalAmt), [45.99]);
 
   // A cost-side choice left empty holds back only its own records; everything else keeps going.
   await owner.request("PATCH", base(orgId), { settings: { accounts: { expenses: "" } } });
@@ -379,7 +383,115 @@ test("the cost side reaches the sample company: estimates, purchase orders, bill
   const after = (await owner.request("POST", `${base(orgId)}/sync`, {})).account;
   assert.equal(after.status, "active");
   assert.equal(after.enabled, true);
-  assert.equal((await books("Purchase")).length, 0, "expenses wait for their account");
+  assert.equal((await books("Purchase")).length, 1, "expenses wait for their account");
+});
+
+test("bills are paid in step both ways, and payments changed in QuickBooks are followed here", async () => {
+  const owner = sessionClient();
+  const { orgId } = await register(owner);
+  const projectId = "proj_qbo_paid";
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, { data: { id: projectId, title: "Lopez roof" }, metadata: { kind: "platform_project" } });
+  await putProjectContacts(owner, orgId, projectId, [{ primary: true, name: "Rosa Lopez", email: "rosa@example.test" }]);
+  const { account } = await owner.request("POST", base(orgId), { mode: "sample" });
+  assert.equal(account.settings.accounts.billsPaidFrom, "4", "guessed: the bank");
+  assert.equal(account.settings.send.billPayments, true);
+  await owner.request("PATCH", base(orgId), { enabled: true, settings: { startDate: "2020-01-01" } });
+  const { sampleClient } = await import("../integrations/quickbooks/client.js");
+  const sample = sampleClient(orgId, String(account.id));
+  const sync = async () => { const a = (await owner.request("POST", `${base(orgId)}/sync`, {})).account; assert.equal(a.lastError, "", a.lastError); return a; };
+  const books = async (entity: string) => (await owner.request("GET", `${base(orgId)}/sample/${entity}`)).rows as any[];
+  const records = async (kind: string) => (await owner.request("GET", `${base(orgId)}/records?kind=${kind}`)).records as any[];
+  const payable = async (id: string) => ((await owner.request("GET", `${money(orgId)}/payables`)).payables as any[]).find(p => p.id === id);
+  const makeBill = async (cents: number, notes: string) => (await owner.request("POST", `${money(orgId)}/payables`, { project_id: projectId, amount_cents: cents, kind: "material_order", notes, payee_ref: { kind: "manual_payee", name: "ABC Supply" } })).payable;
+
+  // One payment here covers a whole bill and part of the next: QuickBooks gets a payment on each.
+  const first = await makeBill(100_000, "Shingles"), second = await makeBill(50_000, "Gutters");
+  await owner.request("POST", `${money(orgId)}/disbursements`, { project_id: projectId, amount_cents: 120_000, payable_ids: [first.id, second.id], method: { type: "check", label: "Check #2201" } });
+  await sync();
+  const bill = async (p: any) => (await books("Bill")).find(b => b.PrivateNote.includes(p.id));
+  assert.deepEqual([(await bill(first)).Balance, (await bill(second)).Balance], [0, 300]);
+  const paid = await books("BillPayment");
+  assert.deepEqual(paid.map(p => [p.TotalAmt, p.PayType, p.CheckPayment.BankAccountRef.value, p.DocNumber]).sort((a, b) => b[0] - a[0]), [[1_000, "Check", "4", "2201"], [200, "Check", "4", "2201"]]);
+  await sync();
+  assert.equal((await books("BillPayment")).length, 2, "sent once");
+
+  // The rest is paid in QuickBooks: it is paid here too, once, and not sent back.
+  const secondBill = await bill(second);
+  const outside = await sample.create("BillPayment", { VendorRef: secondBill.VendorRef, PayType: "Check", CheckPayment: { BankAccountRef: { value: "4" } }, DocNumber: "2202", TotalAmt: 300, TxnDate: "2026-12-27", Line: [{ Amount: 300, LinkedTxn: [{ TxnId: secondBill.Id, TxnType: "Bill" }] }] }, "outside-bill-1");
+  await sync(); await sync();
+  assert.deepEqual([(await payable(second.id)).status, (await payable(second.id)).paid_cents], ["paid", 50_000]);
+  assert.equal((await books("BillPayment")).length, 3);
+  assert.equal((await records("bill_payment_in"))[0].title, "Bill paid in QuickBooks");
+  // Changed there to 100, then deleted: what is owed here follows.
+  await sample.update("BillPayment", { Id: outside.Id, SyncToken: (await sample.read("BillPayment", outside.Id))!.SyncToken, TotalAmt: 100, Line: [{ Amount: 100, LinkedTxn: [{ TxnId: secondBill.Id, TxnType: "Bill" }] }] }, "outside-bill-2");
+  await sync();
+  assert.deepEqual([(await payable(second.id)).status, (await payable(second.id)).paid_cents], ["partially_paid", 30_000]);
+  await sample.delete("BillPayment", outside.Id, (await sample.read("BillPayment", outside.Id))!.SyncToken, "outside-bill-3");
+  await sync();
+  assert.deepEqual([(await payable(second.id)).status, (await payable(second.id)).paid_cents], ["partially_paid", 20_000]);
+  assert.equal((await books("BillPayment")).length, 2, "nothing of ours was touched there");
+
+  // The same for a customer's payment entered in QuickBooks.
+  const created = await owner.request("POST", `${money(orgId)}/projects/${projectId}/invoices`, { line_items: [{ type: "manual", description: "Roof", amount_cents: 500_000 }], tax_enabled: false });
+  await owner.request("POST", `${money(orgId)}/invoices/${created.invoice.id}/mark-due`, {});
+  await sync();
+  const [invoice] = await books("Invoice");
+  const due = async () => ((await owner.request("GET", `${money(orgId)}/projects/${projectId}/invoices`)).invoices as any[])[0].balance_due_cents;
+  const entered = await sample.create("Payment", { CustomerRef: invoice.CustomerRef, TotalAmt: 5_000, TxnDate: "2026-12-27", Line: [{ Amount: 5_000, LinkedTxn: [{ TxnId: invoice.Id, TxnType: "Invoice" }] }] }, "outside-pay-1");
+  await sync();
+  assert.equal(await due(), 0);
+  await sample.update("Payment", { Id: entered.Id, SyncToken: (await sample.read("Payment", entered.Id))!.SyncToken, TotalAmt: 2_000, Line: [{ Amount: 2_000, LinkedTxn: [{ TxnId: invoice.Id, TxnType: "Invoice" }] }] }, "outside-pay-2");
+  await sync();
+  assert.equal(await due(), 300_000);
+  await sample.void("Payment", entered.Id, (await sample.read("Payment", entered.Id))!.SyncToken, "outside-pay-3");
+  await sync();
+  assert.equal(await due(), 500_000, "voided there, owed again here");
+  await sync();
+  assert.equal(await due(), 500_000);
+
+  // Money's mark says what is in QuickBooks, to anyone who sees the money.
+  const marks = await owner.request("GET", `${base(orgId)}/marks?ids=invoice:${created.invoice.id},bill:${first.id},invoice:nothing`);
+  assert.deepEqual(Object.keys(marks.marks).sort(), [`bill:${first.id}`, `invoice:${created.invoice.id}`].sort());
+
+  // Deleted in QuickBooks by a person: said on the record, left alone by the sync, and sent again only when asked.
+  await sample.delete("Invoice", invoice.Id, (await sample.read("Invoice", invoice.Id))!.SyncToken, "outside-inv-1");
+  await sync(); await sync();
+  assert.equal((await books("Invoice")).length, 0);
+  const [gone] = await records("invoice");
+  assert.equal(gone.gone, true);
+  assert.match(gone.warning, /Deleted in QuickBooks/);
+  await owner.request("POST", `${base(orgId)}/records/invoice/${gone.id}/retry`, {});
+  await sync();
+  const [again] = await books("Invoice");
+  assert.equal(again.TotalAmt, 5_000);
+  assert.equal((await records("invoice"))[0].warning, "");
+});
+
+test("an order QuickBooks already billed keeps its lines, and a supplier's unpaid invoice filed as a receipt is a bill", async () => {
+  const owner = sessionClient();
+  const { orgId } = await register(owner);
+  const projectId = "proj_qbo_orders", today = new Date().toISOString();
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, { data: { id: projectId, title: "Kim roof" }, metadata: { kind: "platform_project" } });
+  await putProjectContacts(owner, orgId, projectId, [{ primary: true, name: "Jin Kim" }]);
+  const { upsertDocument } = await import("../platform/storage.js");
+  await upsertDocument(orgId, "material_lists", { id: "ml_kim", data: { id: "ml_kim", project_id: projectId, title: "Roof", resource_type: "material", status: "ordered", current_items: [] } }, { replace: true });
+  const order = (items: any[]) => upsertDocument(orgId, "material_orders", { id: "order_kim", data: { id: "order_kim", project_id: projectId, material_list_id: "ml_kim", status: "ordered", ordered_at: today, vendor: { name: "ABC Supply" }, metadata: { po_number: "PO-7" }, items } }, { replace: true });
+  await order([{ name: "Shingles", quantity: 1, quoted_total: 200 }, { name: "Nails", quantity: 1, quoted_total: 50 }]);
+  await upsertDocument(orgId, "payment_receipts", { id: "receipt_kim", data: { id: "receipt_kim", project_id: projectId, status: "applied", uploaded_at: today,
+    extraction: { document_kind: "invoice", vendor_name: "ABC Supply", title: "ABC invoice 88", total_cents: 30_000, currency: "USD", due_date: "2030-02-01" }, attributed_target_keys: ["scope_resource_list:ml_kim"] } }, { replace: true });
+  await owner.request("POST", base(orgId), { mode: "sample" });
+  await owner.request("PATCH", base(orgId), { enabled: true, settings: { startDate: "2020-01-01" } });
+  const sync = () => owner.request("POST", `${base(orgId)}/sync`, {});
+  const books = async (entity: string) => (await owner.request("GET", `${base(orgId)}/sample/${entity}`)).rows as any[];
+  await sync();
+  const [bill] = await books("Bill");
+  assert.deepEqual(bill.Line.map((l: any) => [l.Amount, l.LinkedTxn?.[0]?.TxnLineId || ""]), [[200, "1"], [50, "2"], [50, ""]], "what is above the order is a line of its own");
+  assert.equal((await books("Purchase")).length, 0);
+  await order([{ name: "Shingles, darker", quantity: 1, quoted_total: 200 }, { name: "Nails", quantity: 1, quoted_total: 50 }]);
+  await sync();
+  const [po] = await books("PurchaseOrder");
+  assert.match(po.Line[0].Description, /darker/);
+  assert.deepEqual(po.Line.map((l: any) => l.Id), ["1", "2"]);
 });
 
 test("a record QuickBooks refuses is kept with its reason and retried without holding up the rest", async () => {
@@ -524,13 +636,14 @@ test("signing in through the Intuit app keeps the realm id on the connection, re
   const pa = await import("../integrations/provider-apps.js");
   const { allowFixtureOrigin } = await import("../integrations/transport.js");
   const { read } = await import("../integrations/storage.js");
-  const grants: any[] = [], revoked: string[] = [];
+  const grants: any[] = [], revoked: string[] = [], writes: Array<{ url: URL; body: any }> = [];
   let refreshCount = 0;
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", chunk => (body += chunk));
     req.on("end", () => {
       res.setHeader("content-type", "application/json");
+      if (req.method === "POST" && req.url!.startsWith("/v3/company/")) { writes.push({ url: new URL(req.url!, "http://x"), body: JSON.parse(body) }); return res.end("{}"); }
       if (req.url!.startsWith("/v3/company/")) return res.end(JSON.stringify({ CompanyInfo: { CompanyName: "Holt Roofing LLC", Country: "US" } }));
       if (req.url === "/revoke") { revoked.push(JSON.parse(body).token); return res.end("{}"); }
       const form = Object.fromEntries(new URLSearchParams(body));
@@ -593,6 +706,12 @@ test("signing in through the Intuit app keeps the realm id on the connection, re
     assert.equal(grants.at(-1).refresh_token, "refresh-1");
     assert.equal((await secrets(orgId, state1.id, vault)).refreshToken, "refresh-2");
     assert.equal(await pa.appAccessToken(orgId, "intuit", state1.id), "access-2", "a fresh token is not refreshed again");
+    // QuickBooks voids money received or paid out only as an update; everything else has a void of its own.
+    const { clientFor, requireAccount } = await import("../integrations/quickbooks/connection.js");
+    const client = await clientFor(orgId, await requireAccount(orgId));
+    for (const entity of ["Payment", "BillPayment", "Invoice", "RefundReceipt"]) await client.void(entity, "7", "2", "void-7");
+    assert.deepEqual(writes.map(w => [w.url.pathname.split("/").at(-1), w.url.searchParams.get("operation"), w.url.searchParams.get("include"), w.body.sparse === true]),
+      [["payment", "update", "void", true], ["billpayment", "update", "void", true], ["invoice", "void", null, false], ["refundreceipt", "void", null, false]]);
     // Disconnecting forgets the tokens and unlinks the account from app-wide webhooks.
     await owner.request("DELETE", base(orgId));
     assert.deepEqual(revoked, ["refresh-2"], "the tokens are revoked at Intuit");

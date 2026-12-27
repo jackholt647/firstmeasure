@@ -24,6 +24,9 @@ export class QuickBooksError extends Error {
   get reconnect() { return this.status === 401 || this.code === "oauth_reconnect"; }
 }
 
+/** Kinds QuickBooks voids only as an update with `include=void`. */
+const VOID_BY_UPDATE = new Set(["Payment", "BillPayment", "SalesReceipt"]);
+
 export type QboClient = {
   companyInfo(): Promise<Obj>;
   /** Every row of a query (paged); `where` is a QuickBooks query condition such as `Active = true`. */
@@ -33,7 +36,7 @@ export type QboClient = {
   create(entity: string, body: Obj, requestId: string): Promise<QboEntity>;
   /** A sparse update: only the fields sent change. `body` carries `Id` and `SyncToken`. */
   update(entity: string, body: Obj, requestId: string): Promise<QboEntity>;
-  /** Voids a transaction (invoice, payment, sales or refund receipt): it stays in the books with a zero amount. */
+  /** Voids a transaction (invoice, payment, bill payment, sales or refund receipt): it stays in the books with a zero amount. */
   void(entity: string, id: string, syncToken: string, requestId: string): Promise<QboEntity>;
   /** Deletes a transaction QuickBooks cannot void (estimate, purchase order, bill, expense). */
   delete(entity: string, id: string, syncToken: string, requestId: string): Promise<QboEntity>;
@@ -92,7 +95,11 @@ export function quickbooksClient(org: string, connectionId: string, realmId: str
     },
     async create(entity, body, requestId) { return object((await call("POST", path(entity), { requestid: requestId }, body))[entity]) as QboEntity; },
     async update(entity, body, requestId) { return object((await call("POST", path(entity), { requestid: requestId }, { ...body, sparse: true }))[entity]) as QboEntity; },
-    async void(entity, id, syncToken, requestId) { return object((await call("POST", path(entity), { operation: "void", requestid: requestId }, { Id: id, SyncToken: syncToken }))[entity]) as QboEntity; },
+    async void(entity, id, syncToken, requestId) {
+      // Money received or paid out is voided through an update; `operation=void` is refused for it (GP-744, seen on Intuit's sandbox).
+      const operation: Record<string, string> = VOID_BY_UPDATE.has(entity) ? { operation: "update", include: "void" } : { operation: "void" };
+      return object((await call("POST", path(entity), { ...operation, requestid: requestId }, { Id: id, SyncToken: syncToken, ...(VOID_BY_UPDATE.has(entity) ? { sparse: true } : {}) }))[entity]) as QboEntity;
+    },
     async delete(entity, id, syncToken, requestId) { return object((await call("POST", path(entity), { operation: "delete", requestid: requestId }, { Id: id, SyncToken: syncToken }))[entity]) as QboEntity; },
     async changes(entities, since) {
       const result: Record<string, QboEntity[]> = Object.fromEntries(entities.map(e => [e, []]));
@@ -180,7 +187,7 @@ function sampleAmounts(entity: string, body: Obj, prior: Obj | null) {
   if (["Invoice", "Estimate", "SalesReceipt", "RefundReceipt", "CreditMemo", "Bill", "Purchase", "PurchaseOrder", "Deposit"].includes(entity) && Array.isArray(body.Line)) {
     const out: Obj = { TotalAmt: total };
     if (entity === "Invoice") out.Balance = Math.round((total - Number(prior?.paid || 0)) * 100) / 100;
-    if (entity === "Bill") out.Balance = total;
+    if (entity === "Bill") out.Balance = Math.round((total - Number(prior?.paid || 0)) * 100) / 100;
     return out;
   }
   return {};
@@ -227,12 +234,21 @@ export function sampleClient(org: string, account: string): QboClient {
   // QuickBooks numbers each transaction line; an update keeps the ids of the lines it sends.
   const numberLines = (body: Obj) => Array.isArray(body.Line)
     ? { Line: body.Line.map((l: Obj, index: number) => ({ ...l, Id: text(l.Id) || String(index + 1) })) } : {};
-  const applyPayment = async (payment: Obj, sign: 1 | -1) => {
+  // A bill names its purchase order on itself and on each line; with only the lines QuickBooks refuses the bill.
+  const purchaseOrders = async (entity: string, body: Obj) => {
+    const orders = (rows: unknown) => (Array.isArray(rows) ? rows.map(object) : []).filter(l => l.TxnType === "PurchaseOrder").map(l => text(l.TxnId));
+    const onLines = (Array.isArray(body.Line) ? body.Line.map(object) : []).flatMap(l => orders(l.LinkedTxn)), named = orders(body.LinkedTxn);
+    if (entity === "Bill" && onLines.some(id => !named.includes(id))) throw new QuickBooksError(400, "6000", "A business validation error has occurred while processing your request: Business Validation Error: Add a line item to continue.");
+  };
+  const deposited = async (id: string) => (await all("Deposit")).some(d => (Array.isArray(d.Line) ? d.Line.map(object) : []).some(l => (Array.isArray(l.LinkedTxn) ? l.LinkedTxn.map(object) : []).some(t => t.TxnType === "Payment" && text(t.TxnId) === id)));
+  /** Payments reduce the invoices, and bill payments the bills, they are applied to. */
+  const PAYS: Record<string, string> = { Payment: "Invoice", BillPayment: "Bill" };
+  const applyPayment = async (payment: Obj, sign: 1 | -1, pays: string) => {
     for (const line of Array.isArray(payment.Line) ? payment.Line.map(object) : [])
       for (const linked of Array.isArray(line.LinkedTxn) ? line.LinkedTxn.map(object) : []) {
-        if (linked.TxnType !== "Invoice") continue;
-        const key = sampleKey(account, "Invoice", text(linked.TxnId)), invoice = await read(org, SAMPLE_KIND, key);
-        if (!invoice) throw new QuickBooksError(400, "610", "Object Not Found: the invoice the payment is applied to does not exist.");
+        if (linked.TxnType !== pays) continue;
+        const key = sampleKey(account, pays, text(linked.TxnId)), invoice = await read(org, SAMPLE_KIND, key);
+        if (!invoice) throw new QuickBooksError(400, "610", "Object Not Found: what the payment is applied to does not exist.");
         const paid = Math.round((Number(invoice.paid || 0) + sign * Number(line.Amount || 0)) * 100) / 100;
         const { id: _i, revision, ...rest } = invoice;
         await save(org, SAMPLE_KIND, key, touch({ ...rest, paid, Balance: Math.round((Number(invoice.TotalAmt || 0) - paid) * 100) / 100, SyncToken: String(Number(invoice.SyncToken || 0) + 1) }, invoice), Number(revision));
@@ -251,11 +267,12 @@ export function sampleClient(org: string, account: string): QboClient {
         if (again) return again;
         await uniqueName(entity, body);
         await references(body);
+        await purchaseOrders(entity, body);
         const id = await sampleNext(org, account, entity);
         const value: Obj = touch({ entity, ...body, ...numberLines(body), ...sampleAmounts(entity, body, null), Id: id, SyncToken: "0", ...(NAMED.has(entity) && body.Active === undefined ? { Active: true } : {}) }, null);
         if (entity === "Invoice" && !value.DocNumber) value.DocNumber = String(1000 + Number(id));
         await save(org, SAMPLE_KIND, sampleKey(account, entity, id), value, 0);
-        if (entity === "Payment") await applyPayment(value, 1);
+        if (PAYS[entity]) await applyPayment(value, 1, PAYS[entity]!);
         await remember(requestId, entity, id);
         return strip(value);
       }, `quickbooks-sample:${org}:${account}`);
@@ -269,11 +286,12 @@ export function sampleClient(org: string, account: string): QboClient {
         if (text(prior.SyncToken) !== text(body.SyncToken)) throw new QuickBooksError(400, "5010", "Stale Object Error: You and someone else are editing the same thing.");
         await uniqueName(entity, { ...prior, ...body }, text(body.Id));
         await references({ ...prior, ...body });
+        await purchaseOrders(entity, body);
         const { id: _i, revision, ...rest } = prior, { sparse: _s, ...changes } = body;
-        if (entity === "Payment") await applyPayment(rest, -1);
+        if (PAYS[entity]) await applyPayment(rest, -1, PAYS[entity]!);
         const value = touch({ ...rest, ...changes, ...numberLines(changes), ...sampleAmounts(entity, { ...rest, ...changes }, rest), SyncToken: String(Number(prior.SyncToken || 0) + 1) }, prior);
         await save(org, SAMPLE_KIND, key, value, Number(revision));
-        if (entity === "Payment") await applyPayment(value, 1);
+        if (PAYS[entity]) await applyPayment(value, 1, PAYS[entity]!);
         await remember(requestId, entity, text(body.Id));
         return strip(value);
       }, `quickbooks-sample:${org}:${account}`);
@@ -286,8 +304,9 @@ export function sampleClient(org: string, account: string): QboClient {
         if (!prior) throw new QuickBooksError(400, "610", "Object Not Found");
         if (text(prior.SyncToken) !== text(syncToken)) throw new QuickBooksError(400, "5010", "Stale Object Error: You and someone else are editing the same thing.");
         const { id: _i, revision, ...rest } = prior;
-        if (entity === "Payment") await applyPayment(rest, -1);
-        const value = touch({ ...rest, TotalAmt: 0, Balance: 0, PrivateNote: `Voided${rest.PrivateNote ? ` ${rest.PrivateNote}` : ""}`, Line: (Array.isArray(rest.Line) ? rest.Line : []).map((l: Obj) => ({ ...l, Amount: 0 })), SyncToken: String(Number(prior.SyncToken || 0) + 1) }, prior);
+        if (entity === "Payment" && await deposited(id)) throw new QuickBooksError(400, "6540", "Deposited Transaction cannot be changed: This transaction has been deposited. If you want to change or delete it, you must edit the deposit it appears on and remove it first");
+        if (PAYS[entity]) await applyPayment(rest, -1, PAYS[entity]!);
+        const value = touch({ ...rest, TotalAmt: 0, Balance: 0, PrivateNote: `Voided${rest.PrivateNote ? ` ${rest.PrivateNote}` : ""}`, Line: PAYS[entity] ? [] : (Array.isArray(rest.Line) ? rest.Line : []).map((l: Obj) => ({ ...l, Amount: 0 })), SyncToken: String(Number(prior.SyncToken || 0) + 1) }, prior);
         await save(org, SAMPLE_KIND, key, value, Number(revision));
         await remember(requestId, entity, id);
         return strip(value);
@@ -300,6 +319,7 @@ export function sampleClient(org: string, account: string): QboClient {
         const key = sampleKey(account, entity, id), prior = await read(org, SAMPLE_KIND, key);
         if (!prior) throw new QuickBooksError(400, "610", "Object Not Found");
         if (text(prior.SyncToken) !== text(syncToken)) throw new QuickBooksError(400, "5010", "Stale Object Error: You and someone else are editing the same thing.");
+        if (PAYS[entity]) await applyPayment(object(prior), -1, PAYS[entity]!);
         // QuickBooks keeps a deleted transaction out of every list; change data reports it as Deleted.
         const { id: _i, revision, ...rest } = prior;
         const token = String(Number(prior.SyncToken || 0) + 1);

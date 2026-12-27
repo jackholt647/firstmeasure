@@ -32,7 +32,8 @@
   // What the project Financials tab and each of its versions load besides its own file.
   // What Financials versions A, B and C share (GP-607): the Reports view and the Settings view.
   const moneyVersionSharedBundles = () => [versionedBundle('money/reports.js', '20261208-gp625'), versionedBundle('money/settings.js', '20261208-gp626')];
-  const moneyTabLibBundles = [gifDisplayBundle, versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../documents-api/documents-api.js', '20261221-callscripts'), versionedBundle('photos/feed.js', '20261207-gp583'), versionedBundle('receipts/app.js', '20261119-gp109')];
+  const quickbooksMarksBundle = versionedBundle('../platform-widgets/quickbooks-marks.js', '20261227-gp744');
+  const moneyTabLibBundles = [gifDisplayBundle, quickbooksMarksBundle, versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../documents-api/documents-api.js', '20261221-callscripts'), versionedBundle('photos/feed.js', '20261207-gp583'), versionedBundle('receipts/app.js', '20261119-gp109')];
   const widgetBundles = [gifDisplayBundle,...['scope-data','runtime','project-widgets'].map(name=>versionedBundle('../platform-widgets/'+name+'.js',name==='runtime'?'20261201-gp449':name==='project-widgets'?'20261124-gp212-grow':'20261003-project-widgets-v1'))];
   // Saving a tick, switch or rating the person can flip faster than the server answers (GP-249).
   const latestWriteBundle = versionedBundle('../platform-latest-write/platform-latest-write.js', '20261125-gp249');
@@ -332,7 +333,7 @@
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['project.proposal', 'project.materials'],
       // Version C (GP-610) is the Financials tab everyone gets (GP-607, Jack's pick); the others stay versions.
-      bundles: [...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-c.js', '20261208-gp607-primary')],
+      bundles: [...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-c.js', '20261227-gp744')],
       // Split-test versions (GP-607): the dev audience picks one in More apps; everyone else gets the first.
       // One line each, so each version's author changes only their own.
       variants: [
@@ -542,7 +543,7 @@
       bundles: [
         versionedBundle('../documents-api/documents-api.js', '20261221-callscripts'),
         versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
-        versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261119-gp69'),
+        versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261227-gp744'),
         versionedBundle('documents/company.js', '20261204-gp512-new')
       ]
     },
@@ -558,8 +559,8 @@
       order: 51,
       bundles: [
         versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
-        versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261119-gp69'),
-        versionedBundle('invoices/app.js', '20261207-gp583')
+        versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261227-gp744'),
+        quickbooksMarksBundle, versionedBundle('invoices/app.js', '20261227-gp744')
       ]
     },
     {
@@ -583,7 +584,7 @@
         versionedBundle('../payments-widgets/payments-widgets.js', '20261120-gp134'),
         versionedBundle('financials/app.js', '20261205-gp532'),
         // Financials › Invoices mounts the Invoices app (GP-532).
-        versionedBundle('invoices/app.js', '20261207-gp583')
+        quickbooksMarksBundle, versionedBundle('invoices/app.js', '20261227-gp744')
       ]
     },
     {

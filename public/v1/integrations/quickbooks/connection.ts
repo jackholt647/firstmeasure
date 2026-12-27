@@ -55,8 +55,10 @@ export const settingsSchema = z.object({
     purchaseOrders: z.string().max(40).optional(),
     bills: z.string().max(40).optional(),
     expenses: z.string().max(40).optional(),
-    /** The bank or credit card account project expenses are paid from. */
+    /** The bank or credit card account project expenses and receipts are paid from. */
     expensesPaidFrom: z.string().max(40).optional(),
+    /** The bank or credit card account supplier bills are paid from. */
+    billsPaidFrom: z.string().max(40).optional(),
   }).strict().optional(),
   /** `sales`: the item every invoice line is recorded to; `tax`: the item sales tax lines are recorded to (tax "line"). */
   items: z.object({
