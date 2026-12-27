@@ -3,7 +3,7 @@ import type { PlatformAuthContext } from "../../platform/auth.js";
 import { listDocumentFields } from "../../platform/storage.js";
 import { db } from "../storage.js";
 import type { Obj } from "../contracts.js";
-import type { QboClient } from "./client.js";
+import { plainRefusal, type QboClient } from "./client.js";
 import { currentAccount, requireAccount } from "./connection.js";
 import type { SendKind } from "./defaults.js";
 import { waitingChoices } from "./setup.js";
@@ -83,7 +83,7 @@ export async function quickbooksRecords(org: string, account: Obj): Promise<Quic
     const { hold: _hold, ...facts } = draft, projectId = text(draft.projectId);
     records.push({
       detail: "", number: "", date: "", amountCents: null, status: "", contactId: "", contactName: "", ...facts, projectId, projectName: projects.get(projectId) || "",
-      state, reason, error: state === "failed" ? text(link?.error) : "", warning: text(link?.warning) || (link?.qbDeleted ? "Deleted in QuickBooks." : ""), gone: link?.qbDeleted === true, retryAt: state === "failed" ? text(link?.retryAt) : "", at: text(link?.at), matched: link?.state === "matched",
+      state, reason, error: state === "failed" ? plainRefusal(text(link?.error)) : "", warning: text(link?.warning) || (link?.qbDeleted ? "Deleted in QuickBooks." : ""), gone: link?.qbDeleted === true, retryAt: state === "failed" ? text(link?.retryAt) : "", at: text(link?.at), matched: link?.state === "matched",
       qbId: text(link?.qbId), qbUrl: state === "removed" && link?.state === "deleted" ? "" : quickbooksUrl(account, draft.kind, link?.qbId), qbBalance: (link?.qbBalance as number) ?? null, qbTotal: (link?.qbTotal as number) ?? null,
     });
   };

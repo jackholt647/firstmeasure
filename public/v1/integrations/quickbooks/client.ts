@@ -15,6 +15,15 @@ export type QboEnvironment = keyof typeof QBO_HOSTS;
 /** An entity as QuickBooks returns it: always an `Id` and a `SyncToken`, which an update must send back. */
 export type QboEntity = Obj & { Id: string; SyncToken: string };
 
+/** The refusals people meet most, in plain words with what to do; anything else stays as QuickBooks says it. */
+export function plainRefusal(message: string): string {
+  const email = message.match(/Invalid Email Address[\s\S]*?(?:Supplied value:\s*(\S+))?$/i);
+  if (email) return `QuickBooks doesn't accept this email address${email[1] ? `: ${email[1]}` : ""}. Correct it on the contact, then try again.`;
+  if (/period closed|books (?:are|have been) closed|closing date/i.test(message)) return "The books are closed for this date in QuickBooks. Reopen the period there or change the date here, then try again.";
+  if (/Duplicate Document Number/i.test(message)) return "Another record in QuickBooks already has this number. Change one of them, then try again.";
+  return message;
+}
+
 export class QuickBooksError extends Error {
   constructor(public status: number, public code: string, public detail: string) {
     super(detail || `QuickBooks ${status}${code ? ` (${code})` : ""}`);

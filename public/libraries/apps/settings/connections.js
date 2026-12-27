@@ -1611,7 +1611,7 @@
     const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/quickbooks${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
   }
-  const QUICKBOOKS_WIDGETS="/libraries/platform-widgets/quickbooks-widgets.js?v=20261227-gp744";
+  const QUICKBOOKS_WIDGETS="/libraries/platform-widgets/quickbooks-widgets.js?v=20261227-gp744b";
   // The widget quickbooks.settings. `onShow(tab,filters)` opens its neighbours where it stands beside them (the records that
   // need attention, the customers); `onAccount(account)` says the connection changed.
   function mountQuickBooks(host,{orgId,onShow=null,onAccount=()=>{}}){

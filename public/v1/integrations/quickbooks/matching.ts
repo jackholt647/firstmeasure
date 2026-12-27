@@ -4,6 +4,7 @@ import { badRequest, conflict } from "../../platform/errors.js";
 import { db, read, save, now } from "../storage.js";
 import type { Obj } from "../contracts.js";
 import { clientFor, publicAccount, requireAccount, saveAccount } from "./connection.js";
+import { plainRefusal } from "./client.js";
 
 // Customers on both sides (docs/architecture/quickbooks.md, "The widgets"): the customers QuickBooks has and our
 // contacts, side by side. A row is matched (the two are one customer), suggested (the same email, phone or name, for a
@@ -80,7 +81,7 @@ async function customerRows(org: string, account: Obj, fresh = false): Promise<C
     // Linked to a customer QuickBooks no longer lists (made inactive there): still matched.
     if (shown.has(id)) continue;
     rows.push({ quickbooks: link?.qbId ? { id: text(link.qbId), name: text(link.label) || text(c.name), email: "", phone: "", balance: 0, url: quickbooksUrl(account, "customer", link.qbId) } : null, contact: side(c),
-      state: link?.qbId ? "matched" : "here_only", reason: "", error: link?.state === "failed" ? text(link.error) : "", canUnmatch: !!link?.qbId && link.state === "matched" });
+      state: link?.qbId ? "matched" : "here_only", reason: "", error: link?.state === "failed" ? plainRefusal(text(link.error)) : "", canUnmatch: !!link?.qbId && link.state === "matched" });
   }
   return rows;
 }

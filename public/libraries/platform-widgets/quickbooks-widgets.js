@@ -93,7 +93,7 @@
     .qbw[data-busy=true] .qbw-list{opacity:.6;transition:opacity .15s .2s}
     @container qbw (max-width:660px){
       .qbw .qbw-line{grid-template-columns:minmax(0,1fr) auto 12px;gap:3px 10px;padding:11px 12px}.qbw-line>.qbw-ico,.qbw-line>.qbw-when{display:none}.qbw-line>.qbw-main{grid-column:1;grid-row:1/3}.qbw-line>.qbw-money{grid-column:2;grid-row:1}.qbw-line>.qbw-money:empty{display:none}.qbw-line>.qbw-tag{grid-column:2;grid-row:2;justify-self:end}.qbw-line>.qbw-money:empty+.qbw-tag{grid-row:1/3}.qbw-line>.qbw-chev{grid-column:3;grid-row:1/3}
-      .qbw-more{padding-left:12px}.qbw-state{flex-basis:150px}
+      .qbw-more{padding-left:12px}.qbw-state{flex-basis:196px}
       .qbw-pairhead{display:none}.qbw-pair{grid-template-columns:18px minmax(0,1fr);gap:4px 10px;padding:12px}.qbw-pair>.qbw-side:first-child{grid-column:2}.qbw-pair>.qbw-join{grid-column:1;grid-row:2}.qbw-pair>.qbw-side:nth-child(3){grid-column:2;grid-row:2}.qbw-pair>.qbw-acts{grid-column:2;justify-content:flex-start;flex-wrap:wrap;margin-top:6px}
     }
     @container qbw (min-width:440px) and (max-width:660px){.qbw-pair{grid-template-columns:18px minmax(0,1fr) auto}.qbw-pair>.qbw-acts{grid-column:3;grid-row:1/3;flex-wrap:nowrap;justify-content:flex-end;margin:0}}
