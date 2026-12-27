@@ -788,13 +788,14 @@ function billLines(po: Obj | null, total: number, description: string, account: 
 }
 /** Writes a bill on its order; an order QuickBooks will not take it on (already billed, closed there) leaves the bill on its own. */
 async function putBill(pass: Pass, ourId: string, build: (po: Obj | null) => Obj, po: Obj | null, link: Obj | null) {
-  const refused = text(link?.noOrder) === text(po?.qbId) && !!po;
+  // Tried again once the order changed there: one without prices takes no bill, and does once it has them.
+  const tried = `${text(po?.qbId)}:${text(po?.hash)}`, refused = text(link?.noOrder) === tried && !!po;
   if (!po || refused) return put(pass, "bill", ourId, build(null), link);
   try { return await put(pass, "bill", ourId, build(po), link); }
   catch (error) {
     if (!(error instanceof QuickBooksError) || error.transient || error.reconnect || error.code === "5010") throw error;
     await put(pass, "bill", ourId, build(null), link);
-    return writeLink(pass.org, pass.acct, "bill", ourId, { noOrder: text(po.qbId) });
+    return writeLink(pass.org, pass.acct, "bill", ourId, { noOrder: tried });
   }
 }
 

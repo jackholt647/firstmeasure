@@ -212,6 +212,8 @@ export function sampleClient(org: string, account: string): QboClient {
         throw new QuickBooksError(400, "6240", `Duplicate Name Exists Error: The name supplied already exists. : Another customer, vendor or employee is already using this name.`);
   };
   const references = async (body: Obj) => {
+    for (const email of [body.PrimaryEmailAddr, body.BillEmail, body.POEmail].map(e => text(object(e).Address)))
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new QuickBooksError(400, "2210", `Invalid Email Address format: Email Address does not conform to the syntax rules of RFC 822. Supplied value:${email}`);
     const exists = async (entity: string, id: string) => {
       if (id && !(await read(org, SAMPLE_KIND, sampleKey(account, entity, id)))) throw new QuickBooksError(400, "2500", `Invalid Reference Id: ${entity} ${id} does not exist`);
     };
