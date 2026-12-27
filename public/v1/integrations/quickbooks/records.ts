@@ -92,7 +92,7 @@ export async function quickbooksRecords(org: string, account: Obj): Promise<Quic
     const status = text(i.status), customer = object(i.customer);
     add({ kind: "invoice", id: text(i.id), title: text(i.invoice_number) ? `Invoice ${text(i.invoice_number)}` : text(i.title) || "Invoice", number: text(i.invoice_number), date: day(i.issue_date || i.created_at), amountCents: round(i.total_cents), status,
       projectId: text(i.project_id), contactId: text(customer.contact_id || customer.id), contactName: text(customer.name),
-      hold: status === "void" ? "Voided before it was sent." : status === "due" ? "" : "Still a draft. It goes once it's issued." });
+      hold: status === "void" ? "Voided before it was sent." : status && status !== "draft" ? "" : "Still a draft. It goes once it's issued." });
   }
   for (const t of pass.transactions) {
     const kind = text(t.kind), status = text(t.status), person = object(t.contact_ref), method = object(t.method);

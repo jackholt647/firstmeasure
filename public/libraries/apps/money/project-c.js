@@ -1995,7 +1995,7 @@
         ${manage && !['paid', 'due', 'overdue'].includes(status) ? `<button type="button" class="mnc-btn primary" data-mnc-invoice-due="${escapeHtml(row.id)}" ${busyAttr()} data-fm-tooltip="Publish to the customer portal for payment"><i class="fas fa-calendar-check"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_4ab97a813f8f30","Mark Due") ?? "Mark Due")}</button>` : ''}`;
     }
     const mark = quickBooksMark(row);
-    if (mark) facts.push(mark.url ? `<div><span>QuickBooks</span><strong><a href="${escapeHtml(mark.url)}" target="_blank" rel="noopener" data-mnc-quickbooks>Open in QuickBooks</a></strong></div>` : fact('QuickBooks', 'Not accepted yet'));
+    if (mark) facts.push(mark.url ? `<div><span>QuickBooks</span><strong><a href="${escapeHtml(mark.url)}" target="_blank" rel="noopener" data-mnc-quickbooks style="color:var(--primary-readable,var(--primary));text-decoration:none">Open in QuickBooks <i class="fas fa-arrow-up-right-from-square" style="font-size:10px" aria-hidden="true"></i></a></strong></div>` : fact('QuickBooks', 'Not accepted yet'));
     const notes = cleanText(source.notes) ? `<p class="mnc-note">${escapeHtml(source.notes)}</p>` : '';
     const body = `${hero}<div class="mnc-facts">${facts.filter(Boolean).join('')}</div>${notes}${extra}`;
     return modalFrame({ title:row.title, icon:row.icon, body, foot, size:row.kind === 'invoice' ? 'wide' : '' });
