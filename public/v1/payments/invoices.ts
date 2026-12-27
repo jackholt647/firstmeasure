@@ -19,6 +19,7 @@ import { readDocumentInstance, saveDocumentInstance } from "../documents/storage
 import { readDefaultDocumentThemeId } from "../documents/settings.js";
 import { emitWorkEvent } from "../work/engine.js";
 import {
+  deriveInvoiceStatus,
   deriveObligationStatus,
   ensureInvoiceReceivable,
   listProjectObligations,
@@ -146,13 +147,6 @@ function obligationOpenCents(obligation: JsonObject) {
   return Math.max(0, Math.round(Number(obligation.amount_cents || 0)) - Math.round(Number(obligation.allocated_cents || 0)));
 }
 
-function statusForObligations(obligations: JsonObject[], storedStatus = "draft") {
-  if (obligations.length && obligations.every((item) => deriveObligationStatus(item) === "paid")) return "paid";
-  if (obligations.some((item) => deriveObligationStatus(item) === "overdue")) return "overdue";
-  if (obligations.some((item) => ["due", "partially_paid"].includes(deriveObligationStatus(item)))) return "due";
-  return cleanText(storedStatus || "draft") || "draft";
-}
-
 async function invoiceObligations(orgId: string, invoice: JsonObject) {
   const ids = new Set(asArray(invoice.obligation_ids).map(cleanText).filter(Boolean));
   if (!ids.size) return [];
@@ -164,10 +158,7 @@ function liveInvoiceViewFrom(invoice: JsonObject, obligations: JsonObject[]): Js
   const amountPaidCents = obligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.allocated_cents || 0))), 0);
   const totalCents = Math.max(0, Math.round(Number(invoice.total_cents || 0)));
   const voided = cleanText(invoice.status) === "void";
-  const obligationStatus = voided ? "void" : statusForObligations(obligations, cleanText(invoice.status));
-  const actualStatus = !voided && obligationStatus === "paid" && amountPaidCents < totalCents
-    ? (cleanText(invoice.status) === "due" ? "due" : "draft")
-    : obligationStatus;
+  const actualStatus = deriveInvoiceStatus(invoice, obligations);
   return {
     ...invoice,
     status: actualStatus,

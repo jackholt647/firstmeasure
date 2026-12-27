@@ -197,6 +197,20 @@ export function deriveObligationStatus(obligation: JsonObject, at = new Date()) 
   return "due";
 }
 
+/** An invoice's status as people see it: from what it bills, not the stored word, so one billing an amount that is due reads "due". */
+export function deriveInvoiceStatus(invoice: JsonObject, obligations: JsonObject[]) {
+  const stored = cleanText(invoice.status) || "draft";
+  if (stored === "void" || !obligations.length) return stored;
+  const statuses = obligations.map((item) => deriveObligationStatus(item));
+  if (statuses.every((status) => status === "paid")) {
+    const paid = obligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.allocated_cents || 0))), 0);
+    if (paid >= Math.max(0, Math.round(Number(invoice.total_cents || 0)))) return "paid";
+    return stored === "due" ? "due" : "draft";
+  }
+  if (statuses.includes("overdue")) return "overdue";
+  return statuses.some((status) => status === "due" || status === "partially_paid") ? "due" : stored;
+}
+
 export async function recordPaymentEvent(orgId: string, type: string, payload: JsonObject = {}, ctx?: PlatformAuthContext | null) {
   const now = nowIso();
   const id = generatedId("payment_event");

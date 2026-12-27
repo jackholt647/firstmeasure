@@ -5,6 +5,7 @@ import { isCapabilityEnabled } from "../../platform/capabilities.js";
 import { listDocuments, readDocument } from "../../platform/storage.js";
 import { runPlatformTask } from "../../platform/worker_tasks.js";
 import { conflict } from "../../platform/errors.js";
+import { deriveInvoiceStatus } from "../../payments/storage.js";
 import { db, list, read, save, now } from "../storage.js";
 import type { Obj } from "../contracts.js";
 import { QuickBooksError, requestIdFor, type QboClient, type QboEntity } from "./client.js";
@@ -92,8 +93,11 @@ export type Pass = {
 
 export async function loadPass(org: string, account: Obj, client: QboClient, options: { records?: boolean } = {}): Promise<Pass> {
   // `records: false`: a customer alone needs none of the money records.
-  const [invoiceDocs, allocationDocs, transactionDocs, payoutDocs] = await Promise.all(["payment_invoices", "payment_allocations", "payment_transactions", "payment_payouts"].map(c => options.records === false ? [] : listDocuments(org, c).catch(() => [])));
-  const invoices = invoiceDocs!.map(view), obligationInvoice = new Map<string, Obj>();
+  const [invoiceDocs, allocationDocs, transactionDocs, payoutDocs, obligationDocs] = await Promise.all(["payment_invoices", "payment_allocations", "payment_transactions", "payment_payouts", "payment_obligations"].map(c => options.records === false ? [] : listDocuments(org, c).catch(() => [])));
+  // The status people see in Finance (an invoice for an amount that is due is due), not the stored word.
+  const obligations = new Map(obligationDocs!.map(view).map(o => [text(o.id), o]));
+  const invoices = invoiceDocs!.map(view).map((i): Obj => ({ ...i, status: deriveInvoiceStatus(i, array(i.obligation_ids).map(id => obligations.get(text(id))).filter((o): o is Obj => !!o)) }));
+  const obligationInvoice = new Map<string, Obj>();
   for (const invoice of invoices) for (const id of array(invoice.obligation_ids)) obligationInvoice.set(text(id), invoice);
   const allocations = new Map<string, Obj[]>();
   for (const a of allocationDocs!.map(view)) {
@@ -328,7 +332,7 @@ function placement(pass: Pass, branchId: string): Obj {
 
 export function invoiceEligible(pass: Pass, invoice: Obj) {
   const status = text(invoice.status);
-  return (status === "due" || status === "void") && day(invoice.issue_date || invoice.created_at) >= pass.settings.startDate;
+  return !!status && status !== "draft" && day(invoice.issue_date || invoice.created_at) >= pass.settings.startDate;
 }
 
 async function syncInvoice(pass: Pass, invoice: Obj) {

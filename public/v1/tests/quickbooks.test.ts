@@ -507,6 +507,33 @@ test("an order QuickBooks already billed keeps its lines, and a supplier's unpai
   assert.match(orders[0].warning, /no prices/);
 });
 
+test("an invoice for an amount that is due goes as Finance shows it, with nobody marking it; a real draft waits", async () => {
+  const owner = sessionClient();
+  const { orgId } = await register(owner);
+  await owner.request("POST", base(orgId), { mode: "sample" });
+  await owner.request("PATCH", base(orgId), { enabled: true, settings: { startDate: "2020-01-01" } });
+  const projectId = "proj_qbo_deposit";
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, { data: { id: projectId, title: "Hart roof" }, metadata: { kind: "platform_project" } });
+  await putProjectContacts(owner, orgId, projectId, [{ primary: true, name: "Olive Hart" }]);
+  const { saveObligation } = await import("../payments/storage.js");
+  const owed = { project_id: projectId, direction: "inbound", allocated_cents: 0, currency: "USD", status: "scheduled", source: { type: "proposal", id: "prop_hart" } };
+  await saveObligation(orgId, { ...owed, id: "obl_deposit", label: "Deposit", amount_cents: 420_000, due_at: new Date(Date.now() - 3_600_000).toISOString() });
+  await saveObligation(orgId, { ...owed, id: "obl_final", label: "Final payment", amount_cents: 980_000, due_at: "" });
+  const invoice = async (id: string) => (await owner.request("POST", `${money(orgId)}/projects/${projectId}/invoices`, { obligation_ids: [id], tax_enabled: false })).invoice;
+  const deposit = await invoice("obl_deposit"), final = await invoice("obl_final");
+  const shown = (await owner.request("GET", `${money(orgId)}/projects/${projectId}/invoices`)).invoices as any[];
+  assert.equal(shown.find(i => i.id === deposit.id).status, "due");
+  assert.equal(shown.find(i => i.id === final.id).status, "draft");
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  const records = (await owner.request("GET", `${base(orgId)}/records`)).records as any[];
+  const sent = records.find(r => r.id === deposit.id), held = records.find(r => r.id === final.id);
+  assert.equal(sent.state, "synced");
+  assert.equal(sent.status, "due");
+  assert.equal(sent.qbBalance, 4200);
+  assert.equal(held.state, "not_sent");
+  assert.match(held.reason, /Still a draft/);
+});
+
 test("a record QuickBooks refuses is kept with its reason and retried without holding up the rest", async () => {
   const owner = sessionClient();
   const { orgId } = await register(owner);
