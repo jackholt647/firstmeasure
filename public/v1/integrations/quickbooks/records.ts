@@ -52,9 +52,14 @@ type Draft = Partial<QuickBooksRecord> & { kind: Kind; id: string; title: string
 export async function quickbooksRecords(org: string, account: Obj): Promise<QuickBooksRecord[]> {
   // Nothing here calls QuickBooks, so the pass has no client.
   const pass: Pass = await loadPass(org, account, null as unknown as QboClient);
-  const [links, projectRows, costs] = await Promise.all([listLinks(org, pass.acct), listDocumentFields(org, "projects", ["title", "address", "customer_name"]).catch(() => []), loadCosts(pass)]);
+  const [links, projectRows, costs] = await Promise.all([listLinks(org, pass.acct), listDocumentFields(org, "projects", ["title", "address", "customer_name", "primary_contact_id", "contact_ids"]).catch(() => []), loadCosts(pass)]);
   const linkOf = new Map(links.map(l => [`${l.kind}:${l.ourId}`, l]));
   const projects = new Map(projectRows.map(r => [r.id, text(r.data.title) || text(r.data.address) || text(r.data.customer_name)]));
+  const customerOf = new Map(projectRows.map(r => [r.id, text(r.data.primary_contact_id) || text(array(r.data.contact_ids)[0])]));
+  /** What QuickBooks refused that this record cannot go without: the customer or the project it belongs under. */
+  const heldBy = (draft: Draft) => draft.kind === "customer" ? ""
+    : [draft.contactId, customerOf.get(draft.projectId || "")].some(id => id && linkOf.get(`customer:${id}`)?.state === "failed") ? "Waits for its customer, which QuickBooks didn't accept."
+    : draft.kind !== "project" && linkOf.get(`project:${draft.projectId}`)?.state === "failed" ? "Waits for its project, which QuickBooks didn't accept." : "";
   const choices = waitingChoices(account), started = pass.settings.startDate, seen = new Set<string>(), records: QuickBooksRecord[] = [];
 
   const add = (draft: Draft) => {
@@ -73,7 +78,7 @@ export async function quickbooksRecords(org: string, account: Obj): Promise<Quic
         || (draft.date && draft.date < started ? `Dated before ${started}, the day sending starts from.` : "")
         || waitsFor || "";
       state = reason ? "not_sent" : "waiting";
-      if (!reason) reason = account.enabled ? "Goes with the next sync." : "Goes once sending is turned on.";
+      if (!reason) reason = account.enabled ? heldBy(draft) || "Goes with the next sync." : "Goes once sending is turned on.";
     }
     const { hold: _hold, ...facts } = draft, projectId = text(draft.projectId);
     records.push({

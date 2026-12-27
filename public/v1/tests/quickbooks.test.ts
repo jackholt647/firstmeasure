@@ -534,6 +534,15 @@ test("a record QuickBooks refuses is kept with its reason and retried without ho
   assert.equal(records[0].state, "synced");
   assert.equal(records[0].error, "");
   assert.equal(((await owner.request("GET", `${base(orgId)}/sample/Invoice`)).rows as any[]).length, 1);
+  // An invoice whose customer was refused is not said to be on its way: it names what holds it up.
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/proj_qbo_held`, { data: { id: "proj_qbo_held", title: "Marlow repair" }, metadata: { kind: "platform_project" } });
+  await putProjectContacts(owner, orgId, "proj_qbo_held", [{ primary: true, name: "Lee Marlow", email: "lee.marlow@example" }]);
+  const held = await owner.request("POST", `${money(orgId)}/projects/proj_qbo_held/invoices`, { line_items: [{ type: "manual", description: "Repair", amount_cents: 45_000 }], tax_enabled: false });
+  await owner.request("POST", `${money(orgId)}/invoices/${held.invoice.id}/mark-due`, {});
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  records = (await owner.request("GET", `${base(orgId)}/records?project_id=proj_qbo_held`)).records as any[];
+  assert.match(records.find(r => r.kind === "invoice").reason, /Waits for its customer/);
+  assert.match(((await owner.request("GET", `${base(orgId)}/records?kind=customer&state=attention`)).records as any[])[0].error, /Email/);
 });
 
 test("customers are matched by hand, unmatched, added as contacts and sent; records say where each one stands", async () => {
