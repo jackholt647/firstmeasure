@@ -572,7 +572,7 @@ test("a record QuickBooks refuses is kept with its reason and retried without ho
   await owner.request("POST", `${base(orgId)}/sync`, {});
   records = (await owner.request("GET", `${base(orgId)}/records?project_id=proj_qbo_held`)).records as any[];
   assert.match(records.find(r => r.kind === "invoice").reason, /Waits for its customer/);
-  assert.match(((await owner.request("GET", `${base(orgId)}/records?kind=customer&state=attention`)).records as any[])[0].error, /Email/);
+  assert.match(((await owner.request("GET", `${base(orgId)}/records?kind=customer&state=attention`)).records as any[])[0].error, /^QuickBooks doesn't accept this email address: lee\.marlow@example\. Correct it on the contact/);
 });
 
 test("customers are matched by hand, unmatched, added as contacts and sent; records say where each one stands", async () => {
