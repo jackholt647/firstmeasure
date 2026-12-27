@@ -165,6 +165,7 @@ test("the sample company receives customers, projects, invoices, payments, refun
   const [invoice] = await books("Invoice");
   assert.equal(invoice.CustomerRef.value, job.Id);
   assert.equal(invoice.DocNumber, due.invoice.invoice_number);
+  assert.deepEqual(invoice.BillAddr, { Line1: "Pat Smith", Line2: "12 Elm St", City: "Springfield", CountrySubDivisionCode: "IL", PostalCode: "62704" }, "billed to the person, not only the job");
   assert.equal(invoice.TotalAmt, 10_825, "our tax goes as its own line, so the totals match");
   assert.deepEqual(invoice.Line.map((l: any) => [l.SalesItemLineDetail.ItemRef.value, l.Amount]), [["1", 10_000], ["3", 825]]);
 

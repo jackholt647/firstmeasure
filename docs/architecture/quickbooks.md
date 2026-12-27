@@ -93,7 +93,7 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
 | --- | --- |
 | Contact | **Customer**: name (colons replaced), given and family name, company, email, phone, billing address. |
 | Project | **Customer** with `Job`, `ParentRef` the customer, `BillWithParent`, its address as the shipping address. |
-| Invoice marked due | **Invoice**. |
+| Invoice that is due in Finance (marked due, or billing an amount already due) | **Invoice**. |
 | Invoice voided | The invoice is **voided** there. |
 | Customer payment (settled) | **Payment**. |
 | Payment failed, returned or voided | The payment is **voided** there. |
@@ -112,7 +112,7 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
   - Customer: the project's sub-customer, or the customer.
   - Number: our invoice number. Dates: issue date and due date.
   - One line per invoice line on the sales item, then tax as set.
-  - Also the customer's email, the invoice notes as the customer memo, and its location or class.
+  - Also "bill to" (the customer's name and address; without it QuickBooks prints only the job's name), the customer's email, the invoice notes as the customer memo, and its location or class.
   - With tax as a line, a QuickBooks total that differs from ours is flagged on the record.
 - **Payment.**
   - Applied to the invoices its allocations belong to. An invoice not yet in QuickBooks makes the payment wait.
