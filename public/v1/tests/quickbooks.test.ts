@@ -573,6 +573,16 @@ test("a record QuickBooks refuses is kept with its reason and retried without ho
   records = (await owner.request("GET", `${base(orgId)}/records?project_id=proj_qbo_held`)).records as any[];
   assert.match(records.find(r => r.kind === "invoice").reason, /Waits for its customer/);
   assert.match(((await owner.request("GET", `${base(orgId)}/records?kind=customer&state=attention`)).records as any[])[0].error, /^QuickBooks doesn't accept this email address: lee\.marlow@example\. Correct it on the contact/);
+  // Corrected on the contact and tried again: the customer goes, and the invoice issued with the old address goes with it.
+  const lee = (await (await import("../contacts/records.js")).listAllContacts(orgId)).find((c: any) => c.name === "Lee Marlow") as any;
+  await owner.request("PATCH", `/v1/platform/organizations/${orgId}/contacts/${lee.id}`, { email: "lee.marlow@example.test", emails: ["lee.marlow@example.test"] });
+  const failedCustomer = ((await owner.request("GET", `${base(orgId)}/records?kind=customer&state=attention`)).records as any[])[0];
+  await owner.request("POST", `${base(orgId)}/records/customer/${failedCustomer.id}/retry`, {});
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  const sentHeld = ((await owner.request("GET", `${base(orgId)}/records?project_id=proj_qbo_held`)).records as any[]).find(r => r.kind === "invoice");
+  assert.equal(sentHeld.state, "synced", sentHeld.error);
+  const heldThere = ((await owner.request("GET", `${base(orgId)}/sample/Invoice`)).rows as any[]).find(i => i.Id === sentHeld.qbId);
+  assert.equal(heldThere.BillEmail.Address, "lee.marlow@example.test");
 });
 
 test("customers are matched by hand, unmatched, added as contacts and sent; records say where each one stands", async () => {

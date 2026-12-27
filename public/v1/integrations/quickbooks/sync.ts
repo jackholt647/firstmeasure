@@ -223,6 +223,13 @@ function address(raw: unknown) {
   const match = value.match(/^(.*?),\s*([^,]+?),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)(?:,\s*(.+))?$/);
   return match ? { Line1: match[1]!.slice(0, 500), City: match[2]!.slice(0, 255), CountrySubDivisionCode: match[3]!.toUpperCase(), PostalCode: match[4], ...(match[5] ? { Country: match[5].slice(0, 255) } : {}) } : { Line1: value.slice(0, 500) };
 }
+/** An address QuickBooks takes, or "". */
+const mailable = (value: unknown) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(text(value)) ? text(value).slice(0, 100) : "";
+/** Where a document's copy would be mailed: the address it was issued with, or the contact's now when QuickBooks can't take that one. A bad address never holds a document up. */
+async function billEmail(pass: Pass, customer: Obj): Promise<Obj> {
+  const Address = mailable(customer.email) || mailable((await contact(pass, text(customer.contact_id || customer.id)))?.email);
+  return Address ? { BillEmail: { Address } } : {};
+}
 /** "Bill to" on QuickBooks' own copy: the person and their address. Left out, a job's invoice prints only the job's name. */
 function billToAddress(customer: Obj): Obj {
   const name = text(customer.name), where: Obj = address(customer.address) || {}, { Line1, ...rest } = where;
@@ -365,7 +372,7 @@ async function syncInvoice(pass: Pass, invoice: Obj) {
       CustomerRef: { value: text(target.qbId) }, DocNumber: text(invoice.invoice_number).slice(0, 21), TxnDate: day(invoice.issue_date || invoice.created_at),
       ...(day(invoice.due_date) ? { DueDate: day(invoice.due_date) } : {}), Line: lines,
       ...billToAddress(customer),
-      ...(text(customer.email) ? { BillEmail: { Address: text(customer.email).slice(0, 100) } } : {}),
+      ...await billEmail(pass, customer),
       ...(text(invoice.notes) ? { CustomerMemo: { value: text(invoice.notes).slice(0, 1000) } } : {}),
       PrivateNote: `FirstMate invoice ${text(invoice.invoice_number)}`.slice(0, 4000),
       ...placement(pass, text(invoice.branch_id)),
@@ -692,13 +699,12 @@ async function syncEstimate(pass: Pass, document: Obj) {
     if (pass.settings.tax === "line" && tax > 0)
       lines.push({ DetailType: "SalesItemLineDetail", Amount: dollars(tax), Description: `Sales tax (${taxPercent}%)`, SalesItemLineDetail: { ItemRef: { value: pass.settings.items.tax || pass.settings.items.estimates }, Qty: 1, UnitPrice: dollars(tax), ...(us ? { TaxCodeRef: { value: "NON" } } : {}) } });
     if (!lines.length) throw new Error("The estimate has no lines with an amount.");
-    const email = text(customer.email);
     const payload: Obj = {
       CustomerRef: { value: text(target.qbId) }, TxnDate: estimateDate(document), TxnStatus: status, Line: lines,
       ...(status === "Accepted" && day(object(document.delivery).signed_at) ? { AcceptedDate: day(object(document.delivery).signed_at) } : {}),
       ...(text(document.number || document.document_number) ? { DocNumber: text(document.number || document.document_number).slice(0, 21) } : {}),
       ...billToAddress(customer),
-      ...(email.includes("@") ? { BillEmail: { Address: email.slice(0, 100) } } : {}),
+      ...await billEmail(pass, customer),
       PrivateNote: `FirstMate ${text(document.document_type).replace(/_/g, " ")} ${text(document.title)}`.slice(0, 4000),
       ...placement(pass, text(document.branch_id)),
     };
@@ -765,7 +771,7 @@ async function syncPurchaseOrder(pass: Pass, order: CostOrder) {
     const payload: Obj = {
       VendorRef: { value: text(vendor.qbId) }, TxnDate: day(order.orderedAt), POStatus: "Open", Line: lines,
       ...(number ? { DocNumber: number.slice(0, 21) } : {}),
-      ...(text(order.vendor.email).includes("@") ? { POEmail: { Address: text(order.vendor.email).slice(0, 100) } } : {}),
+      ...(mailable(order.vendor.email) ? { POEmail: { Address: mailable(order.vendor.email) } } : {}),
       ...(text(params.notes) ? { Memo: text(params.notes).slice(0, 4000) } : {}),
       PrivateNote: `FirstMate purchase order${number ? ` ${number}` : ""}${order.title ? `: ${order.title}` : ""}`.slice(0, 4000),
       ...placement(pass, order.branchId),
