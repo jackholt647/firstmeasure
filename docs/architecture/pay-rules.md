@@ -559,6 +559,18 @@ same run. Once any part of it is in a run, the payee's schedule decides
   decline it (`payroll.correction.decline`); a declined correction stays
   settled and is not raised again.
 
+What is posted plus what is held always comes to the earning once
+(`correctionDue` in `payroll/pay-refresh.ts`). When the earning changes again
+while a correction is held, the held one is withdrawn (void, with
+`pay_rule_withdrawn`) in the same transaction as the one that takes its place,
+if any is still needed: a shift approved, paid, rejected and approved again has
+nothing held and nothing new to pay. Declining lets the amount stand, so a
+later change pays or holds only what goes beyond it; once the earning is back
+at what was paid, or past it, the decline has ended (`pay_rule_decline_ended`)
+and a new difference is raised as a new one.
+`tests/payroll-held-corrections.test.ts` runs these through the timesheet and
+pay run writers.
+
 Every correction records the day the earning was originally earned. Negative
 amounts are clawbacks or adjustments and are capped per check and carried
 forward by the existing pay-run rules.

@@ -12,7 +12,7 @@ import {
 } from "./pay-rules.js";
 import type { PayrollLedgerEntryInput, PayrollPayeeRef } from "./schemas.js";
 import { badRequest } from "../platform/errors.js";
-import { findPayrollLedgerSourceEntries, getPayrollDatabase, nowIso, readPayrollLedgerEntry, voidPayrollLedgerEntry, type JsonObject } from "./storage.js";
+import { findPayrollLedgerSourceEntries, getPayrollDatabase, nowIso, readPayrollLedgerEntry, voidPayrollLedgerEntry, withPayrollTransaction, type JsonObject } from "./storage.js";
 
 /**
  * Works out what each payee has earned from their pay rules and makes the
@@ -431,10 +431,25 @@ export function splitCentsByWeight(total: number, members: { id: string; weight:
   }
   return new Map([...shares].map(([id, value]) => [id, sign * value]));
 }
-type Handling = "normal" | "next_run" | "off_cycle" | "hold";
-function correctionPolicy(schedule: JsonObject | null | undefined, increase: boolean): Exclude<Handling, "normal"> {
+type Handling = "normal" | "next_run" | "off_cycle" | "hold" | "withdrawn";
+function correctionPolicy(schedule: JsonObject | null | undefined, increase: boolean): Exclude<Handling, "normal" | "withdrawn"> {
   const chosen = text(((schedule?.metadata as JsonObject | undefined)?.correction_policy as JsonObject | undefined)?.[increase ? "increase" : "decrease"]);
   return chosen === "next_run" || chosen === "off_cycle" || chosen === "hold" ? chosen : increase ? "next_run" : "hold";
+}
+
+/**
+ * What one earning still needs so that its payee is paid `target` once. Only accrued entries are pay. A held correction
+ * (`waiting`) is a question about them, so it is replaced when the answer it asks for changes. A declined one lets the
+ * amount it would have taken back (or added) stand (`waived`) for as long as the earning stays on that side of what was
+ * paid; once it is back at it or past it the decline is `ended`, and a later difference is a new one.
+ */
+export function correctionDue<T extends { state: string; amount_cents: number; metadata: JsonObject }>(entries: T[], target: number) {
+  const sum = (list: T[]) => list.reduce((total, entry) => total + entry.amount_cents, 0);
+  const held = entries.filter((entry) => entry.state === "projected");
+  const declined = entries.filter((entry) => entry.state === "void" && entry.metadata.pay_rule_declined === true && entry.metadata.pay_rule_decline_ended !== true);
+  const missing = target - sum(entries.filter((entry) => entry.state === "accrued")), waived = sum(declined), waiting = sum(held);
+  if (!waived || Math.sign(missing) !== Math.sign(waived)) return { held, waiting, ended: declined, waived: 0, due: missing };
+  return { held, waiting, ended: [] as T[], waived, due: Math.abs(missing) > Math.abs(waived) ? missing - waived : 0 };
 }
 
 /** Exported with `saveUnit` so the storage statements can be exercised on both database backends. */
@@ -609,18 +624,29 @@ export async function refreshPayeeEarnings(orgId: string, payee: Assignee, optio
       const totalWeight = allocation?.rule ? shares!.reduce((sum, share) => sum + share.weight, 0) : 0;
       for (const paid of [...new Set([...want.keys(), ...all.map((entry) => `${entry.payee.type}:${entry.payee.id}`)])].sort()) {
         const entries = all.filter((entry) => `${entry.payee.type}:${entry.payee.id}` === paid);
-        const counted = entries.filter((entry) => entry.state !== "void" || entry.metadata.pay_rule_declined === true);
-        const posted = counted.reduce((sum, entry) => sum + entry.amount_cents, 0);
         const target = want.get(paid) || 0;
-        const delta = target - posted;
-        if (!delta) continue;
+        const { held, ended, waiting, due, waived } = correctionDue(entries, target);
+        if (ended.length && !dryRun) await withPayrollTransaction(async () => { for (const entry of ended) await voidPayrollLedgerEntry(orgId, entry.id, { pay_rule_decline_ended: true }); }, orgId);
+        // What is posted and what is held already add up to it.
+        if (due === waiting) continue;
         const paidRef = await refFor(paid);
         if (!paidRef) throw new Error(`${paid} is no longer available in the organization, so their share cannot be posted.`);
         const settled = entries.some((entry) => entry.state !== "void" && entry.applied_cents !== 0);
         // A correction is paid from now on, so the schedule the payee is on today says how it is handled.
-        const handling: Handling = settled ? correctionPolicy((await scheduleFor(paid, kind, asOf.slice(0, 10)))?.schedule as JsonObject | undefined, delta > 0) : "normal";
-        result.differences.push({ rule_id: ruleId, unit: unit.key, line: key, earned_on: unit.date, posted_cents: posted, target_cents: target, delta_cents: delta, handling, ...(paid === owner ? {} : { payee: paid }) });
+        const handling: Handling = !due ? "withdrawn" : settled ? correctionPolicy((await scheduleFor(paid, kind, asOf.slice(0, 10)))?.schedule as JsonObject | undefined, due > 0) : "normal";
+        result.differences.push({ rule_id: ruleId, unit: unit.key, line: key, earned_on: unit.date, posted_cents: target - due + waiting, target_cents: target, delta_cents: due - waiting, handling, ...(paid === owner ? {} : { payee: paid }) });
         if (dryRun) continue;
+        // A held correction is replaced as a whole, in the same step as what takes its place: accepted beside a newer one it would be counted twice, declined it would be paid twice.
+        const withdraw = async () => {
+          for (const entry of held) {
+            const now = await readPayrollLedgerEntry(orgId, entry.id);
+            if (now.state === "void" && now.metadata.pay_rule_withdrawn === true) continue;
+            if (now.state !== "projected") throw new Error("A held correction to this earning was decided while it was worked out. Refresh again.");
+            await voidPayrollLedgerEntry(orgId, entry.id, { pay_rule_withdrawn: true, withdrawn_at: nowIso() });
+          }
+        };
+        if (!due) { await withPayrollTransaction(withdraw, orgId); continue; }
+        const corrects = entries.some((entry) => entry.state === "accrued") || !!waived;
         const label = line?.description || previous.find((entry) => entry.key === key)?.description || rule?.name || "Pay rule";
         // Why this member got what they got: the split rule, their weight out of the total, and the rule's own words.
         const share = allocation?.rule && line ? (allocation.rule.lines[key] || []).find((entry) => `organization_user:${entry.id}` === paid) : undefined;
@@ -630,26 +656,26 @@ export async function refreshPayeeEarnings(orgId: string, payee: Assignee, optio
           ...(share?.reason ? { reason: share.reason } : {}), ...(share?.details ? { details: share.details } : {})
         } : {};
         const entry = {
-          payee: paidRef, state: handling === "hold" ? "projected" : "accrued", amount_cents: delta,
-          kind: delta > 0 ? kind : kind === "commission" ? "clawback" : "adjustment", subgroup: kind,
+          payee: paidRef, state: handling === "hold" ? "projected" : "accrued", amount_cents: due,
+          kind: due > 0 ? kind : kind === "commission" ? "clawback" : "adjustment", subgroup: kind,
           // A record that left the selection (a canceled sale) has no row to name its project; what it takes back keeps
           // the project of what it corrects, so the clawback shows on that job.
           ...((unit.project_id || all.find((posted) => text(posted.project_id))?.project_id) ? { project_id: unit.project_id || text(all.find((posted) => text(posted.project_id))!.project_id) } : {}),
           worked_at: handling === "normal" ? unit.earned_at : asOf, completed_at: handling === "normal" ? unit.earned_at : asOf,
           source_event_id: source, source_trigger_id: `${unit.digest.slice(0, 24) || "withdrawn"}:${entries.length}`,
-          description: counted.length ? `Correction: ${label}` : label,
+          description: corrects ? `Correction: ${label}` : label,
           metadata: {
             source: "pay_rule",
             pay_rule: { payee: owner, rule_id: ruleId, definition_rule_id: rule?.id || "", version: version?.version || "", unit: unit.key, line: key, earned_on: unit.date, earned_at: unit.earned_at, params },
             ...(line?.details ? { details: line.details } : {}),
             ...(paid === owner ? {} : { split: { of: owner, line_cents: amount, members: allocation?.members.length || 0, ...explained } }),
-            ...(counted.length ? { correction: { posted_cents: posted, target_cents: target, handling } } : {}),
+            ...(corrects ? { correction: { posted_cents: target - due, target_cents: target, handling } } : {}),
             ...(handling === "next_run" || handling === "off_cycle" ? { back_pay: true } : {}),
             ...(handling === "off_cycle" ? { off_cycle_requested: true } : {}),
             ...(handling === "hold" ? { review_required: true } : {})
           }
         } as PayrollLedgerEntryInput & JsonObject;
-        result.posted.push(...await recordPayrollLedgerEntries(orgId, [entry]));
+        result.posted.push(...await recordPayrollLedgerEntries(orgId, [entry], held.length ? withdraw : undefined));
       }
     }
   };
@@ -761,7 +787,7 @@ export async function refreshPayeeEarnings(orgId: string, payee: Assignee, optio
 /**
  * Refuses a correction that was held for review. It is kept as a declined
  * entry and still counts as settled, so the next refresh does not raise the
- * same difference again. To accept one instead, accrue it.
+ * same difference again (`correctionDue`). To accept one instead, accrue it.
  */
 export async function declinePayCorrection(orgId: string, entryId: string, actor: { userId: string }, note = "") {
   const entry = await readPayrollLedgerEntry(orgId, entryId);
