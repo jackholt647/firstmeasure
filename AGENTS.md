@@ -675,6 +675,21 @@ frozen copy and is never edited. Delivery code runs in the sandbox and only
 returns steps. A commitment says nothing about when anyone is free. Run
 `tests/labor-commitments.test.ts` for changes here.
 
+## Payroll app
+
+Read [the Payroll app](docs/architecture/payroll-app.md) before changing `public/libraries/apps/payroll`, its widgets,
+what waits on a person (`payroll.attention`) or a payroll suggested question. Every screen is built from `core.js` and is
+the same in the tab, on a dashboard and beside the assistant: data comes from its store, what a person may do from
+`ACTIONS`, writes go through `perform`, and no screen works out or guesses an amount. Lists use the shared
+[data grid](docs/architecture/data-grid.md), whose columns are config library data (`collection_view`), and what a row
+opens uses the [side panel](docs/architecture/side-panel.md); never write a second one. Payroll has no agent or AI button
+of its own: a new control is also a published action with a description the assistant can follow. Run
+`tests/payroll-attention.test.ts`, `tests/payroll-assistant.test.ts`, `tests/payroll-upcoming-equality.test.ts`,
+`tests/payroll-back-pay-payments.test.ts`, `tests/payroll-held-corrections.test.ts`,
+`tests/payroll-off-cycle-reopen.test.ts`, `tests/payroll-branch-writes.test.ts`,
+`tests/config-library-collection-view.test.ts`, `tests/payroll-app-browser.test.mjs`,
+`tests/payroll-app-people-browser.test.mjs` and `tests/payroll-widgets-browser.test.mjs` in `public/v1` for changes here.
+
 ## Assignee base and roster
 
 Read [the assignee base and the roster](docs/architecture/assignee-base.md)

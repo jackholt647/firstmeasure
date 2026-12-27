@@ -508,19 +508,19 @@ test('payroll settings open from Payroll\'s gear in the shared settings window',
   // the window and puts the view under it back in the route (GP-619).
   assert.match(payrollApp, /FirstMatePayrollSettings\.mount\(host, \{[^}]*routeTab:'payroll', routed:false, scheduleId, embedded:true/);
   assert.match(payrollApp, /AppChrome\?\.settingsModal\?\.\(\{ id:'payroll-settings'/);
-  assert.match(payrollApp, /class="fmp-settings-btn" data-payroll-settings aria-label="\$\{esc\(settingsLabel\)\}"[^`]*fa-gear/);
+  assert.match(payrollApp, /iconButton\(\{ label:t\('settings_title', 'Payroll settings'\), icon:'fa-gear', attrs:'data-payroll-act="settings"' \}\)/);
   assert.doesNotMatch(payrollApp.slice(payrollApp.indexOf('const TABS = ['), payrollApp.indexOf('];', payrollApp.indexOf('const TABS = ['))), /'settings'/);
-  assert.match(payrollApp, /clean\(route\?\.payrollView\) !== 'settings'[\s\S]*navigation\?\.replace\?\.\(\{ tab:'payroll', payrollView:view \|\| null, settingsEntity:null \}/);
+  assert.match(payrollApp, /clean\(route\.payrollView\) === 'settings'\) \{\s*openSettings\(route\.settingsEntity\);\s*nav\(\)\?\.replace\?\.\(\{ tab:'payroll', payrollView:view \|\| null, settingsEntity:null \}/);
   assert.match(payrollSettings, /const routed = options\.routed !== false/);
-  assert.match(payrollApp, /navigate\?\.\(\{ tab:'payroll', payrollView:view \}/);
+  assert.match(payrollApp, /Object\.assign\(route, \{ payrollView:clean\(next\.view\) \|\| null[\s\S]*nav\(\)\[replace && nav\(\)\.replace \? 'replace' : 'navigate'\]\(route, \{ source:'payroll', ownedKeys \}\)/);
   assert.doesNotMatch(payrollApp, /window\.prompt|backOrClose\(\['payrollView'\]/);
   assert.doesNotMatch(companySettings, /FirstMatePayrollSettings\.mount/);
   assert.match(companySettings, /navigate\?\.\(\{ tab:'payroll', payrollView:'settings'/);
   assert.match(payrollSettings, /routeTab === 'company_settings'[\s\S]*payrollView:'settings'/);
   assert.match(payrollSettings, /data-payroll-settings-back/);
-  assert.match(payrollSettings, /class="pycfg-workspace"/);
+  assert.match(payrollSettings, /data-pay-section/);
   assert.match(payrollSettings, /data-select-schedule/);
-  assert.match(payrollSettings, /class="pycfg-advanced"/);
+  assert.match(payrollSettings, /fold\(ed\.open, 'advanced'/);
   // Who is paid on which schedule is no longer assigned per person here: the page chooses the company's schedule, and
   // roles, types and people choose theirs through their pay defaults and setups (docs/architecture/pay-rules.md).
   assert.match(payrollSettings, /data-when-form/);

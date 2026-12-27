@@ -25,7 +25,7 @@ import { findPayrollLedgerSourceEntries, getPayrollDatabase, nowIso, readPayroll
  */
 export type PayLine = { key: string; amount_cents: number; description: string; details?: JsonObject };
 /** `payee` is set when the entry belongs to someone other than the payee being refreshed: a member of a group whose pay is split. */
-export type PayDifference = { rule_id: string; unit: string; line: string; earned_on: string; posted_cents: number; target_cents: number; delta_cents: number; handling: string; payee?: string };
+export type PayDifference = { rule_id: string; unit: string; line: string; earned_on: string; posted_cents: number; target_cents: number; delta_cents: number; handling: string; payee?: string; project_id?: string };
 export type PayUnresolved = { rule_id: string; unit?: string; reason: string };
 export type PayRefreshResult = {
   payee: Assignee; payee_name?: string; evaluated: number; unchanged: number; differences: PayDifference[]; unresolved: PayUnresolved[];
@@ -634,7 +634,7 @@ export async function refreshPayeeEarnings(orgId: string, payee: Assignee, optio
         const settled = entries.some((entry) => entry.state !== "void" && entry.applied_cents !== 0);
         // A correction is paid from now on, so the schedule the payee is on today says how it is handled.
         const handling: Handling = !due ? "withdrawn" : settled ? correctionPolicy((await scheduleFor(paid, kind, asOf.slice(0, 10)))?.schedule as JsonObject | undefined, due > 0) : "normal";
-        result.differences.push({ rule_id: ruleId, unit: unit.key, line: key, earned_on: unit.date, posted_cents: target - due + waiting, target_cents: target, delta_cents: due - waiting, handling, ...(paid === owner ? {} : { payee: paid }) });
+        result.differences.push({ rule_id: ruleId, unit: unit.key, line: key, earned_on: unit.date, posted_cents: target - due + waiting, target_cents: target, delta_cents: due - waiting, handling, ...(unit.project_id ? { project_id: unit.project_id } : {}), ...(paid === owner ? {} : { payee: paid }) });
         if (dryRun) continue;
         // A held correction is replaced as a whole, in the same step as what takes its place: accepted beside a newer one it would be counted twice, declined it would be paid twice.
         const withdraw = async () => {
@@ -795,6 +795,19 @@ export async function declinePayCorrection(orgId: string, entryId: string, actor
   return voidPayrollLedgerEntry(orgId, entryId, { pay_rule_declined: true, declined_by_user_id: actor.userId, declined_at: nowIso(), ...(note ? { declined_note: note.slice(0, 500) } : {}) });
 }
 
+/** What a project is called, read once each. */
+function projectTitles(orgId: string) {
+  const titles = new Map<string, string>();
+  return async (id: string, given = "") => {
+    if (given || !id) return given;
+    if (!titles.has(id)) {
+      const { readDocument } = await import("../platform/storage.js");
+      const data = ((await readDocument(orgId, "projects", id).catch(() => null))?.data || {}) as JsonObject;
+      titles.set(id, text(data.title || data.address));
+    }
+    return titles.get(id)!;
+  };
+}
 /**
  * When each difference a preview reports would be paid: the pay schedule that pays that kind of earning for that
  * payee (`resolvePaySchedule`, as the ledger would choose it) and its first pay date on or after today whose cut-off
@@ -804,9 +817,10 @@ export async function declinePayCorrection(orgId: string, entryId: string, actor
 export async function withPayDates<T extends PayDifference>(orgId: string, owner: Assignee, differences: T[], kinds: Map<string, string>, asOf = nowIso()) {
   const { payrollEligibleAt, payrollOccurrences } = await import("./schedule.js");
   const today = asOf.slice(0, 10), through = dayOf(utc(today) + 400 * DAY);
-  const cache = new Map<string, Promise<Awaited<ReturnType<typeof resolvePaySchedule>>>>();
-  const out: (T & { pay_date: string; schedule_id: string; schedule_name: string })[] = [];
-  for (const difference of differences) {
+  const cache = new Map<string, Promise<Awaited<ReturnType<typeof resolvePaySchedule>>>>(), projectTitle = projectTitles(orgId);
+  const out: (T & { pay_date: string; schedule_id: string; schedule_name: string; project_title: string })[] = [];
+  for (const entry of differences) {
+    const difference = { ...entry, project_title: await projectTitle(entry.project_id || "") };
     const who = difference.payee ? { type: difference.payee.split(":")[0], id: difference.payee.split(":").slice(1).join(":") } as Assignee : owner;
     const kind = kinds.get(difference.rule_id) || "adjustment";
     const corrected = difference.handling !== "normal";
@@ -1128,16 +1142,7 @@ export async function projectPayeeEarnings(orgId: string, payee: Assignee, optio
   const plans = new Map<string, PayPlan>(allPlans.map((plan) => [plan.id, plan]));
   // Earned already means not projected, whatever a projected reading says about the same record.
   const earned = new Set((await storedUnits(orgId, payee)).filter((unit) => unit.status === "ok" && unit.lines.length).map((unit) => `${unit.rule_id}\u0000${unit.unit_key}`));
-  const titles = new Map<string, string>();
-  const projectTitle = async (id: string, given: string) => {
-    if (given || !id) return given;
-    if (!titles.has(id)) {
-      const { readDocument } = await import("../platform/storage.js");
-      const data = ((await readDocument(orgId, "projects", id).catch(() => null))?.data || {}) as JsonObject;
-      titles.set(id, text(data.title || data.address));
-    }
-    return titles.get(id)!;
-  };
+  const projectTitle = projectTitles(orgId);
   let members: string[] | null = null;
   const currentMembers = async () => {
     if (!members) {

@@ -126,7 +126,7 @@
         .pp-comp-edit label{flex:1 1 130px}
         .pp-comp-bar .grow{display:none}
         .pp-comp-bar>.pp-comp-date{margin-left:auto}
-        .pp-comp-bar>.pp-comp-pick{flex:1 1 40%}
+        .pp-comp-bar>.pp-comp-pick{flex:1 1 calc(50% - 4px)}
         .pp-comp-edit .pp-input{width:100%}
       }
     `;
@@ -234,6 +234,19 @@
       return null;
     }
 
+    /* A value nobody has set has kept earnings from being worked out: setting it counts from the first of those, or they would stay so. */
+    function missingSince(){
+      if (readOnly) return '';
+      const today = state.date;
+      const since = state.unresolved.map((entry) => ({ rule_id:text(entry.rule_id), day:text(entry.earned_at).slice(0, 10) })).filter((entry) => entry.day).sort((a, b) => a.day.localeCompare(b.day)).find((entry) => {
+        state.date = entry.day;
+        const slot = slots().find((found) => found.rule_id === entry.rule_id && !found.removed);
+        return slot && Object.entries(declaredOf(slot.rule_id)).some(([key, declared]) => (slot.params[key] ?? declared?.default) === undefined);
+      });
+      state.date = today;
+      return since?.day || '';
+    }
+
     // ---- Markup ----
     const disabled = readOnly ? 'disabled' : '';
     const selectBox = (attrs, options) => `<span class="pp-select"><select class="pp-input" ${attrs}>${options}</select><i class="fas fa-chevron-down" aria-hidden="true"></i></span>`;
@@ -242,12 +255,13 @@
       const declared = declaredOf(ruleId);
       return Object.keys(declared).map((key) => {
         const type = typeOf(declared[key], values?.[key]);
-        const value = values?.[key];
+        const value = values?.[key], known = value ?? declared[key]?.default;
         const label = `<span${tip(type === 'cents' ? t('money_tip', 'Money, in whole units') : type === 'basis_points' ? t('percent_tip', 'A percentage') : '')}>${esc(text(declared[key]?.label, key))}</span>`;
+        const shown = (raw) => (raw === undefined || raw === null ? '' : type === 'cents' || type === 'basis_points' ? Number(raw) / 100 : raw);
         const attrs = `data-comp-param="${esc(key)}" data-comp-type="${type}" ${disabled}`;
         const control = type === 'boolean'
-          ? `<select class="pp-input" ${attrs}><option value=""></option><option value="true" ${value === true ? 'selected' : ''}>${esc(t('yes', 'Yes'))}</option><option value="false" ${value === false ? 'selected' : ''}>${esc(t('no', 'No'))}</option></select>`
-          : `<input class="pp-input" ${type === 'text' ? '' : 'type="number" step="any"'} ${attrs} value="${esc(value === undefined ? '' : (type === 'cents' || type === 'basis_points') ? Number(value) / 100 : value)}">`;
+          ? `<select class="pp-input" ${attrs}>${known === undefined ? '<option value=""></option>' : ''}<option value="true" ${known === true ? 'selected' : ''}>${esc(t('yes', 'Yes'))}</option><option value="false" ${known === false ? 'selected' : ''}>${esc(t('no', 'No'))}</option></select>`
+          : `<input class="pp-input" ${type === 'text' ? '' : 'type="number" step="any"'} ${attrs} value="${esc(shown(value))}" placeholder="${esc(shown(declared[key]?.default))}">`;
         return `<label>${label}${control}</label>`;
       }).join('');
     }
@@ -258,11 +272,11 @@
       const button = (id, label, pressed, off = false, hint = '') => `<button type="button" data-comp-mode="${id}" aria-pressed="${pressed}" ${readOnly || off ? 'disabled' : ''}${tip(hint)}>${esc(label)}</button>`;
       const controls = slot.ownAdd && !slot.removed
         ? button('remove', t('remove', 'Remove'), false)
-        : `${button('inherit', t('inherit', 'Inherit'), mode === 'inherit')}${button('override', t('override', 'Override'), mode === 'override', !Object.keys(declared).length, Object.keys(declared).length ? '' : t('no_params', 'This rule has nothing to set'))}${button('remove', t('remove', 'Remove'), mode === 'remove')}`;
+        : `${button('inherit', t('comp_default', 'Default'), mode === 'inherit')}${button('override', t('comp_custom', 'Custom'), mode === 'override', !Object.keys(declared).length, Object.keys(declared).length ? '' : t('no_params', 'This rule has nothing to set'))}${button('remove', t('comp_off', 'Not paid'), mode === 'remove')}`;
       const editing = !slot.removed && (slot.ownAdd || slot.changed) && Object.keys(declared).length;
       return `<div class="pp-comp-row ${slot.removed ? 'off' : ''}" data-comp-rule="${esc(slot.rule_id)}" data-comp-state="${slot.ownAdd && !slot.removed ? 'own' : mode}">
         <span class="pp-comp-name"${tip(text(ruleOf(slot.rule_id)?.description))}>${esc(ruleName(slot.rule_id))}</span>
-        <span class="pp-comp-params">${esc(summary)}</span>
+        <span class="pp-comp-params">${editing ? '' : esc(summary)}</span>
         ${pill({ label:originLabel(slot.ownAdd && !slot.removed ? null : slot.origin), tone:slot.origin && !(slot.ownAdd && !slot.removed) ? 'role' : 'ok' })}
         <span class="pp-comp-seg" role="group">${controls}</span>
         ${editing ? `<div class="pp-comp-edit">${paramInputs(slot.rule_id, slot.params)}</div>` : ''}
@@ -274,7 +288,7 @@
       const rows = kinds.map(([kind, label]) => {
         const chosen = mine(kind);
         const inherited = inheritedSchedule(kind);
-        const none = who.mode === 'default' ? t('not_set', 'Not set') : inherited ? `${t('inherit', 'Inherit')} (${scheduleName(inherited.schedule_id)})` : t('inherit_none', 'Inherit (none chosen)');
+        const none = who.mode === 'default' ? t('not_set', 'Not set') : inherited ? `${t('comp_default', 'Default')} (${scheduleName(inherited.schedule_id)})` : t('comp_default_none', 'Default (none chosen)');
         const options = [['', none], ...state.schedules.filter((schedule) => schedule.status !== 'archived' || schedule.id === chosen?.schedule_id).map((schedule) => [schedule.id, schedule.name])];
         const source = chosen ? null : inherited?.source;
         return `<div class="pp-comp-line" data-comp-schedule="${esc(kind)}"><span class="pp-comp-name">${esc(label)}</span>${selectBox(`data-comp-schedule-pick ${disabled} aria-label="${esc(label)}"`, options.map(([value, name]) => `<option value="${esc(value)}" ${value === text(chosen?.schedule_id) ? 'selected' : ''}>${esc(name)}</option>`).join(''))}${chosen || inherited ? pill({ label:originLabel(source), tone:chosen ? 'ok' : 'role' }) : '<span></span>'}</div>`;
@@ -305,8 +319,8 @@
       const result = obj(preview.result);
       // A payee preview lists every earning that would post; a default preview lists, per payee, what the change itself moves.
       const lines = who.mode === 'payee'
-        ? arr(result.differences).map((difference) => ({ label:`${ruleName(difference.rule_id)} · ${text(difference.unit)}`, from:difference.posted_cents, to:difference.target_cents, delta:difference.delta_cents, held:difference.handling === 'hold', pay_date:text(difference.pay_date), schedule:text(difference.schedule_name) }))
-        : arr(result.payees).flatMap((payee) => arr(payee.differences).map((difference) => ({ label:`${text(payee.payee_name, payee.payee?.id)} · ${ruleName(difference.rule_id)} · ${text(difference.unit)}`, from:difference.without_change_cents, to:difference.target_cents, delta:difference.change_cents, held:difference.handling === 'hold', pay_date:text(difference.pay_date), schedule:text(difference.schedule_name) })));
+        ? arr(result.differences).map((difference) => ({ label:`${ruleName(difference.rule_id)} · ${text(difference.project_title, difference.unit)}`, from:difference.posted_cents, to:difference.target_cents, delta:difference.delta_cents, held:difference.handling === 'hold', pay_date:text(difference.pay_date), schedule:text(difference.schedule_name) }))
+        : arr(result.payees).flatMap((payee) => arr(payee.differences).map((difference) => ({ label:`${text(payee.payee_name, payee.payee?.id)} · ${ruleName(difference.rule_id)} · ${text(difference.project_title, difference.unit)}`, from:difference.without_change_cents, to:difference.target_cents, delta:difference.change_cents, held:difference.handling === 'hold', pay_date:text(difference.pay_date), schedule:text(difference.schedule_name) })));
       const unresolved = who.mode === 'payee' ? arr(result.unresolved) : arr(result.payees).flatMap((payee) => arr(payee.unresolved));
       const total = who.mode === 'payee' ? result.total_delta_cents : result.change_cents;
       return `<div class="pp-comp-preview" data-comp-preview>
@@ -354,7 +368,7 @@
       if (live?.method === 'rule' && !text(live.split_rule_id)) throw new Error(t('need_split_rule', 'Choose the split rule'));
       if (live?.method === 'shares' && !Object.keys(obj(live.shares)).length) throw new Error(t('need_shares', 'Give at least one member a share'));
       const empty = draft.entries.find((entry) => entry.kind === 'override' && !Object.keys(obj(entry.params)).length && inSpan(entry, state.date));
-      if (empty) throw new Error(`${ruleName(empty.rule_id)}: ${t('need_override', 'set a value, or go back to inheriting')}`);
+      if (empty) throw new Error(`${ruleName(empty.rule_id)}: ${t('comp_need_value', 'set a value, or go back to the default')}`);
       return {
         ...(who.mode === 'payee' ? { payee:who.payee } : { subject:who.subject }),
         entries:draft.entries.map((entry) => pick(entry, ENTRY_FIELDS)),
@@ -378,6 +392,7 @@
         state.unresolved = arr(unresolved).filter((entry) => entry?.payee?.type === who.payee?.type && text(entry?.payee?.id) === who.payee?.id);
         state.draft = { entries:arr(state.base.entries).map((entry) => pick(entry, ENTRY_FIELDS)), schedules:arr(state.base.schedules).map((choice) => ({ ...pick(choice, CHOICE_FIELDS), earning_kind:text(choice.earning_kind, '*') })), distribution:arr(state.base.distribution).map((entry) => pick(entry, DISTRIBUTION_FIELDS)) };
         state.baseline = draftKey();
+        state.date = missingSince() || state.date;
         if (divides() && typeof pay.splitRules === 'function') state.splitRules = arr(await pay.splitRules(orgId).catch(() => []));
         state.loading = false;
       } catch (error) { state.loading = false; state.error = error?.message || t('load_failed', 'Could not load'); }
@@ -428,6 +443,7 @@
         try { window.Portal?.navigation?.push?.(route, { source:'people-compensation' }); } catch (_) {}
       }
     }
+    function onTyping(event){ if (!readOnly && event.target.matches?.('input[data-comp-param],input[data-comp-split-param],input[data-comp-share]')) try { context.onDirty?.(event.type === 'input' || dirty()); } catch (_) {} }
     function onChange(event){
       const control = event.target;
       const data = control.dataset || {};
@@ -455,10 +471,12 @@
     }
     container.addEventListener('click', onClick);
     container.addEventListener('change', onChange);
+    // A value still being typed can be saved at once: pressing Save is what ends the typing, and a disabled button loses that press.
+    container.addEventListener('input', onTyping); container.addEventListener('focusout', onTyping);
     if (who) load(); else render();
     return {
       save,
-      destroy(){ destroyed = true; container.removeEventListener('click', onClick); container.removeEventListener('change', onChange); container.replaceChildren(); }
+      destroy(){ destroyed = true; container.removeEventListener('click', onClick); container.removeEventListener('change', onChange); container.removeEventListener('input', onTyping); container.removeEventListener('focusout', onTyping); container.replaceChildren(); }
     };
   }
 

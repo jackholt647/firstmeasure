@@ -123,6 +123,19 @@ function withheldFor<T extends { value: unknown }>(ctx: PublicationContext, sche
   return redacted.withheld.length ? { ...result, value: redacted.value, withheld: redacted.withheld } : result;
 }
 
+/**
+ * A page reads its data again after its own writes, but not after one its person's assistant made: that ran on the
+ * server. So it is said on the page's one stream as `published.<domain>`, to that person only
+ * (docs/architecture/realtime.md "Changes an agent made"). It never fails the write.
+ */
+async function announceChange(ctx: PublicationContext, def: { id: string; domain: string; effect: string }) {
+  if (!ctx.auth?.userId || !["agent", "client"].includes(ctx.executionKind) || !["write", "external"].includes(def.effect)) return;
+  try {
+    const { publishRealtimeEvent } = await import("../realtime.js");
+    await publishRealtimeEvent({ organization_id: ctx.organizationId, topic: `published.${def.domain}`, user_ids: [ctx.auth.userId], payload: { action: def.id } });
+  } catch { /* the change is made; the page shows it when it next reads */ }
+}
+
 export async function invokeAction(ctx: PublicationContext, ref: ActionRef, input: unknown, options: InvocationOptions = {}) {
   if (ref.action.startsWith('external.')) await (await import('../../integrations/publication.js')).loadConnectionPublications(ctx.organizationId);
   const def = definitions.get(`${ref.action}@${ref.version || latest.get(ref.action)}`);
@@ -154,6 +167,7 @@ export async function invokeAction(ctx: PublicationContext, ref: ActionRef, inpu
     const value = jsonClone((await withChangeSource({ kind: changeKindForExecution(ctx.executionKind), action: def.id, invocation_id: receiptId, ...(ctx.auth?.userId ? { user_id: ctx.auth.userId } : {}), ...(ctx.app ? { tool: `app:${ctx.app.appId}` } : {}), ...(ctx.client ? { tool: `client:${ctx.client.connectionId}` } : {}) }, async () => def.execute(ctx, ref.target, clean as Record<string, unknown>, { receiptId, ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}) }))) ?? null);
     validateJson(def.outputSchema, value, "action output");
     if (store) await store.prepare("UPDATE publication_action_receipts SET state='succeeded',result_json=?,updated_at=? WHERE id=?").run(JSON.stringify(value), new Date().toISOString(), receiptId);
+    await announceChange(ctx, def);
     // The receipt keeps the whole output; only what this caller receives follows the field rules.
     return withheldFor(ctx, def.outputSchema, { value, receipt: { id: receiptId, status: "succeeded" as const, replayed: false, action: def.id, version: def.version, implementation: def.implementation } });
   } catch (error) {

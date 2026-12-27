@@ -21,13 +21,13 @@ let widgetsReady = null;
 /** The widget runtime and the completion widgets. Their definitions come from catalog.json; a page that cached an older catalog registers the two from a fresh copy. */
 export function ensureWidgets() {
   return widgetsReady ||= (async () => {
-    if (!window.FirstMateWidgets) await loadScript(new URL('../../platform-widgets/runtime.js?v=20261019-partial-payouts', base).href);
+    if (!window.FirstMateWidgets) await loadScript(new URL('../../platform-widgets/runtime.js?v=20261227-gp743b', base).href);
     const W = window.FirstMateWidgets;
     await W.ready;
     const wanted = ['work.completion', 'project.photos.review'];
     const missing = (await Promise.all(wanted.map((id) => W.describe(id)))).some((def) => !def);
     if (missing) {
-      const rows = await fetch(new URL('../../platform-widgets/catalog.json?v=20261019-partial-payouts', base), { credentials: 'same-origin' }).then((response) => response.json());
+      const rows = await fetch(new URL('../../platform-widgets/catalog.json?v=20261227-gp743b', base), { credentials: 'same-origin' }).then((response) => response.json());
       for (const def of rows.filter((row) => wanted.includes(row.id))) { if (!(await W.describe(def.id, def.version))) W.register(def); }
     }
     if (!window.FirstMateCompletionWidgets) await loadScript(new URL('../../platform-widgets/completion-widgets.js?v=20261019-partial-payouts', base).href);

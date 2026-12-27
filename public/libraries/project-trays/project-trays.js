@@ -309,7 +309,7 @@
   function agentBarCss({host,bar,panel}) {
     const H=host+'[data-agent-compact=true]',B=bar+':not([data-pin-only=true])',C=bar+'[data-agent-compact=true]';
     return `.fm-project-agent-history{display:none}
-${H}>${B}{position:absolute;inset:auto 0 0 0;width:auto;height:auto;max-height:calc(100% - 8px);z-index:70;border-left:0;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -12px 34px #10182830,0 -1px 0 #10182814;overflow:hidden;opacity:0;visibility:hidden;transform:translateY(calc(100% + 18px));transition:transform .44s cubic-bezier(.4,0,.2,1),opacity .34s ease .06s,visibility 0s linear .44s}
+${H}>${B}{position:absolute;inset:auto 0 0 0;width:auto;height:auto;max-height:calc(100% - 8px);z-index:70;border-left:0;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border-radius:18px 18px 0 0;box-shadow:0 -12px 34px #10182830,0 -1px 0 #10182814;overflow:hidden;opacity:0;visibility:hidden;transform:translateY(calc(100% + 18px));transition:transform .44s cubic-bezier(.4,0,.2,1),opacity .34s ease .06s,visibility 0s linear .44s}
 ${H}[data-tray-open=true]>${B}{opacity:1;visibility:visible;transform:none;transition:transform .44s cubic-bezier(.16,1,.3,1),opacity .2s ease}
 ${H}>${B}::before{content:'';position:absolute;z-index:3;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--primary,#175cd3),var(--secondary,var(--primary,#175cd3)),var(--primary,#175cd3),var(--secondary,var(--primary,#175cd3)),var(--primary,#175cd3));background-size:200% 100%;animation:fmAgentEdge 5s linear infinite;pointer-events:none}
 ${C}>${panel}{flex:0 0 auto;overflow:visible}
@@ -317,19 +317,19 @@ ${C}>${panel}>*{height:auto!important;flex:0 0 auto!important;overflow:visible!i
 ${C} .fma-drawer.fma-embedded{height:auto;flex:0 0 auto}
 ${C} .fma-drawer .fma-body{flex:0 0 auto}${C} .fma-content{flex:1 1 auto;min-width:0}
 ${C} .fma-stage{flex:0 0 auto;height:0;overflow:hidden;transition:height .36s cubic-bezier(.16,1,.3,1)}
-${C}[data-agent-history=open] .fma-stage{height:min(52vh,460px);border-bottom:1px solid #eef0f3}
+${C}[data-agent-history=open] .fma-stage{height:min(52vh,460px);border-bottom:1px solid var(--fm-border,#eef0f3)}
 ${C} :is(.fma-sidebar,.fma-thread-bar,[data-fma=history],[data-fma=visualsToggle],[data-fma=boardSide]){display:none!important}
 ${C}:not([data-agent-history=open]) .gx-faqs-wrap{display:none!important}
 ${C} .fma-head{min-height:44px;padding:7px 8px 3px 16px;border-bottom:0;gap:6px}
-${C} .fma-tray-identity{display:flex;align-items:center;gap:7px;font-weight:650;font-size:14px;color:#101828}
+${C} .fma-tray-identity{display:flex;align-items:center;gap:7px;font-weight:650;font-size:14px;color:var(--fm-text,#101828)}
 ${C} .fma-tray-identity>i{color:var(--primary-readable,var(--primary,#175cd3))}
 ${C}:not([data-voice=true]) .fma-head-title:empty::before{content:"Agent"}
 ${C} .fma-composer{padding:4px 10px calc(12px + var(--fm-safe-bottom,env(safe-area-inset-bottom,0px)));border-top:0}
-${C} .fm-project-agent-history{display:inline-flex;align-items:center;gap:6px;position:relative;margin-left:auto;height:30px;padding:0 11px;border:0;border-radius:999px;background:#f2f4f7;color:#344054;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+${C} .fm-project-agent-history{display:inline-flex;align-items:center;gap:6px;position:relative;margin-left:auto;height:30px;padding:0 11px;border:0;border-radius:999px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .fm-project-agent-history i{font-size:11px;transition:transform .3s cubic-bezier(.16,1,.3,1)}
 .fm-project-agent-history[aria-expanded=true] i{transform:rotate(180deg)}
 .fm-project-agent-history[data-face=working]{color:var(--primary-readable,var(--primary,#175cd3));background:rgba(var(--primary-rgb,23,92,211),.1)}
-.fm-project-agent-history[data-unread=true]::after{content:'';position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--primary,#175cd3);box-shadow:0 0 0 2px #fff}
+.fm-project-agent-history[data-unread=true]::after{content:'';position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--primary,#175cd3);box-shadow:0 0 0 2px var(--fm-surface,#fff)}
 .fm-project-agent-history:focus-visible{outline:2px solid var(--primary,#175cd3);outline-offset:2px}
 ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
 @keyframes fmAgentEdge{to{background-position:-200% 0}}

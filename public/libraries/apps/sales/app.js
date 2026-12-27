@@ -453,7 +453,7 @@
   // earnings whose kind is commission (and their clawbacks), never picked by matching words.
   function mountSalesEarnings(root, context = {}){
     if (!window.FirstMateMyPay?.mount) { root.innerHTML = stateHtml('error', 'Your pay could not be loaded.'); return { destroy(){ root.innerHTML = ''; } }; }
-    return window.FirstMateMyPay.mount(root, { orgId:orgId(context), presentation:'commissions', projected:context.params?.projected_enabled === true, title:(globalThis.PlatformLanguage?.text("sales","m_my_pay","My pay") ?? "My pay") });
+    return window.FirstMateMyPay.mount(root, { orgId:orgId(context), presentation:'commissions', projected:context.params?.projected_enabled === true, title:(globalThis.PlatformLanguage?.text("sales","m_685ff0ff145929","Earnings") ?? "Earnings") });
   }
 
   function projectContextId(context = {}){
@@ -537,7 +537,7 @@
   });
   registerPortal({ id:'portal.sales_overview', tabId:'sales_overview', title:(globalThis.PlatformLanguage?.text("sales","m_23929ba4ba84dd","Today") ?? "Today"), icon:'fa-house', order:1, defaultHome:true, mount:mountSalesOverview });
   registerPortal({ id:'portal.sales_schedule', tabId:'sales_schedule', title:(globalThis.PlatformLanguage?.text("sales","m_fc05a804bd034c","Schedule") ?? "Schedule"), icon:'fa-calendar-days', order:4, fullBleed:true, params:{ mode:'sales' }, mount:mountSalesSchedule });
-  registerPortal({ id:'portal.sales_earnings', tabId:'sales_earnings', title:(globalThis.PlatformLanguage?.text("sales","m_685ff0ff145929","Earnings") ?? "Earnings"), icon:'fa-wallet', order:8, mount:mountSalesEarnings });
+  registerPortal({ id:'portal.sales_earnings', tabId:'sales_earnings', fullBleed:true, title:(globalThis.PlatformLanguage?.text("sales","m_685ff0ff145929","Earnings") ?? "Earnings"), icon:'fa-wallet', order:8, mount:mountSalesEarnings });
   Portal.navigation?.registerHandler?.('sales-schedule-route', {
     priority:412,
     immediate:true,

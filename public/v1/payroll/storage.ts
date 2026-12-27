@@ -301,7 +301,7 @@ function scheduleView(rowValue: unknown) {
 
 export async function readPayrollSchedule(orgId: string, scheduleId: string) {
   const row = (await getPayrollDatabase().prepare("SELECT * FROM payroll_schedules WHERE organization_id=? AND id=?").get(orgId, scheduleId));
-  if (!row) throw notFound("payroll_schedule_not_found", "Payroll schedule was not found.");
+  if (!row) throw notFound("payroll_schedule_not_found", "That pay schedule is no longer there. Reload the page.");
   return scheduleView(row);
 }
 
@@ -336,7 +336,7 @@ export async function patchPayrollSchedule(orgId: string, scheduleId: string, in
   return (await getPayrollDatabase().transaction(async () => {
   const current = (await readPayrollSchedule(orgId, scheduleId));
   if (Number(input.expected_revision || 0) !== current.revision) {
-    throw conflict("payroll_schedule_revision_conflict", "Payroll schedule revision does not match.", { current_revision: current.revision });
+    throw conflict("payroll_schedule_revision_conflict", "Someone changed this pay schedule. Reload and try again.", { current_revision: current.revision });
   }
   const next = { ...current, ...input };
   const status = cleanText(next.status || "active");
@@ -401,7 +401,7 @@ function ledgerSelect() {
 
 export async function readPayrollLedgerEntry(orgId: string, entryId: string) {
   const row = (await getPayrollDatabase().prepare(`${ledgerSelect()} WHERE l.organization_id=? AND l.id=?`).get(orgId, entryId));
-  if (!row) throw notFound("payroll_ledger_entry_not_found", "Payroll ledger entry was not found.");
+  if (!row) throw notFound("payroll_ledger_entry_not_found", "That earning is no longer there. Reload the page.");
   return ledgerEntryView(row);
 }
 
@@ -680,7 +680,7 @@ export async function upsertPayrollLedgerEntry(orgId: string, input: PayrollLedg
 export async function voidPayrollLedgerEntry(orgId: string, entryId: string, metadataPatch: JsonObject = {}) {
   return (await getPayrollDatabase().transaction(async () => {
   const current = (await readPayrollLedgerEntry(orgId, entryId));
-  if (current.applied_cents !== 0) throw badRequest("payroll_entry_already_allocated", "Allocated payroll entries cannot be voided; create an adjustment or clawback instead.");
+  if (current.applied_cents !== 0) throw badRequest("payroll_entry_already_allocated", "A pay run already has this, so it cannot be removed. Add a correction instead.");
   const now = nowIso();
   (await getPayrollDatabase().prepare("UPDATE payroll_ledger_entries SET state='void', metadata_json=?, voided_at=?, updated_at=?, revision=revision+1 WHERE organization_id=? AND id=?")
     .run(json({ ...asObject(current.metadata), ...metadataPatch }), now, now, orgId, entryId));
@@ -747,7 +747,8 @@ async function withPayrollBatchItems(orgId: string, batches: ReturnType<typeof b
       for (const row of rows) { const value = asObject(row); const item = itemsById.get(cleanText(value.batch_item_id)); if (item) item.entry_count = Number(value.entry_count || 0); }
     }
     for (const item of itemsById.values()) item.entry_count ??= 0;
-    return batches.map((batch) => ({ ...batch, items: itemsByBatch.get(batch.id) || [] }));
+    // So are the ids of the earnings chosen for an off-cycle run.
+    return batches.map((batch) => { const { chosen_entry_ids: _chosen, ...metadata } = batch.metadata; return { ...batch, metadata: metadata as JsonObject, items: itemsByBatch.get(batch.id) || [] }; });
   }
   for (let start = 0; start < itemIds.length; start += BATCH_READ_CHUNK) {
     const chunk = itemIds.slice(start, start + BATCH_READ_CHUNK);
@@ -766,7 +767,7 @@ async function withPayrollBatchItems(orgId: string, batches: ReturnType<typeof b
 /** One pay run. `without_entries` keeps who is paid what and leaves out the earnings each is paid from. */
 export async function readPayrollBatch(orgId: string, batchId: string, options: { without_entries?: boolean } = {}) {
   const row = (await getPayrollDatabase().prepare("SELECT * FROM payroll_batches WHERE organization_id=? AND id=?").get(orgId, batchId));
-  if (!row) throw notFound("payroll_batch_not_found", "Payroll batch was not found.");
+  if (!row) throw notFound("payroll_batch_not_found", "That pay run is no longer there. Reload the page.");
   return (await withPayrollBatchItems(orgId, [batchView(row)], options.without_entries === true))[0]!;
 }
 
@@ -793,7 +794,7 @@ export async function listPayrollBatches(orgId: string, options: JsonObject = {}
 export async function readPayrollBatchItem(orgId: string, batchId: string, itemId: string) {
   const row = (await getPayrollDatabase().prepare("SELECT * FROM payroll_batch_items WHERE organization_id=? AND batch_id=? AND id=?")
     .get(orgId, batchId, itemId));
-  if (!row) throw notFound("payroll_batch_item_not_found", "Payroll batch item was not found.");
+  if (!row) throw notFound("payroll_batch_item_not_found", "That person is no longer in this pay run. Reload the page.");
   return batchItemView(row);
 }
 
@@ -827,7 +828,7 @@ export async function createPayrollArtifact(orgId: string, input: JsonObject, ac
 
 export async function readPayrollArtifact(orgId: string, artifactId: string, includeContent = false) {
   const row = (await getPayrollDatabase().prepare("SELECT * FROM payroll_artifacts WHERE organization_id=? AND id=?").get(orgId, artifactId));
-  if (!row) throw notFound("payroll_artifact_not_found", "Payroll export or report was not found.");
+  if (!row) throw notFound("payroll_artifact_not_found", "That file is no longer there. Make it again.");
   return payrollArtifactView(row, includeContent);
 }
 

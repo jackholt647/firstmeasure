@@ -4,9 +4,9 @@ import {readFile,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {chromium} from 'playwright-core';
 
-// Mounts Payroll's Review view and the "Why" view against a stubbed publication API and walks the pay-rule surfaces:
-// what could not be worked out, a refresh, why one payee and one group are paid what they are, held corrections
-// accepted and declined, and drafting a pay run, which refreshes first. Nothing is asked with window.prompt.
+// Mounts the Payroll tab against a stubbed publication API and walks the pay-rule surfaces: Needs attention (what could
+// not be worked out, held corrections, back pay), a refresh, why one person and one group are paid what they are,
+// corrections accepted and declined, and drafting a pay run, which refreshes first. Nothing is asked with window.prompt.
 test('payroll review refreshes rule earnings, explains a payee and reviews held corrections',async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
@@ -15,8 +15,9 @@ test('payroll review refreshes rule earnings, explains a payee and reviews held 
   await page.goto('https://payroll.test/');await page.evaluate(()=>{
    window.__APP={userOrgId:'org',userId:'manager'};window.apps={};window.calls=[];window.reads=[];window.prompt=()=>{throw Error('window.prompt is not used');};
    window.Portal={currentUser:{id:'manager',permissions:{manage_payroll:true}},ui:{showToast:(...values)=>(window.toasts=window.toasts||[]).push(values)}};
+   window.route={tab:'payroll',payrollView:'payees'};window.Portal.navigation={read:()=>window.route,registerHandler:()=>()=>{},navigate:next=>{window.route={...window.route,...next};}};
    window.FirstMateEmbeddableApps={registerApp:def=>apps[def.id]=def};
-   window.AppChrome={registerGroup:()=>{},resolve:(_a,v)=>v||'upcoming',header:o=>`<header><h2>${o.title}</h2>${o.tabs||''}</header>`,tabs:()=>'',settings:()=>''};
+   window.AppChrome={registerGroup:()=>{},resolve:(_a,v)=>v||'upcoming',header:o=>`<header><h2>${o.title}</h2>${o.tabs||''}${o.actions||''}</header>`,tabs:(_a,view)=>['upcoming','payees'].map(id=>`<button data-payroll-view="${id}"${id===view?' aria-current="page"':''}>${id}</button>`).join(''),settings:()=>''};
    const alice={type:'organization_user',id:'alice',name:'Alice Adams',worker_type:'employee'},bob={type:'organization_user',id:'bob',name:'Bob Brown',worker_type:'employee'};
    const schedule={id:'s1',name:'Weekly',currency:'USD',recurrence:{frequency:'weekly',weekday:5},delay:{},timing_basis:'worked',clawback_cap_percent:100};
    const preview=cents=>({gross_cents:cents,deduction_cents:0,net_cents:cents,subgroup_totals:{hourly:cents},entry_count:1});
@@ -41,16 +42,22 @@ test('payroll review refreshes rule earnings, explains a payee and reviews held 
     'organization_user:alice':{effective:[slot('estimator_commission_sold',{rate_bps:300},{type:'organization',id:'org',name:'Everyone'},true),slot('hourly_time_clock',{rate_cents:2500})],distribution_today:null,
      schedule_today:[{earning_kind:'*',schedule_name:'Weekly',timing_basis:'worked',clawback_cap_percent:50,origin:{type:'organization',id:'org',name:'Everyone'}},{earning_kind:'commission',schedule_name:'Monthly',timing_basis:'completed',clawback_cap_percent:null,origin:{type:'role',id:'salesperson',name:'Salesperson'}}]},
     'resource_group:g1':{effective:[slot('estimator_commission_sold',{rate_bps:300})],distribution_today:{mode:'split',method:'rule'},schedule_today:[]}};
+   // What the server's own list reads out of those stores (payroll/attention.ts).
+   window.attention=()=>{const entryItem=(kind,row,more={})=>({id:`${kind}:${row.id}`,kind,payee:row.payee,title:row.description,reason:'',count:1,amount_cents:row.remaining_cents,currency:'USD',ref:{type:'ledger_entry',id:row.id},at:row.eligible_at,...more});
+    const items=[...unresolvedRows.map(row=>({id:`unresolved:${row.id}`,kind:'unresolved',payee:{...row.payee,name:row.payee_name},title:row.rule_id,reason:row.reason,count:1,amount_cents:null,currency:'USD',ref:{type:'rule',id:row.rule_id},at:row.earned_at})),
+     ...ledger.filter(row=>row.state==='projected').map(row=>entryItem('held',row,{amount_cents:row.amount_cents,before_cents:row.metadata.correction.posted_cents,after_cents:row.metadata.correction.target_cents})),
+     ...ledger.filter(row=>row.state==='accrued'&&row.metadata.off_cycle_requested).map(row=>entryItem('back_pay',row))];
+    return {items,total:items.length,counts:Object.fromEntries([...new Set(items.map(row=>row.kind))].map(kind=>[kind,items.filter(row=>row.kind===kind).length])),unavailable:[]};};
    const refreshed={payees:[],posted_count:1,posted_cents:12345,held_count:0,held_cents:0,unresolved_count:1};
    window.PlatformAPI={publication:{
     read:async(_org,source)=>{reads.push(source.export);const name=source.export,fromRules=row=>row.metadata?.source==='pay_rule';return {status:'ready',value:structuredClone(
      name==='pay_rules'?rules:name==='pay_units'?units[source.target.id]||[]:name==='pay_setup'?setups[source.target.id]||{effective:[],schedule_today:[]}:name==='pay_unresolved'?unresolvedRows
      :name==='pay_review'?{held:ledger.filter(row=>fromRules(row)&&row.state==='projected'&&row.metadata.review_required===true),off_cycle:ledger.filter(row=>fromRules(row)&&row.state==='accrued'&&row.remaining_cents!==0&&row.metadata.off_cycle_requested===true)}
-     :name==='off_cycle_payments'||name==='finalized_work'?[]:name==='pay_rule_vocabulary'?{earning_kinds:['hourly','commission'],labels:{earning_kinds:{hourly:'Hourly',commission:'Commission'}}}:[])};},
+     :name==='attention'?attention():name==='directory'?{users:[alice,bob],resource_groups:[{id:'g1',name:'North Install'}],connections:[]}:name==='off_cycle_payments'?[]:name==='pay_rule_vocabulary'?{earning_kinds:['hourly','commission'],labels:{earning_kinds:{hourly:'Hourly',commission:'Commission'}}}:[])};},
     invoke:async(org,action,target,input,options)=>{calls.push({org,action,target,input,options});let value;
      if(action==='payroll.dashboard.read')value=dashboard;
      else if(action==='payroll.ledger.list')value=ledger.filter(row=>(!input.kind||row.kind===input.kind)&&(!input.payee_id||row.payee.id===input.payee_id)&&(!input.open_only||row.remaining_cents!==0));
-     else if(action==='payroll.earnings.read')value={earnings:[{subject:alice,currency:'USD',totals:{owed_cents:45000,in_payroll_cents:0,paid_cents:42500},projects:[],payments:[],off_cycle_payments:[]}]};
+     else if(action==='payroll.earnings.read')value={earnings:[{subject:alice,currency:'USD',totals:{owed_cents:45000,in_payroll_cents:0,paid_cents:42500},projects:[],entries:ledger.filter(row=>row.payee.id===input.payees?.[0]?.id),payments:[{id:'p1',batch_id:'b1',status:'paid',pay_date:'2026-10-02',net_cents:42500,schedule:{name:'Weekly'},allocations:[{ledger_entry_id:'e1',amount_cents:42500}]}],off_cycle_payments:[]}]};
      else if(action==='payroll.earnings.refresh')value=refreshed;
      else if(action==='payroll.projection.accrue'){value=ledger.find(row=>row.id===target.id);value.state='accrued';}
      else if(action==='payroll.correction.decline'){value=ledger.find(row=>row.id===target.id);value.state='void';}
@@ -58,74 +65,71 @@ test('payroll review refreshes rule earnings, explains a payee and reviews held 
      else value={};
      return {receipt:{status:'succeeded'},value:structuredClone(value)};}}};
   });
-  for(const script of ['apps/people/people-kit.js','apps/people/entity-modal.js','payroll-api/payroll-api.js','apps/payroll/app.js'])await page.addScriptTag({url:'https://payroll.test/libraries/'+script});
-  await page.evaluate(()=>{window.tab=FirstMatePayroll.mountView({root:document.querySelector('#tab'),orgId:'org',params:{standalone:'review'}});});
+  for(const script of ['platform-ui/platform-ui.js','apps/people/people-kit.js','payroll-api/payroll-api.js','data-grid/data-grid.js','side-panel/side-panel.js','apps/payroll/core.js','apps/payroll/app.js','apps/payroll/my-pay.js','apps/payroll/attention.js','apps/payroll/people.js','apps/payroll/person.js','apps/payroll/runs.js'])await page.addScriptTag({url:'https://payroll.test/libraries/'+script});
+  await page.evaluate(()=>{window.tab=apps['portal.payroll'].mount({root:document.querySelector('#tab'),orgId:'org'});});
   const shots=process.env.PAYROLL_SHOTS;if(shots)await mkdir(shots,{recursive:true});
   const shot=async name=>{if(shots)await page.screenshot({path:join(shots,name+'.png'),fullPage:true});};
   const count=action=>page.evaluate(name=>calls.filter(call=>call.action===name).length,action);
   const last=action=>page.evaluate(name=>calls.filter(call=>call.action===name).at(-1),action);
+  const openAttention=async()=>{await page.locator('[data-payroll-act="attention"]').click();await page.locator('[data-attention="held:h2"]').waitFor();};
+  const item=id=>page.locator(`[data-attention="${id}"]:not(.leaving)`);
 
-  // Held corrections: who, what, what was posted and what the rule says now, and the difference.
-  const held=page.locator('[data-section="held"]');await held.locator('[data-accept="h1"]').waitFor();
-  assert.equal(await held.locator('tbody tr').count(),2);
-  const heldText=await held.innerText();
-  for(const expected of ['Bob Brown','Estimator commission when sold','$200.00 → $150.00','−$50.00','$200.00 → $0.00','−$200.00'])assert.ok(heldText.includes(expected),`held corrections show ${expected}`);
-  // Back pay that asked to be paid off-cycle is listed with a way to record it as paid outside a run.
-  const backPay=page.locator('[data-section="back-pay"]');assert.match(await backPay.innerText(),/Alice Adams[\s\S]*\$25\.00/);assert.equal(await backPay.locator('[data-record-for="organization_user:alice"]').count(),1);
-  // What could not be worked out at the last refresh is read from the stored list, before anyone refreshes.
-  const unresolved=page.locator('[data-section="unresolved"]');
-  assert.equal(await unresolved.locator('tbody tr').count(),2);assert.equal(await count('payroll.earnings.refresh'),0);
-  const unresolvedText=await unresolved.innerText();
-  for(const expected of ['North Install','The whole rule','projects: This reading is pending.',"Set this payee's hourly rate."])assert.ok(unresolvedText.includes(expected),`unresolved shows ${expected}`);
-  assert.ok(!unresolvedText.includes('$0.00'),'an unresolved earning is never shown as an amount');
-  await shot('pay-rules-review');
+  // Everything waiting on a person, in one list. A held correction says what was posted and what the rule says now.
+  await openAttention();
+  const held=await item('held:h1').innerText();for(const expected of ['Bob Brown','$200.00','$150.00','$50.00'])assert.ok(held.includes(expected),`the held correction shows ${expected}`);
+  assert.equal(await page.locator('[data-kind="held"] [data-attention]').count(),2);
+  // Back pay that asked to be paid outside a run has a way to record it as paid.
+  assert.match(await item('back_pay:o1').innerText(),/Alice Adams[\s\S]*\$25\.00/);assert.equal(await item('back_pay:o1').locator('[data-step="record"]').count(),1);
+  // What could not be worked out is read from the stored list, before anyone refreshes, and never shown as an amount.
+  assert.equal(await count('payroll.earnings.refresh'),0);
+  const unresolved=await page.locator('[data-kind="unresolved"]').innerText();
+  for(const expected of ['North Install','projects: This reading is pending.',"Set this payee's hourly rate."])assert.ok(unresolved.includes(expected),`unresolved shows ${expected}`);
+  assert.ok(!unresolved.includes('$'),'an unresolved earning is never shown as an amount');
+  await shot('pay-rules-attention');
 
-  // Refresh for everyone; the stored list is read again.
-  await unresolved.locator('[data-act="refresh-earnings"]').click();
+  // Refresh for everyone; the list is read again.
+  const readsBefore=await page.evaluate(()=>reads.filter(name=>name==='attention').length);
+  await page.locator('[data-refresh]').first().click();
   await page.waitForFunction(()=>calls.some(call=>call.action==='payroll.earnings.refresh'));
   const refresh=await last('payroll.earnings.refresh');assert.deepEqual(refresh.input,{});assert.ok(refresh.options.idempotencyKey);
-  await page.waitForFunction(()=>reads.filter(name=>name==='pay_unresolved').length>=2);
-  assert.match(JSON.stringify(await page.evaluate(()=>window.toasts)),/1 changes posted, 0 held for review, 1 could not be worked out/);
+  await page.waitForFunction(before=>reads.filter(name=>name==='attention').length>before,readsBefore);
 
-  // Why Alice is paid what she is: the rules and where each came from, when she is paid, what each rule worked out.
-  await unresolved.locator('[data-why="organization_user:alice"]').click();
-  const why=page.locator('.pp-modal');await why.locator('[data-modal-panel="paid_by"]').getByText('Hourly from the time clock').waitFor();
-  const paidBy=await why.locator('[data-modal-panel="paid_by"]').innerText();
-  for(const expected of ['Estimator commission when sold','Everyone','Changed for them','rate 3%','Their own setup','rate $25.00','Weekly','recognized when the work is done','clawbacks capped at 50% of a check','Monthly','Salesperson role','recognized when the job is completed'])assert.ok(paidBy.includes(expected),`paid by shows ${expected}`);
-  await why.locator('[data-modal-tab="results"]').click();
-  const results=await why.locator('[data-modal-panel="results"]').innerText();
-  assert.ok(results.includes("Set this payee's hourly rate."));assert.ok(results.includes('3% of Smith roof'));assert.ok(results.includes('$450.00'));
-  await why.locator('[data-modal-tab="ledger"]').click();
-  const ledgerText=await why.locator('[data-modal-panel="ledger"]').innerText();
-  assert.ok(ledgerText.includes('correction: $425.00 before, $450.00 now'));assert.ok(ledgerText.includes('In a pay run'));
-  assert.match(await why.locator('.pp-sum').innerText(),/Owed\s+\$450\.00/);
+  // Why Alice is paid what she is: what is wrong first, then each earning with its evidence.
+  await item('back_pay:o1').locator('[data-person]').click();
+  const person=page.locator('.fmp-who');await person.locator('[data-owed]').getByText('$450.00').waitFor();
+  assert.match(await person.locator('[data-attention="unresolved:a"]').innerText(),/Set this payee's hourly rate\./);
+  const line=person.locator('.fmp-p-line').filter({hasText:'3% of Smith roof'}).first();
+  await line.locator('[data-line]').click();await line.locator('.fmp-p-facts').waitFor();
+  const evidence=await line.innerText();for(const expected of ['Estimator commission when sold','$425.00','$450.00'])assert.ok(evidence.includes(expected),`the earning shows ${expected}`);
+  // The rules and where each came from, and when each kind is paid.
+  await person.locator('[data-at="setup"]').click();await person.getByText('Hourly from the time clock').waitFor();
+  const setup=await person.innerText();
+  for(const expected of ['Estimator commission when sold','Changed for them','Only them','Weekly','Monthly','Salesperson role'])assert.ok(setup.includes(expected),`how they are paid shows ${expected}`);
   await shot('pay-rules-explained');
-  await page.keyboard.press('Escape');await why.waitFor({state:'detached'});
+  await page.keyboard.press('Escape');await person.waitFor({state:'detached'});
 
   // A group whose pay is divided by a split rule says so, not "equally".
-  await unresolved.locator('[data-why="resource_group:g1"]').click();
-  await page.locator('.pp-modal [data-modal-panel="paid_by"]').getByText('divided among its members by a split rule').waitFor();
-  await page.keyboard.press('Escape');
+  await openAttention();await item('unresolved:g').locator('[data-person]').click();
+  await person.locator('[data-at="setup"]').click();await person.getByText('Divided by a rule').waitFor();
+  await page.keyboard.press('Escape');await person.waitFor({state:'detached'});
 
   // Accept one held correction; decline the other with a note in a small form, never a prompt.
-  await held.locator('[data-accept="h1"]').click();
-  await held.locator('[data-accept="h1"]').waitFor({state:'detached'});
+  await openAttention();
+  await item('held:h1').locator('[data-step="accept"]').click();await item('held:h1').waitFor({state:'detached'});
   const accepted=await last('payroll.projection.accrue');assert.equal(accepted.target.id,'h1');assert.ok(accepted.options.idempotencyKey);
-  await held.locator('[data-decline="h2"]').click();
-  await page.locator('.pp-form [name="note"]').fill('Paid correctly at the time');
-  await page.locator('.pp-form button[type="submit"]').click();
-  await held.getByText('No corrections are waiting for review.').waitFor();
+  await item('held:h2').locator('[data-step="decline"]').click();
+  await page.locator('.pp-form [name="note"]').fill('Paid correctly at the time');await page.locator('.pp-form button[type="submit"]').click();
+  await item('held:h2').waitFor({state:'detached'});
   const declined=await last('payroll.correction.decline');assert.equal(declined.target.id,'h2');assert.deepEqual(declined.input,{note:'Paid correctly at the time'});
+  await page.keyboard.press('Escape');await page.locator('.fmsp').waitFor({state:'detached'});
 
   // Drafting a pay run refreshes earnings first and says when something could not be worked out.
-  await page.evaluate(()=>{tab.destroy();window.tab=FirstMatePayroll.mountView({root:document.querySelector('#tab'),orgId:'org',params:{standalone:'upcoming'}});});
-  await page.locator('[data-section="runs"] tbody tr').first().click();
-  await page.locator('.pp-modal [data-run-act="draft"]').click();
+  await page.locator('[data-payroll-view="upcoming"]').click();
+  await page.locator('[data-do="draft"]').first().click();
   await page.waitForFunction(()=>calls.some(call=>call.action==='payroll.batch.create'));
   assert.equal((await last('payroll.batch.create')).input.schedule_id,'s1');
-  await page.locator('.pp-modal [data-run-steps="draft"]').waitFor();
-  assert.match(JSON.stringify(await page.evaluate(()=>window.toasts)),/Some earnings could not be worked out/);
+  await page.waitForFunction(()=>/could not be worked out/.test(JSON.stringify(window.toasts||[])));
   await shot('pay-rules-run-created');
-  await page.evaluate(()=>{document.querySelector('.pp-modal-back')?.remove();tab.destroy();});assert.deepEqual(errors,[]);
+  await page.evaluate(()=>tab.destroy());assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

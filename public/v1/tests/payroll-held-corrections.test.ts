@@ -71,7 +71,7 @@ test('an approval taken back and given again pays the shift once', async (t) => 
         const [waiting] = await a.held();
         await a.decide('approve'); await a.refresh();
         assert.deepEqual(await a.stands(), [SHIFT, 0], 'paid once, nothing left to decide');
-        await assert.rejects(act('payroll.projection.accrue', {}, waiting.id), /Only projected/);
+        await assert.rejects(act('payroll.projection.accrue', {}, waiting.id), /already decided/);
         await assert.rejects(act('payroll.correction.decline', {}, waiting.id), /held for review/);
       }
       assert.equal((await a.refresh()).posted.length, 0);

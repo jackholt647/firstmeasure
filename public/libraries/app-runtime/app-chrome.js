@@ -152,7 +152,9 @@
   // Either Settings itself on one category (settingsTab and params: Settings draws its title and tabs in the bar), or
   // the app's own settings: tabs [{ id, title, icon? }] and render(body, tabId, modal), which may return { destroy }.
   // size 'small' is a form (a view's settings); 'large' (the default) is a whole app's settings. canClose(reason) may
-  // return false to keep it open (Escape closing a popover inside it first).
+  // return false to keep it open (Escape closing a popover inside it first, or a question about unsaved changes);
+  // reason is 'escape', 'backdrop' or 'button' (the X). With animated:true the window comes and goes with a short
+  // motion, and what render returned is destroyed once it is out of sight.
   const settingsModalCss = `
     .fm-settings-modal-backdrop{position:fixed;inset:0;z-index:2400;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.42)}
     .fm-settings-modal{position:relative;outline:0;display:flex;flex-direction:column;width:min(1280px,96vw);height:min(860px,92vh);max-height:92vh;overflow:hidden;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border:1px solid rgba(15,23,42,.12);border-radius:18px;box-shadow:0 24px 70px rgba(15,23,42,.28);font-family:inherit}
@@ -177,6 +179,12 @@
     .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main{grid-area:content;grid-row:2;min-height:0;height:auto;overflow:hidden;border-top:1px solid var(--fm-border,#e4e7ec)}
     .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main>.cs-card{height:100%;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:0;box-shadow:none;padding:20px 22px}
     .fm-settings-modal-bare .fm-settings-autosave-status{margin:0 64px 0 0}
+    .fm-settings-modal-backdrop.is-animated{animation:fm-settings-modal-fade .2s ease backwards}
+    .fm-settings-modal-backdrop.is-animated>.fm-settings-modal{animation:fm-settings-modal-rise .24s cubic-bezier(.22,.8,.24,1) backwards}
+    .fm-settings-modal-backdrop.is-leaving{pointer-events:none;opacity:0;transition:opacity .17s ease}
+    .fm-settings-modal-backdrop.is-leaving>.fm-settings-modal{transform:translateY(12px) scale(.985);transition:transform .17s ease}
+    @keyframes fm-settings-modal-fade{from{opacity:0}}
+    @keyframes fm-settings-modal-rise{from{transform:translateY(14px) scale(.985)}}
     .fm-settings-modal-state{display:flex;align-items:center;gap:8px;padding:24px;color:var(--fm-text-2,#667085)}
     @media(max-width:720px){
       .fm-settings-modal-backdrop{padding:0}
@@ -203,7 +211,8 @@
     const tabs=embedded ? [] : (Array.isArray(options.tabs) ? options.tabs : []);
     let selected=tabs.some(tab=>tab.id===options.selected) ? options.selected : (tabs[0]?.id || '');
     const back=document.createElement('div');
-    back.className='fm-settings-modal-backdrop';
+    const animated=options.animated===true && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    back.className=`fm-settings-modal-backdrop${animated ? ' is-animated' : ''}`;
     back.dataset.settingsModal=String(options.id || 'settings');
     const tabsHtml=()=>tabs.length>1 ? `<nav class="fm-settings-modal-tabs" role="tablist" aria-label="${escape(title)}">${tabs.map(tab=>`<button type="button" role="tab" data-settings-modal-tab="${escape(tab.id)}" aria-selected="${tab.id===selected}">${tab.icon ? `<i class="fas ${escape(tab.icon)}" aria-hidden="true"></i>` : ''}${escape(tab.title)}</button>`).join('')}</nav>` : '';
     back.innerHTML=`<div class="fm-settings-modal${embedded ? ' fm-settings-modal-bare' : ''}${options.size==='small' ? ' is-small' : ''}" role="dialog" aria-modal="true" aria-label="${escape(title)}">
@@ -245,8 +254,12 @@
       closed=true;
       if(registered)window.Portal?.modals?.unregister?.(back);
       document.removeEventListener('keydown',onKey,true);
-      drop();
-      back.remove();
+      if(animated){
+        back.inert=true;
+        delete back.dataset.settingsModal;
+        back.classList.add('is-leaving');
+        setTimeout(()=>{ drop(); back.remove(); },180);
+      }else{ drop(); back.remove(); }
       if(settingsModalOpen===modal)settingsModalOpen=null;
       if(previousFocus?.isConnected)previousFocus.focus?.({ preventScroll:true });
       options.onClose?.(modal);
@@ -254,7 +267,7 @@
     const allowed=(reason)=>options.canClose?.(reason,modal)!==false;
     const onKey=(event)=>{ if(event.key==='Escape' && !registered && !event.defaultPrevented && allowed('escape')){ event.preventDefault(); close(); } };
     back.addEventListener('click',(event)=>{
-      if(event.target.closest('[data-settings-modal-close]'))return close();
+      if(event.target.closest('[data-settings-modal-close]')){ if(allowed('button'))close(); return; }
       const tab=event.target.closest('[data-settings-modal-tab]');
       if(tab){ if(tab.dataset.settingsModalTab!==selected){ select(tab.dataset.settingsModalTab); options.onTab?.(selected,modal); } return; }
       if(event.target===back && !registered && allowed('backdrop'))close();

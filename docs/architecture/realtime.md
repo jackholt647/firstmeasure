@@ -110,6 +110,14 @@ a slow read: every 60 to 90 s, a different moment in each tab, only while the
 page is seen. A new poll on a timer needs the same shape: an event from the
 writer first, a slow jittered read as the fallback.
 
+## Changes an agent made
+
+A page reads its data again after its own writes. A write its person's assistant (or an outside agent holding their
+key) makes runs on the server, so `invokeAction` publishes `published.<domain>` with `{ action }`, to that person only,
+after every published write or external effect an `agent` or `client` made. An app that shows a domain's data subscribes
+to its topic and reads again as it does after its own writes: Payroll turns `published.payroll` into the page's
+`fm:payroll:updated` (`apps/payroll/core.js`). No app adds a topic of its own for this.
+
 ## Adding something that pushes to the page
 
 1. If it is a fact that happened, publish a platform event. Stop here.

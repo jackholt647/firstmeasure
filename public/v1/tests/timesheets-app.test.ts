@@ -94,6 +94,7 @@ test("timesheets work without Payroll: approve shifts, read what the pay rules m
     await act("payroll.timesheet.approve", { expected_revision: 3 }, "s3");
     await refresh("ben");
     assert.equal((await pay()).ben.owed_cents, 2_500, "the extra hour");
+    assert.equal((await pay()).ben.earned_cents, 62_500, "the correction counts in the week it corrects");
 
     // A rate nobody set is unresolved, never zero.
     await act("payroll.paySetup.save", { payee: { type: "organization_user", id: "ana" }, entries: [{ kind: "plan", plan_id: "hourly_staff", effective_from: "2026-01-01" }] });

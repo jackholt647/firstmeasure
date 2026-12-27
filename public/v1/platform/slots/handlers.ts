@@ -40,6 +40,10 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "contacts.new", app: "portal.contacts", description: "Open a blank contact; it is created on its first save.", bundle: "libraries/apps/contacts/app.js" },
   // crm.view.header (libraries/apps/crm/app.js, GP-718).
   { id: "crm.new_contact", app: "portal.crm", description: "Open a blank contact (the contact window, as My Contacts' New contact); it is created on its first save and a view of contacts shows it.", bundle: "libraries/apps/crm/app.js" },
+  // payroll.header.end (libraries/apps/payroll/app.js, GP-743).
+  { id: "payroll.attention", app: "portal.payroll", description: "Open the list of what needs a person before people are paid; its badge is how many there are.", bundle: "libraries/apps/payroll/app.js" },
+  { id: "payroll.export", app: "portal.payroll", description: "Export what Payroll shows: Gusto, QuickBooks, CSV, PDF and the organization's own reports.", bundle: "libraries/apps/payroll/app.js" },
+  { id: "payroll.settings", app: "portal.payroll", description: "Open Payroll settings (pay schedules, pay plans and pay rules) in their window.", bundle: "libraries/apps/payroll/app.js" },
   // Wave 1c: the shared media gallery (libraries/apps/photos/feed.js), drawn by each gallery's template and adopted.
   { id: "photos.gallery_upload", app: "project.photos", description: "Upload to the gallery (shown when its host offers an upload).", bundle: "libraries/apps/photos/feed.js" },
   { id: "photos.gallery_toolbar_action", app: "project.photos", description: "One of the gallery host's own toolbar actions (Docs' Shown, New, Folder): the item is the host's action.", bundle: "libraries/apps/photos/feed.js" },

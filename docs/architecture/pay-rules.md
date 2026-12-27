@@ -594,7 +594,11 @@ of earnings), and what earnings cannot cover waits for a later run. It is not a 
 off waits for the run after. The upcoming preview and the drafted run show it as
 the subgroup `off_cycle` (and `off_cycle_cents`), so nobody is paid twice. Back
 pay asked to be paid off-cycle that someone pays outside a run is recorded the
-same way and nets to nothing in the next run.
+same way and nets to nothing in the next run. Naming it (`entry_id`, the
+correction's ledger entry) settles it: the payment takes its schedule and
+currency, must be for everything left of it (a part payment is refused), leaves
+`pay_review` and `attention`, and is refused a second time. Removing the payment
+puts it back.
 
 The earnings report counts a recorded payment as paid (`paid_cents`, and it is
 listed under `off_cycle_payments`), so a payee's earned total is unchanged. A
@@ -606,6 +610,13 @@ it off it stays, and a mistake is corrected with an adjustment.
 
 The older off-cycle pay run (`run_type: off_cycle`, which pays chosen accrued
 earnings early) is still accepted by the API; the Payroll app does not offer it.
+A run made with `entry_ids` keeps them (`metadata.chosen_entry_ids`; an
+off-cycle run made before that goes by what it holds, and one made without any
+is for everything due in its period). Reopened, worked out again or drafted again
+after a void, it pays those and nobody else, less what was taken back or paid
+elsewhere since, which `metadata.left_out` names with the reason, for managers
+and for the named approver. A regular run takes in everything due, as when it
+was drafted. `tests/payroll-off-cycle-reopen.test.ts`.
 
 ### When a refresh happens
 
@@ -731,8 +742,8 @@ a manager; the ledger's `projected` state is never called projected on a
 screen), anything of theirs that could not be worked out, pay runs, payments
 made outside a pay run and, when Today's time clock option is on for them, their
 own timesheets.
-`payroll.my_earnings` carries `next_payment` and `unresolved` for it. The Payroll tab shows a payee's projection in their
-"Why" drawer and, on request, projected totals per payee.
+`payroll.my_earnings` carries `next_payment` and `unresolved` for it. The Payroll app shows a payee's projection on their
+page and beside what they are owed in People.
 
 ## When a payee is removed
 
@@ -950,7 +961,11 @@ templates** and make exactly the files they made before templates existed
 (`tests/fixtures/payroll-pay-run-files.json` holds those files). A company
 duplicates one and changes it; it never edits a built-in.
 
-**Reports for dates** are templates too, with one row per `earning` (a ledger
+**Reports for dates** are templates too (a column that names a day, such as
+Earned on, holds the day; the moment is a source of its own; those days, the
+dates asked for and Clocked in and out are in the organization's time zone; a
+pay run's period and its approved hours are days in its pay schedule's), with
+one row per `earning` (a ledger
 entry whose earned day is in the dates), per `reimbursement` (a request asked
 for in the dates) or per `shift` (a time clock shift clocked in during the
 dates, the first 1,000). Every report in Reports is a built-in template of that
@@ -1075,72 +1090,32 @@ would be divided, member by member;
   an own schedule choice, and how a group's pay is divided; for a role, a type
   of group or a type of company, the same editor on its default with who it
   covers. Every change starts on a chosen day and is previewed before saving.
-  A payee's "Why" opens their Why on the Payroll tab (route `payrollWhy`
-  `type:id`), and a group's "How pay was divided" opens its Divided tab
-  (`payrollWhyTab: divided`).
-- **Payroll** (`apps/payroll/app.js`), views by permission and app flag only
-  (its `ACTIONS` table). The tab has five tabs (`TABS`): **Pay runs**,
-  **Timesheets**, **Reports**, **My pay** and **Settings**. Pay runs has three
-  sections: *Upcoming*, *By person* (the Earnings view) and *Past* (History).
-  Upcoming draws, above the runs and only when they hold something, *Waiting
-  for your approval* (Approvals: runs you were named on and have not decided)
-  and *Before you pay* (Review's cards that have items, and shifts still
-  waiting for approval with a link to Timesheets). Finalized work orders, the
-  way piece rate and subcontractor pay arrive, show there only when there are
-  some. Payments made outside a pay run are listed in full under Past. Someone
-  who only approves has Pay runs with their approvals and no sections. A
-  route naming `review`, `approvals`, `payees` or `history` opens Pay runs at
-  that section, and each view is still its own `payroll.<view>` widget for
-  dashboards and agents. The views:
-  - Whether pay runs need approval is the organization's payroll setting
+  A payee's "Why" opens that person in Payroll, People (route `payrollWhy`
+  `type:id`), and a group's "How pay was divided" opens the same panel at what
+  was divided (`payrollWhyTab: divided`). *Change* in that panel is this same
+  editor.
+- **Payroll** ([the Payroll app](payroll-app.md) is its map): **Pay runs**,
+  **People**, **Timesheets** and **My pay**, with what waits on a person, Export
+  and Settings in the header. Pay runs are one list by date, coming and past,
+  beside the one that is open: its people as employees, contractors and bills,
+  what each earned by kind, what is taken off, the step it is at and one button
+  for the next. A person opens from anywhere (route `payrollWhy`): what they
+  are owed and why (rules, ledger entries, projections, payments, how a group's
+  pay was divided) and how they are paid. Every export template is under
+  Export, for the run that is open or for dates, with the editor to make one.
+  A view is also a `payroll.<view>` widget for dashboards and agents.
+  Someone who only approves sees the runs waiting for them.
+- Whether pay runs need approval is the organization's payroll setting
   (`payroll.settings.save`, `settings.approval_required` on `configuration`, on
   unless turned off). With it off a pay run goes draft, entered, paid; the
   server refuses to mark a run entered or paid while an approval someone asked
   for is waiting or was rejected. With it on, named approvers approve and the
   run is made final first.
-  - *Pay runs* (payroll managers): upcoming pay dates with who is paid what,
-    split into employees, contractors and bills; bills waiting to be paid,
-    with their due dates and what payables has paid (and "Show payments in
-    pay runs" when payables paid one the run does not show yet). A pay run
-    opens with its people in those three sections (earned, reimbursements,
-    already paid outside a run, taken back, to pay; a bill's due date, terms
-    and payment), the next step (draft, approve or ask named approvers, mark
-    entered, mark paid, reopen, void; "Bills open" once only bills are left)
-    and its files (`Copy out`: every export template, built in or the
-    company's own, with a download per format. A file's menu duplicates it,
-    or changes or removes the company's own; "Make your own file" starts from
-    any of them. The editor, in the same tab, sets who is in the file, rows,
-    order, grouping, totals, number, date and separator formats, and the
-    columns (header, source, a fixed text or custom field, a format per
-    column, moved up or down), with a preview of the first rows of that pay
-    run).
-  - *Review*: earnings that could not be worked out, held corrections (accept
-    or decline), back pay asked to be paid off-cycle, payments made outside a
-    pay run, work orders finalized to be paid with the earnings they produced
-    (`payroll.finalized_work`), and reimbursements waiting to be paid.
-  - *Timesheets*: everyone's shifts for payroll managers (fix, approve, reject);
-    your own for someone with only Today's time clock option
-    (`payroll.my_timesheets`). Hidden when the organization has the separate
-    Timesheets app ([timesheets](timesheets.md)).
-  - *Earnings*: each payee's amount owed and projected, and "Why" (rules and
-    the layer each came from, schedules and who chose them, what each rule
-    worked out, how pay was divided, ledger entries, projected earnings,
-    payments). *Divided*, for a group, shows each earning it divided, line by
-    line, with the method, the split rule and its parameters, and every
-    member's weight, share, amount and reason (from `pay_units`); for a person,
-    each share of a group's earning they were paid, with their weight out of
-    the total and the reason (from the ledger entries' `metadata.split`). The
-    route `payrollWhy` opens it from anywhere.
-  - *History*, *Reports* (date-range reports, the company's own reports for
-    dates made in the same template editor with a preview of the dates chosen,
-    as CSV or PDF, and prepared files), *Approvals*
-    (pay runs waiting for you as a named approver, `payroll.my_approvals`,
-    `payroll.batch.decide`), *My pay* (your own earnings, payments and, with
-    `payroll.view_own_projected_earnings`, projections) and *Settings* (the
-    one Payroll settings component; Company Settings links to it).
-  Payee lists are limited to the branches the viewer may see
+- Payee lists are limited to the branches the viewer may see
   (`payroll/payee-scope.ts`, [branches](branches.md)); a branch filter shows
-  when the organization has several.
+  when the organization has several. Changing one person's pay needs a branch
+  the viewer manages. Known and left as it is: someone who may see every branch
+  but manages only some can still draft, reopen and act on a whole pay run.
 
 ## Not built
 
@@ -1176,14 +1151,17 @@ would be divided, member by member;
     scheduled event each time it is selected; see
     [payroll work roster](../optimization-backlog.md#payroll-work-roster-reads-every-scheduled-event);
   - payroll bill and route reads scan whole collections; see
-    [the optimization backlog](../optimization-backlog.md#payroll-bills-and-payment-routes-read-whole-collections).
+    [the optimization backlog](../optimization-backlog.md#payroll-bills-and-payment-routes-read-whole-collections);
+  - projected totals start a sandbox for every payee and rule; see
+    [projected pay](../optimization-backlog.md#projected-pay-runs-a-sandbox-for-every-payee-and-rule).
 
 Running projects created before pay rules may have held bindings to the removed
 `payroll.commission.*` automations; a scan of the development organizations
 found none, so nothing is left to migrate.
 
 Run `tests/pay-rules.test.ts`, `tests/pay-defaults.test.ts`, `tests/pay-splits.test.ts`,
-`tests/pay-cadence.test.ts`, `tests/pay-rules-store.test.ts` (also through
+`tests/pay-cadence.test.ts`, `tests/pay-rules-store.test.ts`,
+`tests/payroll-held-corrections.test.ts` and `tests/payroll-back-pay-payments.test.ts` (these three also through
 `node tests/run-embedded-postgres.mjs`), `tests/pay-sources.test.ts`,
 `tests/payroll-publication.test.ts`, `tests/publication-select.test.ts`,
 `tests/payroll-settings-browser.test.mjs`, `tests/payroll-pay-rules-browser.test.mjs`,

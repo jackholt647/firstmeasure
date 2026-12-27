@@ -102,7 +102,7 @@ async function normalizedLedgerInput(orgId: string, inputValue: PayrollLedgerEnt
     throw badRequest("payroll_schedule_unresolved", `No pay schedule is chosen for ${input.payee.name || input.payee.id} (${input.kind}). Choose the organization's default schedule in Payroll settings, or one for this payee.`);
   }
   const schedule = scheduleId ? (await readPayrollSchedule(orgId, scheduleId)) : null;
-  if (schedule?.status === "archived") throw badRequest("payroll_schedule_archived", "New payroll entries cannot use an archived schedule.");
+  if (schedule?.status === "archived") throw badRequest("payroll_schedule_archived", "That pay schedule is archived. Choose another.");
   const timingBasis = cleanText(chosen?.timing_basis || schedule?.timing_basis || (unscheduledKind ? "completed" : "worked"));
   return {
     ...input,
@@ -165,7 +165,7 @@ export async function accruePayrollProjection(orgId: string, entryId: string, in
   return (await getPayrollDatabase().transaction(async () => {
   const entry = (await readPayrollLedgerEntry(orgId, entryId));
   if (cleanText(entry.state) === "accrued") return entry;
-  if (cleanText(entry.state) !== "projected") throw badRequest("payroll_projection_not_accruable", "Only projected payroll entries can be accrued.");
+  if (cleanText(entry.state) !== "projected") throw badRequest("payroll_projection_not_accruable", "This was already decided. Reload the page.");
   const occurredAt = cleanText(input.occurred_at);
   const accrued = (await upsertPayrollLedgerEntry(orgId, (await normalizedLedgerInput(orgId, {
     ...storedEntryInput(entry),
@@ -197,7 +197,7 @@ export async function reversePayrollLedgerEntry(orgId: string, entryId: string, 
   return (await getPayrollDatabase().transaction(async () => {
   const entry = (await readPayrollLedgerEntry(orgId, entryId));
   if (cleanText(entry.state) !== "accrued" || Number(entry.amount_cents || 0) <= 0) {
-    throw badRequest("payroll_entry_not_reversible", "Only positive accrued payroll entries can be reversed.");
+    throw badRequest("payroll_entry_not_reversible", "Only something earned can be taken back.");
   }
   const amount = Math.min(Math.abs(Number(entry.amount_cents || 0)), Math.abs(Number(input.amount_cents || entry.amount_cents || 0)));
   return (await upsertPayrollLedgerEntry(orgId, (await normalizedLedgerInput(orgId, {
@@ -461,7 +461,47 @@ async function insertBatchItem(db: SqlStore, orgId: string, batchId: string, gro
   return { net_cents: gross - deduction, worker_type: payee.worker_type || "employee" };
 }
 
-export async function createPayrollBatch(orgId: string, input: JsonObject, actorUserId = "", routes?: PayeeRoutes) {
+/**
+ * What a pay run of chosen earnings may pay when it is worked out again: the earnings chosen for it and nothing else.
+ * `chosen_entry_ids` on the run keeps the choice (empty: an off-cycle run for everything due in its period); an
+ * off-cycle run made before that was kept says it by what it holds. An earning that was taken back, paid outside a run, taken by another run or paid as a payable is left out and
+ * named in `left_out`. What takes part of a chosen earning back comes off with it, whenever it was found.
+ */
+async function chosenRunEntries(orgId: string, batch: JsonObject, scheduleId: string, skipEntryIds?: Set<string>) {
+  const stored = asArray(asObject(batch.metadata).chosen_entry_ids).map(cleanText).filter(Boolean);
+  const ids = stored.length ? stored : asArray(batch.items).flatMap((item) => asArray(asObject(item).entries)).map((entry) => cleanText(asObject(entry).id)).filter(Boolean);
+  const chosen = new Set(ids), paid = await correctionsPaidOutsideRuns(orgId);
+  const open = await listAllPayrollLedgerEntries(orgId, { schedule_id: scheduleId, state: "accrued", open_only: true });
+  const corrects = (entry: JsonObject, positive: JsonObject) => Number(entry.remaining_cents || 0) < 0 && routeKey(entryPayee(entry)) === routeKey(entryPayee(positive))
+    && (cleanText(asObject(entry.metadata).reverses_ledger_entry_id) === positive.id || (cleanText(asObject(entry.metadata).source) === "pay_rule" && cleanText(entry.source_event_id) === cleanText(positive.source_event_id)));
+  const entries = new Map(open.filter((entry) => chosen.has(entry.id) && !paid.has(entry.id) && !skipEntryIds?.has(entry.id)).map((entry) => [entry.id, entry]));
+  const takenBack = new Set<string>();
+  // One earning may be several entries (its first amount and later corrections), so what is left of it is their sum.
+  for (const positive of [...entries.values()].filter((entry) => entry.remaining_cents > 0)) {
+    if (!entries.has(positive.id)) continue;
+    const corrections = open.filter((entry) => corrects(entry, positive));
+    if (!corrections.length) continue;
+    const same = [...entries.values()].filter((entry) => entry.remaining_cents > 0 && corrections.some((correction) => corrects(correction, entry)));
+    if ([...same, ...corrections].reduce((sum, entry) => sum + entry.remaining_cents, 0) > 0) { for (const entry of corrections) entries.set(entry.id, entry); continue; }
+    for (const entry of same) takenBack.add(entry.id);
+    for (const entry of [...same, ...corrections]) entries.delete(entry.id);
+  }
+  const leftOut: JsonObject[] = [];
+  for (const id of ids.filter((entryId) => !entries.has(entryId))) {
+    const entry = await readPayrollLedgerEntry(orgId, id).catch(() => null);
+    if (!entry || entry.amount_cents <= 0) continue;
+    const reason = takenBack.has(id) || entry.state === "void" ? "taken_back" : paid.has(id) ? "paid_outside" : skipEntryIds?.has(id) ? "paid_in_payables" : "in_another_run";
+    const payee = entryPayee(entry);
+    leftOut.push({ entry_id: id, payee: { ...payee, name: payee.name || payee.id }, kind: entry.kind, description: entry.description, amount_cents: entry.amount_cents, reason });
+  }
+  return { entries: [...entries.values()] as JsonObject[], selection: { chosen_entry_ids: ids, left_out: leftOut } };
+}
+/** Refuses, by throwing, a person whom whoever works the run out may not pay (operations.ts). Asked for everyone it pays, before anything is kept. */
+export type MayPay = (payee: PayrollPayeeRef) => void;
+/** What a run keeps about the earnings chosen for it, which nobody changes by hand. */
+const runSelection = (metadata: JsonObject) => Object.fromEntries(["chosen_entry_ids", "left_out"].filter((key) => metadata[key] !== undefined).map((key) => [key, metadata[key]]));
+
+export async function createPayrollBatch(orgId: string, input: JsonObject, actorUserId = "", routes?: PayeeRoutes, mayPay?: MayPay) {
   return (await getPayrollDatabase().transaction(async () => {
   const schedule = (await readPayrollSchedule(orgId, cleanText(input.schedule_id)));
   const runType = cleanText(input.run_type) === "off_cycle" ? "off_cycle" : "regular";
@@ -480,7 +520,7 @@ export async function createPayrollBatch(orgId: string, input: JsonObject, actor
   }
   const approvalRequired = (await readPayrollSettings(orgId)).approval_required;
   const prior = (await listPayrollBatches(orgId, { schedule_id: schedule.id, from: occurrence.pay_date, through: occurrence.pay_date, limit: 1 }))[0];
-  if (prior) throw conflict("payroll_batch_exists", "A payroll batch already exists for this schedule and pay date.", { batch_id: prior.id });
+  if (prior) throw conflict("payroll_batch_exists", "There is already a pay run for this date.", { batch_id: prior.id });
   const batchId = generatedId("pay_batch");
   (await withPayrollTransaction(async (db) => {
     const entries = (await listAllPayrollLedgerEntries(orgId, {
@@ -492,10 +532,10 @@ export async function createPayrollBatch(orgId: string, input: JsonObject, actor
     if (asArray(input.entry_ids).length) {
       const found = new Set(entries.map((entry) => cleanText(entry.id)));
       const missing = asArray(input.entry_ids).map(cleanText).filter((id) => !found.has(id));
-      if (missing.length) throw badRequest("off_cycle_entries_ineligible", "One or more selected earnings are unavailable or ineligible.", { entry_ids: missing });
+      if (missing.length) throw badRequest("off_cycle_entries_ineligible", "Some of the chosen earnings can no longer be paid here. Reload and choose again.", { entry_ids: missing });
       // A run of chosen earnings does not take the payment off, so one already paid must not be chosen.
       const paid = await correctionsPaidOutsideRuns(orgId), twice = [...found].filter((id) => paid.has(id));
-      if (twice.length) throw badRequest("off_cycle_entries_paid", "One or more selected earnings are already recorded as paid outside a pay run.", { entry_ids: twice });
+      if (twice.length) throw badRequest("off_cycle_entries_paid", "Some of the chosen earnings are already recorded as paid outside a pay run.", { entry_ids: twice });
     }
     const groups = new Map<string, JsonObject[]>();
     for (const entry of entries) {
@@ -508,7 +548,8 @@ export async function createPayrollBatch(orgId: string, input: JsonObject, actor
       (id, organization_id, schedule_id, pay_date, period_start, period_end, status, currency, metadata_json, revision, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 1, ?, ?, ?)`)
       .run(batchId, orgId, cleanText(schedule.id), cleanText(occurrence.pay_date), cleanText(occurrence.period_start), cleanText(occurrence.period_end), cleanText(schedule.currency),
-        JSON.stringify({ ...asObject(input.metadata), run_type: runType, reason: cleanText(input.reason), approval: { status: approvalRequired ? "draft" : "not_required" } }), actorUserId, now, now));
+        JSON.stringify({ ...asObject(input.metadata), run_type: runType, reason: cleanText(input.reason),
+          ...(runType === "off_cycle" || asArray(input.entry_ids).length ? { chosen_entry_ids: asArray(input.entry_ids).map(cleanText) } : {}), approval: { status: approvalRequired ? "draft" : "not_required" } }), actorUserId, now, now));
     let employeeTotal = 0;
     let subcontractorTotal = 0;
     let itemCount = 0;
@@ -516,11 +557,12 @@ export async function createPayrollBatch(orgId: string, input: JsonObject, actor
     for (const group of groups.values()) {
       const item = (await insertBatchItem(db, orgId, batchId, group, schedule, caps, cleanText(occurrence.pay_date), routes));
       if (!item) continue;
+      mayPay?.(entryPayee(group[0]!));
       itemCount += 1;
       if (item.worker_type !== "employee") subcontractorTotal += item.net_cents;
       else employeeTotal += item.net_cents;
     }
-    if (!itemCount) throw badRequest("payroll_batch_empty", "No accrued positive earnings are eligible for this payroll date.");
+    if (!itemCount) throw badRequest("payroll_batch_empty", "Nobody has anything to be paid on this date.");
     (await db.prepare(`UPDATE payroll_batches SET total_cents=?, employee_total_cents=?, subcontractor_total_cents=? WHERE id=?`)
       .run(employeeTotal + subcontractorTotal, employeeTotal, subcontractorTotal, batchId));
   }, orgId));
@@ -544,20 +586,22 @@ async function syncBatchStatus(db: SqlStore, orgId: string, batchId: string) {
     .run(status, now, status, now, status, now, orgId, batchId));
 }
 
-async function rebuildDraftPayrollBatch(orgId: string, batch: JsonObject, routes?: PayeeRoutes, skipEntryIds?: Set<string>) {
+/** Works a draft out again: from everything due by its cut-off, or a run of chosen earnings from those only. Answers with what the run keeps about its choice. */
+async function rebuildDraftPayrollBatch(orgId: string, batch: JsonObject, routes?: PayeeRoutes, skipEntryIds?: Set<string>, mayPay?: MayPay) {
   return (await getPayrollDatabase().transaction(async () => {
   const schedule = (await readPayrollSchedule(orgId, cleanText(batch.schedule_id)));
   const runType = cleanText(batch.run_type || asObject(batch.metadata).run_type || "regular");
   const regularOccurrence = runType === "off_cycle" ? null : payrollOccurrence(schedule, cleanText(batch.pay_date));
-  if (runType !== "off_cycle" && !regularOccurrence) throw badRequest("payroll_date_not_scheduled", "This payroll date no longer matches the batch schedule.");
+  if (runType !== "off_cycle" && !regularOccurrence) throw badRequest("payroll_date_not_scheduled", "This date is no longer a pay day on its schedule.");
   const cutoffAt = runType === "off_cycle"
     ? `${cleanText(batch.period_end)}T23:59:59.999Z`
     : cleanText(regularOccurrence?.cutoff_at);
-  (await withPayrollTransaction(async (db) => {
+  return (await withPayrollTransaction(async (db) => {
     (await db.prepare("DELETE FROM payroll_allocations WHERE organization_id=? AND batch_id=?").run(orgId, cleanText(batch.id)));
     (await db.prepare("DELETE FROM payroll_batch_items WHERE organization_id=? AND batch_id=?").run(orgId, cleanText(batch.id)));
+    const kept = asObject(batch.metadata).chosen_entry_ids, chosen = asArray(kept).length || (runType === "off_cycle" && kept === undefined) ? await chosenRunEntries(orgId, batch, schedule.id, skipEntryIds) : null;
     const groups = new Map<string, JsonObject[]>();
-    for (const entry of (await listAllPayrollLedgerEntries(orgId, { schedule_id: schedule.id, state: "accrued", eligible_through: cutoffAt, open_only: true }))
+    for (const entry of chosen ? chosen.entries : (await listAllPayrollLedgerEntries(orgId, { schedule_id: schedule.id, state: "accrued", eligible_through: cutoffAt, open_only: true }))
       .filter((row) => !skipEntryIds?.has(cleanText(row.id)))) {
       const payee = entryPayee(entry);
       const key = `${payee.type}:${payee.id}`;
@@ -570,14 +614,16 @@ async function rebuildDraftPayrollBatch(orgId: string, batch: JsonObject, routes
     for (const group of groups.values()) {
       const item = (await insertBatchItem(db, orgId, cleanText(batch.id), group, schedule, caps, cleanText(batch.pay_date), routes));
       if (!item) continue;
+      mayPay?.(entryPayee(group[0]!));
       itemCount += 1;
       if (item.worker_type === "employee") employeeTotal += item.net_cents;
       else subcontractorTotal += item.net_cents;
     }
-    if (!itemCount) throw badRequest("payroll_batch_empty", "No accrued positive earnings remain eligible for this payroll run.");
+    if (!itemCount) throw badRequest("payroll_batch_empty", chosen ? "Nothing chosen for this pay run is left to pay." : "No accrued positive earnings remain eligible for this payroll run.");
     (await db.prepare(`UPDATE payroll_batches SET status='draft', total_cents=?, employee_total_cents=?, subcontractor_total_cents=?,
       run_at=NULL, paid_at=NULL, revision=revision+1, updated_at=? WHERE organization_id=? AND id=?`)
       .run(employeeTotal + subcontractorTotal, employeeTotal, subcontractorTotal, nowIso(), orgId, cleanText(batch.id)));
+    return chosen ? chosen.selection as JsonObject : runSelection(asObject(batch.metadata));
   }, orgId));
 
   }, orgId));
@@ -586,10 +632,10 @@ async function rebuildDraftPayrollBatch(orgId: string, batch: JsonObject, routes
 export async function patchPayrollBatchItem(orgId: string, batchId: string, itemId: string, input: JsonObject) {
   return (await getPayrollDatabase().transaction(async () => {
   const batch = (await readPayrollBatch(orgId, batchId));
-  if (["void", "paid"].includes(cleanText(batch.status))) throw badRequest("payroll_batch_locked", "This payroll batch can no longer be changed.");
+  if (["void", "paid"].includes(cleanText(batch.status))) throw badRequest("payroll_batch_locked", "This pay run can no longer be changed.");
   await assertReadyToPay(orgId, asObject(batch.approval || asObject(batch.metadata).approval));
   const current = (await readPayrollBatchItem(orgId, batchId, itemId));
-  if (cleanText(current.status) === "paid") throw badRequest("payroll_item_paid", "A paid payroll item cannot be changed.");
+  if (cleanText(current.status) === "paid") throw badRequest("payroll_item_paid", "This person is already paid here, so it cannot be changed.");
   assertNoReimbursementPaidElsewhere(current);
   const nextStatus = cleanText(input.status) === "paid" ? "paid" : "run";
   (await withPayrollTransaction(async (db) => {
@@ -620,10 +666,10 @@ async function assertReadyToPay(orgId: string, approval: JsonObject) {
     return;
   }
   if (!Object.keys(approval).length) return;
-  throw badRequest("payroll_batch_not_finalized", "Pay runs need approval: its named approvers must approve and it must be made final before it is marked run or paid.");
+  throw badRequest("payroll_batch_not_finalized", "This pay run has to be approved before it can be marked submitted or paid.");
 }
 
-export async function applyPayrollBatchAction(orgId: string, batchId: string, input: JsonObject, routes?: PayeeRoutes, skipEntryIds?: Set<string>) {
+export async function applyPayrollBatchAction(orgId: string, batchId: string, input: JsonObject, routes?: PayeeRoutes, skipEntryIds?: Set<string>, mayPay?: MayPay) {
   return (await getPayrollDatabase().transaction(async () => {
   const batch = (await readPayrollBatch(orgId, batchId));
   const action = cleanText(input.action);
@@ -632,52 +678,52 @@ export async function applyPayrollBatchAction(orgId: string, batchId: string, in
   const actorName = cleanText(actor.name || actor.email || actorUserId);
   const approval = asObject(batch.approval || asObject(batch.metadata).approval);
   if (["submit_approval", "approve", "reject", "finalize", "reopen"].includes(action)) {
-    if (cleanText(batch.status) === "paid") throw badRequest("paid_payroll_batch_locked", "A paid payroll batch cannot be reopened or re-approved.");
+    if (cleanText(batch.status) === "paid") throw badRequest("paid_payroll_batch_locked", "This pay run is paid, so it cannot be reopened.");
     if (action === "reopen" && asArray(batch.items).map(asObject).some((item) => cleanText(item.status) === "paid")) {
-      throw badRequest("partially_paid_payroll_batch_locked", "A payroll run with paid items cannot be rebuilt. Post a correcting off-cycle run instead.");
+      throw badRequest("partially_paid_payroll_batch_locked", "Someone in this pay run is already paid, so it cannot be worked out again. Pay what is missing in an extra pay run.");
     }
     const now = nowIso();
-    let next: JsonObject = { ...approval };
+    let next: JsonObject = { ...approval }, selection = runSelection(asObject(batch.metadata));
     if (action === "submit_approval") {
       const requested = asArray(input.approvers).map(asObject).map((entry) => ({
         user_id: cleanText(entry.user_id), name: cleanText(entry.name || entry.user_id)
       })).filter((entry) => entry.user_id);
-      if (!requested.length) throw badRequest("payroll_approver_required", "Choose at least one named payroll approver.");
+      if (!requested.length) throw badRequest("payroll_approver_required", "Choose who should approve it.");
       next = { status: "pending", requested_approvers: requested, decisions: [], submitted_by: { user_id: actorUserId, name: actorName }, submitted_at: now };
     } else if (action === "approve" || action === "reject") {
-      if (cleanText(approval.status) !== "pending") throw badRequest("payroll_approval_not_pending", "This payroll batch is not awaiting approval.");
+      if (cleanText(approval.status) !== "pending") throw badRequest("payroll_approval_not_pending", "This pay run is not waiting for approval.");
       const requested = asArray(approval.requested_approvers).map(asObject);
       if (!requested.some((entry) => cleanText(entry.user_id) === actorUserId)) {
-        throw badRequest("payroll_approver_not_named", "Only a named approver can decide this payroll batch.");
+        throw badRequest("payroll_approver_not_named", "Only someone who was asked to approve this pay run can decide it.");
       }
       const decisions = asArray(approval.decisions).map(asObject).filter((entry) => cleanText(entry.user_id) !== actorUserId);
       decisions.push({ user_id: actorUserId, name: actorName, decision: action === "approve" ? "approved" : "rejected", note: cleanText(input.note), decided_at: now });
       const approvedIds = new Set(decisions.filter((entry) => cleanText(entry.decision) === "approved").map((entry) => cleanText(entry.user_id)));
       next = { ...approval, decisions, status: action === "reject" ? "rejected" : requested.every((entry) => approvedIds.has(cleanText(entry.user_id))) ? "approved" : "pending" };
     } else if (action === "finalize") {
-      if (cleanText(approval.status) !== "approved") throw badRequest("payroll_approval_incomplete", "Every named approver must approve before finalization.");
+      if (cleanText(approval.status) !== "approved") throw badRequest("payroll_approval_incomplete", "Everyone who was asked has to approve this pay run first.");
       next = { ...approval, status: "finalized", finalized_by: { user_id: actorUserId, name: actorName }, finalized_at: now };
     } else {
       next = { status: "draft", reopened_by: { user_id: actorUserId, name: actorName }, reopened_at: now, note: cleanText(input.note), prior: approval };
-      (await rebuildDraftPayrollBatch(orgId, batch, routes, skipEntryIds));
+      selection = (await rebuildDraftPayrollBatch(orgId, batch, routes, skipEntryIds, mayPay));
     }
-    const metadata = { ...asObject(batch.metadata), ...asObject(input.metadata), approval: next };
+    const metadata = { ...asObject(batch.metadata), ...asObject(input.metadata), run_type: batch.run_type, ...selection, approval: next };
     (await getPayrollDatabase().prepare("UPDATE payroll_batches SET metadata_json=?, revision=revision+1, updated_at=? WHERE organization_id=? AND id=?")
       .run(JSON.stringify(metadata), now, orgId, batchId));
     return (await readPayrollBatch(orgId, batchId));
   }
   if (action === "void") {
     if (batch.items.some((item: JsonObject) => cleanText(item.status) === "paid")) {
-      throw badRequest("paid_payroll_batch_cannot_void", "A batch containing paid workers cannot be voided. Post correcting ledger entries instead.");
+      throw badRequest("paid_payroll_batch_cannot_void", "Someone in this pay run is already paid, so it cannot be voided. Add a correction for the person instead.");
     }
     const now = nowIso();
     (await getPayrollDatabase().prepare("UPDATE payroll_batches SET status='void', voided_at=?, updated_at=?, revision=revision+1 WHERE organization_id=? AND id=?")
       .run(now, now, orgId, batchId));
     return (await readPayrollBatch(orgId, batchId));
   }
-  if (!["run", "paid"].includes(action)) throw badRequest("invalid_payroll_batch_action", "Payroll batch action must be run, paid, or void.");
+  if (!["run", "paid"].includes(action)) throw badRequest("invalid_payroll_batch_action", "Choose a step this pay run can take.");
   await assertReadyToPay(orgId, approval);
-  if (cleanText(batch.status) === "void") throw badRequest("payroll_batch_void", "A void payroll batch cannot be changed.");
+  if (cleanText(batch.status) === "void") throw badRequest("payroll_batch_void", "This pay run was voided, so it cannot be changed.");
   asArray(batch.items).map(asObject).filter((item) => cleanText(item.status) !== "paid").forEach(assertNoReimbursementPaidElsewhere);
   (await withPayrollTransaction(async (db) => {
     const now = nowIso();

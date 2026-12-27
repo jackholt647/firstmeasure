@@ -8,6 +8,7 @@
  *   where()                 the current state: { app, project, minimized_projects, modals }
  *   go(target, opts)        plays a path; resolves { arrived, steps, reason? } and never throws for "can't get there".
  *                           target.settings { section, view? } opens Settings and clicks its category and sub-tab (GP-627)
+ *                           target.place { <route key>: value } goes on to a place inside the app (appPlaces)
  *   route(steps, opts)      plays several places in order (GP-558): every click at least 1 s after the one before
  *                           (walk; opts.pace 'jump' only for callers that ask), a step's wait_ms holds there before the
  *                           next; resolves one result per step played
@@ -503,7 +504,7 @@
     const current = openProject();
     return {
       where: state,
-      apps: portalTabs().slice(0, 48).map((tab) => ({ id: tab.id, ...(tab.app_id ? { app_id: tab.app_id } : {}), title: clean(tab.title).slice(0, 60) })),
+      apps: portalTabs().slice(0, 48).map((tab) => ({ id: tab.id, ...(tab.app_id ? { app_id: tab.app_id } : {}), title: clean(tab.title).slice(0, 60), ...(appPlaces(tab.app_id).length ? { places: appPlaces(tab.app_id) } : {}) })),
       project_tabs: current ? projectTabButtons(current).slice(0, 24).map((button) => ({ id: projectTabId(button), title: clean(button.getAttribute('aria-label') || button.textContent).slice(0, 60) })) : [],
       trays: current ? trayButtons(current).slice(0, 16).map((button) => clean(button.dataset.tray)) : [],
       // Settings' categories and sub-tabs, with what each is for (GP-627), when this person has Settings.
@@ -549,7 +550,8 @@
     const out = {
       app: clean(target.app), project_id: clean(target.project_id || target.projectId), tab: clean(target.tab).replace(/^project[.:]/, ''), tray: clean(target.tray),
       focus: target.focus && typeof target.focus === 'object' ? target.focus : null,
-      settings: settingsTarget(target.settings)
+      settings: settingsTarget(target.settings),
+      place: placeTarget(target.place)
     };
     const slot = clean(out.focus?.slot);
     if (slot && !out.app && !out.tab) {
@@ -718,6 +720,42 @@
     if (!ok) return { ok: false, reason: 'app_did_not_open' };
     // The app is mounted when its loading placeholder is gone.
     await until(() => !doc.querySelector(`#tab_${cssEscape(tab.id)} > .fm-tab-loading`), 6000, 80);
+    await sleep(TIMING.settle);
+    return { ok: true };
+  }
+
+  // ── Places inside an app ──────────────────────────────────────────────────
+  // The route keys an app declares in the manifest with `about` (what the key opens, in plain words). The app's own
+  // route handler opens the place, as it does for a link; nothing here knows any one app.
+
+  function appPlaces(appId){
+    const params = (root.FirstMateAppsManifest?.apps || []).find((app) => app.id === clean(appId))?.route?.params || {};
+    return Object.entries(params).filter(([, schema]) => clean(schema?.about)).slice(0, 12)
+      .map(([key, schema]) => ({ key, about: clean(schema.about).slice(0, 200), ...(Array.isArray(schema.values) ? { values: schema.values.map(clean).slice(0, 24) } : {}) }));
+  }
+  function placeTarget(value){
+    const entries = Object.entries(value && typeof value === 'object' ? value : {}).map(([key, item]) => [clean(key), clean(item)]).filter(([key, item]) => key && item);
+    return entries.length ? Object.fromEntries(entries) : null;
+  }
+  /** Goes to `place` in the app that is open. The app's own tab is pressed where it shows one; the rest is its route. */
+  async function openPlace(tab, place, steps){
+    const known = appPlaces(tab.app_id), navigation = root.Portal?.navigation;
+    if (!navigation?.navigate || !Object.keys(place).every((key) => known.some((entry) => entry.key === key))) return { ok: false, reason: 'place_unavailable' };
+    // A place is the whole of where to be: what else the app had open (another pay run) is not kept.
+    const wanted = Object.fromEntries(known.map(({ key }) => [key, place[key] || null]));
+    const there = (keys) => { const now = navigation.read(); return keys.every((key) => clean(now[key]) === clean(wanted[key])); };
+    if (there(Object.keys(wanted))) return { ok: true };
+    const header = doc.querySelector(`#tab_${cssEscape(tab.id)} [data-app-header]`);
+    for (const { key, values } of known) {
+      if (!values || !wanted[key] || there([key])) continue;
+      const button = [...(header?.querySelectorAll('button,[role=tab]') || [])].find((node) => navValues(node).includes(wanted[key]) && visible(node));
+      if (button) await press(button, { hint: 'inline' });
+    }
+    if (!there(Object.keys(wanted))) {
+      navigation.navigate({ tab: tab.id, ...wanted }, { source: 'agent-navigator', ownedKeys: Object.keys(wanted) });
+      await until(() => !navigation.applying, 4000);
+    }
+    steps.push({ step: 'app_place', app: tab.id, place });
     await sleep(TIMING.settle);
     return { ok: true };
   }
@@ -916,6 +954,11 @@
         if (stopped()) return finish(false, 'interrupted');
         const app = await openApp(tab, steps);
         if (!app.ok) return finish(false, app.reason);
+        if (target.place) {
+          if (stopped()) return finish(false, 'interrupted');
+          const opened = await openPlace(tab, target.place, steps);
+          if (!opened.ok) return finish(false, opened.reason);
+        }
       }
       if (stopped()) return finish(false, 'interrupted');
       if (target.focus) {
@@ -1016,6 +1059,7 @@
     tab_did_not_open: () => globalThis.PlatformLanguage?.text("navigation","reason_tab_did_not_open","That tab did not open.") ?? "That tab did not open.",
     tray_unavailable: () => globalThis.PlatformLanguage?.text("navigation","reason_tray_unavailable","That tray is not in this project window.") ?? "That tray is not in this project window.",
     tray_did_not_open: () => globalThis.PlatformLanguage?.text("navigation","reason_tray_did_not_open","That tray did not open.") ?? "That tray did not open.",
+    place_unavailable: () => globalThis.PlatformLanguage?.text("navigation","reason_place_unavailable","That app has no such place.") ?? "That app has no such place.",
     settings_unavailable: () => globalThis.PlatformLanguage?.text("navigation","reason_settings_unavailable","That part of Settings is not one you have.") ?? "That part of Settings is not one you have.",
     settings_did_not_open: () => globalThis.PlatformLanguage?.text("navigation","reason_settings_did_not_open","That part of Settings did not open.") ?? "That part of Settings did not open.",
     project_in_the_way: () => globalThis.PlatformLanguage?.text("navigation","reason_project_in_the_way","The open project could not be put away.") ?? "The open project could not be put away.",

@@ -1,0 +1,84 @@
+{
+  "slot": "payroll.header.end",
+  "items": [
+    {
+      "id": "attention",
+      "kind": "button",
+      "group": "actions",
+      "priority": 100,
+      "label": {
+        "key": "payroll.slot_attention",
+        "fallback": "Needs attention"
+      },
+      "tooltip": {
+        "key": "payroll.slot_attention",
+        "fallback": "Needs attention"
+      },
+      "icon": "fa-triangle-exclamation",
+      "when": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "payroll.attention",
+            "operator": "greater_than",
+            "value": 0
+          }
+        ]
+      },
+      "action": {
+        "type": "handler",
+        "id": "payroll.attention"
+      }
+    },
+    {
+      "id": "export",
+      "kind": "button",
+      "group": "actions",
+      "priority": 200,
+      "label": {
+        "key": "payroll.slot_export",
+        "fallback": "Export"
+      },
+      "tooltip": {
+        "key": "payroll.slot_export",
+        "fallback": "Export"
+      },
+      "icon": "fa-arrow-up-from-bracket",
+      "action": {
+        "type": "handler",
+        "id": "payroll.export"
+      },
+      "presentation": [
+        {
+          "below": 430,
+          "show": "overflow"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "kind": "button",
+      "group": "settings",
+      "priority": 1000,
+      "label": {
+        "key": "payroll.slot_settings",
+        "fallback": "Payroll settings"
+      },
+      "tooltip": {
+        "key": "payroll.slot_settings",
+        "fallback": "Payroll settings"
+      },
+      "icon": "fa-gear",
+      "action": {
+        "type": "handler",
+        "id": "payroll.settings"
+      },
+      "presentation": [
+        {
+          "below": 430,
+          "show": "overflow"
+        }
+      ]
+    }
+  ]
+}

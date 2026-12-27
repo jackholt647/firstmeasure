@@ -20,7 +20,15 @@ const MAX_STEP_WAIT_MS = 60_000;
 const text = (value: unknown, max = 160) => cleanText(value).slice(0, max);
 const list = (value: unknown, max: number) => (Array.isArray(value) ? value : []).slice(0, max);
 
-type AppEntry = { id: string; app_id?: string; title: string };
+/** A place inside an app: a route key it declares in the manifest, what it opens and, for a fixed list, its values. */
+type AppPlace = { key: string; about: string; values?: string[] };
+type AppEntry = { id: string; app_id?: string; title: string; places?: AppPlace[] };
+const ROUTE_KEY = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
+/** Route values by key: short plain text. */
+function placeValues(value: unknown): Record<string, string> {
+  return Object.fromEntries(Object.entries(asObject(value)).slice(0, 12).map(([key, item]) => [key, text(item, 200)]).filter(([key, item]) => ROUTE_KEY.test(key!) && item));
+}
+const appPlaces = (value: unknown): AppPlace[] => list(value, 12).map(asObject).map((place) => ({ key: text(place.key, 40), about: text(place.about, 200), ...(Array.isArray(place.values) ? { values: list(place.values, 24).map((item) => text(item, 60)).filter(Boolean) } : {}) })).filter((place) => ROUTE_KEY.test(place.key) && place.about);
 /** A Settings category (GP-627): its current name, what it is for, the category it is drawn in, and its sub-tabs. */
 export type SettingsEntry = { id: string; title: string; about?: string; parent?: string; views?: { id: string; title: string }[] };
 /** The app every Settings category lives in. */
@@ -54,6 +62,7 @@ export function sanitizeNavigationContext(value: unknown): NavigationSnapshot | 
     const source = asObject(input);
     const out: JsonObject = {};
     for (const key of ["app", "project_id", "tab", "tray"]) if (text(source[key])) out[key] = text(source[key]);
+    if (Object.keys(placeValues(source.place)).length) out.place = placeValues(source.place);
     const settings = asObject(source.settings);
     if (text(settings.section, 80)) out.settings = { section: text(settings.section, 80), ...(text(settings.view, 80) ? { view: text(settings.view, 80) } : {}) };
     const focus = asObject(source.focus);
@@ -73,7 +82,7 @@ export function sanitizeNavigationContext(value: unknown): NavigationSnapshot | 
       minimized_projects: list(where.minimized_projects, 12).map((id) => text(id)).filter(Boolean),
       modals: list(where.modals, 6).map((label) => text(label, 80)).filter(Boolean)
     },
-    apps: list(raw.apps, 48).map((app) => asObject(app)).map((app) => ({ id: text(app.id, 80), ...(text(app.app_id, 80) ? { app_id: text(app.app_id, 80) } : {}), title: text(app.title, 60) })).filter((app) => app.id),
+    apps: list(raw.apps, 48).map((app) => asObject(app)).map((app) => ({ id: text(app.id, 80), ...(text(app.app_id, 80) ? { app_id: text(app.app_id, 80) } : {}), title: text(app.title, 60), ...(appPlaces(app.places).length ? { places: appPlaces(app.places) } : {}) })).filter((app) => app.id),
     project_tabs: list(raw.project_tabs, 24).map((tab) => asObject(tab)).map((tab) => ({ id: text(tab.id, 80), title: text(tab.title, 60) })).filter((tab) => tab.id),
     trays: list(raw.trays, 16).map((tray) => text(tray, 80)).filter(Boolean),
     ...(settings.length ? { settings } : {}),
@@ -111,12 +120,13 @@ export function matchApp(apps: AppEntry[], wanted: string): AppEntry | null {
 }
 
 const REASON_TEXT: Record<string, string> = {
-  no_target: "Give at least one of app, settings, project_id, tab, tray or focus.",
+  no_target: "Give at least one of app (with a place in it), settings, project_id, tab, tray or focus.",
   app_unavailable: "This person does not have that app here. Do not open it another way; tell them, and name the apps they do have if it helps.",
   project_not_found: "That project was not found. Look it up with search_platform first.",
   no_project_open: "A tab or tray needs a project: pass project_id, or the person must have one open (going to another app minimizes it).",
   tab_unavailable: "That tab is not in this project window for this person.",
   tray_unavailable: "That tray is not in this project window for this person.",
+  place_unavailable: "That app has no such place. Use the keys and values listed under the app's places in ui_context.navigation.apps, exactly as listed.",
   settings_unavailable: "That is not a Settings category this person has. Use an id or title from ui_context.navigation.settings, exactly as listed; never guess a name.",
   settings_view_unavailable: "That category has no such sub-tab. Use a view id or title listed under it in ui_context.navigation.settings, or go to the category alone.",
   unknown_slot: "That slot is not declared. Slot ids are listed in docs/architecture/slots.md.",
@@ -146,6 +156,14 @@ async function checkStep(run: AgentRun, ui: NavigationContext, state: RouteState
   // A project view named as an app ("project.materials") is a tab.
   if (cleanText(target.app).startsWith("project.")) { target.tab ||= cleanText(target.app).slice(8); delete target.app; }
   if (cleanText(target.tab).startsWith("project.")) target.tab = cleanText(target.tab).slice(8);
+  // A place inside an app: the app is the one that declares the keys when it is not named, the open one first.
+  const place = placeValues(raw.place), placeKeys = Object.keys(place);
+  if (placeKeys.length && !target.app) {
+    const having = (ui?.apps || []).filter((app) => placeKeys.every((key) => app.places?.some((entry) => entry.key === key)));
+    const app = having.find((entry) => entry.id === state.app) || having[0];
+    if (!app) return cannot("place_unavailable");
+    target.app = app.id;
+  }
 
   if (text(focusIn.slot)) {
     const declaration = SLOT_DECLARATIONS.find((slot) => slot.id === text(focusIn.slot));
@@ -212,7 +230,13 @@ async function checkStep(run: AgentRun, ui: NavigationContext, state: RouteState
       target.app = app.id;
       appTitle = app.title;
       if (state.app !== app.id) plan.push(`open ${app.title} from the left column`);
+      if (placeKeys.length) {
+        const wrong = placeKeys.find((key) => { const known = app.places?.find((entry) => entry.key === key); return !known || (known.values && !known.values.includes(place[key]!)); });
+        if (wrong) return cannot("place_unavailable", { key: wrong, places: app.places || [] });
+      }
     } else { appTitle = cleanText(target.app); plan.push(`open ${appTitle}`); }
+    // The keys and values are checked again by the page against the app's own route.
+    if (placeKeys.length) { target.place = place; plan.push(`go to ${placeKeys.map((key) => `${key} ${place[key]}`).join(", ")} in it`); }
   }
   if (target.project_id) {
     if (!run.ctx || !hasPermission(run.ctx, "view_projects")) return cannot("project_not_found");
@@ -263,6 +287,7 @@ const TARGET_SCHEMA = {
       required: ["section"],
       additionalProperties: false
     },
+    place: { type: "object", description: "A place inside the app: the route keys listed under it in ui_context.navigation.apps (places: key, what it opens, its values), for example a pay run, a person or a week in Payroll.", additionalProperties: { type: "string" } },
     project_id: { type: "string" }, tab: { type: "string" }, tray: { type: "string" }, focus: FOCUS_SCHEMA
   },
   additionalProperties: false
@@ -270,7 +295,7 @@ const TARGET_SCHEMA = {
 
 export const navigationTools: AgentTool[] = [{
   name: "platform_navigate",
-  description: "Drive the person's screen to a place, visibly: open an app from the left column, open a Settings category and sub-tab, open a project, switch its tab or tray, and point at a button (focus). Each click is highlighted before it happens, at least 1 s after the one before, so they can watch and learn the way; a project window in the way is minimized, never closed. Use when they ask to go somewhere, to do something 'in the tab', or to be shown where something is. A place (target, or each step's target): app (an id or the name they see, from ui_context.navigation.apps), settings ({section, view?}: a category of Settings and optionally one of its sub-tabs, ids from ui_context.navigation.settings, where each category's title, purpose and sub-tabs are listed; use it for anything in Settings, never app), project_id, tab (a project window tab id: map, photos, materials, money, schedule, documents...), tray (notes, activity, todo, agent...), focus ({slot, item_id} for a button in a slot, which also takes them to the slot's app; or {selector} for anything on screen now, from ui_context.navigation.points or a step of ui_context.tutorial). For several places in a row, write the whole route as steps (in order, each with an optional wait_ms to stay there before the next) in ONE call: the reply gets one 'Go there' that replays it. No limit on how many tabs or apps a route visits. It plays once the person has had time to read your reply; ui_context.navigation.last on the next turn says how it ended.",
+  description: "Drive the person's screen to a place, visibly: open an app from the left column, open a Settings category and sub-tab, open a project, switch its tab or tray, and point at a button (focus). Each click is highlighted before it happens, at least 1 s after the one before, so they can watch and learn the way; a project window in the way is minimized, never closed. Use when they ask to go somewhere, to do something 'in the tab', or to be shown where something is. A place (target, or each step's target): app (an id or the name they see, from ui_context.navigation.apps), place ({key: value}, a place inside that app: only the keys listed under it there as places, all the ones that say where to be), settings ({section, view?}: a category of Settings and optionally one of its sub-tabs, ids from ui_context.navigation.settings, where each category's title, purpose and sub-tabs are listed; use it for anything in Settings, never app), project_id, tab (a project window tab id: map, photos, materials, money, schedule, documents...), tray (notes, activity, todo, agent...), focus ({slot, item_id} for a button in a slot, which also takes them to the slot's app; or {selector} for anything on screen now, from ui_context.navigation.points or a step of ui_context.tutorial). For several places in a row, write the whole route as steps (in order, each with an optional wait_ms to stay there before the next) in ONE call: the reply gets one 'Go there' that replays it. No limit on how many tabs or apps a route visits. It plays once the person has had time to read your reply; ui_context.navigation.last on the next turn says how it ended.",
   parameters: {
     type: "object",
     properties: {
@@ -351,6 +376,9 @@ Never navigate unasked, and never navigate to answer a question you can answer i
 ### Routes and pacing
 One platform_navigate call is one route, and the reply gets one "Go there" that replays all of it. Going through several places ("go to Financials, then Stats, then back here") is ONE call with steps in order; there is no limit on how many tabs or apps a route visits. The page waits until the person has had time to read your reply, then plays the route with every click highlighted and at least 1 s after the one before, so they see where each click goes and learn the way. Say in your reply where you are taking them, with the names they will see.
 Add your own waits with a step's wait_ms (how long to stay there before the next step): "wait 3 seconds on Contacts" is wait_ms 3000 on that step. You may also go somewhere, do work there with your tools, and navigate again in a later call of the same reply; it is added to the same route. ui_context.navigation says where the person is now (where), the apps they have (apps), the open project's tabs and trays, Settings' categories with what each is for and their sub-tabs (settings), and how the last navigation ended (last). Only those apps exist for this person: never open one that is not listed. To point at a button without opening anything else, use focus {slot, item_id}; a button you just made in a slot is shown this way.
+
+### Places inside an app
+Some apps list places in ui_context.navigation.apps: route keys with what each opens and, for a fixed list, its values. To take the person to one (a pay run, a person's pay, a week of Timesheets), use target.place {key: value} with those keys, together with the app. Take ids from what you read with your tools, never from memory. When the app is already open, going to a place in it only changes what it shows.
 
 ### Settings
 Settings is one app with categories (Company, Money, Lead Import, Scheduling, People, Configuration...) and, in some, sub-tabs. ui_context.navigation.settings lists the ones this person has, with their current names, what each is for (about) and their sub-tabs (views). To take them somewhere in Settings, use target.settings {section, view?} with ids from that list: it opens Settings and clicks the category, then the sub-tab. Pick the category from its title and about, never from memory: names change, and an old name sends the person to the wrong place (the lead inbox and lead services are in Lead Import; website forms, booking forms, call scripts and staff workflows are not in Settings but in the Templates app, its Forms section). Name the category exactly as listed in your reply. When nothing listed fits, say so rather than guess.

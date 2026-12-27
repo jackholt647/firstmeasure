@@ -23,6 +23,8 @@ import { makeMarketing } from "./entries/make_marketing.js";
 import { marketingDesignLooks } from "./entries/marketing_design_looks.js";
 import { workCanvassing } from "./entries/work_canvassing.js";
 import { setAvailability } from "./entries/set_availability.js";
+import { payrollRun } from "./entries/payroll_run.js";
+import { approveTimeSheets } from "./entries/approve_time_sheets.js";
 
 export type { HowToEntry, HowToRefs, HowToStep } from "./types.js";
 
@@ -46,7 +48,9 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   workCanvassing,
   makeMarketing,
   marketingDesignLooks,
-  setAvailability
+  setAvailability,
+  payrollRun,
+  approveTimeSheets
 ];
 
 const PLANNED_WARNING = "NOT BUILT YET. Do not attempt this step, do not substitute another feature for it, and tell the user it is not available yet.";

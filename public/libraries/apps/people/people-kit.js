@@ -162,39 +162,58 @@
   }
   function place(panel, anchor, align = 'start'){
     const rect = anchor.getBoundingClientRect();
-    const box = panel.getBoundingClientRect();
+    // Its own size, not the slightly smaller one it opens and closes at.
+    const box = { width:panel.offsetWidth, height:panel.offsetHeight };
     const pad = 8;
     let left = align === 'end' ? rect.right - box.width : rect.left;
     left = Math.max(pad, Math.min(left, window.innerWidth - box.width - pad));
     let top = rect.bottom + 6;
-    if (top + box.height > window.innerHeight - pad && rect.top - box.height - 6 >= pad) top = rect.top - box.height - 6;
+    const above = top + box.height > window.innerHeight - pad && rect.top - box.height - 6 >= pad;
+    if (above) top = rect.top - box.height - 6;
+    panel.classList.toggle('above', above);
     top = Math.max(pad, Math.min(top, window.innerHeight - box.height - pad));
     panel.style.left = `${Math.round(left)}px`;
     panel.style.top = `${Math.round(top)}px`;
   }
-  let openLayer = null;
+  /*
+   * A layer that closed is out of the way at once and only fades: it is inert, takes no pointer and is no longer
+   * `.pp-layer` (what asks whether a menu is open). Opening another takes it away.
+   */
+  let openLayer = null, leaving = null;
+  function leave(panel){
+    leaving?.();
+    const gone = () => { if (leaving === gone) leaving = null; clearTimeout(timer); panel.remove(); };
+    const timer = setTimeout(gone, 180);
+    leaving = gone;
+    panel.inert = true;
+    panel.setAttribute('aria-hidden', 'true');
+    panel.classList.add('pp-layer-leaving');
+    panel.classList.remove('pp-layer', 'open');
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches || !panel.isConnected) gone();
+  }
   function layer(anchor, panel, options = {}){
     openLayer?.close();
+    leaving?.();
     panel.classList.add('pp', 'pp-layer');
     panel.dataset.settingsAutosave = 'off';
     const font = uiFont(anchor);
     if (font) panel.style.fontFamily = font;
     layerHost(anchor).appendChild(panel);
     place(panel, anchor, options.align);
-    requestAnimationFrame(() => panel.classList.add('open'));
     const previous = document.activeElement;
     let closed = false;
+    requestAnimationFrame(() => { if (!closed) panel.classList.add('open'); });
     const close = (result) => {
       if (closed) return;
       closed = true;
       document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('resize', onMove);
       window.removeEventListener('scroll', onMove, true);
-      panel.remove();
       anchor.setAttribute?.('aria-expanded', 'false');
       if (openLayer === handle) openLayer = null;
       if (options.restoreFocus !== false && previous?.isConnected && result !== 'outside') previous.focus?.();
+      leave(panel);
       options.onClose?.(result);
     };
     const onDown = (event) => { if (!panel.contains(event.target) && !anchor.contains(event.target)) close('outside'); };
@@ -204,7 +223,8 @@
     };
     const onMove = (event) => { if (anchor.isConnected && (!event?.target || !panel.contains(event.target))) place(panel, anchor, options.align); };
     document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey, true);
+    // On the window: the portal listens on the document and would close the window under this one first.
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', onMove);
     window.addEventListener('scroll', onMove, true);
     anchor.setAttribute?.('aria-expanded', 'true');
@@ -215,7 +235,7 @@
 
   /*
    * menu(anchor, options) -> { close() }
-   *   items: [{ id, label, icon, color, tone, checked (true|false for a checkbox item), disabled, tooltip, hint, separator:true, heading:'Title' }]
+   *   items: [{ id, label, icon, color, tone, checked (true|false for a checkbox item), chosen (true|false: one choice of a few, the menu closes), disabled, tooltip, hint, separator:true, heading:'Title' }]
    *   onSelect(item, { close, setChecked(id, bool) })   return false (or use checkbox items) to keep the menu open
    *   search: placeholder text to add a filter field
    *   align: 'start' | 'end'
@@ -229,11 +249,12 @@
     const rowHtml = (item, index) => {
       if (item.separator) return '<div class="pp-menu-sep" role="separator"></div>';
       if (item.heading) return `<div class="pp-menu-heading">${esc(item.heading)}</div>`;
-      const checkbox = typeof item.checked === 'boolean';
+      const checkbox = typeof item.checked === 'boolean', choice = typeof item.chosen === 'boolean';
       const lead = checkbox
         ? `<span class="pp-menu-check" aria-hidden="true"><i class="fas fa-check"></i></span>`
+        : choice ? `<i class="fas fa-check pp-menu-icon pp-menu-choice" aria-hidden="true"></i>`
         : item.color ? `<i class="pp-chip-dot" style="background:${esc(item.color)}" aria-hidden="true"></i>` : item.icon ? `<i class="fas ${esc(item.icon)} pp-menu-icon" aria-hidden="true"></i>` : '';
-      return `<button type="button" class="pp-menu-item ${esc(item.tone || '')}" role="${checkbox ? 'menuitemcheckbox' : 'menuitem'}" ${checkbox ? `aria-checked="${item.checked}"` : ''} data-menu-index="${index}" tabindex="-1" ${item.disabled ? 'disabled aria-disabled="true"' : ''}${tip(item.tooltip)}>${lead}<span class="pp-menu-label">${esc(item.label)}</span>${item.hint ? `<span class="pp-menu-hint">${esc(item.hint)}</span>` : ''}</button>`;
+      return `<button type="button" class="pp-menu-item ${esc(item.tone || '')}" role="${checkbox ? 'menuitemcheckbox' : choice ? 'menuitemradio' : 'menuitem'}" ${checkbox || choice ? `aria-checked="${checkbox ? item.checked : item.chosen}"` : ''} data-menu-index="${index}" tabindex="-1" ${item.disabled ? 'disabled aria-disabled="true"' : ''}${tip(item.tooltip)}>${lead}<span class="pp-menu-label">${esc(item.label)}</span>${item.hint ? `<span class="pp-menu-hint">${esc(item.hint)}</span>` : ''}</button>`;
     };
     const title = options.title ? `<div class="pp-menu-title"><strong>${esc(options.title)}</strong>${options.titleTip ? info(options.titleTip) : ''}</div>` : '';
     panel.innerHTML = `${title}${options.search ? `<label class="pp-menu-search"><i class="fas ${ICONS.search}" aria-hidden="true"></i><input type="search" placeholder="${esc(options.search)}" aria-label="${esc(options.search)}" autocomplete="off"></label>` : ''}<div class="pp-menu-list" role="menu" aria-label="${esc(options.title || options.label || '')}">${items.map(rowHtml).join('')}</div>`;
@@ -315,7 +336,7 @@
 
   /*
    * form(anchor, options) -> Promise<values | null>     a small anchored form (invite, new role)
-   *   title, note (a line under the title), submitLabel, submitIcon, align
+   *   title, note (a line under the title), submitLabel, submitIcon, align, focus (the field to start in; the first otherwise)
    *   fields: [{ id, label, type:'text'|'email'|'select'|'photo', value, required, autocomplete, options:[{ value, label }], placeholder }]
    *   choices: { id, label, items:[{ id, label, tooltip }], value:[ids], min }     toggle chips, several allowed
    *   submit: async (values) => result   runs before closing; a thrown error is shown and the form stays open
@@ -394,7 +415,7 @@
         const name = file ? event.target.closest('.pp-photo-pick')?.querySelector('[data-photo-name]') : null;
         if (name) name.textContent = file.name;
       });
-      panel.querySelector('input,select')?.focus();
+      (panel.elements[options.focus] || panel.querySelector('input,select'))?.focus();
     });
   }
 
@@ -464,12 +485,18 @@
     const style = document.createElement('style');
     style.id = 'pp_kit_css';
     style.textContent = `
-      .pp{--pp-text:#101828;--pp-strong:#344054;--pp-muted:#667085;--pp-faint:#98a2b3;--pp-line:#e4e7ec;--pp-line-soft:#eef0f3;--pp-soft:#f8fafc;--pp-hover:#f2f4f7;--pp-panel:#fff;
-        --pp-accent:var(--primary-readable,var(--primary,#d93025));--pp-accent-rgb:var(--primary-rgb,217,48,37);--pp-on-accent:var(--on-primary,#fff);
+      .pp{--pp-text:#101828;--pp-strong:#344054;--pp-muted:#667085;--pp-faint:#98a2b3;--pp-line:#e4e7ec;--pp-line-soft:#eef0f3;--pp-line-strong:#d0d5dd;--pp-soft:#f8fafc;--pp-hover:#f2f4f7;--pp-panel:#fff;
+        --pp-accent:var(--primary-readable,var(--primary,#d93025));--pp-accent-rgb:var(--primary-rgb,217,48,37);--pp-accent-fill:var(--pp-accent);--pp-on-accent:var(--on-primary,#fff);
         --pp-role:#3538cd;--pp-role-bg:#eef4ff;--pp-role-line:#c7d7fe;--pp-group:#0e7090;--pp-group-bg:#ecfdff;--pp-group-line:#a5f0fc;
-        --pp-ok:#067647;--pp-ok-bg:#ecfdf3;--pp-ok-line:#abefc6;--pp-warn:#b54708;--pp-warn-bg:#fffaeb;--pp-warn-line:#fedf89;--pp-danger:#b42318;--pp-danger-bg:#fef3f2;--pp-danger-line:#fecdca;
+        --pp-ok:#067647;--pp-ok-bg:#ecfdf3;--pp-ok-line:#abefc6;--pp-warn:#b54708;--pp-warn-bg:#fffaeb;--pp-warn-line:#fedf89;--pp-danger:#b42318;--pp-danger-bg:#fef3f2;--pp-danger-line:#fecdca;--pp-danger-fill:#b42318;
         --pp-online:#16a34a;--pp-away:#98a2b3;--pp-radius:10px;--pp-shadow:0 12px 32px rgba(16,24,40,.16),0 2px 6px rgba(16,24,40,.06);
         color:var(--pp-text);font-family:inherit;font-size:13px;line-height:1.35;box-sizing:border-box}
+      /* On a surface that follows the page's colour scheme (a layer, Payroll) so do these: the same colours in light. Settings
+         still draws its pages on a white card in dark, so what sits there keeps the colours above. */
+      :is(.pp-layer,.pp-layer-leaving,.fmp .pp){--pp-text:var(--fm-text,#101828);--pp-strong:var(--fm-text-2,#344054);--pp-muted:var(--fm-text-3,#667085);--pp-faint:var(--fm-text-4,#98a2b3);--pp-line:var(--fm-border,#e4e7ec);--pp-line-strong:var(--fm-border-strong,#d0d5dd);--pp-soft:var(--fm-surface-2,#f8fafc);--pp-hover:var(--fm-surface-3,#f2f4f7);--pp-panel:var(--fm-surface,#fff);
+        --pp-ok:var(--fm-success,#067647);--pp-ok-bg:var(--fm-success-soft,#ecfdf3);--pp-ok-line:var(--fm-success-line,#abefc6);--pp-warn:var(--fm-warning,#b54708);--pp-warn-bg:var(--fm-warning-soft,#fffaeb);--pp-warn-line:var(--fm-warning-line,#fedf89);--pp-danger:var(--fm-danger,#b42318);--pp-danger-bg:var(--fm-danger-soft,#fef3f2);--pp-danger-line:var(--fm-danger-line,#fecdca)}
+      html[data-fm-theme="dark"] :is(.pp-layer,.pp-layer-leaving,.fmp .pp){--pp-line-soft:color-mix(in srgb,var(--fm-border) 65%,transparent);--pp-accent-fill:var(--primary,#d93025);--pp-shadow:var(--fm-shadow-lg);
+        --pp-role:#a4bcfd;--pp-role-bg:rgba(97,114,243,.18);--pp-role-line:rgba(164,188,253,.32);--pp-group:#67e3f9;--pp-group-bg:rgba(6,174,212,.16);--pp-group-line:rgba(103,227,249,.3)}
       .pp *,.pp *::before,.pp *::after{box-sizing:border-box}
       .pp button{font-family:inherit}
       .pp [hidden]{display:none!important}
@@ -505,13 +532,13 @@
       .pp-pill.ok{background:var(--pp-ok-bg);color:var(--pp-ok)}
       .pp-pill.role{background:var(--pp-role-bg);color:var(--pp-role)}
 
-      .pp-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 12px;border:1px solid #d0d5dd;border-radius:9px;background:var(--pp-panel);color:var(--pp-strong);font-size:12.5px;font-weight:650;line-height:1;white-space:nowrap;cursor:pointer;transition:background .12s ease,border-color .12s ease,color .12s ease,box-shadow .12s ease}
+      .pp-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 12px;border:1px solid var(--pp-line-strong);border-radius:9px;background:var(--pp-panel);color:var(--pp-strong);font-size:12.5px;font-weight:650;line-height:1;white-space:nowrap;cursor:pointer;transition:background .12s ease,border-color .12s ease,color .12s ease,box-shadow .12s ease}
       .pp-btn:hover:not(:disabled){border-color:var(--pp-accent);color:var(--pp-accent)}
       .pp-btn>i{font-size:11.5px}
       .pp-btn .pp-caret{font-size:9px;opacity:.7;margin-left:-1px}
-      .pp-btn.primary{border-color:var(--pp-accent);background:var(--pp-accent);color:var(--pp-on-accent)}
+      .pp-btn.primary{border-color:var(--pp-accent-fill);background:var(--pp-accent-fill);color:var(--pp-on-accent)}
       .pp-btn.primary:hover:not(:disabled){color:var(--pp-on-accent);filter:brightness(.95)}
-      .pp-btn.danger{border-color:var(--pp-danger);background:var(--pp-danger);color:#fff}
+      .pp-btn.danger{border-color:var(--pp-danger-fill);background:var(--pp-danger-fill);color:#fff}
       .pp-btn.danger:hover:not(:disabled){color:#fff;filter:brightness(.95)}
       .pp-btn.quiet{border-color:transparent;background:transparent}
       .pp-btn.quiet:hover:not(:disabled){background:var(--pp-hover);border-color:transparent;color:var(--pp-text)}
@@ -523,7 +550,7 @@
 
       .pp-search{position:relative;display:block;flex:0 1 240px;min-width:120px}
       .pp-search>i{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--pp-faint);font-size:11.5px;pointer-events:none}
-      .pp-search>input{width:100%;height:34px;margin:0;padding:0 10px 0 31px;border:1px solid #d0d5dd;border-radius:9px;background:var(--pp-panel);color:var(--pp-text);font:inherit;font-size:12.5px;outline:0;transition:border-color .12s ease,box-shadow .12s ease}
+      .pp-search>input{width:100%;height:34px;margin:0;padding:0 10px 0 31px;border:1px solid var(--pp-line-strong);border-radius:9px;background:var(--pp-panel);color:var(--pp-text);font:inherit;font-size:12.5px;outline:0;transition:border-color .12s ease,box-shadow .12s ease}
       .pp-search>input::placeholder{color:var(--pp-faint)}
       .pp-search>input:focus{border-color:var(--pp-accent);box-shadow:0 0 0 3px rgba(var(--pp-accent-rgb),.1)}
       .pp-search>input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
@@ -537,8 +564,10 @@
       .pp-state>i,.pp-list-state>i{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--pp-hover);color:var(--pp-faint);font-size:17px}
       .pp-state>strong,.pp-list-state>strong{color:var(--pp-strong);font-size:13.5px;font-weight:650}
 
-      .pp-layer{position:fixed;z-index:2147483400;left:0;top:0;min-width:200px;max-width:min(340px,calc(100vw - 16px));border:1px solid var(--pp-line);border-radius:12px;background:var(--pp-panel);box-shadow:var(--pp-shadow);opacity:0;transform:translateY(-4px) scale(.98);transform-origin:top center;transition:opacity .12s ease,transform .14s cubic-bezier(.2,.8,.2,1)}
+      .pp-layer,.pp-layer-leaving{position:fixed;z-index:2147483400;left:0;top:0;min-width:200px;max-width:min(340px,calc(100vw - 16px));border:1px solid var(--pp-line);border-radius:12px;background:var(--fm-elevated,#fff);box-shadow:var(--pp-shadow);opacity:0;transform:translateY(-4px) scale(.98);transform-origin:top center;transition:opacity .15s ease,transform .16s cubic-bezier(.2,.8,.2,1)}
+      :is(.pp-layer,.pp-layer-leaving).above{transform:translateY(4px) scale(.98);transform-origin:bottom center}
       .pp-layer.open{opacity:1;transform:none}
+      .pp-layer-leaving{pointer-events:none}
       .pp-menu{padding:5px;display:flex;flex-direction:column;max-height:min(420px,calc(100vh - 16px))}
       .pp-menu-list{overflow-y:auto;overscroll-behavior:contain;display:grid;gap:1px}
       .pp-menu-search{position:relative;display:block;margin:0 0 5px}
@@ -552,10 +581,11 @@
       .pp-menu-item.accent{color:var(--pp-accent)}
       .pp-menu-icon{width:14px;text-align:center;font-size:11.5px;color:var(--pp-muted)}
       .pp-menu-item.danger .pp-menu-icon,.pp-menu-item.accent .pp-menu-icon{color:inherit}
+      .pp-menu-item:not([aria-checked="true"])>.pp-menu-choice{visibility:hidden}
       .pp-menu-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .pp-menu-hint{flex:none;color:var(--pp-faint);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
-      .pp-menu-check{display:grid;place-items:center;flex:none;width:16px;height:16px;border:1.5px solid #d0d5dd;border-radius:5px;color:transparent;font-size:9px}
-      .pp-menu-item[aria-checked="true"] .pp-menu-check{border-color:var(--pp-accent);background:var(--pp-accent);color:var(--pp-on-accent)}
+      .pp-menu-check{display:grid;place-items:center;flex:none;width:16px;height:16px;border:1.5px solid var(--pp-line-strong);border-radius:5px;color:transparent;font-size:9px}
+      .pp-menu-item[aria-checked="true"] .pp-menu-check{border-color:var(--pp-accent-fill);background:var(--pp-accent-fill);color:var(--pp-on-accent)}
       .pp-menu-sep{height:1px;margin:4px 6px;background:var(--pp-line-soft)}
       .pp-menu-title{display:flex;align-items:center;gap:4px;min-height:30px;padding:2px 2px 5px 9px;margin-bottom:4px;border-bottom:1px solid var(--pp-line-soft)}
       .pp-menu-title>strong{flex:1;min-width:0;color:var(--pp-text);font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -574,14 +604,14 @@
       .pp-stack-count{margin-left:7px;min-width:14px;color:var(--pp-muted);font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
       .pp-info{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--pp-faint);font-size:12px;cursor:help}
       .pp-info:hover{color:var(--pp-muted)}
-      .pp-form{display:grid;gap:11px;width:300px;max-width:100%;margin:0;padding:14px}
+      .pp-form{display:grid;gap:11px;width:300px;max-width:100%;max-height:calc(100dvh - 16px);margin:0;padding:14px;overflow-y:auto;overscroll-behavior:contain}
       .pp-form-title{font-size:14px;font-weight:700;color:var(--pp-text)}
       .pp-field{display:grid;gap:5px;min-width:0}
       .pp-field>span{color:var(--pp-muted);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
-      .pp-field>input,.pp-input{width:100%;height:34px;margin:0;padding:0 10px;border:1px solid #d0d5dd;border-radius:9px;background:var(--pp-panel);color:var(--pp-text);font:inherit;font-size:13px;outline:0;transition:border-color .12s ease,box-shadow .12s ease}
+      .pp-field>input,.pp-input{width:100%;height:34px;margin:0;padding:0 10px;border:1px solid var(--pp-line-strong);border-radius:9px;background:var(--pp-panel);color:var(--pp-text);font:inherit;font-size:13px;outline:0;transition:border-color .12s ease,box-shadow .12s ease}
       .pp-field>input:focus,.pp-input:focus{border-color:var(--pp-accent);box-shadow:0 0 0 3px rgba(var(--pp-accent-rgb),.1)}
       .pp-choice-run{display:flex;flex-wrap:wrap;gap:5px}
-      .pp-choice{height:26px;padding:0 10px;border:1px solid #d0d5dd;border-radius:999px;background:var(--pp-panel);color:var(--pp-muted);font-size:12px;font-weight:650;cursor:pointer;transition:background .1s ease,border-color .1s ease,color .1s ease}
+      .pp-choice{height:26px;padding:0 10px;border:1px solid var(--pp-line-strong);border-radius:999px;background:var(--pp-panel);color:var(--pp-muted);font-size:12px;font-weight:650;cursor:pointer;transition:background .1s ease,border-color .1s ease,color .1s ease}
       .pp-choice:hover{color:var(--pp-text)}
       .pp-choice[aria-pressed="true"]{border-color:var(--pp-role-line);background:var(--pp-role-bg);color:var(--pp-role)}
       .pp-form-foot{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-top:2px}
@@ -633,6 +663,14 @@
       .pp-sum.card .pp-sum-section-icon{margin-top:5px}
       .pp-sum.card .pp-sum-fact>em{flex:none;color:var(--pp-muted);font-style:normal}
       .pp-sum-section-icon{flex:none;width:14px;text-align:center;color:var(--pp-faint);font-size:11px}
+      /* A thumb needs more, and a phone zooms into a field with smaller text. */
+      @media (pointer:coarse){
+        :is(.pp-layer,.pp-layer-leaving) .pp-menu-item{min-height:44px;font-size:14px}
+        :is(.pp-layer,.pp-layer-leaving) .pp-btn{height:42px;padding:0 16px;font-size:14px}
+        :is(.pp-layer,.pp-layer-leaving) .pp-choice{height:38px;padding:0 14px;font-size:13px}
+        :is(.pp-layer,.pp-layer-leaving) :is(.pp-field>input,.pp-input,.pp-menu-search>input){height:42px;font-size:16px}
+        :is(.pp-layer,.pp-layer-leaving).pp-form{width:min(340px,calc(100vw - 16px))}
+      }
       @media (prefers-reduced-motion:reduce){.pp-layer,.pp-btn,.pp-icon-btn,.pp-sum-camera{transition:none}}
     `;
     document.head.appendChild(style);

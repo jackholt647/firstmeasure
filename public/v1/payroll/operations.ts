@@ -4,11 +4,11 @@ import { hydratedWorkforceUser } from '../workforce/service.js';
 import { listDocuments } from '../platform/storage.js';
 import { getWorkforceDatabase, listAssignmentGroups } from '../workforce/storage.js';
 import { listOrganizationConnections } from '../connections/storage.js';
-import { asArray, asObject, cleanText, listPayrollBatches, listPayrollSchedules, readPayrollBatch, type JsonObject } from './storage.js';
+import { asArray, asObject, cleanText, listPayrollBatches, listPayrollSchedules, readPayrollBatch, readPayrollLedgerEntry, type JsonObject } from './storage.js';
 import { forbidden } from '../platform/errors.js';
 import { payeeScope, assertPayeeManageable, scopedBatch, type PayeeScope } from './payee-scope.js';
 import { readCrewTimeShift } from '../workforce/crew_storage.js';
-import { upcomingPayroll, createPayrollBatch, patchPayrollBatchItem, applyPayrollBatchAction } from './service.js';
+import { upcomingPayroll, createPayrollBatch, patchPayrollBatchItem, applyPayrollBatchAction, type MayPay } from './service.js';
 import { assertBillsUnpaid, reimbursementEntriesPaidElsewhere, routesForSchedule, settleReimbursementsPaidInPayables, syncPayRunBills, withPaymentRoutes } from './payables.js';
 import { syncPaidPayrollReimbursements } from '../payments/reimbursements.js';
 import { refreshOrganizationEarnings } from './pay-refresh.js';
@@ -39,18 +39,20 @@ export async function payrollDirectory(orgId:string){
 }
 export async function createPayrollRun(ctx:PlatformAuthContext,input:JsonObject){
   // A pay run pays what the rules say as of now, so work that out first. A rule that cannot be evaluated is reported, not a reason to block the run.
-  const earnings_refresh=await refreshOrganizationEarnings(ctx.orgId).then(r=>({posted_count:r.posted_count,posted_cents:r.posted_cents,held_count:r.held_count,unresolved_count:r.unresolved_count,unresolved:r.payees.flatMap(p=>p.unresolved.map(u=>({payee:p.payee,...u}))).slice(0,50)})).catch(error=>({posted_count:0,posted_cents:0,held_count:0,unresolved_count:1,unresolved:[{rule_id:'',reason:String((error as Error)?.message||'Earnings could not be refreshed.')}]}));
+  const scope=payeeScope(ctx),earnings_refresh=await refreshOrganizationEarnings(ctx.orgId).then(r=>({posted_count:r.posted_count,posted_cents:r.posted_cents,held_count:r.held_count,unresolved_count:r.unresolved_count,unresolved:r.payees.filter(p=>scope.visible(p.payee)).flatMap(p=>p.unresolved.map(u=>({payee:p.payee,...u}))).slice(0,50)})).catch(error=>({posted_count:0,posted_cents:0,held_count:0,unresolved_count:1,unresolved:[{rule_id:'',reason:String((error as Error)?.message||'Earnings could not be refreshed.')}]}));
   // A reimbursement payables already paid is not paid again here (payables.ts).
   await settleReimbursementsPaidInPayables(ctx.orgId);
   // How each payee is paid (with payroll, or through payables) is read now and kept on the run (payables.ts).
-  const batch=await createPayrollBatch(ctx.orgId,input,ctx.userId,await routesForSchedule(ctx.orgId,cleanText(input.schedule_id)));
+  const batch=await createPayrollBatch(ctx.orgId,input,ctx.userId,await routesForSchedule(ctx.orgId,cleanText(input.schedule_id)),mayPayIn(ctx,'draft'));
   return {batch,bills:await syncPayRunBills(ctx.orgId,batch,ctx),earnings_refresh};
 }
 async function syncPayments(ctx:PlatformAuthContext,batch:JsonObject){
   await syncPaidPayrollReimbursements(ctx.orgId,batch,ctx);
   // A bill item entered or paid here has its payable; one marked paid here has that payment recorded on it (payables.ts).
   const bills=await syncPayRunBills(ctx.orgId,batch,ctx);
-  return {batch:await readPayrollBatch(ctx.orgId,cleanText(batch.id)),bills};
+  const now=await readPayrollBatch(ctx.orgId,cleanText(batch.id)),scope=payeeScope(ctx);
+  // Someone who changed their own person in a shared run is answered with what reading the run shows them.
+  return {batch:scopedBatch(now as JsonObject,scope),bills:scope.active?bills.filter(bill=>{const ref=asObject(bill.payee_ref);return scope.visible({type:ref.kind,id:ref.id});}):bills};
 }
 export async function updatePayrollRunItem(ctx:PlatformAuthContext,batchId:string,itemId:string,input:JsonObject){
   return syncPayments(ctx,await patchPayrollBatchItem(ctx.orgId,batchId,itemId,input));
@@ -63,7 +65,7 @@ export async function actOnPayrollRun(ctx:PlatformAuthContext,batchId:string,inp
   const routes=current?await routesForSchedule(ctx.orgId,cleanText(current.schedule_id),asArray(current.items).map(item=>asObject(asObject(item).payee))):undefined;
   // Reimbursements payables paid after the run was drafted are left out when it is worked out again, then settled.
   const skip=current?await reimbursementEntriesPaidElsewhere(ctx.orgId,current):undefined;
-  const batch=await applyPayrollBatchAction(ctx.orgId,batchId,{...input,approvers,actor:{user_id:ctx.userId,name:cleanText(asObject(ctx.user).name||asObject(ctx.user).email)}},routes,skip);
+  const batch=await applyPayrollBatchAction(ctx.orgId,batchId,{...input,approvers,actor:{user_id:ctx.userId,name:cleanText(asObject(ctx.user).name||asObject(ctx.user).email)}},routes,skip,mayPayIn(ctx,'reopen'));
   if(['reopen','void'].includes(cleanText(input.action)))await settleReimbursementsPaidInPayables(ctx.orgId);
   return syncPayments(ctx,batch);
 }
@@ -77,11 +79,13 @@ export async function assertRunManageable(ctx:PlatformAuthContext,batchId:string
   const batch=await readPayrollBatch(ctx.orgId,batchId);
   if(asArray(batch.items).map(asObject).some(item=>!scope.manageable(asObject(item.payee))))throw forbidden('branch_scope_denied','This pay run includes people of branches you do not manage. Someone who manages every branch in it has to do this.');
 }
-export async function assertRunCreatable(ctx:PlatformAuthContext,scheduleId:string,payDate:string){
-  const scope=payeeScope(ctx);if(!scope.active)return;
-  const occurrence=asArray((await upcomingPayroll(ctx.orgId,{from:payDate,through:payDate,include_projected:false})).upcoming).map(asObject).find(row=>cleanText(asObject(row.schedule).id)===scheduleId);
-  const items=[...asArray(occurrence?.employees),...asArray(occurrence?.subcontractors)].map(asObject);
-  if(items.some(item=>!scope.manageable(asObject(item.payee))))throw forbidden('branch_scope_denied','This pay run would include people of branches you do not manage. Someone who manages every branch in it has to draft it.');
+/** Whom this person may put in a run. Asked while the run is worked out (service.ts), so it covers earnings named by id, a period, and what came due since. */
+function mayPayIn(ctx:PlatformAuthContext,step:string):MayPay|undefined{
+  const scope=payeeScope(ctx);if(!scope.active)return undefined;
+  return payee=>{if(!scope.manageable(payee))throw forbidden('branch_scope_denied',`This pay run would include people of branches you do not manage. Someone who manages every branch in it has to ${step} it.`);};
+}
+export async function assertEntryManageable(ctx:PlatformAuthContext,entryId:string){
+  assertPayeeManageable(payeeScope(ctx),(await readPayrollLedgerEntry(ctx.orgId,entryId)).payee);
 }
 export async function assertRunItemManageable(ctx:PlatformAuthContext,batchId:string,itemId:string){
   const scope=payeeScope(ctx);if(!scope.active)return;
@@ -105,6 +109,7 @@ function approvalView(batch:JsonObject,userId:string,scheduleNames:Map<string,st
     approval:{status:cleanText(approval.status),requested_approvers:asArray(approval.requested_approvers).map(asObject).map(a=>({user_id:cleanText(a.user_id),name:cleanText(a.name)})),
       decisions:decisions.map(d=>({user_id:cleanText(d.user_id),name:cleanText(d.name),decision:cleanText(d.decision),note:cleanText(d.note),decided_at:cleanText(d.decided_at)})),
       submitted_by:asObject(approval.submitted_by),submitted_at:cleanText(approval.submitted_at)},
+    left_out:asArray(asObject(batch.metadata).left_out).map(asObject).map(e=>({payee:{type:cleanText(asObject(e.payee).type),id:cleanText(asObject(e.payee).id),name:cleanText(asObject(e.payee).name)},kind:cleanText(e.kind),amount_cents:Number(e.amount_cents||0),reason:cleanText(e.reason)})),
     my_decision:cleanText(decisions.find(d=>cleanText(d.user_id)===userId)?.decision),
     items:asArray(batch.items).map(asObject).map(item=>({payee:{type:cleanText(asObject(item.payee).type),id:cleanText(asObject(item.payee).id),name:cleanText(asObject(item.payee).name),worker_type:cleanText(asObject(item.payee).worker_type||'employee')},
       gross_cents:Number(item.gross_cents||0),deduction_cents:Number(item.deduction_cents||0),net_cents:Number(item.net_cents||0),subgroup_totals:asObject(item.subgroup_totals),

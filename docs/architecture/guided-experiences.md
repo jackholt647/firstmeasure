@@ -584,6 +584,16 @@ the composer in every assistant instance (the project's agent tray, the global
 assistant) and follows tab changes. "Show me the tutorial again" is a `play`
 question.
 
+**Questions for the state shown.** Sets are `guided_tab_faqs` entries, chosen most
+specific first: `<app>.<sub-tab>.<state>`, `<app>.<sub-tab>`, `<app>`. The sub-tab
+and the state are what the open app gives `Portal.assistantContext` as `subtab`
+and `suggest`, a short word for what is on screen (`draft`, `problems`); the
+person never sees it. An app whose state changes while it stays open dispatches
+`fm:assistant-context:updated` on the window and the strip looks again. While
+the next set loads the app's last one stays, so nothing blinks. A state without
+a set falls back, so write one only where the questions differ. Payroll is the
+example ([Payroll app](payroll-app.md#the-assistant)).
+
 ## Checklists: setup and tour
 
 Library entries `guided_experience/checklists.setup`, `checklists.punchlist_tutorial`, `checklists.tab_tutorial` and `guided_tab_faqs/project.checklists`:

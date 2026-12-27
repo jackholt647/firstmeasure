@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { renderTemplatedArtifact } from "../documents/artifacts.js";
 import { badRequest } from "../platform/errors.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { builtInTemplatesOff, fileTypeOf, isBuiltInTemplate, readExportTemplate, renderTemplate, tableCsv, templateContext } from "./export-templates.js";
+import { builtInTemplatesOff, dayIn, earnedDay, exportTimezone, fileTypeOf, isBuiltInTemplate, periodDays, readExportTemplate, renderTemplate, scheduleTimezone, tableCsv, templateContext } from "./export-templates.js";
 import { scopedBatch, type PayeeScope } from "./payee-scope.js";
 import {
   asArray,
@@ -105,7 +105,7 @@ function generatedToken(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
 }
 
-function batchRows(batch: JsonObject) {
+function batchRows(batch: JsonObject, timezone: string) {
   return asArray(batch.items).map(asObject).map((item) => {
     const payee = asObject(item.payee);
     return {
@@ -115,12 +115,12 @@ function batchRows(batch: JsonObject) {
       payee_name: cleanText(payee.name), worker_classification: cleanText(payee.worker_type || "employee"), item_status: cleanText(item.status),
       gross_cents: Number(item.gross_cents || 0), commission_cents: Number(item.commission_cents || 0),
       deduction_cents: Number(item.deduction_cents || 0), net_cents: Number(item.net_cents || 0),
-      payment_reference: cleanText(item.payment_reference), paid_at: cleanText(item.paid_at)
+      payment_reference: cleanText(item.payment_reference), paid_at: dayIn(item.paid_at, timezone)
     };
   });
 }
 
-function batchDetailRows(batch: JsonObject) {
+function batchDetailRows(batch: JsonObject, timezone: string) {
   return asArray(batch.items).map(asObject).flatMap((item) => {
     const payee = asObject(item.payee);
     return asArray(item.entries).map(asObject).map((entry) => ({
@@ -128,7 +128,7 @@ function batchDetailRows(batch: JsonObject) {
       payee_id: cleanText(payee.id), payee_name: cleanText(payee.name), worker_classification: cleanText(payee.worker_type),
       ledger_entry_id: cleanText(entry.id), earning_kind: cleanText(entry.kind), subgroup: cleanText(entry.subgroup),
       project_id: cleanText(entry.project_id), project_title: cleanText(entry.project_title), description: cleanText(entry.description),
-      eligible_at: cleanText(entry.eligible_at), amount_cents: Number(entry.amount_cents || 0),
+      eligible_at: earnedDay(entry, timezone), amount_cents: Number(entry.amount_cents || 0),
       applied_cents: Number(entry.allocation_cents || 0), currency: cleanText(entry.currency || batch.currency || "USD")
     }));
   });
@@ -146,18 +146,20 @@ async function exportRows(orgId: string, input: JsonObject, scope?: PayeeScope) 
   if ((report.scope === "date_range" || (report.scope === "payroll_run_or_date_range" && !batch)) && (!cleanText(input.from) || !cleanText(input.through))) {
     throw badRequest("payroll_export_dates_required", "Choose a start date and end date for this report.");
   }
+  const period = batch ? periodDays(batch, scheduleTimezone(await readPayrollSchedule(orgId, cleanText(batch.schedule_id)).catch(() => null))) : { from: "", through: "" };
   if (type === "batch_summary") return { batch, rows: [{
     batch_id: cleanText(batch?.id), run_type: cleanText(batch?.run_type || "regular"), pay_date: cleanText(batch?.pay_date),
-    period_start: cleanText(batch?.period_start), period_end: cleanText(batch?.period_end), status: cleanText(batch?.status),
+    period_start: period.from, period_end: period.through, status: cleanText(batch?.status),
     approval_status: cleanText(asObject(batch?.approval).status), currency: cleanText(batch?.currency || "USD"),
     payee_count: asArray(batch?.items).length, employee_total_cents: Number(batch?.employee_total_cents || 0),
     contractor_total_cents: Number(batch?.subcontractor_total_cents || 0), total_cents: Number(batch?.total_cents || 0),
     run_at: cleanText(batch?.run_at), paid_at: cleanText(batch?.paid_at)
   }] };
-  if (type === "payroll_register" || type === "provider_handoff") return { batch, rows: batchRows(batch || {}) };
-  if (type === "batch_detail") return { batch, rows: batchDetailRows(batch || {}) };
+  const timezone = await exportTimezone(orgId);
+  if (type === "payroll_register" || type === "provider_handoff") return { batch, rows: batchRows(batch || {}, timezone) };
+  if (type === "batch_detail") return { batch, rows: batchDetailRows(batch || {}, timezone) };
   // Contractor payments for one pay run; for dates it is a built-in template.
-  if (type === "contractor_payments") return { batch, rows: batchRows(batch || {}).filter((row) => cleanText(row.worker_classification) !== "employee") };
+  if (type === "contractor_payments") return { batch, rows: batchRows(batch || {}, timezone).filter((row) => cleanText(row.worker_classification) !== "employee") };
   // Every report for dates (contractor payments, all earnings, commissions, timesheets, reimbursements) is made from an
   // export template (export-templates.ts).
   throw badRequest("payroll_export_type_unknown", "This report is not available.");

@@ -6,7 +6,7 @@ test('visible inventory targets retained instances, custom refresh animates todo
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
   const page=await browser.newPage({viewport:{width:1400,height:950}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.route('https://assistant.test/**',async route=>{const p=new URL(route.request().url()).pathname;if(p.startsWith('/libraries/'))return route.fulfill({contentType:p.endsWith('.json')?'application/json; charset=utf-8':'application/javascript; charset=utf-8',body:await readFile(new URL('../../libraries/'+p.slice('/libraries/'.length),import.meta.url))});return route.fulfill({contentType:'text/html; charset=utf-8',body:'<style>body{margin:0;font:14px Arial}.main{height:100vh}</style><main class="main"><div id="mainPanels"><section id="tab_assistant" class="active"></section></div></main>'});});
+  await page.route('https://assistant.test/**',async route=>{const p=new URL(route.request().url()).pathname;if(p.startsWith('/libraries/'))return route.fulfill({contentType:p.endsWith('.json')?'application/json; charset=utf-8':p.endsWith('.css')?'text/css':'application/javascript; charset=utf-8',body:await readFile(new URL('../../libraries/'+p.slice('/libraries/'.length),import.meta.url))});return route.fulfill({contentType:'text/html; charset=utf-8',body:'<style>body{margin:0;font:14px Arial}.main{height:100vh}</style><main class="main"><div id="mainPanels"><section id="tab_assistant" class="active"></section></div></main>'});});
   await page.goto('https://assistant.test/');await page.evaluate(()=>{
    window.__APP={userOrgId:'org'};window.Portal={};const thread={id:'main'};
    const panel={type:'panel',id:'todo_panel',title:'To-do list',widgets:[{type:'platform_widget',title:'To-do list',widget:{id:'todos.list',version:'1',target:{scope:'organization',organizationId:'org'},config:{filter:'all'}}}]};
@@ -44,14 +44,22 @@ test('visible inventory targets retained instances, custom refresh animates todo
   await page.evaluate(async()=>{window.previewElement=document.querySelector('#preview [data-form]');formRevision++;formData.recent.push({id:'submission',created_at:'2026-10-06T12:00:00Z',contact:{name:'New lead'},summary:[]});formData.totals.submissions=1;await previewHandle.refresh();await submissionsHandle.refresh();});
   await page.getByText('New lead',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>previewElement===document.querySelector('#preview [data-form]')),true);assert.ok(await page.evaluate(()=>previewUpdates>0));assert.ok(await page.evaluate(()=>animations.includes('submission-submission')));
   await page.evaluate(async()=>{FormsAPI.get=async()=>{throw Error('Access revoked');};await previewHandle.refresh();});assert.equal(await page.getByText('Embedded form',{exact:true}).count(),0);await page.locator('#preview').getByText('Access revoked').waitFor();
-  await page.addScriptTag({url:'/libraries/platform-widgets/payroll-widgets.js'});
+  for(const f of ['app-runtime/firstmate-embeddable-apps.js','platform-ui/platform-ui.js','data-grid/data-grid.js','payroll-api/payroll-api.js','apps/payroll/core.js','platform-widgets/payroll-widgets.js'])await page.addScriptTag({url:'/libraries/'+f});
   await page.evaluate(async()=>{
    window.payrollMounts=0;window.payrollRefreshes=0;
    window.FirstMatePayroll={mountView:({root})=>{payrollMounts++;root.textContent='Upcoming payroll';return {refresh(){payrollRefreshes++;},destroy(){},setActive(){}};}};
-   PlatformAPI.publication.read=async()=>({status:'ready',value:[]});
-   for(const id of ['payroll.upcoming','payroll.ledger']){const root=document.createElement('div');root.dataset.testPayroll=id;document.body.append(root);const handle=FirstMateWidgets.mount(root,{id,version:'1',target:{scope:'organization',organizationId:'org'}},{surface:'assistant'});await handle.ready;root.querySelector('input')?.setAttribute('value','retained');await handle.refresh();}
+   Portal.currentUser={permissions:{'*':true}};
+   window.ledgerRow=i=>({id:'e'+i,payee:{type:'organization_user',id:'u'+i,name:'Person '+i},kind:'salary',state:'accrued',amount_cents:100*i,remaining_cents:100*i,currency:'USD',eligible_at:'2026-12-0'+i});
+   window.ledger=[1,2,3,4,5,6,7,8].map(ledgerRow);
+   PlatformAPI.publication.read=async()=>({status:'ready',value:structuredClone(ledger)});
+   for(const id of ['payroll.upcoming','payroll.ledger']){const root=document.createElement('div');root.dataset.testPayroll=id;document.body.append(root);const handle=FirstMateWidgets.mount(root,{id,version:'1',target:{scope:'organization',organizationId:'org'}},{surface:'assistant'});await handle.ready;window[id.split('.')[1]+'Handle']=handle;if(id==='payroll.upcoming')await handle.refresh();}
   });
-  assert.deepEqual(await page.evaluate(()=>({mounts:payrollMounts,refreshes:payrollRefreshes})),{mounts:1,refreshes:1});assert.equal(await page.locator('[data-test-payroll="payroll.ledger"] input').inputValue(),'retained');
+  assert.deepEqual(await page.evaluate(()=>({mounts:payrollMounts,refreshes:payrollRefreshes})),{mounts:1,refreshes:1});
+  // The ledger is refreshed in place: what was searched for, the field and the rows stay, and only what is new is added.
+  const ledger=page.locator('[data-test-payroll="payroll.ledger"]');await ledger.getByText('Person 8',{exact:true}).waitFor();await ledger.locator('input').fill('person');
+  await page.evaluate(async()=>{const root=document.querySelector('[data-test-payroll="payroll.ledger"]');window.ledgerField=root.querySelector('input');window.ledgerPerson=[...root.querySelectorAll('[data-dg-row]')].find(r=>r.textContent.includes('Person 8'));ledger.push(ledgerRow(9));await ledgerHandle.refresh();});
+  await ledger.getByText('Person 9',{exact:true}).waitFor();assert.equal(await ledger.locator('input').inputValue(),'person');
+  assert.equal(await page.evaluate(()=>ledgerField.isConnected&&!!ledgerPerson&&ledgerPerson.isConnected),true);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

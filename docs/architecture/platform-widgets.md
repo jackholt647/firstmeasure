@@ -20,6 +20,11 @@ Content widgets take their natural height. Fill widgets use the available viewpo
 
 The `project-widgets` publication provider supplies typed lists, effective scope measurements and completed report media references. It reuses domain storage/services, resource ownership and existing permission bundles. Reads never generate lists or change projects. Dataset/report authorization is checked independently. Report aerial media comes only from the image saved for the report. The shared scope resolver keeps scope/proposal/report/list precedence consistent between Scope and agent reads.
 
+A widget that is an app's own screen reads through that app's store. Its entry says `"drawsOwnData": true`: the runtime
+then mounts it at once instead of reading `sources[0]` first, which stays as what the server authorizes it by. Payroll's
+widgets are these (`payroll-widgets.js`): each mounts a Payroll view (`libraries/apps/payroll/core.js`), which draws its
+small, middle and full form by the width it gets and does the same actions as the tab.
+
 Agents discover permitted definitions with `platform_widgets` and request display with `platform_show_widget`. Tool access also respects agent data-scope restrictions and requires a current human context. Messages contain a versioned widget reference, not a stored copy of authorized data. Both shared agent chat and the global assistant render it through `fm-platform-widget`; rendering and reopening fetch fresh authorized data. Cross-organization references are rejected. Automatic runs cannot obtain a privileged presentation context.
 
 Existing document widgets enter the registry through an adapter. Documents retain their existing bindings, pagination, live/frozen snapshots and replay authorization; a widget registry entry does not replace those contracts. These document definitions are available on document/dashboard surfaces, not automatically published as agent tools.

@@ -133,7 +133,7 @@ test('field and sales earnings are the shared My pay view, a project tab showing
   assert.match(sales, /window\.FirstMateMyPay\.mount\(root, \{ orgId:orgId\(context\), presentation:'commissions'/);
   // Commissions by earning kind, never by matching a word; one "Projected", the rule forecast.
   assert.doesNotMatch(sales, /includes\('commission'\)/);
-  assert.match(myPay, /\['commission', 'clawback'\]\.includes\(clean\(entry\.kind\)\)/);
+  assert.match(myPay, /\['commission', 'clawback'\]\.includes\(clean\(row\.kind\)\)/);
   assert.match(myPay, /t\('held_for_review', 'Held for review'\)/);
   assert.doesNotMatch(crew + sales, /totals\.projected_cents/);
 });

@@ -293,7 +293,9 @@
     const p = new Set(arr(provides)), hosts = arr(decl?.hosts);
     // A kind that lists hosts draws only with what those hosts give it (beyond scope): only their pickers offer it.
     if (hosts.length && !hosts.includes(text(host))) return false;
-    return arr(decl?.takes).some((s) => s !== ALWAYS && p.has(s)) && arr(decl?.needs).every((s) => p.has(s));
+    // One that lists hosts and takes nothing but the organization is about the whole company: those hosts offer it.
+    const takes = arr(decl?.takes).filter((s) => s !== ALWAYS);
+    return (takes.length || !hosts.length ? takes.some((s) => p.has(s)) : true) && arr(decl?.needs).every((s) => p.has(s));
   }
 
   const pool = (() => {
@@ -1146,7 +1148,8 @@
     }
     function drawLibrary(at, ids){
       closeLibrary(true); closeMenu();
-      const offered = ids.map(defOf).filter(Boolean);
+      // A kind may say it has nothing to show this person (`available()`): its app is off, or not theirs.
+      const offered = ids.map(defOf).filter((def) => def && (typeof def.available !== 'function' || def.available() !== false));
       // Grouped by the pool's groups (Sales, Charts…) when there are several; the order within a group is the offer's.
       const groupOf = (def) => declFor(def.kind).group;
       const groups = [...new Set(offered.map(groupOf))];
@@ -1488,12 +1491,31 @@
     if (!platformCatalog && window.FirstMateWidgets?.list) platformCatalog = window.FirstMateWidgets.list().then((list) => { platformList = arr(list).filter((d) => arr(d.surfaces).includes('dashboard') && arr(d.targets).length); pool._emit('platform_widget'); return platformList; }).catch(() => { platformCatalog = null; return []; });
     return platformList;
   }
+  /** The days of a period preset (this_month, last_12_months, …: the server's own rules, stats/metrics.ts resolveTimeRange),
+   *  both inclusive, by the page's calendar. One that is still running ends today. null for all_time and unknown ones. */
+  function presetDays(preset, now = new Date()){
+    const y = now.getFullYear(), m = now.getMonth(), d = now.getDate(), pad = (n) => String(n).padStart(2, '0');
+    const key = (...at) => { const day = new Date(...at, 12); return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`; };
+    // The first day of the unit n units from now, moved by `off` days.
+    const start = (unit, n, off = 0) => ({ day: () => key(y, m, d + n + off), week: () => key(y, m, d - (now.getDay() + 6) % 7 + 7 * n + off), month: () => key(y, m + n, 1 + off),
+      quarter: () => key(y, Math.floor(m / 3) * 3 + 3 * n, 1 + off), year: () => key(y + n, 0, 1 + off) })[unit]();
+    const today = start('day', 0), name = ({ today: 'this_day', yesterday: 'last_day', tomorrow: 'next_day' })[preset] || text(preset).replace(/^(week|month|quarter|year)_to_date$/, 'this_$1');
+    const one = name.match(/^(this|last|next)_(day|week|month|quarter|year)$/), many = name.match(/^(last|next)_(\d{1,4})_(day|week|month|quarter|year)s$/);
+    if (one) return one[1] === 'this' ? { from: start(one[2], 0), through: today } : one[1] === 'last' ? { from: start(one[2], -1), through: start(one[2], 0, -1) } : { from: start(one[2], 1), through: start(one[2], 2, -1) };
+    if (!many) return null;
+    const count = Number(many[2]), days = many[3] === 'day';
+    return many[1] === 'last' ? { from: start(many[3], days ? -count : 1 - count), through: today } : { from: today, through: days ? start('day', count) : start(many[3], count + 1, -1) };
+  }
   /** A catalog entry's scopeConfig fills config keys from the dashboard's scope: "<scope>", or "period.day" (only
-   *  when the period is one day), "period.from", "period.through". → { config, missing: [paths with no value] } */
+   *  when the period is one day), "period.from", "period.through". A path that ends in "?" is used when the dashboard has
+   *  it and is never missing. → { config, missing: [paths with no value] } */
   function scopeValue(scope, path){
-    const [name, part] = text(path).split('.'), value = obj(scope)[name];
+    const [name, part] = text(path).split('.');
+    let value = obj(scope)[name];
     if (!present(value)) return undefined;
     if (!part) return value;
+    // A month has a first day, but on the 1st it is still a month: only a preset that names a day is a day.
+    if (name === 'period' && typeof value === 'string' && (part !== 'day' || /^(today|yesterday|tomorrow)$/.test(value))) value = presetDays(value);
     if (name !== 'period' || !value || typeof value !== 'object') return undefined;
     const from = text(value.from), through = text(value.through || value.to);
     if (part === 'from') return from || undefined;
@@ -1503,7 +1525,7 @@
   }
   function scopeConfigOf(entry, scope){
     const config = {}, missing = [];
-    for (const [key, path] of Object.entries(obj(entry?.scopeConfig))) { const v = scopeValue(scope, path); if (v === undefined) missing.push(text(path)); else config[key] = v; }
+    for (const [key, path] of Object.entries(obj(entry?.scopeConfig))) { const optional = text(path).endsWith('?'), v = scopeValue(scope, text(path).replace(/\?$/, '')); if (v !== undefined) config[key] = v; else if (!optional) missing.push(text(path)); }
     return { config, missing };
   }
   /** Whether a catalog entry can draw on this dashboard: a target it takes, every scopeConfig value, and its hosts. */

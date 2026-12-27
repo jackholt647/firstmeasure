@@ -26,26 +26,28 @@ pay of its own.
 - Who may clock stays Today's `time_clock` option. Who may manage everyone's
   shifts stays `manage_payroll` or `manage_company_settings`.
 
-Both portal tabs mount the same view from `public/libraries/apps/payroll/app.js`
-(`timesheetsView`); the Timesheets tab is `createTimesheetsTab`, registered as
-`portal.timesheets`, and loads the payroll bundles lazily from the apps
-manifest.
+Both portal tabs mount the same screen, `public/libraries/apps/payroll/timesheets.js`
+([the Payroll app](payroll-app.md)); `portal.timesheets` is registered in
+`app.js` beside it. It shows a week: people down the side and days across, or
+the shifts as a list. A day opens its shifts in the
+[side panel](side-panel.md), where they are approved, corrected, rejected or
+given an end time. Someone with only the time clock gets their own weeks.
 
-Every shift waiting on a decision is in *Needs approval*, the view's default
-filter, whatever its `approval_status` is called: `pending`, or any state
-other than `approved` and `rejected` that another part of the time clock adds
-(a claimed clock-out). Such a state shows `approval_reason` (else the state's
-name) beside the pill, and *Approve all shown* leaves it out: it is decided
-shift by shift. Payroll's Pay runs counts the same shifts under *Before you
-pay* and links here.
+- `payrollWeek` is the week shown, by its Monday; `payrollPerson` is whose hours
+  are open, `<user id>` or `<user id>~<day>`. Both apps have both keys.
+- The view `payroll.timesheets` of the config library (`collection_view`)
+  chooses the layout it starts in (`default_layout`, `week` or `list`), the
+  week's columns and the sort; `payroll.shifts` the list's columns
+  ([data grid](data-grid.md#views-are-data)).
 
-Clock-out claims are their own file (`apps/payroll/time-claims.js`). For
-whoever manages everyone's shifts, the view draws them at the top of *Needs
-approval* by calling `FirstMatePayrollTimeClaims.mount(host, { orgId, from,
-through, branchIds, refresh })`, which returns `{ update(data), destroy() }`.
-Until that file is loaded nothing is drawn; after it loads,
-`FirstMatePayrollTimesheets.refresh()` draws it. The host is kept across
-redraws and removed under the other filters.
+A shift waits whatever its `approval_status` is called: `pending`, or any state
+other than `approved` and `rejected` that another part of the time clock adds.
+One with an open end time is decided on its own and never approved in bulk.
+`payroll.timesheets.approveWaiting` approves every waiting shift in some days in
+one go, for everyone or `user_ids`, keeping back `except_ids` and any shift
+longer than `max_hours`, and answers with each shift it left and why.
+Correcting a shift never approves it: it waits again. `payroll.attention` counts
+the same shifts per person for last week and this week.
 
 ## Gates
 
@@ -83,7 +85,7 @@ what the pay engine already posted for hours (rules with earning kind
 
 Approving a shift posts nothing. The screen asks for a refresh of the people
 it shows (`payroll.earnings.refresh`) when it opens and after approving,
-fixing or rejecting, and then reads again. A fixed shift goes back to
+correcting or rejecting, and then reads again. A corrected shift goes back to
 pending, so its hours are not owed until approved again.
 
 **How often hours are paid.** An earning is only posted into a pay period. An
@@ -103,29 +105,29 @@ shows what is owed and links there.
 
 ## Forgotten clock-outs
 
-Shifts not clocked out on time are settled in *End times to decide*, at the top
-of Needs approval (`apps/payroll/time-claims.js` in the view's claims slot,
-`FirstMatePayrollTimeClaims.mount`), and cannot be approved until they are; their
-`approval_status` is `clock_out_review`. Rows carry `overnight`, `days_open`,
-`far_from_job` and `clock_out_review`. The rules, settings and
+A shift not clocked out on time is settled in its own panel (the view
+`time-claims`, `apps/payroll/time-claims.js`), and cannot be approved until it
+is; its `approval_status` is `clock_out_review`. Rows carry `overnight`,
+`days_open`, `far_from_job` and `clock_out_review`. A person says when they
+stopped on their own shift with `payroll.timesheets.claimStop`; whoever approves
+decides with `payroll.timesheet.clockOutDecide`. The rules, settings and
 record are in [time clock edge cases](time-clock-edge-cases.md).
 
 ## Extending
 
 Another library adds to the Timesheets view without editing it, through
-`window.FirstMatePayrollTimesheets.extend({ rowActions, views })` (defined at
-the top of `apps/payroll/app.js`):
+`window.FirstMatePayrollTimesheets.extend({ rowActions, views })` (defined in
+`apps/payroll/core.js`):
 
-- `rowActions(shift, { all })` returns buttons for a shift's actions column:
+- `rowActions(shift, { all })` returns buttons for a shift's actions:
   `[{ id, label, icon, tooltip, run(shift, { orgId, anchor, showView }) }]`.
-  The column appears for anyone a library gives an action to, not only
-  managers. `showView(viewId, params)` switches to a view and hands it `params`
+  They show for anyone a library gives an action to, not only managers. `showView(viewId, params)` switches to a view and hands it `params`
   (say `{ shiftId }`).
-- `views` are shown beside the list (a List / ... switch in the shift card):
+- `views` are layouts beside the week and the list:
   `{ id, label, icon, available({ all }), mount(host, data) }` returning
   `{ update(data), destroy() }`, with `data` =
   `{ orgId, from, through, person, shifts, params }`. `available` (optional) is
-  asked on every redraw; false leaves the view out and falls back to the list.
+  asked on every redraw; false leaves the view out.
   The view's host is kept across redraws, so what it draws survives them and
   gets `update()`. `FirstMatePayrollTimesheets.refresh()` redraws an open view
   when something `available` reads has loaded.
@@ -162,6 +164,7 @@ that shift). It only ever holds the person's own shifts.
 `public/v1/tests/pay-kinds.test.ts` covers the commission and piece-rate
 switches. `public/v1/tests/timesheets-app.test.ts` runs the Timesheets-only setup end to
 end (list, rate, schedule, approve, mark paid, a correction, an unresolved
-rate, and each gate closing). Run it with `tests/app-experience.test.ts` (its *My timesheets* test covers
+rate, and each gate closing). `tests/payroll-assistant.test.ts` covers approving a week in one go and
+saying when you stopped; `tests/payroll-app-browser.test.mjs` the screen. Run them with `tests/app-experience.test.ts` (its *My timesheets* test covers
 who sees the crew view), `tests/access-gates.test.ts`, `tests/pay-rules.test.ts` and
 `tests/pay-sources.test.ts` for changes here.

@@ -1,6 +1,24 @@
+/* public/libraries/apps/settings/payroll.js
+ *
+ * Payroll's settings (GP-743): when people are paid (pay schedules), how they are paid (pay plans, made of pay rules),
+ * and how a group shares what it earns (splits). Three places, each a list; opening something slides its editor in.
+ *
+ *   FirstMatePayrollSettings.mount(host, options) -> { refresh(), destroy(), unsaved(), discard(anchor) }
+ *     orgId, branchId, showToast(title, message, ok), onBack
+ *     embedded     inside Payroll's settings window: its bar names the page and holds the tabs, or an editor's Back and Save
+ *     routed       the page's route holds the open schedule (settingsEntity); off in a window, where `scheduleId` opens one
+ *   payDates(recurrence, from, through), describeRecurrence(recurrence), scheduleChoicesFrom(existing, picked, from)
+ *
+ * Built from Payroll's shared pieces (payroll/core.js); every formula, input and limit waits behind Advanced.
+ */
 (function(root){
   'use strict';
   const APP = root.__APP || {};
+  // Payroll's shared pieces, taken when settings are mounted: this file may load before them.
+  let core = null;
+  const fill = (words, values) => String(words ?? '').replace(/\{(\w+)\}/g, (match, name) => (values?.[name] != null ? String(values[name]) : match));
+  const t = (key, fallback, values) => { const readable = fill(fallback, values); return globalThis.PlatformLanguage?.text?.('payroll', key, readable, values) ?? readable; };
+  const tip = (words) => (words ? ` data-fm-tooltip="${esc(words)}"` : '');
   // Kinds of earning, parameter types and periods are published by the server (payroll.pay_rule_vocabulary, with
   // their labels) and filled in when the vocabulary loads. Until then only the catch-all is offered.
   let EARNING_KINDS = [['*', 'All earnings']];
@@ -10,22 +28,21 @@
   let EARNING_KIND_LABELS = {};
   let PAY_PERIODS = [];
   let PARAMETER_TYPES = [];
-  const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  // Weekday and month names in the reader's language. 2023 began on a Sunday.
+  const dateName = (date, options) => new Intl.DateTimeFormat(globalThis.PlatformLanguage?.formatLocale?.() || undefined, { timeZone:'UTC', ...options }).format(date);
+  const weekdayName = (day, style = 'long') => dateName(new Date(Date.UTC(2023, 0, 1 + Number(day))), { weekday:style });
+  const monthName = (month, style = 'long') => dateName(new Date(Date.UTC(2023, Number(month), 1)), { month:style });
+  const SEVEN = [0, 1, 2, 3, 4, 5, 6];
   const COMMON_TIMEZONES = [
     'America/Los_Angeles', 'America/Denver', 'America/Phoenix', 'America/Chicago',
     'America/New_York', 'America/Anchorage', 'Pacific/Honolulu', 'UTC'
   ];
-  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const CADENCE_UNITS = [['day', 'day', 'days'], ['week', 'week', 'weeks'], ['month', 'month', 'months'], ['quarter', 'quarter', 'quarters'], ['year', 'year', 'years']];
   const CADENCE_KEYS = ['frequency', 'interval', 'weekday', 'weekdays', 'day', 'days', 'nth_weekdays', 'months', 'adjust', 'anchor_date'];
-  const CADENCE_PRESETS = [['weekly', 'Weekly'], ['biweekly', 'Every two weeks'], ['twice_monthly', 'Twice a month'], ['monthly', 'Monthly']];
-  const WEEKEND_ADJUSTMENTS = [['none', 'Pay on that day anyway'], ['previous_weekday', 'Pay the Friday before'], ['next_weekday', 'Pay the Monday after']];
-  const POSITION_CHOICES = [[1, '1st'], [2, '2nd'], [3, '3rd'], [4, '4th'], [5, '5th'], [-1, 'Last'], [-2, '2nd to last'], [-3, '3rd to last'], [-4, '4th to last'], [-5, '5th to last']];
+  const CADENCE_UNITS = ['day', 'week', 'month', 'quarter', 'year'];
+  const WEEKEND_ADJUSTMENTS = [['none'], ['previous_weekday'], ['next_weekday']];
+  const POSITIONS = [1, 2, 3, 4, 5, -1, -2, -3, -4, -5];
   // What happens to a change in an earning after part of it has been in a pay run (schedule metadata.correction_policy).
-  const CORRECTION_CHOICES = {
-    increase:[['next_run', 'Pay it on the next run'], ['off_cycle', 'Ask for an off-cycle run'], ['hold', 'Hold it for review']],
-    decrease:[['hold', 'Hold it for review'], ['next_run', 'Take it back on the next run'], ['off_cycle', 'Ask for an off-cycle run']]
-  };
+  const CORRECTION_CHOICES = { increase:[['next_run'], ['off_cycle'], ['hold']], decrease:[['hold'], ['next_run'], ['off_cycle']] };
   const CORRECTION_DEFAULTS = { increase:'next_run', decrease:'hold' };
   // The shared condition operators and the collections a rule can select from are published by the server
   // (payroll.pay_rule_vocabulary and payroll.pay_rule_sources) and loaded with the rules; no copy is kept here.
@@ -64,7 +81,6 @@
     }
     return Array.isArray(value) ? value : [];
   };
-  const today = () => new Date().toISOString().slice(0, 10);
   const localToday = () => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -88,23 +104,26 @@
       return new Intl.DateTimeFormat(globalThis.PlatformLanguage?.formatLocale?.() || undefined, { timeZone:'UTC', ...(options || { month:'short', day:'numeric', year:'numeric' }) }).format(date);
     } catch(e) { return text(value); }
   }
-  const ordinal = (value) => {
-    const number = Math.abs(Math.trunc(Number(value) || 0));
-    const tail = number % 100;
-    return `${number}${tail >= 11 && tail <= 13 ? 'th' : ({ 1:'st', 2:'nd', 3:'rd' })[number % 10] || 'th'}`;
-  };
-  const joinList = (items) => items.length <= 1 ? text(items[0]) : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  /* 1st, 2nd, 3rd: the ending a number takes, as the reader's language counts. */
+  function ordinal(value){
+    const n = Math.abs(Math.trunc(Number(value) || 0)), tail = n % 100;
+    const ending = tail >= 11 && tail <= 13 ? 0 : n % 10;
+    return ending === 1 ? t('cfg_nth_st', '{n}st', { n }) : ending === 2 ? t('cfg_nth_nd', '{n}nd', { n }) : ending === 3 ? t('cfg_nth_rd', '{n}rd', { n }) : t('cfg_nth_th', '{n}th', { n });
+  }
+  const joinList = (items) => items.length <= 1 ? text(items[0]) : t('cfg_list_and', '{list} and {last}', { list:items.slice(0, -1).join(', '), last:items[items.length - 1] });
   const uniqueNumbers = (value, min, max) => [...new Set(array(value).map((entry) => Math.trunc(Number(entry))).filter((entry) => Number.isFinite(entry) && entry >= min && entry <= max))];
   const monthDayOrder = (day) => day > 0 ? day : 100 + day;
-  const monthDayLabel = (day) => day > 0 ? `the ${ordinal(day)}` : day === -1 ? 'the last day' : `the ${ordinal(day)} to last day`;
-  const positionLabel = (position) => `the ${position.nth > 0 ? ordinal(position.nth) : position.nth === -1 ? 'last' : `${ordinal(position.nth)} to last`} ${WEEKDAYS[position.weekday] || 'day'}`;
+  const monthDayLabel = (day) => day > 0 ? t('cfg_the_day', 'the {nth}', { nth:ordinal(day) }) : day === -1 ? t('cfg_the_last_day', 'the last day') : t('cfg_the_day_to_last', 'the {nth} to last day', { nth:ordinal(day) });
+  const positionName = (nth) => nth > 0 ? ordinal(nth) : nth === -1 ? t('cfg_last', 'last') : t('cfg_nth_to_last', '{nth} to last', { nth:ordinal(nth) });
+  const positionLabel = (position) => t('cfg_the_weekday', 'the {nth} {weekday}', { nth:positionName(position.nth), weekday:weekdayName(position.weekday) });
   const optionsMarkup = (entries, selected) => entries.map(([value, label]) => `<option value="${esc(value)}" ${String(value) === String(selected) ? 'selected' : ''}>${esc(label)}</option>`).join('');
   const clampNumber = (value, min, max, fallback = min) => {
     const number = Number(value);
     return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
   };
+  const lowerFirst = (words) => words.charAt(0).toLowerCase() + words.slice(1);
 
-  // Everything goes through PayrollAPI, which the Payroll app and Company Settings load with this file.
+  // Everything goes through PayrollAPI, which Payroll loads with this file.
   function payrollClient(orgId){
     const call = (read) => { const api = root.PayrollAPI; return api?.schedules && api?.pay ? Promise.resolve().then(() => read(api)) : Promise.reject(new Error('Payroll is not available here.')); };
     return {
@@ -124,25 +143,8 @@
     };
   }
 
-  function injectCss(){
-    if (document.getElementById('fmPayrollSettingsCss')) return;
-    const style = document.createElement('style');
-    style.id = 'fmPayrollSettingsCss';
-    style.textContent = `
-      .pycfg{min-height:620px;color:#182230}.pycfg *{box-sizing:border-box}.pycfg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:3px 1px 18px}.pycfg-head h3{font-size:23px;line-height:1.15;margin:0 0 6px;font-weight:1000}.pycfg-head p{max-width:720px;margin:0;color:#667085;font-size:12px;line-height:1.5}.pycfg-head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.pycfg-nav{display:flex;gap:4px;border-bottom:1px solid #e4e7ec;margin-bottom:18px}.pycfg-nav button{appearance:none;border:0;border-bottom:3px solid transparent;background:transparent;padding:11px 14px 10px;color:#667085;font:900 12px/1 inherit;cursor:pointer}.pycfg-nav button.active{color:#101828;border-bottom-color:var(--primary-readable,var(--primary,#d93025))}.pycfg-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}.pycfg-toolbar-copy strong{display:block;font-size:14px}.pycfg-toolbar-copy span{display:block;color:#667085;font-size:10.5px;line-height:1.4;margin-top:3px}.pycfg-btn{appearance:none;min-height:36px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;padding:8px 12px;font:950 11px/1 inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px}.pycfg-btn:hover{background:#f9fafb}.pycfg-btn.primary{border-color:var(--primary-readable,var(--primary,#d93025));background:var(--primary-readable,var(--primary,#d93025));color:#fff}.pycfg-btn.danger{color:#b42318}.pycfg-btn:disabled{opacity:.55;cursor:default}.pycfg-list{display:grid;gap:10px}.pycfg-card{border:1px solid #e4e7ec;border-radius:13px;background:#fff;overflow:hidden}.pycfg-card.new{border-color:#b2ddff;box-shadow:0 0 0 3px #eff8ff}.pycfg-card>summary{list-style:none;display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:11px;padding:12px 14px;cursor:pointer}.pycfg-card>summary::-webkit-details-marker{display:none}.pycfg-card-icon{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#f2f4f7;color:#475467}.pycfg-card.new .pycfg-card-icon{background:#eff8ff;color:#175cd3}.pycfg-card-title{min-width:0}.pycfg-card-title strong{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pycfg-card-title span{display:block;color:#667085;font-size:10px;font-weight:750;margin-top:3px}.pycfg-card-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}.pycfg-pill{display:inline-flex;align-items:center;border:1px solid #e4e7ec;border-radius:999px;background:#f9fafb;color:#475467;padding:4px 7px;font-size:9px;font-weight:950}.pycfg-pill.off{background:#f2f4f7;color:#667085}.pycfg-editor{border-top:1px solid #eaecf0;background:#f9fafb;padding:15px}.pycfg-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.pycfg-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}.pycfg-field{display:grid;align-content:start;gap:6px;min-width:0}.pycfg-field.wide{grid-column:1/-1}.pycfg-field>span{color:#475467;font-size:9.5px;font-weight:1000;text-transform:uppercase;letter-spacing:.035em}.pycfg-input,.pycfg-select{width:100%;min-height:38px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#101828;padding:8px 9px;font:800 11.5px/1.2 inherit;outline:none}.pycfg-input:focus,.pycfg-select:focus{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.07)}.pycfg-help{color:#667085;font-size:9.5px;line-height:1.45}.pycfg-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-top:13px;flex-wrap:wrap}.pycfg-form-status{margin-right:auto;color:#667085;font-size:10px;font-weight:850}.pycfg-form-status.bad{color:#b42318}.pycfg-notice{border:1px solid #b2ddff;border-radius:10px;background:#eff8ff;color:#175cd3;padding:10px 12px;font-size:10.5px;font-weight:850;margin-bottom:13px}.pycfg-notice.bad{border-color:#fecdca;background:#fef3f2;color:#b42318}.pycfg-empty{border:1px dashed #d0d5dd;border-radius:13px;background:#fcfcfd;padding:30px;text-align:center;color:#667085;font-size:11px;font-weight:800}.pycfg-empty i{display:block;font-size:22px;margin-bottom:8px;color:#98a2b3}.pycfg-loading{padding:54px;text-align:center;color:#667085;font-size:12px;font-weight:900}.pycfg-loading i{margin-right:7px}
-      .pycfg{max-width:1380px;margin:0 auto}.pycfg-head{padding:2px 0 16px;border-bottom:1px solid #eaecf0;margin-bottom:16px;align-items:center}.pycfg-head h3{font-size:20px}.pycfg-head p{max-width:640px}.pycfg-schedule-bar{display:grid;gap:9px;margin-bottom:14px}.pycfg-schedule-bar-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.pycfg-schedule-bar-head strong{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#475467}.pycfg-schedule-scroll{display:flex;gap:8px;overflow-x:auto;padding:1px 1px 4px;scrollbar-width:thin}.pycfg-schedule-choice{appearance:none;display:grid;grid-template-columns:32px minmax(130px,1fr) auto;align-items:center;gap:9px;min-width:225px;max-width:310px;border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:9px 10px;color:#344054;text-align:left;cursor:pointer}.pycfg-schedule-choice:hover{border-color:#b9c0cc;background:#fcfcfd}.pycfg-schedule-choice.active{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.08)}.pycfg-schedule-choice.archived{opacity:.68}.pycfg-schedule-choice>i{width:32px;height:32px;border-radius:8px;background:#f2f4f7;display:grid;place-items:center}.pycfg-schedule-choice.active>i{background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025))}.pycfg-schedule-choice span{min-width:0}.pycfg-schedule-choice strong,.pycfg-schedule-choice small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pycfg-schedule-choice strong{font-size:11px}.pycfg-schedule-choice small{font-size:9px;color:#667085;margin-top:3px}.pycfg-add-schedule{flex:0 0 auto;min-width:120px}.pycfg-workspace{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(380px,.92fr);gap:14px;align-items:start}.pycfg-panel{border:1px solid #e4e7ec;border-radius:14px;background:#fff;overflow:hidden;box-shadow:0 2px 7px rgba(16,24,40,.025)}.pycfg-panel.new{border-color:#b2ddff;box-shadow:0 0 0 3px #eff8ff}.pycfg-panel-head{min-height:58px;padding:11px 13px;border-bottom:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fcfcfd}.pycfg-panel-head>span:first-child{min-width:0}.pycfg-panel-head small,.pycfg-panel-head strong{display:block}.pycfg-panel-head small{font-size:8.5px;font-weight:1000;text-transform:uppercase;letter-spacing:.055em;color:#667085;margin-bottom:3px}.pycfg-panel-head strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pycfg-panel-head-actions{display:flex;align-items:center;gap:7px}.pycfg-panel-body{padding:14px}.pycfg-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.pycfg-icon-btn{appearance:none;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}.pycfg-icon-btn:hover{background:#f2f4f7}.pycfg-icon-btn.danger:hover{background:#fef3f2;color:#b42318}.pycfg-percent{position:relative}.pycfg-percent .pycfg-input{padding-right:25px}.pycfg-percent>span{position:absolute;right:9px;top:12px;color:#667085;font-size:10px;font-weight:900}.pycfg-notice{margin-bottom:12px}
-      .pycfg-advanced{border:1px solid #e4e7ec;border-radius:10px;margin-top:12px;background:#fcfcfd;overflow:hidden}.pycfg-advanced>summary{list-style:none;min-height:43px;padding:9px 11px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;color:#475467}.pycfg-advanced>summary::-webkit-details-marker{display:none}.pycfg-advanced>summary>span{display:grid;grid-template-columns:22px auto;grid-template-rows:auto auto;align-items:center}.pycfg-advanced>summary>span>i{grid-row:1/3}.pycfg-advanced>summary strong{font-size:10.5px}.pycfg-advanced>summary small{font-size:9px;color:#667085;margin-top:2px}.pycfg-advanced>summary>i{font-size:9px;transition:transform .16s}.pycfg-advanced[open]>summary>i{transform:rotate(180deg)}.pycfg-advanced-grid{border-top:1px solid #eaecf0;padding:11px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:#fff}
-      .pycfg-cadence{grid-column:1/-1;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:11px;display:grid;gap:11px;min-width:0}.pycfg-cadence-group{display:grid;gap:6px;min-width:0}.pycfg-cadence-group>span:first-child,.pycfg-cadence-preview>span{color:#475467;font-size:9.5px;font-weight:1000;text-transform:uppercase;letter-spacing:.035em}.pycfg-chips{display:flex;flex-wrap:wrap;gap:5px}.pycfg-chip{appearance:none;min-height:30px;min-width:34px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#475467;padding:6px 9px;font:900 10.5px/1 inherit;cursor:pointer}.pycfg-chip:hover:not(:disabled){background:#f9fafb}.pycfg-chip.active{border-color:#84adff;background:#eff4ff;color:#3538cd}.pycfg-chip:disabled{opacity:.55;cursor:default}.pycfg-chips.days .pycfg-chip{width:34px;padding:6px 0}.pycfg-chips.days .pycfg-chip.text{width:auto;padding:6px 9px}.pycfg-cadence-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:#344054;font-size:11px;font-weight:850}.pycfg-cadence-row .pycfg-input,.pycfg-cadence-row .pycfg-select{width:auto;min-width:0}.pycfg-cadence-row .pycfg-input[type=number]{width:72px}.pycfg-cadence-summary{border:1px solid #b2ddff;border-radius:9px;background:#f5faff;color:#175cd3;padding:9px 11px;font-size:11.5px;font-weight:900;line-height:1.45}.pycfg-cadence-summary.bad{border-color:#fecdca;background:#fef3f2;color:#b42318}.pycfg-cadence-preview{display:grid;gap:6px}.pycfg-cadence-preview ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px}.pycfg-cadence-preview li{border:1px solid #e4e7ec;border-radius:999px;background:#f9fafb;color:#344054;padding:5px 9px;font-size:10px;font-weight:900}
-      .pycfg-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px}.pycfg-kinds .pycfg-approval span{display:flex;flex-direction:column;gap:2px}.pycfg-kinds-warn{color:#b54708;font-size:11.5px;line-height:1.35}.pycfg-approval{display:flex;align-items:center;gap:9px;margin:0 0 14px;padding:11px 12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px}.pycfg-approval input{width:16px;height:16px;margin:0;accent-color:var(--primary,#d93025)}.pycfg-stack{display:grid;gap:12px}.pycfg-section{display:grid;gap:10px;margin-bottom:22px}.pycfg-textarea{width:100%;min-height:64px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#101828;padding:8px 9px;font:800 11.5px/1.45 inherit;outline:none;resize:vertical}.pycfg-textarea:focus{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.07)}.pycfg-textarea.code{min-height:230px;font:500 12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto}.pycfg-textarea.json{min-height:90px;font:500 11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre}.pycfg-pre{margin:0;border:1px solid #1d2939;border-radius:9px;background:#101828;color:#f2f4f7;padding:11px;font:500 11px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:auto;max-height:340px;white-space:pre;tab-size:2}.pycfg-dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px;margin:0;font-size:11px}.pycfg-dl dt{color:#475467;font-size:9.5px;font-weight:1000;text-transform:uppercase;letter-spacing:.035em;padding-top:2px}.pycfg-dl dd{margin:0;color:#182230;font-weight:750;line-height:1.5;min-width:0;overflow-wrap:anywhere}.pycfg-dl dd>div+div{margin-top:5px}.pycfg-dl code,.pycfg-help code{font:600 10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f2f4f7;border-radius:4px;padding:1px 4px;color:#344054}.pycfg-block{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:11px;display:grid;gap:10px;min-width:0}.pycfg-block.nested{background:#fcfcfd}.pycfg-block-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.pycfg-block-head strong{font-size:11.5px}.pycfg-block-head small{display:block;color:#667085;font-size:9.5px;font-weight:750;margin-top:2px}.pycfg-rowgrid{display:grid;gap:7px;align-items:end}.pycfg-rowgrid.cond{grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1.2fr) 30px}.pycfg-rowgrid.kv{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px}.pycfg-rowgrid.param{grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) 110px minmax(0,.8fr) 30px}.pycfg-rowgrid .pycfg-icon-btn{align-self:end;height:38px}.pycfg-warn{color:#93370d;background:#fffaeb;border:1px solid #fedf89;border-radius:9px;padding:9px 11px;font-size:10.5px;font-weight:800;line-height:1.5}.pycfg-plan-rule{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:10px;display:grid;gap:10px}.pycfg-plan-rule.on{border-color:#b2ddff;background:#f5faff}.pycfg-check{display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-size:11px;font-weight:850;color:#344054}.pycfg-check input{margin:2px 0 0}.pycfg-check strong{display:block;font-size:11.5px;color:#182230}.pycfg-check small{display:block;color:#667085;font-size:10px;font-weight:750;margin-top:2px}.pycfg-card-detail{display:grid;gap:12px}.pycfg-card-detail .pycfg-actions{margin-top:0}.pycfg-advanced>summary{cursor:pointer;font-size:11.5px;font-weight:900;color:#344054;list-style:revert}.pycfg-advanced>summary small{display:block;color:#667085;font-size:9.5px;font-weight:750;margin-top:2px}.pycfg-advanced[open]>summary{margin-bottom:8px}
-      .pycfg-when-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,250px);gap:12px;align-items:center;padding:10px 12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;cursor:default}.pycfg-when-row.main{border-color:#b2ddff;background:#f5faff;padding:13px 12px}.pycfg-when-copy{min-width:0}.pycfg-when-copy strong{display:block;font-size:12px;color:#182230}.pycfg-when-row.main .pycfg-when-copy strong{font-size:13px}.pycfg-when-copy small{display:block;color:#667085;font-size:10px;font-weight:750;line-height:1.45;margin-top:3px}.pycfg-when-group{display:grid;gap:6px}.pycfg-when-group>span{color:#475467;font-size:9.5px;font-weight:1000;text-transform:uppercase;letter-spacing:.035em;margin-top:2px}.pycfg-preview{display:grid;gap:9px}.pycfg-preview-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-top:1px solid #eaecf0;padding-top:8px;font-size:11px}.pycfg-preview-row strong{display:block;font-size:11.5px}.pycfg-preview-row small{display:block;color:#667085;font-size:10px;font-weight:750;line-height:1.5;margin-top:2px}.pycfg-preview-row b{white-space:nowrap;font-size:11.5px}.pycfg-source-help{grid-column:1/-1}
-      @media(max-width:660px){.pycfg-when-row{grid-template-columns:1fr}}
-      @media(max-width:660px){.pycfg-grid>[style*="span 2"]{grid-column:auto!important}.pycfg-rowgrid.cond,.pycfg-rowgrid.kv,.pycfg-rowgrid.param{grid-template-columns:1fr}.pycfg-dl{grid-template-columns:1fr}.pycfg-card>summary{grid-template-columns:38px minmax(0,1fr)}.pycfg-card-meta{grid-column:1/-1;justify-content:flex-start}}
-      @media(max-width:980px){.pycfg-workspace{grid-template-columns:1fr}.pycfg-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pycfg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:660px){.pycfg-head,.pycfg-toolbar{align-items:stretch;flex-direction:column}.pycfg-head-actions{justify-content:flex-start}.pycfg-detail-grid,.pycfg-advanced-grid{grid-template-columns:1fr}.pycfg-schedule-choice{min-width:205px}.pycfg-panel-head{align-items:flex-start}.pycfg-panel-head-actions{flex-wrap:wrap;justify-content:flex-end}.pycfg-grid,.pycfg-grid.two{grid-template-columns:1fr}}
-    `;
-    document.head.appendChild(style);
-  }
+  // ---- Pay days: a recurrence, its dates and its words ----------------------------------------------------
 
-  // The pay days of a recurrence between two dates, both inclusive. Mirrors payrollPayDates in v1/payroll/schedule.ts; keep the two in step.
   function payDates(recurrenceValue, fromValue, throughValue){
     const from = parseDay(fromValue);
     const through = parseDay(throughValue);
@@ -221,7 +223,6 @@
     return found.slice(0, count);
   }
 
-  // The editor's working copy of a recurrence: one repeating unit and interval, and the pay days picked within it.
   function cadenceFromRecurrence(value){
     const recurrence = object(value);
     const frequency = text(recurrence.frequency, 'weekly');
@@ -246,7 +247,6 @@
     };
   }
 
-  // The recurrence the API stores for a working copy. Throws a sentence the form can show when something is missing.
   function recurrenceFromCadence(cadence){
     const interval = Math.round(clampNumber(cadence.interval, 1, 52, 1));
     const recurrence = { ...object(cadence.extras) };
@@ -256,7 +256,7 @@
       if (interval > 1) recurrence.interval = interval;
     } else if (cadence.unit === 'week') {
       const weekdays = [...new Set(cadence.weekdays)].sort((left, right) => left - right);
-      if (!weekdays.length) throw new Error('Choose at least one weekday to pay on.');
+      if (!weekdays.length) throw new Error(t('cfg_err_weekday', 'Choose at least one weekday to pay on.'));
       // Every two weeks keeps its own name, which already means an interval of two.
       recurrence.frequency = interval === 2 ? 'biweekly' : 'weekly';
       if (weekdays.length === 1) recurrence.weekday = weekdays[0];
@@ -265,8 +265,8 @@
     } else {
       const days = [...new Set(cadence.days)].sort((left, right) => monthDayOrder(left) - monthDayOrder(right));
       const positions = cadence.positions.filter((position, index, all) => all.findIndex((other) => other.nth === position.nth && other.weekday === position.weekday) === index);
-      if (!days.length && !positions.length) throw new Error('Choose a day of the month, or a position such as the 3rd Thursday.');
-      if (cadence.unit === 'year' && !months.length) throw new Error('Choose the month a yearly schedule pays in.');
+      if (!days.length && !positions.length) throw new Error(t('cfg_err_month_day', 'Choose a day of the month, or a position such as the 3rd Thursday.'));
+      if (cadence.unit === 'year' && !months.length) throw new Error(t('cfg_err_year_month', 'Choose the month a yearly schedule pays in.'));
       const twiceMonthly = cadence.unit === 'month' && interval === 1 && days.length === 2 && !positions.length;
       recurrence.frequency = cadence.unit === 'quarter' ? 'quarterly' : cadence.unit === 'year' ? 'yearly' : twiceMonthly ? 'semi_monthly' : 'monthly';
       if (days.length === 1 && !positions.length) recurrence.day = days[0];
@@ -277,7 +277,7 @@
     if (months.length && (months.length < 12 || cadence.unit === 'year')) recurrence.months = months;
     if (cadence.adjust && cadence.adjust !== 'none') recurrence.adjust = cadence.adjust;
     if (interval > 1) {
-      if (!parseDay(cadence.anchor)) throw new Error('Choose the date to count from.');
+      if (!parseDay(cadence.anchor)) throw new Error(t('cfg_err_anchor', 'Choose the date to count from.'));
       recurrence.anchor_date = cadence.anchor;
     } else if (cadence.unit === 'quarter' && parseDay(cadence.anchor)) {
       // With no skipped quarters the anchor only says which months the quarters fall on.
@@ -297,34 +297,32 @@
     const first = (parseDay(cadence.anchor)?.getUTCMonth() || 0) % 3;
     return [0, 3, 6, 9].map((offset) => first + offset);
   }
-
   // A recurrence in plain language. `brief` leaves out the anchor and the weekend rule, for tight spaces.
   function recurrenceSummary(value, options = {}){
-    if (!text(object(value).frequency)) return 'Payroll schedule';
+    if (!text(object(value).frequency)) return t('cfg_payroll_schedule', 'Payroll schedule');
     const cadence = cadenceFromRecurrence(value);
     const count = cadence.interval;
-    const weekdays = joinList([...cadence.weekdays].sort((left, right) => left - right).map((day) => WEEKDAYS[day]));
-    const picked = joinList([
+    const days = joinList([...cadence.weekdays].sort((left, right) => left - right).map((day) => weekdayName(day)));
+    const on = joinList([
       ...[...cadence.days].sort((left, right) => monthDayOrder(left) - monthDayOrder(right)).map(monthDayLabel),
       ...cadence.positions.map(positionLabel)
-    ]) || 'the 1st';
-    const monthNames = (list, short) => joinList([...list].sort((left, right) => left - right).map((month) => short ? MONTHS[month - 1].slice(0, 3) : MONTHS[month - 1]));
+    ]) || monthDayLabel(1);
+    const names = (list, style) => joinList([...list].sort((left, right) => left - right).map((month) => monthName(month - 1, style)));
     let summary = '';
-    if (cadence.unit === 'day') summary = count === 1 ? 'Every day' : `Every ${count} days`;
-    else if (cadence.unit === 'week') summary = count === 1 ? `Weekly on ${weekdays}` : count === 2 ? (cadence.weekdays.length === 1 ? `Every other ${weekdays}` : `Every other week on ${weekdays}`) : `Every ${count} weeks on ${weekdays}`;
-    else if (cadence.unit === 'month') summary = `${count === 1 ? 'Monthly' : `Every ${count} months`} on ${picked}`;
-    else if (cadence.unit === 'quarter') summary = count === 1 ? `Quarterly on ${picked} (${monthNames(quarterMonths(cadence).map((month) => month + 1), true)})` : `Every ${count} quarters on ${picked}`;
-    else summary = `${count === 1 ? 'Yearly' : `Every ${count} years`} in ${monthNames(cadence.months.length ? cadence.months : [(parseDay(cadence.anchor)?.getUTCMonth() || 0) + 1])} on ${picked}`;
-    if (cadence.months.length && cadence.unit !== 'year') summary += `, only in ${monthNames(cadence.months, true)}`;
+    if (cadence.unit === 'day') summary = count === 1 ? t('cfg_every_day', 'Every day') : t('cfg_every_days', 'Every {count} days', { count });
+    else if (cadence.unit === 'week') summary = count === 1 ? t('cfg_weekly_on', 'Weekly on {days}', { days }) : count === 2 ? (cadence.weekdays.length === 1 ? t('cfg_every_other', 'Every other {days}', { days }) : t('cfg_every_other_week', 'Every other week on {days}', { days })) : t('cfg_every_weeks', 'Every {count} weeks on {days}', { count, days });
+    else if (cadence.unit === 'month') summary = count === 1 ? t('cfg_monthly_on', 'Monthly on {days}', { days:on }) : t('cfg_every_months', 'Every {count} months on {days}', { count, days:on });
+    else if (cadence.unit === 'quarter') summary = count === 1 ? t('cfg_quarterly_on', 'Quarterly on {days} ({months})', { days:on, months:names(quarterMonths(cadence).map((month) => month + 1), 'short') }) : t('cfg_every_quarters', 'Every {count} quarters on {days}', { count, days:on });
+    else {
+      const months = names(cadence.months.length ? cadence.months : [(parseDay(cadence.anchor)?.getUTCMonth() || 0) + 1]);
+      summary = count === 1 ? t('cfg_yearly_on', 'Yearly in {months} on {days}', { months, days:on }) : t('cfg_every_years', 'Every {count} years in {months} on {days}', { count, months, days:on });
+    }
+    if (cadence.months.length && cadence.unit !== 'year') summary = t('cfg_only_in', '{when}, only in {months}', { when:summary, months:names(cadence.months, 'short') });
     if (options.brief) return summary;
-    if (count > 1 && cadence.anchor) summary += `, counting from ${formatDay(cadence.anchor)}`;
-    if (cadence.adjust === 'previous_weekday') summary += '. A pay day on a weekend moves to the Friday before';
-    if (cadence.adjust === 'next_weekday') summary += '. A pay day on a weekend moves to the Monday after';
+    if (count > 1 && cadence.anchor) summary = t('cfg_counting_from', '{when}, counting from {date}', { when:summary, date:formatDay(cadence.anchor) });
+    if (cadence.adjust === 'previous_weekday') summary = t('cfg_moves_before', '{when}. A pay day on a weekend moves to the Friday before', { when:summary });
+    if (cadence.adjust === 'next_weekday') summary = t('cfg_moves_after', '{when}. A pay day on a weekend moves to the Monday after', { when:summary });
     return summary;
-  }
-
-  function frequencyLabel(schedule){
-    return recurrenceSummary(schedule?.recurrence, { brief:true });
   }
 
   function correctionPolicy(schedule){
@@ -333,58 +331,9 @@
     return { increase:pick('increase'), decrease:pick('decrease') };
   }
 
-  function delayLabel(schedule){
-    const delay = object(schedule?.delay);
-    const parts = [];
-    if (Number(delay.periods || 0)) parts.push(`${Number(delay.periods)} period${Number(delay.periods) === 1 ? '' : 's'}`);
-    if (Number(delay.days || 0)) parts.push(`${Number(delay.days)} day${Number(delay.days) === 1 ? '' : 's'}`);
-    return parts.length ? `${parts.join(' + ')} delay` : 'No delay';
-  }
-
-  // The kinds a rule can be: those offered, and the rule's own saved kind if it has since been switched off.
   function ruleKindChoices(draft){
     const kind = text(draft?.saved_kind);
     return !kind || PAY_RULE_KINDS.some(([id]) => id === kind) ? PAY_RULE_KINDS : [...PAY_RULE_KINDS, [kind, EARNING_KIND_LABELS[kind] || humanized(kind)]];
-  }
-
-  function earningKindLabel(value){
-    return EARNING_KINDS.find(([id]) => id === text(value, '*'))?.[1] || EARNING_KIND_LABELS[text(value, '*')] || text(value).replace(/_/g, ' ');
-  }
-
-  function cadenceOutcomeMarkup(cadence){
-    let recurrence;
-    try { recurrence = recurrenceFromCadence(cadence); }
-    catch(error) { return `<div class="pycfg-cadence-summary bad" data-cadence-summary>${esc(error?.message || 'This pattern is not complete.')}</div>`; }
-    const dates = nextPayDates(recurrence, localToday(), 6);
-    return `<div class="pycfg-cadence-summary" data-cadence-summary>${esc(recurrenceSummary(recurrence))}.</div>
-      <div class="pycfg-cadence-preview"><span>Next pay dates</span><ol data-cadence-preview>${dates.length ? dates.map((date) => `<li data-pay-date="${esc(date)}">${esc(formatDay(date, { weekday:'short', month:'short', day:'numeric', year:'numeric' }))}</li>`).join('') : '<li>This pattern has no pay dates coming up.</li>'}</ol></div>`;
-  }
-
-  // The controls for when a schedule pays. Every control edits the working copy held by the form and this is drawn again.
-  function cadenceMarkup(cadence){
-    const unit = cadence.unit;
-    const monthBased = unit === 'month' || unit === 'quarter' || unit === 'year';
-    const preset = cadencePreset(cadence);
-    const chip = (attribute, value, label, active, extra = '') => `<button class="pycfg-chip ${active ? 'active' : ''} ${extra}" type="button" ${attribute}="${esc(value)}" aria-pressed="${active ? 'true' : 'false'}">${esc(label)}</button>`;
-    const unitOptions = CADENCE_UNITS.map(([id, one, many]) => [id, cadence.interval > 1 ? many : one]);
-    const anchorLabel = unit === 'week' ? 'counting from the week of' : unit === 'year' ? 'counting from the year of' : 'counting from';
-    const endDays = cadence.days.filter((day) => day < -1).sort((left, right) => right - left);
-    const quarterStart = (parseDay(cadence.anchor)?.getUTCMonth() || 0) % 3;
-    const quarterChoices = [0, 1, 2].map((first) => [first, [0, 3, 6, 9].map((offset) => MONTHS[first + offset]).join(', ')]);
-    return `
-      <div class="pycfg-cadence-group"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ff7bb68b2b05a8","Frequency") ?? "Frequency")}</span><div class="pycfg-chips">${CADENCE_PRESETS.map(([id, label]) => chip('data-cadence-preset', id, label, preset === id)).join('')}</div></div>
-      <div class="pycfg-cadence-row"><span>Repeats every</span><input class="pycfg-input" type="number" min="1" max="52" step="1" data-cadence-interval value="${esc(cadence.interval)}" aria-label="How many"><select class="pycfg-select" data-cadence-unit aria-label="Unit">${optionsMarkup(unitOptions, unit)}</select>${cadence.interval > 1 ? `<span>${anchorLabel}</span><input class="pycfg-input" type="date" data-cadence-anchor value="${esc(cadence.anchor)}" aria-label="Date to count from" required>` : ''}</div>
-      ${unit === 'week' ? `<div class="pycfg-cadence-group"><span>Pay on</span><div class="pycfg-chips">${WEEKDAYS.map((day, index) => chip('data-cadence-weekday', index, day.slice(0, 3), cadence.weekdays.includes(index))).join('')}</div></div>` : ''}
-      ${monthBased ? `
-        ${unit === 'quarter' && cadence.interval === 1 ? `<label class="pycfg-cadence-group"><span>Quarters fall on</span><select class="pycfg-select" data-cadence-quarter>${optionsMarkup(quarterChoices, quarterStart)}</select></label>` : ''}
-        <div class="pycfg-cadence-group"><span>Days of the month</span><div class="pycfg-chips days">${Array.from({ length:31 }, (_value, index) => chip('data-cadence-day', index + 1, String(index + 1), cadence.days.includes(index + 1))).join('')}${chip('data-cadence-day', -1, 'Last day', cadence.days.includes(-1), 'text')}${endDays.map((day) => chip('data-cadence-day', day, `${-day - 1} before the last`, true, 'text')).join('')}</div>
-          <div class="pycfg-cadence-row"><input class="pycfg-input" type="number" min="1" max="30" step="1" data-cadence-end-offset placeholder="2" aria-label="Days before the last day"><span>days before the last day</span><button class="pycfg-btn" type="button" data-cadence-add-end-day><i class="fas fa-plus"></i> Add</button></div>
-          <small class="pycfg-help">A month that is too short for a day pays on its last day.</small></div>
-        <div class="pycfg-cadence-group"><span>Or a position in the month</span>${cadence.positions.map((position, index) => `<div class="pycfg-cadence-row" data-cadence-position="${index}"><span>The</span><select class="pycfg-select" data-cadence-nth aria-label="Which one">${optionsMarkup(POSITION_CHOICES, position.nth)}</select><select class="pycfg-select" data-cadence-position-weekday aria-label="Weekday">${optionsMarkup(WEEKDAYS.map((day, weekday) => [weekday, day]), position.weekday)}</select><button class="pycfg-icon-btn danger" type="button" data-cadence-remove-position title="Remove" aria-label="Remove this position"><i class="fas fa-xmark"></i></button></div>`).join('')}
-          <div class="pycfg-cadence-row"><button class="pycfg-btn" type="button" data-cadence-add-position ${cadence.positions.length >= 12 ? 'disabled' : ''}><i class="fas fa-plus"></i> ${cadence.positions.length ? 'Add another position' : 'Add a position, such as the 3rd Thursday'}</button></div></div>` : ''}
-      <div class="pycfg-cadence-group"><span>${unit === 'year' ? 'In' : 'Only in these months'}</span><div class="pycfg-chips">${MONTHS.map((month, index) => chip('data-cadence-month', index + 1, month.slice(0, 3), cadence.months.includes(index + 1))).join('')}</div>${unit === 'year' ? '' : '<small class="pycfg-help">Leave every month unselected to pay all year.</small>'}</div>
-      <label class="pycfg-cadence-group"><span>When a pay day lands on a weekend</span><select class="pycfg-select" data-cadence-adjust>${optionsMarkup(WEEKEND_ADJUSTMENTS, cadence.adjust)}</select></label>
-      ${cadenceOutcomeMarkup(cadence)}`;
   }
 
   function applyCadencePreset(cadence, preset){
@@ -399,93 +348,13 @@
       cadence.days = preset === 'twice_monthly' ? [1, 15] : [1];
     }
   }
-
   // An anchor is only asked for when periods are skipped; start it on the next pay day the pattern would have anyway.
   function ensureCadenceAnchor(cadence){
     if (cadence.interval <= 1 || parseDay(cadence.anchor)) return;
     let first = '';
     try { first = nextPayDates(recurrenceFromCadence({ ...cadence, interval:1, anchor:'' }), localToday(), 1)[0] || ''; } catch(e) {}
     cadence.anchor = first || localToday();
-  }
-
-  // Wires the cadence controls of one schedule form to its working copy.
-  function bindCadence(form, schedule){
-    const target = form.querySelector('[data-recurrence-fields]');
-    if (!target) return;
-    const cadence = cadenceFromRecurrence(object(schedule?.recurrence));
-    form._pycfgCadence = cadence;
-    const paint = (focus = '') => {
-      target.innerHTML = cadenceMarkup(cadence);
-      if (focus) target.querySelector(focus)?.focus();
-    };
-    const toggle = (list, value) => list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value];
-    target.addEventListener('click', (event) => {
-      const button = event.target.closest('button');
-      if (!button || !target.contains(button) || button.disabled) return;
-      const data = button.dataset;
-      if (data.cadencePreset) {
-        applyCadencePreset(cadence, data.cadencePreset);
-        ensureCadenceAnchor(cadence);
-        paint(`[data-cadence-preset="${data.cadencePreset}"]`);
-      } else if (data.cadenceWeekday !== undefined) {
-        cadence.weekdays = toggle(cadence.weekdays, Number(data.cadenceWeekday));
-        paint(`[data-cadence-weekday="${data.cadenceWeekday}"]`);
-      } else if (data.cadenceDay !== undefined) {
-        cadence.days = toggle(cadence.days, Number(data.cadenceDay));
-        paint(`[data-cadence-day="${data.cadenceDay}"]`);
-      } else if (data.cadenceMonth !== undefined) {
-        cadence.months = toggle(cadence.months, Number(data.cadenceMonth));
-        paint(`[data-cadence-month="${data.cadenceMonth}"]`);
-      } else if (data.cadenceAddEndDay !== undefined) {
-        const offset = Math.round(Number(target.querySelector('[data-cadence-end-offset]')?.value));
-        if (offset >= 1 && offset <= 30 && !cadence.days.includes(-offset - 1)) cadence.days = [...cadence.days, -offset - 1];
-        paint('[data-cadence-end-offset]');
-      } else if (data.cadenceAddPosition !== undefined) {
-        cadence.positions = [...cadence.positions, { nth:3, weekday:4 }];
-        paint(`[data-cadence-position="${cadence.positions.length - 1}"] [data-cadence-nth]`);
-      } else if (data.cadenceRemovePosition !== undefined) {
-        const index = Number(button.closest('[data-cadence-position]')?.dataset.cadencePosition);
-        cadence.positions = cadence.positions.filter((_position, position) => position !== index);
-        paint('[data-cadence-add-position]');
-      }
-    });
-    target.addEventListener('change', (event) => {
-      const control = event.target;
-      if (control.matches('[data-cadence-interval]')) {
-        cadence.interval = Math.round(clampNumber(control.value, 1, 52, 1));
-        ensureCadenceAnchor(cadence);
-        paint('[data-cadence-interval]');
-      } else if (control.matches('[data-cadence-unit]')) {
-        const before = cadence.unit;
-        cadence.unit = CADENCE_UNITS.some(([id]) => id === control.value) ? control.value : 'week';
-        const monthBased = cadence.unit === 'month' || cadence.unit === 'quarter' || cadence.unit === 'year';
-        if (cadence.unit === 'week' && !cadence.weekdays.length) cadence.weekdays = [5];
-        if (monthBased && !cadence.days.length && !cadence.positions.length) cadence.days = [1];
-        if (before === 'year' && cadence.unit !== 'year') cadence.months = [];
-        if (cadence.unit === 'year' && !cadence.months.length) cadence.months = [1];
-        // A quarterly anchor only names the quarter months; it means nothing to another unit.
-        if (cadence.interval === 1) cadence.anchor = '';
-        ensureCadenceAnchor(cadence);
-        paint('[data-cadence-unit]');
-      } else if (control.matches('[data-cadence-anchor]')) {
-        cadence.anchor = parseDay(control.value) ? control.value : '';
-        paint('[data-cadence-anchor]');
-      } else if (control.matches('[data-cadence-quarter]')) {
-        const first = Math.round(clampNumber(control.value, 0, 2, 0));
-        cadence.anchor = first ? `${localToday().slice(0, 4)}-0${first + 1}-01` : '';
-        paint('[data-cadence-quarter]');
-      } else if (control.matches('[data-cadence-adjust]')) {
-        cadence.adjust = control.value;
-        paint('[data-cadence-adjust]');
-      } else if (control.matches('[data-cadence-nth],[data-cadence-position-weekday]')) {
-        const row = control.closest('[data-cadence-position]');
-        const position = cadence.positions[Number(row?.dataset.cadencePosition)];
-        if (!position) return;
-        position.nth = Number(row.querySelector('[data-cadence-nth]').value);
-        position.weekday = Number(row.querySelector('[data-cadence-position-weekday]').value);
-        paint(`[data-cadence-position="${row.dataset.cadencePosition}"] ${control.matches('[data-cadence-nth]') ? '[data-cadence-nth]' : '[data-cadence-position-weekday]'}`);
-      }
-    });
+    cadence.anchorDrawn = cadence.anchor;
   }
 
   function timezoneOptions(current){
@@ -498,44 +367,17 @@
     try { return Intl.DateTimeFormat(globalThis.PlatformLanguage?.formatLocale?.()).resolvedOptions().timeZone || ''; } catch(e) { return ''; }
   }
 
-  function scheduleEditorMarkup(schedule = {}, isNew = false){
-    const recurrence = object(schedule.recurrence);
-    const corrections = correctionPolicy(schedule);
-    const scheduleId = text(schedule.id, '__new__');
-    const name = text(schedule.name, 'New pay schedule');
-    const timing = text(schedule.timing_basis, 'worked');
-    const delay = object(schedule.delay);
-    const timezone = text(schedule.timezone, browserTimezone(), 'UTC');
-    return `<section class="pycfg-panel pycfg-details-panel ${String(isNew ? 'new' : '')}">
-      <header class="pycfg-panel-head"><span><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_9d0b9f0ccddeeb","Schedule details") ?? "Schedule details")}</small><strong>${String(esc(name))}</strong></span>${String(isNew ? `<span class="pycfg-pill">${(globalThis.PlatformLanguage?.htmlText("settings","m_96834d2fc9c9a5","New") ?? "New")}</span>` : `<span class="pycfg-pill ${schedule.status === 'archived' ? 'off' : ''}">${esc(schedule.status || 'active')}</span>`)}</header>
-      <form class="pycfg-panel-body" data-schedule-form data-schedule-id="${String(esc(scheduleId))}">
-        <div class="pycfg-detail-grid">
-          <label class="pycfg-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_9abccb09d5d19a","Schedule name") ?? "Schedule name")}</span><input class="pycfg-input" data-schedule-name value="${String(esc(isNew ? '' : schedule.name))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_6e26b31256545b","Weekly payroll") ?? "Weekly payroll")}" required></label>
-          <label class="pycfg-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_e293c8fccb7de8","Default recognition") ?? "Default recognition")}</span><select class="pycfg-select" data-schedule-timing><option value="worked" ${String(timing === 'worked' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_12ee42c07782b8","When work is performed") ?? "When work is performed")}</option><option value="completed" ${String(timing === 'completed' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_60d38c1d5a3e58","When the job is completed") ?? "When the job is completed")}</option></select></label>
-          <div class="pycfg-cadence" data-recurrence-fields>${String(cadenceMarkup(cadenceFromRecurrence(recurrence)))}</div>
-          <label class="pycfg-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_34500407fc8794","Delay — periods") ?? "Delay — periods")}</span><input class="pycfg-input" type="number" min="0" max="26" data-delay-periods value="${String(esc(Number(delay.periods || 0)))}"><small class="pycfg-help">${(globalThis.PlatformLanguage?.htmlText("settings","m_e71ff6fb318f0e","One period is common for weekly payroll.") ?? "One period is common for weekly payroll.")}</small></label>
-          <label class="pycfg-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_74b3b541b7b255","Extra delay — days") ?? "Extra delay — days")}</span><input class="pycfg-input" type="number" min="0" max="365" data-delay-days value="${String(esc(Number(delay.days || 0)))}"></label>
-          <label class="pycfg-field"><span>If a paid earning goes up</span><select class="pycfg-select" data-correction-increase>${optionsMarkup(CORRECTION_CHOICES.increase, corrections.increase)}</select></label>
-          <label class="pycfg-field"><span>If a paid earning goes down</span><select class="pycfg-select" data-correction-decrease>${optionsMarkup(CORRECTION_CHOICES.decrease, corrections.decrease)}</select></label>
-          <small class="pycfg-help" style="grid-column:1/-1">These apply when an earning changes after it has been in a pay run. A change before then simply joins the same run. Held changes wait as projected entries until someone accepts or declines them; nothing already paid is edited.</small>
-        </div>
-        <details class="pycfg-advanced"><summary><span><i class="fas fa-sliders"></i><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_eac1a2ef5e4c32","Advanced settings") ?? "Advanced settings")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_f03565669d0bd9","Timezone and clawback limits") ?? "Timezone and clawback limits")}</small></span><i class="fas fa-chevron-down"></i></summary><div class="pycfg-advanced-grid"><label class="pycfg-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_4a5d83497b6e10","Timezone") ?? "Timezone")}</span><input class="pycfg-input" list="pycfgTimezoneOptions" data-schedule-timezone value="${String(esc(timezone))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_1cf50d801bfa46","America/Los_Angeles") ?? "America/Los_Angeles")}" required><datalist id="pycfgTimezoneOptions">${String(timezoneOptions(timezone))}</datalist></label><label class="pycfg-field"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_f5ccb81445da5a","Clawback cap / check") ?? "Clawback cap / check")}</span><div class="pycfg-percent"><input class="pycfg-input" type="number" min="0" max="100" step="0.01" data-schedule-clawback value="${String(esc(Number(schedule.clawback_cap_percent ?? 100)))}"><span>%</span></div></label></div></details>
-        <div class="pycfg-actions"><span class="pycfg-form-status" data-form-status></span>${String(isNew ? `<button class="pycfg-btn" type="button" data-cancel-new>${(globalThis.PlatformLanguage?.htmlText("settings","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>` : `<button class="pycfg-btn danger" type="button" data-archive-schedule ${schedule.status === 'archived' ? 'disabled' : ''}><i class="fas fa-box-archive"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_d248c450100477"," Archive") ?? " Archive")}</button>`)}<button class="pycfg-btn primary" type="submit"><i class="fas fa-floppy-disk"></i> ${String(isNew ? 'Create schedule' : 'Save changes')}</button></div>
-      </form>
-    </section>`;
-  }
-
   function schedulePayload(form, existing = {}){
-    const recurrence = recurrenceFromCadence(form._pycfgCadence || cadenceFromRecurrence(existing.recurrence));
+    const recurrence = recurrenceFromCadence(form._cadence || cadenceFromRecurrence(existing.recurrence));
     const defaults = correctionPolicy(existing);
     const correction = (direction) => {
       const chosen = text(form.querySelector(`[data-correction-${direction}]`)?.value, defaults[direction]);
       return CORRECTION_CHOICES[direction].some(([id]) => id === chosen) ? chosen : defaults[direction];
     };
     const name = text(form.querySelector('[data-schedule-name]')?.value);
-    if (!name) throw new Error('Enter a schedule name.');
+    if (!name) throw new Error(t('cfg_err_schedule_name', 'Enter a schedule name.'));
     const timezone = text(form.querySelector('[data-schedule-timezone]')?.value);
-    if (!timezone) throw new Error('Enter an IANA timezone.');
+    if (!timezone) throw new Error(t('cfg_err_timezone', 'Enter an IANA timezone.'));
     return {
       name,
       status:text(existing.status, 'active'),
@@ -588,39 +430,7 @@
     return next.sort((left, right) => left.effective_from.localeCompare(right.effective_from) || left.earning_kind.localeCompare(right.earning_kind));
   }
 
-  const signedMoney = (cents) => `${Number(cents) < 0 ? '-' : '+'}${(Math.abs(Number(cents) || 0) / 100).toLocaleString(undefined, { minimumFractionDigits:2, maximumFractionDigits:2 })}`;
-  const plural = (count, one, many) => `${count} ${count === 1 ? one : many || `${one}s`}`;
-
-  // What a preview of a rule or plan version found: who it reaches and what would change, said plainly.
-  function previewMarkup(preview){
-    if (!preview) return '';
-    if (preview.loading) return '<div class="pycfg-help" data-pay-preview-result><i class="fas fa-spinner fa-spin"></i> Working out what this would change...</div>';
-    if (preview.error) return `<div class="pycfg-warn" data-pay-preview-result><i class="fas fa-triangle-exclamation"></i> ${esc(preview.error)}</div>`;
-    const result = object(preview.result);
-    const payees = array(result.payees);
-    const reached = Number(result.payee_count || 0);
-    const changes = Number(result.difference_count || 0);
-    let summary = reached ? `It reaches ${plural(reached, 'payee')}. ` : 'Nobody is paid by this yet, so saving it changes no earnings. ';
-    if (reached) summary += changes ? `${plural(changes, 'earning')} would come to a different amount for ${plural(Number(result.changed_payee_count || 0), 'payee')}: ${signedMoney(result.change_cents)} in total. ` : 'Nothing they have earned so far would change. ';
-    if (Number(result.held_count || 0)) summary += `${plural(Number(result.held_count), 'of those has', 'of those have')} already been in a pay run, so the change would be held for review. `;
-    if (Number(result.unresolved_count || 0)) summary += `${plural(Number(result.unresolved_count), 'earning')} could not be worked out with it. `;
-    if (result.truncated) summary += 'Only the first 200 payees were worked out. ';
-    const rows = payees.slice(0, 25).map((entry) => {
-      const differences = array(entry.differences);
-      // A group's split moves pay between its members: each line names the member it is for.
-      const who = (difference) => { const key = text(difference.payee); const own = `${text(entry.payee?.type)}:${text(entry.payee?.id)}`; if (!key || key === own) return ''; const id = key.split(':').slice(1).join(':'); return `${esc(text(object(preview.people)[id], id))}, `; };
-      const lines = differences.slice(0, 4).map((difference) => `${who(difference)}${esc(text(difference.unit))}: ${esc((Number(difference.without_change_cents || 0) / 100).toFixed(2))} to ${esc((Number(difference.target_cents || 0) / 100).toFixed(2))}${difference.handling === 'hold' ? ' (held for review)' : difference.pay_date ? `, paid ${esc(formatDay(difference.pay_date))}${difference.schedule_name ? ` on ${esc(difference.schedule_name)}` : ''}` : ''}`);
-      const unresolved = array(entry.unresolved);
-      return `<div class="pycfg-preview-row" data-pay-preview-payee="${esc(text(entry.payee?.type))}:${esc(text(entry.payee?.id))}"><span><strong>${esc(text(entry.payee_name, entry.payee?.id))}</strong><small>${lines.join(' · ')}${differences.length > 4 ? ` · and ${differences.length - 4} more` : ''}${unresolved.length ? `${lines.length ? ' · ' : ''}Unresolved: ${esc(text(unresolved[0].reason))}` : ''}</small></span><b>${differences.length ? esc(signedMoney(entry.change_cents)) : ''}</b></div>${entry.samples ? splitSamplesMarkup(entry.samples, preview.people) : ''}`;
-    }).join('');
-    return `<div class="pycfg-block nested" data-pay-preview-result><div class="pycfg-help" data-pay-preview-summary><strong>${esc(summary)}</strong>Nothing has been saved.</div>${rows}${payees.length > 25 ? `<div class="pycfg-help">And ${payees.length - 25} more payees.</div>` : ''}</div>`;
-  }
-
-  function previewBoxMarkup(preview){
-    return `<div class="pycfg-preview"><div class="pycfg-cadence-row"><button class="pycfg-btn" type="button" data-pay-preview ${preview?.loading ? 'disabled' : ''}><i class="fas fa-magnifying-glass-chart"></i> Preview what this changes</button><small class="pycfg-help">Works out every payee this reaches as it stands and as it would be. Nothing is saved or posted.</small></div>${previewMarkup(preview)}</div>`;
-  }
-
-  // ---- Pay rules and pay plans (docs/architecture/pay-rules.md) ----
+  // ---- Pay rules, pay plans and split rules: working copies and what is saved (docs/architecture/pay-rules.md) ----
 
   // The version in effect on a day: the latest that starts on or before it.
   function versionOn(versions, date){
@@ -638,7 +448,6 @@
     const upcoming = versions.filter((version) => text(version?.effective_from) > day);
     return { versions, current, upcoming, shown:current || upcoming[0] || null };
   }
-
   // Values typed into a plain text box: true and false, numbers, quoted or bracketed JSON, otherwise the text itself.
   function looseParse(value){
     const raw = text(value);
@@ -654,7 +463,6 @@
     if (typeof value === 'string') return looseParse(value) === value ? value : JSON.stringify(value);
     return typeof value === 'object' ? JSON.stringify(value) : String(value);
   }
-
   const isPlainValue = (value) => ['string', 'number', 'boolean'].includes(typeof value);
   const operatorEntry = (id) => CONDITION_OPERATORS.find(([operator]) => operator === id);
   // The operators to offer, with the one a condition already uses even when the list could not be loaded.
@@ -665,9 +473,6 @@
     const sample = declared?.default !== undefined ? declared.default : value;
     return typeof sample === 'boolean' ? 'boolean' : typeof sample === 'string' ? 'text' : typeof sample === 'number' ? 'number' : '';
   };
-  // A parameter's value as a person reads it: money in whole units, a percentage as a percentage.
-  const parameterText = (type, value) => value === undefined || value === null ? '' : type === 'cents' && typeof value === 'number' ? (value / 100).toFixed(2) : type === 'basis_points' && typeof value === 'number' ? `${value / 100}%` : type === 'boolean' ? (value ? 'Yes' : 'No') : looseFormat(value);
-
   // A filter as editable rows when it is one flat group; null when it nests and has to be edited as JSON.
   function flatWhere(where){
     if (where === undefined || where === null) return { match:'all', rules:[] };
@@ -693,13 +498,6 @@
     ).join(group.match === 'any' ? ' or ' : ' and ');
   }
 
-  function grainLabel(definition){
-    const value = object(definition);
-    if (value.grain === 'period') return `Once per ${text(value.period, 'period')}`;
-    const primary = Object.entries(object(value.inputs)).find(([, input]) => input?.primary)?.[0];
-    return primary ? `Once per row of ${primary}` : 'Once per record';
-  }
-
   function blankRuleInput(primary = false){
     return { name:'', provider:'payroll', export:'', args:[], date:'', limit:'', primary, whereMode:CONDITION_OPERATORS.length ? 'rules' : 'json', match:'all', rules:[], whereJson:'' };
   }
@@ -721,7 +519,6 @@
       whereJson:flat && CONDITION_OPERATORS.length ? '' : input.where === undefined ? '' : JSON.stringify(input.where, null, 2)
     };
   }
-
   // The form's working copy of a rule, started from one of its versions. A new version takes effect today unless changed.
   function ruleDraft(rule, version){
     const definition = object(version?.definition);
@@ -758,24 +555,23 @@
     if (input.whereMode === 'json') {
       const raw = text(input.whereJson);
       if (!raw) return undefined;
-      try { return JSON.parse(raw); } catch(e) { throw new Error(`${label}: the filter is not valid JSON.`); }
+      try { return JSON.parse(raw); } catch(e) { throw new Error(t('cfg_err_json', '{input}: the filter is not valid JSON.', { input:label })); }
     }
     const rules = input.rules.filter((rule) => text(rule.field)).map((rule) => {
       const kind = operatorEntry(rule.operator)?.[2] || 'one';
       if (kind === 'none') return { field:text(rule.field), operator:rule.operator };
-      if (text(rule.value) === '') throw new Error(`${label}: give ${text(rule.field)} a value to compare with.`);
+      if (text(rule.value) === '') throw new Error(t('cfg_err_value', '{input}: give {field} a value to compare with.', { input:label, field:text(rule.field) }));
       // A token such as $members.keys stands for a whole list and is sent as written.
       if (kind === 'list' && /^\$[A-Za-z_.]+$/.test(text(rule.value))) return { field:text(rule.field), operator:rule.operator, value:text(rule.value) };
       if (kind === 'list') return { field:text(rule.field), operator:rule.operator, value:text(rule.value).split(',').map((entry) => entry.trim()).filter(Boolean).map(looseParse) };
       if (kind === 'number') {
-        if (!Number.isFinite(Number(rule.value))) throw new Error(`${label}: ${text(rule.field)} needs a number.`);
+        if (!Number.isFinite(Number(rule.value))) throw new Error(t('cfg_err_number', '{input}: {field} needs a number.', { input:label, field:text(rule.field) }));
         return { field:text(rule.field), operator:rule.operator, value:Number(rule.value) };
       }
       return { field:text(rule.field), operator:rule.operator, value:kind === 'time' ? text(rule.value) : looseParse(rule.value) };
     });
     return rules.length ? { ...(input.match === 'any' ? { match:'any' } : {}), rules } : undefined;
   }
-
   // The declared parameters of a pay rule or split rule draft. Throws a sentence the form can show.
   function parameterDefinitions(draft){
     const nameRule = /^[a-z][a-z0-9_]{0,59}$/;
@@ -783,23 +579,22 @@
     draft.parameters.forEach((parameter) => {
       const key = text(parameter.key);
       if (!key && !text(parameter.label) && text(parameter.default) === '') return;
-      if (!nameRule.test(key)) throw new Error(`Parameter ${key || '(unnamed)'}: name it with lowercase letters, digits and underscores, starting with a letter.`);
-      if (parameters[key]) throw new Error(`Two parameters are named ${key}.`);
+      if (!nameRule.test(key)) throw new Error(t('cfg_err_param_name', 'Number {name}: name it with lowercase letters, digits and underscores, starting with a letter.', { name:key || text(parameter.label) }));
+      if (parameters[key]) throw new Error(t('cfg_err_param_twice', 'Two numbers are named {name}.', { name:key }));
       const raw = text(parameter.default);
       let fallback;
       if (parameter.type === 'boolean') fallback = raw === 'true' ? true : raw === 'false' ? false : undefined;
       else if (parameter.type === 'text') fallback = raw === '' ? undefined : raw;
       else if (raw !== '') {
-        if (!Number.isFinite(Number(raw))) throw new Error(`Parameter ${key}: the default is a number.`);
+        if (!Number.isFinite(Number(raw))) throw new Error(t('cfg_err_param_number', '{name} takes a number.', { name:text(parameter.label, key) }));
         fallback = Number(raw);
-        if ((parameter.type === 'cents' || parameter.type === 'basis_points') && !Number.isInteger(fallback)) throw new Error(`Parameter ${key}: the default is a whole number of ${parameter.type === 'cents' ? 'cents' : 'basis points'}.`);
+        if ((parameter.type === 'cents' || parameter.type === 'basis_points') && !Number.isInteger(fallback)) throw new Error(t('cfg_err_param_decimals', '{name} takes at most two decimals.', { name:text(parameter.label, key) }));
       }
       const type = PARAMETER_TYPES.some(([id]) => id === parameter.type) ? parameter.type : 'number';
       parameters[key] = { ...(text(parameter.label) ? { label:text(parameter.label) } : {}), type, ...(fallback === undefined ? {} : { default:fallback }) };
     });
     return parameters;
   }
-
   // The definition the API stores for a working copy. Throws a sentence the form can show.
   function ruleDefinition(draft){
     const nameRule = /^[a-z][a-z0-9_]{0,59}$/;
@@ -808,17 +603,17 @@
     const inputs = {};
     draft.inputs.forEach((input, index) => {
       const name = text(input.name);
-      const label = name ? `Input ${name}` : `Input ${index + 1}`;
-      if (!nameRule.test(name)) throw new Error(`${label}: name it with lowercase letters, digits and underscores, starting with a letter.`);
-      if (inputs[name]) throw new Error(`Two inputs are named ${name}.`);
-      if (!text(input.provider) || !text(input.export)) throw new Error(`${label}: say which published collection it reads.`);
+      const label = t('cfg_input_n', 'Input {name}', { name:name || index + 1 });
+      if (!nameRule.test(name)) throw new Error(t('cfg_err_input_name', '{input}: name it with lowercase letters, digits and underscores, starting with a letter.', { input:label }));
+      if (inputs[name]) throw new Error(t('cfg_err_input_twice', 'Two inputs are named {name}.', { name }));
+      if (!text(input.provider) || !text(input.export)) throw new Error(t('cfg_err_source', '{input}: choose what it reads.', { input:label }));
       const args = {};
       input.args.forEach((entry) => { if (text(entry.key)) args[text(entry.key)] = looseParse(entry.value); });
       const where = ruleInputWhere(input, label);
       const date = text(input.date);
-      if (date && !pathRule.test(date)) throw new Error(`${label}: the date field is a dot path such as clocked_out_at.`);
+      if (date && !pathRule.test(date)) throw new Error(t('cfg_err_date_field', '{input}: the date field is a path such as clocked_out_at.', { input:label }));
       const limit = text(input.limit) ? Math.round(Number(input.limit)) : 0;
-      if (text(input.limit) && !(limit >= 1 && limit <= 5000)) throw new Error(`${label}: the row limit is between 1 and 5000.`);
+      if (text(input.limit) && !(limit >= 1 && limit <= 5000)) throw new Error(t('cfg_err_limit', '{input}: the row limit is between 1 and 5000.', { input:label }));
       inputs[name] = {
         source:{ provider:text(input.provider), export:text(input.export), ...(Object.keys(args).length ? { args } : {}) },
         ...(where === undefined ? {} : { where }),
@@ -827,24 +622,24 @@
         ...(record && input.primary ? { primary:true } : {})
       };
     });
-    if (Object.keys(inputs).length > 8) throw new Error('A rule reads at most eight inputs.');
+    if (Object.keys(inputs).length > 8) throw new Error(t('cfg_err_inputs', 'A rule reads at most eight inputs.'));
     const parameters = parameterDefinitions(draft);
-    if (!String(draft.code || '').trim()) throw new Error('Write the formula.');
+    if (!String(draft.code || '').trim()) throw new Error(t('cfg_err_formula', 'Write the formula.'));
     const definition = { grain:record ? 'record' : 'period' };
     if (record) {
-      if (Object.values(inputs).filter((input) => input.primary).length !== 1) throw new Error('Mark exactly one input as the one each earning comes from.');
-      if (!pathRule.test(text(draft.earned_at))) throw new Error('Name the field of that input that holds the date the earning was earned.');
+      if (Object.values(inputs).filter((input) => input.primary).length !== 1) throw new Error(t('cfg_err_primary', 'Mark exactly one input as the one each earning comes from.'));
+      if (!pathRule.test(text(draft.earned_at))) throw new Error(t('cfg_err_earned', 'Name the field of that input that holds the date the earning was earned.'));
       definition.earned_at = text(draft.earned_at);
       if (text(draft.project)) {
-        if (!pathRule.test(text(draft.project))) throw new Error('The project field is a dot path such as project_id.');
+        if (!pathRule.test(text(draft.project))) throw new Error(t('cfg_err_project', 'The project field is a dot path such as project_id.'));
         definition.project = text(draft.project);
       }
     } else {
-      if (!PAY_PERIODS.some(([id]) => id === draft.period)) throw new Error('Choose the period this rule pays by.');
+      if (!PAY_PERIODS.some(([id]) => id === draft.period)) throw new Error(t('cfg_err_period', 'Choose the period this rule pays by.'));
       definition.period = draft.period;
       if (draft.period === 'week') definition.week_starts = Math.round(clampNumber(draft.week_starts, 0, 6, 1));
       if (draft.always) definition.always = true;
-      else if (!Object.values(inputs).some((input) => input.date)) throw new Error('A rule that pays by period needs an input with a date field, or to pay every period.');
+      else if (!Object.values(inputs).some((input) => input.date)) throw new Error(t('cfg_err_period_date', 'A rule that pays by period needs an input with a date field, or to pay every period.'));
     }
     if (text(draft.timezone)) definition.timezone = text(draft.timezone);
     definition.kind = PAY_RULE_KINDS.some(([id]) => id === draft.kind) || (draft.kind && draft.kind === draft.saved_kind) ? draft.kind : (PAY_RULE_KINDS[0]?.[0] || 'commission');
@@ -856,13 +651,13 @@
 
   function effectiveDate(draft){
     const day = text(draft.effective_from);
-    if (!parseDay(day)) throw new Error('Choose the date this version takes effect.');
+    if (!parseDay(day)) throw new Error(t('cfg_err_date', 'Choose the date this version takes effect.'));
     return day;
   }
 
   function rulePayload(draft){
     const name = text(draft.name);
-    if (!name) throw new Error('Name the pay rule.');
+    if (!name) throw new Error(t('cfg_err_rule_name', 'Name the pay rule.'));
     const definition = ruleDefinition(draft);
     return {
       ...(draft.id ? { id:draft.id } : {}),
@@ -889,8 +684,8 @@
 
   function planPayload(draft){
     const name = text(draft.name);
-    if (!name) throw new Error('Name the pay plan.');
-    if (draft.rules.length > 64) throw new Error('A plan holds at most 64 rules.');
+    if (!name) throw new Error(t('cfg_err_plan_name', 'Name the pay plan.'));
+    if (draft.rules.length > 64) throw new Error(t('cfg_err_plan_rules', 'A plan holds at most 64 rules.'));
     return {
       ...(draft.id ? { id:draft.id } : {}),
       name,
@@ -900,167 +695,8 @@
       ...(draft.id && draft.revision > 0 ? { expected_revision:draft.revision } : {})
     };
   }
-
-  // What saving on this date means, said plainly: a past date backdates, and earnings follow at the next refresh.
-  function effectiveNoteMarkup(draft, item){
-    const day = text(draft.effective_from);
-    const todayKey = localToday();
-    if (!parseDay(day)) return '<small class="pycfg-help" data-effective-note>Choose the first day this version applies to.</small>';
-    const replaces = array(item?.versions).some((version) => text(version?.effective_from) === day) ? ` It replaces the version already dated ${esc(formatDay(day))}.` : '';
-    if (day < todayKey) return `<div class="pycfg-warn" data-effective-note data-backdated><i class="fas fa-clock-rotate-left"></i> ${esc(formatDay(day))} is in the past, so this is backdated. Earnings earned from that day are worked out again at the next refresh, and any difference is posted as a correction. Nothing already paid is edited.${replaces}</div>`;
-    return `<small class="pycfg-help" data-effective-note>${day === todayKey ? 'Applies to earnings earned from today.' : `Takes effect on ${esc(formatDay(day))}. Earnings earned before then keep the version before it.`} Earnings change at the next refresh.${replaces}</small>`;
-  }
-
-  function versionPickerMarkup(draft, item){
-    const info = versionInfo(item);
-    if (!info.versions.length) return '';
-    const choices = [...info.versions].reverse().map((version) => [text(version.effective_from), `From ${formatDay(version.effective_from)}${version === info.current ? ' (in effect)' : text(version.effective_from) > localToday() ? ' (upcoming)' : ''}`]);
-    return `<label class="pycfg-field"><span>Start from version</span><select class="pycfg-select" data-pay-base>${optionsMarkup(choices, draft.based_on)}</select><small class="pycfg-help">The form is filled from this version. Saving never changes it unless the dates match.</small></label>`;
-  }
-
-  function versionPills(item){
-    const info = versionInfo(item);
-    const pills = [];
-    if (info.current) pills.push(`<span class="pycfg-pill">In effect since ${esc(formatDay(info.current.effective_from))}</span>`);
-    else if (info.shown) pills.push(`<span class="pycfg-pill off">Starts ${esc(formatDay(info.shown.effective_from))}</span>`);
-    if (info.current && info.upcoming.length) pills.push(`<span class="pycfg-pill">Changes ${esc(formatDay(info.upcoming[0].effective_from))}</span>`);
-    if (info.versions.length > 1) pills.push(`<span class="pycfg-pill">${info.versions.length} versions</span>`);
-    if (item?.status === 'archived') pills.push('<span class="pycfg-pill off">Archived</span>');
-    return pills.join('');
-  }
-
-  function versionHistoryMarkup(item){
-    const info = versionInfo(item);
-    return [...info.versions].reverse().map((version) => `<div>From ${esc(formatDay(version.effective_from))}${version === info.current ? ' · in effect' : text(version.effective_from) > localToday() ? ' · upcoming' : ''}${version.version ? ` · <code>${esc(text(version.version).slice(0, 8))}</code>` : ''}${version.entered_at ? ` · entered ${esc(formatDay(version.entered_at))}` : ''}${text(version.entered_by_name) ? ` by ${esc(version.entered_by_name)}` : ''}</div>`).join('');
-  }
-
-  function payCardActions(kind, item){
-    const attributes = `data-pay-kind="${kind}" data-pay-id="${esc(item.id)}"`;
-    return `<div class="pycfg-actions"><button class="pycfg-btn danger" type="button" data-pay-archive ${attributes} ${item.status === 'archived' ? 'disabled' : ''}><i class="fas fa-box-archive"></i> Archive</button>${kind !== 'plan' ? `<button class="pycfg-btn" type="button" data-pay-copy ${attributes}><i class="fas fa-copy"></i> Duplicate</button>` : ''}<button class="pycfg-btn primary" type="button" data-pay-edit ${attributes}><i class="fas fa-pen"></i> ${item.status === 'archived' ? 'Edit and restore' : 'Edit'}</button></div>`;
-  }
-
-  function ruleCardMarkup(rule, open){
-    const info = versionInfo(rule);
-    const definition = object(info.shown?.definition);
-    const record = definition.grain !== 'period';
-    const inputs = Object.entries(object(definition.inputs));
-    const parameters = Object.entries(object(definition.parameters));
-    const kind = PAY_RULE_KINDS.find(([id]) => id === definition.kind)?.[1] || text(definition.kind);
-    return `<details class="pycfg-card" data-pay-card="rule:${esc(rule.id)}" ${open ? 'open' : ''}>
-      <summary><span class="pycfg-card-icon"><i class="fas fa-calculator"></i></span><span class="pycfg-card-title"><strong>${esc(text(rule.name, rule.id))}</strong><span>${esc(text(rule.description, grainLabel(definition)))}</span></span><span class="pycfg-card-meta">${kind ? `<span class="pycfg-pill">${esc(kind)}</span>` : ''}<span class="pycfg-pill">${esc(grainLabel(definition))}</span>${versionPills(rule)}</span></summary>
-      <div class="pycfg-editor pycfg-card-detail"><dl class="pycfg-dl">
-        <dt>Pays</dt><dd>${esc(grainLabel(definition))}${!record && definition.period === 'week' ? `, weeks starting ${esc(WEEKDAYS[Number(definition.week_starts ?? 1)] || 'Monday')}` : ''}${definition.always ? ', every period even when no input has a row in it' : ''}</dd>
-        <dt>Earned on</dt><dd>${record ? `The date in <code>${esc(text(definition.earned_at))}</code>. A row without it has not been earned.` : 'The last day of each period, once that day is over.'}</dd>
-        ${definition.project ? `<dt>Project</dt><dd><code>${esc(definition.project)}</code></dd>` : ''}
-        ${definition.timezone ? `<dt>Timezone</dt><dd>${esc(definition.timezone)}</dd>` : ''}
-        <dt>Inputs</dt><dd>${inputs.length ? inputs.map(([name, input]) => `<div><code>${esc(name)}</code>${input?.primary ? ' (each earning comes from one of these)' : ''}: ${esc(text(object(input?.source).provider))}.${esc(text(object(input?.source).export))}${Object.keys(object(object(input?.source).args)).length ? ` with ${esc(Object.entries(object(input.source.args)).map(([key, value]) => `${key} = ${looseFormat(value)}`).join(', '))}` : ''}, where ${esc(whereText(input?.where))}${input?.date ? `, dated by <code>${esc(input.date)}</code>` : ''}${input?.limit ? `, at most ${esc(input.limit)} rows` : ''}</div>`).join('') : 'None. It reads no data.'}</dd>
-        <dt>Parameters</dt><dd>${parameters.length ? parameters.map(([key, parameter]) => `<div><code>${esc(key)}</code>${parameter?.label ? ` ${esc(parameter.label)}` : ''}${parameter?.type ? ` (${esc((PARAMETER_TYPES.find(([id]) => id === parameter.type)?.[1] || parameter.type).toLowerCase())})` : ''}: ${parameter?.default === undefined ? 'no default, a plan or a payee sets it' : `default ${esc(parameterText(parameter.type, parameter.default))}`}</div>`).join('') : 'None'}</dd>
-        <dt>Versions</dt><dd>${versionHistoryMarkup(rule) || 'None'}</dd>
-      </dl><pre class="pycfg-pre" data-rule-code>${esc(definition.code)}</pre>${payCardActions('rule', rule)}</div>
-    </details>`;
-  }
-
-  function planCardMarkup(plan, rules, open){
-    const info = versionInfo(plan);
-    const references = array(info.shown?.rules);
-    const lines = references.map((reference) => {
-      const rule = rules.find((item) => item.id === reference?.rule_id);
-      const declared = object(object(versionInfo(rule).shown?.definition).parameters);
-      const set = object(reference?.params);
-      const parts = [...new Set([...Object.keys(declared), ...Object.keys(set)])].map((key) => `${esc(text(declared[key]?.label, key))}: ${set[key] !== undefined ? `<strong>${esc(parameterText(declared[key]?.type, set[key]))}</strong>` : declared[key]?.default !== undefined ? `${esc(parameterText(declared[key].type, declared[key].default))} (rule default)` : 'not set'}`);
-      return `<div><strong>${esc(text(rule?.name, reference?.rule_id))}</strong>${rule ? '' : ' (this rule no longer exists)'}${rule?.status === 'archived' ? ' (archived)' : ''}${parts.length ? `<br>${parts.join(' · ')}` : ''}</div>`;
-    });
-    return `<details class="pycfg-card" data-pay-card="plan:${esc(plan.id)}" ${open ? 'open' : ''}>
-      <summary><span class="pycfg-card-icon"><i class="fas fa-layer-group"></i></span><span class="pycfg-card-title"><strong>${esc(text(plan.name, plan.id))}</strong><span>${esc(text(plan.description, 'Pay plan'))}</span></span><span class="pycfg-card-meta"><span class="pycfg-pill">${references.length} ${references.length === 1 ? 'rule' : 'rules'}</span>${versionPills(plan)}</span></summary>
-      <div class="pycfg-editor pycfg-card-detail"><dl class="pycfg-dl"><dt>Rules</dt><dd>${lines.join('') || 'No rules yet.'}</dd><dt>Versions</dt><dd>${versionHistoryMarkup(plan) || 'None'}</dd></dl>${payCardActions('plan', plan)}</div>
-    </details>`;
-  }
-
-  function planEditorMarkup(draft, plan, rules, preview){
-    const isNew = !draft.id;
-    const included = new Map(draft.rules.map((reference) => [reference.rule_id, reference]));
-    const known = new Set(rules.map((rule) => rule.id));
-    const candidates = [
-      ...draft.rules.map((reference) => rules.find((rule) => rule.id === reference.rule_id) || { id:reference.rule_id, name:reference.rule_id, missing:true }),
-      ...rules.filter((rule) => !included.has(rule.id) && rule.status !== 'archived').sort((left, right) => text(left.name).localeCompare(text(right.name)))
-    ];
-    const ruleRows = candidates.map((rule) => {
-      const reference = included.get(rule.id);
-      const definition = object((versionOn(rule.versions, text(draft.effective_from)) || versionInfo(rule).shown)?.definition);
-      const declared = object(definition.parameters);
-      const keys = reference ? [...new Set([...Object.keys(declared), ...Object.keys(reference.params)])] : [];
-      const fields = keys.map((key) => {
-        const value = reference.params[key];
-        const type = parameterTypeOf(declared[key], value) || 'loose';
-        const fallback = declared[key]?.default;
-        const attributes = `data-plan-param="${esc(key)}" data-param-type="${type}"`;
-        const hint = fallback === undefined ? 'Not set' : `Rule default: ${parameterText(type, fallback)}`;
-        // Money is typed in whole units and a percentage as a percentage; the plan stores cents and basis points.
-        const scaled = (type === 'cents' || type === 'basis_points') && typeof value === 'number' ? String(value / 100) : '';
-        const control = type === 'boolean'
-          ? `<select class="pycfg-select" ${attributes}>${optionsMarkup([['', fallback === undefined ? 'Not set' : `Rule default (${fallback ? 'Yes' : 'No'})`], ['true', 'Yes'], ['false', 'No']], value === undefined ? '' : String(value))}</select>`
-          : type === 'cents' ? `<input class="pycfg-input" type="number" step="0.01" ${attributes} value="${esc(scaled)}" placeholder="${esc(hint)}">`
-            : type === 'basis_points' ? `<div class="pycfg-percent"><input class="pycfg-input" type="number" step="0.01" ${attributes} value="${esc(scaled)}" placeholder="${esc(hint)}"><span>%</span></div>`
-              : `<input class="pycfg-input" ${type === 'number' ? 'type="number" step="any"' : type === 'loose' ? 'inputmode="decimal"' : ''} ${attributes} value="${esc(value === undefined ? '' : type === 'loose' ? looseFormat(value) : value)}" placeholder="${esc(hint)}">`;
-        return `<label class="pycfg-field"><span>${esc(text(declared[key]?.label, key))}</span>${control}<small class="pycfg-help">${declared[key] ? (fallback === undefined ? 'The rule has no default. Set it here, or leave it for each payee.' : 'Leave empty to use the rule default.') : 'The rule no longer declares this. Clear it to remove it.'}</small></label>`;
-      }).join('');
-      return `<div class="pycfg-plan-rule ${reference ? 'on' : ''}" data-plan-rule="${esc(rule.id)}"><label class="pycfg-check"><input type="checkbox" data-plan-include ${reference ? 'checked' : ''}><span><strong>${esc(text(rule.name, rule.id))}</strong><small>${rule.missing ? 'This rule no longer exists. Take it out to save the plan.' : `${esc(text(rule.description, grainLabel(definition)))}${rule.status === 'archived' ? ' · archived' : ''}`}</small></span></label>${fields ? `<div class="pycfg-grid two">${fields}</div>` : ''}</div>`;
-    }).join('');
-    return `<section class="pycfg-panel ${isNew ? 'new' : ''}"><header class="pycfg-panel-head"><span><small>${isNew ? 'New pay plan' : 'Pay plan'}</small><strong>${esc(text(draft.name, 'New pay plan'))}</strong></span><div class="pycfg-panel-head-actions"><button class="pycfg-btn" type="button" data-pay-close><i class="fas fa-arrow-left"></i> Plans and rules</button></div></header>
-      <form class="pycfg-panel-body pycfg-stack" data-pay-form="plan">
-        <div class="pycfg-grid two"><label class="pycfg-field"><span>Plan name</span><input class="pycfg-input" data-plan="name" value="${esc(draft.name)}" placeholder="Estimator" maxlength="200" required></label><label class="pycfg-field"><span>Description</span><input class="pycfg-input" data-plan="description" value="${esc(draft.description)}" placeholder="Who this plan is for and what it pays" maxlength="2000"></label></div>
-        <div class="pycfg-block"><div class="pycfg-block-head"><span><strong>Rules in this plan</strong><small>Tick the rules the plan pays by, and set the numbers the plan fixes for each.</small></span><span class="pycfg-pill" data-plan-count>${draft.rules.length} selected</span></div>${ruleRows || '<div class="pycfg-help">There are no pay rules yet. Create a pay rule first.</div>'}</div>
-        <div class="pycfg-block"><div class="pycfg-block-head"><span><strong>When this version takes effect</strong><small>Plans keep every version. People on the plan follow it from this date.</small></span></div><div class="pycfg-grid two"><label class="pycfg-field"><span>Effective from</span><input class="pycfg-input" type="date" data-plan="effective_from" data-pay-rerender value="${esc(draft.effective_from)}" required></label>${isNew ? '' : versionPickerMarkup(draft, plan)}</div>${effectiveNoteMarkup(draft, plan)}${previewBoxMarkup(preview)}</div>
-        <div class="pycfg-actions"><span class="pycfg-form-status" data-form-status></span><button class="pycfg-btn" type="button" data-pay-close>${(globalThis.PlatformLanguage?.htmlText("settings","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button class="pycfg-btn primary" type="submit"><i class="fas fa-floppy-disk"></i> ${isNew ? 'Create plan' : 'Save as a version'}</button></div>
-      </form></section>`;
-  }
-
-  const removeIconButton = (attribute, label) => `<button class="pycfg-icon-btn danger" type="button" ${attribute} title="${label}" aria-label="${label}"><i class="fas fa-xmark"></i></button>`;
-
-  // One declared input of a pay rule or a split rule. A split rule's input also says whom each row is about and which rows belong to an earning.
-  function inputBlockMarkup(input, index, record, split = false){
-      const conditions = input.whereMode === 'json'
-        ? `<label class="pycfg-field"><span>Filter (JSON)</span><textarea class="pycfg-textarea json" data-in="whereJson" spellcheck="false">${esc(input.whereJson)}</textarea><small class="pycfg-help">This filter has nested groups, so it is edited as written. <code>$payee.key</code>, <code>$payee.type</code> and <code>$payee.id</code> stand for the payee${split ? ', <code>$members.keys</code> and <code>$members.ids</code> for the members' : ''}.</small></label><div>${CONDITION_OPERATORS.length ? '<button class="pycfg-btn" type="button" data-in-where-mode="rules"><i class="fas fa-list"></i> Edit as rows</button>' : '<small class="pycfg-help">The list of conditions could not be loaded, so filters are edited as written.</small>'}</div>`
-        : `${input.rules.map((rule) => {
-          const kind = operatorEntry(rule.operator)?.[2] || 'one';
-          return `<div class="pycfg-rowgrid cond" data-in-cond><label class="pycfg-field"><span>Field</span><input class="pycfg-input" data-c="field" list="pycfgFields${index}" value="${esc(rule.field)}" placeholder="assignee_key" spellcheck="false"></label><label class="pycfg-field"><span>Condition</span><select class="pycfg-select" data-c="operator" data-pay-rerender>${optionsMarkup(operatorChoices(rule.operator), rule.operator)}</select></label>${kind === 'none' ? '<span></span>' : `<label class="pycfg-field"><span>${kind === 'list' ? 'Values, comma separated' : 'Value'}</span><input class="pycfg-input" data-c="value" value="${esc(rule.value)}" placeholder="${kind === 'time' ? 'now-30d' : '$payee.key'}" spellcheck="false"></label>`}${removeIconButton('data-in-remove-cond', 'Remove this condition')}</div>`;
-        }).join('')}<div class="pycfg-cadence-row"><button class="pycfg-btn" type="button" data-in-add-cond><i class="fas fa-plus"></i> Add a condition</button>${input.rules.length > 1 ? `<select class="pycfg-select" data-in="match" aria-label="How conditions combine">${optionsMarkup([['all', 'Rows must match every condition'], ['any', 'Rows may match any condition']], input.match)}</select>` : ''}<button class="pycfg-btn" type="button" data-in-where-mode="json"><i class="fas fa-code"></i> Edit as JSON</button></div>`;
-      // The collection is picked from what the server publishes as selectable; one that is not listed can still be named.
-      const source = sourceFor(input);
-      const named = !!(text(input.provider) && text(input.export));
-      const custom = !PAY_SOURCES.length || input.custom === true || (!source && named);
-      const sourceOptions = [['', 'Choose a collection'], ...PAY_SOURCES.map((entry) => [entry.id, `${text(entry.export).replace(/_/g, ' ')} (${entry.provider})`]), ['__custom__', 'Another published collection']];
-      const sourcePicker = PAY_SOURCES.length ? `<label class="pycfg-field" ${custom ? '' : 'style="grid-column:span 2"'}><span>Collection</span><select class="pycfg-select" data-in="source" data-pay-rerender>${optionsMarkup(sourceOptions, custom ? '__custom__' : text(source?.id))}</select></label>` : '';
-      const sourceNamed = custom ? `<label class="pycfg-field"><span>Published by</span><input class="pycfg-input" data-in="provider" value="${esc(input.provider)}" placeholder="payroll" spellcheck="false"></label><label class="pycfg-field"><span>${PAY_SOURCES.length ? 'Its name' : 'Collection'}</span><input class="pycfg-input" data-in="export" value="${esc(input.export)}" placeholder="project_records" spellcheck="false"></label>` : '';
-      const sourceFields = `${sourcePicker}${sourceNamed}`;
-      const takes = array(source?.args);
-      const sourceHelp = source ? `<small class="pycfg-help pycfg-source-help" data-in-source-help>${esc(text(source.description))}${source.needs_args ? ` It cannot be read without ${esc(joinList(array(source.required_args)))}: add ${array(source.required_args).length === 1 ? 'it' : 'them'} under options below.` : takes.length ? ` Options it takes: ${esc(joinList(takes))}.` : ''}</small>` : '';
-      const fieldList = `<datalist id="pycfgFields${index}">${array(source?.fields).map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>`;
-      return `<div class="pycfg-block nested" data-rule-input="${index}">
-        <div class="pycfg-block-head"><span><strong>${esc(text(input.name, `Input ${index + 1}`))}</strong></span>${removeIconButton('data-rule-remove-input', 'Remove this input')}</div>
-        <div class="pycfg-grid"><label class="pycfg-field"><span>Name in the formula</span><input class="pycfg-input" data-in="name" value="${esc(input.name)}" placeholder="projects" spellcheck="false" maxlength="60"></label>${sourceFields}<label class="pycfg-field"><span>Most rows it may read</span><input class="pycfg-input" type="number" min="1" max="5000" step="1" data-in="limit" value="${esc(input.limit)}" placeholder="Default"></label>${sourceHelp}${fieldList}
-          ${split ? '' : `          <label class="pycfg-field"><span>Date field</span><input class="pycfg-input" data-in="date" list="pycfgFields${index}" value="${esc(input.date)}" placeholder="${record ? 'Optional' : 'clocked_out_at'}" spellcheck="false"><small class="pycfg-help">${record ? 'Not needed for the input each earning comes from.' : 'Rows are grouped into periods by this date. Without one the input arrives whole as shared.'}</small></label>
-          ${record ? `<label class="pycfg-check" style="align-self:center"><input type="radio" name="pycfgRulePrimary" data-in="primary" ${input.primary ? 'checked' : ''}><span><strong>One earning per row</strong><small>Other inputs arrive whole as <code>shared</code>.</small></span></label>` : ''}`}</div>
-        <div class="pycfg-cadence-group"><span>Which rows</span>${conditions}</div>
-        ${split ? splitInputExtras(input, index) : ''}
-        <div class="pycfg-cadence-group"><span>Options the collection takes</span>${input.args.map((entry) => `<div class="pycfg-rowgrid kv" data-in-arg><label class="pycfg-field"><span>Option</span><input class="pycfg-input" data-a="key" value="${esc(entry.key)}" placeholder="facts" spellcheck="false"></label><label class="pycfg-field"><span>Value</span><input class="pycfg-input" data-a="value" value="${esc(entry.value)}" placeholder="true" spellcheck="false"></label>${removeIconButton('data-in-remove-arg', 'Remove this option')}</div>`).join('')}<div><button class="pycfg-btn" type="button" data-in-add-arg><i class="fas fa-plus"></i> Add an option</button></div></div>
-      </div>`;
-  }
-
-  function parameterRowsMarkup(draft){
-    return draft.parameters.map((parameter) => `<div class="pycfg-rowgrid param" data-rule-param><label class="pycfg-field"><span>Name in the formula</span><input class="pycfg-input" data-p="key" value="${esc(parameter.key)}" placeholder="rate_bps" spellcheck="false" maxlength="60"></label><label class="pycfg-field"><span>Label people see</span><input class="pycfg-input" data-p="label" value="${esc(parameter.label)}" placeholder="Share of contract (basis points)" maxlength="200"></label><label class="pycfg-field"><span>Kind</span><select class="pycfg-select" data-p="type" data-pay-rerender>${optionsMarkup(PARAMETER_TYPES, parameter.type)}</select></label><label class="pycfg-field"><span>Default</span>${parameter.type === 'boolean' ? `<select class="pycfg-select" data-p="default">${optionsMarkup([['', 'No default'], ['true', 'Yes'], ['false', 'No']], parameter.default)}</select>` : `<input class="pycfg-input" ${parameter.type === 'text' ? '' : `type="number" step="${parameter.type === 'number' ? 'any' : '1'}"`} data-p="default" value="${esc(parameter.default)}" placeholder="${parameter.type === 'cents' ? 'No default (in cents)' : parameter.type === 'basis_points' ? 'No default (100 is 1%)' : 'No default'}">`}</label>${removeIconButton('data-rule-remove-param', 'Remove this parameter')}</div>`).join('');
-  }
-
-  // ---- Split rules: how a group's earning is divided among its members (docs/architecture/pay-rules.md "Split rules") ----
-
-  const EARNING_TOKENS = [
-    ['$earning.project_id', 'The earning’s project'],
-    ['$earning.unit', 'The record or period it pays'],
-    ['$earning.rule_id', 'The pay rule that earned it'],
-    ['$earning.record.', 'A field of the record it pays (add the field name)']
-  ];
+  const EARNING_TOKENS = ['$earning.project_id', '$earning.unit', '$earning.rule_id', '$earning.record.'];
   const SPLIT_STARTER_CODE = '// Equal weights for every member. Return { [member.key]: weight } or { weight, reason }.\nreturn Object.fromEntries(members.map((member) => [member.key, 1]));';
-
   function blankSplitInput(){
     return { ...blankRuleInput(false), member:'', matches:[], window:{ on:false, start:'', end:'', from:'day', days:'' } };
   }
@@ -1075,7 +711,6 @@
       window:{ on:!!input.window, start:text(window.start), end:text(window.end), from:window.any_time_before ? 'any' : window.days_before !== undefined ? 'days' : 'day', days:window.days_before === undefined ? '' : String(window.days_before) }
     };
   }
-
   // The form's working copy of a split rule, started from one of its versions.
   function splitDraft(rule, version){
     const definition = object(version?.definition);
@@ -1094,11 +729,9 @@
         type:parameterTypeOf(parameter) || 'number',
         default:parameter?.default === undefined ? '' : String(parameter.default)
       })),
-      code:rule ? String(definition.code ?? '') : SPLIT_STARTER_CODE,
-      advanced:!rule
+      code:rule ? String(definition.code ?? '') : SPLIT_STARTER_CODE
     };
   }
-
   // The definition the API stores for a split rule's working copy. Throws a sentence the form can show.
   function splitDefinition(draft){
     const nameRule = /^[a-z][a-z0-9_]{0,59}$/;
@@ -1107,33 +740,33 @@
     const inputs = {};
     draft.inputs.forEach((input, index) => {
       const name = text(input.name);
-      const label = name ? `Input ${name}` : `Input ${index + 1}`;
-      if (!nameRule.test(name)) throw new Error(`${label}: name it with lowercase letters, digits and underscores, starting with a letter.`);
-      if (inputs[name]) throw new Error(`Two inputs are named ${name}.`);
-      if (!text(input.provider) || !text(input.export)) throw new Error(`${label}: say which published collection it reads.`);
+      const label = t('cfg_input_n', 'Input {name}', { name:name || index + 1 });
+      if (!nameRule.test(name)) throw new Error(t('cfg_err_input_name', '{input}: name it with lowercase letters, digits and underscores, starting with a letter.', { input:label }));
+      if (inputs[name]) throw new Error(t('cfg_err_input_twice', 'Two inputs are named {name}.', { name }));
+      if (!text(input.provider) || !text(input.export)) throw new Error(t('cfg_err_source', '{input}: choose what it reads.', { input:label }));
       const args = {};
       input.args.forEach((entry) => { if (text(entry.key)) args[text(entry.key)] = looseParse(entry.value); });
       const where = ruleInputWhere(input, label);
       const limit = text(input.limit) ? Math.round(Number(input.limit)) : 0;
-      if (text(input.limit) && !(limit >= 1 && limit <= 5000)) throw new Error(`${label}: the row limit is between 1 and 5000.`);
+      if (text(input.limit) && !(limit >= 1 && limit <= 5000)) throw new Error(t('cfg_err_limit', '{input}: the row limit is between 1 and 5000.', { input:label }));
       const member = text(input.member);
-      if (member && !pathRule.test(member)) throw new Error(`${label}: the member field is a dot path such as assignee_key.`);
+      if (member && !pathRule.test(member)) throw new Error(t('cfg_err_member', '{input}: the member field is a path such as assignee_key.', { input:label }));
       const match = {};
       input.matches.filter((entry) => text(entry.field) || text(entry.token)).forEach((entry) => {
-        if (!pathRule.test(text(entry.field))) throw new Error(`${label}: name the row field that must equal something about the earning.`);
-        if (!tokenRule.test(text(entry.token))) throw new Error(`${label}: compare ${text(entry.field)} with $earning.project_id, $earning.unit, $earning.rule_id or $earning.record.<field>.`);
+        if (!pathRule.test(text(entry.field))) throw new Error(t('cfg_err_match_field', '{input}: name the row field that must equal something about the earning.', { input:label }));
+        if (!tokenRule.test(text(entry.token))) throw new Error(t('cfg_err_match_token', '{input}: compare {field} with $earning.project_id, $earning.unit, $earning.rule_id or $earning.record.<field>.', { input:label, field:text(entry.field) }));
         match[text(entry.field)] = text(entry.token);
       });
-      if (Object.keys(match).length > 4) throw new Error(`${label}: an input matches on at most four fields.`);
+      if (Object.keys(match).length > 4) throw new Error(t('cfg_err_matches', '{input}: an input matches on at most four fields.', { input:label }));
       let window;
       if (input.window.on) {
-        if (!pathRule.test(text(input.window.start))) throw new Error(`${label}: name the field holding when each row starts.`);
-        if (text(input.window.end) && !pathRule.test(text(input.window.end))) throw new Error(`${label}: the end field is a dot path such as until.`);
+        if (!pathRule.test(text(input.window.start))) throw new Error(t('cfg_err_window_start', '{input}: name the field holding when each row starts.', { input:label }));
+        if (text(input.window.end) && !pathRule.test(text(input.window.end))) throw new Error(t('cfg_err_window_end', '{input}: the end field is a path such as until.', { input:label }));
         window = { start:text(input.window.start), ...(text(input.window.end) ? { end:text(input.window.end) } : {}) };
         if (input.window.from === 'any') window.any_time_before = true;
         else if (input.window.from === 'days') {
           const days = Math.round(Number(input.window.days));
-          if (!(text(input.window.days) !== '' && days >= 0 && days <= 3660)) throw new Error(`${label}: say how many days before the earned day the window starts (0 to 3660).`);
+          if (!(text(input.window.days) !== '' && days >= 0 && days <= 3660)) throw new Error(t('cfg_err_window_days', '{input}: say how many days before the earned day the window starts (0 to 3660).', { input:label }));
           window.days_before = days;
         }
       }
@@ -1146,15 +779,15 @@
         ...(window ? { window } : {})
       };
     });
-    if (Object.keys(inputs).length > 8) throw new Error('A split rule reads at most eight inputs.');
+    if (Object.keys(inputs).length > 8) throw new Error(t('cfg_err_split_inputs', 'A split rule reads at most eight inputs.'));
     const parameters = parameterDefinitions(draft);
-    if (!String(draft.code || '').trim()) throw new Error('Write the formula under Advanced.');
+    if (!String(draft.code || '').trim()) throw new Error(t('cfg_err_split_formula', 'Write the formula under Advanced.'));
     return { inputs, parameters, code:String(draft.code) };
   }
 
   function splitPayload(draft){
     const name = text(draft.name);
-    if (!name) throw new Error('Name the split rule.');
+    if (!name) throw new Error(t('cfg_err_split_name', 'Name the split rule.'));
     const definition = splitDefinition(draft);
     return {
       ...(draft.id ? { id:draft.id } : {}),
@@ -1165,60 +798,62 @@
       ...(draft.id && draft.revision > 0 ? { expected_revision:draft.revision } : {})
     };
   }
-
-  // What only a split rule's input says: whom each row is about, and which rows belong to the earning being divided.
-  function splitInputExtras(input, index){
-    const window = input.window;
-    const matches = input.matches.map((entry) => `<div class="pycfg-rowgrid kv" data-in-match><label class="pycfg-field"><span>Row field</span><input class="pycfg-input" data-m="field" list="pycfgFields${index}" value="${esc(entry.field)}" placeholder="project_id" spellcheck="false"></label><label class="pycfg-field"><span>Equals the earning's</span><input class="pycfg-input" data-m="token" list="pycfgEarningTokens" value="${esc(entry.token)}" placeholder="$earning.project_id" spellcheck="false"></label>${removeIconButton('data-in-remove-match', 'Remove this match')}</div>`).join('');
-    return `<div class="pycfg-cadence-group"><span>Whom each row is about</span><label class="pycfg-field"><span>Member field</span><input class="pycfg-input" data-in="member" list="pycfgFields${index}" value="${esc(input.member)}" placeholder="assignee_key" spellcheck="false"><small class="pycfg-help">The field naming the member (<code>organization_user:&lt;id&gt;</code>) a row is about. Rows about anyone who did not share the earning are left out.</small></label></div>
-        <div class="pycfg-cadence-group" data-in-matches><span>Rows that belong to the earning</span>${matches}<div><button class="pycfg-btn" type="button" data-in-add-match ${input.matches.length >= 4 ? 'disabled' : ''}><i class="fas fa-plus"></i> Match a field</button></div><small class="pycfg-help">Each row field must equal that value of the earning, such as the job it was earned on. An earning without that value gets no rows.</small></div>
-        <div class="pycfg-cadence-group" data-in-window><span>Rows that belong to the earning by time</span><label class="pycfg-check"><input type="checkbox" data-in="window_on" data-pay-rerender ${window.on ? 'checked' : ''}><span><strong>Only rows that touch the earned day</strong><small>A row is in when the span from its start to its end touches the window. With an end field each row also carries the exact <code>seconds</code> inside it.</small></span></label>
-          ${window.on ? `<div class="pycfg-grid two"><label class="pycfg-field"><span>Start field</span><input class="pycfg-input" data-in="window_start" list="pycfgFields${index}" value="${esc(window.start)}" placeholder="from" spellcheck="false"></label><label class="pycfg-field"><span>End field</span><input class="pycfg-input" data-in="window_end" list="pycfgFields${index}" value="${esc(window.end)}" placeholder="Optional, such as until" spellcheck="false"></label><label class="pycfg-field"><span>The window starts</span><select class="pycfg-select" data-in="window_from" data-pay-rerender>${optionsMarkup([['day', 'When the earned day starts'], ['days', 'Some days before'], ['any', 'At any time before']], window.from)}</select></label>${window.from === 'days' ? `<label class="pycfg-field"><span>Days before</span><input class="pycfg-input" type="number" min="0" max="3660" step="1" data-in="window_days" value="${esc(window.days)}"></label>` : ''}</div>` : ''}</div>`;
+  const controlValue = (scope, selector, current) => {
+    const control = scope?.querySelector(selector);
+    if (!control) return current;
+    return control.type === 'checkbox' || control.type === 'radio' ? control.checked : control.value;
+  };
+  // Which collection an input reads, as the form shows it: one picked from the published list, or one named by hand.
+  function pickedSource(block, current){
+    const typed = { provider:controlValue(block, '[data-in="provider"]', current.provider), export:controlValue(block, '[data-in="export"]', current.export) };
+    const picked = controlValue(block, '[data-in="source"]', undefined);
+    if (picked === undefined) return { ...typed, custom:current.custom === true };
+    if (picked === '__custom__') return { ...typed, custom:true };
+    const source = PAY_SOURCES.find((entry) => entry.id === picked);
+    return source ? { provider:source.provider, export:source.export, custom:false } : { provider:'', export:'', custom:false };
+  }
+  /* The numbers a rule asks for: what each is set to (typed as a person writes it: dollars, percent) and, under
+     Advanced, its label, name and type. The draft holds them as they are stored: cents, basis points. */
+  function collectParameters(form, current){
+    return current.map((parameter, index) => {
+      const next = { ...parameter };
+      const value = form.querySelector(`[data-rule-param="${index}"] [data-p="default"]`);
+      if (value) {
+        const raw = text(value.value), scaled = ['cents', 'basis_points'].includes(value.dataset.paramType);
+        // Cents to the sixth decimal: a third decimal typed is still there to be refused, a rounding error is not.
+        next.default = scaled && raw !== '' && Number.isFinite(Number(raw)) ? String(Math.round(Number(raw) * 1e8) / 1e6) : raw;
+      }
+      const more = form.querySelector(`[data-rule-param-more="${index}"]`);
+      ['key', 'label', 'type'].forEach((name) => { next[name] = controlValue(more, `[data-p="${name}"]`, next[name]); });
+      return next;
+    });
+  }
+  // Reads what is on screen back into the working copy, so the form can be drawn again without losing typing.
+  function collectRuleDraft(form, draft){
+    ['name', 'description', 'effective_from', 'grain', 'period', 'timezone', 'kind', 'earned_at', 'project', 'code'].forEach((key) => { draft[key] = controlValue(form, `[data-rule="${key}"]`, draft[key]); });
+    draft.week_starts = Number(controlValue(form, '[data-rule="week_starts"]', draft.week_starts));
+    draft.always = controlValue(form, '[data-rule="always"]', draft.always) === true;
+    draft.inputs = [...form.querySelectorAll('[data-rule-input]')].map((block, index) => {
+      const current = draft.inputs[index] || blankRuleInput();
+      return {
+        name:controlValue(block, '[data-in="name"]', current.name),
+        ...pickedSource(block, current),
+        date:controlValue(block, '[data-in="date"]', current.date),
+        limit:controlValue(block, '[data-in="limit"]', current.limit),
+        primary:controlValue(block, '[data-in="primary"]', current.primary) === true,
+        whereMode:current.whereMode,
+        match:controlValue(block, '[data-in="match"]', current.match),
+        whereJson:controlValue(block, '[data-in="whereJson"]', current.whereJson),
+        rules:current.whereMode === 'json' ? current.rules : [...block.querySelectorAll('[data-in-cond]')].map((row) => ({ field:controlValue(row, '[data-c="field"]', ''), operator:controlValue(row, '[data-c="operator"]', 'equals'), value:controlValue(row, '[data-c="value"]', '') })),
+        args:[...block.querySelectorAll('[data-in-arg]')].map((row) => ({ key:controlValue(row, '[data-a="key"]', ''), value:controlValue(row, '[data-a="value"]', '') }))
+      };
+    });
+    draft.parameters = collectParameters(form, draft.parameters);
+    return draft;
   }
 
-  function splitCardMarkup(rule, open){
-    const info = versionInfo(rule);
-    const definition = object(info.shown?.definition);
-    const inputs = Object.entries(object(definition.inputs));
-    const parameters = Object.entries(object(definition.parameters));
-    const describe = (input) => {
-      const parts = [`${esc(text(object(input?.source).provider))}.${esc(text(object(input?.source).export))}`];
-      if (input?.where) parts.push(`where ${esc(whereText(input.where))}`);
-      if (input?.member) parts.push(`about the member in <code>${esc(input.member)}</code>`);
-      if (input?.match) parts.push(`belonging to the earning when ${Object.entries(object(input.match)).map(([field, token]) => `<code>${esc(field)}</code> = <code>${esc(token)}</code>`).join(' and ')}`);
-      if (input?.window) parts.push(`touching the earned day by <code>${esc(input.window.start)}</code>${input.window.end ? ` to <code>${esc(input.window.end)}</code>` : ''}${input.window.any_time_before ? ', from any time before' : input.window.days_before !== undefined ? `, from ${esc(input.window.days_before)} days before` : ''}`);
-      return parts.join(', ');
-    };
-    return `<details class="pycfg-card" data-pay-card="split:${esc(rule.id)}" ${open ? 'open' : ''}>
-      <summary><span class="pycfg-card-icon"><i class="fas fa-people-arrows"></i></span><span class="pycfg-card-title"><strong>${esc(text(rule.name, rule.id))}</strong><span>${esc(text(rule.description, 'Divides a group’s earnings among its members'))}</span></span><span class="pycfg-card-meta"><span class="pycfg-pill">${inputs.length ? plural(inputs.length, 'input') : 'Reads no data'}</span>${versionPills(rule)}</span></summary>
-      <div class="pycfg-editor pycfg-card-detail"><dl class="pycfg-dl">
-        <dt>Reads</dt><dd>${inputs.length ? inputs.map(([name, input]) => `<div><code>${esc(name)}</code>: ${describe(input)}</div>`).join('') : 'Nothing. It weighs members from who they are alone.'}</dd>
-        <dt>Parameters</dt><dd>${parameters.length ? parameters.map(([key, parameter]) => `<div><code>${esc(key)}</code>${parameter?.label ? ` ${esc(parameter.label)}` : ''}: ${parameter?.default === undefined ? 'no default, the group sets it' : `default ${esc(parameterText(parameter.type, parameter.default))}`}</div>`).join('') : 'None'}</dd>
-        <dt>Versions</dt><dd>${versionHistoryMarkup(rule) || 'None'}</dd>
-      </dl><details class="pycfg-advanced"><summary>Advanced: the formula</summary><pre class="pycfg-pre" data-split-code>${esc(definition.code)}</pre></details>${payCardActions('split', rule)}</div>
-    </details>`;
-  }
-
-  function splitEditorMarkup(draft, rule, preview){
-    const isNew = !draft.id;
-    const inputBlocks = draft.inputs.map((input, index) => inputBlockMarkup(input, index, false, true)).join('');
-    return `<section class="pycfg-panel ${isNew ? 'new' : ''}"><header class="pycfg-panel-head"><span><small>${isNew ? 'New split rule' : 'Split rule'}</small><strong>${esc(text(draft.name, 'New split rule'))}</strong></span><div class="pycfg-panel-head-actions"><button class="pycfg-btn" type="button" data-pay-close><i class="fas fa-arrow-left"></i> Plans and rules</button></div></header>
-      <form class="pycfg-panel-body pycfg-stack" data-pay-form="split">
-        <datalist id="pycfgEarningTokens">${EARNING_TOKENS.map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`).join('')}</datalist>
-        <div class="pycfg-grid two"><label class="pycfg-field"><span>Split rule name</span><input class="pycfg-input" data-split="name" value="${esc(draft.name)}" placeholder="By hours on the job" maxlength="200" required></label><label class="pycfg-field"><span>Description</span><input class="pycfg-input" data-split="description" value="${esc(draft.description)}" placeholder="How the group's pay is divided and from what" maxlength="2000"></label></div>
-        <div class="pycfg-block"><div class="pycfg-block-head"><span><strong>Inputs</strong><small>The published data the split may read, such as who was on the job and the hours each person clocked. Selected once per refresh for the whole group.</small></span><button class="pycfg-btn" type="button" data-rule-add-input ${draft.inputs.length >= 8 ? 'disabled' : ''}><i class="fas fa-plus"></i> Add input</button></div>${inputBlocks || '<div class="pycfg-help">No inputs. The split weighs members from who they are alone, such as equally.</div>'}</div>
-        <div class="pycfg-block"><div class="pycfg-block-head"><span><strong>Parameters</strong><small>Numbers and switches each group sets without touching the formula, such as a lead's extra share.</small></span><button class="pycfg-btn" type="button" data-rule-add-param><i class="fas fa-plus"></i> Add parameter</button></div>${parameterRowsMarkup(draft)}</div>
-        <details class="pycfg-block pycfg-advanced" data-split-advanced ${draft.advanced ? 'open' : ''}><summary><strong>Advanced: the formula</strong><small>Run once per earning line. It returns each member's weight, not money.</small></summary><textarea class="pycfg-textarea code" data-split="code" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(draft.code)}</textarea><small class="pycfg-help">It sees <code>earning</code> (<code>{ rule_id, unit, project_id, earned_on, record or period, line }</code>), <code>members</code> (<code>[{ key, id, name }]</code>, who shared it on the day it was earned), <code>rows</code> (each input's rows for this earning), <code>params</code> and <code>group</code>. Return <code>{ [member.key]: weight }</code> or <code>{ [member.key]: { weight, reason, details } }</code>. A member left out or given 0 gets nothing. If it throws, the earning is left unresolved, never divided as zero.</small></details>
-        <div class="pycfg-block"><div class="pycfg-block-head"><span><strong>When this version takes effect</strong><small>Split rules keep every version. An earning is divided with the version in effect on the day it was earned.</small></span></div><div class="pycfg-grid two"><label class="pycfg-field"><span>Effective from</span><input class="pycfg-input" type="date" data-split="effective_from" data-pay-rerender value="${esc(draft.effective_from)}" required></label>${isNew ? '' : versionPickerMarkup(draft, rule)}</div>${effectiveNoteMarkup(draft, rule)}${previewBoxMarkup(preview)}</div>
-        <div class="pycfg-actions"><span class="pycfg-form-status" data-form-status></span><button class="pycfg-btn" type="button" data-pay-close>Cancel</button><button class="pycfg-btn primary" type="submit"><i class="fas fa-floppy-disk"></i> ${isNew ? 'Create split rule' : 'Save as a version'}</button></div>
-      </form></section>`;
-  }
-
-  // Reads a split rule form back into its working copy.
   function collectSplitDraft(form, draft){
     ['name', 'description', 'effective_from', 'code'].forEach((key) => { draft[key] = controlValue(form, `[data-split="${key}"]`, draft[key]); });
-    const advanced = form.querySelector('[data-split-advanced]');
-    if (advanced) draft.advanced = advanced.open;
     draft.inputs = [...form.querySelectorAll('[data-rule-input]')].map((block, index) => {
       const current = draft.inputs[index] || blankSplitInput();
       return {
@@ -1242,87 +877,12 @@
         }
       };
     });
-    draft.parameters = [...form.querySelectorAll('[data-rule-param]')].map((row) => ({ key:controlValue(row, '[data-p="key"]', ''), label:controlValue(row, '[data-p="label"]', ''), type:controlValue(row, '[data-p="type"]', 'number'), default:controlValue(row, '[data-p="default"]', '') }));
+    draft.parameters = collectParameters(form, draft.parameters);
     return draft;
   }
-
-  // How a split rule's preview would divide each group's latest earnings: member, weight out of the total, cents and why.
-  function splitSamplesMarkup(samples, people){
-    const name = (id) => text(people?.[id], id);
-    return array(samples).map((sample) => Object.entries(object(sample.lines)).map(([key, line]) => {
-      const total = Number(line.total_weight || 0);
-      const shares = array(line.shares).map((share) => `${esc(name(share.id))} ${total ? `${Math.round(Number(share.weight || 0) / total * 1000) / 10}%` : '0%'} (${esc((Number(share.cents || 0) / 100).toFixed(2))})${share.reason ? `: ${esc(share.reason)}` : ''}`);
-      return `<div class="pycfg-help" data-split-sample="${esc(sample.unit)}:${esc(key)}">Earned ${esc(formatDay(sample.earned_on))}, ${esc((Number(line.amount_cents || 0) / 100).toFixed(2))}: ${shares.join(' · ') || 'nobody would be paid a share'}</div>`;
-    }).join('')).join('');
-  }
-
-  function ruleEditorMarkup(draft, rule, preview){
-    const isNew = !draft.id;
-    const record = draft.grain !== 'period';
-    const inputBlocks = draft.inputs.map((input, index) => inputBlockMarkup(input, index, record)).join('');
-    const parameterRows = parameterRowsMarkup(draft);
-    return `<section class="pycfg-panel ${isNew ? 'new' : ''}"><header class="pycfg-panel-head"><span><small>${isNew ? 'New pay rule' : 'Pay rule'}</small><strong>${esc(text(draft.name, 'New pay rule'))}</strong></span><div class="pycfg-panel-head-actions"><button class="pycfg-btn" type="button" data-pay-close><i class="fas fa-arrow-left"></i> Plans and rules</button></div></header>
-      <form class="pycfg-panel-body pycfg-stack" data-pay-form="rule">
-        <div class="pycfg-grid"><label class="pycfg-field" style="grid-column:span 2"><span>Rule name</span><input class="pycfg-input" data-rule="name" value="${esc(draft.name)}" placeholder="Estimator commission when sold" maxlength="200" required></label><label class="pycfg-field"><span>Earning type</span><select class="pycfg-select" data-rule="kind">${optionsMarkup(ruleKindChoices(draft), draft.kind)}</select></label><label class="pycfg-field"><span>Pays</span><select class="pycfg-select" data-rule="grain" data-pay-rerender>${optionsMarkup([['record', 'Once per record'], ['period', 'Once per period']], record ? 'record' : 'period')}</select></label>
-          <label class="pycfg-field wide"><span>Description</span><input class="pycfg-input" data-rule="description" value="${esc(draft.description)}" placeholder="What this pays, for whom, and when it is earned" maxlength="2000"></label>
-          ${record
-            ? `<label class="pycfg-field" style="grid-column:span 2"><span>Earned-date field</span><input class="pycfg-input" data-rule="earned_at" value="${esc(draft.earned_at)}" placeholder="sold_at" spellcheck="false"><small class="pycfg-help">The field of the one-per-row input holding the day the earning was earned. A row without it has not been earned yet.</small></label><label class="pycfg-field" style="grid-column:span 2"><span>Project field</span><input class="pycfg-input" data-rule="project" value="${esc(draft.project)}" placeholder="Optional, such as project_id" spellcheck="false"><small class="pycfg-help">Carries the row's project onto the earning.</small></label>`
-            : `<label class="pycfg-field"><span>Period</span><select class="pycfg-select" data-rule="period" data-pay-rerender>${optionsMarkup(PAY_PERIODS, draft.period)}</select><small class="pycfg-help">Earned on the period's last day, once that day is over.</small></label>${draft.period === 'week' ? `<label class="pycfg-field"><span>Weeks start on</span><select class="pycfg-select" data-rule="week_starts">${optionsMarkup(WEEKDAYS.map((day, index) => [index, day]), draft.week_starts)}</select></label>` : ''}<label class="pycfg-check" style="grid-column:span 2;align-self:center"><input type="checkbox" data-rule="always" ${draft.always ? 'checked' : ''}><span><strong>Pay every period</strong><small>Even when no input has a row in it, as a salary does.</small></span></label>`}
-          <label class="pycfg-field" style="grid-column:span 2"><span>Timezone for period boundaries</span><input class="pycfg-input" list="pycfgTimezoneOptions" data-rule="timezone" value="${esc(draft.timezone)}" placeholder="The payee's pay schedule decides"><datalist id="pycfgTimezoneOptions">${timezoneOptions(draft.timezone)}</datalist></label></div>
-        <div class="pycfg-block"><div class="pycfg-block-head"><span><strong>Inputs</strong><small>The published data the formula may read. It can read nothing that is not declared here, and reads it with the permissions of whoever last saved the rule.</small></span><button class="pycfg-btn" type="button" data-rule-add-input ${draft.inputs.length >= 8 ? 'disabled' : ''}><i class="fas fa-plus"></i> Add input</button></div>${inputBlocks || '<div class="pycfg-help">No inputs. The rule reads no data, which suits a fixed amount paid every period.</div>'}</div>
-        <div class="pycfg-block"><div class="pycfg-block-head"><span><strong>Parameters</strong><small>Numbers and switches a plan or a payee sets without touching the formula, such as a rate. The kind says how forms ask for it: money is stored in cents and a percentage in basis points.</small></span><button class="pycfg-btn" type="button" data-rule-add-param><i class="fas fa-plus"></i> Add parameter</button></div>${parameterRows}</div>
-        <div class="pycfg-block"><div class="pycfg-block-head"><span><strong>Formula</strong><small>The body of a function, run once per ${record ? 'record' : 'period'}.</small></span></div><textarea class="pycfg-textarea code" data-rule="code" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="return Math.round(unit.record.contract_cents * params.rate_bps / 10000);">${esc(draft.code)}</textarea><small class="pycfg-help">It sees <code>unit</code> (${record ? '<code>{ record, earned_at }</code>' : '<code>{ period: { key, from, through }, rows: { input: [...] } }</code>'}), <code>params</code>, <code>payee</code> and <code>shared</code>. Return whole cents, <code>{ amount_cents, key?, description?, details? }</code>, a list of those, or <code>null</code> for nothing. It cannot read the clock or fetch. If it throws, that ${record ? 'record' : 'period'} is left unresolved with the reason; it is never paid as zero.</small></div>
-        <div class="pycfg-block"><div class="pycfg-block-head"><span><strong>When this version takes effect</strong><small>Rules keep every version. An earning is worked out with the version in effect on the day it was earned.</small></span></div><div class="pycfg-grid two"><label class="pycfg-field"><span>Effective from</span><input class="pycfg-input" type="date" data-rule="effective_from" data-pay-rerender value="${esc(draft.effective_from)}" required></label>${isNew ? '' : versionPickerMarkup(draft, rule)}</div>${effectiveNoteMarkup(draft, rule)}${previewBoxMarkup(preview)}</div>
-        <div class="pycfg-actions"><span class="pycfg-form-status" data-form-status></span><button class="pycfg-btn" type="button" data-pay-close>${(globalThis.PlatformLanguage?.htmlText("settings","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button class="pycfg-btn primary" type="submit"><i class="fas fa-floppy-disk"></i> ${isNew ? 'Create rule' : 'Save as a version'}</button></div>
-      </form></section>`;
-  }
-
-  const controlValue = (scope, selector, current) => {
-    const control = scope?.querySelector(selector);
-    if (!control) return current;
-    return control.type === 'checkbox' || control.type === 'radio' ? control.checked : control.value;
-  };
-
-  // Which collection an input reads, as the form shows it: one picked from the published list, or one named by hand.
-  function pickedSource(block, current){
-    const typed = { provider:controlValue(block, '[data-in="provider"]', current.provider), export:controlValue(block, '[data-in="export"]', current.export) };
-    const picked = controlValue(block, '[data-in="source"]', undefined);
-    if (picked === undefined) return { ...typed, custom:current.custom === true };
-    if (picked === '__custom__') return { ...typed, custom:true };
-    const source = PAY_SOURCES.find((entry) => entry.id === picked);
-    return source ? { provider:source.provider, export:source.export, custom:false } : { provider:'', export:'', custom:false };
-  }
-
-  // Reads what is on screen back into the working copy, so the form can be drawn again without losing typing.
-  function collectRuleDraft(form, draft){
-    ['name', 'description', 'effective_from', 'grain', 'period', 'timezone', 'kind', 'earned_at', 'project', 'code'].forEach((key) => { draft[key] = controlValue(form, `[data-rule="${key}"]`, draft[key]); });
-    draft.week_starts = Number(controlValue(form, '[data-rule="week_starts"]', draft.week_starts));
-    draft.always = controlValue(form, '[data-rule="always"]', draft.always) === true;
-    draft.inputs = [...form.querySelectorAll('[data-rule-input]')].map((block, index) => {
-      const current = draft.inputs[index] || blankRuleInput();
-      return {
-        name:controlValue(block, '[data-in="name"]', current.name),
-        ...pickedSource(block, current),
-        date:controlValue(block, '[data-in="date"]', current.date),
-        limit:controlValue(block, '[data-in="limit"]', current.limit),
-        primary:controlValue(block, '[data-in="primary"]', current.primary) === true,
-        whereMode:current.whereMode,
-        match:controlValue(block, '[data-in="match"]', current.match),
-        whereJson:controlValue(block, '[data-in="whereJson"]', current.whereJson),
-        rules:current.whereMode === 'json' ? current.rules : [...block.querySelectorAll('[data-in-cond]')].map((row) => ({ field:controlValue(row, '[data-c="field"]', ''), operator:controlValue(row, '[data-c="operator"]', 'equals'), value:controlValue(row, '[data-c="value"]', '') })),
-        args:[...block.querySelectorAll('[data-in-arg]')].map((row) => ({ key:controlValue(row, '[data-a="key"]', ''), value:controlValue(row, '[data-a="value"]', '') }))
-      };
-    });
-    draft.parameters = [...form.querySelectorAll('[data-rule-param]')].map((row) => ({ key:controlValue(row, '[data-p="key"]', ''), label:controlValue(row, '[data-p="label"]', ''), type:controlValue(row, '[data-p="type"]', 'number'), default:controlValue(row, '[data-p="default"]', '') }));
-    return draft;
-  }
-
   function collectPlanDraft(form, draft){
     ['name', 'description', 'effective_from'].forEach((key) => { draft[key] = controlValue(form, `[data-plan="${key}"]`, draft[key]); });
-    const before = new Map(draft.rules.map((reference) => [reference.rule_id, reference]));
     draft.rules = [...form.querySelectorAll('[data-plan-rule]')].filter((row) => row.querySelector('[data-plan-include]')?.checked).map((row) => {
-      const ruleId = text(row.dataset.planRule);
-      if (!before.has(ruleId)) return { rule_id:ruleId, params:{} };
       const params = {};
       row.querySelectorAll('[data-plan-param]').forEach((control) => {
         const raw = text(control.value);
@@ -1332,500 +892,483 @@
         if (['number', 'cents', 'basis_points'].includes(type) && !Number.isFinite(value)) return;
         params[control.dataset.planParam] = typeof value === 'object' ? raw : value;
       });
-      return { rule_id:ruleId, params };
+      return { rule_id:text(row.dataset.planRule), params };
     });
     return draft;
   }
 
+  // ---- A rule in plain words ------------------------------------------------------------------------------
+
+  const money = (cents, currency) => { const words = core.money(Math.abs(Number(cents) || 0), currency); return Number(cents) < 0 ? `\u2212${words}` : words; };
+  // Whole amounts lose their cents: $28/hr, $27.50/hr.
+  const moneyWords = (cents, currency) => (Number(cents) % 100 ? money(cents, currency) : core.moneyShort(cents, currency));
+  const signedMoney = (cents, currency) => (Number(cents) > 0 ? `+${money(cents, currency)}` : money(cents, currency));
+  const paramLabel = (declared, key) => text(declared?.label, humanized(key));
+
+  /*
+   * What a rule pays, read from what it declares: the label, type and value of each number it asks for, and when it is
+   * earned. "Share of contract" at 1000 basis points, earned at `completed_at`, is "10% of contract when completed".
+   * A number with no value is each person's own. Returns { pay, more }: the pay itself, then what else shapes it.
+   */
+  function ruleWords(rule, set, currency, day = localToday()){
+    const definition = object((versionOn(rule?.versions, day) || versionInfo(rule).shown)?.definition);
+    const declared = object(definition.parameters), given = object(set);
+    const values = [...new Set([...Object.keys(declared), ...Object.keys(given)])].map((key) => ({ label:paramLabel(declared[key], key), type:parameterTypeOf(declared[key], given[key]), value:given[key] ?? declared[key]?.default }));
+    const main = values.find((entry) => entry.type === 'cents' || entry.type === 'basis_points');
+    const amount = (entry) => (entry.type === 'cents' ? moneyWords(entry.value, currency) : `${Number(entry.value) / 100}%`);
+    let pay = text(rule?.name, rule?.id), what = '';
+    if (main) {
+      const share = /^share of (.+)$/i.exec(main.label)?.[1], per = /\bper (.+)$/i.exec(main.label)?.[1];
+      what = lowerFirst(text(share, per));
+      if (main.value === undefined) pay = t('cfg_words_own', '{what} set per person', { what:main.label });
+      else if (definition.kind === 'hourly') pay = t('cfg_words_hour', '{amount}/hr', { amount:amount(main) });
+      else if (share) pay = t('cfg_words_share', '{amount} of {what}', { amount:amount(main), what });
+      else if (per) pay = t('cfg_words_per', '{amount} per {what}', { amount:amount(main), what });
+      else pay = t('cfg_words_amount', '{amount} {what}', { amount:amount(main), what:lowerFirst(main.label) });
+    }
+    if (definition.grain === 'period') {
+      if (!['hourly', 'salary'].includes(definition.kind)) pay = t('cfg_words_each', '{pay} each {period}', { pay, period:lowerFirst(text(PAY_PERIODS.find(([id]) => id === definition.period)?.[1], definition.period)) });
+    } else {
+      const when = lowerFirst(humanized(text(definition.earned_at).split('.').pop().replace(/_at$/, '')));
+      const said = when.split(' ').some((word) => word.length > 4 && what.includes(word));
+      if (when && !said) pay = t('cfg_words_when', '{pay} when {what}', { pay, what:when });
+    }
+    const more = values.filter((entry) => entry !== main && entry.value !== undefined && entry.value !== false).map((entry) => {
+      const after = /\bhours before (.+)$/i.exec(entry.label)?.[1], times = /^(.+) multiplier$/i.exec(entry.label)?.[1];
+      if (entry.value === true) return entry.label;
+      if (after) return t('cfg_words_after', '{what} after {hours}\u00a0h', { what:lowerFirst(after), hours:entry.value });
+      if (times) return t('cfg_words_times', '{what} \u00d7{times}', { what:lowerFirst(times), times:entry.value });
+      return t('cfg_words_is', '{what}: {value}', { what:lowerFirst(entry.label), value:entry.type === 'cents' || entry.type === 'basis_points' ? amount(entry) : looseFormat(entry.value) });
+    });
+    return { pay, more };
+  }
+  const KIND_ICONS = { hourly:'fa-clock', salary:'fa-calendar-check', commission:'fa-percent', piece_rate:'fa-ruler-combined', reimbursement:'fa-receipt', adjustment:'fa-scale-balanced' };
+  const kindOfRule = (rule) => text(object(versionInfo(rule).shown?.definition).kind, 'commission');
+
+  // ---- Markup every place and editor shares ---------------------------------------------------------------
+
+  const icon = (name) => core.ui.icon(name);
+  const switchMarkup = (attrs, on, disabled = false) => `<span class="fmp-switch"><input type="checkbox" role="switch" ${attrs}${on ? ' checked' : ''}${disabled ? ' disabled' : ''}><i aria-hidden="true"></i></span>`;
+  /* A label over its control. `why` explains it on hover. */
+  const field = (label, control, { why = '', wide = false } = {}) => `<label class="fmp-set-field${wide ? ' wide' : ''}"><span${tip(why)}>${esc(label)}${why ? icon('fa-circle-info') : ''}</span>${control}</label>`;
+  const select = (attrs, choices, value, label = '') => `<span class="pp-select"><select class="pp-input" ${attrs}${label ? ` aria-label="${esc(label)}"` : ''}>${optionsMarkup(choices, value)}</select><i class="fas fa-chevron-down" aria-hidden="true"></i></span>`;
+  const input = (attrs, value, placeholder = '') => `<input class="pp-input" ${attrs} value="${esc(value)}"${placeholder ? ` placeholder="${esc(placeholder)}"` : ''}>`;
+  const chip = (attr, value, label, on, extra = '') => `<button type="button" class="fmp-chip${extra ? ` ${extra}` : ''}" ${attr}="${esc(value)}" aria-pressed="${on ? 'true' : 'false'}">${esc(label)}</button>`;
+  const remove = (attrs, label) => core.ui.iconButton({ label, icon:'fa-xmark', attrs });
+  /* A part that opens and closes: which ones are open is a Set its owner keeps, so drawing again leaves them as they are. */
+  const fold = (open, id, label, inner, { count = 0, attrs = '' } = {}) => `<section class="fmp-set-fold" data-key="fold-${esc(id)}" ${attrs}><button type="button" class="fmp-fold" data-fold="${esc(id)}" aria-expanded="${open.has(id)}">${icon('fa-chevron-right')}<span>${esc(label)}</span>${count ? `<b class="fmp-count">${count}</b>` : ''}</button><div class="fmp-folded${open.has(id) ? ' open' : ''}"${open.has(id) ? '' : ' inert'}><div>${inner}</div></div></section>`;
+  function toggleFold(button, open){
+    const id = button.dataset.fold, on = !open.has(id);
+    if (on) open.add(id); else open.delete(id);
+    button.setAttribute('aria-expanded', String(on));
+    button.nextElementSibling.classList.toggle('open', on);
+    button.nextElementSibling.inert = !on;
+  }
+  /* A pay day as a leaf of a calendar. */
+  const leaf = (date, first) => `<span class="fmp-leaf${first ? ' first' : ''}" data-key="${esc(date)}" data-pay-date="${esc(date)}"${tip(formatDay(date, { weekday:'long', month:'long', day:'numeric', year:'numeric' }))}><small>${esc(formatDay(date, { month:'short' }))}</small><b>${esc(formatDay(date, { day:'numeric' }))}</b><small>${esc(formatDay(date, { weekday:'short' }))}</small></span>`;
+
+  const correctionLabel = (id, direction) => ({
+    next_run:direction === 'increase' ? t('cfg_correct_pay', 'Pay it on the next run') : t('cfg_correct_take', 'Take it back on the next run'),
+    off_cycle:t('cfg_correct_off_cycle', 'Ask for an off-cycle run'), hold:t('cfg_correct_hold', 'Hold it for review')
+  })[id];
+  const adjustLabel = (id) => ({ none:t('cfg_weekend_none', 'That day'), previous_weekday:t('cfg_weekend_before', 'Friday before'), next_weekday:t('cfg_weekend_after', 'Monday after') })[id];
+  const unitLabel = (unit, many) => ({
+    day:many ? t('cfg_days', 'days') : t('cfg_day', 'day'), week:many ? t('cfg_weeks', 'weeks') : t('cfg_week', 'week'), month:many ? t('cfg_months', 'months') : t('cfg_month', 'month'),
+    quarter:many ? t('cfg_quarters', 'quarters') : t('cfg_quarter', 'quarter'), year:many ? t('cfg_years', 'years') : t('cfg_year', 'year')
+  })[unit];
+
+  // ---- The pay schedule editor's pattern --------------------------------------------------------------------
+
+  /* The controls for when a schedule pays. Every one edits the working copy and this is drawn again. */
+  function cadenceMarkup(cadence){
+    const unit = cadence.unit, monthBased = ['month', 'quarter', 'year'].includes(unit);
+    const preset = cadence.custom ? '' : cadencePreset(cadence), custom = !preset;
+    const line = (label, inner, key = '') => `<div class="fmp-set-line"${key ? ` data-key="${key}"` : ''}><span>${esc(label)}</span><div>${inner}</div></div>`;
+    const presets = [['weekly', t('cfg_weekly', 'Every week')], ['biweekly', t('cfg_biweekly', 'Every two weeks')], ['twice_monthly', t('cfg_twice_monthly', 'Twice a month')], ['monthly', t('cfg_monthly', 'Once a month')]];
+    const quarterStart = (parseDay(cadence.anchor)?.getUTCMonth() || 0) % 3;
+    const endDays = cadence.days.filter((day) => day < -1).sort((left, right) => right - left);
+    // Weekdays never fall on a weekend, so nothing is asked about one.
+    const weekends = unit !== 'week' || cadence.weekdays.some((day) => day === 0 || day === 6) || cadence.adjust !== 'none';
+    const anchor = cadence.interval > 1 ? `<span class="fmp-set-date" data-patch-opaque data-key="${esc(cadence.anchorDrawn || cadence.anchor)}">${input(`type="date" data-cadence-anchor aria-label="${esc(t('cfg_anchor', 'Counting from'))}"`, cadence.anchor)}</span>` : '';
+    return `<div class="fmp-set-chips" data-key="presets" role="group" aria-label="${esc(t('cfg_how_often', 'How often'))}">${presets.map(([id, label]) => chip('data-cadence-preset', id, label, preset === id)).join('')}${chip('data-cadence-custom', '1', t('cfg_custom', 'Custom'), custom)}</div>
+      ${custom ? line(t('cfg_every', 'Every'), `${input(`type="number" min="1" max="52" step="1" data-cadence-interval aria-label="${esc(t('cfg_how_many', 'How many'))}"`, cadence.interval)}${select('data-cadence-unit', CADENCE_UNITS.map((id) => [id, unitLabel(id, cadence.interval > 1)]), unit, t('cfg_unit', 'Unit'))}`, 'every') : ''}
+      ${anchor ? line(t('cfg_anchor', 'Counting from'), anchor, 'anchor') : ''}
+      ${unit === 'week' ? line(t('cfg_pay_on', 'Pay on'), `<div class="fmp-set-week">${SEVEN.map((day) => `<button type="button" data-cadence-weekday="${day}" aria-pressed="${cadence.weekdays.includes(day)}" aria-label="${esc(weekdayName(day))}">${esc(weekdayName(day, 'short'))}</button>`).join('')}</div>`, 'weekdays') : ''}
+      ${unit === 'quarter' && cadence.interval === 1 ? line(t('cfg_quarters_in', 'Quarters'), select('data-cadence-quarter', [0, 1, 2].map((first) => [first, [0, 3, 6, 9].map((offset) => monthName(first + offset, 'short')).join(', ')]), quarterStart, t('cfg_quarters_in', 'Quarters')), 'quarter') : ''}
+      ${unit === 'year' ? line(t('cfg_in_months', 'In'), monthsMarkup(cadence), 'months') : ''}
+      ${monthBased ? line(t('cfg_pay_on', 'Pay on'), `<div class="fmp-set-month">${Array.from({ length:31 }, (_value, index) => `<button type="button" data-cadence-day="${index + 1}" aria-pressed="${cadence.days.includes(index + 1)}"${index > 27 ? tip(t('cfg_short_month', 'A shorter month pays on its last day')) : ''}>${index + 1}</button>`).join('')}<button type="button" class="last" data-cadence-day="-1" aria-pressed="${cadence.days.includes(-1)}">${esc(t('cfg_last_day', 'Last day'))}</button></div>
+        ${endDays.length ? `<div class="fmp-set-chips">${endDays.map((day) => chip('data-cadence-day', day, t('cfg_before_last', '{count} before the last', { count:-day - 1 }), true)).join('')}</div>` : ''}
+        ${cadence.positions.map((position, index) => `<div class="fmp-set-position" data-cadence-position="${index}">${select('data-cadence-nth', POSITIONS.map((nth) => [nth, positionName(nth)]), position.nth, t('cfg_which_one', 'Which one'))}${select('data-cadence-position-weekday', SEVEN.map((day) => [day, weekdayName(day)]), position.weekday, t('cfg_weekday', 'Weekday'))}${remove('data-cadence-remove-position', t('cfg_remove', 'Remove'))}</div>`).join('')}
+        <div class="fmp-set-adds">${cadence.positions.length < 12 ? core.ui.button({ label:t('cfg_add_position', 'A weekday, such as the 3rd Thursday'), icon:'fa-plus', tone:'quiet', attrs:'data-cadence-add-position' }) : ''}${custom ? `<span class="fmp-set-before">${input(`type="number" min="1" max="30" step="1" data-cadence-end-offset aria-label="${esc(t('cfg_days_before_last', 'Days before the last day'))}"`, '', '2')}${core.ui.button({ label:t('cfg_add_before_last', 'days before the last day'), icon:'fa-plus', tone:'quiet', attrs:'data-cadence-add-end-day' })}</span>` : ''}</div>`, 'days') : ''}
+      ${custom && unit !== 'year' ? line(t('cfg_only_in_months', 'Only in'), monthsMarkup(cadence), 'months') : ''}
+      ${weekends ? line(t('cfg_on_weekend', 'On a weekend'), `<div class="fmp-set-chips">${WEEKEND_ADJUSTMENTS.map(([id]) => chip('data-cadence-adjust', id, adjustLabel(id), cadence.adjust === id)).join('')}</div>`, 'weekend') : ''}`;
+  }
+  const monthsMarkup = (cadence) => `<div class="fmp-set-year">${Array.from({ length:12 }, (_value, index) => `<button type="button" data-cadence-month="${index + 1}" aria-pressed="${cadence.months.includes(index + 1)}">${esc(monthName(index, 'short'))}</button>`).join('')}</div>`;
+
+  /* What the pattern comes out as: its words and its next six pay days. */
+  function outcomeMarkup(cadence){
+    let recurrence;
+    try { recurrence = recurrenceFromCadence(cadence); }
+    catch (error) { return `<p class="fmp-set-said bad" data-cadence-summary>${esc(error.message)}</p>`; }
+    const dates = nextPayDates(recurrence, localToday(), 6);
+    return `<div class="fmp-set-leaves" data-cadence-preview aria-label="${esc(t('cfg_next_pay_days', 'Next pay days'))}">${dates.length ? dates.map((date, index) => leaf(date, !index)).join('') : esc(t('cfg_no_pay_days', 'No pay days coming up'))}</div><p class="fmp-set-said" data-cadence-summary>${esc(recurrenceSummary(recurrence, { brief:true }))}</p>`;
+  }
+
+  function onCadenceClick(cadence, button){
+    const data = button.dataset;
+    const toggle = (list, value) => list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value];
+    if (data.cadencePreset) { cadence.custom = false; applyCadencePreset(cadence, data.cadencePreset); ensureCadenceAnchor(cadence); }
+    else if (data.cadenceCustom) cadence.custom = true;
+    else if (data.cadenceWeekday !== undefined) cadence.weekdays = toggle(cadence.weekdays, Number(data.cadenceWeekday));
+    else if (data.cadenceDay !== undefined) cadence.days = toggle(cadence.days, Number(data.cadenceDay));
+    else if (data.cadenceMonth !== undefined) cadence.months = toggle(cadence.months, Number(data.cadenceMonth));
+    else if (data.cadenceAdjust) cadence.adjust = data.cadenceAdjust;
+    else if (data.cadenceAddEndDay !== undefined) {
+      const offset = Math.round(Number(button.parentElement.querySelector('[data-cadence-end-offset]').value) || 2);
+      if (offset >= 1 && offset <= 30 && !cadence.days.includes(-offset - 1)) cadence.days = [...cadence.days, -offset - 1];
+    }
+    else if (data.cadenceAddPosition !== undefined) cadence.positions = [...cadence.positions, { nth:3, weekday:4 }];
+    else if (data.cadenceRemovePosition !== undefined) { const index = Number(button.closest('[data-cadence-position]').dataset.cadencePosition); cadence.positions = cadence.positions.filter((_position, at) => at !== index); }
+    else return false;
+    return true;
+  }
+  function onCadenceChange(cadence, control){
+    if (control.matches('[data-cadence-interval]')) { cadence.custom = true; cadence.interval = Math.round(clampNumber(control.value, 1, 52, 1)); ensureCadenceAnchor(cadence); }
+    else if (control.matches('[data-cadence-unit]')) {
+      const before = cadence.unit;
+      cadence.custom = true;
+      cadence.unit = CADENCE_UNITS.includes(control.value) ? control.value : 'week';
+      if (cadence.unit === 'week' && !cadence.weekdays.length) cadence.weekdays = [5];
+      if (['month', 'quarter', 'year'].includes(cadence.unit) && !cadence.days.length && !cadence.positions.length) cadence.days = [1];
+      if (before === 'year' && cadence.unit !== 'year') cadence.months = [];
+      if (cadence.unit === 'year' && !cadence.months.length) cadence.months = [1];
+      // A quarterly anchor only names the quarter months; it means nothing to another unit.
+      if (cadence.interval === 1) cadence.anchor = '';
+      ensureCadenceAnchor(cadence);
+    }
+    else if (control.matches('[data-cadence-anchor]')) cadence.anchor = parseDay(control.value) ? control.value : '';
+    else if (control.matches('[data-cadence-quarter]')) { const first = Math.round(clampNumber(control.value, 0, 2, 0)); cadence.anchor = first ? `${localToday().slice(0, 4)}-0${first + 1}-01` : ''; }
+    else if (control.matches('[data-cadence-nth],[data-cadence-position-weekday]')) {
+      const row = control.closest('[data-cadence-position]'), position = cadence.positions[Number(row.dataset.cadencePosition)];
+      if (position) { position.nth = Number(row.querySelector('[data-cadence-nth]').value); position.weekday = Number(row.querySelector('[data-cadence-position-weekday]').value); }
+    }
+    else return false;
+    return true;
+  }
+
+  // ---- The pay plan, pay rule and split rule editors' parts -------------------------------------------------
+
+  /* One number a rule asks for, typed as people write it. `fallback` is what applies while it is empty. */
+  function valueControl(type, value, attrs, { fallback, label = '' } = {}){
+    const shown = (raw) => (raw === undefined || raw === '' ? '' : ['cents', 'basis_points'].includes(type) && Number.isFinite(Number(raw)) ? String(Number(raw) / 100) : type === 'loose' ? looseFormat(raw) : String(raw));
+    const all = `${attrs} data-param-type="${esc(type)}" aria-label="${esc(label)}"`;
+    if (type === 'boolean') return select(all, [['', fallback === undefined ? t('cfg_not_set', 'Not set') : t('cfg_usual_value', 'Usual: {value}', { value:fallback ? t('cfg_yes', 'Yes') : t('cfg_no', 'No') })], ['true', t('cfg_yes', 'Yes')], ['false', t('cfg_no', 'No')]], value === undefined ? '' : String(value));
+    const own = input(`${['cents', 'basis_points'].includes(type) ? 'type="number" step="0.01"' : type === 'number' ? 'type="number" step="any"' : 'type="text"'} ${all}`, shown(value), fallback === undefined ? t('cfg_per_person', 'Per person') : shown(fallback));
+    return type === 'cents' ? `<span class="fmp-set-unit before"><i aria-hidden="true">${esc(currencySign())}</i>${own}</span>` : type === 'basis_points' ? `<span class="fmp-set-unit after">${own}<i aria-hidden="true">%</i></span>` : own;
+  }
+  let currency = 'USD';
+  const currencySign = () => { try { return new Intl.NumberFormat(globalThis.PlatformLanguage?.formatLocale?.() || undefined, { style:'currency', currency, currencyDisplay:'narrowSymbol' }).formatToParts(0).find((part) => part.type === 'currency')?.value || currency; } catch (_) { return currency; } };
+
+  /* The numbers of a rule, as the people who use it see them. */
+  const numbersMarkup = (draft) => draft.parameters.map((parameter, index) => `<div class="fmp-set-line" data-rule-param="${index}" data-key="param-${index}"><span>${esc(text(parameter.label, humanized(parameter.key), t('cfg_new_number', 'New number')))}</span><div>${valueControl(parameter.type, parameter.type === 'boolean' && parameter.default === '' ? undefined : parameter.default, 'data-p="default"', { label:text(parameter.label, parameter.key) })}</div></div>`).join('');
+  /* The same numbers as the formula sees them. */
+  const parametersMarkup = (draft) => `<h4>${esc(t('cfg_numbers', 'Numbers it asks for'))}</h4>${draft.parameters.map((parameter, index) => `<div class="fmp-set-grid three" data-rule-param-more="${index}" data-key="more-${index}">${field(t('cfg_label', 'Label'), input('data-p="label" maxlength="200"', parameter.label))}${field(t('cfg_formula_name', 'Name in the formula'), input('data-p="key" spellcheck="false" maxlength="60" class="code"', parameter.key, 'rate_bps'))}${field(t('cfg_type', 'Type'), select('data-p="type" data-pay-rerender', PARAMETER_TYPES, parameter.type))}${remove('data-rule-remove-param', t('cfg_remove', 'Remove'))}</div>`).join('')}
+    <div class="fmp-set-adds">${core.ui.button({ label:t('cfg_add_number', 'Add a number'), icon:'fa-plus', tone:'quiet', attrs:'data-rule-add-param' })}</div>`;
+
+  /* One declared input, said in a line; opening it shows its fields. A split's input also says whom each row is about and which rows belong to an earning. */
+  function inputMarkup(entry, index, open, record, split){
+    const source = sourceFor(entry), named = !!(text(entry.provider) && text(entry.export));
+    const custom = !PAY_SOURCES.length || entry.custom === true || (!source && named);
+    // A collection is picked from what the server publishes as selectable; one that is not listed can still be named.
+    const sources = [['', t('cfg_choose', 'Choose')], ...PAY_SOURCES.map((item) => [item.id, `${text(item.export).replace(/_/g, ' ')} (${item.provider})`]), ['__custom__', t('cfg_other_collection', 'Another published collection')]];
+    const takes = array(source?.args), needs = array(source?.required_args);
+    const about = [text(source?.description), source?.needs_args ? t('cfg_needs_options', 'Needs: {options}.', { options:joinList(needs) }) : takes.length ? t('cfg_takes_options', 'Options it takes: {options}.', { options:joinList(takes) }) : ''].filter(Boolean).join(' ');
+    const fields = `list="cfgFields${index}" spellcheck="false"`;
+    const conditions = entry.whereMode === 'json'
+      ? `<textarea class="pp-input code" data-in="whereJson" spellcheck="false" aria-label="${esc(t('cfg_filter', 'Which rows'))}">${esc(entry.whereJson)}</textarea>${CONDITION_OPERATORS.length ? core.ui.button({ label:t('cfg_as_rows', 'Edit as rows'), icon:'fa-list', tone:'quiet', attrs:'data-in-where-mode="rules"' }) : ''}`
+      : `${entry.rules.map((rule) => { const kind = operatorEntry(rule.operator)?.[2] || 'one'; return `<div class="fmp-set-grid three" data-in-cond>${input(`data-c="field" ${fields} aria-label="${esc(t('cfg_field', 'Field'))}"`, rule.field, 'assignee_key')}${select('data-c="operator" data-pay-rerender', operatorChoices(rule.operator), rule.operator, t('cfg_condition', 'Condition'))}${kind === 'none' ? '<span></span>' : input(`data-c="value" spellcheck="false" aria-label="${esc(kind === 'list' ? t('cfg_values', 'Values, comma separated') : t('cfg_value', 'Value'))}"`, rule.value, kind === 'time' ? 'now-30d' : '$payee.key')}${remove('data-in-remove-cond', t('cfg_remove', 'Remove'))}</div>`; }).join('')}
+        <div class="fmp-set-adds">${core.ui.button({ label:t('cfg_add_condition', 'Add a condition'), icon:'fa-plus', tone:'quiet', attrs:'data-in-add-cond' })}${entry.rules.length > 1 ? select('data-in="match"', [['all', t('cfg_match_all', 'All of them')], ['any', t('cfg_match_any', 'Any of them')]], entry.match, t('cfg_match', 'How conditions combine')) : ''}${core.ui.button({ label:t('cfg_as_json', 'Edit as JSON'), icon:'fa-code', tone:'quiet', attrs:'data-in-where-mode="json"' })}</div>`;
+    const summary = named ? `${text(entry.export).replace(/_/g, ' ')}${entry.rules.length ? ` \u00b7 ${t('cfg_conditions_count', '{count} conditions', { count:entry.rules.length })}` : ''}` : '';
+    return `<div class="fmp-set-input" data-rule-input="${index}" data-key="input-${index}">
+      <div class="fmp-set-input-head"><button type="button" class="fmp-fold" data-fold="input-${index}" aria-expanded="${open}">${icon('fa-chevron-right')}<b>${esc(text(entry.name, t('cfg_input_n', 'Input {name}', { name:index + 1 })))}</b><small>${esc(summary)}</small></button><div class="fmp-folded${open ? ' open' : ''}"${open ? '' : ' inert'}><div class="fmp-set-inner">
+        <div class="fmp-set-grid">${field(t('cfg_formula_name', 'Name in the formula'), input('data-in="name" spellcheck="false" maxlength="60"', entry.name, 'projects'))}${PAY_SOURCES.length ? field(t('cfg_collection', 'Reads'), select('data-in="source" data-pay-rerender', sources, custom ? '__custom__' : text(source?.id)), { why:about }) : ''}${custom ? `${field(t('cfg_published_by', 'Published by'), input('data-in="provider" spellcheck="false"', entry.provider, 'payroll'))}${field(t('cfg_collection_name', 'Collection'), input('data-in="export" spellcheck="false"', entry.export, 'project_records'))}` : ''}${field(t('cfg_row_limit', 'Most rows'), input('type="number" min="1" max="5000" step="1" data-in="limit"', entry.limit, t('cfg_default', 'Default')))}${split ? '' : field(t('cfg_date_field', 'Date field'), input(`data-in="date" ${fields}`, entry.date, record ? t('cfg_optional', 'Optional') : 'clocked_out_at'), { why:record ? '' : t('cfg_date_field_why', 'Rows are grouped into periods by this date. Without one the input arrives whole as shared.') })}</div>
+        <datalist id="cfgFields${index}">${array(source?.fields).map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>
+        ${!split && record ? `<label class="fmp-set-check"><input type="radio" name="cfgPrimary" data-in="primary"${entry.primary ? ' checked' : ''}><span>${esc(t('cfg_primary', 'One earning per row'))}</span></label>` : ''}
+        <h4${tip(t('cfg_filter_why', '$payee.key, $payee.type and $payee.id stand for the payee; $members.keys and $members.ids for the members of a group.'))}>${esc(t('cfg_filter', 'Which rows'))}${icon('fa-circle-info')}</h4>${conditions}
+        ${split ? splitInputMarkup(entry, index, fields) : ''}
+        <h4>${esc(t('cfg_options', 'Options'))}</h4>${entry.args.map((arg) => `<div class="fmp-set-grid two" data-in-arg>${input(`data-a="key" spellcheck="false" aria-label="${esc(t('cfg_option', 'Option'))}"`, arg.key, 'facts')}${input(`data-a="value" spellcheck="false" aria-label="${esc(t('cfg_value', 'Value'))}"`, arg.value, 'true')}${remove('data-in-remove-arg', t('cfg_remove', 'Remove'))}</div>`).join('')}
+        <div class="fmp-set-adds">${core.ui.button({ label:t('cfg_add_option', 'Add an option'), icon:'fa-plus', tone:'quiet', attrs:'data-in-add-arg' })}${core.ui.button({ label:t('cfg_remove_input', 'Remove this input'), icon:'fa-trash-can', tone:'quiet', attrs:'data-rule-remove-input' })}</div>
+      </div></div></div>
+    </div>`;
+  }
+  function splitInputMarkup(entry, index, fields){
+    const window = entry.window;
+    return `<h4${tip(t('cfg_member_why', 'The field naming the member (organization_user:<id>) a row is about. Rows about anyone who did not share the earning are left out.'))}>${esc(t('cfg_member', 'Member field'))}${icon('fa-circle-info')}</h4>${input(`data-in="member" ${fields} aria-label="${esc(t('cfg_member', 'Member field'))}"`, entry.member, 'assignee_key')}
+      <h4${tip(t('cfg_matches_why', 'Each row field must equal that value of the earning, such as the job it was earned on. An earning without that value gets no rows.'))}>${esc(t('cfg_matches', 'Rows of the same earning'))}${icon('fa-circle-info')}</h4>${entry.matches.map((match) => `<div class="fmp-set-grid two" data-in-match>${input(`data-m="field" ${fields} aria-label="${esc(t('cfg_field', 'Field'))}"`, match.field, 'project_id')}${input(`data-m="token" list="cfgEarningTokens" spellcheck="false" aria-label="${esc(t('cfg_equals_earning', 'Equals the earning\u2019s'))}"`, match.token, '$earning.project_id')}${remove('data-in-remove-match', t('cfg_remove', 'Remove'))}</div>`).join('')}
+      ${entry.matches.length < 4 ? `<div class="fmp-set-adds">${core.ui.button({ label:t('cfg_add_match', 'Match a field'), icon:'fa-plus', tone:'quiet', attrs:'data-in-add-match' })}</div>` : ''}
+      <label class="fmp-set-check"${tip(t('cfg_window_why', 'A row is in when the span from its start to its end touches the window. With an end field each row also carries the exact seconds inside it.'))}>${switchMarkup('data-in="window_on" data-pay-rerender', window.on)}<span>${esc(t('cfg_window', 'Only rows that touch the earned day'))}</span></label>
+      ${window.on ? `<div class="fmp-set-grid">${field(t('cfg_window_start', 'Start field'), input(`data-in="window_start" ${fields}`, window.start, 'from'))}${field(t('cfg_window_end', 'End field'), input(`data-in="window_end" ${fields}`, window.end, t('cfg_optional', 'Optional')))}${field(t('cfg_window_from', 'The window starts'), select('data-in="window_from" data-pay-rerender', [['day', t('cfg_window_day', 'When the earned day starts')], ['days', t('cfg_window_days', 'Some days before')], ['any', t('cfg_window_any', 'At any time before')]], window.from))}${window.from === 'days' ? field(t('cfg_window_count', 'Days before'), input('type="number" min="0" max="3660" step="1" data-in="window_days"', window.days)) : ''}</div>` : ''}`;
+  }
+  const inputsMarkup = (draft, open, record, split) => `<h4>${esc(t('cfg_inputs', 'What it reads'))}</h4>${draft.inputs.map((entry, index) => inputMarkup(entry, index, open.has(`input-${index}`), record, split)).join('')}
+    ${draft.inputs.length < 8 ? `<div class="fmp-set-adds">${core.ui.button({ label:t('cfg_add_input', 'Add an input'), icon:'fa-plus', tone:'quiet', attrs:'data-rule-add-input' })}</div>` : ''}`;
+  const formulaMarkup = (attrs, code, why, placeholder = '') => `<h4${tip(why)}>${esc(t('cfg_formula', 'Formula'))}${icon('fa-circle-info')}</h4><textarea class="pp-input code tall" ${attrs} spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="${esc(t('cfg_formula', 'Formula'))}" placeholder="${esc(placeholder)}">${esc(code)}</textarea>`;
+
+  function ruleAdvanced(draft, open){
+    const record = draft.grain !== 'period';
+    const always = `<label class="fmp-set-check"${tip(t('cfg_always_why', 'Even when nothing happened in it, as a salary does'))}>${switchMarkup('data-rule="always"', draft.always)}<span>${esc(t('cfg_always', 'Pay every period'))}</span></label>`;
+    return `<div class="fmp-set-grid">${field(t('cfg_kind', 'Kind of pay'), select('data-rule="kind"', ruleKindChoices(draft), draft.kind))}${field(t('cfg_grain', 'Worked out'), select('data-rule="grain" data-pay-rerender', [['record', t('cfg_grain_record', 'Once per record')], ['period', t('cfg_grain_period', 'Once per period')]], record ? 'record' : 'period'))}
+      ${record ? `${field(t('cfg_earned_at', 'Earned-date field'), input('data-rule="earned_at" spellcheck="false"', draft.earned_at, 'sold_at'), { why:t('cfg_earned_at_why', 'Holds the day it was earned. A row without it has not been earned yet.') })}${field(t('cfg_project', 'Project field'), input('data-rule="project" spellcheck="false"', draft.project, 'project_id'))}`
+    : `${field(t('cfg_period', 'Period'), select('data-rule="period" data-pay-rerender', PAY_PERIODS, draft.period), { why:t('cfg_period_why', 'Earned on the last day of the period, once that day is over') })}${draft.period === 'week' ? field(t('cfg_week_starts', 'Weeks start on'), select('data-rule="week_starts"', SEVEN.map((day) => [day, weekdayName(day)]), draft.week_starts)) : ''}`}
+      ${field(t('cfg_timezone', 'Time zone'), input('list="cfgZones" data-rule="timezone"', draft.timezone, t('cfg_timezone_schedule', 'The pay schedule\u2019s')))}</div>${record ? '' : always}<datalist id="cfgZones">${timezoneOptions(draft.timezone)}</datalist>
+      ${parametersMarkup(draft)}${inputsMarkup(draft, open, record, false)}
+      ${formulaMarkup('data-rule="code"', draft.code, record ? t('cfg_formula_record_why', 'Runs once per record. It sees unit { record, earned_at }, params, payee and shared. Return whole cents, { amount_cents, key?, description?, details? }, a list of those, or null for nothing. If it throws, that record is left unresolved, never paid as zero.') : t('cfg_formula_period_why', 'Runs once per period. It sees unit { period: { key, from, through }, rows: { input: [...] } }, params, payee and shared. Return whole cents, { amount_cents, key?, description?, details? }, a list of those, or null for nothing. If it throws, that period is left unresolved, never paid as zero.'), 'return Math.round(unit.record.contract_cents * params.rate_bps / 10000);')}`;
+  }
+  const splitAdvanced = (draft, open) => `<datalist id="cfgEarningTokens">${EARNING_TOKENS.map((token) => `<option value="${esc(token)}"></option>`).join('')}</datalist>${parametersMarkup(draft)}${inputsMarkup(draft, open, false, true)}
+    ${formulaMarkup('data-split="code"', draft.code, t('cfg_formula_split_why', 'Runs once per earning. It sees earning { rule_id, unit, project_id, earned_on, record or period, line }, members [{ key, id, name }], rows (each input\u2019s rows for this earning), params and group. Return { [member.key]: weight } or { weight, reason, details }. A member left out or given 0 gets nothing. If it throws, the earning is left unresolved, never divided as zero.'))}`;
+
+  /* The first day a version applies to. A past day is allowed, and said. */
+  function startsMarkup(kind, draft, item, drawn){
+    const day = text(draft.effective_from), replaces = array(item?.versions).some((version) => text(version?.effective_from) === day);
+    const past = parseDay(day) && day < localToday();
+    return `<div class="fmp-set-line" data-key="starts"><span>${esc(t('cfg_starts', 'Starts'))}</span><div><span class="fmp-set-date" data-patch-opaque data-key="${esc(drawn)}">${input(`type="date" data-${kind}="effective_from" data-pay-rerender aria-label="${esc(t('cfg_starts', 'Starts'))}"`, drawn)}</span>${past ? core.ui.status({ label:t('cfg_backdated', 'Backdated'), tone:'warn', tooltip:t('cfg_backdated_why', 'What was earned from that day is worked out again, and any difference is posted as a correction. Nothing already paid is changed.') }).replace('<span', '<span data-backdated') : ''}${replaces ? core.ui.status({ label:t('cfg_replaces', 'Replaces that version'), tone:'info' }) : ''}</div></div>`;
+  }
+  function historyMarkup(item, based){
+    const info = versionInfo(item);
+    return `<ul class="fmp-set-history">${[...info.versions].reverse().map((version) => {
+      const from = text(version.effective_from), state = version === info.current ? [t('cfg_in_effect', 'In effect'), 'ok'] : from > localToday() ? [t('cfg_upcoming', 'Upcoming'), 'info'] : [t('cfg_past', 'Past'), 'muted'];
+      const who = text(version.entered_by_name) ? t('cfg_entered_by', 'Entered {date} by {name}', { date:formatDay(version.entered_at), name:version.entered_by_name }) : version.entered_at ? t('cfg_entered', 'Entered {date}', { date:formatDay(version.entered_at) }) : '';
+      return `<li><b>${esc(formatDay(from))}</b>${core.ui.status({ label:state[0], tone:state[1] })}<small>${esc(who)}</small>${from === based ? `<span class="fmp-muted">${esc(t('cfg_shown', 'Shown'))}</span>` : core.ui.button({ label:t('cfg_use_version', 'Use these values'), tone:'quiet', attrs:`data-pay-base="${esc(from)}"` })}</li>`;
+    }).join('')}</ul>`;
+  }
+
+  // ---- What a change does to real people --------------------------------------------------------------------
+
+  const face = (person, size = 26) => core.kit()?.avatar?.({ name:person.name, photoUrl:person.photo, id:person.id }, { size, square:person.square }) || '';
+  function previewMarkup(preview, people, who = ''){
+    if (preview.waiting) return core.ui.state({ icon:'fa-user-clock', title:t('cfg_preview_waiting', 'Not complete yet') }).replace('<div', `<div${tip(preview.waiting)}`);
+    if (preview.error) return core.ui.state({ icon:'fa-triangle-exclamation', title:preview.error, retry:true });
+    if (!preview.result) return `<div class="fmp-set-working"><p class="fmp-set-said">${icon('fa-circle-notch fa-spin')}${esc(t('cfg_working', 'Working out what changes'))}</p>${who || core.ui.skeleton(5)}</div>`;
+    const result = object(preview.result), reached = Number(result.payee_count || 0), changes = Number(result.difference_count || 0);
+    // Roles it is given to can have nobody in them yet: they stay listed.
+    if (!reached) return `<div data-pay-preview-summary>${who ? `<p class="fmp-set-said">${esc(t('cfg_no_earnings', 'No earnings change'))}</p>${who}` : core.ui.state({ icon:'fa-user-plus', title:t('cfg_preview_nobody', 'Nobody is paid by this yet') })}</div>`;
+    const held = Number(result.held_count || 0), stuck = Number(result.unresolved_count || 0);
+    const flags = [
+      held ? core.ui.status({ label:t('cfg_preview_held', '{count} held for review', { count:held }), tone:'warn', tooltip:t('cfg_preview_held_why', 'Already in a pay run, so the change waits for a decision') }) : '',
+      stuck ? core.ui.status({ label:t('cfg_preview_stuck', '{count} not worked out', { count:stuck }), tone:'danger' }) : '',
+      result.truncated ? core.ui.status({ label:t('cfg_preview_first', 'First 200 people'), tone:'muted' }) : ''
+    ].join('');
+    const known = (id, name) => ({ id, name:text(name, people[id]?.name, id), photo:people[id]?.photo });
+    const rows = array(result.payees).slice(0, 25).map((entry) => {
+      const id = text(entry.payee?.id), own = `${text(entry.payee?.type)}:${id}`, unresolved = array(entry.unresolved);
+      // A group's split moves pay between its members: each has a row of their own under the group.
+      const lines = new Map();
+      array(entry.differences).forEach((difference) => { const key = text(difference.payee, own); if (!lines.has(key)) lines.set(key, []); lines.get(key).push(difference); });
+      const top = Math.max(1, ...[...lines.values()].flatMap((list) => [sumOf(list, 'without_change_cents'), sumOf(list, 'target_cents')]));
+      const row = (key, list, name) => {
+        const before = sumOf(list, 'without_change_cents'), after = sumOf(list, 'target_cents'), pays = [...new Set(list.map((difference) => text(difference.pay_date)).filter(Boolean))];
+        const detail = list.slice(0, 6).map((difference) => t('cfg_preview_line', '{unit}: {before} to {after}', { unit:text(difference.project_title, difference.unit), before:money(difference.without_change_cents, currency), after:money(difference.target_cents, currency) }) + (difference.handling === 'hold' ? ` (${t('cfg_held', 'held for review')})` : difference.pay_date ? `, ${t('cfg_paid_on', 'paid {date} on {schedule}', { date:formatDay(difference.pay_date), schedule:text(difference.schedule_name) })}` : '')).join('\n');
+        return `<div class="fmp-set-change"${tip(detail)}><span class="who">${face({ ...known(key.split(':').slice(1).join(':'), name), square:key.startsWith('organization_connection') })}<b>${esc(known(key.split(':').slice(1).join(':'), name).name)}</b></span><span class="sum">${money(before, currency)} ${icon('fa-arrow-right')} <b>${money(after, currency)}</b></span><i class="bar" aria-hidden="true" style="--was:${Math.round(before / top * 100)}%;--now:${Math.round(after / top * 100)}%"></i><small>${pays.length ? esc(t('cfg_paid_when', 'Paid {dates}', { dates:pays.slice(0, 2).map((date) => formatDay(date, { month:'short', day:'numeric' })).join(', ') })) : ''}</small><em class="${after < before ? 'less' : ''}">${esc(signedMoney(after - before, currency))}</em></div>`;
+      };
+      const members = [...lines.keys()].some((key) => key !== own);
+      return `<li data-pay-preview-payee="${esc(own)}" data-key="${esc(own)}">${members || !lines.size ? `<div class="fmp-set-change alone"><span class="who">${face({ ...known(id, entry.payee_name), square:entry.payee?.type === 'organization_connection' })}<b>${esc(known(id, entry.payee_name).name)}</b></span></div>` : ''}${[...lines].map(([key, list]) => row(key, list, key === own ? entry.payee_name : '')).join('')}${unresolved.length ? core.ui.status({ label:t('cfg_not_worked_out', 'Not worked out'), tone:'danger', tooltip:text(unresolved[0].reason) }) : ''}${samplesMarkup(entry.samples, known)}</li>`;
+    }).join('');
+    const more = array(result.payees).length - 25;
+    return `<div class="fmp-set-figures" data-pay-preview-summary>${core.ui.figure({ label:t('cfg_people', 'People'), value:String(reached) })}${core.ui.figure({ label:t('cfg_earnings_changed', 'Earnings changed'), value:String(changes) })}${core.ui.figure({ label:t('cfg_total_change', 'In total'), value:changes ? signedMoney(result.change_cents, currency) : t('cfg_no_change', 'No change') })}</div>${flags ? `<div class="fmp-set-flags">${flags}</div>` : ''}
+      ${rows ? `<ul class="fmp-set-changes">${rows}</ul>` : `<div class="fmp-set-still">${who}</div>`}${more > 0 ? `<p class="fmp-muted">${esc(t('cfg_and_more', 'and {count} more', { count:more }))}</p>` : ''}`;
+  }
+  const sumOf = (list, key) => list.reduce((total, entry) => total + (Number(entry[key]) || 0), 0);
+  /* How a split would divide a group's latest earnings: a bar per member, with why on hover. */
+  function samplesMarkup(samples, known){
+    return array(samples).map((sample) => Object.entries(object(sample.lines)).map(([key, line]) => {
+      const total = Number(line.total_weight || 0);
+      const shares = array(line.shares).map((share) => { const person = known(share.id), part = total ? Math.round(Number(share.weight || 0) / total * 1000) / 10 : 0; return `<div class="fmp-set-share"${tip(share.reason)}>${face(person, 22)}<b>${esc(person.name)}</b><span>${part}%</span><em>${money(share.cents, currency)}</em><i aria-hidden="true" style="--part:${part}%"></i></div>`; }).join('');
+      return `<div class="fmp-set-sample" data-split-sample="${esc(sample.unit)}:${esc(key)}"><header><span>${esc(formatDay(sample.earned_on))}</span><b>${money(line.amount_cents, currency)}</b></header>${shares || `<p class="fmp-muted">${esc(t('cfg_nobody_shares', 'Nobody would get a share'))}</p>`}</div>`;
+    }).join('')).join('');
+  }
+
+  // ---- The page --------------------------------------------------------------------------------------------
+
   function mount(host, options = {}){
     if (!host) return null;
     if (host._firstMatePayrollSettings?.destroy) return host._firstMatePayrollSettings;
-    injectCss();
+    core = root.FirstMatePayrollCore;
+    core.ensureStyles();
     host.dataset.payrollSettingsMounted = '1';
     const orgId = text(options.orgId, APP.userOrgId);
-    const branchId = text(options.branchId, APP.userBranchId, 'default');
     const toast = typeof options.showToast === 'function' ? options.showToast : (() => {});
     const onBack = typeof options.onBack === 'function' ? options.onBack : null;
-    // Inside the Payroll app its own header names the page, so this one is left out.
     const embedded = options.embedded === true;
     const routeTab = text(options.routeTab, 'company_settings');
-    // In a window over an app (Payroll's gear, AppChrome.settingsModal) the page's route stays the app's: choosing a
+    // In a window over an app (Payroll's gear, AppChrome.settingsModal) the page's route stays the app's: opening a
     // schedule changes nothing in it, and options.scheduleId names the one to open with.
     const routed = options.routed !== false;
     const routeHandlerId = text(options.routeHandlerId, `payroll-settings-view:${routeTab}:${++mountSequence}`);
     const client = payrollClient(orgId);
-    let destroyed = false;
-    let unregisterRoute = null;
-    const initialRoute = object(root.Portal?.navigation?.read?.());
+    const { ui } = core;
+    let destroyed = false, unregisterRoute = null, working = false, timer = 0;
     const state = {
-      loading:true,
+      loading:true, error:'', section:'schedules',
+      // What the lists need besides the schedules: the words for kinds of pay, and who is paid on which schedule.
+      words:false, company:false,
       schedules:[],
       // The organization's pay default, which holds the schedule the company pays on; null until it has loaded.
-      orgDefault:null,
-      whenError:'',
-      whenPicked:{},
-      whenFrom:'',
-      error:'',
-      notice:'',
-      noticeTone:'',
-      addingSchedule:false,
-      selectedScheduleId:routed ? text(initialRoute.settingsEntity) : text(options.scheduleId),
-      section:'schedules',
-      pay:{ loaded:false, loading:false, error:'', rules:[], plans:[], splits:[] },
-      payOpen:new Set(),
-      payEditor:null
+      orgDefault:null, whenError:'', whenPicked:{}, whenFrom:'', whenDrawn:'', whenSaid:null,
+      payrollSettings:null, payKinds:[],
+      pay:{ loaded:false, error:'', rules:[], plans:[], splits:[], setups:[], defaults:[], people:{} },
+      open:new Set(), fresh:''
     };
 
-    const controller = {
-      destroy(){
-        destroyed = true;
-        unregisterRoute?.();
-        delete host.dataset.payrollSettingsMounted;
-        delete host._firstMatePayrollSettings;
-      },
-      refresh(){ return load(true); }
-    };
-    host._firstMatePayrollSettings = controller;
+    // Inside the settings window this fills it: the window's own padding and scrolling would frame every page twice.
+    const windowBody = host.closest('.fm-settings-modal-body');
+    windowBody?.classList.add('fmp-set-window');
+    host.innerHTML = '<div class="fmp fmp-set"><div class="fmp-set-pages"></div></div>';
+    const rootEl = host.firstElementChild;
+    const pages = ui.slides(rootEl.firstElementChild);
+    // One bar, never two: in the window it is the window's own.
+    const windowBar = embedded ? windowBody?.closest('.fm-settings-modal')?.querySelector('.fm-settings-modal-bar') : null;
+    pages.first.innerHTML = `${windowBar ? '' : '<div class="fmp-set-bar"></div>'}<main></main>`;
+    const main = pages.first.lastElementChild, bar = windowBar ? document.createElement('div') : pages.first.firstElementChild;
+    if (windowBar) { bar.className = 'fmp-set-head'; windowBar.append(bar); rootEl.classList.add('in-window'); }
+    let editor = null, formId = 0;
 
-    function setNotice(message, tone = ''){
-      state.notice = text(message);
-      state.noticeTone = tone;
+    const saved = (message) => toast(t('cfg_saved', 'Saved'), message, true);
+    const failed = (error, message) => toast(message, text(error?.message), false);
+    // Payroll's screens read their settings again (rates, schedules, whether a run needs approval).
+    const tellPayroll = () => root.dispatchEvent(new Event('fm:payroll:settings'));
+
+    // ---- Reads ----------------------------------------------------------------------------------------------
+
+    const payItem = (kind, id) => (kind === 'plan' ? state.pay.plans : kind === 'split' ? state.pay.splits : state.pay.rules).find((item) => item.id === id) || null;
+    const byName = (items) => [...items].sort((left, right) => (left.status === 'archived') - (right.status === 'archived') || text(left.name).localeCompare(text(right.name)));
+    const activeSchedules = () => byName(state.schedules).filter((schedule) => schedule.status !== 'archived');
+
+    async function loadSchedules(){
+      const result = await client.listSchedules({ includeArchived:true });
+      state.schedules = rows(result, 'schedules').map((item) => ({ ...object(item) }));
+      currency = text(state.schedules.find((schedule) => schedule.status !== 'archived')?.currency, 'USD');
     }
-
-    function sortedSchedules(){
-      return [...state.schedules].sort((left,right) => (left.status === 'archived') - (right.status === 'archived') || text(left.name).localeCompare(text(right.name)));
+    // The company's schedule choice fails on its own: schedules can still be edited without it.
+    async function loadOrganizationDefault(){
+      try {
+        const value = object(await client.organizationDefault());
+        state.whenError = '';
+        state.orgDefault = { ...value, entries:array(value.entries), schedules:array(value.schedules) };
+      } catch (error) { state.orgDefault = null; state.whenError = text(error?.message, t('cfg_default_failed', 'The company\u2019s pay schedule could not be loaded.')); }
     }
-
-    function ensureSelectedSchedule(preferredId = ''){
-      const requested = text(preferredId, state.selectedScheduleId);
-      const schedules = sortedSchedules();
-      state.selectedScheduleId = schedules.some((schedule) => schedule.id === requested)
-        ? requested
-        : text(schedules.find((schedule) => schedule.status !== 'archived')?.id, schedules[0]?.id);
-      return state.schedules.find((schedule) => schedule.id === state.selectedScheduleId) || null;
+    async function loadVocabulary(){
+      const vocabulary = await client.vocabulary();
+      if (!vocabulary) return;
+      state.payKinds = array(vocabulary.pay_kinds);
+      applyVocabulary(vocabulary);
     }
-
-    function selectedSchedule(){
-      return state.addingSchedule ? null : ensureSelectedSchedule();
+    /* The schedules draw first; the rest is filled in as it comes. */
+    // Plans, rules and splits fail on their own, so one place never hides another.
+    async function loadPay(){
+      const pay = root.PayrollAPI?.pay;
+      const optional = (read) => typeof read === 'function' ? Promise.resolve().then(() => read(orgId)).catch(() => null) : Promise.resolve(null);
+      try {
+        if (typeof pay?.rules !== 'function' || typeof pay?.plans !== 'function') throw new Error(t('cfg_pay_unavailable', 'Pay plans are not available here.'));
+        const [rules, plans, sources, splits, setups, defaults, directory] = await Promise.all([pay.rules(orgId), pay.plans(orgId), optional(pay.ruleSources), optional(pay.splitRules), optional(pay.setups), optional(pay.defaults), optional((id) => root.PayrollAPI.published?.read?.(id, 'directory'))]);
+        PAY_SOURCES = array(sources).map((source) => ({ ...object(source), id:text(source?.id, `${text(source?.provider)}.${text(source?.export)}`) })).filter((source) => source.provider && source.export);
+        const listed = (value, ...keys) => rows(value, ...keys).map((item) => ({ ...object(item) })).filter((item) => item.id);
+        const users = [...array(directory?.users), ...array(directory?.resource_groups), ...array(directory?.connections)].map((user) => [text(user.id), { name:text(user.name, user.display_name, [user.first_name, user.last_name].filter(Boolean).join(' '), user.id), photo:text(user.photo_url, user.avatar_url) }]);
+        Object.assign(state.pay, { rules:listed(rules, 'rules', 'pay_rules'), plans:listed(plans, 'plans', 'pay_plans'), splits:listed(splits, 'split_rules', 'pay_split_rules'), setups:array(setups), defaults:array(defaults), people:Object.fromEntries(users), groups:array(directory?.resource_groups), loaded:true, error:'' });
+      } catch (error) { state.pay.error = text(error?.message, t('cfg_pay_failed', 'Pay plans could not be loaded.')); }
     }
+    async function load(){
+      if (destroyed || !orgId) { state.loading = false; draw(); return; }
+      state.error = '';
+      // Payroll has usually read the schedules already.
+      const known = array(core.store(orgId).get('schedules'));
+      if (state.loading && known.length) { state.schedules = known.map((item) => ({ ...object(item) })); state.loading = false; draw(); }
+      const again = () => { if (!destroyed && !state.loading) draw(); };
+      const words = loadVocabulary().then(() => { state.words = true; });
+      const rest = [
+        Promise.all([loadPay(), words]).then(again),
+        Promise.all([loadOrganizationDefault(), words, client.settings().then((value) => { state.payrollSettings = value; })]).then(() => { state.company = true; again(); })
+      ];
+      try { await loadSchedules(); }
+      catch (error) { if (!state.schedules.length) state.error = text(error?.message, t('cfg_load_failed', 'Payroll settings could not be loaded.')); }
+      if (destroyed) return;
+      state.loading = false;
+      draw();
+      if (wanted && !editor) openSchedule(wanted);
+      wanted = '';
+      await Promise.all(rest);
+    }
+    // The schedule a link asked for, opened once.
+    let wanted = routed ? text(object(root.Portal?.navigation?.read?.()).settingsEntity) : text(options.scheduleId);
 
-    // How the company uses a schedule today: its default, or the kinds of earning it pays.
-    function scheduleUseMarkup(scheduleId){
-      const today = localToday();
-      const stored = array(state.orgDefault?.schedules);
+    // ---- Pay days ---------------------------------------------------------------------------------------------
+
+    /* How the company uses a schedule today: its default, or the kinds of earning it pays. */
+    function scheduleUse(scheduleId){
+      const today = localToday(), stored = array(state.orgDefault?.schedules);
       const known = [...EARNING_KINDS, ...Object.entries(EARNING_KIND_LABELS).filter(([kind]) => !EARNING_KINDS.some(([id]) => id === kind))];
       const kinds = known.filter(([kind]) => choiceOn(stored, kind, today)?.schedule_id === scheduleId);
-      if (kinds.some(([kind]) => kind === '*')) return '<span class="pycfg-pill" data-schedule-use title="The company pays on this schedule">Default</span>';
-      return kinds.length ? `<span class="pycfg-pill" data-schedule-use title="The company pays these on this schedule">${esc(kinds.map(([, label]) => label).join(', '))}</span>` : '<span></span>';
+      if (!kinds.length) return '';
+      return `<span class="fmp-tag" data-schedule-use>${esc(kinds.some(([kind]) => kind === '*') ? t('cfg_default_schedule', 'Default') : kinds.map(([, label]) => label).join(', '))}</span>`;
     }
-
-    // Whether a pay run needs named approvers before it is marked entered or paid. A small company turns it off.
-    // Kinds of pay the company offers. Off hides the kind everywhere pay is set up; it never stops a rule that already
-    // pays it, and those rules are named so nobody is surprised (docs/architecture/pay-rules.md, Kinds of pay offered).
-    function payKindsMarkup(){
-      const switches = array(state.payKinds);
-      if (!switches.length) return '';
-      const names = { commission:['Commission pay', 'Pay rules, schedules and reports can pay commission.'], piece_rate:['Piece-rate pay', 'Pay rules, schedules and reports can pay per unit of work.'] };
-      return `<div class="pycfg-kinds" data-pay-kinds>${switches.map((item) => {
-        const [label, tip] = names[item.kind] || [humanized(item.kind), ''];
-        const paying = array(item.rules_paying);
-        const warn = !item.enabled && paying.length ? `<small class="pycfg-kinds-warn" data-pay-kind-warn><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Still paid by ${esc(paying.map((rule) => text(rule.name, rule.id)).join(', '))}. Turning it off only stops offering it.</small>` : '';
-        return `<label class="pycfg-approval" title="${esc(tip)}"><input type="checkbox" data-pay-kind="${esc(item.kind)}" ${item.enabled ? 'checked' : ''} ${state.savingPayKinds ? 'disabled' : ''}><span><strong>${esc(label)}</strong>${warn}</span></label>`;
-      }).join('')}</div>`;
+    function scheduleRow(schedule){
+      const archived = schedule.status === 'archived', dates = archived ? [] : nextPayDates(schedule.recurrence, localToday(), 4);
+      return `<li data-key="${esc(schedule.id)}"><button type="button" class="fmp-set-row schedule${archived ? ' archived' : ''}${state.fresh === schedule.id ? ' fresh' : ''}" data-select-schedule="${esc(schedule.id)}">
+        <span class="name"><b>${esc(schedule.name)}</b><small>${esc(recurrenceSummary(schedule.recurrence, { brief:true }))}</small></span>${scheduleUse(schedule.id)}
+        <span class="fmp-set-leaves">${dates.map((date, index) => leaf(date, !index)).join('')}</span>${icon('fa-chevron-right')}</button></li>`;
     }
-
+    const whenFrom = () => (parseDay(state.whenFrom) ? state.whenFrom : localToday());
+    /* Which schedule pays whom: one for everyone, and any kind of pay that has its own. */
+    function whenMarkup(){
+      const stored = array(state.orgDefault?.schedules), from = whenFrom(), active = activeSchedules();
+      const scheduleName = (id) => text(state.schedules.find((schedule) => schedule.id === id)?.name, t('cfg_gone_schedule', 'A schedule that no longer exists'));
+      const row = (kind, label, fallback) => {
+        const current = choiceOn(stored, kind, from);
+        const picked = kind in state.whenPicked ? state.whenPicked[kind] : text(current?.schedule_id);
+        const choices = [['', fallback], ...active.map((schedule) => [schedule.id, schedule.name]), ...(picked && !active.some((schedule) => schedule.id === picked) ? [[picked, t('cfg_archived_name', '{name} (archived)', { name:scheduleName(picked) })]] : [])];
+        const later = stored.filter((choice) => choiceKind(choice) === kind && text(choice.effective_from) > from).sort((left, right) => text(left.effective_from).localeCompare(text(right.effective_from)))[0];
+        // A choice that has been ended says what follows it, or the change would not show until its day.
+        const next = later ? [scheduleName(later.schedule_id), later.effective_from] : current?.effective_through ? [fallback, core.addDays(current.effective_through, 1)] : null;
+        const since = [
+          current ? t('cfg_when_since', 'On {schedule} since {date}', { schedule:scheduleName(current.schedule_id), date:formatDay(current.effective_from) }) : '',
+          current?.timing_basis === 'completed' ? t('cfg_when_completed', 'counted when the job is completed') : current?.timing_basis ? t('cfg_when_worked', 'counted when the work is done') : '',
+          current?.clawback_cap_percent != null ? t('cfg_when_cap', 'at most {percent}% of a check taken back', { percent:Number(current.clawback_cap_percent) }) : ''
+        ].filter(Boolean).join(', ');
+        return `<div class="fmp-set-line${kind === '*' ? ' main' : ''}" data-when-kind="${esc(kind)}" data-key="when-${esc(kind)}"><span${tip(since)}>${esc(label)}</span><div>${select(`data-when-schedule${state.orgDefault ? '' : ' disabled'}`, choices, picked, t('cfg_schedule_for', 'Pay schedule for {kind}', { kind:lowerFirst(label) }))}${next ? `<small>${esc(t('cfg_when_later', '{schedule} from {date}', { schedule:next[0], date:formatDay(next[1]) }))}</small>` : ''}</div></div>`;
+      };
+      // A kind no longer offered keeps its row while the company still has a choice for it, so nothing is dropped unseen.
+      const off = Object.entries(EARNING_KIND_LABELS).filter(([kind]) => kind !== '*' && !EARNING_KINDS.some(([id]) => id === kind) && stored.some((choice) => choiceKind(choice) === kind));
+      const kinds = [...EARNING_KINDS.filter(([kind]) => kind !== '*'), ...off];
+      const own = kinds.filter(([kind]) => text(choiceOn(stored, kind, from)?.schedule_id)).length;
+      const changed = whenChanged(), past = from < localToday();
+      return `<form class="fmp-set-when" data-when-form data-key="when" novalidate><h3>${esc(t('cfg_who_when', 'Who is paid on which'))}</h3>
+        ${state.whenError ? `<p class="fmp-set-said bad">${esc(state.whenError)}</p>` : ''}
+        ${row('*', t('cfg_everyone', 'Everyone'), t('cfg_not_chosen', 'Not chosen yet'))}
+        ${fold(state.open, 'kinds', t('cfg_other_kinds', 'Another schedule for one kind of pay'), kinds.map(([kind, label]) => row(kind, label, t('cfg_same', 'Same as everyone'))).join(''), { count:own })}
+        <div class="fmp-folded${changed ? ' open' : ''}"${changed ? '' : ' inert'}><div><div class="fmp-set-save"><span>${esc(t('cfg_from', 'From'))}</span><span class="fmp-set-date" data-patch-opaque data-key="${esc(state.whenDrawn || from)}">${input(`type="date" data-when-from aria-label="${esc(t('cfg_from', 'From'))}"`, state.whenDrawn || from)}</span>${past ? ui.status({ label:t('cfg_backdated', 'Backdated'), tone:'warn', tooltip:t('cfg_when_past_why', 'What is already on a pay run stays on the schedule it was posted on') }) : ''}<i></i>${ui.button({ label:t('cancel', 'Cancel'), tone:'quiet', attrs:'data-when-cancel' })}<button type="submit" class="fmp-btn primary"><span>${esc(t('save', 'Save'))}</span></button></div></div></div>
+      </form>`;
+    }
+    const whenChanged = () => {
+      if (!state.orgDefault) return false;
+      const stored = state.orgDefault.schedules, from = whenFrom();
+      return JSON.stringify(scheduleChoicesFrom(stored, state.whenPicked, from)) !== JSON.stringify(scheduleChoicesFrom(stored, {}, from));
+    };
     function approvalMarkup(){
       if (!state.payrollSettings) return '';
       const on = state.payrollSettings.approval_required !== false;
-      return `<label class="pycfg-approval" data-approval-setting title="${esc(on ? 'Each pay run is approved by the people you name, then made final, before it is marked entered or paid.' : 'A pay run goes from draft to entered to paid with no approval step. You can still ask someone to approve one.')}"><input type="checkbox" data-approval-required ${on ? 'checked' : ''} ${state.savingSettings ? 'disabled' : ''}><span><strong>Pay runs need approval</strong></span></label>`;
+      return `<label class="fmp-set-switch" data-approval-setting data-key="approval"${tip(on ? t('cfg_approval_on_tip', 'The people you name approve each pay run before it is submitted or paid') : t('cfg_approval_off_tip', 'A pay run can be submitted and paid as soon as it is drafted'))}><span>${esc(t('cfg_approval', 'Pay runs need approval'))}</span>${switchMarkup('data-approval-required', on)}</label>`;
+    }
+    function schedulesMarkup(){
+      const live = activeSchedules(), archived = byName(state.schedules).filter((schedule) => schedule.status === 'archived');
+      if (!state.schedules.length) return ui.state({ icon:'fa-calendar-plus', title:t('cfg_no_schedules', 'No pay schedules yet'), action:ui.button({ label:t('cfg_new_schedule', 'New schedule'), icon:'fa-plus', tone:'primary', attrs:'data-add-schedule' }) });
+      return `<div class="fmp-set-two" data-key="schedules"><section><ul class="fmp-set-list">${live.map(scheduleRow).join('')}</ul>${archived.length ? fold(state.open, 'archived-schedules', t('cfg_archived', 'Archived'), `<ul class="fmp-set-list">${archived.map(scheduleRow).join('')}</ul>`, { count:archived.length }) : ''}</section><aside>${state.company ? `${whenMarkup()}${approvalMarkup()}` : ui.skeletonRows(2)}</aside></div>`;
     }
 
-    function scheduleBarMarkup(){
-      const schedules = sortedSchedules();
-      return `<section class="pycfg-schedule-bar"><div class="pycfg-schedule-bar-head"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_9cbe6bfc19fa8f","Pay schedules") ?? "Pay schedules")}</strong><button class="pycfg-btn primary pycfg-add-schedule" type="button" data-add-schedule ${String(state.addingSchedule ? 'disabled' : '')}><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_2503a15c876890"," New schedule") ?? " New schedule")}</button></div><div class="pycfg-schedule-scroll">${String(schedules.map((schedule) => `<button class="pycfg-schedule-choice ${!state.addingSchedule && schedule.id === state.selectedScheduleId ? 'active' : ''} ${schedule.status === 'archived' ? 'archived' : ''}" type="button" data-select-schedule="${esc(schedule.id)}"><i class="fas fa-calendar-days"></i><span><strong>${esc(schedule.name)}</strong><small>${esc(frequencyLabel(schedule))} · ${esc(delayLabel(schedule))}</small></span>${scheduleUseMarkup(schedule.id)}</button>`).join(''))}</div></section>`;
-    }
-
-    // The organization's schedule choices as they are being edited: what is stored, with what has been picked and not saved yet on top.
-    function collectWhen(){
-      const form = host.querySelector('[data-when-form]');
-      if (!form) return;
-      const from = text(form.querySelector('[data-when-from]')?.value);
-      if (from) state.whenFrom = from;
-      form.querySelectorAll('[data-when-kind]').forEach((row) => { state.whenPicked[row.dataset.whenKind] = text(row.querySelector('[data-when-schedule]')?.value); });
-    }
-
-    function whenPanelMarkup(){
-      const stored = array(state.orgDefault?.schedules);
-      const from = parseDay(state.whenFrom) ? state.whenFrom : localToday();
-      const active = sortedSchedules().filter((schedule) => schedule.status !== 'archived');
-      const scheduleName = (id) => text(state.schedules.find((schedule) => schedule.id === id)?.name, 'a schedule that no longer exists');
-      const row = (kind, label, fallback) => {
-        const current = choiceOn(stored, kind, from);
-        const picked = Object.prototype.hasOwnProperty.call(state.whenPicked, kind) ? state.whenPicked[kind] : text(current?.schedule_id);
-        const options = [['', fallback], ...active.map((schedule) => [schedule.id, schedule.name]), ...(picked && !active.some((schedule) => schedule.id === picked) ? [[picked, `${scheduleName(picked)} (archived)`]] : [])];
-        const later = stored.filter((choice) => choiceKind(choice) === kind && text(choice.effective_from) > from).sort((left, right) => text(left.effective_from).localeCompare(text(right.effective_from)))[0];
-        const notes = [
-          current ? `On ${scheduleName(current.schedule_id)} since ${formatDay(current.effective_from)}` : '',
-          current?.timing_basis ? `recognized when ${current.timing_basis === 'completed' ? 'the job is completed' : 'the work is performed'}` : '',
-          current?.clawback_cap_percent != null ? `clawbacks capped at ${Number(current.clawback_cap_percent)}% of a check` : '',
-          later ? `changes to ${scheduleName(later.schedule_id)} on ${formatDay(later.effective_from)}` : ''
-        ].filter(Boolean).join(', ');
-        return `<label class="pycfg-when-row ${kind === '*' ? 'main' : ''}" data-when-kind="${esc(kind)}"><span class="pycfg-when-copy"><strong>${esc(label)}</strong><small>${esc(notes || (kind === '*' ? 'Every kind of earning, unless one below has its own schedule.' : 'Paid with everything else.'))}</small></span><select class="pycfg-select" data-when-schedule aria-label="Pay schedule for ${esc(label.toLowerCase())}" ${state.orgDefault ? '' : 'disabled'}>${optionsMarkup(options, picked)}</select></label>`;
-      };
-      // A kind no longer offered keeps its row while the company still has a choice for it, so nothing is dropped unseen.
-      const chosenOff = Object.entries(EARNING_KIND_LABELS).filter(([kind]) => kind !== '*' && !EARNING_KINDS.some(([id]) => id === kind) && array(state.orgDefault?.schedules).some((choice) => text(choice?.earning_kind) === kind));
-      const kinds = [...EARNING_KINDS.filter(([kind]) => kind !== '*'), ...chosenOff].map(([kind, label]) => row(kind, label, 'Same as everything else')).join('');
-      const backdated = from < localToday();
-      return `<section class="pycfg-panel pycfg-when-panel" data-when-panel><header class="pycfg-panel-head"><span><small>When people are paid</small><strong>The company's pay schedule</strong></span></header>
-        <form class="pycfg-panel-body pycfg-stack" data-when-form>
-          ${state.whenError ? `<div class="pycfg-warn"><i class="fas fa-triangle-exclamation"></i> ${esc(state.whenError)}</div>` : ''}
-          ${active.length ? '' : '<div class="pycfg-help">Create a pay schedule first. Then choose here which one the company pays on.</div>'}
-          ${row('*', 'Everyone', 'Not chosen yet')}
-          <div class="pycfg-when-group"><span>A different schedule for one kind of earning</span>${kinds}</div>
-          <div class="pycfg-grid two"><label class="pycfg-field"><span>Starting</span><input class="pycfg-input" type="date" data-when-from value="${esc(from)}" required></label></div>
-          <small class="pycfg-help" data-when-note>${backdated ? `${esc(formatDay(from))} is in the past. Earnings already posted keep the schedule they were posted on; earnings earned from that day and posted from now on use this choice.` : 'Applies to earnings earned from this day. Earnings already posted keep the schedule they were posted on.'} Work from before any schedule was chosen is paid on today's choice.</small>
-          <small class="pycfg-help">A role, a type of group or outside company, or one person can be paid on a different schedule. That is set where people are managed, and the most specific choice wins over the company's.</small>
-          <div class="pycfg-actions"><span class="pycfg-form-status" data-form-status></span><button class="pycfg-btn primary" type="submit" ${state.orgDefault ? '' : 'disabled'}><i class="fas fa-floppy-disk"></i> Save</button></div>
-        </form></section>`;
-    }
-
-    function workspaceMarkup(){
-      if (state.addingSchedule) return `<div class="pycfg-workspace">${String(scheduleEditorMarkup({}, true))}${whenPanelMarkup()}</div>`;
-      const schedule = selectedSchedule();
-      if (!schedule) return `<div class="pycfg-empty"><i class="fas fa-calendar-plus"></i>Create your first pay schedule, then choose it as the schedule the company pays on.<div style="margin-top:12px"><button class="pycfg-btn primary" type="button" data-add-schedule><i class="fas fa-plus"></i> Create pay schedule</button></div></div>`;
-      return `<div class="pycfg-workspace">${scheduleEditorMarkup(schedule)}${whenPanelMarkup()}</div>`;
-    }
-
-    function headerMarkup(){
-      if (embedded) return '';
-      return `<header class="pycfg-head"><div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_8c72678ac87916","Payroll setup") ?? "Payroll setup")}</h3><p>Create each pay schedule and choose which one the company pays on. What people are paid is set by pay plans and pay rules.</p></div><div class="pycfg-head-actions">${String(onBack ? `<button class="pycfg-btn" type="button" data-payroll-settings-back><i class="fas fa-arrow-left"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_a1209799a6f896"," Back to payroll") ?? " Back to payroll")}</button>` : '')}<button class="pycfg-btn" type="button" data-refresh ${String(state.loading ? 'disabled' : '')}><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_4f524800833039"," Refresh") ?? " Refresh")}</button></div></header>`;
-    }
-
-    function render(){
-      if (destroyed) return;
-      if (!orgId) {
-        host.innerHTML = `<div class="pycfg">${String(headerMarkup())}<div class="pycfg-empty"><i class="fas fa-building-circle-exclamation"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_662d9ef90761e2","An organization is required to configure payroll.") ?? "An organization is required to configure payroll.")}</div></div>`;
-        bind();
-        return;
-      }
-      if (state.loading) {
-        host.innerHTML = `<div class="pycfg">${String(headerMarkup())}<div class="pycfg-loading"><i class="fas fa-spinner fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_27a9f695941148"," Loading payroll configuration...") ?? " Loading payroll configuration...")}</div></div>`;
-        bind();
-        return;
-      }
-      if (state.error) {
-        host.innerHTML = `<div class="pycfg">${String(headerMarkup())}<div class="pycfg-empty"><i class="fas fa-triangle-exclamation"></i>${String(esc(state.error))}<div style="margin-top:12px"><button class="pycfg-btn" type="button" data-retry><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_cbfbb44ff35f0f"," Try again") ?? " Try again")}</button></div></div></div>`;
-        bind();
-        host.querySelector('[data-retry]')?.addEventListener('click', () => load(true));
-        return;
-      }
-      ensureSelectedSchedule();
-      const notice = state.notice ? `<div class="pycfg-notice ${state.noticeTone === 'bad' ? 'bad' : ''}">${esc(state.notice)}</div>` : '';
-      host.innerHTML = `<div class="pycfg">${headerMarkup()}${sectionNavMarkup()}${state.section === 'pay' ? `${notice}<main>${paySectionMarkup()}</main>` : `${scheduleBarMarkup()}${approvalMarkup()}${payKindsMarkup()}${notice}<main>${workspaceMarkup()}</main>`}</div>`;
-      bind();
-      if (state.section === 'pay') bindPay();
-    }
-
-    function sectionNavMarkup(){
-      return `<nav class="pycfg-nav" aria-label="Payroll setup">${[['schedules', 'Pay schedules'], ['pay', 'Pay plans and rules']].map(([id, label]) => `<button class="${state.section === id ? 'active' : ''}" type="button" data-pay-section="${id}" aria-current="${state.section === id ? 'page' : 'false'}">${label}</button>`).join('')}</nav>`;
-    }
-
-    function payItem(kind, id){
-      return (kind === 'plan' ? state.pay.plans : kind === 'split' ? state.pay.splits : state.pay.rules).find((item) => item.id === id) || null;
-    }
-
-    function sortedPayItems(items){
-      return [...items].sort((left, right) => (left.status === 'archived') - (right.status === 'archived') || text(left.name).localeCompare(text(right.name)));
-    }
-
-    function paySectionMarkup(){
-      if (state.pay.loading && !state.pay.loaded) return `<div class="pycfg-loading"><i class="fas fa-spinner fa-spin"></i> Loading pay plans and pay rules...</div>`;
-      if (state.pay.error && !state.pay.loaded) return `<div class="pycfg-empty"><i class="fas fa-triangle-exclamation"></i>${esc(state.pay.error)}<div style="margin-top:12px"><button class="pycfg-btn" type="button" data-pay-retry><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_cbfbb44ff35f0f"," Try again") ?? " Try again")}</button></div></div>`;
-      const editor = state.payEditor;
-      if (editor && editor.kind === 'split') return splitEditorMarkup(editor.draft, payItem('split', editor.draft.id), editor.preview);
-      if (editor) return editor.kind === 'plan' ? planEditorMarkup(editor.draft, payItem('plan', editor.draft.id), state.pay.rules, editor.preview) : ruleEditorMarkup(editor.draft, payItem('rule', editor.draft.id), editor.preview);
-      // A rule of a kind the company has switched off (commission, piece rate) is not offered: it is left out of the
-      // list unless it still pays someone, and a plan made only of such rules goes with it. Nothing is deleted.
-      const offKinds = new Set(array(state.payKinds).filter((item) => !item.enabled).map((item) => text(item.kind)));
-      const stillPaying = new Set(array(state.payKinds).flatMap((item) => array(item.rules_paying).map((rule) => text(rule.id))));
-      const hiddenRule = (rule) => !stillPaying.has(rule.id) && array(rule.versions).length > 0 && array(rule.versions).every((version) => offKinds.has(text(object(version?.definition).kind, 'commission')));
-      const hiddenRules = new Set(state.pay.rules.filter(hiddenRule).map((rule) => rule.id));
-      const hiddenPlan = (plan) => { const ids = array(plan.versions).flatMap((version) => array(version?.rules).map((reference) => text(reference?.rule_id))); return ids.length > 0 && ids.every((id) => hiddenRules.has(id)); };
-      const plans = sortedPayItems(state.pay.plans.filter((plan) => !hiddenPlan(plan)));
-      const rules = sortedPayItems(state.pay.rules.filter((rule) => !hiddenRules.has(rule.id)));
-      const hiddenNote = hiddenRules.size ? `<div class="pycfg-notice" data-pay-kinds-hidden>${esc(`${hiddenRules.size} ${hiddenRules.size === 1 ? 'rule' : 'rules'} of a kind of pay that is off ${hiddenRules.size === 1 ? 'is' : 'are'} not shown. Turn on Commission pay or Piece-rate pay under Pay schedules to see ${hiddenRules.size === 1 ? 'it' : 'them'}.`)}</div>` : '';
-      return `${state.pay.error ? `<div class="pycfg-notice bad">${esc(state.pay.error)}</div>` : ''}${hiddenNote}
-        <section class="pycfg-section" data-pay-list="plans"><div class="pycfg-toolbar"><div class="pycfg-toolbar-copy"><strong>Pay plans</strong><span>A plan is a named group of pay rules with the rates it sets, so the same pay can be given to many people. Who is on which plan is set up separately.</span></div><button class="pycfg-btn primary" type="button" data-pay-new="plan"><i class="fas fa-plus"></i> New plan</button></div>
-          <div class="pycfg-list">${plans.map((plan) => planCardMarkup(plan, state.pay.rules, state.payOpen.has(`plan:${plan.id}`))).join('') || '<div class="pycfg-empty"><i class="fas fa-layer-group"></i>No pay plans yet. Group pay rules into a plan to pay the same way for many people.</div>'}</div></section>
-        <section class="pycfg-section" data-pay-list="rules"><div class="pycfg-toolbar"><div class="pycfg-toolbar-copy"><strong>Pay rules</strong><span>A rule is one formula over published data. It says what was earned and on which day. Earnings are worked out from the rules at each refresh.</span></div><button class="pycfg-btn primary" type="button" data-pay-new="rule"><i class="fas fa-plus"></i> New rule</button></div>
-          <div class="pycfg-list">${rules.map((rule) => ruleCardMarkup(rule, state.payOpen.has(`rule:${rule.id}`))).join('') || '<div class="pycfg-empty"><i class="fas fa-calculator"></i>No pay rules yet. A rule pays hours, a commission, a salary or committed labor.</div>'}</div></section>
-        <section class="pycfg-section" data-pay-list="splits"><div class="pycfg-toolbar"><div class="pycfg-toolbar-copy"><strong>Split rules</strong><span>A split rule divides what a group earns among its members, from data such as who was on the job and the hours they clocked. A group chooses its split rule in People, Compensation.</span></div><button class="pycfg-btn primary" type="button" data-pay-new="split"><i class="fas fa-plus"></i> New split rule</button></div>
-          <div class="pycfg-list">${sortedPayItems(state.pay.splits).map((rule) => splitCardMarkup(rule, state.payOpen.has(`split:${rule.id}`))).join('') || '<div class="pycfg-empty"><i class="fas fa-people-arrows"></i>No split rules yet. Groups divide their pay equally or by fixed shares until one is written.</div>'}</div></section>`;
-    }
-
-    function collectPayEditor(){
-      const editor = state.payEditor;
-      const form = host.querySelector('[data-pay-form]');
-      if (!editor || !form) return null;
-      if (editor.kind === 'plan') collectPlanDraft(form, editor.draft);
-      else if (editor.kind === 'split') collectSplitDraft(form, editor.draft);
-      else collectRuleDraft(form, editor.draft);
-      return form;
-    }
-
-    function openPayEditor(kind, item, copy = false){
-      const version = versionInfo(item).shown;
-      const draft = kind === 'plan' ? planDraft(item, version) : kind === 'split' ? splitDraft(item, version) : ruleDraft(item, version);
-      if (copy) Object.assign(draft, { id:'', revision:0, status:'active', based_on:'', name:`Copy of ${draft.name}` });
-      state.payEditor = { kind, draft };
-      setNotice('');
-      render();
-      host.querySelector('[data-pay-form] input')?.focus();
-    }
-
-    async function loadPay(force = false){
-      if (destroyed || !orgId) return;
-      if (state.pay.loading || (state.pay.loaded && !force)) return;
-      const pay = root.PayrollAPI?.pay;
-      state.pay.loading = true;
-      state.pay.error = '';
-      if (!state.pay.loaded && state.section === 'pay' && !state.loading) render();
-      try {
-        if (typeof pay?.rules !== 'function' || typeof pay?.plans !== 'function') throw new Error('Pay rules and pay plans are not available here.');
-        const optional = (read) => typeof read === 'function' ? Promise.resolve().then(() => read(orgId)).catch(() => null) : Promise.resolve(null);
-        const [rules, plans, sources, vocabulary, splits] = await Promise.all([pay.rules(orgId), pay.plans(orgId), optional(pay.ruleSources), optional(pay.vocabulary), optional(pay.splitRules)]);
-        PAY_SOURCES = array(sources).map((source) => ({ ...object(source), id:text(source?.id, `${text(source?.provider)}.${text(source?.export)}`) })).filter((source) => source.provider && source.export);
-        if (vocabulary && Array.isArray(vocabulary.pay_kinds)) state.payKinds = vocabulary.pay_kinds;
-        applyVocabulary(vocabulary);
-        state.pay.rules = rows(rules, 'rules', 'pay_rules').map((item) => ({ ...object(item) })).filter((item) => item.id);
-        state.pay.plans = rows(plans, 'plans', 'pay_plans').map((item) => ({ ...object(item) })).filter((item) => item.id);
-        state.pay.splits = rows(splits, 'split_rules', 'pay_split_rules').map((item) => ({ ...object(item) })).filter((item) => item.id);
-        state.pay.loaded = true;
-      } catch(error) {
-        state.pay.error = error?.message || 'Could not load pay plans and pay rules.';
-      }
-      state.pay.loading = false;
-      if (!destroyed && state.section === 'pay' && !state.loading) render();
-    }
-
-    async function savePayEditor(form){
-      const editor = state.payEditor;
-      if (!editor) return;
-      const plan = editor.kind === 'plan';
-      const split = editor.kind === 'split';
-      const noun = plan ? 'Pay plan' : split ? 'Split rule' : 'Pay rule';
-      collectPayEditor();
-      let payload;
-      try {
-        payload = plan ? planPayload(editor.draft) : split ? splitPayload(editor.draft) : rulePayload(editor.draft);
-        if (plan) {
-          const missing = editor.draft.rules.find((reference) => !payItem('rule', reference.rule_id));
-          if (missing) throw new Error(`Take ${missing.rule_id} out of the plan. That rule no longer exists.`);
-        }
-      } catch(error) {
-        formBusy(form, false, error?.message || 'This cannot be saved yet.', true);
-        return;
-      }
-      try {
-        const pay = root.PayrollAPI?.pay;
-        if (!split && (typeof pay?.saveRule !== 'function' || typeof pay?.savePlan !== 'function')) throw new Error('Pay rules and pay plans cannot be saved here.');
-        formBusy(form, true, `Saving ${noun.toLowerCase()}...`);
-        if (split && typeof pay?.saveSplitRule !== 'function') throw new Error('Split rules cannot be saved here.');
-        const saved = await (plan ? pay.savePlan(orgId, payload) : split ? pay.saveSplitRule(orgId, payload) : pay.saveRule(orgId, payload));
-        const backdated = payload.effective_from < localToday();
-        state.payEditor = null;
-        if (saved?.id) state.payOpen.add(`${editor.kind}:${saved.id}`);
-        setNotice(`${noun} saved from ${formatDay(payload.effective_from)}. ${backdated ? 'That date is in the past: the next earnings refresh works those earnings out again and posts any difference as a correction.' : 'Earnings follow it at the next earnings refresh.'}`);
-        await loadPay(true);
-        toast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), `${noun} saved.`, true);
-      } catch(error) {
-        if (state.payEditor) formBusy(form, false, error?.message || `Could not save this ${noun.toLowerCase()}.`, true);
-        else { setNotice(error?.message || 'Could not reload pay plans and pay rules.', 'bad'); render(); }
-      }
-    }
-
-    async function archivePayItem(kind, id, button){
-      const item = payItem(kind, id);
-      const pay = root.PayrollAPI?.pay;
-      if (!item) return;
-      const noun = kind === 'plan' ? 'pay plan' : kind === 'split' ? 'split rule' : 'pay rule';
-      const question = kind === 'split'
-        ? `Archive ${text(item.name, id)}? It is no longer offered to groups. A group whose pay is divided by it keeps being divided by it until its setting changes.`
-        : `Archive ${text(item.name, id)}? It is no longer offered for new ${kind === 'plan' ? 'pay setups' : 'plans and pay setups'}. Anyone already paid by it keeps being paid by it until it is taken off them.`;
-      if (!root.confirm(question)) return;
-      try {
-        button.disabled = true;
-        const archive = kind === 'plan' ? pay?.archivePlan : kind === 'split' ? pay?.archiveSplitRule : pay?.archiveRule;
-        if (typeof archive !== 'function') throw new Error(`A ${noun} cannot be archived here.`);
-        await archive(orgId, id, Number(item.revision || 0) || undefined);
-        const archivedNoun = noun.charAt(0).toUpperCase() + noun.slice(1);
-        setNotice(`${archivedNoun} archived.`);
-        await loadPay(true);
-        toast((globalThis.PlatformLanguage?.text("settings","m_26b28a86126a93","Archived") ?? "Archived"), `${archivedNoun} archived.`, true);
-      } catch(error) {
-        setNotice(error?.message || `Could not archive this ${noun}.`, 'bad');
-        render();
-      }
-    }
-
-    function bindPay(){
-      host.querySelector('[data-pay-retry]')?.addEventListener('click', () => loadPay(true));
-      host.querySelectorAll('[data-pay-card]').forEach((card) => card.addEventListener('toggle', () => {
-        if (card.open) state.payOpen.add(card.dataset.payCard);
-        else state.payOpen.delete(card.dataset.payCard);
-      }));
-      host.querySelectorAll('[data-pay-new]').forEach((button) => button.addEventListener('click', () => openPayEditor(button.dataset.payNew, null)));
-      host.querySelectorAll('[data-pay-edit]').forEach((button) => button.addEventListener('click', () => openPayEditor(button.dataset.payKind, payItem(button.dataset.payKind, button.dataset.payId))));
-      host.querySelectorAll('[data-pay-copy]').forEach((button) => button.addEventListener('click', () => openPayEditor(button.dataset.payKind, payItem(button.dataset.payKind, button.dataset.payId), true)));
-      host.querySelectorAll('[data-pay-archive]').forEach((button) => button.addEventListener('click', () => archivePayItem(button.dataset.payKind, button.dataset.payId, button)));
-      host.querySelectorAll('[data-pay-close]').forEach((button) => button.addEventListener('click', () => { state.payEditor = null; render(); }));
-      const form = host.querySelector('[data-pay-form]');
-      const editor = state.payEditor;
-      if (!form || !editor) return;
-      const draft = editor.draft;
-      // Anything that adds, removes or reshapes controls reads the form into the working copy first, then draws it again.
-      const redraw = (change) => { collectPayEditor(); change?.(); render(); };
-      form.addEventListener('submit', (event) => { event.preventDefault(); savePayEditor(form); });
-      form.querySelector('[data-pay-preview]')?.addEventListener('click', () => runPayPreview(form));
-      // A preview describes the form as it was when it ran. Any edit takes it away rather than leave it looking current.
-      form.addEventListener('input', () => {
-        if (!editor.preview || editor.preview.loading) return;
-        editor.preview = null;
-        form.querySelector('[data-pay-preview-result]')?.remove();
-      });
-      form.addEventListener('change', (event) => {
-        const control = event.target;
-        if (control.matches('[data-pay-base]')) {
-          const item = payItem(editor.kind, draft.id);
-          const version = array(item?.versions).find((entry) => text(entry?.effective_from) === control.value);
-          if (!version) return;
-          const effective = controlValue(form, `[data-${editor.kind}="effective_from"]`, draft.effective_from);
-          editor.draft = { ...(editor.kind === 'plan' ? planDraft(item, version) : editor.kind === 'split' ? splitDraft(item, version) : ruleDraft(item, version)), effective_from:effective };
-          render();
-        } else if (control.matches('[data-plan-include]')) {
-          redraw();
-        } else if (control.matches('[data-pay-rerender]')) {
-          redraw(() => {
-            if (editor.kind === 'rule' && draft.grain !== 'period' && draft.inputs.length && !draft.inputs.some((input) => input.primary)) draft.inputs[0].primary = true;
-          });
-        }
-      });
-      form.addEventListener('click', (event) => {
-        const button = event.target.closest('button');
-        if (!button || !form.contains(button) || editor.kind === 'plan' || button.dataset.payPreview !== undefined) return;
-        const data = button.dataset;
-        const inputIndex = Number(button.closest('[data-rule-input]')?.dataset.ruleInput);
-        const indexIn = (selector) => [...(button.closest('[data-rule-input]') || form).querySelectorAll(selector)].indexOf(button.closest(selector));
-        if (data.ruleAddInput !== undefined) redraw(() => { if (draft.inputs.length < 8) draft.inputs.push(editor.kind === 'split' ? blankSplitInput() : blankRuleInput(draft.grain !== 'period' && !draft.inputs.some((input) => input.primary))); });
-        else if (data.inAddMatch !== undefined) redraw(() => { if (draft.inputs[inputIndex]?.matches.length < 4) draft.inputs[inputIndex].matches.push({ field:'', token:'$earning.project_id' }); });
-        else if (data.inRemoveMatch !== undefined) { const index = indexIn('[data-in-match]'); redraw(() => { draft.inputs[inputIndex]?.matches.splice(index, 1); }); }
-        else if (data.ruleRemoveInput !== undefined) redraw(() => { draft.inputs.splice(inputIndex, 1); });
-        else if (data.inAddCond !== undefined) redraw(() => { draft.inputs[inputIndex]?.rules.push({ field:'', operator:'equals', value:'' }); });
-        else if (data.inRemoveCond !== undefined) { const index = indexIn('[data-in-cond]'); redraw(() => { draft.inputs[inputIndex]?.rules.splice(index, 1); }); }
-        else if (data.inAddArg !== undefined) redraw(() => { draft.inputs[inputIndex]?.args.push({ key:'', value:'' }); });
-        else if (data.inRemoveArg !== undefined) { const index = indexIn('[data-in-arg]'); redraw(() => { draft.inputs[inputIndex]?.args.splice(index, 1); }); }
-        else if (data.ruleAddParam !== undefined) redraw(() => { draft.parameters.push({ key:'', label:'', type:'number', default:'' }); });
-        else if (data.ruleRemoveParam !== undefined) { const index = indexIn('[data-rule-param]'); redraw(() => { draft.parameters.splice(index, 1); }); }
-        else if (data.inWhereMode) {
-          collectPayEditor();
-          const input = draft.inputs[inputIndex];
-          if (!input) return;
-          try {
-            if (data.inWhereMode === 'json') {
-              const where = ruleInputWhere(input, 'Filter');
-              Object.assign(input, { whereMode:'json', whereJson:where === undefined ? '' : JSON.stringify(where, null, 2) });
-            } else {
-              const flat = flatWhere(ruleInputWhere(input, 'Filter'));
-              if (!flat) throw new Error('This filter has nested groups, so it stays as JSON.');
-              Object.assign(input, { whereMode:'rules', match:flat.match, rules:flat.rules, whereJson:'' });
-            }
-            render();
-          } catch(error) {
-            formBusy(form, false, error?.message || 'That filter cannot be converted.', true);
-          }
-        }
-      });
-    }
-
-    function formBusy(form, busy, message = '', bad = false){
-      form.querySelectorAll('input,select,textarea,button').forEach((control) => {
-        if (busy) {
-          control.dataset.pycfgWasDisabled = control.disabled ? '1' : '0';
-          control.disabled = true;
-        } else if (Object.prototype.hasOwnProperty.call(control.dataset, 'pycfgWasDisabled')) {
-          control.disabled = control.dataset.pycfgWasDisabled === '1';
-          delete control.dataset.pycfgWasDisabled;
-        }
-      });
-      const status = form.querySelector('[data-form-status]');
-      if (status) {
-        status.textContent = message;
-        status.classList.toggle('bad', bad);
-      }
-    }
-
-    function routePatch(scheduleId){
-      return { tab:routeTab, ...(routeTab === 'company_settings' ? { sub:'payroll' } : { payrollView:'settings' }), settingsView:null, settingsEntity:text(scheduleId) || null };
-    }
-
-    function syncSelectedRoute(history = 'replace'){
-      if (!routed || root.Portal?.navigation?.applying) return;
-      root.Portal?.navigation?.[history]?.(routePatch(state.selectedScheduleId), { source:'payroll-schedule-selection', ownedKeys:['settingsEntity'] });
-    }
-
-    async function refreshPayrollData(message = '', preferredScheduleId = ''){
-      const [scheduleResult, organizationDefault] = await Promise.all([client.listSchedules({ includeArchived:true }), loadOrganizationDefault()]);
-      state.schedules = rows(scheduleResult, 'schedules').map((item) => ({ ...object(item) }));
-      state.orgDefault = organizationDefault;
-      ensureSelectedSchedule(preferredScheduleId);
-      setNotice(message);
-      render();
-    }
-
-    async function saveSchedule(form, scheduleId){
-      const existing = state.schedules.find((schedule) => schedule.id === scheduleId) || {};
-      try {
-        const payload = schedulePayload(form, existing);
-        formBusy(form, true, scheduleId === '__new__' ? 'Creating schedule...' : 'Saving schedule...');
-        let savedScheduleId = scheduleId;
-        if (scheduleId === '__new__') {
-          const result = await client.createSchedule(payload);
-          savedScheduleId = text(result?.schedule?.id, result?.id);
-        } else await client.updateSchedule(scheduleId, payload);
-        state.addingSchedule = false;
-        await refreshPayrollData(scheduleId === '__new__' ? 'Pay schedule created. Choose who it pays under When people are paid.' : 'Pay schedule updated.', savedScheduleId || scheduleId);
-        syncSelectedRoute('replace');
-        toast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), scheduleId === '__new__' ? 'Pay schedule created.' : 'Pay schedule updated.', true);
-      } catch(error) {
-        formBusy(form, false, error?.message || 'Could not save this schedule.', true);
-      }
-    }
-
-    async function archiveSchedule(form, scheduleId){
-      const schedule = state.schedules.find((item) => item.id === scheduleId);
-      if (!schedule) return;
-      if (!root.confirm(((v0) => globalThis.PlatformLanguage?.text("settings","m_abc4218ecdab35",`Archive ${v0}? Existing payroll history will remain available.`,{v0}) ?? `Archive ${v0}? Existing payroll history will remain available.`)(schedule.name))) return;
-      try {
-        formBusy(form, true, 'Archiving schedule...');
-        await client.archiveSchedule(scheduleId, Number(schedule.revision || 0));
-        const nextScheduleId = text(sortedSchedules().find((item) => item.id !== scheduleId && item.status !== 'archived')?.id, sortedSchedules().find((item) => item.id !== scheduleId)?.id);
-        await refreshPayrollData('Pay schedule archived.', nextScheduleId);
-        syncSelectedRoute('replace');
-        toast((globalThis.PlatformLanguage?.text("settings","m_26b28a86126a93","Archived") ?? "Archived"), (globalThis.PlatformLanguage?.text("settings","m_d52d5fc1df6aa4","Pay schedule archived.") ?? "Pay schedule archived."), true);
-      } catch(error) {
-        formBusy(form, false, error?.message || 'Could not archive this schedule.', true);
-      }
-    }
-
-    async function saveWhen(form){
-      collectWhen();
-      const from = text(state.whenFrom, localToday());
-      const current = object(state.orgDefault);
-      if (!parseDay(from)) { formBusy(form, false, 'Choose the day this starts.', true); return; }
-      const next = scheduleChoicesFrom(current.schedules, state.whenPicked, from);
-      if (JSON.stringify(next) === JSON.stringify(scheduleChoicesFrom(current.schedules, {}, from))) { formBusy(form, false, 'Nothing has changed.'); return; }
-      try {
-        formBusy(form, true, 'Saving...');
+    async function saveWhen(){
+      if (!whenChanged()) return;
+      await write(async () => {
+        // Pressed twice: the first has saved it.
+        if (!whenChanged()) return;
+        const from = whenFrom(), current = object(state.orgDefault);
+        const next = scheduleChoicesFrom(current.schedules, state.whenPicked, from);
         // The organization default also holds pay rules everyone starts from; they are sent back exactly as they were.
         await client.saveDefault({
           subject:{ type:'organization', id:orgId },
@@ -1834,157 +1377,539 @@
           schedules:next,
           ...(Number(current.revision || 0) > 0 ? { expected_revision:Number(current.revision) } : {})
         });
-        state.whenPicked = {};
-        state.whenFrom = '';
-        await refreshPayrollData(`The company's pay schedule is saved from ${formatDay(from)}.`);
-        toast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), "The company's pay schedule is saved.", true);
-      } catch(error) {
-        formBusy(form, false, error?.message || 'Could not save the pay schedule choice.', true);
-      }
-    }
-
-    async function runPayPreview(form){
-      const editor = state.payEditor;
-      if (!editor) return;
-      const plan = editor.kind === 'plan';
-      const split = editor.kind === 'split';
-      collectPayEditor();
-      let payload;
-      try { payload = plan ? planPayload(editor.draft) : split ? splitPayload(editor.draft) : rulePayload(editor.draft); }
-      catch(error) { formBusy(form, false, error?.message || 'This cannot be previewed yet.', true); return; }
-      const pay = root.PayrollAPI?.pay;
-      const run = plan ? pay?.previewPlan : split ? pay?.previewSplitRule : pay?.previewRule;
-      editor.preview = { loading:true };
-      render();
-      try {
-        if (typeof run !== 'function') throw new Error('A preview is not available here.');
-        const result = await run(orgId, payload);
-        // A split rule's samples name members by id; the directory gives the names people know them by.
-        if (split && !state.pay.people) {
-          const directory = await Promise.resolve(root.PayrollAPI?.published?.read?.(orgId, 'directory')).catch(() => null);
-          state.pay.people = Object.fromEntries(array(directory?.users).map((user) => [text(user.id), text(user.name || user.display_name || [user.first_name, user.last_name].filter(Boolean).join(' '), user.id)]));
-        }
-        editor.preview = { result, people:state.pay.people || {} };
-      } catch(error) {
-        editor.preview = { error:error?.message || 'The preview could not be worked out.' };
-      }
-      if (!destroyed && state.payEditor === editor) { collectPayEditor(); render(); }
-    }
-
-    function bind(){
-      host.querySelector('[data-payroll-settings-back]')?.addEventListener('click', onBack);
-      host.querySelector('[data-refresh]')?.addEventListener('click', () => { collectPayEditor(); load(true); });
-      host.querySelectorAll('[data-pay-section]').forEach((button) => button.addEventListener('click', () => {
-        const next = button.dataset.paySection === 'pay' ? 'pay' : 'schedules';
-        if (next === state.section) return;
-        // Typing in an open rule or plan form survives a look at the schedules.
-        collectPayEditor();
-        state.section = next;
-        state.addingSchedule = false;
-        setNotice('');
-        render();
-        if (next === 'pay') loadPay();
-      }));
-      host.querySelectorAll('[data-select-schedule]').forEach((button) => button.addEventListener('click', () => {
-        state.selectedScheduleId = text(button.dataset.selectSchedule);
-        state.addingSchedule = false;
-        setNotice('');
-        syncSelectedRoute('push');
-        render();
-      }));
-      host.querySelectorAll('[data-add-schedule]').forEach((button) => button.addEventListener('click', () => { state.addingSchedule = true; setNotice(''); render(); }));
-      host.querySelector('[data-cancel-new]')?.addEventListener('click', () => { state.addingSchedule = false; render(); });
-      host.querySelectorAll('[data-schedule-form]').forEach((form) => {
-        const scheduleId = text(form.dataset.scheduleId);
-        bindCadence(form, state.schedules.find((schedule) => schedule.id === scheduleId));
-        form.addEventListener('submit', (event) => { event.preventDefault(); saveSchedule(form, scheduleId); });
-        form.querySelector('[data-archive-schedule]')?.addEventListener('click', () => archiveSchedule(form, scheduleId));
-      });
-      host.querySelectorAll('[data-pay-kind]').forEach((input) => input.addEventListener('change', async (event) => {
-        const kind = text(event.target.dataset.payKind);
-        const on = event.target.checked;
-        state.savingPayKinds = true;
-        render();
-        try {
-          await client.setPayKinds({ [kind]:on });
-          const vocabulary = await client.vocabulary();
-          state.payKinds = array(vocabulary?.pay_kinds);
-          applyVocabulary(vocabulary);
-          const label = kind === 'piece_rate' ? 'Piece-rate pay' : 'Commission pay';
-          setNotice(on ? `${label} is on.` : `${label} is off: it is no longer offered.`);
-        } catch (error) {
-          setNotice(error?.message || 'The setting could not be saved.', 'bad');
-        }
-        state.savingPayKinds = false;
-        render();
-      }));
-      host.querySelector('[data-approval-required]')?.addEventListener('change', async (event) => {
-        const approval_required = event.target.checked;
-        state.savingSettings = true;
-        render();
-        try {
-          state.payrollSettings = await client.saveSettings({ approval_required, expected_revision:Number(state.payrollSettings?.revision || 0) });
-          setNotice(approval_required ? 'Pay runs now need approval.' : 'Pay runs no longer need approval.');
-        } catch (error) {
-          setNotice(error?.message || 'The setting could not be saved.', 'bad');
-        }
-        state.savingSettings = false;
-        render();
-      });
-      const whenForm = host.querySelector('[data-when-form]');
-      whenForm?.addEventListener('submit', (event) => { event.preventDefault(); saveWhen(whenForm); });
-      whenForm?.addEventListener('change', (event) => {
-        collectWhen();
-        // The day it starts decides what counts as the current choice, so the rows are drawn again for it.
-        if (event.target.matches('[data-when-from]')) { state.whenPicked = {}; render(); }
+        Object.assign(state, { whenPicked:{}, whenFrom:'', whenDrawn:'' });
+        await loadOrganizationDefault();
+        saved(t('cfg_when_saved', 'From {date}', { date:formatDay(from) }));
       });
     }
-
-    // The company's schedule choice loads beside the schedules and fails on its own: schedules can still be edited without it.
-    async function loadOrganizationDefault(){
-      try {
-        const value = object(await client.organizationDefault());
-        state.whenError = '';
-        return { ...value, entries:array(value.entries), schedules:array(value.schedules) };
-      } catch(error) {
-        state.whenError = `${error?.message || 'The company\u2019s pay schedule could not be loaded.'} Schedules can still be edited.`;
-        return null;
-      }
+    /* A write from a list: said when it fails. One at a time, and one asked for meanwhile waits its turn: a switch
+       tapped twice ends up where it was left. The page is drawn from what is true once the last is done. */
+    let writes = Promise.resolve(), waiting = 0;
+    function write(work){
+      waiting += 1;
+      working = true;
+      rootEl.classList.add('fmp-busy');
+      writes = writes.then(async () => {
+        try { await work(); tellPayroll(); }
+        catch (error) { failed(error, t('not_done', 'That did not work')); }
+        waiting -= 1;
+        if (waiting) return;
+        working = false;
+        rootEl.classList.remove('fmp-busy');
+        if (!destroyed) draw();
+      });
+      return writes;
     }
 
-    async function load(force = false){
+    // ---- Pay plans, rules and splits ----------------------------------------------------------------------------
+
+    const inEffect = (entry, day) => text(entry?.effective_from) <= day && (!text(entry?.effective_through) || day <= text(entry.effective_through));
+    const SUBJECT_ICONS = { organization:'fa-globe', role:'fa-id-badge', group_type:'fa-users', company_type:'fa-building' };
+    /* Who a plan, rule or split pays today: the roles and types it is the usual pay of, then the people given it or
+       their own figures in it. Each: { name, icon | person, set (their own figures, by rule) }. */
+    function paidBy(kind, id){
+      const day = localToday(), active = (entries) => array(entries).filter((entry) => inEffect(entry, day));
+      const own = kind === 'plan' ? array(versionInfo(payItem('plan', id)).shown?.rules).map((reference) => reference.rule_id) : kind === 'rule' ? [id] : [];
+      // Someone's own figure in a rule only says which plan they are on when that rule is in no other.
+      const only = own.filter((rule) => state.pay.plans.filter((plan) => plan.status !== 'archived' && array(versionInfo(plan).shown?.rules).some((reference) => reference.rule_id === rule)).length < 2);
+      const splitNow = (list) => array(list).filter((entry) => text(entry.effective_from) <= day).sort((left, right) => text(left.effective_from).localeCompare(text(right.effective_from))).pop()?.split_rule_id;
+      const given = (item) => kind === 'split' ? splitNow(item.distribution) === id : active(item.entries).some((entry) => kind === 'plan' ? entry.kind === 'plan' && entry.plan_id === id : entry.kind === 'add' && entry.rule_id === id);
+      const set = (item) => Object.fromEntries(active(item.entries).filter((entry) => ['override', 'add'].includes(entry.kind) && entry.params && own.includes(entry.rule_id)).map((entry) => [entry.rule_id, entry.params]));
+      return [
+        ...state.pay.defaults.filter(given).map((item) => ({ name:text(item.subject_name, item.subject?.id), subject:item.subject, icon:SUBJECT_ICONS[item.subject?.type] || 'fa-users', set:set(item) })),
+        ...state.pay.setups.filter((item) => given(item) || (kind !== 'split' && only.some((rule) => set(item)[rule]))).map((item) => { const who = object(item.payee), known = object(state.pay.people[who.id]); return { name:text(who.name, known.name, who.id), payee:who, person:{ id:who.id, name:text(who.name, known.name, who.id), photo:known.photo, square:who.type === 'organization_connection' }, set:set(item) }; }).sort((left, right) => left.name.localeCompare(right.name))
+      ];
+    }
+    const whoTag = (who) => { const names = who.map((entry) => entry.name); return names.length ? `<span class="fmp-tag"${names.length > 1 ? tip(names.join(', ')) : ''}>${esc(names[0])}${names.length > 1 ? ` +${names.length - 1}` : ''}</span>` : ''; };
+    function itemRow(kind, item, name, lines, extra = ''){
+      const info = versionInfo(item), archived = item.status === 'archived', key = `${kind}:${item.id}`;
+      const next = info.current ? info.upcoming[0] : info.shown;
+      return `<li data-key="${esc(key)}" data-pay-card="${esc(key)}"${archived ? ' data-archived' : ''}><div class="fmp-set-row${archived ? ' archived' : ''}${state.fresh === key ? ' fresh' : ''}">
+        <button type="button" class="open" data-pay-edit="${esc(key)}" aria-label="${esc(text(item.name, item.id))}"></button>
+        <span class="tile">${icon(name)}</span><span class="name"><b${tip(text(item.description))}>${esc(text(item.name, item.id))}</b>${lines}</span>
+        ${next && !archived ? `<span class="fmp-tag info">${esc(t('cfg_changes_on', 'Changes {date}', { date:formatDay(next.effective_from, { month:'short', day:'numeric' }) }))}</span>` : ''}${extra}
+        ${ui.iconButton({ label:t('cfg_options_for', 'Options for {name}', { name:text(item.name, item.id) }), icon:'fa-ellipsis-vertical', attrs:`data-pay-menu="${esc(key)}"` })}</div></li>`;
+    }
+    const wordsLine = ({ pay, more }) => `<small><strong>${esc(pay)}</strong>${more.map((entry) => `<span>${esc(entry)}</span>`).join('')}</small>`;
+    function planRow(plan){
+      const references = array(versionInfo(plan).shown?.rules);
+      const lines = references.map((reference) => { const rule = payItem('rule', reference.rule_id); return rule ? wordsLine(ruleWords(rule, reference.params, currency)) : `<small class="bad">${esc(t('cfg_gone_rule', 'A rule that no longer exists'))}</small>`; }).join('') || `<small>${esc(t('cfg_no_pay', 'Pays nothing yet'))}</small>`;
+      const kinds = [...new Set(references.map((reference) => kindOfRule(payItem('rule', reference.rule_id))))];
+      return itemRow('plan', plan, kinds.length === 1 ? KIND_ICONS[kinds[0]] || 'fa-money-bill' : 'fa-layer-group', lines, whoTag(paidBy('plan', plan.id)));
+    }
+    const ruleRow = (rule) => itemRow('rule', rule, KIND_ICONS[kindOfRule(rule)] || 'fa-calculator', wordsLine(ruleWords(rule, {}, currency)));
+    const listOf = (id, items, draw, empty) => { const live = items.filter((item) => item.status !== 'archived'), gone = items.filter((item) => item.status === 'archived'); return `${live.length ? `<ul class="fmp-set-list">${live.map(draw).join('')}</ul>` : empty}${gone.length ? fold(state.open, `archived-${id}`, t('cfg_archived', 'Archived'), `<ul class="fmp-set-list">${gone.map(draw).join('')}</ul>`, { count:gone.length }) : ''}`; };
+    const payReady = () => (state.pay.loaded && state.words ? '' : state.pay.error ? ui.state({ icon:'fa-triangle-exclamation', title:state.pay.error, retry:true }) : `<div class="fmp-set-two"><section>${ui.skeletonRows(5, { lead:true })}</section></div>`);
+
+    // A rule of a kind the company has switched off (commission, piece rate) is not offered: it is left out of the
+    // list unless it still pays someone, and a plan made only of such rules goes with it. Nothing is deleted.
+    function hiddenByKind(){
+      const off = new Set(state.payKinds.filter((item) => !item.enabled).map((item) => text(item.kind)));
+      const paying = new Set(state.payKinds.flatMap((item) => array(item.rules_paying).map((rule) => text(rule.id))));
+      const rules = new Set(state.pay.rules.filter((rule) => !paying.has(rule.id) && array(rule.versions).length > 0 && array(rule.versions).every((version) => off.has(text(object(version?.definition).kind, 'commission')))).map((rule) => rule.id));
+      const plans = new Set(state.pay.plans.filter((plan) => { const ids = array(plan.versions).flatMap((version) => array(version?.rules).map((reference) => text(reference?.rule_id))); return ids.length > 0 && ids.every((id) => rules.has(id)); }).map((plan) => plan.id));
+      return { rules, plans };
+    }
+    /* Kinds of pay the company offers. Off hides the kind wherever pay is set up; it never stops a rule that already
+       pays it, and those rules are named (docs/architecture/pay-rules.md, Kinds of pay offered). */
+    function payKindsMarkup(){
+      if (!state.payKinds.length) return '';
+      return `<div data-pay-kinds data-key="kinds"><h3>${esc(t('cfg_kinds_title', 'Kinds of pay'))}</h3>${state.payKinds.map((item) => {
+        const paying = array(item.rules_paying), warn = !item.enabled && paying.length;
+        return `<label class="fmp-set-switch"><span>${esc(text(EARNING_KIND_LABELS[item.kind], humanized(item.kind)))}</span>${warn ? `<i class="fas fa-triangle-exclamation" data-pay-kind-warn aria-hidden="true"${tip(t('cfg_kind_still_paid', 'Still paid by {rules}', { rules:paying.map((rule) => text(rule.name, rule.id)).join(', ') }))}></i>` : ''}${switchMarkup(`data-pay-kind="${esc(item.kind)}"`, item.enabled)}</label>`;
+      }).join('')}</div>`;
+    }
+    function plansMarkup(){
+      const waiting = payReady();
+      if (waiting) return waiting;
+      const hidden = hiddenByKind(), rules = byName(state.pay.rules.filter((rule) => !hidden.rules.has(rule.id)));
+      const empty = ui.state({ icon:'fa-layer-group', title:t('cfg_no_plans', 'No pay plans yet'), action:ui.button({ label:t('cfg_new_plan', 'New plan'), icon:'fa-plus', tone:'primary', attrs:'data-pay-new="plan"' }) });
+      return `<div class="fmp-set-two" data-key="plans"><section><div data-pay-list="plans">${listOf('plans', byName(state.pay.plans.filter((plan) => !hidden.plans.has(plan.id))), planRow, empty)}</div>
+        ${fold(state.open, 'rules', t('cfg_rules', 'Pay rules'), `${listOf('rules', rules, ruleRow, '')}<div class="fmp-set-adds">${ui.button({ label:t('cfg_new_rule', 'New rule'), icon:'fa-plus', tone:'quiet', attrs:'data-pay-new="rule"' })}</div>`, { count:rules.filter((rule) => rule.status !== 'archived').length, attrs:'data-pay-list="rules"' })}</section><aside>${payKindsMarkup()}</aside></div>`;
+    }
+    const splitSource = (name) => ({ time_shifts:t('cfg_from_hours', 'hours clocked'), work_roster:t('cfg_from_roster', 'who was on the job') })[name] || name.replace(/_/g, ' ');
+    function splitsMarkup(){
+      const waiting = payReady();
+      if (waiting) return waiting;
+      const empty = ui.state({ icon:'fa-people-arrows', title:t('cfg_no_splits', 'Groups share equally'), action:ui.button({ label:t('cfg_new_split', 'New split'), icon:'fa-plus', tone:'primary', attrs:'data-pay-new="split"' }) });
+      const row = (split) => {
+        const definition = object(versionInfo(split).shown?.definition);
+        const by = Object.values(object(definition.inputs)).map((entry) => splitSource(text(object(entry?.source).export))).filter(Boolean);
+        return itemRow('split', split, 'fa-people-arrows', `<small><span>${esc(by.length ? t('cfg_split_by', 'From {what}', { what:joinList([...new Set(by)]) }) : t('cfg_split_people', 'From who is in the group'))}</span></small>`, whoTag(paidBy('split', split.id)));
+      };
+      return `<div class="fmp-set-two" data-key="splits"><section data-pay-list="splits">${listOf('splits', byName(state.pay.splits), row, empty)}</section></div>`;
+    }
+
+    // ---- Drawing the lists --------------------------------------------------------------------------------------
+
+    const SECTIONS = () => [{ id:'schedules', icon:'fa-calendar-day', label:t('cfg_pay_days', 'Pay days') }, { id:'pay', icon:'fa-money-bill-wave', label:t('cfg_pay_plans', 'Pay plans') }, { id:'splits', icon:'fa-people-arrows', label:t('cfg_splits', 'Splits') }];
+    const NEW = { schedules:() => ui.button({ label:t('cfg_new_schedule', 'New schedule'), icon:'fa-plus', attrs:'data-add-schedule', collapse:true }), pay:() => ui.button({ label:t('cfg_new_plan', 'New plan'), icon:'fa-plus', attrs:'data-pay-new="plan"', collapse:true }), splits:() => ui.button({ label:t('cfg_new_split', 'New split'), icon:'fa-plus', attrs:'data-pay-new="split"', collapse:true }) };
+    function draw(){
       if (destroyed) return;
-      if (!force && !state.loading && state.schedules.length) return;
-      state.loading = true;
-      state.error = '';
-      render();
-      // Pay plans and rules load beside the schedules and fail on their own, so one never hides the other.
-      loadPay(force);
-      try {
-        const [scheduleResult, organizationDefault, vocabulary, payrollSettings] = await Promise.all([
-          client.listSchedules({ includeArchived:true }),
-          loadOrganizationDefault(),
-          client.vocabulary(),
-          client.settings()
-        ]);
-        state.payrollSettings = payrollSettings;
-        state.payKinds = array(vocabulary?.pay_kinds);
-        applyVocabulary(vocabulary);
-        if (destroyed) return;
-        state.schedules = rows(scheduleResult, 'schedules').map((item) => ({ ...object(item) }));
-        state.orgDefault = organizationDefault;
-        state.whenPicked = {};
-        ensureSelectedSchedule();
-        state.loading = false;
-        setNotice(force ? 'Payroll configuration refreshed.' : '');
-        render();
-      } catch(error) {
-        if (destroyed) return;
-        state.loading = false;
-        state.error = error?.message || 'Could not load payroll configuration.';
-        render();
-      }
+      drawBar();
+      ui.patch(main, `<div data-key="${state.loading ? 'loading' : state.section}" class="fmp-set-place">${!orgId ? ui.state({ icon:'fa-building-circle-exclamation', title:t('cfg_no_org', 'Choose an organization first') }) : state.loading ? (state.section === 'schedules' ? `<div class="fmp-set-two"><section class="fmp-set-loading">${ui.skeletonRows(3, { parts:4 })}</section></div>` : ui.skeletonRows(5, { lead:true })) : state.error ? ui.state({ icon:'fa-triangle-exclamation', title:state.error, retry:true }) : state.section === 'schedules' ? schedulesMarkup() : state.section === 'pay' ? plansMarkup() : splitsMarkup()}</div>`);
     }
+    const backButton = () => ui.iconButton({ label:t('back', 'Back'), icon:'fa-arrow-left', attrs:'data-pay-close' });
+    const editorBar = (ed, save) => `${backButton()}<strong>${esc(ed.title)}</strong><span class="fmp-gap"></span>${ed.menu ? ui.iconButton({ label:t('cfg_more', 'More'), icon:'fa-ellipsis-vertical', attrs:'data-editor-menu' }) : ''}<button type="submit" class="fmp-btn primary" ${save}><span>${esc(ed.checked ? t('cfg_confirm', 'Confirm') : t('save', 'Save'))}</span></button>`;
+    /* In the window the tabs are drawn as every other app's settings draws them, and an editor takes their place. */
+    function drawBar(){
+      const add = state.loading || state.error || !orgId ? '' : `<span data-key="new-${state.section}">${NEW[state.section]()}</span>`;
+      if (windowBar) {
+        windowBar.classList.toggle('fmp-set-editing', !!editor);
+        ui.patch(bar, editor ? `<div class="fmp-set-head-row" data-key="${esc(editor.formId)}">${editorBar(editor, `form="${esc(editor.formId)}"`)}</div>`
+          : `<div class="fmp-set-head-row" data-key="lists"><nav class="fm-settings-modal-tabs" role="tablist" aria-label="${esc(t('settings_title', 'Payroll settings'))}">${SECTIONS().map((item) => `<button type="button" role="tab" data-pay-section="${item.id}" aria-selected="${item.id === state.section}">${icon(item.icon)}${esc(item.label)}</button>`).join('')}</nav><span class="fmp-gap"></span>${add}</div>`);
+        return;
+      }
+      ui.patch(bar, `${onBack ? ui.iconButton({ label:t('cfg_back_to_payroll', 'Back to payroll'), icon:'fa-arrow-left', attrs:'data-payroll-settings-back data-key="back"' }) : ''}${embedded ? '' : `<h2 data-key="title">${esc(t('settings_title', 'Payroll settings'))}</h2>`}${ui.segments(SECTIONS().map(({ id, label }) => ({ id, label })), state.section, { attr:'data-pay-section', label:t('settings_title', 'Payroll settings') })}<span class="fmp-gap"></span>${add}`);
+    }
+
+    // ---- Editors ------------------------------------------------------------------------------------------------
+
+    /*
+     * An editor is a page of its own over the list. `spec`: title, attrs (what its form is), item, draft, name(draft) and
+     * its placeholders, fields(ed) and side(ed) markup, collect(form), snapshot(ed) (what tells whether anything
+     * changed), save(ed), menu(ed) items, changed(ed) once it is drawn, closed().
+     */
+    function edit(spec){
+      const below = editor;
+      pages.push((el) => {
+        const ed = editor = { ...spec, el, below, formId:`fmpSetForm${++formId}`, open:new Set(spec.open), gone:false, saving:false, drawn:text(spec.draft?.effective_from) };
+        el.innerHTML = `<form class="fmp-set-editor" id="${esc(ed.formId)}" ${spec.attrs} novalidate>
+          ${windowBar ? '' : `<div class="fmp-set-bar">${editorBar(ed, '')}</div>`}
+          <div class="fmp-folded" data-part="error" inert><div><p class="fmp-set-said bad" data-form-status role="alert"></p></div></div>
+          <div class="fmp-set-cols ${esc(spec.layout || '')}"><div class="fields">${spec.head}<div data-part="fields"></div>${spec.rest || ''}</div>${spec.layout === 'alone' ? '' : `<aside data-part="side" ${spec.sideAttrs || ''} aria-live="polite"></aside>`}</div></form>`;
+        const form = ed.form = el.firstElementChild;
+        ed.part = (name) => el.querySelector(`[data-part="${name}"]`);
+        ed.redraw = () => { ed.collect?.(form); ui.patch(ed.part('fields'), ed.fields(ed)); };
+        ed.say = (message) => { const box = ed.part('error'); if (message) form.querySelector('[data-form-status]').textContent = message; box.classList.toggle('open', !!message); box.inert = !message; };
+        ed.begin?.(ed);
+        ui.patch(ed.part('fields'), ed.fields(ed));
+        ed.before = ed.snapshot(ed);
+        ed.changed?.(ed);
+        form.addEventListener('submit', (event) => { event.preventDefault(); submit(ed); });
+        form.addEventListener('click', (event) => onEditorClick(ed, event));
+        form.addEventListener('input', (event) => { ed.say(''); ed.input?.(ed, event.target); });
+        form.addEventListener('change', (event) => { ed.change?.(ed, event.target); });
+        setTimeout(() => { const name = form.querySelector('.fmp-x-name'); if (!ed.gone && name && !text(name.value)) name.focus({ preventScroll:true }); }, 300);
+        return () => { ed.gone = true; ed.stop?.(); };
+      });
+      drawBar();
+    }
+    const backOf = (ed) => (windowBar ? bar : ed.form).querySelector('[data-pay-close]');
+    function close(){
+      const ed = editor;
+      if (!ed) return;
+      editor = ed.below;
+      ed.gone = true;
+      ed.closed?.();
+      pages.back();
+      drawBar();
+    }
+    const changed = (ed) => !ed.saving && ed.snapshot(ed) !== ed.before;
+    const discard = (anchor) => ui.confirm(anchor, { title:t('discard_changes', 'Discard your changes?'), confirmLabel:t('discard', 'Discard'), tone:'danger', align:'start' });
+    async function leave(anchor){
+      const ed = editor;
+      if (!ed || ed.saving) return;
+      if (changed(ed) && !await discard(anchor || backOf(ed))) return;
+      if (editor === ed) close();
+    }
+    async function submit(ed){
+      if (ed.saving) return;
+      ed.say('');
+      // Nothing was changed: no version of it is made.
+      if (ed.known && !changed(ed)) { close(); return; }
+      ed.saving = working = true;
+      for (const busy of [ed.form, bar]) busy.classList.add('fmp-busy');
+      try { await ed.save(ed); if (!destroyed && editor === ed) close(); tellPayroll(); }
+      catch (error) {
+        const said = text(error?.message, t('not_done', 'That did not work'));
+        // Closed while it was being saved: the page is gone, so it is said over whatever is there now.
+        if (destroyed || ed.gone) failed(error, t('not_done', 'That did not work')); else if (error?.code !== 'preview_required') { ed.say(said); ed.el.scrollTo({ top:0, behavior:'smooth' }); }
+      }
+      ed.saving = working = false;
+      for (const busy of [ed.form, bar]) busy.classList.remove('fmp-busy');
+    }
+    function onEditorClick(ed, event){
+      const button = event.target.closest('button');
+      if (!button || button.disabled) return;
+      if (button.dataset.payClose !== undefined) leave(button);
+      else if (button.dataset.fold) toggleFold(button, ed.open);
+      else if (button.dataset.payOf) openPayOf(button.dataset.payOf, button.dataset.payName);
+      else if (button.dataset.editorMenu !== undefined) ui.menu(button, { align:'end', items:ed.menu(ed), onSelect:(item) => { item.run(button); } });
+      else ed.click?.(ed, button);
+    }
+    const headMarkup = (kind, draft, name, about) => `<input class="fmp-x-name" data-${kind}="name" value="${esc(draft.name)}" maxlength="200" aria-label="${esc(t('file_name', 'Name'))}" placeholder="${esc(name)}">${about ? aboutMarkup(kind, draft) : ''}`;
+    const aboutMarkup = (kind, draft) => `<textarea class="${kind === 'plan' ? 'fmp-set-about-line' : 'pp-input'}" rows="1" data-${kind}="description" maxlength="2000" aria-label="${esc(t('cfg_description', 'Description'))}" placeholder="${kind === 'plan' ? esc(t('cfg_description', 'Description')) : ''}">${esc(draft.description)}</textarea>`;
+
+    // ---- A pay schedule -------------------------------------------------------------------------------------------
+
+    function openSchedule(scheduleId, { sync = '' } = {}){
+      const schedule = state.schedules.find((item) => item.id === scheduleId) || null, existing = schedule || {};
+      if (!schedule && scheduleId) return;
+      const cadence = cadenceFromRecurrence(object(existing.recurrence)), corrections = correctionPolicy(existing), delay = object(existing.delay);
+      cadence.anchorDrawn = cadence.anchor;
+      const timezone = text(existing.timezone, browserTimezone(), 'UTC');
+      const open = new Set();
+      const timing = text(existing.timing_basis, 'worked');
+      const outcome = (ed) => ui.patch(ed.part('side'), outcomeMarkup(cadence));
+      const changed = (ed) => { ed.say(''); ed.redraw(); outcome(ed); };
+      edit({
+        title:schedule ? t('cfg_schedule', 'Pay schedule') : t('cfg_new_schedule', 'New schedule'), known:!!schedule && schedule.status !== 'archived', open, layout:'schedule',
+        attrs:`data-schedule-form data-schedule-id="${esc(text(existing.id, '__new__'))}"`,
+        head:`<input class="fmp-x-name" data-schedule-name value="${esc(existing.name)}" maxlength="200" aria-label="${esc(t('file_name', 'Name'))}" placeholder="${esc(t('cfg_schedule_name', 'Name, such as Weekly payroll'))}">`,
+        rest:fold(open, 'advanced', t('cfg_advanced', 'Advanced'), `<div class="fmp-set-grid">
+          ${field(t('cfg_timing', 'Pay counts'), select('data-schedule-timing', [['worked', t('cfg_timing_worked', 'When the work is done')], ['completed', t('cfg_timing_completed', 'When the job is completed')]], timing))}
+          ${field(t('cfg_later_periods', 'Pay days held back'), input('type="number" min="0" max="26" data-delay-periods', Number(delay.periods || 0)), { why:t('cfg_later_periods_why', 'With 1, this week\u2019s work is paid on next week\u2019s pay day') })}
+          ${field(t('cfg_later_days', 'Extra days held back'), input('type="number" min="0" max="365" data-delay-days', Number(delay.days || 0)))}
+          ${field(t('cfg_paid_up', 'If paid work goes up'), select('data-correction-increase', CORRECTION_CHOICES.increase.map(([id]) => [id, correctionLabel(id, 'increase')]), corrections.increase), { why:t('cfg_correct_why', 'After it was in a pay run. What was already paid is never edited.') })}
+          ${field(t('cfg_paid_down', 'If paid work goes down'), select('data-correction-decrease', CORRECTION_CHOICES.decrease.map(([id]) => [id, correctionLabel(id, 'decrease')]), corrections.decrease), { why:t('cfg_correct_why', 'After it was in a pay run. What was already paid is never edited.') })}
+          ${field(t('cfg_cap', 'Most taken back per check'), `<span class="fmp-set-unit after">${input('type="number" min="0" max="100" step="0.01" data-schedule-clawback', Number(existing.clawback_cap_percent ?? 100))}<i aria-hidden="true">%</i></span>`)}
+          ${field(t('cfg_timezone', 'Time zone'), input('list="cfgZones" data-schedule-timezone', timezone, 'America/New_York'))}<datalist id="cfgZones">${timezoneOptions(timezone)}</datalist></div>`),
+        fields:() => cadenceMarkup(cadence),
+        begin:(ed) => { ed.form._cadence = cadence; outcome(ed); },
+        snapshot:(ed) => { try { return JSON.stringify(schedulePayload(ed.form, existing)); } catch (_) { return JSON.stringify([cadence, controlValue(ed.form, '[data-schedule-name]')]); } },
+        click:(ed, button) => { if (onCadenceClick(cadence, button)) changed(ed); },
+        change:(ed, control) => { if (onCadenceChange(cadence, control)) changed(ed); },
+        menu:schedule && schedule.status !== 'archived' ? (ed) => [{ id:'archive', label:t('cfg_archive', 'Archive'), icon:'fa-box-archive', tone:'danger', run:(anchor) => archiveSchedule(ed, schedule, anchor) }] : null,
+        async save(ed){
+          const payload = schedulePayload(ed.form, existing);
+          let id = scheduleId;
+          if (schedule) await client.updateSchedule(id, payload);
+          else { const result = await client.createSchedule(payload); id = text(result?.schedule?.id, result?.id); }
+          await loadSchedules();
+          state.fresh = id;
+          draw();
+          saved(payload.name);
+        },
+        closed:() => syncRoute('', 'replace')
+      });
+      if (sync) syncRoute(scheduleId, sync);
+    }
+    async function archiveSchedule(ed, schedule, anchor){
+      if (!await ui.confirm(anchor, { title:t('cfg_archive_schedule', 'Archive {name}? Past pay runs stay.', { name:schedule.name }), confirmLabel:t('cfg_archive', 'Archive'), tone:'danger' })) return;
+      await write(async () => { await client.archiveSchedule(schedule.id, Number(schedule.revision || 0)); await loadSchedules(); toast(t('cfg_archived', 'Archived'), schedule.name, true); if (editor === ed) close(); });
+    }
+    function syncRoute(scheduleId, history){
+      if (!routed || root.Portal?.navigation?.applying) return;
+      root.Portal?.navigation?.[history]?.({ tab:routeTab, ...(routeTab === 'company_settings' ? { sub:'payroll' } : { payrollView:'settings' }), settingsView:null, settingsEntity:text(scheduleId) || null }, { source:'payroll-schedule-selection', ownedKeys:['settingsEntity'] });
+    }
+
+    // ---- A pay plan, a pay rule, a split ----------------------------------------------------------------------------
+
+    /* Who it pays today, and what each is paid by it: what the page shows until something is changed. */
+    function whoMarkup(kind, item){
+      const who = paidBy(kind, item.id), plan = kind === 'plan' ? array(versionInfo(item).shown?.rules) : [{ rule_id:item.id }];
+      const plans = kind === 'rule' ? state.pay.plans.filter((entry) => entry.status !== 'archived' && array(versionInfo(entry).shown?.rules).some((reference) => reference.rule_id === item.id)) : [];
+      const rowsNow = [
+        ...plans.map((entry) => ({ name:text(entry.name), icon:'fa-layer-group', set:{ [item.id]:array(versionInfo(entry).shown.rules).find((reference) => reference.rule_id === item.id).params } })), ...who
+      ].map((entry) => {
+        const words = kind === 'split' ? [] : !plan.some((reference) => entry.set[reference.rule_id]) && plan.length > 1 ? [t('cfg_usual_rates', 'As set here')] : plan.map((reference) => ruleWords(payItem('rule', reference.rule_id), { ...object(reference.params), ...object(entry.set[reference.rule_id]) }, currency).pay);
+        const inside = `<span class="who">${entry.person ? face(entry.person) : `<span class="tile">${icon(entry.icon)}</span>`}<b>${esc(entry.name)}</b></span><span>${words.map((line) => `<span>${esc(line)}</span>`).join('')}</span>`;
+        const id = payOf(entry);
+        return `<li data-key="${esc(id || entry.name)}">${id ? `<button type="button" data-pay-of="${esc(id)}" data-pay-name="${esc(entry.name)}"${tip(t('cfg_change_theirs', 'Change what {name} is paid', { name:entry.name }))}>${inside}${icon('fa-chevron-right')}</button>` : `<div>${inside}</div>`}</li>`;
+      }).join('');
+      return rowsNow ? `<h3>${esc(kind === 'split' ? t('cfg_shared_by', 'Shared this way by') : t('cfg_who_it_pays', 'Who it pays'))}</h3><ul class="fmp-set-who">${rowsNow}</ul>` : ui.state({ icon:'fa-user-plus', title:t('cfg_preview_nobody', 'Nobody is paid by this yet') });
+    }
+    /* Their own figures are changed where they are seen: the People editor for a role, a type or a person, as a page over
+       this one. It shows what a change does before it saves it. */
+    const canPay = () => core.allows('setup.change') && !!root.FirstMatePeople?.compensationPanel;
+    const payOf = (entry) => { const of = object(entry.subject || entry.payee); return canPay() && of.id && of.type !== 'organization' ? `${of.type}:${of.id}` : ''; };
+    function openPayOf(key, name){
+      const at = key.indexOf(':'), type = key.slice(0, at), id = key.slice(at + 1), group = type === 'resource_group' ? state.pay.groups.find((item) => item.id === id) : null;
+      const members = array(group?.members).map((member) => ({ id:text(member.user_id), name:text(state.pay.people[text(member.user_id)]?.name) }));
+      let panel = null, dirty = false;
+      // Once the change has been shown, the same button confirms it.
+      const check = (on) => { if (editor && !!editor.checked !== on) { editor.checked = on; drawBar(); } };
+      edit({
+        title:name, layout:'alone', known:true, attrs:'data-pay-of-form', head:'<div class="fmp-p-editor in"><div data-pay-of-body></div></div>',
+        fields:() => '', snapshot:() => String(dirty),
+        begin:(ed) => {
+          panel = root.FirstMatePeople.compensationPanel.mount(ed.form.querySelector('[data-pay-of-body]'), { orgId, branchId:text(options.branchId, 'default'), readOnly:false, onDirty:(value) => { dirty = !!value; check(false); },
+            entity:{ ...(['role', 'group_type', 'company_type'].includes(type) ? { home:{ kind:type, id } } : { kind:type }), id, key, name, ...(group ? { traits:{ has_members:true }, members } : {}) } });
+          ed.stop = () => panel?.destroy?.();
+        },
+        async save(ed){
+          try { await panel.save(); }
+          // The first save shows what it changes, the second saves it (compensation-panel.js). With nothing to show, it is saved at once.
+          catch (error) {
+            const shown = error?.code === 'preview_required' ? ed.form.querySelector('[data-comp-preview]') : null;
+            if (!shown) throw error;
+            if (shown.querySelector('[data-comp-difference],[data-comp-preview-unresolved]')) { check(true); shown.scrollIntoView({ block:'nearest', behavior:'smooth' }); throw error; }
+            await panel.save();
+          }
+          await loadPay();
+          draw();
+          ed.below?.preview?.(0);
+          saved(name);
+        }
+      });
+    }
+
+    /* Works out what saving would change, as the form is filled in: one at a time, the latest form last. Nothing is
+       saved. It reads everyone's earnings, which can take a while, so nothing is worked out until something is changed. */
+    function previewer(ed, payload, run){
+      const side = ed.part('side'), preview = { idle:!!ed.item, waiting:'', error:'', result:null };
+      let clock = 0, busy = false, again = false, asked = '';
+      const untouched = () => !!ed.item && ed.before !== undefined && ed.snapshot(ed) === ed.before;
+      const show = () => { side.classList.remove('stale'); ui.patch(side, `<div data-key="${preview.idle ? 'who' : 'change'}">${preview.idle ? whoMarkup(ed.kind, ed.item) : previewMarkup(preview, state.pay.people, ed.item ? whoMarkup(ed.kind, ed.item) : '')}</div>`); };
+      async function go(){
+        if (ed.gone) return;
+        if (untouched()) { Object.assign(preview, { idle:true, waiting:'', error:'', result:null }); asked = ''; show(); return; }
+        let wanted;
+        try { ed.collect(ed.form); wanted = payload(); }
+        catch (error) { Object.assign(preview, { idle:false, waiting:error.message, error:'', result:null }); asked = ''; show(); return; }
+        const key = JSON.stringify(wanted);
+        if (key === asked && !preview.error) { side.classList.remove('stale'); return; }
+        if (busy) { again = true; return; }
+        busy = true;
+        if (preview.idle || preview.waiting || preview.error) { Object.assign(preview, { idle:false, waiting:'', error:'' }); show(); }
+        const result = await Promise.resolve().then(() => { if (typeof run !== 'function') throw new Error(t('cfg_preview_unavailable', 'A preview is not available here.')); return run(orgId, wanted); }).then((value) => ({ value }), (error) => ({ error:text(error?.message, t('cfg_preview_failed', 'This could not be worked out.')) }));
+        busy = false;
+        if (ed.gone) return;
+        if (again || untouched()) { again = false; go(); return; }
+        Object.assign(preview, { result:result.value || null, error:result.error || '' });
+        asked = key;
+        show();
+      }
+      show();
+      ed.preview = (delay = 900) => { clearTimeout(clock); if (preview.result) side.classList.add('stale'); clock = setTimeout(go, delay); };
+      ed.stop = () => clearTimeout(clock);
+    }
+
+    function planFields(ed){
+      const { draft, item } = ed, included = new Map(draft.rules.map((reference) => [reference.rule_id, reference.params]));
+      included.forEach((params, id) => ed.kept.set(id, params));
+      const row = (id) => {
+        const rule = payItem('rule', id), on = included.has(id), params = included.get(id) || ed.kept.get(id) || {};
+        const name = text(rule?.name, id);
+        if (!rule) return `<li class="fmp-set-rule on" data-plan-rule="${esc(id)}" data-key="${esc(id)}"><label class="fmp-set-switch"><span class="tile">${icon('fa-triangle-exclamation')}</span><span class="name"><b>${esc(name)}</b><small class="bad">${esc(t('cfg_gone_rule', 'A rule that no longer exists'))}</small></span>${switchMarkup('data-plan-include', on)}</label></li>`;
+        const definition = object((versionOn(rule.versions, text(draft.effective_from)) || versionInfo(rule).shown)?.definition), declared = object(definition.parameters);
+        const lines = [...new Set([...Object.keys(declared), ...Object.keys(params)])].map((key) => {
+          const type = parameterTypeOf(declared[key], params[key]) || 'loose', label = paramLabel(declared[key], key);
+          return `<div class="fmp-set-line"><span${tip(declared[key] ? '' : t('cfg_gone_number', 'The rule no longer asks for this. Clear it to remove it.'))}>${esc(label)}</span><div>${valueControl(type, params[key], `data-plan-param="${esc(key)}"`, { fallback:declared[key]?.default, label })}</div></div>`;
+        }).join('');
+        return `<li class="fmp-set-rule${on ? ' on' : ''}" data-plan-rule="${esc(id)}" data-key="${esc(id)}"><label class="fmp-set-switch"><span class="tile">${icon(KIND_ICONS[text(definition.kind, 'commission')] || 'fa-calculator')}</span><span class="name"><b${tip(text(rule.description))}>${esc(name)}</b>${wordsLine(ruleWords(rule, params, currency, text(draft.effective_from)))}</span>${switchMarkup('data-plan-include', on)}</label>${lines ? `<div class="fmp-folded${on ? ' open' : ''}"${on ? '' : ' inert'}><div>${lines}</div></div>` : ''}</li>`;
+      };
+      // What it pays, then what it could pay as well: where each is, it stays while the plan is open.
+      const first = ed.order.filter((id) => !ed.off.has(id)), more = ed.order.filter((id) => ed.off.has(id));
+      const rowsOf = (ids, key) => `<ul class="fmp-set-rules" data-key="${key}">${ids.map(row).join('')}</ul>`;
+      const list = `${first.length ? rowsOf(first, 'rules') : ''}${more.length ? fold(ed.open, 'more', t('cfg_more_ways', 'More ways to pay'), rowsOf(more, 'more-rules'), { count:more.length }) : ''}`;
+      return `<h3 data-key="pays">${esc(t('cfg_pays', 'Pays'))}</h3>${list || `<div data-key="none">${ui.button({ label:t('cfg_new_rule', 'New rule'), icon:'fa-plus', attrs:'data-rule-first' })}</div>`}
+        ${startsMarkup('plan', draft, item, ed.drawn)}${item ? fold(ed.open, 'history', t('cfg_history', 'History'), historyMarkup(item, draft.based_on), { count:versionInfo(item).versions.length }) : ''}`;
+    }
+    /* The rule as it is being written, in words. */
+    function draftWords(draft){
+      const parameters = Object.fromEntries(draft.parameters.filter((parameter) => text(parameter.key)).map((parameter) => { const raw = text(parameter.default), value = raw === '' ? undefined : parameter.type === 'boolean' ? raw === 'true' : parameter.type === 'text' ? raw : Number(raw); return [parameter.key, { label:parameter.label, type:parameter.type, ...(value === undefined || Number.isNaN(value) ? {} : { default:value }) }]; }));
+      return ruleWords({ name:text(draft.name), versions:[{ effective_from:'0000-01-01', definition:{ ...draft, parameters } }] }, {}, currency);
+    }
+    function writtenFields(ed){
+      const { draft, item, kind } = ed, said = kind === 'rule' && draft.parameters.length ? draftWords(draft) : null;
+      return `${said ? `<div class="fmp-set-words" data-key="words">${wordsLine(said)}</div>` : ''}${numbersMarkup(draft)}${startsMarkup(kind, draft, item, ed.drawn)}
+        ${fold(ed.open, 'advanced', t('cfg_advanced', 'Advanced'), `<div class="fmp-set-grid">${field(t('cfg_description', 'Description'), aboutMarkup(kind, draft))}</div>${kind === 'rule' ? ruleAdvanced(draft, ed.open) : splitAdvanced(draft, ed.open)}`, { attrs:`data-${kind}-advanced` })}
+        ${item ? fold(ed.open, 'history', t('cfg_history', 'History'), historyMarkup(item, draft.based_on), { count:versionInfo(item).versions.length }) : ''}`;
+    }
+    /* Adding, removing and reshaping what a rule or a split reads and asks for. */
+    function changeWritten(ed, button){
+      const { draft, kind } = ed, data = button.dataset;
+      const at = (selector, name) => { const row = button.closest(selector); return name ? Number(row?.dataset[name]) : [...(button.closest('[data-rule-input]') || ed.form).querySelectorAll(selector)].indexOf(row); };
+      const inputAt = Number(button.closest('[data-rule-input]')?.dataset.ruleInput);
+      ed.collect(ed.form);
+      const entry = draft.inputs[inputAt];
+      const from = (index) => { for (const open of [...ed.open]) if (/^input-\d+$/.test(open)) { const was = Number(open.slice(6)); ed.open.delete(open); if (was !== index) ed.open.add(`input-${was > index ? was - 1 : was}`); } };
+      if (data.ruleAddInput !== undefined) { if (draft.inputs.length < 8) { draft.inputs.push(kind === 'split' ? blankSplitInput() : blankRuleInput(draft.grain !== 'period' && !draft.inputs.some((item) => item.primary))); ed.open.add(`input-${draft.inputs.length - 1}`); } }
+      else if (data.ruleRemoveInput !== undefined) { draft.inputs.splice(inputAt, 1); from(inputAt); }
+      else if (data.inAddMatch !== undefined) entry.matches.push({ field:'', token:'$earning.project_id' });
+      else if (data.inRemoveMatch !== undefined) entry.matches.splice(at('[data-in-match]'), 1);
+      else if (data.inAddCond !== undefined) entry.rules.push({ field:'', operator:'equals', value:'' });
+      else if (data.inRemoveCond !== undefined) entry.rules.splice(at('[data-in-cond]'), 1);
+      else if (data.inAddArg !== undefined) entry.args.push({ key:'', value:'' });
+      else if (data.inRemoveArg !== undefined) entry.args.splice(at('[data-in-arg]'), 1);
+      else if (data.ruleAddParam !== undefined) draft.parameters.push({ key:'', label:'', type:'number', default:'' });
+      else if (data.ruleRemoveParam !== undefined) draft.parameters.splice(at('[data-rule-param-more]', 'ruleParamMore'), 1);
+      else if (data.inWhereMode) {
+        try {
+          const where = ruleInputWhere(entry, t('cfg_filter', 'Which rows'));
+          if (data.inWhereMode === 'json') Object.assign(entry, { whereMode:'json', whereJson:where === undefined ? '' : JSON.stringify(where, null, 2) });
+          else { const flat = flatWhere(where); if (!flat) throw new Error(t('cfg_nested', 'This filter has groups in it, so it stays as JSON.')); Object.assign(entry, { whereMode:'rules', match:flat.match, rules:flat.rules, whereJson:'' }); }
+        } catch (error) { ed.say(error.message); return; }
+      }
+      else return;
+      ed.say('');
+      ui.patch(ed.part('fields'), ed.fields(ed));
+      ed.preview();
+    }
+
+    const draftOf = { plan:planDraft, rule:ruleDraft, split:splitDraft };
+    const NOUN = { plan:() => [t('cfg_plan', 'Pay plan'), t('cfg_new_plan', 'New plan'), t('cfg_plan_name', 'Name, such as Estimator')], rule:() => [t('cfg_rule', 'Pay rule'), t('cfg_new_rule', 'New rule'), t('cfg_rule_name', 'Name, such as Commission when sold')], split:() => [t('cfg_split', 'Split'), t('cfg_new_split', 'New split'), t('cfg_split_name', 'Name, such as By hours on the job')] };
+    function openPay(kind, id = '', copy = false){
+      const source = payItem(kind, id), item = copy ? null : source, pay = root.PayrollAPI?.pay || {};
+      const draft = draftOf[kind](source, versionInfo(source).shown);
+      if (copy) Object.assign(draft, { id:'', revision:0, status:'active', based_on:'', name:t('cfg_copy_of', 'Copy of {name}', { name:draft.name }) });
+      const collect = { plan:collectPlanDraft, rule:collectRuleDraft, split:collectSplitDraft }[kind];
+      const payloadOf = { plan:planPayload, rule:rulePayload, split:splitPayload }[kind];
+      const [one, fresh, example] = NOUN[kind]();
+      const payload = (ed) => {
+        const out = payloadOf(ed.draft);
+        const gone = kind === 'plan' && ed.draft.rules.find((reference) => !payItem('rule', reference.rule_id));
+        if (gone) throw new Error(t('cfg_err_gone_rule', 'Turn off {rule}. That rule no longer exists.', { rule:gone.rule_id }));
+        return out;
+      };
+      const listed = hiddenByKind().rules;
+      edit({
+        kind, item, draft, known:!!item && item.status !== 'archived', title:item ? one : fresh, attrs:`data-pay-form="${kind}"`, sideAttrs:'data-pay-preview-result', layout:'pay',
+        // A new rule or split is nothing without its formula, so it starts with Advanced open.
+        open:kind !== 'plan' && !source ? ['advanced', 'input-0'] : [],
+        head:headMarkup(kind, draft, example, kind === 'plan'),
+        fields:kind === 'plan' ? planFields : writtenFields,
+        kept:new Map(),
+        // A plan that pays nothing yet shows every way there is.
+        off:new Set(kind === 'plan' && draft.rules.length ? state.pay.rules.map((rule) => rule.id).filter((ruleId) => !draft.rules.some((reference) => reference.rule_id === ruleId)) : []),
+        order:kind === 'plan' ? [...new Set([...draft.rules.map((reference) => reference.rule_id), ...byName(state.pay.rules).filter((rule) => rule.status !== 'archived' && !listed.has(rule.id)).map((rule) => rule.id)])] : [],
+        collect:(form) => collect(form, draft),
+        begin:(ed) => previewer(ed, () => payload(ed), { plan:pay.previewPlan, rule:pay.previewRule, split:pay.previewSplitRule }[kind]),
+        changed:(ed) => { if (!item) ed.preview(300); },
+        snapshot:(ed) => { ed.collect(ed.form); return JSON.stringify({ ...draft, based_on:'' }); },
+        input:(ed) => { if (kind !== 'split') ed.redraw(); ed.preview(); },
+        change:(ed, control) => {
+          if (kind === 'rule' && control.matches('[data-pay-rerender]')) { ed.collect(ed.form); if (draft.grain !== 'period' && draft.inputs.length && !draft.inputs.some((entry) => entry.primary)) draft.inputs[0].primary = true; ui.patch(ed.part('fields'), ed.fields(ed)); }
+          else if (control.matches('[data-pay-rerender],[data-plan-include]')) ed.redraw();
+          ed.preview();
+        },
+        click:(ed, button) => {
+          if (button.dataset.act === 'retry') ed.preview(0);
+          else if (button.dataset.ruleFirst !== undefined) { close(); openPay('rule'); }
+          else if (button.dataset.payBase) {
+            const version = array(item?.versions).find((entry) => text(entry?.effective_from) === button.dataset.payBase);
+            ed.collect(ed.form);
+            Object.assign(draft, { ...draftOf[kind](item, version), name:draft.name, description:draft.description, effective_from:draft.effective_from });
+            ed.kept.clear();
+            ui.patch(ed.part('fields'), ed.fields(ed));
+            ed.preview(0);
+          }
+          else if (kind !== 'plan') changeWritten(ed, button);
+        },
+        menu:item ? () => itemActions(kind, item) : null,
+        async save(ed){
+          ed.collect(ed.form);
+          const out = payload(ed), run = { plan:pay.savePlan, rule:pay.saveRule, split:pay.saveSplitRule }[kind];
+          if (typeof run !== 'function') throw new Error(t('cfg_pay_unavailable', 'Pay plans are not available here.'));
+          const result = await run(orgId, out);
+          if (kind === 'rule') state.open.add('rules');
+          state.fresh = `${kind}:${text(result?.id, out.id)}`;
+          await loadPay();
+          draw();
+          saved(t('cfg_saved_from', '{name}, from {date}', { name:out.name, date:formatDay(out.effective_from) }));
+        }
+      });
+    }
+    function itemActions(kind, item){
+      const again = (copy) => { if (editor) close(); openPay(kind, item.id, copy); };
+      return [
+        ...(editor ? [] : [{ id:'edit', label:item.status === 'archived' ? t('cfg_restore', 'Edit and restore') : t('edit', 'Edit'), icon:'fa-pen', run:() => again(false) }]),
+        { id:'copy', label:t('duplicate', 'Duplicate'), icon:'fa-copy', run:() => again(true) },
+        ...(item.status === 'archived' ? [] : [{ id:'archive', label:t('cfg_archive', 'Archive'), icon:'fa-box-archive', tone:'danger', run:(anchor) => archivePay(kind, item, anchor) }])
+      ];
+    }
+    async function archivePay(kind, item, anchor){
+      const name = text(item.name, item.id), pay = root.PayrollAPI?.pay || {};
+      const title = kind === 'split' ? t('cfg_archive_split', 'Archive {name}? Groups that use it keep it.', { name }) : t('cfg_archive_pay', 'Archive {name}? Anyone paid by it stays on it.', { name });
+      if (!await ui.confirm(anchor, { title, confirmLabel:t('cfg_archive', 'Archive'), tone:'danger' })) return;
+      await write(async () => {
+        await { plan:pay.archivePlan, rule:pay.archiveRule, split:pay.archiveSplitRule }[kind](orgId, item.id, Number(item.revision || 0) || undefined);
+        await loadPay();
+        toast(t('cfg_archived', 'Archived'), name, true);
+        if (editor) close();
+      });
+    }
+
+    // ---- What people do on the lists ----------------------------------------------------------------------------------
+
+    function onListClick(event){
+      const button = event.target.closest('button');
+      if (!button || button.disabled) return;
+      const data = button.dataset;
+      if (data.payrollSettingsBack !== undefined) onBack?.();
+      else if (data.fold) toggleFold(button, state.open);
+      else if (data.paySection) { if (data.paySection !== state.section) { state.section = data.paySection; state.fresh = ''; pages.first.scrollTop = 0; draw(); } }
+      else if (data.addSchedule !== undefined) openSchedule('');
+      else if (data.selectSchedule) openSchedule(data.selectSchedule, { sync:'push' });
+      else if (data.payNew) openPay(data.payNew);
+      else if (data.payEdit) { const [kind, ...id] = data.payEdit.split(':'); openPay(kind, id.join(':')); }
+      else if (data.payMenu) { const [kind, ...id] = data.payMenu.split(':'), item = payItem(kind, id.join(':')); if (item) ui.menu(button, { align:'end', items:itemActions(kind, item), onSelect:(choice) => { choice.run(button); } }); }
+      else if (data.whenCancel !== undefined) { Object.assign(state, { whenPicked:{}, whenFrom:'', whenDrawn:'' }); draw(); }
+      else if (data.act === 'retry') { if (state.section === 'schedules' || state.error) { state.loading = true; draw(); load(); } else { state.pay.error = ''; draw(); loadPay().then(draw); } }
+    }
+    pages.first.addEventListener('click', onListClick);
+    if (windowBar) bar.addEventListener('click', (event) => (editor ? onEditorClick(editor, event) : onListClick(event)));
+    pages.first.addEventListener('submit', (event) => { event.preventDefault(); if (event.target.matches('[data-when-form]')) saveWhen(); });
+    pages.first.addEventListener('change', (event) => {
+      const control = event.target;
+      if (control.matches('[data-when-schedule]')) { state.whenPicked[control.closest('[data-when-kind]').dataset.whenKind] = text(control.value); draw(); }
+      // The day it starts decides what counts as the current choice, so the rows are drawn again for it.
+      else if (control.matches('[data-when-from]')) { if (parseDay(control.value)) { state.whenDrawn = state.whenDrawn || whenFrom(); state.whenFrom = control.value; draw(); } }
+      else if (control.matches('[data-approval-required]')) {
+        const approval_required = control.checked;
+        write(async () => { state.payrollSettings = await client.saveSettings({ approval_required, expected_revision:Number(state.payrollSettings?.revision || 0) }); });
+      } else if (control.matches('[data-pay-kind]')) {
+        const kinds = { [control.dataset.payKind]:control.checked };
+        write(async () => { await client.setPayKinds(kinds); await loadVocabulary(); });
+      }
+    });
+    // Escape belongs to an open menu, then to the editor (back to where it came from, asking first), and only then to the
+    // window these settings are in. The portal closes its window from the document, so this hears the key before it does.
+    const onEscape = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !rootEl.isConnected) return;
+      const over = window.Portal?.modals?.top?.()?.el;
+      if (over && !over.contains(rootEl)) return;
+      if (document.querySelector('.pp-layer')) return;
+      if (!editor || (event.target !== document.body && !event.target.contains?.(rootEl) && !rootEl.contains(event.target))) return;
+      event.preventDefault(); event.stopPropagation(); leave();
+    };
+    window.addEventListener('keydown', onEscape, true);
+
+    // Changed elsewhere (the assistant, another page): read again quietly; what is being edited is left alone.
+    const updated = () => { if (working || destroyed) return; clearTimeout(timer); timer = setTimeout(async () => { if (working || destroyed) return; await Promise.all([loadSchedules().catch(() => null), loadOrganizationDefault(), loadPay(), client.settings().then((value) => { if (value) state.payrollSettings = value; })]); draw(); }, 400); };
+    root.addEventListener('fm:payroll:updated', updated);
 
     if (routed) unregisterRoute = root.Portal?.navigation?.registerHandler?.(routeHandlerId, {
       priority:450,
@@ -1992,17 +1917,36 @@
         const active = routeTab === 'company_settings'
           ? route.tab === 'company_settings' && route.sub === 'payroll'
           : route.tab === routeTab && route.payrollView === 'settings';
-        if (!active) return;
-        const nextScheduleId = text(route.settingsEntity);
-        if (nextScheduleId !== state.selectedScheduleId) {
-          state.selectedScheduleId = nextScheduleId;
-          state.addingSchedule = false;
-            ensureSelectedSchedule();
-          setNotice('');
-          render();
-        }
+        if (!active || state.loading) return;
+        const wanted = text(route.settingsEntity), shown = text(editor?.form?.dataset.scheduleId);
+        if (wanted === shown) return;
+        if (editor) close();
+        if (wanted) openSchedule(wanted);
       }
     });
+
+    const controller = {
+      destroy(){
+        destroyed = true;
+        clearTimeout(timer);
+        unregisterRoute?.();
+        root.removeEventListener('fm:payroll:updated', updated);
+        window.removeEventListener('keydown', onEscape, true);
+        pages.destroy();
+        host.replaceChildren();
+        windowBody?.classList.remove('fmp-set-window');
+        if (windowBar) { bar.remove(); windowBar.classList.remove('fmp-set-editing'); }
+        delete host.dataset.payrollSettingsMounted;
+        delete host._firstMatePayrollSettings;
+      },
+      refresh:() => load(),
+      /** Something typed is not saved, in an editor (or one under it) or in who is paid on which schedule. */
+      unsaved(){ for (let ed = editor; ed; ed = ed.below) if (changed(ed)) return true; return whenChanged(); },
+      /** Asks at `anchor`; resolves true when it may go. */
+      discard
+    };
+    host._firstMatePayrollSettings = controller;
+    draw();
     load();
     return controller;
   }

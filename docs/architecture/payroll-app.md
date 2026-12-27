@@ -1,0 +1,120 @@
+# The Payroll app in the browser
+
+A map of `public/libraries/apps/payroll` (GP-743). How pay is worked out is
+[pay rules](pay-rules.md); hours are [timesheets](timesheets.md); the server is
+`public/v1/payroll/README.md`. The browser works out no pay: an amount is
+always the server's, and one that is not known is said in words, never $0.
+
+## Files
+
+| File | What |
+|---|---|
+| `core.js` | What every screen is built from; loaded at page start |
+| `app.js` | The Payroll and Timesheets apps: header, tabs, routes |
+| `runs.js` | Pay runs: the list by date beside the run that is open; also the approver's and the past ones |
+| `people.js` | What each person is owed |
+| `person.js` | One person's pay and how they are paid, as a panel; the payment made outside a pay run |
+| `timesheets.js`, `time-claims.js` | The week and the list of shifts; the end time to decide inside a shift's panel |
+| `attention.js` | What waits on a person, and what settles each |
+| `export.js` | Files out of Payroll and the template editor |
+| `my-pay.js` | A person's own pay, also in the field and sales Earnings tabs |
+| `ledger.js`, `dashboard.js` | The earnings list; Payroll's dashboard kinds |
+| `payroll.css` | The look, on `--fm-*` tokens |
+
+A screen's file is loaded when it is first shown. Raise `REV` in `core.js` with
+every edit of a screen file or `payroll.css`; `core.js` and the files of the
+page itself are versioned by the page.
+
+## Screens
+
+A screen is `core.defineView(id, { mount(host, ctx) })`, and the same screen is
+the tab, a dashboard tile, a widget beside the assistant and part of another
+app. `core.js` "Views" lists what `ctx` offers and what `mount` returns. A
+screen never asks where it is: it draws for the room it has, and
+`ctx.can(action)` says what this person may do. `ACTIONS` in `core.js` names,
+for every control, the permissions and switches it needs and the published
+operation it calls. That only hides; the server decides.
+
+Lists are the shared [data grid](data-grid.md). What a row opens is the shared
+[side panel](side-panel.md), through `ctx.panel`.
+
+## Data
+
+`core.store(orgId, { branch })` is read once and shared by every open screen.
+A screen watches names from `RESOURCES` and is called when one it watches has a
+different answer. After a write, `core.perform` shows the wait, says an error
+and reads what is watched again. Any `fm:payroll:updated` does the same, so no
+screen polls or redraws by itself ([incremental refresh](incremental-refresh.md)).
+
+Pay rules post only when asked, so a screen showing a coming run asks for that
+once in five minutes (`core.freshEarnings`).
+
+## Routes
+
+| Key | Value |
+|---|---|
+| `payrollView` | `upcoming`, `payees`, `timesheets`, `mine`; older links' `history`, `review`, `approvals`, `exports`, `settings` open in Pay runs |
+| `payrollRun` | A pay run's id, or `<schedule id>~<pay date>` before it is drafted |
+| `payrollWhy`, `payrollWhyTab` | A payee as `<type>:<id>`, and the part of their page |
+| `payrollWeek` | The Monday of a week, `YYYY-MM-DD` |
+| `payrollPerson` | Whose hours are open: `<user id>` or `<user id>~<day>` |
+
+They are declared in the apps manifest; those with an `about` are places the
+assistant can open ([agent navigation](agent-navigation.md)). The Timesheets app
+has all but `payrollView` and `payrollRun`.
+
+## The assistant
+
+Payroll has no agent and no AI button of its own: the page's one assistant runs
+it, through published operations. Everything a control does is one.
+
+- **What to do.** Agents read `payroll.attention` first. The how-tos
+  `payroll_run` and `approve_time_sheets` carry the order of the work.
+- **What is on screen.** Each screen's `context()` is sent with a message. Its
+  `suggest` is a word for the state shown (`draft`, `problems`, `waiting`).
+- **Suggested questions** are config library data, `guided_tab_faqs`, most
+  specific first: `portal.payroll.<tab>.<suggest>`, `portal.payroll.<tab>`,
+  `portal.payroll`. `core.mountView` sends `fm:assistant-context:updated` when
+  the word changes.
+- **The screen follows.** When an agent runs a payroll write, the server tells
+  that person's pages on the event stream (`published.payroll`,
+  [realtime](realtime.md)) and the store reads again.
+
+## What waits on a person
+
+`payroll/attention.ts` publishes `payroll.attention`: one list of what other
+readers already know, within the caller's branches. It works out no pay. A
+reader that fails is named in `unavailable`, never counted as nothing. The
+header's count, the flags on a run, a person's page and the assistant all read it.
+
+## Adding things
+
+- **A column.** Declare it in the screen's list for `core.columnsFor(name, …)`,
+  then add its id to the view `payroll.<name>` in the config library
+  (`collection_view`: `run`, `people`, `timesheets`, `shifts`). A column a view
+  does not name is not drawn while that view exists.
+- **A kind of problem.** Add the reader and kind in `payroll/attention.ts` with
+  its schema and what settles it in the description; its words and icon in
+  `core.problem`; what its button does in `attention.js`; a case in
+  `tests/payroll-attention.test.ts`.
+- **A screen.** A file with `defineView`, its needs in `ACTIONS`, and a line in
+  `VIEWS` (`app.js`) when a widget or a link may name it.
+- **A widget.** An entry in `platform-widgets/catalog.json` and its view in
+  `platform-widgets/payroll-widgets.js`; for a dashboard, a kind in
+  `platform-dashboard/pool.json` and `dashboard.js`. Both mount the screen;
+  neither draws.
+- **A header button.** An item of the slot `payroll.header.end` ([slots](slots.md)).
+
+## Tests
+
+In `public/v1`: `tests/payroll-attention.test.ts`,
+`tests/payroll-assistant.test.ts`, `tests/payroll-upcoming-equality.test.ts`
+(the fast dashboard read answers what the plain one does),
+`tests/payroll-back-pay-payments.test.ts`,
+`tests/payroll-held-corrections.test.ts`,
+`tests/payroll-off-cycle-reopen.test.ts`,
+`tests/config-library-collection-view.test.ts` and `npm run test:payroll`. In
+the browser: `tests/payroll-app-browser.test.mjs`,
+`tests/payroll-app-people-browser.test.mjs`,
+`tests/payroll-widgets-browser.test.mjs` and
+`tests/slots-migration-payroll-browser.test.mjs`.
