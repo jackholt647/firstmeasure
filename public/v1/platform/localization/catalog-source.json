@@ -1919,7 +1919,24 @@
     "view_inbox": "Inbox",
     "m_5bacde01c31bc1": "Auto dialing",
     "m_32263fb2e2d35f": "Manager",
-    "m_a15741d2474526": "Aa"
+    "m_a15741d2474526": "Aa",
+    "slot_lists_toolbar": "Call list buttons",
+    "slot_ctx_ready": "How many people are ready to call",
+    "slot_ctx_calling": "FirstMate calling is on and set up",
+    "calls_mode_one": "One by one",
+    "calls_mode_auto": "Auto dial",
+    "calls_mode_power": "Power dial",
+    "calls_listen": "Listen",
+    "calls_whisper": "Whisper",
+    "calls_barge": "Barge in",
+    "calls_outcome_answered": "Answered",
+    "calls_outcome_voicemail": "Left voicemail",
+    "calls_outcome_no_answer": "No answer",
+    "calls_outcome_busy": "Busy",
+    "calls_outcome_callback": "Call back",
+    "calls_outcome_wrong_number": "Wrong number",
+    "calls_outcome_do_not_call": "Do not call",
+    "calls_outcome_failed": "Didn’t connect"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -17109,7 +17126,16 @@
     "m_ba84599d22236c": {
       "message": "Add {v1}",
       "format": "icu"
-    }
+    },
+    "text_unwritten": "Write your text. Nothing is sent until you do.",
+    "text_none": "No text is written yet, so none is sent.",
+    "on_my_way_text": "“I’m on my way” text",
+    "on_my_way_tip": "Sent when whoever goes taps “I’m on my way”. Placeholders:",
+    "reschedule_words_tip": "The portal and email use the grey words until you write your own. Texts are sent only in words you write.",
+    "sms_review_sent_title": "What goes to the carriers",
+    "sms_review_change_wording": "Change wording",
+    "sms_review_not_loaded": "This couldn’t load.",
+    "sms_review_retry": "Try again"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -19067,7 +19093,9 @@
     "m_8513532cca77d9": "No customer contact information is available.",
     "m_aaebd7ccba0b30": "Project",
     "m_5fad3819c6e85c": "Open directions",
-    "m_3fa589f9b54c2f": "The customer was notified."
+    "m_3fa589f9b54c2f": "The customer was notified.",
+    "visit_no_text_words": "No text is written for this yet, so none is sent.",
+    "visit_start_trip": "Start trip"
   },
   "payment-intake": {
     "m_176d224f76f11e": "Visa ending in 4242",
@@ -21076,7 +21104,11 @@
     "m_dd6927648da8f9": "The name your team sees, and what your company says about itself. The assistant keeps this in mind for everyone.",
     "m_ba07c64e0b34c5": "About your company",
     "m_9e670888bc87df": "What you do, where you work, who your customers are and what matters to you.",
-    "m_e0d6b22d67658c": "Save company details"
+    "m_e0d6b22d67658c": "Save company details",
+    "comms_draft_not_placed": "I couldn’t put this in the reply box, so here it is to copy:",
+    "comms_call_not_opened": "I couldn’t open the calling panel. You can start the call from Communications.",
+    "comms_draft_again": "Put it in the reply box",
+    "comms_call_again": "Open the call"
   },
   "platform-banners": {
     "m_54fe29d1908de6": "Dismiss",
@@ -26984,7 +27016,34 @@
     "m_da3c2e4cae98fb": "Learn more",
     "m_c13e3f968e8765": "Just now",
     "m_f643f568915438": "Remove",
-    "m_3742924668fb10": "Close"
+    "m_3742924668fb10": "Close",
+    "se_text_unwritten": "Write your text. Nothing is sent until you do.",
+    "se_text_none": "No text is written yet, so none is sent.",
+    "sms_agree_program": "What you text about",
+    "sms_agree_consent": "How customers agree",
+    "sms_agree_examples": "Example texts",
+    "sms_agree_replies": "Automatic replies",
+    "sms_agree_first_text": "First text to each customer",
+    "sms_agree_pages": "Your pages",
+    "sms_agree_answers": "Also told to the carriers",
+    "sms_agree_your_message": "Your message",
+    "sms_agree_yes": "Yes",
+    "sms_agree_no": "No",
+    "sms_agree_not_loaded": "Read what goes to the carriers first.",
+    "sms_agree_privacy": "Privacy policy",
+    "sms_agree_terms": "Texting terms",
+    "sms_agree_usecase": "Registered as",
+    "sms_agree_industry": "Industry",
+    "sms_agree_reseller": "Resells texting",
+    "sms_agree_links": "Links in texts",
+    "sms_agree_phone_numbers": "Phone numbers in texts",
+    "sms_agree_number_pool": "50 or more numbers",
+    "sms_agree_lending": "Loans or lending",
+    "sms_agree_age_gated": "Age-restricted",
+    "sms_agree_auto_renewal": "Renews each year",
+    "agentic_sms_review_sent_title": "What goes to the carriers",
+    "agentic_sms_review_wording_change": "Change wording",
+    "agentic_sms_agreement_missing": "What goes to the carriers couldn’t be shown. Close this and open it again."
   },
   "app-host": {
     "m_19c26fa692ea35": "That request is too large.",
