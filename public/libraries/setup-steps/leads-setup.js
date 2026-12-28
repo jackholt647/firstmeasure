@@ -318,7 +318,7 @@ export function mount(el, ctx){
     const line = (step, block) => {
       const icon = `<i class="fas ${BLOCK_ICONS[block.kind] || 'fa-circle'}" aria-hidden="true"></i>`;
       if (block.kind === 'say' || block.kind === 'note') return `<div class="gxl-line">${icon}<textarea data-edit="${esc(step.id)}|${esc(block.id)}|text" rows="2">${esc(friendly(block.text))}</textarea></div>`;
-      if (block.kind === 'action' && object(block.input).text !== undefined) return `<div class="gxl-line">${icon}<textarea data-edit="${esc(step.id)}|${esc(block.id)}|copy" rows="3" aria-label="${esc(block.label)}">${esc(friendly(object(block.input).text))}</textarea></div>`;
+      if (block.kind === 'action' && object(block.input).text !== undefined) return `<div class="gxl-line">${icon}<textarea data-edit="${esc(step.id)}|${esc(block.id)}|copy" rows="3" aria-label="${esc(block.label)}" ${block.automation === 'communications.sendSms.v1' ? `placeholder="${T('text_unwritten', 'Write your text. Nothing is sent until you do.')}"` : ''}>${esc(friendly(object(block.input).text))}</textarea></div>`;
       if (block.kind === 'action') return `<div class="gxl-line">${icon}<span class="gxl-q">${esc(block.preview || block.label)}</span></div>`;
       if (block.kind === 'ask' || block.kind === 'choice') return `<div class="gxl-line">${icon}<span class="gxl-q">${esc(block.label)}</span></div>`;
       return '';

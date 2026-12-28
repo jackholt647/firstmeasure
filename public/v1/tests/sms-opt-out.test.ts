@@ -212,3 +212,13 @@ test("someone here can take a number off the texting list and put it back", asyn
   await record("opted_in");
   assert.equal((await owner.status(to)).sms_status.state, "ok");
 });
+
+test("a business already texting an old default keeps it until it writes its own", async () => {
+  const { wordsFor } = await import("../messaging/own_words.js"), { sendCommunication } = await import("../messaging/communications_service.js") as any;
+  const business = await client();
+  assert.equal(await wordsFor(business.orgId, "feedback", undefined), "");
+  await sendCommunication(business.orgId, { channel: "sms", recipients: [{ address: phone() }], content: { text: "Hi Casey, thanks for choosing us! We'd love to hear how everything went: https://x.test/1" }, idempotency_key: `feedback_sms:${randomUUID()}` });
+  assert.match(await wordsFor(business.orgId, "feedback", undefined), /^Hi \{\{customer_first_name\}\}, thanks/);
+  assert.equal(await wordsFor(business.orgId, "feedback", ""), "", "saved empty is their choice");
+  assert.equal(await wordsFor(business.orgId, "appointment_confirmation", undefined), "", "each sender on its own");
+});

@@ -9,6 +9,7 @@ import { readBranchModule, saveBranchModule, type JsonObject } from "../platform
 import { PlatformError, badRequest, forbidden } from "../platform/errors.js";
 import { readCompanyProfile, type CompanyProfile } from "../company-profile/profile.js";
 import { serviceOf } from "../company-profile/catalog.js";
+import { readConfirmationSettings } from "./storage.js";
 import { appointmentConfigurationSchema, readAppointmentCatalog, saveAppointmentCatalog } from "./planning.js";
 
 /**
@@ -247,7 +248,8 @@ async function savedConfigurations(orgId: string) {
  * booked (`timing`, GP-177: as its type is saved, so a change made in Settings is what the setup shows).
  */
 export async function readAppointmentSetup(orgId: string) {
-  const [record, profile, configurations] = await Promise.all([stored(orgId), readCompanyProfile(orgId), savedConfigurations(orgId)]);
+  const [record, profile, configurations, confirmations] = await Promise.all([stored(orgId), readCompanyProfile(orgId), savedConfigurations(orgId), readConfirmationSettings(orgId, "default")]);
+  const words = object(confirmations.settings.messages);
   const data = object(record?.data);
   const kinds = parsedList(storedKindSchema, data.kinds);
   const types = new Map(parsedList(storedTypeSchema, data.types).map(typeAnswer).map((entry) => [entry.id, entry]));
@@ -261,6 +263,8 @@ export async function readAppointmentSetup(orgId: string) {
     }),
     attendees: offeredAttendees(profile),
     sales_team: profile.sales_team, workforce: profile.workforce, no_sales: noSales(profile),
+    // Nothing is texted until the business has written the words (messaging/own_words.ts); the setup says which are missing.
+    texts_written: { reminder: !!text(words.sms_text), on_my_way: !!text(words.on_my_way_text) },
     applied_at: text(data.applied_at) || null,
     revision: Number(record?.revision || 0)
   };
@@ -506,6 +510,7 @@ const setupSchema = z.object({
     timing: z.object({ mode: z.enum(["timed", "days"]), exact: z.boolean(), window_minutes: z.number().int(), duration_minutes: z.number().int(), duration_days: z.number().int() }).strict(), answered: z.boolean() })),
   attendees: z.array(z.enum(APPOINTMENT_ATTENDEES)),
   sales_team: z.string().nullable(), workforce: z.string().nullable(), no_sales: z.boolean(),
+  texts_written: z.object({ reminder: z.boolean(), on_my_way: z.boolean() }).strict(),
   applied_at: z.string().nullable(), revision: z.number().int()
 });
 const catalogSchema = z.object({

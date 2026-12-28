@@ -16821,7 +16821,12 @@
     "m_46b75b3bd0771c": "What it reads",
     "m_82de4e8ffae0ee": "Who is paid on which",
     "m_42586859ba237f": "Add pay",
-    "m_a2249fdb34ac24": "Not paid"
+    "m_a2249fdb34ac24": "Not paid",
+    "text_unwritten": "Write your text. Nothing is sent until you do.",
+    "text_none": "No text is written yet, so none is sent.",
+    "on_my_way_text": "“I’m on my way” text",
+    "on_my_way_tip": "Sent when whoever goes taps “I’m on my way”. Placeholders:",
+    "reschedule_words_tip": "The portal and email use the grey words until you write your own. Texts are sent only in words you write."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -18779,7 +18784,9 @@
     "m_8513532cca77d9": "No customer contact information is available.",
     "m_aaebd7ccba0b30": "Project",
     "m_5fad3819c6e85c": "Open directions",
-    "m_3fa589f9b54c2f": "The customer was notified."
+    "m_3fa589f9b54c2f": "The customer was notified.",
+    "visit_no_text_words": "No text is written for this yet, so none is sent.",
+    "visit_start_trip": "Start trip"
   },
   "payment-intake": {
     "m_176d224f76f11e": "Visa ending in 4242",
@@ -26683,7 +26690,9 @@
     "m_da3c2e4cae98fb": "Learn more",
     "m_c13e3f968e8765": "Just now",
     "m_f643f568915438": "Remove",
-    "m_3742924668fb10": "Close"
+    "m_3742924668fb10": "Close",
+    "se_text_unwritten": "Write your text. Nothing is sent until you do.",
+    "se_text_none": "No text is written yet, so none is sent."
   },
   "app-host": {
     "m_19c26fa692ea35": "That request is too large.",
