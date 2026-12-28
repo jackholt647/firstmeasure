@@ -7,21 +7,16 @@
   "libraries/flows/flow-editor.js",
   "libraries/canvassing-api/canvassing-api.js",
   "libraries/editor-frame/editor-frame.js",
-  "libraries/message-editor/message-format.js",
-  "libraries/message-editor/message-editor.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
   "libraries/doc-widgets/widget-previews.js",
   "libraries/doc-editor/sample-previews.js",
-  "libraries/doc-editor/document-values.js",
   "libraries/doc-editor/widget-tray.js",
   "libraries/doc-fields/variable-blocks.js",
   "libraries/doc-fields/doc-fields.js",
-  "libraries/doc-inline-edit/doc-inline-edit.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
   "libraries/apps/documents/presentation-editor.js",
   "libraries/doc-workflow/firstmate-workflow-editor.js",
-  "libraries/apps/documents/document-editor.js",
   "libraries/apps/documents/project.js",
   "libraries/apps/invoices/app.js",
   "libraries/apps/stats/app.js",
@@ -39,9 +34,6 @@
   "libraries/platform-widgets/theme-widgets.js": [
    "FirstMateEditorFrame"
   ],
-  "libraries/brand-kit/brand-kit.js": [
-   "FirstMateEditorFrame"
-  ],
   "libraries/apps/payroll/journey-map-timesheets.js": [
    "FirstMateJourneyMap"
   ],
@@ -49,26 +41,13 @@
    "FirstMateFlowEditor"
   ],
   "libraries/apps/comms/workspace.js": [
-   "FirstMateFlowEditor"
+   "FMWorkflowEditor"
   ],
   "libraries/platform-assistant/platform-assistant.js": [
    "FirstMateFlowEditor"
   ],
   "libraries/apps/settings/company.js": [
-   "FirstMateAutomations",
-   "FirstMateMessageEditor"
-  ],
-  "libraries/apps/settings/comms.js": [
-   "FirstMateMessageEditor"
-  ],
-  "libraries/apps/settings/feedback.js": [
-   "FirstMateMessageEditor"
-  ],
-  "libraries/blast/blast.js": [
-   "FirstMateMessageEditor"
-  ],
-  "libraries/apps/crm/overview-schedule.js": [
-   "FirstMateMessageEditor"
+   "FirstMateAutomations"
   ],
   "libraries/platform-widgets/automations-widgets.js": [
    "FirstMateAutomations"
@@ -140,18 +119,13 @@
   "libraries/apps/canvassing/app.js": [
    "libraries/canvassing-api/canvassing-api.js"
   ],
-  "libraries/apps/comms/workspace.js": [
-   "libraries/doc-workflow/firstmate-workflow-editor.js"
-  ],
   "libraries/apps/crm/app.js": [
    "libraries/apps/automations/app.js"
   ],
   "libraries/apps/documents/document-editor.js": [
    "libraries/editor-frame/editor-frame.js",
    "libraries/doc-editor/firstmate-doc-editor.js",
-   "libraries/doc-editor/document-values.js",
    "libraries/doc-editor/widget-tray.js",
-   "libraries/doc-inline-edit/doc-inline-edit.js",
    "libraries/visual-editor/firstmate-visual-editor.js",
    "libraries/apps/documents/template-editor.js"
   ],
@@ -161,9 +135,7 @@
   ],
   "libraries/apps/documents/project.js": [
    "libraries/editor-frame/editor-frame.js",
-   "libraries/doc-inline-edit/doc-inline-edit.js",
-   "libraries/apps/documents/presentation-editor.js",
-   "libraries/apps/documents/document-editor.js"
+   "libraries/apps/documents/presentation-editor.js"
   ],
   "libraries/apps/documents/studio.js": [
    "libraries/flows/flow-editor.js",
@@ -196,6 +168,9 @@
    "libraries/editor-frame/editor-frame.js",
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
+  "libraries/brand-kit/brand-kit.js": [
+   "libraries/editor-frame/editor-frame.js"
+  ],
   "libraries/doc-editor/document-values.js": [
    "libraries/doc-editor/sample-previews.js"
   ],
@@ -223,19 +198,18 @@
    "libraries/editor-frame/editor-frame.js"
   ],
   "libraries/message-editor/message-editor.js": [
-   "libraries/editor-frame/editor-frame.js",
-   "libraries/message-editor/message-format.js"
+   "libraries/editor-frame/editor-frame.js"
   ],
   "libraries/visual-editor/firstmate-visual-editor.js": [
    "libraries/doc-editor/firstmate-doc-editor.js"
   ]
  },
  "provides": {
+  "FMWorkflowEditor": "libraries/doc-workflow/firstmate-workflow-editor.js",
   "FirstMateAutomations": "libraries/apps/automations/app.js",
   "FirstMateEditorFrame": "libraries/editor-frame/editor-frame.js",
   "FirstMateFlowEditor": "libraries/flows/flow-editor.js",
   "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js",
-  "FirstMateMessageEditor": "libraries/message-editor/message-editor.js",
   "FirstMateTemplateEditor": "libraries/apps/documents/template-editor.js"
  },
  "files": [
@@ -416,8 +390,6 @@
   "libraries/insights/firstmate-insights.js",
   "libraries/markup/firstmate-markup.js",
   "libraries/materials-api/materials-api.js",
-  "libraries/message-editor/message-editor.js",
-  "libraries/message-editor/message-format.js",
   "libraries/payment-intake/payment-intake.js",
   "libraries/payments-api/payments-api.js",
   "libraries/payments-widgets/payments-widgets.js",

@@ -55,7 +55,7 @@ authorized release per phase.
 | `libraries/flows/flow-player.js` (rewrite) | Runs, the block lifecycle (`mount` → `valid`/`hint`/`summary`/`value`/`destroy`), loading block and style modules on demand, one owner per step change (the setup player's generation counter). Keeps `FirstMateFlows.mount(el, { surface })` by mapping `surface` to a default style. |
 | `libraries/flows/blocks/core.js`, `records.js`, `actions.js` | Renderers for the phase-0 kinds, moved out of the v1 player. |
 | `libraries/flows/styles/modal.js`, `panel.js`, `call-script.js` | The v1 wrappers as styles. |
-| `libraries/flows/flow-editor.js`, `flow-script-editor.js` | Palette from `listBlockKinds`, style picker with preview, fit warnings beside the field. |
+| `libraries/flows/flow-editor.js` | Palette from `listBlockKinds`, style picker with preview, fit warnings beside the field. |
 
 **Guards:** `tests/flows.test.ts` (extend: schema 2, decoder `flow@1` round trip, back then forward
 does not re-run an action or re-create a contact, changed input re-runs, rollback with `undo` and

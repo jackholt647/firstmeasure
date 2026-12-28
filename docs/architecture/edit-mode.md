@@ -308,7 +308,7 @@ The whole path, with nothing typed but the name:
 3. Enter. The flow is created and saved (`POST /v1/flows/...`, as the flow editor does:
    flows are their own store and versioned), the button's action points at it, and the
    button's label, icon and emphasis come from the flow (name, icon, colour).
-4. The flow editor (the script editor, `FirstMateFlowScriptEditor.open`) opens docked
+4. The flow editor (`FirstMateFlowEditor.open`) opens docked
    beside the page; its **Play** plays it right there. Closing it returns to the page
    with the button selected.
 5. **Publish** in the edit bar. The button is live for the organization.
@@ -380,8 +380,8 @@ phone it sits just above the edit bar instead, clear of the flow's title:
   Presentation is per flow, not per surface (see open questions).
 - **↺** resets to what this flow would have without its own override.
 - **✎ Edit flow** opens the flow editor on this flow (read-only for someone who may not
-  edit flows; `describe().editable.flow`) through `FirstMateFlowEditor.edit`, which picks the
-  script editor or the map (flows.md, "What both editors share"); saving there redraws the
+  edit flows; `describe().editable.flow`) through `FirstMateFlowEditor.edit`: a call compiled from a
+  call script opens that script, any other flow itself (flows.md, "One editor"); publishing there redraws the
   flow on the page at its step (`FirstMateFlows.reloadFlow`); the handle it returns says `which` editor opened. A preview that was never saved
   has no flow to open and says so.
 
