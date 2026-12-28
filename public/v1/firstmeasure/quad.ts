@@ -71,6 +71,10 @@ export async function renderQuad(manifest: Google3dManifest, read: (file: string
       root.matrixAutoUpdate = false;
       root.matrix.makeBasis(east, up, south).setPosition(origin.x, origin.y, origin.z).invert();
       scene.add(root);
+      // glTF has Y up, the globe has Z up: the same quarter turn as googleTileCalibrationRoot in the editor.
+      const tiles = new T.Group();
+      tiles.rotation.x = Math.PI / 2;
+      root.add(tiles);
       const draco = new T.DRACOLoader().setDecoderPath("/draco/").setWorkerLimit(2);
       const loader = new T.GLTFLoader().setDRACOLoader(draco);
       const credits = new Set<string>(["Google"]);
@@ -87,7 +91,7 @@ export async function renderQuad(manifest: Google3dManifest, read: (file: string
               map: mesh.material.map, color: mesh.material.color, side: T.DoubleSide
             });
           });
-          root.add(gltf.scene);
+          tiles.add(gltf.scene);
         }
       }));
       draco.dispose();
