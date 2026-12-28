@@ -6,7 +6,7 @@ import { listDocuments, readDocument, type JsonObject } from "../platform/storag
 import { relevantDepartmentContext } from "../workforce/department-access.js";
 import {
   addListEntries, claimNextListEntry, ensureCallList, listEntries, listLists, listVisibleTo, LIST_KINDS, readListEntry, readListWithCounts,
-  releaseListClaims, removeCallListEntry, setListEntryState, type ListKind
+  releaseListClaims, removeCallListEntry, rescheduleCallListEntry, setListEntryState, type ListKind
 } from "./call-lists.js";
 
 // Lists as people use them (docs/architecture/list-actions.md, "Lists"): a set of projects or contacts to go through
@@ -190,11 +190,36 @@ export async function removeFromList(ctx: PlatformAuthContext, key: string, entr
   return removeCallListEntry(ctx.orgId, { entry_id: entryId, list_key: list.key });
 }
 
+/** When a waiting entry is due, by someone who may work its list and can see who it is about. A promised call's to-do moves with it. */
+export async function rescheduleEntry(ctx: PlatformAuthContext, key: string, entryId: string, dueAt: string) {
+  const list = await requireList(ctx, key), entry = await readListEntry(ctx.orgId, entryId);
+  if (!entry || entry.list_key !== list.key || entry.status !== "pending") throw notFound("call_list_entry_not_found", "The list entry was not found.");
+  if (entry.project_id || entry.contact_id) {
+    const { allowed } = await allowedSubjects(ctx, [entry.project_id ? { type: "project", project_id: entry.project_id } : { type: "contact", contact_id: entry.contact_id }]);
+    if (!allowed.length) throw notFound("call_list_entry_not_found", "The list entry was not found.");
+  }
+  await rescheduleCallListEntry(ctx.orgId, entry.id, dueAt);
+  return { entry_id: entry.id, due_at: text((await readListEntry(ctx.orgId, entry.id))?.due_at) || dueAt };
+}
+
+/** Changing a list itself: its maker or a manager, and never one the system keeps. */
+async function requireOwnList(ctx: PlatformAuthContext, key: string, denied: [string, string]) {
+  const list = await requireList(ctx, key);
+  if (list.owner_user_id !== ctx.userId && !manageLists(ctx)) throw forbidden(...denied);
+  if (text(object(list.metadata).managed_by)) throw badRequest("list_managed", "This list is kept by the system.");
+  return list;
+}
+
+export async function renameList(ctx: PlatformAuthContext, key: string, value: unknown) {
+  const input = z.object({ title: z.string().trim().min(1).max(160).optional(), description: z.string().trim().max(1000).optional() }).strict().parse(value ?? {});
+  const list = await requireOwnList(ctx, key, ["list_rename_denied", "Only whoever made this list, or a manager, can rename it."]);
+  await ensureCallList(ctx.orgId, { key: list.key, ...(input.title !== undefined ? { title: input.title } : {}), ...(input.description !== undefined ? { description: input.description } : {}), actor_email: text(ctx.identity?.email || ctx.user?.email) });
+  return (await readListWithCounts(ctx.orgId, list.key))!;
+}
+
 /** Put a list away: its maker or a manager. Its entries and what was done on them stay. */
 export async function archiveList(ctx: PlatformAuthContext, key: string) {
-  const list = await requireList(ctx, key);
-  if (list.owner_user_id !== ctx.userId && !manageLists(ctx)) throw forbidden("list_archive_denied", "Only whoever made this list, or a manager, can put it away.");
-  if (text(object(list.metadata).managed_by)) throw badRequest("list_managed", "This list is kept by the system.");
+  const list = await requireOwnList(ctx, key, ["list_archive_denied", "Only whoever made this list, or a manager, can put it away."]);
   await ensureCallList(ctx.orgId, { key: list.key, status: "archived", actor_email: text(ctx.identity?.email || ctx.user?.email) });
   return { ok: true };
 }
