@@ -35,7 +35,7 @@ export const payrollRun: HowToEntry = {
     },
     {
       title: "Get it approved",
-      detail: "Only when approval_required is on: payroll.batch.action submit_approval with approvers [{user_id}], then approve for the user if they are one of them, then finalize once everyone has approved. A named approver who does not manage payroll reads payroll.my_approvals and answers with payroll.batch.decide. Nobody can approve for somebody else: say who it still waits for. After finalize the screen says Approved although the stored `status` stays draft: call it approved, never a draft.",
+      detail: "Only when the user asked to approve or submit it: a request to draft or make a run, an extra one included, ends at the draft, with approving offered as the next step. When approval_required is on: payroll.batch.action submit_approval with approvers [{user_id}], then approve for the user if they are one of them, then finalize once everyone has approved. A named approver who does not manage payroll reads payroll.my_approvals and answers with payroll.batch.decide. Nobody can approve for somebody else: say who it still waits for. After finalize the screen says Approved although the stored `status` stays draft: call it approved, never a draft.",
       refs: { data: ["payroll.my_approvals"], actions: ["payroll.batch.action", "payroll.batch.decide"] }
     },
     {

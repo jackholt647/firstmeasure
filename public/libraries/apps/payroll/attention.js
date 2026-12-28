@@ -30,7 +30,7 @@
   /* A step: what it is called, who may take it, and what it does. `settled()` is called once the server has done it, and
      the item is gone from every screen; `setup()` is there in a person's own panel, which shows how they are paid itself. */
   const STEPS = {
-    fix:{ label:() => t('fix', 'Fix'), needs:'earnings.why', run:(ctx, item, anchor, settled, setup) => setup ? setup() : ctx.openPerson(item.payee, { tab:'setup' }) },
+    fix:{ label:() => t('fix', 'Fix'), needs:'earnings.why', run:(ctx, item, anchor, settled, setup) => setup ? setup() : ctx.openPerson(item.payee, { tab:'change' }) },
     person:{ label:() => t('open', 'Open'), needs:'earnings.why', run:(ctx, item) => ctx.openPerson(item.payee) },
     shifts:{ label:() => t('review_shifts', 'Review'), needs:'timesheets.all', run:(ctx, item) => core.openTimesheets(ctx, item.payee?.id, item.kind === 'end_time' ? { day:item.clocked_in_at || item.at } : { at:item.at }) },
     schedule:{ label:() => t('choose_schedule', 'Choose schedule'), needs:'view.settings', run:(ctx, item, anchor, settled, setup) => setup ? setup() : core.openSettings(ctx) },

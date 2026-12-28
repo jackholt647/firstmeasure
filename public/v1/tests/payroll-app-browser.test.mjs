@@ -41,7 +41,7 @@ test('payroll app: every pay run, coming and past, and who is in the next one', 
     const text = await run(page).innerText();
     assert.match(text, /Fri, Dec 18/); assert.match(text, /\$9,525\.00/); assert.match(text, /\+\$1,800 projected/);
     assert.match(text, /Employees[\s\S]*Ana Lopez[\s\S]*Ben Carter[\s\S]*Contractors[\s\S]*Dev Patel[\s\S]*Summit Roofing LLC/);
-    assert.match(await row(page, 'Ana Lopez').innerText(), phone ? /\u2212\$200[\s\S]*\$1,045\.00/ : /\$1,200\.00[\s\S]*\$45\.00[\s\S]*\u2212\$200\.00[\s\S]*\$1,045\.00/);
+    assert.match(await row(page, 'Ana Lopez').innerText(), phone ? /\u2212\u2060?\$200[\s\S]*\$1,045\.00/ : /\$1,200\.00[\s\S]*\$45\.00[\s\S]*\u2212\$200\.00[\s\S]*\$1,045\.00/);
     if (!phone) {
       assert.equal(await run(page).getByRole('cell').filter({ hasText:/^\$1,045\.00$/ }).evaluate((cell) => getComputedStyle(cell).textAlign), 'right');
       // Its totals row adds up what the rows say.

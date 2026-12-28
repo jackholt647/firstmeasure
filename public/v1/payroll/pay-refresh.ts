@@ -772,7 +772,7 @@ export async function refreshPayeeEarnings(orgId: string, payee: Assignee, optio
   }
   // A record that left the selection, a period that no longer applies, or a rule taken out of the setup: what it posted is taken back.
   for (const prior of stored) {
-    if (desired.has(`${prior.rule_id}\u0000${prior.unit_key}`) || unreadable.has(prior.rule_id) || prior.status === "withdrawn" || !prior.lines.length) continue;
+    if (desired.has(`${prior.rule_id}\u0000${prior.unit_key}`) || unreadable.has(prior.rule_id) || prior.status === "withdrawn" || (!prior.lines.length && prior.status !== "error")) continue;
     const rule = rules.get(prior.rule_id);
     try {
       await reconcile(prior.rule_id, { key: prior.unit_key, date: prior.earned_at.slice(0, 10), earned_at: prior.earned_at, project_id: "", digest: "" }, rule, rule && versionOn(rule.versions, prior.earned_at.slice(0, 10)) || undefined, {}, [], prior.lines, null);
@@ -970,11 +970,11 @@ export async function payeesWithPay(orgId: string, defaults?: Overrides["default
 /** Refreshes every payee whose pay comes from rules, or the ones named. One payee failing does not stop the rest. */
 export async function refreshOrganizationEarnings(orgId: string, options: PayRefreshOptions & { payees?: Assignee[] } = {}) {
   const payees = options.payees?.length ? options.payees : await payeesWithPay(orgId);
-  const results: PayRefreshResult[] = [];
-  for (const payee of payees) {
-    try { results.push(await refreshPayeeEarnings(orgId, payee, { asOf: options.asOf, context: options.context })); }
-    catch (error) { results.push({ payee, evaluated: 0, unchanged: 0, differences: [], posted: [], unresolved: [{ rule_id: "", reason: text((error as Error).message) || "Refresh failed." }] }); }
-  }
+  // Reading and working out run side by side; what each one posts is still written one transaction at a time.
+  const results = await severalAtOnce(payees, 4, async (payee): Promise<PayRefreshResult> => {
+    try { return await refreshPayeeEarnings(orgId, payee, { asOf: options.asOf, context: options.context }); }
+    catch (error) { return { payee, evaluated: 0, unchanged: 0, differences: [], posted: [], unresolved: [{ rule_id: "", reason: text((error as Error).message) || "Refresh failed." }] }; }
+  });
   // One event per payee whose pay changed, so an automation can tell them or their manager.
   const { publishPayrollWorkEvent, scheduleOpenEarnings } = await import("./service.js");
   // People paid by no rule have earnings too (a reimbursement), so this is not only for the payees refreshed above.

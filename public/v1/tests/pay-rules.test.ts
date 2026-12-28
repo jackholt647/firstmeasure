@@ -196,6 +196,17 @@ test("pay rules derive earnings from declared data, post only differences, and r
     unavailable = false;
     await refresh(team);
     assert.equal((await engine.listUnresolvedPay(ORG)).filter((item) => item.whole_rule).length, 0);
+    // A rule that never worked out leaves no problem behind once it is taken out of the setup.
+    await rules.savePayRule(ORG, { id: "empty", name: "Empty", effective_from: "2026-01-01", definition: {
+      grain: "period", period: "month", always: true, kind: "salary", inputs: {}, parameters: { monthly_cents: {} }, code: "return params.monthly_cents / 3;" } }, actor);
+    const salary = { kind: "add" as const, rule_id: "salary", params: { monthly_cents: 500_000 }, effective_from: "2026-04-01" }, waiting = async () => (await engine.listUnresolvedPay(ORG)).filter((item) => item.rule_id === "empty").length;
+    await rules.savePaySetup(ORG, { payee: cara, entries: [salary, { kind: "add", rule_id: "empty", params: { monthly_cents: 100 }, effective_from: "2026-04-01" }] }, actor);
+    await refresh(cara);
+    assert.equal(await waiting(), 2);
+    await rules.savePaySetup(ORG, { payee: cara, entries: [salary] }, actor);
+    await refresh(cara);
+    assert.equal(await waiting(), 0);
+    assert.equal(await owed(cara), 1_000_000);
   } finally {
     await store.closePayrollDatabase().catch(() => undefined);
     await rm(root, { recursive: true, force: true }).catch(() => undefined);
