@@ -2813,7 +2813,7 @@ test("live Telnyx transport requires consent and signed webhooks finalize delive
       idempotency_key: "live-telnyx-send-blocked"
     });
     assert.equal(blocked.statusCode, 400, blocked.body);
-    assert.equal(JSON.parse(blocked.body).error, "sms_consent_required");
+    assert.equal(JSON.parse(blocked.body).error, "sms_opted_out");
     assert.equal(requests.length, 1);
 
     const invalidSignature = await app.inject({

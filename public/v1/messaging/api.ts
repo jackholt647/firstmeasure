@@ -59,6 +59,7 @@ import {
   type JsonObject,
   type SmsComplianceProfile
 } from "./storage.js";
+import { contactChannelStatus, smsStatus, stopWaitingTexts } from "./opt_out.js";
 import { refreshParentMessageStatus, startSmsDeliveryWorker, stopSmsDeliveryWorker } from "./delivery_worker.js";
 import { isTelnyxWebhookPublicKeyValid, startTelnyxWebhookInbox, storeTelnyxWebhook, verifyTelnyxWebhook } from "./telnyx_webhooks.js";
 
@@ -1655,6 +1656,10 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
         throw badRequest("marketing_consent_disclosure_required", "Marketing consent evidence must include the disclosure text, consent timestamp, and confirmation that consent was not a condition of purchase.");
       }
     }
+    // Someone who texted STOP comes back only by texting START: the provider keeps blocking them until then.
+    if (input.status === "opted_in" && ["inbound_stop", "provider_block"].includes((await smsStatus(orgId, [phoneNumber])).source)) {
+      throw conflict("sms_start_required", "This person opted out by text. They can get texts again after they text START to your number.");
+    }
     const consent = (await upsertSmsConsent({
       organization_id: orgId,
       phone_number: phoneNumber,
@@ -1670,8 +1675,20 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
         recorded_from_ip: request.ip
       }
     }));
+    if (input.status === "opted_out") await stopWaitingTexts(orgId, phoneNumber, "firstmate");
     reply.code(201);
     return { ok: true, consent };
+  });
+
+  // Whether these numbers can be texted, before there is a conversation: `sms_status` for all of them together (the
+  // same shape a conversation carries), and each one's texts and calls.
+  app.get("/organizations/:orgId/sms/status", async (request) => {
+    const orgId = param(request.params, "orgId");
+    await requirePlatformAuth(request, { orgId, permission: "view_comms|send_comms|send_communications|manage_communications|manage_projects|manage_sales|manage_company_settings" });
+    const query = asObject(request.query);
+    const phoneNumbers = [...new Set(cleanText(query.phone_numbers || query.phone_number).split(",").filter((value) => value.trim()).map((value) => normalizePhone(value)))];
+    if (!phoneNumbers.length || phoneNumbers.length > 20 || phoneNumbers.some((value) => !value)) throw badRequest("invalid_phone_number", "Enter valid phone numbers.");
+    return { ok: true, sms_status: await smsStatus(orgId, phoneNumbers), numbers: await Promise.all(phoneNumbers.map((phoneNumber) => contactChannelStatus(orgId, phoneNumber))) };
   });
 
   app.get("/organizations/:orgId/sms/consent-events", async (request) => {

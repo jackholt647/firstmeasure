@@ -21,6 +21,7 @@ import {
   listSenderIdentities,
   readConversationRecord,
   readMessageRecord,
+  findMessageByIdempotencyKey,
   readSmsConsent,
   touchConversationForMessage,
   updateDeliveryRecord,
@@ -35,6 +36,7 @@ import { ensureMessagingOrganization, listSmsComplianceProfiles } from "./storag
 import { scheduleSmsDeliveryQueue } from "./delivery_worker.js";
 import { outboundSmsComplianceIssue, smsConsentPurposesAllow } from "./compliance_rules.js";
 import { smsAutoresponsesReady } from "./autoresponses.js";
+import { applyInboundKeyword, assertNotOptedOut, conversationNumbers, firstTextNoticeFor, inboundSmsKeyword, smsStatus } from "./opt_out.js";
 import { activeEmailProvider } from "../email/providers.js";
 import { assertGroupSendable, ensureGroupMmsConversation, groupMmsMembers, smsGroup } from "./group_mms.js";
 import { requireGroupAccess } from "./group_access.js";
@@ -65,7 +67,7 @@ function normalizePhone(value: unknown) {
   return "";
 }
 
-function normalizeAddress(channel: string, value: unknown) {
+export function normalizeAddress(channel: string, value: unknown) {
   return channel === "sms" ? normalizePhone(value) : normalizeEmail(value);
 }
 
@@ -377,7 +379,8 @@ export async function conversationDetail(organizationId: string, conversationId:
   const messages = (await Promise.all((await listMessageRecords(organizationId, { conversation_id: conversationId, limit: 500 }))
     .reverse()
     .map(async (message) => (await hydrateMessage(organizationId, message)))));
-  return { ...conversation, messages };
+  const texting = cleanText(conversation.channel_strategy) === "sms" || messages.some((message) => message.channel === "sms");
+  return { ...conversation, ...(texting ? { sms_status: await smsStatus(organizationId, conversationNumbers(conversation)) } : {}), messages };
 }
 
 export async function sendCommunication(organizationId: string, input: SendCommunicationInput, ctx?: Partial<PlatformAuthContext>) {
@@ -390,6 +393,10 @@ export async function sendCommunication(organizationId: string, input: SendCommu
       if (!guard.allowed) throw forbidden(guard.reason, "SMS delivery to this number is blocked in development.");
     }
   }
+  // In every mode and for every sender: a person, an agent, an automation, a broadcast. Asked again inside the
+  // transaction below, which a STOP arriving meanwhile waits for or comes before.
+  const smsNumbers = input.channel === "sms" ? recipients.map((recipient) => cleanText(recipient.address)) : [];
+  if (smsNumbers.length) await assertNotOptedOut(organizationId, smsNumbers);
   const sender = await resolveSender(organizationId, branchId, input.channel, asObject(input.sender));
   if(input.channel==='sms'&&ctx?.userId&&!await canUseLine({...ctx,orgId:organizationId,branchId},cleanText(sender.address)))throw badRequest("sender_line_denied","You cannot send from this line.");
   let context = asObject(input.context);
@@ -472,7 +479,13 @@ export async function sendCommunication(organizationId: string, input: SendCommu
         throw new PlatformError("email_organization_daily_limit", 429, "This organization has reached its rolling 24-hour email safety limit.");
       }
     }
-    const requestedMetadata = asObject(input.metadata);
+    // Both are the server's to set: a caller cannot say the line was added.
+    const { appended_notice: _notice, keyword: _keyword, ...requestedMetadata } = asObject(input.metadata);
+    if (smsNumbers.length) await assertNotOptedOut(organizationId, smsNumbers);
+    const scheduledAhead = Date.parse(cleanText(input.scheduled_for)) > Date.now();
+    // A repeat of a request already taken changes nothing and is answered below with the text as it went out.
+    const repeated = input.idempotency_key ? await findMessageByIdempotencyKey(organizationId, cleanText(input.idempotency_key)) : null;
+    const first = smsNumbers.length && !repeated ? await firstTextNoticeFor(organizationId, smsNumbers, input.content.text, scheduledAhead) : null;
     const requestedEmailMetadata = asObject(requestedMetadata.email);
     const attachmentSummaries = input.channel === "email"
       ? (input.content.attachments || []).map((attachment) => ({ name: attachment.name, content_type: attachment.content_type }))
@@ -486,7 +499,7 @@ export async function sendCommunication(organizationId: string, input: SendCommu
       channel: input.channel,
       purpose: input.purpose || "customer_care",
       subject: input.content.subject,
-      text_body: input.content.text,
+      text_body: first ? first.text : input.content.text,
       html_body: input.content.html,
       sender,
       recipients,
@@ -496,6 +509,7 @@ export async function sendCommunication(organizationId: string, input: SendCommu
       metadata: {
         ...requestedMetadata,
         request_hash: requestHash,
+        ...(first?.notice ? { appended_notice: first.notice } : {}),
         ...(groupMode ? { sms_group: smsGroup(groupConversation?.metadata) } : {}),
         ...((deliverEmail || attachmentSummaries.length) ? {
           email: {
@@ -512,6 +526,7 @@ export async function sendCommunication(organizationId: string, input: SendCommu
     if (!createdResult.created) return;
     const message = createdResult.message;
     const scheduled = message.status === "scheduled";
+    await first?.claim(cleanText(message.id), !liveSms);
     (await createCommunicationEvent({
       organization_id: organizationId,
       message_id: message.id,
@@ -703,6 +718,8 @@ export async function simulateInboundCommunication(organizationId: string, input
   if (!fromAddress || !toAddress) throw badRequest("invalid_inbound_address", "Inbound sender and recipient addresses must be valid.");
   if (cleanText(input.conversation_id)) (await readConversationRecord(organizationId, cleanText(input.conversation_id)));
   const content = asObject(input.content);
+  const keyword = channel === "sms" ? inboundSmsKeyword(content.text) : "";
+  if (keyword) await applyInboundKeyword({ organization_id: organizationId, phone_number: fromAddress, keyword, text: content.text, event_id: randomUUID(), occurred_at: new Date().toISOString(), provider: "simulation" });
   const created = (await createMessageRecord({
     organization_id: organizationId,
     branch_id: cleanText(ctx?.branchId || "default") || "default",
@@ -718,7 +735,7 @@ export async function simulateInboundCommunication(organizationId: string, input
     recipients: [{ ...to, address: toAddress }],
     context: asObject(input.context),
     source: { type: "webhook", id: "developer_simulation" },
-    metadata: { ...asObject(input.metadata), transport_mode: "capture" },
+    metadata: { ...asObject(input.metadata), transport_mode: "capture", ...(channel === "sms" ? { keyword } : {}) },
     created_by_user_id: cleanText(ctx?.userId)
   }));
   const now = new Date().toISOString();
