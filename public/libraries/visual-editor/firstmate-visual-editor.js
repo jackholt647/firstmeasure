@@ -1747,7 +1747,9 @@
 .fmwe-ch-pagecard .thumb.plus {
   display: grid;
   place-items: center;
-  color: #98a2b3;
+  color: var(--fm-text-3,#98a2b3);
+  background: var(--fm-surface,#fff);
+  border-color: var(--fm-border-strong,#e4e7ec);
   font-size: 14px;
   border-style: dashed;
 }
@@ -2021,7 +2023,9 @@
 .fmde-shell-open .fmwe-ch-bottom { border: 1px solid var(--fmde-open-line, #e4e7ec); border-radius: 16px; background: var(--fmde-open-card, #fff); box-shadow: var(--fmde-open-shadow, none); }
 /* The editor scrolls itself; its closed panel waits past the right edge and must not give this frame a scrollbar. */
 .fmwe-editor-canvas:has(> .fmde-shell-open) { overflow: clip; overflow-clip-margin: 24px; }
-.fmde-shell-open .fmwe-ch-under { position: relative; z-index: 23; padding: 0 12px; border: 0; background: transparent; }
+.fmde-shell-open .fmwe-ch-under { position: relative; z-index: 23; padding: 0 12px; border: 0; background: transparent; transition: padding-right .28s cubic-bezier(.2, .8, .25, 1); }
+/* Where the settings lie over the page, the strip under it keeps to the room beside them. */
+.fmde-shell-open.fmde-open-mid:not(.fmde-open-small, .fmde-insp-collapsed, .fmde-mode-preview) .fmwe-ch-under { padding-right: 348px; }
 .fmde-shell-open .fmwe-ch-pstrip { max-height: 132px; padding: 8px 2px 4px; transition: max-height .26s cubic-bezier(.2, .8, .25, 1), padding .26s cubic-bezier(.2, .8, .25, 1), opacity .18s ease, visibility 0s; }
 .fmde-shell-open .fmwe-ch-pstrip.hidden { display: flex; max-height: 0; padding-block: 0; opacity: 0; visibility: hidden; overflow: hidden; transition-delay: 0s, 0s, 0s, .26s; }
 /* In the open layout (the agentic workspaces) the rail is icons only, its words in each button's tooltip (GP-726). */
@@ -2086,7 +2090,7 @@
   transform: translateX(var(--fmwe-over-from)); opacity: 0; visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, .28s;
 }
 .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
-@media (prefers-reduced-motion: reduce) { .fmde-shell-open .fmwe-ch-pstrip, .fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel { transition: none !important; } .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .fmde-shell-open .fmwe-ch-under, .fmde-shell-open .fmwe-ch-pstrip, .fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel { transition: none !important; } .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel { transition: none !important; } }
 
 @media (max-width: 760px) {
   .fmve-chrome { --fmwe-tray: 300px; }
@@ -4423,6 +4427,17 @@
       positionSectionChrome();
     }
 
+    /** Where the panel that lies over the right of the page (a narrower window) begins; Infinity when none does. */
+    function coveredFromX(){
+      const shell = root.querySelector('.fmde-shell-open.fmde-open-mid'), body = shell?.querySelector('.fmde-body');
+      if (!body || shell.matches('.fmde-open-small')) return Infinity;
+      const room = body.getBoundingClientRect();
+      return Math.min(Infinity, ...[...body.children].filter((el) => el.matches(shell.matches('.fmde-insp-collapsed') ? '.fmwe-ch-panel:not(.hidden)' : '.fmde-inspector, .fmwe-ch-panel:not(.hidden)')).map((el) => {
+        const style = getComputedStyle(el), from = room.right - (parseFloat(style.right) || 0) - el.offsetWidth;
+        return style.position === 'absolute' && el.offsetWidth && from > room.left + room.width / 4 ? from : Infinity;
+      }));
+    }
+
     function positionSectionChrome(isRetry){
       const canvas = canvasHolder();
       if (!canvas) return;
@@ -4455,6 +4470,8 @@
       const constraintRect = deviceFrameRect || viewportRect;
       const constraintTop = constraintRect.top - cRect.top + canvas.scrollTop + 6;
       const constraintBottom = constraintRect.bottom - cRect.top + canvas.scrollTop - 6;
+      // What is said beside a section stays beside the panel that lies over the page, never on top of it.
+      const coveredFrom = coveredFromX() - cRect.left + canvas.scrollLeft;
       const clampChromeTop = (desired, height) => {
         const maximum = Math.max(constraintTop, constraintBottom - Math.max(1, height));
         return Math.max(constraintTop, Math.min(maximum, desired));
@@ -4479,7 +4496,7 @@
         const outside = deviceFrameRect
           ? deviceFrameRect.right - cRect.left + 10
           : left + rect.width + 8;
-        mobileActions.style.left = `${Math.min(canvas.scrollWidth - actionWidth - 2, Math.max(2, outside))}px`;
+        mobileActions.style.left = `${Math.min(canvas.scrollWidth - actionWidth - 2, coveredFrom - actionWidth - 6, Math.max(2, outside))}px`;
         mobileActions.style.top = `${clampChromeTop(top + 6, mobileActions.offsetHeight || 74)}px`;
         mobileActions.style.visibility = 'visible';
       }
@@ -4495,7 +4512,7 @@
         pill.classList.toggle('below', !placeAbove);
         const pillWidth = pill.offsetWidth || 210;
         const constraintLeft = constraintRect.left - cRect.left + canvas.scrollLeft + pillWidth / 2 + 6;
-        const constraintRight = constraintRect.right - cRect.left + canvas.scrollLeft - pillWidth / 2 - 6;
+        const constraintRight = Math.min(constraintRect.right - cRect.left + canvas.scrollLeft, coveredFrom) - pillWidth / 2 - 6;
         const desiredCenter = left + rect.width / 2;
         pill.style.left = `${Math.max(constraintLeft, Math.min(Math.max(constraintLeft, constraintRight), desiredCenter))}px`;
         const desiredTop = placeAbove ? top - horizontalHeight - 8 : top + rect.height + 8;
@@ -5650,6 +5667,8 @@
       }));
     }
     stage.addEventListener('scroll', () => positionSectionChrome(), { passive: true });
+    // A panel over the page has opened or closed (beside the page the canvas changes size, which says so itself).
+    stage.addEventListener('transitionend', (event) => { if (event.target.matches?.('.fmde-inspector, .fmwe-ch-panel')) positionSectionChrome(); });
     // The real scroll container is the editor's INTERNAL .fmde-canvas — the
     // outer stage never scrolls, so chrome anchored there went stale until
     // the next timer tick and looked glued to the wrong spot.

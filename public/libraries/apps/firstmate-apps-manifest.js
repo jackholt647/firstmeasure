@@ -235,7 +235,7 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261228-gp743d'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261228-gp751'),
         versionedBundle('../editor-frame/editor-frame.js', '20261228-gp751'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp751'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp758b'),
         versionedBundle('../doc-widgets/widget-previews.js', '20261219-variables'),
         versionedBundle('../doc-editor/sample-previews.js', '20261219-marketing'),
         versionedBundle('../doc-editor/document-values.js', '20261228-gp751'),
@@ -277,7 +277,7 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261228-gp743d'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261228-gp751'),
         versionedBundle('../editor-frame/editor-frame.js', '20261228-gp751'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp751'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp758b'),
         versionedBundle('../doc-widgets/widget-previews.js', '20261219-variables'),
         versionedBundle('../doc-editor/sample-previews.js', '20261219-marketing'),
         versionedBundle('../doc-editor/document-values.js', '20261228-gp751'),
@@ -312,10 +312,10 @@
         versionedBundle('../web-widgets/firstmate-web-widgets.js', '20260728-web-editor-v1'),
         versionedBundle('../portal-widgets/firstmate-portal-widgets.js', '20261101-prod-sync'),
         versionedBundle('../editor-frame/editor-frame.js', '20261228-gp758'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp758'),
-        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261228-gp758'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp758b'),
+        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261228-gp758b'),
         versionedBundle('settings/domains.js', '20261221-tiles'),
-        versionedBundle('web-editor/app.js', '20261228-one-editor')
+        versionedBundle('web-editor/app.js', '20261228-one-editor-2')
       ]
     },
     {

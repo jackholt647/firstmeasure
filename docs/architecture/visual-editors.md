@@ -92,5 +92,6 @@ No subtitles, hints or paragraphs on screen: an icon, a word, and a tooltip.
 No box in a box. The canvas gets the room.
 
 Run `tests/editor-frame-browser.test.mjs`, `tests/template-workspace-browser.test.mjs`,
+`tests/website-workspace-browser.test.mjs` (websites and the customer portal),
 and in `public/v1` `tests/document-editor-outside-change-browser.test.ts` and
 `tests/config-library-editor-kind.test.ts` for changes here.

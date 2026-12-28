@@ -1643,6 +1643,7 @@
     ".fmde-shell-open .fmde-canvas{background:transparent;scrollbar-gutter:stable;border-radius:6px}.fmde-open-fitted .fmde-canvas{overflow-x:hidden}\n" +
     ".fmde-shell-open .fmde-stage,.fmde-shell-open.fmde-single-page .fmde-stage{padding:4px 12px 28px;gap:20px}\n" +
     ".fmde-shell-open .fmde-inspector,.fmde-shell-open.fmde-mode-doc .fmde-inspector{flex:0 0 336px;width:336px;min-width:0;max-width:none;box-sizing:border-box;border:1px solid var(--fmde-open-line);border-radius:16px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow:hidden}.fmde-shell-open.fmde-open-mid .fmde-inspector{transition:transform .28s cubic-bezier(.2,.8,.25,1),opacity .2s ease,visibility 0s}\n" +
+    ".fmde-field[hidden]{display:none}\n" +
     ".fmde-shell-open .fmde-insp-tabs{padding:8px 8px 0;border-bottom:1px solid var(--fmde-open-line)}\n" +
     // Without host panels Inspect is the whole card: it scrolls when what it shows is taller than the room (GP-713).
     ".fmde-shell-open.fmde-mode-visual:not(.fmde-has-panels):not(.fmde-insp-collapsed) .fmde-inspector{display:flex;flex-direction:column;padding:0}.fmde-shell-open.fmde-mode-visual:not(.fmde-has-panels) .fmde-insp-inspect{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 10px}\n" +
@@ -15768,7 +15769,7 @@
       const insertRule = function () { docProjection.insertFlowNode(M.createNode("shape", { name: "Horizontal line", anchor: "flow", frame: { x: 0, y: 0, w: 0, h: 1, z: 0 }, style: { fill: { type: "solid", color: "#9aa0a6" } }, props: { shape: "rect" } })); };
       const toggleFullscreen = function () { if (document.fullscreenElement) document.exitFullscreen(); else dom.root.requestFullscreen && dom.root.requestFullscreen(); };
       const menuDefinitions = [
-        { label: (globalThis.PlatformLanguage?.text("doc-editor","m_fa09b3f3085cdc","File") ?? "File"), items: [
+        { label: (globalThis.PlatformLanguage?.text("doc-editor","m_fa09b3f3085cdc","File") ?? "File"), paged: true, items: [
           { label: "Insert Markdown…", disabled: !can("text_style"), onClick: showMarkdownImport },
           { any: true, label: "Export Markdown…", onClick: showMarkdownExport },
           { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_96834d2fc9c9a5","New") ?? "New"), icon: "plus", onClick: function () { invokeDocumentAction("new"); } },
@@ -15855,7 +15856,7 @@
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_40e02a827129a2","Headers & footers") ?? "Headers & footers"), children: function () { return [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_5024c72b09c78a","Header") ?? "Header"), onClick: function () { headerFooter("header"); } }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_cd4ea6358d65b3","Footer") ?? "Footer"), onClick: function () { headerFooter("footer"); } }]; } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_3b321d9a875e5b","Page numbers") ?? "Page numbers"), onClick: pageNumbers }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_d8d51729d83107","Page orientation") ?? "Page orientation"), onClick: showPageSetup }, "-", { label: (globalThis.PlatformLanguage?.text("doc-editor","m_7be1a0c063bd9d","Clear formatting") ?? "Clear formatting"), icon: "clearformat", onClick: function () { docProjection.format("removeFormat"); docProjection.applyStyleRef(null); } }
         ] },
-        { label: (globalThis.PlatformLanguage?.text("doc-editor","m_661f98dcbb2eda","Tools") ?? "Tools"), items: [
+        { label: (globalThis.PlatformLanguage?.text("doc-editor","m_661f98dcbb2eda","Tools") ?? "Tools"), paged: true, items: [
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_4fb436421421cc","Spelling and grammar") ?? "Spelling and grammar"), icon: "spellcheck", checked: state.spellcheck, onClick: function () { clickTool("Spelling and grammar"); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_5d63803b636282","Spelling & grammar check") ?? "Spelling & grammar check"), icon: "spellcheck", onClick: showSpellingPanel },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_425b432505615b","Autocorrect") ?? "Autocorrect"), checked: function () { return state.autocorrect !== false; }, onClick: function () { state.autocorrect = state.autocorrect === false ? true : false; } },
@@ -15874,7 +15875,8 @@
       dom.menuDefinitions = menuDefinitions;
       if (state.mode !== "doc") {
         // Visual and Preview (the open layout's menu): what acts on the document, not on a text caret.
-        dom.menuDefinitions = menuDefinitions.map(function (definition) {
+        // A web page is no paper document: its host says what can be done with it (opts.shell.menu).
+        dom.menuDefinitions = menuDefinitions.filter(function (definition) { return !definition.paged || !plainWords(); }).map(function (definition) {
           return { label: definition.label, items: definition.items.filter(function (item) { return item && item.any; }) };
         }).filter(function (definition) { return definition.items.length; });
         return;
@@ -16682,8 +16684,23 @@
       return parts ? "#" + parts.slice(0, 3).map(function (part) { return Math.round(Number(part)).toString(16).padStart(2, "0"); }).join("") : "#111827";
     }
 
+    /** A web page's settings are read by the person whose company it is: words, never a code name or a slug. */
+    function plainWords() { return state.profile === "website"; }
+
+    /** A colour that follows the company's look, by what it is; "" for one picked by hand. */
+    function themeColorName(value) {
+      const raw = String(value || "").trim(), name = (raw.match(/^var\(\s*--fm-([\w-]+)/) || [])[1] || (/^(primary|text|muted)$/.test(raw) ? raw : "");
+      if (!name) return "";
+      if (/primary/.test(name)) return (globalThis.PlatformLanguage?.text("doc-editor","color_brand","Brand color") ?? "Brand color");
+      if (/muted|text-[234]/.test(name)) return (globalThis.PlatformLanguage?.text("doc-editor","color_muted","Quiet text color") ?? "Quiet text color");
+      if (/text/.test(name)) return (globalThis.PlatformLanguage?.text("doc-editor","color_text","Text color") ?? "Text color");
+      if (/surface|paper|background/.test(name)) return (globalThis.PlatformLanguage?.text("doc-editor","color_background","Background color") ?? "Background color");
+      return (globalThis.PlatformLanguage?.text("doc-editor","color_theme","Theme color") ?? "Theme color");
+    }
+
     function colorField(value, onCommit, o) {
       o = o || {};
+      if (plainWords()) return plainColorField(value, onCommit, o);
       const wrap = el("div", { class: "fmde-colorfield" });
       const swatch = el("input", { class: "fmde-color-swatch", type: "color", value: shownHex(value) });
       const text = el("input", { class: "fmde-input fmde-color-text", type: "text", value: value === undefined || value === null ? "" : String(value), placeholder: (globalThis.PlatformLanguage?.text("doc-editor","m_62b3446993e99d","#000000 or var(--fm-primary)") ?? "#000000 or var(--fm-primary)") });
@@ -16697,6 +16714,29 @@
       text.addEventListener("change", function () {
         swatch.value = shownHex(text.value);
         onCommit(text.value);
+      });
+      text.addEventListener("keydown", function (ev) { ev.stopPropagation(); });
+      wrap.appendChild(swatch);
+      wrap.appendChild(text);
+      return wrap;
+    }
+
+    function plainColorField(value, onCommit, o) {
+      let current = value === undefined || value === null ? "" : String(value);
+      const shown = function () { return themeColorName(current) || current; };
+      const wrap = el("div", { class: "fmde-colorfield" });
+      const swatch = el("input", { class: "fmde-color-swatch", type: "color", value: shownHex(current) });
+      const text = el("input", { class: "fmde-input fmde-color-text", type: "text", value: shown(), placeholder: o.empty || (globalThis.PlatformLanguage?.text("doc-editor","color_none","None") ?? "None") });
+      if (current && !isHexColor(current)) requestAnimationFrame(function () { swatch.value = shownHex(current); });
+      if (o.disabled) { swatch.disabled = true; text.disabled = true; }
+      swatch.addEventListener("input", function () { current = swatch.value; text.value = current; onCommit(current); });
+      text.addEventListener("focus", function () { text.select(); });
+      text.addEventListener("change", function () {
+        const next = text.value.trim();
+        if (next === shown()) return;
+        current = next;
+        swatch.value = shownHex(current);
+        onCommit(current);
       });
       text.addEventListener("keydown", function (ev) { ev.stopPropagation(); });
       wrap.appendChild(swatch);
@@ -17291,7 +17331,9 @@
       const nameInput = textInputField(node.name || "", function (v) { nodeSet(nodeId, "name", v, "rename"); }, { placeholder: nodeDisplayName(node) });
       head.body.appendChild(el("div", { class: "fmde-inspector-head" },
         el("span", { class: "fmde-inspector-type", html: iconSvg(nodeTypeIcon(node)) }),
-        el("span", { text: NODE_TYPE_LABELS[node.type] || node.type })
+        el("span", { text: plainWords() && node.type === "frame"
+          ? (info.parentId === state.doc.root.id ? (globalThis.PlatformLanguage?.text("doc-editor","type_section","Section") ?? "Section") : (globalThis.PlatformLanguage?.text("doc-editor","type_box","Box") ?? "Box"))
+          : NODE_TYPE_LABELS[node.type] || node.type })
       ));
       head.body.appendChild(fieldRow("Name", nameInput));
       if (node.type === "widget" && !inTray) renderWidgetInspector(target, node, nodeId);
@@ -17332,17 +17374,17 @@
           }, { disabled: styleLocked })));
         }
         const stroke = style.stroke || {};
-        styleBox.body.appendChild(fieldRow("Stroke", colorField(stroke.color || "", function (v) {
+        styleBox.body.appendChild(fieldRow(plainWords() ? (globalThis.PlatformLanguage?.text("doc-editor","border","Border") ?? "Border") : "Stroke", colorField(stroke.color || "", function (v) {
           nodeSet(nodeId, "style.stroke", v ? { color: v, width_pt: stroke.width_pt || 1 } : null, "stroke");
         }, { disabled: styleLocked })));
-        styleBox.body.appendChild(fieldRow("Stroke width", numberInput(num(stroke.width_pt, 1), function (v) {
+        styleBox.body.appendChild(fieldRow(plainWords() ? (globalThis.PlatformLanguage?.text("doc-editor","border_width","Border width") ?? "Border width") : "Stroke width", numberInput(num(stroke.width_pt, 1), function (v) {
           nodeSet(nodeId, "style.stroke.width_pt", Math.max(0, v), "stroke");
         }, { disabled: styleLocked || !stroke.color, step: "0.5", min: 0 })));
         styleBox.body.appendChild(fieldRow("Opacity", sliderField(num(style.opacity, 1), function (v) {
           nodeSet(nodeId, "style.opacity", v, "opacity");
         }, { disabled: styleLocked, min: 0, max: 1, step: 0.05, fallback: 1 })));
         const radius = Array.isArray(style.radius) ? style.radius[0] : num(style.radius, 0);
-        styleBox.body.appendChild(fieldRow("Radius", numberInput(num(radius, 0), function (v) {
+        styleBox.body.appendChild(fieldRow(plainWords() ? (globalThis.PlatformLanguage?.text("doc-editor","corners","Corners") ?? "Corners") : "Radius", numberInput(num(radius, 0), function (v) {
           nodeSet(nodeId, "style.radius", [v, v, v, v], "radius");
         }, { disabled: styleLocked, step: "1", min: 0 })));
         styleBox.body.appendChild(fieldRow("Shadow", toggleField(!!style.shadow, function (v) {
@@ -17416,7 +17458,7 @@
         textBox.body.appendChild(grid2);
         textBox.body.appendChild(fieldRow("Color", colorField(font.color || "", function (v) {
           nodeSet(nodeId, "style.font.color", v || null, "font");
-        }, { disabled: styleLocked })));
+        }, { disabled: styleLocked, empty: (globalThis.PlatformLanguage?.text("doc-editor","color_automatic","Automatic") ?? "Automatic") })));
 
         const alignWrap = el("div", { class: "fmde-align-grid fmde-align-text" });
         const currentAlign = (node.props && node.props.blocks && node.props.blocks[0] && node.props.blocks[0].align) || "left";
@@ -17457,15 +17499,18 @@
           }
           nodeSet(nodeId, "props.link", Object.keys(next).length ? next : null, "link");
         };
-        linkBox.body.appendChild(fieldRow("URL", textInputField(link.href || "", function (v) {
-          commitLink({ href: String(v || "").trim() });
-        }, { placeholder: "https://example.com" })));
-        linkBox.body.appendChild(fieldRow("Page slug", textInputField(link.page || "", function (v) {
-          commitLink({ page: String(v || "").trim() });
-        }, { placeholder: (globalThis.PlatformLanguage?.text("doc-editor","m_9feb70fbfee35b","about") ?? "about") })));
-        linkBox.body.appendChild(fieldRow("New tab", toggleField(link.target === "_blank", function (v) {
-          commitLink({ target: v ? "_blank" : "" });
-        })));
+        if (plainWords()) renderPlainLink(linkBox.body, link, commitLink);
+        else {
+          linkBox.body.appendChild(fieldRow("URL", textInputField(link.href || "", function (v) {
+            commitLink({ href: String(v || "").trim() });
+          }, { placeholder: "https://example.com" })));
+          linkBox.body.appendChild(fieldRow("Page slug", textInputField(link.page || "", function (v) {
+            commitLink({ page: String(v || "").trim() });
+          }, { placeholder: (globalThis.PlatformLanguage?.text("doc-editor","m_9feb70fbfee35b","about") ?? "about") })));
+          linkBox.body.appendChild(fieldRow("New tab", toggleField(link.target === "_blank", function (v) {
+            commitLink({ target: v ? "_blank" : "" });
+          })));
+        }
         target.appendChild(linkBox.root);
       }
 
@@ -17544,6 +17589,33 @@
       if (info.parentId) renderAnchorSection(target, nodeId, info);
     }
 
+    /** Where a link on a web page goes: one of the site's own pages (opts.linkPages), or an address. */
+    function renderPlainLink(body, link, commitLink) {
+      const own = (typeof opts.linkPages === "function" ? opts.linkPages() : opts.linkPages) || [];
+      const pages = link.page && !own.some(function (page) { return page.value === link.page; }) ? own.concat([{ value: link.page, label: link.page }]) : own;
+      const address = fieldRow((globalThis.PlatformLanguage?.text("doc-editor","link_address","Address") ?? "Address"), textInputField(link.href || "", function (v) { commitLink({ href: String(v || "").trim(), page: "" }); syncTab(); }, { placeholder: "https://example.com" }));
+      const newTab = fieldRow((globalThis.PlatformLanguage?.text("doc-editor","link_new_tab","New tab") ?? "New tab"), toggleField(link.target === "_blank", function (v) { commitLink({ target: v ? "_blank" : "" }); }));
+      let goes = link.href || !pages.length ? "@" : link.page ? "page:" + link.page : "";
+      const syncTab = function () {
+        address.hidden = goes !== "@";
+        newTab.hidden = !goes || (goes === "@" && !address.querySelector("input").value.trim());
+      };
+      if (pages.length) {
+        body.appendChild(fieldRow((globalThis.PlatformLanguage?.text("doc-editor","link_goes_to","Goes to") ?? "Goes to"), selectField(goes, [{ value: "", label: (globalThis.PlatformLanguage?.text("doc-editor","link_nowhere","Nowhere") ?? "Nowhere") }].concat(pages.map(function (page) {
+          return { value: "page:" + page.value, label: page.label };
+        }), [{ value: "@", label: (globalThis.PlatformLanguage?.text("doc-editor","link_web_address","Web address") ?? "Web address") }]), function (value) {
+          goes = value;
+          if (value.startsWith("page:")) commitLink({ page: value.slice(5), href: "" });
+          else if (value === "@") { syncTab(); address.querySelector("input").focus(); return; }
+          else commitLink({ page: "", href: "", target: "" });
+          syncTab();
+        })));
+      }
+      body.appendChild(address);
+      body.appendChild(newTab);
+      syncTab();
+    }
+
     /** Sibling text blocks a float/inline anchor can attach to. */
     function nearbyBlockOptions(info) {
       const out = [];
@@ -17565,6 +17637,7 @@
       const node = info.node;
       const anchor = node.anchor;
       const kind = anchor === "inline" ? "inline" : anchor === "flow" ? "flow" : isObj(anchor) && anchor.to_block !== undefined ? "float" : "page";
+      if (plainWords() && kind === "page") return; // where it is on the page is where it was put
       const box = sectionBox("Anchor", { open: node.type !== "widget", persistKey: "node:" + nodeId + ":anchor" });
       const setAnchor = function (value) {
         commitGuarded([{ type: "node.set_anchor", node_id: nodeId, anchor: value }], "anchor");

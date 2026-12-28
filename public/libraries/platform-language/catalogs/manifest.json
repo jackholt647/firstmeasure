@@ -155,7 +155,7 @@
     "tab-promos": "tab-promos.9e77c222e3964958.json",
     "training": "training.c6c971d49d079f7a.json",
     "tutorial": "tutorial.fb318fbd50c778ad.json",
-    "web-editor": "web-editor.a8aa0d27799653ad.json",
+    "web-editor": "web-editor.875ae5e4826a2be7.json",
     "platform": "platform.e9b8ab8942614a6d.json",
     "channels-ui": "channels-ui.af3f5d7971d50257.json",
     "platform-action-items": "platform-action-items.9eaf717944d370fd.json",
@@ -177,7 +177,7 @@
     "chat-embed": "chat-embed.c9e683c74671bb7b.json",
     "custom-fields": "custom-fields.1d1255df45b3dc01.json",
     "doc-agent": "doc-agent.07d343d63ebb1b7d.json",
-    "doc-editor": "doc-editor.1f09f6daf16ad91c.json",
+    "doc-editor": "doc-editor.e182ea23493cda31.json",
     "doc-model": "doc-model.7538ba12719c4f44.json",
     "doc-renderer": "doc-renderer.83e62748dc95c124.json",
     "doc-workflow": "doc-workflow.196247dba9ff5c22.json",
@@ -250,7 +250,7 @@
     "project-overview": "project-overview.96f45f0e4fc3d909.json",
     "api-access": "api-access.d1495a3a5d0c2da3.json",
     "api-oauth": "api-oauth.112c526e16fc3a76.json",
-    "editor-frame": "editor-frame.ee3d25bf2f1ebc1e.json",
+    "editor-frame": "editor-frame.ccd99cb1a4d399a5.json",
     "message-editor": "message-editor.248080dc257a88b4.json"
   }
 }
