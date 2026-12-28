@@ -1746,7 +1746,9 @@
 .fmwe-ch-pagecard .thumb.plus {
   display: grid;
   place-items: center;
-  color: #98a2b3;
+  color: var(--fm-text-3,#98a2b3);
+  background: var(--fm-surface,#fff);
+  border-color: var(--fm-border-strong,#e4e7ec);
   font-size: 14px;
   border-style: dashed;
 }
