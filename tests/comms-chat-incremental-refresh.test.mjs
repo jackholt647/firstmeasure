@@ -1,18 +1,16 @@
-// GP-401 (GP-398): the background refreshes of Comms (call center, project Comms tab, phone tray and modal, calling
-// runtime) and the Chat inbox compare what they read with what they drew and patch only what changed; none of them
-// redraws a whole list or panel (docs/architecture/incremental-refresh.md).
+// GP-401 (GP-398): the background refreshes of the call screens (call lists and the manager view, phone tray and modal,
+// calling runtime) compare what they read with what they drew and patch only what changed; none of them redraws a whole
+// list or panel (docs/architecture/incremental-refresh.md). The inbox, a project's Comms tab and a voice note in a
+// conversation (GP-745) are checked in the page itself: comms-kit-browser.test.mjs, "a background read ...".
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../public/libraries/${path}`, import.meta.url), 'utf8');
 const workspace = read('apps/comms/workspace.js');
-const project = read('apps/comms/project.js');
 const modal = read('apps/comms/phone-modal.js');
 const tray = read('apps/comms/phone-tray.js');
 const runtime = read('apps/comms/calling-runtime.js');
-const chat = read('apps/chat/app.js');
-const audio = read('audio-notes/audio-notes.js');
 
 /** The source of one function, up to the next function declared at the same or an outer level. */
 function body(source, name){
@@ -45,20 +43,6 @@ test('Communications workspace: a silent refresh shows no busy state and keeps t
   assert.match(body(workspace, 'updatePhone'), /button\.dataset\.phoneStatus!==\(phone\.takingCalls\?'available':'off'\)\)button\.outerHTML=/, 'the phone button is redrawn only when it changes');
 });
 
-test('project Comms tab: the poll patches rows by id and compares the overview by what it draws', () => {
-  const container = body(project, 'patchContainer');
-  assert.match(container, /patchInto\(container, html, options\.bind\)/);
-  assert.doesNotMatch(container, /container\.innerHTML/);
-  assert.match(body(project, 'patchInto'), /patch\(target, html, \{ key:patchKey, added:/);
-  assert.match(project, /const patchKey = \(node\) => node\.dataset\?\.coThread \|\| node\.dataset\?\.coSmsThread \|\| node\.dataset\?\.coChat \|\| node\.dataset\?\.coMailMsg/);
-  const sync = body(project, 'syncView');
-  assert.doesNotMatch(sync, /signatureOf\(overview\)/, 'no JSON of the raw overview');
-  assert.doesNotMatch(sync, /renderOverview\(/, 'the overview is not rebuilt');
-  assert.match(sync, /const html = root \? overviewHtml\(\) : ''/);
-  assert.match(sync, /patchInto\(root, html, bindOverview\)/);
-  assert.match(project, /data-co-feed="\$\{esc\(clean\(message\.id\)\)\}"/);
-});
-
 test('phone modal and tray: recent calls are patched by id and untouched when unchanged', () => {
   const recent = body(modal, 'refreshRecent');
   assert.doesNotMatch(recent, /list\.innerHTML=state\.recent/);
@@ -79,22 +63,4 @@ test('calling runtime: the call panel is patched, and polls and phone updates re
   assert.doesNotMatch(poll, /state\.analysis=analysis;render\(\);/);
   assert.match(runtime, /else if\(state\.call&&state\.drawnSdk!==sdkKey\(\)\)render\(\);/, 'a callUpdate redraws only a drawn change');
   assert.doesNotMatch(runtime, /else if\(state\.call\)render\(\);/);
-});
-
-test('Chat: the inbox list and the open thread are patched; the composer survives', () => {
-  const list = body(chat, 'updateList');
-  assert.doesNotMatch(list, /innerHTML/);
-  assert.match(list, /patchRegion\(list, html, bindListRows, \(node\) => node\.dataset\?\.conversation \|\| node\.dataset\?\.searchHit \|\| node\.dataset\?\.listKey \|\| null\)/);
-  const shell = body(chat, 'renderThreadShell');
-  assert.match(shell, /if \(drawn && patchHelper\(\) && col\.dataset\.thread === shown\) \{\s*patchRegion\(drawn, top, wireThreadActions\);\s*renderMessages\(false\);\s*return;/);
-  assert.doesNotMatch(body(chat, 'wireThreadActions'), /fmchat-input/, 'patching the header never rewires the composer');
-  assert.match(body(chat, 'renderMessages'), /patchRegion\(mount, parts\.join\(''\)\)/);
-  assert.doesNotMatch(body(chat, 'renderMessages'), /mount\.innerHTML/);
-  assert.doesNotMatch(body(chat, 'renderCommsMessages'), /mount\.innerHTML/);
-});
-
-test('audio notes: a player survives a patch of the list around it', () => {
-  assert.match(body(audio, 'playerHtml'), /data-fm-audio-player data-patch-opaque/);
-  assert.match(body(audio, 'hydrate'), /mount\.fmAudioHydrated/);
-  assert.doesNotMatch(body(audio, 'hydrate'), /dataset\.hydrated/, 'no attribute the markup does not have');
 });
