@@ -221,6 +221,9 @@
     { value: "800", label: (globalThis.PlatformLanguage?.text("doc-editor","m_82287dc4908073","Extrabold") ?? "Extrabold") }
   ];
 
+  /** The listed weight nearest to one a template set (850, 900 or "bold"), so the list never says Light for it. */
+  const shownWeight = (weight, fallback) => String(Math.max(300, Math.min(800, Math.round((weight === "bold" ? 700 : Number(weight) || fallback) / 100) * 100)));
+
   const HANDLE_DIRS = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   const HANDLE_VECTORS = {
     nw: { x: -1, y: -1 }, n: { x: 0, y: -1 }, ne: { x: 1, y: -1 },
@@ -1641,6 +1644,7 @@
     ".fmde-shell-open .fmde-stage,.fmde-shell-open.fmde-single-page .fmde-stage{padding:4px 12px 28px;gap:20px}\n" +
     ".fmde-shell-open .fmde-inspector,.fmde-shell-open.fmde-mode-doc .fmde-inspector{flex:0 0 336px;width:336px;min-width:0;max-width:none;box-sizing:border-box;border:1px solid var(--fmde-open-line);border-radius:16px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow:hidden}.fmde-shell-open.fmde-open-mid .fmde-inspector{transition:transform .28s cubic-bezier(.2,.8,.25,1),opacity .2s ease,visibility 0s}\n" +
     ".fmde-field[hidden]{display:none}\n" +
+    ".fmde-profile-website .fmde-grid2 .fmde-field{display:flex;flex-direction:column;align-items:stretch;gap:4px}.fmde-profile-website .fmde-grid2 .fmde-field-label{width:auto;max-width:none;flex:none}\n" +
     ".fmde-shell-open .fmde-insp-tabs{padding:8px 8px 0;border-bottom:1px solid var(--fmde-open-line)}\n" +
     // Without host panels Inspect is the whole card: it scrolls when what it shows is taller than the room (GP-713).
     ".fmde-shell-open.fmde-mode-visual:not(.fmde-has-panels):not(.fmde-insp-collapsed) .fmde-inspector{display:flex;flex-direction:column;padding:0}.fmde-shell-open.fmde-mode-visual:not(.fmde-has-panels) .fmde-insp-inspect{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 10px}\n" +
@@ -5116,6 +5120,10 @@
       if (trayOn) { /* the click that selected it opens the tray */ }
       else if (panelOnSelection) {
         if (changed && next.length && state.mode === "visual") setSideCollapsed("inspector", false, { temporary: true });
+        // Nothing selected, nothing to set: the page has the room again. A frame later, so going from one item to the next is one motion.
+        else if (changed && !next.length && state.mode === "visual" && !state.inspectorCollapsed && !(options && options.keepInspector)) requestAnimationFrame(function () {
+          if (!state.destroyed && !state.selection.length && !state.inspectorCollapsed) setSideCollapsed("inspector", true, { temporary: true });
+        });
       } else if (opts.autoOpenPanel === false) { /* the host has its own controls beside what is selected */
       } else if (selectedWidget && state.inspectorCollapsed) {
         state.inspectorAutoOpened = true;
@@ -17389,7 +17397,7 @@
         shapeTextGrid.appendChild(fieldRow("Size", numberInput(num(shapeText.size_pt, state.doc.settings.base_font_pt || 11), function (v) {
           nodeSet(nodeId, "props.text_style.size_pt", Math.max(4, v), "shape-text-style");
         }, { disabled: styleLocked, min: 4, step: "0.5" })));
-        shapeTextGrid.appendChild(fieldRow("Weight", selectField(String(shapeText.weight || "500"), FONT_WEIGHTS, function (v) {
+        shapeTextGrid.appendChild(fieldRow("Weight", selectField(shownWeight(shapeText.weight, 500), FONT_WEIGHTS, function (v) {
           nodeSet(nodeId, "props.text_style.weight", Number(v), "shape-text-style");
         }, { disabled: styleLocked })));
         shapeTextBox.body.appendChild(shapeTextGrid);
@@ -17435,7 +17443,7 @@
         grid2.appendChild(fieldRow("Size", numberInput(num(font.size_pt, state.doc.settings.base_font_pt || 11), function (v) {
           nodeSet(nodeId, "style.font.size_pt", Math.max(4, v), "font");
         }, { disabled: styleLocked, step: "0.5", min: 4 })));
-        grid2.appendChild(fieldRow("Weight", selectField(String(font.weight || "400"), FONT_WEIGHTS, function (v) {
+        grid2.appendChild(fieldRow("Weight", selectField(shownWeight(font.weight, 400), FONT_WEIGHTS, function (v) {
           nodeSet(nodeId, "style.font.weight", Number(v), "font");
         }, { disabled: styleLocked })));
         textBox.body.appendChild(grid2);
