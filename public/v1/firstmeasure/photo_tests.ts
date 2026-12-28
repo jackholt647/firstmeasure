@@ -1,3 +1,5 @@
+import { options as benchmarkModels } from "./photo_providers.js";
+import { benchmarkReference, benchmarkStatus, startBenchmark } from "./photo_benchmark.js";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
@@ -244,7 +246,7 @@ export function registerPhotos(app:FastifyInstance,houses:()=>Promise<Record<str
   app.get("/admin/photo-tests",async(request,reply)=>{
     const owner=await session(request,reply);
     const q=request.query as Record<string,string>;
-    if(q.catalog) return {ready:!!env.openaiApiKey,houses:(await houses()).map(h=>({project:h.project_id,address:h.address}))};
+    if(q.catalog) return {models:await benchmarkModels(),ready:!!env.openaiApiKey,houses:(await houses()).map(h=>({project:h.project_id,address:h.address}))};
     if(q.reference){
       const project=settings.shape.project.parse(q.project);
       const image=await reference(project,q.reference);
@@ -253,6 +255,11 @@ export function registerPhotos(app:FastifyInstance,houses:()=>Promise<Record<str
     }
     if(q.run){
       const run=await ownedRun(q.run,owner);
+      if(q.benchmark){
+        if(!q.frozen) return benchmarkStatus(run);
+        const image=await benchmarkReference(run,q.frozen);
+        return image?reply.type("image/jpeg").send(image):reply.code(404).send();
+      }
       if(q.image){
         if(!run.photos.some(p=>p.id===q.image)) return reply.code(404).send();
         const pic=await storedPhoto(run.id,q.image);
@@ -267,6 +274,8 @@ export function registerPhotos(app:FastifyInstance,houses:()=>Promise<Record<str
     const owner=await session(request,reply);
     if(request.headers.origin!=="https://dev.1m8.ai"||request.headers["x-photo-test"]!=="1")
       throw new FirstMeasureError("photo_origin",403,"Open this tool on dev.");
+    if(request.body && typeof request.body==="object" && "benchmark" in request.body)
+      return startBenchmark(request.body,owner,ownedRun,{sourceNames,reference,storedPhoto,applyResults});
     const retry=z.object({resume:z.string().uuid()}).safeParse(request.body);
     if(!env.openaiApiKey) throw failed("Missing dev OpenAI key.");
     // PostgreSQL renews the lease while the worker lives. A dev restart should

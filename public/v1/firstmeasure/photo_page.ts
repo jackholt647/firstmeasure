@@ -1,3 +1,4 @@
+import { benchmarkPanel, benchmarkScript } from "./photo_benchmark_page.js";
 export const photoPage = String.raw`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Photo match · FirstMeasure</title>
@@ -40,19 +41,21 @@ dialog{width:min(1160px,96vw);border:none;border-radius:16px;padding:20px}dialog
 </style></head><body>
 <header><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#77e2c4" stroke-width="2.5"><path d="M2 15L15 4L28 15M6 13V26H24V13M12 26V17H18V26"/></svg><b>FirstMeasure</b><span>/ &nbsp; Measurement tests</span><small>DEV &nbsp;·&nbsp; Staff only</small></header>
 <main><div class="row"><div><h1>Photo match</h1><p class="muted">Compare public listing photos with project imagery.</p></div>
-<div class="money"><small>Estimated run cost</small><strong id="cost">$0.0000</strong></div></div>
+<div class="money"><small>Original search + review</small><strong id="cost">$0.0000</strong></div></div>
 <form class="controls" id="controls"><label>Property or project ID<input id="project" list="places" required placeholder="Search by address or paste a project ID" autocomplete="off"></label>
-<datalist id="places"></datalist><label>Model<select id="model"><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select></label>
+<datalist id="places"></datalist><label>Search model<select id="model"><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select></label>
 <label>Photo limit<input style="width:88px" type="number" min="1" max="40" value="20" required id="limit"></label>
 <button id="start" disabled>Search photos</button></form>
+<select id="history" aria-label="Recent runs"><option value="">Recent runs on this browser</option></select>
 <div id="notice" role="alert"></div>
 <div id="recovery" hidden><button id="retry">Retry unfinished</button> <small>Uses saved photos. Only new comparisons incur API costs.</small></div>
 <div class="row"><h2>Reference imagery</h2><span role="status" id="status">Loading properties…</span></div>
 <div id="refs"></div>
+${benchmarkPanel}
 <div class="row"><h2>Listing photos</h2><nav id="tabs"></nav></div>
 <div id="grid"></div><div id="empty">Select a property and start a search to review photos here.</div>
-<div class="row"><details><summary>Run details</summary><div id="details">No calls yet.</div></details>
-<select id="history" aria-label="Recent runs"><option value="">Recent runs on this browser</option></select></div>
+<div class="row"><details><summary>Run details</summary><div id="details">No calls yet.</div></details></div>
+
 <small>Search uses the dev OpenAI account. Estimates use configured token and web search rates. Review visual matches before using them.</small>
 </main>
 <dialog id="viewer"><div class="row"><select aria-label="Reference view" id="layer"></select><b id="verdict"></b><button id="close">Close ×</button></div>
@@ -73,12 +76,13 @@ async function api(query='',body){
  if(!res.ok)throw Object.assign(Error(res.status===401||res.status===403?'Sign in with your dev staff admin account.':data.message||data.error?.message||'Request failed ('+res.status+')'),{status:res.status});
  return data;
 }
+${benchmarkScript}
 function project(){const value=$('project').value.trim();return catalog.find(h=>h.label===value)?.project||value}
 function refs(){
  const id=project();$('refs').replaceChildren();$('layer').replaceChildren();
  if(!/^[a-zA-Z0-9_-]{1,120}$/.test(id))return;
- for(const file of ['google.png','apple.png','azure.png','rgb.png','rgb.jpg']){
-  const label=file.split('.')[0].toUpperCase(),url=base+'?project='+encodeURIComponent(id)+'&reference='+file;
+ for(const file of frozen.length?frozen:['google.png','apple.png','azure.png','rgb.png','rgb.jpg']){
+  const label=file.split('.')[0].toUpperCase(),url=frozen.length?base+'?run='+run.id+'&benchmark=1&frozen='+file:base+'?project='+encodeURIComponent(id)+'&reference='+file;
   const b=el('button',''),img=new Image(),tag=el('span',label);b.className='tile';tag.className='tag';img.alt=label;
   b.append(img,tag);$('refs').append(b);b.hidden=true;
   img.onload=()=>{if(!b.isConnected)return;b.hidden=false;$('layer').add(new Option(label,url))};
@@ -205,7 +209,7 @@ async function poll(id,n,attempt=0){
    ' · Updated '+new Date(run.updated).toLocaleTimeString();$('notice').textContent=run.error||'';
   if(changed)render();
   busy(!run.done);
-  if(!run.done)timer=setTimeout(()=>poll(id,n),2500);
+  if(!run.done)timer=setTimeout(()=>poll(id,n),2500);else loadBoard();
  }catch(e){
   if(n!==serial)return;
   if([400,401,403,404].includes(e.status)){error(e);return}
@@ -226,7 +230,7 @@ function historyList(){
  const ids=JSON.parse(localStorage.getItem('photo-tests')||'[]');
  $('history').length=1;ids.forEach((id,i)=>$('history').add(new Option('Run '+id.slice(0,8)+(i?'':' · latest'),id)));return ids;
 }
-function reset(){clearTimeout(timer);serial++;run=null;filter='all';$('notice').textContent='';$('status').textContent='Ready';render()}
+function reset(){clearTimeout(timer);serial++;run=null;clearBoard();filter='all';$('notice').textContent='';$('status').textContent='Ready';render()}
 $('history').onchange=()=>{const id=$('history').value;if(id){reset();busy(true);poll(id,serial)}};
 $('project').onchange=()=>{reset();refs();$('history').value=''};
 $('controls').onsubmit=async e=>{
@@ -239,7 +243,7 @@ $('controls').onsubmit=async e=>{
  }catch(e){error(e)}
 };
 api('?catalog=1').then(data=>{
- ready=data.ready;catalog=data.houses.map(h=>({...h,label:h.address+' · '+h.project}));
+ setModels(data.models);ready=data.ready;catalog=data.houses.map(h=>({...h,label:h.address+' · '+h.project}));
  catalog.forEach(h=>$('places').append(new Option(h.label)));historyList();
  const selected=new URLSearchParams(location.search).get('project');
  $('project').value=catalog.find(h=>h.project===selected)?.label||selected||catalog[0]?.label||'';

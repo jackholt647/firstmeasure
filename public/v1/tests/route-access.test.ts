@@ -374,10 +374,12 @@ test("photo tests keep the page, project imagery, saved photos and paid calls pr
   const organization = await customer("photo-client");
   for (const cookie of [undefined, technician.cookie, organization.cookie]) {
     const headers: Record<string,string> = cookie ? { cookie } : {};
-    for (const query of ["", "?catalog=1", "?reference=google.png&project=demo", "?run=demo&image=any"]) {
+    for (const query of ["", "?catalog=1", "?reference=google.png&project=demo", "?run=demo&image=any", "?run=demo&benchmark=1", "?run=demo&benchmark=1&frozen=google.png"]) {
       const response = await inject("GET", route + query, headers);
       assert.ok([401, 403].includes(response.statusCode), query);
     }
+    const benchmark = await inject("POST", route, headers, { benchmark: "demo", version: 0, model: "gpt-6-luna" });
+    assert.ok([401, 403].includes(benchmark.statusCode));
     const response = await inject("POST", route, headers, { project: "demo", model: "gpt-6.1-terra", limit: 10 });
     assert.ok([401, 403].includes(response.statusCode));
   }
