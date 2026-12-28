@@ -497,6 +497,8 @@ export async function listAutoReplyRecords(organizationId: string, options: Comm
   const params: unknown[] = [organizationId];
   const projectId = cleanText(options.project_id);
   if (projectId) { conditions.push("project_id = ?"); params.push(projectId); }
+  const conversationId = cleanText(options.conversation_id);
+  if (conversationId) { conditions.push("conversation_id = ?"); params.push(conversationId); }
   const status = cleanText(options.status);
   if (status) { conditions.push("status = ?"); params.push(status); }
   const limit = Math.max(1, Math.min(200, Number(options.limit || 50)));

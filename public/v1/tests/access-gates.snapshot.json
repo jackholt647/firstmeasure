@@ -1,11 +1,11 @@
 {
   "summary": {
     "routes": {
-      "total": 2427,
+      "total": 2425,
       "by_kind": {
         "any:login_only": 220,
         "any:login_only+handler_checks": 493,
-        "any:permission": 815,
+        "any:permission": 813,
         "app(contact.media|portal.crew_receipts|portal.photos_feed|portal.receipts|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks": 1,
         "app(contact.media|portal.photos_feed|portal.viewer|project.crew_materials|project.docs|project.documents|project.materials|project.measurements|project.photos):login_only+handler_checks": 2,
         "app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only": 2,
@@ -45,10 +45,10 @@
       }
     },
     "actions": {
-      "total": 416,
+      "total": 432,
       "by_kind": {
         "any:membership_only": 30,
-        "any:permission": 377,
+        "any:permission": 393,
         "app(portal.canvassing):membership_only": 3,
         "app(portal.canvassing):permission": 1,
         "app(portal.crm):permission": 5
@@ -1494,7 +1494,6 @@
     "POST /v1/channels/organizations/:orgId/threads/:rootMessageId/read": {"file":"channels/api.ts","gates":[{"app":"any","capability":"channels.attention_v2","csrf":true}],"checks":["hasPermission(dynamic)","hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(view_projects|manage_company_settings|crew.projects.view)","hasPermission(view_contacts)","hasPermission(manage_feed)","hasPermission(manage_channels)"],"kind":"any:login_only+handler_checks"},
     "POST /v1/channels/organizations/:orgId/uploads": {"file":"channels/api.ts","gates":[{"app":"any","csrf":true}],"checks":["can(apps.channels)","requireCapability(channels.project_notes)","hasPermission(dynamic)","hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(view_projects|manage_company_settings|crew.projects.view)","hasPermission(view_contacts)","hasPermission(manage_feed)","hasPermission(manage_channels)"],"kind":"any:login_only+handler_checks"},
     "POST /v1/chat/organizations/:orgId/branch/:branchId/chat/settings/rotate-key": {"file":"chat/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":true}],"kind":"any:permission"},
-    "POST /v1/chat/organizations/:orgId/chat/compose/polish": {"file":"chat/api.ts","gates":[{"app":"any","permission":"send_live_chat","capability":"live_chat.suggested_responses","csrf":true}],"kind":"any:permission"},
     "POST /v1/chat/organizations/:orgId/chat/conversations/:conversationId/ai": {"file":"chat/api.ts","gates":[{"app":"any","permission":"send_live_chat","capability":"apps.live_chat","csrf":true}],"checks":["hasPermission(dynamic)"],"publication":true,"kind":"any:permission"},
     "POST /v1/chat/organizations/:orgId/chat/conversations/:conversationId/claim": {"file":"chat/api.ts","gates":[{"app":"any","permission":"send_live_chat","capability":"apps.live_chat","csrf":true}],"kind":"any:permission"},
     "POST /v1/chat/organizations/:orgId/chat/conversations/:conversationId/close": {"file":"chat/api.ts","gates":[{"app":"any","permission":"send_live_chat","capability":"apps.live_chat","csrf":true}],"kind":"any:permission"},
@@ -1502,7 +1501,6 @@
     "POST /v1/chat/organizations/:orgId/chat/conversations/:conversationId/messages": {"file":"chat/api.ts","gates":[{"app":"any","permission":"send_live_chat","capability":"apps.live_chat","csrf":true}],"kind":"any:permission"},
     "POST /v1/chat/organizations/:orgId/chat/conversations/:conversationId/read": {"file":"chat/api.ts","gates":[{"app":"any","permission":"view_live_chat","capability":"apps.live_chat","csrf":true}],"kind":"any:permission"},
     "POST /v1/chat/organizations/:orgId/chat/conversations/:conversationId/release": {"file":"chat/api.ts","gates":[{"app":"any","permission":"send_live_chat","capability":"apps.live_chat","csrf":true}],"kind":"any:permission"},
-    "POST /v1/chat/organizations/:orgId/chat/conversations/:conversationId/suggest": {"file":"chat/api.ts","gates":[{"app":"any","permission":"send_live_chat","capability":"live_chat.suggested_responses","csrf":true}],"kind":"any:permission"},
     "POST /v1/chat/organizations/:orgId/chat/conversations/:conversationId/typing": {"file":"chat/api.ts","gates":[{"app":"any","permission":"send_live_chat","capability":"apps.live_chat","csrf":true}],"kind":"any:permission"},
     "POST /v1/chat/organizations/:orgId/chat/presence": {"file":"chat/api.ts","gates":[{"app":"any","permission":"view_live_chat","capability":"apps.live_chat","csrf":true}],"kind":"any:permission"},
     "POST /v1/chat/public/widgets/:widgetKey/audio": {"file":"chat/api.ts","kind":"no_platform_session"},
@@ -2800,6 +2798,8 @@
     "channels.note.restore@1": {"app":"any","permissions":[],"capabilities":["channels.project_notes"],"scopes":["organization"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","module","agent","work"]},
     "channels.note.share@1": {"app":"any","permissions":[],"capabilities":["channels.project_notes"],"scopes":["organization"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","module","agent","work"]},
     "chat.conversation.claim@1": {"app":"any","permissions":["send_live_chat"],"capabilities":["apps.live_chat"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
+    "chat.conversation.close@1": {"app":"any","permissions":["send_live_chat"],"scoped":true,"capabilities":["apps.live_chat"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "chat.conversation.read@1": {"app":"any","permissions":["view_live_chat"],"scoped":true,"capabilities":["apps.live_chat"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","agent"]},
     "chat.conversation.release@1": {"app":"any","permissions":["send_live_chat"],"capabilities":["apps.live_chat"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
     "chat.conversation.send@1": {"app":"any","permissions":["send_live_chat"],"capabilities":["apps.live_chat"],"scopes":["organization"],"kind":"any:permission","effect":"external","execution_kinds":["api","module","agent","work"]},
     "chat.inbox@1": {"app":"any","permissions":["view_live_chat"],"capabilities":["apps.live_chat"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
@@ -2813,7 +2813,21 @@
     "collaboration.schedule.update@1": {"app":"any","permissions":["use_external_shares"],"capabilities":["platform.collaboration"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
     "collaboration.share.revoke@1": {"app":"any","permissions":["manage_external_sharing"],"capabilities":["platform.collaboration"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
     "collaboration.work.update@1": {"app":"any","permissions":["use_external_shares"],"capabilities":["platform.collaboration"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
+    "comms.call.log@1": {"app":"any","permissions":["make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.callList.add@1": {"app":"any","permissions":["view_projects|view_contacts|manage_projects"],"scoped":true,"capabilities":["crm.call_lists"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.callList.create@1": {"app":"any","permissions":["view_projects|view_contacts|manage_projects"],"scoped":true,"capabilities":["crm.call_lists"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.callList.queue@1": {"app":"any","permissions":["view_projects|view_contacts|manage_projects"],"scoped":true,"capabilities":["crm.call_lists"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","agent"]},
+    "comms.callList.remove@1": {"app":"any","permissions":["view_projects|view_contacts|manage_projects"],"scoped":true,"capabilities":["crm.call_lists"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.callList.rename@1": {"app":"any","permissions":["view_projects|view_contacts|manage_projects"],"scoped":true,"capabilities":["crm.call_lists"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.callList.reschedule@1": {"app":"any","permissions":["view_projects|view_contacts|manage_projects"],"scoped":true,"capabilities":["crm.call_lists"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.conversation.assign@1": {"app":"any","permissions":["make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.conversation.markRead@1": {"app":"any","permissions":["make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
     "comms.conversation.read@1": {"app":"any","permissions":["view_comms"],"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
+    "comms.conversation.reopen@1": {"app":"any","permissions":["make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.conversation.resolve@1": {"app":"any","permissions":["make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.conversation.snooze@1": {"app":"any","permissions":["make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.conversation.unassign@1": {"app":"any","permissions":["make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.conversation.unsnooze@1": {"app":"any","permissions":["make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
     "comms.inbox.list@1": {"app":"any","permissions":["view_comms"],"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
     "comms.inbox.search@1": {"app":"any","permissions":["view_comms"],"capabilities":["comms.search"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
     "comms.project.feed@1": {"app":"any","permissions":["view_comms"],"capabilities":["apps.comms"],"scopes":["project"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},

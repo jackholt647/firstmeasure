@@ -161,3 +161,28 @@ test("a call made on the person's own phone is logged once, with its outcome, an
   await assert.rejects(run(viewer(), "comms.call.log", { project_id: "smith", outcome: "answered" }), refused("publication_permission_denied"));
   assert.equal((await calls.listCalls(orgId, {})).total, before, "a refused log leaves no call behind");
 });
+
+test("a waiting AI draft comes with its conversation until it is dismissed or somebody replied", async () => {
+  const { createAutoReplyRecord } = await import("../comms/storage.js"), service = await import("../comms/service.js");
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  const pending = async () => (await service.orgConversationDetail(orgId, conv["conv-b"]!) as any).pending_draft;
+  assert.equal(await pending(), null);
+  await enableExpandedPlatformFixture(orgId, { "crm.call_lists": true, "apps.live_chat": true, "comms.agent": true });
+  const draft = (id: string, inbound: string) => createAutoReplyRecord({ id, organization_id: orgId, project_id: "jones", conversation_id: conv["conv-b"], inbound_message_id: inbound, channel: "email", status: "draft", content: { channel: "email", subject: "Re: Estimate", text: "Tuesday works for us.", summary: "internal" } });
+  await draft("draft-1", "in-1");
+  const shown = await pending();
+  assert.deepEqual(Object.keys(shown).sort(), ["created_at", "id", "subject", "text"]);
+  assert.deepEqual([shown.id, shown.subject, shown.text], ["draft-1", "Re: Estimate", "Tuesday works for us."]);
+  assert.equal((await service.projectEmailThreadDetail(orgId, "jones", conv["conv-b"]!) as any).pending_draft.id, "draft-1");
+  assert.equal((await service.orgConversationDetail(orgId, conv["conv-a"]!) as any).pending_draft, null, "another conversation has none");
+
+  const { pendingDraft } = await import("../comms/pending-draft.js");
+  const at = (offset: number) => new Date(Date.parse(shown.created_at) + offset).toISOString();
+  assert.equal(await pendingDraft(orgId, conv["conv-b"]!, [{ direction: "outbound", created_at: at(1000) }]), null, "somebody already answered");
+  assert.ok(await pendingDraft(orgId, conv["conv-b"]!, [{ direction: "outbound", created_at: at(-1000) }, { direction: "inbound", created_at: at(1000) }]));
+  await service.dismissAutoReplyDraft(orgId, "jones", "draft-1");
+  assert.equal(await pending(), null);
+  await draft("draft-2", "in-2");
+  await saveCapabilityValues(orgId, { "comms.agent": false });
+  assert.equal(await pending(), null, "without the communications AI there is nothing to send a draft with");
+});

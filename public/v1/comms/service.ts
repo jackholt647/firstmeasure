@@ -29,6 +29,7 @@ import { readDocument } from "../platform/storage.js";
 import { searchCommunicationMessages, listAutoReplyRecords } from "./storage.js";
 import { matchProjectContact } from "./matching.js";
 import { callActivityRows, callInbox, workflow, incomingWorkflow, unreadSince } from "./calls/activity.js";
+import { pendingDraft } from "./pending-draft.js";
 
 type Json = Record<string, unknown>;
 
@@ -415,7 +416,7 @@ export async function orgConversationDetail(orgId: string, conversationId: strin
   const inbound=messages.filter(m=>m.direction==='inbound').at(-1);
   const projectId = cleanText(conversation.project_id);
   const project = projectId ? await readDocument(orgId, "projects", projectId).then((document) => asObject(document.data)).catch(() => ({} as Json)) : {};
-  return { ...conversation, project_title: cleanText(project.title || project.name || project.customer_name || project.address), ...(await incomingWorkflow(orgId,'conversation',conversationId,cleanText(inbound?.created_at),'',{status:conversation.status})),channel: conversationChannel(conversation) || cleanText(messages[messages.length - 1]?.channel), messages };
+  return { ...conversation, project_title: cleanText(project.title || project.name || project.customer_name || project.address), ...(await incomingWorkflow(orgId,'conversation',conversationId,cleanText(inbound?.created_at),'',{status:conversation.status})),channel: conversationChannel(conversation) || cleanText(messages[messages.length - 1]?.channel), pending_draft: await pendingDraft(orgId, conversationId, messages), messages };
 }
 
 // ---------------------------------------------------------------------------
@@ -495,6 +496,7 @@ export async function projectEmailThreadDetail(orgId: string, projectId: string,
   return {
     ...conversation,
     subject: cleanText(conversation.subject) || cleanText(messages[0]?.subject) || "(no subject)",
+    pending_draft: await pendingDraft(orgId, conversationId, messages),
     messages
   };
 }
@@ -854,7 +856,7 @@ export async function dispatchAutoReplyDraft(
   const text = String(content.text || "");
   if (!text.trim()) throw badRequest("auto_reply_empty", "This draft has no content.");
   const sent = cleanText(record.channel) === "sms"
-    ? await sendProjectSms(orgId, branchId, projectId, { text, source: { type: "user", id: "comms_agent_draft" } }, ctx)
+    ? await sendProjectSms(orgId, branchId, projectId, { text, conversation_id: cleanText(record.conversation_id) || undefined, source: { type: "user", id: "comms_agent_draft" } }, ctx)
     : await sendProjectEmail(orgId, branchId, projectId, {
       subject: cleanText(content.subject) || "Re: your message",
       text,

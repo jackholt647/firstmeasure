@@ -439,6 +439,8 @@ This is the "what the AI has access to in the context" surface the user asked fo
 
 ### 12.5 Suggested responses & composer polish (human-facing AI)
 
+**Retired (GP-748).** The two endpoints, the buttons and the settings below no longer exist: the page's assistant drafts a reply when someone asks it to and puts it in the reply box ([global assistant](architecture/global-assistant.md), "Communications"). Stored `ai.suggestions` settings and the `live_chat.suggested_responses` capability still read back and change nothing. What follows is the original design.
+
 - **Suggestion strip:** in the composer, on demand (button / hotkey) or auto (`ai.suggestions.auto: true` generates when an unanswered visitor message is >N seconds old). `POST .../suggest` runs a single-shot completion (thread context + same knowledge/tone prompt, read-only tools only) → 1 draft (fast) shown above the composer with **Insert** (edit-then-send) and **Insert & Send** (`ai.suggestions.allow_one_click_send` toggle, default off). Inserted-and-edited vs sent-verbatim is recorded in `metadata_json.ai.suggested/edited` for later quality review.
 - **Polish:** selects/whole-draft grammar+tone cleanup via `POST .../compose/polish`. This plus native `spellcheck` covers "basic auto-correct" — native catches typos free and offline; polish is the AI upgrade.
 - Both endpoints: capability `live_chat.suggested_responses`, metered as `suggestion`/`polish` usage events, and invisible (not just disabled) in the UI when the capability or org toggle is off.
