@@ -73,6 +73,10 @@ const FAQS={'project.materials':{tab:'project.materials',questions:[{id:'materia
   'portal.financials':{tab:'portal.financials',questions:[{id:'financials.owed',text:t('gx_faq_financials_owed','Who owes us money?'),action:'ask'}]},
   'portal.financials.cashflow.short':{tab:'portal.financials.cashflow.short',questions:[{id:'financials_cashflow.cover',text:t('gx_faq_financials_cashflow_cover','How do we cover the gap?'),action:'ask'}]},
   'portal.financials.cashflow':{tab:'portal.financials.cashflow',questions:[{id:'financials_cashflow.next_month',text:t('gx_faq_financials_cashflow_next_month','What will our cash look like next month?'),action:'ask'}]},
+  // GP-748: questions that depend on what is open (`when`), as the inbox's do.
+  'portal.chat':{tab:'portal.chat',questions:[{id:'inbox.needs_reply',text:t('gx_faq_inbox_needs_reply','What needs a reply?'),action:'ask',when:{conversation_id:''}},
+    {id:'open.summarize',text:t('gx_faq_open_summarize','Summarize this'),action:'ask',when:{conversation_channel:['sms','email']}},
+    {id:'open.draft_text',text:t('gx_faq_open_draft_text','Draft a reply'),prompt:t('gx_faq_open_draft_text_prompt','Draft a reply to this text.'),action:'ask',when:{match:'all',rules:[{field:'conversation_channel',operator:'equals',value:'sms'},{field:'reply_box_has_text',operator:'not_equals',value:'true'}]}}]},
   'project.photos':{tab:'project.photos',questions:[{id:'photos.add',text:t('gx_faq_photos_add','How do I add photos to this project?'),action:'ask'}]},
   'project.docs':{tab:'project.docs',questions:[...['How do I make a proposal for this project?','How does the customer sign?','Can I send a document by text message?','What happens after the customer signs?','How do I change a price on a sent proposal?','Where do signed documents go?'].map((text,i)=>({id:'docs.q'+i,text:t('gx_faq_docs_'+i,text),action:'ask'})),{id:'docs.tour',text:t('gx_faq_mat_tour','Show me the tutorial again'),action:'play',experience:'materials.tab_tutorial'}]}};
 
@@ -637,6 +641,31 @@ test('the assistant beside a portal app suggests its sub-tab\'s questions, then 
     assert.equal(await page.evaluate(()=>window.faqHandle.current().tab),'portal.financials','no Payouts questions: the app\'s');
     assert.deepEqual(await page.evaluate(()=>window.FirstMateGuides.faqTabs({surface:'stats'})),[],'an app\'s own assistant');
     assert.deepEqual(await page.evaluate(()=>window.FirstMateGuides.faqTabs({surface:'global',app:'portal.financials.cashflow',tab:'financials.cashflow'})),['portal.financials.cashflow','portal.financials'],'a pinned sub-tab falls back to its app');
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+});
+
+// GP-748: a question's `when` is read against what the open app tells the assistant, and looked at again when it changes.
+test('suggested questions follow what is open in the app',async()=>{
+  const browser=await launch();
+  try{
+    const {page,errors}=await load(browser);
+    assert.equal(await page.evaluate(()=>typeof window.FirstMateConditions),'undefined','the condition library is not on this page yet');
+    await page.evaluate(()=>{window.heard=[];window.asked=[];window.place={surface:'global',app:'portal.chat',tab:'chat',subtab:'inbox'};
+      window.faqHandle=window.FirstMateGuides.attachAssistant(document.querySelector('.fma-drawer'),{getContext:()=>window.place,ask:(text)=>window.asked.push(text),onQuestions:(tab,questions)=>window.heard.push(questions.map(q=>q.id))});
+      window.show=(detail)=>{window.place={...window.place,detail};window.dispatchEvent(new Event('fm:assistant-context:updated'));return [...document.querySelectorAll('.gx-faq')].map((chip)=>chip.textContent);};});
+    await page.waitForFunction(()=>document.querySelector('.gx-faq')?.textContent==='What needs a reply?');
+    assert.equal(await page.locator('.gx-faq').count(),1,'nothing open: the inbox\'s own');
+    assert.deepEqual(await page.evaluate(()=>window.show({conversation_id:'c1',conversation_channel:'sms'})),['Summarize this','Draft a reply']);
+    assert.deepEqual(await page.evaluate(()=>window.heard.at(-1)),['open.summarize','open.draft_text'],'the docked greeting hears it');
+    await page.evaluate(()=>{window.chip=document.querySelector('.gx-faq');window.show({conversation_id:'c2',conversation_channel:'sms',conversation_with:'Ann'});});
+    assert.equal(await page.evaluate(()=>window.chip.isConnected),true,'the same questions are not drawn again');
+    await page.click('[data-gx-faq="open.draft_text"]');
+    assert.deepEqual(await page.evaluate(()=>window.asked),['Draft a reply to this text.']);
+    assert.deepEqual(await page.evaluate(()=>window.show({conversation_id:'c2',conversation_channel:'sms',reply_box_has_text:'true'})),['Summarize this'],'group form');
+    assert.deepEqual(await page.evaluate(()=>window.show({conversation_id:'c3',conversation_channel:'fax'})),[],'nothing fits: no strip');
+    assert.equal(await page.evaluate(()=>document.querySelector('.gx-faqs-wrap').hidden),true);
+    assert.deepEqual(await page.evaluate(()=>window.show({})),['What needs a reply?']);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 });

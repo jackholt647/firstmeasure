@@ -48,7 +48,7 @@
     versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-    versionedBundle('../platform-assistant/platform-assistant.js', '20261228-gp743i'),
+    versionedBundle('../platform-assistant/platform-assistant.js', '20261228-gp748b'),
     versionedBundle('photos/feed.js', '20261207-gp583'),
     versionedBundle('../markup/firstmate-markup.js', '20261207-gp583'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
@@ -671,7 +671,7 @@
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261228-gp743i'),
+        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261228-gp748b'),
         versionedBundle('photos/feed.js', '20261207-gp583'),
     versionedBundle('../markup/firstmate-markup.js', '20261207-gp583'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
@@ -693,7 +693,7 @@
       order: 45,
       placement: 'more',
       fullBleed: true,
-      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261228-gp743i')]
+      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261228-gp748b')]
     },
     {
       id: 'portal.canvassing',
@@ -1153,7 +1153,7 @@
     payroll: { payrollView:{ default:'upcoming', values:['upcoming','review','timesheets','payees','history','exports','approvals','mine','settings'], history:'push', about:'the part of Payroll: upcoming is Pay runs, payees is People, timesheets, mine is My pay, review is Needs attention, exports is Export' }, payrollRun:{ history:'push', about:'a pay run, under upcoming: its pay date (YYYY-MM-DD), its id, or <schedule id>~<pay date> when two are paid that day' }, payrollWhy:{ history:'push', who:'payee', about:'one person, why they are paid what they are: their name, or <payee type>:<payee id>, under payees' }, payrollWhyTab:{ history:'replace' }, payrollWeek:{ history:'replace', about:'the week Timesheets shows: the date of its Monday' }, payrollPerson:{ history:'push', who:'user', about:'whose hours are open in Timesheets: their name or user id, then ~<date> for one day' }, settingsEntity:{ history:'push' } },
     // The same places in the Timesheets app (payroll/app.js).
     timesheets: { payrollWhy:{ history:'push' }, payrollWhyTab:{ history:'replace' }, payrollWeek:{ history:'replace', about:'the week it shows: the date of its Monday' }, payrollPerson:{ history:'push', who:'user', about:'whose hours are open: their name or user id, then ~<date> for one day' } },
-    chat: { callQueue:{ history:'push' },callIndex:{ history:'replace' },callStep:{ history:'replace' },chatConversation:{ history:'push' },chatFilter:{history:'replace',about:'which conversations: a comms_view entry of the config library',values:['inbox','needs_reply','mine','unassigned','missed_calls','calls','upcoming','snoozed','closed','open','unclaimed']},chatChannel:{history:'replace',values:['all','email','sms','call','webchat']} },
+    chat: { callQueue:{ history:'push' },callIndex:{ history:'replace' },callStep:{ history:'replace' },chatConversation:{ history:'push', about:'one conversation, by its conversation_id' },chatFilter:{history:'replace',about:'which conversations: a comms_view entry of the config library',values:['inbox','needs_reply','mine','unassigned','missed_calls','calls','upcoming','snoozed','closed','open','unclaimed']},chatChannel:{history:'replace',values:['all','email','sms','call','webchat']} },
     channels: { channel:{ history:'push' }, channelThread:{ history:'replace' }, channelMessage:{ history:'replace' }, channelsView:{ default:'channel', values:['channel','saved','search'], history:'replace' } },
     canvassing: { door:{ history:'push' }, door_list:{ history:'push' } },
     settings: { sub:{ history:'push' }, settingsView:{ history:'push' }, settingsEntity:{ history:'push' }, scopeTemplateView:{ default:'details', values:['details','boards','scheduling','developer','automations','todos','checklists','documents','materials','events','notifications','communications','resources','fields','calls','transitions','workflows','portal','payments','other','assistant'], history:'push' }, scopeArtifact:{ history:'replace' }, scopeArtifactFilter:{ default:'all', values:['all','conditional','inactive'], history:'replace' }, scopeAutomation:{ history:'push' }, scopeEventFocus:{ history:'push' }, scopeEventFilter:{ default:'all', values:['all','connected','unused','actions','documents','todos','events','materials','checklists','notifications'], history:'replace' }, previewMode:{ history:'replace' }, terminologyQuery:{ history:'replace' }, terminologySection:{ history:'replace' }, terminologyStatus:{ history:'replace' }, workflow:{ history:'push' }, workflow_step:{ history:'push' } },

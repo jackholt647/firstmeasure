@@ -112,7 +112,7 @@ export async function runAutoResponse(orgId: string, branchId: string, projectId
   if (mode === "send" && resolved.agent.allow_send) {
     try {
       const sent = reply.channel === "sms"
-        ? await sendProjectSms(orgId, branchId, projectId, { text: reply.text, source: { type: "automation", id: "comms_agent" } })
+        ? await sendProjectSms(orgId, branchId, projectId, { text: reply.text, conversation_id: (channel === "sms" && cleanText(inbound.conversation_id)) || undefined, source: { type: "automation", id: "comms_agent" } })
         : await sendProjectEmail(orgId, branchId, projectId, {
           subject: reply.subject || `Re: ${cleanText(inbound.subject) || "your message"}`,
           text: reply.text,

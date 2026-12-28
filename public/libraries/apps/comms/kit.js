@@ -493,7 +493,7 @@
       void reload();
       search();
     }
-    function route(push){ options.onRoute?.({ view:s.view === 'inbox' ? '' : s.view, channel:s.channel, conversation:s.active?.id || '', conversationChannel:s.active?.channel || '' }, { push:!!push }); options.onChange?.(); }
+    function route(push){ options.onRoute?.({ view:s.view === 'inbox' ? '' : s.view, channel:s.channel, conversation:s.active?.id || '', conversationChannel:s.active?.channel || '' }, { push:!!push }); changed(); }
 
     // ---- reading the list
     const listKey = () => `${s.view}|${s.channel}|${project()}`;
@@ -823,7 +823,7 @@
         if (state === 'reply') {
           const draft = draftFor(target), offered = detail?.pending_draft;
           if (offered && !clean(draft.body) && draft.offered !== offered.id) { draft.body = offered.text; draft.offered = offered.id; draft.fromAssistant = offered.id; }
-          composer = Composer().mount(foot, { channel:kind, draft, voice:voice[kind], note:!!detail?.live, notice:noticeText(), waiting:() => !me.detail && !waiting ? true : !!pending.find((item) => item.conversation === target && item.isNew), onSend:(ready) => reply(ready), onChange:() => { if (!clean(draft.body) && draft.fromAssistant) dismissDraft(draft); options.onChange?.(); }, onTyping:detail?.live ? () => { chat(`conversations/${encodeURIComponent(target)}/typing`, {}).catch(() => {}); } : null });
+          composer = Composer().mount(foot, { channel:kind, draft, voice:voice[kind], note:!!detail?.live, notice:noticeText(), waiting:() => !me.detail && !waiting ? true : !!pending.find((item) => item.conversation === target && item.isNew), onSend:(ready) => reply(ready), onChange:() => { if (!clean(draft.body) && draft.fromAssistant) dismissDraft(draft); changed(); }, onTyping:detail?.live ? () => { chat(`conversations/${encodeURIComponent(target)}/typing`, {}).catch(() => {}); } : null });
           if (draft.fromAssistant) composer.element.classList.add('is-drafted');
           if (focus && !coarse()) { composer.focus(); focus = false; }
         } else {
@@ -857,7 +857,7 @@
             paintRows();
             if (!live && hub()) comms().customer(orgId(), 'conversation-workflow', { kind:'conversation', source_id:target, revision:detail.revision, action:'read' }).then((result) => { const next = Number(object(result?.workflow || result?.record || result).revision); if (next && me.detail) me.detail.revision = next; }).catch(() => {});
           }
-          options.onChange?.();
+          changed();
         } catch (error) {
           if (gone || quiet) return;
           failed = error?.message || t('kit_failed', 'Something went wrong.');
@@ -1178,7 +1178,7 @@
       }
       function paintComposer(){
         composer?.destroy();
-        composer = Composer().mount(at('[data-body]'), { channel:draft.channel, draft, voice:voice[draft.channel], waiting:() => !everyone('to').length || draft.to.some((person) => !addressOf(person)) || (email() && !clean(draft.subject)), notice:'', onSend:(ready) => sendNew(ready), onChange:() => options.onChange?.() });
+        composer = Composer().mount(at('[data-body]'), { channel:draft.channel, draft, voice:voice[draft.channel], waiting:() => !everyone('to').length || draft.to.some((person) => !addressOf(person)) || (email() && !clean(draft.subject)), notice:'', onSend:(ready) => sendNew(ready), onChange:() => changed() });
         void firstTextNotice();
       }
       /** The opt-out line the first text to someone carries, before it is sent. */
@@ -1293,10 +1293,27 @@
     function context(){
       const clip = (value, max = 160) => clean(value).slice(0, max), detail = layer?.detail;
       const out = { comms_view:s.view, ...(channel() ? { comms_channel:channel() } : {}), ...(s.query.trim() ? { comms_search:clip(s.query, 120) } : {}) };
-      if (s.compose) return { ...out, comms_new_message:layer?.draftChannel?.() || '', comms_reply_has_text:String(!!layer?.composerText?.()) };
+      if (s.compose) return { ...out, comms_new_message:layer?.draftChannel?.() || '', ...(layer?.composerText?.() ? { reply_box_has_text:'true' } : {}) };
       if (!s.active) return out;
       const people = arr(detail?.people), facts = layer?.facts?.() || {};
-      return Object.fromEntries(Object.entries({ ...out, conversation_id:clip(s.active.id, 120), conversation_channel:s.active.channel, conversation_with:clip(people.map((person) => clean(person.name) || addressLabel(person.address)).join(', ') || layer?.row?.name), conversation_subject:clip(detail?.subject), conversation_project_id:clip(detail?.project_id, 120), conversation_project:clip(detail?.project_title), conversation_status:facts.snoozed ? 'snoozed' : clip(facts.status, 40), conversation_owner:facts.owner, sms_status:clip(detail?.sms_status?.state, 40), comms_reply_has_text:String(!!layer?.composerText?.()) }).filter(([, value]) => clean(value)));
+      return Object.fromEntries(Object.entries({ ...out, conversation_id:clip(s.active.id, 120), conversation_channel:s.active.channel, conversation_with:clip(people.map((person) => clean(person.name) || addressLabel(person.address)).join(', ') || layer?.row?.name), conversation_subject:clip(detail?.subject), conversation_project_id:clip(detail?.project_id, 120), conversation_project:clip(detail?.project_title), conversation_status:facts.snoozed ? 'snoozed' : clip(facts.status, 40), conversation_owner:facts.owner, sms_status:clip(detail?.sms_status?.state, 40), reply_box_has_text:layer?.composerText?.() ? 'true' : '' }).filter(([, value]) => clean(value)));
+    }
+
+    function changed(){ announce(); options.onChange?.(); }
+    /** The assistant's suggested questions follow what is open: say when that changed, never on every keystroke. */
+    let said = '', saying = 0;
+    function announce(){
+      if (saying) return;
+      saying = requestAnimationFrame(() => {
+        saying = 0;
+        if (s.destroyed) return;
+        const now = context(), key = [now.comms_view, now.conversation_id, now.conversation_channel, now.conversation_status, now.comms_new_message, now.reply_box_has_text, now.sms_status].join('|');
+        if (key === said) return;
+        said = key;
+        const windows = [root];
+        try { if (root.top !== root && root.top.location.origin === root.location.origin) windows.push(root.top); } catch (_) { /* its own window is enough */ }
+        windows.forEach((win) => win.dispatchEvent(new win.Event('fm:assistant-context:updated')));
+      });
     }
 
     const handle = {

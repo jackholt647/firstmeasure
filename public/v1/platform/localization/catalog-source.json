@@ -20779,6 +20779,10 @@
     "m_5d03d08c601e54": "Appointment booking",
     "m_dc883c246fd468": "Assistant tabs",
     "navigate_again": "Go there",
+    "comms_draft_not_placed": "I couldn’t put this in the reply box, so here it is to copy:",
+    "comms_call_not_opened": "I couldn’t open the calling panel. You can start the call from Communications.",
+    "comms_draft_again": "Put it in the reply box",
+    "comms_call_again": "Open the call",
     "m_e2fe4f0030a9bd": "Resize the conversation",
     "m_f65eaf9633eade": "Resize the assistant",
     "m_f6be4945ed2669": {
@@ -24597,7 +24601,13 @@
     "off_cycle_entries_paid": "Some of the chosen earnings are already recorded as paid outside a pay run.",
     "payroll_batch_empty": "Nobody has anything to be paid on this date.",
     "time_shift_too_long": "A shift cannot be longer than 24 hours. Check the day.",
-    "invalid_quad_image": "Choose all, north, south, east or west."
+    "invalid_quad_image": "Choose all, north, south, east or west.",
+    "comms_user_required": "This needs a signed-in person.",
+    "conversation_is_web_chat": "This is a web chat. Use chat.conversation.claim, release or close for it.",
+    "not_a_call_list": "That list is not a call list.",
+    "list_change_required": "Give the list's new name or description.",
+    "call_who_required": "Say who the call was with: a phone number, project, contact or call-list entry.",
+    "follow_up_not_wanted": "A follow-up time goes with next: follow_up."
   },
   "notifications": {
     "document_greeting": {

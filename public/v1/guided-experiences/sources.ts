@@ -1,6 +1,6 @@
 import { roofingSetupOptions, roofingSupplierPresets } from "../pricebook/setups/roofing.js";
 import { laborSetupOptions } from "../labor/labor-setup.js";
-import { registerGuidedSource } from "./registry.js";
+import { registerGuidedFacts, registerGuidedSource } from "./registry.js";
 import { seesPay } from "../labor/pay-access.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 
@@ -26,4 +26,6 @@ export function ensureGuidedSources() {
   registerGuidedSource("labor.setup", async (ctx) => laborSetupOptionsFor(ctx));
   registerGuidedSource("operations.suppliers", () => ({ suppliers: roofingSupplierPresets() }));
   registerGuidedSource("operations.workforce", async (ctx) => laborSetupOptionsFor(ctx));
+  // Which Communications channels are on and set up, for the assistant's suggested questions (GP-748).
+  registerGuidedFacts("comms", async (ctx) => (await import("../comms/setup.js")).commsChannelFacts(ctx.orgId));
 }

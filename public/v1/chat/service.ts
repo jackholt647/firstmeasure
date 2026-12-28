@@ -323,12 +323,6 @@ export async function chatAiEnabled(orgId: string, settings: ChatJson) {
   return await isCapabilityEnabled(orgId, "live_chat.ai_agent");
 }
 
-export async function chatSuggestionsEnabled(orgId: string, settings: ChatJson) {
-  if (asObject(asObject(settings.ai).suggestions).enabled !== true) return false;
-  const { isCapabilityEnabled } = await import("../platform/capabilities.js");
-  return await isCapabilityEnabled(orgId, "live_chat.suggested_responses");
-}
-
 // --- Widget resolution -----------------------------------------------------
 
 export type WidgetContext = {
