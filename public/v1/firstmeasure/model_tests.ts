@@ -18,6 +18,7 @@ import { anthropicKey, autoDraftReady, loadPipeline, noteUsage } from "./auto_dr
 import { shouldRunFirstMeasureBackgroundProcessor } from "./background_role.js";
 import { conflict, FirstMeasureError } from "./errors.js";
 import { acquireFirstMeasureLock } from "./locks.js";
+import { quadImage } from "./quad.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
 type Json = Record<string, unknown>;
@@ -189,15 +190,35 @@ type Pipeline = {
 };
 const reader = (projectId: string) => async (name: string) => { try { return Buffer.from((await readArtifact(projectId, name)).content); } catch { return null; } };
 
+/**
+ * The quad view, for attempts that ask for it: the pictures GET /projects/:id/quad shows, from the same renderer. The pipeline cannot open that address
+ * itself, which needs somebody signed in. Kept in memory for a few minutes, because attempts on one property come in batches; never stored.
+ * Resolves { images } or, when there are none, { missing: why }: that never stops a drawing.
+ */
+const quads = new Map<string, Promise<Json>>(), QUAD_SIDES = ["north", "south", "east", "west"], QUADS_KEPT = 6, QUAD_KEPT_MS = 10 * 60_000;
+export function quadFor(projectId: string, { image = quadImage as (id: string, side: string) => Promise<Uint8Array>, waitMs = 2000 } = {}): Promise<Json> {
+  const known = quads.get(projectId); if (known) return known;
+  const make = async (): Promise<Json> => {
+    for (let busy = 0, failed = 0; ;) try { return { images: Object.fromEntries(await Promise.all(QUAD_SIDES.map(async (side) => [side, await image(projectId, side)]))) }; } catch (error) {
+      const { code, statusCode } = error as FirstMeasureError; if (statusCode === 404) return { missing: code === "google_3d_manifest_not_found" ? "no Google 3D capture yet: open its 3D view in the editor once" : "its Google 3D capture shows nothing at the centre" };
+      if (code === "quad_busy" ? ++busy > 60 : ++failed > 1) return { missing: "the server could not draw it" }; await new Promise((go) => setTimeout(go, waitMs)); // it draws two properties at a time, for people too
+    }
+  };
+  const making = make(); quads.set(projectId, making); for (const old of [...quads.keys()].slice(0, -QUADS_KEPT)) quads.delete(old);
+  const forget = () => { if (quads.get(projectId) === making) quads.delete(projectId); }; void making.then((got) => { if (got.missing) forget(); else setTimeout(forget, QUAD_KEPT_MS).unref(); }); return making;
+}
+
+/** Raise it when the pipeline makes more pictures for the fix window: older sets are made again the next time somebody opens it. */
+const VIEWS_V = 2;
 /** The pictures for the fix window, made once per property by the worker, which has everything that takes. */
 async function makeViews(projectId: string) {
   try {
     const { pipeline } = await loadPipeline() as unknown as { pipeline: Pipeline }, [manifest, apple] = await Promise.all([readManifest(projectId), readAppleKeyStore().catch(() => null)]); let made: Json = {};
     await pipeline.makeTestViews(async (patch) => { made = { ...made, ...patch }; }, {
-      functions: { read: reader(projectId), saveView: async (name: string, jpeg: Uint8Array) => { await saveInternalDocument(VIEWS, `${projectId}-${name}`, { data: { image: Buffer.from(jpeg).toString("base64") } }); } },
+      functions: { read: reader(projectId), quad: () => quadFor(projectId), saveView: async (name: string, jpeg: Uint8Array) => { await saveInternalDocument(VIEWS, `${projectId}-${name}`, { data: { image: Buffer.from(jpeg).toString("base64") } }); } },
       data: { manifest: JSON.parse(JSON.stringify(manifest)), apiKey: "", apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules() }
     });
-    await saveInternalDocument(VIEWS, projectId, { data: { ...made, status: "ready", made_at: now() } });
+    await saveInternalDocument(VIEWS, projectId, { data: { ...made, v: VIEWS_V, status: "ready", made_at: now() } });
   } catch (error) { await saveInternalDocument(VIEWS, projectId, { data: { status: "failed", reason: text((error as Error)?.message || error).replace(/accessKey=[^&\s]+/g, "***").slice(0, 300), made_at: now() } }); } finally { await deleteInternalDocument(OPEN, `views-${projectId}`); }
 }
 
@@ -252,7 +273,7 @@ async function runOne(id: string, running: Set<string>, bench: Bench, pipeline: 
     };
     const deps = {
       functions: {
-        read: reader(projectId), follow, answer,
+        read: reader(projectId), quad: () => quadFor(projectId), follow, answer,
         saveDrawing: async (drawing: Json) => { await saveInternalDocument(DRAWINGS, id, { data: { ...drawing, id, project_id: projectId } }); await patchRun(id, { sketch: sketchOf(record(drawing.metadata).geometry) }); },
         recall: async (key: string) => { const kept = unsaved.get(key) ?? await surely(() => one(ANSWERS, answerKey(id, key))); return kept.message ? { message: kept.message, ms: kept.ms ?? null } : null; },
         onUsage: (turn: Json) => noteUsage(turn, text(record(manifest.organization_ref).id), "model_test")
@@ -336,7 +357,7 @@ export function startModelTests(app: FastifyInstance) {
   app.get("/admin/model-tests/houses/:id/sketch", async (request) => { const id = text(record(request.params).id), drawing = await drawingOf(id, `first-${id}`); return { ok: true, sketch: sketchOf(record(drawing?.metadata).geometry), drawing: drawing ? { metadata: drawing.metadata } : null }; });
   // The fix window's pictures. The first ask lines them up; the page asks again until they are ready. `?again=1` retries after a failure.
   app.get("/admin/model-tests/houses/:id/views", async (request) => {
-    const id = text(record(request.params).id), made = await one(VIEWS, id); if (["ready", "failed"].includes(text(made.status)) && record(request.query).again !== "1") return { ok: true, views: made };
+    const id = text(record(request.params).id), made = await one(VIEWS, id); if ((made.status === "failed" || (made.status === "ready" && made.v === VIEWS_V)) && record(request.query).again !== "1") return { ok: true, views: made };
     await readManifest(id); if (!(await one(OPEN, `views-${id}`)).id) { if (made.status) await saveInternalDocument(VIEWS, id, { data: { status: "making" } }); await saveInternalDocument(OPEN, `views-${id}`, { data: { id: `views-${id}`, kind: "views", project_id: id, created_at: now() } }); }
     return { ok: true, views: { status: "making" } };
   });

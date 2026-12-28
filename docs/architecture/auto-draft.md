@@ -154,3 +154,22 @@ No order or attempt is refused for its height map. `loadSite` sets `site.heights
 pulled to it, a photo sharp enough and wide enough to show the whole house replaces a coarse aligned one) or `none` (missing or mostly empty: photos
 only, pitches as the model judges them, heights made to fit together). `heightNote` tells the model. `Fits heights` does not count then. Only a property
 with no height map and no photo is given up. The page keeps the fix window's pictures; `GET .../houses/:id/views?again=1` makes them anew.
+
+## The quad view
+
+A test attempt can show the model the four pictures of the [quad view](quad-view.md). `quadFor` in `model_tests.ts` gets them from the renderer behind
+`GET /projects/:id/quad`, only when an attempt asks (`quad` in the functions it lends), and the pipeline cuts them to the house (`angles.mjs.php`).
+
+- Step by step has "Quad view" on the drawing and on each check. The page starts with all four on the drawing and none on a check. The fix window lists
+  them, all ticked, and sends the choice as `extra.angles`. Piece by piece does not use them. **Orders never get them** (`angles` in the config is empty, and
+  the order worker lends no `quad`).
+- The names say where the camera stands: "north" looks south. `angleNote` tells the model which way that is in its own pictures, turned along when the
+  house was squared up, and the scale. The renderer has no perspective, looks down at 45° and is 64 m across, so pitches and heights can be measured. If
+  `quad.ts` changes any of that, change `ACROSS` and `SLANT` too. Corners are still placed in the pictures from above.
+- It needs the project's Google 3D capture, which the editor makes when somebody opens its 3D view; nothing here orders one. Without it the drawing goes on
+  without the quad view, and the attempt's notes and its "Get the pictures" step say so. Leave such attempts out when comparing with and without.
+- Pictures live in the attempt's folder and for ten minutes in the worker's memory. The fix window's are stored with its others (`model_test_views`); after a
+  first capture ask for `.../houses/:id/views?again=1`.
+- **Google's terms are an open question.** Read 27 December 2026: the Map Tiles API policies rule out image analysis and machine interpretation, and the
+  Maps Platform terms rule out caching (3.2.3 b) and content made from Google's (3.2.3 c). It is on for development tests by the owner's choice. Settle it before orders or
+  production use it.
