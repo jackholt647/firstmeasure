@@ -348,14 +348,19 @@
         if (event.target.closest('[data-editor-cancel]')) { close(); return; }
         if (!event.target.closest('[data-editor-save]')) return;
         save.disabled = true;
+        // Nothing is read between the two: it would still say what is missing.
+        ctx.data.hold(true);
         try {
           await handle.save();
           core.toast(t('pay_setup_saved', 'Pay changed')); close();
           // Saving posts no pay: their pay rules are asked again, and every screen reads what came of it.
-          if (ctx.can('earnings.refresh')) api.pay.refreshEarnings(orgId, [{ type:payee.type, id:payee.id }]).catch(() => null);
+          // What could not be worked out before is not said again until they have answered.
+          const again = ctx.can('earnings.refresh');
+          if (again) ctx.data.settle(problemsOf().filter((item) => item.kind === 'unresolved'));
+          Promise.resolve(again && api.pay.refreshEarnings(orgId, [{ type:payee.type, id:payee.id }])).catch(() => null).then(() => { ctx.data.hold(false); return ctx.data.reload(); }).catch(() => null);
         }
         // The first save shows what it changes; the second saves it (compensation-panel.js).
-        catch (error) { save.disabled = false; if (error?.code !== 'preview_required') core.toast(t('not_done', 'That did not work'), clean(error?.message), false); else holder.querySelector('[data-comp-preview]')?.scrollIntoView({ block:'nearest', behavior:'smooth' }); }
+        catch (error) { ctx.data.hold(false); save.disabled = false; if (error?.code !== 'preview_required') core.toast(t('not_done', 'That did not work'), clean(error?.message), false); else holder.querySelector('[data-comp-preview]')?.scrollIntoView({ block:'nearest', behavior:'smooth' }); }
       });
       editor = { dirty:false, close, destroy(){ handle?.destroy?.(); holder.remove(); } };
     }
