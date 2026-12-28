@@ -23,7 +23,7 @@ test("model tests run blind attempts beside the project", async (t) => {
     async function step(record, save, deps) {
       const follow = deps.data.follows ? await deps.functions.follow() : null; deps = { ...deps, data: { ...deps.data, follow } }; const paid = record.kind === "ask" || await deps.functions.recall("k-0"); if (!paid) return { ask: { key: "k-0", at: 0, file: deps.data.folder + "/q.json" } };
       if (record.sketch || record.quality || deps.functions.readMetadata) throw new Error("not blind");
-      await save({ turns: [{ model: record.choice.model, cost: .05, usage: { input_tokens: 10, output_tokens: 5 } }], cost_usd: .05 });
+      await save({ turns: [{ model: record.choice.model, cost: .05, usage: { input_tokens: 10, output_tokens: 5 } }], cost_usd: .05 + (deps.data.start?.cost_usd || 0), listing: Boolean(deps.data.start?.files.companion) });
       if (deps.data.follow) await save({ seen: { labels: deps.data.follow.parents.map((p) => p.label), images: deps.data.follow.notes.map((n) => n.image.length > 0), points: deps.data.follow.parents[0].metadata.geometry.points.length } });
       if (record.kind === "ask") return save({ reply: "Answer to " + deps.data.follow.text, marks: [], heard: deps.data.follow.before.map((b) => b.kind + ":" + b.text + ">" + b.reply + ":" + b.notes.filter((n) => n.image).length), drawings: deps.data.follow.drawings.length }).then(() => ({ done: true }));
       await save({ recalled: paid.message, took: paid.ms });
@@ -51,7 +51,7 @@ test("model tests run blind attempts beside the project", async (t) => {
       await internal.saveInternalDocument("model_test_state", "options", { data: { prompts: [{ id: "shared", text: "Standard." }, { id: "other", text: "Other." }], approaches: old.approaches.map((a: Json) => ({ ...a, prompt: a.id === "a" ? "shared" : "other" })) } });
       const saved = await tests.savePrompt({ base: "shared", name: " Short  one ", text: "Draw <b>it</b>.\r\nNow." }); assert.deepEqual([saved.name, saved.text, saved.hash.length], ["Short one", "Draw <b>it</b>.\nNow.", 12]);
       for (const [value, why] of [[{ name: "", text: "x" }, /a name/], [{ name: "n", text: " \n" }, /empty/], [{ name: "standard", text: "x" }, /taken/], [{ name: "short ONE", text: "x" }, /already/], [{ name: "n", text: "x".repeat(100_001) }, /too long/], [{ id: "gone", name: "n", text: "x" }, /gone/]] as const) await assert.rejects(tests.savePrompt({ base: "shared", ...value }), why);
-      const [plain, edited] = await tests.addRuns(id, [pick("good"), pick("good", { prompt: saved.id })], 1); assert.equal(plain!.prompt, undefined); assert.deepEqual(edited!.prompt, { base: "shared", id: saved.id, name: "Short one", hash: saved.hash }); assert.equal(edited!.choice.prompt, undefined); // the list never carries the text
+      const [plain, edited] = await tests.addRuns(id, [pick("good"), pick("good", { prompt: saved.id })], 1); assert.equal(plain!.prompt, undefined); assert.deepEqual(edited!.prompt, { base: "shared", id: saved.id, name: "Short one", hash: saved.hash }); assert.equal((edited!.choice as Json).prompt, undefined); // the list never carries the text
       const later = await tests.savePrompt({ id: saved.id, name: "Short one", text: "Changed." }); assert.notEqual(later.hash, saved.hash); await internal.deleteInternalDocument("model_test_prompts", saved.id); assert.equal((await read(String(edited!.id))).prompt.text, "Draw <b>it</b>.\nNow.");
       await internal.saveInternalDocument("model_test_runs", String(edited!.id), { data: { status: "failed" } }); await tests.retryRun(String(edited!.id)); assert.equal((await read(String(edited!.id))).prompt.text, "Draw <b>it</b>.\nNow.");
       const other = await tests.savePrompt({ base: "other", name: "Mine", text: "x" }); await assert.rejects(tests.addRuns(id, [pick("good", { prompt: other.id })], 1), /another approach/); await assert.rejects(tests.addRuns(id, [pick("good", { prompt: saved.id })], 1), /gone/);
@@ -64,7 +64,7 @@ test("model tests run blind attempts beside the project", async (t) => {
       for (const c of ["model_test_open", "model_test_answers"]) assert.equal((await internal.listInternalDocuments(c)).length, 0, c); assert.equal((await internal.listInternalDocuments("model_test_workers")).length, 1);
     });
     await t.test("stills of a video are kept in batches, only for a video the project has", async () => {
-      const m = await storage.createProject({ address: "9 Film St", lat: 40, lng: -80 } as Json), pid = String((m.manifest as unknown as Json).id); await storage.patchManifest(pid, { elevation_photos: [{ file_name: "a.jpg" }], exterior_reference_videos: [{ file_name: "walk.mp4", view: "orbital_video" }, { file_name: "bad.mov" }] } as Json);
+      const m = await storage.createProject({ address: "9 Film St", lat: 40, lng: -80 }), pid = String((m.manifest as unknown as Json).id); await storage.patchManifest(pid, { elevation_photos: [{ file_name: "a.jpg" }], exterior_reference_videos: [{ file_name: "walk.mp4", view: "orbital_video" }, { file_name: "bad.mov" }] } as Json);
       const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64"); await assert.rejects(tests.keepStills(pid, { file: "other.mp4", batches: 1 }), /not a video/); await assert.rejects(tests.keepStills(pid, { file: "walk.mp4", n: 0, stills: [{ at: 1, image: "nonsense" }] }), /could not be read/);
       await tests.keepStills(pid, { file: "walk.mp4", n: 0, stills: [{ at: 1, image: jpeg }] }); await tests.keepStills(pid, { file: "walk.mp4", n: 1, stills: [{ at: 2.5, image: jpeg }] }); assert.deepEqual(await tests.stillsOf(pid), []);
       await Promise.all([tests.keepStills(pid, { file: "walk.mp4", batches: 2 }), tests.keepStills(pid, { file: "bad.mov", failed: "no picture" })]); const got = (await tests.stillsOf(pid)).sort((a, b) => String(b.file).localeCompare(String(a.file))) as Array<Json & { stills: Json[] }>;
@@ -150,13 +150,47 @@ test("model tests run blind attempts beside the project", async (t) => {
     await t.test("an attempt remembers its copy, and a follow-up starts from the same one", async () => {
       const file = path.join(editor, ".auto_draft", "index.mjs.php"), before = await (await import("node:fs/promises")).readFile(file, "utf8");
       await writeFile(file, `${before}
-        export const startNeeds = async () => ({ wants: ["ground"], format: { ground: "1" }, place: "x" });
+        export const startNeeds = async () => ({ wants: ["ground"], format: { ground: "1", companion: "1" }, place: "x" });
         export const gatherStart = async (need, deps) => { globalThis.fetches = (globalThis.fetches || 0) + 1; await deps.functions.keep("ground", new TextEncoder().encode("g" + globalThis.fetches), { ms: 7000, cost_usd: 0 }); };`);
       const work = async (made: Json[]) => { const running = new Set<string>(); await tests.tickModelTests(running, tests.workbench(2)); await settle(running); return Promise.all(made.map((r) => read(r.id as string))); };
       const first = await work(await tests.addRuns(id, [pick("good")], 3)); assert.deepEqual(first.map((r) => r.status), ["done", "done", "done"]); assert.equal((globalThis as Json).fetches, 1); assert.equal(first.filter((r) => r.data.parts[0].reused).length, 2); assert.deepEqual([...new Set(first.map((r) => r.data.parts[0].ms))], [7000]);
       const [fresh, again] = await work(await tests.addRuns(id, [pick("good")], 2, null, true)); assert.equal((globalThis as Json).fetches, 2); assert.equal(fresh!.data.copy, again!.data.copy); assert.notEqual(fresh!.data.copy, first[0]!.data.copy);
       const [fix] = await work(await tests.addRuns(id, [{ approach: "f", model: "good" }], 1, { parents: [first[0]!.id], text: "x" })); assert.equal(fix!.data.copy, first[0]!.data.copy); const [next] = await work(await tests.addRuns(id, [pick("good")], 1)); assert.equal(next!.data.copy, fresh!.data.copy); assert.equal((globalThis as Json).fetches, 2);
+      // The actual inputs (and the all-in cost) change without fetching again.
+      const data=await import("../firstmeasure/model_test_data.js");
+      const saved=await data.startingData(id,{wants:["ground","companion"],format:{ground:"1",companion:"1"},place:"x"},{},
+        async (need,_,keep)=>{assert.deepEqual(need,["companion"]);await keep("companion",Buffer.from("[]"),{ms:100,cost_usd:.08,count:2});});
+      saved.release();
+      const withPhotos=async()=>{const made=await tests.addRuns(id,[pick("good")],1);await internal.saveInternalDocument("model_test_runs",String(made[0]!.id),{data:{use_companion:true}});return (await work(made))[0]!;};
+      const on=await withPhotos();
+      assert.equal(on.data.used_companion,true); assert.equal(on.listing,true); assert.equal(on.cost_usd,.13);
+      assert.equal(on.data.parts.find((p:Json)=>p.part==="companion").reused,true);
+      const [off]=await work(await tests.addRuns(id,[pick("good")],1));
+      assert.equal(off!.listing,false);assert.equal(off!.cost_usd,.05);assert.equal(off!.data.copy,on.data.copy);
+      const [newBase]=await work(await tests.addRuns(id,[pick("good")],1,null,true));
+      assert.equal(newBase!.listing,false);assert.equal((await withPhotos()).data.parts.at(-1).id,on.data.parts.at(-1).id);
       await internal.saveInternalDocument("model_test_open", `data-${id}`, { data: { id: `data-${id}`, kind: "data", project_id: id, forget: true } }); await work([]); const kept = await internal.readInternalDocument("model_test_data", id); assert.equal(kept, null); assert.equal((await internal.listInternalDocuments("model_test_open")).length, 0);
+      // A paid search with zero matches is still a paid, reusable result.
+      // A sibling attempt, an ordinary reuse and a control must not buy it again.
+      const {env}=await import("../src/config/env.js"), sharp=(await import("sharp")).default;
+      const previous={dataEnvironment:env.dataEnvironment,openaiApiKey:env.openaiApiKey}, real=globalThis.fetch;
+      const property=(await storage.createProject({address:"2 Test Way",pins:[{lat:35,lng:-80}]})).manifest;
+      const propertyId=String(property.id);
+      await storage.saveArtifact(propertyId,"google.png",await sharp({create:{width:400,height:400,channels:3,background:"white"}}).png().toBuffer());
+      let searches=0;
+      try {
+        Object.assign(env,{dataEnvironment:"development",openaiApiKey:"fixture"});
+        globalThis.fetch=async (_url,init)=>{
+          const payload=JSON.parse(String(init?.body));assert.equal(payload.tools[0].type,"web_search");searches++;
+          return Response.json({output:[{type:"web_search_call"},{type:"message",content:[{text:'{"pages":[]}'}]}],usage:{input_tokens:500,output_tokens:20}});
+        };
+        const attempt=(options:Json,n=1)=>tests.addRuns(propertyId,[pick("good")],n,null,false,"",options).then(work);
+        const [miss]=await attempt({use_companion:true});assert.equal(searches,0);assert.equal(miss!.listing,false);
+        const paid=await attempt({fetch_companion:true,use_companion:true},3);
+        assert.equal(searches,1);assert.ok(paid.every(r=>!r.listing&&r.data.parts.at(-1).part==="companion"&&r.data.parts.at(-1).count===0));
+        assert.equal(new Set(paid.map(r=>r.data.parts.at(-1).id)).size,1);
+        await attempt({fetch_companion:true,use_companion:true});await attempt({});assert.equal(searches,1);
+      } finally { globalThis.fetch=real;Object.assign(env,previous); }
       await writeFile(file, before); // what follows runs with an edition from before this
     });
     await t.test("the quad view is drawn once for a batch, waits its turn, and says why there is none", async () => {

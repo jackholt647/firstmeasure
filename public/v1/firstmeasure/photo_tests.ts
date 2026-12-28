@@ -88,7 +88,7 @@ async function ask(run:Run, prompt:string, images:Buffer[], schema:Record<string
   return {output,data:parseOpenAIJsonOutput(result.json)};
 }
 
-async function execute(run:Run,address:string,save:()=>Promise<void>,resume:boolean){
+async function execute(run:Run,address:string,save:()=>Promise<void>,resume:boolean,images?:Map<string,Buffer>){
   const refs:Buffer[]=[];
   for(const name of sourceNames){
     const image=await reference(run.project,name);
@@ -96,7 +96,7 @@ async function execute(run:Run,address:string,save:()=>Promise<void>,resume:bool
     if(refs.length===3) break;
   }
   if(!refs.length) throw failed("No aerial imagery is available for this project.");
-  if(!resume) await discover(run,address,save);
+  if(!resume) await discover(run,address,save,images);
   const waiting=run.photos.filter(p=>p.verdict==="pending");
   for(let i=0;i<waiting.length;i+=10){
     const batch=waiting.slice(i,i+10);
@@ -105,7 +105,7 @@ async function execute(run:Run,address:string,save:()=>Promise<void>,resume:bool
     const photos:Photo[]=[], previews:Buffer[]=[];
     for(const photo of batch){
       try {
-        const jpeg=await storedPhoto(run.id,photo.id);
+        const jpeg=images ? images.get(photo.id) : await storedPhoto(run.id,photo.id);
         if(!jpeg) throw Error();
         previews.push(await sharp(jpeg).resize(704,704,{fit:"inside"}).jpeg().toBuffer());
         photos.push(photo);
@@ -129,7 +129,7 @@ async function storedPhoto(id:string,photo:string){
   return pic?Buffer.from(pic,"base64"):null;
 }
 
-async function discover(run:Run,address:string,save:()=>Promise<void>){
+async function discover(run:Run,address:string,save:()=>Promise<void>,images?:Map<string,Buffer>){
   run.stage="Searching listings"; await save();
   const found=await ask(run,"Use image and web search to find exterior photos and exact listing URLs for "+
     JSON.stringify(address)+". Check Zillow, Redfin, Realtor.com, Homes.com, Movoto, Trulia, AIMS and local assessor records. "+
@@ -176,7 +176,8 @@ async function discover(run:Run,address:string,save:()=>Promise<void>){
         const jpeg=await im.resize(1440,1440,{fit:"inside",withoutEnlargement:true}).jpeg().toBuffer();
         const id=hash(jpeg); if(seen.has(id)) return;
         seen.add(id);
-        await saveInternalDocument(pictures,run.id+"-"+id,{data:{image:jpeg.toString("base64")}});
+        if(images) images.set(id,jpeg);
+        else await saveInternalDocument(pictures,run.id+"-"+id,{data:{image:jpeg.toString("base64")}});
         run.photos.push({id,source:source.split("?")[0]!,verdict:"pending",reason:"Awaiting comparison"});
       } catch {run.blocked.push(url.split("/")[2]||"Image");}
     }));
@@ -300,4 +301,40 @@ export function registerPhotos(app:FastifyInstance,houses:()=>Promise<Record<str
       .catch(()=>app.log.error("Could not finish photo test "+run.id));
     return {id:run.id};
   });
+}
+
+// The model-test worker owns this run. Never borrow a person's private review
+// history. The only pictures retained here are the matches in the starting copy.
+export async function companionPart(project:string,address:string,token:string){
+  if(env.dataEnvironment!=="development" || !env.openaiApiKey || !address.trim())
+    throw failed("Photo Companion needs a dev API key and a property address.");
+  const collection="model_test_photo_receipts",id=hash(project+":"+token);
+  const previous=(await readInternalDocument(collection,id))?.data as {calls:Call[]}|undefined;
+  const run:Run={id,project,owner:"model-tests",started:Date.now(),stage:"Preparing",done:false,
+    model:"gpt-6.1-terra",limit:20,photos:[],calls:previous?.calls??[],blocked:[]};
+  const images=new Map<string,Buffer>();
+  // An interrupted paid fetch must not restart on each worker restart or sibling attempt.
+  const checkpoint=async()=>{await saveInternalDocument(collection,id,{data:{calls:run.calls,stage:run.stage}});};
+  if(previous) run.error="Interrupted fetch. Use Fetch again to authorize another search.";
+  else {
+    await checkpoint();
+    try { await execute(run,address,checkpoint,false,images); }
+    catch(e){
+      if(!run.calls.length) throw e;
+      run.error=e instanceof FirstMeasureError?e.message:"Photo comparison interrupted";
+    }
+  }
+  const matched=run.photos.filter(p=>p.verdict==="match");
+  const selected=[];
+  for(const p of matched.slice(0,6)){
+    const image=images.get(p.id);
+    if(image) selected.push({source:p.source,jpeg:(await sharp(image).resize(960,960,{fit:"inside",withoutEnlargement:true}).jpeg({quality:84}).toBuffer()).toString("base64")});
+  }
+  const cost=(stage:string)=>run.calls.filter(c=>c.stage===stage).reduce((total,c)=>total+(c.usd??0),0);
+  const search=cost("Discovery"),compare=cost("Comparison"),unknown=run.calls.some(c=>c.usd==null)||!run.calls.length;
+  const note=[selected.length+" saved from "+matched.length+" matches in "+run.photos.length+" candidates",
+    "Terra search $"+search.toFixed(4)+" + comparison $"+compare.toFixed(4),
+    unknown?"partial estimate":"",run.error||(run.stage==="Partially reviewed"?run.stage:"")].filter(Boolean).join(" · ");
+  return {bytes:Buffer.from(JSON.stringify(selected)),about:{ms:Date.now()-run.started,
+    cost_usd:unknown&&!search&&!compare?null:search+compare,note,count:selected.length}};
 }
