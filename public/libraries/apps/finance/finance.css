@@ -81,6 +81,55 @@
 .fmf-screen{display:flex;overflow:hidden}
 .fmf-screen>.fms{flex:1;height:100%}
 
+/* ---- fields.js: the fields of every money form ---- */
+.fmo-more{display:grid;gap:16px;padding:6px 1px 2px}
+.fmo-locked{cursor:default}
+.fmo-locked :is(input,.fms-amount){opacity:.7}
+.fmo-amount{position:relative}
+.fmo-amount>span{position:absolute;top:0;bottom:0;left:11px;display:grid;place-items:center;color:var(--fm-text-3,#667085)}
+.fmo-amount>.fms-input{padding-inline-start:26px;font-variant-numeric:tabular-nums}
+.fms-field.bad .fms-amount{border-color:var(--fm-danger,#b42318)}
+.fms-field>em{animation:fms-enter .2s ease both}
+.fmo-chips{display:flex;flex-wrap:wrap;gap:7px}
+.fmo-chips>.fms-chip{max-width:100%}
+.fmo-chips>.fms-chip>span{overflow:hidden;text-overflow:ellipsis}
+.fms-field .pp-select>select.fms-input{appearance:none;-webkit-appearance:none;padding-inline-end:28px}
+.fmo-pick{position:relative}
+.fmo-pick>i{position:absolute;top:0;left:12px;display:grid;place-items:center;height:38px;color:var(--fm-text-4,#98a2b3);font-size:12px;pointer-events:none}
+.fmo-pick>.fms-input{padding-inline-start:33px;text-overflow:ellipsis}
+.fmo-list{position:absolute;z-index:6;top:calc(100% + 5px);right:0;left:0;max-height:272px;overflow:auto;overscroll-behavior:contain;scroll-margin:8px 0 76px;padding:5px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff);box-shadow:var(--fm-shadow-lg,0 12px 32px rgba(16,24,40,.14));opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .16s ease,transform .2s cubic-bezier(.22,.8,.24,1),visibility 0s .2s}
+.fmo-list.open{opacity:1;visibility:visible;transform:none;transition:opacity .16s ease,transform .2s cubic-bezier(.22,.8,.24,1),visibility 0s}
+.fmo-option{display:flex;align-items:center;gap:10px;min-height:38px;padding:5px 9px;border-radius:7px;cursor:pointer}
+.fmo-option:is(.at,:hover){background:var(--fm-surface-3,#f2f4f7)}
+.fmo-option>span{display:grid;flex:1;min-width:0}
+.fmo-option b{overflow:hidden;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.fmo-option small{overflow:hidden;color:var(--fm-text-3,#667085);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.fmo-option[aria-selected="true"] b{color:var(--primary-readable,#d93025)}
+.fmo-none{padding:11px 9px;color:var(--fm-text-3,#667085)}
+/* The search at a button: the list is part of the little window. */
+.fmo-pop{width:min(320px,calc(100vw - 24px));min-height:0;padding:12px;border-radius:12px}
+.fmo-pop .fmo-list{position:static;max-height:264px;margin-top:8px;padding:0;border:0;box-shadow:none;background:none}
+.fmo-over{outline:2px dashed var(--primary-readable,#d93025);outline-offset:-6px;border-radius:12px}
+.fmo-tile{position:relative;display:grid;place-items:center;overflow:hidden;width:72px;height:72px;border-radius:9px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-3,#667085);font-size:20px;animation:fms-enter .2s ease both}
+.fmo-tile>img{width:100%;height:100%;object-fit:cover}
+.fmo-tile>button{position:absolute;top:3px;right:3px;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:rgba(16,24,40,.62);color:#fff;font-size:11px;cursor:pointer}
+.fmo-add{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px dashed var(--fm-border-strong,#d0d5dd);background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:13px;font-weight:650;cursor:pointer;transition:border-color .14s ease,color .14s ease}
+.fmo-add:hover{border-color:var(--primary-readable,#d93025);color:var(--primary-readable,#d93025)}
+.fmo-add:only-child{width:auto;height:40px;padding:0 14px}
+.fmo-wait{position:absolute;inset:0;margin:auto;width:22px;height:22px;border:2px solid color-mix(in srgb,var(--fm-text-3,#667085) 30%,transparent);border-top-color:var(--primary-readable,#d93025);border-radius:50%;animation:fmo-spin .8s linear infinite}
+.fmo-tile>.fmo-wait{border-color:rgba(255,255,255,.45);border-top-color:#fff;box-shadow:0 0 0 40px rgba(16,24,40,.38);background:rgba(16,24,40,.38)}
+@keyframes fmo-spin{to{transform:rotate(1turn)}}
+.fmo-tick{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 0;cursor:pointer}
+.fmo-tick+.fmo-tick{border-top:1px solid var(--fm-border,#eef0f3)}
+.fmo-tick>span{display:grid;flex:1;min-width:0}
+.fmo-tick small{color:var(--fm-text-3,#667085);font-size:12px}
+.fmo-tick>b,.fmo-tick span>b{font-weight:600}
+.fmo-tick:has(>input:disabled){opacity:.55;cursor:default}
+input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary,#d93025);cursor:pointer}
+.fms-in-panel :is(.fmo-tile>button,.fmo-add,.fmo-tick>input):focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
+@media (pointer:coarse){.fmo-pick>i{height:44px}.fmo-option{min-height:46px}.fmo-chips>.fms-chip{height:38px;border-radius:19px}.fmo-tile>button{width:30px;height:30px}}
+@media (prefers-reduced-motion:reduce){:is(.fmo-list,.fmo-tile,.fms-field>em){animation:none;transition:none}}
+
 /* ---- Money coming in: records-in.js ---- */
 .fmf-doc{display:flex;align-items:center;gap:4px;min-height:44px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px}
 .fmf-doc>:is(a,button:first-child){display:flex;flex:1;align-items:center;gap:10px;min-width:0;min-height:44px;padding:0 12px;border:0;border-radius:9px;background:none;color:var(--fm-text,#101828);font:inherit;font-weight:600;text-align:start;text-decoration:none;cursor:pointer;transition:background-color .14s ease}
