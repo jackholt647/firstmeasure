@@ -52,7 +52,7 @@ export async function anthropicKey() {
   try { return text(record(record(JSON.parse(readFileSync(PROVIDER_KEYS_PATH, "utf8"))).anthropic).api_key); } catch { return ""; }
 }
 
-function pipelineFolder() {
+export function pipelineFolder() {
   const roots = [process.env.FIRSTMEASURE_EDITOR_RUNTIME_ROOT?.trim(), path.resolve(process.cwd(), "../measure/internal"), path.resolve(MODULE_DIR, "../../measure/internal"), path.resolve(MODULE_DIR, "../../../measure/internal")];
   return roots.filter(Boolean).map((root) => path.join(root!, ".auto_draft")).find((folder) => existsSync(path.join(folder, "index.mjs.php"))) || "";
 }
