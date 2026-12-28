@@ -28,9 +28,14 @@ nav button[aria-pressed=true]{background:#daeee9;color:#006758;font-weight:600}
 #empty{text-align:center;padding:42px 18px;border:1px dashed #c6d3db;border-radius:12px;color:#596c7b}
 details{margin:15px 0;color:#526474}summary{cursor:pointer}a{color:#006753}
 dialog{width:min(1160px,96vw);border:none;border-radius:16px;padding:20px}dialog::backdrop{background:#0e2235bf}
-#pair{display:flex;gap:10px;margin:14px 0}#pair img{width:100%;min-width:0;object-fit:contain;max-height:62vh;background:#142431;border-radius:9px}
-#pair img[hidden],[hidden]{display:none!important}#reason{margin:10px 0}#history{max-width:100%}
-@media(max-width:700px){#pair{flex-direction:column}#pair img{max-height:30vh}header{gap:8px}header span{display:none}
+#pair{display:flex;gap:10px;margin:14px 0}
+.zoomPane{position:relative;flex:1 1 0;min-width:0;height:58vh;overflow:hidden;border-radius:9px;background:#142431;touch-action:none;user-select:none;cursor:zoom-in}
+.zoomPane img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.zoomPane output{position:absolute;right:10px;bottom:10px;color:white;background:#0e2235db;border-radius:5px;padding:3px 8px;pointer-events:none}
+.zoomPane:focus-visible{outline:3px solid #00826c}
+#fit{padding:5px 12px}
+#reason{margin:10px 0}#history{max-width:100%}
+@media(max-width:700px){#pair{flex-direction:column}.zoomPane{flex:none;height:28vh}header{gap:8px}header span{display:none}
 .controls>*{flex:1}#start{width:100%}main{padding-top:18px}h1{font-size:24px}nav{gap:0}nav button{padding:6px}}
 </style></head><body>
 <header><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#77e2c4" stroke-width="2.5"><path d="M2 15L15 4L28 15M6 13V26H24V13M12 26V17H18V26"/></svg><b>FirstMeasure</b><span>/ &nbsp; Measurement tests</span><small>DEV &nbsp;·&nbsp; Staff only</small></header>
@@ -51,7 +56,11 @@ dialog{width:min(1160px,96vw);border:none;border-radius:16px;padding:20px}dialog
 <small>Search uses the dev OpenAI account. Estimates use configured token and web search rates. Review visual matches before using them.</small>
 </main>
 <dialog id="viewer"><div class="row"><select aria-label="Reference view" id="layer"></select><b id="verdict"></b><button id="close">Close ×</button></div>
-<div id="pair"><img id="original" alt="Measurement view"><img id="candidate" alt="Listing photo"></div>
+<div id="pair">
+<div class="zoomPane" id="referencePane" tabindex="0" role="group" aria-label="Measurement view" aria-describedby="zoomHelp"><img id="original" draggable="false" alt="Measurement view"><output hidden></output></div>
+<div class="zoomPane" id="listingPane" tabindex="0" role="group" aria-label="Listing photo" aria-describedby="zoomHelp"><img id="candidate" draggable="false" alt="Listing photo"><output hidden></output></div>
+</div>
+<div class="row"><small id="zoomHelp">Scroll or click to zoom. Drag to pan. Use +, - or 0 with the image focused.</small><button id="fit">Reset zoom</button></div>
 <p id="reason"></p><div class="row"><a target="_blank" rel="noopener noreferrer" id="source">Open listing ↗</a><div><button id="prev">← Previous</button> <button id="next">Next →</button></div></div></dialog>
 <script>
 const $=id=>document.getElementById(id), base=location.pathname, money=n=>'$'+n.toFixed(4);
@@ -106,15 +115,80 @@ function render(){
  });
 }
 function photoUrl(p){return base+'?run='+run.id+'&image='+p.id}
+function zoomPane(pane){
+ const image=pane.querySelector('img'),label=pane.querySelector('output');
+ let scale=1,x=0,y=0,drag=null;
+ function paint(){
+  const w=pane.clientWidth,h=pane.clientHeight;
+  const fit=Math.min(w/(image.naturalWidth||1),h/(image.naturalHeight||1));
+  const bound=(offset,size)=>Math.sign(offset)*Math.min(Math.abs(offset),Math.max(0,size/2));
+  x=bound(x,image.naturalWidth*fit*scale-w);
+  y=bound(y,image.naturalHeight*fit*scale-h);
+  image.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+  pane.style.cursor=scale===1?'zoom-in':drag?'grabbing':'grab';
+  label.hidden=scale===1;
+  label.textContent=Math.round(scale*100)+'%';
+ }
+ function reset(){drag=null;scale=1;x=y=0;paint()}
+ function zoom(next,event){
+  const rect=pane.getBoundingClientRect();
+  const px=event?event.clientX-rect.left-rect.width/2:0;
+  const py=event?event.clientY-rect.top-rect.height/2:0;
+  const target=Math.max(1,Math.min(8,next));
+  // Keep the point beneath the cursor stationary until the image reaches an edge.
+  x=px+(x-px)*target/scale;
+  y=py+(y-py)*target/scale;
+  scale=target;paint();
+ }
+ pane.addEventListener('wheel',e=>{
+  if(e.ctrlKey||e.metaKey||!e.deltaY)return;
+  e.preventDefault();
+  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?pane.clientHeight:1);
+  zoom(scale*Math.exp(Math.max(-0.6,Math.min(0.6,-delta*0.0025))),e);
+ },{passive:false});
+ pane.onpointerdown=e=>{
+  if(e.button!==0||drag)return;
+  pane.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,left:e.clientX,top:e.clientY,x,y,moved:false};
+  paint();
+ };
+ pane.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  const dx=e.clientX-drag.left,dy=e.clientY-drag.top;
+  if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+  drag.moved=true;x=drag.x+dx;y=drag.y+dy;paint();
+ };
+ pane.onpointerup=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  const click=!drag.moved;drag=null;
+  if(click)zoom(scale===1?2.5:1,e);else paint();
+ };
+ pane.onlostpointercapture=pane.onpointercancel=()=>{drag=null;paint()};
+ pane.onkeydown=e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='+'||e.key==='=')zoom(scale*1.25);
+  else if(e.key==='-')zoom(scale/1.25);
+  else if(e.key==='0')reset();
+  else return;
+  e.preventDefault();
+ };
+ image.onload=reset;
+ new ResizeObserver(paint).observe(pane);
+ return reset;
+}
+const resetReference=zoomPane($('referencePane')),resetListing=zoomPane($('listingPane'));
+function resetZoom(){resetReference();resetListing()}
+$('fit').onclick=resetZoom;
 function show(i){
- index=i;const p=visible[i];$('original').src=$('layer').value;$('original').hidden=!$('layer').value;
- for(const id of ['candidate','prev','next','source'])$(id).hidden=!p;
+ resetZoom();
+ index=i;const p=visible[i];$('original').src=$('layer').value;$('referencePane').hidden=!$('layer').value;
+ for(const id of ['listingPane','prev','next','source'])$(id).hidden=!p;
  $('verdict').textContent=p?titles[p.verdict]+' · '+(i+1)+' / '+visible.length:'Reference';
  $('reason').textContent=p?.reason||'';
  if(p){$('candidate').src=photoUrl(p);$('source').href=p.source}
  if(!$('viewer').open)$('viewer').showModal();
 }
-$('layer').onchange=()=>$('original').src=$('layer').value;
+$('layer').onchange=()=>{resetReference();$('original').src=$('layer').value};
 $('close').onclick=()=>$('viewer').close();
 $('prev').onclick=()=>show((index+visible.length-1)%visible.length);
 $('next').onclick=()=>show((index+1)%visible.length);
