@@ -2906,18 +2906,23 @@
     function openNewWorkflowModal(){
       if (scriptsOnly) { void createCallScript(); return; }
       const sources = arrayValue(state.workflows).filter((w) => cleanText(w.status).toLowerCase() !== 'archived' && !isFlow(w) && !isScript(w));
-      let sourceId = '';
+      let sourceId = '', starts = [];
+      // A call script or a staff workflow, as New's own window offers them.
+      if (!scriptsOnly) void flowStarts().then((found) => { starts = found; if (found.length && body.isConnected) renderBody(); }).catch(() => null);
       const modal = openModal(`<h2><i class="fas fa-list-check"></i>${(scriptsOnly ? esc(st('call_scripts_new_title', ' New call script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow"))}</h2><div data-wf-body></div>`, { className: 'narrow' });
       const body = modal.el.querySelector('[data-wf-body]');
       function renderBody(){
+        const typed = ['name', 'brief'].map((field) => body.querySelector(`[data-wf-${field}]`)?.value || '');
         body.innerHTML = `
           <p class="fmdx-section-label">${(globalThis.PlatformLanguage?.htmlText("documents","m_1ceddb8b63f512","Start from") ?? "Start from")}</p>
           <div class="fmdx-filter-chips" style="margin-bottom:14px">
             <button type="button" class="fmdx-filter-chip ${String(sourceId ? '' : 'active')}" data-wf-source="">${(scriptsOnly ? esc(st('call_scripts_blank', 'Blank script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_2416f559649d73","Blank workflow") ?? "Blank workflow"))}</button>
+            ${starts.map((start) => `<button type="button" class="fmdx-filter-chip ${sourceId === start.id ? 'active' : ''}" data-wf-source="${esc(start.id)}">${esc(start.label)}</button>`).join('')}
             ${String(sources.map((workflow) => `<button type="button" class="fmdx-filter-chip ${sourceId === cleanText(workflow.id) ? 'active' : ''}" data-wf-source="${esc(workflow.id)}">${esc(firstText(workflow.name, 'Workflow'))}</button>`).join(''))}
           </div>
           <label class="fmdx-field"><span>${(scriptsOnly ? esc(st('call_scripts_name', 'Script name')) : (globalThis.PlatformLanguage?.htmlText("documents","m_ae07d3959ed6a0","Workflow name") ?? "Workflow name"))}</span><input type="text" data-wf-name placeholder="${(scriptsOnly ? esc(st('call_scripts_name_example', 'e.g. First call')) : (globalThis.PlatformLanguage?.htmlText("documents","m_72a0e216fbae38","e.g. HVAC Start-Work Signature") ?? "e.g. HVAC Start-Work Signature"))}" value="${String(esc(sourceId ? `${firstText(sources.find((w) => cleanText(w.id) === sourceId)?.name, 'Workflow')} (copy)` : ''))}"></label>
           <div class="fmdx-modal-foot"><button type="button" class="fmdx-btn primary" data-wf-create><i class="fas fa-plus"></i>${(scriptsOnly ? esc(st('call_scripts_create', ' Create script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_b784be7d40f6fd"," Create workflow") ?? " Create workflow"))}</button></div>`;
+        ['name', 'brief'].forEach((field, at) => { body.querySelector(`[data-wf-${field}]`).value = typed[at]; });
         body.querySelectorAll('[data-wf-source]').forEach((btn) => btn.addEventListener('click', () => {
           sourceId = btn.dataset.wfSource || '';
           renderBody();
@@ -2926,6 +2931,8 @@
           const button = event.currentTarget;
           button.disabled = true;
           try {
+            const start = starts.find((entry) => entry.id === sourceId);
+            if (start) { const opener = await start.make(cleanText(body.querySelector('[data-wf-name]')?.value)); modal.close(); await loadLists(); opener?.(); return; }
             const source = sources.find((w) => cleanText(w.id) === sourceId) || null;
             const name = firstText(body.querySelector('[data-wf-name]')?.value, source ? `${firstText(source.name, 'Workflow')} (copy)` : 'New Workflow');
             const definition = source ? ((await workflowDefinition(source)) || blankWorkflowDefinition(name)) : blankWorkflowDefinition(name);
@@ -3399,7 +3406,16 @@
     async function openWorkflow(row){
       const kind = cleanText(row?.kind) || 'document', id = cleanText(row?.id);
       if (!id) return;
-      if (kind === 'staff' || row.flow === true) { await openStaffWorkflow(id); return; }
+      if (kind === 'staff') { await openStaffWorkflow(id); return; }
+      if (row.flow === true) {
+        // A call script nobody has opened since scripts became workflows: it becomes one now, as Communications does it.
+        const workflow = canWorkflows() ? await window.FMWorkflowEditor?.convertCallFlow?.(orgId(), id, { published: true }).catch(() => null) : null;
+        if (state.destroyed) return;
+        if (!cleanText(workflow?.id)) { await openStaffWorkflow(id); return; }
+        void loadLists();
+        await openWorkflowEditor(workflow);
+        return;
+      }
       const found = arrayValue(state.workflows).find((entry) => cleanText(entry.id) === id && entry.definition);
       const record = found || objectValue(objectValue(await api().workflows.get(orgId(), id).catch((error) => { showToast(toastTitle(), errorMessage(error, ''), false); return null; })).workflow);
       if (cleanText(record.id) && !state.destroyed) await openWorkflowEditor(record);

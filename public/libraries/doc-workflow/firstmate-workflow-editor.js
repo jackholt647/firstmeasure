@@ -1433,11 +1433,30 @@
     return { schema_version: 1, name, contract: { params: {}, outputs: {} }, steps, ...(arrayValue(flow.outcomes).length ? { outcomes: clone(flow.outcomes) } : {}) };
   }
 
+  /**
+   * Keeps a call script that is still a `call` flow as a call script workflow, under its id (a workflow's id is lower
+   * case), published as its newest version. Null when it is a workflow already or cannot be one: it stays the flow it is.
+   */
+  async function convertCallFlow(orgId, flowId, { published = false } = {}) {
+    const flows = global.FirstMateFlows, docs = global.DocumentsAPI, at = `/flows/${encodeURIComponent(flowId)}`;
+    const flow = (await flows.api(`${at}?latest=1`)).flow, source = objectValue(flow?.definition);
+    // `published`: not when somebody has changes in it they have not published.
+    if (!arrayValue(source.steps).length || source.metadata?.call_script_workflow || (published && flow.latest_version !== flow.published_version)) return null;
+    const definition = scriptFromFlow({ ...source, name: source.name || flow.name });
+    if (!definition) return null;
+    const id = String(flowId).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 96);
+    const made = await docs.workflows.create(orgId, { purpose: 'call_script', id, name: definition.name, description: source.description || '', definition });
+    // Published under another id: the old flow stops being offered in calls.
+    if (id !== String(flowId)) await flows.api(`${at}/archive`, { method: 'POST', body: { archived: true } }).catch(() => null);
+    return objectValue(made?.workflow);
+  }
+
   global.FMWorkflowEditor = {
     version: 1,
     mount,
     stepFromLines,
     scriptFromFlow,
+    convertCallFlow,
     addField,
     ensureMap,
     createFieldNode,
