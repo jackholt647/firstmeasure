@@ -5,7 +5,9 @@
  * can be run (approaches, models) comes from the drafting pipeline in `measure/internal/.auto_draft/`, so new ones ship with
  * the measure editor and need nothing here. See docs/architecture/auto-draft.md.
  */
-import { registerPhotos } from "./photo_tests.js";
+import { env } from "../src/config/env.js";
+import { withAiUsage } from "../ai-usage/context.js";
+import { companionPart, registerPhotos } from "./photo_tests.js";
 import { isAnswerFile, isAnswerProject, registerExteriorTests } from "./exterior_tests.js";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
@@ -174,8 +176,8 @@ export async function savePrompt(value: Json) {
 }
 
 /** Lines up `count` attempts for each choice. Each is numbered within its property, so "#4" always means the same one. */
-export async function addRuns(projectId: string, choices: Json[], count: number, followed: Json | null = null, again = false, roofId = "") {
-  const fresh = again ? { again: randomBytes(8).toString("hex") } : {}; // all of one click share what is fetched again
+export async function addRuns(projectId: string, choices: Json[], count: number, followed: Json | null = null, again = false, roofId = "", photos: Json = {}) {
+  const fresh = { ...(again ? { again: randomBytes(8).toString("hex") } : {}), ...(!followed ? photoOptions(photos) : {}) }; // all of one click share what is fetched again
   if (!choices.length || !(count >= 1)) throw bad("Pick at least one attempt."); if (choices.length * count > MOST_PER_CLICK) throw bad(`That is ${choices.length * count} attempts. ${MOST_PER_CLICK} is the most for one click, in case of a typing slip; click again for more.`);
   const manifest = await readManifest(projectId), offered = record(await one(STATE, "options")), known = (group: string, id: unknown) => list(offered[group]).some((x) => record(x).id === id), wayOf = (id: unknown) => record(list(offered.approaches).find((x) => record(x).id === id)), kindOf = (id: unknown) => wayOf(id).kind, onRoof = (id: unknown) => list(wayOf(id).needs).includes("roof");
   const clean = choices.map((c) => {
@@ -303,14 +305,65 @@ const appleFor = async () => { const apple = await readAppleKeyStore().catch(() 
 const gatherer = (projectId: string, manifest: unknown, bench: Bench, pipeline: Pipeline): Gather => (need, files, keep, lack) => bench(1, async () => {
   await pipeline.gatherStart!(need, { functions: { read: strictReader(projectId), quad: () => quadFor(projectId, { fresh: true }), stills: () => stillsOf(projectId), keep, lack }, data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: await appleFor(), modules: modules(), start: { files } } }, { limitMs: 6 * 60_000 });
 });
+// Only an explicit paid fetch may call the companion. A use-only request can
+// read the saved part but must never turn a cache miss into a provider call.
+function photoOptions(body: Json) {
+  if(env.dataEnvironment!=="development") return {};
+  return { ...(body.fetch_companion===true ? { photo_token: randomBytes(16).toString("hex") } : {}),
+    ...(body.use_companion===true ? { use_companion:true } : {}) };
+}
+function withCompanion(projectId:string,manifest:unknown,gather:Gather,token:string):Gather {
+  return async(need,files,keep,lack)=>{
+    const regular=need.filter(name=>name!=="companion");
+    if(regular.length) await gather(regular,files,keep,lack);
+    if(!need.includes("companion")||!token) return;
+    const m=record(manifest);
+    try {
+      const {bytes,about}=await withAiUsage({organization_id:text(record(m.organization_ref).id)||text(m.organization_id),
+        app:"firstmeasure",purpose:"model_test.companion"},()=>companionPart(projectId,text(m.address),token));
+      await keep("companion",bytes,about);
+    } catch(error) {
+      await lack("companion",error instanceof FirstMeasureError?error.message:"Photo search failed. No photos passed to the model.");
+    }
+  };
+}
 const partTimes = (parts: Json[]) => Object.fromEntries(parts.map((p) => [text(p.part), p])), known = (parts: Json[]) => parts.reduce((s, p) => s + (Number(p.cost_usd) || 0), 0);
 /** What an attempt starts from. One that goes on, or follows up on a drawing, gets the copy that was used before, whatever has been fetched since. */
 async function startOf(run: Json, manifest: unknown, bench: Bench, pipeline: Pipeline) {
-  const projectId = text(run.project_id), own = record(run.data), needs = await pipeline.startNeeds!(run.choice, manifest); let copy = text(own.copy), wants = needs.wants;
-  if (copy) wants = list(own.parts).map((p) => text(record(p).part)); else for (const id of list(record(run.follow).parents)) { const from = record((await one(RUNS, text(id))).data); if (!from.copy) continue; copy = text(from.copy); if (!list(from.parts).some((p) => record(p).part === "apple")) wants = wants.filter((p) => p !== "apple"); break; }
-  const start = await startingData(projectId, { ...needs, wants }, { copy, token: text(run.again), since: text(run.created_at) }, gatherer(projectId, manifest, bench, pipeline)), same = copy === start.copy.id && Boolean(own.copy);
-  if (same) return { start, data: { ...own, missing: record(own.missing) } }; const parts = start.parts.map(({ items: _items, format: _format, ...p }) => ({ ...p, reused: !start.fetched.includes(p.part) }));
-  return { start, data: { copy: start.copy.id, parts, missing: start.missing, cost_usd: known(parts), ...(copy && copy !== start.copy.id ? { replaced: true } : {}) } }; // replaced: what it should have started from is gone
+  const projectId=text(run.project_id),own=record(run.data),needs=await pipeline.startNeeds!(run.choice,manifest);
+  let copy=text(own.copy), wants=[...needs.wants], use=run.use_companion===true;
+  const token=copy||run.follow?"":text(run.photo_token);
+  if(copy){
+    wants=list(own.parts).map(p=>text(record(p).part));
+    use=own.used_companion===true;
+  }else if(run.follow){
+    for(const id of list(record(run.follow).parents)){
+      const from=record((await one(RUNS,text(id))).data);
+      if(!from.copy) continue;
+      copy=text(from.copy);
+      if(!list(from.parts).some(p=>record(p).part==="apple")) wants=wants.filter(p=>p!=="apple");
+      use=from.used_companion===true;
+      break;
+    }
+  }
+  if((use||token)&&!wants.includes("companion")) wants.push("companion");
+  if(wants.includes("companion")&&!needs.format.companion) throw bad("This editor does not support Photo Companion yet.");
+  const start=await startingData(projectId,{...needs,wants},{copy,token:text(run.again),since:text(run.created_at),reuseCompanion:!token},
+    withCompanion(projectId,manifest,gatherer(projectId,manifest,bench,pipeline),token));
+  const part=start.parts.find(p=>p.part==="companion");
+  const used=use&&!!part?.count;
+  if(!used) delete start.files.companion;
+  if(copy===start.copy.id && own.copy){
+    if(use&&!used){start.release();throw bad("The matched photos for this attempt are no longer available.");}
+    return {start,data:{...own,missing:record(own.missing)}};
+  }
+  // Reusing a copy with use off is a control. A search purchased by this run
+  // still counts even if no matches were found or its photos were withheld.
+  const parts=start.parts.filter(p=>p.part!=="companion"||use||start.fetched.includes(p.part))
+    .map(({items:_items,format:_format,...p})=>({...p,reused:!start.fetched.includes(p.part)}));
+  if(use&&!part&&!token) start.missing.companion="No saved matches. Paid fetch was off.";
+  return {start,data:{copy:start.copy.id,parts,missing:start.missing,cost_usd:known(parts),used_companion:used,
+    ...(copy&&copy!==start.copy.id?{replaced:true}:{})}};
 }
 /** Fetches everything there can be for a property, because somebody asked on the page. `forget`: throws it all away instead. */
 async function fetchData(item: Json, bench: Bench) {
@@ -318,7 +371,11 @@ async function fetchData(item: Json, bench: Bench) {
   try {
     if (item.forget) { const copies = await forgetData(projectId); for (const key of [projectId, ...copies]) { for (const l of list((await one(VIEWS, key)).layers)) await deleteInternalDocument(VIEWS, `${key}-${text(record(l).id)}`); await deleteInternalDocument(VIEWS, key); } quads.delete(projectId); return; }
     const { pipeline } = await loadPipeline() as unknown as { pipeline: Pipeline }, manifest = await readManifest(projectId); if (!pipeline.startNeeds) throw new Error("the measure editor on this server is older");
-    (await startingData(projectId, await pipeline.startNeeds(null, manifest), { token: text(item.again) }, gatherer(projectId, manifest, bench, pipeline))).release();
+    const needs=await pipeline.startNeeds(null, manifest),token=text(item.photo_token);
+    if(token&&!needs.format.companion) throw bad("This editor does not support Photo Companion yet.");
+    if(token) needs.wants=[...needs.wants,"companion"];
+    (await startingData(projectId,needs,{token:text(item.again),reuseCompanion:!token},
+      withCompanion(projectId,manifest,gatherer(projectId,manifest,bench,pipeline),token))).release();
   } catch (error) { await fetchFailed(projectId, text((error as Error)?.message || error).replace(/accessKey=[^&\s]+/g, "***").slice(0, 300)); } finally { await deleteInternalDocument(OPEN, `data-${projectId}`); }
 }
 
@@ -381,7 +438,7 @@ async function runOne(id: string, running: Set<string>, bench: Bench, pipeline: 
     if (pipeline.startNeeds && pipeline.gatherStart) {
       say("data"); const coming = startOf(first, manifest, bench, pipeline); letGo = () => { void coming.then((s) => s.start.release(), () => null); }; let left = () => {};
       const { start, data } = await Promise.race([coming, new Promise<never>((_, no) => { left = () => no(STOPPED); stop.signal.addEventListener("abort", left, { once: true }); if (stop.signal.aborted) left(); })]).finally(() => stop.signal.removeEventListener("abort", left));
-      if (parked()) throw PARKED; await patchRun(id, { data }); const shared = path.join(start.folder, `made-${version}`); await mkdir(shared, { recursive: true });
+      if (parked()) throw PARKED; await patchRun(id, { data, cost_usd: Math.max(Number(first.cost_usd)||0, Number(record(data).cost_usd)||0) }); const shared = path.join(start.folder, `made-${version}`); await mkdir(shared, { recursive: true });
       begin = { start: { files: start.files, parts: partTimes(list(record(data).parts).map(record)), missing: record(data).missing, cost_usd: record(data).cost_usd, shared } };
     }
     const answer = async (ask: Ask): Promise<Json> => {
@@ -460,7 +517,7 @@ export function startModelTests(app: FastifyInstance) {
   });
   app.post("/admin/model-tests/runs", async (request) => {
     const body = record(request.body), projectId = text(body.project_id); if (!projectId) throw bad("Pick a property first.");
-    return { ok: true, runs: await addRuns(projectId, list(body.choices).map(record), Math.floor(Number(body.count) || 1), body.follow ? record(body.follow) : null, body.again === true, text(body.roof)) };
+    return { ok: true, runs: await addRuns(projectId, list(body.choices).map(record), Math.floor(Number(body.count) || 1), body.follow ? record(body.follow) : null, body.again === true, text(body.roof), body) };
   });
   app.post("/admin/model-tests/prompts", async (request) => ({ ok: true, prompt: await savePrompt(record(request.body)) }));
   app.post("/admin/model-tests/prompts/:id/delete", async (request) => { await deleteInternalDocument(PROMPTS, text(record(request.params).id)); return { ok: true }; });
@@ -493,7 +550,7 @@ export function startModelTests(app: FastifyInstance) {
   // What attempts on a property start from: which copies are kept, what each part took and cost, and what could not be had. Fetching is the worker's work.
   app.get("/admin/model-tests/houses/:id/data", async (request) => {
     const id = text(record(request.params).id), [kept, { starting }, open] = await Promise.all([keptFor(id), one(STATE, "options"), one(OPEN, `data-${id}`)]), copies = Object.values(kept.copies ?? {}).sort((a, b) => b.made_at.localeCompare(a.made_at));
-    return { ok: true, data: { supported: Boolean(starting), working: open.id ? (open.forget ? "forgetting" : "fetching") : null, current: kept.current ?? null, copies, missing: kept.missing ?? {}, failed: kept.failed ?? null } };
+    return { ok: true, data: { supported: Boolean(starting), companion: env.dataEnvironment==="development" && Boolean(record(record(starting).format).companion), working: open.id ? (open.forget ? "forgetting" : "fetching") : null, current: kept.current ?? null, copies, missing: kept.missing ?? {}, failed: kept.failed ?? null } };
   });
   // What was sent with a full exterior order, and which of its videos have had stills taken from them.
   app.get("/admin/model-tests/houses/:id/stills", async (request) => {
@@ -502,7 +559,7 @@ export function startModelTests(app: FastifyInstance) {
   });
   app.post("/admin/model-tests/houses/:id/stills", { bodyLimit: 16 * 1024 * 1024 }, async (request) => { await keepStills(text(record(request.params).id), record(request.body)); return { ok: true }; });
   const lineUp = async (id: string, more: Json) => { await readManifest(id); if ((await one(OPEN, `data-${id}`)).id) throw conflict("model_test_data_busy", "It is being fetched already."); await saveInternalDocument(OPEN, `data-${id}`, { data: { id: `data-${id}`, kind: "data", project_id: id, ...more, created_at: now() } }); return { ok: true }; };
-  app.post("/admin/model-tests/houses/:id/data", async (request) => lineUp(text(record(request.params).id), record(request.body).again === true ? { again: randomBytes(8).toString("hex") } : {}));
+  app.post("/admin/model-tests/houses/:id/data", async (request) => lineUp(text(record(request.params).id), { ...photoOptions(record(request.body)), ...(record(request.body).again === true ? { again: randomBytes(8).toString("hex") } : {}) }));
   app.post("/admin/model-tests/houses/:id/data/delete", async (request) => {
     const id = text(record(request.params).id); if ((await all(RUNS)).some((r) => r.project_id === id && !r.finished_at)) throw conflict("model_test_data_used", "Attempts on this property are still using it. Wait for them, or stop them first."); return lineUp(id, { forget: true });
   });

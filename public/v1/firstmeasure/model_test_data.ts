@@ -19,7 +19,7 @@ import { acquireFirstMeasureLock } from "./locks.js";
 
 type Json = Record<string, unknown>;
 /** cost_usd: null when nobody knows. */
-export type Part = { id: string; part: string; format: string; made_at: string; ms: number; cost_usd: number | null; note?: string; items?: Json[]; partial?: boolean };
+export type Part = { id: string; part: string; format: string; made_at: string; ms: number; cost_usd: number | null; note?: string; count?: number; items?: Json[]; partial?: boolean };
 export type Copy = { id: string; made_at: string; place: string; token?: string; parts: Record<string, Part> };
 type Lack = { why: string; at: string };
 export type Kept = { current?: string | null; copies?: Record<string, Copy>; missing?: Record<string, Lack>; failed?: Lack | null };
@@ -61,14 +61,21 @@ export function inTurn<T>(projectId: string, work: () => Promise<T>): Promise<T>
  * asked.token: made by "fetch again"; the first with it fetches everything, the others of the same click share that. asked.since: when it was asked for. Something
  * found missing after that is not looked for again, so that a batch does not try once for each attempt.
  */
-export const startingData = (projectId: string, needs: Needs, asked: { copy?: string; token?: string; since?: string }, gather: Gather): Promise<Start> => inTurn(projectId, async () => {
+export const startingData = (projectId: string, needs: Needs, asked: { copy?: string; token?: string; since?: string; reuseCompanion?: boolean }, gather: Gather): Promise<Start> => inTurn(projectId, async () => {
   const kept = await keptFor(projectId), copies = { ...kept.copies }, missing = { ...kept.missing }, readable = (c?: Copy) => c && c.parts.ground?.format === needs.format.ground ? c : undefined, newest = kept.current ? copies[kept.current] : undefined;
   let copy = readable(asked.copy ? copies[asked.copy] : undefined) ?? (asked.token ? readable(Object.values(copies).find((c) => c.token === asked.token)) : newest?.place === needs.place ? readable(newest) : undefined);
   const files: Record<string, string> = {}, look = async (c: Copy, part: string) => { const p = c.parts[part]; const file = p && p.format === needs.format[part] ? await fileOf(c.id, p) : null; if (file) files[part] = file; return Boolean(file); };
   let release = copy ? await use(copy.id) : () => undefined as void;
   try {
     if (copy && !await look(copy, "ground")) { release(); copy = undefined; } const old = Boolean(copy), need: string[] = [];
-    if (!copy) { const id = newId(); copy = { id, made_at: now(), place: needs.place, ...(asked.token ? { token: asked.token } : {}), parts: {} }; release = await use(id); need.push(...needs.wants); }
+    if (!copy) { const id = newId(); copy = { id, made_at: now(), place: needs.place, ...(asked.token ? { token: asked.token } : {}), parts: {} }; release = await use(id);
+      // Refreshing the regular imagery alone keeps the paid part available.
+      const prior = newest?.parts.companion;
+      if (asked.reuseCompanion && !asked.copy && newest?.place === needs.place && prior && prior.format === needs.format.companion) {
+        copy.parts.companion = prior;
+        if (needs.wants.includes("companion")) await look(copy, "companion");
+      }
+      need.push(...needs.wants.filter(p=>!files[p])); }
     else for (const part of needs.wants) if (part !== "ground" && !await look(copy, part) && !(asked.since && missing[part] && missing[part]!.at > asked.since)) need.push(part);
     const mine = copy, fetched: string[] = [], gone: string[] = [];
     if (need.length) {
@@ -76,7 +83,7 @@ export const startingData = (projectId: string, needs: Needs, asked: { copy?: st
       await gather(need, files, async (part, bytes, about) => {
         const id = newId(), was = parts[part], ms = Math.round(Number(about.ms) || 0), cost = about.cost_usd == null ? null : Number(about.cost_usd) || 0;
         await saveInternalDocument(PARTS, id, { data: { id, project_id: projectId, copy: mine.id, part, data: (await pack(bytes)).toString("base64") } }); const file = path.join(folderOf(mine.id), id); await write(file, bytes); files[part] = file;
-        parts[part] = { id, part, format: String(needs.format[part] ?? ""), made_at: now(), ms, cost_usd: cost, ...(about.note ? { note: String(about.note) } : {}), ...(Array.isArray(about.items) ? { items: about.items as Json[] } : {}), ...(about.partial ? { partial: true } : {}) }; fetched.push(part); delete missing[part]; if (was) gone.push(was.id);
+        parts[part] = { id, part, format: String(needs.format[part] ?? ""), made_at: now(), ms, cost_usd: cost, ...(typeof about.count === "number" ? { count: about.count } : {}), ...(about.note ? { note: String(about.note) } : {}), ...(Array.isArray(about.items) ? { items: about.items as Json[] } : {}), ...(about.partial ? { partial: true } : {}) }; fetched.push(part); delete missing[part]; if (was && !Object.values(copies).some(c=>c.id!==mine.id && c.parts[part]?.id===was.id)) gone.push(was.id);
       }, async (part, why) => { missing[part] = { why: String(why).slice(0, 300), at: now() }; });
       if (!parts.ground) throw new Error("the starting data did not arrive");
       copy = { ...mine, parts }; copies[mine.id] = copy; // one with a photo that could not be read serves whoever fetched it, and nobody after

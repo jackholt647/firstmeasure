@@ -150,6 +150,10 @@ and what was said, not its private reasoning from when it drew.
 
 ## Starting data
 
+**House Photo Companion (dev model tests only).** The launcher has two independent choices. Fetch authorizes one Terra search on a missing part, or a new search with Fetch again. Use passes the retained matches to the drafting model. Use alone never calls a search provider. Both start off. The paid choice resets when submitted. A control run with both off receives no file and no photo charge. Run the same choices with Use on to compare. The data viewer shows the saved images and the search and comparison estimates.
+
+The worker runs the Photo Match engine from `photo_tests.ts` with up to 20 candidates, saving at most six visual matches as a `companion` part. The order and personal Photo Match histories are untouched. A zero-match search is kept too. One fetch token per click, a property lock and small `model_test_photo_receipts` checkpoints prevent sibling attempts or a worker restart from repeating a paid search. If interrupted, use Fetch again for a new search. For repeatable input, follow-ups inherit the parent's photo selection. The part ID deduplicates the property's spend across attempts and copies. An attempt using the part includes its original cost plus the drafting model's actual image-token usage.
+
 What an attempt starts from is fetched once per property and kept (`model_test_data.ts`; how it is made and read is in `starting.mjs.php`). Orders do not use this.
 
 - A property has **copies**, a copy has **parts**: `ground` (height map, mask, stored photos, pins, all on one grid), `apple`, `quad`, `planes` (the flat surfaces).
