@@ -630,7 +630,9 @@
       let list = loaded || s.loadedFor.split('|')[0] === s.view ? rows() : [];
       // The host's own filter (a project's: customers, suppliers, other kinds of contact).
       const typed = $('[data-types]'), types = options.types;
-      typed.hidden = !types?.useful?.(list); typed.setAttribute('aria-pressed', String(!!types?.on?.()));
+      const useful = !!types?.useful?.(list), pressed = String(!!types?.on?.());
+      if (typed.hidden === useful) typed.hidden = !useful;
+      if (typed.getAttribute('aria-pressed') !== pressed) typed.setAttribute('aria-pressed', pressed);
       if (!typed.hidden) list = list.filter((row) => row.pending || types.shown(row));
       if (needle.length) list = list.filter((row) => needle.every((term) => row.words.includes(term)));
       const shown = new Set(list.map((row) => row.id));
@@ -795,11 +797,14 @@
         const shape = detail || { messages:[], people:[], subject:waiting?.subject || '' };
         const ids = [...shape.messages.map((item) => item.id), ...waitingHere.map((item) => item.key)], now = Date.now();
         const firstDraw = !shown.size;
-        ids.forEach((one) => { if (!shown.has(one)) shown.set(one, firstDraw ? 0 : now); });
+        // What this person sent is already here as it was sending: stored, it takes that bubble's place and does not come in again.
+        const sent = [...shown.keys()].some((one) => one.startsWith('pending:')), ours = new Set(shape.messages.filter((item) => !item.inbound).map((item) => item.id));
+        ids.forEach((one) => { if (!shown.has(one)) shown.set(one, firstDraw || (sent && ours.has(one)) ? 0 : now); });
         const fresh = new Set(ids.filter((one) => now - shown.get(one) < 500));
         const nearEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 120;
         patch(scroll, kind === 'email' ? mailHtml(shape, waitingHere, fresh, opened) : bubblesHtml(shape, waitingHere, fresh), { key:patchKey });
-        scroll.dataset.kind = kind === 'email' ? 'mail' : 'bubbles';
+        const look = kind === 'email' ? 'mail' : 'bubbles';
+        if (scroll.dataset.kind !== look) scroll.dataset.kind = look;
         root.FirstMateAudioNotes?.hydrate?.(scroll);
         if (firstDraw || toEnd || (nearEnd && fresh.size)) toNewest(smooth || (!firstDraw && !toEnd));
       }
@@ -831,7 +836,7 @@
             : state === 'opted_out' ? ['fa-ban', optedOutWords(detail.sms_status), '', '']
               : state === 'no_consent' ? ['fa-ban', t('kit_no_consent', 'Has not agreed to texts'), '', '']
                 : state === 'setup_pending' ? ['fa-hourglass-half', t('kit_texts_pending', 'Texts are waiting for carrier approval'), '', '']
-                  : ['fa-comment-sms', t('kit_texts_off', 'Texts are not set up'), manages() ? 'setup' : '', t('kit_set_up', 'Set up')];
+                  : ['fa-comment-sms', state === 'setup_attention' ? t('kit_texts_attention', 'Texts need changes before they can go out') : t('kit_texts_off', 'Texts are not set up'), manages() ? 'setup' : '', state === 'setup_attention' ? t('kit_fix', 'Fix') : t('kit_set_up', 'Set up')];
           foot.innerHTML = `<div class="ck-closed" data-state="${esc(state)}">${fa(icon)}<span>${esc(words)}</span>${act ? `<button type="button" class="ck-btn" data-do="${act}">${esc(label)}</button>` : ''}</div>`;
         }
         if (!first) replay(foot, 'is-swapping');

@@ -20,10 +20,10 @@ const composing=page=>page.evaluate(()=>Portal.CommsTab.context().comms_new_mess
 
 for(const texts of ['setup','attention'])test(`texts that are ${texts==='setup'?'not set up':'waiting for changes'} offer their setup, and nothing to write`,tab({texts},async({page})=>{
   await openRow(page,'Ada');
-  await pane(page).getByText('Texts are not set up').waitFor();
+  await pane(page).getByText(texts==='setup'?'Texts are not set up':'Texts need changes before they can go out').waitFor();
   assert.deepEqual(await said(page).allInnerTexts(),['Hello']);
   assert.equal(await box(page).count(),0,'no reply box for a text that cannot be sent');
-  await pane(page).getByRole('button',{name:'Set up'}).click();
+  await pane(page).getByRole('button',{name:texts==='setup'?'Set up':'Fix'}).click();
   await page.waitForFunction(()=>window.did.some(([kind])=>kind==='setup'));
   assert.deepEqual((await did(page,'setup'))[0],[{id:'comms.setup',options:{replay:true},start:'phone'}]);
   await start(page,'Text');

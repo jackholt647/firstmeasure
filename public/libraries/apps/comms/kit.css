@@ -328,7 +328,7 @@ a.ck-file:hover{border-color:var(--ck-line-2);background:var(--ck-hover)}
 @keyframes ck-shimmer{to{background-position-x:-200%}}
 @keyframes ck-sent{40%{transform:translate(9px,-9px);opacity:0}41%{transform:translate(-9px,9px);opacity:0}}
 @keyframes ck-drafted{from{box-shadow:0 0 0 5px color-mix(in srgb,var(--ck-brand) 34%,transparent)}}
-@media (prefers-reduced-motion:reduce){.ck,.ck *,.ck-pop{animation-duration:.01ms!important;transition-duration:.01ms!important;transition-delay:0s!important}}
+@media (prefers-reduced-motion:reduce){.ck,.ck *,.ck ::before,.ck ::after,.ck-pop{animation-duration:.01ms!important;transition-duration:.01ms!important;transition-delay:0s!important}}
 
 /* ---- The Communications app and a project's Comms tab around it ---- */
 .ck-app{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);overflow:hidden;overflow:clip}

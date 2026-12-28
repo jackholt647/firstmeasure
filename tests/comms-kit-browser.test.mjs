@@ -339,14 +339,22 @@ test('the inbox takes the form of its own width, not the window\'s, and follows 
 }));
 
 test('nothing moves for someone who asked for less movement', inbox({ reducedMotion:'reduce' }, async ({ page, server }) => {
-  const moving = () => page.evaluate(() => document.getAnimations().filter((animation) => { const { duration, iterations } = animation.effect.getComputedTiming(); return animation.playState === 'running' && iterations !== Infinity && duration > 1; }).length);
+  // Whatever starts moving, however briefly, and is not over at once.
+  await page.evaluate(() => {
+    window.__moved = [];
+    for (const name of ['transitionrun', 'animationstart']) document.addEventListener(name, (event) => {
+      const slow = event.target.getAnimations({ subtree:true }).filter((animation) => { const { duration, iterations } = animation.effect.getComputedTiming(); return iterations !== Infinity && duration > 1; });
+      slow.forEach((animation) => { const what = `${event.target.className}${animation.effect.pseudoElement || ''} ${animation.transitionProperty || animation.animationName}`; if (!window.__moved.includes(what)) window.__moved.push(what); });
+    }, true);
+  });
+  const moved = async () => { await page.waitForTimeout(100); return page.evaluate(() => window.__moved); };
   await openRow(page, 'Pat');
-  assert.equal(await moving(), 0);
+  assert.deepEqual(await moved(), []);
   server.conversations.push(conversation('n', 'sms', { name:'Newcomer', address:'+12065559999', messages:[inbound('First text', 0)] }));
   await poll(page);
-  assert.equal(await moving(), 0);
+  assert.deepEqual(await moved(), []);
   await page.getByRole('button', { name:'Inbox' }).click();
-  assert.equal(await moving(), 0);
+  assert.deepEqual(await moved(), []);
 }));
 
 // ---- Channels ---------------------------------------------------------------------------------------------------------------
