@@ -52,7 +52,9 @@ async function answer(what: string, args: any[]): Promise<any> {
   if (what === "jobs") return { jobs: await pieces.findJobs(ctx, first || "") };
   if (what === "people") return { people: await pieces.findPeople(ctx, first || "") };
   if (what === "create") { const { template_id, photo_permission, ...asked } = first; return { item: await pieces.createPiece(ctx, template_id, asked, photo_permission) }; }
-  if (what === "change") { const { photo_permission, ...asked } = second; return { item: await pieces.changePiece(ctx, first, asked, photo_permission) }; }
+  if (what === "change") { const { photo_permission, ...asked } = second; await pieces.changePiece(ctx, first, asked, photo_permission); return pieces.pieceDetail(ctx, first); }
+  if (what === "piece") return pieces.pieceDetail(ctx, first);
+  if (what === "patch") return { item: await (await import("../documents/storage.js")).patchDocumentFolderItem(orgId, first, second, ctx) };
   if (what === "preview") {
     const { template_id, tiles, version, ...asked } = first, view: any = await pieces.previewDesign(ctx, template_id, asked, { tiles, version }), { resolved } = view;
     return { design: view.design, piece: view.piece, available: view.available, photos: pieces.photoFields(orgId, view.definition, view.subjects[0]!), confirm: pieces.PERMISSION_WORDS, ...(view.tiles ? { tiles: view.tiles } : {}),
@@ -71,6 +73,7 @@ async function open(run: (page: Page, shot: (name: string) => Promise<unknown>) 
     if (origin !== ORIGIN) return SHOTS && origin.includes("cdnjs") ? route.continue() : route.abort();
     const media = /\/media\/([^/]+)\/file/.exec(pathname)?.[1];
     if (media || pathname.includes("/config-library/assets/")) return route.fulfill({ contentType: "image/jpeg", body: pictures[media || "p_front"]! });
+    if (pathname.startsWith("/v1/")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
     if (pathname !== "/") return route.fulfill({ contentType: pathname.endsWith(".css") ? "text/css" : "text/javascript", body: await readFile(new URL(`.${pathname}`, PUBLIC)) });
     return route.fulfill({ contentType: "text/html", body: `<!doctype html><html data-fm-theme="${theme}"><meta charset="utf-8">${SHOTS ? '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">' : ""}<link rel="stylesheet" href="/portal/theme.css"><link rel="stylesheet" href="/libraries/apps/documents/documents.css"><style>:root{--primary:#175cd3;--primary-rgb:23,92,211;--on-primary:#fff}body{margin:0;background:var(--fm-surface);color:var(--fm-text);font-family:Inter,system-ui,sans-serif}</style><div id="host" class="fmdx" style="padding:24px"></div><script src="/libraries/doc-model/firstmate-doc-model.js"></script><script src="/libraries/doc-renderer/firstmate-doc-renderer.js"></script><script src="/libraries/apps/documents/template-editor.js"></script>` });
   });
@@ -78,7 +81,8 @@ async function open(run: (page: Page, shot: (name: string) => Promise<unknown>) 
   await page.goto(`${ORIGIN}/`);
   await page.evaluate(async () => {
     const w = window as any, ask = async (what: string, ...args: unknown[]) => { const found = await w.__answer(what, args); if (found.error) throw Object.assign(new Error(found.error), { status: found.status, data: found.data }); return found.ok; };
-    w.DocumentsAPI = { marketing: { addPhone: (_o: string, phone: string) => ask("addPhone", phone), designs: () => ask("designs"), jobs: (_o: string, q: string) => ask("jobs", q), people: (_o: string, q: string) => ask("people", q), preview: (_o: string, body: unknown) => ask("preview", body), create: (_o: string, body: unknown) => ask("create", body), change: (_o: string, id: string, body: unknown) => ask("change", id, body) },
+    w.DocumentsAPI = { marketing: { addPhone: (_o: string, phone: string) => ask("addPhone", phone), designs: () => ask("designs"), jobs: (_o: string, q: string) => ask("jobs", q), people: (_o: string, q: string) => ask("people", q), preview: (_o: string, body: unknown) => ask("preview", body), create: (_o: string, body: unknown) => ask("create", body), change: (_o: string, id: string, body: unknown) => ask("change", id, body), piece: (_o: string, id: string) => ask("piece", id) },
+      folders: { items: { patch: (_o: string, _folder: string, id: string, body: unknown) => ask("patch", id, body) } },
       thumbnails: { paint() {}, follow: () => () => {} } };
     w.made = [];
     const library = await import("/libraries/apps/documents/marketing.js" as string);
@@ -190,30 +194,72 @@ test("cards for two people, with what is missing said beside each name", async (
   }, { theme: "dark" });
 });
 
-test("a piece's setup: another look, and a piece changed in the editor is not replaced without saying so", async () => {
+/** A piece open in its editor (openPiece), alone: with Setup in the editor's tray. */
+async function openPiece(page: Page, id: string) {
+  for (const src of ["doc-widgets/firstmate-doc-widgets", "color-picker/firstmate-color-picker", "doc-parts/firstmate-doc-parts", "doc-editor/firstmate-doc-editor", "doc-widgets/widget-previews", "doc-editor/sample-previews", "doc-editor/widget-tray", "visual-editor/firstmate-visual-editor", "editor-frame/editor-frame"]) await page.addScriptTag({ url: `/libraries/${src}.js` });
+  await page.evaluate((id) => { const w = window as any, host = document.querySelector<HTMLElement>("#host")!; host.className = ""; host.style.cssText = "height:100vh;padding:0"; w.view = w.library.openPiece(host, { orgId: "org", itemId: id, agent: false, back: () => { w.left = true; } }); }, id);
+  await page.locator(".fmde-stage .fmdoc-page").first().waitFor();
+  await page.locator(".fmde-open-panel-btn:visible").first().click();
+  await page.locator(".fmkt-setup").waitFor();
+}
+const saved = (page: Page) => page.waitForFunction(() => document.querySelector<HTMLElement>("[data-editor-state]")?.dataset.state === "saved");
+const undo = async (page: Page) => { await page.locator(".fmde-root").first().evaluate((root) => (root as HTMLElement).focus()); await page.keyboard.press("Control+z"); };
+/** The stored piece, once it says what is waited for. */
+async function stored(id: string, right: (piece: any) => boolean) {
+  for (let turn = 0; ; turn += 1) { const found: any = await pieces.readPiece(orgId, id); if (right(found) || turn > 80) return found; await new Promise((done) => setTimeout(done, 100)); }
+}
+
+test("a piece's setup is in its editor: another look asks before it replaces hand edits, and one undo brings them back", async () => {
   const yard = (await pieces.listDesigns(orgId)).find((row) => row.design.name === "Yard sign")!.design;
   const item: any = await pieces.createPiece(ctx, yard.id, { variant: "light" });
   const edited = (await pieces.readPiece(orgId, item.id)).definition as any; edited.pages[0].children[0].frame.x = 60;
   await (await import("../documents/storage.js")).patchDocumentFolderItem(orgId, item.id, { definition: edited }, ctx);
-  const detail = JSON.parse(JSON.stringify(await pieces.pieceDetail(ctx, item.id)));
-  await open(async (page) => {
-    await page.evaluate((detail) => { const w = window as any; void w.library.openMaker({ orgId: "org", piece: detail, onDone: (saved: unknown) => w.made.push(saved) }); }, detail);
-    const looks = page.locator("[data-looks] .fmkt-tile");
+  await open(async (page, shot) => {
+    await openPiece(page, item.id);
+    const looks = page.locator(".fmkt-setup [data-looks] .fmkt-tile");
     await looks.nth(1).waitFor();
     assert.equal(await looks.nth(0).getAttribute("aria-checked"), "true", "the piece's own look is chosen");
     await looks.nth(1).click();
-    await page.locator("[data-save]:not([disabled])").click();
-    const replace = page.locator("[data-replace]");
+    const replace = page.locator(".fmkt-setup [data-replace]");
     await replace.waitFor();
-    assert.equal((await made(page)).length, 0, "nothing is replaced yet");
-    assert.ok(await page.locator("[data-save]").isDisabled());
+    await shot("piece-setup-asks");
+    assert.equal((await pieces.readPiece(orgId, item.id) as any).definition.pages[0].children[0].frame.x, 60, "nothing is replaced yet");
     await replace.check();
-    await page.locator("[data-save]:not([disabled])").click();
-    await page.waitForFunction(() => (window as any).made.length === 1);
+    const dark = await stored(item.id, (found) => found.piece.variant === "dark");
+    assert.equal(dark.piece.variant, "dark");
+    assert.equal(dark.definition.pages[0].children[0].frame.x, 20);
+    await replace.waitFor({ state: "detached" });
+    await saved(page);
+    await undo(page);
+    const back = await stored(item.id, (found) => found.piece.variant === "light" && found.definition.pages[0].children[0].frame.x === 60);
+    assert.equal(back.piece.variant, "light", "one undo takes the look back");
+    assert.equal(back.definition.pages[0].children[0].frame.x, 60, "with what was changed by hand");
+    assert.equal(back.definition.metadata.piece_setup, undefined, "the choices are never kept in the document");
+    await saved(page);
+    await page.waitForFunction(() => document.querySelector(".fmkt-setup [data-looks] .fmkt-tile")?.getAttribute("aria-checked") === "true");
   });
-  const after = await pieces.readPiece(orgId, item.id);
-  assert.equal(after.piece.variant, "dark");
-  assert.equal((after.definition as any).pages[0].children[0].frame.x, 20);
+});
+
+test("a photo chosen in a piece's setup is not kept until somebody says it may be used", async () => {
+  const door = (await pieces.listDesigns(orgId)).find((row) => row.design.name === "Next door")!.design;
+  const item: any = await pieces.createPiece(ctx, door.id, { project_id: "job", photos: { hero: { media_id: "p_front" } } }, { confirmed: true } as any);
+  await open(async (page, shot) => {
+    await openPiece(page, item.id);
+    await page.locator(".fmkt-setup [data-slot=hero]").click();
+    calls.length = 0;
+    await page.locator(".fmkt-setup [data-photo=p_side]").click();
+    const sure = page.locator(".fmkt-setup .fmkt-ok input");
+    await sure.waitFor();
+    await page.waitForTimeout(700);
+    await shot("piece-photo-permission");
+    assert.ok(!calls.includes("change"), "not without the owner's permission");
+    assert.equal((await pieces.readPiece(orgId, item.id) as any).piece.photos.hero.media_id, "p_front");
+    await sure.check();
+    const kept = await stored(item.id, (found) => found.piece.photos.hero.media_id === "p_side");
+    assert.equal(kept.piece.photos.hero.media_id, "p_side");
+    assert.ok(kept.piece.consent.flatMap((entry: any) => entry.media_ids).includes("p_side"));
+    await saved(page);
+  }, { width: 390, height: 780, theme: "dark" });
 });
 
 test("the setup window fits a phone", async () => {

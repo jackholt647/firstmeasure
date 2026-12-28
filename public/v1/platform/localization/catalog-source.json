@@ -4066,7 +4066,23 @@
     "card_actions": "Actions",
     "card_status_draft": "Draft",
     "card_default": "Default for its type",
-    "theme_widgets_back": "Themes"
+    "theme_widgets_back": "Themes",
+    "present_draft_tip": "Saved, not published. New proposals still use the published one.",
+    "present_published_tip": "New proposals use it",
+    "present_published": "Published. New proposals use it.",
+    "present_publish_failed": "It could not be published.",
+    "present_discard_failed": "The changes could not be discarded.",
+    "present_name": "Name",
+    "present_untitled": "Untitled",
+    "present_publish": "Publish",
+    "present_publish_tip": "New proposals use what you publish",
+    "present_go": "Present",
+    "present_discard": "Discard changes",
+    "present_open_failed": "The presentation could not be opened.",
+    "present_close": "Close",
+    "present_not_saved": "Your last change is not saved yet.",
+    "present_not_slides": "This presentation is not made of slides.",
+    "present_widget": "Presentation"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -24809,7 +24825,19 @@
     "model_test_running": "Stop its attempts first.",
     "model_test_data_busy": "It is being fetched already.",
     "model_test_data_used": "Attempts on this property are still using it. Wait for them, or stop them first.",
-    "brand_user": "A signed-in user is required to change the brand."
+    "brand_user": "A signed-in user is required to change the brand.",
+    "presentation_not_slides": "This presentation is not made of slides.",
+    "presentation_changed": "This presentation was changed somewhere else.",
+    "presentation_needs_slide": "A presentation needs at least one slide.",
+    "presentation_edit_user": "A signed-in user is required to change presentations.",
+    "folder_document_is_marketing": "This is a marketing piece: change it with the marketing tools.",
+    "folder_documents_user": "A signed-in user is required to work with these documents.",
+    "studio_records_person": "A signed-in user is required for this.",
+    "studio_record_delete_confirm": "Deleting cannot be undone. Ask the person first, then pass confirmed.",
+    "studio_record_version_not_found": "That version was not found.",
+    "studio_record_not_found": "That staff workflow was not found.",
+    "studio_record_no_versions": "This kind of record keeps no earlier versions.",
+    "workflow_nothing_to_publish": "There are no changes to publish."
   },
   "notifications": {
     "document_greeting": {
@@ -25830,7 +25858,11 @@
     "m_c44abe253b114a": "Shingles",
     "m_fdbb17d6e9729c": "Underlayment",
     "m_551d6ed3a0231c": "Ice & water barrier",
-    "m_a15741d2474526": "Aa"
+    "m_a15741d2474526": "Aa",
+    "m_0eb79cda084910": "Transition",
+    "m_7b62e158593033": "One click each, in order",
+    "m_c00b0cc4fd8625": "Handed to whatever is showing the presentation, such as signing or sending the estimate.",
+    "m_4c68db9f933cff": "Nothing on this slide yet."
   },
   "image-viewer": {
     "m_2d8510904d5879": "Fit",
