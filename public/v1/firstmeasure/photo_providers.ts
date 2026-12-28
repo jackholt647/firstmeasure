@@ -11,11 +11,14 @@ const models = {
   gemini:["gemini-3.5-flash-lite","gemini-helium","gemini-4-hydrogen"]
 };
 type Provider=keyof typeof models;
+export function providerFor(model:string){
+  return (Object.keys(models) as Provider[]).find(key=>models[key].includes(model));
+}
 export async function options(){
   const ready={openai:!!env.openaiApiKey,anthropic:!!await anthropicKey(),gemini:!!env.geminiApiKey};
   const table=priceTable();
   return (Object.keys(models) as Provider[]).flatMap(provider=>models[provider].map(model=>({
-    provider,model,ready:ready[provider],price:priceFor(table,provider,model)?.price
+    provider,model,ready:ready[provider],searchFee:priceFor(table,provider,"web-search")?.price.usd_per_unit,price:priceFor(table,provider,model)?.price
   })));
 }
 const schema={type:"object",additionalProperties:false,required:["photos"],properties:{photos:{type:"array",items:{
@@ -44,20 +47,46 @@ export function decode(provider:"anthropic"|"gemini",json:unknown){
     text:data.content?.filter(p=>p.type==="text").map(p=>p.text).join("")||""};
 }
 
-async function direct(provider:"anthropic"|"gemini",model:string,prompt:string,images:string[]){
+const searchData=z.object({
+  usage:z.object({server_tool_use:z.object({web_search_requests:z.number().optional()}).optional()}).optional(),
+  content:z.array(z.object({type:z.string(),content:z.unknown().optional()})).optional(),
+  candidates:z.array(z.object({groundingMetadata:z.object({
+    webSearchQueries:z.array(z.string()).optional(),
+    groundingChunks:z.array(z.object({web:z.object({uri:z.string().optional()}).optional()})).optional()
+  }).optional()})).optional()
+});
+export function listingResults(provider:"anthropic"|"gemini",json:unknown,text:string){
+  const data=searchData.parse(json);
+  const meta=data.candidates?.[0]?.groundingMetadata;
+  const blocks=data.content?.filter(b=>b.type==="web_search_tool_result")??[];
+  const sources=provider==="gemini"?meta?.groundingChunks?.flatMap(c=>c.web?.uri?[c.web.uri]:[])??[]:
+    blocks.flatMap(b=>{
+      const results=z.array(z.object({url:z.string()})).safeParse(b.content);
+      return results.success?results.data.map(r=>r.url):[];
+    });
+  const searches=provider==="gemini"?new Set(meta?.webSearchQueries?.map(q=>q.trim()).filter(Boolean)).size:
+    data.usage?.server_tool_use?.web_search_requests??blocks.length;
+  const pages=[...new Set(Array.from(text.matchAll(/https:\/\/[^\s<>"'()[\]]+/g),m=>m[0].replace(/[.,;]+$/,"")))];
+  return {searches,pages,sources};
+}
+
+export async function direct(provider:"anthropic"|"gemini",model:string,prompt:string,images:string[],purpose="photo_test.benchmark"){
+  const search=images.length===0;
   const claude=provider==="anthropic";
   const url=claude?"https://api.anthropic.com/v1/messages":
     "https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent";
   const headers:Record<string,string>=claude?{"x-api-key":await anthropicKey(),"anthropic-version":"2023-06-01"}:
     {"x-goog-api-key":env.geminiApiKey};
   const body=claude?{
-    model,max_tokens:4096,output_config:{format:{type:"json_schema",schema}},
+    model,max_tokens:4096,...(search?{tools:[{type:"web_search_20250305",name:"web_search",max_uses:5}]}:
+      {output_config:{format:{type:"json_schema",schema}}}),
     messages:[{role:"user",content:[{type:"text",text:prompt},...images.map(data=>({
       type:"image",source:{type:"base64",media_type:"image/jpeg",data}
     }))]}]
   }:{
     contents:[{role:"user",parts:[{text:prompt},...images.map(data=>({inlineData:{mimeType:"image/jpeg",data}}))]}],
-    generationConfig:{maxOutputTokens:4096,responseMimeType:"application/json",responseJsonSchema:schema}
+    ...(search?{tools:[{google_search:{}}],generationConfig:{maxOutputTokens:4096}}:
+      {generationConfig:{maxOutputTokens:4096,responseMimeType:"application/json",responseJsonSchema:schema}})
   };
   const start=Date.now();
   let status=0,result:ReturnType<typeof decode>|undefined;
@@ -65,8 +94,9 @@ async function direct(provider:"anthropic"|"gemini",model:string,prompt:string,i
     const res=await fetch(url,{method:"POST",headers:{...headers,"content-type":"application/json"},
       signal:AbortSignal.timeout(150000),redirect:"error",body:JSON.stringify(body)});
     status=res.status;
-    if(res.ok) result=decode(provider,await res.json());
-    return {status,...result};
+    const json=res.ok?await res.json():null;
+    if(res.ok) result=decode(provider,json);
+    return {status,...result,listing:search&&result?listingResults(provider,json,result.text):undefined};
   }finally{
     recordAiUsage({provider,endpoint:claude?"messages":"generate_content",model:result?.reported||model,
       ok:!!result,status,duration_ms:Date.now()-start,images:images.length,estimated:!result?.counts.input_tokens,

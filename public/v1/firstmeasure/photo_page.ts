@@ -43,9 +43,10 @@ dialog{width:min(1160px,96vw);border:none;border-radius:16px;padding:20px}dialog
 <main><div class="row"><div><h1>Photo match</h1><p class="muted">Compare public listing photos with project imagery.</p></div>
 <div class="money"><small>Original search + review</small><strong id="cost">$0.0000</strong></div></div>
 <form class="controls" id="controls"><label>Property or project ID<input id="project" list="places" required placeholder="Search by address or paste a project ID" autocomplete="off"></label>
-<datalist id="places"></datalist><label>Search model<select id="model"><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select></label>
+<datalist id="places"></datalist><label>Search model<select id="model" disabled></select></label>
 <label>Photo limit<input style="width:88px" type="number" min="1" max="40" value="20" required id="limit"></label>
 <button id="start" disabled>Search photos</button></form>
+<p id="searchPrice" class="muted" style="margin:-10px 0 15px"></p>
 <select id="history" aria-label="Recent runs"><option value="">Recent runs on this browser</option></select>
 <div id="notice" role="alert"></div>
 <div id="recovery" hidden><button id="retry">Retry unfinished</button> <small>Uses saved photos. Only new comparisons incur API costs.</small></div>
@@ -56,7 +57,7 @@ ${benchmarkPanel}
 <div id="grid"></div><div id="empty">Select a property and start a search to review photos here.</div>
 <div class="row"><details><summary>Run details</summary><div id="details">No calls yet.</div></details></div>
 
-<small>Search uses the dev OpenAI account. Estimates use configured token and web search rates. Review visual matches before using them.</small>
+<small>The selected model searches listings and reviews photos. Search estimates use reported queries at list rates. Gemini may omit queries or include free usage. Review visual matches before using them.</small>
 </main>
 <dialog id="viewer"><div class="row"><select aria-label="Reference view" id="layer"></select><b id="verdict"></b><button id="close">Close ×</button></div>
 <div id="pair">
@@ -67,7 +68,7 @@ ${benchmarkPanel}
 <p id="reason"></p><div class="row"><a target="_blank" rel="noopener noreferrer" id="source">Open listing ↗</a><div><button id="prev">← Previous</button> <button id="next">Next →</button></div></div></dialog>
 <script>
 const $=id=>document.getElementById(id), base=location.pathname, money=n=>'$'+n.toFixed(4);
-let catalog=[],ready=false,run=null,filter='all',visible=[],index=0,timer,serial=0;
+let catalog=[],run=null,filter='all',visible=[],index=0,timer,serial=0;
 const titles={all:'All',match:'Match',uncertain:'Uncertain',reject:'Rejected',pending:'Pending',failed:'Needs retry'};
 function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
 async function api(query='',body){
@@ -90,9 +91,16 @@ function refs(){
   b.onclick=()=>{$('layer').value=url;show(-1)};
  }
 }
+function searchPrice(){
+ const m=models.find(m=>m.model===$('model').value),r=m?.price?.usd_per_million_tokens;
+ $('searchPrice').textContent=m?.ready?'Search + first review · '+(r?dollars(r.input)+' input / '+dollars(r.output)+' output per million tokens':'Token price unavailable')+
+   (m.searchFee!=null?' · '+dollars(m.searchFee)+' per search query':' · Search fee unavailable'):'Dev provider key unavailable';
+ return !!m?.ready;
+}
+$('model').onchange=()=>{$('start').disabled=!searchPrice()};
 function busy(on){
  for(const e of $('controls').elements)e.disabled=on;
- $('start').disabled=on||!ready;$('start').textContent=on?(run?.stage||'Starting...'):'Search photos';$('history').disabled=on;$('retry').disabled=on||!ready;
+ $('start').disabled=!searchPrice()||on;$('start').textContent=on?(run?.stage||'Starting...'):'Search photos';$('history').disabled=on;$('retry').disabled=on||!models.some(m=>m.model===run?.model&&m.ready);
 }
 function render(){
  const photos=run?.photos||[], calls=run?.calls||[];
@@ -243,11 +251,17 @@ $('controls').onsubmit=async e=>{
  }catch(e){error(e)}
 };
 api('?catalog=1').then(data=>{
- setModels(data.models);ready=data.ready;catalog=data.houses.map(h=>({...h,label:h.address+' · '+h.project}));
+ setModels(data.models);
+ for(const m of models){
+  const option=new Option(m.model+(m.ready?'':' · no dev key'),m.model);
+  option.disabled=!m.ready;$('model').add(option);
+ }
+ $('model').value=models.find(m=>m.model==='gpt-6.1-terra'&&m.ready)?.model||models.find(m=>m.ready)?.model||'';
+ catalog=data.houses.map(h=>({...h,label:h.address+' · '+h.project}));
  catalog.forEach(h=>$('places').append(new Option(h.label)));historyList();
  const selected=new URLSearchParams(location.search).get('project');
  $('project').value=catalog.find(h=>h.project===selected)?.label||selected||catalog[0]?.label||'';
- $('status').textContent='Ready';if(!ready)$('notice').textContent='The dev OpenAI key is not configured.';
+ $('status').textContent='Ready';if(!models.some(m=>m.ready))$('notice').textContent='No dev providers are configured.';
  const last=$('history').options[1]?.value;
  if(last&&!selected){$('history').value=last;busy(true);poll(last,++serial)}
  else{busy(false);render();refs()}

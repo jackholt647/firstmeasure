@@ -8,12 +8,12 @@ import { setTimeout as delay } from "node:timers/promises";
 
 test("photo comparisons reuse the same inputs, enforce ownership and never repeat discovery",async t=>{
   const root=await mkdtemp(path.join(tmpdir(),"photo-benchmark-"));
-  Object.assign(process.env,{NODE_ENV:"test",FIRSTMATE_ENV:"test",OPENAI_API_KEY:"fixture",CONFIG_LIBRARY_SOURCE:"snapshot",
+  Object.assign(process.env,{NODE_ENV:"test",FIRSTMATE_ENV:"test",OPENAI_API_KEY:"fixture",ANTHROPIC_API_KEY:"fixture",GEMINI_API_KEY:"fixture",CONFIG_LIBRARY_SOURCE:"snapshot",
     PLATFORM_STORAGE_ROOT:path.join(root,"platform"),INTERNAL_STORAGE_ROOT:path.join(root,"internal"),
     FIRSTMEASURE_STORAGE_ROOT:path.join(root,"measure"),FIRSTMEASURE_INDEX_DB_PATH:path.join(root,"measure/index.sqlite")});
   const {benchmarkStatus,startBenchmark,benchmarkReference}=await import("../firstmeasure/photo_benchmark.js");
   const {applyResults}=await import("../firstmeasure/photo_tests.js");
-  const {decode}=await import("../firstmeasure/photo_providers.js");
+  const {decode,options,direct,providerFor}=await import("../firstmeasure/photo_providers.js");
   const real=globalThis.fetch;
   t.after(async()=>{globalThis.fetch=real;await (await import("../ai-usage/ledger.js")).flushAiUsage()});
   const requests:string[]=[];
@@ -54,6 +54,32 @@ test("photo comparisons reuse the same inputs, enforce ownership and never repea
   assert.equal(loaded,1);
   assert.deepEqual(await benchmarkReference(run,"google.png"),jpeg);
   assert.equal(run.photos[0]?.verdict,"reject");
+  const list=await options();
+  assert.equal(list.length,10);
+  assert.equal(providerFor("unknown"),undefined);
+  for(const m of list){
+    assert.equal(providerFor(m.model),m.provider);
+    if(m.provider==="openai")continue;
+    const claude=m.provider==="anthropic";
+    const page="https://example.org/123-main";
+    globalThis.fetch=async(url,init)=>{
+      const req=JSON.parse(String(init?.body));
+      if(claude){
+        assert.equal(req.model,m.model);
+        assert.equal(req.tools[0].name,"web_search");
+        assert.equal(req.output_config,undefined);
+        return Response.json({usage:{input_tokens:30,output_tokens:5,server_tool_use:{web_search_requests:2}},
+          content:[{type:"web_search_tool_result",content:[{url:page}]},{type:"text",text:page}]});
+      }
+      assert.ok(String(url).includes(m.model+":generateContent"));
+      assert.ok(req.tools[0].google_search);
+      return Response.json({usageMetadata:{promptTokenCount:30,candidatesTokenCount:5},
+        candidates:[{groundingMetadata:{webSearchQueries:["one","two","two",""],groundingChunks:[{web:{uri:page}}]},
+          content:{parts:[{text:page}]}}]});
+    };
+    const result=await direct(m.provider,m.model,"Find listings",[],"photo_test.discovery");
+    assert.deepEqual(result.listing,{searches:2,sources:[page],pages:[page]});
+  }
   const g=decode("gemini",{usageMetadata:{promptTokenCount:20,candidatesTokenCount:12,thoughtsTokenCount:13},
     candidates:[{content:{parts:[{thought:true,text:"hidden"},{text:"result"}]}}]});
   assert.equal(g.text,"result");assert.equal(g.counts.output_tokens,25);
