@@ -11,6 +11,8 @@ const EARLIER = {
   feedback: { words: "Hi {{customer_first_name}}, thanks for choosing {{company_name}}! We'd love to hear how everything went: {{link}}", key: "feedback_sms:%", said: ["We'd love to hear how everything went:"] },
   appointment_confirmation: { words: "Hi {{customer_first_name}}, this is {{company_name}} confirming your {{appointment_summary}}. Reply YES to confirm or NO if you need to reschedule.", key: "appointment_confirmation_sms:%", said: ["Reply YES to confirm or NO if you need to reschedule."] },
   on_my_way: { words: "Hi {{customer.name}}, {{technician.name}} is on the way to your appointment at {{project.address}}.", key: "visit:%:sms", said: [" is on the way "] },
+  // Its words name the document, so documents/service.ts has them; what the person writes when sending always goes.
+  document: { words: "", key: "document_sms:%", said: [" is ready to review. "] },
   // Its words are in the scheduling settings (CustomerSchedulingPolicy.messages).
   reschedule: { words: "", key: "", said: ["Let's find another time that works.", "Your appointment change has been confirmed for ", "We couldn't approve the requested appointment change."] }
 } as const;
