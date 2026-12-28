@@ -130,6 +130,9 @@ test('what is selected has its settings beside it, in plain words', async () => 
     await goes.selectOption({ label: 'About' });
     assert.deepEqual(await page.evaluate(() => window.__fmweEditor.getDocument().root.children[0].props.link), { page: 'about' });
     await shot('settings');
+    // Nothing selected: the settings are away, and the page has the room.
+    await page.evaluate(() => window.__fmweEditor.select([]));
+    await until(page, () => document.querySelector('.fmde-root').classList.contains('fmde-insp-collapsed'));
   });
 });
 

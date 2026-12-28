@@ -2073,6 +2073,8 @@
 .fmve-chrome .fmwe-ch-hstrip .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
 .fmve-palette-top .fmde-shell-open .fmwe-ch-hstrip { margin: 0 12px 8px; }
 .fmve-palette-bottom .fmde-shell-open .fmwe-ch-hstrip { margin: 8px 12px 0; }
+/* Settings that lie over the page end above the palette's row, which stays in reach. */
+.fmve-palette-bottom .fmde-shell-open.fmde-open-mid:not(.fmde-open-small) .fmde-inspector { bottom: 58px; }
 
 /* ---- chrome.paletteOver: the palette's panel comes over the canvas instead of taking room from it (GP-738) ---- */
 .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-rail { z-index: 32; }
