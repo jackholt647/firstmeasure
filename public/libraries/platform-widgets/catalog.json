@@ -3250,7 +3250,7 @@
     "id": "documents.theme_editor",
     "version": "1",
     "title": "Theme editor",
-    "description": "A document theme's live page preview and its settings side by side: the pair to open when someone wants to edit or look at a theme. Set theme_id. groups chooses which settings groups show (designs = page designs and variants, layout = orientation and margins, colors, fonts, text = heading and paragraph styles); open chooses which start expanded; settings:false opens the preview with the settings closed.",
+    "description": "Edit a document theme by clicking on it: sample pages (a proposal's cover, page, pricing and signature, an invoice, a website) where a click on a heading, a table, a margin or the artwork opens its setting beside the page. Set theme_id. groups opens only those settings (designs = page designs, layout = orientation, margins and artwork, colors, fonts, text = heading, paragraph and total styles, table = table headers); open goes straight to one; design opens it on that page.",
     "app": "documents",
     "surfaces": [
       "assistant",
@@ -3279,7 +3279,8 @@
               "layout",
               "colors",
               "fonts",
-              "text"
+              "text",
+              "table"
             ]
           }
         },
@@ -3293,7 +3294,8 @@
               "layout",
               "colors",
               "fonts",
-              "text"
+              "text",
+              "table"
             ]
           }
         },
@@ -3324,7 +3326,7 @@
     "id": "documents.theme_preview",
     "version": "1",
     "title": "Theme preview",
-    "description": "One page of a sample proposal drawn with a document theme, exactly as documents print: switch between the default page and the cover, pricing and signature designs, portrait or landscape, zoom. Follows changes to the theme live. Set theme_id.",
+    "description": "A document theme on sample pages, drawn exactly as documents print: a proposal's cover, page, pricing and signature, an invoice and a website, switched in the strip under the page. To look at, not to change. Follows changes to the theme live. Set theme_id.",
     "app": "documents",
     "surfaces": [
       "assistant",
@@ -3367,7 +3369,7 @@
     "id": "documents.theme_settings",
     "version": "1",
     "title": "Theme settings",
-    "description": "A document theme's settings in collapsible groups: designs (page designs: the default page and the cover, pricing and signature variants), layout (orientation, margins, room around artwork), colors, fonts, text (heading and paragraph styles). Set theme_id; groups shows only those groups (\"just colors\": [\"colors\"]); open chooses which start expanded.",
+    "description": "A document theme's settings without the page: designs (the default page and the cover, pricing and signature designs), layout (orientation, margins, artwork), colors, fonts, text (heading, paragraph and total styles), table (table headers). Set theme_id; groups shows only those (\"just colors\": [\"colors\"]); open goes straight to one.",
     "app": "documents",
     "surfaces": [
       "assistant",
@@ -3396,7 +3398,8 @@
               "layout",
               "colors",
               "fonts",
-              "text"
+              "text",
+              "table"
             ]
           }
         },
@@ -3410,7 +3413,8 @@
               "layout",
               "colors",
               "fonts",
-              "text"
+              "text",
+              "table"
             ]
           }
         },

@@ -315,7 +315,15 @@
       entry.brand = kit?.model?.(orgId, clean(global.Portal?.cfg?.userBranchId || global.__APP?.userBranchId) || 'default') || null;
       await entry.brand?.ready.catch(() => {});
       if (entry.refs < 1) { entry.brand?.release(); return; }
-      entry.brand?.subscribe((reason) => { if (reason !== 'status' && reason !== 'logos') entry.emit('brand'); });
+      let wore = snapshot().brand;
+      entry.brand?.subscribe((reason) => {
+        if (reason === 'status' || reason === 'logos') return;
+        // Changed by the assistant or on another page: one step of undo here too.
+        const now = snapshot().brand;
+        if (reason === 'remote' && !same(now, wore)) { remember({ def: entry.def, brand: wore }); last = { key: '', at: 0 }; }
+        wore = now;
+        entry.emit('brand');
+      });
       entry.status = 'saved';
       entry.emit('loaded');
       if (global.PlatformRealtime?.subscribe) unsubscribe = global.PlatformRealtime.subscribe(orgId, `documents.theme.${themeId}`, () => follow(), { onResync: () => follow() });

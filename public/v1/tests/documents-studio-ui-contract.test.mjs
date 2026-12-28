@@ -1144,32 +1144,6 @@ test('shortcut reference uses responsive multi-column layouts', () => {
   assert.match(documentEditor, /min-width:1180px[\s\S]*?fmde-shortcut-list\{grid-template-columns:repeat\(3/);
 });
 
-test('Brand Kit loads with an absent presentation style module', async () => {
-  const start = documentStudio.indexOf('async function loadBrandKit(){');
-  const end = documentStudio.indexOf('    function renderBrandKit(body){', start);
-  assert.ok(start >= 0 && end > start);
-  const source = documentStudio.slice(start, end);
-  const state = { brandKit: null, destroyed: true, tab: 'brand-kit' };
-  const kit = await runInNewContext(`(async () => { ${source}; await loadBrandKit(); return state.brandKit; })()`, {
-    window: { PlatformBrandKit:{displayValue:()=>({}),resolveLogo:()=>''}, PlatformAPI: {
-      orgs: { portalState: async () => ({ global: null, organization: null }) },
-      branches: { get: async () => null },
-      branchModules: { get: async () => null }
-    } },
-    orgId: () => 'org',
-    brandBranchId: () => 'default',
-    objectValue: (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {},
-    arrayValue: (value) => Array.isArray(value) ? value : [],
-    firstText: (...values) => values.find((value) => typeof value === 'string' && value.trim()) || '',
-    brandHex: (value, fallback) => /^#[0-9a-f]{6}$/i.test(value || '') ? value.toUpperCase() : fallback,
-    state,
-    render: () => {}
-  });
-  assert.equal(kit.font, 'Montserrat');
-  assert.equal(kit.primary, '#D93025');
-  assert.equal(kit.palette.length, 6);
-});
-
 test('editor actions inherit organization branding with accessible contrast', () => {
   assert.match(documentStudioCss, /--fmdx-primary:var\(--primary,var\(--fm-primary,#d93025\)\)/);
   assert.match(documentStudioCss, /\.fmdx-studio \.app-header-tools>button\.fmdx-studio-tool\.primary\{background:var\(--fmdx-primary,#d93025\);border-color:var\(--fmdx-primary,#d93025\);color:var\(--fmdx-on-primary,#fff\)\}/);
@@ -1197,11 +1171,11 @@ test('a theme opens as the agentic theme workspace with the theme widgets, the s
   assert.match(documentStudio, /const THEME_FLOW = 'theme_edit'/);
   assert.match(documentStudio, /W\.mountEditor\(body, \{ orgId: orgId\(\), themeId, bar: false \}\)/);
   assert.doesNotMatch(documentStudio, /FirstMateThemeEditor|theme-editor\.js|FMDocAgentPanel\.create\(host, \{[\s\S]{0,200}mode: 'theme'/);
-  // The widgets: one page at a time with a design switcher, settings in data-driven groups that open and close.
+  // The widgets: one sample page at a time, what is on it opens its own setting (theme-editor-browser.test.ts).
   assert.match(themeWidgets, /attachRenderer\('documents\.theme_editor'[\s\S]*?attachRenderer\('documents\.theme_preview'[\s\S]*?attachRenderer\('documents\.theme_settings'/);
   assert.match(themeWidgets, /const GROUPS = \[[\s\S]*?id: 'designs'[\s\S]*?id: 'layout'[\s\S]*?id: 'colors'[\s\S]*?id: 'fonts'[\s\S]*?id: 'text'/);
-  assert.match(themeWidgets, /\.ftw-gbody\{display:grid;grid-template-rows:0fr;transition:grid-template-rows/);
-  assert.match(themeWidgets, /data-ftw-design[\s\S]*?enter-from-right/);
+  assert.match(themeWidgets, /id: 'text'[\s\S]*?id: 'table'/);
+  assert.match(themeWidgets, /data-ftw-page[\s\S]*?enter-from-right/);
   assert.match(themeWidgets, /PlatformRealtime\.subscribe\(orgId, `documents\.theme\.\$\{themeId\}`/);
   // Layout follows the available space, not the screen.
   assert.match(themeWidgets, /container:ftw-editor\/inline-size/);

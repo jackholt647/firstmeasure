@@ -99,7 +99,17 @@ export function applyThemeSettings(theme: JsonObject, args: JsonObject): { defin
   const definition = clone(theme);
   const errors: string[] = [];
   const tokens = definition.tokens = asObject(definition.tokens);
-  if (args.colors !== undefined) tokens.colors = { ...asObject(tokens.colors), ...asObject(args.colors) };
+  if (args.colors !== undefined) {
+    const colors = tokens.colors = { ...asObject(tokens.colors) };
+    for (const [key, value] of Object.entries(asObject(args.colors))) {
+      // "brand.primary" / "brand.secondary": the color follows the company's brand.
+      const brand = /^brand\.(primary|secondary)$/.exec(cleanText(value));
+      if (brand) colors[key] = { from: `org.branding.colors.${brand[1]}`, fallback: typeof colors[key] === "string" && !String(colors[key]).startsWith("var(") ? colors[key] : cleanText(asObject(colors[key]).fallback) || (brand[1] === "primary" ? "#d93025" : "#202124") };
+      // No table header color (or words): tables look as each template drew them.
+      else if (!cleanText(value) && typeof value !== "object" && /^table_/.test(key)) delete colors[key];
+      else colors[key] = value;
+    }
+  }
   if (args.fonts !== undefined) tokens.fonts = { ...asObject(tokens.fonts), ...asObject(args.fonts) };
   if (args.spacing !== undefined) tokens.spacing = { ...asObject(tokens.spacing), ...asObject(args.spacing) };
   if (args.text_styles !== undefined) {
@@ -191,7 +201,7 @@ export async function themePagePictures(orgId: string, theme: JsonObject, design
 
 export const THEME_GUIDE = `## Themes
 A theme decides how every document looks AND how its pages are laid out. Documents are laid out with their theme when they render (editor, preview and PDF alike), so a theme change reflows every template.
-- tokens.colors (primary, accent, text, muted, ...), tokens.fonts (display = headings, body), tokens.spacing (gap_pt), type_styles (h1, h2, body, caption, legal).
+- tokens.colors (primary, accent, text, muted, ...), tokens.fonts (display = headings, body), tokens.spacing (gap_pt), type_styles (h1, h2, body, caption, legal, total = the total under a table). colors.table_header fills the header row of every table, colors.table_header_text its words (left out: readable on the fill); without table_header each template's own tables stay as drawn.
 - page_masters are page designs: exactly one default design (match.role "*") used by every page, and optional variants for cover, pricing and signature pages (enabled:false = switched off, those pages use the default).
 - Each design has: content_inset (the page margins in points; 72 = 1 inch), orientation ("portrait" | "landscape"; none = the template's paper), chrome (artwork: shapes/images in points on a portrait letter page 612x792, re-placed for landscape: pieces flush with an edge stay on it), layout.clear_artwork (default on: artwork along a page edge widens that margin so content never sits on it) and layout.artwork_gap_pt (default 18).
 - Prefer document_theme_change; use document_theme_replace only for what it cannot express. Never drop a page design, color or style you were not asked to change.
