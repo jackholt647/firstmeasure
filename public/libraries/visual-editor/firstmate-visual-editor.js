@@ -1604,6 +1604,19 @@
 .fmwe-device-tool:hover { color:var(--fmwe-primary);border-color:var(--fmwe-primary);transform:translateX(2px); }
 .fmwe-device-tool i { width:14px;text-align:center; }
 .fmwe-device-preset { width:100%;padding:0 26px 0 9px;cursor:pointer; }
+/* No room beside the device (GP-752): icons only, their words in the tooltips, so they never cover the page. */
+.fmwe-device-tools.is-tight { width:36px; }
+.fmwe-device-tools.is-tight .fmwe-device-tool { justify-content:center;padding:0; }
+.fmwe-device-tools.is-tight .fmwe-device-tool:hover { transform:none; }
+.fmwe-device-tools.is-tight :is(.fmwe-device-tool > span, .fmwe-device-readout) { display:none; }
+.fmwe-device-tools.is-tight .fmwe-device-zoomrow { grid-template-columns:1fr; }
+/* On a phone the settings lie over the page: a section's own buttons wait under them (GP-752). */
+.fmwe-editor-canvas:has(> .fmde-shell-open.fmde-open-small:not(.fmde-insp-collapsed)) > :is([data-ch-sec-actions], [data-ch-sec-mobile-actions], [data-ch-sec-pill]) { display:none; }
+.fmwe-device-pick { position:relative;display:block; }
+.fmwe-device-pick > i { display:none; }
+.fmwe-device-tools.is-tight .fmwe-device-pick > i { display:grid;place-items:center;position:absolute;inset:0;color:var(--fm-text-2,#344054);font-size:11px;pointer-events:none; }
+.fmwe-device-tools.is-tight .fmwe-device-preset { appearance:none; padding:0;color:transparent;text-indent:36px; }
+.fmwe-device-tools.is-tight .fmwe-device-preset option { color:var(--fm-text-2,#344054); }
 .fmwe-device-zoomrow { display:grid;grid-template-columns:1fr 1fr;gap:6px; }
 .fmwe-device-zoomrow .fmwe-device-tool { justify-content:center;padding:0; }
 .fmwe-device-readout { text-align:center;color:#667085;font:700 10px Montserrat,Inter,sans-serif; }
@@ -2476,10 +2489,8 @@
       ...pagesApi,
       add(afterId){
         if (!requireEditor()) return;
-        const after = cleanText(afterId) || cleanText(objectValue(pageEntries().at(-1)).id);
-        if (state.chromeTab !== 'templates') setChromeTab('templates');
-        state.sectionPlace = after || '*';
-        renderChromePanel();
+        state.chromeTab = state.chromeTab === 'templates' ? '' : state.chromeTab;
+        setChromeTab('templates', cleanText(afterId) || cleanText(objectValue(pageEntries().at(-1)).id) || '*');
       }
     };
 
@@ -2962,11 +2973,12 @@
     }
 
     // ---------------------------------------------------------- rail/panel
-    function setChromeTab(tabId){
+    /** `place` (Templates only): the section the one picked there comes after. */
+    function setChromeTab(tabId, place = ''){
       const next = state.chromeTab === tabId ? '' : cleanText(tabId);
       if (state.chromeTab === 'markup' && next !== 'markup') endMarkupSession();
       state.chromeTab = next;
-      state.sectionPlace = '';
+      state.sectionPlace = place;
       const swap = trayOpen() && !!editorHandle?.sidePanelOpen?.() && sharesPanelRoom();
       const apply = () => { renderChromePanel(); if (swap) editorHandle.closeSidePanel(); };
       if (swap) swapTrays(apply); else apply();
@@ -2993,6 +3005,9 @@
       const panel = root.querySelector('[data-ch-panel]');
       const body = root.querySelector('[data-ch-panel-body]');
       if (!panel || !body) return;
+      // A strip's panel ends below the editor's row, however little room there is.
+      const strip = panel.closest('.fmwe-ch-hstrip'), over = strip && state.palette === 'bottom' && root.querySelector('.fmwe-ch-canvas-column');
+      panel.style.maxHeight = over ? `${Math.max(220, Math.round(strip.getBoundingClientRect().top - over.getBoundingClientRect().top - 12))}px` : '';
       // Only the panel's own thumbnails: the pages strip keeps its renders.
       state.chromeThumbHandles.forEach((handle) => { try { handle?.destroy?.(); } catch (e) { /* noop */ } });
       state.chromeThumbHandles = [];
@@ -5338,7 +5353,11 @@
       const physicalScale = devicePhysicalScale(preview);
       const physicalFrameWidth = preview.width * physicalScale + 28;
       const physicalFrameHeight = preview.height * physicalScale + 28;
-      const fittedZoom = Math.min(1, availableWidth / physicalFrameWidth, availableHeight / physicalFrameHeight);
+      // The controls keep their words only where they fit beside the device, and the device leaves room for the icons.
+      const beside = (deviceLayout.clientWidth - Math.min(availableWidth, physicalFrameWidth * Math.min(1, availableHeight / physicalFrameHeight))) / 2;
+      const tight = beside < 164;
+      tools?.classList.toggle('is-tight', tight);
+      const fittedZoom = Math.min(1, (tight ? Math.max(220, availableWidth - 88) : availableWidth) / physicalFrameWidth, availableHeight / physicalFrameHeight);
       const zoom = Math.max(.25, Math.min(1.4, Number(preview.zoom) || fittedZoom));
       const scale = physicalScale * zoom;
       preview.renderedZoom = zoom;
@@ -5455,10 +5474,10 @@
       deviceLayout.innerHTML = `
         <aside class="fmwe-device-tools" data-device-tools aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_5fa7f02ba31afe","Mobile preview controls") ?? "Mobile preview controls")}">
           <button type="button" class="fmwe-device-tool" data-device-rotate title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_ed5e3d916ea4a5","Rotate device") ?? "Rotate device")}"><i class="fas fa-rotate"></i><span>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_fc42f4452e070c","Rotate") ?? "Rotate")}</span></button>
-          <select class="fmwe-device-preset" data-device-preset aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_8a12668467f09a","Preview device") ?? "Preview device")}">
+          <label class="fmwe-device-pick"><i class="fas fa-mobile-screen" aria-hidden="true"></i><select class="fmwe-device-preset" data-device-preset aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_8a12668467f09a","Preview device") ?? "Preview device")}">
             ${String(devicePresetsFor(preview.device || 'mobile').map((item) => `<option value="${item.id}">${esc(item.label)}</option>`).join(''))}
             <option value="custom">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_aa8339bdd1228b","Custom size") ?? "Custom size")}</option>
-          </select>
+          </select></label>
           <div class="fmwe-device-zoomrow">
             <button type="button" class="fmwe-device-tool" data-device-zoom-out title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_acf282d479dddf","Zoom out") ?? "Zoom out")}"><i class="fas fa-minus"></i></button>
             <button type="button" class="fmwe-device-tool" data-device-zoom-in title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_a593d968057ce9","Zoom in") ?? "Zoom in")}"><i class="fas fa-plus"></i></button>
@@ -5693,7 +5712,7 @@
       renderPagesStrip();
     };
     handle.destroy = destroyInstance;
-    handle.setChromeTab = setChromeTab;
+    handle.setChromeTab = (tabId) => setChromeTab(tabId);
     handle.getChromeTab = () => state.chromeTab;
     handle.refreshChrome = () => { renderChromePanel(); renderPagesStrip(); };
     handle.refreshPages = renderPagesStrip;
