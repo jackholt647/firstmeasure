@@ -48,6 +48,8 @@
         for (const found of people.values()) { found.dates.sort(); found.next = found.dates.find((day) => day >= today) || found.dates.at(-1) || ''; }
         return [...people.values()];
       }
+      /** Those owed nothing now are only known once projected pay is read: until then nobody is counted or "not found". */
+      const waiting = () => projecting && !ctx.data.get('projected') && ctx.data.loading('projected');
       const matching = (list) => { const asked = search.toLowerCase(); return asked ? list.filter((row) => `${payeeName(row.payee)} ${paidAs(row.payee)} ${row.problems.map((item) => core.problem(item).label).join(' ')}`.toLowerCase().includes(asked)) : list; };
 
       // -- Columns --
@@ -74,7 +76,7 @@
         const kinds = new Set(list.map((row) => paidAs(row.payee)));
         const hidden = num(ctx.data.get('projected')?.hidden_payee_count), partial = ctx.data.get('projected')?.truncated || hidden;
         return core.columnsFor('people', [
-          { id:'person', label:t('person', 'Person'), lead:true, sortable:true, min:230, value:(row) => payeeName(row.payee), render:(row, { card }) => `<span class="fmp-people-who">${ui.person(row.payee, { sub:card ? more(row) : '' })}${flags(row)}</span>`, total:(all) => esc(core.howMany(all.map((row) => row.payee))) },
+          { id:'person', label:t('person', 'Person'), lead:true, sortable:true, min:230, value:(row) => payeeName(row.payee), render:(row, { card }) => `<span class="fmp-people-who">${ui.person(row.payee, { sub:card ? more(row) : '' })}${flags(row)}</span>`, total:(all) => (waiting() ? '' : esc(core.howMany(all.map((row) => row.payee)))) },
           ...(kinds.size > 1 ? [{ id:'paid_as', label:t('paid_as', 'Paid as'), sortable:true, priority:4, min:110, value:(row) => paidAs(row.payee), render:(row) => esc(paidAs(row.payee)) }] : []),
           { id:'next_pay', label:t('next_pay_date', 'Next pay date'), sortable:true, priority:2, min:130, value:(row) => row.next || '9999', render:(row) => (row.next ? esc(dateNear(row.next, { weekday:true })) : none) },
           ...(projecting ? [{ id:'projected', label:t('projected', 'Projected'), tooltip:t('projected_tip', 'What their pay rules say they can expect from work not done yet. Never paid until earned.'), type:'money', sortable:true, priority:3, min:130, value:(row) => (row.projected === null ? -1 : row.projected), render:projectedCell, total:(all) => (!ctx.data.get('projected') && ctx.data.error('projected') ? `<i class="fas fa-triangle-exclamation fmp-people-part" role="img" aria-label="${esc(ctx.data.error('projected'))}"${tip(ctx.data.error('projected'))}></i>` : all.some((row) => row.projected !== null) ? totalOf(all, (row) => num(row.projected), partial ? t('projected_partial', 'Not everyone is counted yet.') : '') : '') }] : []),
@@ -99,7 +101,7 @@
         const all = rows(), list = matching(all), view = core.viewOf('people', ctx.data.get('views'));
         const start = arr(view.sort)[0] || view.sort;
         grid.update({
-          columns:columns(all), rows:error ? [] : list, loading:!error && ['dashboard', 'batches', 'directory'].some((name) => ctx.data.loading(name)), selected:shownPerson,
+          columns:columns(all), rows:error ? [] : list, loading:!error && (['dashboard', 'batches', 'directory'].some((name) => ctx.data.loading(name)) || !list.length && waiting()), selected:shownPerson,
           ...(sort ? {} : { sort:clean(start?.id) ? { id:clean(start.id), dir:clean(start.dir) || 'asc' } : { id:'owed', dir:'desc' } }),
           empty:error ? { icon:'fa-triangle-exclamation', title:error, action:ui.button({ label:t('try_again_short', 'Try again'), icon:'fa-rotate', attrs:'data-act="retry"' }) } : { icon:'fa-user', title:search ? t('nothing_found', 'Nothing found') : t('nobody_paid_yet', 'Nobody has earned anything yet') }
         });
@@ -116,7 +118,7 @@
         const opened = await ctx.openPersonHere(payee, { tab, onClose(reason){
           if (reason === 'replaced' || reason === 'host' || shownPerson !== id) return;
           shownPerson = ''; panel = null; draw();
-          if (ctx.routed) ctx.openPerson(null);
+          if (ctx.routed) ctx.openPerson(null, { replace:true });
         } });
         if (shownPerson === id) panel = opened; else opened?.close('host');
       }

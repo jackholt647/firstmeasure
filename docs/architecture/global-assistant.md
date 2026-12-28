@@ -297,8 +297,9 @@ is for telling the person what was done and what is left, so work already saved
 is never answered with "was stopped". Another limit records a failed run and
 attempts the agent's revert hook. A run requiring `report_result` fails if the
 model ends without it; in a conversation it is asked for once more on its own, and
-the reply is kept. A reply written in the same step as that call ends the turn, which saves
-a round. Tool calls and outcomes are recorded in the message
+the reply is kept. The assistant writes its reply in the same step as that call
+(`loop.replyWithReport`), which ends the turn a round sooner; every other agent
+reports first and replies next. Tool calls and outcomes are recorded in the message
 trace. The assistant defaults to `gpt-6-luna` with medium reasoning effort;
 `OPENAI_ASSISTANT_AGENT_MODEL` and `OPENAI_ASSISTANT_AGENT_EFFORT` can override
 it operationally.

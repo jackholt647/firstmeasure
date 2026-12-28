@@ -83,6 +83,16 @@
   /** The part of a route that says where Timesheets is, in Payroll and in its own app. */
   const timesheetsPlace = (next) => ({ ...(next.week !== undefined ? { payrollWeek:clean(next.week) || null } : {}), ...(next.worker !== undefined ? { payrollPerson:clean(next.worker) || null } : {}) });
 
+  /** Changes where the page is. What was opened from here and is closed again goes back to that entry: a new one like it would be a Back that does nothing. */
+  function travel(nav, route, { source, replace }){
+    const ownedKeys = Object.keys(route).filter((key) => key !== 'tab');
+    if (!nav?.navigate) return;
+    if (!replace || !nav.replace) { nav.navigate(route, { source, ownedKeys }); return; }
+    const entries = window.navigation?.entries?.() || [], before = entries[window.navigation?.currentEntry?.index - 1];
+    if (before?.url && before.url !== location.href && before.url === nav.urlFor?.(route)?.href) Promise.resolve(window.navigation.traverseTo(before.key).finished).catch(() => {});
+    else nav.replace(route, { source, ownedKeys });
+  }
+
   // ---- The Payroll tab -------------------------------------------------------------------------------------
 
   /*
@@ -122,8 +132,7 @@
       if (next.run !== undefined) route.payrollRun = clean(next.run) || null;
       if (next.person !== undefined) Object.assign(route, { payrollWhy:clean(next.person) || null, payrollWhyTab:clean(next.personTab) || null });
       Object.assign(route, timesheetsPlace(next));
-      const ownedKeys = Object.keys(route).filter((key) => key !== 'tab');
-      if (nav()?.navigate) nav()[replace && nav().replace ? 'replace' : 'navigate'](route, { source:'payroll', ownedKeys });
+      travel(nav(), route, { source:'payroll', replace });
       apply({ ...readRoute(), ...route });
     }
     function openSettings(scheduleId = ''){
@@ -313,7 +322,7 @@
     const target = (route) => ({ week:clean(route.payrollWeek), worker:clean(route.payrollPerson), person:clean(route.payrollWhy), personTab:clean(route.payrollWhyTab) });
     function go(next = {}, { replace = false } = {}){
       const route = { tab:'timesheets', ...timesheetsPlace(next), ...(next.person !== undefined ? { payrollWhy:clean(next.person) || null, payrollWhyTab:clean(next.personTab) || null } : {}) };
-      nav()?.[replace ? 'replace' : 'navigate']?.(route, { source:'timesheets', ownedKeys:Object.keys(route).filter((key) => key !== 'tab') });
+      travel(nav(), route, { source:'timesheets', replace });
       screen?.show(target({ ...obj(nav()?.read?.()), ...route }));
     }
     const screen = allows('view.timesheets', context) ? core.mountView('timesheets', host, context, { params:{ view:'timesheets' }, go }) : null;

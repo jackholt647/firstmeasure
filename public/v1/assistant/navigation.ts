@@ -141,6 +141,15 @@ const cannot = (reason: string, extra: JsonObject = {}) => ({ arrived: false, re
 /** Where the person will be as a route plays: the snapshot, moved step by step (the page's own rules, below). */
 type RouteState = { app: string | null; settings?: { section: string; view?: string } | null; project: { id: string; tab: string | null; tray: string | null; minimized: boolean } | null; snapshotProjectId: string };
 
+/** One place told in two steps ("People", then "Sam"): a part of an app, then something in it. Played apart, the second would leave the part again. */
+function partThenPlace(ui: ReturnType<typeof navigationContext>, before: JsonObject, target: JsonObject): boolean {
+  const part = asObject(before.target), first = Object.keys(asObject(part.place)), next = Object.keys(asObject(target.place));
+  if (before.wait_ms || before.label || part.focus || !first.length || !next.length || cleanText(part.app) !== cleanText(target.app)) return false;
+  const places = ui?.apps.find((app) => app.id === cleanText(target.app))?.places || [];
+  const isPart = (key: string) => !!places.find((entry) => entry.key === key)?.values;
+  return first.every(isPart) && !next.some(isPart);
+}
+
 /**
  * Checks one place of a route from `state` (where the earlier steps left the person) and moves `state` there.
  * Resolves { target, plan } or a refusal from cannot().
@@ -354,7 +363,11 @@ export const navigationTools: AgentTool[] = [{
     for (const [index, step] of asked.entries()) {
       const checked = await checkStep(run, ui, state, step.target, step.focus);
       if ("reason" in checked) return asked.length > 1 ? { ...checked, step: index + 1, message: `Step ${index + 1}: ${checked.message} Nothing was added; fix that step and call again with the whole route.` } : checked;
-      const label = text(step.label, 80), ms = wait(step.wait_ms);
+      const label = text(step.label, 80), ms = wait(step.wait_ms), before = steps[steps.length - 1];
+      if (before && partThenPlace(ui, before, checked.target)) {
+        checked.target.place = { ...asObject(asObject(before.target).place), ...asObject(checked.target.place) };
+        steps.pop();
+      }
       steps.push({ target: checked.target, ...(label ? { label } : {}), ...(ms ? { wait_ms: ms } : {}) });
       plans.push({ step: earlier.length + index + 1, target: checked.target, plan: checked.plan.length ? checked.plan : ["already there"] });
     }

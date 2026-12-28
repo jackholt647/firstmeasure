@@ -24596,7 +24596,8 @@
     "off_cycle_back_pay_closed": "This back pay is no longer waiting: a pay run already has it, or it was taken back.",
     "off_cycle_entries_paid": "Some of the chosen earnings are already recorded as paid outside a pay run.",
     "payroll_batch_empty": "Nobody has anything to be paid on this date.",
-    "time_shift_too_long": "A shift cannot be longer than 24 hours. Check the day."
+    "time_shift_too_long": "A shift cannot be longer than 24 hours. Check the day.",
+    "invalid_quad_image": "Choose all, north, south, east or west."
   },
   "notifications": {
     "document_greeting": {

@@ -749,7 +749,8 @@
     for (const { key, values } of known) {
       if (!values || !wanted[key] || there([key])) continue;
       const button = [...(header?.querySelectorAll('button,[role=tab]') || [])].find((node) => navValues(node).includes(wanted[key]) && visible(node));
-      if (button) await press(button, { hint: 'inline' });
+      // The route the tab sets is applied first: one that comes while another is applied changes the address and nothing else.
+      if (button) { await press(button, { hint: 'inline' }); await until(() => !navigation.applying, 4000); }
     }
     if (!there(Object.keys(wanted))) {
       navigation.navigate({ tab: tab.id, ...wanted }, { source: 'agent-navigator', ownedKeys: Object.keys(wanted) });

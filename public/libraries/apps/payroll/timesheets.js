@@ -197,6 +197,7 @@
     const through = clean(ctx.params.through), today = core.dayKey();
     let week = asked(ctx.params.week || (through && clean(ctx.params.from) <= today ? (through < today ? through : today) : ctx.params.from)), layout = clean(ctx.params.layout), only = '', query = '';
     let weeksBack = OWN_WEEKS, sort = null;
+    let landing = all && !['week', 'from', 'through', 'worker', 'person'].some((name) => clean(ctx.params[name]));
     let active = true, dead = false, stale = false, error = '', payError = '';
     let working = 0;                                   // writes of ours running: what they announce is read once, after
     let views = null, before = [];                     // this week's shifts; what waits in the week before
@@ -241,6 +242,12 @@
         if (again || (all && forWeek !== week)) { again = false; return load(); }
         const known = kept.get(week), was = shownKey();
         error = failed;
+        // Opened with no week named (a Monday): with nothing to approve in this week, it opens on the one before that has.
+        if (landing && known) {
+          landing = false;
+          const waits = (list) => arr(list).some((view) => canBulk(view) || view.state === 'stop');
+          if (week === thisWeek() && !waits(known.views) && waits(known.before)) { const back = addDays(week, -7); if (ctx.routed) { setWeek(back); return undefined; } week = back; return load(); }
+        }
         if (known) ({ views, before } = known);
         if (was !== shownKey()) draw();
         return showPay ? readPay() : undefined;
@@ -289,8 +296,8 @@
     const payeeOf = (row) => ({ type:'organization_user', id:row.user, name:row.name });
 
     const figure = (cents, currency) => (num(cents) ? esc(money(cents, currency)) : `<span class="fmp-muted">${esc(money(0, currency))}</span>`);
-    // Hours paid by the week are worked out once the week is over (overtime needs all of it): until then, not $0.00.
-    const notYet = (row, pay) => row.approved > 0 && !num(pay.earned_cents) && core.dayKey() <= addDays(week, 6);
+    // Hours paid by the week are worked out once the week is over (overtime needs all of it), in the company's own time zone: until then, not $0.00.
+    const notYet = (row, pay) => row.approved > 0 && !num(pay.earned_cents) && core.dayKey() <= addDays(week, 7);
     const NOT_YET = () => t('ts_earned_not_yet', 'Worked out when the week ends');
     function earnedHtml(row){
       if (payError) return `<span class="fmp-muted"${tip(payError)}>\u2014</span>`;
@@ -673,7 +680,7 @@
       working += 1;
       let result = null;
       try { result = await ctx.perform(() => refreshPay(orgId, users)); } finally { working -= 1; button?.classList.remove('turning'); }
-      if (result) core.toast(t('refreshed', 'Earnings refreshed'), t('refresh_result', '{posted} changes posted, {held} held for review, {unresolved} could not be worked out.', { posted:num(result.posted_count), held:num(result.held_count), unresolved:num(result.unresolved_count) }), !num(result.unresolved_count));
+      if (result) core.refreshed(result);
       await readPay();
     }
     /*
@@ -737,6 +744,7 @@
       const target = mondayOf(next);
       if (target === week) return;
       if (ctx.routed && !fromRoute) { ctx.go({ week:target === thisWeek() ? '' : target, ...(opened?.day ? { worker:routeKey(opened.row, '') } : {}) }, { replace:true }); return; }
+      landing = false;
       moved = target > week ? 'to-next' : 'to-prev';
       week = target; pays = null; payError = ''; extParams = {}; ctx.params.week = week;
       const known = kept.get(week);
@@ -825,7 +833,7 @@
     }
     draw(); load();
 
-    let payOpen = '';
+    let payOpen = '', payPanel = null;
     /** Moves the open screen: { week, worker (a user id, or <user id>~<day>), layout, person (their pay) }. `person` may name the worker too. */
     function show(target = {}){
       const has = (name) => Object.prototype.hasOwnProperty.call(target, name);
@@ -836,9 +844,12 @@
         if (payOpen === person) return;
         payOpen = person;
         const [type, ...rest] = person.split(':'), id = rest.join(':');
-        ctx.openPersonHere({ type, id, name:rowFor(id)?.name || '' }, { tab:clean(target.personTab), onClose:(reason) => { payOpen = ''; if (reason !== 'host' && ctx.routed) ctx.go({ person:'' }, { replace:true }); } });
+        ctx.openPersonHere({ type, id, name:rowFor(id)?.name || '' }, { tab:clean(target.personTab), onClose:(reason) => { if (payOpen !== person) return; payOpen = ''; payPanel = null; if (reason !== 'host' && ctx.routed) ctx.go({ person:'' }, { replace:true }); } })
+          .then((panel) => { if (payOpen === person) payPanel = panel; else panel?.close('host'); });
         return;
       }
+      // Back, or a link to the week alone: the pay that was open goes away.
+      if (payOpen && ctx.routed) { const panel = payPanel; payOpen = ''; payPanel = null; panel?.close('host'); }
       const worker = clean(target.worker) || person;
       if (worker) { const [row, day = ''] = worker.split('~'); if (opened?.row !== row || opened?.day !== day || !panel) openHere(row, day); }
       else if (ctx.routed && all && (panel || opened)) closePanel();

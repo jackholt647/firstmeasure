@@ -38,7 +38,7 @@ import { asArray, asObject, cleanText, errorMessage, traceValue, truncateJson, t
 
 const REPORT_RESULT_TOOL: AgentTool = {
   name: "report_result",
-  description: "REQUIRED final call. Write your whole reply to the person in the same step, as text before this call: the turn then ends at once and they get it sooner. status 'success': you did what was asked. 'needs_input': you are asking a clarifying question, or you declined or adjusted because of a rule, limit, permission or setting, and nothing broke. 'failed': you tried and could not complete it because of an error; side effects from a failed run are rolled back where possible.",
+  description: "REQUIRED final call before answering. status 'success': you did what was asked. 'needs_input': you are asking a clarifying question, or you declined or adjusted because of a rule, limit, permission or setting, and nothing broke. 'failed': you tried and could not complete it because of an error; side effects from a failed run are rolled back where possible.",
   parameters: {
     type: "object",
     properties: {
@@ -52,13 +52,16 @@ const REPORT_RESULT_TOOL: AgentTool = {
   execute: () => ({ acknowledged: true })
 };
 
+/** For an agent that answers in the same step (loop.replyWithReport): the turn ends with this call, a step sooner. */
+const REPLY_WITH_REPORT_TOOL: AgentTool = { ...REPORT_RESULT_TOOL, description: REPORT_RESULT_TOOL.description.replace("REQUIRED final call before answering.", "REQUIRED final call. Write your whole reply to the person in the same step, as text before this call: the turn then ends at once and they get it sooner.") };
+
 /** `conversation`: a turn in a thread with a person, who can tap suggested replies (GP-553); every agent offers them there. */
 function declaredTools(definition: AgentDefinition, run: AgentRun, conversation = false): AgentTool[] {
   const local = typeof definition.tools === "function" ? definition.tools(run) : definition.tools;
   const tools = run.ctx && definition.platformTools !== false ? [...local, ...platformAgentTools] : local;
   const replies = conversation && run.ctx ? [SUGGEST_REPLIES_TOOL] : [];
   const own = definition.loop?.reportResult === false;
-  const withReport = [...tools.filter((tool) => (own || tool.name !== "report_result") && tool.name !== SUGGEST_REPLIES_TOOL.name), ...replies, ...(own ? [] : [REPORT_RESULT_TOOL])];
+  const withReport = [...tools.filter((tool) => (own || tool.name !== "report_result") && tool.name !== SUGGEST_REPLIES_TOOL.name), ...replies, ...(own ? [] : [definition.loop?.replyWithReport ? REPLY_WITH_REPORT_TOOL : REPORT_RESULT_TOOL])];
   const always = new Set(["report_result", SUGGEST_REPLIES_TOOL.name]);
   return definition.allowTool ? withReport.filter((tool) => always.has(tool.name) || definition.allowTool!(run, tool.name)) : withReport;
 }
@@ -214,7 +217,7 @@ async function executeLoop(
       outcome.finalText = messageText;
       if (lastWord && messageText && !outcome.reported) outcome.reported = { status: "needs_input", summary: messageText };
       // A reply sent before its report: ask for the report alone, once, and keep the reply, so a good answer is not lost.
-      if (options.wrapUp && messageText && !outcome.reported && !unreported && definition.loop?.reportResult !== false && !definition.loop?.textAnswers?.(run)) {
+      if ((options.wrapUp || definition.loop?.replyWithReport) && messageText && !outcome.reported && !unreported && definition.loop?.reportResult !== false && !definition.loop?.textAnswers?.(run)) {
         unreported = messageText;
         conversation.push(...output.map((item) => asObject(item)), { role: "system", content: "The person has your reply. Call report_result for it now, and nothing else: say it again in no other way." });
         continue;
@@ -275,7 +278,7 @@ async function executeLoop(
     }
     // The reply came with the report: nothing is left to ask the model for.
     if (unreported && outcome.reported) { outcome.finalText = unreported; break; }
-    if (messageText && outcome.reported && functionCalls.every((call) => ["report_result", SUGGEST_REPLIES_TOOL.name].includes(cleanText(asObject(call).name)))) {
+    if (definition.loop?.replyWithReport && messageText && outcome.reported && functionCalls.every((call) => ["report_result", SUGGEST_REPLIES_TOOL.name].includes(cleanText(asObject(call).name)))) {
       outcome.finalText = messageText;
       break;
     }

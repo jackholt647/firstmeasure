@@ -91,6 +91,10 @@ test('one list says everything payroll has waiting on a person', async (t) => {
       assert.equal(waiting.length, value.items.reduce((sum: number, entry: any) => sum + entry.count, 0) + ends.counts.end_time);
       assert.deepEqual([ends.items[0].ref, ends.items[0].revision, ends.items[0].claimed_out_at], [{ type: 'timesheet', id: 's7' }, 3, iso]);
       assert.equal((await attention({ kind: 'shifts', from: '2020-01-01', through })).items.find((entry: any) => entry.payee.id === 'sam').count, 2);
+      // A correction of a week in which one of the person's shifts waits is about that shift: it is listed once the shift is decided.
+      const correction = (id: string, unit: string, earned_on: string) => earn(id, -4000, { schedule_id: schedule.id, state: 'projected', kind: 'adjustment', metadata: { source: 'pay_rule', pay_rule: { rule_id: 'crew_hours', unit, earned_on }, review_required: true, correction: { posted_cents: 90000, target_cents: 86000, handling: 'hold' } } });
+      await correction('ben', from, through); await correction('alice', from, through); await correction('sam', '2020-01-06', '2020-01-12');
+      assert.deepEqual((await attention({ kind: 'held' })).items.map((entry: any) => entry.payee.id).sort(), ['alice', 'sam']);
     });
 
     await t.test('a finalized work order that has earned nothing, until it has', async () => {

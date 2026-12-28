@@ -84,22 +84,23 @@ test("a turn ends with the reply that came with report_result, and its last roun
   const runtime = await import("../agents/runtime.js"), storage = await import("../agents/storage.js");
   const { registerAgent } = await import("../agents/registry.js");
   registerAgent({
-    id: "ending_test", title: "Ending test", description: "", platformTools: false, loop: { maxRounds: 4 },
+    id: "ending_test", title: "Ending test", description: "", platformTools: false, loop: { maxRounds: 4, replyWithReport: true },
     model: () => ({ model: "test-model", effort: "low", timeoutMs: 5_000 }), systemPrompt: () => "You are a test agent.",
     tools: [{ name: "save_rate", description: "", parameters: { type: "object", properties: { step: { type: "number" } } }, execute: async () => ({ saved: true }) }],
     settings: { defaults: () => ({}), normalize: (value: unknown) => value || {} } as any
   } as any);
   const say = (text: string) => ({ type: "message", content: [{ type: "output_text", text }] }), call = (name: string, args: unknown, id: string) => ({ type: "function_call", name, call_id: id, arguments: JSON.stringify(args) });
-  const turn = async (reply: (round: number, body: any) => unknown[]) => {
-    const thread: any = await storage.createAgentThread({ agent_id: "ending_test", organization_id: ORG, subject_id: "t", title: "T", created_by_user_id: "owner" });
+  const turn = async (reply: (round: number, body: any) => unknown[], agent = "ending_test") => {
+    const thread: any = await storage.createAgentThread({ agent_id: agent, organization_id: ORG, subject_id: "t", title: "T", created_by_user_id: "owner" });
     const original = globalThis.fetch, bodies: any[] = [];
     globalThis.fetch = (async (_input: unknown, init?: RequestInit) => { const body = JSON.parse(String(init?.body || "{}")); bodies.push(body); return new Response(JSON.stringify({ output: reply(bodies.length, body) }), { status: 200, headers: { "Content-Type": "application/json" } }); }) as typeof fetch;
-    try { return { bodies, result: await runtime.runAgentTurn("ending_test", { orgId: ORG, threadId: thread.id, message: "Jamie makes 26 an hour", ctx: person, actorUserId: "owner" } as any) as any }; } finally { globalThis.fetch = original; }
+    try { return { bodies, result: await runtime.runAgentTurn(agent, { orgId: ORG, threadId: thread.id, message: "Jamie makes 26 an hour", ctx: person, actorUserId: "owner" } as any) as any }; } finally { globalThis.fetch = original; }
   };
   // Reply and report in one step: no further model call.
   const together = await turn(() => [say("Jamie now makes $26 an hour."), call("report_result", { status: "success", summary: "Saved." }, "r1")]);
   assert.equal(together.bodies.length, 1);
   assert.equal(together.result.assistant_message.content, "Jamie now makes $26 an hour.");
+  assert.match(together.bodies[0].tools.find((tool: any) => tool.name === "report_result").description, /in the same step/);
   // Report alone still gets its reply from the next round, as before.
   const apart = await turn((round) => round === 1 ? [call("report_result", { status: "success", summary: "Saved." }, "r1")] : [say("Done.")]);
   assert.equal(apart.bodies.length, 2); assert.equal(apart.result.assistant_message.content, "Done.");
@@ -110,6 +111,15 @@ test("a turn ends with the reply that came with report_result, and its last roun
   // Still no report: not a success.
   const never = await turn(() => [say("All done.")]);
   assert.equal(never.bodies.length, 2); assert.equal(never.result.status, "failed");
+  // Any other agent reports first and replies next: words beside its report are not taken for the reply.
+  registerAgent({
+    id: "ending_other", title: "Other", description: "", platformTools: false, model: () => ({ model: "test-model", effort: "low", timeoutMs: 5_000 }), systemPrompt: () => "You are a test agent.",
+    tools: [{ name: "noop", description: "", parameters: { type: "object", properties: {} }, execute: async () => ({}) }],
+    settings: { defaults: () => ({}), normalize: (value: unknown) => value || {} } as any
+  } as any);
+  const other = await turn((round) => round === 1 ? [say("Wrapping up."), call("report_result", { status: "success", summary: "Saved." }, "r1")] : [say("Jamie makes $26 now.")], "ending_other");
+  assert.equal(other.bodies.length, 2); assert.equal(other.result.assistant_message.content, "Jamie makes $26 now.");
+  assert.match(other.bodies[0].tools.find((tool: any) => tool.name === "report_result").description, /^REQUIRED final call before answering\./);
   // Busy to the end: the last round has no tools and answers with what was done.
   const long = await turn((round, body) => body.tool_choice === "none" ? [say("I set Jamie's rate. The refresh is still to do.")] : [call("save_rate", { step: round }, `c${round}`)]);
   assert.equal(long.bodies.length, 4);

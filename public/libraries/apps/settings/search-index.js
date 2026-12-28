@@ -88,7 +88,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/people-kit.js",
-      "d9958b3773929cb6bfadb4af8c1a843427af2e1f8f37c731a15529cec7b8f9e0"
+      "b56676c23c43db7abd6d9b3912a48d78e8efc0720388b3617b3e55e5884cbb88"
     ],
     [
       "libraries/apps/people/people-lists.js",
@@ -156,7 +156,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/payroll.js",
-      "55d198078dc5f58acab7d0e23063089acb57bda48391502b5325daab548084fc"
+      "ffc814e770a9f6e5d9dc325e310d1d814401d49ca45fff496664b13f9f2d9692"
     ],
     [
       "libraries/apps/settings/platform-billing.js",

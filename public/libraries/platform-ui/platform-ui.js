@@ -628,9 +628,12 @@
   // the app opened inside target) where it is. options.preserve lists attributes the app sets itself after drawing
   // (inert, a carousel's position): they are neither part of a node's identity nor reset. docs/architecture/incremental-refresh.md
   const PATCH_IGNORED_DATA = /^data-fm-(tooltip|native-title)/;
+  // Google Tag Manager writes these on a form and its fields as they are used. They are not the page's: a form being
+  // typed in stays the same form.
+  const PATCH_FOREIGN = /^data-gtm-/;
   function patchIdentity(node, preserve){
     if (node.nodeType !== 1) return `#${node.nodeType}`;
-    const data = [...node.attributes].filter((attribute) => attribute.name.startsWith('data-') && !PATCH_IGNORED_DATA.test(attribute.name) && !preserve.includes(attribute.name))
+    const data = [...node.attributes].filter((attribute) => attribute.name.startsWith('data-') && !PATCH_IGNORED_DATA.test(attribute.name) && !PATCH_FOREIGN.test(attribute.name) && !preserve.includes(attribute.name))
       .map((attribute) => `${attribute.name}=${attribute.value}`).sort();
     return `${node.nodeName}|${data.join('|')}`;
   }
@@ -642,7 +645,7 @@
       if (from.getAttribute(name) !== value) from.setAttribute(name, value);
     }
     for (const { name } of [...from.attributes]) {
-      if (to.hasAttribute(name) || preserve.includes(name)) continue;
+      if (to.hasAttribute(name) || preserve.includes(name) || PATCH_FOREIGN.test(name)) continue;
       if (PATCH_IGNORED_DATA.test(name) && adoptedTitle != null && adoptedTitle === to.getAttribute('title')) continue;
       from.removeAttribute(name);
     }
@@ -660,7 +663,7 @@
     }
     const preserve = options.preserve || [];
     const opaque = from.nodeName.includes('-') || from.hasAttribute('data-patch-opaque');
-    const own = (node) => [...node.attributes].filter(({ name }) => !preserve.includes(name));
+    const own = (node) => [...node.attributes].filter(({ name }) => !preserve.includes(name) && !PATCH_FOREIGN.test(name));
     const attributesEqual = own(from).length === own(to).length && own(to).every(({ name, value }) => from.getAttribute(name) === value);
     if (opaque && attributesEqual) return from;
     if (opaque || patchIdentity(from, preserve) !== patchIdentity(to, preserve) || options.replace?.(from, to)) {
