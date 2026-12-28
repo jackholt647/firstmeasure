@@ -1,0 +1,9 @@
+{
+  "label": {
+    "key": "view_upcoming",
+    "text": "Upcoming"
+  },
+  "icon": "fa-paper-plane",
+  "order": 70,
+  "source": "upcoming"
+}

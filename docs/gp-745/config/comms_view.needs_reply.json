@@ -1,0 +1,10 @@
+{
+  "label": {
+    "key": "view_needs_reply",
+    "text": "Needs reply"
+  },
+  "icon": "fa-reply",
+  "order": 20,
+  "status": "open",
+  "needs_reply": true
+}

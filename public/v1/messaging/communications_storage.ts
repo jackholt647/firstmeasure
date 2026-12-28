@@ -552,6 +552,8 @@ export async function listInboxConversationRecords(organizationId: string, optio
   const params: SQLInputValue[] = [organizationId];
   const branchId = cleanText(options.branch_id);
   if (branchId) { inner.push("COALESCE(NULLIF(c.branch_id, ''), 'default') = ?"); params.push(branchId); }
+  const projectId = cleanText(options.project_id);
+  if (projectId) { inner.push("c.project_id = ?"); params.push(projectId); }
   if (options.before_at && options.before_id) {
     inner.push("(COALESCE(c.last_message_at, c.updated_at) < ? OR (COALESCE(c.last_message_at, c.updated_at) = ? AND c.id < ?))");
     params.push(cleanText(options.before_at), cleanText(options.before_at), cleanText(options.before_id));
@@ -567,13 +569,19 @@ export async function listInboxConversationRecords(organizationId: string, optio
   const now = cleanText(options.now) || nowIso();
   if (options.snoozed === true) { outer.push(`${flow.snoozedUntil} > ?`); params.push(now); }
   else if (options.snoozed === false) { outer.push(`(${flow.snoozedUntil} = '' OR ${flow.snoozedUntil} <= ?)`); params.push(now); }
+  // Whose it is ("none": nobody's), and whether the customer had the last word (a view of the inbox, GP-745).
+  const owner = cleanText(options.owner_user_id);
+  if (owner === "none") outer.push("COALESCE(q.wf_owner_user_id, '') = ''");
+  else if (owner) { outer.push("q.wf_owner_user_id = ?"); params.push(owner); }
+  if (options.needs_reply === true) outer.push("q.inbox_last_direction = 'inbound'");
   params.push(Math.max(1, Math.min(251, Number(options.limit || 100))));
   const rows = await getCommunicationsDatabase().prepare(`SELECT q.*, ${channelSql} AS inbox_channel FROM (
       SELECT c.*, COALESCE(c.last_message_at, c.updated_at) AS inbox_sort_at,
         ${lastMessage("id")} AS inbox_last_message_id,
         ${lastMessage("channel")} AS inbox_last_channel,
+        ${lastMessage("direction")} AS inbox_last_direction,
         ${lastMessage("created_at", "AND m.direction = 'inbound'")} AS inbox_last_inbound_at,
-        wf.status AS wf_status, wf.snoozed_until AS wf_snoozed_until, wf.updated_at AS wf_updated_at
+        wf.owner_user_id AS wf_owner_user_id, wf.status AS wf_status, wf.snoozed_until AS wf_snoozed_until, wf.updated_at AS wf_updated_at
       FROM communication_conversations c
       LEFT JOIN customer_communication_workflow wf
         ON wf.organization_id = c.organization_id AND wf.kind = 'conversation' AND wf.source_id = c.id

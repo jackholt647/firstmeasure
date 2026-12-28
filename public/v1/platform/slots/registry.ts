@@ -216,6 +216,39 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     overlay: "organization",
     overflow: "none"
   },
+  // ---- Communications (docs/architecture/communications-app.md) ------------------------------------------------------
+  {
+    // The Communications tab's header, after its tabs (libraries/apps/chat/app.js): Send (a new email, text or call) and
+    // the gear. The project's Comms tab has the same two in `project.comms.header`.
+    id: "communications.header.end",
+    style: "app_header",
+    side: "end",
+    app: "portal.chat",
+    label: { key: "comms.slot_communications_header", fallback: "Communications actions" },
+    context: ["app"],
+    context_fields: { "comms.view": { type: "string", label: { key: "comms.slot_ctx_tab", fallback: "The tab shown (inbox, lists, manager)" } } },
+    overlay: "organization"
+  },
+  {
+    // An open conversation's own buttons (libraries/apps/comms/kit.js), the same in both tabs, a widget and a phone:
+    // Call and Resolve in the row, the rest in its More menu (each item's `presentation` says so).
+    id: "comms.conversation.header.end",
+    style: "section_toolbar",
+    side: "end",
+    app: "portal.chat",
+    label: { key: "comms.slot_conversation_header", fallback: "Conversation actions" },
+    context: ["app"],
+    context_fields: {
+      "comms.channel": { type: "string", label: { key: "comms.slot_ctx_channel", fallback: "How they wrote (email, sms, webchat, call)" } },
+      "comms.status": { type: "string", label: { key: "comms.slot_ctx_status", fallback: "Open or closed" } },
+      "comms.owner": { type: "string", label: { key: "comms.slot_ctx_owner", fallback: "Whose it is (me, other, none)" } },
+      "comms.snoozed": { type: "boolean", label: { key: "comms.slot_ctx_snoozed", fallback: "Snoozed" } },
+      "comms.phone": { type: "boolean", label: { key: "comms.slot_ctx_phone", fallback: "There is a number to call" } },
+      "comms.project": { type: "string", label: { key: "comms.slot_ctx_conversation_project", fallback: "The conversation's project" } },
+      "comms.surface": { type: "string", label: { key: "comms.slot_ctx_surface", fallback: "Where it is shown (portal, project, widget)" } }
+    },
+    overlay: "organization"
+  },
   // ---- The CRM (docs/architecture/crm.md) -------------------------------------------------------------------------
   {
     // A CRM view's own buttons in its header, between Actions (the list actions button) and the view menu (GP-718;

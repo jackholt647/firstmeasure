@@ -52,6 +52,12 @@ export async function callInbox(orgId:string,filters:Json={}){
   if(text(filters.branch_id)){clauses.push("c.branch_id=?");values.push(text(filters.branch_id));}
   if(text(filters.before_at)&&text(filters.before_id)){clauses.push("(c.created_at<? OR (c.created_at=? AND c.id<?))");values.push(text(filters.before_at),text(filters.before_at),text(filters.before_id));}
   if(text(filters.status)){clauses.push(`${flow.status}=?`);values.push(text(filters.status));}
+  if(text(filters.project_id)){clauses.push("c.project_id=?");values.push(text(filters.project_id));}
+  const owner=text(filters.owner_user_id);
+  if(owner==="none")clauses.push("COALESCE(w.owner_user_id,c.owner_user_id,'')=''");
+  else if(owner){clauses.push("COALESCE(w.owner_user_id,c.owner_user_id,'')=?");values.push(owner);}
+  // A call somebody has to answer is one we missed (callOutcomeText's "Missed call").
+  if(filters.missed===true||filters.needs_reply===true)clauses.push("c.direction='inbound' AND COALESCE(c.connected_at,'')='' AND c.state IN ('no_answer','busy','rejected','ended')");
   const now=text(filters.now)||new Date().toISOString();
   if(filters.snoozed===true){clauses.push(`${flow.snoozedUntil}>?`);values.push(now);}
   else if(filters.snoozed===false){clauses.push(`(${flow.snoozedUntil}='' OR ${flow.snoozedUntil}<=?)`);values.push(now);}
@@ -61,7 +67,8 @@ export async function callInbox(orgId:string,filters:Json={}){
     WHERE ${clauses.join(" AND ")} ORDER BY c.created_at DESC,c.id DESC LIMIT ?`).all(...values,limit)).map(callRow) as CustomerCall[];
   return Promise.all(calls.map(async call=>{
     const flow=(await incomingWorkflow(orgId,"call",call.id,call.direction==='inbound'?call.created_at:'',text(filters.user_id)));
-    return {id:call.id,channel:"call",subject:text(call.metadata.purpose)||"Customer call",project_id:call.project_id,project_title:"",contact_name:call.customer_name,
+    return {id:call.id,channel:"call",subject:text(call.metadata.purpose)||"Customer call",project_id:call.project_id,project_title:"",contact_name:call.customer_name,contact_id:call.contact_id,
+      missed:call.direction==='inbound'&&!call.connected_at&&['no_answer','busy','rejected','ended'].includes(text(call.state)),
       contact_address:call.customer_number,last_message:callActivity(call),last_message_at:call.created_at,...flow};
   }));
 }

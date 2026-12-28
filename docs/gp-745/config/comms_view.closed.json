@@ -1,0 +1,9 @@
+{
+  "label": {
+    "key": "view_closed",
+    "text": "Closed"
+  },
+  "icon": "fa-box-archive",
+  "order": 90,
+  "status": "closed"
+}

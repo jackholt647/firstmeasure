@@ -1,0 +1,10 @@
+{
+  "label": {
+    "key": "view_mine",
+    "text": "Mine"
+  },
+  "icon": "fa-user",
+  "order": 30,
+  "status": "open",
+  "owner": "me"
+}
