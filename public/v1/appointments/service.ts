@@ -463,10 +463,12 @@ export async function sendConfirmationGroup(rows: ConfirmationRow[], options: { 
   if (wantsEmail) {
     try {
       const { sendProjectEmail } = await import("../comms/service.js");
-      let body = mergeFields(cleanText(messages.email_body), vars);
+      const { messageEmail, messageLook, messageValues } = await import("../email/message-html.js");
+      const values = messageValues(vars);
+      let body = mergeFields(cleanText(messages.email_body), values);
       if (!body.includes(confirmLink)) body = `${body}\n\nConfirm here: ${confirmLink}`;
-      if (rows.length > 1 && !body.includes(vars.appointment_list)) {
-        body = body.replace(vars.appointment_summary, `appointments:\n\n${vars.appointment_list}\n`);
+      if (rows.length > 1 && !body.includes(values.appointment_list)) {
+        body = body.replace(values.appointment_summary, () => `appointments:\n\n${values.appointment_list}\n`);
       }
       if (portalLink && !body.includes(portalLink)) {
         body = `${body}\n\nYou can see everything about your project here: ${portalLink}`;
@@ -474,7 +476,7 @@ export async function sendConfirmationGroup(rows: ConfirmationRow[], options: { 
       const result = await sendProjectEmail(orgId, branchId, projectId, {
         to: cleanText(first.contact_email),
         subject: mergeFields(cleanText(messages.email_subject), vars),
-        text: body,
+        ...messageEmail(body, await messageLook(orgId, branchId)),
         source: { type: "automation", id: "appointment_confirmation", automation_id: "appointments.requestConfirmation.v1" },
         idempotency_key: `appointment_confirmation_email:${token}`
       }, { branchId } as never);

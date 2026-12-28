@@ -16949,7 +16949,11 @@
     "m_46b75b3bd0771c": "What it reads",
     "m_82de4e8ffae0ee": "Who is paid on which",
     "m_42586859ba237f": "Add pay",
-    "m_a2249fdb34ac24": "Not paid"
+    "m_a2249fdb34ac24": "Not paid",
+    "feedback_request": "Feedback request",
+    "feedback_message_failed": "The message could not be opened. Try again.",
+    "m_a82e06c6185660": "Message templates New template",
+    "m_4227f188e15901": "Who is paid when"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -24837,7 +24841,9 @@
     "studio_record_version_not_found": "That version was not found.",
     "studio_record_not_found": "That staff workflow was not found.",
     "studio_record_no_versions": "This kind of record keeps no earlier versions.",
-    "workflow_nothing_to_publish": "There are no changes to publish."
+    "workflow_nothing_to_publish": "There are no changes to publish.",
+    "email_image_owner": "Choose a picture you added to this email.",
+    "invalid_email_image_link": "This picture link is not valid."
   },
   "notifications": {
     "document_greeting": {
@@ -25720,7 +25726,22 @@
     "slot_ctx_collection": "What the view lists (contacts, opportunities, projects...)",
     "slot_ctx_view": "The view",
     "slot_new_contact": "New contact",
-    "slot_new_contact_tooltip": "Add a contact"
+    "slot_new_contact_tooltip": "Add a contact",
+    "bl_bad_values": {
+      "message": "Nothing fills in {values}. Remove it from the message.",
+      "format": "icu"
+    },
+    "bl_the_text": "The text",
+    "bl_the_email": "The email",
+    "bl_email_footer": "To stop getting marketing email from us, use this link:",
+    "bl_unsubscribe_link": "unsubscribe link",
+    "ov_sch_message": "Message",
+    "ov_sch2_from_line": {
+      "message": "from {line}",
+      "format": "icu"
+    },
+    "ov_sch_message_failed": "The message could not be opened. Try again.",
+    "ov_sch_fill": "Fill in what this action needs."
   },
   "people": {
     "m_c44abe253b114a": "Shingles"
@@ -27610,5 +27631,85 @@
     "editor": "Editor",
     "back": "Back",
     "no_assistant": "The assistant is not available, so your description was not used."
+  },
+  "message-editor": {
+    "text": "Text",
+    "email": "Email",
+    "portal": "Portal",
+    "post": "Post",
+    "subject": "Subject",
+    "headline": "Headline",
+    "button_words": "Button",
+    "message": "Message",
+    "v_first_name": "First name",
+    "v_last_name": "Last name",
+    "v_customer_name": "Customer name",
+    "v_company_name": "Company name",
+    "v_customer_company": "Customer company",
+    "v_project": "Project title",
+    "v_phone": "Customer phone",
+    "v_sender": "Your name",
+    "v_appointment_time": "Appointment time",
+    "v_appointment": "Appointment",
+    "v_appointments": "All appointments",
+    "v_link": "Feedback link",
+    "v_confirm_link": "Confirmation link",
+    "v_portal_link": "Portal link",
+    "value": "Value",
+    "your_company": "Your company",
+    "sample_name": "Alex Rivera",
+    "empty_value": {
+      "message": "{value}: empty for this customer",
+      "format": "icu"
+    },
+    "unknown_value": {
+      "message": "{value} is not filled in here",
+      "format": "icu"
+    },
+    "picture": "Picture",
+    "no_value": "Nothing by that name",
+    "insert_value": "Insert a value",
+    "remove": "Remove",
+    "picture_words": "What it shows",
+    "words": "Words",
+    "address": "Address",
+    "done": "Done",
+    "button": "Button",
+    "link": "Link",
+    "picture_failed": "The picture could not be added.",
+    "customer": "Customer",
+    "find_customer": "Find a customer",
+    "sample": "Sample",
+    "no_customer": "No one by that name",
+    "shown_for": "Shown for",
+    "write_email": "Write an email",
+    "write_post": "Write a post",
+    "write_text": "Write a text",
+    "tools": "Message tools",
+    "undo": "Undo",
+    "redo": "Redo",
+    "shown_for_name": {
+      "message": "Shown for {name}",
+      "format": "icu"
+    },
+    "open_large": "Open large",
+    "count_parts": {
+      "message": "{n} · {parts} texts",
+      "format": "icu"
+    },
+    "count_parts_tip": {
+      "message": "{n} characters, sent as {parts} texts",
+      "format": "icu"
+    },
+    "count_tip": {
+      "message": "{n} of {max} characters in one text",
+      "format": "icu"
+    },
+    "to_name": {
+      "message": "to {name}",
+      "format": "icu"
+    },
+    "close": "Close",
+    "picture_kind": "Choose a JPG, PNG or GIF."
   }
 }

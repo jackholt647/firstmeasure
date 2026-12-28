@@ -357,6 +357,25 @@ test("comms: SMS send + simulated inbound share a project conversation and cross
   assert.ok(overview.overview.org_inbox_address.includes("@firstmatemail.com"));
 });
 
+test("comms: a picture in an email gets a signed address only its owner can ask for (GP-757)", async () => {
+  const { client, orgId, userId } = await registerOwner();
+  const { storeMediaUpload } = await import("../platform/storage.js");
+  const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+  const upload = (extra: Record<string, unknown> = {}) => storeMediaUpload(orgId, { bytes, fileName: "roof.png", contentType: "image/png", ownerType: "user", ownerId: userId, slot: "email_image", scope: "communications", ...extra } as never);
+  const ask = (mediaId: unknown) => client.raw("POST", `/v1/comms/organizations/${orgId}/email-images`, { media_id: mediaId });
+  const made = await ask((await upload()).id);
+  assert.equal(made.statusCode, 200);
+  const path = new URL(made.data.url).pathname, served = await app.inject({ method: "GET", url: path });
+  assert.equal(served.statusCode, 200);
+  assert.equal(served.headers["content-type"], "image/png");
+  assert.deepEqual(Buffer.from(served.rawPayload), bytes);
+  assert.equal((await app.inject({ method: "GET", url: path.replace(/.$/, (c) => c === "x" ? "y" : "x") })).statusCode, 403);
+  assert.equal((await ask((await upload({ ownerId: "other-user" })).id)).statusCode, 403);
+  assert.equal((await ask((await upload({ slot: "avatar" })).id)).statusCode, 403);
+  assert.equal((await ask((await upload({ contentType: "image/svg+xml", fileName: "x.svg" })).id)).statusCode, 400);
+  assert.equal((await app.inject({ method: "POST", url: `/v1/comms/organizations/${orgId}/email-images`, payload: { media_id: "x" } })).statusCode, 401);
+});
+
 test("comms: text images are owner-validated, saved in threads, and served through signed MMS links", async () => {
   const { client, orgId, userId, suffix } = await registerOwner();
   const { projectId } = await createProject(client, orgId, suffix);
