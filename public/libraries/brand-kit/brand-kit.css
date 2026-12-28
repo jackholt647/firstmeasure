@@ -71,6 +71,7 @@ text-transform: uppercase;
 /* The shape and fill are the logo's own: the image is clipped to the shape, the fill shows through its transparent
    pixels, and nothing pads it. A circle is a square crop with the logo contained. */
 .fmbk-logo .logo-stage{height:52px;min-width:52px;max-width:150px;display:grid;place-items:center;border:0;padding:0;border-radius:0;background:none;font-size:18px}
+.fmbk-logo .logo-stage:has(>img:not([src])){background:var(--fm-surface-3,#f2f4f7);border-radius:12px}
 .fmbk-logo .logo-stage img{display:block;max-width:150px;max-height:52px;width:auto;height:auto;object-fit:contain;background:var(--logo-bg,transparent);border-radius:min(var(--logo-radius,0px),12px)}
 .fmbk-logo .logo-stage.circle img{width:52px;height:52px;border-radius:50%}
 .fmbk-logo .logo-stage img[src]~i,.fmbk-logo .logo-stage.default-firstmeasure-logo :is(img,i){display:none}
@@ -110,9 +111,10 @@ text-transform: uppercase;
 .fmbk-shapes label{position:relative;width:32px;height:30px;border-radius:8px;display:grid;place-items:center;cursor:pointer;color:var(--fm-text-3,#667085);transition:background .15s,color .15s}
 .fmbk-shapes input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .fmbk-shapes i{width:14px;height:14px;border:2px solid currentColor}.fmbk-shapes .fmbk-rounded{border-radius:4px}.fmbk-shapes .fmbk-circle{border-radius:50%}
-.fmbk-shapes label:has(input:checked){background:var(--fm-surface,#fff);color:var(--primary-readable,#1570ef);box-shadow:0 1px 2px rgba(16,24,40,.12)}
+.fmbk-shapes label:has(>input:checked){background:var(--fm-surface,#fff);color:var(--primary-readable,#1570ef);box-shadow:0 1px 2px rgba(16,24,40,.12)}
 .fm-brand-kit.is-waiting{height:74px;border-radius:16px;background:var(--fm-surface-3,#f2f4f7);animation:fmbk-wait 1s ease-in-out infinite alternate}@keyframes fmbk-wait{to{opacity:.5}}
 .fm-brand-kit.is-failed{display:flex;align-items:center;gap:12px;padding:16px;border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;background:var(--fm-surface,#fff)}
 @container fmbk (max-width:760px){.fmbk-fonts{margin-left:0;flex:1 1 100%}.fmbk-fonts label{flex:1 1 120px}.fmbk-fonts select{width:100%}}
-@container fmbk (max-width:460px){.fmbk-band{gap:12px;padding:10px 12px}.fmbk-colors{gap:10px 14px}.fmbk-grow{display:none}}
+/* A phone: the logo and every color in one row, the fonts under them. */
+@container fmbk (max-width:460px){.fmbk-band{gap:12px 10px;padding:10px 12px}.fmbk-colors{flex:1;justify-content:flex-end;flex-wrap:nowrap;gap:8px}.fmbk-colors .fmbk-color>span{display:none}.fmbk-grow{display:none}}
 @media(prefers-reduced-motion:reduce){.fmbk-card,.fmbk-drawer,.is-logo-open .fmbk-drawer,.fmbk-logo>i,.fm-brand-kit.is-waiting{animation:none;transition:none}}

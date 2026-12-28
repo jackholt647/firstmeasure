@@ -262,7 +262,7 @@
       async selectLogo(logo){
         await entry.flush();
         await saveLogo(orgId, branchId, logo.src, logo.media_id);
-        show({ ...entry.value, logo: logo.src }); emit('local');
+        show({ ...entry.value, logo: logo.src }); announce(); emit('local');
       },
       /** The first picture becomes the logo when `use` is set; otherwise they join the others. */
       upload(files, use = false){
@@ -283,6 +283,8 @@
     };
     const emit = (reason) => { for (const fn of [...listeners]) { try { fn(reason); } catch (error) { console.warn('[brand-kit]', error); } } };
     function show(value){ entry.value = value; entry.branding = { ...entry.branding, logo: value.logo, colors: { ...object(entry.branding.colors), primary: value.palette[0], secondary: value.palette[1], accent: value.palette[0], palette: value.palette } }; }
+    /** The portal around it wears the brand too, and the pictures drawn with it are drawn again. */
+    function announce(){ const { logo, primary, secondary } = entry.value; root.__applyTheme?.({ ...object(root.Portal?.currentTheme), logo, primary, secondary }); }
     async function read(reason){
       const found = await readBrand(orgId, branchId);
       if (saver?.dirty) return;
@@ -291,9 +293,9 @@
       if (!same || reason === 'loaded') emit(reason);
     }
     entry.ready = (async () => {
-      const [frame] = await Promise.all([Promise.resolve(root.FirstMateEditorFrame || root.FirstMateEmbeddableApps?.need?.('FirstMateEditorFrame')).catch(() => null), read('loaded')]);
+      const [frame] = await Promise.all([Promise.resolve(root.FirstMateEditorFrame || root.FirstMateEmbeddableApps?.need('FirstMateEditorFrame')).catch(() => null), read('loaded')]);
       saver = (frame || root.FirstMateEditorFrame)?.saver({ after: 500, save: async () => { entry.style = await writeBrand(orgId, branchId, clone(entry.value)); },
-        onState: (state, error) => { entry.status = state; entry.error = first(error?.message); emit('status'); } }) || null;
+        onState: (state, error) => { entry.status = state; entry.error = first(error?.message); if (state === 'saved') announce(); emit('status'); } }) || null;
       entry.status = 'saved'; emit('status');
       if (root.PlatformRealtime?.subscribe) unsubscribe = root.PlatformRealtime.subscribe(orgId, brandTopic, () => { void read('remote').catch(() => {}); }, { onResync: () => { void read('remote').catch(() => {}); } });
     })();
@@ -337,6 +339,7 @@
     host.innerHTML = '<div class="fm-brand-kit is-waiting" role="status"></div>';
     ensureStyles();
     const off = brand.subscribe((reason) => { if (destroyed || !brand.value) return; if (reason === 'status') state(); else if (reason === 'logos') logos(); else follow(); });
+    if (brand.value) draw();
     brand.ready.then(() => { if (!destroyed && !editor) draw(); }, (error) => {
       if (destroyed) return;
       host.innerHTML = `<div class="fm-brand-kit is-failed"><span>${T('load_failed', 'Could not load your brand.')}</span><button type="button" class="fmbk-btn"><i class="fas fa-rotate-right" aria-hidden="true"></i><span>${T('try_again', 'Try again')}</span></button></div>`;

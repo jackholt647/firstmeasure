@@ -162,19 +162,19 @@
       pages: [{ id: nid('pg'), role: 'website', name: 'Website', children: [
         brand.logo
           ? { id: nid('nd'), type: 'image', name: 'Logo', frame: at(48, 18, 150, 44), visible: true, style: {}, props: { media: { url: brand.logo }, fit: 'contain', position: { x: 0, y: 0.5 } } }
-          : words(at(48, 18, 260, 44), brand.name || COMPANY, { size_pt: 19, weight: 800, color: 'var(--fm-secondary)' }),
-        words(at(540, 18, 280, 44), 'Services     Projects     Contact', { size_pt: 13, weight: 600, color: 'var(--fm-secondary)' }, 'right'),
-        box(at(846, 20, 106, 40), 'var(--fm-primary)', 8),
-        words(at(846, 20, 106, 40, 1), 'Get a quote', { size_pt: 12.5, weight: 700, color: 'var(--fm-on-primary)' }, 'center'),
-        box(at(0, 80, 1000, 340), 'var(--fm-secondary)'),
-        box(at(48, 128, 64, 6, 1), 'var(--fm-accent)', 3),
-        words(at(48, 146, 560, 104, 1), 'A new roof, done right in two days', { size_pt: 38, weight: 800, color: 'var(--fm-on-secondary)' }),
-        words(at(48, 262, 500, 56, 1), 'Local crews, clear pricing and a clean yard when we leave.', { size_pt: 16, weight: 400, color: 'var(--fm-on-secondary)' }),
-        box(at(48, 340, 170, 46, 1), 'var(--fm-primary)', 8),
-        words(at(48, 340, 170, 46, 2), 'Book a visit', { size_pt: 14, weight: 700, color: 'var(--fm-on-primary)' }, 'center'),
+          : words(at(48, 18, 260, 44), brand.name || COMPANY, { size_pt: 19, weight: 800, color: 'var(--fm-color-secondary)' }),
+        words(at(540, 18, 280, 44), 'Services     Projects     Contact', { size_pt: 13, weight: 600, color: 'var(--fm-color-secondary)' }, 'right'),
+        box(at(846, 20, 106, 40), 'var(--fm-color-primary)', 8),
+        words(at(846, 20, 106, 40, 1), 'Get a quote', { size_pt: 12.5, weight: 700, color: 'var(--fm-color-on-primary)' }, 'center'),
+        box(at(0, 80, 1000, 340), 'var(--fm-color-secondary)'),
+        box(at(48, 128, 64, 6, 1), 'var(--fm-color-accent)', 3),
+        words(at(48, 146, 560, 104, 1), 'A new roof, done right in two days', { size_pt: 38, weight: 800, color: 'var(--fm-color-on-secondary)' }),
+        words(at(48, 262, 500, 56, 1), 'Local crews, clear pricing and a clean yard when we leave.', { size_pt: 16, weight: 400, color: 'var(--fm-color-on-secondary)' }),
+        box(at(48, 340, 170, 46, 1), 'var(--fm-color-primary)', 8),
+        words(at(48, 340, 170, 46, 2), 'Book a visit', { size_pt: 14, weight: 700, color: 'var(--fm-color-on-primary)' }, 'center'),
         ...cards.flatMap(([title, line], index) => [
-          box(at(48 + index * 308, 456, 288, 4), 'var(--fm-primary)', 2),
-          words(at(48 + index * 308, 474, 288, 32), title, { size_pt: 17, weight: 800, color: 'var(--fm-secondary)' }),
+          box(at(48 + index * 308, 456, 288, 4), 'var(--fm-color-primary)', 2),
+          words(at(48 + index * 308, 474, 288, 32), title, { size_pt: 17, weight: 800, color: 'var(--fm-color-secondary)' }),
           words(at(48 + index * 308, 508, 288, 50), line, { size_pt: 13, weight: 400, color: '#475467' })
         ])
       ] }]
