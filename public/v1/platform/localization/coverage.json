@@ -1,7 +1,7 @@
 {
   "files": 494,
   "namespaces": 138,
-  "messages": 21586,
+  "messages": 21610,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -455,8 +455,8 @@
       "file": "public/libraries/apps/documents/presentation-editor.js",
       "namespace": "documents",
       "references": 0,
-      "candidates": 9,
-      "edits": 5
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/documents/program-panel.js",
@@ -1925,8 +1925,8 @@
       "file": "public/libraries/doc-present/firstmate-presentation-editor.js",
       "namespace": "doc-present",
       "references": 0,
-      "candidates": 64,
-      "edits": 39
+      "candidates": 57,
+      "edits": 35
     },
     {
       "file": "public/libraries/doc-present/templates/roofing-presentation.js",
