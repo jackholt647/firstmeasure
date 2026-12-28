@@ -203,3 +203,61 @@ test("the generated PDF follows the theme's margins, orientation and artwork", a
   assert.deepEqual(await pdfPages(mixedTheme), [[792, 612], [612, 792]], "each PDF page has its design's orientation");
   assert.deepEqual(await pdfPages(theme({ orientation: "landscape" })), [[792, 612], [792, 612]]);
 });
+
+test("a theme can set the table header and the total; a theme that does not leaves both alone", async (t) => {
+  process.env.NODE_ENV = "test";
+  const pdf = await import("../documents/pdf.js");
+  const render = await import("../documents/render.js");
+  let executablePath = "";
+  try { executablePath = await pdf.resolveBrowserExecutablePath(); } catch { t.skip("no Chrome or Edge on this machine"); return; }
+
+  const doc = template();
+  const flow = { x: 0, y: 0, w: 0, h: "auto", layout: "flow" };
+  const words = (id: string, value: string, block: Json = {}, font: Json = {}) => ({ id, type: "text", name: "", frame: flow, style: { font }, visible: true, props: { blocks: [{ id: `${id}_b`, type: "paragraph", ...block, runs: [{ text: value }] }] } });
+  const head = (id: string, color: string) => ({ id, type: "frame", component: "li_header", name: "", frame: flow, visible: true, style: { fill: { type: "solid", color } }, props: { flow: { direction: "row", gap: 0, padding: [2, 2, 2, 2] } }, children: [words(`${id}_t`, "Item", {}, { color: "#ffffff" })] });
+  const table = (id: string, fill?: string) => ({ id, type: "table", name: "", frame: flow, style: {}, visible: true, props: { header: true, columns: [{ width_frac: 1 }], rows: [{ cells: [{ text: "Item", fill }] }, { cells: [{ text: "Shingles" }] }] } });
+  doc.styles = { li_total: { font: { size_pt: 12, color: "#0000ff" } } };
+  const display = { family: "var(--fm-display-font)", weight: 800, size_pt: 16 };
+  doc.pages[1].children[0].children = [
+    head("row_themed", "var(--fm-primary)"), head("row_picked", "#ff0000"), table("table_themed", "var(--fm-primary)"), table("table_picked", "#ff0000"),
+    words("total", "$100.00", { style_ref: "li_total" }), words("amount", "$100.00", {}, display), words("title", "Investment", {}, display), words("subtotal", "$90.00", { style_ref: "li_subtotal" })
+  ];
+
+  const browser = await chromium.launch({ executablePath, headless: true, args: pdf.DOCUMENT_BROWSER_ARGS });
+  t.after(() => browser.close());
+  async function looks(definition: Json) {
+    const page = await browser.newPage();
+    await page.setContent(await render.buildRenderHarnessHtml({ resolved_definition: doc, theme: definition, themeContext: {}, widgetData: {}, scope: {} }), { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => (window as any).__fmdocReady === true, undefined, { timeout: 20_000 });
+    await page.evaluate("globalThis.__name = (fn) => fn"); // the transpiler names inner functions
+    const out = await page.evaluate(() => {
+      const css = (selector: string) => { const s = getComputedStyle(document.querySelector(selector)!); return { fill: s.backgroundColor, color: s.color, size: Math.round(parseFloat(s.fontSize) * 0.75) }; };
+      const node = (id: string, inner = "") => css(`[data-node-id="${id}"]${inner}`);
+      return {
+        rowThemed: node("row_themed").fill, rowThemedText: node("row_themed", " .fmdoc-run").color, rowPicked: node("row_picked").fill,
+        tableThemed: node("table_themed", " th").fill, tableThemedText: node("table_themed", " th").color, tablePicked: node("table_picked", " th").fill,
+        total: node("total", " .fmdoc-block"), amount: node("amount", " .fmdoc-block"), title: node("title", " .fmdoc-block").size, subtotal: node("subtotal", " .fmdoc-block").size
+      };
+    });
+    await page.close();
+    return out;
+  }
+
+  const plain = await looks(theme());
+  assert.equal(plain.rowThemed, "rgb(11, 74, 162)");
+  assert.equal(plain.tableThemed, "rgb(11, 74, 162)");
+  assert.deepEqual([plain.total.size, plain.total.color, plain.amount.size], [12, "rgb(0, 0, 255)", 16]);
+
+  const styled = theme();
+  styled.tokens.colors.table_header = "#fde68a";
+  styled.type_styles.total = { font: { size_pt: 22, color: "#15803d" } };
+  const set = await looks(styled);
+  assert.deepEqual([set.rowThemed, set.tableThemed], ["rgb(253, 230, 138)", "rgb(253, 230, 138)"]);
+  assert.deepEqual([set.rowThemedText, set.tableThemedText], ["rgb(17, 24, 39)", "rgb(17, 24, 39)"], "words read on a light header by themselves");
+  assert.deepEqual([set.rowPicked, set.tablePicked], ["rgb(255, 0, 0)", "rgb(255, 0, 0)"], "a color someone picked for one table stays");
+  assert.deepEqual([set.total.size, set.total.color, set.amount.size], [22, "rgb(21, 128, 61)", 22]);
+  assert.deepEqual([set.title, set.subtotal], [plain.title, plain.subtotal], "only totals change");
+
+  styled.tokens.colors.table_header_text = "#7c2d12";
+  assert.equal((await looks(styled)).tableThemedText, "rgb(124, 45, 18)");
+});

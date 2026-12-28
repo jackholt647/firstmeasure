@@ -150,6 +150,9 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
   border-bottom: 1.2pt solid var(--fmdoc-primary);
   background: var(--fmdoc-table-header-fill, transparent);
 }
+/* A theme that sets its table header (tokens.colors.table_header) paints every table's first row. */
+.fmdoc-table-head, .fmdoc-table-head > th { background: var(--fm-color-table-header) !important; }
+.fmdoc-table-head > th, .fmdoc-table-head .fmdoc-block, .fmdoc-table-head .fmdoc-run { color: var(--fm-color-table-header-text) !important; }
 .fmdoc-table td {
   padding: 4pt 6pt;
   border-bottom: .6pt solid var(--fmdoc-border);
@@ -251,8 +254,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
 .fmdoc-li-total-row { display: flex; gap: 14pt; font-size: 9.5pt; }
 .fmdoc-li-total-label { color: var(--fmdoc-muted); }
 .fmdoc-li-total-value { min-width: 60pt; text-align: right; }
-.fmdoc-li-total-row--grand { font-weight: 700; font-size: 11pt; border-top: 1.2pt solid var(--fmdoc-text); padding-top: 3pt; }
-.fmdoc-li-total-row--grand .fmdoc-li-total-label { color: var(--fmdoc-text); }
+.fmdoc-li-total-row--grand { font-family: var(--fm-total-font, inherit); font-weight: var(--fm-total-weight, 700); font-size: var(--fm-total-size, 11pt); color: var(--fm-total-color, inherit); border-top: 1.2pt solid var(--fmdoc-text); padding-top: 3pt; }
+.fmdoc-li-total-row--grand .fmdoc-li-total-label { color: var(--fm-total-color, var(--fmdoc-text)); }
 .fmdoc-li-flow { display: flex; flex-direction: column; gap: 3pt; }
 .fmdoc-li-flow-row { margin: 0; font-size: 9.5pt; }
 .fmdoc-li-flow-amount { font-weight: 600; }
