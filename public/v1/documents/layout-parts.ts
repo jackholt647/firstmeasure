@@ -28,7 +28,8 @@ const has = (change: JsonObject, key: string) => change[key] !== undefined && ch
 /** Where a new node goes on the page: laid out by its container, or at x, y on a page that is not. */
 function framed(host: LayoutHost, change: JsonObject, placement: Placement, size: { w: number; h: number | "auto" }) {
   if (host.flows(placement)) return { frame: flowFrame(size.h, has(change, "width") ? size.w : 0), anchor: "flow" };
-  return { frame: { x: number(change.x, 48, -4000, 8000), y: number(change.y, 80, -4000, 20000), w: size.w, h: size.h, rotation: 0, z: number(change.z, 1, -99, 999) }, anchor: undefined };
+  // It lies where it is put, and still lays out what is in it.
+  return { frame: { ...flowFrame(size.h, size.w), x: number(change.x, 48, -4000, 8000), y: number(change.y, 80, -4000, 20000), z: number(change.z, 1, -99, 999) }, anchor: undefined };
 }
 function put(host: LayoutHost, change: JsonObject, node: JsonObject, size: { w: number; h: number | "auto" }, placement = host.placement(change)) {
   const { frame, anchor } = framed(host, change, placement, size);
@@ -164,7 +165,7 @@ export function partOps(doc: JsonObject, change: JsonObject, host: LayoutHost): 
     if (!link) qr.bind = { if: printed ? "not_empty(params.qr_url)" : "not_empty(org.website)" };
     return put(host, { ...change, width: size }, qr, { w: size, h: size });
   }
-  if (op === "insert_chart") return insertChart(host, change);
+  if (op === "insert_chart") return insertChart(doc, host, change);
   if (op === "insert_widget") {
     const id = cleanText(change.widget).split("@")[0]!;
     if (!host.widgets) throw new Error("Items go on a document template with document_widget_place.");
@@ -258,20 +259,20 @@ export function partOps(doc: JsonObject, change: JsonObject, host: LayoutHost): 
  * A chart of plain numbers, made of boxes and text: it can be clicked and changed by hand like anything else, prints as it
  * looks, and works on a page, a slide and a website alike. A chart of a job's own figures is a widget (widget-assistant.ts).
  */
-function insertChart(host: LayoutHost, change: JsonObject) {
+function insertChart(doc: JsonObject, host: LayoutHost, change: JsonObject) {
   const data = asArray(change.data).map(asObject).map((entry) => ({ label: cleanText(entry.label), value: Number(entry.value) })).filter((entry) => entry.label && Number.isFinite(entry.value) && entry.value >= 0).slice(0, 16);
   if (data.length < 2) throw new Error('insert_chart needs data: at least two { label, value } with a number of 0 or more.');
-  const placement = host.placement(change), columns = cleanText(change.kind) === "columns", most = Math.max(...data.map((entry) => entry.value)) || 1, total = data.reduce((sum, entry) => sum + entry.value, 0);
-  const width = number(change.width, Math.min(640, host.width(placement)), 120, 4000), size = number(change.size_pt, 11, 6, 40), color = cleanText(change.fill) || "var(--fm-primary)";
+  const placement = host.placement(change), web = cleanText(doc.kind) === "view", columns = cleanText(change.kind) === "columns", most = Math.max(...data.map((entry) => entry.value)) || 1, total = data.reduce((sum, entry) => sum + entry.value, 0);
+  const width = number(change.width, Math.min(640, host.width(placement)), 120, 4000), size = number(change.size_pt, 11, 6, 40), color = cleanText(change.fill) || "var(--fm-primary, #2563EB)";
   const shows = (value: number) => `${cleanText(change.before_number)}${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}${cleanText(change.after_number) ? `${/^[%a-z]?$/i.test(cleanText(change.after_number)) ? "" : " "}${cleanText(change.after_number)}` : ""}${change.shares === true && total ? ` (${Math.round(value / total * 100)}%)` : ""}`;
-  const text = (words: string, w: number, align: string, weight: number) => {
-    const node = FMDocModel.createNode("text", { name: words, style: { font: { family: "var(--fm-body-font)", size_pt: size, weight, color: cleanText(change.color) || "var(--fm-text)" } }, props: { blocks: [{ id: FMDocModel.generateId("blk"), type: "paragraph", align, runs: [{ text: words }] }] } });
+  const text = (words: string, w: number, align: string, weight: number, after = "") => {
+    const node = FMDocModel.createNode("text", { name: words, style: { font: { family: "var(--fm-body-font)", size_pt: size, weight, color: cleanText(change.color) || "var(--fm-text, #101828)" } }, props: { blocks: [{ id: FMDocModel.generateId("blk"), type: "paragraph", align, runs: [{ text: words }, ...(after ? [{ text: `  ${after}`, weight: 700 }] : [])] }] } });
     node.frame = flowFrame("auto", w); node.anchor = "flow";
     return node;
   };
   const bar = (name: string, w: number, h: number) => {
-    const node = FMDocModel.createNode("frame", { name, style: { fill: { type: "solid", color }, radius: [3, 3, 3, 3] }, props: { background: null, clip: false, flow: null, overflow: "visible" } });
-    node.children = []; node.frame = flowFrame(h, w); node.anchor = "flow";
+    const node = FMDocModel.createNode("shape", { name });
+    node.props = { shape: "rect", points: null, d: null, corner_radius: 3 }; node.style = { fill: { type: "solid", color } }; node.frame = flowFrame(h, w); node.anchor = "flow";
     return node;
   };
   const group = (name: string, direction: "row" | "column", align: string, gap: number, children: JsonObject[], w: number, h: number | "auto" = "auto") => {
@@ -281,7 +282,10 @@ function insertChart(host: LayoutHost, change: JsonObject) {
   };
   const parts: JsonObject[] = [], title = cleanText(change.title);
   if (title) { const head = text(title, width, "left", 700); (head.style as JsonObject).font = { ...asObject(asObject(head.style).font), size_pt: Math.round(size * 1.35) }; parts.push(head); }
-  if (columns) {
+  if (web) {
+    // A row on a web page wraps on a phone, so there the words stand over their bar; a bar keeps its share of any width.
+    for (const entry of data) parts.push(text(entry.label, width, "left", 500, shows(entry.value)), bar(`${entry.label} bar`, Math.max(2, Math.round(width * entry.value / most)), Math.round(size * 1.5)));
+  } else if (columns) {
     const gap = Math.min(24, Math.round(width / data.length / 4)), each = Math.floor((width - gap * (data.length - 1)) / data.length), tall = number(change.height, 170, 60, 1200), room = tall - size * 3.6;
     parts.push(group("Columns", "row", "end", gap, data.map((entry) => group(entry.label, "column", "center", 4, [text(shows(entry.value), each, "center", 700), bar(`${entry.label} column`, Math.min(each, 90), Math.max(2, Math.round(room * entry.value / most))), text(entry.label, each, "center", 500)], each)), width));
   } else {
@@ -335,7 +339,7 @@ export const PART_OPS_GUIDE = `- insert_table {before|after|inside, rows: [["Ite
 - insert_box {before|after|inside, fill?, border?, border_color?, radius?, padding?, gap?, direction? (column|row)}: a container; put text and photos inside its returned id (a highlighted note, a card, columns)
 - insert_button {before|after|inside, text, link?: https://, tel:, mailto: or /path, link_page? (a page id, on a website), fill?, color?, radius?, width?, height?}
 - insert_qr {before|after|inside, link?: https://... (left out: the company's own website), width? (points; at least 58, about 0.8 in, to scan from a hand, much more on a sign)}: a QR code on white or a light color
-- insert_chart {before|after|inside, data: [{label, value}], kind?: bars (default) | columns (years, months), title?, before_number? ("$"), after_number? ("%", "years"), shares?: true adds each one's percent of the whole, fill? (the bars' color), width?, height?}: a chart of the numbers they gave, drawn to scale. To change it, remove it and insert it again where it was.
+- insert_chart {before|after|inside, data: [{label, value}], kind?: bars (default, and always on a web page) | columns (years, months), title?, before_number? ("$"), after_number? ("%", "years"), shares?: true adds each one's percent of the whole, fill? (the bars' color), width?, height?}: a chart of the numbers they gave, drawn to scale. To change it, remove it and insert it again where it was.
 - duplicate {node_id, before|after|inside?}: a copy with everything in it, right after it unless you say where
 - mark {node_id, text?: the words (all of it without), bold?, italic?, underline?, strike?, color?, size_pt?, link?}: gives some words their own look, or a link
 - look {node_id, radius?, border? (points), border_color?, opacity? (0-1), rotation?, padding?, gap?, direction?, width?, height?, x?, y?}

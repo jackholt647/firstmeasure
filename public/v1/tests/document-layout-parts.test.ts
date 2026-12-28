@@ -27,8 +27,8 @@ before(async () => {
 after(async () => { await browser?.close(); await rm(storageRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined); });
 
 const heading = { id: "title", type: "text", name: "Title", anchor: "flow", frame: { x: 0, y: 0, w: 480, h: "auto", rot: 0 }, style: {}, props: { blocks: [
-  { id: "b1", type: "paragraph", style: "h1", runs: [{ text: "How long roofs last", marks: { bold: true } }] }, { id: "b2", type: "paragraph", style: "small", align: "center", runs: [{ text: "Years, on average" }] }] } };
-const documentWith = (children: JsonObject[]) => FMDocModel.normalizeDefinition({ kind: "document", pages: [{ id: "p1", name: "Page 1", size: { w: 612, h: 792 }, flow: { direction: "column", gap: 12, padding: [54, 54, 54, 54] }, children }] }) as JsonObject;
+  { id: "b1", type: "paragraph", style: "h1", runs: [{ text: "How long roofs last", bold: true }] }, { id: "b2", type: "paragraph", style: "small", align: "center", runs: [{ text: "Years, on average" }] }] } };
+const documentWith = (children: JsonObject[]) => { const doc = FMDocModel.createDocument({}) as JsonObject; asObject(asArray(doc.pages)[0]).children = [{ id: "body", type: "frame", name: "Body", frame: { x: 54, y: 54, w: 504, h: "auto", layout: "flow" }, props: { flow: { direction: "column", gap: 12, padding: [0, 0, 0, 0] } }, children: FMDocModel.deepClone(children) }]; return doc; };
 const all = (definition: JsonObject) => { const found: JsonObject[] = []; const visit = (value: unknown) => { if (Array.isArray(value)) return value.forEach(visit); if (!value || typeof value !== "object") return; const node = value as JsonObject; if (node.id && node.type) found.push(node); Object.values(node).forEach(visit); }; visit(definition); return found; };
 
 async function draw(definition: JsonObject, name: string, width = 700) {
@@ -46,7 +46,7 @@ const DATA = [{ label: "Metal", value: 50 }, { label: "Tile", value: 100 }, { la
 test("a chart is boxes and text drawn to scale, in bars or columns", async () => {
   for (const kind of ["bars", "columns"]) {
     const doc = documentWith([heading]);
-    await applyLayoutChanges("org_parts", doc, [{ op: "insert_chart", after: "title", kind, data: DATA, title: "Years a roof lasts", after_number: "years" }]);
+    await applyLayoutChanges("org_parts", doc, [{ op: "insert_chart", ...(kind === "bars" ? { after: "title" } : { inside: String(asObject(asArray(doc.pages)[0]).id), x: 54, y: 160 }), kind, data: DATA, title: "Years a roof lasts", after_number: "years" }]);
     const nodes = all(doc), boxes = await draw(doc, `chart-${kind}`);
     const size = (label: string) => { const node = nodes.find((entry) => entry.name === `${label} ${kind === "bars" ? "bar" : "column"}`); assert.ok(node, `${label} has its bar`); const box = boxes.get(String(node.id)); assert.ok(box, `${label} is drawn`); return kind === "bars" ? box.w : box.h; };
     assert.ok(Math.abs(size("Tile") / size("Metal") - 2) < 0.06, `${kind}: 100 is twice 50 (${size("Tile")} and ${size("Metal")})`);
@@ -57,8 +57,8 @@ test("a chart is boxes and text drawn to scale, in bars or columns", async () =>
 });
 
 test("a chart fits a website page at a computer's and a phone's width", async () => {
-  const doc = FMDocModel.normalizeDefinition({ kind: "view", root: { id: "root", type: "frame", frame: { x: 0, y: 0, w: 720, h: "auto" }, props: { flow: { direction: "column", gap: 0, padding: [0, 0, 0, 0] } }, children: [
-    { id: "section", type: "frame", anchor: "flow", frame: { x: 0, y: 0, w: 720, h: "auto" }, props: { flow: { direction: "column", gap: 12, padding: [32, 40, 32, 40] } }, children: [heading] }] } }) as JsonObject;
+  const doc = { ...(FMDocModel.createDocument({ kind: "view" }) as JsonObject), root: { id: "root", type: "frame", frame: { x: 0, y: 0, w: 720, h: "auto" }, props: { flow: { direction: "column", gap: 0, padding: [0, 0, 0, 0] } }, children: [
+    { id: "section", type: "frame", anchor: "flow", frame: { x: 0, y: 0, w: 720, h: "auto" }, props: { flow: { direction: "column", gap: 12, padding: [32, 40, 32, 40] } }, children: [heading] }] } } as JsonObject;
   await applyLayoutChanges("org_parts", doc, [{ op: "insert_chart", after: "title", data: DATA, title: "Years a roof lasts" }]);
   const nodes = all(doc), id = (label: string) => String(nodes.find((entry) => entry.name === `${label} bar`)?.id);
   for (const width of [1200, 390]) {
@@ -91,7 +91,7 @@ test("page numbers and the page's color belong to the document", async () => {
   assert.equal(pageFacts(doc).page_numbers, false);
   await applyLayoutChanges("org_parts", doc, [{ op: "page_numbers" }, { op: "page_setup", page_color: "#101828" }]);
   assert.equal(pageFacts(doc).page_numbers, true);
-  assert.match(JSON.stringify(doc.pages), /#101828/i);
+  assert.equal(asObject(doc.settings).page_background, "#101828");
   await applyLayoutChanges("org_parts", doc, [{ op: "page_numbers", visible: false }]);
   assert.equal(pageFacts(doc).page_numbers, false);
 });
@@ -101,7 +101,7 @@ test("new words keep the look of the line they replace", () => {
   applyTextEdits(doc, [{ node_id: "title", text: "What a roof costs\nIn dollars\nThis year" }]);
   const blocks = asArray(asObject(all(doc).find((node) => node.id === "title")!.props).blocks).map(asObject);
   assert.deepEqual(blocks.map((block) => [asObject(asArray(block.runs)[0]).text, block.style, block.align]), [["What a roof costs", "h1", "left"], ["In dollars", "small", "center"], ["This year", "small", "center"]]);
-  assert.equal(asObject(asObject(asArray(blocks[0].runs)[0]).marks).bold, true);
+  assert.equal(asObject(asArray(blocks[0].runs)[0]).bold, true);
 });
 
 test("the assistant reads a long text whole", () => {
