@@ -6,6 +6,7 @@
  * the measure editor and need nothing here. See docs/architecture/auto-draft.md.
  */
 import { registerPhotos } from "./photo_tests.js";
+import { isAnswerFile, isAnswerProject, registerExteriorTests } from "./exterior_tests.js";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
@@ -190,6 +191,7 @@ export async function addRuns(projectId: string, choices: Json[], count: number,
     return { prompt: { base, id: saved.id, name: saved.name, text: saved.text, hash: saved.hash } };
   }));
   const ask = clean.some((c) => kindOf(c.approach) === "ask"); if (ask && (clean.length > 1 || count > 1)) throw bad("Ask one model at a time.");
+  if (isAnswerProject(manifest)) throw bad("That is a person's finished drawing, kept to compare with. Pick the test copy.");
   const release = await acquireFirstMeasureLock(`model_test_add:${projectId}`, { ttlMs: 180_000, waitMs: 60_000 });
   try {
     const roof = clean.some((c) => onRoof(c.approach)) ? await takeRoof(projectId, roofId) : null, follow: Json | null = followed ? await cleanFollow(projectId, followed) : null;
@@ -249,8 +251,9 @@ type Pipeline = {
   makeTestViews: (save: (p: Json) => Promise<void>, deps: Json) => Promise<unknown>;
 };
 /** As `reader`, for what is kept: a file that is there but cannot be read is an error, not a photo the property does not have. */
-const strictReader = (projectId: string) => async (name: string) => { for (let i = 0; ; i++) try { return Buffer.from((await readArtifact(projectId, name)).content); } catch (error) { if ((error as FirstMeasureError)?.statusCode === 404) return null; if (i >= 2) throw error; await new Promise((go) => setTimeout(go, 500 * (i + 1))); } };
-const reader = (projectId: string) => async (name: string) => { try { return Buffer.from((await readArtifact(projectId, name)).content); } catch { return null; } };
+const strictReader = (projectId: string) => async (name: string) => { if (isAnswerFile(name)) return null; for (let i = 0; ; i++) try { return Buffer.from((await readArtifact(projectId, name)).content); } catch (error) { if ((error as FirstMeasureError)?.statusCode === 404) return null; if (i >= 2) throw error; await new Promise((go) => setTimeout(go, 500 * (i + 1))); } };
+/** What an attempt can read of its property: never a finished measurement, which would give it the answer. */
+const reader = (projectId: string) => async (name: string) => { if (isAnswerFile(name)) return null; try { return Buffer.from((await readArtifact(projectId, name)).content); } catch { return null; } };
 
 /**
  * The quad view, for attempts that ask for it: the pictures GET /projects/:id/quad shows, from the same renderer. The pipeline cannot open that address
@@ -280,6 +283,10 @@ export async function stillsOf(projectId: string) {
   const videos = record((await one(STILLS, projectId)).videos), out: Json[] = [];
   for (const [file, about] of Object.entries(videos).map(([k, v]) => [k, record(v)] as const)) { const stills: Json[] = []; for (let n = 0; n < Number(about.batches || 0); n++) for (const s of list((await one(STILLS, stillKey(projectId, file, n))).stills).map(record)) stills.push({ at: Number(s.at) || 0, image: Buffer.from(String(s.image), "base64") }); out.push({ file, stills, failed: about.failed ?? null }); }
   return out;
+}
+export async function forgetStills(projectId: string) {
+  for (const [file, about] of Object.entries(record((await one(STILLS, projectId)).videos))) for (let n = 0; n < Number(record(about).batches || 0); n++) await deleteInternalDocument(STILLS, stillKey(projectId, file, n)).catch(() => null);
+  await deleteInternalDocument(STILLS, projectId).catch(() => null);
 }
 /** { file, n, stills } adds a batch. { file, batches } says that was all of them; { file, failed } that there are none, and why. */
 export async function keepStills(projectId: string, body: Json) {
@@ -445,7 +452,7 @@ export async function redrawSketches() {
 }
 
 export function startModelTests(app: FastifyInstance) {
-  registerPhotos(app, houses);
+  registerPhotos(app, houses); registerExteriorTests(app);
   // `?runs=1` leaves out the properties and the texts of prompts, for a page that is only waiting for attempts.
   app.get("/admin/model-tests", async (request) => {
     const only = record(request.query).runs === "1", [runs, notes, { prompts, messages, ...options }, places, versions] = await Promise.all([redrawSketches(), all(NOTES), one(STATE, "options"), only ? null : houses(), only ? null : all(PROMPTS)]);
@@ -471,7 +478,7 @@ export function startModelTests(app: FastifyInstance) {
   });
   app.post("/admin/model-tests/runs/:id/retry", async (request) => ({ ok: true, run: await retryRun(text(record(request.params).id)) }));
   app.post("/admin/model-tests/houses", async (request) => {
-    const body = record(request.body), manifest = await readManifest(text(body.project_id)), projectId = text(manifest.id) || text(body.project_id);
+    const body = record(request.body), manifest = await readManifest(text(body.project_id)), projectId = text(manifest.id) || text(body.project_id); if (isAnswerProject(manifest)) throw bad("That is a person's finished drawing, kept to compare with. Pick the test copy.");
     await saveInternalDocument(HOUSES, projectId, { data: { project_id: projectId, address: manifest.address, kind: projectKind(record(manifest), body.kind), added_at: now() } }); return { ok: true, project_id: projectId };
   });
   app.get("/admin/model-tests/houses/:id/sketch", async (request) => { const id = text(record(request.params).id), drawing = await drawingOf(id, `first-${id}`); return { ok: true, sketch: sketchOf(record(drawing?.metadata).geometry), drawing: drawing ? { metadata: drawing.metadata } : null }; });

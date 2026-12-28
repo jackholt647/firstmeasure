@@ -127,6 +127,8 @@ export function projectLifecycleEvidence(manifestInput: unknown): ProjectLifecyc
  * Existing terminal statuses are never changed.
  */
 export function enforceProjectLifecycleStatus(manifest: ProjectLifecycleRecord) {
+  // Copies made for the Model tests page never become work, whatever the editor or a job does with them (exterior_tests.ts).
+  if (cleanText(asRecord(manifest.model_test).kind)) { manifest["status"] = "model_test"; return manifest; }
   const status = normalizeFirstMeasureStatus(manifest.status);
   if (FIRSTMEASURE_TERMINAL_STATUSES.has(status) || !FIRSTMEASURE_ACTIVE_QUEUE_STATUSES.has(status)) return manifest;
   const evidence = projectLifecycleEvidence(manifest);
