@@ -663,7 +663,8 @@ button.fmp-p-line-head:hover .fmp-p-line-name>b{color:var(--primary-readable,#d9
 .fmp-run-track[role="button"]:hover{background:var(--fm-surface-2,#f8fafc)}
 .fmp-run-track:focus-visible{outline:2px solid var(--primary-readable,#d93025)}
 .fmp-run-act{display:flex;align-items:center;gap:8px;margin-left:auto}
-.fmp-run-act.taking>.fmp-btn{animation:fmdg-pulse .8s ease-in-out .5s infinite alternate}
+.fmp-run-act.taking>.fmp-btn{animation:fmdg-pulse .8s ease-in-out .5s infinite alternate;pointer-events:auto}
+.fmp-run-act.taking>.fmp-btn.asked{animation-duration:.4s;animation-delay:0s}
 .fmp-run-line>.fmp-run-more{margin:0 -8px}
 .fmp-run-line>.fmp-run-total+.fmp-run-more{margin-left:auto}
 .fmp-run-note{display:flex;align-items:baseline;gap:8px;min-width:0;padding:0 var(--fmp-pad) 12px;color:var(--fm-danger,#b42318);font-weight:600}

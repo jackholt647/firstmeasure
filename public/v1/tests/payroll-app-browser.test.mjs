@@ -159,6 +159,21 @@ test('payroll app: a draft is approved by yourself or by who you ask, reopened, 
   await close();
 }));
 
+test('payroll app: the next step pressed while the last one is being saved is taken when it is', () => withBrowser(async (browser) => {
+  const { page, errors, close } = await openApp(browser, 'manager', { width:1440, height:900 });
+  await page.evaluate(() => { const send = PlatformAPI.publication.invoke; PlatformAPI.publication.invoke = async (...args) => { if (args[1] === 'payroll.batch.create') await new Promise((done) => setTimeout(done, 2500)); return send(...args); }; });
+  await press(page, 'draft');
+  await does(page, 'approve').waitFor();
+  await page.waitForTimeout(900);
+  const at = await does(page, 'approve').boundingBox();
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  assert.equal(await run(page).locator('[aria-busy="true"]').count(), 1, 'the draft is still being saved');
+  await does(page, 'run').waitFor();
+  assert.deepEqual((await callsOf(page, 'payroll.batch.action')).map((call) => call.input.action), ['submit_approval', 'approve', 'finalize'], 'once');
+  assert.deepEqual(errors, []);
+  await close();
+}));
+
 test('payroll app: with approval turned off a pay run goes draft, submitted, paid, and the setting saves', () => withBrowser(async (browser) => {
   const { page, errors, close } = await openApp(browser, 'manager', { width:1440, height:900 }, { adjust(data){ data.approvalRequired = false; } });
   await press(page, 'draft');
