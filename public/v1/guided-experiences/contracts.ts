@@ -315,7 +315,18 @@ export type ExperienceDefinition = z.infer<typeof experienceSchema>;
 export type ExperienceInput = z.input<typeof experienceSchema>;
 export type ExperienceStep = ExperienceDefinition["steps"][number];
 
-/** Suggested questions for the assistant on a project tab. `ask` sends the question; `play` replays an experience. */
+/** How many questions can be up at once, and how many one entry can choose from (GP-748). */
+export const FAQS_SHOWN = 8, FAQS_TOTAL = 40;
+/**
+ * Suggested questions for the assistant on a tab. `ask` sends the question; `play` replays an experience. Which of them
+ * show can depend on two things (GP-748), each the one condition contract:
+ * - `eligibility`: what the organization has and the person may do, decided on the server like a step's; its `when`
+ *   reads the chooser's facts and any registered guided facts (`comms.texts` is `ready`). A question that fails is
+ *   never sent to the page.
+ * - `when`: what is on the screen now, decided in the page and looked at again whenever that changes. Its fields are
+ *   what the open app tells the assistant (Portal.assistantContext), flat: `{ "conversation_channel": "sms" }`, or
+ *   `{ "conversation_id": "" }` for nothing open.
+ */
 export const faqSchema = z.object({
   tab: id,
   questions: z.array(z.object({
@@ -325,10 +336,19 @@ export const faqSchema = z.object({
     /** For `play`: the experience to replay. Shown only where it exists and the person may see it. */
     experience: id.optional(),
     /** For `ask`: what is sent, when it differs from what is shown. */
-    prompt: copySchema.optional()
+    prompt: copySchema.optional(),
+    eligibility: z.object({
+      capabilities: z.array(z.string().max(120)).max(12).default([]),
+      /** Each entry is required; an entry may be a|b. */
+      permissions: z.array(z.string().max(200)).max(8).default([]),
+      when: conditions.optional()
+    }).strict().optional(),
+    when: conditions.optional()
   }).strict().superRefine((value, context) => {
     if (value.action === "play" && !value.experience) context.addIssue({ code: z.ZodIssueCode.custom, message: `${value.id} plays nothing.` });
-  })).min(1).max(8)
+  })).min(1).max(FAQS_TOTAL).superRefine((value, context) => {
+    if (value.filter((question) => question.when === undefined).length > FAQS_SHOWN) context.addIssue({ code: z.ZodIssueCode.custom, message: `At most ${FAQS_SHOWN} questions can show whatever is open; give the others a \`when\`.` });
+  })
 }).strict();
 export type TabFaqs = z.infer<typeof faqSchema>;
 

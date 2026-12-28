@@ -7,14 +7,14 @@ import { evaluateConditions } from "../work/conditions.js";
 import { createHash } from "node:crypto";
 import { appendAgentMessage, listAgentMessages } from "../agents/storage.js";
 import { chooseVariant, regionForState, sizeTierFor, unitIdFor, type ChooserContext } from "./chooser.js";
-import { EVENT_TYPES, FINISH_STEP, isTourKind, placeSchema, selectionsSchema, type Copy, type ExperienceDefinition, type ExperienceStep, type GuidedEventType } from "./contracts.js";
-import { experience, guidedSource, listExperiences, tabFaqs } from "./registry.js";
+import { EVENT_TYPES, FINISH_STEP, isTourKind, placeSchema, selectionsSchema, type Copy, type ExperienceDefinition, type ExperienceStep, type GuidedEventType, type TabFaqs } from "./contracts.js";
+import { experience, guidedFacts, guidedSource, listExperiences, tabFaqs } from "./registry.js";
 import { lastEvent, listProgress, readProgress, recordEvent, wasExposed, writeProgress, type Progress } from "./store.js";
 import { ensureGuidedSources } from "./sources.js";
 import { checkSetupStepGraph, injectedStep, missingSetupSteps, setupStep, setupStepsVersion, type SatisfactionCache } from "./setup-steps.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import { industrySetsFor } from "../company-profile/catalog.js";
-import { SETUP_STEP_EXPERIENCE_PREFIX } from "./library-checks.js";
+import { conditionFields, SETUP_STEP_EXPERIENCE_PREFIX } from "./library-checks.js";
 import { introductionRequested } from "../platform/flag-introductions.js";
 import { decodeGuidedSteps, flowHash, GUIDED_STEPS_V1_DECODER } from "../flows/decode/guided-steps-v1.js";
 import { readGlobal } from "../platform/storage.js";
@@ -103,6 +103,27 @@ async function eligible(definition: ExperienceDefinition, ctx: PlatformAuthConte
   if (!(await allowed(ctx, definition.eligibility))) return false;
   if (definition.introduces && !(await introductionRequested(ctx.orgId, definition.introduces, (await readGlobal(ctx.orgId)).data, object(ctx.organization).created_at))) return false;
   return !definition.eligibility.when || evaluateConditions(definition.eligibility.when, chooser as unknown as Record<string, unknown>);
+}
+
+/**
+ * A tab's questions this person may have (GP-748): those that play something they can play, and those whose
+ * `eligibility` holds. `eligibility` stays here; `when` goes with the question, because the page decides it.
+ */
+export async function questionsFor(faqs: TabFaqs, ctx: PlatformAuthContext, chooser: ChooserContext, playable: Set<string>) {
+  const facts: Record<string, unknown> = {};
+  for (const name of new Set(faqs.questions.flatMap((question) => conditionFields(question.eligibility?.when)).map((field) => field.split(".")[0]!))) {
+    const read = guidedFacts(name);
+    // Facts that cannot be read leave their questions out, as an unknown value would.
+    if (read) facts[name] = await read(ctx).catch((error) => { console.warn(`[guided-experiences] ${name} facts: ${(error as Error).message}`); return {}; });
+  }
+  const out: Omit<TabFaqs["questions"][number], "eligibility">[] = [];
+  for (const { eligibility, ...question } of faqs.questions) {
+    if (question.action === "play" && !playable.has(question.experience!)) continue;
+    if (!(await allowed(ctx, eligibility))) continue;
+    if (eligibility?.when !== undefined && !evaluateConditions(eligibility.when, { ...chooser, ...facts })) continue;
+    out.push(question);
+  }
+  return out;
 }
 
 function nextOf(step: ExperienceStep) { return step.next ?? null; }
@@ -262,7 +283,7 @@ export async function availableExperiences(ctx: PlatformAuthContext, surface: { 
   const dev = await guidedDevAccess(ctx);
   return {
     experiences: out, reveals,
-    faqs: faqs ? { tab: faqs.tab, questions: faqs.questions.filter((question) => question.action !== "play" || playable.has(question.experience!)) } : null,
+    faqs: faqs ? { tab: faqs.tab, questions: await questionsFor(faqs, ctx, chooser, playable) } : null,
     ...(Object.keys(overrides).length ? { copy_overrides: overrides } : {}),
     ...(dev.editor ? { dev: { editor: true, experiences: listExperiences().map((definition) => ({ id: definition.id, title: definition.title, kind: definition.kind, scope: definition.scope, status: devStatus(rows.find((row) => row.experience_id === definition.id && row.subject_id === subjectFor(definition, ctx))) })) } } : {})
   };

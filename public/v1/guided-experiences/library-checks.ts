@@ -33,6 +33,15 @@ export function entryMissing(registries: RegistryChecks, kind: string, id: strin
   return libraryEntries(kind).length > 0 && !registries.entry(kind, id);
 }
 
+/** The field paths a condition reads, in either spelling (work/conditions.ts). */
+export function conditionFields(value: unknown): string[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const entry = value as Record<string, unknown>, members = Array.isArray(entry.rules) ? entry.rules : Array.isArray(entry.conditions) ? entry.conditions : null;
+  if (members) return members.flatMap(conditionFields);
+  const field = typeof entry.field === "string" ? entry.field : typeof entry.path === "string" ? entry.path : "";
+  return field && ("operator" in entry || "value" in entry) ? [field] : Object.keys(entry);
+}
+
 /** An experience id: an entry, or the experience every setup step is also played as (`setup_step.<step id>`). */
 export function experienceMissing(registries: RegistryChecks, id: string, self = "") {
   if (id === self) return false;

@@ -76,6 +76,20 @@ export function phoneChannels(registration: RegistrationState, callsOn: boolean,
   return { texts: registration === "approved" ? "ready" : waiting, calls: callsOn || !voiceFeature ? "ready" : waiting };
 }
 
+/**
+ * Each channel in one word for a suggested question's condition (guided facts `comms`, GP-748): `off`, or `ready`, or
+ * what is left to do (`setup`, `pending`, `attention`). With FirstMate calling off, calls are made on the person's own
+ * phone and logged, so `calls` is ready; `calling` says whether calls run through FirstMate.
+ */
+export async function commsChannelFacts(orgId: string) {
+  const [sms, email, chat, voiceFeature, settings, numbers, registration] = await Promise.all([
+    isCapabilityEnabled(orgId, "comms.sms"), isCapabilityEnabled(orgId, "comms.email"), isCapabilityEnabled(orgId, "apps.live_chat"), isCapabilityEnabled(orgId, "comms.voice"),
+    voiceSettings(orgId), voice.resources(orgId, "number"), developmentCallStatus(orgId).then((development) => phoneRegistration(orgId, development))
+  ]);
+  const channels = phoneChannels(registration, settings.enabled === true && numbers.some((number) => number.status === "active"), voiceFeature);
+  return { texts: sms ? channels.texts : "off", calls: channels.calls, email: email ? "ready" : "off", chat: chat ? "ready" : "off", calling: voiceFeature ? channels.calls : "off" };
+}
+
 function requireManager(ctx: PublicationContext) {
   if (!ctx.auth || ctx.auth.orgId !== ctx.organizationId || !hasPermission(ctx.auth, "manage_company_settings")) {
     throw forbidden("comms_setup_denied", "Company settings access is required to set up communications.");
