@@ -23,8 +23,9 @@ import { readOrganization } from "../platform/storage.js";
 import { deliverableEmailAddress } from "../email/engine.js";
 import { createSmsRegistrationDraft, normalizePhone, normalizeWebsite, profileValidation, smsOrganizationContact, updateSmsRegistrationDraft, validateCampaignContent } from "../messaging/api.js";
 import { hostedSmsPolicyUrls } from "../messaging/policy_pages.js";
+import { smsAgreementStatus } from "../messaging/registration_agreement.js";
 import { smsRegistrationIsLive } from "../messaging/registration_mode.js";
-import { BRAND_DEFAULTS, consentAttestation, methodsOf, OPT_IN_METHODS, purposesOf, SMS_PURPOSES, writtenCampaign, type WordingKey } from "../messaging/registration_wording.js";
+import { BRAND_DEFAULTS, methodsOf, OPT_IN_METHODS, purposesOf, SMS_PURPOSES, writtenCampaign, type WordingKey } from "../messaging/registration_wording.js";
 import { findSmsComplianceProfiles, type SmsComplianceProfile } from "../messaging/storage.js";
 import { smsRegistrationState, startCommsSetup } from "./setup.js";
 
@@ -218,6 +219,8 @@ export async function smsSetupStatus(ctx: PlatformAuthContext) {
   });
   const samples = ["sample1", "sample2", "sample3", "sample4", "sample5"].map((key) => clean(campaign[key])).filter(Boolean);
   const ein = clean(brand.ein).replace(/\D/g, "");
+  // What the company filled in is saved when the person submits, so what they read on Review already has it.
+  const filling = !sent && pieces.some((piece) => piece.state === "confirm");
   return {
     on, simulated: !smsRegistrationIsLive(ctx.orgId), state, registration_id: clean(profile?.id),
     pieces, next: pieces.find((piece) => piece.state !== "done")?.id || "",
@@ -231,7 +234,8 @@ export async function smsSetupStatus(ctx: PlatformAuthContext) {
     },
     from_company: fromCompany.map((key) => FIELD_OF[key] || key).filter(Boolean),
     number, plan, review,
-    attestation: consentAttestation(campaign), agreed: storedCampaign.messageFlowConfirmed === true
+    // Everything the registration sends, shown on Review above the one checkbox; agreeing is the person's, in the widget.
+    agreement: profile ? smsAgreementStatus((filling ? { ...draft, sms_agreement: (profile as Record<string, unknown>).sms_agreement } : profile) as SmsComplianceProfile) : null
   };
 }
 export type SmsSetupStatus = Awaited<ReturnType<typeof smsSetupStatus>>;

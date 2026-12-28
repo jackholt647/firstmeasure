@@ -1012,6 +1012,16 @@ automatically only through a registered social publisher
 (`social/publishers.ts`) for a connected account, and every other network stays
 manual. Run `tests/meta-connections.test.ts` for changes here.
 
+## Texting compliance
+
+Read [texting compliance](docs/architecture/sms-compliance.md) before adding anything that texts a customer, a default
+or template with a text in it, or changing the texting registration, STOP and START, or consent. Every text goes through
+`sendCommunication`; a number that opted out is refused everywhere (`sms_opted_out`), and the first text to a number gets
+the opt-out line on the server. No default has words that go out in a business's name: it ships empty and nothing is sent
+until the business writes it. Everything a registration sends is in the agreement document the business ticks one box for;
+submitting without it is refused. Run `tests/sms-opt-out.test.ts`, `tests/sms-own-words.test.ts` and
+`tests/sms-setup.test.ts` for changes here.
+
 ## Realtime: one stream per page
 
 Read [realtime](docs/architecture/realtime.md) before adding anything that

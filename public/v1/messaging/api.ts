@@ -32,6 +32,7 @@ import {
 } from "./communications_service.js";
 import { renderCommunicationsDeveloperPage } from "./developer_page.js";
 import { deliverableEmailAddress, orgPublicEmailAddress, organizationContactEmail } from "../email/engine.js";
+import { campaignEvidenceUrls, campaignMessageFlow, campaignOptInMethods, requireSmsAgreement, smsAgreementDocument, storedSmsAgreement } from "./registration_agreement.js";
 import { hostedSmsPolicyProblems, isHostedSmsPolicyUrl, renderHostedSmsPolicyPage, SMS_POLICY_PAGES, usesHostedSmsPolicies, withHostedSmsPolicyLinks } from "./policy_pages.js";
 import { createSmsGroup, groupPage, readGroup, groupProjection, sendSmsGroup, sendGroupSchema, replySmsGroupPrivately, privateReplySchema } from "./group_service.js";
 import { smsGroup } from "./group_mms.js";
@@ -59,6 +60,7 @@ import {
   type JsonObject,
   type SmsComplianceProfile
 } from "./storage.js";
+import { contactChannelStatus, smsStatus, stopWaitingTexts } from "./opt_out.js";
 import { refreshParentMessageStatus, startSmsDeliveryWorker, stopSmsDeliveryWorker } from "./delivery_worker.js";
 import { isTelnyxWebhookPublicKeyValid, startTelnyxWebhookInbox, storeTelnyxWebhook, verifyTelnyxWebhook } from "./telnyx_webhooks.js";
 
@@ -722,28 +724,6 @@ function smsNoThirdPartyMarketingSharing(value: unknown) {
   const disclosure = cleanText(value);
   return /\bnot\s+(?:sell\s+or\s+)?share\b[^.]{0,160}\b(?:mobile|phone|SMS|opt[ -]?in)\b[^.]{0,160}\bthird[ -]?part/i.test(disclosure)
     || /\b(?:mobile|phone|SMS|opt[ -]?in)\b[^.]{0,160}\b(?:will|is|are)\s+not\s+(?:be\s+)?(?:sold\s+or\s+)?shared\b[^.]{0,160}\bthird[ -]?part/i.test(disclosure);
-}
-
-function campaignOptInMethods(campaign: JsonObject) {
-  const values = Array.isArray(campaign.optInMethods) ? campaign.optInMethods : [campaign.optInMethod];
-  return [...new Set(values.map(cleanText).filter(Boolean))];
-}
-
-function campaignEvidenceUrls(campaign: JsonObject) {
-  return Array.isArray(campaign.optInEvidence) ? campaign.optInEvidence.map(item => cleanText(asObject(item).url)) : cleanText(campaign.optInEvidenceUrl) ? [cleanText(campaign.optInEvidenceUrl)] : [];
-}
-
-function campaignMessageFlow(campaign: JsonObject) {
-  if (!["LOW_VOLUME", "SOLE_PROPRIETOR"].includes(cleanText(campaign.usecase).toUpperCase())) return cleanText(campaign.messageFlow);
-  return [
-    cleanText(campaign.messageFlow),
-    `Opt-in methods: ${campaignOptInMethods(campaign).map(method => method.replace(/_/g, " ")).join(", ")}.`,
-    cleanText(campaign.keywordLocationUrl) ? `Keyword advertisement: ${cleanText(campaign.keywordLocationUrl)}.` : "",
-    cleanText(campaign.optInLocationUrl) ? `Opt-in location: ${cleanText(campaign.optInLocationUrl)}.` : "",
-    campaignEvidenceUrls(campaign).length ? `Public opt-in evidence: ${campaignEvidenceUrls(campaign).join(", ")}.` : "",
-    `Exact recipient-facing SMS consent language: ${cleanText(campaign.optInDisclosure)}`,
-    `Privacy Policy: ${cleanText(campaign.privacyPolicyLink)}. SMS Terms: ${cleanText(campaign.termsAndConditionsLink)}.`
-  ].filter(Boolean).join(" ");
 }
 
 function validateCampaignDraft(campaignInput: JsonObject, liveRegistration = LIVE_MODE()) {
@@ -1655,6 +1635,10 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
         throw badRequest("marketing_consent_disclosure_required", "Marketing consent evidence must include the disclosure text, consent timestamp, and confirmation that consent was not a condition of purchase.");
       }
     }
+    // Someone who texted STOP comes back only by texting START: the provider keeps blocking them until then.
+    if (input.status === "opted_in" && ["inbound_stop", "provider_block"].includes((await smsStatus(orgId, [phoneNumber])).source)) {
+      throw conflict("sms_start_required", "This person opted out by text. They can get texts again after they text START to your number.");
+    }
     const consent = (await upsertSmsConsent({
       organization_id: orgId,
       phone_number: phoneNumber,
@@ -1670,8 +1654,20 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
         recorded_from_ip: request.ip
       }
     }));
+    if (input.status === "opted_out") await stopWaitingTexts(orgId, phoneNumber, "firstmate");
     reply.code(201);
     return { ok: true, consent };
+  });
+
+  // Whether these numbers can be texted, before there is a conversation: `sms_status` for all of them together (the
+  // same shape a conversation carries), and each one's texts and calls.
+  app.get("/organizations/:orgId/sms/status", async (request) => {
+    const orgId = param(request.params, "orgId");
+    await requirePlatformAuth(request, { orgId, permission: "view_comms|send_comms|send_communications|manage_communications|manage_projects|manage_sales|manage_company_settings" });
+    const query = asObject(request.query);
+    const phoneNumbers = [...new Set(cleanText(query.phone_numbers || query.phone_number).split(",").filter((value) => value.trim()).map((value) => normalizePhone(value)))];
+    if (!phoneNumbers.length || phoneNumbers.length > 20 || phoneNumbers.some((value) => !value)) throw badRequest("invalid_phone_number", "Enter valid phone numbers.");
+    return { ok: true, sms_status: await smsStatus(orgId, phoneNumbers), numbers: await Promise.all(phoneNumbers.map((phoneNumber) => contactChannelStatus(orgId, phoneNumber))) };
   });
 
   app.get("/organizations/:orgId/sms/consent-events", async (request) => {
@@ -2362,6 +2358,22 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     return { ok: true, profile: publicSmsComplianceProfile(updated) };
   });
 
+  // The one checkbox on Review: agreeing to everything the registration sends, exactly as it was shown (its hash).
+  app.post("/organizations/:orgId/sms/compliance-profiles/:profileId/agreement", async (request) => {
+    const orgId = param(request.params, "orgId");
+    const ctx = await requireSmsSettingsAccess(request, orgId, true);
+    const body = z.object({ hash: z.string().trim().min(1).max(128), agreed: z.literal(true) }).strict().parse(request.body ?? {});
+    const { profile } = await profileForRequest(orgId, param(request.params, "profileId"));
+    const mutation = await mutateSmsComplianceProfileAtomically(profile, (current) => {
+      const document = smsAgreementDocument(current);
+      if (document.hash !== body.hash) throw conflict("sms_agreement_changed", "The registration changed since this page showed it. Read it again and agree.", { agreement_hash: document.hash });
+      if (storedSmsAgreement(current)?.hash === document.hash) return { result: null };
+      const agreement = { ...document, user_id: ctx.userId, ip: request.ip, agreed_at: new Date().toISOString() };
+      return { event: { type: "sms_agreement_accepted", ...agreement }, patch: { sms_agreement: agreement }, result: null };
+    });
+    return { ok: true, profile: publicSmsComplianceProfile(mutation.profile) };
+  });
+
   app.post("/organizations/:orgId/sms/compliance-profiles/:profileId/submit-brand", async (request) => {
     const orgId = param(request.params, "orgId");
     const ctx = await requireSmsSettingsAccess(request, orgId, true);
@@ -2378,6 +2390,8 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
       const saved = await updateSmsComplianceProfile(profile, { validation: profileValidation(profile) });
       return { ok: true, dry_run: true, payload, profile: publicSmsComplianceProfile(saved) };
     }
+    // Nothing goes to the carriers that the business has not read and agreed to (registration_agreement.ts).
+    const agreement = requireSmsAgreement(profile);
     const submissionContext = brandSubmissionContext(profile, payload);
     const { existingBrandId, operationType } = submissionContext;
     const correctingExistingBrand = submissionContext.correcting;
@@ -2451,7 +2465,7 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
           type: correctingExistingBrand ? "brand_updated" : reconciledBrandResponse ? "brand_submission_reconciled" : "brand_submitted",
           provider: "telnyx",
           mock: isMock,
-          attestation: { user_id: ctx.userId, ip: request.ip, disclosure_version: cleanText(asObject(profile.campaign).standardizationVersion || "firstmate-crm-10dlc-v2") },
+          attestation: { user_id: ctx.userId, ip: request.ip, disclosure_version: cleanText(asObject(profile.campaign).standardizationVersion || "firstmate-crm-10dlc-v2"), agreement_hash: agreement.hash, agreement_version: agreement.version, agreed_by: agreement.user_id, agreed_at: agreement.agreed_at },
           request: payload,
           response: responseData
         },
@@ -2555,7 +2569,19 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     return { ok: true, profile: publicSmsComplianceProfile(saved) };
   });
 
-  const submitCampaignHandler = async (request: FastifyRequest, bodyOverride?: JsonObject) => {
+  /**
+   * The agreement this campaign goes out under. One already with the carriers is only being read again. A business that
+   * confirmed its registration before agreements were kept, and is waiting for the campaign to follow by itself, is not
+   * stopped halfway; submitting anything new or again asks for one.
+   */
+  const campaignAgreement = (profile: SmsComplianceProfile, automatic: boolean) => {
+    const campaign = asObject(profile.campaign);
+    if (cleanText(asObject(profile.provider_refs).telnyx_campaign_id) && !/failed|rejected|expired/.test(cleanText(profile.campaign_status).toLowerCase())) return storedSmsAgreement(profile);
+    if (automatic && !storedSmsAgreement(profile) && campaign.messageFlowConfirmed === true && profile.events.some((event) => asObject(event).type === "brand_submitted" && asObject(event).attestation)) return null;
+    return requireSmsAgreement(profile);
+  };
+
+  const submitCampaignHandler = async (request: FastifyRequest, bodyOverride?: JsonObject, automatic = false) => {
     const orgId = param(request.params, "orgId");
     const ctx = await requireSmsSettingsAccess(request, orgId, true);
     const body = objectBodySchema.parse(bodyOverride ?? request.body ?? {});
@@ -2600,6 +2626,7 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
         profile: publicSmsComplianceProfile(saved)
       });
     }
+    campaignAgreement(profile, automatic);
     if (!isMock) {
       const contentValidation = validateCampaignContent(profile);
       if (!contentValidation.ok) throw badRequest("campaign_content_noncompliant", "The campaign content does not meet FirstMate SMS compliance requirements.", { issues: contentValidation.issues });
@@ -2658,6 +2685,8 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
       }
       await verifyCampaignPolicyUrls(profile);
     }
+    // Read again: the words may have changed while the pages and replies were checked.
+    const agreement = campaignAgreement(profile, automatic);
     submissionContext = campaignSubmissionContext(profile);
     payload = submissionContext.payload;
     let campaignOperation: Awaited<ReturnType<typeof beginProviderOperation>> | null = (await beginProviderOperation({
@@ -2766,7 +2795,7 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
           qualification: qualification ? providerData(qualification) : null,
           qualification_error: qualificationError,
           response: providerData(response),
-          attestation: { user_id: ctx.userId, ip: request.ip, disclosure_version: cleanText(asObject(profile.campaign).standardizationVersion || "firstmate-crm-10dlc-v2") }
+          attestation: { user_id: ctx.userId, ip: request.ip, disclosure_version: cleanText(asObject(profile.campaign).standardizationVersion || "firstmate-crm-10dlc-v2"), ...(agreement ? { agreement_hash: agreement.hash, agreement_version: agreement.version, agreed_by: agreement.user_id, agreed_at: agreement.agreed_at } : {}) }
         },
         patch: {
           ...campaignSubmissionProfilePatch(profile, submissionContext, telnyxCampaignId, providerId(response, ["tcrCampaignId"])),
@@ -3306,7 +3335,7 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
       && !cleanText(asObject(saved.provider_refs).telnyx_campaign_id)
       && !/failed|rejected|suspended|expired/.test(cleanText(saved.campaign_status).toLowerCase())) {
       try {
-        const submitted = await submitCampaignHandler(request, { submit: true });
+        const submitted = await submitCampaignHandler(request, { submit: true }, true);
         saved = (await profileForRequest(orgId, saved.id)).profile;
         if (!asObject(submitted).submitted) throw new Error("Automatic campaign submission did not complete.");
       } catch (error) {

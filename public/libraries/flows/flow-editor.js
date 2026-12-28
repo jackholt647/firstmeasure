@@ -566,7 +566,8 @@
         if (structured) return `<label class="fme-f"><span>${esc(title)}</span><textarea class="code" rows="2" data-path="${at}" data-type="json" ${dis}>${esc(value === undefined ? '' : JSON.stringify(value))}</textarea>${issueHtml(at)}</label>`;
         if (Array.isArray(prop.enum)) return `<label class="fme-f"><span>${esc(title)}</span><select data-path="${at}" ${dis}><option value=""></option>${prop.enum.map((option) => `<option ${option === value ? 'selected' : ''}>${esc(option)}</option>`).join('')}</select></label>`;
         const long = prop['x-control'] === 'template_long_text' || name === 'text' || name === 'message' || name === 'body';
-        return `<label class="fme-f"><span>${esc(title)}</span>${long ? `<textarea rows="3" data-path="${at}" data-copy data-words ${dis}>${esc(words(value ?? ''))}</textarea>${templateChips(at)}` : `<input type="text" data-path="${at}" value="${esc(value ?? '')}" ${dis}>`}${issueHtml(at)}</label>`;
+        const smsWords = name === 'text' && automation === 'communications.sendSms.v1';
+        return `<label class="fme-f"><span>${esc(title)}</span>${long ? `<textarea rows="3" data-path="${at}" data-copy data-words ${smsWords ? `placeholder="${esc(L('se_text_unwritten', 'Write your text. Nothing is sent until you do.'))}"` : ''} ${dis}>${esc(words(value ?? ''))}</textarea>${templateChips(at)}` : `<input type="text" data-path="${at}" value="${esc(value ?? '')}" ${dis}>`}${issueHtml(at)}</label>`;
       }).join('');
     }
 

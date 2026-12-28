@@ -191,7 +191,9 @@ async function sendDelivery(row:Json){
    const result=await sendPlatformTransactionalEmail({to:address,subject:String(note.title),textBody:String(note.body),tag:'sms-registration-approved',metadata:{organization_id:org,notification_id:String(note.id),delivery_id:String(row.id)}});
    return {status:result.ok?'accepted':result.skipped?'unavailable':'failed',result};
   }
-  const {sendCommunication}=await import('../../messaging/communications_service.js');const {sendCommunicationSchema}=await import('../../messaging/schemas.js');
+  const {sendCommunication,normalizeAddress}=await import('../../messaging/communications_service.js');
+  if(method==='sms'&&(await (await import('../../messaging/opt_out.js')).optedOutNumbers(org,[normalizeAddress('sms',address)])).length)return {status:'unavailable',reason:'This person opted out of texts'};
+  const {sendCommunicationSchema}=await import('../../messaging/schemas.js');
   const result=await sendCommunication(org,sendCommunicationSchema.parse({channel:method,branch_id:note.branch_id,recipients:[{address}],content:{subject:note.title,text:note.body||note.title},source:{type:'notification',id:note.id},idempotency_key:String(row.id)}),{branchId:auth.branchId});
   return {status:obj(result.message).status==='failed'?'failed':'accepted',result};
  }

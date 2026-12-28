@@ -18,7 +18,7 @@
 // GP-177: each kind also asks how it is booked: by the hour (at an exact time, or within an arrival window of a length
 // that starts at the kind's own, 4 hours for a repair) or by the day (how many days one takes). The answers start from
 // how its type is booked now (appointment-setup.status `timing`), so a change made in Settings is what it shows.
-import { commsAction, setUpTexting, textingReady } from './texting-setup.js?v=20261218-gp676e';
+import { commsAction, setUpTexting, textingReady } from './texting-setup.js?v=20261228-gp747';
 const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
@@ -138,6 +138,8 @@ export function mount(el, ctx, lifted = ''){
   ctx.place?.keep?.(() => ({ page: pages()[page], kinds }));
   // The kind a lifted copy of the per-kind step is about (ctx.item, the step repeated per kind).
   const itemKey = clean(ctx.item?.key);
+  // Which of the two texts the business has written words for (nothing is sent without them).
+  let written = {};
   let alive = true, busy = false, page = 0, kinds = [], every = [], labels = {}, categories = {}, comms = null, textingOffered = false, noSales = false, registration = null, workforce = '';
   // Crews and subcontractors are named by the terminology system ("crew" is not a platform word).
   const word = (path, fallback) => clean(window.PlatformTerminology?.get?.(path, fallback) || window.Portal?.terminology?.get?.(path, fallback)) || fallback;
@@ -184,7 +186,7 @@ export function mount(el, ctx, lifted = ''){
   function drawKind(at){
     const kind = kinds[at];
     title(kind.label);
-    const toggle = (name, label, hint) => `<button type="button" class="gxa-toggle" role="switch" data-gxa-toggle="${name}" aria-checked="${!!kind[name]}"><span><strong>${esc(label)}</strong><small>${esc(hint)}</small></span><i class="gxa-switch" aria-hidden="true"></i></button>`;
+    const toggle = (name, label, hint) => `<button type="button" class="gxa-toggle" role="switch" data-gxa-toggle="${name}" aria-checked="${!!kind[name]}"><span><strong>${esc(label)}</strong><small>${esc(written[name] === false ? L('gx_appt_text_unwritten', 'Write this text in Settings › Scheduling. Nothing is sent until you do.') : hint)}</small></span><i class="gxa-switch" aria-hidden="true"></i></button>`;
     const chips = kinds.map((entry, index) => `<span class="gxa-chip" data-state="${index === at ? 'current' : index < at ? 'done' : 'next'}">${index < at ? '<i class="fas fa-check" aria-hidden="true"></i>' : ''}${esc(entry.label)}</span>`).join('');
     el.innerHTML = `<div class="gxa" data-gxa-kind="${esc(kind.id)}">
       ${kinds.length > 1 ? `<div class="gxa-kinds" aria-hidden="true">${chips}</div>` : ''}
@@ -441,6 +443,7 @@ export function mount(el, ctx, lifted = ''){
     every = array(catalog.attendees).map((entry) => entry.id);
     noSales = status.no_sales === true;
     workforce = clean(status.workforce);
+    written = object(status.texts_written);
     every = every.filter(hasTeam);
     const offerOf = new Map(array(catalog.kinds).map((entry) => [entry.id, array(entry.offer)]));
     kinds = array(status.kinds).map((kind) => {

@@ -4,6 +4,7 @@
 // conversation threading; and powers the dev simulator that exercises the
 // whole inbound path while providers are in capture mode.
 
+import { randomUUID } from "node:crypto";
 import { badRequest } from "../platform/errors.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import {
@@ -22,6 +23,7 @@ import {
   updateMessageRecord
 } from "../messaging/communications_storage.js";
 import { publishWorkCommunicationEvent, sendCommunication } from "../messaging/communications_service.js";
+import { applyInboundKeyword, conversationNumbers, inboundSmsKeyword, smsStatus, smsStatuses } from "../messaging/opt_out.js";
 import { validateSmsImage } from "./sms-images.js";
 import { ensureOrgEmailInbox, sendEngineEmail, normalizeEmailAddress } from "../email/engine.js";
 import { processInboundEmail } from "../email/inbound.js";
@@ -368,6 +370,9 @@ export async function orgCommsInboxPage(orgId: string, options: OrgCommsInboxOpt
     }
     return projectTitles.get(projectId) || "";
   };
+  const texting = found.filter((entry) => entry.channel === "sms");
+  const statuses = await smsStatuses(orgId, texting.map((entry) => conversationNumbers(entry.conversation)));
+  const smsStatusOf = new Map(texting.map((entry, index) => [entry.conversation, statuses[index]]));
   for (const { conversation, channel, sort_at, last_message_id, last_inbound_at } of found) {
     const lastRecord = lastMessages.get(last_message_id);
     const last = lastRecord ? commsMessageView(lastRecord) : null;
@@ -385,6 +390,7 @@ export async function orgCommsInboxPage(orgId: string, options: OrgCommsInboxOpt
       contact_name: cleanText(customer.name),
       contact_address: cleanText(customer.address || customer.email || customer.phone),
       participants: participants.filter(participant=>cleanText(participant.type)!=='internal').map(participant=>({name:cleanText(participant.name),address:cleanText(participant.address || participant.phone),contact_id:cleanText(participant.contact_id)})),
+      ...(channel === "sms" ? { sms_status: smsStatusOf.get(conversation) } : {}),
       last_message: last,
       last_message_at: conversation.last_message_at || last?.created_at || conversation.updated_at,
       sort_at
@@ -413,10 +419,10 @@ export async function orgConversationDetail(orgId: string, conversationId: strin
   const messages = (await listMessageRecords(orgId, { conversation_id: conversationId, limit: 500 }))
     .map(commsMessageView)
     .reverse();
-  const inbound=messages.filter(m=>m.direction==='inbound').at(-1);
   const projectId = cleanText(conversation.project_id);
   const project = projectId ? await readDocument(orgId, "projects", projectId).then((document) => asObject(document.data)).catch(() => ({} as Json)) : {};
-  return { ...conversation, project_title: cleanText(project.title || project.name || project.customer_name || project.address), ...(await incomingWorkflow(orgId,'conversation',conversationId,cleanText(inbound?.created_at),'',{status:conversation.status})),channel: conversationChannel(conversation) || cleanText(messages[messages.length - 1]?.channel), pending_draft: await pendingDraft(orgId, conversationId, messages), messages };
+  const inbound=messages.filter(m=>m.direction==='inbound').at(-1), channel = conversationChannel(conversation) || cleanText(messages[messages.length - 1]?.channel);
+  return { ...conversation, project_title: cleanText(project.title || project.name || project.customer_name || project.address), ...(await incomingWorkflow(orgId,'conversation',conversationId,cleanText(inbound?.created_at),'',{status:conversation.status})),channel, ...(channel === "sms" ? { sms_status: await smsStatus(orgId, conversationNumbers(conversation)) } : {}), messages };
 }
 
 // ---------------------------------------------------------------------------
@@ -594,6 +600,7 @@ export async function projectSmsConversation(orgId: string, _branchId: string, p
       return {
         id: conversation.id,
         status: conversation.status,
+        sms_status: await smsStatus(orgId, conversationNumbers(conversation)),
         participants,
         message_count: messages.length,
         last_message: messages.length ? commsMessageView(messages[0]!) : null,
@@ -608,6 +615,8 @@ export async function projectSmsConversation(orgId: string, _branchId: string, p
   return {
     conversation: conversation || null,
     contact_phone: contact?.phone || "",
+    // Who the next text goes to: the open conversation's people, or the contact when there is none yet.
+    sms_status: conversation?.sms_status || await smsStatus(orgId, contact?.phone ? [contact.phone] : []),
     contact_name: contact?.name || "",
     contacts: contact ? contact.contacts.map(projectRecipientView) : [],
     conversations,
@@ -801,7 +810,8 @@ export async function simulateProjectInbound(
     name: contact.name,
     contact_id: contact.contact_id
   }, "");
-  const now = new Date().toISOString();
+  const now = new Date().toISOString(), keyword = inboundSmsKeyword(input.text);
+  await applyInboundKeyword({ organization_id: orgId, phone_number: fromPhone, keyword, text: input.text, event_id: randomUUID(), occurred_at: now, provider: "simulation" });
   const created = (await createMessageRecord({
     organization_id: orgId,
     branch_id: branchId,
@@ -815,7 +825,7 @@ export async function simulateProjectInbound(
     recipients: [{ address: "+15555550100", type: "to" }],
     context: { project_id: projectId, ...(contact.contact_id ? { contact_id: contact.contact_id } : {}) },
     source: { type: "webhook", id: "simulation" },
-    metadata: { transport_mode: "capture", simulated: true },
+    metadata: { transport_mode: "capture", simulated: true, keyword },
     delivered_at: now,
     created_by_user_id: cleanText(ctx?.userId)
   }));

@@ -129,10 +129,12 @@ test("feedback system: settings, request send, public rating, review routing", a
   assert.equal(initial.settings.review.mode, "threshold");
   assert.equal(initial.settings.delivery.trigger, "workflow");
   assert.equal(initial.settings.messages.portal_title, "How did we do?");
+  assert.equal(initial.settings.messages.sms_text, "", "the company writes its own text");
 
   // Save settings: 4-star threshold with a Google destination.
   const saved = await owner.request("PUT", settingsUrl, {
     ...initial.settings,
+    messages: { ...initial.settings.messages, sms_text: "How did we do, {{customer_first_name}}? {{link}}" },
     review: {
       ...initial.settings.review,
       threshold: 4,
@@ -493,8 +495,10 @@ test("asking one customer for a review before feedback is set up runs the quick 
   const needs = first.needs[0];
   assert.equal(needs.subflow, "feedback");
   assert.match(needs.default_opening, /isn't set up yet/);
-  assert.match(needs.default_opening, /Robin/, "the opening shows the text as the customer gets it");
-  assert.ok(needs.suggested_replies.includes("Just send it as is"));
+  assert.match(needs.default_opening, /Robin.*What should the text say\?/, "nobody wrote a text for them: the opening asks for their words");
+  assert.ok(needs.suggested_replies.includes("Draft one for me"), "a draft only when asked for");
+  await tool("feedback_settings_save").execute(run(), { messages: { sms_text: "How did we do, {{customer_first_name}}? {{link}}" } });
+
   // The quick setup never asks when requests go out: that is the full setup's automation step.
   assert.ok(needs.steps.every((step: string) => !/feedback_timing_set/.test(step)), needs.steps.join("\n"));
   assert.ok(needs.steps.some((step: string) => /public review/i.test(step)));

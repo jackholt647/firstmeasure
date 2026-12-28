@@ -12,6 +12,7 @@ import {
   commitAppointmentReschedule,
   effectiveCustomerSchedulingPolicy,
   holdAppointmentSlot,
+  rescheduleWords,
   readSchedulingAvailabilitySettings
 } from "./availability.js";
 
@@ -37,6 +38,7 @@ function senderContactKey(message: JsonObject) {
 }
 
 async function sendWorkflowMessage(orgId: string, branchId: string, projectId: string, message: JsonObject, text: string) {
+  if (!text) return null;
   if (cleanText(message.channel) === "sms") {
     return await sendProjectSms(orgId, branchId, projectId, {
       text,
@@ -75,13 +77,16 @@ export async function handleInboundReschedulingResponse(orgId: string, branchIdV
   const contactKey = senderContactKey(messageValue);
   if (!contactKey) return null;
   const text = messageText(messageValue);
+  const reply = await rescheduleWords(orgId, settings.self_service.default_policy, cleanText(messageValue.channel));
+  // By text only the business's own words go out, these two lines included.
+  const ownWords = channel === "sms" && reply.slot_prompt !== settings.self_service.default_policy.messages.slot_prompt;
   const existing = (await activeRescheduleSession(orgId, contactKey)) as JsonObject | null;
   const choice = /^\s*([1-9])\s*[.)]?\s*$/.exec(text)?.[1];
   if (existing && choice) {
     const options = asArray(existing.options).map(asObject);
     const selected = options[Number(choice) - 1];
     if (!selected) {
-      await sendWorkflowMessage(orgId, branchId, projectId, messageValue, `Please reply with a number from 1 to ${options.length}.`);
+      await sendWorkflowMessage(orgId, branchId, projectId, messageValue, ownWords ? reply.slot_prompt || "" : `Please reply with a number from 1 to ${options.length}.`);
       return { handled: true, state: "invalid_choice", session_id: existing.id };
     }
     try {
@@ -95,12 +100,12 @@ export async function handleInboundReschedulingResponse(orgId: string, branchIdV
       });
       const committed = await commitAppointmentReschedule(orgId, cleanText(asObject(held.hold).id), { source: "guided_message", actor: "customer" }) as JsonObject;
       (await patchRescheduleSession(cleanText(existing.id), { status: "completed" }));
-      const success = template(asObject(asObject(settings.self_service).default_policy).messages && asObject(asObject(asObject(settings.self_service).default_policy).messages).success, { appointment_time: cleanText(selected.label) });
+      const success = template(reply.success, { appointment_time: cleanText(selected.label) });
       await sendWorkflowMessage(orgId, branchId, projectId, messageValue, success);
       return { handled: true, state: "completed", session_id: existing.id, event: committed.event };
     } catch {
       (await patchRescheduleSession(cleanText(existing.id), { status: "expired" }));
-      await sendWorkflowMessage(orgId, branchId, projectId, messageValue, "That time was just taken. Reply RESCHEDULE and I'll find the latest openings.");
+      await sendWorkflowMessage(orgId, branchId, projectId, messageValue, ownWords ? reply.no_slots || "" : "That time was just taken. Reply RESCHEDULE and I'll find the latest openings.");
       return { handled: true, state: "slot_lost", session_id: existing.id };
     }
   }
@@ -118,8 +123,11 @@ export async function handleInboundReschedulingResponse(orgId: string, branchIdV
   });
   const slots = asArray(availability.slots).map(asObject).filter((slot) => slot.available === true).slice(0, 3);
   const policy = effectiveCustomerSchedulingPolicy(event, asObject(asObject(scheduling.event_types)[cleanText(event.event_type_default_id || event.type_id)]), scheduling);
+  const words = await rescheduleWords(orgId, policy, channel);
+  // Nothing written to say with the times: the team answers this one.
+  if (channel === "sms" && !(slots.length ? words.intro || words.slot_prompt : words.no_slots)) return null;
   if (!slots.length) {
-    await sendWorkflowMessage(orgId, branchId, projectId, messageValue, template(asObject(policy.messages).no_slots, {}));
+    await sendWorkflowMessage(orgId, branchId, projectId, messageValue, template(words.no_slots, {}));
     return { handled: true, state: "no_slots", event_id: event.id };
   }
   const options = slots.map((slot) => ({
@@ -139,9 +147,9 @@ export async function handleInboundReschedulingResponse(orgId: string, branchIdV
     expires_at: new Date(Date.now() + 24 * 60 * 60_000).toISOString()
   }));
   const prompt = [
-    template(asObject(policy.messages).intro, {}),
+    template(words.intro, {}),
     ...options.map((option, index) => `${index + 1}. ${option.label}`),
-    template(asObject(policy.messages).slot_prompt, {})
+    template(words.slot_prompt, {})
   ].filter(Boolean).join("\n");
   await sendWorkflowMessage(orgId, branchId, projectId, messageValue, prompt);
   return { handled: true, state: "offered", session_id: session.id, event_id: event.id, options };
