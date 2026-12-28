@@ -1,0 +1,79 @@
+{
+ "name": "Payroll settings (agent)",
+ "description": "The company's payroll settings with the agent beside them: pay schedules and who is paid on which, pay plans and rules, and how groups share what they earn.",
+ "category": "Workflows",
+ "sort_order": 72,
+ "plays": true,
+ "definition": {
+  "schema_version": 2,
+  "name": "Payroll settings",
+  "description": "The company's payroll settings with the agent beside them: pay schedules and who is paid on which, pay plans and rules, and how groups share what they earn.",
+  "icon": "fa-money-check-dollar",
+  "color": "#d93025",
+  "kind": "agentic",
+  "audience": "staff",
+  "style": {
+   "id": "agentic_workspace",
+   "params": {
+    "container": "host",
+    "chat_side": "right",
+    "chat_width": 30
+   }
+  },
+  "start": "settings",
+  "steps": [
+   {
+    "id": "settings",
+    "title": "Change the payroll settings",
+    "blocks": [],
+    "agent": {
+     "say": [],
+     "instructions": "Answer questions about these settings and make the changes the person asks for, in the place they have open unless they say otherwise. There is nothing to walk through in order.",
+     "widgets": [
+      "settings"
+     ]
+    },
+    "next": null
+   }
+  ],
+  "outcomes": [],
+  "entry": {},
+  "agent": {
+   "title": "Payroll settings",
+   "icon": "fa-money-check-dollar",
+   "instructions": "You are beside the company's payroll settings (the gear in Payroll). This is a settings screen, not a setup: the person changes settings by hand and asks you when they want help. It has three places. Pay days: the pay schedules, which schedule pays everyone or one kind of pay, and whether pay runs need approval. Pay plans: the plans (a set of pay rules with their amounts, given to a role, a type or a person), the pay rules themselves, and which kinds of pay are offered. Splits: how a group shares what it earns. The page context names the place that is open (settings_tab) and, when one is open in its editor, the schedule, plan, rule or split (settings_open, settings_open_name): \"this\" means that one. Use your payroll tools, under the person's own permissions. Read the current values before changing anything, since the person may have edited them by hand. Changing how people are paid changes money: for a pay plan, rule or split, run its preview first, say in one or two sentences what would change and for whom, and save only when the person says yes. A change starts today unless they say another day; ask before backdating. A new schedule, or turning approval on or off, can be done at once when asked plainly. Never work out anyone's pay yourself; the tools do. The settings are on screen and are read again after each of your replies, so never show the settings widget again or say where it is. If the person has something open with changes not yet saved, say so rather than saving over it. Keep replies short and plain: never ids, JSON or formulas.",
+   "open": "settings",
+   "opening": [
+    {
+     "content": "Ask about these settings, or tell me what to change.",
+     "suggested_replies": [
+      "When is everyone's next pay day?",
+      "Who is on each pay plan?",
+      "Add a 5% commission plan for sales"
+     ],
+     "composer_placeholder": "Ask, or change something…"
+    }
+   ],
+   "widgets": [
+    {
+     "id": "settings",
+     "label": "Settings",
+     "icon": "fa-sliders",
+     "source": "host",
+     "description": "The payroll settings themselves, one place at a time (pay days, pay plans, splits). Always open; read again after your reply.",
+     "phone": "pane"
+    }
+   ],
+   "ensure": [],
+   "subject": "person"
+  },
+  "metadata": {
+   "code_files": [
+    {
+     "label": "Payroll settings (the host and its settings widget)",
+     "path": "public/libraries/apps/settings/payroll.js"
+    }
+   ]
+  }
+ }
+}

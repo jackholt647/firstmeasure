@@ -577,9 +577,9 @@
       ? root.PlatformAssistant.workspace(frame.querySelector('.fmaf-body'), { side:style.chat_side === 'right' ? 'right' : 'left', content, chatWidth:Number(style.chat_width) || 32, widthKey:`agentic-flow:${flowId}`, className:'fmaf-ws', label:t('agentic_agent', 'Agent') })
       : null;
     // A phone starts on the conversation: the agent leads. Until a widget shows, the conversation sits centred (GP-349),
-    // except in the card, whose tabs are there from the start.
+    // except in the card, whose tabs are there from the start, and one opened to work on its pane (paneFirst with `open`).
     workspace?.showChat(true);
-    if (!card) workspace?.setContentEmpty?.(true);
+    if (!card && !(options.paneFirst === true && text(options.open))) workspace?.setContentEmpty?.(true);
     // The card (GP-599): the back button and the title over the agent, the rest of the header at the top of the card.
     let leadWatch = null;
     const lead = card && workspace ? document.createElement('div') : null;

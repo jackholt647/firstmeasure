@@ -506,13 +506,14 @@ test('payroll settings open from Payroll\'s gear in the shared settings window',
   // Payroll settings are mounted in one place, unrouted and with no header of their own; Payroll's header gear opens
   // them in AppChrome.settingsModal, Settings is not one of Payroll's tabs, and an old payrollView 'settings' link opens
   // the window and puts the view under it back in the route (GP-619).
-  assert.match(payrollApp, /FirstMatePayrollSettings\.mount\(host, \{[^}]*routeTab:'payroll', routed:false, scheduleId, embedded:true/);
-  assert.match(payrollApp, /AppChrome\?\.settingsModal\?\.\(\{ id:'payroll-settings'/);
+  assert.match(payrollApp, /FirstMatePayrollSettings\[beside \? 'open' : 'mount'\]\(host, \{[^}]*routeTab:'payroll', routed:false, scheduleId, embedded:true/);
+  assert.match(payrollApp, /AppChrome\?\.settingsModal\?\.\(\{ id:'payroll-settings'[^\n]*icon:'fa-money-check-dollar'/);
   assert.match(payrollApp, /iconButton\(\{ label:t\('settings_title', 'Payroll settings'\), icon:'fa-gear', attrs:'data-payroll-act="settings"' \}\)/);
   assert.doesNotMatch(payrollApp.slice(payrollApp.indexOf('const TABS = ['), payrollApp.indexOf('];', payrollApp.indexOf('const TABS = ['))), /'settings'/);
   assert.match(payrollApp, /clean\(route\.payrollView\) === 'settings'\) \{\s*openSettings\(route\.settingsEntity\);\s*nav\(\)\?\.replace\?\.\(\{ tab:'payroll', payrollView:view \|\| null, settingsEntity:null \}/);
   assert.match(payrollSettings, /const routed = options\.routed !== false/);
-  assert.match(payrollApp, /Object\.assign\(route, \{ payrollView:clean\(next\.view\) \|\| null[\s\S]*nav\(\)\[replace && nav\(\)\.replace \? 'replace' : 'navigate'\]\(route, \{ source:'payroll', ownedKeys \}\)/);
+  assert.match(payrollApp, /Object\.assign\(route, \{ payrollView:clean\(next\.view\) \|\| null[\s\S]*travel\(nav\(\), route, \{ source:'payroll', replace \}\)/);
+  assert.match(payrollApp, /nav\.navigate\(route, \{ source, ownedKeys \}\)/);
   assert.doesNotMatch(payrollApp, /window\.prompt|backOrClose\(\['payrollView'\]/);
   assert.doesNotMatch(companySettings, /FirstMatePayrollSettings\.mount/);
   assert.match(companySettings, /navigate\?\.\(\{ tab:'payroll', payrollView:'settings'/);
