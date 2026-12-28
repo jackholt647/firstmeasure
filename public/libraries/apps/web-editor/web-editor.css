@@ -120,6 +120,8 @@
 .fmwe-drawer-head strong { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 800; }
 .fmwe-drawer-head strong i { color: var(--fm-text-3, #667085); font-size: 13px; }
 .fmwe-drawer-head .fmwe-icon-btn { margin-left: auto; }
+.fmwe-drawer-state { font-size: 12px; font-weight: 600; color: var(--fm-text-3, #667085); }
+.fmwe-drawer-state:is([data-state="error"], [data-state="retrying"], [data-state="conflict"]) { color: var(--fm-danger, #b42318); }
 .fmwe-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px; display: flex; flex-direction: column; }
 .fmwe-drawer-foot { padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--fm-border, #eef0f4); display: flex; justify-content: flex-end; gap: 8px; }
 @keyframes fmwe-fade { from { opacity: 0; } }
@@ -217,3 +219,6 @@
   :is(.fmwe-shell, .fmwe-modal-back, .fmwe-drawer-back), :is(.fmwe-shell, .fmwe-modal-back, .fmwe-drawer-back) :is(*, *::before, *::after) { transition-duration: .01ms !important; animation-duration: .01ms !important; }
   .fmwe-spinner { animation-duration: .8s !important; }
 }
+
+/* A tablet has the editor from edge to edge: its row keeps off them (a phone's row uses the whole width). */
+.fmaf.is-phone .fmwe-editor .fmde-shell-open:not(.fmde-head-small) .fmde-open-top { padding-inline: 10px; }

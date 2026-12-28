@@ -1144,90 +1144,75 @@
     }
 
     // ------------------------------------------------------- site settings
+    /** The website's own settings: each saves by itself, like the page's tray. */
     function openSiteSettings(){
-      const site = objectValue(state.site);
-      const portal = isPortalSite(site);
-      const settings = objectValue(site.settings);
-      const chat = objectValue(settings.chat);
-      const seo = objectValue(settings.seo);
-      const homeCandidates = state.pages.filter((p) => (cleanText(p.role) || 'page') === 'page');
-      const { back, close } = openDrawer(wt('tile_site_settings', 'Site settings'), 'fa-gear');
-      back.querySelector('[data-drawer-body]').outerHTML = `
-          <div class="fmwe-drawer-body">
-            <label class="fmwe-field"><span>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_ba8118f379dfa8","Site name") ?? "Site name")}</span><input type="text" data-ss-name value="${String(esc(firstText(site.name)))}" maxlength="80"></label>
-            ${String(portal ? '' : `
-              <label class="fmwe-field"><span>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_8d59e4a1a00432","Home page") ?? "Home page")}</span>
-                <select data-ss-home>
-                  ${homeCandidates.map((p) => `<option value="${esc(p.id)}" ${cleanText(site.home_page_id) === cleanText(p.id) ? 'selected' : ''}>${esc(firstText(p.title, 'Untitled page'))}</option>`).join('')}
-                  ${homeCandidates.length ? '' : `<option value="">${(globalThis.PlatformLanguage?.htmlText("web-editor","m_c47e91f90ebbb4","No pages yet") ?? "No pages yet")}</option>`}
-                </select>
-              </label>
-              <p class="fmwe-micro-label"><i class="fas fa-link"></i>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_448f96fcde9319"," Live URL") ?? " Live URL")}</p>
-              <div class="fmwe-site-url" style="margin-bottom:14px">
-                <code>${esc(liveSiteUrl(site).replace(/^https?:\/\//, '') || 'Available after creation')}</code>
-                <button type="button" class="fmwe-icon-btn" data-ss-copy title="${(globalThis.PlatformLanguage?.htmlText("web-editor","m_cd28b8aa65a947","Copy live link") ?? "Copy live link")}"><i class="fas fa-copy"></i></button>
-                ${liveSiteUrl(site) ? `<a class="fmwe-icon-btn" href="${esc(liveSiteUrl(site))}" target="_blank" rel="noopener" title="${(globalThis.PlatformLanguage?.htmlText("web-editor","m_2ac59adf8711de","Open live site") ?? "Open live site")}"><i class="fas fa-arrow-up-right-from-square"></i></a>` : ''}
-              </div>
-              <p class="fmwe-micro-label"><i class="fas fa-comments"></i>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_e9747fd9a688ef"," Live chat") ?? " Live chat")}</p>
-              <div class="fmwe-check">
-                <span>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_29aeeed68dba2e","Show the chat widget on this site") ?? "Show the chat widget on this site")}<small>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_144bbb11f388a8","Uses your FirstMate live-chat widget.") ?? "Uses your FirstMate live-chat widget.")}</small></span>
-                <button type="button" class="fmwe-switch ${chat.enabled ? 'on' : ''}" data-ss-chat-enabled></button>
-              </div>
-              <label class="fmwe-field"><span>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_3dac2af4770318","Chat widget key") ?? "Chat widget key")}</span>
-                <input type="text" data-ss-chat-key value="${esc(firstText(chat.widget_key))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("web-editor","m_b861d33d8cee56","wk_…") ?? "wk_…")}">
-                <span class="sub">${(globalThis.PlatformLanguage?.htmlText("web-editor","m_f6e3be5d9f4ed5","Find this under Settings → Live Chat → Widget.") ?? "Find this under Settings → Live Chat → Widget.")}</span>
-              </label>`)}
-            <p class="fmwe-micro-label"><i class="fas fa-magnifying-glass"></i>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_a3db32a01cd18b"," SEO") ?? " SEO")}</p>
-            <label class="fmwe-field"><span>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_0ef3402e062834","Site title") ?? "Site title")}</span><input type="text" data-ss-seo-title value="${String(esc(firstText(seo.title)))}" maxlength="120"></label>
-            <label class="fmwe-field"><span>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_aa136ecb65672f","Description") ?? "Description")}</span><textarea data-ss-seo-desc maxlength="300">${String(esc(firstText(seo.description)))}</textarea></label>
-          </div>
-          <div class="fmwe-drawer-foot">
-            <button type="button" class="fmwe-btn" data-ss-cancel>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>
-            <button type="button" class="fmwe-btn primary" data-ss-save><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("web-editor","m_072cb2e744ba22"," Save settings") ?? " Save settings")}</button>
-          </div>
-`;
-      back.querySelector('[data-ss-cancel]')?.addEventListener('click', close);
-      back.querySelector('[data-ss-chat-enabled]')?.addEventListener('click', (event) => {
-        event.currentTarget.classList.toggle('on');
-      });
-      back.querySelector('[data-ss-copy]')?.addEventListener('click', async () => {
-        const ok = await copyText(liveSiteUrl(site));
-        showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), ok ? 'Live site link copied.' : 'Could not copy the link.', ok);
-      });
-      back.querySelector('[data-ss-save]')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-          const patch = {
-            name: firstText(back.querySelector('[data-ss-name]')?.value, site.name, 'Site'),
-            settings: {
-              ...settings,
-              ...(portal ? {} : {
-                chat: {
-                  ...chat,
-                  enabled: back.querySelector('[data-ss-chat-enabled]')?.classList.contains('on') === true,
-                  widget_key: cleanText(back.querySelector('[data-ss-chat-key]')?.value)
-                }
-              }),
-              seo: {
-                ...seo,
-                title: cleanText(back.querySelector('[data-ss-seo-title]')?.value),
-                description: cleanText(back.querySelector('[data-ss-seo-desc]')?.value)
-              }
-            }
-          };
-          if (!portal) {
-            const home = cleanText(back.querySelector('[data-ss-home]')?.value);
-            if (home) patch.home_page_id = home;
+      const siteId = state.siteId, url = liveSiteUrl(objectValue(state.site));
+      const site = () => objectValue(state.site), part = (key) => objectValue(objectValue(site().settings)[key]);
+      const pages = state.pages.filter((p) => (cleanText(p.role) || 'page') === 'page');
+      const { back, body } = openDrawer(wt('tile_site_settings', 'Site settings'), 'fa-gear', { onClose: () => {
+        const changed = saver.state !== 'saved' || touched;
+        void saver.destroy().then(() => {
+          if (saver.error) showToast(webTitle(), errorMessage(saver.error, wt('pv_save_failed', 'Could not save the change.')), false);
+          if (changed && state.siteId === siteId) loadSite(siteId);
+        });
+      } });
+      const status = document.createElement('span');
+      status.className = 'fmwe-drawer-state';
+      status.setAttribute('role', 'status');
+      back.querySelector('.fmwe-drawer-head strong').after(status);
+      let patch = {}, touched = false;
+      const saver = EF().saver({
+        after: 500,
+        onState: (id, error) => { const word = EF().words({ id, text: error ? errorMessage(error, '') : '' }); status.textContent = word.short; status.title = word.long; status.dataset.state = id; },
+        save: async () => {
+          const mine = patch;
+          patch = {};
+          const send = (now) => api().sites.patch(orgId(), siteId, withRevision({ ...mine.site, ...(mine.settings ? { settings: { ...objectValue(now.settings),
+            ...Object.fromEntries(Object.entries(mine.settings).map(([key, value]) => [key, { ...objectValue(objectValue(now.settings)[key]), ...value }])) } } : {}) }, numberValue(now.revision)));
+          try {
+            const res = await send(site()).catch(async (error) => {
+              if (Number(error?.status) !== 409) throw error;
+              const now = objectValue(await api().sites.get(orgId(), siteId));
+              return send(objectValue(now.site || now));
+            });
+            const saved = objectValue(res.site || res);
+            if (saved.id && cleanText(site().id) === siteId) state.site = { ...state.site, ...saved };
+          } catch (error) {
+            patch = { site: { ...mine.site, ...patch.site }, ...(mine.settings || patch.settings ? { settings: { ...mine.settings, ...patch.settings } } : {}) };
+            throw error;
           }
-          await api().sites.patch(orgId(), state.siteId, withRevision(patch, numberValue(site.revision)));
-          close();
-          showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), (globalThis.PlatformLanguage?.text("web-editor","m_67d2f0002fc167","Site settings saved.") ?? "Site settings saved."), true);
-          loadSite(state.siteId);
-        } catch (error) {
-          button.disabled = false;
-          showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), errorMessage(error, 'Could not save the site settings.'), false);
         }
+      });
+      const change = (next) => { touched = true; patch.site = { ...patch.site, ...next }; saver.touch(); };
+      const changePart = (key, next) => { touched = true; patch.settings = { ...patch.settings, [key]: { ...objectValue(objectValue(patch.settings)[key]), ...next } }; saver.touch(); };
+      const chat = part('chat'), seo = part('seo');
+      body.innerHTML = `<div class="fmwe-tray"><section>
+        ${trayInput('name', wt('m_ba8118f379dfa8', 'Site name'), firstText(site().name), { max: 80 })}
+        ${pages.length ? `<label class="fmwe-tray-field"><span>${esc(wt('m_8d59e4a1a00432', 'Home page'))}</span><select data-ss-home>${pages.map((p) => `<option value="${esc(p.id)}"${cleanText(site().home_page_id) === cleanText(p.id) ? ' selected' : ''}>${esc(firstText(p.title, wt('m_93c31077edd8ac', 'Untitled page')))}</option>`).join('')}</select></label>` : ''}
+        ${url ? `<div class="fmwe-tray-field"><span>${esc(wt('tray_address', 'Address'))}</span><div class="fmwe-site-url"><code>${esc(url.replace(/^https?:\/\//, ''))}</code>
+          <button type="button" class="fmwe-icon-btn" data-ss-copy aria-label="${esc(wt('m_cd28b8aa65a947', 'Copy live link'))}" title="${esc(wt('m_cd28b8aa65a947', 'Copy live link'))}"><i class="fas fa-copy" aria-hidden="true"></i></button>
+          <a class="fmwe-icon-btn" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(wt('m_2ac59adf8711de', 'Open live site'))}" title="${esc(wt('m_2ac59adf8711de', 'Open live site'))}"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a></div></div>` : ''}
+        ${trayRow('chat', wt('site_live_chat', 'Live chat'), chat.enabled === true)}
+        <div class="fmwe-site-chat" ${chat.enabled ? '' : 'hidden'} title="${esc(wt('m_f6e3be5d9f4ed5', 'Find this under Settings → Live Chat → Widget.'))}">${trayInput('chat_key', wt('m_3dac2af4770318', 'Chat widget key'), firstText(chat.widget_key), { max: 200 })}</div>
+        </section><section><h3>${esc(wt('tray_search', 'In search results'))}</h3>
+        ${trayInput('seo_title', wt('tray_seo_title', 'Title'), firstText(seo.title))}
+        ${trayInput('seo_description', wt('m_aa136ecb65672f', 'Description'), firstText(seo.description), { area: true, max: 300 })}</section></div>`;
+      body.addEventListener('input', (event) => {
+        const id = event.target.dataset.trayInput, value = cleanText(event.target.value);
+        if (id === 'name') { if (value) change({ name: value }); }
+        else if (id === 'chat_key') changePart('chat', { widget_key: value });
+        else if (id) changePart('seo', { [id.slice(4)]: value });
+      });
+      body.querySelector('[data-ss-home]')?.addEventListener('change', (event) => change({ home_page_id: event.target.value }));
+      body.querySelector('[data-tray-switch="chat"]').addEventListener('click', (event) => {
+        const on = event.currentTarget.classList.toggle('on');
+        event.currentTarget.setAttribute('aria-checked', String(on));
+        body.querySelector('.fmwe-site-chat').hidden = !on;
+        changePart('chat', { enabled: on });
+      });
+      body.querySelector('[data-ss-copy]')?.addEventListener('click', async () => {
+        const ok = await copyText(url);
+        showToast(webTitle(), ok ? wt('link_copied', 'Live site link copied.') : wt('link_copy_failed', 'Could not copy the link.'), ok);
       });
     }
 
@@ -1239,15 +1224,14 @@
     }
 
     /** A new page of the open site, from a page template (`entry`) or blank, then open in the editor (New, and Templates' New picker, GP-707). */
-    async function createPage({ title, slug = '', entry = null }){
+    async function createPage({ title, slug = '', entry = null, definition = null }){
       const body = { title };
       if (slug) body.slug = slug;
       const res = await api().pages.create(orgId(), state.siteId, body);
       let page = objectValue(res.page || res);
-      if (entry) {
+      if (entry || definition) {
         try {
-          const definition = templatePreviewDoc(entry.build());
-          const saved = await api().pages.saveDraft(orgId(), state.siteId, page.id, withRevision({ definition }, numberValue(page.revision)));
+          const saved = await api().pages.saveDraft(orgId(), state.siteId, page.id, withRevision({ definition: definition || templatePreviewDoc(entry.build()) }, numberValue(page.revision)));
           page = objectValue(saved.page || saved);
         } catch (templateError) {
           showToast((globalThis.PlatformLanguage?.text("web-editor","m_e4dceacd1d07d0","Web Editor") ?? "Web Editor"), (globalThis.PlatformLanguage?.text("web-editor","m_554db703cf3ec9","The page was created, but its template could not be applied. You can apply it from Templates in the editor.") ?? "The page was created, but its template could not be applied. You can apply it from Templates in the editor."), false);
@@ -1648,7 +1632,12 @@
           { id: 'publish', label: wt('agentic_publish', 'Publish'), icon: 'fa-rocket', primary: true, hidden: !!ed.tab, busy: ed.publishing, disabled: ed.publishing || ed.loading || !unpublished(ed),
             tip: unpublished(ed) ? (isPortalSite() ? wt('publish_portal_tip', 'Your customers see it at once') : wt('publish_site_tip', 'It goes live at once')) : wt('publish_none_tip', 'Nothing new to publish'), run: () => void publishPage(ed) }
         ],
-        menu: () => liveUrl(ed) ? [{ label: wt('tile_open_live', 'Open live site'), icon: 'fa-arrow-up-right-from-square', run: () => window.open(liveUrl(ed), '_blank', 'noopener') }] : []
+        menu: () => [
+          liveUrl(ed) && { label: wt('tile_open_live', 'Open live site'), icon: 'fa-arrow-up-right-from-square', run: () => window.open(liveUrl(ed), '_blank', 'noopener') },
+          !ed.tab && ed.page && { label: wt('history_title', 'Version history'), icon: 'fa-clock-rotate-left', run: () => openHistoryDrawer(ed) },
+          ownPage(ed) && { label: wt('page_copy', 'Make a copy'), icon: 'fa-copy', run: () => void copyPage(ed) },
+          ownPage(ed) && cleanText(objectValue(state.site).home_page_id) !== ed.pageId && { label: wt('page_delete', 'Delete page'), icon: 'fa-trash', run: () => void deletePage(ed) }
+        ].filter(Boolean)
       });
       ed.note = head.element.querySelector('.efr-note');
       drawNote(ed);
@@ -1665,6 +1654,24 @@
       return cleanText(objectValue(state.site).home_page_id) === ed.pageId ? base : `${base}${cleanText(page.slug)}`;
     }
     /** The site's pages, and a new one: a menu in the row, never a column. */
+    /** A page someone made: not the header, the footer, the Summary or a page the portal builds itself. */
+    const ownPage = (ed) => !ed.tab && !!ed.page && !isSummary(ed) && !isSiteChromePage(ed.page);
+    async function copyPage(ed){
+      await flush(ed);
+      if (!openIs(ed)) return;
+      try { await createPage({ title: wt('page_copy_name', '{name} copy', { name: firstText(ed.page.title, wt('tile_untitled_page', 'Untitled page')) }), definition: clone(ed.definition) }); }
+      catch (error) { showToast(webTitle(), errorMessage(error, wt('pv_save_failed', 'Could not save the change.')), false); }
+    }
+    async function deletePage(ed){
+      if (!(await confirmDialog(wt('page_delete_note', 'The page and its versions are gone for good.'), { title: wt('page_delete_title', 'Delete {name}?', { name: firstText(ed.page.title, wt('tile_untitled_page', 'Untitled page')) }), confirmLabel: wt('page_delete', 'Delete page'), danger: true })) || !openIs(ed)) return;
+      try {
+        await flush(ed);
+        await api().pages.remove(orgId(), ed.siteId, ed.pageId);
+      } catch (error) { showToast(webTitle(), errorMessage(error, wt('page_delete_failed', 'Could not delete the page.')), false); return; }
+      state.pages = state.pages.filter((page) => cleanText(page.id) !== ed.pageId);
+      delete state.siteDetails[ed.siteId];
+      if (openIs(ed)) gotoSite(ed.siteId, { keepData: true });
+    }
     function pagesMenu(ed, button){
       const portal = isPortalSite(), summary = summaryPage(), homeId = cleanText(objectValue(state.site).home_page_id);
       const go = (pageId, tab = '') => () => void openPage(ed, pageId, tab);
@@ -1743,8 +1750,7 @@
               scheduleSiteChromePreview();
             },
             deviceViewport: (preview) => { state.devicePreview = { ...objectValue(state.devicePreview), ...objectValue(preview) }; scheduleSiteChromePreview(); },
-            ...(isPortalSite() || chromePage ? {} : { getSiteChromePreview: () => siteChromePreviewSnapshot(), siteChromePreview: (input) => updateSiteChromePreview(input) }),
-            versions: () => openHistoryDrawer(ed)
+            ...(isPortalSite() || chromePage ? {} : { getSiteChromePreview: () => siteChromePreviewSnapshot(), siteChromePreview: (input) => updateSiteChromePreview(input) })
           },
           chrome: {
             contentKind: 'web',
@@ -2011,7 +2017,7 @@
     }
 
     // ------------------------------------------------------------------ history
-    function openDrawer(title, icon){
+    function openDrawer(title, icon, { onClose } = {}){
       const back = document.createElement('div');
       back.className = 'fmwe-drawer-back';
       back.innerHTML = `<div class="fmwe-drawer" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="fmwe-drawer-head"><strong><i class="fas ${esc(icon)}" aria-hidden="true"></i>${esc(title)}</strong>
@@ -2020,7 +2026,7 @@
       document.body.appendChild(back);
       syncOnPrimaryVar(back);
       const key = (event) => { if (event.key === 'Escape' && !document.querySelector('.fmwe-modal-back')) { event.stopPropagation(); close(); } };
-      const close = () => { document.removeEventListener('keydown', key, true); leaveScreen(back); };
+      const close = () => { document.removeEventListener('keydown', key, true); leaveScreen(back); onClose?.(); };
       document.addEventListener('keydown', key, true);
       back.addEventListener('mousedown', (event) => { if (event.target === back) close(); });
       back.querySelector('[data-drawer-close]').addEventListener('click', close);

@@ -17762,7 +17762,20 @@
     },
     "restore_failed": "Could not restore this version.",
     "make_blank_page": "Blank page",
-    "make_website": "Website"
+    "make_website": "Website",
+    "site_live_chat": "Live chat",
+    "page_copy": "Make a copy",
+    "page_delete": "Delete page",
+    "page_copy_name": {
+      "message": "{name} copy",
+      "format": "icu"
+    },
+    "page_delete_title": {
+      "message": "Delete {name}?",
+      "format": "icu"
+    },
+    "page_delete_note": "The page and its versions are gone for good.",
+    "page_delete_failed": "Could not delete the page."
   },
   "platform": {
     "m_b126ae2c9d98e9": "App access is not enabled",
@@ -27452,10 +27465,16 @@
     "conflict": "Changed elsewhere",
     "conflict_tip": "Someone else changed this at the same time",
     "draft": "Draft",
-    "draft_tip": "Saved, not published. Version {v} is in use.",
+    "draft_tip": {
+      "message": "Saved, not published. Version {v} is in use.",
+      "format": "icu"
+    },
     "draft_new_tip": "Saved, never published",
     "published": "Published",
-    "published_tip": "Version {v} is in use",
+    "published_tip": {
+      "message": "Version {v} is in use",
+      "format": "icu"
+    },
     "name": "Name",
     "untitled": "Untitled",
     "use_theirs": "Load theirs",

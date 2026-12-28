@@ -1,7 +1,7 @@
 {
   "files": 494,
   "namespaces": 138,
-  "messages": 21690,
+  "messages": 21697,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -1399,7 +1399,7 @@
     {
       "file": "public/libraries/apps/web-editor/app.js",
       "namespace": "web-editor",
-      "references": 54,
+      "references": 33,
       "candidates": 0,
       "edits": 0
     },
