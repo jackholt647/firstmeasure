@@ -1,5 +1,5 @@
 // A page with the real comms call files and a stubbed comms API, for the call views' browser tests (GP-749):
-// tests/comms-project-calls-browser.test.mjs and public/v1/tests/comms-call-views-browser.test.mjs.
+// public/v1/tests/comms-call-views-browser.test.mjs.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -16,7 +16,7 @@ export const launch = () => chromium.launch({ executablePath: process.env.CHROME
  * `answers` is what the comms API says: { 'GET calls/call_1': {...} } by method and path without its query, read again
  * on every request. `window.data` holds it in the page, `window.sent` every request, `window.opened` every opened call.
  */
-export async function open(browser, { viewport = { width: 1200, height: 800 }, answers = {}, calling = true, permissions = {}, dark = false, flags = {} } = {}) {
+export async function open(browser, { viewport = { width: 1200, height: 800 }, answers = {}, calling = true, permissions = {}, dark = false, flags = {}, late = false } = {}) {
   const page = await browser.newPage({ viewport, colorScheme: dark ? 'dark' : 'light' });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -29,7 +29,7 @@ export async function open(browser, { viewport = { width: 1200, height: 800 }, a
     return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript', body: library(pathname.slice('/libraries/'.length)) });
   });
   // workspace.js takes Portal.CustomerPhone when it loads, so the stubs come first.
-  await page.addInitScript(({ answers, calling, permissions, flags }) => {
+  await page.addInitScript(({ answers, calling, permissions, flags, late }) => {
     // As platform-attention does: every() hands back what stops it.
     window.polls = new Set();
     window.PlatformAttention = { every: (ms, run) => { const id = setInterval(run, ms); window.polls.add(id); return { stop: () => { clearInterval(id); window.polls.delete(id); } }; } };
@@ -44,6 +44,9 @@ export async function open(browser, { viewport = { width: 1200, height: 800 }, a
     window.CommsAPI = { customerUrl: (org, path) => `/v1/comms/organizations/${org}/${path}`, customer: (_org, path, body, method) => answer(method || (body ? 'POST' : 'GET'), path, body) };
     window.PlatformAPI = { request: (path, { method = 'GET', body } = {}) => answer(method, path, body) };
     const status = { voice_feature: calling, channels: { calls: calling ? 'ready' : 'off' }, settings: { enabled: calling }, permissions };
+    // `late`: the phone status has not answered yet; window.answerStatus() is its answer.
+    const known = status.permissions;
+    if (late) { delete status.permissions; window.answerStatus = () => { status.permissions = known; window.dispatchEvent(new Event('fm:customer-calls:changed')); }; }
     const openCall = async (input) => { window.opened.push(input); return true; };
     window.Portal = {
       CustomerPhone: { status, dialer: { active: false }, currentCall: null, refreshStatus: async () => status, open: openCall,
@@ -52,7 +55,7 @@ export async function open(browser, { viewport = { width: 1200, height: 800 }, a
       CallTray: { open: openCall, listDone: (id) => window.did.push(['done', id]) },
     };
     Object.assign(window, flags);
-  }, { answers, calling, permissions, flags });
+  }, { answers, calling, permissions, flags, late });
   await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Portal.CommunicationsUI.cssLoaded());
   return { page, errors };

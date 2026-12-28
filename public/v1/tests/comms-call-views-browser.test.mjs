@@ -204,6 +204,15 @@ test('a view that cannot load says so and tries again',()=>run({answers:{'GET ca
   await page.waitForSelector('[data-row=b1]');
 }));
 
+test('an address that asks for Manager view before the phone status is known is applied again once it is',async()=>{
+  for(const [permissions,view] of [[MANAGE,'manager'],[{},'lists']])await run({permissions,late:true},async page=>{
+    await page.evaluate(()=>{window.applied=[];const at={tab:'chat',communicationsView:'manager'};Portal.navigation={read:()=>at,applyCurrent:async how=>{window.applied.push([how.only,Portal.CommunicationsWorkspace.resolveRoute(at).view]);}};});
+    assert.deepEqual(await page.evaluate(()=>[Portal.CommunicationsWorkspace.canManage(),Portal.CommunicationsWorkspace.resolveRoute().view]),[false,'manager'],'not refused before it is known');
+    await page.evaluate(()=>window.answerStatus());await page.evaluate(()=>window.answerStatus());
+    assert.deepEqual(await page.evaluate(()=>window.applied),[['communications',view]],'applied once');
+  });
+});
+
 test('older links open the view that has it now',()=>run({permissions:MANAGE},async page=>{
   const to=at=>page.evaluate(at=>Portal.CommunicationsWorkspace.resolveRoute(at),at);
   assert.deepEqual(await to({tab:'chat',communicationsView:'history'}),{view:'inbox',inboxView:'calls'});
