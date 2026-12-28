@@ -177,5 +177,13 @@
   // (the phone status reads settings.enabled false while comms.voice is off). Not known yet reads as off, so nothing that
   // needs our phone (Auto dial, power dialing, taking incoming calls) shows until the status says it works.
   const callingReady=()=>voiceOn()&&Portal.CustomerPhone?.status?.settings?.enabled===true;
-  Portal.CommunicationsUI={voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,empty,setupPanel,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};
+  // The inbox every place shares (comms/kit.js, GP-745): its files come with the first look at it, styles before anything is drawn.
+  let inboxFiles=null;
+  function inbox(){
+    if(window.CommsKit&&window.CommsComposer)return Promise.resolve(window.CommsKit);
+    const runtime=window.FirstMateEmbeddableApps;
+    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261228-gp745',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js'])]).then(()=>window.CommsKit).catch(error=>{inboxFiles=null;throw error;});
+    return inboxFiles;
+  }
+  Portal.CommunicationsUI={inbox,voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,empty,setupPanel,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};
 })();

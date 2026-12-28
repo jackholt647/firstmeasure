@@ -14,7 +14,6 @@
   const title = () => globalThis.PlatformLanguage?.text?.('chat', 'm_643fa01aa77d59', 'Communications') ?? 'Communications';
   const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion:reduce)').matches;
   const here = document.currentScript?.src || `${location.origin}/libraries/apps/chat/app.js`;
-  const FILES = ['/libraries/apps/comms/kit-composer.js', '/libraries/apps/comms/kit.js'];
   const calls = () => Portal.CommunicationsWorkspace;
   const on = (group, key) => window.Portal?.appFlags?.has?.(group, key);
   const hub = () => !!on('apps', 'comms') && !!window.CommsAPI;
@@ -29,16 +28,8 @@
   const FILTERS = { open:'inbox', unclaimed:'unassigned' };
   const viewOf = (filter) => FILTERS[clean(filter)] || clean(filter);
 
-  let loading = null;
   /** The inbox's own files, with the first look at Communications. */
-  function load(){
-    if (window.CommsKit && window.CommsComposer) return Promise.resolve(window.CommsKit);
-    loading ||= Promise.all([
-      window.FirstMateEmbeddableApps.stylesheet(new URL('../comms/kit.css?v=20261228-gp745', here).href, { id:'comms-kit-css' }),
-      window.FirstMateEmbeddableApps.ensureFiles(FILES)
-    ]).then(() => window.CommsKit).catch((error) => { loading = null; throw error; });
-    return loading;
-  }
+  const load = () => Portal.CommunicationsUI.inbox();
 
   const shells = new Set();
   const current = () => [...shells].reverse().find((shell) => shell.active) || null;

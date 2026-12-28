@@ -37,6 +37,7 @@
 .ck-view[aria-expanded=true] i:last-child{transform:rotate(180deg)}
 .ck-channels{display:flex;gap:1px;flex:none}
 .ck-channels .ck-icon{width:28px}
+.ck[data-tight] .ck-channels{display:none}
 .ck-search{position:absolute;inset:6px 8px;display:flex;align-items:center;gap:8px;padding-left:11px;border:1px solid var(--ck-line-2);border-radius:8px;background:var(--ck-surface);color:var(--ck-muted);font-size:12.5px;opacity:0;visibility:hidden;clip-path:inset(0 0 0 100% round 8px);transition:clip-path .22s var(--ck-ease),opacity .16s,visibility 0s .22s}
 .is-searching .ck-search{opacity:1;visibility:visible;clip-path:inset(-3px -3px -3px -3px round 10px);transition:clip-path .22s var(--ck-ease),opacity .1s,visibility 0s}
 .is-searching .ck-bar-main{opacity:0}
@@ -88,6 +89,10 @@
 .ck[data-size=small][data-pane=open] .ck-list{transform:translateX(-24%);visibility:hidden;transition:transform .28s var(--ck-ease),visibility 0s .28s}
 .ck[data-size=small][data-pane=open] .ck-pane{transform:none;visibility:visible;transition:transform .28s var(--ck-ease),visibility 0s}
 .ck[data-size=small] .ck-blank{display:none}
+/* One conversation on its own (a widget): no list, nothing to go back to. */
+.ck[data-solo] .ck-list{display:none}
+.ck[data-solo] .ck-pane{flex:1;transform:none;visibility:visible;border-left:0}
+.ck[data-solo] :is(.ck-back,.ck-x){display:none!important}
 .ck .ck-back{display:none;margin-left:-4px}
 .ck[data-size=small] .ck-back{display:inline-grid}
 .ck[data-size=small] .ck-x{display:none}
@@ -284,6 +289,7 @@ a.ck-file:hover{border-color:var(--ck-line-2);background:var(--ck-hover)}
 .ck-pop{position:fixed;z-index:2147482000;min-width:220px;max-width:min(360px,calc(100vw - 16px));max-height:min(70vh,520px);padding:5px;border:1px solid var(--ck-line);border-radius:12px;background:var(--fm-elevated,var(--ck-surface));box-shadow:var(--fm-shadow-lg,0 14px 34px rgba(15,23,42,.16));overflow:auto;font-family:inherit;animation:ck-pop .15s var(--ck-ease)}
 .ck-pop.is-leaving{pointer-events:none;animation:ck-unpop .12s ease-in both}
 :is(.ck-menu,.ck-details)>:is(button,div,label){display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 10px;border-radius:8px;font-weight:500;font-size:13px;white-space:nowrap}
+.ck-pop>hr{height:1px;margin:5px 8px;border:0;background:var(--ck-line)}
 .ck-pop button:hover{background:var(--ck-hover)}
 .ck-pop>:is(button,div,label)>i:first-child{flex:none;width:17px;text-align:center;color:var(--ck-muted);font-size:13px}
 .ck-pop>:is(button,div)>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}

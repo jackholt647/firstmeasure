@@ -1557,11 +1557,11 @@
       const entries = platformEntries().filter((d) => platformFits(d, scope, provided, ctx?.hostId));
       const L = ctx?.L || plainL;
       // The entry's own settings fill its config: a field's choices come from the host's context (choicesFrom names a
-      // value there, [{ value | id, label }]) or from the configSchema's enum.
+      // value there, [{ value | id, label }]), the entry's own `choices`, or the configSchema's enum.
       const entry = platformEntryOf(widget), schema = obj(obj(entry?.configSchema).properties);
       const own = arr(entry?.settings).filter((f) => f?.key).map((f) => {
         const enumOf = arr(obj(schema[f.key]).enum).length ? arr(obj(schema[f.key]).enum) : arr(obj(obj(schema[f.key]).items).enum);
-        const choices = (f.choicesFrom ? arr(fromHost(ctx?.hostContext, f.choicesFrom)) : enumOf).map((c) => (c && typeof c === 'object' ? { value: c.value ?? c.id, label: c.label || c.title || String(c.value ?? c.id) } : { value: c, label: String(c) }));
+        const choices = (f.choicesFrom ? arr(fromHost(ctx?.hostContext, f.choicesFrom)) : arr(f.choices).length ? arr(f.choices) : enumOf).map((c) => (c && typeof c === 'object' ? { value: c.value ?? c.id, label: c.label || c.title || String(c.value ?? c.id) } : { value: c, label: String(c) }));
         const label = f.labelKey ? L(f.labelKey, f.label || f.key) : (f.label || f.key);
         const key = `options.config.${f.key}`;
         return f.type === 'multi' || f.type === 'list' ? { key, type: 'list', label, choices } : f.type === 'select' ? { key, type: 'select', label, options: [{ value: '', label: '—' }, ...choices] } : { key, type: 'text', label };

@@ -222,6 +222,7 @@
     el.className = `ck-pop ${className}`;
     el.setAttribute('role', className.includes('ck-menu') ? 'menu' : 'dialog');
     el.setAttribute('aria-label', label || '');
+    el.style.fontFamily = getComputedStyle(anchor).fontFamily;
     const cleanup = build(el);
     const phone = root.innerWidth <= 700;
     el.dataset.sheet = String(phone);
@@ -253,7 +254,7 @@
   /** items: [{ id, icon, label, checked, count, separator }] */
   function openMenu(anchor, items, onPick, options = {}){
     return openPopover(anchor, { ...options, className:'ck-menu', build(el){
-      el.innerHTML = items.map((item) => `<button type="button" role="${item.checked === undefined ? 'menuitem' : 'menuitemradio'}" ${item.checked === undefined ? '' : `aria-checked="${!!item.checked}"`} data-pick="${esc(item.id)}">${fa(item.icon)}<span>${esc(item.label)}</span></button>`).join('');
+      el.innerHTML = items.map((item) => `${item.rule ? '<hr>' : ''}<button type="button" role="${item.checked === undefined ? 'menuitem' : 'menuitemradio'}" ${item.checked === undefined ? '' : `aria-checked="${!!item.checked}"`} data-pick="${esc(item.id)}">${fa(item.icon)}<span>${esc(item.label)}</span></button>`).join('');
       el.addEventListener('click', (event) => { const pick = event.target.closest('[data-pick]')?.dataset.pick; if (!pick) return; closePopover(false); onPick(pick); });
     } });
   }
@@ -423,7 +424,7 @@
   // ---- The inbox -------------------------------------------------------------------------------------------------------------
 
   function mount(host, options = {}){
-    const surface = options.surface || 'portal', mountId = id();
+    const surface = options.surface || 'portal', mountId = id(), draftName = options.solo ? `${surface}:${mountId}` : surface;
     const project = () => clean(typeof options.projectId === 'function' ? options.projectId() : options.projectId);
     const s = {
       views:[EVERY_OPEN], view:clean(options.view) || 'inbox', channel:clean(options.channel), query:'', hits:[], hitsFor:'',
@@ -434,6 +435,8 @@
     el.className = 'ck';
     el.dataset.surface = surface;
     el.dataset.pane = 'list';
+    // `solo` is one conversation, or one new message, without the list around it (a widget).
+    if (options.solo) el.dataset.solo = '';
     el.setAttribute('aria-label', t('kit_inbox', 'Inbox'));
     el.innerHTML = `
       <div class="ck-list">
@@ -460,10 +463,15 @@
     const shownViews = () => s.views.filter((entry) => (!arr(entry.surfaces).length || entry.surfaces.includes(surface === 'widget' ? (project() ? 'project' : 'portal') : surface))
       && (!entry.channel || channelOn(entry.channel, surface)) && (entry.source !== 'upcoming' || channelOn('email', surface) || channelOn('sms', surface)) && (hub() || !(entry.snoozed || entry.source || entry.channel === 'call')));
     const channel = () => view().channel || s.channel;
-    function paintBar(){
+    /** The channels offered as buttons beside the view; a list too narrow for them offers them in the view's menu. */
+    function channelPicks(){
       const now = view(), on = channels();
-      patch($('.ck-bar-main [data-view]'), `${fa(clean(now.icon) || 'fa-inbox')}<span>${esc(viewLabel(now))}</span>${fa('fa-chevron-down')}`);
-      const picks = now.channel || now.source === 'upcoming' && on.length < 3 || on.length < 2 ? [] : on.filter((entry) => now.source !== 'upcoming' || ['email', 'sms'].includes(entry));
+      return now.channel || now.source === 'upcoming' && on.length < 3 || on.length < 2 ? [] : on.filter((entry) => now.source !== 'upcoming' || ['email', 'sms'].includes(entry));
+    }
+    const tight = () => el.hasAttribute('data-tight');
+    function paintBar(){
+      const now = view(), picks = channelPicks(), only = tight() && picks.includes(s.channel) ? s.channel : '';
+      patch($('.ck-bar-main [data-view]'), `${fa(only ? CHANNELS[only].icon : clean(now.icon) || 'fa-inbox')}<span>${esc(only && now.id === 'inbox' ? CHANNELS[only].label() : viewLabel(now))}</span>${fa('fa-chevron-down')}`);
       const list = $('[data-channels]');
       patch(list, picks.map((entry) => `<button type="button" class="ck-icon" data-channel="${entry}" data-key="${entry}" aria-pressed="${s.channel === entry}" aria-label="${esc(CHANNELS[entry].label())}" title="${esc(CHANNELS[entry].label())}">${fa(CHANNELS[entry].icon)}</button>`).join(''), { key:patchKey });
       list.dataset.count = picks.length;
@@ -690,7 +698,7 @@
       setPane(next ? 'open' : 'list');
     }
     function close({ push = true } = {}){
-      if (!layer) return;
+      if (!layer || options.solo) return;
       const from = s.active?.id;
       s.active = null; s.compose = false;
       show(null);
@@ -894,7 +902,7 @@
         const index = pending.findIndex((entry) => entry.key === pendingKey);
         if (index < 0) return;
         const [item] = pending.splice(index, 1), draft = draftFor(target);
-        if (item.isNew) { Object.assign(newDraft(surface), item.draft); close({ push:false }); compose({ keep:true }); return; }
+        if (item.isNew) { Object.assign(newDraft(draftName), item.draft); close({ push:false }); compose({ keep:true }); return; }
         if (!clean(draft.body) && !draft.files.length) { Object.assign(draft, item.draft); composer?.destroy(); footKind = ''; paintFoot(); }
         paintMessages();
       }
@@ -1043,7 +1051,7 @@
 
     // ---- a new email or text
     function compose(input = {}){
-      const draft = newDraft(surface);
+      const draft = newDraft(draftName);
       if (!input.keep && Object.keys(input).length) {
         const wanted = input.channel === 'sms' ? 'sms' : 'email';
         if (!clean(draft.body) && !draft.files.length || input.text !== undefined || input.to) Object.assign(draft, { ...Composer().emptyDraft(), cc:[], bcc:[], more:false, subject:clean(input.subject), body:String(input.text || ''), buttons:arr(input.buttons), to:arr(input.to).map(personOf).filter(Boolean), project:input.project || null, auto:false });
@@ -1189,7 +1197,7 @@
         const pendingKey = `pending:${id()}`;
         const body = { channel:kind, ...(chosen ? { project_id:chosen } : {}), to:list('to').map(addressOf), ...(email() ? { cc:list('cc').map(addressOf), bcc:list('bcc').map(addressOf), subject:clean(draft.subject), format:'markdown', ...(ready.html ? { html:ready.html } : {}), ...(ready.attachments.length ? { attachments:ready.attachments } : {}) } : { ...(ready.audio ? { audio_note:ready.audio } : {}), ...(ready.image ? { image:ready.image } : {}) }), names, text:ready.text, idempotency_key:once };
         const item = { key:pendingKey, conversation:pendingKey, isNew:true, channel:kind, name:recipients.filter((person) => person.type === 'to').map((person) => person.name || addressLabel(person.address)).join(', '), subject:body.subject || '', text:ready.text, preview:ready.preview || '', audio:ready.audio, files:ready.files, recipients, draft:kept, project:project(), project_id:chosen, project_title:clean(draft.project?.title), surface, created_at:new Date().toISOString(), request:() => comms().customer(orgId(), 'messages', body) };
-        drafts.delete(`${orgId()}:new:${surface}`);
+        drafts.delete(`${orgId()}:new:${draftName}`);
         pending.push(item);
         // The new message opens as its own conversation straight away.
         setTimeout(() => { s.active = null; open(pendingKey, kind, { push:false }); void deliver(item); }, 0);
@@ -1257,7 +1265,7 @@
       const pick = event.target.closest('.ck-bar [data-channel]');
       if (pick) { setChannel(s.channel === pick.dataset.channel ? '' : pick.dataset.channel); return; }
       const viewButton = event.target.closest('.ck-bar [data-view]');
-      if (viewButton) { openMenu(viewButton, shownViews().map((entry) => ({ id:entry.id, icon:clean(entry.icon) || 'fa-inbox', label:viewLabel(entry), checked:entry.id === s.view })), (next) => setView(next), { label:t('kit_views', 'Views') }); return; }
+      if (viewButton) { openMenu(viewButton, shownViews().map((entry) => ({ id:entry.id, icon:clean(entry.icon) || 'fa-inbox', label:viewLabel(entry), checked:entry.id === s.view })).concat(tight() ? channelPicks().filter((entry) => !shownViews().some((each) => each.channel === entry)).map((entry, index) => ({ id:`channel:${entry}`, icon:CHANNELS[entry].icon, label:CHANNELS[entry].label(), checked:s.channel === entry, rule:!index })) : []), (next) => { if (next.startsWith('channel:')) { const picked = next.slice(8); setChannel(s.channel === picked ? '' : picked); } else setView(next); }, { label:t('kit_views', 'Views') }); return; }
       if (event.target.closest('[data-types]')) { options.types.open($('[data-types]'), rows(), () => paintRows({ swap:true })); return; }
       if (event.target.closest('[data-search]')) showSearch(true);
       else if (event.target.closest('[data-search-close]')) { showSearch(false); $('[data-search]').focus(); }
@@ -1274,7 +1282,7 @@
 
     // ---- its own width decides its form, not the window's
     const sizeFor = (width) => width < 620 ? 'small' : width < 900 ? 'medium' : 'large';
-    const fit = (width) => { if (width > 0) { const size = sizeFor(width); if (el.dataset.size !== size) { el.dataset.size = size; tell(); } } };
+    const fit = (width) => { if (width > 0) { const size = sizeFor(width); if (el.dataset.size !== size) { el.dataset.size = size; tell(); } const narrow = size === 'small' ? width < 290 : size === 'medium' && width < 806; if (narrow !== tight()) { el.toggleAttribute('data-tight', narrow); paintBar(); } } };
     fit(host.getBoundingClientRect().width || root.innerWidth);
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => fit(entries[entries.length - 1].contentRect.width)) : null;
     observer?.observe(el);

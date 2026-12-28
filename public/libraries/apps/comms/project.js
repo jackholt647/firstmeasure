@@ -16,8 +16,6 @@
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const t = (key, english) => globalThis.PlatformLanguage?.text?.('comms', key, english) ?? english;
   const can = (key) => { try { return typeof Portal.can === 'function' ? Portal.can(key) !== false : true; } catch (_) { return true; } };
-  const here = document.currentScript?.src || `${location.origin}/libraries/apps/comms/project.js`;
-  const FILES = ['/libraries/apps/comms/kit-composer.js', '/libraries/apps/comms/kit.js'];
   const SLOT = 'project.comms.header';
 
   const state = { context:null, host:null, project:null, panelRoot:null, mounted:false, active:false, inbox:null, slot:null, waiting:[], overview:null, overviewFor:'', types:null, settings:null, ticket:0 };
@@ -30,15 +28,7 @@
   const projectId = () => clean(liveProject()?.id) || mountedProjectId();
   const contacts = () => Array.isArray(state.overview?.contacts) ? state.overview.contacts : [];
 
-  let loading = null;
-  function load(){
-    if (rootWindow.CommsKit && rootWindow.CommsComposer) return Promise.resolve(rootWindow.CommsKit);
-    loading ||= Promise.all([
-      runtime.stylesheet(new URL('kit.css?v=20261228-gp745', here).href, { id:'comms-kit-css' }),
-      runtime.ensureFiles(FILES)
-    ]).then(() => rootWindow.CommsKit).catch((error) => { loading = null; throw error; });
-    return loading;
-  }
+  const load = () => Portal.CommunicationsUI.inbox();
 
   // ---- What the address calls a view: a channel's name is the inbox with only that channel --------------------------------
   const CHANNEL_VIEWS = { email:'email', sms:'sms', chat:'webchat', webchat:'webchat' };
