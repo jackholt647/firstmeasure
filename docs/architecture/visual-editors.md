@@ -15,6 +15,15 @@ An editor is three parts, and a new thing to edit adds only the third.
 Not visual editors: dashboards, automations, checklists, training lessons,
 App Studio, purchase orders and the invoice entry form.
 
+## Where they are
+
+Templates has six tabs: Documents, Marketing (and an organization's own folders),
+Websites (the website and the customer portal, a card each), Forms (website
+forms), Workflows (document workflows, call scripts, staff workflows) and Brand
+(logo, colours and fonts on top, themes below). `studioSection=portal` and
+`themes` still open the right place. Call scripts are in Communications too: the
+same script in the same editor.
+
 ## A template and one document differ only in their source
 
 In a template a value is a variable; in a document it is the real value, and
@@ -71,6 +80,9 @@ glows once. `quiet: true` leaves out the showing. Without `source: 'agent'` the
 document is another one, and its history starts again.
 
 ## Look
+
+In the open layout the canvas has no bar under it: pages, "Add section" and full
+screen float over its corner (`.fmwe-ch-bottom`).
 
 Chrome uses the `--fm-*` tokens ([colour scheme](color-scheme.md)). Inside a
 document `--fm-text` is the document's ink, so an editor's own words use
