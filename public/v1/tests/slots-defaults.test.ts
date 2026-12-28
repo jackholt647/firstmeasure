@@ -35,7 +35,7 @@ const SHIPPED: Record<string, Record<string, string>> = {
     // From the source materials.work_order_actions.
     work_order_generate: "button", work_order_open: "button", work_order_download: "button", work_order_update: "button" },
   "project.money.header.end": { take_payment: "button", upload_receipts: "button", receipt_input: "control", invoice: "button", separator: "control", reports: "button", add_menu: "button", settings: "button" },
-  "project.comms.header": { icon: "control", channels: "control", spacer: "control", send: "control", search: "control", settings: "button" },
+  "project.comms.header": { compose: "menu", icon: "control", channels: "control", spacer: "control", send: "control", search: "control", settings: "button" },
   "project.customer_portal.header.end": { sync: "control", preview: "control" },
   "project.checklists.header.end": { settings: "button", department: "control", new_checklist: "button", new_audio: "button", send: "button", download: "button" },
   "contacts.header.end": { count: "control", views: "control", type_filter: "control", import: "button", manage_view: "control", new_contact: "button" },

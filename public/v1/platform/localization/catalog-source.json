@@ -1896,7 +1896,7 @@
     "kit_unavailable": "Communications is unavailable here.",
     "kit_choose_conversation": "Choose a conversation.",
     "view_upcoming": "Upcoming",
-    "view_closed": "Closed",
+    "view_closed": "Resolved",
     "view_snoozed": "Snoozed",
     "view_unassigned": "Unassigned",
     "slot_list_start": "Start calling",

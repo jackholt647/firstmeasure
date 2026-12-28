@@ -2,7 +2,7 @@
   "slot": "project.comms.header",
   "items": [
     {
-      "id": "send",
+      "id": "compose",
       "kind": "menu",
       "label": {
         "key": "comms.m_c23a056552a09f",

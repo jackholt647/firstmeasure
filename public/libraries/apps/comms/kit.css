@@ -365,7 +365,7 @@ a.ck-file:hover{border-color:var(--ck-line-2);background:var(--ck-hover)}
 @media (max-width:800px){
   .ck-app-top [data-app-header=shared]{flex-wrap:nowrap;gap:8px!important;padding:0 10px 0 0!important}
   .ck-app-top [data-app-header=shared]>.app-header-strip{order:0;flex:1 1 0;margin:0}
-  .ck-app-top [data-app-header=shared]>.app-header-strip:not(:has(app-tab-strip)){display:block}
+  .ck-app-top [data-app-header=shared]>.app-header-strip:not(:has(>app-tab-strip,>*>app-tab-strip)){display:block}
   .ck-app-top .app-tabstrip{border:0!important}
   .ck-app-top .app-tabstrip>button{border-right:0!important;max-width:104px}
   .ck-app-top [data-app-header=shared]>.app-header-tools{flex:none;width:auto;margin:0;padding:6px 0}

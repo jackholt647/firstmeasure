@@ -32,6 +32,9 @@ project can do and the company inbox cannot, or the other way around, is a bug.
   someone who supervises calls. Without FirstMate calling, calls are logged from the person's own phone.
 - A channel that is on but not set up is offered to someone who may set it up, and opens the guided setup
   (`comms.setup`); anyone else is told to ask.
+- **What a person may do** is their permissions: without sending there is no Send menu and no reply box, without calls no
+  phone button. The server decides the same way: the inbox, search, a conversation and the activity feed leave out the
+  channels a person may not read (`comms/channels.ts`), for people and for the assistant.
 
 ## Reading and sending
 
@@ -84,7 +87,8 @@ panel, never drawn here.
 ## Addresses
 
 `?tab=chat&chatFilter=<view>&chatChannel=<channel>&chatConversation=<id>`, `&communicationsView=lists|manager`, and in a
-project `commsView` and `commsConversation`. Older names (`chat.center`, `open`, `unclaimed`, `overview`) still open the
+project `commsView` and `commsConversation`. `new` as the conversation is the new message being written; its draft is kept
+for the browser session. Older names (`chat.center`, `open`, `unclaimed`, `overview`) still open the
 right place.
 
 ## Tests

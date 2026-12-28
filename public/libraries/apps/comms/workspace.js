@@ -675,7 +675,7 @@
   /** A call script made in the flow editor (a `call` flow no workflow compiled) becomes a call script workflow under its id. */
   async function convertFlowScripts(){
     // The flow library loads when something first needs it (docs/architecture/lazy-apps.md).
-    const flows=window.FirstMateFlows||await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlows')).catch(()=>null)||window.FirstMateFlows,docs=window.DocumentsAPI,editor=window.FMWorkflowEditor;
+    const flows=window.FirstMateFlows||await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlows')).catch(()=>null)||window.FirstMateFlows,docs=window.DocumentsAPI,editor=window.FMWorkflowEditor||await Promise.resolve(window.FirstMateEmbeddableApps?.need('FMWorkflowEditor')).catch(()=>null)||window.FMWorkflowEditor;
     if(!flows?.api||!docs?.workflows||!editor?.stepFromLines)return;
     const [list,scripts]=await Promise.all([flows.api('/flows'),docs.workflows.list(ui.org(),{purpose:'call_script'})]);
     if(!list?.can_edit||!scripts?.can_edit)return;
