@@ -131,7 +131,7 @@ function followFields(node: JsonObject, was: string[], now: string[], text: stri
   node.bind = now.length ? { ...rest, if: now.map((path) => `not_empty(${path})`).join(only ? " || " : " && ") } : Object.keys(rest).length ? rest : null;
 }
 /** Words changed in place. A whole new text keeps the look each of its lines had, so a heading over a smaller line stays one. */
-function editText(definition: JsonObject, edits: JsonObject[]): string | null {
+export function editText(definition: JsonObject, edits: JsonObject[]): string | null {
   for (const edit of edits) {
     const id = cleanText(edit.node_id), node = find(definition, id)?.node;
     if (!node || cleanText(node.type) !== "text") return `${id} is not text here. Nothing was saved.`;

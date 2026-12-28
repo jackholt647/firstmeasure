@@ -1911,15 +1911,37 @@
 
     /** Marketing (marketing.js): what was made or uploaded, then the designs to make something from. */
     async function renderMarketing(body, items, folder){
-      state.marketing?.destroy(); state.marketing = null;
-      body.innerHTML = '<div data-mine></div><div data-designs></div>';
+      state.marketing?.destroy(); state.marketing = null; state.listTools?.destroy(); state.listTools = null;
+      const filter = state.marketingFilter ||= { query:'', hiddenTypes:new Set() };
+      body.innerHTML = `<div class="fmdx-list fmkt-list"><div class="fmdx-list-tools" data-list-tools></div><div data-mine hidden></div><div data-designs></div>
+        <div class="fmdx-state" data-list-none hidden><strong>${esc(themeText('list_none', 'Nothing matches'))}</strong><button type="button" class="fmdx-btn" data-list-reset>${esc(themeText('list_show_all', 'Show everything'))}</button></div></div>`;
       const mine = body.querySelector('[data-mine]'), designs = body.querySelector('[data-designs]');
-      if (items.length) { mine.innerHTML = `<h2 class="fmkt-h">${esc(themeText('mkt_yours', 'Yours'))}</h2>${cardGridHtml('item', items)}`; wireCards(body); }
+      // One search and one Shown menu over what was made and what can be made: a piece goes by its product, an upload has none.
+      const productOf = (row) => cleanText(row.product || objectValue(row.piece).product);
+      const shows = (row) => !filter.hiddenTypes.has(productOf(row)) && filter.query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => `${cleanText(row.name)} ${productOf(row)}`.toLowerCase().includes(word));
+      const rows = () => [...items, ...arrayValue(state.marketing?.rows)];
+      const empty = () => { body.querySelector('[data-list-none]').hidden = !rows().length || rows().some(shows); };
+      const drawMine = () => { for (const card of mine.querySelectorAll('[data-card]')) card.hidden = !shows(items.find((item) => cleanText(item.id) === card.dataset.cardId) || {}); mine.hidden = !items.some(shows); };
+      const redraw = () => { drawMine(); state.marketing?.draw(); empty(); };
+      const types = () => { const found = new Map(); for (const row of rows()) { const id = productOf(row); found.set(id, (found.get(id) || 0) + 1); } return [...found].map(([id, count]) => ({ id, label:id || otherType(), icon:id ? 'fa-bullhorn' : 'fa-file', count, on:!filter.hiddenTypes.has(id) })).sort((a, b) => !a.id - !b.id || a.label.localeCompare(b.label)); };
+      const mountTools = () => {
+        const host = body.querySelector('[data-list-tools]'), slots = window.AppSlots;
+        if (!slots?.ready || !rows().length) return;
+        listController = {
+          state(){ const all = types(), on = all.filter((type) => type.on); return { label:themeText('list_shown', 'Shown: {what}', { what:on.length === all.length ? themeText('list_everything', 'Everything') : !on.length ? themeText('list_nothing', 'Nothing') : on.length <= 2 ? on.map((type) => type.label).join(', ') : themeText('list_types_of', '{n} of {total} types', { n:on.length, total:all.length }) }), pressed:on.length < all.length }; },
+          query:() => filter.query, search(value){ filter.query = value; redraw(); },
+          shown:(panel) => slots.shown(panel, { title:themeText('list_shown_title', 'Shown in this list'), sections:() => [{ id:'types', label:themeText('list_types', 'Types'), icon:'fa-layer-group', options:types() }],
+            set(section, ids, on){ for (const id of ids) filter.hiddenTypes[on ? 'delete' : 'add'](id); state.listTools?.refresh(); redraw(); } })
+        };
+        slots.ready.then(() => { if (!state.destroyed && host.isConnected && slots.has('documents.studio.list')) state.listTools = slots.mount(host, 'documents.studio.list', { context:{ studio:{ section:'marketing' } } }); });
+      };
+      body.querySelector('[data-list-reset]').addEventListener('click', () => { filter.query = ''; filter.hiddenTypes.clear(); state.listTools?.refresh(); redraw(); });
+      if (items.length) { mine.innerHTML = `<h2 class="fmkt-h">${esc(themeText('mkt_yours', 'Yours'))}</h2>${cardGridHtml('item', items)}`; wireCards(mine); drawMine(); }
       else designs.innerHTML = '<div class="fmdx-state"><div class="fmdx-spinner"></div></div>';
       try {
         const { mountDesigns } = await marketingModule();
         if (!designs.isConnected) return;
-        const mounted = await mountDesigns(designs, { orgId:orgId(), menu:openFloatingMenu,
+        const mounted = await mountDesigns(designs, { orgId:orgId(), menu:openFloatingMenu, shows, drawn:() => empty(),
           openPiece:(item) => { invalidateFolderItems(folder.id); openFolderItemEditor(item, folder); },
           editDesign:(design) => openTemplateEditor({ id:design.id, name:design.name, document_type:'marketing' }),
           copyDesign:async (design) => {
@@ -1930,6 +1952,7 @@
           } });
         if (!designs.isConnected) { mounted.destroy(); return; }
         state.marketing = mounted;
+        empty(); mountTools();
         if (!mounted.count && !items.length) renderFolderItems(body, items, folder);
       } catch (error) { console.warn('[documents] marketing', error); if (designs.isConnected && !items.length) renderFolderItems(body, items, folder); }
     }
@@ -2255,7 +2278,7 @@
         const { openPiece } = await marketingModule();
         if (state.destroyed || openToken !== state.folderItemOpenToken) return;
         state.folderItemHeader?.remove(); window.Portal?.topbar?.releaseLeft?.(folderItemTopbarOwner); state.folderItemHeader = null;
-        state.pieceView = openPiece(root, { orgId:orgId(), itemId:state.folderItem.id, back:() => closeFolderItemEditor(), changed:() => invalidateFolderItems(folderId) });
+        state.pieceView = openPiece(root, { orgId:orgId(), itemId:state.folderItem.id, agent:capabilityEnabled('documents.agent'), back:() => closeFolderItemEditor(), changed:() => invalidateFolderItems(folderId) });
         return;
       }
       renderFolderItemEditor();

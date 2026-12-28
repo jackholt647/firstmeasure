@@ -15,4 +15,9 @@ export async function saveRecord(org: string, collection: string, id: string, da
   if(collection===MODULES||collection===INSTANCES)await (await import('../../integrations/usage.js')).indexConnectionUses(org,`${collection}:${id}`,result);
   return result;
 }
+/** A module as a list shows it: without the edit in progress, which is as large as the module itself. */
+export function moduleRow(module: JsonObject): JsonObject {
+  const { draft, ...row } = module;
+  return draft ? { ...row, has_draft: true } : row;
+}
 export async function records(org: string, collection: string) { return (await listDocuments(org, collection)).map(view); }
