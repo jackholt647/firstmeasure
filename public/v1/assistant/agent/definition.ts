@@ -5,6 +5,7 @@ import { quickbooksTools } from '../../integrations/quickbooks/flow.js';
 import { leadTools } from '../../leads/assistant.js';
 import { formsTools, formsInstructions, formConversationContext } from '../../forms/assistant.js';
 import { themeTools, themeInstructions } from '../../documents/theme-assistant.js';
+import { brandTools } from '../../documents/brand-assistant.js';
 import { documentTemplateEditingInstructions, documentTemplateEditingTools } from '../../documents/template-assistant.js';
 import { websitePageInstructions, websitePageTools } from '../../websites/page-assistant.js';
 import { portalLookInstructions, portalLookTools } from '../../websites/portal-assistant.js';
@@ -218,6 +219,8 @@ const TOOLS: AgentTool[] = [
   ...formsTools,
   // Document themes: change any setting directly, show the theme widgets (documents/theme-assistant.ts).
   ...themeTools,
+  // The company's colors, fonts and logo shape (documents/brand-assistant.ts).
+  ...brandTools,
   // Document templates: open one in its editor, change its wording, layout and data (documents/template-assistant.ts).
   ...documentTemplateEditingTools,
   // Website and portal pages: read one, change its wording, sections and settings, publish it (websites/page-assistant.ts).

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Lato:wght@400;700;900&family=Montserrat:wght@400;600;700;800;900&family=Open+Sans:wght@400;700;800&family=Poppins:wght@400;600;700;800;900&family=Roboto:wght@400;700;900&family=Source+Sans+3:wght@400;700;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Lato:wght@400;700;900&family=Lora:wght@400;600;700&family=Merriweather:wght@400;700;900&family=Montserrat:wght@400;600;700;800;900&family=Open+Sans:wght@400;700;800&family=Playfair+Display:wght@400;600;700;800;900&family=Poppins:wght@400;600;700;800;900&family=Roboto:wght@400;700;900&family=Source+Sans+3:wght@400;700;900&display=swap');
 /* public/libraries/apps/documents/documents.css
  * Shared styles for the document engine apps:
  *   - apps/documents/project.js  (project "Documents" tab + proposal editor)
@@ -553,7 +553,7 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
   @container fmdx-studio (min-width:720px){.fmdx-studio [data-app-header="shared"] app-tab-strip.app-tabstrip>button{flex:none;max-width:none;padding:0 11px;gap:7px}.fmdx-studio [data-app-header="shared"] app-tab-strip.app-tabstrip>button .app-tab-label{display:inline;font-size:12px}}
   .fmdx-studio [data-app-header="shared"] app-tab-strip.app-tabstrip>button[aria-current=page]{background:var(--fm-brand-soft,rgba(var(--primary-rgb,217,48,37),.1));color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}
 }
-.fmdx-brand-page{overflow:auto;height:100%}.fmdx-brand-page .fmdx-brand-kit{overflow:visible;max-width:none}
+.fmdx-brand-page{overflow:auto;height:100%}.fmdx-brand-page>[data-brand-band]{margin-bottom:16px}.fmdx-brand-page .fmdx-brand-kit{overflow:visible;max-width:none}
 .fmdx-brand-kit{padding:20px;max-width:980px;margin:auto;width:100%;overflow:auto}
 .fmdx-brand-head{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:10px}
 .fmdx-brand-head h2{font-size:22px;margin:0;color:#101828}

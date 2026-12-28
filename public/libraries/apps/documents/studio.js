@@ -726,92 +726,18 @@
       return capabilityEnabled('documents.custom_folders');
     }
 
-    const BRAND_FONTS = ['Montserrat', 'Inter', 'Roboto', 'Open Sans', 'Lato', 'Poppins', 'Source Sans 3', 'Arial'];
     const brandBranchId = () => firstText(context.branchId, window.Portal?.cfg?.userBranchId, window.__APP?.userBranchId, 'default');
-    const brandHex = (value, fallback) => /^#[0-9a-f]{6}$/i.test(cleanText(value)) ? cleanText(value).toUpperCase() : fallback;
-    async function loadBrandKit(){
-      const platform = window.PlatformAPI;
-      if (!platform?.branches?.get || !platform?.branchModules?.get) throw new Error('Company branding service is unavailable.');
-      const [portal, branchRes, styleRes] = await Promise.all([
-        platform.orgs.portalState(orgId()),
-        platform.branches.get(orgId(), brandBranchId()),
-        platform.branchModules.get(orgId(), brandBranchId(), 'presentation_style')
-      ]);
-      const globalBrand = objectValue(objectValue(objectValue(portal.global).data).branding);
-      const orgBrand = objectValue(objectValue(objectValue(portal.organization).data).branding);
-      const branchResponse = objectValue(branchRes);
-      const branch = objectValue(objectValue(branchResponse.document).data || branchResponse.data);
-      const style = objectValue(objectValue(styleRes).data);
-      const brand = { ...globalBrand, ...orgBrand, ...objectValue(branch.branding), ...objectValue(style.branding) };
-      const colors = { ...objectValue(globalBrand.colors), ...objectValue(orgBrand.colors), ...objectValue(objectValue(branch.branding).colors), ...objectValue(objectValue(style.branding).colors) };
-      const typography = { ...objectValue(globalBrand.typography), ...objectValue(orgBrand.typography), ...objectValue(objectValue(branch.branding).typography), ...objectValue(objectValue(style.branding).typography) };
-      const primary = brandHex(colors.primary || colors.accent, '#D93025');
-      const secondary = brandHex(colors.secondary, '#202124');
-      const palette = arrayValue(colors.palette).slice(0, 6).map((color, index) => brandHex(color, index ? secondary : primary));
-      while (palette.length < 6) palette.push([primary, secondary, '#E8E8E8', '#A0A0A0', '#666666', '#202124'][palette.length]);
-      palette[0] = primary; palette[1] = secondary;
-      state.brandKit = { primary, secondary, palette, font: firstText(typography.document_font_family, objectValue(style.proposal_defaults).font_family, style.proposal_font_family, 'Montserrat'), title_font:firstText(typography.display_font_family, typography.heading_font_family), logo_display:window.PlatformBrandKit.displayValue(brand.logo_display), logo:window.PlatformBrandKit.resolveLogo(orgId(), globalBrand, orgBrand, branch.branding, style.branding), branch, style, global: objectValue(objectValue(portal.global).data) };
-      if (!state.destroyed && stripTab(state.tab) === 'brand-kit') render();
-    }
-    function renderBrandKit(body){
-      const kit = state.brandKit;
-      if (!kit) {
-        body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","branding_loading","Loading branding") ?? "Loading branding")}</strong></div>`;
-        loadBrandKit().catch((error) => { body.innerHTML = `<div class="fmdx-state"><strong>${(globalThis.PlatformLanguage?.htmlText("documents","branding_load_failed","Could not load branding") ?? "Could not load branding")}</strong><span>${esc(errorMessage(error))}</span><button class="fmdx-btn" data-brand-retry>${(globalThis.PlatformLanguage?.htmlText("documents","m_48a9cdd2af44f4","Retry") ?? "Retry")}</button></div>`; body.querySelector('[data-brand-retry]')?.addEventListener('click', () => renderBrandKit(body)); });
-        return;
-      }
-      const shared=window.PlatformBrandKit;
-      body.innerHTML = `<div class="fmdx-brand-kit"><header class="fmdx-brand-head"><h2>${globalThis.PlatformLanguage?.htmlText("documents","branding_title","Branding") ?? "Branding"}</h2></header>${shared.markup({prefix:'ds',advancedLogos:true,extendedPalette:true})}</div>`;
-      const brandingTitle=globalThis.PlatformLanguage?.text("documents","branding_title","Branding") ?? "Branding";
-      const fail=(error)=>showToast(brandingTitle,errorMessage(error,globalThis.PlatformLanguage?.text("documents","branding_save_failed","Could not save branding.") ?? "Could not save branding."),false);
-      const scheduleSave=()=>{
-        clearTimeout(kit.saveTimer);
-        kit.saveTimer=window.setTimeout(()=>{
-          const snapshot={palette:[...kit.palette],font:kit.font,title_font:kit.title_font || '',logo_display:{...kit.logo_display}};
-          kit.saveQueue=(kit.saveQueue || Promise.resolve()).catch(()=>{}).then(async()=>{
-            // Read at save time to preserve unrelated company edits and logo changes.
-            const branchResult=await window.PlatformAPI.branches.get(orgId(),brandBranchId());
-            const branch=objectValue(branchResult?.document?.data || branchResult?.data);
-            const styleResult=await window.PlatformAPI.branchModules.get(orgId(),brandBranchId(),'presentation_style');
-            const style=objectValue(styleResult?.data);
-            const colors={primary:snapshot.palette[0],secondary:snapshot.palette[1],accent:snapshot.palette[0],palette:snapshot.palette};
-            const typography={document_font_family:snapshot.font,body_font_family:snapshot.font,display_font_family:snapshot.title_font,heading_font_family:snapshot.title_font};
-            const merge=(data)=>({...data,branding:{...objectValue(data.branding),colors:{...objectValue(data.branding?.colors),...colors},typography:{...objectValue(data.branding?.typography),...typography},logo_display:snapshot.logo_display}});
-            kit.branch=merge(branch);kit.style=merge(style);
-            await window.PlatformAPI.branches.save(orgId(),brandBranchId(),kit.branch,{source:'doc_studio_brand_kit'});
-            await window.PlatformAPI.branchModules.save(orgId(),brandBranchId(),'presentation_style',kit.style,{kind:'branch_presentation_style',source:'doc_studio_brand_kit'});
-            showToast(brandingTitle,'Changes saved automatically.');
-          }).catch(fail);
-        },400);
-      };
-      let editor;
-      let logos=[];
-      const renderLogos=()=>shared.renderAlternates(body,'ds',logos,{orgId:orgId(),primary:kit.logo,onSelect:selectLogo,onError:fail});
-      async function selectLogo(logo){
-        kit.saveQueue=(kit.saveQueue || Promise.resolve()).catch(()=>{}).then(()=>shared.saveLogo(orgId(),brandBranchId(),logo.src,logo.media_id));
-        await kit.saveQueue;
-        kit.logo=logo.src;editor.refresh();renderLogos();
-        showToast(brandingTitle,'Primary logo saved automatically.');
-      }
-      async function loadLogos(){
-        try { const result=await window.PlatformAPI.brandingMedia.list(orgId(),{imageOnly:true});logos=arrayValue(result?.media);renderLogos(); }
-        catch(error){const list=body.querySelector('#dsAlternateLogoList');if(list)list.textContent='Could not load logos.';fail(error);}
-      }
-      editor=shared.bind(body,{prefix:'ds',value:kit,onChange:scheduleSave,onError:fail,
-        onGeneratePalette:async()=>shared.extractPalette(kit.logo),
-        onLogoUpload:async(file)=>{
-          try {const result=await window.PlatformAPI.brandingMedia.upload(orgId(),file,{slot:'logo',purpose:'logo'});const logo=window.PlatformAPI.brandingMedia.imageRef(orgId(),result.media);if(!logo.media_id)throw new Error('Logo upload returned no media ID.');await selectLogo(logo);await loadLogos();}catch(error){fail(error);}
-        },
-        onAlternateUpload:async(files)=>{
-          try {for(const file of files)await window.PlatformAPI.brandingMedia.upload(orgId(),file,{slot:'alternate_logo',purpose:'alternate_logo',metadata:{label:file.name}});await loadLogos();showToast(brandingTitle,'Logos saved automatically.');}catch(error){fail(error);}
-        }
-      });
-      loadLogos();
+    let brandBand = null;
+    /** The brand band (logo, colors, fonts) on top of the Brand page: libraries/brand-kit, the same one Settings has. */
+    function renderBrandKit(host){
+      const was = brandBand;
+      brandBand = state.brandKit = state.brandDrawn = window.PlatformBrandKit.mount(host, { orgId: orgId(), branchId: brandBranchId(), prefix: 'ds' });
+      was?.destroy();
     }
 
     async function applyFontToBlankDocument(definition){
-      const styleResult = state.brandKit?.style ? null : await window.PlatformAPI.branchModules.get(orgId(), brandBranchId(), 'presentation_style').catch(() => null);
-      const style = state.brandKit?.style || objectValue(objectValue(styleResult).data);
+      const styleResult = await window.PlatformAPI.branchModules.get(orgId(), brandBranchId(), 'presentation_style').catch(() => null);
+      const style = objectValue(objectValue(styleResult).data);
       const font = firstText(objectValue(objectValue(style.branding).typography).document_font_family, objectValue(style.proposal_defaults).font_family, style.proposal_font_family, 'Montserrat');
       const titleFont=firstText(style.branding?.typography?.display_font_family,style.branding?.typography?.heading_font_family,font);
       const styles = objectValue(definition.styles);
@@ -3629,23 +3555,10 @@
       const store = W.store(orgId(), themeId);
       token.store = store;
 
-      const themeSource = {
-        get name(){ return cleanText(state.theme?.name); },
-        async rename(name){ await api().themes.patch(orgId(), themeId, { name }); state.theme = { ...state.theme, name }; },
-        state(){
-          const version = Number(store.theme?.current_version || 0);
-          if (['loading', 'saving', 'unsaved', 'retrying', 'conflict', 'error'].includes(store.status)) return { id: store.status, text: store.error, version };
-          return { id: store.hasDraft || !version ? 'draft' : 'published', version };
-        },
-        subscribe: (fn) => store.subscribe(fn),
-        retry: () => store.retry()
-      };
-      const publishTheme = async () => {
-        await store.publish();
-        if (store.status !== 'published') return;
+      const parts = W.head(store, { onPublished: () => {
         state.theme = { ...state.theme, ...objectValue(store.theme) };
         showToast(toastTitle(), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(store.theme?.current_version), true);
-      };
+      } });
       const backLabel = state.themeFrom ? firstText(state.themeFrom.template?.name, globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template') : themeText('theme_widgets_back', 'Themes');
       const back = () => { void store.flush().finally(() => { if (state.themeEditor === token) closeThemeEditor(); }); };
 
@@ -3656,15 +3569,13 @@
           mount(el, frame){
             el.classList.add('fmdx-theme-widget');
             const head = EF.head({
-              source: themeSource, kind: 'theme', icon: 'fa-palette', start: frame.start, title: frame.title, onHead: frame.onHead, untitled: themeText('theme_editor_untitled', 'Untitled theme'),
-              actions: () => [{ id: 'publish', label: themeText('theme_editor_publish', 'Publish'), icon: 'fa-rocket', tip: themeText('theme_widgets_publish_tip', 'Documents use the theme as published'), primary: true,
-                disabled: store.status === 'saving' || !(store.hasDraft || store.status === 'unsaved'), run: () => void publishTheme() }]
+              ...parts, kind: 'theme', icon: 'fa-palette', start: frame.start, title: frame.title, onHead: frame.onHead, untitled: themeText('theme_editor_untitled', 'Untitled theme')
             });
             const body = document.createElement('div');
             body.className = 'fmdx-theme-body efr-under';
             el.append(body);
-            head.row(el);
             const editor = W.mountEditor(body, { orgId: orgId(), themeId, bar: false });
+            head.row(el, { tools: editor.tools });
             return {
               refresh: (set) => editor.focus({ view: cleanText(set.view) || undefined, groups: cleanText(set.groups) ? cleanText(set.groups) : undefined, open: cleanText(set.open) || undefined, design: cleanText(set.design) || undefined }),
               destroy(){ head.destroy(); editor.destroy(); }
@@ -3721,6 +3632,7 @@
         destroy(){
           state.destroyed = true;
           closeScriptWorkspace();
+          brandBand?.destroy();
           closeVersions();
           state.listTools?.destroy();
           clearTimeout(cardsTimer);
@@ -3781,6 +3693,7 @@
       destroy(){
         state.destroyed = true;
         offThumbnails?.();
+        brandBand?.destroy();
         closeVersions();
         state.listTools?.destroy();
         clearTimeout(cardsTimer);

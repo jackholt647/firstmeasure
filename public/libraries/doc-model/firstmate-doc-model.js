@@ -2612,6 +2612,17 @@
 
   const THEME_TOKEN_PREFIX = "--fm-";
 
+  /** Black or white, whichever reads better on a color ("#rgb", "#rrggbb" or "rgb(…)"; white on anything else). */
+  function readableOn(color) {
+    const text = String(color || "").trim();
+    let hex = (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text) || [])[1] || "";
+    if (hex.length === 3) hex = hex.replace(/./g, "$&$&");
+    const parts = hex ? [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)) : (/^rgba?\(/i.test(text) && text.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+    if (parts.length < 3) return "#ffffff";
+    const [r, g, b] = parts.map((part) => { const c = part / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#111827" : "#ffffff";
+  }
+
   /**
    * Resolve theme tokens to a flat CSS-variable map.
    * context = { branding: { colors: {...} }, overrides: {...} }.
@@ -2639,12 +2650,27 @@
     const spacing = tokens.spacing || {};
     for (const key of Object.keys(spacing)) vars[THEME_TOKEN_PREFIX + "space-" + key.replace(/_/g, "-")] = String(resolveTokenValue(spacing[key]) || "");
 
+    // The total's look, for widgets that draw their own rows.
+    const total = theme && theme.type_styles && theme.type_styles.total;
+    const totalFont = (total && (total.font || total)) || {};
+    if (totalFont.family) vars["--fm-total-font"] = String(totalFont.family);
+    if (totalFont.weight) vars["--fm-total-weight"] = String(totalFont.weight);
+    if (Number(totalFont.size_pt) > 0) vars["--fm-total-size"] = Number(totalFont.size_pt) + "pt";
+    if (totalFont.color) vars["--fm-total-color"] = String(totalFont.color);
+
     // Convenience aliases used throughout templates.
     if (vars["--fm-color-primary"]) vars["--fm-primary"] = vars["--fm-color-primary"];
     if (vars["--fm-color-accent"]) vars["--fm-accent"] = vars["--fm-color-accent"];
     if (vars["--fm-color-text"]) vars["--fm-text"] = vars["--fm-color-text"];
     if (vars["--fm-font-body"]) vars["--fm-body-font"] = vars["--fm-font-body"];
     if (vars["--fm-font-display"]) vars["--fm-display-font"] = vars["--fm-font-display"];
+
+    // A theme that sets a table header color (its own, or another of its colors) gets words that read on it, unless it
+    // sets those too.
+    if (vars["--fm-color-table-header"] && !vars["--fm-color-table-header-text"]) {
+      const named = /^var\((--[a-z0-9-]+)\)$/i.exec(vars["--fm-color-table-header"].trim());
+      vars["--fm-color-table-header-text"] = readableOn(named ? vars[named[1]] : vars["--fm-color-table-header"]);
+    }
 
     const overrides = ctx.overrides || {};
     for (const key of Object.keys(overrides)) {
@@ -3444,6 +3470,7 @@
 
     resolveThemeTokens,
     themeCssText,
+    readableOn,
     pageMasterForRole,
     pageMasterForPage,
     themeHasLayout,

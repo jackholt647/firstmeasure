@@ -1,7 +1,7 @@
 {
   "files": 494,
   "namespaces": 138,
-  "messages": 21673,
+  "messages": 21706,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -475,9 +475,9 @@
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 180,
-      "candidates": 7,
-      "edits": 7
+      "references": 174,
+      "candidates": 3,
+      "edits": 3
     },
     {
       "file": "public/libraries/apps/documents/style-picker.js",
@@ -1175,7 +1175,7 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1272,
+      "references": 1269,
       "candidates": 57,
       "edits": 82
     },
@@ -1483,9 +1483,9 @@
     {
       "file": "public/libraries/brand-kit/brand-kit.js",
       "namespace": "brand-kit",
-      "references": 20,
-      "candidates": 9,
-      "edits": 3
+      "references": 3,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/calls-api/calls-api.js",

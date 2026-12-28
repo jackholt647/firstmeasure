@@ -37,6 +37,9 @@
   "libraries/platform-widgets/theme-widgets.js": [
    "FirstMateEditorFrame"
   ],
+  "libraries/brand-kit/brand-kit.js": [
+   "FirstMateEditorFrame"
+  ],
   "libraries/apps/payroll/journey-map-timesheets.js": [
    "FirstMateJourneyMap"
   ],

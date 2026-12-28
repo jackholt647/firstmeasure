@@ -1,4 +1,5 @@
-/* Shared Company Information and Template Studio Branding controls. The logo shape and fill apply to the logo
+/* The company's brand in one band (logo, colors, fonts), shared by Settings › Company and Template Studio's Brand tab,
+ * and its one browser model (PlatformBrandKit.model), which every page that shows the brand reads and changes. The logo shape and fill apply to the logo
  * itself (clipped, no padding); logo_display keeps its stored keys (shape, rounded_corners, background_color). */
 (function(root){
   'use strict';
@@ -45,51 +46,51 @@
     if (SCRIPT_URL.includes('?')) url.search = SCRIPT_URL.slice(SCRIPT_URL.indexOf('?'));
     link.href = url.toString(); document.head.appendChild(link);
   }
-  // GP-684: a card's ⓘ (Company font, Logo) is the page's shared tooltip, which opens on hover or keyboard focus only.
-  // A touch has neither, so a tap (any click) on one shows its tip; the next press anywhere closes it.
-  if (typeof document !== 'undefined' && !root.__fmBrandKitTipTaps) {
-    root.__fmBrandKitTipTaps = true;
-    document.addEventListener('click', (event) => {
-      const tip = event.target?.closest?.('.fm-brand-kit .company-settings-card-help');
-      const ui = root.PlatformUI;
-      if (!tip || typeof ui?.showTooltip !== 'function') return;
-      // The shared tooltip moves a native title into data-fm-tooltip when the button is drawn; do it here if not yet.
-      if (!tip.hasAttribute('data-fm-tooltip') && tip.getAttribute('title')) { tip.setAttribute('data-fm-tooltip', tip.getAttribute('title')); tip.removeAttribute('title'); }
-      ui.showTooltip(tip, { force: true });
-    });
+  const L = (key, fallback, vars) => {
+    let value = root.PlatformLanguage?.text('brand-kit', key, fallback, vars) ?? fallback;
+    for (const [name, replacement] of Object.entries(vars || {})) value = String(value).replace(`{${name}}`, String(replacement));
+    return value;
+  };
+  const T = (key, fallback) => escape(L(key, fallback));
+  // The logo opens its own row (other logos, shape, fill) under the band, and closes it again, wherever a band is drawn.
+  function openLogo(kit, open = !kit.classList.contains('is-logo-open')){
+    const button = kit.querySelector('[data-brand-logo]'), drawer = kit.querySelector('.fmbk-drawer');
+    if (!button || !drawer) return;
+    kit.classList.toggle('is-logo-open', open);
+    button.setAttribute('aria-expanded', String(open));
+    drawer.inert = !open;
   }
+  if (typeof document !== 'undefined' && !root.__fmBrandKitLogoTaps) {
+    root.__fmBrandKitLogoTaps = true;
+    document.addEventListener('click', (event) => { const button = event.target?.closest?.('.fm-brand-kit [data-brand-logo]'); if (button) openLogo(button.closest('.fm-brand-kit')); });
+  }
+  /**
+   * The band: logo, colors and fonts in one row, each changed in place. The same in Template Studio's Brand tab
+   * (prefix ds) and Settings › Company (prefix cs), which finds its fields by these ids.
+   */
   function markup(options = {}){
     ensureStyles();
     const prefix = /^[a-z][a-z0-9]*$/i.test(options.prefix || '') ? options.prefix : 'brand';
     const id = (name) => `${prefix}${name}`;
-    const extendedPalette = options.extendedPalette !== false;
-    const advancedLogos = options.advancedLogos !== false;
     const fonts = Array.from(new Set([...(options.fonts || []), ...DEFAULT_FONTS])).filter(Boolean);
-    return `<div class="fm-brand-kit" data-brandkit-root="${prefix}">
-      <div class="company-brand-row">
-        <div class="company-brand-stack">
-        <section class="company-settings-card">
-          <div class="company-settings-card-head"><strong>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_6bb25348173069","Color palette") ?? "Color palette")}</strong></div>
-          <div class="company-settings-card-body">
-            <div class="brand-color-main">
-              <div class="brand-color-control"><input type="color" class="cs-color" id="${id('Primary')}"><div class="brand-color-copy"><label for="${id('PrimaryHex')}">${(globalThis.PlatformLanguage?.htmlText("brand-kit","palette_primary","Primary") ?? "Primary")}</label><span class="cs-chip" id="${id('PrimaryChip')}"><span class="hash">#</span><input id="${id('PrimaryHex')}" maxlength="6" autocomplete="off" spellcheck="false"></span></div></div>
-              <div class="brand-color-control"><input type="color" class="cs-color" id="${id('Secondary')}"><div class="brand-color-copy"><label for="${id('SecondaryHex')}">${(globalThis.PlatformLanguage?.htmlText("brand-kit","palette_secondary","Secondary") ?? "Secondary")}</label><span class="cs-chip" id="${id('SecondaryChip')}"><span class="hash">#</span><input id="${id('SecondaryHex')}" maxlength="6" autocomplete="off" spellcheck="false"></span></div></div>
-            </div>
-            ${extendedPalette ? `<div class="brand-palette-strip" id="${id('PaletteStrip')}" aria-label="${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_629cca6181934e","Six-color company palette") ?? "Six-color company palette")}"></div>` : ''}<div class="palette-inline-footer"><button type="button" class="palette-regenerate" id="${id('GeneratePalette')}"><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_695aa2f7da3152"," Regenerate palette from logo") ?? " Regenerate palette from logo")}</button></div>
-          </div>
-        </section>
-        ${options.showFonts !== false ? `<section class="company-settings-card company-font-card"><div class="company-settings-card-head"><strong>Company font</strong><button type="button" class="company-settings-card-help" title="The default family is used for document body text and titles. Optionally choose a separate title family for headings." aria-label="About company fonts">ⓘ</button></div><div class="company-settings-card-body"><label class="cs-field"><span>Default font family</span><select id="${id('BrandFont')}">${fonts.map((font) => `<option value="${escape(font)}">${escape(font)}</option>`).join('')}</select></label><label class="brand-title-toggle"><input type="checkbox" id="${id('SeparateTitleFont')}"> Use a separate title font</label><label class="cs-field" id="${id('TitleFontField')}" hidden><span>Title font family</span><select id="${id('TitleFont')}">${fonts.map((font) => `<option value="${escape(font)}">${escape(font)}</option>`).join('')}</select></label></div></section>` : ''}
-        </div>
-        <section class="company-settings-card">
-          <div class="company-settings-card-head"><strong>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_a63c5a4c25569b","Logo") ?? "Logo")}</strong><button type="button" class="company-settings-card-help" title="${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_b8391ad75bc163","Manage primary and alternate logos and their appearance. Transparent PNG or SVG works best.") ?? "Manage primary and alternate logos and their appearance. Transparent PNG or SVG works best.")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_85de3f0cdfc46a","About company logos") ?? "About company logos")}">ⓘ</button></div>
-          <div class="company-settings-card-body">
-            <div class="logo-editor"><div class="logo-stage" id="${id('LogoStage')}"><img id="${id('LogoPreviewImg')}" data-company-logo-preview alt="${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_fc3b468d1ec4eb","Current company logo") ?? "Current company logo")}"></div><div class="logo-main-controls"><strong>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_2c8fc5e11eaf62","Current logo") ?? "Current logo")}</strong><div class="cs-file"><label class="cs-btn ghost" for="${id('LogoFile')}"><i class="fas fa-upload"></i>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_ac8bf335945352"," Replace logo") ?? " Replace logo")}</label><input type="file" id="${id('LogoFile')}" accept="image/*"></div></div></div>
-            ${advancedLogos ? `<div class="alternate-logos"><div class="alternate-logos-head"><span class="alternate-logos-title">${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_c0838c60ccd34f","Alternate logos ") ?? "Alternate logos ")}</span><label class="alternate-logo-add" for="${id('AlternateLogoFiles')}"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_8803dece55359d"," Add") ?? " Add")}<input type="file" id="${id('AlternateLogoFiles')}" accept="image/*" multiple></label></div><div class="alternate-logo-list" id="${id('AlternateLogoList')}"><span class="alternate-logo-empty">${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_036dda0aa72306","No alternate logos yet.") ?? "No alternate logos yet.")}</span></div></div>
-              <details open class="company-advanced" id="${id('LogoAdvanced')}"><summary>${(globalThis.PlatformLanguage?.htmlText("brand-kit","m_e3681835cc6b25","Advanced logo appearance") ?? "Advanced logo appearance")}</summary><div class="company-advanced-body"><div class="logo-advanced-grid"><label class="cs-field"><span>${(globalThis.PlatformLanguage?.htmlText("brand-kit","logo_fill","Logo fill") ?? "Logo fill")}</span><div class="logo-background"><input type="color" id="${id('LogoBackground')}"><input type="text" id="${id('LogoBackgroundHex')}" maxlength="7" spellcheck="false" autocomplete="off"></div></label><div class="cs-field"><span>${(globalThis.PlatformLanguage?.htmlText("brand-kit","logo_shape","Logo shape") ?? "Logo shape")}</span><div class="logo-options" role="radiogroup" aria-label="${(globalThis.PlatformLanguage?.htmlText("brand-kit","logo_shape","Logo shape") ?? "Logo shape")}">${[['square','Square'],['rounded_square','Rounded square'],['circle','Circle']].map(([value,label])=>`<label class="logo-choice"><input type="radio" name="${id('LogoShape')}" value="${value}"><span>${label}</span></label>`).join('')}</div></div></div></div></details>` : ''}
-          </div>
-        </section>
+    const fontOptions = fonts.map((font) => `<option value="${escape(font)}">${escape(font)}</option>`).join('');
+    const color = (name, key, fallback) => `<div class="fmbk-color"><input type="color" class="cs-color" id="${id(name)}" aria-label="${T(key, fallback)}"><span><label for="${id(`${name}Hex`)}">${T(key, fallback)}</label><span class="fmbk-hex" id="${id(`${name}Chip`)}"><span class="hash">#</span><input id="${id(`${name}Hex`)}" maxlength="6" autocomplete="off" spellcheck="false"></span></span></div>`;
+    const shapes = [['square', 'fmbk-square', 'logo_shape_square', 'Square'], ['rounded_square', 'fmbk-rounded', 'logo_shape_rounded', 'Rounded'], ['circle', 'fmbk-circle', 'logo_shape_circle', 'Circle']];
+    return `<div class="fm-brand-kit" data-brandkit-root="${prefix}"><div class="fmbk-card">
+      <div class="fmbk-band">
+        <button type="button" class="fmbk-logo" data-brand-logo aria-expanded="false" aria-controls="${id('LogoDrawer')}" aria-label="${T('m_a63c5a4c25569b', 'Logo')}"><span class="logo-stage" id="${id('LogoStage')}"><img id="${id('LogoPreviewImg')}" data-company-logo-preview alt=""><i class="fas fa-image" aria-hidden="true"></i></span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+        <div class="fmbk-colors" role="group" aria-label="${T('m_6bb25348173069', 'Color palette')}">${color('Primary', 'palette_primary', 'Primary')}${color('Secondary', 'palette_secondary', 'Secondary')}${options.extendedPalette !== false ? `<div class="brand-palette-strip" id="${id('PaletteStrip')}"></div>` : ''}</div>
+        ${options.showFonts !== false ? `<div class="fmbk-fonts"><label><span>${T('font_headings', 'Headings')}</span><select id="${id('TitleFont')}"><option value="">${T('font_same', 'Same as text')}</option>${fontOptions}</select></label><label><span>${T('font_text', 'Text')}</span><select id="${id('BrandFont')}">${fontOptions}</select></label></div>` : ''}
       </div>
-    </div>`;
+      <div class="fmbk-drawer" id="${id('LogoDrawer')}" inert><div><div class="fmbk-logos">
+        <label class="fmbk-btn" for="${id('LogoFile')}"><i class="fas fa-upload" aria-hidden="true"></i><span>${T('m_ac8bf335945352', ' Replace logo').trim()}</span><input type="file" id="${id('LogoFile')}" accept="image/*"></label>
+        ${options.advancedLogos !== false ? `<div class="alternate-logo-list" id="${id('AlternateLogoList')}"></div>
+        <label class="fmbk-btn is-icon" for="${id('AlternateLogoFiles')}" title="${T('logo_add', 'Add a logo')}"><i class="fas fa-plus" aria-hidden="true"></i><input type="file" id="${id('AlternateLogoFiles')}" accept="image/*" multiple aria-label="${T('logo_add', 'Add a logo')}"></label>
+        <span class="fmbk-grow"></span>
+        <div class="fmbk-shapes" role="radiogroup" aria-label="${T('logo_shape', 'Logo shape')}">${shapes.map(([value, look, key, label]) => `<label title="${T(key, label)}"><input type="radio" name="${id('LogoShape')}" value="${value}" aria-label="${T(key, label)}"><i class="${look}" aria-hidden="true"></i></label>`).join('')}</div>
+        <div class="fmbk-color"><input type="color" class="cs-color" id="${id('LogoBackground')}" aria-label="${T('logo_fill', 'Logo fill')}"><span><label for="${id('LogoBackgroundHex')}">${T('logo_fill', 'Logo fill')}</label><span class="fmbk-hex"><input id="${id('LogoBackgroundHex')}" maxlength="7" autocomplete="off" spellcheck="false"></span></span></div>` : ''}
+      </div></div></div>
+    </div></div>`;
   }
   function paletteTextColor(color){
     const value = hex(color, '#000000').slice(1);
@@ -136,11 +137,7 @@
     const font = root.querySelector(`#${prefix}BrandFont`);
     if (font) { if (value.font && !Array.from(font.options).some((option) => option.value === value.font)) font.add(new Option(value.font,value.font)); font.value = value.font || 'Montserrat'; }
     const titleFont = root.querySelector(`#${prefix}TitleFont`);
-    if (titleFont) { if (value.title_font && !Array.from(titleFont.options).some((option) => option.value === value.title_font)) titleFont.add(new Option(value.title_font,value.title_font)); titleFont.value=value.title_font || value.font || 'Montserrat'; }
-    const toggle = root.querySelector(`#${prefix}SeparateTitleFont`);
-    if (toggle) toggle.checked=!!value.title_font;
-    const field = root.querySelector(`#${prefix}TitleFontField`);
-    if (field) field.hidden=!value.title_font;
+    if (titleFont) { if (value.title_font && !Array.from(titleFont.options).some((option) => option.value === value.title_font)) titleFont.add(new Option(value.title_font,value.title_font)); titleFont.value=value.title_font || ''; }
     const img = root.querySelector(`#${prefix}LogoPreviewImg`);
     if (img) { if (value.logo) { img.src = value.logo; img.style.display = ''; } else { img.removeAttribute('src'); img.style.display = 'none'; } }
     renderLogoAppearance(root,prefix,value.logo_display);
@@ -160,22 +157,11 @@
     root.querySelector(`#${prefix}BrandFont`)?.addEventListener('change',(event)=>{ model.font=event.target.value; emit(); });
     const background = root.querySelector(`#${prefix}LogoBackground`);
     const backgroundHex = root.querySelector(`#${prefix}LogoBackgroundHex`);
-    root.querySelector(`#${prefix}SeparateTitleFont`)?.addEventListener('change',(event)=>{model.title_font=event.target.checked ? model.font : ''; fill(root,prefix,model); emit();});
     root.querySelector(`#${prefix}TitleFont`)?.addEventListener('change',(event)=>{model.title_font=event.target.value; emit();});
     background?.addEventListener('input',()=>{ model.logo_display={...displayValue(model.logo_display),background_color:background.value}; renderLogoAppearance(root,prefix,model.logo_display); emit(); });
     backgroundHex?.addEventListener('change',()=>{ model.logo_display={...displayValue(model.logo_display),background_color:hex(backgroundHex.value, '#FFFFFF')}; renderLogoAppearance(root,prefix,model.logo_display); emit(); });
     root.querySelectorAll(`input[name="${prefix}LogoShape"]`).forEach((input)=>input.addEventListener('change',()=>{ if(!input.checked)return; model.logo_display=selectShape(model.logo_display,input.value); renderLogoAppearance(root,prefix,model.logo_display); emit(); }));
     root.querySelector(`#${prefix}LogoFile`)?.addEventListener('change',async(event)=>{ const file=event.target.files?.[0]; if(file) await options.onLogoUpload?.(file); event.target.value=''; });
-    root.querySelector(`#${prefix}GeneratePalette`)?.addEventListener('click',async()=>{
-      try {
-        const colors=await options.onGeneratePalette?.(model.logo);
-        if(Array.isArray(colors) && colors.length){
-          colors.slice(0,6).forEach((color,index)=>{model.palette[index]=hex(color);});
-          model.primary=model.palette[0]; model.secondary=model.palette[1];
-          fill(root,prefix,model); emit();
-        }
-      } catch (error) { options.onError?.(error); }
-    });
     root.querySelector(`#${prefix}AlternateLogoFiles`)?.addEventListener('change',async(event)=>{ const files=Array.from(event.target.files || []); if(files.length) await options.onAlternateUpload?.(files); event.target.value=''; });
     return { refresh:() => fill(root,prefix,model) };
   }
@@ -189,7 +175,7 @@
     }).map((item,index) => root.PlatformAPI?.brandingMedia?.imageRef?.(options.orgId || root.Portal?.cfg?.userOrgId || root.__APP?.orgId, item, { label:item?.metadata?.label || item?.file_name || `Alternate logo ${index+1}` }) || {
       src:item?.src || item?.url || '', thumb:item?.thumb || item?.src || item?.url || '', label:item?.metadata?.label || item?.file_name || `Alternate logo ${index+1}`
     });
-    list.innerHTML = logos.length ? logos.map((logo,index) => `<button type="button" class="alternate-logo-item ${logo.src === options.primary ? 'selected' : ''}" data-brand-primary="${index}" title="Use ${escape(logo.label || 'logo')} as primary" aria-label="Use ${escape(logo.label || 'logo')} as primary"><img src="${escape(logo.thumb || logo.src)}" alt="${escape(logo.label || 'Logo')}"><span>${logo.src === options.primary ? 'Primary' : 'Use primary'}</span></button>`).join('') : '<span class="alternate-logo-empty">No alternate logos yet.</span>';
+    list.innerHTML = logos.map((logo,index) => { const name = L('logo_use', 'Use {name}', { name: logo.label || L('m_a63c5a4c25569b', 'Logo') }); return `<button type="button" class="alternate-logo-item ${logo.src === options.primary ? 'selected' : ''}" data-brand-primary="${index}" aria-pressed="${logo.src === options.primary}" title="${escape(name)}" aria-label="${escape(name)}"><img src="${escape(logo.thumb || logo.src)}" alt="" loading="lazy"></button>`; }).join('');
     list.querySelectorAll('[data-brand-primary]').forEach((button)=>button.addEventListener('click', async()=>{
       button.disabled=true;
       try { await options.onSelect?.(logos[Number(button.dataset.brandPrimary)]); } catch(error) { options.onError?.(error); } finally { button.disabled=false; }
@@ -208,29 +194,160 @@
     const style=styleResult?.data || {};
     await api.branchModules.save(orgId,branchId,'presentation_style',{...style,branding:{...style.branding,...fields}},{kind:'branch_presentation_style',source:'brand_kit'});
   }
-  async function extractPalette(source){
-    if (!source) throw new Error('Upload a logo first.');
-    const image = new Image(); image.crossOrigin = 'anonymous';
-    await new Promise((resolve,reject) => { image.onload=resolve; image.onerror=()=>reject(new Error('Could not read colors from this logo.')); image.src=source; });
-    const scale = Math.min(1,180/Math.max(image.naturalWidth || 1,image.naturalHeight || 1));
-    const width=Math.max(1,Math.round((image.naturalWidth || 1)*scale)), height=Math.max(1,Math.round((image.naturalHeight || 1)*scale));
-    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
-    const context=canvas.getContext('2d',{willReadFrequently:true});
-    if (!context) throw new Error('Color extraction is unavailable in this browser.');
-    context.drawImage(image,0,0,width,height);
-    const pixels=context.getImageData(0,0,width,height).data;
-    const buckets=new Map();
-    for(let i=0;i<pixels.length;i+=4){
-      if(pixels[i+3]<120)continue;
-      const r=pixels[i],g=pixels[i+1],b=pixels[i+2],high=Math.max(r,g,b),low=Math.min(r,g,b);
-      if((r>244&&g>244&&b>244)||(high>226&&high&&(high-low)/high<.16))continue;
-      const entry={r:Math.min(255,Math.round(r/20)*20),g:Math.min(255,Math.round(g/20)*20),b:Math.min(255,Math.round(b/20)*20)};
-      const key=`${entry.r},${entry.g},${entry.b}`;
-      const current=buckets.get(key)||{...entry,count:0};current.count+=1;buckets.set(key,current);
-    }
-    const ranked=Array.from(buckets.values()).sort((a,b)=>b.count-a.count),distinct=[];
-    for(const entry of ranked){ if(distinct.length>=6)break; if(distinct.every((chosen)=>Math.sqrt((entry.r-chosen.r)**2+(entry.g-chosen.g)**2+(entry.b-chosen.b)**2)>=42))distinct.push(entry); }
-    return distinct.map(({r,g,b})=>`#${[r,g,b].map((value)=>value.toString(16).padStart(2,'0')).join('')}`.toUpperCase());
+  // ---------------------------------------------------------------- the model
+  const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const first = (...values) => values.map((value) => String(value ?? '').trim()).find(Boolean) || '';
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const MODELS = new Map();
+  const brandTopic = 'branding';
+  /** What a branch's look is made of, from the layers it is stored in: organization, branch, the branch's style. */
+  async function readBrand(orgId, branchId){
+    const api = root.PlatformAPI;
+    if (!api?.branches?.get || !api?.branchModules?.get) throw new Error(L('load_failed', 'Could not load your brand.'));
+    const [portal, branchResult, styleResult] = await Promise.all([api.orgs.portalState(orgId), api.branches.get(orgId, branchId), api.branchModules.get(orgId, branchId, 'presentation_style')]);
+    const branch = object(object(object(branchResult).document).data || object(branchResult).data), style = object(object(styleResult).data);
+    const layers = [object(object(object(object(portal).global).data).branding), object(object(object(object(portal).organization).data).branding), object(branch.branding), object(style.branding)];
+    const merged = (key) => Object.assign({}, ...layers.map((layer) => object(layer[key])));
+    const colors = merged('colors'), typography = merged('typography');
+    const primary = hex(colors.primary || colors.accent, '#D93025'), secondary = hex(colors.secondary, '#202124');
+    const palette = (Array.isArray(colors.palette) ? colors.palette : []).slice(0, 6).map((color, index) => hex(color, index ? secondary : primary));
+    while (palette.length < 6) palette.push([primary, secondary, '#E8E8E8', '#A0A0A0', '#666666', '#202124'][palette.length]);
+    palette[0] = primary; palette[1] = secondary;
+    const branding = Object.assign({}, ...layers);
+    return {
+      branding: { ...branding, colors: { ...colors, primary, secondary } }, style,
+      value: { primary, secondary, palette, font: first(typography.document_font_family, object(style.proposal_defaults).font_family, style.proposal_font_family, 'Montserrat'),
+        title_font: first(typography.display_font_family, typography.heading_font_family), logo_display: displayValue(branding.logo_display), logo: resolveLogo(orgId, ...layers) }
+    };
   }
-  root.PlatformBrandKit = { markup, fill, bind, renderPalette, renderLogoAppearance, renderAlternates, extractPalette, displayValue, selectShape, resolveLogo, saveLogo, fonts:DEFAULT_FONTS };
+  /** Saves what a person sees over what is stored now, so other company edits made meanwhile stay. */
+  async function writeBrand(orgId, branchId, value){
+    const api = root.PlatformAPI;
+    const [branchResult, styleResult] = await Promise.all([api.branches.get(orgId, branchId), api.branchModules.get(orgId, branchId, 'presentation_style')]);
+    const colors = { primary: value.palette[0], secondary: value.palette[1], accent: value.palette[0], palette: value.palette };
+    const typography = { document_font_family: value.font, body_font_family: value.font, display_font_family: value.title_font || '', heading_font_family: value.title_font || '' };
+    const merge = (data) => ({ ...data, branding: { ...object(data.branding), colors: { ...object(object(data.branding).colors), ...colors }, typography: { ...object(object(data.branding).typography), ...typography }, logo_display: displayValue(value.logo_display) } });
+    const branch = merge(object(object(object(branchResult).document).data || object(branchResult).data)), style = merge(object(object(styleResult).data));
+    await api.branches.save(orgId, branchId, branch, { source: 'brand_kit' });
+    await api.branchModules.save(orgId, branchId, 'presentation_style', style, { kind: 'branch_presentation_style', source: 'brand_kit' });
+    return style;
+  }
+  /**
+   * One brand per organization and branch on this page: { value, status, branding, ready, change(patch), selectLogo,
+   * upload, subscribe(fn), release() }. A change shows at once and is saved a moment later; a save that did not get
+   * through is tried again by itself (libraries/editor-frame).
+   */
+  function model(orgId, branchId = 'default'){
+    const key = `${orgId}:${branchId}`, known = MODELS.get(key);
+    if (known) { known.refs += 1; return known; }
+    const listeners = new Set();
+    let saver = null, unsubscribe = () => {}, uploads = Promise.resolve();
+    const entry = {
+      refs: 1, orgId, branchId, value: null, branding: {}, style: {}, logos: null, status: 'loading', error: '',
+      subscribe(fn){ listeners.add(fn); return () => listeners.delete(fn); },
+      /** patch: { palette?, font?, title_font?, logo_display? } or { primary, secondary }. */
+      change(patch){
+        if (!entry.value) return;
+        const next = { ...entry.value, ...clone(patch) };
+        next.palette = [...(patch.palette || entry.value.palette)];
+        if (patch.primary) next.palette[0] = hex(patch.primary, next.palette[0]);
+        if (patch.secondary) next.palette[1] = hex(patch.secondary, next.palette[1]);
+        next.primary = next.palette[0]; next.secondary = next.palette[1];
+        show(next); emit('local');
+        saver ? saver.touch() : void entry.ready.then(() => saver?.touch());
+      },
+      flush: () => saver?.flush() || Promise.resolve(),
+      retry: () => saver?.retry(),
+      async loadLogos(){ const result = await root.PlatformAPI.brandingMedia.list(orgId, { imageOnly: true }); entry.logos = Array.isArray(result?.media) ? result.media : []; emit('logos'); },
+      async selectLogo(logo){
+        await entry.flush();
+        await saveLogo(orgId, branchId, logo.src, logo.media_id);
+        show({ ...entry.value, logo: logo.src }); announce(); emit('local');
+      },
+      /** The first picture becomes the logo when `use` is set; otherwise they join the others. */
+      upload(files, use = false){
+        return uploads = uploads.catch(() => {}).then(async () => {
+          for (const file of files) {
+            const kind = use ? 'logo' : 'alternate_logo';
+            const result = await root.PlatformAPI.brandingMedia.upload(orgId, file, { slot: kind, purpose: kind, ...(use ? {} : { metadata: { label: file.name } }) });
+            if (use) { const logo = root.PlatformAPI.brandingMedia.imageRef(orgId, result.media); if (!logo?.media_id) throw new Error(L('logo_failed', 'The logo could not be uploaded.')); await entry.selectLogo(logo); break; }
+          }
+          await entry.loadLogos();
+        });
+      },
+      release(){
+        entry.refs -= 1;
+        if (entry.refs > 0) return;
+        MODELS.delete(key); unsubscribe(); void saver?.destroy();
+      }
+    };
+    const emit = (reason) => { for (const fn of [...listeners]) { try { fn(reason); } catch (error) { console.warn('[brand-kit]', error); } } };
+    function show(value){ entry.value = value; entry.branding = { ...entry.branding, logo: value.logo, colors: { ...object(entry.branding.colors), primary: value.palette[0], secondary: value.palette[1], accent: value.palette[0], palette: value.palette } }; }
+    /** The portal around it wears the brand too, and the pictures drawn with it are drawn again. */
+    function announce(){ const { logo, primary, secondary } = entry.value; root.__applyTheme?.({ ...object(root.Portal?.currentTheme), logo, primary, secondary }); }
+    async function read(reason){
+      const found = await readBrand(orgId, branchId);
+      if (saver?.dirty) return;
+      const same = entry.value && JSON.stringify(entry.value) === JSON.stringify(found.value);
+      entry.branding = found.branding; entry.style = found.style; entry.value = found.value;
+      if (!same || reason === 'loaded') emit(reason);
+    }
+    entry.ready = (async () => {
+      const [frame] = await Promise.all([Promise.resolve(root.FirstMateEditorFrame || root.FirstMateEmbeddableApps?.need('FirstMateEditorFrame')).catch(() => null), read('loaded')]);
+      saver = (frame || root.FirstMateEditorFrame)?.saver({ after: 500, save: async () => { entry.style = await writeBrand(orgId, branchId, clone(entry.value)); },
+        onState: (state, error) => { entry.status = state; entry.error = first(error?.message); if (state === 'saved') announce(); emit('status'); } }) || null;
+      entry.status = 'saved'; emit('status');
+      if (root.PlatformRealtime?.subscribe) unsubscribe = root.PlatformRealtime.subscribe(orgId, brandTopic, () => { void read('remote').catch(() => {}); }, { onResync: () => { void read('remote').catch(() => {}); } });
+    })();
+    entry.ready.catch((error) => { entry.status = 'error'; entry.error = first(error?.message); MODELS.delete(key); emit('status'); });
+    MODELS.set(key, entry);
+    return entry;
+  }
+
+  /** The band drawn on a model. mount(host, { orgId, branchId, prefix }) -> { model, destroy() } */
+  function mount(host, options = {}){
+    const prefix = options.prefix || 'ds', brand = model(options.orgId, options.branchId);
+    let editor = null, destroyed = false;
+    const fail = (error) => { try { root.Portal?.ui?.showToast?.(L('branding', 'Brand'), first(error?.message) || L('save_failed', 'Not saved.'), false); } catch (_) { /* no toast here */ } };
+    const logos = () => renderAlternates(host, prefix, brand.logos || [], { orgId: options.orgId, primary: brand.value?.logo, onSelect: brand.selectLogo, onError: fail });
+    const state = () => {
+      const chip = host.querySelector('[data-brand-state]');
+      if (!chip) return;
+      const wrong = ['retrying', 'error', 'conflict'].includes(brand.status);
+      chip.hidden = !wrong; chip.title = brand.error;
+    };
+    function draw(){
+      host.innerHTML = markup({ prefix, advancedLogos: true, extendedPalette: true });
+      host.querySelector('.fmbk-band').insertAdjacentHTML('beforeend', `<button type="button" class="fmbk-btn is-wrong" data-brand-state hidden><i class="fas fa-rotate-right" aria-hidden="true"></i><span>${T('retry', 'Not saved. Try again')}</span></button>`);
+      host.querySelector('[data-brand-state]').addEventListener('click', () => { void brand.retry(); });
+      const value = clone(brand.value);
+      editor = bind(host, { prefix, value, onChange: (patch) => brand.change(patch), onError: fail,
+        onLogoUpload: (file) => brand.upload([file], true).catch(fail), onAlternateUpload: (files) => brand.upload(files).catch(fail) });
+      editor.value = value;
+      state(); logos();
+      if (!brand.logos) brand.loadLogos().catch(fail);
+    }
+    /** Someone else changed it, or the logo did: the fields follow, the one being typed in stays. */
+    function follow(){
+      if (!editor) { draw(); return; }
+      const active = document.activeElement;
+      const typing = active && host.contains(active) && active.matches('.fmbk-hex input') ? [active, active.value] : null;
+      Object.assign(editor.value, clone(brand.value)); editor.refresh();
+      if (typing) typing[0].value = typing[1];
+      logos();
+    }
+    host.innerHTML = '<div class="fm-brand-kit is-waiting" role="status"></div>';
+    ensureStyles();
+    const off = brand.subscribe((reason) => { if (destroyed || !brand.value) return; if (reason === 'status') state(); else if (reason === 'logos') logos(); else follow(); });
+    if (brand.value) draw();
+    brand.ready.then(() => { if (!destroyed && !editor) draw(); }, (error) => {
+      if (destroyed) return;
+      host.innerHTML = `<div class="fm-brand-kit is-failed"><span>${T('load_failed', 'Could not load your brand.')}</span><button type="button" class="fmbk-btn"><i class="fas fa-rotate-right" aria-hidden="true"></i><span>${T('try_again', 'Try again')}</span></button></div>`;
+      host.querySelector('button').addEventListener('click', () => { const again = mount(host, options); handle.destroy = again.destroy; handle.model = again.model; });
+      console.warn('[brand-kit]', error);
+    });
+    const handle = { model: brand, destroy(){ if (destroyed) return; destroyed = true; off(); brand.release(); } };
+    return handle;
+  }
+  root.PlatformBrandKit = { markup, fill, bind, renderPalette, renderLogoAppearance, renderAlternates, displayValue, selectShape, resolveLogo, saveLogo, model, mount, fonts:DEFAULT_FONTS };
 })(window);
