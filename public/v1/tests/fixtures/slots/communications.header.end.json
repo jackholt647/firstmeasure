@@ -64,6 +64,12 @@
             }
           }
         }
+      ],
+      "presentation": [
+        {
+          "below": 170,
+          "show": "icon"
+        }
       ]
     },
     {
@@ -79,7 +85,13 @@
       "action": {
         "type": "handler",
         "id": "comms.app_settings"
-      }
+      },
+      "presentation": [
+        {
+          "below": 4000,
+          "show": "icon"
+        }
+      ]
     }
   ]
 }

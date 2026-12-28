@@ -2,74 +2,96 @@
   "slot": "project.comms.header",
   "items": [
     {
-      "id": "icon",
-      "kind": "control",
-      "group": "identity",
-      "priority": 100,
-      "label": {
-        "key": "comms.slot_icon",
-        "fallback": "Comms"
-      },
-      "control": "platform.adopted"
-    },
-    {
-      "id": "channels",
-      "kind": "control",
-      "group": "views",
-      "priority": 100,
-      "label": {
-        "key": "comms.slot_channels",
-        "fallback": "Channels"
-      },
-      "control": "platform.adopted"
-    },
-    {
-      "id": "spacer",
-      "kind": "control",
-      "group": "actions",
-      "priority": 100,
-      "label": {
-        "key": "comms.slot_spacer",
-        "fallback": "Space"
-      },
-      "control": "platform.adopted"
-    },
-    {
       "id": "send",
-      "kind": "control",
-      "group": "actions",
-      "priority": 200,
+      "kind": "menu",
       "label": {
         "key": "comms.m_c23a056552a09f",
         "fallback": "Send"
       },
-      "control": "platform.adopted"
-    },
-    {
-      "id": "search",
-      "kind": "control",
+      "icon": "fa-paper-plane",
       "group": "actions",
-      "priority": 300,
-      "label": {
-        "key": "comms.slot_search",
-        "fallback": "Search all communications"
+      "priority": 200,
+      "emphasis": "primary",
+      "action": {
+        "type": "menu"
       },
-      "control": "platform.adopted"
+      "items": [
+        {
+          "id": "email",
+          "kind": "button",
+          "label": {
+            "key": "comms.m_5d2b9327181e33",
+            "fallback": "Email"
+          },
+          "icon": "fa-envelope",
+          "action": {
+            "type": "handler",
+            "id": "comms.new_message",
+            "input": {
+              "channel": "email"
+            }
+          }
+        },
+        {
+          "id": "text",
+          "kind": "button",
+          "label": {
+            "key": "comms.m_124287f184b88b",
+            "fallback": "Text"
+          },
+          "icon": "fa-comment-sms",
+          "action": {
+            "type": "handler",
+            "id": "comms.new_message",
+            "input": {
+              "channel": "sms"
+            }
+          }
+        },
+        {
+          "id": "call",
+          "kind": "button",
+          "label": {
+            "key": "comms.m_8d4eaa0da004be",
+            "fallback": "Call"
+          },
+          "icon": "fa-phone",
+          "action": {
+            "type": "handler",
+            "id": "comms.new_message",
+            "input": {
+              "channel": "call"
+            }
+          }
+        }
+      ],
+      "presentation": [
+        {
+          "below": 170,
+          "show": "icon"
+        }
+      ]
     },
     {
       "id": "settings",
       "kind": "button",
-      "group": "settings",
-      "priority": 1000,
       "label": {
         "key": "comms.m_c4955421e825c8",
         "fallback": "Project communication settings"
       },
       "icon": "fa-gear",
+      "group": "settings",
+      "priority": 1000,
       "action": {
         "type": "handler",
         "id": "comms.settings"
-      }
+      },
+      "presentation": [
+        {
+          "below": 4000,
+          "show": "icon"
+        }
+      ]
     }
   ]
 }
