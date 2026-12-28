@@ -60,7 +60,7 @@ test("model tests run blind attempts beside the project", async (t) => {
     await t.test("all of them run at once, computing takes turns, and a failure keeps its price but no secret", async () => {
       const running = new Set<string>(); let answer = () => {}; g.fakeClaude = { asked: 0, now: 0, most: 0, hold: new Promise<void>((go) => { answer = go; }) }; await tests.tickModelTests(running, tests.workbench(2)); assert.equal(running.size, 4);
       for (let i = 0; i < 400 && g.fakeClaude.now < 4; i++) await new Promise((r) => setTimeout(r, 10)); assert.equal(g.fakeClaude.now, 4); assert.equal((await read(runs[0]!.id)).doing, "claude"); answer(); await settle(running); assert.equal(g.fakeClaude.asked, 4); assert.ok(g.fakeBench.most <= 2, String(g.fakeBench.most));
-      const done = await read(runs[0]!.id), failed = await read(runs[2]!.id); assert.equal(done.status, "done"); assert.equal(done.doing, null); assert.deepEqual([done.recalled, done.took], ["paid answer", 1234]); assert.deepEqual(done.sketch, { v: 2, w: 100, h: 50, faces: [[2, "0,0 100,0 100,50"]] }); assert.equal(failed.status, "failed"); assert.equal(failed.cost_usd, .05); assert.doesNotMatch(failed.reason, /secret123/);
+      const done = await read(runs[0]!.id), failed = await read(runs[2]!.id); assert.equal(done.status, "done"); assert.equal(done.doing, null); assert.deepEqual([done.recalled, done.took], ["paid answer", 1234]); assert.deepEqual(done.sketch, { v: 3, w: 100, h: 50, faces: [[2, "0,0 100,0 100,50"]] }); assert.equal(failed.status, "failed"); assert.equal(failed.cost_usd, .05); assert.doesNotMatch(failed.reason, /secret123/);
       for (const c of ["model_test_open", "model_test_answers"]) assert.equal((await internal.listInternalDocuments(c)).length, 0, c); assert.equal((await internal.listInternalDocuments("model_test_workers")).length, 1);
     });
     await t.test("the workbench lets those under way go first, and someone waiting never queues behind a full one", async () => {
@@ -130,6 +130,14 @@ test("model tests run blind attempts beside the project", async (t) => {
       const connections = [[8, 9], [9, 10], [10, 11], [11, 8]].map(([startIdx, endIdx]) => ({ startIdx, endIdx, type: "skylight" })), s = tests.sketchOf({ points, connections, manualFaces: [face, { layer: 1, pointIndices: [4, 5, 6, 7] }] })!;
       assert.deepEqual(s.faces, [[1, "20,20 40,20 40,40 20,40"], [2, "0,0 100,0 100,100 0,100", "20,20 40,20 40,40 20,40"]]);
       const old = (await read(runs[0]!.id as string)).sketch; await internal.saveInternalDocument("model_test_runs", runs[0]!.id as string, { data: { ...(await read(runs[0]!.id as string)), sketch: { w: 1, h: 1, faces: [] } } }); await tests.redrawSketches(); assert.deepEqual((await read(runs[0]!.id as string)).sketch, old);
+    });
+    await t.test("a sketch tells which roof is on top from the heights, whatever order the faces came in", async () => {
+      const box = (x: number, y: number, w: number, h: number, z: number, tilt = 0) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a, b]) => ({ x: a!, y: b!, z: z + tilt * (b! - y) })), draw = (...boxes: ReturnType<typeof box>[]) => tests.sketchOf({ points: boxes.flat(), connections: [], manualFaces: boxes.map((_, i) => ({ layer: 1, pointIndices: [0, 1, 2, 3].map((k) => i * 4 + k) })) })!;
+      const main = box(0, 0, 100, 50, 6, .02), porch = (z: number) => box(20, 47, 40, 23, z); // the porch reaches 3 in under the main roof, which is 7 high there
+      for (const [first, second] of [[main, porch(5)], [porch(5), main]] as const) { const s = draw(first, second); assert.equal(s.covered!.length, 3); assert.ok(s.covered!.includes("20,47 60,47") && s.covered!.includes("60,47 60,50")); assert.ok(s.lines!.includes("60,50 60,70") && s.lines!.includes("100,50 0,50")); assert.match(String(s.faces.at(-1)![1]), /^0,0 /); }
+      const over = draw(porch(9), main); assert.deepEqual(over.covered, ["60,50 20,50"]); assert.match(String(over.faces.at(-1)![1]), /^20,47 /); // now the porch is above, so the main roof's edge is the covered one
+      const joined = draw(box(0, 0, 50, 50, 6), box(50, 0, 50, 50, 6)); assert.deepEqual(joined.covered, []); assert.equal(joined.lines!.length, 7); // a shared line is drawn once
+      assert.equal(draw(main.map((p) => ({ ...p, z: null as unknown as number })), porch(5)).covered, undefined);
     });
     await t.test("the project is untouched", async () => { assert.equal(JSON.stringify(await storage.readManifest(id)), before); assert.equal((await storage.readAppMetadata(id).catch(() => null) as Record<string, unknown> | null)?.geometry, undefined); });
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => null); }

@@ -37,8 +37,44 @@ const all = async (collection: string) => (await listInternalDocuments(collectio
 const one = async (collection: string, id: string) => record((await readInternalDocument(collection, id))?.data);
 const patchRun = (id: string, patch: Json) => saveInternalDocument(RUNS, id, { data: { ...patch, updated_at: now() } });
 
-/** The outlines of a drawing's faces in a 100-wide box, for a small picture of it. */
-const SKETCH_V = 2; // raise it when sketches change: older ones are drawn again the next time the page asks
+type Spot = { x: number; y: number; z: number };
+type Flat = { rings: Spot[][]; at: (x: number, y: number) => number };
+/** The best flat surface through a face's corners, or null when a corner has no height. */
+function flatOf(rings: Spot[][]): Flat | null {
+  const r = rings[0]!; if (r.some((p) => !Number.isFinite(p.z))) return null; const n = r.length, mx = r.reduce((s, p) => s + p.x, 0) / n, my = r.reduce((s, p) => s + p.y, 0) / n, mz = r.reduce((s, p) => s + p.z, 0) / n;
+  let xx = 0, xy = 0, yy = 0, xz = 0, yz = 0; for (const p of r) { const x = p.x - mx, y = p.y - my, z = p.z - mz; xx += x * x; xy += x * y; yy += y * y; xz += x * z; yz += y * z; }
+  const d = xx * yy - xy * xy; if (d < 1e-6) return null; const a = (xz * yy - yz * xy) / d, b = (yz * xx - xz * xy) / d; return { rings, at: (x, y) => mz + a * (x - mx) + b * (y - my) };
+}
+const insideRing = (r: Spot[], x: number, y: number) => { let c = false; r.forEach((a, i) => { const b = r[(i + 1) % r.length]!; if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) c = !c; }); return c; };
+const offLine = (a: Spot, b: Spot, x: number, y: number) => { const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a.x - t * dx, y - a.y - t * dy); };
+/** Well inside a face: a line along its own edge is not under or over it. */
+const within = (f: Flat, x: number, y: number) => insideRing(f.rings[0]!, x, y) && !f.rings.slice(1).some((h) => insideRing(h, x, y)) && f.rings.every((r) => r.every((a, i) => offLine(a, r[(i + 1) % r.length]!, x, y) > .5));
+
+/**
+ * Which lines of a drawing another roof lies over, going by the drawing's own heights, and from which face to which one is above.
+ * A line is cut wherever it crosses the edge of another face, so that only the part under that face counts as covered.
+ */
+function overlaps(faces: (Flat | null)[]) {
+  const seen = new Set<string>(), open: Spot[][] = [], covered: Spot[][] = [], above = faces.map(() => new Set<number>());
+  faces.forEach((f, n) => f?.rings.forEach((r) => r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length]!, name = [`${a.x},${a.y},${a.z}`, `${b.x},${b.y},${b.z}`].sort().join(" "); if (seen.has(name)) return; seen.add(name);
+    const cuts = [0, 1], dx = b.x - a.x, dy = b.y - a.y;
+    faces.forEach((g, m) => { if (g && m !== n) for (const q of g.rings) q.forEach((c, j) => { const e = q[(j + 1) % q.length]!, ex = e.x - c.x, ey = e.y - c.y, d = dx * ey - dy * ex; if (Math.abs(d) < 1e-9) return; const t = ((c.x - a.x) * ey - (c.y - a.y) * ex) / d, u = ((c.x - a.x) * dy - (c.y - a.y) * dx) / d; if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.push(t); }); });
+    cuts.sort((p, q) => p - q); const at = (t: number) => ({ x: a.x + dx * t, y: a.y + dy * t, z: a.z + (b.z - a.z) * t }); let from = 0, was: boolean | null = null;
+    for (let k = 1; k < cuts.length; k++) {
+      if (cuts[k]! - cuts[k - 1]! < 1e-6) continue; const p = at((cuts[k]! + cuts[k - 1]!) / 2); let under = false;
+      faces.forEach((g, m) => { if (!g || m === n || !within(g, p.x, p.y)) return; const up = g.at(p.x, p.y) - p.z; if (up > .05) { under = true; above[n]!.add(m); } else if (up < -.05) above[m]!.add(n); });
+      if (was !== null && was !== under) { (was ? covered : open).push([at(from), at(cuts[k - 1]!)]); from = cuts[k - 1]!; } was = under;
+    }
+    if (was !== null) (was ? covered : open).push([at(from), at(1)]);
+  })));
+  // From the bottom up: a face comes after every face it lies over.
+  const order: number[] = [], left = new Set(faces.keys()); while (left.size) { const next = [...left].find((n) => ![...left].some((m) => m !== n && above[m]!.has(n))) ?? [...left][0]!; order.push(next); left.delete(next); }
+  return { open, covered, order };
+}
+
+/** The outlines of a drawing's faces in a 100-wide box, for a small picture of it: faces from the bottom up, and the lines that another roof covers apart from the rest. */
+const SKETCH_V = 3; // raise it when sketches change: older ones are drawn again the next time the page asks
 export function sketchOf(geometry: unknown) {
   const g = record(geometry), points = list(g.points).map(record), faces = list(g.manualFaces).map(record).filter((f) => list(f.pointIndices).length > 2);
   const used = faces.flatMap((f) => list(f.pointIndices).map((i) => points[Number(i)])).filter(Boolean) as Json[]; if (!used.length) return null;
@@ -46,7 +82,10 @@ export function sketchOf(geometry: unknown) {
   const ring = (ids: unknown) => list(ids).map((i) => { const p = points[Number(i)]; return p ? `${n((Number(p.x) - x0) * k)},${n((Number(p.y) - y0) * k)}` : ""; }).join(" ");
   // A lower roof can show through a hole in a higher one, so real holes are kept; chimneys and skylights are not holes in the roof.
   const holes = (f: Json) => list(f.holeIndices).filter((h) => list(h).length > 2 && !list(h).every((i) => boxed.has(Number(i)))).map(ring);
-  return { v: SKETCH_V, w: n((Math.max(...xs) - x0) * k), h: n((Math.max(...ys) - y0) * k), faces: faces.map((f) => [Number(f.layer) || 1, ring(f.pointIndices), ...holes(f)]).sort((a, b) => Number(a[0]) - Number(b[0])) };
+  const real = (ids: unknown) => list(ids).flatMap((i) => { const p = points[Number(i)]; return p ? [{ x: Number(p.x), y: Number(p.y), z: typeof p.z === "number" ? p.z : NaN }] : []; });
+  const flats = faces.map((f) => flatOf([real(f.pointIndices), ...list(f.holeIndices).filter((h) => list(h).length > 2 && !list(h).every((i) => boxed.has(Number(i)))).map(real)])), known = flats.every(Boolean), found = known ? overlaps(flats) : null; // without heights nobody can tell what is on top
+  const line = (l: Spot[]) => l.map((p) => `${n((p.x - x0) * k)},${n((p.y - y0) * k)}`).join(" "), shapes = faces.map((f) => [Number(f.layer) || 1, ring(f.pointIndices), ...holes(f)]);
+  return { v: SKETCH_V, ...(found ? { lines: found.open.map(line), covered: found.covered.map(line) } : {}), w: n((Math.max(...xs) - x0) * k), h: n((Math.max(...ys) - y0) * k), faces: found ? found.order.map((i) => shapes[i]!) : shapes.sort((a, b) => Number(a[0]) - Number(b[0])) };
 }
 
 /** What each paid answer cost, without the long lists of remarks. */
