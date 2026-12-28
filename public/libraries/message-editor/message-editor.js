@@ -17,7 +17,7 @@
  *                 one) and the real contacts
  *     tail        (channel, words) => what the sender adds after them, drawn dimmed and counted; refresh() draws it again
  *     source      the frame's source when opened large (name, state, …); subject: what it is, for the assistant
- *     max, label, footer, look, compact: false (no large), disabled, onChange(value, { channel, field }), onSample(who, i)
+ *     max, label, footer, look, compact: false (no large), disabled, assistant: false (the place has its own way to be filled), onChange(value, { channel, field }), onSample(who, i)
  *   handle: element, value, channel, setChannel, set(value), apply(draft), setSamples(list, index), setDisabled, refresh(), context(),
  *           hold() (before the place moves it; what it returns puts the caret back), focus(field), openLarge(), close(), destroy()
  *
@@ -70,6 +70,26 @@
   };
   const PERSON = { first_name: 'first', customer_first_name: 'first', last_name: 'last', name: 'name', customer_name: 'name', phone: 'phone', customer_company: 'company' };
   const sampleCustomer = () => ({ id: '', name: L('sample_name', 'Alex Rivera'), phone: '(555) 010-0142', email: 'alex@example.com' });
+
+  // ------------------------------------------------------- the page's assistant
+  /** The page's assistant knows the message on the screen and may write in it; with several, the newest that shows. */
+  const beside = [];
+  function besideAssistant(handle, seen) {
+    const A = root.PlatformAssistant;
+    if (!A?.provideContext || !A?.watchTurns) return () => {};
+    const entry = { handle, seen };
+    beside.push(entry);
+    if (beside.length === 1) {
+      const current = () => beside.filter((one) => one.seen()).at(-1)?.handle;
+      const stops = [A.provideContext('open_message', () => current()?.context().open_message), A.watchTurns((phase, message) => {
+        if (phase !== 'done') return;
+        const written = (Array.isArray(message?.data?.renders) ? message.data.renders : []).find((render) => render?.type === 'agentic_widget' && render.widget === 'message' && render.set);
+        if (written) current()?.take(written.set);
+      })];
+      beside.stop = () => stops.forEach((stop) => stop?.());
+    }
+    return () => { const at = beside.indexOf(entry); if (at >= 0) beside.splice(at, 1); if (!beside.length) { beside.stop?.(); beside.stop = null; } };
+  }
 
   // ------------------------------------------------------------------ look
   function styles() {
@@ -780,7 +800,7 @@
       } };
       const source = options.source || { name: title, state: () => ({ id: 'loading' }) };
       void EF().workspace(place, {
-        orgId: orgId(), kind: 'message', subject: { ...obj(options.subject), channel }, back: { label: L('close', 'Close'), run: () => large?.close() },
+        orgId: orgId(), kind: 'message', flowId: 'message_edit', subject: { ...obj(options.subject), channel }, back: { label: L('close', 'Close'), run: () => large?.close() },
         context: () => handle.context(),
         widget: { id: 'message', label: title, mount(target, frame) {
           const head = EF().head({ ...frame, source, kind: 'message', icon: 'fa-message' }), desk = doc.createElement('div');
@@ -793,7 +813,7 @@
           listeners.add(redraw);
           const body = inner.element.querySelector('[data-field=body]');
           if (body && !disabled && !root.matchMedia?.('(pointer:coarse)').matches) { body.focus({ preventScroll: true }); const end = at('body').text.length; select(body, [end, end]); }
-          return { refresh() {}, destroy() { listeners.delete(redraw); head.destroy(); inner?.destroy(); } };
+          return { refresh: (set) => handle.take(set), destroy() { listeners.delete(redraw); head.destroy(); inner?.destroy(); } };
         } }
       }).then((opened) => { workspace = opened; });
     }
@@ -824,11 +844,17 @@
         box.classList.remove('fmme-glow'); void box.offsetWidth; box.classList.add('fmme-glow'); setTimeout(() => box.classList.remove('fmme-glow'), 1800);
         return true;
       },
+      /** The assistant's message_write, as a reply hands it over. */
+      take: (set) => handle.apply(Object.fromEntries(['subject', 'title', 'button', 'body'].map((name) => [name, obj(set)[`message_${name === 'body' ? 'text' : name}`]]).filter(([, words]) => typeof words === 'string'))),
       setSamples(list, index = 0) { options.samples = list; setList(list, index); follow(); },
       refresh: () => follow(),
       setDisabled(on) { if (disabled === !!on) return; disabled = !!on; openPop?.close(); for (const surface of surfaces) surface.draw(); },
-      /** What the assistant is told is open (short words, never more than the screen shows). */
-      context: () => ({ message_channel: channel, message_place: text(options.label).slice(0, 80), ...(CHANNELS[channel].fields.includes('subject') ? { message_subject: at('subject').text.slice(0, 200) } : {}), message_text: at('body').text.slice(0, 200), message_values: [...variables.keys()].join(', ').slice(0, 200) }),
+      /** What the assistant is told is open: the whole wording as it is now (ui_context.open_message, comms/message-assistant.ts). */
+      context() {
+        const has = (name) => CHANNELS[channel].fields.includes(name), at_ = (name) => at(name).text;
+        return { open_message: { channel, place: text(options.label).slice(0, 200), ...(has('subject') ? { subject: at_('subject').slice(0, 1000) } : {}), ...(has('title') ? { title: at_('title').slice(0, 400) } : {}), ...(has('button') ? { button: at_('button').slice(0, 200) } : {}),
+          text: at_('body').slice(0, 20000), values: [...variables.keys()].map(String).slice(0, 60), max: maxOf('body') } };
+      },
       undo, redo,
       hold() {
         const el = doc.activeElement?.closest?.('.fmme-field'), spot = el && main.element.contains(el) ? selectionIn(el) : null;
@@ -837,9 +863,10 @@
       focus(name = 'body') { const target = main.element.querySelector(`[data-field=${name}]`); if (!target) return; target.focus({ preventScroll: true }); const end = lastSpot.get(target) || [at(name).text.length, at(name).text.length]; select(target, end.map((spot) => Math.min(spot, at(name).text.length))); },
       openLarge: () => openLarge(main.row.querySelector('[data-me-tool=large]')),
       close: () => large?.close(),
-      destroy() { if (destroyed) return; destroyed = true; scheme?.disconnect(); openPop?.close(); large?.close(); main.destroy(); listeners.clear(); }
+      destroy() { if (destroyed) return; destroyed = true; unhook(); scheme?.disconnect(); openPop?.close(); large?.close(); main.destroy(); listeners.clear(); }
     };
     const main = surfaceIn(host, { size: 'compact' });
+    const unhook = options.assistant === false ? () => {} : besideAssistant(handle, () => !destroyed && !disabled && main.element.isConnected && main.element.getClientRects().length > 0);
     const scheme = root.MutationObserver ? new MutationObserver(() => { for (const surface of surfaces) onLight(surface.element); }) : null;
     if (!ourName) void readName().then(() => {
       if (destroyed || !ourName) return;

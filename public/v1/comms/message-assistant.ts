@@ -80,7 +80,7 @@ export const messageTools: AgentTool[] = [
       noteChange(run, "Changed the message.");
       return { ok: true, saved: false, ...(given.text && open.channel === "sms" ? { characters: given.text.length } : {}), note: "It is in the editor now. The person saves or sends it there." };
     }),
-    gate: (run: AgentRun) => !inWorkspace(run) ? "message_write is for a message open in the message editor. A saved text or email is message_template_save." : run.settings.allow_actions === false || run.scratch.actionsAllowed === false ? "Assistant actions are disabled." : true
+    gate: (run: AgentRun) => !inWorkspace(run) && !openMessage(run) ? "message_write is for a message open in the message editor. A saved text or email is message_template_save." : run.settings.allow_actions === false || run.scratch.actionsAllowed === false ? "Assistant actions are disabled." : true
   },
   tool("message_template_read", "The company's reusable texts and emails (Settings, Communications): with template, one's whole wording and the values it uses; without, the list.", { template: { type: "string", description: "Its name or id." }, channel: { type: "string", enum: ["sms", "email"] } }, [], false, async (run, args) => {
     const ctx = settings(run);
@@ -106,5 +106,5 @@ export const messageTools: AgentTool[] = [
 ];
 
 export const messageInstructions = `## Texts and emails the company reuses
-Read the company's reusable texts and emails with message_template_read and write or change one with message_template_save; copy, rename, put away or delete one with studio_record_change (kind message). Writing one never sends it.`;
+A message being written on the person's screen comes as ui_context.open_message: "this text", "make it shorter" mean it, and message_write puts the new wording there for them to save or send. Read the company's reusable texts and emails with message_template_read and write or change one with message_template_save; copy, rename, put away or delete one with studio_record_change (kind message). Writing one never sends it.`;
 

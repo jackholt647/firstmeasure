@@ -171,3 +171,23 @@ test('the company is the organization by name, and a blast\'s company is the cus
   assert.match(await page.locator('.fmme-chip').getAttribute('class'), /is-empty/);
   assert.deepEqual(page.errors, []);
 });
+
+test('the page\'s assistant knows the message on the screen and writes in it as one undo step', async () => {
+  const page = await open({ channels: ['sms'], value: { body: 'Hi' }, variables: VARS });
+  await page.evaluate(() => { window.PlatformAssistant = { parts: {}, provideContext(key, read) { this.parts[key] = read; return () => delete this.parts[key]; }, watchTurns(listener) { this.tell = listener; return () => { this.tell = null; }; } }; });
+  await page.evaluate((variables) => window.start({ channels: ['sms', 'email'], label: 'Feedback request', value: { sms: { body: 'Hi {{first_name}}' }, email: { subject: 'Hello', body: 'Dear' } }, variables }), VARS);
+  const open_ = () => page.evaluate(() => window.PlatformAssistant.parts.open_message());
+  assert.deepEqual(await open_(), { channel: 'sms', place: 'Feedback request', text: 'Hi {{first_name}}', values: ['first_name', 'customer_name', 'company_name', 'link'], max: 1600 });
+  await page.evaluate(() => window.PlatformAssistant.tell('done', { data: { renders: [{ type: 'agentic_widget', widget: 'message', open: true, set: { message_text: 'Hi {{first_name}}, how did we do?' } }] } }));
+  assert.equal((await page.value()).sms.body, 'Hi {{first_name}}, how did we do?');
+  await page.evaluate(() => window.ed.undo());
+  assert.equal((await page.value()).sms.body, 'Hi {{first_name}}');
+  await page.evaluate(() => window.ed.setChannel('email'));
+  assert.equal((await open_()).subject, 'Hello');
+  // Gone from the page, gone for the assistant; a place that is filled its own way never says it.
+  await page.evaluate(() => window.ed.destroy());
+  assert.deepEqual(await page.evaluate(() => Object.keys(window.PlatformAssistant.parts)), []);
+  await page.evaluate(() => window.start({ channels: ['sms'], value: { body: '' }, variables: [], assistant: false }));
+  assert.deepEqual(await page.evaluate(() => Object.keys(window.PlatformAssistant.parts)), []);
+  await done(page);
+});

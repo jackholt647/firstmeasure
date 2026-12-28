@@ -33,7 +33,7 @@
   const SCRIPT_SRC = document.currentScript?.src || '';
   const FLOW_ID = 'blast', WIDGET = 'blast', DRAFT_RENDER = 'blast_draft';
   const FLOWS_VERSION = '20261215-bl1';  // fast open, preload and onError (docs/architecture/flows.md, "Fast open")
-  const MESSAGE_VERSION = '20261228-1';
+  const MESSAGE_VERSION = '20261228-gp758';
   const SCHEDULE_TYPES = { sms: 'marketing_text', email: 'marketing_email' };
   const MERGE_FIELDS = ['first_name', 'last_name', 'name', 'company_name'];
   const SMS_MAX = 1600, SUBJECT_MAX = 300, EMAIL_MAX = 20000, CHUNK = 500;
@@ -389,6 +389,7 @@
     needMessage().then((library) => {
       if (state.destroyed) return;
       message = library.mount(messageBox, {
+        assistant: false, // the assistant fills a blast with its own tools (comms/blasts)
         channels: [channel], value: { ...state.message }, variables: MERGE_FIELDS.map((key) => key === 'company_name' ? { key, as: 'customer_company' } : key), max: { subject: SUBJECT_MAX, body: isSms ? SMS_MAX : EMAIL_MAX }, pictures: true,
         label: isSms ? L('the_text', 'The text') : L('the_email', 'The email'), samples: [],
         footer: isSms ? '' : `${esc(L('email_footer', 'To stop getting marketing email from us, use this link:'))} <u>${esc(L('unsubscribe_link', 'unsubscribe link'))}</u>`,
