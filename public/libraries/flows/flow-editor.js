@@ -383,7 +383,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       });
       const row = options.toolbarHost || box.querySelector('[data-row]');
       const bar = head.row(row, { modes: MODES, mode: () => view, onMode: (id) => setView(id),
-        tools: readOnly ? undefined : (host) => host.insertAdjacentHTML('beforeend', `${button('undo', 'fa-rotate-left', L('undo', 'Undo'), 'data-fme-undo')}${button('redo', 'fa-rotate-right', L('redo', 'Redo'), 'data-fme-redo')}`) });
+        tools: readOnly ? undefined : (host) => host.insertAdjacentHTML('beforeend', `${button('undo', 'fa-rotate-left', L('undo', 'Undo'), 'data-fme-undo disabled')}${button('redo', 'fa-rotate-right', L('redo', 'Redo'), 'data-fme-redo disabled')}`) });
       bar.classList.add('fme-toolbar'); if (embedded) bar.dataset.embedded = '';
       bar.addEventListener('click', (event) => { if (event.target.closest('[data-fme-undo]')) undo(); else if (event.target.closest('[data-fme-redo]')) redo(); });
       const wide = () => { const now = box.clientWidth > 0 && box.clientWidth < 760; if (now === narrow) return; narrow = now; box.classList.toggle('is-narrow', narrow); sheetOpen = false; renderPanel({ still: true }); drawSoon(0); };

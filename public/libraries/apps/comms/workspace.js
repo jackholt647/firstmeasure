@@ -568,23 +568,13 @@
     async function convertFlowScripts(){
       // The flow library loads when something first needs it (docs/architecture/lazy-apps.md).
       const flows=window.FirstMateFlows||await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlows')).catch(()=>null)||window.FirstMateFlows,docs=window.DocumentsAPI,editor=window.FMWorkflowEditor;
-      if(!flows?.api||!docs?.workflows||!editor?.scriptFromFlow)return;
+      if(!flows?.api||!docs?.workflows||!editor?.convertCallFlow)return;
       const [list,scripts]=await Promise.all([flows.api('/flows?kind=call&compiled=0'),docs.workflows.list(ui.org(),{purpose:'call_script'})]);
       if(!list?.can_edit||!scripts?.can_edit)return;
       const made=new Set((scripts.workflows||[]).map(w=>String(w.id)));
       for(const head of (list.flows||[]).filter(f=>f.kind==='call'&&!f.archived&&!made.has(String(f.id)))){
-        const flow=(await flows.api(`/flows/${encodeURIComponent(head.id)}?latest=1`).catch(()=>null))?.flow;
-        const def=flow?.definition;
-        if(!def||def.metadata?.call_script_workflow)continue;
-        const id=String(head.id).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').slice(0,96);
-        if(made.has(id))continue;
-        // With its branches; null when a rule in it cannot be said by a workflow page: it stays as it is (Templates opens it).
-        const definition=editor.scriptFromFlow({...def,name:def.name||head.name});
-        if(!definition)continue;
-        await docs.workflows.create(ui.org(),{purpose:'call_script',id,name:definition.name,description:def.description||'',definition});
-        // Published under another id: the old flow stops being offered in calls.
-        if(id!==String(head.id))await flows.api(`/flows/${encodeURIComponent(head.id)}/archive`,{method:'POST',body:{archived:true}}).catch(()=>null);
-        made.add(id);
+        const workflow=await editor.convertCallFlow(ui.org(),head.id).catch(()=>null);
+        if(workflow?.id)made.add(String(workflow.id));
       }
     }
     /** Opens a script: in Call scripts for whoever may edit them, else plays its published version in preview. */
