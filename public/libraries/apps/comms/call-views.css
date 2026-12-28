@@ -201,3 +201,5 @@ button.fmcv-row-main:not(:disabled):is(:hover,:focus-visible) .fmcv-go,.is-curre
 @keyframes fmcv-pulse{50%{opacity:.35}}
 @media(pointer:coarse){.fmcv-icon{width:42px;height:44px}.fmcv-btn,.fmcv-choice,.fmcv-list,.fmcv-menu>button:not(.fmcv-list){min-height:42px}.fmcv-picker,.fmcv-search{height:42px}.fmcv-manager .fmcv-btn{min-width:42px}.fmcv-search input,.fmcv-notes textarea{font-size:16px}.fmcv-pick span{min-height:38px}.fmcv-tools>app-slot{--fm-slot-h:42px}}
 @media(prefers-reduced-motion:reduce){.fmcv *,.fmcv,.fmcv-menu,.fmcv-menu *,.fmcv-suggest{animation:none!important;transition:none!important}}
+/* Without its slot the toolbar draws its own buttons: in a narrow view the ones after the first are their icons. */
+@container fmcv (max-width:559px){.fmcv-tools>.fmcv-btn:not(.primary){width:42px;padding:0}.fmcv-tools>.fmcv-btn:not(.primary) span{display:none}}
