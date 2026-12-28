@@ -51,11 +51,14 @@ test("the workflow agent reads and writes the open workflow as its draft, only i
   const run = (subject: string) => ({ ctx, orgId, subjectId: subject, scratch: { threadSubjectId: subject }, settings: {}, changeLog: [], renders: [], actions: [] }) as any;
   const inWorkspace = run(`${flow.WORKFLOW_EDIT_SUBJECT}${id}`), elsewhere = run("thread_dock");
   const tool = (name: string) => flow.workflowEditTools.find((entry) => entry.name === name)!;
-  assert.notEqual(tool("workflow_write").gate!(elsewhere), true, "only in the workflow's workspace");
+  // Anywhere else it is told which workflow; with the person's actions off it changes nothing.
+  assert.match(String((await tool("workflow_read").execute(elsewhere, {}) as Json).error || JSON.stringify(await tool("workflow_read").execute(elsewhere, {}))), /Say which workflow: .*Roof proposal/);
+  assert.equal((await tool("workflow_read").execute(elsewhere, { workflow: "roof proposal" }) as Json).name, "Roof proposal");
+  assert.notEqual(tool("workflow_write").gate!({ ...elsewhere, settings: { allow_actions: false } }), true);
   assert.equal(tool("workflow_write").gate!(inWorkspace), true);
 
   const read = await tool("workflow_read").execute(inWorkspace, {}) as Json;
-  assert.deepEqual([read.name, read.unpublished_changes, read.definition.steps.length], ["Roof proposal", false, 1]);
+  assert.deepEqual([read.name, read.unpublished_changes, read.pages.length], ["Roof proposal", false, 1]);
   assert.ok(read.item_kinds.some((kind: Json) => kind.id === "signature"), "it is told the item kinds");
 
   const refused = await tool("workflow_write").execute(inWorkspace, { definition: JSON.stringify({ ...definition, steps: "none" }) }) as Json;
@@ -63,7 +66,7 @@ test("the workflow agent reads and writes the open workflow as its draft, only i
   assert.ok(refused.errors.length);
 
   const next = { ...definition, steps: [...definition.steps, page("sign", "Sign", [{ kind: "signature", writes: "outputs.signature", label: "Sign here" }])] };
-  const written = await tool("workflow_write").execute(inWorkspace, { definition: JSON.stringify(next), change_note: "Added a signature page." }) as Json;
+  const written = await tool("workflow_write").execute(inWorkspace, { definition: JSON.stringify(next), summary: "Added a signature page" }) as Json;
   assert.deepEqual([written.ok, written.pages], [true, 2]);
   const saved = await store.readDocumentWorkflow(orgId, id) as Json;
   assert.deepEqual([saved.draft.by, saved.draft.definition.steps.length], ["agent", 2], "kept as the draft the editor follows");
