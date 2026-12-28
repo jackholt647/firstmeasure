@@ -212,6 +212,19 @@ editor's own stickers: four points on the wall's plane in `wallEdits.$surfaces` 
 from that roof. The model looks at the footage and the pictures and answers per numbered wall: material, and openings by distance from the wall's left
 corner seen from outside, height above the ground, width and height in feet. Code clamps, squares and places them. The model never gives coordinates.
 
+**The first approach, "Walls first"** (`approach_exterior.mjs.php`). `exterior_walls.mjs.php` runs the editor's own scripts (From Roof, brush, report)
+without a browser and `exterior.mjs.php` does the rest: four sides A to D in the house's own direction, whole walls named by side and order (A1, B3), a
+drawing of each side for the model, its answer settled (clamped, tops of a row lined up, nothing overlapping, what cannot be there left out and listed) and
+placed. Everything shown on the card is counted by the editor's own report afterwards. Porches become recesses with short side walls.
+
+**Ground.** The editor fits a plane through open ground around the house. On a wooded slope it finds none and takes the lowest spot of the whole picture,
+where a person would click the right one. `groundBeside` does that click: the low spots of a 3 m strip around the roof. The card then says the ground is an
+estimate. It is level, so a house with a walk-out basement still gets walls that are too short on the low side.
+
+**Opening an attempt.** `editor_attempt.js` keeps the walls of an attempt in memory only. The editor otherwise stores walls per project in the browser and
+opens the newest, so attempts, and a person's own work, would show in place of each other. Projects with an id `fullhouse_` are private drafts with their
+own list of allowed people and cannot be used here; do not work around that.
+
 **Test properties.** `exterior_tests.ts` keeps copies of finished orders, two projects each. The test copy (`manifest.model_test.kind: "exterior"`) holds
 only pictures, height map and footage; the person's drawing is in a second project (`"exterior_answer"`). They are linked only in the note
 `house-<test copy>` (`facts.answer`), which attempts are never given. An attempt's reader refuses drawings, reports and measurements by name, and no
