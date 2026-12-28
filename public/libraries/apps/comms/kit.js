@@ -1120,7 +1120,7 @@
       const draft = newDraft(draftName);
       if (!input.keep && Object.keys(input).length) {
         const wanted = input.channel === 'sms' ? 'sms' : 'email';
-        if (!clean(draft.body) && !draft.files.length || input.text !== undefined || input.to) Object.assign(draft, { ...Composer().emptyDraft(), cc:[], bcc:[], more:false, subject:clean(input.subject), body:String(input.text || ''), buttons:arr(input.buttons), to:arr(input.to).map(personOf).filter(Boolean), project:input.project || null, auto:false });
+        if (!clean(draft.body) && !draft.files.length && !clean(draft.subject) && !draft.to.length || input.text !== undefined || input.to) Object.assign(draft, { ...Composer().emptyDraft(), cc:[], bcc:[], more:false, subject:clean(input.subject), body:String(input.text || ''), buttons:arr(input.buttons), to:arr(input.to).map(personOf).filter(Boolean), project:input.project || null, auto:false });
         draft.channel = wanted;
       }
       if (!maySend(draft.channel)) return false;
@@ -1312,7 +1312,7 @@
       subject.addEventListener('input', () => { draft.subject = subject.value; composer?.sync(); changed(); });
       if (!draft.to.length && surface === 'project' && !clean(draft.body)) { const first = people().find((person) => addressOf(person)); if (first) draft.to.push(first); }
       paintKind(); ['to', 'cc', 'bcc'].forEach(chips); paintProject(); paintComposer(); void nameProject();
-      setTimeout(() => { if (gone || coarse()) return; if (!draft.to.length) at('[data-typed="to"]')?.focus({ preventScroll:true }); else if (email() && !draft.subject) subject.focus({ preventScroll:true }); else composer.focus(); }, 60);
+      setTimeout(() => { if (gone || coarse() || node.querySelector('input:focus,textarea:focus,[contenteditable]:focus')) return; if (!draft.to.length) at('[data-typed="to"]')?.focus({ preventScroll:true }); else if (email() && !draft.subject) subject.focus({ preventScroll:true }); else composer.focus(); }, 60);
       return { el:node, kind:'compose', escape(){ if (at('[data-suggest]').hidden) return false; hideSuggest(); return true; }, draftChannel:() => draft.channel, composerText:() => clean(draft.body), refill(){ paintKind(); ['to', 'cc', 'bcc'].forEach(chips); subject.value = draft.subject; paintProject(); paintComposer(); }, destroy(){ gone = true; clearTimeout(timer); composer?.destroy(); } };
     }
 

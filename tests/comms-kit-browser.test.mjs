@@ -387,6 +387,69 @@ test('a channel that is off has no button, no rows and no view', async () => {
   } finally { await close(); }
 });
 
+// ---- What the reviews found (GP-745) -------------------------------------------------------------------------------------------
+
+test('a conversation opened by its address gets its own channel\'s reply box', inbox({ mount:{ conversation:'e1' } }, async ({ page }) => {
+  await pane(page).locator('.ck-mail-body').getByText('Thanks, looks good').first().waitFor();
+  assert.equal(await pane(page).locator('.ck-composer').getAttribute('data-channel'), 'email');
+  assert.equal(await pane(page).getByRole('button', { name:'Formatting' }).count(), 1);
+}));
+
+test('a website chat has Team note the first time it is opened', inbox({ off:[], conversations:[], chat:(_method, path) => path.includes('conversations/w1')
+  ? { ok:true, conversation:{ id:'w1', status:'open', visitor:{ name:'Wes Web' } }, messages:[{ id:'m1', direction:'inbound', sender:{ type:'visitor' }, text:'Hi', created_at:ago(1) }] }
+  : { ok:true, features:{}, conversations:[{ id:'w1', status:'open', visitor:{ name:'Wes Web' }, last_message:{ text:'Hi', direction:'inbound' }, last_message_at:ago(1) }] } }, async ({ page }) => {
+  await openRow(page, 'Wes');
+  await pane(page).getByRole('button', { name:'Team note' }).waitFor();
+}));
+
+test('Escape leaves the reply box with its words, and the window it is in hears only the next one', inbox({}, async ({ page }) => {
+  await page.evaluate(() => { window.__escapes = 0; document.addEventListener('keydown', (event) => { if (event.key === 'Escape') window.__escapes += 1; }, true); });
+  await openRow(page, 'Pat');
+  await box(page).fill('Half a reply');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => window.__escapes), 0);
+  assert.equal(await words(page), 'Half a reply');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => window.__escapes), 1);
+}));
+
+test('a menu opens above the window the inbox is in', inbox({ before:() => {
+  window.Portal.modals = { top:() => ({ el:document.getElementById('root') }) };
+}, style:'#root{position:fixed;inset:0;z-index:2147483200}' }, async ({ page }) => {
+  await page.getByRole('button', { name:'Inbox' }).click();
+  const seen = await page.getByRole('menuitemradio').first().evaluate((item) => { const at = item.getBoundingClientRect(); return item.contains(document.elementFromPoint(at.left + 12, at.top + 12)); });
+  assert.equal(seen, true);
+}));
+
+test('Back closes a new message, and its address opens it again', inbox({}, async ({ page }) => {
+  await page.evaluate(() => { window.kit.compose({ channel:'email' }); });
+  await pane(page).getByRole('textbox', { name:'Subject' }).fill('Kitchen');
+  await page.evaluate(() => window.kit.route({ view:'', channel:'', conversation:'' }));
+  await page.locator('.ck-new:not(.is-leaving)').waitFor({ state:'detached' });
+  await page.evaluate(() => window.kit.route({ view:'', channel:'', conversation:'new' }));
+  assert.equal(await pane(page).getByRole('textbox', { name:'Subject' }).inputValue(), 'Kitchen');
+}));
+
+test('what was typed is there after the page is loaded again', inbox({}, async ({ page }) => {
+  await openRow(page, 'Pat');
+  await box(page).fill('Half a reply');
+  await page.waitForFunction(() => Object.keys(sessionStorage).some((key) => key.startsWith('fm-comms-draft:')));
+  await page.reload();
+  await page.evaluate(async () => { await window.AppSlots.load(); window.kit = (await Portal.CommunicationsUI.inbox()).mount(document.getElementById('root'), {}); });
+  await openRow(page, 'Pat');
+  assert.equal(await words(page), 'Half a reply');
+}));
+
+test('someone who may only read has no reply box and nothing to press that the server refuses', inbox({ before:() => {
+  window.Portal.util.mayUse = (permission) => permission === 'view_live_chat';
+} }, async ({ page }) => {
+  await openRow(page, 'Pat');
+  assert.deepEqual(await said(page).allInnerTexts(), ['Hello there']);
+  assert.equal(await box(page).count(), 0);
+  assert.equal(await pane(page).getByRole('button', { name:/^(Resolve|Call|Reopen)$/ }).count(), 0);
+  assert.equal(await page.evaluate(() => window.CommsKit.sendable().length), 0);
+}));
+
 // ---- The assistant's draft --------------------------------------------------------------------------------------------------
 
 const offer = (page, detail) => page.evaluate((detail) => !window.dispatchEvent(new CustomEvent('fm:comms:draft', { cancelable:true, detail })), detail);
