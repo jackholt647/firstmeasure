@@ -56,7 +56,7 @@
 .efr-name{flex:0 1 auto;width:auto;field-sizing:content;min-width:60px;max-width:100%;box-sizing:border-box;font:inherit;font-size:15px;font-weight:750;line-height:1.25;color:inherit;border:1px solid transparent;border-radius:9px;padding:6px 8px;background:transparent;text-overflow:ellipsis;transition:background .15s,border-color .15s}
 .efr-name:not([readonly]):is(:hover,:focus){border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}.efr-name[readonly]{cursor:default;outline:none}
 html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data-fm-theme="dark"] .efr-head input.efr-name[readonly]{background-color:transparent!important;border-color:transparent!important}
-.efr-note{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;background:color-mix(in srgb,var(--primary,#1570ef) 12%,transparent);color:var(--primary-readable,#1570ef)}
+.efr-note[hidden]{display:none}.efr-note{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;background:color-mix(in srgb,var(--primary,#1570ef) 12%,transparent);color:var(--primary-readable,#1570ef)}
 .efr-state{position:relative;flex:none;display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;font-weight:650;color:var(--fm-text-3,#667085);white-space:nowrap}
 .efr-chip{appearance:none;border:0;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font:inherit;color:inherit;background:transparent;cursor:default;transition:background .2s,color .2s}
 .efr-chip[hidden]{display:none}.efr-chip:focus-visible,.efr-state button:focus-visible{outline:2px solid var(--primary-readable,#1570ef);outline-offset:1px}
@@ -188,17 +188,17 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
   function head(options = {}) {
     styles();
     const source = options.source || {}, actions = () => (options.actions?.() || []).filter((action) => action && !action.hidden);
-    const icon = known.get(options.kind)?.icon || options.icon;
+    const icon = known.get(options.kind)?.icon || options.icon, note = () => obj(typeof options.note === 'function' ? options.note() : options.note);
     const wrap = doc.createElement('div'), trail = doc.createElement('div');
     let compact = false, off = () => {}, watch = null, wasConflict = false, destroyed = false, drawnActions = '';
     wrap.className = 'efr-wrap';
     trail.className = 'efr-actions';
     wrap.innerHTML = `<div class="efr-head"><span class="efr-start"></span>${icon ? `<i class="fas ${esc(icon)} efr-icon" aria-hidden="true"></i>` : ''}
       <input class="efr-name" spellcheck="false" maxlength="160" data-editor-name aria-label="${esc(options.nameLabel || lt('name', 'Name'))}">
-      ${options.note ? `<span class="efr-note" title="${esc(options.note.tip || options.note.label)}"><i class="fas ${esc(options.note.icon || 'fa-file')}" aria-hidden="true"></i><span>${esc(options.note.label)}</span></span>` : ''}
+      ${options.note ? '<span class="efr-note"><i aria-hidden="true"></i><span></span></span>' : ''}
       <span class="efr-state" data-editor-state role="status"><button type="button" class="efr-chip" hidden><i class="efr-dot"></i><span class="efr-word"></span><span class="efr-v"></span></button><span data-efr-settle></span></span></div>`;
     const line = wrap.firstElementChild, name = wrap.querySelector('.efr-name'), stateEl = wrap.querySelector('.efr-state');
-    const chip = wrap.querySelector('.efr-chip'), settle = wrap.querySelector('[data-efr-settle]');
+    const chip = wrap.querySelector('.efr-chip'), settle = wrap.querySelector('[data-efr-settle]'), noteEl = wrap.querySelector('.efr-note');
     if (options.start) wrap.querySelector('.efr-start').append(options.start);
     name.readOnly = typeof source.rename !== 'function';
 
@@ -208,6 +208,13 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
       if (doc.activeElement !== name) name.value = text(source.name) || (now.id === 'loading' ? '' : options.untitled || lt('untitled', 'Untitled'));
       name.title = name.value;
       if (stateEl.dataset.state !== now.id) stateEl.dataset.state = now.id;
+      if (noteEl) {
+        const { label, tip, icon: mark } = note();
+        noteEl.hidden = !text(label);
+        noteEl.title = tip || label || '';
+        noteEl.firstElementChild.className = `fas ${mark || 'fa-file'}`;
+        noteEl.lastElementChild.textContent = label || '';
+      }
       chip.hidden = !now.short;
       chip.title = now.long;
       chip.setAttribute('aria-label', now.long);
@@ -492,7 +499,8 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
           ...(options.thread ? { thread: options.thread } : {}), ...(options.title ? { title: options.title } : {}),
           style: { chat_side: 'left', chat_width: Number(about.chat_width || options.chatWidth) || 26 },
           back: { label: options.back?.label || lt('back', 'Back'), run: back },
-          widgets: { [view.id]: {
+          // `widgets`: others the flow may show, each a widget of its own ({ mount }).
+          widgets: { ...obj(options.widgets), [view.id]: {
             label: () => typeof view.label === 'function' ? view.label() : view.label || '',
             layout: view.layout || 'padded', phone: 'pane',
             mount(el) {

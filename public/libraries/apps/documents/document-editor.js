@@ -281,8 +281,8 @@
         retry: () => s.retry()
       },
       kind: s.kind, icon: options.icon || (folder ? 'fa-folder-open' : 'fa-file-lines'), start: options.start, title: options.title, onHead: options.onHead,
-      note: options.locked?.() ? { icon: 'fa-lock', label: lt('document_locked', 'Locked'), tip: options.locked() }
-        : options.note === undefined ? { label: lt('document_only', 'This document only'), tip: folder ? lt('document_only_folder_tip', 'You are editing this copy. The template it was made from stays as it is.') : lt('document_only_tip', 'You are editing this document. Its template, and every other document, stay as they are.') } : options.note,
+      note: options.note || (options.locked?.() ? { icon: 'fa-lock', label: lt('document_locked', 'Locked'), tip: options.locked() }
+        : { label: lt('document_only', 'This document only'), tip: folder ? lt('document_only_folder_tip', 'You are editing this copy. The template it was made from stays as it is.') : lt('document_only_tip', 'You are editing this document. Its template and other documents stay as they are.') }),
       nameLabel: lt('document_name', 'Document name'), untitled: lt('document_untitled', 'Untitled document'),
       actions: options.actions, menu: options.menu
     });
