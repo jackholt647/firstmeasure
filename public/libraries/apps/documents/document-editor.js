@@ -413,6 +413,21 @@
       };
     }
 
+    /** The first Escape is the editor's: the tray, the words or the item being edited. The window it is in closes on the
+     *  next one (Portal.modals leaves a prevented Escape alone). */
+    function escape(event){
+      if (event.key !== 'Escape' || event.defaultPrevented || !editor || !host.isConnected || !host.getClientRects().length) return;
+      const at = document.activeElement, inside = !!at && at !== host && host.contains(at), tray = editor.tray?.();
+      // A dialog over the editor has its own.
+      const dialog = at?.closest?.('[data-fm-modal-id],[role=dialog],dialog');
+      if (dialog && !dialog.contains(host)) return;
+      const field = inside && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName));
+      if (field) { event.preventDefault(); if (!at.isContentEditable) at.blur(); return; }
+      if (tray?.isOpen()) { event.preventDefault(); event.stopImmediatePropagation(); tray.close(); return; }
+      if (editor.selection?.().length) event.preventDefault();
+    }
+    window.addEventListener('keydown', escape, true);
+
     const off = s.subscribe((reason) => {
       if (!editor || destroyed) return;
       if (reason === 'theme') editor.setThemes(arr(s.catalog.themes), s.answer?.theme || null);
@@ -445,6 +460,7 @@
       destroy(){
         if (destroyed) return;
         destroyed = true; off(); picks.destroy();
+        window.removeEventListener('keydown', escape, true);
         typing?.destroy(); theme?.destroy();
         try { editor?.destroy?.(); close?.(); } catch (error) { console.warn('[document-editor]', error); }
         header?.destroy();

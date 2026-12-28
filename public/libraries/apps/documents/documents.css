@@ -1158,6 +1158,23 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 /* The document's data in the editor's settings panel. */
 .fmdx-details{display:flex;flex-direction:column;gap:14px;min-width:0}
 .fmdx-details [data-rich-json-toggle]{display:none}
+.fmdx-details{container:fmdx-details/inline-size}
+.fmdx-details .fmdx-field{letter-spacing:0;text-transform:none;font-size:12px;font-weight:650;color:var(--fm-text-2,#475467)}
+.fmdx-details :is(.fmdx-data-hint,.fmdx-scope-name){text-transform:none;letter-spacing:0;font-weight:600}
+.fmdx-details .fmdx-scope-name strong{font-size:12.5px;font-weight:700;color:var(--fm-text,#101828)}
+/* The tray follows the page's colour scheme, and so does what is in it. */
+.fmdx-details :is(.fmdx-scope-editor,.fmdx-rich-card){background:var(--fm-surface-2,#fbfcfe);border-color:var(--fm-border,#e4e7ec)}
+.fmdx-details :is(.fmdx-scope-toolbar,.fmdx-scope-row,.fmdx-scope-empty,.fmdx-scope-total,.fmdx-stat,.fmdx-meas-field){background:var(--fm-surface,#fff);border-color:var(--fm-border,#e4e7ec);color:var(--fm-text,#101828)}
+.fmdx-details .fmdx-scope-row.child{background:var(--fm-surface-2,#fbfcfe)}
+.fmdx-details :is(.fmdx-stat b,.fmdx-meas-field input){color:var(--fm-text,#101828)}
+.fmdx-details :is(.fmdx-stat i,.fmdx-meas-field span,.fmdx-data-hint,.fmdx-scope-name small,.fmdx-scope-total span,.fmdx-scope-row .unit){color:var(--fm-text-3,#667085)}
+.fmdx-details .fmdx-photo-pick{background:var(--fm-surface-3,#eef1f5)}
+.fmdx-details :is(.fmdx-btn.ghost,.fmdx-icon-btn){background:var(--fm-surface,#fff);border-color:var(--fm-border-strong,#d0d5dd);color:var(--fm-text-2,#344054)}
+/* The tray is narrow: a line's name over its amounts. */
+@container fmdx-details (max-width:420px){
+  .fmdx-details .fmdx-scope-editor .fmdx-scope-row{grid-template-columns:minmax(52px,1fr) 40px minmax(72px,1.2fr) 28px 28px}
+  .fmdx-details .fmdx-scope-name{grid-column:1/-1}
+}
 .fmdx-details-none{display:flex;align-items:center;gap:9px;padding:14px 2px;font-size:13px;font-weight:600;color:var(--fm-text-3,#667085)}
 .fmdx-theme-newer{padding:10px 12px;font-size:12.5px;line-height:1.4;color:var(--fm-text-2,#475467)}
 
