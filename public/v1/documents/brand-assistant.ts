@@ -32,7 +32,7 @@ export function applyBrandChange(branding: JsonObject, change: BrandChange, curr
     if (!primary) errors.push("primary: a color like #1D4ED8.");
     if (!secondary) errors.push("secondary: a color like #111827.");
     const rest = (Array.isArray(now.palette) ? now.palette : []).slice(2, 6);
-    next.colors = { ...asObject(branding.colors), primary, secondary, accent: primary, palette: [primary, secondary, ...(rest.length ? rest : ["#E8E8E8", "#A0A0A0", "#666666", "#202124"])] };
+    next.colors = { ...asObject(branding.colors), primary, secondary, accent: primary, palette: [primary, secondary, ...rest] };
   }
   if (change.font !== undefined || change.heading_font !== undefined) {
     const typography = { ...asObject(branding.typography) };
@@ -91,7 +91,7 @@ export function brandSummary(branding: JsonObject) {
 }
 
 const branchOf = (run: AgentRun) => cleanText(asObject(run.scratch).branchId) || "default";
-function guarded(execute: (run: AgentRun, args: JsonObject) => Promise<unknown>): AgentTool["execute"] {
+function guarded(execute: (run: AgentRun, args: JsonObject) => Promise<JsonObject>): AgentTool["execute"] {
   return async (run, args) => {
     try {
       if (!run.ctx) throw forbidden("brand_user", "A signed-in user is required to change the brand.");

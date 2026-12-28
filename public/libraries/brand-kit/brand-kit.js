@@ -12,6 +12,13 @@
     shape: value?.shape === 'circle' ? 'circle' : 'square',
     rounded_corners: value?.rounded_corners !== false && value?.roundedCorners !== false
   });
+  const mix = (color, other, share) => `#${[1, 3, 5].map((at) => Math.round(parseInt(color.slice(at, at + 2), 16) * (1 - share) + parseInt(other.slice(at, at + 2), 16) * share).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+  /** The six colors of a brand: the two it chose, then the supporting ones stored, or shades of the two where none are. */
+  function paletteOf(primary, secondary, stored){
+    const p = hex(primary, '#D93025'), s = hex(secondary, '#202124'), own = Array.isArray(stored) ? stored : [];
+    const shades = [p, s, mix(p, '#FFFFFF', .68), mix(p, '#000000', .28), mix(s, '#FFFFFF', .62), mix(s, '#000000', .24)];
+    return shades.map((shade, index) => index < 2 ? shade : hex(own[index], shade));
+  }
   function selectShape(current, choice){
     return {...displayValue(current),shape:choice === 'circle' ? 'circle' : 'square',rounded_corners:choice === 'rounded_square'};
   }
@@ -51,7 +58,8 @@
     for (const [name, replacement] of Object.entries(vars || {})) value = String(value).replace(`{${name}}`, String(replacement));
     return value;
   };
-  const T = (key, fallback) => escape(L(key, fallback));
+  // Named t(key, fallback) so that the Settings search index can read the band's words.
+  const t = (key, fallback) => escape(L(key, fallback));
   // The logo opens its own row (other logos, shape, fill) under the band, and closes it again, wherever a band is drawn.
   function openLogo(kit, open = !kit.classList.contains('is-logo-open')){
     const button = kit.querySelector('[data-brand-logo]'), drawer = kit.querySelector('.fmbk-drawer');
@@ -74,21 +82,21 @@
     const id = (name) => `${prefix}${name}`;
     const fonts = Array.from(new Set([...(options.fonts || []), ...DEFAULT_FONTS])).filter(Boolean);
     const fontOptions = fonts.map((font) => `<option value="${escape(font)}">${escape(font)}</option>`).join('');
-    const color = (name, key, fallback) => `<div class="fmbk-color"><input type="color" class="cs-color" id="${id(name)}" aria-label="${T(key, fallback)}"><span><label for="${id(`${name}Hex`)}">${T(key, fallback)}</label><span class="fmbk-hex" id="${id(`${name}Chip`)}"><span class="hash">#</span><input id="${id(`${name}Hex`)}" maxlength="6" autocomplete="off" spellcheck="false"></span></span></div>`;
+    const color = (name, key, fallback) => `<div class="fmbk-color"><input type="color" class="cs-color" id="${id(name)}" aria-label="${t(key, fallback)}"><span><label for="${id(`${name}Hex`)}">${t(key, fallback)}</label><span class="fmbk-hex" id="${id(`${name}Chip`)}"><span class="hash">#</span><input id="${id(`${name}Hex`)}" maxlength="6" autocomplete="off" spellcheck="false"></span></span></div>`;
     const shapes = [['square', 'fmbk-square', 'logo_shape_square', 'Square'], ['rounded_square', 'fmbk-rounded', 'logo_shape_rounded', 'Rounded'], ['circle', 'fmbk-circle', 'logo_shape_circle', 'Circle']];
     return `<div class="fm-brand-kit" data-brandkit-root="${prefix}"><div class="fmbk-card">
       <div class="fmbk-band">
-        <button type="button" class="fmbk-logo" data-brand-logo aria-expanded="false" aria-controls="${id('LogoDrawer')}" aria-label="${T('m_a63c5a4c25569b', 'Logo')}"><span class="logo-stage" id="${id('LogoStage')}"><img id="${id('LogoPreviewImg')}" data-company-logo-preview alt=""><i class="fas fa-image" aria-hidden="true"></i></span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
-        <div class="fmbk-colors" role="group" aria-label="${T('m_6bb25348173069', 'Color palette')}">${color('Primary', 'palette_primary', 'Primary')}${color('Secondary', 'palette_secondary', 'Secondary')}${options.extendedPalette !== false ? `<div class="brand-palette-strip" id="${id('PaletteStrip')}"></div>` : ''}</div>
-        ${options.showFonts !== false ? `<div class="fmbk-fonts"><label><span>${T('font_headings', 'Headings')}</span><select id="${id('TitleFont')}"><option value="">${T('font_same', 'Same as text')}</option>${fontOptions}</select></label><label><span>${T('font_text', 'Text')}</span><select id="${id('BrandFont')}">${fontOptions}</select></label></div>` : ''}
+        <button type="button" class="fmbk-logo" data-brand-logo data-settings-autosave="off" aria-expanded="false" aria-controls="${id('LogoDrawer')}" aria-label="${t('m_a63c5a4c25569b', 'Logo')}"><span class="logo-stage" id="${id('LogoStage')}"><img id="${id('LogoPreviewImg')}" data-company-logo-preview alt=""><i class="fas fa-image" aria-hidden="true"></i></span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+        <div class="fmbk-colors" role="group" aria-label="${t('m_6bb25348173069', 'Color palette')}">${color('Primary', 'palette_primary', 'Primary')}${color('Secondary', 'palette_secondary', 'Secondary')}${options.extendedPalette !== false ? `<div class="brand-palette-strip" id="${id('PaletteStrip')}"></div>` : ''}</div>
+        ${options.showFonts !== false ? `<div class="fmbk-fonts"><label><span>${t('font_headings', 'Headings')}</span><select id="${id('TitleFont')}" aria-label="${t('m_2d5dcb0d47abfa', 'Title font family')}"><option value="">${t('font_same', 'Same as text')}</option>${fontOptions}</select></label><label><span>${t('font_text', 'Text')}</span><select id="${id('BrandFont')}" aria-label="${t('m_a7c7218cc9ff52', 'Default font family')}">${fontOptions}</select></label></div>` : ''}
       </div>
       <div class="fmbk-drawer" id="${id('LogoDrawer')}" inert><div><div class="fmbk-logos">
-        <label class="fmbk-btn" for="${id('LogoFile')}"><i class="fas fa-upload" aria-hidden="true"></i><span>${T('m_ac8bf335945352', ' Replace logo').trim()}</span><input type="file" id="${id('LogoFile')}" accept="image/*"></label>
+        <label class="fmbk-btn" for="${id('LogoFile')}"><i class="fas fa-upload" aria-hidden="true"></i><span>${t('m_ac8bf335945352', ' Replace logo')}</span><input type="file" id="${id('LogoFile')}" accept="image/*"></label>
         ${options.advancedLogos !== false ? `<div class="alternate-logo-list" id="${id('AlternateLogoList')}"></div>
-        <label class="fmbk-btn is-icon" for="${id('AlternateLogoFiles')}" title="${T('logo_add', 'Add a logo')}"><i class="fas fa-plus" aria-hidden="true"></i><input type="file" id="${id('AlternateLogoFiles')}" accept="image/*" multiple aria-label="${T('logo_add', 'Add a logo')}"></label>
+        <label class="fmbk-btn is-icon" for="${id('AlternateLogoFiles')}" title="${t('logo_add', 'Add a logo')}"><i class="fas fa-plus" aria-hidden="true"></i><input type="file" id="${id('AlternateLogoFiles')}" accept="image/*" multiple aria-label="${t('logo_add', 'Add a logo')}"></label>
         <span class="fmbk-grow"></span>
-        <div class="fmbk-shapes" role="radiogroup" aria-label="${T('logo_shape', 'Logo shape')}">${shapes.map(([value, look, key, label]) => `<label title="${T(key, label)}"><input type="radio" name="${id('LogoShape')}" value="${value}" aria-label="${T(key, label)}"><i class="${look}" aria-hidden="true"></i></label>`).join('')}</div>
-        <div class="fmbk-color"><input type="color" class="cs-color" id="${id('LogoBackground')}" aria-label="${T('logo_fill', 'Logo fill')}"><span><label for="${id('LogoBackgroundHex')}">${T('logo_fill', 'Logo fill')}</label><span class="fmbk-hex"><input id="${id('LogoBackgroundHex')}" maxlength="7" autocomplete="off" spellcheck="false"></span></span></div>` : ''}
+        <div class="fmbk-shapes" role="radiogroup" aria-label="${t('logo_shape', 'Logo shape')}">${shapes.map(([value, look, key, label]) => `<label title="${t(key, label)}"><input type="radio" name="${id('LogoShape')}" value="${value}" aria-label="${t(key, label)}"><i class="${look}" aria-hidden="true"></i></label>`).join('')}</div>
+        <div class="fmbk-color"><input type="color" class="cs-color" id="${id('LogoBackground')}" aria-label="${t('logo_fill', 'Logo fill')}"><span><label for="${id('LogoBackgroundHex')}">${t('logo_fill', 'Logo fill')}</label><span class="fmbk-hex"><input id="${id('LogoBackgroundHex')}" maxlength="7" autocomplete="off" spellcheck="false"></span></span></div>` : ''}
       </div></div></div>
     </div></div>`;
   }
@@ -210,9 +218,7 @@
     const merged = (key) => Object.assign({}, ...layers.map((layer) => object(layer[key])));
     const colors = merged('colors'), typography = merged('typography');
     const primary = hex(colors.primary || colors.accent, '#D93025'), secondary = hex(colors.secondary, '#202124');
-    const palette = (Array.isArray(colors.palette) ? colors.palette : []).slice(0, 6).map((color, index) => hex(color, index ? secondary : primary));
-    while (palette.length < 6) palette.push([primary, secondary, '#E8E8E8', '#A0A0A0', '#666666', '#202124'][palette.length]);
-    palette[0] = primary; palette[1] = secondary;
+    const palette = paletteOf(primary, secondary, colors.palette);
     const branding = Object.assign({}, ...layers);
     return {
       branding: { ...branding, colors: { ...colors, primary, secondary } }, style,
@@ -318,7 +324,7 @@
     };
     function draw(){
       host.innerHTML = markup({ prefix, advancedLogos: true, extendedPalette: true });
-      host.querySelector('.fmbk-band').insertAdjacentHTML('beforeend', `<button type="button" class="fmbk-btn is-wrong" data-brand-state hidden><i class="fas fa-rotate-right" aria-hidden="true"></i><span>${T('retry', 'Not saved. Try again')}</span></button>`);
+      host.querySelector('.fmbk-band').insertAdjacentHTML('beforeend', `<button type="button" class="fmbk-btn is-wrong" data-brand-state hidden><i class="fas fa-rotate-right" aria-hidden="true"></i><span>${t('retry', 'Not saved. Try again')}</span></button>`);
       host.querySelector('[data-brand-state]').addEventListener('click', () => { void brand.retry(); });
       const value = clone(brand.value);
       editor = bind(host, { prefix, value, onChange: (patch) => brand.change(patch), onError: fail,
@@ -342,12 +348,12 @@
     if (brand.value) draw();
     brand.ready.then(() => { if (!destroyed && !editor) draw(); }, (error) => {
       if (destroyed) return;
-      host.innerHTML = `<div class="fm-brand-kit is-failed"><span>${T('load_failed', 'Could not load your brand.')}</span><button type="button" class="fmbk-btn"><i class="fas fa-rotate-right" aria-hidden="true"></i><span>${T('try_again', 'Try again')}</span></button></div>`;
+      host.innerHTML = `<div class="fm-brand-kit is-failed"><span>${t('load_failed', 'Could not load your brand.')}</span><button type="button" class="fmbk-btn"><i class="fas fa-rotate-right" aria-hidden="true"></i><span>${t('try_again', 'Try again')}</span></button></div>`;
       host.querySelector('button').addEventListener('click', () => { const again = mount(host, options); handle.destroy = again.destroy; handle.model = again.model; });
       console.warn('[brand-kit]', error);
     });
     const handle = { model: brand, destroy(){ if (destroyed) return; destroyed = true; off(); brand.release(); } };
     return handle;
   }
-  root.PlatformBrandKit = { markup, fill, bind, renderPalette, renderLogoAppearance, renderAlternates, displayValue, selectShape, resolveLogo, saveLogo, model, mount, fonts:DEFAULT_FONTS };
+  root.PlatformBrandKit = { markup, fill, bind, renderPalette, renderLogoAppearance, renderAlternates, displayValue, palette:paletteOf, selectShape, resolveLogo, saveLogo, model, mount, fonts:DEFAULT_FONTS };
 })(window);

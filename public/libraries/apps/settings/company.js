@@ -180,34 +180,9 @@
       return '#b0261e';
     }
   }
-  function mixHex(a, b, amount=0.5){
-    const left = clampHex(a, DEFAULT_PRIMARY).slice(1);
-    const right = clampHex(b, '#FFFFFF').slice(1);
-    const ratio = Math.max(0, Math.min(1, Number(amount) || 0));
-    const channel = (offset) => Math.round(
-      parseInt(left.slice(offset, offset + 2), 16) * (1 - ratio)
-      + parseInt(right.slice(offset, offset + 2), 16) * ratio
-    ).toString(16).padStart(2, '0').toUpperCase();
-    return `#${channel(0)}${channel(2)}${channel(4)}`;
-  }
-  function defaultBrandPalette(primary, secondary){
-    const p = clampHex(primary, DEFAULT_PRIMARY);
-    const s = clampHex(secondary, DEFAULT_SECONDARY);
-    return [
-      p,
-      s,
-      mixHex(p, '#FFFFFF', 0.68),
-      mixHex(p, '#000000', 0.28),
-      mixHex(s, '#FFFFFF', 0.62),
-      mixHex(s, '#000000', 0.24)
-    ];
-  }
+  // The brand kit's one rule for the supporting colors, so this page and the Brand tab show the same six.
   function normalizeBrandPalette(value, primary, secondary){
-    const defaults = defaultBrandPalette(primary, secondary);
-    const incoming = Array.isArray(value) ? value : [];
-    return defaults.map((fallback, index) => index < 2
-      ? (index === 0 ? clampHex(primary, DEFAULT_PRIMARY) : clampHex(secondary, DEFAULT_SECONDARY))
-      : clampHex(incoming[index], fallback));
+    return window.PlatformBrandKit.palette(clampHex(primary, DEFAULT_PRIMARY), clampHex(secondary, DEFAULT_SECONDARY), value);
   }
   function normalizeLogoDisplay(value){
     const input = value && typeof value === 'object' ? value : {};
@@ -1500,7 +1475,7 @@
       logo:liveTheme?.logo || null,
       primary:liveTheme?.primary || DEFAULT_PRIMARY,
       secondary:liveTheme?.secondary || DEFAULT_SECONDARY,
-      palette:defaultBrandPalette(liveTheme?.primary || DEFAULT_PRIMARY, liveTheme?.secondary || DEFAULT_SECONDARY),
+      palette:normalizeBrandPalette(null, liveTheme?.primary || DEFAULT_PRIMARY, liveTheme?.secondary || DEFAULT_SECONDARY),
       font_family:'Montserrat',
       logo_display:normalizeLogoDisplay(null),
       font_family:'Montserrat',
