@@ -6,14 +6,15 @@
 
 import type { AgentRun, AgentTool } from "../../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, toolError, type JsonObject } from "../../agents/util.js";
-import { registerAgenticContext, registerAgenticDone, registerAgenticOpening, registerAgenticReopen } from "../../flows/agentic.js";
+import { noteChange, registerEditorFlow, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing, type EditorRecord } from "../../flows/editor-assistant.js";
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { forbidden } from "../../platform/errors.js";
+import { pageFacts } from "../document-facts.js";
 import { applyLayoutChanges, drawDocumentPages, LAYOUT_OPS, layoutChanges, outline, stylesInUse } from "../editing-assistant.js";
 import { editText } from "../marketing/assistant.js";
 import { publicCompany } from "../marketing/public-data.js";
 import { FMDocModel } from "../schemas.js";
-import { discardPresentationDraft, publishPresentationDraft, readPresentationForEditing, requirePresentationEditing, savePresentationDraft, tidySlides, type PresentationForEditing } from "./presentation-editing.js";
+import { discardPresentationDraft, publishPresentationDraft, requirePresentationEditing, savePresentationDraft, tidySlides, type PresentationForEditing } from "./presentation-editing.js";
 
 export const PRESENTATION_EDIT_FLOW_ID = "presentation_edit";
 /** The workspace's conversation: `agentic-flow:presentation_edit:<module id>`. */
@@ -21,30 +22,19 @@ export const PRESENTATION_EDIT_SUBJECT = `agentic-flow:${PRESENTATION_EDIT_FLOW_
 
 const pagesOf = (layout: JsonObject) => asArray(layout.pages).map(asObject);
 const slideName = (page: JsonObject, index: number) => cleanText(page.name) || `Slide ${index + 1}`;
-const read = (ctx: PlatformAuthContext, id: string) => id ? readPresentationForEditing(ctx.orgId, id).catch(() => null) : Promise.resolve(null);
 
-export async function presentationContext(ctx: PlatformAuthContext, id: string) {
-  const open = await requirePresentationEditing(ctx, id).catch(() => null);
-  if (!open) return "";
-  return `The open presentation: "${open.name}", ${pagesOf(open.layout).length} slide(s)${open.has_draft ? ", with changes not published yet" : ""}.
+export async function presentationRecord(ctx: PlatformAuthContext, id: string): Promise<EditorRecord | null> {
+  const open = id ? await requirePresentationEditing(ctx, id).catch(() => null) : null;
+  if (!open) return null;
+  const context = `The open presentation: "${open.name}", ${pagesOf(open.layout).length} slide(s)${open.has_draft ? ", with changes not published yet" : ""}.
 Its slides: ${pagesOf(open.layout).map((page, index) => `${index + 1}. ${slideName(page, index)} (${cleanText(page.id)})`).join("; ")}
 
-You are beside this presentation in its editor. A rep shows it to a homeowner to go through an estimate. Read it with presentation_read before changing it (the person may have changed it by hand), change words and layout with presentation_edit and the slides themselves with presentation_slides. Every change is saved as its draft and shows in the open editor at once, where the person can undo it. New proposals use it after Publish, which the person presses, or you do with presentation_publish when they ask for it. After a change say in one short line what is different.
+You are beside this presentation in its editor. A rep shows it to a homeowner to go through an estimate. Read it with presentation_read before changing it (the person may have changed it by hand), change words and layout with presentation_edit and the slides themselves with presentation_slides. Every change is saved as its draft and shows in the open editor at once, where the person can undo it. New proposals use it after Publish, which the person presses, or you do with presentation_publish when they ask for it.
 Prices, options and add-ons on a slide come from each estimate: never type an amount or an option's name over one. Never write a claim the company has not made (years, ratings, licenses, warranties, discounts); ask for it.`;
+  const pages = pagesOf(open.layout);
+  return { name: open.name || "this presentation", context, facts: { ...pageFacts(open.layout), kind: "presentation", slides: pages.length, has_draft: open.has_draft, moving: pages.filter((page) => cleanText(asObject(page.transition).type) || asArray(page.steps).length).length, notes: pages.filter((page) => cleanText(page.notes)).length } };
 }
-
-const REPLIES = ["Make the first slide shorter", "Add a slide about our warranty", "What does each slide say?"];
-const PLACEHOLDER = "Say what to change...";
-registerAgenticOpening(PRESENTATION_EDIT_FLOW_ID, async (ctx, subject, lines) => {
-  const open = await read(ctx, cleanText(subject.presentation_id));
-  return open ? [{ content: `This is ${open.name || "your presentation"}. Tell me what to change and I'll do it here, or edit the slides yourself.`, suggested_replies: REPLIES, composer_placeholder: PLACEHOLDER }] : lines;
-});
-registerAgenticContext(PRESENTATION_EDIT_FLOW_ID, (ctx, about) => presentationContext(ctx, cleanText(about.presentation_id)));
-registerAgenticReopen(PRESENTATION_EDIT_FLOW_ID, async (ctx, { record }) => {
-  const open = await read(ctx, record);
-  return open ? { content: `What would you like to change on ${open.name || "this presentation"}?`, suggested_replies: REPLIES, composer_placeholder: PLACEHOLDER } : null;
-});
-registerAgenticDone(PRESENTATION_EDIT_FLOW_ID, () => true);
+registerEditorFlow(PRESENTATION_EDIT_FLOW_ID, "presentation_id", presentationRecord);
 
 // ── Slides ───────────────────────────────────────────────────────────────────
 
@@ -151,23 +141,31 @@ const workspacePresentation = (run: AgentRun) => subjectOf(run).startsWith(PRESE
 
 function tool(name: string, description: string, properties: JsonObject, required: string[], write: boolean, execute: (run: AgentRun, args: JsonObject, ctx: PlatformAuthContext, open: PresentationForEditing) => Promise<JsonObject>): AgentTool {
   return {
-    name, description, parameters: { type: "object", properties, required, additionalProperties: false },
+    name, description, parameters: { type: "object", properties: write ? summarized(properties) : properties, required, additionalProperties: false },
     ...(write ? {} : { publication: { effect: "read" as const } }),
     gate: (run: AgentRun) => !workspacePresentation(run) ? "Presentations are changed in their editor: open the proposal's menu and choose Edit presentation."
       : write && (run.settings.allow_actions === false || run.scratch.actionsAllowed === false) ? "Assistant actions are disabled." : true as const,
     async execute(run, args) {
       try {
         if (!run.ctx) throw forbidden("presentation_edit_user", "A signed-in user is required to change presentations.");
-        return await execute(run, args, run.ctx, await requirePresentationEditing(run.ctx, workspacePresentation(run)));
+        return await execute(run, write ? takeSummary(run, args) : args, run.ctx, await requirePresentationEditing(run.ctx, workspacePresentation(run)));
       } catch (error) { return toolError(errorMessage(error)); }
     }
   };
 }
+const UNDO_KIND = "presentation";
+registerEditorRestore(UNDO_KIND, async (run, id, layout) => {
+  if (!run.ctx) throw forbidden("presentation_edit_user", "A signed-in user is required to change presentations.");
+  const open = await requirePresentationEditing(run.ctx, id);
+  await saved(run, run.ctx, open, layout, [], "");
+  return { revision: open.revision };
+});
 const slideIds: JsonObject = { type: "array", items: { type: "string" }, description: "Slide ids. Up to 4 are drawn; leave out for the first ones." };
 
 async function saved(run: AgentRun, ctx: PlatformAuthContext, open: PresentationForEditing, layout: JsonObject, slides: string[], note: string, more: JsonObject = {}) {
-  const next = await savePresentationDraft(ctx, open.id, { layout: tidySlides(layout), expected_revision: open.revision || undefined });
-  run.changeLog.push(note);
+  const offer = undoing(run, UNDO_KIND, open.id, open.revision), next = await savePresentationDraft(ctx, open.id, { layout: tidySlides(layout), expected_revision: open.revision || undefined });
+  await rememberEdit(run, UNDO_KIND, open.id, open.layout, next.revision, offer);
+  noteChange(run, note);
   const left = new Set(pagesOf(next.layout).map((page) => cleanText(page.id)));
   return { ok: true, published: false, ...more, ...await draw(run, next, slides.filter((id) => left.has(id))).catch(() => ({})) };
 }
@@ -214,14 +212,14 @@ A slide has a fixed size and its elements are placed on it: put new text with in
     const name = cleanText(args.name).slice(0, 200);
     if (!name) return toolError("Give the presentation a name.");
     await savePresentationDraft(ctx, open.id, { name, expected_revision: open.revision || undefined });
-    run.changeLog.push(`Named the presentation "${name}".`);
+    noteChange(run, `Named the presentation "${name}".`);
     return { ok: true, name, published: false };
   }),
   tool("presentation_publish", "Publish the open presentation's changes: proposals presented from then on use it. Only when the person asks to publish. discard true instead throws the unpublished changes away, only when they ask for that.", { discard: { type: "boolean" } }, [], true, async (run, args, ctx, open) => {
     if (!open.has_draft) return { ok: true, note: "There is nothing to publish: it has no changes." };
-    if (args.discard === true) { await discardPresentationDraft(ctx, open.id); run.changeLog.push("Discarded a presentation's changes."); return { ok: true, discarded: true }; }
+    if (args.discard === true) { await discardPresentationDraft(ctx, open.id); noteChange(run, "Discarded a presentation's changes."); return { ok: true, discarded: true }; }
     await publishPresentationDraft(ctx, open.id, { expected_revision: open.revision || undefined });
-    run.changeLog.push("Published a presentation.");
+    noteChange(run, "Published a presentation.");
     return { ok: true, published: true };
   })
 ];

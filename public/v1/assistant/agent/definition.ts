@@ -9,6 +9,9 @@ import { documentTemplateEditingInstructions, documentTemplateEditingTools } fro
 import { websitePageInstructions, websitePageTools } from '../../websites/page-assistant.js';
 import { callScriptInstructions, callScriptTools } from '../../comms/calls/script-agent.js';
 import { workflowEditInstructions, workflowEditTools } from '../../documents/workflows/workflow-flow.js';
+import { messageInstructions, messageTools } from '../../comms/message-assistant.js';
+import { studioRecordInstructions, studioRecordTools } from '../../documents/studio-records-assistant.js';
+import { folderDocumentInstructions, folderDocumentTools } from '../../documents/folder-assistant.js';
 import { presentationEditInstructions, presentationEditTools } from '../../documents/modules/presentation-flow.js';
 import '../../documents/marketing/piece-flow.js';
 import { marketingInstructions, marketingTools } from '../../documents/marketing/assistant.js';
@@ -223,6 +226,9 @@ const TOOLS: AgentTool[] = [
   // Document workflows: changed in their workspace, the agentic flow workflow_edit (documents/workflows/workflow-flow.ts, GP-709).
   ...workflowEditTools,
   // Presentations: changed in their workspace, the agentic flow presentation_edit (documents/modules/presentation-flow.ts, GP-755).
+  ...folderDocumentTools,
+  ...studioRecordTools,
+  ...messageTools,
   ...presentationEditTools,
   ...documentThumbnailTools,
   ...workflowIconTools,
@@ -890,6 +896,12 @@ ${documentTemplateEditingInstructions}
 ${websitePageInstructions}
 ${callScriptInstructions}
 ${workflowEditInstructions}
+${folderDocumentInstructions}
+
+${studioRecordInstructions}
+
+${messageInstructions}
+
 ${presentationEditInstructions}
 ${flowsInstructions}
 ${run.scratch.flowContext || ''}

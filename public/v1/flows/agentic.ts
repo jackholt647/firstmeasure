@@ -848,8 +848,10 @@ export function closeWidgetRender(run: AgentRun, widget: string) {
   run.renders.push({ type: "agentic_widget", widget, close: true });
 }
 /** `set` (GP-342): the values a widget takes (the report order's property type, scope, expedite), short strings and booleans only. */
+/** The values that are wording, not a choice: a social post's, and a message's in the message editor (comms/message-assistant.ts). */
+const WIDGET_TEXT: Record<string, number> = { social_caption: 5000, social_title: 100, message_text: 20000, message_subject: 998, message_title: 200, message_button: 80 };
 const widgetValues = (set: JsonObject | undefined) => Object.fromEntries(Object.entries(set || {}).filter(([key, value]) => /^[a-z_]{1,40}$/.test(key) && (typeof value === "boolean" || (typeof value === "string" && value.trim()))).slice(0, 8)
-  .map(([key, value]) => [key, typeof value === "string" ? value.trim().slice(0, key === "social_caption" ? 5000 : key === "social_title" ? 100 : 80) : value]));
+  .map(([key, value]) => [key, typeof value === "string" ? value.trim().slice(0, WIDGET_TEXT[key] || 80) : value]));
 export function pushWidgetRender(run: AgentRun, render: { widget: string; open?: boolean; inline?: boolean; title?: string; rows?: JsonObject[]; note?: string; set?: JsonObject }) {
   const earlier = run.renders.findIndex((entry) => entry.type === "agentic_widget" && entry.widget === render.widget);
   if (earlier >= 0) run.renders.splice(earlier, 1);

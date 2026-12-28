@@ -98,7 +98,7 @@ test("the assistant changes the open presentation, only in its workspace", async
   assert.equal(agenticSubject(about, "presentation_edit", { presentation_id: "deck_b" }), `${flow.PRESENTATION_EDIT_SUBJECT}deck_b`);
   assert.deepEqual(agenticAbout(about, "deck_b"), { presentation_id: "deck_b" });
   assert.match(String((await agenticOpeningLines(ctx as any, "presentation_edit", { presentation_id: "deck_b" } as any, [{ content: "data" }] as any) as Json[])[0]!.content), /This is Roof deck\./);
-  assert.match(await flow.presentationContext(ctx as any, "deck_b"), /"Roof deck", 2 slide.*1\. Welcome \(one\); 2\. Choices \(two\)/s);
+  assert.match((await flow.presentationRecord(ctx as any, "deck_b"))!.context, /"Roof deck", 2 slide.*1\. Welcome \(one\); 2\. Choices \(two\)/s);
 
   const run = (subject: string) => ({ ctx, orgId, subjectId: subject, scratch: { threadSubjectId: subject }, settings: {}, changeLog: [], renders: [], actions: [] }) as any;
   const here = run(`${flow.PRESENTATION_EDIT_SUBJECT}deck_b`), use = (name: string, args: Json = {}) => flow.presentationEditTools.find((entry) => entry.name === name)!.execute(here, args) as Promise<Json>;
@@ -153,9 +153,11 @@ test("a marketing piece's conversation is about that piece, for those who may ch
   assert.equal(agenticSubject(about, "marketing_piece_edit", { piece_id: id }), `agentic-flow:marketing_piece_edit:${id}`);
   assert.deepEqual(agenticAbout(about, id), { piece_id: id });
   const [line] = await agenticOpeningLines(ctx as any, "marketing_piece_edit", { piece_id: id } as any, [{ content: "data" }] as any) as Json[];
-  assert.match(String(line!.content), /^This is your flyer\./);
-  assert.ok(line!.suggested_replies.includes("Is it ready to print?"));
-  assert.match(await flow.pieceContext(ctx as any, id), /"Our flyer".*for the company/s);
+  assert.match(String(line!.content), /^This is Our flyer\./);
+  // What it offers is the entry's, over what the piece is.
+  const { editorIdeas } = await import("../flows/editor-assistant.js"), record = (await flow.pieceRecord(ctx as any, id))!;
+  assert.deepEqual(editorIdeas({ opening: [], editor: { suggestions: [{ say: "Is this {product} ready to print?" }, { say: "Add someone else", when: { all: [{ field: "made_from", operator: "equals", value: "user" }] } }] } } as any, record), ["Is this flyer ready to print?"]);
+  assert.match((await flow.pieceRecord(ctx as any, id))!.context, /"Our flyer".*for the company/s);
   await assert.rejects(flow.requirePieceEditing({ ...ctx, permissions: {}, role: "member", roles: [] } as any, id), (error: Json) => error.statusCode === 403);
   await assert.rejects(flow.requirePieceEditing(ctx as any, "nothing_here"));
 });

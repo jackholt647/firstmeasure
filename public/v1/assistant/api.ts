@@ -73,6 +73,8 @@ const uiContextShape = {navigation:z.unknown().transform(sanitizeNavigationConte
   selected_refs:z.array(z.string().max(20)).max(50).optional(),open_ref:z.string().max(20).optional(),scope:z.object({template_id:z.string().max(180).optional()}).optional(),filters:uiContextStrings.optional(),
   // A compact automation editor open on the page (docs/architecture/automation-editor.md, "Compact"): what its form shows, in words.
   automation_editor:z.preprocess(shortScalars, z.record(z.string(), uiContextScalar)).optional(),
+  // The message open in the message editor (comms/message-assistant.ts): its whole wording as it is on the screen now.
+  open_message:z.object({channel:z.enum(["sms","email","portal","post"]),place:z.string().max(200).optional(),subject:z.string().max(1000).optional(),title:z.string().max(400).optional(),button:z.string().max(200).optional(),text:z.string().max(20000).optional(),values:z.array(z.string().max(80)).max(60).optional(),max:z.number().int().positive().optional()}).optional().catch(undefined),
   // A lead source's routing open on the page (crm/source-routing-agent.ts): sr_source_id, sr_revision, sr_branches, sr_fields.
   source_routing:z.preprocess(shortScalars, z.record(z.string(), uiContextScalar)).optional()};
 function boundedUiContext(value: unknown) {

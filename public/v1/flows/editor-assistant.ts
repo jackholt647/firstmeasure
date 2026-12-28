@@ -177,7 +177,9 @@ export async function rememberEdit(run: AgentRun, kind: string, id: string, befo
   const turns = asObject(run.scratch.editorTurns), key = undoId(kind, id), turn = cleanText(asObject(turns[key]).turn) || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   const first = asObject(asObject(turns[key]).before), was = Object.keys(first).length ? first : before;
   run.scratch.editorTurns = { ...turns, [key]: { turn, before: was } };
-  await upsertDocument(run.orgId, UNDO_COLLECTION, { id: key, data: { id: key, kind, record_id: id, turn, before: was, revision, offer, user_id: run.ctx?.userId || "", saved_at: new Date().toISOString() } }, { replace: true }).catch(() => null);
+  const kept = await upsertDocument(run.orgId, UNDO_COLLECTION, { id: key, data: { id: key, kind, record_id: id, turn, before: was, revision, offer, user_id: run.ctx?.userId || "", saved_at: new Date().toISOString() } }, { replace: true }).then(() => true, (error) => { console.error("[editor-assistant] what Undo needs could not be kept", error); return false; });
+  // Without it there is nothing to go back to, so no Undo is offered.
+  if (!kept) return;
   if (!run.renders.some((render) => render.type === EDITOR_TURN_RENDER && render.record_id === id)) run.renders.push({ type: EDITOR_TURN_RENDER, kind, record_id: id, turn });
   run.scratch.extraReplies = [...asArray(run.scratch.extraReplies).map(cleanText).filter((entry) => entry !== EDITOR_UNDO_REPLY && entry !== EDITOR_REDO_REPLY), offer];
   const options = run.renders.find((render) => render.type === "reply_options");

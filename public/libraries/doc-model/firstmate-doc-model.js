@@ -733,11 +733,13 @@
       if (cell && cell.total) continue;
       const match = /^(\()?\s*([^\d.,()-]*)(-)?\s*([^\d.,()-]*)((?:\d[\d,]*)?(?:\.\d+)?)\s*([^\d)]*)\)?$/.exec(textOf(cell));
       if (!match || !/\d/.test(match[5])) continue;
+      const sign = (match[2] + match[4]).trim(), unit = match[6].trim();
+      // "$450", "CAD 450" and "12 sq" are amounts; "Oct 2" and "Phase 3" are words with a number in them.
+      if (sign && !/^(?:[A-Z]{1,3}|kr\.?|Rs\.?|Fr\.?|z\u0142)?\s?\p{Sc}?$/u.test(sign)) continue;
       const value = Number(match[5].replace(/,/g, "")) || 0;
       sum += match[1] || match[3] ? -value : value;
       decimals = Math.max(decimals, (match[5].split(".")[1] || "").length);
       grouped = grouped || match[5].includes(",");
-      const sign = (match[2] + match[4]).trim(), unit = match[6].trim();
       if (sign && !prefix) prefix = sign;
       if (unit && !suffix) suffix = unit;
     }
