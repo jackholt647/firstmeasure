@@ -108,7 +108,8 @@
     "list-actions",
     "invoices-batch",
     "api-access",
-    "api-oauth"
+    "api-oauth",
+    "editor-frame"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -183,7 +184,7 @@
     "lead-embed": "lead-embed.241ca31f1c1424ea.json",
     "markup": "markup.6367e8a085dd2d72.json",
     "platform-api": "platform-api.8ea0da023c80476d.json",
-    "platform-assistant": "platform-assistant.37dd8a22f9639783.json",
+    "platform-assistant": "platform-assistant.59446f170825ba5d.json",
     "platform-banners": "platform-banners.c06e725270061615.json",
     "platform-scheduling": "platform-scheduling.31df0552dc677a01.json",
     "platform-ui": "platform-ui.58a6d7612d39b3e1.json",
@@ -197,7 +198,7 @@
     "web-widgets": "web-widgets.e728515d924f58e1.json",
     "window-manager": "window-manager.6cb6eadd9e643d59.json",
     "reports": "reports.349636fea983bcc9.json",
-    "errors": "errors.9fdf5b4dff628ae5.json",
+    "errors": "errors.8e407fac868d264b.json",
     "notifications": "notifications.47ceed6a7a52fb6d.json",
     "mobile": "mobile.35647c76c870d74d.json",
     "google-auth": "google-auth.fe5bfb1d435938b4.json",
@@ -247,6 +248,7 @@
     "invoices-batch": "invoices-batch.1f55e9f7a0d5cbc2.json",
     "project-overview": "project-overview.96f45f0e4fc3d909.json",
     "api-access": "api-access.d1495a3a5d0c2da3.json",
-    "api-oauth": "api-oauth.112c526e16fc3a76.json"
+    "api-oauth": "api-oauth.112c526e16fc3a76.json",
+    "editor-frame": "editor-frame.ee3d25bf2f1ebc1e.json"
   }
 }

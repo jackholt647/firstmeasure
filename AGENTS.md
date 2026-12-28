@@ -331,6 +331,16 @@ flagged, not lost. Add behavior for a kind of data as an input rule in
 `tests/document-as-sent-editing.test.ts` and
 `tests/documents-back-control-browser.test.mjs` for changes here.
 
+## Visual editors
+
+Read [visual editors](docs/architecture/visual-editors.md) before changing how anything is edited by looking at it
+(documents, their templates, websites, the portal, forms, workflows, call scripts, themes, marketing, messages) or
+adding such an editor. There is one frame (`libraries/editor-frame`), one canvas (`doc-editor`, `visual-editor`) and a
+source per record; a template and a single document differ only in their source. Never write another editor header, save
+status, retry, assistant pane or "AI" button. What an editor is (icon, conversation, palette) is config library data
+(`editor_kind`). Run `tests/editor-frame-browser.test.mjs`, `tests/template-workspace-browser.test.mjs` and, in
+`public/v1`, `tests/document-editor-outside-change-browser.test.ts` for changes here.
+
 ## Editing document templates
 
 Read [document templates](docs/architecture/document-templates.md) before changing the template editor, its widgets,
@@ -807,6 +817,17 @@ with capacity from the assignee's units; what an overlap does (`warn`, `block`,
 `allow`) is a setting of the organization and of the assignee. Run
 `tests/schedule-events.test.ts` and `tests/scheduling-event-writes.test.ts` for
 changes here.
+
+## Communications
+
+Read [Communications](docs/architecture/communications-app.md) before changing the Communications tab, a project's
+Comms tab, their widgets, the inbox read, or how a message is written and sent. There is one inbox, one conversation and
+one reply box (`apps/comms/kit.js`, `kit-composer.js`); the places that show them are thin hosts, and a project's tab is
+the company inbox kept to one project. Never draw a second list, thread or composer, or add something to one place only.
+What the inbox shows is a view, which is data (config library kind `comms_view`); header buttons are slots. The pieces
+lay themselves out by their own width, so they work on a phone, in a widget and beside the assistant. No AI buttons or
+drafts of its own: the page's assistant writes into the reply box and the person sends. Run
+`tests/comms-kit-browser.test.mjs` and the other `tests/comms-*.test.mjs` for changes here.
 
 ## Calendar sync
 

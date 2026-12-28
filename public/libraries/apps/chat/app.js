@@ -62,9 +62,11 @@
     root.replaceChildren(node);
     const shell = { active:true, tab, view:'', inbox:null, handle:null, gone:false, context };
     shells.add(shell);
+    // Communications searches itself: a phone's header search would be a second box above it (GP-687).
+    const showSearch = Portal.topbar?.hidePhoneSearch?.(tab);
     const available = () => VIEWS.filter((view) => !view.available || view.available());
     const strip = () => standalone ? '' : chrome.tabs('communications', shell.view, 'data-comms-tab', {}, { strip:true });
-    node.innerHTML = `<div class="ck-app-top"><div>${chrome.header({ title:standalone ? VIEWS.find((view) => view.id === standalone)?.title() || title() : title(), icon:'fa-comments', strip:'<span data-comms-strip></span>', end:'communications.header.end', context:{ comms:{ view:'inbox' } } })}</div></div><div class="ck-app-body"></div>`;
+    node.innerHTML = `<div class="ck-app-top"><div>${chrome.header({ title:standalone ? VIEWS.find((view) => view.id === standalone)?.title() || title() : title(), icon:'fa-inbox', strip:'<span data-comms-strip></span>', end:'communications.header.end', context:{ comms:{ view:'inbox' } } })}</div></div><div class="ck-app-body"></div>`;
     const body = node.lastElementChild, slotEl = node.querySelector('app-slot');
     function paintStrip(){
       const place = node.querySelector('[data-comms-strip]'), html = available().length > 1 ? strip() : '';
@@ -131,7 +133,7 @@
     shell.apply(Portal.navigation?.read?.() || {});
     paintStrip();
     return { setActive:shell.setActive, activate:() => shell.setActive(true), deactivate:() => shell.setActive(false), refresh:() => { shell.inbox?.refresh(); shell.handle?.refresh?.(); }, context,
-      destroy(){ shell.gone = true; shells.delete(shell); events.forEach((name) => window.removeEventListener(name, onLayout)); shell.inbox?.destroy(); shell.handle?.destroy?.(); node.remove(); } };
+      destroy(){ shell.gone = true; shells.delete(shell); showSearch?.(); events.forEach((name) => window.removeEventListener(name, onLayout)); shell.inbox?.destroy(); shell.handle?.destroy?.(); node.remove(); } };
   }
   const inboxRoute = (route) => ({ view:viewOf(route.chatFilter), channel:clean(route.chatChannel) === 'all' ? '' : clean(route.chatChannel), conversation:clean(route.chatConversation) });
 

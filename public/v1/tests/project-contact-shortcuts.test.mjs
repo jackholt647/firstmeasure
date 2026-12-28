@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {openProjectTab,pane,withBrowser} from '../../../tests/helpers/comms-kit-page.mjs';
 const source=await readFile(new URL('../../libraries/apps/project-request/app.js',import.meta.url),'utf8');
-const comms=await readFile(new URL('../../libraries/apps/comms/project.js',import.meta.url),'utf8');
 test('contact call prepares the parent phone and side tray without dialing; disabled phones use tel',async()=>{
  const body=source.slice(source.indexOf('  async function prepareProjectContactCall('),source.indexOf('  async function handleProjectContactAction('));
  const calls=[],modes=[];let enabled=true,opened=true;
@@ -14,14 +14,24 @@ test('contact call prepares the parent phone and side tray without dialing; disa
  enabled=false;await prepare(contact);assert.equal(window.location.href,'tel:+15551234567');assert.equal(calls.length,2);
  enabled=true;opened=false;await prepare(contact);assert.equal(calls.length,3);assert.equal(modes.length,1,'active call guard must not change placement');
 });
-test('contact email and text shortcuts use the chosen recipient without sending',()=>{
- const body=comms.slice(comms.indexOf('  function openContactDraft('),comms.indexOf('  const api = {'));
- const state={},views=[];
- const open=new Function('state','visibleTabs','beginEmailDraft','beginSmsDraft','clean','setView',body+';return openContactDraft;')(state,()=>[{id:'email'},{id:'sms'}],()=>{state.emailDraft={to:'primary@example.test',cc:'',bcc:''};state.emailComposeOpen=true;},()=>{state.smsDraft={to:'primary-number'};state.smsComposeOpen=true;},s=>String(s).trim(),(v,o)=>views.push([v,o]));
- open('email',' other@example.test ');assert.equal(state.emailDraft.to,'other@example.test');assert.equal(state.emailComposeOpen,true);
- open('sms','+15550001234');assert.equal(state.smsDraft.to,'+15550001234');assert.equal(state.smsComposeOpen,true);
- assert.deepEqual(views,[['email',{pushRoute:true}],['sms',{pushRoute:true}]]);assert.throws(()=>open('call','123'));
-});
+test('contact email and text shortcuts use the chosen recipient without sending',()=>withBrowser(async browser=>{
+ const contacts=[{id:'c1',name:'Pat Primary',email:'primary@example.test',phone:'+12065550100',primary:true}];
+ const {page,server,errors,close}=await openProjectTab(browser,{contacts});
+ try{
+  const open=(...input)=>page.evaluate(input=>Portal.CommsTab.openContactDraft(...input),input),to=()=>pane(page).locator('.ck-chip').allInnerTexts();
+  await open('email',' other@example.test ');
+  await pane(page).getByRole('textbox',{name:'Subject'}).waitFor();
+  assert.deepEqual(await to(),['other@example.test']);
+  await open('sms','+15550001234');
+  await page.waitForFunction(()=>Portal.CommsTab.context().comms_new_message==='sms');
+  assert.equal((await to()).length,1);assert.match((await to())[0].replace(/\D/g,''),/5550001234$/);
+  assert.equal(server.requests(/^POST (messages|.*reply)/).length,0);
+  await assert.rejects(open('call','123'));
+  await page.evaluate(()=>window.__off.add('comms.email'));
+  await assert.rejects(open('email','other@example.test'),'a channel this person does not have');
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+}));
 test('project contact draft waits for the internal communications tab to mount',async()=>{
  const body=source.slice(source.indexOf('  async function openProjectContactDraft('),source.indexOf('  async function handleProjectContactAction('));
  const actions=[],app={id:'comms'};let finishMount;const mounted=new Promise(resolve=>finishMount=resolve);

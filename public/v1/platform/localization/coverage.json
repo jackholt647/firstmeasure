@@ -1,7 +1,7 @@
 {
-  "files": 498,
-  "namespaces": 137,
-  "messages": 21731,
+  "files": 499,
+  "namespaces": 138,
+  "messages": 21754,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -489,7 +489,7 @@
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 193,
+      "references": 180,
       "candidates": 7,
       "edits": 7
     },
@@ -510,7 +510,7 @@
     {
       "file": "public/libraries/apps/documents/template-editor.js",
       "namespace": "documents",
-      "references": 29,
+      "references": 27,
       "candidates": 0,
       "edits": 0
     },
@@ -2029,6 +2029,13 @@
     {
       "file": "public/libraries/edit-mode/registry.js",
       "namespace": "edit-mode",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/editor-frame/editor-frame.js",
+      "namespace": "editor-frame",
       "references": 0,
       "candidates": 0,
       "edits": 0

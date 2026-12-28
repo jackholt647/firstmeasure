@@ -422,7 +422,7 @@ export async function orgConversationDetail(orgId: string, conversationId: strin
   const projectId = cleanText(conversation.project_id);
   const project = projectId ? await readDocument(orgId, "projects", projectId).then((document) => asObject(document.data)).catch(() => ({} as Json)) : {};
   const inbound=messages.filter(m=>m.direction==='inbound').at(-1), channel = conversationChannel(conversation) || cleanText(messages[messages.length - 1]?.channel);
-  return { ...conversation, project_title: cleanText(project.title || project.name || project.customer_name || project.address), ...(await incomingWorkflow(orgId,'conversation',conversationId,cleanText(inbound?.created_at),'',{status:conversation.status})),channel, ...(channel === "sms" ? { sms_status: await smsStatus(orgId, conversationNumbers(conversation)) } : {}), messages };
+  return { ...conversation, project_title: cleanText(project.title || project.name || project.customer_name || project.address), ...(await incomingWorkflow(orgId,'conversation',conversationId,cleanText(inbound?.created_at),'',{status:conversation.status})),channel, ...(channel === "sms" ? { sms_status: await smsStatus(orgId, conversationNumbers(conversation)) } : {}), pending_draft: await pendingDraft(orgId, conversationId, messages), messages };
 }
 
 // ---------------------------------------------------------------------------

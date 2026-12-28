@@ -32,7 +32,7 @@ test("every preview control is followed as it moves: the same frame, no request,
         const total = /Project total\s*(\$[\d,.]+)/i.exec(stage.innerText)?.[1] || ""; sums.add(total);
         seen.push({ count, frames, ms: Math.round(performance.now() - t0), outlined: item, tray: document.querySelector(".fmde-tray-body") === body && range.isConnected, scroll: Math.abs(canvas.scrollTop - top), total });
       }
-      return { seen, requests: w.__drawn.length - asked, saves: w.__server.saves.length, same: before === JSON.stringify(w.handle.editor?.getDocument?.() || w.__server.definition), head: document.body.innerText.match(/Published v\d|Draft/)?.[0] };
+      return { seen, requests: w.__drawn.length - asked, saves: w.__server.saves.length, same: before === JSON.stringify(w.handle.editor?.getDocument?.() || w.__server.definition), head: document.body.innerText.match(/Published|Draft/)?.[0] };
     });
     if (process.env.SLIDER_TIMES) console.log(name, JSON.stringify(result));
     assert.equal(result.requests, 0, "nothing is fetched while dragging");

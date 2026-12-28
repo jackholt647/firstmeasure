@@ -318,15 +318,16 @@
       if (destroyed) return;
       const waiting = !!options.waiting?.();
       const busy = !!draft.recording || draft.files.some((file) => file.status !== 'ready');
-      $('[data-send]').disabled = waiting || busy || empty();
-      const attachTool = $('[data-tool="attach"]');
-      if (attachTool) attachTool.disabled = sms && usable().length > 0;
+      // A background read comes through here every few seconds: only what changed is written.
+      const block = (node, off) => { if (node && node.disabled !== !!off) node.disabled = !!off; };
+      block($('[data-send]'), waiting || busy || empty());
+      block($('[data-tool="attach"]'), sms && usable().length > 0);
       for (const mode of ['dictation', 'record']) {
         const button = $(`[data-tool="${mode}"]`);
         if (!button) continue;
         const active = draft.recording === mode;
-        button.setAttribute('aria-pressed', String(active));
-        button.disabled = (!!draft.recording && !active) || (mode === 'record' && !draft.recording && (sms ? usable().length > 0 : draft.files.some((file) => file.audio)));
+        if (button.getAttribute('aria-pressed') !== String(active)) button.setAttribute('aria-pressed', String(active));
+        block(button, (!!draft.recording && !active) || (mode === 'record' && !draft.recording && (sms ? usable().length > 0 : draft.files.some((file) => file.audio))));
       }
     }
     function focus(){

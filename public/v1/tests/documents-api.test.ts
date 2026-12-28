@@ -1727,6 +1727,28 @@ test("document delivery settings migrate per branch, apply to sends, and freeze 
   assert.equal(denied.statusCode, 401);
 });
 
+test("GP-747: a document is texted only with a message the person wrote; the email goes either way", async () => {
+  const client = createSessionClient();
+  const { orgId } = await registerOrg(client);
+  const projectId = "project_send_text_words";
+  await createProject(client, orgId, projectId);
+  const created = await client.request("POST", `/v1/documents/organizations/${orgId}/projects/${projectId}/documents`, { document_type: "generic", title: "Text Doc" });
+  const send = (body: Record<string, unknown>) => client.request("POST", `/v1/documents/organizations/${orgId}/documents/${created.document.id}/send`, { recipients: [{ name: "Jane Homeowner", email: "jane@example.test", phone: "+15125550148", role: "customer" }], include_pdf: false, ...body });
+  const { listMessageRecords } = await import("../messaging/communications_storage.js");
+  const texts = async () => (await listMessageRecords(orgId, { project_id: projectId, channel: "sms" })).map((message: any) => String(message.text_body));
+
+  const silent = await send({});
+  assert.deepEqual(silent.texted, [{ phone: "+15125550148", ok: false, error: "no_message" }], "said, not left out without a word");
+  assert.equal(silent.emailed.length, 1);
+  assert.deepEqual(await texts(), []);
+
+  await send({ message: "Here is the plan we talked about." });
+  const sent = await texts();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!, /^Here is the plan we talked about\. http/);
+  assert.doesNotMatch(sent[0]!, /ready to review/);
+});
+
 test("GP-27: a sent project document's email is on the project's Communications email thread, from the company inbox, as the send dialog previews it", async () => {
   const client = createSessionClient();
   const { orgId } = await registerOrg(client);

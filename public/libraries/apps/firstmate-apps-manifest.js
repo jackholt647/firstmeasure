@@ -234,7 +234,8 @@
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261219-marketing'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261228-gp743d'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261219-marketing'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261222-gp709'),
+        versionedBundle('../editor-frame/editor-frame.js', '20261228-gp746'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp746'),
         versionedBundle('photos/feed.js', '20261207-gp583'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
@@ -267,7 +268,8 @@
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261219-marketing'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261228-gp743d'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261219-marketing'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261222-gp709'),
+        versionedBundle('../editor-frame/editor-frame.js', '20261228-gp746'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp746'),
         versionedBundle('../doc-widgets/widget-previews.js', '20261219-variables'),
         versionedBundle('../doc-editor/sample-previews.js', '20261219-marketing'),
         versionedBundle('../doc-editor/widget-tray.js', '20261219-marketing'),
@@ -278,8 +280,8 @@
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
         versionedBundle('../brand-kit/brand-kit.js', '20261006-firstmeasure-localization-v1'),
-        versionedBundle('documents/template-editor.js', '20261219-marketing'),
-        versionedBundle('documents/studio.js', '20261222-gp709b')
+        versionedBundle('documents/template-editor.js', '20261228-gp746'),
+        versionedBundle('documents/studio.js', '20261228-gp746')
       ]
     },
     {
@@ -298,8 +300,9 @@
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261219-marketing'),
         versionedBundle('../web-widgets/firstmate-web-widgets.js', '20260728-web-editor-v1'),
         versionedBundle('../portal-widgets/firstmate-portal-widgets.js', '20261101-prod-sync'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261222-gp709'),
-        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261222-gp709'),
+        versionedBundle('../editor-frame/editor-frame.js', '20261228-gp746'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp746'),
+        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261228-gp746'),
         versionedBundle('settings/domains.js', '20261221-tiles'),
         versionedBundle('web-editor/app.js', '20261221-agentic-page4')
       ]

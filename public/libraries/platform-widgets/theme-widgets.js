@@ -120,10 +120,13 @@
     let timer = 0;
     let saving = null;
     let unsubscribe = () => {};
+    // Not reached: it tries again by itself (libraries/editor-frame). A refusal waits for a change.
+    let again = null;
+    const frame = () => global.FirstMateEditorFrame || global.FirstMateEmbeddableApps?.need('FirstMateEditorFrame');
     entry = {
       refs: 1, orgId, themeId,
       theme: null, def: null, hasDraft: false,
-      status: 'loading',          // loading | saved | unsaved | saving | error | published
+      status: 'loading',          // loading | saved | unsaved | saving | retrying | error | published
       error: '',
       ui: { design: 'default' },  // the page design the preview shows and the layout settings change
       ready: null,
@@ -147,6 +150,7 @@
         entry.ui.design = design;
         entry.emit('design');
       },
+      retry(){ if (saving) return saving; clearTimeout(timer); return save(); },
       flush(){ if (!timer) return saving || Promise.resolve(); clearTimeout(timer); return save(); },
       async publish(){
         await entry.flush();
@@ -174,7 +178,10 @@
         if (entry.refs > 0) return;
         STORES.delete(key);
         unsubscribe();
-        if (timer) { clearTimeout(timer); save(); }
+        const unsaved = timer || entry.status === 'retrying';
+        clearTimeout(timer);
+        again?.destroy();
+        if (unsaved) save();
       }
     };
     function apply(res, reason){
@@ -198,10 +205,12 @@
           entry.hasDraft = true;
           entry.theme = object(object(res).theme);
           entry.error = '';
+          again?.ok();
           // Newer local changes stay; only the status says what was saved.
           entry.status = timer || JSON.stringify(entry.def) !== text ? 'unsaved' : 'saved';
         } catch (error) {
-          entry.status = 'error';
+          again ||= (await Promise.resolve(frame()).catch(() => null))?.retrier(() => entry.retry()) || null;
+          entry.status = again?.failed(error) ? 'retrying' : 'error';
           const problems = list(object(error?.data).details?.errors || object(error?.data).errors);
           entry.error = problems[0] || clean(error?.message) || L('theme_editor_save_failed', 'Not saved');
         } finally {

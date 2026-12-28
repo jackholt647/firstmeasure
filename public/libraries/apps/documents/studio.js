@@ -37,6 +37,8 @@
   // ------------------------------------------------------------- utilities
   // The template being edited, and what the studio's other editors share with it (template-editor.js).
   const TE = window.FirstMateTemplateEditor;
+  // The row, the assistant and the saving every editor here has (libraries/editor-frame/editor-frame.js).
+  const EF = window.FirstMateEditorFrame;
   const { blankDefinition, openModal, pickDocumentMedia, transcribeDocumentDictation, editorActor } = TE;
   function cleanText(value){ return String(value ?? '').trim(); }
   function firstText(...values){
@@ -310,9 +312,9 @@
       workflowDef: null,
       workflowDirty: false,
       workflowEditorHandle: null,    // FMWorkflowEditor (thin FMVisualEditor wrapper)
-      workflowAgent: null,           // FMDocAgentPanel handle
-      workflowDraftPending: false,   // a workflow's or call script's draft changed since it was last saved (GP-706, GP-709)
-      scriptWorkspace: null,         // the workflow or call script workspace: null not opened yet, false unavailable, else its token
+      workflowSaver: null,           // saves the open workflow or call script as its draft (openWorkflowSaver)
+      workflowHead: null,            // its row in the editor frame
+      scriptWorkspace: null,         // the workflow or call script workspace: null not opened yet, else its token
       scriptWidgetEl: null,          // where the workspace draws the workflow's editor
       catalog: null,
       templates: null,
@@ -2756,13 +2758,9 @@
     function destroyTemplateEditor(){
       const handle = state.templateEditor;
       state.templateEditor = null;
-      try { handle?.releaseWidth?.(); } catch (e) {}
-      try { handle?.releaseSearch?.(); } catch (e) {}
-      try { handle?.releaseDock?.(); } catch (e) {}
-      try { handle?.flow?.close?.(); } catch (e) {}
+      try { handle?.workspace?.close?.(); } catch (e) {}
       try { handle?.editor?.destroy?.(); } catch (e) {}
       try { handle?.store?.release?.(); } catch (e) {}
-      if (handle) window.PlatformAssistant?.dock?.syncButton?.();
     }
 
     /** Back to the host that embedded the editor: what was changed is published first, so the host reads it. */
@@ -2798,8 +2796,6 @@
       const templateId = cleanText(state.template?.id);
       const token = { store: TE.store(orgId(), templateId) };
       state.templateEditor = token;
-      // A phone has no room for the header search over an open template (GP-685).
-      if (!embedded) token.releaseSearch = window.Portal?.topbar?.hidePhoneSearch?.('documents_studio') || null;
       const { store } = token, at = state.templateAt, editTheme = embedded ? undefined : (theme) => void editThemeFrom(theme);
       state.templateAt = null;
       if (embedded) void store.ready.then(() => { embedVersion = Number(store.template.current_version || 0); }, () => {});
@@ -2811,70 +2807,30 @@
         void (embedded ? leaveEmbedded() : store.flush().finally(() => { if (state.templateEditor === token) closeTemplateEditor(); })).finally(() => { leaving = false; });
       };
       // "Describe it" in New: told to the workspace's agent.
-      let brief = firstText(state.pendingAgentBrief);
+      const brief = firstText(state.pendingAgentBrief);
       state.pendingAgentBrief = null;
       // Made in New's workspace (GP-707): its conversation goes on here.
       const thread = cleanText(state.carryThread);
       state.carryThread = '';
-
-      const player = await agenticPlayer(TEMPLATE_FLOW);
-      if (state.templateEditor !== token) return;
-      host.innerHTML = '';
-      if (player) {
-        try {
-          token.flow = player.open(host, {
-            orgId: orgId(), flowId: TEMPLATE_FLOW, subject: { template_id: templateId }, open: 'template', card: true, canvas: true, paneFirst: true, ...(thread ? { thread } : {}),
-            style: { chat_side: 'left', chat_width: 26 },
-            back: { label: backLabel, run: back },
-            tabs: ['template'],
-            ownHead: true,
-            widgets: { template: {
-              label: () => globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template',
-              layout: 'padded', phone: 'pane',
-              mount(el){
-                // A phone (GP-685): the template's name and version are the title of the workspace's row.
-                const title = el.closest('.fmaf.is-phone')?.querySelector(':scope>.fmaf-head .fmaf-titles') || undefined;
-                token.editor = TE.mountEditor(el, { store, at, editTheme, title, onHead: (height) => token.flow?.setHeadHeight(height), agent: {
-                  // The menu's agent items: the conversation comes up, and what one asks for is said in it.
-                  ask(task){ const flow = token.flow; if (!flow) return; flow.setChatHidden(false); if (task) flow.say(task); }
-                } });
-                return {
-                  // What the agent pointed at: an item's settings or full view, the template's settings, or the document.
-                  refresh(shown){ const set = objectValue(shown?.set); token.editor?.focus({ view: cleanText(set.view), node: cleanText(set.node), sample: cleanText(set.sample), count: Number(set.count) || 0, theme: cleanText(set.theme) }); },
-                  destroy(){ token.editor?.destroy(); token.editor = null; }
-                };
-              }
-            } },
-            getContext: () => token.editor?.showing?.() || {},
-            // The agent reads the draft: what is on screen is saved before it answers.
-            onTurn: (phase) => { if (phase === 'sent') void store.flush(); },
-            onClose: () => { if (state.templateEditor === token) back(); }
-          });
-          const handle = token.flow;
-          // The workspace is a phone's or a desktop's from the moment it opens: past that width it is drawn again.
-          const narrow = window.matchMedia?.('(max-width: 900px)');
-          const redraw = () => void store.flush().finally(() => { if (state.templateEditor === token && !leaving) void renderTemplateEditor(true); });
-          narrow?.addEventListener?.('change', redraw);
-          token.releaseWidth = () => narrow?.removeEventListener?.('change', redraw);
-          token.releaseDock = window.PlatformAssistant?.dock?.host?.(handle.element, { tray: true, isOpen: () => !handle.chatHidden, toggle: () => handle.setChatHidden(!handle.chatHidden) }) || null;
-          if (brief) { const text = brief; brief = ''; void store.ready.then(() => { if (state.templateEditor === token) handle.say(text); }, () => {}); }
-          return;
-        } catch (error) {
-          console.warn('[documents] the template agent could not open; the editor without it', error);
-          try { token.flow?.close?.(); } catch (_) {}
-          token.flow = null;
-          host.innerHTML = '';
-        }
-      }
-      const way = document.createElement('button');
-      way.type = 'button';
-      way.className = 'fmte-btn';
-      way.dataset.tplBack = '';
-      way.innerHTML = `<i class="fas fa-arrow-left"></i><span>${esc(backLabel)}</span>`;
-      way.addEventListener('click', back);
-      host.innerHTML = '<div class="fmdx-template-solo"></div>';
-      token.editor = TE.mountEditor(host.firstChild, { store, at, editTheme, start: way });
-      if (brief) showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","template_editor_brief_no_agent","The assistant is not available, so your description was not used.") ?? "The assistant is not available, so your description was not used."), false);
+      token.workspace = await EF.workspace(host, {
+        orgId: orgId(), tab: embedded ? '' : 'documents_studio', kind: store.template?.document_type === 'marketing' ? 'marketing_design' : 'document_template', flowId: TEMPLATE_FLOW, agent: capabilityEnabled('documents.agent'), subject: { template_id: templateId }, thread, brief, ready: store.ready,
+        back: { label: backLabel, run: back },
+        widget: { id: 'template', label: () => globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template',
+          mount(el, frame){
+            token.editor = TE.mountEditor(el, { store, at, editTheme, ...frame });
+            return {
+              // What the agent pointed at: an item's settings or full view, the template's settings, or the document.
+              refresh: (set) => token.editor?.focus({ view: cleanText(set.view), node: cleanText(set.node), sample: cleanText(set.sample), count: Number(set.count) || 0, theme: cleanText(set.theme) }),
+              destroy(){ token.editor?.destroy(); token.editor = null; }
+            };
+          } },
+        context: () => token.editor?.showing?.(),
+        // The agent reads the draft: what is on screen is saved before it answers.
+        onTurn: (phase) => { if (phase === 'sent') void store.flush(); },
+        // The workspace is a phone's or a desktop's from the moment it opens: past that width it is drawn again.
+        redraw: () => void store.flush().finally(() => { if (state.templateEditor === token && !leaving) void renderTemplateEditor(true); })
+      });
+      if (state.templateEditor !== token) token.workspace.close();
     }
 
     // ----------------------------------------------------------- workflows
@@ -3023,6 +2979,7 @@
 
     async function openWorkflowEditor(workflow){
       closeScriptWorkspace();
+      openWorkflowSaver(cleanText(workflow?.id));
       state.view = 'workflow';
       if (scriptsOnly) embed.onEditing?.(true);
       requestEditorSidebar();
@@ -3058,30 +3015,59 @@
       const base = arrayValue(objectValue(record.definition).steps).length ? clone(record.definition) : blankWorkflowDefinition(record.name);
       const steps = pages.map((page, index) => window.FMWorkflowEditor.stepFromLines({ id: `page_${index + 1}`, title: firstText(objectValue(page).title), lines: arrayValue(objectValue(page).lines) }));
       const definition = { ...base, name: firstText(record.name, base.name), steps };
-      state.workflowDraftPending = true;
+      state.workflowSaver?.touch();
       return definition;
     }
 
-    let draftTimer = 0;
-    function scheduleScriptDraft(){
-      if (!cleanText(state.workflow?.id)) return;
-      state.workflowDraftPending = true;
-      clearTimeout(draftTimer);
-      draftTimer = setTimeout(() => void saveScriptDraft(), 800);
+    /** Saves this workflow's draft a moment after each change, and again by itself when it could not (the editor frame). */
+    function openWorkflowSaver(id){
+      closeWorkflowSaver();
+      if (!id) return;
+      const saver = state.workflowSaver = EF.saver({
+        after: 800,
+        async save(){
+          const definition = saver.last || (cleanText(state.workflow?.id) === id ? clone(currentWorkflowDefinition()) : null);
+          if (!definition) return;
+          const res = await api().workflows.patch(orgId(), id, { draft: { definition, saved_at: new Date().toISOString() } });
+          const updated = objectValue(res?.workflow || res);
+          if (cleanText(state.workflow?.id) === id) state.workflow = { ...state.workflow, revision: updated.revision, updated_at: updated.updated_at };
+        },
+        onState: () => state.workflowHead?.draw()
+      });
     }
-    /** Saves the script's draft now when something changed since the last save. */
-    function saveScriptDraft(){
-      clearTimeout(draftTimer);
-      draftTimer = 0;
-      const id = cleanText(state.workflow?.id);
-      if (!id || !state.workflowDraftPending) return Promise.resolve();
-      const definition = currentWorkflowDefinition();
-      if (!definition) return Promise.resolve();
-      state.workflowDraftPending = false;
-      return api().workflows.patch(orgId(), id, { draft: { definition: clone(definition), saved_at: new Date().toISOString() } })
-        .then((res) => { const updated = objectValue(res?.workflow || res); if (cleanText(state.workflow?.id) === id) state.workflow = { ...state.workflow, revision: updated.revision, updated_at: updated.updated_at }; })
-        .catch((error) => { console.warn('[workflows] the draft was not saved', error); });
+    function closeWorkflowSaver(){
+      const saver = state.workflowSaver;
+      state.workflowSaver = null;
+      if (!saver) return;
+      // What is on screen now is what its last save writes, however long an earlier one still takes.
+      if (saver.dirty) saver.last = clone(currentWorkflowDefinition());
+      void saver.destroy();
     }
+    /** Saves the draft now when something changed since the last save. */
+    const saveScriptDraft = () => state.workflowSaver?.flush() || Promise.resolve();
+    /** The workflow or call script as the editor frame's source: its name, state and saving. */
+    function workflowSource(){
+      const listeners = new Set();
+      return {
+        get name(){ return firstText(state.workflow?.name); },
+        async rename(name){
+          // A call script named by hand is no longer new: its agent stops asking for a name (GP-706).
+          const res = await api().workflows.patch(orgId(), state.workflow.id, { name, ...(scriptsOnly ? { metadata: { untitled: false } } : {}) });
+          const updated = objectValue(res?.workflow || res);
+          state.workflow = { ...state.workflow, name, ...(updated.revision ? { revision: updated.revision, metadata: updated.metadata } : {}) };
+          if (state.workflowDef) state.workflowDef.name = name;
+        },
+        state(){
+          const version = Number(state.workflow?.current_version || 0), saving = state.workflowSaver?.state || 'saved';
+          if (!state.workflowDef) return { id: 'loading' };
+          if (saving !== 'saved') return { id: saving, text: errorMessage(state.workflowSaver?.error, ''), version };
+          return { id: state.workflowDirty || !version ? 'draft' : 'published', version };
+        },
+        subscribe(fn){ listeners.add(fn); return () => listeners.delete(fn); },
+        retry: () => state.workflowSaver?.retry()
+      };
+    }
+
     /** After the agent answers: its new name and pages, when it changed them. */
     async function reloadScriptDraft(){
       const id = cleanText(state.workflow?.id);
@@ -3092,8 +3078,7 @@
       if (cleanText(state.workflow?.id) !== id || state.view !== 'workflow') return;
       if (Number(record.revision || 0) === before.revision) return;
       state.workflow = { ...state.workflow, name: record.name, metadata: record.metadata, revision: record.revision, updated_at: record.updated_at, current_version: record.current_version };
-      const nameInput = root.querySelector('[data-wf-name]');
-      if (nameInput && document.activeElement !== nameInput) nameInput.value = firstText(record.name);
+      state.workflowHead?.draw();
       const draft = objectValue(record.draft);
       // Pages a script's agent wrote, or a definition a workflow's agent wrote (GP-709); the editor's own saves are already on screen.
       if (!arrayValue(draft.pages).length && !(cleanText(draft.by) === 'agent' && arrayValue(objectValue(draft.definition).steps).length)) return;
@@ -3116,86 +3101,55 @@
     function sayWorkspaceBrief(){
       const token = state.scriptWorkspace;
       const brief = firstText(state.pendingAgentBrief);
-      if (!brief || !token || typeof token !== 'object' || !token.flow || !state.workflowDef) return;
+      if (!brief || !token || typeof token !== 'object' || !token.workspace?.flow || !state.workflowDef) return;
       state.pendingAgentBrief = null;
-      try { token.flow.say(brief); } catch (error) { console.warn('[workflows] the description was not told to the agent', error); }
+      try { token.workspace.flow.say(brief); } catch (error) { console.warn('[workflows] the description was not told to the agent', error); }
     }
     function closeScriptWorkspace(){
       const token = state.scriptWorkspace;
       state.scriptWorkspace = null;
       state.scriptWidgetEl = null;
       if (!token || typeof token !== 'object') return;
-      try { token.releaseDock?.(); } catch (_) {}
-      try { token.flow?.close?.(); } catch (_) {}
+      try { token.workspace?.close(); } catch (_) {}
     }
-    /** Where the editor's palette (Fields, Templates, Elements, Widgets…) sits in the workspace (GP-709): 'left', 'right'
-     *  (past the document and its settings panel, so nothing comes between the agent and the document), 'top' or
-     *  'bottom' (a row over or under it). Change it here, or live with state.workflowEditorHandle.setPalette(where). */
-    const WORKSPACE_PALETTE = 'right';
     async function openScriptWorkspace(){
-      // The open layout Templates' workspace uses (GP-709): the editor draws the workspace's one header row itself (ownHead),
-      // the name and state after the way back and its floating toolbar at the right with Publish; the document floats on
-      // the page's background, and the settings panel opens only while something is being changed.
+      // The open layout Templates' workspace uses (GP-709), in the editor frame every editor has.
       const token = { workflowId: cleanText(state.workflow?.id) };
       state.scriptWorkspace = token;
-      root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-script-workspace" data-script-workspace><div class="fmdx-state" style="margin:auto;border:0;background:transparent"><div class="fmdx-spinner"></div></div></div></div>`;
-      const flowId = scriptsOnly ? CALL_SCRIPT_FLOW : WORKFLOW_FLOW, widgetId = scriptsOnly ? 'script' : 'workflow';
-      const player = await agenticPlayer(flowId);
-      if (state.scriptWorkspace !== token || state.view !== 'workflow') return;
-      const host = root.querySelector('[data-script-workspace]');
-      const fallback = () => { if (state.scriptWorkspace !== token) return; closeScriptWorkspace(); state.scriptWorkspace = false; renderWorkflowEditor(true); };
-      if (!player || !host) { fallback(); return; }
-      host.innerHTML = '';
-      try {
-        token.flow = player.open(host, {
-          orgId: orgId(), flowId, subject: scriptsOnly ? { call_script_id: token.workflowId } : { workflow_id: token.workflowId }, open: widgetId, card: true, canvas: true, paneFirst: true,
-          style: { chat_side: 'left', chat_width: 28 },
-          back: { label: scriptsOnly ? st('call_scripts_title', 'Call scripts') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_back', 'Workflows') ?? 'Workflows'), run: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); } },
-          ownHead: true,
-          tabs: [widgetId],
-          widgets: { [widgetId]: {
-            label: () => scriptsOnly ? st('call_scripts_script_tab', 'Script') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_tab', 'Workflow') ?? 'Workflow'),
-            layout: 'padded', phone: 'pane',
-            mount(el){
-              state.scriptWidgetEl = el;
-              el.classList.add('fmdx-wf-open-host');
-              renderWorkflowEditor(true);
-              return {
-                refresh(){ void reloadScriptDraft(); },
-                destroy(){ if (state.scriptWidgetEl === el) { destroyWorkflowEditorHandle(); state.scriptWidgetEl = null; } }
-              };
-            }
+      root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-script-workspace" data-script-workspace></div></div>`;
+      const id = scriptsOnly ? 'script' : 'workflow';
+      token.workspace = await EF.workspace(root.querySelector('[data-script-workspace]'), {
+        orgId: orgId(), tab: scriptsOnly ? '' : 'documents_studio', kind: scriptsOnly ? 'call_script' : 'workflow', flowId: scriptsOnly ? CALL_SCRIPT_FLOW : WORKFLOW_FLOW, agent: capabilityEnabled('documents.agent'),
+        subject: scriptsOnly ? { call_script_id: token.workflowId } : { workflow_id: token.workflowId }, chatWidth: 28,
+        back: { label: scriptsOnly ? st('call_scripts_title', 'Call scripts') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_back', 'Workflows') ?? 'Workflows'), run: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); } },
+        widget: { id, label: () => scriptsOnly ? st('call_scripts_script_tab', 'Script') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_tab', 'Workflow') ?? 'Workflow'),
+          mount(el, frame){
+            state.scriptWidgetEl = el;
+            token.frame = frame;
+            renderWorkflowEditor(true);
+            return {
+              refresh(){ void reloadScriptDraft(); },
+              destroy(){ if (state.scriptWidgetEl === el) { destroyWorkflowEditorHandle(); state.scriptWidgetEl = null; } }
+            };
           } },
-          // The agent reads the draft: what is on screen is saved before it answers, and what it changed comes back after.
-          onTurn: (phase) => { if (phase === 'sent') void saveScriptDraft(); },
-          onReply: () => { void reloadScriptDraft(); },
-          onError: () => fallback(),
-          onClose: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); }
-        });
-        const handle = token.flow;
-        token.releaseDock = window.PlatformAssistant?.dock?.host?.(handle.element, { tray: true, isOpen: () => !handle.chatHidden, toggle: () => handle.setChatHidden(!handle.chatHidden) }) || null;
-        sayWorkspaceBrief();
-      } catch (error) {
-        console.warn('[workflows] the workspace agent could not open; the editor without it', error);
-        fallback();
-      }
-    }
-
-    function destroyWorkflowAgent(){
-      try { state.workflowAgent?.destroy?.(); } catch (e) {}
-      state.workflowAgent = null;
+        // The agent reads the draft: what is on screen is saved before it answers, and what it changed comes back after.
+        onTurn: (phase) => { if (phase === 'sent') void saveScriptDraft(); },
+        onReply: () => { void reloadScriptDraft(); },
+        redraw: () => void saveScriptDraft().finally(() => { if (state.scriptWorkspace === token) { closeScriptWorkspace(); renderWorkflowEditor(true); } })
+      });
+      if (state.scriptWorkspace !== token) { token.workspace.close(); return; }
+      sayWorkspaceBrief();
     }
 
     function destroyWorkflowEditorHandle(){
-      destroyWorkflowAgent();
-      try { state.workflowHeadWatch?.disconnect?.(); } catch (e) {}
-      state.workflowHeadWatch = null;
+      try { state.workflowHead?.destroy(); } catch (e) {}
+      state.workflowHead = null;
       try { state.workflowEditorHandle?.destroy?.(); } catch (e) {}
       state.workflowEditorHandle = null;
     }
 
     function closeWorkflowEditor(){
-      void saveScriptDraft();
+      closeWorkflowSaver();
       closeScriptWorkspace();
       destroyWorkflowEditorHandle();
       state.view = 'list';
@@ -3236,17 +3190,10 @@
       ];
     }
 
-    function setWorkflowSaveState(text, cls){
-      const el = root.querySelector('[data-wf-save-state]');
-      if (!el) return;
-      el.className = `fmdx-save-state ${cls || ''}`;
-      el.textContent = text || '';
-    }
-
-    function markWorkflowDirty(message){
+    function markWorkflowDirty(){
       state.workflowDirty = true;
-      setWorkflowSaveState(message || 'Unpublished changes', 'dirty');
-      scheduleScriptDraft();
+      state.workflowSaver?.touch();
+      state.workflowHead?.draw();
     }
 
     function currentWorkflowDefinition(){
@@ -3272,7 +3219,7 @@
           next.name = firstText(state.workflow?.name, next.name, 'Workflow');
           state.workflowDef = next;
           state.workflowEditorHandle?.setDefinition?.(next);
-          markWorkflowDirty('Definition changes staged — publish to go live');
+          markWorkflowDirty();
         } catch (error) {
           showToast(toastTitle(), errorMessage(error, 'The definition is not valid JSON.'), false);
         }
@@ -3338,48 +3285,13 @@
       setTimeout(() => dialog.querySelector('input[type=search]')?.focus(), 60);
     }
 
-    function mountWorkflowAgent(hostEl){
-      destroyWorkflowAgent();
-      if (!hostEl) return;
-      if (!window.FMDocAgentPanel?.create) {
-        hostEl.innerHTML = `<div class="fmdx-state" style="margin:14px"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_85a6a9fb425b48","The design copilot library is not loaded.") ?? "The design copilot library is not loaded.")}</span></div>`;
-        return;
-      }
-      const kickoffBrief = state.workflowDef ? firstText(state.pendingAgentBrief) : '';
-      if (state.workflowDef) state.pendingAgentBrief = null;
-      state.workflowAgent = window.FMDocAgentPanel.create(hostEl, {
-        orgId: orgId(),
-        subjectId: firstText(state.workflow?.id),
-        title: (globalThis.PlatformLanguage?.text("documents","m_5bf6eed0ca7dde","Workflow copilot") ?? "Workflow copilot"),
-        initialMessage: kickoffBrief,
-        placeholder: (scriptsOnly ? st('call_scripts_agent_placeholder', 'Describe the script change…') : (globalThis.PlatformLanguage?.text("documents","m_6a6106ad2dc7f1","Describe the workflow change…") ?? "Describe the workflow change…")),
-        welcome: 'Tell me what this workflow should collect. Changes land directly in the shared visual editor.',
-        suggestions: [
-          'Add a customer page with a signature and a deposit payment',
-          'Add an internal measurements page before the line items',
-          'Make every field on the first page required'
-        ],
-        getInput: () => ({
-          mode: 'workflow',
-          subject: { id: firstText(state.workflow?.id), name: firstText(state.workflow?.name), current_version: Number(state.workflow?.current_version || 0) },
-          definition: objectValue(currentWorkflowDefinition())
-        }),
-        onAction: (action) => {
-          if (cleanText(objectValue(action).type) !== 'workflow.set_definition') return;
-          state.workflowDef = clone(objectValue(objectValue(action).definition));
-          state.workflowDef.name = firstText(state.workflow?.name, state.workflowDef.name);
-          state.workflowEditorHandle?.setDefinition?.(state.workflowDef);
-          markWorkflowDirty('Agent changes staged — publish to go live');
-        }
-      });
-    }
-
-    async function publishWorkflow(button){
+    async function publishWorkflow(){
       const definition = currentWorkflowDefinition();
-      if (!definition) return;
-      button.disabled = true;
-      button.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Publishing…';
+      if (!definition || state.workflowPublishing) return;
+      state.workflowPublishing = true;
+      state.workflowHead?.draw();
       try {
+        await saveScriptDraft();
         const res = await api().workflows.publish(orgId(), state.workflow.id, {
           definition,
           expected_version: Number(state.workflow.current_version || 0)
@@ -3389,15 +3301,15 @@
         state.workflowDef = definition;
         state.workflowDirty = false;
         showToast(toastTitle(), (scriptsOnly ? st('call_scripts_published', 'Published as v{v0}. New calls play it.').replace('{v0}', String(state.workflow.current_version)) : ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version)), true);
-        renderWorkflowEditor(true);
       } catch (error) {
         const issues = arrayValue(objectValue(error?.body || error?.data).issues || error?.issues);
         const detail = issues.length
           ? issues.slice(0, 3).map((issue) => `${arrayValue(objectValue(issue).path).join('.')}: ${cleanText(objectValue(issue).message)}`).join(' · ')
           : errorMessage(error, `Could not publish the ${scriptsOnly ? 'script' : 'workflow'}.`);
         showToast(toastTitle(), detail, false);
-        button.disabled = false;
-        button.innerHTML = '<i class="fas fa-rocket"></i> Publish';
+      } finally {
+        state.workflowPublishing = false;
+        state.workflowHead?.draw();
       }
     }
 
@@ -3409,39 +3321,25 @@
         return;
       }
       canvas.innerHTML = '';
-      // In the workspace (GP-709) the editor is the document editor's open layout: its top row is the workspace's header
-      // (the name and state, then the floating toolbar with Publish), Setup and the other panels are in its menu, the
-      // settings panel is closed until something is being changed, and the palette sits where WORKSPACE_PALETTE says.
-      const inWorkspace = !!state.scriptWidgetEl && !!state.scriptWorkspace;
+      // The document editor's open layout in the editor frame: the name, state and Publish are the frame's, Setup and the
+      // other panels are in its menu, and the settings panel is closed until something is being changed.
+      const frame = objectValue(objectValue(state.scriptWorkspace).frame);
       const panel = (id) => () => { state.workflowEditorHandle?.openSidePanel?.(id); };
-      const shell = inWorkspace ? {
-        shell: {
-          layout: 'open', panel: 'closed',
-          panelLabel: globalThis.PlatformLanguage?.text("documents","m_b3ecc234f63212","Details") ?? "Details",
-          lead(lead){
-            lead.innerHTML = `<div class="fmdx-wf-head">${workflowHeadHtml()}</div>`;
-            wireWorkflowHead(lead);
-            const flow = objectValue(state.scriptWorkspace).flow;
-            if (flow?.setHeadHeight && window.ResizeObserver) {
-              state.workflowHeadWatch = new ResizeObserver(() => { if (lead.parentElement) flow.setHeadHeight(lead.parentElement.offsetHeight + 12); });
-              state.workflowHeadWatch.observe(lead.parentElement || lead);
-            }
-          },
-          trail(trail){
-            trail.innerHTML = `<button type="button" class="fmdx-btn primary" data-wf-publish><i class="fas fa-rocket"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</button>`;
-            wireWorkflowHead(trail);
-          },
-          menu: () => [
-            { label: globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup", icon: 'fa-sliders', onClick: panel('setup') },
-            { label: globalThis.PlatformLanguage?.text("doc-workflow","m_6c20fde3fabebb","Flow") ?? "Flow", icon: 'fa-diagram-project', onClick: panel('flow') },
-            { label: globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior", icon: 'fa-database', onClick: panel('program') },
-            ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ label: globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition", icon: 'fa-code', onClick: panel('definition') }] : [])
-          ]
-        }
-      } : {};
+      state.workflowHead = EF.head({
+        source: workflowSource(), icon: scriptsOnly ? 'fa-headset' : 'fa-diagram-project', start: frame.start, title: frame.title, onHead: frame.onHead,
+        untitled: scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow',
+        actions: () => [{ id: 'publish', label: globalThis.PlatformLanguage?.text('documents', 'template_editor_menu_publish', 'Publish') ?? 'Publish', icon: 'fa-rocket', primary: true,
+          busy: state.workflowPublishing === true, disabled: state.workflowPublishing === true || !state.workflowDirty && Number(state.workflow?.current_version || 0) > 0, run: () => void publishWorkflow() }],
+        menu: () => [
+          { label: globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup", icon: 'fa-sliders', onClick: panel('setup') },
+          { label: globalThis.PlatformLanguage?.text("doc-workflow","m_6c20fde3fabebb","Flow") ?? "Flow", icon: 'fa-diagram-project', onClick: panel('flow') },
+          { label: globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior", icon: 'fa-database', onClick: panel('program') },
+          ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ label: globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition", icon: 'fa-code', onClick: panel('definition') }] : [])
+        ]
+      });
       try {
         state.workflowEditorHandle = window.FMWorkflowEditor.mount(canvas, {
-          ...shell,
+          shell: state.workflowHead.shell({ panel: 'closed', panelLabel: globalThis.PlatformLanguage?.text("documents","m_b3ecc234f63212","Details") ?? "Details" }),
           definition: clone(state.workflowDef),
           name: firstText(state.workflow?.name),
           itemKinds: workflowItemKinds(),
@@ -3471,11 +3369,10 @@
                 state.workflowDef = definition; state.workflowEditorHandle?.setDefinition?.(definition); markWorkflowDirty();
               } });
             } },
-            ...(capabilityEnabled('documents.agent') && !state.scriptWidgetEl ? [{ id: 'agent', label: (globalThis.PlatformLanguage?.text("documents","m_b8071e017821d8","Agent") ?? "Agent"), render: mountWorkflowAgent }] : [])
           ],
           chrome: {
             orgId: orgId(),
-            ...(inWorkspace ? { palette: WORKSPACE_PALETTE } : {}),
+            palette: EF.palette(scriptsOnly ? 'call_script' : 'workflow'),
             upload: { ownerType: 'document_workflow', ownerId: firstText(state.workflow?.id, 'workflow'), collection: 'documents' }
           },
           media: {
@@ -3498,75 +3395,16 @@
       }
     }
 
-    /** The workflow's name and state: the editor's own header, or the workspace's row (GP-709). */
-    function workflowHeadHtml(){
-      const workflow = state.workflow || {};
-      return `
-              <input class="fmdx-doc-title-input" data-wf-name value="${String(esc(firstText(workflow.name, scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow')))}" spellcheck="false">
-              ${String(statusChip(workflow.status))}
-              <span class="fmdx-chip plain">v${String(Number(workflow.current_version || 0))}</span>
-              <span class="fmdx-save-state" data-wf-save-state></span>`;
-    }
-
-    /** The header's controls, wherever they are drawn: the way back, the name, Setup, Definition, Agent and Publish. */
-    function wireWorkflowHead(scope){
-      scope.querySelector('[data-wf-back]')?.addEventListener('click', closeWorkflowEditor);
-      scope.querySelector('[data-wf-name]')?.addEventListener('change', async (event) => {
-        const name = cleanText(event.target.value) || (scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow');
-        try {
-          // A call script named by hand is no longer new: its agent stops asking for a name (GP-706).
-          const res = await api().workflows.patch(orgId(), state.workflow.id, { name, ...(scriptsOnly ? { metadata: { untitled: false } } : {}) });
-          const updated = objectValue(res?.workflow || res);
-          state.workflow = { ...state.workflow, name, ...(updated.revision ? { revision: updated.revision, metadata: updated.metadata } : {}) };
-          if (state.workflowDef) state.workflowDef.name = name;
-        } catch (error) {
-          showToast(toastTitle(), errorMessage(error, `Could not rename the ${scriptsOnly ? 'script' : 'workflow'}.`), false);
-        }
-      });
-      scope.querySelector('[data-wf-setup]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('setup'));
-      scope.querySelector('[data-wf-definition]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('definition'));
-      scope.querySelector('[data-wf-agent]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('agent'));
-      scope.querySelector('[data-wf-publish]')?.addEventListener('click', (event) => publishWorkflow(event.currentTarget));
-    }
-
     function renderWorkflowEditor(force){
       if (state.view !== 'workflow') return;
       if (!canWorkflows()) { closeWorkflowEditor(); return; }
       // A workflow or call script opens in its workspace, which draws this screen as its widget (GP-706, GP-709).
-      if (state.scriptWorkspace == null) { void openScriptWorkspace(); return; }
-      const inWorkspace = !!state.scriptWidgetEl;
-      if (state.scriptWorkspace && !inWorkspace) return;
+      if (!state.scriptWorkspace) { void openScriptWorkspace(); return; }
+      if (!state.scriptWidgetEl) return;
       if (root.querySelector('[data-studio-workflow-screen]') && !force) return;
       destroyWorkflowEditorHandle();
-      const canvasHtml = `
-              <div class="fmdx-editor-canvas" data-wf-canvas>
-                <div class="fmdx-state" style="margin:20px"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ea1987b091d45d","Opening shared visual editor") ?? "Opening shared visual editor")}</strong></div>
-              </div>`;
-      if (inWorkspace) {
-        // The workspace (GP-709): the editor's open layout draws the header row, the toolbar and the panels itself.
-        state.scriptWidgetEl.innerHTML = `<div class="fmdx-wf-open" data-studio-workflow-screen>${canvasHtml}</div>`;
-      } else {
-        // Without the agent: the editor alone, with its own header.
-        const buttons = `
-                <button type="button" class="fmdx-btn" data-wf-setup aria-label="${esc(globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup")}"><i class="fas fa-sliders"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6b124d14be8596"," Setup") ?? " Setup")}</button>
-                ${String(capabilityEnabled('documents.advanced_definition_editing') ? `<button type="button" class="fmdx-btn" data-wf-definition aria-label="${esc(globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition")}"><i class="fas fa-code"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f2596a5b512721"," Definition") ?? " Definition")}</button>` : '')}
-                ${String(capabilityEnabled('documents.agent') ? `<button type="button" class="fmdx-btn" data-wf-agent><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6132f8a9f6606d"," Agent") ?? " Agent")}</button>` : '')}
-                <button type="button" class="fmdx-btn primary" data-wf-publish><i class="fas fa-rocket"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</button>`;
-        root.innerHTML = `<div class="fmdx-shell">
-          <div class="fmdx-studio-editor" data-studio-workflow-screen>
-            <header class="fmdx-editor-top">
-              <button type="button" class="fmdx-icon-btn" data-wf-back title="${(scriptsOnly ? esc(st('call_scripts_back', 'Back to call scripts')) : (globalThis.PlatformLanguage?.htmlText("documents","m_02976e3fab1e2d","Back to workflows") ?? "Back to workflows"))}"><i class="fas fa-arrow-left"></i></button>
-              ${workflowHeadHtml()}
-              <div style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">${buttons}
-              </div>
-            </header>
-            <div class="fmdx-editor-main">${canvasHtml}
-            </div>
-          </div></div>`;
-        wireWorkflowHead(root);
-      }
+      state.scriptWidgetEl.innerHTML = `<div class="fmdx-wf-open" data-studio-workflow-screen><div class="fmdx-editor-canvas" data-wf-canvas><div class="efr-wait" role="status"></div></div></div>`;
       if (state.workflowDef) mountWorkflowCanvas();
-      if (state.workflowDirty) setWorkflowSaveState('Unpublished changes', 'dirty');
     }
 
     // ----------------------------------------------------------- new theme
@@ -3650,12 +3488,8 @@
     function destroyThemeEditor(){
       const handle = state.themeEditor;
       state.themeEditor = null;
-      try { handle?.releaseDock?.(); } catch (e) {}
-      try { handle?.flow?.close?.(); } catch (e) {}
-      try { handle?.widgets?.destroy?.(); } catch (e) {}
+      try { handle?.workspace?.close?.(); } catch (e) {}
       try { handle?.store?.release?.(); } catch (e) {}
-      try { handle?.off?.(); } catch (e) {}
-      window.PlatformAssistant?.dock?.syncButton?.();
     }
 
     function closeThemeEditor(){
@@ -3673,33 +3507,8 @@
       loadLists();
     }
 
-    let agenticScript = null;
     /** The agentic flow player for one of the studio's flows, when the assistant is on here; null otherwise. */
-    async function agenticPlayer(flowId){
-      if (!capabilityEnabled('documents.agent')) return null;
-      try {
-        const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
-        if (flags?.current?.() && flags.has?.('apps', 'assistant') !== true && flags.value?.('apps', 'assistant', false) !== true) return null;
-      } catch (_) {}
-      try {
-        if (!window.PlatformAssistant?.workspace) await window.FirstMateEmbeddableApps?.need?.('PlatformAssistant');
-        if (!window.PlatformAssistant?.workspace) return null;
-        if (!window.FirstMateAgenticFlow?.open) {
-          agenticScript ||= new Promise((resolve, reject) => {
-            const tag = document.createElement('script');
-            tag.src = '/libraries/flows/agentic.js?v=20261221-web-page';
-            tag.onload = () => window.FirstMateAgenticFlow?.open ? resolve() : reject(new Error('agentic.js'));
-            tag.onerror = () => { agenticScript = null; reject(new Error('agentic.js')); };
-            document.head.append(tag);
-          });
-          await agenticScript;
-        }
-        const base = (cleanText(window.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows');
-        const url = `${base}/organizations/${encodeURIComponent(orgId())}/flows/${flowId}`;
-        const answer = window.PlatformAPI?.request ? await window.PlatformAPI.request(url) : await fetch(url, { credentials: 'include' }).then((response) => response.ok ? response.json() : null);
-        return answer?.flow?.definition?.kind === 'agentic' ? window.FirstMateAgenticFlow : null;
-      } catch (_) { return null; }
-    }
+    const agenticPlayer = (flowId) => capabilityEnabled('documents.agent') ? EF.player(orgId(), flowId) : Promise.resolve(null);
 
     const themeText = (key, fallback, vars) => {
       let value = globalThis.PlatformLanguage?.text('documents', key, fallback, vars) ?? fallback;
@@ -3733,94 +3542,51 @@
       const store = W.store(orgId(), themeId);
       token.store = store;
 
-      // The theme's name, its save state and Publish: beside the widget tabs in the agent's card, or in the bar without it.
-      const nameBar = document.createElement('div');
-      nameBar.className = 'fmdx-theme-namebar';
-      nameBar.innerHTML = `<input class="fmdx-theme-name" data-theme-name value="${esc(cleanText(state.theme.name) || themeText('theme_editor_untitled', 'Untitled theme'))}" spellcheck="false" maxlength="120" aria-label="${esc(themeText('theme_editor_name', 'Theme name'))}"><span class="fmdx-theme-save" data-theme-save></span>`;
-      const publishButton = document.createElement('button');
-      publishButton.type = 'button';
-      publishButton.className = 'fmdx-theme-publish';
-      publishButton.innerHTML = `<i class="fas fa-rocket"></i><span>${esc(themeText('theme_editor_publish', 'Publish'))}</span>`;
-      publishButton.title = themeText('theme_widgets_publish_tip', 'Documents use the theme as published');
-      const drawSave = () => {
-        const el = nameBar.querySelector('[data-theme-save]');
-        const text = store.status === 'saving' ? themeText('theme_widgets_saving', 'Saving…')
-          : store.status === 'unsaved' ? themeText('theme_editor_unsaved', 'Unsaved changes')
-          : store.status === 'error' ? (store.error || themeText('theme_editor_save_failed', 'Not saved'))
-          : store.status === 'published' ? themeText('theme_editor_published', 'Published v{v}', { v: Number(store.theme?.current_version || 0) })
-          : store.status === 'loading' ? '' : store.hasDraft ? themeText('theme_widgets_unpublished', 'Unpublished changes') : themeText('theme_widgets_up_to_date', 'Published');
-        if (el) { el.textContent = text; el.dataset.state = store.status; el.title = store.status === 'error' ? store.error : ''; }
-        publishButton.disabled = store.status === 'saving' || !(store.hasDraft || store.status === 'unsaved');
+      const themeSource = {
+        get name(){ return cleanText(state.theme?.name); },
+        async rename(name){ await api().themes.patch(orgId(), themeId, { name }); state.theme = { ...state.theme, name }; },
+        state(){
+          const version = Number(store.theme?.current_version || 0);
+          if (['loading', 'saving', 'unsaved', 'retrying', 'conflict', 'error'].includes(store.status)) return { id: store.status, text: store.error, version };
+          return { id: store.hasDraft || !version ? 'draft' : 'published', version };
+        },
+        subscribe: (fn) => store.subscribe(fn),
+        retry: () => store.retry()
       };
-      token.off = store.subscribe(drawSave);
-      drawSave();
-      publishButton.addEventListener('click', async () => {
+      const publishTheme = async () => {
         await store.publish();
-        if (store.status === 'published') {
-          state.theme = { ...state.theme, ...objectValue(store.theme) };
-          showToast(toastTitle(), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(store.theme?.current_version), true);
-        }
-      });
-      nameBar.querySelector('[data-theme-name]').addEventListener('change', async (event) => {
-        const name = cleanText(event.target.value) || themeText('theme_editor_untitled', 'Untitled theme');
-        try {
-          await api().themes.patch(orgId(), themeId, { name });
-          state.theme = { ...state.theme, name };
-        } catch (error) {
-          showToast(toastTitle(), errorMessage(error, 'Could not rename the theme.'), false);
-        }
-      });
+        if (store.status !== 'published') return;
+        state.theme = { ...state.theme, ...objectValue(store.theme) };
+        showToast(toastTitle(), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(store.theme?.current_version), true);
+      };
       const backLabel = state.themeFrom ? firstText(state.themeFrom.template?.name, globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template') : themeText('theme_widgets_back', 'Themes');
       const back = () => { void store.flush().finally(() => { if (state.themeEditor === token) closeThemeEditor(); }); };
 
-      /** The widget the flow shows: the preview and the settings, told what the agent pointed at (its `set`). */
-      const themeWidget = {
-        label: () => themeText('theme_widgets_tab', 'Theme'),
-        layout: 'expanded',
-        mount(el){
-          el.classList.add('fmdx-theme-widget');
-          const editor = W.mountEditor(el, { orgId: orgId(), themeId, bar: false });
-          return {
-            refresh(render){
-              const set = objectValue(render?.set);
-              editor.focus({ view: cleanText(set.view) || undefined, groups: cleanText(set.groups) ? cleanText(set.groups) : undefined, open: cleanText(set.open) || undefined, design: cleanText(set.design) || undefined });
-            },
-            destroy(){ editor.destroy(); }
-          };
-        }
-      };
-
-      const player = await agenticPlayer(THEME_FLOW);
-      if (state.themeEditor !== token) return;
-      host.innerHTML = '';
-      if (player) {
-        try {
-          token.flow = player.open(host, {
-            orgId: orgId(), flowId: THEME_FLOW, subject: { theme_id: themeId }, open: 'theme', card: true, canvas: true, ...(thread ? { thread, title: themeText('theme_widgets_tab', 'Theme') } : {}),
-            style: { chat_side: 'left', chat_width: 30 },
-            back: { label: backLabel, run: back },
-            bar: { before: nameBar, after: publishButton },
-            tabs: ['theme'],
-            widgets: { theme: themeWidget },
-            onTurn: (phase) => { if (phase === 'sent') void store.flush(); },
-            onClose: () => { if (state.themeEditor === token) back(); }
-          });
-          const handle = token.flow;
-          token.releaseDock = window.PlatformAssistant?.dock?.host?.(handle.element, { tray: true, isOpen: () => !handle.chatHidden, toggle: () => handle.setChatHidden(!handle.chatHidden) }) || null;
-          return;
-        } catch (error) {
-          console.warn('[documents] the theme agent could not open; the widgets without it', error);
-          try { token.flow?.close?.(); } catch (_) {}
-          token.flow = null;
-          host.innerHTML = '';
-        }
-      }
-      // Without the agent: the way back, the name and Publish over the same widgets.
-      host.innerHTML = `<div class="fmdx-theme-solo"><div class="fmdx-theme-solobar"><button type="button" class="fmdx-theme-back" data-theme-back><i class="fas fa-arrow-left"></i><span>${esc(backLabel)}</span></button></div><div class="fmdx-theme-solobody" data-theme-body></div></div>`;
-      const solobar = host.querySelector('.fmdx-theme-solobar');
-      solobar.append(nameBar, publishButton);
-      host.querySelector('[data-theme-back]').addEventListener('click', back);
-      token.widgets = W.mountEditor(host.querySelector('[data-theme-body]'), { orgId: orgId(), themeId, bar: false });
+      token.workspace = await EF.workspace(host, {
+        orgId: orgId(), tab: 'documents_studio', kind: 'theme', flowId: THEME_FLOW, agent: capabilityEnabled('documents.agent'), subject: { theme_id: themeId }, thread, ...(thread ? { title: themeText('theme_widgets_tab', 'Theme') } : {}), chatWidth: 28,
+        back: { label: backLabel, run: back },
+        widget: { id: 'theme', label: () => themeText('theme_widgets_tab', 'Theme'), layout: 'expanded',
+          mount(el, frame){
+            el.classList.add('fmdx-theme-widget');
+            const head = EF.head({
+              source: themeSource, kind: 'theme', icon: 'fa-palette', start: frame.start, title: frame.title, onHead: frame.onHead, untitled: themeText('theme_editor_untitled', 'Untitled theme'),
+              actions: () => [{ id: 'publish', label: themeText('theme_editor_publish', 'Publish'), icon: 'fa-rocket', tip: themeText('theme_widgets_publish_tip', 'Documents use the theme as published'), primary: true,
+                disabled: store.status === 'saving' || !(store.hasDraft || store.status === 'unsaved'), run: () => void publishTheme() }]
+            });
+            const body = document.createElement('div');
+            body.className = 'fmdx-theme-body efr-under';
+            el.append(body);
+            head.row(el);
+            const editor = W.mountEditor(body, { orgId: orgId(), themeId, bar: false });
+            return {
+              refresh: (set) => editor.focus({ view: cleanText(set.view) || undefined, groups: cleanText(set.groups) ? cleanText(set.groups) : undefined, open: cleanText(set.open) || undefined, design: cleanText(set.design) || undefined }),
+              destroy(){ head.destroy(); editor.destroy(); }
+            };
+          } },
+        onTurn: (phase) => { if (phase === 'sent') void store.flush(); },
+        redraw: () => void store.flush().finally(() => { if (state.themeEditor === token) void renderThemeEditor(true); })
+      });
+      if (state.themeEditor !== token) token.workspace.close();
     }
 
     async function applyStudioRoute(route){

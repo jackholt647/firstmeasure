@@ -20947,10 +20947,6 @@
     "m_5d03d08c601e54": "Appointment booking",
     "m_dc883c246fd468": "Assistant tabs",
     "navigate_again": "Go there",
-    "comms_draft_not_placed": "I couldn’t put this in the reply box, so here it is to copy:",
-    "comms_call_not_opened": "I couldn’t open the calling panel. You can start the call from Communications.",
-    "comms_draft_again": "Put it in the reply box",
-    "comms_call_again": "Open the call",
     "m_e2fe4f0030a9bd": "Resize the conversation",
     "m_f65eaf9633eade": "Resize the assistant",
     "m_f6be4945ed2669": {
@@ -20960,7 +20956,11 @@
     "m_dd6927648da8f9": "The name your team sees, and what your company says about itself. The assistant keeps this in mind for everyone.",
     "m_ba07c64e0b34c5": "About your company",
     "m_9e670888bc87df": "What you do, where you work, who your customers are and what matters to you.",
-    "m_e0d6b22d67658c": "Save company details"
+    "m_e0d6b22d67658c": "Save company details",
+    "comms_draft_not_placed": "I couldn’t put this in the reply box, so here it is to copy:",
+    "comms_call_not_opened": "I couldn’t open the calling panel. You can start the call from Communications.",
+    "comms_draft_again": "Put it in the reply box",
+    "comms_call_again": "Open the call"
   },
   "platform-banners": {
     "m_54fe29d1908de6": "Dismiss",
@@ -24776,11 +24776,11 @@
     "list_change_required": "Give the list's new name or description.",
     "call_who_required": "Say who the call was with: a phone number, project, contact or call-list entry.",
     "follow_up_not_wanted": "A follow-up time goes with next: follow_up.",
+    "sms_start_required": "This person opted out by text. They can get texts again after they text START to your number.",
+    "sms_agreement_changed": "The registration changed since this page showed it. Read it again and agree.",
     "model_test_running": "Stop its attempts first.",
     "model_test_data_busy": "It is being fetched already.",
-    "model_test_data_used": "Attempts on this property are still using it. Wait for them, or stop them first.",
-    "sms_start_required": "This person opted out by text. They can get texts again after they text START to your number.",
-    "sms_agreement_changed": "The registration changed since this page showed it. Read it again and agree."
+    "model_test_data_used": "Attempts on this property are still using it. Wait for them, or stop them first."
   },
   "notifications": {
     "document_greeting": {
@@ -27535,5 +27535,30 @@
     "expired_body": "Connection requests last fifteen minutes and work once. Start the connection again from the app.",
     "stale_title": "This page expired",
     "stale_body": "Go back to the app and start the connection again."
+  },
+  "editor-frame": {
+    "saved": "Saved",
+    "saved_tip": "Every change is saved",
+    "saving": "Saving…",
+    "retrying": "Not saved yet",
+    "retrying_tip": "No connection. Trying again by itself; your changes are kept here.",
+    "not_saved": "Not saved",
+    "conflict": "Changed elsewhere",
+    "conflict_tip": "Someone else changed this at the same time",
+    "draft": "Draft",
+    "draft_tip": "Saved, not published. Version {v} is in use.",
+    "draft_new_tip": "Saved, never published",
+    "published": "Published",
+    "published_tip": "Version {v} is in use",
+    "name": "Name",
+    "untitled": "Untitled",
+    "use_theirs": "Load theirs",
+    "keep_mine": "Keep mine",
+    "retry": "Retry",
+    "rename_failed": "Could not rename it.",
+    "more": "More",
+    "editor": "Editor",
+    "back": "Back",
+    "no_assistant": "The assistant is not available, so your description was not used."
   }
 }
