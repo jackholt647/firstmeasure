@@ -11,12 +11,12 @@ test("quad rejects unknown or repeated selectors before reading storage", async 
   }
 });
 
-// At (0,0) ECEF X is up, Y is east and Z is north. Red square 10 m east.
+// At (0,0) ECEF X is up, Y is east and Z is north. A real tile stores ECEF (x, y, z) as glTF (x, z, -y). Red square 10 m east.
 function fixture() {
   const vertices: number[] = [];
   for (const [h, y, r] of [[0,0,90], [1,10,2]] as const) {
     for (const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]] as const) {
-      vertices.push(h,y+a*r,b*r);
+      vertices.push(h,b*r,-(y+a*r));
     }
   }
   const bytes = Buffer.from(new Float32Array(vertices).buffer);
