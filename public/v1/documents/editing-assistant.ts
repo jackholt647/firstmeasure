@@ -14,6 +14,7 @@ import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { readDocument, readMediaFile } from "../platform/storage.js";
 import { parseAgenticSubject, replyOptions } from "../flows/agentic.js";
+import { openEditorRecord } from "../flows/editor-assistant.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeItemPriceResult, scopeItemSelected } from "../proposals/scope.js";
 import { env } from "../src/config/env.js";
 import { openAIResponseText, requestOpenAIResponse } from "../src/openai/responses.js";
@@ -638,7 +639,9 @@ const where = {
   inside: { type: "string", description: "Put it at the end of this container node or page (id)." }
 };
 function saved(run: AgentRun, document: JsonObject, note: string) {
-  run.changeLog.push(note);
+  if (!run.changeLog.includes(note)) run.changeLog.push(note);
+  // Beside the open document its Undo is one tap away; the answer to it is document_undo.
+  if (openEditorRecord(run)?.record === cleanText(document.id)) run.scratch.extraReplies = [...new Set([...asArray(run.scratch.extraReplies).map(cleanText), "Undo"])];
   const params = asObject(document.params);
   return { ok: true, revision: Number(document.revision || 0), ...(asArray(params.scope_items).length ? { total: moneyDisplay(proposalScopeTotalCents({ root_items: asArray(params.scope_items) })) } : {}), look: "Call document_view to see the pages if the change was visual." };
 }

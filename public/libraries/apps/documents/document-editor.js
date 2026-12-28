@@ -306,6 +306,7 @@
     let destroyed = false, editor = null, header = null, theme = null, previews = null, widgets = null, typing = null, close = null, mode = '';
     root.innerHTML = `<div class="fmte${options.padded ? ' is-padded' : ''}"><div class="fmte-editor" data-fmte-editor data-document-editor>${waiting()}</div></div>`;
     const host = root.querySelector('[data-fmte-editor]');
+    const picks = TE().selectionOf(host, () => editor);
     const failed = (message) => { host.innerHTML = `<div class="fmte-state"><i class="fas fa-triangle-exclamation"></i><strong>${esc(lt('m_804ccab73a4f98', 'Couldn’t open this document'))}</strong><span>${esc(message || '')}</span></div>`; };
 
     const defs = () => ({ ...obj(options.paramDefs?.()) });
@@ -439,11 +440,11 @@
       },
       showing(){
         const tray = editor?.tray?.(), subject = tray?.isOpen() ? tray.subject() : null;
-        return { ...(subject?.kind === 'node' ? { document_item: subject.id } : {}), document_view: subject?.kind === 'template' ? 'details' : 'document' };
+        return { ...picks.now(subject?.kind === 'node' ? subject.id : ''), document_view: subject?.kind === 'template' ? 'details' : 'document' };
       },
       destroy(){
         if (destroyed) return;
-        destroyed = true; off();
+        destroyed = true; off(); picks.destroy();
         typing?.destroy(); theme?.destroy();
         try { editor?.destroy?.(); close?.(); } catch (error) { console.warn('[document-editor]', error); }
         header?.destroy();

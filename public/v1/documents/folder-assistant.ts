@@ -146,7 +146,7 @@ ${LAYOUT_OPS}`, { document: documentProp, changes: layoutChanges, theme: { type:
     const saved = await save(run, cleanText(item.id), stored, definition, revision, "Changed a document's layout.");
     return { ...saved, ...(created.length ? { new_ids: created } : {}), ...await pictures(run, item, definition).catch(() => ({})) };
   }),
-  tool("folder_document_create", "Start a new, blank document in a folder of Templates (then fill it with folder_document_layout and look at it). For something printed to advertise use marketing_make or marketing_new_design; for documents made for jobs a template (documents_create_template).", { name: { type: "string" }, folder: { type: "string", description: "The folder's name or id (folder_documents_list)." } }, ["name", "folder"], true, async (run, args) => {
+  tool("folder_document_create", "Start a new, blank document in a folder of Templates (then fill it with folder_document_layout and look at it). For something printed to advertise use marketing_make or marketing_new_design; for documents made for jobs a template (document_template_create).", { name: { type: "string" }, folder: { type: "string", description: "The folder's name or id (folder_documents_list)." } }, ["name", "folder"], true, async (run, args) => {
     const wanted = cleanText(args.folder).toLowerCase(), folder = (await listDocumentFolders(run.orgId)).find((entry) => cleanText(entry.id).toLowerCase() === wanted || cleanText(entry.label).toLowerCase() === wanted);
     if (!folder) return toolError(`There is no folder "${cleanText(args.folder)}". Call folder_documents_list.`);
     await requireFolderEditing(auth(run), cleanText(folder.id));

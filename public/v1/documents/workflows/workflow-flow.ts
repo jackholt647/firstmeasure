@@ -12,7 +12,7 @@ import { hasPermission, requireCapability, type PlatformAuthContext } from "../.
 import { forbidden, notFound } from "../../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
 import { listWorkflowItemKinds } from "./kinds.js";
-import { adoptDesigns, applyPageEdits, PAGE_CHANGE_PROPS, readPages, workflowLine, type PageLine, type PageRead } from "./page-edits.js";
+import { adoptDesigns, applyPageEdits, PAGE_CHANGE_PROPS, pageRoutes, readPages, workflowLine, type PageLine, type PageRead } from "./page-edits.js";
 import { workflowDefinitionSchema } from "./schemas.js";
 
 export const WORKFLOW_EDIT_FLOW_ID = "workflow_edit";
@@ -55,11 +55,13 @@ export function pagesFacts(pages: PageRead[]) {
     text: words.filter(Boolean).join("\n").toLowerCase().slice(0, 40_000), pages: pages.length, empty: lines.length === 0, fields: items.length, says: lines.length - items.length,
     kinds: [...new Set(items.map((item) => cleanText(item.kind)))], required: items.filter((item) => item.required === true).length,
     audiences: [...new Set(pages.flatMap((page) => asArray(page.step.audience).map(cleanText)))], most_on_a_page: Math.max(0, ...pages.map((page) => page.sections.reduce((sum, section) => sum + section.lines.length, 0))),
-    branches: pages.some((page) => Boolean(page.step.when) || (page.step.next !== undefined && page.step.next !== null && typeof page.step.next === "object") || items.some((item) => asArray(item.options).some((option) => cleanText(asObject(option).to))))
+    branches: pages.some((page) => Boolean(page.step.when) || (page.step.next !== undefined && page.step.next !== null && typeof page.step.next === "object") || items.some((item) => asArray(item.options).some((option) => cleanText(asObject(option).to || asObject(option).outcome))))
   };
 }
 const lineText = (line: PageLine) => "say" in line ? `"${line.say.replace(/\s+/g, " ").slice(0, 80)}"` : `${cleanText(line.item.label) || cleanText(line.item.kind)} (${cleanText(line.item.kind)}${line.item.required === true ? ", required" : ""})`;
-export const pagesOutline = (pages: PageRead[]) => pages.map((page, index) => `${index + 1}. ${page.title || "(no title)"} [page ${page.id}, ${asArray(page.step.audience).map(cleanText).filter(Boolean).join("/") || "internal"}]: ${page.sections.flatMap((section) => section.lines).map((line) => `${line.id} ${lineText(line)}`).join("; ") || "empty"}`).join("\n").slice(0, 14_000);
+/** Where a page goes, when not simply on to the next one. */
+export const routeText = (route: { from?: string; answer?: string; when?: string; to: string }) => `${route.answer ? `"${route.answer}" to "${route.from}"` : route.when ? `when ${route.when}` : "then"} → ${route.to}`;
+export const pagesOutline = (pages: PageRead[], routes = new Map<string, Parameters<typeof routeText>[0][]>()) => pages.map((page, index) => `${index + 1}. ${page.title || "(no title)"} [page ${page.id}, ${asArray(page.step.audience).map(cleanText).filter(Boolean).join("/") || "internal"}]: ${page.sections.flatMap((section) => section.lines).map((line) => `${line.id} ${lineText(line)}`).join("; ") || "empty"}${routes.has(page.id) ? `. Goes: ${routes.get(page.id)!.map(routeText).join("; ")}` : ""}`).join("\n").slice(0, 14_000);
 
 /** What the agent knows about the workflow on every turn, and how the workspace works. */
 export async function workflowRecord(ctx: PlatformAuthContext, id: string): Promise<EditorRecord | null> {
@@ -71,7 +73,7 @@ export async function workflowRecord(ctx: PlatformAuthContext, id: string): Prom
     facts: { ...pagesFacts(pages), published: version > 0, has_draft: hasDraft },
     context: `The open workflow: "${name}" (workflow_id ${cleanText(workflow.id)}), ${pages.length} page(s), ${version ? `published as version ${version}` : "never published"}${hasDraft ? ", with changes not published yet" : ""}.
 Its pages, each with its lines (id, then the field or the words):
-${pagesOutline(pages) || "(none yet)"}
+${pagesOutline(pages, pageRoutes(definition)) || "(none yet)"}
 
 You are beside this workflow in its visual editor. A document workflow is the guided pages a rep or a customer walks through to fill in a document: questions, measurements, line items, a review, a signature, a payment. Change it with workflow_change, naming pages and lines by the ids above (workflow_read has every setting of a field); workflow_write only to write one from nothing. Every change shows in the editor at once and is kept until it is published; new documents use it only after that (the Publish button, or workflow_publish when they ask you to).`
   };
@@ -144,14 +146,16 @@ registerEditorRestore(UNDO_KIND, async (run, id, definition) => {
 export const pageChangesGuide = (line: string) => `- add {before|after: line id, or page, ${line}}: put in new lines
 - set {id, values}: change only these settings of a line (null clears one); for words {id, say} the whole text, or {id, find, replace} a part of it
 - remove {id}; move {id, before|after: line id, or page}
-- add_page {title, lines, before|after: page id}; set_page {page, title?, values? (audience, when)}; remove_page {page}; move_page {page, before|after: page id}`;
+- add_page {title, lines, before|after: page id, page?: an id of your own for it, so later changes in this call can name it}; set_page {page, title?, values? (audience, when)}; remove_page {page}; move_page {page, before|after: page id}
+- route {page, to}: where a page goes instead of the page after it (to: a page id, "next" or "end"); route {id: a question, option: one of its answers, to}: where that answer goes; route {page, when, to}: goes there only when an answer fits ("next" takes that rule away)
+To branch: one question with the choices (answer picked from a list), one page per choice with add_page, a route per answer to its page, then a route from the end of each of those pages to where they come together again (or "end"). Pages play in their order otherwise, so a branch's page without its own route runs into the next branch.`;
 
 export const workflowEditTools: AgentTool[] = [
   tool("workflow_read", "Read a document workflow as it is being edited: its pages, each with its sections and lines in reading order (a field with all its settings, or words, each with the id a change names it by), and the item kinds a page can hold. detail:\"full\" adds the complete definition.", { detail: { type: "string", enum: ["pages", "full"] } }, [], false, async (_run, args, ctx, id) => {
-    const { workflow, definition, hasDraft, version } = await readWorkflowForEditing(ctx.orgId, id);
+    const { workflow, definition, hasDraft, version } = await readWorkflowForEditing(ctx.orgId, id), routes = pageRoutes(definition);
     return {
       name: cleanText(workflow.name), published_version: version, unpublished_changes: hasDraft, contract: asObject(definition.contract),
-      pages: readPages(definition).map(({ step, ...page }) => ({ ...page, audience: asArray(step.audience), ...(step.when ? { when: step.when } : {}), ...(step.next !== undefined ? { next: step.next } : {}),
+      pages: readPages(definition).map(({ step, ...page }) => ({ ...page, audience: asArray(step.audience), ...(step.when ? { when: step.when } : {}), ...(routes.has(page.id) ? { goes: routes.get(page.id) } : {}),
         sections: page.sections.map((section) => ({ ...section, lines: section.lines.map((line) => "say" in line ? line : { id: line.id, ...Object.fromEntries(Object.entries(line.item).filter(([key]) => key !== "layout" && key !== "presentation")) }) })) })),
       item_kinds: listWorkflowItemKinds().map((kind) => ({ id: kind.id, writes: kind.writes })),
       ...(cleanText(args.detail) === "full" ? { definition } : {})

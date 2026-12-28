@@ -8,8 +8,8 @@
 
 import type { AgentRun, AgentTool } from "../../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, parseJsonValue, toolError, type JsonObject } from "../../agents/util.js";
-import { applyPageEdits, PAGE_CHANGE_PROPS, readPages, type LineSource, type PageLine } from "../../documents/workflows/page-edits.js";
-import { definitionProblems, pageChangesGuide, pagesFacts, saveWorkflowDraft } from "../../documents/workflows/workflow-flow.js";
+import { applyPageEdits, PAGE_CHANGE_PROPS, pageRoutes, readPages, type LineSource, type PageLine } from "../../documents/workflows/page-edits.js";
+import { definitionProblems, pageChangesGuide, pagesFacts, routeText, saveWorkflowDraft } from "../../documents/workflows/workflow-flow.js";
 import { noteChange, registerEditorFlow, summarized, takeSummary, type EditorRecord } from "../../flows/editor-assistant.js";
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { badRequest, forbidden, notFound } from "../../platform/errors.js";
@@ -121,21 +121,21 @@ export function scriptPagesFromAgent(value: unknown): ScriptPage[] {
 }
 
 /** A line as the agent is told about it: the words read out, or the question with the kind of answer it takes. */
-const told = (line: PageLine) => "say" in line ? { id: line.id, say: line.say } : { id: line.id, ...readable({ title: "", lines: [{ item: line.item }] }).lines[0]!, ...(asArray(line.item.options).some((option) => cleanText(asObject(option).to)) ? { goes_to: Object.fromEntries(asArray(line.item.options).map(asObject).filter((option) => cleanText(option.to)).map((option) => [cleanText(option.label), cleanText(option.to)])) } : {}) };
+const told = (line: PageLine) => "say" in line ? { id: line.id, say: line.say } : { id: line.id, ...readable({ title: "", lines: [{ item: line.item }] }).lines[0]! };
 
 /** What the agent knows about the script on every turn, and how the workspace works. */
 export async function callScriptRecord(ctx: PlatformAuthContext, id: string): Promise<EditorRecord | null> {
   const editing = await requireCallScriptEditing(ctx, id).catch(() => null);
   if (!editing) return null;
-  const { workflow, definition, hasDraft, untitled } = editing, pages = readPages(definition), empty = isEmpty(editing.pages), version = Number(workflow.current_version || 0);
-  const outline = pages.map((page, index) => `${index + 1}. ${page.title || "(no title)"} [page ${page.id}]: ${page.sections.flatMap((section) => section.lines).map((line) => "say" in line ? `${line.id} says "${line.say.replace(/\s+/g, " ").slice(0, 80)}"` : `${line.id} asks "${cleanText(line.item.label)}"`).join("; ") || "empty"}`).join("\n");
+  const { workflow, definition, hasDraft, untitled } = editing, pages = readPages(definition), routes = pageRoutes(definition), empty = isEmpty(editing.pages), version = Number(workflow.current_version || 0);
+  const outline = pages.map((page, index) => `${index + 1}. ${page.title || "(no title)"} [page ${page.id}]: ${page.sections.flatMap((section) => section.lines).map((line) => "say" in line ? `${line.id} says "${line.say.replace(/\s+/g, " ").slice(0, 80)}"` : `${line.id} asks "${cleanText(line.item.label)}"${asArray(line.item.options).length ? ` (${asArray(line.item.options).slice(0, 12).map((option) => cleanText(asObject(option).label)).join(" / ")})` : ""}`).join("; ") || "empty"}${routes.has(page.id) ? `. Goes: ${routes.get(page.id)!.map(routeText).join("; ")}` : ""}`).join("\n");
   return {
     name: untitled ? "this script" : cleanText(workflow.name) || "this script",
     facts: { ...pagesFacts(pages), empty, published: version > 0, has_draft: hasDraft },
     isNew: untitled,
     context: `The open call script: ${untitled ? "not named yet" : `"${cleanText(workflow.name)}"`} (call_script_id ${cleanText(workflow.id)}), ${empty ? "empty so far" : `${pages.length} page(s)`}, ${version ? `published as version ${version}` : "never published"}${hasDraft ? ", with changes not published yet" : ""}.
 Its pages, each with its lines (id, then what is said or asked):
-${outline.slice(0, 14_000) || "(none yet)"}
+${outline.slice(0, 14_000) || "(none yet)"}${asArray(definition.outcomes).length ? `\nHow a call can end: ${asArray(definition.outcomes).map((outcome) => cleanText(asObject(outcome).label)).join(", ")}.` : ""}
 
 You are beside this script in its editor. A call script is what the person on a call reads out and asks, page by page, top to bottom: words to say, and questions whose answers are written down. Change it with call_script_change, naming pages and lines by the ids above; write a new or empty one with call_script_write, and name it with call_script_rename. Every change shows in the editor at once and is kept until it is published; calls play it only after that (the Publish button, or call_script_publish when they ask you to). Write the words as the caller would say them, short and natural, with the company's name where it fits.`
   };
@@ -205,8 +205,8 @@ function scriptLine(definition: JsonObject): LineSource {
 
 export const callScriptTools: AgentTool[] = [
   tool("call_script_read", "Read a call script as it is being edited: its name and its pages, each a list of lines in reading order with the id a change names it by: { say } is what the caller reads out, { ask, answer, options?, required? } a question and the kind of answer it takes.", {}, [], false, async (_run, _args, ctx, id) => {
-    const { workflow, definition, hasDraft, untitled } = await readCallScriptForEditing(ctx.orgId, id);
-    return { name: untitled ? "" : cleanText(workflow.name), named: !untitled, published_version: Number(workflow.current_version || 0), unpublished_changes: hasDraft, pages: readPages(definition).map((page) => ({ id: page.id, title: page.title, lines: page.sections.flatMap((section) => section.lines).map(told) })) };
+    const { workflow, definition, hasDraft, untitled } = await readCallScriptForEditing(ctx.orgId, id), routes = pageRoutes(definition);
+    return { name: untitled ? "" : cleanText(workflow.name), named: !untitled, published_version: Number(workflow.current_version || 0), unpublished_changes: hasDraft, outcomes: asArray(definition.outcomes).map((outcome) => cleanText(asObject(outcome).label)), pages: readPages(definition).map((page) => ({ id: page.id, title: page.title, ...(routes.has(page.id) ? { goes: routes.get(page.id) } : {}), lines: page.sections.flatMap((section) => section.lines).map(told) })) };
   }),
   tool("call_script_rename", "Name a call script (what the list of scripts and the call screen show).", { name: { type: "string", description: "The script's name, short, such as \"New lead first call\"." } }, ["name"], true, async (run, args, ctx, id) => {
     const name = cleanText(args.name).slice(0, 120);
@@ -217,11 +217,12 @@ export const callScriptTools: AgentTool[] = [
   }),
   tool("call_script_change", `Change a call script: only what is named changes, everything else keeps its words, place and look. Changes apply in order; ids come from call_script_read or what you are told about the open script, and new ones are returned. Ops:
 ${pageChangesGuide(`lines: [{ say: "..." } or { ask: "...", answer: "select", options: ["..."], required? }]`)}
+- route {id: a question, option, outcome: "Booked"}: that answer ends the call this way; outcome {outcome, label? or remove: true}: add, rename or remove a way a call can end
 A question's values are ask, answer (${Object.keys(ASKS).join(", ")}), options and required.`, { changes: { type: "array", items: { type: "object", properties: PAGE_CHANGE_PROPS, required: ["op"], additionalProperties: true } } }, ["changes"], true, async (run, args, ctx, id) => {
     const { workflow, definition: before } = await readCallScriptForEditing(ctx.orgId, id), changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
     if (!asArray(before.steps).length) return toolError("The script is empty: write it with call_script_write.");
-    const { definition, created } = applyPageEdits(before, changes, scriptLine(before)), errors = definitionProblems(definition);
+    const { definition, created } = applyPageEdits(before, changes, scriptLine(before), { outcomes: true }), errors = definitionProblems(definition);
     if (errors.length) return { ok: false, errors };
     return { ...await saveWorkflowDraft(run, ctx, workflow, before, definition, "Changed the script."), ...(created.length ? { new_ids: created } : {}) };
   }),

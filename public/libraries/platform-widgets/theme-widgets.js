@@ -1162,6 +1162,11 @@
         setOpen(true);
         tray.focus({ groups, open });
       },
+      /** What is open, for the assistant ("make this bigger"): the sample page, and the part of it whose settings show. */
+      showing(){
+        const page = pageOf(s.ui.page), part = isOpen() && !tray.view.list ? tray.view.targets[0] : '';
+        return { theme_page: String(page.design || page.id), ...(part ? { selected_id: part, selected_kind: 'theme part', selected_name: TARGETS[part].label() } : {}) };
+      },
       destroy(){ offs.forEach((off) => off?.()); stage.destroy(); tray.destroy(); root.innerHTML = ''; s.release(); }
     };
   }

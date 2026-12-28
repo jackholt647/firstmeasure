@@ -34,6 +34,8 @@ export type EditorRecord = {
   context: string;
   /** Not started yet (a new, unnamed call script): the entry's own opening is said as it is. */
   isNew?: boolean;
+  /** Nothing on it can change (a signed document): the agent answers, without the rules for changing things. */
+  locked?: boolean;
 };
 type ReadRecord = (ctx: PlatformAuthContext, record: string) => Promise<EditorRecord | null>;
 const READERS = new Map<string, ReadRecord>();
@@ -61,19 +63,21 @@ export function editorOpening(agent: Agent, record: EditorRecord): OpeningLine {
 export const EDITOR_RULES = `## Working in an open editor
 - Do the smallest thing that does what they asked. Change only that, in place, and leave everything else exactly as it is: its wording, order, look and settings. Never rewrite, restyle, tidy or replace what they did not mention, and never rebuild a whole record to change a part of it.
 - Do it, then say it. When you know what they mean, make the change right away instead of describing it or asking whether to. Ask one short question only when two readings would give really different results.
-- "This", "it", "here", "that one", "bigger", "move it up" mean what is selected in the editor: ui_context.selected_id, selected_kind and selected_name (several ids are separated by commas). Pass that id to the tools. With nothing selected and no single thing it could be, ask which one, naming two or three they could mean.
+- "This", "it", "here", "that one", "bigger", "move it up" mean what is selected in the editor: ui_context.selected_id, selected_kind and selected_name (several ids are separated by commas); selected_words are the words marked inside it, and selected_cell the table cell. Pass that id to the tools. With nothing selected and no single thing it could be, ask which one, naming two or three they could mean.
 - After a change, look at it where a tool shows a picture, and put right what your change broke. Do not mention looking.
 - Then say what is different in one short sentence, naming the thing as they would ("The headline is larger now." or "Added a 10-year workmanship warranty after the price."). Never a list of steps, never the same thing twice, never what you did not do unless they asked for it. When something they asked for could not be done, say that instead, plainly, with the closest thing you can do.
 - Then stop. Offer up to 3 next things with agentic_flow_reply_options, each something to do to this one that it does not have yet, in the words they would use, never one that is done. When you have none better, leave the tool out: the ideas under "Ideas that fit it now" are offered by themselves.
 - Publishing, sending, charging and deleting happen only when they ask for exactly that.
 - Plain words: never ids, field names, JSON or formulas, and never say "AI".`;
 
+const LOCKED_RULES = `Keep replies to one to three short sentences in plain words: never ids, field names or JSON, and never say "AI". Offer up to 3 next questions with agentic_flow_reply_options only when you have better ones than the ideas below.`;
+
 /** What an editor's agent is told on every turn: the record, the rules, and the ideas that fit it now. */
 export function editorContext(agent: Agent, record: EditorRecord) {
   const ideas = editorIdeas(agent, record, [], 6);
   return `${record.context}
 
-${EDITOR_RULES}${ideas.length ? `\nIdeas that fit it now: ${ideas.map((idea) => `"${idea}"`).join(", ")}.` : ""}`;
+${record.locked ? LOCKED_RULES : EDITOR_RULES}${ideas.length ? `\nIdeas that fit it now: ${ideas.map((idea) => `"${idea}"`).join(", ")}.` : ""}`;
 }
 
 /** An editor's flow: its record read one way, for its opening, its prompt, its ideas and its reopening. */

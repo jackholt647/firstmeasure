@@ -335,7 +335,6 @@
       versions: null,                // the open version history (version-history.js)
       // template editor
       template: null,
-      pendingAgentBrief: null,       // "Describe it" kickoff from the New modals
       maker: null,                   // New's workspace (openMaker, GP-707): what to make, beside the agent
       carryThread: '',               // the conversation New's workspace hands to the editor it opens (GP-707)
       templateEditor: null,          // the open template workspace (renderTemplateEditor): its flow, store and editor
@@ -794,7 +793,7 @@
     // New opens the agentic workspace `studio_new` (config flow_template/studio_new) over the section, with no editor yet:
     // the agent asks what to make and the picker beside it (the host widget `make`) lists what this section makes (the
     // kinds of document, themes or workflows to start from, a website, the portal's page templates). A tap, or the agent
-    // (agentic_flow_show { widget: 'make', set: { make, name } }), makes it, and its editor opens in the same place: the
+    // (agentic_flow_show { widget: 'make', set: { make, name } }), makes it (what it made itself opens with set.open), and its editor opens in the same place: the
     // template and theme workspaces go on in the same conversation (`thread`); workflows, websites and portal pages open
     // their own editors. Without the agent (or the flow) New opens the dialogs as before. Call scripts never come here.
     const MAKE_FLOW = 'studio_new';
@@ -969,6 +968,11 @@
       }
       const fromAgent = (render) => {
         const set = objectValue(render?.set);
+        // A template it made itself (from paperwork that was attached, document_template_create): opened here, going on in the same conversation.
+        if (section === 'templates' && cleanText(set.open)) {
+          void make({ id: cleanText(set.open), make: async () => (thread) => { state.carryThread = thread; void openTemplateEditor({ id: cleanText(set.open), name: cleanText(set.name) }); } }, set.name);
+          return;
+        }
         const option = makeOptionNamed(options, set.make);
         if (option) void make(option, set.name);
       };
@@ -1178,7 +1182,7 @@
     function renderTemplateList(body){
       if (!arrayValue(state.templates).some(listed) && !filterOf('template').archived) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas fa-file-circle-plus"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_01b6cbbf151638","No templates yet") ?? "No templates yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_620050b9f2a4e1","Create your first document template — proposals, contracts, invoices — and every project can issue from it.") ?? "Create your first document template — proposals, contracts, invoices — and every project can issue from it.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc61a22aa7a62e"," New template") ?? " New template")}</button></div>`;
-        body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewTemplateModal());
+        body.querySelector('[data-empty-new]')?.addEventListener('click', () => void openMaker('templates'));
         return;
       }
       drawCardList(body, 'template');
@@ -1676,7 +1680,7 @@
       const themes = arrayValue(state.themes).filter((t) => cleanText(t.status).toLowerCase() !== 'archived');
       if (!themes.length) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas fa-palette"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_879da400b922a1","No themes yet") ?? "No themes yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_ff2de1607328d0","Themes carry your colors, fonts, and page chrome — one theme restyles every document type together.") ?? "Themes carry your colors, fonts, and page chrome — one theme restyles every document type together.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_015bb33b569839"," New theme") ?? " New theme")}</button></div>`;
-        body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewThemeModal());
+        body.querySelector('[data-empty-new]')?.addEventListener('click', () => void openMaker('themes'));
         return;
       }
       drawCardList(body, 'theme');
@@ -2560,7 +2564,6 @@
             }).join(''))}
           </div>
           <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_c4b7cbfdc9b700","Template name") ?? "Template name")}</span><input type="text" data-nt-name placeholder="${(globalThis.PlatformLanguage?.htmlText("documents","m_a3fa22cfb77342","e.g. Roofing Proposal") ?? "e.g. Roofing Proposal")}" value="${String(selectedType ? esc(`${typeLabel(selectedType, types)} Template`) : '')}"></label>
-          ${String(capabilityEnabled('documents.agent') ? `<label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_716c0be5c7a7c1","Describe it to the design copilot (optional)") ?? "Describe it to the design copilot (optional)")}</span><textarea data-nt-brief rows="3" placeholder="${(globalThis.PlatformLanguage?.htmlText("documents","m_a7231e6357e05e","Describe the pages and content you want the agent to build") ?? "Describe the pages and content you want the agent to build")}"></textarea></label>` : '')}
           ${String(capabilityEnabled('documents.agent') && capabilityEnabled('documents.ingestion') ? `<label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_037e435ae78813","Or upload examples (optional — PDFs or photos of your current documents)") ?? "Or upload examples (optional — PDFs or photos of your current documents)")}</span><input type="file" data-nt-files multiple accept="application/pdf,image/jpeg,image/png,image/webp"></label>` : '')}
           <label style="display:${String(capabilityEnabled('documents.agent') && capabilityEnabled('documents.ingestion') ? 'flex' : 'none')};align-items:flex-start;gap:8px;margin:2px 0 8px;font-size:12.5px;color:#344054;cursor:pointer">
             <input type="checkbox" data-nt-upload-intake style="margin-top:2px">
@@ -2577,7 +2580,6 @@
           const originalHtml = button.innerHTML;
           try {
             const name = firstText(body.querySelector('[data-nt-name]')?.value, `${typeLabel(selectedType, types)} Template`);
-            const brief = firstText(body.querySelector('[data-nt-brief]')?.value);
             const exampleFiles = [...(body.querySelector('[data-nt-files]')?.files || [])];
             const uploadIntake = body.querySelector('[data-nt-upload-intake]')?.checked === true;
             if (uploadIntake) {
@@ -2656,7 +2658,6 @@
               const res = await api().templates.fromExamples(orgId(), {
                 name,
                 document_type: selectedType,
-                ...(brief ? { notes: brief } : {}),
                 files
               });
               const template = objectValue(res.template);
@@ -2674,7 +2675,6 @@
             definition.metadata = { ...objectValue(definition.metadata), document_type: selectedType };
             const res = await api().templates.create(orgId(), { name, document_type: selectedType, definition });
             const template = objectValue(res.template || res);
-            state.pendingAgentBrief = brief || null;
             modal.close();
             await loadLists();
             openTemplateEditor({ ...template, definition: template.definition || definition });
@@ -2763,14 +2763,11 @@
         leaving = true;
         void (embedded ? leaveEmbedded() : store.flush().finally(() => { if (state.templateEditor === token) closeTemplateEditor(); })).finally(() => { leaving = false; });
       };
-      // "Describe it" in New: told to the workspace's agent.
-      const brief = firstText(state.pendingAgentBrief);
-      state.pendingAgentBrief = null;
       // Made in New's workspace (GP-707): its conversation goes on here.
       const thread = cleanText(state.carryThread);
       state.carryThread = '';
       token.workspace = await EF.workspace(host, {
-        orgId: orgId(), tab: embedded ? '' : 'documents_studio', kind: store.template?.document_type === 'marketing' ? 'marketing_design' : 'document_template', flowId: TEMPLATE_FLOW, agent: capabilityEnabled('documents.agent'), subject: { template_id: templateId }, thread, brief, ready: store.ready,
+        orgId: orgId(), tab: embedded ? '' : 'documents_studio', kind: store.template?.document_type === 'marketing' ? 'marketing_design' : 'document_template', flowId: TEMPLATE_FLOW, agent: capabilityEnabled('documents.agent'), subject: { template_id: templateId }, thread, ready: store.ready,
         back: { label: backLabel, run: back },
         widget: { id: 'template', label: () => globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template',
           mount(el, frame){
@@ -2808,7 +2805,7 @@
       }
       if (!arrayValue(state.workflows).length && !filterOf('workflow').archived) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas fa-list-check"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_a5f2d1a7c197e8","No workflows yet") ?? "No workflows yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_010acc914dcb68","Workflows are the guided steppers reps and customers walk through — they fill the same params and outputs the document renders.") ?? "Workflows are the guided steppers reps and customers walk through — they fill the same params and outputs the document renders.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(scriptsOnly ? esc(st('call_scripts_new_title', ' New call script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow"))}</button></div>`;
-        body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewWorkflowModal());
+        body.querySelector('[data-empty-new]')?.addEventListener('click', () => { if (scriptsOnly) openNewWorkflowModal(); else void openMaker('workflows'); });
         return;
       }
       drawCardList(body, 'workflow');
@@ -2920,7 +2917,6 @@
             ${String(sources.map((workflow) => `<button type="button" class="fmdx-filter-chip ${sourceId === cleanText(workflow.id) ? 'active' : ''}" data-wf-source="${esc(workflow.id)}">${esc(firstText(workflow.name, 'Workflow'))}</button>`).join(''))}
           </div>
           <label class="fmdx-field"><span>${(scriptsOnly ? esc(st('call_scripts_name', 'Script name')) : (globalThis.PlatformLanguage?.htmlText("documents","m_ae07d3959ed6a0","Workflow name") ?? "Workflow name"))}</span><input type="text" data-wf-name placeholder="${(scriptsOnly ? esc(st('call_scripts_name_example', 'e.g. First call')) : (globalThis.PlatformLanguage?.htmlText("documents","m_72a0e216fbae38","e.g. HVAC Start-Work Signature") ?? "e.g. HVAC Start-Work Signature"))}" value="${String(esc(sourceId ? `${firstText(sources.find((w) => cleanText(w.id) === sourceId)?.name, 'Workflow')} (copy)` : ''))}"></label>
-          <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_552be4c8c79e7c","Describe it to the copilot (optional)") ?? "Describe it to the copilot (optional)")}</span><textarea data-wf-brief rows="3" placeholder="${(scriptsOnly ? esc(st('call_scripts_brief_example', 'e.g. Greet the caller, ask what they need and when they are free, then book a visit')) : (globalThis.PlatformLanguage?.htmlText("documents","m_cf3ea4c7e55f21","e.g. Field rep measures the roof, picks line items, customer reviews, signs, and pays a 25% deposit — the agent builds the steps and you refine together") ?? "e.g. Field rep measures the roof, picks line items, customer reviews, signs, and pays a 25% deposit — the agent builds the steps and you refine together"))}"></textarea></label>
           <div class="fmdx-modal-foot"><button type="button" class="fmdx-btn primary" data-wf-create><i class="fas fa-plus"></i>${(scriptsOnly ? esc(st('call_scripts_create', ' Create script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_b784be7d40f6fd"," Create workflow") ?? " Create workflow"))}</button></div>`;
         body.querySelectorAll('[data-wf-source]').forEach((btn) => btn.addEventListener('click', () => {
           sourceId = btn.dataset.wfSource || '';
@@ -2936,7 +2932,6 @@
             definition.name = name;
             const res = await api().workflows.create(orgId(), { ...purpose, name, tags:arrayValue(source?.tags), definition });
             const workflow = objectValue(res.workflow || res);
-            state.pendingAgentBrief = firstText(body.querySelector('[data-wf-brief]')?.value) || null;
             modal.close();
             await loadLists();
             openWorkflowEditor({ ...workflow, definition: workflow.definition || definition });
@@ -2965,7 +2960,6 @@
       if (state.destroyed || state.view !== 'workflow') return;
       if (draft) state.workflowDirty = true;
       renderWorkflowEditor(true);
-      sayWorkspaceBrief();
     }
 
     // ── A workflow's or call script's draft (GP-706, GP-709) ─────────────────
@@ -3069,14 +3063,6 @@
     // beside template_edit. Without the agent it is the editor alone.
     const CALL_SCRIPT_FLOW = 'call_script_edit';
     const WORKFLOW_FLOW = 'workflow_edit';
-    /** "Describe it" in New workflow: said to the workspace's agent once the workflow is open in it. */
-    function sayWorkspaceBrief(){
-      const token = state.scriptWorkspace;
-      const brief = firstText(state.pendingAgentBrief);
-      if (!brief || !token || typeof token !== 'object' || !token.workspace?.flow || !state.workflowDef) return;
-      state.pendingAgentBrief = null;
-      try { token.workspace.flow.say(brief); } catch (error) { console.warn('[workflows] the description was not told to the agent', error); }
-    }
     function closeScriptWorkspace(){
       const token = state.scriptWorkspace;
       state.scriptWorkspace = null;
@@ -3111,7 +3097,6 @@
         redraw: () => void saveScriptDraft().finally(() => { if (state.scriptWorkspace === token) { closeScriptWorkspace(); renderWorkflowEditor(true); } })
       });
       if (state.scriptWorkspace !== token) { token.workspace.close(); return; }
-      sayWorkspaceBrief();
     }
 
     function destroyWorkflowEditorHandle(){
@@ -3574,13 +3559,14 @@
             const body = document.createElement('div');
             body.className = 'fmdx-theme-body efr-under';
             el.append(body);
-            const editor = W.mountEditor(body, { orgId: orgId(), themeId, bar: false });
+            const editor = token.editor = W.mountEditor(body, { orgId: orgId(), themeId, bar: false });
             head.row(el, { tools: editor.tools });
             return {
               refresh: (set) => editor.focus({ view: cleanText(set.view) || undefined, groups: cleanText(set.groups) ? cleanText(set.groups) : undefined, open: cleanText(set.open) || undefined, design: cleanText(set.design) || undefined }),
-              destroy(){ head.destroy(); editor.destroy(); }
+              destroy(){ head.destroy(); editor.destroy(); if (token.editor === editor) token.editor = null; }
             };
           } },
+        context: () => token.editor?.showing?.() || {},
         onTurn: (phase) => { if (phase === 'sent') void store.flush(); },
         redraw: () => void store.flush().finally(() => { if (state.themeEditor === token) void renderThemeEditor(true); })
       });

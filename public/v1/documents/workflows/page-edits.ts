@@ -19,17 +19,40 @@ type EditorPages = {
   syncStepFromDesign: (step: JsonObject, design: JsonObject) => JsonObject;
 };
 let loaded: EditorPages | null = null;
-/** The workflow editor's page functions. They only use the document model, so they run here as they do in the page. */
-function editorPages(): EditorPages {
-  if (loaded) return loaded;
-  const name = "libraries/doc-workflow/firstmate-workflow-editor.js";
+/** A browser library that only works on the definition, run here as it runs in the page. */
+function pageLibrary<T>(name: string, scope: T): T {
   const candidates = [fileURLToPath(new URL(`../../../${name}`, import.meta.url)), path.resolve(process.cwd(), "..", name), path.resolve(process.cwd(), "public", name), path.resolve(process.cwd(), name)];
   let source = "";
   for (const file of candidates) { try { source = readFileSync(file, "utf8"); break; } catch { /* the next place */ } }
   if (!source) throw new Error(`Unable to read ${name}.`);
-  const scope: { FMDocModel: unknown; FMWorkflowEditor?: EditorPages } = { FMDocModel };
-  new Function("window", source)(scope);
-  return loaded = scope.FMWorkflowEditor!;
+  // It finds its own files by the page's script tag, which there is none of here.
+  new Function("window", "document", source)(scope, { currentScript: null });
+  return scope;
+}
+/** The workflow editor's page functions. */
+const editorPages = () => loaded ||= pageLibrary<{ FMDocModel: unknown; FMWorkflowEditor?: EditorPages }>("libraries/doc-workflow/firstmate-workflow-editor.js", { FMDocModel }).FMWorkflowEditor!;
+
+type Target = { step?: string; outcome?: string; end?: true; following?: boolean };
+type Exit = { id: string; kind: "option" | "rule" | "next"; label?: string; choice?: string; when?: string; otherwise?: boolean; target: Target | null };
+type Graph = {
+  exits(stepId: string): Exit[]; connect(stepId: string, exitId: string, target: Target): boolean; loops(from: string, to: string): boolean; removeStep(id: string): boolean; tidyNext(): void;
+  addRule(stepId: string): string; setRule(stepId: string, exitId: string, when: string): boolean; removeExit(stepId: string, exitId: string): boolean; addOutcome(label: string): string; removeOutcome(id: string): void;
+};
+type Graphs = { of(definition: JsonObject, hooks?: JsonObject): Graph; pageParts(step: JsonObject): { node?: JsonObject; homes?: JsonObject[]; kind?: string }[] };
+let graphs: Graphs | null = null;
+/** Where every page goes, read and changed the one way the editor's map does it (libraries/doc-workflow/workflow-graph.js). */
+const workflowGraphs = () => graphs ||= pageLibrary<{ FMWorkflowGraph?: Graphs }>("libraries/doc-workflow/workflow-graph.js", {}).FMWorkflowGraph!;
+
+/** Where each page goes, in words, for the pages that do not simply go on to the next one. */
+export function pageRoutes(definition: JsonObject): Map<string, { from?: string; answer?: string; when?: string; to: string }[]> {
+  const out = new Map<string, { from?: string; answer?: string; when?: string; to: string }[]>();
+  const graph = workflowGraphs().of(definition), outcomes = new Map(asArray(definition.outcomes).map(asObject).map((outcome) => [cleanText(outcome.id), cleanText(outcome.label)]));
+  const said = (target: Target | null) => !target || target.following ? "the next page" : target.outcome ? `ends as "${outcomes.get(target.outcome) || target.outcome}"` : target.end ? "the end" : `page ${target.step}`;
+  for (const step of asArray(definition.steps).map(asObject)) {
+    const exits = graph.exits(cleanText(step.id)).filter((exit) => exit.kind !== "next" || exit.otherwise || (exit.target && !exit.target.following));
+    if (exits.length) out.set(cleanText(step.id), exits.map((exit) => exit.kind === "option" ? { from: cleanText(exit.choice), answer: cleanText(exit.label), to: said(exit.target) } : exit.kind === "rule" ? { when: cleanText(exit.when).replace(/^\{\{\s*|\s*\}\}$/g, ""), to: said(exit.target) } : { to: said(exit.target) }));
+  }
+  return out;
 }
 
 const FIELD = "doc.workflow_field", GUTTER = 12, MARGIN = 28;
@@ -89,7 +112,8 @@ export function readPages(definition: JsonObject): PageRead[] {
 // ---- Changes -----------------------------------------------------------------------------------------------------------
 
 export const PAGE_CHANGE_PROPS: JsonObject = {
-  op: { type: "string", enum: ["add_page", "set_page", "remove_page", "move_page", "add", "set", "remove", "move"] },
+  op: { type: "string", enum: ["add_page", "set_page", "remove_page", "move_page", "add", "set", "remove", "move", "route", "outcome"] },
+  option: { type: "string", description: "route: the answer it is about." }, to: { type: "string", description: "route: a page id, next or end." }, when: { type: "string", description: "route: only when this fits." }, outcome: { type: "string", description: "How the call ends." }, label: { type: "string" },
   page: { type: "string", description: "A page's id." }, id: { type: "string", description: "A line's id." },
   before: { type: "string" }, after: { type: "string" },
   title: { type: "string" }, say: { type: "string" }, find: { type: "string" }, replace: { type: "string" },
@@ -113,7 +137,7 @@ export type LineSource = (value: JsonObject) => { say: string } | { item: JsonOb
  * Applies changes, in order, to a copy of the definition. `lineFrom` turns what the model wrote for a new line into words
  * or a field (a call script's question is written its own way). Throws, naming what is wrong, before anything is saved.
  */
-export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFrom: LineSource): { definition: JsonObject; created: { change: number; id: string }[] } {
+export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFrom: LineSource, options: { outcomes?: boolean } = {}): { definition: JsonObject; created: { change: number; id: string }[] } {
   const definition = FMDocModel.deepClone(source) as JsonObject, api = editorPages(), created: { change: number; id: string }[] = [], touched = new Set<JsonObject>();
   definition.steps = asArray(definition.steps).map(asObject);
   const steps = () => definition.steps as JsonObject[];
@@ -129,6 +153,20 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
       if (holder) return { step, section, node: childrenOf(holder).find((node) => cleanText(node.id) === wanted)!, holder };
     }
     return fail(index, `there is no line "${wanted}" in it: read it again for the ids.`);
+  };
+  const graph = () => workflowGraphs().of(definition);
+  /** How a call ends, by its id or its words; new words are a new way for it to end. */
+  const outcomeBy = (words: string) => cleanText(asArray(definition.outcomes).map(asObject).find((outcome) => cleanText(outcome.id) === words || cleanText(outcome.label).toLowerCase() === words.toLowerCase())?.id);
+  const isScript = cleanText(source.purpose) === "call_script" || options.outcomes === true;
+  /** "a page id", "next" (as the pages stand) or "end", else how the call ends. */
+  const target = (index: number, change: JsonObject): Target => {
+    if (cleanText(change.outcome)) {
+      if (!isScript) fail(index, "only a call script ends with an outcome.");
+      return { outcome: outcomeBy(cleanText(change.outcome)) || graph().addOutcome(cleanText(change.outcome).slice(0, 80)) };
+    }
+    const to = cleanText(change.to);
+    if (!to) fail(index, "say where it goes: a page id, next or end.");
+    return /^(next|following)$/i.test(to) ? {} : /^(end|finish|\$finish)$/i.test(to) ? { end: true } : { step: cleanText(pageBy(index, to).id) };
   };
   const nodeFor = (value: JsonObject) => {
     const line = lineFrom(value);
@@ -172,7 +210,9 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
     if (op === "add_page") {
       const lines = asArray(change.lines).map((line) => lineFrom(asObject(line)));
       lines.forEach((line) => { if ("item" in line) declare(definition, line.item); });
-      const step = api.stepFromLines({ id: FMDocModel.generateId("page"), title: cleanText(change.title) || cleanText(asObject(change.values).title), lines });
+      const named = cleanText(change.page), free = /^[a-z][a-z0-9_]{0,59}$/i.test(named) && !steps().some((step) => cleanText(step.id) === named);
+      if (named && !free) fail(index, `"${named}" cannot be the new page's id: it is taken, or not letters, numbers and _.`);
+      const step = api.stepFromLines({ id: named || FMDocModel.generateId("page"), title: cleanText(change.title) || cleanText(asObject(change.values).title), lines });
       Object.assign(step, pageValues(asObject(change.values)));
       const beside = cleanText(change.after) || cleanText(change.before), at = beside ? steps().indexOf(pageBy(index, beside)) + (change.after ? 1 : 0) : steps().length;
       steps().splice(at, 0, step);
@@ -184,7 +224,35 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
     } else if (op === "remove_page") {
       const step = pageBy(index, change.page);
       if (steps().length < 2) fail(index, "a workflow keeps at least one page.");
-      steps().splice(steps().indexOf(step), 1);
+      // What led to it goes on to where it went, as when it is removed on the map.
+      graph().removeStep(cleanText(step.id));
+    } else if (op === "route") {
+      const at = cleanText(change.id) ? lineBy(index, change.id) : null, step = at?.step || pageBy(index, change.page), id = cleanText(step.id), to = target(index, change);
+      if (!isScript && to.step && graph().loops(id, to.step)) fail(index, "that page comes earlier: a document is filled in once, forward.");
+      if (at) {
+        // The fields are read back out of the page first: the graph changes both places an answer is stored.
+        api.syncStepFromDesign(step, asObject(step.design));
+        const choices = workflowGraphs().pageParts(step).filter((part) => part.homes && ["select", "choice_group"].includes(cleanText(part.kind)) && asArray(part.homes[0]!.options).length);
+        const choice = choices.findIndex((part) => cleanText(part.node?.id) === cleanText(change.id)), answers = choice < 0 ? [] : asArray(choices[choice]!.homes![0]!.options).map((option) => typeof option === "string" ? { label: option } : asObject(option));
+        if (choice < 0) fail(index, "only a question with one answer picked from a list decides where to go.");
+        const wanted = cleanText(change.option).toLowerCase(), option = answers.findIndex((answer) => [answer.label, answer.value, answer.id].some((value) => cleanText(value).toLowerCase() === wanted));
+        if (!wanted || option < 0) fail(index, `name one of its answers as option: ${answers.map((answer) => cleanText(answer.label || answer.value)).join(", ")}.`);
+        graph().connect(id, `option:${choice}:${option}`, to);
+      } else if (cleanText(change.when)) {
+        const when = `{{ ${cleanText(change.when).replace(/^\{\{\s*|\s*\}\}$/g, "")} }}`, same = graph().exits(id).find((exit) => exit.kind === "rule" && cleanText(exit.when).replace(/\s/g, "") === when.replace(/\s/g, ""));
+        if (to.outcome) fail(index, "a rule goes to a page or the end: give an answer the outcome instead.");
+        if (!to.step && !to.end) { if (same) graph().removeExit(id, same.id); }
+        else { const exit = same?.id || graph().addRule(id); graph().setRule(id, exit, when); graph().connect(id, exit, to); }
+      } else {
+        if (to.outcome) fail(index, "an answer ends the call with an outcome: name the question's id and its option.");
+        graph().connect(id, "next", to);
+      }
+    } else if (op === "outcome") {
+      if (!isScript) fail(index, "only a call script ends with an outcome.");
+      const known = outcomeBy(cleanText(change.outcome)), label = cleanText(change.label).slice(0, 80);
+      if (!known) { graph().addOutcome(cleanText(change.outcome).slice(0, 80) || label); return; }
+      if (change.remove === true) graph().removeOutcome(known);
+      else if (label) definition.outcomes = asArray(definition.outcomes).map(asObject).map((outcome) => cleanText(outcome.id) === known ? { ...outcome, label } : outcome);
     } else if (op === "move_page") {
       const step = pageBy(index, change.page), beside = pageBy(index, change.after || change.before);
       if (step === beside) fail(index, "name another page to put it beside.");
@@ -215,6 +283,9 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
         // Only what was named changes: what a new line would have been given by default stays as it is.
         for (const key of Object.keys(next)) if (!(key in item) && !(key in values) && !["kind", "label", "writes", "options", "required", "presentation"].includes(key)) delete next[key];
         for (const key of Object.keys(values)) if (values[key] === null) delete next[key];
+        // An answer that stays goes on to where it went.
+        const was = asArray(item.options).map(asObject);
+        if (Array.isArray(next.options)) next.options = next.options.map(asObject).map((option) => ({ ...pick(was.find((old) => cleanText(old.value) === cleanText(option.value) || cleanText(old.label) === cleanText(option.label)) || {}, ["to", "outcome"]), ...option }));
         declare(definition, next);
         const drawn = api.createFieldNode(next);
         at.node.name = cleanText(next.label) || at.node.name;
@@ -236,6 +307,7 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
     } else fail(index, `"${op}" is not a change that can be made here.`);
   });
   // The fields are read back out of each page that changed, as the editor does after every edit.
+  graph().tidyNext();
   definition.steps = steps().map((step) => touched.has(step) ? api.syncStepFromDesign(step, asObject(step.design)) : step);
   return { definition, created };
 }
