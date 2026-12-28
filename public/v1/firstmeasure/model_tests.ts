@@ -283,21 +283,23 @@ const STILLS = "model_test_stills", stillKey = (projectId: string, video: string
 const videosOf = (manifest: Json) => list(manifest.exterior_reference_videos).map(record).filter((v) => text(v.file_name));
 export async function stillsOf(projectId: string) {
   const videos = record((await one(STILLS, projectId)).videos), out: Json[] = [];
-  for (const [file, about] of Object.entries(videos).map(([k, v]) => [k, record(v)] as const)) { const stills: Json[] = []; for (let n = 0; n < Number(about.batches || 0); n++) for (const s of list((await one(STILLS, stillKey(projectId, file, n))).stills).map(record)) stills.push({ at: Number(s.at) || 0, image: Buffer.from(String(s.image), "base64") }); out.push({ file, stills, failed: about.failed ?? null }); }
+  for (const [file, about] of Object.entries(videos).map(([k, v]) => [k, record(v)] as const)) { const stills: Json[] = []; for (let n = 0; n < Number(about.batches || 0); n++) for (const s of list((await one(STILLS, stillKey(projectId, file, n))).stills).map(record)) stills.push({ at: Number(s.at) || 0, image: Buffer.from(String(s.image), "base64") }); out.push({ file, stills, failed: about.failed ?? null, length: Number(about.length) || 0 }); }
   return out;
 }
+/** What the page needs to know about stills it cut before: `cut` goes up when they are cut in another way, and then it cuts them again. */
+const cutFacts = (from: Json) => Object.fromEntries(["cut", "length", "count", "width", "height"].map((k) => [k, Math.max(0, Number(from[k]) || 0)]));
 export async function forgetStills(projectId: string) {
   for (const [file, about] of Object.entries(record((await one(STILLS, projectId)).videos))) for (let n = 0; n < Number(record(about).batches || 0); n++) await deleteInternalDocument(STILLS, stillKey(projectId, file, n)).catch(() => null);
   await deleteInternalDocument(STILLS, projectId).catch(() => null);
 }
-/** { file, n, stills } adds a batch. { file, batches } says that was all of them; { file, failed } that there are none, and why. */
+/** { file, n, stills } adds a batch. { file, batches, cut } says that was all of them, and what the page says about them (its way of cutting, length, how many, size); { file, failed } that there are none, and why. */
 export async function keepStills(projectId: string, body: Json) {
   const manifest = record(await readManifest(projectId)), file = text(body.file); if (!videosOf(manifest).some((v) => v.file_name === file)) throw bad("That is not a video of this project.");
   if (body.stills) {
     const stills = list(body.stills).map(record).map((s) => ({ at: Number(s.at) || 0, image: String(s.image ?? "") })), n = Math.floor(Number(body.n)); if (!(n >= 0 && n < 40) || !stills.length || stills.length > 12 || stills.some((s) => !/^\/9j\/[A-Za-z0-9+/]+=*$/.test(s.image) || s.image.length > 2_000_000)) throw bad("Those stills could not be read.");
     await saveInternalDocument(STILLS, stillKey(projectId, file, n), { data: { stills } }); return;
   }
-  await inTurn(`stills-${projectId}`, async () => { const videos = record((await one(STILLS, projectId)).videos); await saveInternalDocument(STILLS, projectId, { data: { videos: { ...videos, [file]: body.failed ? { failed: String(body.failed).slice(0, 300), batches: 0, at: now() } : { batches: Math.min(40, Math.max(0, Math.floor(Number(body.batches) || 0))), at: now() } } } }); });
+  await inTurn(`stills-${projectId}`, async () => { const videos = record((await one(STILLS, projectId)).videos); await saveInternalDocument(STILLS, projectId, { data: { videos: { ...videos, [file]: body.failed ? { failed: String(body.failed).slice(0, 300), batches: 0, at: now() } : { batches: Math.min(40, Math.max(0, Math.floor(Number(body.batches) || 0))), ...cutFacts(body), at: now() } } } }); });
 }
 
 const appleFor = async () => { const apple = await readAppleKeyStore().catch(() => null); return apple ? { key: apple.key, tile_version: apple.tile_version } : null; };
@@ -555,7 +557,7 @@ export function startModelTests(app: FastifyInstance) {
   // What was sent with a full exterior order, and which of its videos have had stills taken from them.
   app.get("/admin/model-tests/houses/:id/stills", async (request) => {
     const id = text(record(request.params).id), [manifest, index] = await Promise.all([readManifest(id), one(STILLS, id)]), made = record(index.videos);
-    return { ok: true, footage: { photos: list(record(manifest).elevation_photos).length, videos: videosOf(record(manifest)).map((v) => { const m = record(made[text(v.file_name)]); return { file: v.file_name, view: v.view ?? "", ready: Boolean(m.at), failed: m.failed ?? null }; }) } };
+    return { ok: true, footage: { photos: list(record(manifest).elevation_photos).length, videos: videosOf(record(manifest)).map((v) => { const m = record(made[text(v.file_name)]); return { file: v.file_name, view: v.view ?? "", ready: Boolean(m.at), failed: m.failed ?? null, ...cutFacts(m) }; }) } };
   });
   app.post("/admin/model-tests/houses/:id/stills", { bodyLimit: 16 * 1024 * 1024 }, async (request) => { await keepStills(text(record(request.params).id), record(request.body)); return { ok: true }; });
   const lineUp = async (id: string, more: Json) => { await readManifest(id); if ((await one(OPEN, `data-${id}`)).id) throw conflict("model_test_data_busy", "It is being fetched already."); await saveInternalDocument(OPEN, `data-${id}`, { data: { id: `data-${id}`, kind: "data", project_id: id, ...more, created_at: now() } }); return { ok: true }; };
