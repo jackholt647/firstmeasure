@@ -21,7 +21,7 @@
 
   const SCRIPT_SRC = String(document.currentScript?.src || '');
   /* Raise with every payroll.css or screen file edit, so no browser keeps an old one. */
-  const REV = '20261227-gp743b';
+  const REV = '20261228-gp743c';
 
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -205,12 +205,14 @@
   // ---- What a pay run pays, and where it is ----------------------------------------------------------------
 
   const payeeName = (payee) => clean(payee?.name) || clean(payee?.id) || t('someone', 'Someone');
-  const paidAs = (payee) => clean(payee?.type) === 'organization_connection' ? t('company', 'Company') : clean(payee?.type) === 'resource_group' ? t('group', 'Group') : clean(payee?.worker_type || 'employee') === 'employee' ? t('employee', 'Employee') : t('contractor', 'Contractor');
+  const paidAs = (payee) => clean(payee?.type) === 'organization_connection' ? t('company', 'Company') : clean(payee?.type) === 'resource_group' ? clean(kit()?.term?.('workforce.resource_group_singular', 'Crew')) || 'Crew' : clean(payee?.worker_type || 'employee') === 'employee' ? t('employee', 'Employee') : t('contractor', 'Contractor');
   /*
    * Which part of a pay run someone is in (payroll/payables.ts): employees and contractors are paid with payroll; bills
    * are payees paid through payables (outside companies, contractors on net-day terms). The server says which, on the
    * upcoming preview (`paid_through`) and on each drafted item (`metadata.paid_through`); anything else is payroll.
    */
+  /** What a pay run is called: its schedule, or that it is an extra one. */
+  const runName = (run) => (clean(run?.run_type) === 'off_cycle' ? t('extra_run', 'Extra pay run') : clean(obj(run?.schedule).name));
   const paidThroughOf = (item) => clean(item?.paid_through || obj(item?.metadata).paid_through) || 'payroll';
   const sectionOf = (item) => paidThroughOf(item) === 'payables' ? 'bills' : clean(obj(item?.payee).worker_type || 'employee') === 'employee' ? 'employees' : 'contractors';
   const dueOf = (item) => clean(item?.due_date || obj(item?.metadata).due_date);
@@ -369,7 +371,7 @@
       return it.busy;
     }
     const watched = () => [...new Set([...watches].flatMap((watch) => (watch.paused ? [] : watch.names)))];
-    let timer = 0;
+    let timer = 0, held = 0;
     const self = {
       orgId, branch, args,
       get:(name) => entry(name).value,
@@ -398,7 +400,9 @@
       /** One read, for code that does not draw it (a menu's list of people). */
       async once(name){ if (!entry(name).at) await read(name); return entry(name).value; },
       range(next){ if (next && (next.from !== range.from || next.through !== range.through)) { range = { from:clean(next.from), through:clean(next.through) }; read('dashboard'); } return range; },
-      soon(){ clearTimeout(timer); timer = setTimeout(() => self.reload(), 60); }
+      soon(){ if (!held) { clearTimeout(timer); timer = setTimeout(() => self.reload(), 60); } },
+      /** While a write of several steps runs (four shifts approved), nothing half done is read or shown: perform reads after. */
+      hold(on){ held = Math.max(0, held + (on ? 1 : -1)); if (held) clearTimeout(timer); }
     };
     window.addEventListener('fm:payroll:updated', self.soon);
     followAssistant(orgId);
@@ -415,6 +419,7 @@
   async function perform(work, { root = null, done = '', note = '', data = null, failed = '' } = {}){
     if (root && busy.has(root)) return null;
     if (root) { busy.add(root); root.classList.add('fmp-busy'); }
+    data?.hold?.(true);
     try {
       const result = await work();
       if (done) toast(done, note);
@@ -423,6 +428,7 @@
       toast(failed || t('not_done', 'That did not work'), clean(error?.message), false);
       return null;
     } finally {
+      data?.hold?.(false);
       if (root) { busy.delete(root); root.classList.remove('fmp-busy'); }
       // Saved is saved: whoever asked goes on now, and the screen reads the change behind them.
       Promise.resolve(data?.reload?.()).catch(() => {});
@@ -539,6 +545,8 @@
     menu:(anchor, options) => kit().menu(anchor, options),
     form:(anchor, options) => kit().form(anchor, options),
     confirm:(anchor, options) => kit().confirm(anchor, options),
+    /** Asked before something typed and not saved is let go. */
+    discard:(anchor) => kit().confirm(anchor, { title:t('discard_changes', 'Discard your changes?'), confirmLabel:t('discard', 'Discard'), tone:'danger' }),
     select:(options) => kit().select(options),
     /** A small panel at the thing it is about, for what is neither a menu nor a form. `onClick(event, handle)`. */
     pop(anchor, { html, label = '', align = 'start', onClick = null }){
@@ -583,6 +591,13 @@
   function groupWord(count){
     const [key, fallback] = count === 1 ? ['resource_group_singular', 'Crew'] : ['resource_group_plural', 'Crews'];
     return (clean(kit()?.term?.(`workforce.${key}`, fallback)) || fallback).toLowerCase();
+  }
+  /** Who a total is for, in words: "2 people, 1 crew, 1 bill". */
+  function howMany(payees, bills = 0){
+    const of = (type) => payees.filter((payee) => clean(payee?.type) === type).length;
+    const groups = of('resource_group'), companies = of('organization_connection'), people = payees.length - groups - companies;
+    return [people === 1 ? t('one_person', '1 person') : people ? t('people_count', '{count} people', { count:people }) : '', groups ? `${groups} ${groupWord(groups)}` : '',
+      companies === 1 ? t('one_company', '1 company') : companies ? t('companies_count', '{count} companies', { count:companies }) : '', bills === 1 ? t('one_bill', '1 bill') : bills ? t('bills_count', '{count} bills', { count:bills }) : ''].filter(Boolean).join(', ');
   }
   /** The branch filter's choices, or none where the organization has one branch. */
   function branchOptions(structure){
@@ -720,6 +735,8 @@
         if (!active) inner.setActive?.(false);
         if (pending) { const target = pending; pending = null; inner.show?.(target); }
         tellAssistant();
+        // What a press opens is there before the press: the panels' files come once this screen is drawn and the page is idle.
+        if (options.go) (window.requestIdleCallback || setTimeout)(() => { if (!dead) ['person', ...(ctx.can('view.review') ? ['attention'] : []), ...(ctx.can('view.reports') ? ['export'] : [])].forEach((panel) => view(panel).catch(() => {})); });
       } catch (error) {
         console.error('[payroll] a screen could not be opened', error);
         if (dead) return;
@@ -777,9 +794,9 @@
   window.FirstMatePayrollCore = {
     REV, clean, obj, arr, num, sum, esc, fill, t, tip, toast, kit,
     dayKey, addDays, mondayOf, twoWeeks, locale, dateFormat, dateLabel, dateNear, dayIn, periodLabel, timeLabel, dateTimeLabel, money, moneyShort, minus, hours, hoursShort, localInput, payeeKey,
-    kindLabel, payeeName, paidAs, paidThroughOf, sectionOf, dueOf, termsOf, termsLabel, line, runLines, runStatus, steps, runKey,
+    kindLabel, payeeName, paidAs, paidThroughOf, runName, sectionOf, dueOf, termsOf, termsLabel, line, runLines, runStatus, steps, runKey,
     ACTIONS, allows, feature, orgOf, meOf, approvalsSeen,
-    store, perform, freshEarnings, download, ui, branchWords, groupWord, branchOptions, columnsFor, viewOf,
+    store, perform, freshEarnings, download, ui, branchWords, groupWord, howMany, branchOptions, columnsFor, viewOf,
     defineView, view, mountView, ensureStyles, timesheets,
     /** The form for a payment made outside a pay run (person.js, which takes this place once it is loaded). */
     recordPayment:async (...args) => { await view('person'); return window.FirstMatePayrollCore.recordPayment(...args); },

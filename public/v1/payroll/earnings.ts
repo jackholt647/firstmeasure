@@ -1,5 +1,5 @@
 import type { PayrollPayeeRef } from "./schemas.js";
-import { asArray, asObject, cleanText, listPayrollEarningsRecords, readPayrollSchedule, type JsonObject } from "./storage.js";
+import { asArray, asObject, cleanText, listPayrollBatches, listPayrollEarningsRecords, readPayrollSchedule, type JsonObject } from "./storage.js";
 import { payrollOccurrences } from "./schedule.js";
 
 type EarningsTotals = {
@@ -111,6 +111,7 @@ function publicPayment(value: unknown) {
     batch_id: cleanText(payment.batch_id),
     status: effectivePaymentStatus(payment),
     pay_date: cleanText(payment.pay_date),
+    run_type: cleanText(payment.run_type),
     period_start: cleanText(payment.period_start),
     period_end: cleanText(payment.period_end),
     currency: cleanText(payment.currency || "USD"),
@@ -250,7 +251,10 @@ export async function myPayExtras(orgId: string, userId: string) {
   if (schedule) {
     const today = new Date().toISOString().slice(0, 10);
     const through = new Date(Date.now() + 400 * 86400000).toISOString().slice(0, 10);
-    const occurrence = payrollOccurrences(schedule, today, through)[0];
+    // A pay run that has paid them already is not their next one.
+    const runs = await listPayrollBatches(orgId, { schedule_id: scheduleId, from: today, without_entries: true }).catch(() => []);
+    const paid = new Set(runs.filter((run) => run.run_type !== "off_cycle" && run.status !== "void" && (run.status === "paid" || run.items.some((item) => item.status === "paid" && item.payee.type === payee.type && item.payee.id === payee.id))).map((run) => run.pay_date));
+    const occurrence = payrollOccurrences(schedule, today, through).find((entry) => !paid.has(entry.pay_date));
     if (occurrence) next_payment = { pay_date: occurrence.pay_date, schedule_name: cleanText(schedule.name) };
   }
   const names = new Map((await listPayRules(orgId).catch(() => [])).map((rule) => [rule.id, rule.name]));

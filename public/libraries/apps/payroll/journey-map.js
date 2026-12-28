@@ -419,6 +419,7 @@
   .jm-state.is-note{inset:12px 60px auto 60px;align-items:flex-start;padding:0}
   .jm-state.is-note .jm-state-card{max-width:420px;padding:9px 14px;font-size:12px;text-align:left}
   .jm-state.is-note .jm-state-card i{display:none}
+  .jm-state.is-low{inset:auto 64px 34px 12px;align-items:flex-end;justify-content:flex-start}
 
   .jm-scrub{position:absolute;left:12px;right:12px;bottom:12px;z-index:4;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;background:color-mix(in srgb,var(--fm-surface,#fff) 95%,transparent);box-shadow:0 10px 28px rgba(15,23,42,.16),0 0 0 1px rgba(15,23,42,.06)}
   .jm-scrub[hidden]{display:none}
@@ -494,7 +495,7 @@
     .jm-root.is-sheet-low .jm-scrub{bottom:62px}
     .jm-speed{display:none}
     .jm-legend{left:8px;top:8px}
-    .jm-state.is-note{inset:56px 8px auto 8px}
+    .jm-state.is-note{inset:56px 8px auto 8px;align-items:flex-start;justify-content:center}
     .jm-toolbar{flex-wrap:nowrap;overflow-x:auto;padding:8px;scrollbar-width:none}
     .jm-toolbar::-webkit-scrollbar{display:none}
     .jm-select,.jm-date,.jm-clear{flex:0 0 auto;max-width:170px}
@@ -646,7 +647,7 @@
       state.loading = true; state.error = '';
       root.classList.toggle('is-off', !state.day);
       drawState();
-      const params = { ...(state.shiftId ? { shift_id:state.shiftId } : { date:state.date }), tz:browserZone() };
+      const params = { ...(state.shiftId ? { shift_id:state.shiftId } : { date:state.date }), tz:clean(options.timeZone) || browserZone() };
       try {
         const data = await load(params);
         if (state.destroyed || turn !== asked) return;
@@ -691,14 +692,14 @@
     function drawState(){
       const el = $('[data-jm-state]');
       const card = (icon, title, text, retry = false) => `<div class="jm-state-card"><i class="fas ${icon}"></i><strong>${esc(title)}</strong>${text ? esc(text) : ''}${retry ? `<br><button type="button" data-jm-retry>${esc(t('retry', 'Try again'))}</button>` : ''}</div>`;
-      el.classList.remove('is-note');
+      el.classList.remove('is-note', 'is-low');
       let html = '';
       if (state.loading) html = card('fa-spinner fa-spin', t('loading', 'Loading the day…'), '');
       else if (state.error) html = card('fa-triangle-exclamation', t('load_failed', 'The day could not be loaded.'), state.error, true);
       else if (day().tracking && day().tracking.enabled === false) html = card('fa-location-crosshairs', t('disabled', 'Location tracking is off'), t('disabled_text', 'Your organization has not switched on location tracking for people on the clock. An administrator can turn it on in Settings.'));
       else if (!arr(day().people).length) html = card('fa-route', t('nobody', 'Nobody clocked in on {date}', { date:dateLabel(state.date) }), t('nobody_text', 'Pick another day.'));
       else if (!people().length) html = card('fa-filter', t('no_match', 'Nobody matches these filters'), '');
-      else if (!people().some(tracked)) { html = card('fa-route', t('no_tracks', 'No tracks on {date}', { date:dateLabel(state.date) }), t('no_tracks_text', 'Nobody shown was tracked: the timeline says why for each person.')); el.classList.add('is-note'); }
+      else if (!people().some(tracked)) { html = card('fa-route', t('no_tracks', 'No tracks on {date}', { date:dateLabel(state.date) }), t('no_tracks_text', 'Nobody shown was tracked: the timeline says why for each person.')); el.classList.add('is-note', 'is-low'); }
       else if (state.mapsFailed) { html = card('fa-map', t('map_failed', 'The map could not be loaded.'), t('map_failed_text', 'The timeline still shows the day.')); el.classList.add('is-note'); }
       el.hidden = !html;
       el.innerHTML = html;

@@ -4,6 +4,7 @@ import { ZodError, z } from "zod";
 import { appOptionEnabled, requirePlatformAuth } from "../platform/auth.js";
 import { badRequest, forbidden, PlatformError } from "../platform/errors.js";
 import { hydratedWorkforceUser } from "../workforce/service.js";
+import { registerPayRunApprovalNotices } from "./approval-notice.js";
 import { registerPayrollAutomations } from "./automations.js";
 import { PAY_CAPABILITY, TIMESHEETS_CAPABILITY } from "./capability-gates.js";
 import {
@@ -117,6 +118,7 @@ function expectedRevision(request: FastifyRequest) {
 
 export const registerPayrollApi: FastifyPluginAsync = async (app) => {
   registerPayrollAutomations();
+  registerPayRunApprovalNotices();
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) {

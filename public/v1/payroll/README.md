@@ -51,7 +51,7 @@ schedule ID, but API responses always keep them in separate sections.
 and independent contractors whose payment terms are net days, are paid
 through payables; everyone else with payroll (People's existing settings;
 nothing new is stored on people). A pay run keeps the answer on each item
-(`metadata.paid_through`, `payment_terms`, `due_date`). When the run is entered,
+(`metadata.paid_through`, `payment_terms`, `due_date`). When the run is submitted,
 each payables item becomes a bill: a payable of kind `contractor_payroll` with a
 fixed id (`payment_payable_payroll_<run>_<item>`) that lists the ledger entries
 it pays. Paying the bill wherever payables are paid (`createDisbursement`) marks

@@ -25,7 +25,7 @@
   'use strict';
   if (root.FirstMateSidePanel) return;
   const SCRIPT_SRC = String(root.document?.currentScript?.src || '');
-  const STYLE_REV = '20261227-gp743b';
+  const STYLE_REV = '20261228-gp743c';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const L = (key, fallback) => root.PlatformLanguage?.text?.('side-panel', key, fallback) ?? fallback;
   const open = new WeakMap();
@@ -45,7 +45,9 @@
     ensureStyles(doc);
     const previous = open.get(host);
     // What opened it takes the focus back; when that is gone (a column that left to make room), the row it was in does.
-    const focusBack = previous ? previous.focusBack : { el:doc.activeElement, row:doc.activeElement?.parentElement?.closest('[tabindex]') };
+    const from = doc.activeElement;
+    // In the place of another panel: the row pressed for this one, unless the press was in the panel itself.
+    const focusBack = previous && (!from || from === doc.body || previous.el.contains(from)) ? previous.focusBack : { el:from, row:from?.parentElement?.closest('[tabindex]') };
     if (previous) previous.close('replaced');
     host.classList.add('fmsp-host', 'fmsp-open');
     const el = doc.createElement('aside');
@@ -57,10 +59,11 @@
     if (options.id) el.dataset.panel = options.id;
     host.style.setProperty('--fmsp-w', `${Number(options.width) || 460}px`);
     el.innerHTML = `<div class="fmsp-grab" aria-hidden="true"></div><header class="fmsp-head"><div class="fmsp-title" data-sp-header>${options.header || ''}</div><div class="fmsp-actions" data-sp-actions>${options.actions || ''}</div><button type="button" class="fmsp-x" data-sp-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header><div class="fmsp-body" data-sp-body></div>`;
-    host.appendChild(el);
-    const body = el.querySelector('[data-sp-body]');
+    // Known before it is in the page: which side it comes in from.
     const narrow = () => host.clientWidth < NARROW;
     el.classList.toggle('narrow', narrow());
+    host.appendChild(el);
+    const body = el.querySelector('[data-sp-body]');
     const Observer = doc.defaultView?.ResizeObserver;
     const observer = Observer ? new Observer(() => el.classList.toggle('narrow', narrow())) : null;
     observer?.observe(host);

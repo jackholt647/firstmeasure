@@ -31,6 +31,7 @@
   const tip = (text) => (text ? ` data-fm-tooltip="${esc(text)}" title="${esc(text)}"` : '');
   const locale = () => globalThis.PlatformLanguage?.formatLocale?.() || undefined;
   const KINDS = { hourly:'Hourly', salary:'Salary', piece_rate:'Piece rate', commission:'Commission', reimbursement:'Reimbursement', adjustment:'Adjustment', clawback:'Clawback' };
+  const earningsCount = (count) => (count === 1 ? t('one_earning', '1 earning') : t('earnings_count', '{count} earnings', { count }));
   const kindLabel = (kind) => t(`kind_${kind}`, KINDS[kind] || clean(kind).replace(/_/g, ' '));
   function money(cents, currency = 'USD'){
     try { return new Intl.NumberFormat(locale(), { style:'currency', currency:clean(currency || 'USD').toUpperCase() }).format(num(cents) / 100); }
@@ -97,6 +98,8 @@
       .mp .mp-bad{color:var(--fm-danger,#b42318)}
       .mp .mp-row>b{flex:none;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
       .mp div.mp-row>b{margin-right:24px}
+      /* No line opens: amounts stand at the edge, with no room kept for an arrow. */
+      .mp.flat :is(div.mp-row,.mp-part>header)>b{margin-right:0}
       .mp .mp-row>i{flex:none;width:12px;color:var(--fm-text-4,#98a2b3);font-size:10px;text-align:center;transition:rotate .24s cubic-bezier(.22,.8,.24,1)}
       .mp .mp-line.open>.mp-row>i{rotate:180deg}
       .mp .mp-fold{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows .24s cubic-bezier(.22,.8,.24,1),opacity .2s ease,visibility 0s .24s}
@@ -122,6 +125,8 @@
       /* One column: what comes last cannot move anything when the forecast lands. */
       @container mp (max-width:959.98px){.mp .mp-cols>div{display:contents}.mp .mp-part[data-section="projected"]{order:1}}
       @container mp (max-width:480px){.mp .mp-wrap{padding:14px 16px 28px}.mp .mp-stats{display:grid;grid-template-columns:repeat(2,minmax(0,auto));justify-content:start;gap:14px 28px}}
+      /* Very narrow: a label may take two lines, and the amounts still stand on one line. */
+      @container mp (max-width:300px){.mp .mp-stats{gap:4px 16px}.mp .mp-stat{grid-row:span 3;grid-template-rows:subgrid}.mp .mp-stat>span{align-self:end}.mp .mp-stat:first-child>b{font-size:20px}}
       @media (prefers-reduced-motion:reduce){.mp *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
     `;
     document.head.appendChild(style);
@@ -134,6 +139,9 @@
   /** What the quiet second line ends with: where the money or the shift is, in its colour. */
   const word = (label, tone = '') => ({ label, tone });
   const factsHtml = (rows) => `<dl class="mp-facts">${rows.filter((row) => row && clean(row[1])).map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`;
+  const runName = (payment) => (clean(payment.run_type) === 'off_cycle' ? t('extra_run', 'Extra pay run') : clean(payment.schedule?.name));
+  /** A payment's reference without the day its line already names ("Direct deposit Dec 15" under Dec 15). */
+  const withoutDay = (reference, day) => (day && reference.endsWith(day) ? reference.slice(0, -day.length).replace(/[\s,\u00b7-]+$/, '') : reference);
   const plainKey = (key) => clean(key).replace(/_(cents|bps)$/, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
   function plainValue(key, value, currency){
     if (typeof value === 'boolean') return value ? t('yes', 'Yes') : t('no', 'No');
@@ -186,7 +194,7 @@
     function put(inside, columns = null){
       const chrome = options.title && window.AppChrome?.header;
       const heading = options.title && !chrome ? `<h1 class="mp-title">${esc(options.title)}</h1>` : '';
-      const page = `<div class="mp" data-my-pay${projectId ? ` data-project="${esc(projectId)}"` : ''}><div class="mp-wrap">${heading}${inside}${columns ? `<div class="mp-cols${columns.every((list) => list.some(Boolean)) ? '' : ' one'}">${columns.map((list, index) => (list.some(Boolean) ? `<div data-key="col-${index}">${list.join('')}</div>` : '')).join('')}</div>` : ''}</div></div>`;
+      const page = `<div class="mp${`${inside}${columns || ''}`.includes('data-line=') ? '' : ' flat'}" data-my-pay${projectId ? ` data-project="${esc(projectId)}"` : ''}><div class="mp-wrap">${heading}${inside}${columns ? `<div class="mp-cols${columns.every((list) => list.some(Boolean)) ? '' : ' one'}">${columns.map((list, index) => (list.some(Boolean) ? `<div data-key="col-${index}">${list.join('')}</div>` : '')).join('')}</div>` : ''}</div></div>`;
       const html = chrome ? `<div class="mp-page"><div data-key="head">${chrome({ title:options.title, icon:clean(options.icon) || 'fa-wallet', tabs:'' })}</div>${page}</div>` : page;
       if (html === drawn) return;
       drawn = html;
@@ -252,7 +260,7 @@
           rows.sort((a, b) => clean(b.entry.eligible_at).localeCompare(clean(a.entry.eligible_at)));
           if (key.startsWith('outside:')) return line({ key:`${prefix}:${key}`, title:t('already_paid', 'Already paid'), sub:[kindLabel(rows[0].entry.kind), dateLabel(rows[0].entry.eligible_at)].join(' \u00b7 '), amount:signed(rows[0].cents, currency), negative:rows[0].cents < 0 });
           if (rows.length < 4) return rows.map((row) => earning(row.entry, row.cents, prefix, false)).join('');
-          return line({ key:`${prefix}:${key}`, title:kindLabel(key), sub:t('earnings_count', '{count} earnings', { count:rows.length }), amount:signed(rows.reduce((sum, row) => sum + row.cents, 0), currency), more:() => rows.slice(0, 200).map((row) => earning(row.entry, row.cents, prefix, false)).join('') });
+          return line({ key:`${prefix}:${key}`, title:kindLabel(key), sub:earningsCount(rows.length), amount:signed(rows.reduce((sum, row) => sum + row.cents, 0), currency), more:() => rows.slice(0, 200).map((row) => earning(row.entry, row.cents, prefix, false)).join('') });
         }).join('');
       }
       const allocated = (payment) => arr(payment.allocations).map((row) => ({ entry:{ ...row, id:row.ledger_entry_id, ...obj(byId.get(clean(row.ledger_entry_id))) }, cents:num(row.amount_cents) }));
@@ -276,7 +284,7 @@
         const groups = new Map();
         for (const row of forecast) { const key = clean(row.rule_id) || clean(row.kind); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(row); }
         // Many of one rule (a salary's days) are one line; a few are said one by one.
-        return [...groups].map(([key, rows]) => (rows.length < 8 ? rows.map(forecastLine).join('') : line({ key:`projected-rule:${key}`, title:clean(rows[0].rule_name) || kindLabel(rows[0].kind), sub:t('earnings_count', '{count} earnings', { count:rows.length }), amount:money(total(rows), currency), more:() => rows.slice(0, 200).map(forecastLine).join('') }))).join('') + forecastUnresolved.map(unresolvedLine).join('');
+        return [...groups].map(([key, rows]) => (rows.length < 8 ? rows.map(forecastLine).join('') : line({ key:`projected-rule:${key}`, title:clean(rows[0].rule_name) || kindLabel(rows[0].kind), sub:earningsCount(rows.length), amount:money(total(rows), currency), more:() => rows.slice(0, 200).map(forecastLine).join('') }))).join('') + forecastUnresolved.map(unresolvedLine).join('');
       }
       const forecastPart = forecast.length || forecastUnresolved.length ? part('projected', t('projected', 'Projected'), forecastHtml(), { tooltip:projectedTip }) : '';
       const heldPart = held.length ? part('held', t('held_for_review', 'Held for review'), held.map((entry) => earning(entry, num(entry.amount_cents), 'held', false)).join(''), { tooltip:heldTip }) : '';
@@ -292,8 +300,8 @@
       const moreOf = (list, id) => (list.length > firstOf(list, id).length ? `<button type="button" class="mp-all" data-all="${esc(id)}">${esc(t('show_all_count', 'Show all {count}', { count:list.length }))}</button>` : '');
       // -- What was paid: in pay runs and outside them, one list, newest first --
       const paid = [
-        ...payments.filter((payment) => clean(payment.status) === 'paid').map((payment) => ({ at:clean(payment.pay_date), html:() => line({ key:`payment:${payment.id}`, title:dateLabel(payment.pay_date), sub:[clean(payment.schedule?.name), shortDates(payment.payment_reference)].filter(Boolean).join(' \u00b7 '), amount:money(projectId ? payment.amount_cents : payment.net_cents, payment.currency || currency), more:arr(payment.allocations).length ? () => earningsHtml(allocated(payment).filter((row) => !projectId || clean(row.entry.project_id) === projectId), `payment:${payment.id}`) : null }) })),
-        ...(projectId ? [] : arr(report.off_cycle_payments)).map((payment) => ({ at:clean(payment.paid_on), html:() => line({ key:`outside:${payment.id}`, title:dateLabel(payment.paid_on), sub:[t('paid_outside', 'Paid outside a pay run'), kindLabel(payment.kind), shortDates(payment.reference)].filter(Boolean).join(' \u00b7 '), amount:money(payment.amount_cents, payment.currency || currency) }) }))
+        ...payments.filter((payment) => clean(payment.status) === 'paid').map((payment) => ({ at:clean(payment.pay_date), html:() => line({ key:`payment:${payment.id}`, title:dateLabel(payment.pay_date), sub:[runName(payment), withoutDay(shortDates(payment.payment_reference), dateLabel(payment.pay_date))].filter(Boolean).join(' \u00b7 '), amount:money(projectId ? payment.amount_cents : payment.net_cents, payment.currency || currency), more:arr(payment.allocations).length ? () => earningsHtml(allocated(payment).filter((row) => !projectId || clean(row.entry.project_id) === projectId), `payment:${payment.id}`) : null }) })),
+        ...(projectId ? [] : arr(report.off_cycle_payments)).map((payment) => ({ at:clean(payment.paid_on), html:() => line({ key:`outside:${payment.id}`, title:dateLabel(payment.paid_on), sub:[t('paid_outside', 'Paid outside a pay run'), kindLabel(payment.kind), withoutDay(shortDates(payment.reference), dateLabel(payment.paid_on))].filter(Boolean).join(' \u00b7 '), amount:money(payment.amount_cents, payment.currency || currency) }) }))
       ].sort((a, b) => b.at.localeCompare(a.at));
       const paidPart = paid.length ? part('payments', t('paid', 'Paid'), firstOf(paid, 'payments').map((row) => row.html()).join('') + moreOf(paid, 'payments'), { sub:result.truncated ? t('truncated', 'Showing your newest records.') : '' }) : '';
 
@@ -311,7 +319,7 @@
       const waiting = earned.filter((entry) => num(entry.remaining_cents) && !(commissions && isCommission(entry))).map((entry) => ({ entry, cents:num(entry.remaining_cents) }));
       const billed = (payment) => (clean(payment.paid_through) === 'payables' ? (payment.due_date ? t('billed_due', 'Billed, due {date}', { date:dateLabel(payment.due_date) }) : t('billed', 'Billed')) : clean(payment.status) === 'run' ? t('being_paid', 'Being paid') : t('in_a_pay_run', 'In a pay run'));
       const owedParts = [
-        ...open.map((payment) => part('owed', dateLabel(payment.pay_date, { weekday:true }), earningsHtml(allocated(payment), `run:${payment.id}`), { key:`run:${payment.id}`, sub:[billed(payment), clean(payment.schedule?.name)].filter(Boolean).join(' \u00b7 '), total:signed(payment.net_cents, payment.currency || currency) })),
+        ...open.map((payment) => part('owed', dateLabel(payment.pay_date, { weekday:true }), earningsHtml(allocated(payment), `run:${payment.id}`), { key:`run:${payment.id}`, sub:[billed(payment), runName(payment)].filter(Boolean).join(' \u00b7 '), total:signed(payment.net_cents, payment.currency || currency) })),
         waiting.length ? part('owed', t('waiting_pay_run', 'Waiting for a pay run'), earningsHtml(waiting, 'waiting'), { key:'waiting', total:signed(waiting.reduce((sum, row) => sum + row.cents, 0), currency) }) : ''
       ];
       const unresolved = arr(result.unresolved);

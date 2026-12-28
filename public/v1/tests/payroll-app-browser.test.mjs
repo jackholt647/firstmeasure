@@ -13,6 +13,10 @@ const openRun = async (page, id) => { const back = run(page).getByRole('button',
 const row = (page, name) => run(page).getByRole('row', { name:new RegExp(`^${name}`) });
 /** The button that takes a step, by what it does: draft, approve (it yourself), accept or reject (you were asked), run (submitted), paid, rest. */
 const does = (page, act) => run(page).locator(`[data-do="${act}"]`);
+// The next step takes no press within 0.8 s of the last one: a double click is one step.
+const press = async (page, id) => { await does(page, id).waitFor(); await page.waitForTimeout(850); await does(page, id).click(); };
+/** The step after the one just pressed, pressed on purpose: a second press within 0.8 s is an impatient one and is not taken. */
+const next = async (page, act) => { await does(page, act).waitFor(); await page.waitForTimeout(850); await does(page, act).click(); };
 const step = (page) => run(page).locator('[data-step][aria-current="step"]');
 const WEEKLY = 'weekly~2026-12-18', MONTHLY = 'monthly~2026-12-31', PAID = 'weekly~2026-12-11';
 
@@ -49,7 +53,7 @@ test('payroll app: every pay run, coming and past, and who is in the next one', 
     await shoot(page, `pay-run-preview-${suffix}`);
 
     // Drafting fixes who is in it, once; what could not be worked out is said, not paid as zero.
-    await does(page, 'draft').click();
+    await press(page, 'draft');
     await called(page, 'payroll.batch.create', { schedule_id:'weekly', pay_date:'2026-12-18' });
     await does(page, 'approve').waitFor();
     assert.equal((await callsOf(page, 'payroll.batch.create')).length, 1);
@@ -84,7 +88,7 @@ test('payroll app: a pay run waiting for its approvers is approved, exported, su
     await story.waitFor({ state:'detached' });
 
     // The last approval makes it final.
-    await does(page, 'accept').click();
+    await press(page, 'accept');
     await called(page, 'payroll.batch.decide', { decision:'approve' }, 'run_monthly');
     await called(page, 'payroll.batch.action', { action:'finalize' }, 'run_monthly');
     await does(page, 'run').waitFor();
@@ -99,9 +103,9 @@ test('payroll app: a pay run waiting for its approvers is approved, exported, su
     await called(page, 'payroll.artifact.generate', { type:'gusto_employees', batch_id:'run_monthly', format:'csv' });
     await closePanel(page);
 
-    await does(page, 'run').click();
+    await press(page, 'run');
     await called(page, 'payroll.batch.action', { action:'run' }, 'run_monthly');
-    await does(page, 'paid').click();
+    await next(page, 'paid');
     await page.getByRole('textbox', { name:/Payment reference/ }).fill('GUSTO-5000');
     await submit(page, 'Mark paid');
     await called(page, 'payroll.batch.action', { action:'paid', payment_reference:'GUSTO-5000' }, 'run_monthly');
@@ -115,8 +119,8 @@ test('payroll app: a pay run waiting for its approvers is approved, exported, su
 test('payroll app: a draft is approved by yourself or by who you ask, reopened, worked out again and voided', () => withBrowser(async (browser) => {
   const { page, errors, close } = await openApp(browser, 'manager', { width:1440, height:900 });
   const more = async (name) => { await run(page).getByRole('button', { name:'More', exact:true }).click(); await choose(page, name); };
-  await does(page, 'draft').click();
-  await does(page, 'approve').click();
+  await press(page, 'draft');
+  await next(page, 'approve');
   await does(page, 'run').waitFor();
   assert.deepEqual((await callsOf(page, 'payroll.batch.action')).map((call) => call.input.action), ['submit_approval', 'approve', 'finalize'], 'approving it yourself is all three');
   assert.deepEqual((await callsOf(page, 'payroll.batch.action'))[0].input.approvers, [{ user_id:'owner' }]);
@@ -138,7 +142,7 @@ test('payroll app: a draft is approved by yourself or by who you ask, reopened, 
   await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name:'Reopen', exact:true }).click();
   await does(page, 'approve').waitFor();
   await page.evaluate(() => { refuse['payroll.batch.action'] = 'Payroll is locked.'; });
-  await does(page, 'approve').click();
+  await press(page, 'approve');
   await page.waitForFunction(() => toasts.some((toast) => toast[1] === 'Payroll is locked.' && toast[2] === false));
   await does(page, 'approve').waitFor();
   assert.equal(await does(page, 'run').count(), 0);
@@ -157,12 +161,12 @@ test('payroll app: a draft is approved by yourself or by who you ask, reopened, 
 
 test('payroll app: with approval turned off a pay run goes draft, submitted, paid, and the setting saves', () => withBrowser(async (browser) => {
   const { page, errors, close } = await openApp(browser, 'manager', { width:1440, height:900 }, { adjust(data){ data.approvalRequired = false; } });
-  await does(page, 'draft').click();
+  await press(page, 'draft');
   await does(page, 'run').waitFor();
   assert.deepEqual(await run(page).locator('[data-step]').evaluateAll((steps) => steps.map((entry) => entry.dataset.step)), ['draft', 'enter', 'paid'], 'no approval step');
   assert.match(await step(page).getAttribute('data-fm-tooltip'), /^Export it, /);
   await shoot(page, 'pay-run-no-approval-desktop');
-  await does(page, 'run').click();
+  await next(page, 'run');
   await run(page).getByRole('button', { name:'Mark Ana Lopez paid' }).click();
   await submit(page, 'Mark paid');
   await called(page, 'payroll.batch.item.update', { item_id:'new_ana', status:'paid' }, 'run_new');

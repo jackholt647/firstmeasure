@@ -231,8 +231,10 @@
       } else if (id === 'approve') {
         await take(run, GUESS.approve(run), async () => { await send(batch.id, 'submit_approval', { approvers:[{ user_id:me }] }); await send(batch.id, 'approve'); return send(batch.id, 'finalize'); });
       } else if (id === 'ask') {
-        const people = arr(obj(await data.once('directory')).users).filter((user) => clean(user.id));
-        const values = await ui.form(anchor, { title:t('ask_approval', 'Ask someone to approve'), submitLabel:t('ask', 'Ask'), choices:{ id:'approvers', label:t('who_approves', 'Who approves'), items:people.map((user) => ({ id:user.id, label:clean(user.name) || user.id })), value:[], min:1 } });
+        // Who can sign in, those with Payroll first; someone without it can be asked, and the button says what they miss.
+        const everyone = arr(obj(await data.once('directory')).users).filter((user) => clean(user.id)), known = everyone.some((user) => user.opens_payroll !== undefined);
+        const people = known ? everyone.filter((user) => user.opens_payroll !== undefined).sort((a, b) => num(b.opens_payroll) - num(a.opens_payroll)) : everyone;
+        const values = await ui.form(anchor, { title:t('ask_approval', 'Ask someone to approve'), submitLabel:t('ask', 'Ask'), choices:{ id:'approvers', label:t('who_approves', 'Who approves'), items:people.map((user) => ({ id:user.id, label:clean(user.name) || user.id, ...(user.opens_payroll === false ? { quiet:true, tooltip:t('approver_no_app', 'Does not have Payroll yet: turn it on in People, App experience') } : {}) })), value:[], min:1 } });
         if (values) await take(run, { ...batch, approval:{ status:'pending', requested_approvers:values.approvers.map((user_id) => ({ user_id, name:clean(people.find((user) => user.id === user_id)?.name) })), decisions:[] } }, () => send(batch.id, 'submit_approval', { approvers:values.approvers.map((user_id) => ({ user_id })) }));
       } else if (id === 'accept') {
         await take(run, GUESS.accept(run, me), async () => {
@@ -394,12 +396,7 @@
       // One flag for each kind of problem; several of one kind are settled one by one in the person's own panel.
       const flags = (line) => [...new Map((wrong.get(line.id) || []).map((item) => [item.kind, item])).values()];
       const flagHtml = (item, line) => { const { label, ...words } = core.problem(item), same = wrong.get(line.id).filter((other) => other.kind === item.kind).length; return ui.flag({ ...words, label:same > 1 ? `${label} ${same}` : label, attrs:`data-problem="${esc(item.id)}"${same > 1 ? ' data-several' : ''}` }); };
-      const howMany = (rows) => {
-        const paid = rows.filter((line) => line.section !== 'bills'), bills = rows.length - paid.length, of = (type) => paid.filter((line) => clean(line.payee.type) === type).length;
-        const groups = of('resource_group'), companies = of('organization_connection'), people = paid.length - groups - companies;
-        return [people === 1 ? t('one_person', '1 person') : people ? t('people_count', '{count} people', { count:people }) : '', groups ? `${groups} ${core.groupWord(groups)}` : '',
-          companies === 1 ? t('one_company', '1 company') : companies ? t('companies_count', '{count} companies', { count:companies }) : '', bills === 1 ? t('one_bill', '1 bill') : bills ? t('bills_count', '{count} bills', { count:bills }) : ''].filter(Boolean).join(', ');
-      };
+      const howMany = (rows) => { const paid = rows.filter((line) => line.section !== 'bills'); return core.howMany(paid.map((line) => line.payee), rows.length - paid.length); };
       // A bill says where it is beside its tick; everyone else has only the tick.
       const stateWidth = lines.some((line) => line.section === 'bills' && line.status !== 'paid') && !OPEN.includes(run.status.key) ? 132 : 56;
       const declared = [
@@ -652,6 +649,7 @@
     }
 
     // -- Clicks --
+    let pressed = { id:'', at:0 };
     function onClick(event){
       const row = event.target.closest('[data-run]');
       if (row) { choose(row.dataset.run); return; }
@@ -661,7 +659,13 @@
       const item = event.target.closest('[data-item]');
       if (item && run) { markPaid(run, item, item.dataset.item); return; }
       const step = event.target.closest('[data-do]');
-      if (step && run) { act(step.dataset.do, run, step); return; }
+      if (step && run) {
+        // The next step stands where the last one was: an impatient second press is not a press of it.
+        const { id, at } = pressed, now = Date.now();
+        pressed = { id:step.dataset.do, at:now };
+        if (event.detail && id !== step.dataset.do && now - at < 800) { pressed.id = id; return; }
+        act(step.dataset.do, run, step); return;
+      }
       const button = event.target.closest('[data-act]');
       if (!button || button.closest('.fmsp')) return;
       const id = button.dataset.act;

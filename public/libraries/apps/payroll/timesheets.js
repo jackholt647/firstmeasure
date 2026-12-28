@@ -276,8 +276,8 @@
     // -- What is shown --
 
     const viewData = () => core.viewOf('timesheets', ctx.data.get('views'));
-    /** The layouts there are, or those the view (data) offers, in its order. */
-    const offered = (list) => { const named = arr(viewData().layouts); return named.length ? named.map((id) => list.find((entry) => entry.id === id)).filter(Boolean) : list; };
+    /** The layouts there are, or those the view (data) offers, in its order. One another library adds (the map) says itself when it is there. */
+    const offered = (list) => { const named = arr(viewData().layouts); return named.length ? [...named.map((id) => list.find((entry) => entry.id === id)), ...list.filter((entry) => entry.entry && !named.includes(entry.id))].filter(Boolean) : list; };
     const layouts = () => (!all ? [] : offered([{ id:'week', label:t('ts_week', 'Week'), icon:'fa-table-cells' }, { id:'list', label:t('ts_list', 'List'), icon:'fa-list' }, ...core.timesheets.views(all).map((entry) => ({ id:clean(entry.id), label:clean(entry.label) || clean(entry.id), icon:clean(entry.icon) || 'fa-layer-group', entry }))]));
     const layoutNow = () => { const wanted = layout || clean(viewData().default_layout); return layouts().find((entry) => entry.id === wanted) || layouts()[0] || { id:'week' }; };
     const inView = () => { const text = query.toLowerCase(); return arr(views).filter((view) => !text || `${view.name} ${clean(view.shift.project?.title)}`.toLowerCase().includes(text)); };
@@ -288,13 +288,16 @@
     const payeeOf = (row) => ({ type:'organization_user', id:row.user, name:row.name });
 
     const figure = (cents, currency) => (num(cents) ? esc(money(cents, currency)) : `<span class="fmp-muted">${esc(money(0, currency))}</span>`);
+    // Hours paid by the week are worked out once the week is over (overtime needs all of it): until then, not $0.00.
+    const notYet = (row, pay) => row.approved > 0 && !num(pay.earned_cents) && core.dayKey() <= addDays(week, 6);
+    const NOT_YET = () => t('ts_earned_not_yet', 'Worked out when the week ends');
     function earnedHtml(row){
       if (payError) return `<span class="fmp-muted"${tip(payError)}>\u2014</span>`;
       if (!pays) return '<i class="fmp-ts-wait" aria-hidden="true"></i>';
       const pay = payOf(row.user), problems = problemsOf(pay);
       if (problems.length) return ui.flag({ label:t('ts_no_amount', 'No amount'), icon:'fa-circle-question', attrs:`data-ts-act="pay" data-row="${esc(row.id)}"`, tooltip:problems.map((problem) => [clean(problem.rule_name), clean(problem.reason)].filter(Boolean).join(': ')).join('\n') });
       if (!pay.worked_out) return row.approved > 0 ? ui.flag({ label:t('ts_no_rate', 'No rate'), icon:'fa-circle-question', attrs:`data-ts-act="pay" data-row="${esc(row.id)}"`, tooltip:t('ts_no_hourly_pay', 'No hourly pay set up') }) : '<span class="fmp-muted">\u2014</span>';
-      return figure(pay.earned_cents, pay.currency);
+      return notYet(row, pay) ? `<span class="fmp-muted"${tip(NOT_YET())}>\u2014</span>` : figure(pay.earned_cents, pay.currency);
     }
     function owedHtml(row){
       const pay = payOf(row.user);
@@ -327,9 +330,9 @@
       { id:'person', label:t('person', 'Person'), lead:true, sortable:true, value:(view) => view.name, render:(view) => ui.person({ type:'organization_user', id:view.user, name:view.name }), total:(rows) => esc(rows.length === 1 ? t('ts_one_shift', '1 shift') : t('ts_shift_count', '{count} shifts', { count:rows.length })) },
       { id:'day', label:t('day', 'Day'), sortable:true, min:104, priority:1, value:(view) => view.at, render:(view) => esc(dateLabel(view.day, { weekday:true })) },
       { id:'span', label:t('in_out', 'In \u2013 out'), min:150, priority:1, render:(view) => esc(spanOf(view)) },
-      { id:'break', label:t('break', 'Break'), type:'number', min:64, priority:6, value:(view) => num(view.shift.break_seconds), render:(view) => (num(view.shift.break_seconds) ? esc(hm(view.shift.break_seconds)) : '') },
+      { id:'break', label:t('break', 'Break'), type:'number', min:64, priority:6, value:(view) => num(view.shift.break_seconds), render:(view) => (num(view.shift.break_seconds) ? esc(hm(view.shift.break_seconds)) : '<span class="fmp-muted">\u2013</span>') },
       { id:'worked', label:t('worked', 'Worked'), type:'number', main:true, sortable:true, min:76, value:(view) => view.seconds, render:(view) => (view.state === 'active' ? esc(t('ts_now', 'Now')) : esc(hm(view.seconds))), total:(rows) => esc(hm(hoursOf(rows))) },
-      { id:'project', label:t('project', 'Project'), min:150, priority:5, hideEmpty:true, value:(view) => clean(view.shift.project?.title), render:(view) => `<span${tip(clean(view.shift.project?.title))}>${esc(clean(view.shift.project?.title))}</span>` },
+      { id:'project', label:t('project', 'Project'), min:150, width:'minmax(150px,2.2fr)', priority:5, hideEmpty:true, value:(view) => clean(view.shift.project?.title), render:(view) => `<span${tip(clean(view.shift.project?.title))}>${esc(clean(view.shift.project?.title))}</span>` },
       { id:'far', label:t('ts_from_job', 'From the job'), min:88, priority:7, hideEmpty:true, value:(view) => (view.shift.far_from_job ? 1 : 0), render:farHtml },
       // Its group already says where a shift is; this is what else there is to say.
       { id:'note', label:t('note', 'Note'), min:150, priority:2, hideEmpty:true, value:noteOf, render:(view) => `<span${tip(noteOf(view))}>${esc(noteOf(view))}</span>` }
@@ -383,8 +386,10 @@
       if (!more) { more = document.createElement('div'); more.className = 'fmp-ts-more'; more.innerHTML = ui.button({ label:t('ts_earlier_weeks', 'Earlier weeks'), icon:'fa-clock-rotate-left', tone:'quiet', attrs:'data-ts-act="more"' }); main.appendChild(more); }
       more.hidden = !views;
     }
+    /* It says Approved and leaves once its shifts are approved; another week or view just shows its own. */
+    let approveFor = '', swift = false;
     function approveButton(count){
-      return ui.button({ label:count ? t('ts_approve_count', 'Approve {count}', { count }) : t('approved', 'Approved'), icon:count ? 'fa-check-double' : 'fa-check', tone:`primary fmp-ts-approve${count ? '' : ' gone'}`, attrs:`data-ts-act="approve-all"${count ? '' : ' tabindex="-1"'}` });
+      return ui.button({ label:count ? t('ts_approve_count', 'Approve {count}', { count }) : t('approved', 'Approved'), icon:count ? 'fa-check-double' : 'fa-check', tone:`primary fmp-ts-approve${count ? '' : ' gone'}${swift ? ' swift' : ''}`, attrs:`data-ts-act="approve-all"${count ? '' : ' tabindex="-1"'}` });
     }
     function drawTools(){
       if (!all) { part('tools').hidden = true; part('foot').hidden = true; return; }
@@ -395,6 +400,8 @@
       const owing = markPaid && pays ? rowsOf(inView(), false).filter((row) => owes(payOf(row.user))) : [];
       const back = earlier ? t('ts_week_before_waiting', 'The week before: {count} to approve', { count:earlier }) : t('ts_week_before', 'The week before');
       part('tools').classList.toggle('list', now.id === 'list');
+      const place = `${week}|${now.id}`;
+      if (approveFor !== place) { approveFor = place; swift = true; } else if (count) swift = false;
       const paid = owing.length && !isExt ? ui.button({ label:t('ts_mark_paid_amount', 'Mark {amount} paid', { amount:money(core.sum(owing, (row) => payOf(row.user).owed_cents), payOf(owing[0].user).currency) }), icon:'fa-money-check-dollar', tone:'fmp-ts-paid', attrs:'data-ts-act="paid-all"', collapse:true }) : '';
       ui.patch(part('tools'), [
         `<div class="fmp-ts-week" role="group" aria-label="${esc(t('ts_dates', 'Dates'))}">
@@ -413,6 +420,7 @@
         paid,
         approveButton(isExt ? 0 : count)
       ].join(''));
+      part('foot').classList.toggle('swift', swift);
       part('foot').classList.toggle('open', !!paid || (!isExt && count > 0));
       ui.patch(part('foot'), `${paid}${approveButton(isExt ? 0 : count)}`);
       fitTools();
@@ -474,6 +482,8 @@
     const rowFor = (id) => rowsOf(arr(views), !all).find((row) => row.id === id) || null;
     const viewFor = (id) => arr(views).find((view) => view.id === id) || null;
     const draftOf = (id) => { if (!drafts.has(id)) drafts.set(id, { mode:'', claim:{} }); return drafts.get(id); };
+    /** Something was typed for a shift and not saved. */
+    const typed = () => [...drafts.values()].some((draft) => ['in', 'out', 'break', 'note', 'why'].some((name) => draft[name] !== undefined) || ['out', 'note'].some((name) => draft.claim[name] !== undefined));
     const routeKey = (row, day) => (row ? `${row}${day ? `~${day}` : ''}` : '');
 
     function open(row, day = '', shift = ''){
@@ -491,9 +501,19 @@
       if (opened?.row !== row || opened?.day !== day) { wide.clear(); if (day) arr(known?.days.get(day)?.views).forEach((view) => wide.add(view.id)); }
       if (shift) wide.add(shift);
       opened = { row, day, shift, name };
-      if (panel?.isOpen()) { panel.header(panelHead(), name); draw(); return; }
+      if (panel?.isOpen()) {
+        // Another day pressed in the list: closing goes back to that one.
+        const from = document.activeElement;
+        if (from && from !== document.body && !panel.el.contains(from)) Object.assign(panel.focusBack, { el:from, row:from.parentElement?.closest('[tabindex]') });
+        panel.header(panelHead(), name); draw(); return;
+      }
       panel = ctx.panel({ id:'timesheet', label:name || t('timesheets', 'Timesheets'), width:480, header:panelHead(),
         mount(body){ body.classList.add('fmp-in-panel', 'fmp-ts-panel'); ui.patch(body, panelHtml()); return {}; },
+        canClose(_reason, self){
+          if (!typed()) return true;
+          ui.discard(self.el.querySelector('[data-sp-close]')).then((yes) => { if (yes) { drafts.clear(); self.close('close'); } });
+          return false;
+        },
         onClose(reason){
           panel = null; opened = null; drafts.clear(); wide.clear();
           if (reason === 'host') return;
@@ -517,7 +537,7 @@
       if (payError) return `<div class="fmp-ts-pay"><span class="fmp-muted">${esc(payError)}</span></div>`;
       if (flag) return `<div class="fmp-ts-pay">${ui.flag({ label:problemsOf(pay).length ? clean(problemsOf(pay)[0].reason) || t('ts_not_worked_out', 'Could not be worked out') : t('ts_no_hourly_pay', 'No hourly pay set up'), icon:'fa-circle-question', attrs:`data-ts-act="pay" data-row="${esc(row.id)}"` })}</div>`;
       if (!pay.worked_out) return '';
-      return `<div class="fmp-ts-pay"><button type="button" class="fmp-ts-figures" data-ts-act="pay" data-row="${esc(row.id)}"${tip(t('ts_see_pay', 'See their pay'))}>${ui.figure({ label:t('ts_earned_week', 'Earned this week'), value:money(pay.earned_cents, pay.currency) })}${ui.figure({ label:t('ts_owed', 'Owed for hours'), value:money(pay.owed_cents, pay.currency) })}</button>${markPaid && owes(pay) ? ui.button({ label:t('ts_mark_paid', 'Mark paid'), attrs:`data-ts-act="paid" data-row="${esc(row.id)}"`, tooltip:t('ts_mark_paid_tip', 'Record that you paid what they are owed for hours.') }) : ''}</div>`;
+      return `<div class="fmp-ts-pay"><button type="button" class="fmp-ts-figures" data-ts-act="pay" data-row="${esc(row.id)}"${tip(t('ts_see_pay', 'See their pay'))}>${ui.figure({ label:t('ts_earned_week', 'Earned this week'), ...(notYet(row, pay) ? { value:'\u2014', tooltip:NOT_YET() } : { value:money(pay.earned_cents, pay.currency) }) })}${ui.figure({ label:t('ts_owed', 'Owed for hours'), value:money(pay.owed_cents, pay.currency) })}</button>${markPaid && owes(pay) ? ui.button({ label:t('ts_mark_paid', 'Mark paid'), attrs:`data-ts-act="paid" data-row="${esc(row.id)}"`, tooltip:t('ts_mark_paid_tip', 'Record that you paid what they are owed for hours.') }) : ''}</div>`;
     }
     const reveal = (on, inner, cls = '') => `<div class="fmp-ts-reveal${on ? ' open' : ''}${cls}"${on ? '' : ' inert'}><div>${inner}</div></div>`;
     function shiftHtml(view, many){
@@ -564,9 +584,11 @@
       return `${stripHtml(blank, from, { day:opened.day, act:'pick-day' })}
         ${row && all ? payLine(row) : ''}
         ${list.length ? `<ul class="fmp-ts-shifts">${list.map((view) => shiftHtml(view, many)).join('')}</ul>` : ui.state({ icon:'fa-business-time', title:t('ts_no_hours_week', 'No hours this week') })}
-        <div class="fmp-ts-panel-foot${bulk.length && !list.some((view) => drafts.get(view.id)?.mode) ? ' open' : ''}">${ui.button({ label:bulk.length > 1 ? t('ts_approve_count', 'Approve {count}', { count:bulk.length }) : bulk.length ? t('approve', 'Approve') : t('approved', 'Approved'), icon:bulk.length ? 'fa-check-double' : 'fa-check', tone:'primary', attrs:'data-ts-act="approve-scope"' })}</div>`;
+        <div class="fmp-ts-panel-foot${panelSwift ? ' swift' : ''}${bulk.length && !list.some((view) => drafts.get(view.id)?.mode) ? ' open' : ''}">${ui.button({ label:bulk.length > 1 ? t('ts_approve_count', 'Approve {count}', { count:bulk.length }) : bulk.length ? t('approve', 'Approve') : t('approved', 'Approved'), icon:bulk.length ? 'fa-check-double' : 'fa-check', tone:'primary', attrs:'data-ts-act="approve-scope"' })}</div>`;
     }
-    function drawPanel(){ panel.header(panelHead(), rowFor(opened.row)?.name); ui.patch(panel.body, panelHtml()); }
+    // Like the button above the list: somebody else's shift never looks as if it was just approved.
+    let panelOf = '', panelSwift = false;
+    function drawPanel(){ const now = `${opened.row}|${opened.day || ''}`; panelSwift = panelOf !== now; panelOf = now; panel.header(panelHead(), rowFor(opened.row)?.name); ui.patch(panel.body, panelHtml()); }
 
     // -- Doing --
 
@@ -621,7 +643,10 @@
       const time = (name, before_) => (draft[name] === undefined || draft[name] === clock.input(before_) ? clean(before_) : clock.iso(draft[name]));
       const from = time('in', shift.clocked_in_at), to = time('out', shift.clocked_out_at);
       if (!from || !to) { core.toast(t('ts_times_needed', 'Set when it started and ended.'), '', false); return; }
-      const pause = draft.break === undefined ? num(shift.break_seconds) : Math.max(0, Math.round(num(draft.break) * 60)), note = clean(draft.note);
+      // Letters leave a number field empty: they are not a shift without a break.
+      const minutes = host.querySelector(`[data-ts-field="break"][data-id="${CSS.escape(view.id)}"]`);
+      if (minutes?.validity.badInput || num(draft.break) < 0) { minutes?.focus(); core.toast(t('ts_break_minutes_needed', 'Enter the break in minutes.'), '', false); return; }
+      const pause = draft.break === undefined ? num(shift.break_seconds) : Math.round(num(draft.break) * 60), note = clean(draft.note);
       const done = await write([view.user], async () => settle(view.id, await api().timesheets.update(orgId, view.id, { expected_revision:num(shift.revision), clocked_in_at:from, clocked_out_at:to, break_seconds:pause, ...(note ? { manager_note:note } : {}) })) ?? true);
       if (done !== null) { drafts.delete(view.id); draw(); }
     }

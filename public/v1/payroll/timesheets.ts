@@ -1,6 +1,6 @@
 import { badRequest, conflict } from "../platform/errors.js";
 import { readDocument, listDocuments } from "../platform/storage.js";
-import { resolveOrganizationTimezone, zonedInstant } from "../platform/timezone.js";
+import { resolveOrganizationTimezone, zonedInstant, zonedParts } from "../platform/timezone.js";
 import {
   listCrewTimeShifts,
   patchCrewTimeShift,
@@ -8,6 +8,7 @@ import {
   setCrewTimeShiftApproval
 } from "../workforce/crew_storage.js";
 import { asObject, cleanText, type JsonObject } from "./storage.js";
+import { LONGEST_SHIFT_SECONDS } from "../workforce/clock-out-review.js";
 import { distanceMeters, eventLocation, projectLocation } from "./time-clock-sources.js";
 
 function projectTitle(documentValue: unknown) {
@@ -106,6 +107,11 @@ function validateCorrection(shift: JsonObject, input: JsonObject) {
     throw badRequest("time_shift_range_invalid", "Clock-out time must be after clock-in time.");
   }
   const elapsedSeconds = Math.floor((endMs - startMs) / 1000);
+  // A mistyped day or year would be paid as hours. What the clock itself recorded may still be saved with a note.
+  if (startMs !== Date.parse(cleanText(shift.clocked_in_at)) || endMs !== Date.parse(cleanText(shift.clocked_out_at))) {
+    if (endMs > Date.now()) throw badRequest("clock_out_in_future", "The shift cannot end in the future.");
+    if (elapsedSeconds > LONGEST_SHIFT_SECONDS) throw badRequest("time_shift_too_long", "A shift cannot be longer than 24 hours. Check the day.");
+  }
   const breakSeconds = Math.max(0, Math.round(Number(input.break_seconds ?? shift.break_seconds ?? 0)));
   if (!Number.isFinite(breakSeconds) || breakSeconds >= elapsedSeconds) {
     throw badRequest("time_shift_break_invalid", "Break time must be shorter than the shift.");
@@ -144,16 +150,29 @@ export async function approvePayrollTimesheet(orgId: string, shiftId: string, in
   return approved;
 }
 
+/** The days Timesheets and payroll.attention look at for hours that wait: Monday last week through Sunday this week, in the organization's time zone. */
+export async function waitingWeeks(orgId: string) {
+  const now = zonedParts(new Date(), await resolveOrganizationTimezone(orgId, "default").catch(() => "UTC") || "UTC");
+  const today = Date.UTC(now.year, now.month - 1, now.day), day = 86_400_000;
+  const monday = today - ((new Date(today).getUTCDay() + 6) % 7) * day;
+  const key = (value: number) => new Date(value).toISOString().slice(0, 10);
+  return { from: key(monday - 7 * day), through: key(monday + 6 * day) };
+}
+
 /**
- * Approves every shift waiting in some days, except those the caller keeps back: "approve everyone except shifts over
+ * Approves every shift waiting in some days (none given: the weeks payroll.attention lists), except those the caller keeps back: "approve everyone except shifts over
  * 12 hours" is one operation, not one per shift. A shift waits when it ended and was neither approved nor rejected.
- * What is not approved is answered with the reason; a shift that fails never stops the others.
+ * What is not approved is answered with the reason; a shift that fails never stops the others. Shifts of the same people
+ * that wait on other days of those weeks are counted, so "all of them" is never said when it was not all.
  */
-export async function approveWaitingTimesheets(orgId: string, input: { from: string; through: string; user_ids?: string[]; except_ids?: string[]; max_hours?: number }, actorUserId: string, manageable: (userId: string) => boolean) {
+export async function approveWaitingTimesheets(orgId: string, input: { from?: string; through?: string; user_ids?: string[]; except_ids?: string[]; max_hours?: number }, actorUserId: string, manageable: (userId: string) => boolean) {
   const people = new Set(input.user_ids || []), except = new Set(input.except_ids || []);
-  const waiting = (await listCrewTimeShifts(orgId, { from: `${input.from}T00:00:00.000Z`, through: `${input.through}T23:59:59.999Z`, status: "closed", events: false, limit: 10_000 }))
+  const weeks = await waitingWeeks(orgId), from = input.from || weeks.from, through = input.through || weeks.through;
+  const day = (shift: JsonObject) => cleanText(shift.clocked_in_at).slice(0, 10);
+  const all = (await listCrewTimeShifts(orgId, { from: `${from < weeks.from ? from : weeks.from}T00:00:00.000Z`, through: `${through > weeks.through ? through : weeks.through}T23:59:59.999Z`, status: "closed", events: false, limit: 10_000 }))
     .map(asObject).filter((shift) => !["approved", "rejected"].includes(cleanText(shift.approval_status)))
     .filter((shift) => (!people.size || people.has(cleanText(shift.user_id))) && manageable(cleanText(shift.user_id)));
+  const waiting = all.filter((shift) => day(shift) >= from && day(shift) <= through);
   const names = new Map((waiting.length ? await listDocuments(orgId, "users") : []).map((row) => [cleanText(row.id), cleanText(asObject(row.data).name || asObject(row.data).email)]));
   const approved: JsonObject[] = [], left: JsonObject[] = [];
   for (const shift of waiting) {
@@ -164,7 +183,7 @@ export async function approveWaitingTimesheets(orgId: string, input: { from: str
     try { await approvePayrollTimesheet(orgId, line.id, { expected_revision: Number(shift.revision || 0) }, actorUserId); approved.push(line); }
     catch (error) { left.push({ ...line, reason: cleanText((error as Error)?.message) || "It could not be approved." }); }
   }
-  return { approved_count: approved.length, approved_seconds: approved.reduce((sum, line) => sum + Number(line.worked_seconds), 0), people_count: new Set(approved.map((line) => line.user_id)).size, left_count: left.length, left: left.slice(0, 200) };
+  return { approved_count: approved.length, approved_seconds: approved.reduce((sum, line) => sum + Number(line.worked_seconds), 0), people_count: new Set(approved.map((line) => line.user_id)).size, left_count: left.length, left: left.slice(0, 200), from, through, still_waiting_other_days: all.length - waiting.length };
 }
 
 export async function rejectPayrollTimesheet(orgId: string, shiftId: string, input: JsonObject, actorUserId: string) {
@@ -213,6 +232,8 @@ export async function timesheetPay(orgId: string, options: { from?: string; thro
   const from = cleanText(options.from), through = cleanText(options.through);
   const userIds = [...new Set(options.user_ids.map(cleanText).filter(Boolean))].slice(0, 100);
   if (!userIds.length) return { people: [], count: 0, from, through };
+  // A correction that takes hours away is kept as an adjustment; its subgroup says it was for hours.
+  const forHours = (entry: JsonObject) => [entry.kind, entry.subgroup].some((value) => cleanText(value) === HOURLY);
   const { payrollEarnings } = await import("./earnings.js");
   const { listPayRules } = await import("./pay-rules.js");
   const { listPayUnits, listUnresolvedPay } = await import("./pay-refresh.js");
@@ -224,12 +245,12 @@ export async function timesheetPay(orgId: string, options: { from?: string; thro
   const unresolved = (await listUnresolvedPay(orgId).catch(() => [])).filter((item) => item.payee.type === "organization_user" && hourlyRules.has(item.rule_id));
   const people = await Promise.all(payees.map(async (payee) => {
     const earnings = asObject(report.earnings.find((row) => cleanText(asObject(row.subject).id) === payee.id));
-    const entries = (Array.isArray(earnings.entries) ? earnings.entries : []).map(asObject).filter((entry) => cleanText(entry.kind) === HOURLY && cleanText(entry.state) === "accrued");
+    const entries = (Array.isArray(earnings.entries) ? earnings.entries : []).map(asObject).filter((entry) => forHours(entry) && cleanText(entry.state) === "accrued");
     const earned = entries.filter((entry) => !asObject(entry.off_cycle_payment).paid_on && inDays(asObject(entry.basis).earned_on || entry.worked_at, from, through));
     const open = entries.reduce((sum, entry) => sum + Number(entry.remaining_cents || 0), 0);
     let inPayRuns = 0, paidByRuns = 0, lastPaid = "";
     for (const payment of (Array.isArray(earnings.payments) ? earnings.payments : []).map(asObject)) {
-      const hourly = (Array.isArray(payment.allocations) ? payment.allocations : []).map(asObject).filter((allocation) => cleanText(allocation.kind) === HOURLY).reduce((sum, allocation) => sum + Number(allocation.amount_cents || 0), 0);
+      const hourly = (Array.isArray(payment.allocations) ? payment.allocations : []).map(asObject).filter(forHours).reduce((sum, allocation) => sum + Number(allocation.amount_cents || 0), 0);
       if (!hourly) continue;
       if (cleanText(payment.status) === "paid") { paidByRuns += hourly; lastPaid = [lastPaid, cleanText(payment.pay_date)].sort().pop() || ""; }
       else inPayRuns += hourly;

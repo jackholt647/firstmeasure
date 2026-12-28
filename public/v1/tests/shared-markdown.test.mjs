@@ -12,6 +12,9 @@ test('escaping, code spans and URL validation keep untrusted content inert',()=>
  for(const source of ['<img src=x onerror=alert(1)>','[bad](javascript:alert(1))','[bad](data:text/html,x)','[bad](vbscript:x)','[bad](javascript&#58;alert)'])assert.doesNotMatch(MD.render(source),/<img|href="(?:javascript|data|vbscript):/);
  assert.match(MD.render('`**not bold**`'),/<code>\*\*not bold\*\*<\/code>/);assert.doesNotMatch(MD.render('`**not bold**`'),/<strong>/);
  assert.match(MD.render('[good](https://example.test/a_b?q=x&n=1)'),/href="https:\/\/example.test\/a_b\?q=x&amp;n=1"/);
+ assert.match(MD.render('[file]( /v1/payroll/artifacts/a_1/download )'),/<a href="\/v1\/payroll\/artifacts\/a_1\/download"/);
+ assert.match(MD.render('[wiki](https://example.test/a_(b))'),/href="https:\/\/example.test\/a_\(b\)"/);
+ for(const source of ['[x](//evil.test)','[x](/\\evil.test)','[x](/\t/evil.test)'])assert.doesNotMatch(MD.render(source),/<a /);
  assert.doesNotMatch(MD.render('contact_email'),/<em>/);
 });
 test('input is bounded and malformed or deeply nested Markdown remains text',()=>{

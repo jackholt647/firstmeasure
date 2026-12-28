@@ -168,6 +168,10 @@ test("agents search and read how-tos through the shared platform tools, with pla
   assert.deepEqual(entry.steps[1].refs.automations, ["project.patch.v1"]);
   // Template tools belong to the Automations Agent; the assistant is told so, the Automations Agent is not.
   assert.deepEqual(entry.steps[0].tools_of_another_agent.map((agent: any) => agent.agent), ["scope"]);
+  // What the steps call comes with its input, so nothing has to be searched for or described first.
+  assert.deepEqual(entry.operations["payroll.pay_rules"].source, { provider: "payroll", export: "pay_rules" });
+  assert.equal(entry.operations["payroll.paySetup.save"].call, "platform_invoke");
+  assert.ok(entry.operations["payroll.paySetup.save"].input.properties.payee);
   assert.equal(entry.steps[0].unavailable_to_you, undefined, "an owner may read project field definitions");
   const forScopeAgent = await read.execute(agentRun("scope", orgId, userId), { id: "pay_for_project_role" }) as any;
   assert.equal(forScopeAgent.steps[0].tools_of_another_agent, undefined);

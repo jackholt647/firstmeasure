@@ -70,14 +70,14 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
     await mountSlot('user', { kind:'organization_user', id:'ada', key:'organization_user:ada', name:'Ada' });
     const user = page.locator('#user');
     await user.locator('[data-comp-rule="hourly"]').waitFor();
-    assert.match(await user.locator('[data-comp-rule="hourly"]').innerText(), /Hourly\s+Hourly rate: 25\.00 · Hours before overtime: 40\s+Organization/);
-    assert.match(await user.locator('[data-comp-rule="commission"]').innerText(), /Commission\s+Share: 5%\s+Role Sales/);
+    assert.match(await user.locator('[data-comp-rule="hourly"]').innerText(), /Hourly\s+Hourly rate: 25\.00 · Hours before overtime: 40\s+Everyone/);
+    assert.match(await user.locator('[data-comp-rule="commission"]').innerText(), /Commission\s+Share: 5%\s+Sales role/);
     assert.equal(await user.locator('[data-comp-rule="hourly"]').getAttribute('data-comp-state'), 'inherit');
     const warning = await user.locator('[data-comp-unresolved]').innerText();
     assert.match(warning, /^\s*1 earning could not be worked out\s*Why\s*$/, 'an unresolved earning is a one-line warning with a way to the reason');
     assert.doesNotMatch(warning, /0\.00|\$0/, 'and is never shown as an amount');
     assert.equal(await user.locator('[data-comp-distribution]').count(), 0, 'a person has no members to divide pay among');
-    assert.match(await user.locator('[data-comp-schedule="*"]').innerText(), /All earnings[\s\S]*Organization/);
+    assert.match(await user.locator('[data-comp-schedule="*"]').innerText(), /All earnings[\s\S]*Everyone/);
     assert.equal(await user.locator('[data-comp-schedule="*"] option').first().innerText(), 'Default (Weekly)');
     assert.equal(await user.locator('[data-comp-date]').inputValue(), '2026-06-01');
     assert.equal(await user.locator('[data-comp-save]').count(), 0, 'the modal owns Save; the panel only previews');
@@ -146,7 +146,7 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
     const role = page.locator('#role');
     await role.locator('[data-comp-rule="commission"]').waitFor();
     assert.equal(await role.locator('[data-comp="default"]').count(), 1);
-    assert.equal(await role.locator('[data-comp-covers]').innerText(), '4 covered');
+    assert.equal(await role.locator('[data-comp-covers]').innerText(), '4 people');
     assert.equal(await role.locator('[data-comp-distribution]').count(), 0, 'only a type of group says how pay is divided');
     assert.match(await role.locator('[data-comp-plans]').innerText(), /Sales plan/);
     await role.locator('[data-comp-rule="commission"] [data-comp-mode="override"]').click();

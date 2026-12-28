@@ -16,6 +16,7 @@
   const core = window.FirstMatePayrollCore;
   if (!core) return;
   const { clean, obj, arr, num, sum, t, tip, esc, ui, money, minus, dateNear:dateLabel, kindLabel, payeeKey, payeeName, dayKey } = core;
+  const earningsCount = (count) => (count === 1 ? t('one_earning', '1 earning') : t('earnings_count', '{count} earnings', { count }));
 
   // ---- A payment made outside a pay run --------------------------------------------------------------------
 
@@ -35,7 +36,7 @@
     if (who && !people.some((entry) => entry.value === who)) people.unshift({ value:who, label:core.payeeName(preset.payee) });
     let settles = false;
     const recorded = await core.ui.form(anchor, {
-      title:t('record_payment', 'Record a payment made outside a pay run'), submitLabel:t('record', 'Record'), align:preset.align, focus:who ? 'amount' : 'payee',
+      title:t('record_payment_short', 'Record a payment'), submitLabel:t('record', 'Record'), align:preset.align, focus:who ? 'amount' : 'payee',
       fields:[
         { id:'payee', label:t('who_was_paid', 'Who was paid'), type:'select', options:people, value:who, placeholder:t('choose', 'Choose') },
         { id:'kind', label:t('paid_for', 'Paid for'), type:'select', options:arr(obj(vocabulary).earning_kinds).map((kind) => ({ value:kind, label:kindLabel(kind, vocabulary) })), value:clean(preset.kind) || 'hourly' },
@@ -125,7 +126,7 @@
       const buckets = new Map(), byId = new Map(arr(state.report?.entries).map((entry) => [clean(entry.id), entry]));
       const bucket = (key, value) => { if (!buckets.has(key)) buckets.set(key, { key, lines:[], ...value }); return buckets.get(key); };
       for (const payment of arr(state.report?.payments).filter((row) => row.status !== 'paid')) {
-        const at = bucket(`run:${payment.batch_id}`, { date:clean(payment.pay_date), schedule:clean(payment.schedule?.name), run:clean(payment.batch_id), bill:payment.paid_through === 'payables', due:clean(payment.due_date) });
+        const at = bucket(`run:${payment.batch_id}`, { date:clean(payment.pay_date), schedule:core.runName(payment), run:clean(payment.batch_id), bill:payment.paid_through === 'payables', due:clean(payment.due_date) });
         for (const row of arr(payment.allocations)) at.lines.push({ entry:full(byId.get(clean(row.ledger_entry_id)) || { ...row, id:row.ledger_entry_id }), cents:num(row.amount_cents) });
         if (!arr(payment.allocations).length) at.lines.push({ entry:{ id:payment.id, kind:'other', description:clean(payment.schedule?.name) }, cents:num(payment.net_cents) });
       }
@@ -143,7 +144,9 @@
       const waiting = buckets.find((bucket) => bucket.date && sum(bucket.lines, (row) => row.cents) > 0);
       if (waiting) return waiting.date;
       const schedule = arr(state.setup?.schedule_today).find((row) => row.earning_kind === '*') || arr(state.setup?.schedule_today)[0];
-      return clean(upcoming().find((run) => clean(run.schedule?.id) === clean(schedule?.schedule_id) && clean(run.pay_date) >= dayKey())?.pay_date);
+      // A pay run that has paid them already is not their next one.
+      const paid = (run) => { const batch = arr(ctx.data.get('batches')).find((entry) => clean(entry.id) === clean(run.batch?.id)) || run.batch; return !!batch && (clean(batch.status) === 'paid' || arr(batch.items).some((item) => clean(item.status) === 'paid' && payeeKey(item.payee) === payeeKey(payee))); };
+      return clean(upcoming().find((run) => clean(run.schedule?.id) === clean(schedule?.schedule_id) && clean(run.pay_date) >= dayKey() && !paid(run))?.pay_date);
     }
 
     // -- Lines --
@@ -214,7 +217,7 @@
         rows.sort((a, b) => earnedOn(b.entry).localeCompare(earnedOn(a.entry)));
         if (rows.length < GROUP_FROM) return rows.map((row) => entryLine(row.entry, row.cents, prefix)).join('');
         const days = rows.map((row) => (DAY.test(unitOf(row.entry)) ? unitOf(row.entry) : earnedOn(row.entry))).filter(Boolean).sort();
-        return lineHtml({ key:`${prefix}:${key}`, title:(ruleOf(rows[0].entry) && ruleName(key)) || kindLabel(rows[0].entry.kind), sub:[t('earnings_count', '{count} earnings', { count:rows.length }), span(days[0], rows.map((row) => earnedOn(row.entry)).sort().at(-1))].filter(Boolean).join(' \u00b7 '), cents:sum(rows, (row) => row.cents),
+        return lineHtml({ key:`${prefix}:${key}`, title:(ruleOf(rows[0].entry) && ruleName(key)) || kindLabel(rows[0].entry.kind), sub:[earningsCount(rows.length), span(days[0], rows.map((row) => earnedOn(row.entry)).sort().at(-1))].filter(Boolean).join(' \u00b7 '), cents:sum(rows, (row) => row.cents),
           more:() => rows.slice(0, 200).map((row) => entryLine(row.entry, row.cents, prefix)).join('') });
       }).join('');
     }
@@ -268,10 +271,12 @@
       // A day that has passed is not coming: the work is late.
       const when = (row) => (!row.expected_on ? t('not_scheduled', 'Not scheduled') : clean(row.expected_on).slice(0, 10) < dayKey() ? t('late_since', 'Late since {date}', { date:dateLabel(row.expected_on) }) : dateLabel(row.expected_on));
       const one = (earning) => { const title = clean(earning.project_title) || readable(earning.description) || readable(earning.record_title); return lineHtml({ key:`projected:${earning.id}`, title, cents:num(earning.amount_cents), sub:[clean(earning.share_of?.payee_name) ? t('share_of_name', 'Share of {name}', { name:earning.share_of.payee_name }) : clean(window.FirstMateMyPay?.whyOf?.(earning.details, currency())), title.includes(when(earning)) ? '' : when(earning)].filter(Boolean).join(' \u00b7 ') }); };
-      const inside = () => [...groups].map(([key, rows]) => rows.length < GROUP_FROM && groups.size === 1 ? rows.map(one).join('') : lineHtml({ key:`projected-rule:${key}`, title:clean(rows[0].rule_name) || ruleName(key), sub:t('earnings_count', '{count} earnings', { count:rows.length }), cents:sum(rows, (row) => row.amount_cents), more:() => rows.slice(0, 200).map(one).join('') })).join('')
+      const inside = () => [...groups].map(([key, rows]) => rows.length < GROUP_FROM && groups.size === 1 ? rows.map(one).join('') : lineHtml({ key:`projected-rule:${key}`, title:clean(rows[0].rule_name) || ruleName(key), sub:earningsCount(rows.length), cents:sum(rows, (row) => row.amount_cents), more:() => rows.slice(0, 200).map(one).join('') })).join('')
         + unresolved.map((row, index) => lineHtml({ key:`projected-un:${index}`, title:clean(row.project_title) || ruleName(row.rule_id), sub:[clean(row.reason), when(row)].filter(Boolean).join(' \u00b7 '), amount:esc(t('not_worked_out_short', 'Not worked out')), tone:'fmp-warn' })).join('');
       return part({ cents:earnings.length ? num(value.total_cents) : null, amount:earnings.length ? '' : esc(t('not_worked_out_short', 'Not worked out')), tone:earnings.length ? '' : 'fmp-warn', more:inside });
     }
+    /** A payment's reference without the day its line already names ("Direct deposit Dec 15" under Dec 15). */
+    const withoutDay = (reference, day) => (day && reference.endsWith(day) ? reference.slice(0, -day.length).replace(/[\s,\u00b7-]+$/, '') : reference);
     /** Every payment, in and outside pay runs, newest first. */
     function paymentsHtml(){
       const off = new Map(arr(state.offCycle).map((row) => [clean(row.id), row]));
@@ -282,8 +287,8 @@
       ].sort((a, b) => b.at.localeCompare(a.at));
       const shown = state.all ? rows : rows.slice(0, SHOW);
       const add = ctx.can('offcycle.record') ? ui.iconButton({ label:t('record_payment_short', 'Record a payment'), icon:'fa-plus', attrs:'data-record' }) : '';
-      const runLine = ({ id, at, run }) => lineHtml({ key:`payment:${id}`, title:dateLabel(at), sub:[clean(run.schedule?.name), run.paid_through === 'payables' ? t('bill', 'Bill') : '', readable(run.payment_reference)].filter(Boolean).join(' \u00b7 '), cents:num(run.net_cents), more:() => linesHtml(arr(run.allocations).map((row) => ({ entry:full(byId.get(clean(row.ledger_entry_id)) || { ...row, id:row.ledger_entry_id }), cents:num(row.amount_cents) })), `payment:${id}`) });
-      const outsideLine = ({ id, at, outside }) => lineHtml({ key:`payment:${id}`, title:dateLabel(at), sub:[t('paid_outside', 'Paid outside a pay run'), kindLabel(outside.kind), clean(outside.reference)].filter(Boolean).join(' \u00b7 '), cents:num(outside.amount_cents), more:() => factsHtml([
+      const runLine = ({ id, at, run }) => lineHtml({ key:`payment:${id}`, title:dateLabel(at), cls:'one', sub:[core.runName(run), run.paid_through === 'payables' ? t('bill', 'Bill') : '', withoutDay(readable(run.payment_reference), dateLabel(at))].filter(Boolean).join(' \u00b7 '), cents:num(run.net_cents), more:() => linesHtml(arr(run.allocations).map((row) => ({ entry:full(byId.get(clean(row.ledger_entry_id)) || { ...row, id:row.ledger_entry_id }), cents:num(row.amount_cents) })), `payment:${id}`) });
+      const outsideLine = ({ id, at, outside }) => lineHtml({ key:`payment:${id}`, title:dateLabel(at), cls:'one', sub:[t('paid_outside', 'Paid outside a pay run'), kindLabel(outside.kind), withoutDay(clean(outside.reference), dateLabel(at))].filter(Boolean).join(' \u00b7 '), cents:num(outside.amount_cents), more:() => factsHtml([
         ...(outside.status ? [[t('taken_off_runs', 'Taken off pay runs'), money(outside.subtracted_cents, outside.currency)], [t('still_to_take_off', 'Still to take off'), money(outside.waiting_cents, outside.currency)]] : []),
         [t('note', 'Note'), clean(outside.note)], [t('recorded_by', 'Recorded by'), clean(outside.recorded_by_name)]
       ]) + (outside.status === 'waiting' && ctx.can('offcycle.remove') ? `<div class="fmp-p-fold-acts">${ui.button({ label:t('remove', 'Remove'), icon:'fa-trash', tone:'danger', attrs:`data-remove="${esc(id)}"`, tooltip:t('remove_tip', 'Remove a payment recorded by mistake. Only possible before a pay run takes it off.') })}</div>` : '') });
@@ -294,7 +299,7 @@
     function takenBackHtml(){
       const rows = arr(state.ledger).filter((entry) => entry.state === 'void' && !isOutside(entry)).slice(0, 100);
       if (!rows.length) return '';
-      return `<div class="fmp-p-group" data-key="void">${lineHtml({ key:'void', cls:'head', title:t('taken_back_title', 'Taken back'), sub:t('earnings_count', '{count} earnings', { count:rows.length }), more:() => rows.map((entry) => entryLine(entry, num(entry.amount_cents), 'void')).join('') })}</div>`;
+      return `<div class="fmp-p-group" data-key="void">${lineHtml({ key:'void', cls:'head', title:t('taken_back_title', 'Taken back'), sub:earningsCount(rows.length), more:() => rows.map((entry) => entryLine(entry, num(entry.amount_cents), 'void')).join('') })}</div>`;
     }
 
     // -- How they are paid --

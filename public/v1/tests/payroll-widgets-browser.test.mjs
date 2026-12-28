@@ -35,7 +35,7 @@ test('payroll tab and agent widgets share native views, independent filters, typ
   const every={review:'attention',timesheets:'timesheets',my_timesheets:'timesheets',payees:'people',history:'runs',exports:'export',approvals:'runs',mine:'mine',my_earnings:'mine',settings:'settings',commissions:'ledger',batch:'runs',earnings:'person'};
   for(const [id,screen] of Object.entries(every)){
    await page.evaluate(async id=>{b.destroy();window.b=FirstMateWidgets.mount(document.querySelector('#b'),{id:'payroll.'+id,version:'1',target:{scope:'organization',organizationId:'org'},config:id==='batch'?{batch_id:'run_1'}:id==='earnings'?{payee_id:'alice'}:{}},{surface:'dashboard'});await b.ready;},id);
-   await page.locator(`#b .fmp-${screen}`).waitFor({timeout:5000}).catch(async()=>assert.fail(`payroll.${id}: ${await page.locator('#b').innerHTML()}`));
+   await page.locator(`#b .fmp.fmp-${screen}`).waitFor({timeout:5000}).catch(async()=>assert.fail(`payroll.${id}: ${await page.locator('#b').innerHTML()}`));
    assert.equal(await page.locator('#b .fmp-failed').count(),0,id);
   }
   // Their own timesheets need the time clock: without it the widget says so, and asks the server for nothing.

@@ -6,7 +6,7 @@
  * contractor whose payment terms are net days is too; everyone else is paid with payroll. A pay run keeps that answer
  * on each item when it is drafted (`metadata.paid_through`, `payment_terms`, `due_date`).
  *
- * A payables item of a pay run becomes a bill (a payable of kind `contractor_payroll`) when the run is entered. Its id
+ * A payables item of a pay run becomes a bill (a payable of kind `contractor_payroll`) when the run is submitted. Its id
  * is fixed by the run and the item, and it names the ledger entries the item pays. The bill is paid wherever payables
  * are paid (`createDisbursement` in payments/storage.ts calls `settlePaidPayrollBills`): the item is then marked paid
  * once (`recordBillPaid`), so its entries count as paid in Payroll and My pay and no later run includes them. Marking
@@ -128,7 +128,7 @@ async function ensureBill(orgId: string, batch: JsonObject, item: JsonObject, ct
 }
 
 /**
- * After a pay run changes: every payables item that is entered or paid has its bill, an item marked paid in Payroll
+ * After a pay run changes: every payables item that is submitted or paid has its bill, an item marked paid in Payroll
  * has that payment recorded against its bill once, and bills of items the run no longer has (reopened, voided) are
  * removed while nothing has been paid on them.
  */
@@ -200,7 +200,7 @@ export async function settlePaidPayrollBills(orgId: string, payableIds: string[]
  * payables owns it and payroll must not pay it as well:
  * - an entry no pay run holds yet is voided (an unused entry, as removing it from payroll always was), with what paid
  *   it under `metadata.settled_in_payables`, so no pay run includes it;
- * - an entry a pay run already holds, on an item not paid yet, is held: that item cannot be marked entered or paid
+ * - an entry a pay run already holds, on an item not paid yet, is held: that item cannot be marked submitted or paid
  *   until the run is reopened, which works the run out again without the entry, and the entry is then voided;
  * - an entry whose item is already paid was paid by payroll (payroll marks the payable paid itself); nothing changes.
  * Runs from the `createDisbursement` hook, before a pay run is drafted or reopened, and from `payroll.bills.reconcile`;

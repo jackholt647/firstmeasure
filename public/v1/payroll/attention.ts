@@ -17,7 +17,6 @@
  */
 import { listOrganizationConnections } from "../connections/storage.js";
 import { listDocuments } from "../platform/storage.js";
-import { resolveOrganizationTimezone, zonedParts } from "../platform/timezone.js";
 import { listCrewTimeShifts } from "../workforce/crew_storage.js";
 import { listAssignmentGroups } from "../workforce/storage.js";
 import { finalizedWorkToPay } from "./finalized-work.js";
@@ -26,6 +25,7 @@ import { listPayRules, PAY_VOCABULARY_LABELS } from "./pay-rules.js";
 import { listPayrollBills } from "./payables.js";
 import type { PayeeScope } from "./payee-scope.js";
 import { asObject, cleanText, listAllPayrollLedgerEntries, type JsonObject } from "./storage.js";
+import { waitingWeeks } from "./timesheets.js";
 
 /** Worst first: what stops someone being paid, then what changes what they are paid, then what is only untidy. */
 export const ATTENTION_KINDS = ["unresolved", "end_time", "shifts", "held", "back_pay", "finalized", "reimbursement", "no_schedule", "bill"] as const;
@@ -53,15 +53,6 @@ export type AttentionOptions = { from?: string; through?: string; kind?: string;
 const KIND_LABELS: Record<string, string> = PAY_VOCABULARY_LABELS.earning_kinds;
 const keyOf = (payee: { type?: unknown; id?: unknown }) => `${cleanText(payee.type)}:${cleanText(payee.id)}`;
 const payeeOf = (value: unknown): Payee => { const payee = asObject(value); return { type: cleanText(payee.type), id: cleanText(payee.id), name: cleanText(payee.name) }; };
-
-/** Timesheets' own days: Monday last week through Sunday this week, in the organization's time zone. */
-async function twoWeeks(orgId: string) {
-  const now = zonedParts(new Date(), await resolveOrganizationTimezone(orgId, "default").catch(() => "UTC") || "UTC");
-  const today = Date.UTC(now.year, now.month - 1, now.day), day = 86_400_000;
-  const monday = today - ((new Date(today).getUTCDay() + 6) % 7) * day;
-  const key = (value: number) => new Date(value).toISOString().slice(0, 10);
-  return { from: key(monday - 7 * day), through: key(monday + 6 * day) };
-}
 
 type Row = Omit<AttentionItem, "currency" | "schedule_id" | "pay_date" | "run_id" | "reason" | "count" | "amount_cents"> & Partial<AttentionItem>;
 const item = (row: Row): AttentionItem => ({ reason: "", count: 1, amount_cents: null, currency: "", schedule_id: "", pay_date: "", run_id: "", ...row });
@@ -92,7 +83,7 @@ async function reviewItems(orgId: string, ruleNames: () => Promise<Map<string, s
 }
 /** The shifts Timesheets calls "Needs approval": ended, and neither approved nor rejected. One with an open end time is settled first. */
 async function shiftItems(orgId: string, options: AttentionOptions) {
-  const window = await twoWeeks(orgId), from = cleanText(options.from) || window.from, through = cleanText(options.through) || window.through;
+  const window = await waitingWeeks(orgId), from = cleanText(options.from) || window.from, through = cleanText(options.through) || window.through;
   const rows = (await listCrewTimeShifts(orgId, { from: `${from}T00:00:00.000Z`, through: `${through}T23:59:59.999Z`, status: "closed", events: false, limit: 10_000 }))
     .map(asObject).filter((shift) => !["approved", "rejected"].includes(cleanText(shift.approval_status)));
   const people = new Map<string, AttentionItem>(), endTimes: AttentionItem[] = [];

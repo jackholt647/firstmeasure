@@ -6,6 +6,7 @@
 .fmp-header-actions{display:inline-flex;align-items:center;gap:8px}
 .fmp-header-actions:empty{display:none}
 
+:is(.fmp-app,.fmp,.fmp-set-head,.fmp-in-panel){-webkit-tap-highlight-color:transparent}
 .fmp{--fmp-pad:20px;--fmp-ease:cubic-bezier(.22,.8,.24,1);position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;container:fmp/inline-size;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font-size:13px;line-height:1.35}
 .fmp *,.fmp-header-actions *,.fmsp .fmp-in-panel *{box-sizing:border-box}
 .fmp [hidden]{display:none!important}
@@ -24,7 +25,7 @@
 .fmp-tools>.fmp-gap{flex:1}
 
 /* Buttons: the CRM's sizes. */
-.fmp-btn,.fmp-icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;height:34px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font-size:13px;font-weight:650;line-height:1;white-space:nowrap;cursor:pointer;transition:background-color .14s ease,border-color .14s ease,color .14s ease,opacity .14s ease,transform .1s ease}
+.fmp-btn,.fmp-icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;height:34px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font-size:13px;font-weight:650;line-height:1;white-space:nowrap;cursor:pointer;user-select:none;transition:background-color .14s ease,border-color .14s ease,color .14s ease,opacity .14s ease,transform .1s ease}
 .fmp-btn>i,.fmp-icon-btn>i{font-size:12.5px}
 .fmp-btn:hover,.fmp-icon-btn:hover{background:var(--fm-surface-2,#f8fafc);color:var(--fm-text,#101828)}
 .fmp-btn:active,.fmp-icon-btn:active{transform:scale(.97)}
@@ -115,6 +116,8 @@
   .fmp-btn.collapse>span{display:none}
   .fmp-btn.collapse:has(>.fmp-count){width:auto;padding:0 9px;gap:6px}
 }
+/* A phone says the title in its top bar, and the Timesheets app's header holds nothing else. */
+@media (max-width:820px){body.fm-mobile-tab-title .fmp-app>.fmp-app-title{display:none}}
 @container fmpapp (max-width:900px){
   .fmp-header-actions .fmp-btn.collapse{width:34px;padding:0;gap:0}
   .fmp-header-actions .fmp-btn.collapse>span{display:none}
@@ -127,13 +130,17 @@
 @container fmpapp (max-width:430px){.fmp-app .app-header-tools>.app-tabs{gap:0}.fmp-app .app-header-tools>.app-tabs button{padding-inline:7px}
   .fmp-header-actions .fmp-btn.collapse:has(>.fmp-count){position:relative;width:34px;padding:0}
   .fmp-header-actions .fmp-btn.collapse>.fmp-count{position:absolute;top:-7px;right:-7px}
+  .fmp-app .app-header-tools,.fmp-header-actions,app-slot[data-payroll-actions]{gap:6px}
 }
+@container fmpapp (max-width:385px){.fmp-app .app-header-tools>.app-tabs button{padding-inline:4px}}
+@container fmpapp (max-width:355px){.fmp-app .app-header-tools>.app-tabs{padding-inline:2px}.fmp-app .app-header-tools>.app-tabs button{padding-inline:3px;font-size:11.5px}}
 @container fmp (max-width:520px){.fmp>*{--fmp-pad:14px}}
 @media (pointer:coarse){
   .fmp-btn,.fmp-icon-btn,.fmp-search{height:38px}
   .fmp-icon-btn{width:38px}
   .fmp-seg>button{height:32px}
   .fmp-flag{height:28px}
+  app-slot[data-payroll-actions] [data-slot-more]{height:38px}
 }
 @media (prefers-reduced-motion:reduce){.fmp *,.fmp-enter{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
@@ -292,6 +299,7 @@
 .fmp-ts-approve.gone{visibility:hidden;max-width:0;margin-left:-8px;padding-inline:0;border-inline-width:0;opacity:0;pointer-events:none}
 .fmp-btn.fmp-ts-filtered{border-color:currentColor;color:var(--primary-readable,#d93025)}
 .fmp-ts-approve:not(.gone){transition-delay:0s}
+.fmp-ts-approve.swift{transition:none}
 .fmp-ts-branch{flex:0 1 190px;min-width:120px}
 .fmp-ts-tools>.fmp-search{min-width:120px}
 /* Too little room (timesheets.js, fitTools): first the words leave, then what narrows the list gets a row of its own. */
@@ -411,10 +419,10 @@ button.fmp-ts-day:focus-visible{outline:2px solid var(--primary-readable,#d93025
 .fmp-ts-row{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .fmp-ts-row.start{justify-content:flex-start}
 .fmp-ts-row.start>.fmp-btn.quiet:first-child{margin-left:-12px}
-.fmp-ts-panel-foot{position:sticky;bottom:0;display:grid;grid-template-rows:0fr;margin:auto -20px 0;padding:0 20px;background:var(--fm-surface,#fff);opacity:0;visibility:hidden;transition:grid-template-rows .28s var(--fmp-ease) .3s,padding .28s var(--fmp-ease) .3s,opacity .2s ease .3s,visibility 0s linear .58s}
-.fmp-ts-panel-foot.open{grid-template-rows:1fr;padding-block:12px 16px;opacity:1;visibility:visible;border-top:1px solid var(--fm-border,#e4e7ec);transition-delay:0s}
-.fmp-ts-panel-foot>.fmp-btn{min-height:0;height:auto;overflow:hidden;border-width:0}
-.fmp-ts-panel-foot.open>.fmp-btn{height:42px;font-size:14px}
+.fmp-ts-panel-foot{position:sticky;bottom:0;display:grid;align-content:start;max-height:0;margin:auto -20px 0;padding:0 20px;overflow:hidden;background:var(--fm-surface,#fff);box-shadow:inset 0 1px 0 var(--fm-border,#e4e7ec);opacity:0;visibility:hidden;transition:max-height .28s var(--fmp-ease) .3s,opacity .2s ease .3s,visibility 0s linear .58s}
+.fmp-ts-panel-foot.open{max-height:70px;opacity:1;visibility:visible;transition-delay:0s}
+.fmp-ts-panel-foot.swift{transition:none}
+.fmp-ts-panel-foot>.fmp-btn{height:42px;margin:12px 0 16px;font-size:14px}
 
 /* When a shift ended: what they said, what the clock said, or another time. */
 .fmp-ts-claim{margin-bottom:12px}
@@ -449,6 +457,7 @@ button.fmp-ts-day:focus-visible{outline:2px solid var(--primary-readable,#d93025
   .fmp-ts-tools>:is(.fmp-ts-approve,.fmp-ts-paid){display:none}
   .fmp-ts-foot{display:flex;flex-wrap:wrap;gap:8px;max-height:0;padding:0 var(--fmp-pad);overflow:hidden;visibility:hidden;opacity:0;transition:max-height .28s var(--fmp-ease) .5s,padding .28s var(--fmp-ease) .5s,opacity .22s ease .5s,visibility 0s linear .78s}
   .fmp-ts-foot.open{max-height:120px;padding-block:10px max(10px,var(--fm-window-safe-bottom,0px));border-top:1px solid var(--fm-border,#e4e7ec);visibility:visible;opacity:1;transition-delay:0s}
+  .fmp-ts-foot.swift{transition:none}
   .fmp-ts-tools{gap:6px}
   .fmp-ts-tools.two>:is(.fmp-search,.fmp-ts-branch){flex:1 1 150px}
 }
@@ -540,6 +549,7 @@ button.fmp-p-line-head:hover .fmp-p-line-name>b{color:var(--primary-readable,#d9
 .fmp-p-line-name>b{font-weight:600;overflow-wrap:anywhere;transition:color .14s ease}
 .fmp-p-line.head>.fmp-p-line-head .fmp-p-line-name>b{font-weight:700}
 .fmp-p-line-name>small{color:var(--fm-text-3,#667085);font-size:12px;overflow-wrap:anywhere}
+.fmp-p-line.one>.fmp-p-line-head .fmp-p-line-name>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmp-p-line-amount{flex:none;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fmp-p-line-head:not(button)>.fmp-p-line-amount{margin-right:24px}
 .fmp-p-line-side{flex:none;max-width:45%;color:var(--fm-text-3,#667085);font-size:12px;text-align:right}
@@ -718,6 +728,9 @@ button.fmp-p-line-head:hover .fmp-p-line-name>b{color:var(--primary-readable,#d9
 .fmp-run{transition:margin-right .3s var(--fmp-ease)}
 @container fmp (min-width:1100px){.fmp-runs.fmsp-open .fmp-run{margin-right:var(--fmsp-w,480px)}}
 
+/* No room for both: the panel covers the run, up to the list, rather than leaving a strip of it. */
+@container fmp (min-width:720px) and (max-width:959.98px){.fmp-runs>.fmsp{width:calc(100% - 232px)}}
+
 /* One over the other: the list, and the run that slides over it. */
 @container fmp (max-width:719.98px){
   .fmp-rail{width:100%;border-right:0;background:var(--fm-surface,#fff);transition:transform .28s var(--fmp-ease),visibility 0s}
@@ -804,6 +817,7 @@ button.fmp-att-who:focus-visible{outline:2px solid var(--primary-readable,#d9302
 .fmp-att-sum{flex:none;font-weight:700}
 .fmp-att-steps{display:flex;flex:none;align-items:center;gap:4px}
 .fmp-att-steps>.fmp-btn{height:32px;padding:0 11px}
+@container fmp (max-width:350px){.fmp-att-row{flex-wrap:wrap;gap:6px 10px}.fmp-att-who{flex:1 1 55%}.fmp-att-steps{flex:1 0 100%;justify-content:flex-end;margin-left:-4px}}
 @media (pointer:coarse){.fmp-att-steps>.fmp-btn{height:38px}.fmp-att-who{min-height:42px}}
 .fmp-att-missing{display:flex;align-items:center;gap:8px;padding:12px var(--fmp-pad,20px);color:var(--fm-warning,#b54708);font-weight:600}
 .fmp-att-what{display:flex;flex:1;align-items:center;gap:10px;min-width:0;color:var(--fm-warning,#b54708)}
@@ -835,7 +849,7 @@ button.fmp-att-who:focus-visible{outline:2px solid var(--primary-readable,#d9302
 .fmp-set-head-row>.fm-settings-modal-tabs>button{transition:background-color .16s ease,color .16s ease,box-shadow .16s ease}
 .fmp-set-head :is(button,.fmp-btn):focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
 .fmp-set-editing>.fm-settings-modal-title{display:none}
-.fmp-busy .fmp-btn.primary[type="submit"]{opacity:.6}
+.fmp-busy :is(.fmp-btn.primary,.fmp-ts-choice){opacity:.6;transition:opacity .2s ease .35s}
 .fmp-set.in-window .fmp-set-place{padding-top:14px}
 .fmp-set.in-window .fmp-set-cols{padding-top:12px}
 .fmp-set.in-window .fmp-set-cols>aside{top:12px;max-height:calc(100cqh - 190px)}

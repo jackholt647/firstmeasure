@@ -144,8 +144,21 @@
       } }) || null;
       settingsWindow = opened;
     }
+    /* Someone without payroll management has Pay runs only while a pay run is waiting for them: asked when Payroll opens or
+       is come back to, and when a link names a run (they may have been asked to approve it since). */
+    let asking = false;
+    function askWaiting(){
+      if (asking || !alive || allows('view.runs', context) || !feature('apps.payroll') || !window.PayrollAPI?.approvals?.mine || !orgId) return;
+      asking = true;
+      window.PayrollAPI.approvals.mine(orgId).then((result) => {
+        const before = approvalsSeen.get(orgId);
+        approvalsSeen.set(orgId, num(result?.count));
+        if (alive && before !== num(result?.count)) layout();
+      }).catch(() => {}).then(() => { asking = false; });
+    }
     function apply(route){
       if (!alive || (!standalone && route.tab && route.tab !== 'payroll')) return;
+      if (clean(route.payrollRun)) askWaiting();
       const wanted = target(route);
       // An older link to Settings (payrollView 'settings', maybe with a pay schedule): the window opens over Pay runs,
       // and the route names Pay runs again, so Back and a reload do not open it a second time.
@@ -251,14 +264,7 @@
       const data = core.store(orgId);
       watch = data.watch(['attention'], () => { const next = num(obj(data.get('attention')).total); if (next !== attention) showAttention(next); });
     }
-    // Someone without payroll management has Pay runs only while a pay run is waiting for them.
-    if (!allows('view.runs', context) && feature('apps.payroll') && window.PayrollAPI?.approvals?.mine && orgId) {
-      window.PayrollAPI.approvals.mine(orgId).then((result) => {
-        const before = approvalsSeen.get(orgId);
-        approvalsSeen.set(orgId, num(result?.count));
-        if (alive && before !== num(result?.count)) layout();
-      }).catch(() => {});
-    }
+    askWaiting();
     // What the assistant is told is on screen; `suggest` picks its suggested questions for that state (guided_tab_faqs).
     const releaseAssistant = standalone ? null : window.Portal?.assistantContext?.set?.('payroll', () => ({ subtab:view, ...screen?.context() }));
 
@@ -269,7 +275,7 @@
         window.removeEventListener('fm:app-placements:updated', layout); window.removeEventListener('fm:app-subviews:updated', layout);
         root.replaceChildren();
       },
-      setActive(value){ active = !!value; watch?.pause(!active); screen?.setActive(active); },
+      setActive(value){ active = !!value; watch?.pause(!active); screen?.setActive(active); if (active) askWaiting(); },
       refresh(){ return screen?.refresh(); },
       update(next){ context = { ...context, ...next }; drawShell(); }
     };
@@ -301,7 +307,7 @@
     const root = context.roots?.main || context.root;
     if (!root) return { destroy(){} };
     core.ensureStyles();
-    root.innerHTML = `<div class="fmp-app"><div>${window.AppChrome?.header ? window.AppChrome.header({ title:t('timesheets', 'Timesheets'), icon:'fa-business-time', tabs:'' }) : ''}</div><div class="fmp-app-body" data-timesheets-host></div></div>`;
+    root.innerHTML = `<div class="fmp-app"><div class="fmp-app-title">${window.AppChrome?.header ? window.AppChrome.header({ title:t('timesheets', 'Timesheets'), icon:'fa-business-time', tabs:'' }) : ''}</div><div class="fmp-app-body" data-timesheets-host></div></div>`;
     const host = root.querySelector('[data-timesheets-host]');
     const nav = () => window.Portal?.navigation;
     const target = (route) => ({ week:clean(route.payrollWeek), worker:clean(route.payrollPerson), person:clean(route.payrollWhy), personTab:clean(route.payrollWhyTab) });

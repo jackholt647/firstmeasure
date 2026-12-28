@@ -19,11 +19,11 @@ export const approveTimeSheets: HowToEntry = {
     },
     {
       title: "Look for what is odd",
-      detail: "Before approving a whole week, name the shifts longer than 12 hours, very short ones, overlapping ones and long ones with no break. If the user said to approve everything, go on and mention them; if they asked what looks wrong, stop here and tell them."
+      detail: "Before approving a whole week, name the shifts longer than 12 hours, very short ones, overlapping ones, long ones with no break and ones clocked far from the job (say miles where the company uses miles). Times are stored in UTC: say them in the time zone of the shift. If the user said to approve everything, go on and mention them; if they asked what looks wrong, stop here and tell them."
     },
     {
       title: "Approve in one go",
-      detail: "payroll.timesheets.approveWaiting with from and through. user_ids limits it to some people, except_ids keeps shifts back and max_hours keeps back anything longer (\"everyone except shifts over 12 hours\" is max_hours 12). It answers with `approved_count` and every shift `left` with the reason: say both. One shift is payroll.timesheet.approve with its revision.",
+      detail: "payroll.timesheets.approveWaiting. Leave from and through out for everything payroll.attention lists; name days only when the user did. user_ids limits it to some people, except_ids keeps shifts back and max_hours keeps back anything longer (\"everyone except shifts over 12 hours\" is max_hours 12). It answers with `approved_count` and every shift `left` with the reason, and `still_waiting_other_days` when the same people have more waiting on other days: say all three, and never that everything is approved when some are left. One shift is payroll.timesheet.approve with its revision.",
       refs: { actions: ["payroll.timesheets.approveWaiting", "payroll.timesheet.approve"] }
     },
     {

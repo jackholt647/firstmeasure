@@ -3,7 +3,7 @@ import type { SqlStore } from "../platform/sql_store.js";
 import { badRequest, conflict } from "../platform/errors.js";
 import { payrollEligibleAt, payrollOccurrence, payrollOccurrences } from "./schedule.js";
 import { payrollPayeeType, type PayrollLedgerEntryInput, type PayrollPayeeRef } from "./schemas.js";
-import { chosenClawbackCaps, resolvePaySchedule } from "./pay-rules.js";
+import { chosenClawbackCaps, resolvePaySchedule, type ResolvedPaySchedule } from "./pay-rules.js";
 import {
   asArray,
   asObject,
@@ -14,6 +14,7 @@ import {
   listAllPayrollLedgerEntries,
   listPayrollSchedules,
   nowIso,
+  putPayrollEntriesOnSchedule,
   readPayrollBatch,
   readPayrollBatchItem,
   readPayrollLedgerEntry,
@@ -88,6 +89,13 @@ function entryDay(input: JsonObject) {
   return /^\d{4}-\d{2}-\d{2}/.test(stamp) ? stamp.slice(0, 10) : nowIso().slice(0, 10);
 }
 
+const chosenBy = (chosen: ResolvedPaySchedule) => ({
+  source: chosen.source ? `${chosen.source.type}:${chosen.source.id}` : "own", earning_kind: chosen.earning_kind, effective_from: chosen.effective_from
+});
+const scheduleSnapshot = (schedule: ResolvedPaySchedule["schedule"]) => ({
+  id: schedule.id, name: schedule.name, revision: schedule.revision, recurrence: schedule.recurrence, delay: schedule.delay, timezone: schedule.timezone
+});
+
 /**
  * Settles which schedule pays an entry and when it becomes payable. An entry that names its schedule keeps it;
  * otherwise the payee's pay layers decide (`resolvePaySchedule`). Commissions and reimbursements may be posted with
@@ -114,22 +122,32 @@ async function normalizedLedgerInput(orgId: string, inputValue: PayrollLedgerEnt
     metadata: {
       recognition_basis: timingBasis,
       // Where the schedule came from: the layer of the payee's pay that chose it, or why none was needed.
-      pay_schedule: chosen ? {
-        source: chosen.source ? `${chosen.source.type}:${chosen.source.id}` : "own",
-        earning_kind: chosen.earning_kind,
-        effective_from: chosen.effective_from
-      } : { source: unscheduledKind ? `unscheduled_${cleanText(input.kind)}` : "explicit_schedule" },
-      ...(schedule ? { schedule_snapshot: {
-        id: schedule.id,
-        name: schedule.name,
-        revision: schedule.revision,
-        recurrence: schedule.recurrence,
-        delay: schedule.delay,
-        timezone: schedule.timezone
-      } } : {}),
+      pay_schedule: chosen ? chosenBy(chosen) : { source: unscheduledKind ? `unscheduled_${cleanText(input.kind)}` : "explicit_schedule" },
+      ...(schedule ? { schedule_snapshot: scheduleSnapshot(schedule) } : {}),
       ...asObject(input.metadata)
     }
   } as PayrollLedgerEntryInput & JsonObject;
+}
+
+/**
+ * Puts earnings that were posted before anyone chose what pays them on the schedule chosen since, so the next pay run
+ * pays them. Asked at every refresh and when a choice is saved; `payees` narrows it to those people. Only accrued
+ * earnings on no schedule that no run has ever taken move, and only the schedule changes: when they became payable stays.
+ */
+export async function scheduleOpenEarnings(orgId: string, payees?: PayrollPayeeRef[]): Promise<number> {
+  const named = payees && new Set(payees.map((payee) => `${payee.type}:${payee.id}`));
+  const open = (await listAllPayrollLedgerEntries(orgId, { state: "accrued", open_only: true, unassigned_only: true }))
+    .filter((entry) => !named || named.has(`${entryPayee(entry).type}:${entryPayee(entry).id}`));
+  const found = new Map<string, Promise<ResolvedPaySchedule | null>>();
+  const moves: Parameters<typeof putPayrollEntriesOnSchedule>[1] = [];
+  for (const entry of open) {
+    const { type, id } = entryPayee(entry), kind = cleanText(entry.kind), day = entryDay(entry), key = JSON.stringify([type, id, kind, day]);
+    if (!found.has(key)) found.set(key, resolvePaySchedule(orgId, { type, id }, kind, day));
+    const chosen = await found.get(key)!;
+    if (!chosen || chosen.schedule.status === "archived") continue;
+    moves.push({ id: cleanText(entry.id), schedule_id: chosen.schedule_id, metadata: { ...asObject(entry.metadata), pay_schedule: chosenBy(chosen), schedule_snapshot: scheduleSnapshot(chosen.schedule) } });
+  }
+  return moves.length ? putPayrollEntriesOnSchedule(orgId, moves) : 0;
 }
 
 /** `check` runs inside the transaction, under the organization's payroll lock, before anything is written: it throws to refuse. */

@@ -677,6 +677,22 @@ export async function upsertPayrollLedgerEntry(orgId: string, input: PayrollLedg
   }, orgId));
 }
 
+/**
+ * The one change an accrued entry takes: from no pay schedule to one. An entry already on a schedule, or that any pay
+ * run has ever taken, is left as it is, whatever was read before. Returns how many moved.
+ */
+export async function putPayrollEntriesOnSchedule(orgId: string, moves: { id: string; schedule_id: string; metadata: JsonObject }[]): Promise<number> {
+  return withPayrollTransaction(async (db) => {
+    const now = nowIso();
+    let moved = 0;
+    for (const move of moves) moved += Number((await db.prepare(`UPDATE payroll_ledger_entries SET schedule_id=?, metadata_json=?, revision=revision+1, updated_at=?
+      WHERE organization_id=? AND id=? AND state='accrued' AND (schedule_id IS NULL OR schedule_id='')
+        AND NOT EXISTS (SELECT 1 FROM payroll_allocations a WHERE a.organization_id=payroll_ledger_entries.organization_id AND a.ledger_entry_id=payroll_ledger_entries.id)`)
+      .run(move.schedule_id, json(move.metadata), now, orgId, move.id)).changes);
+    return moved;
+  }, orgId);
+}
+
 export async function voidPayrollLedgerEntry(orgId: string, entryId: string, metadataPatch: JsonObject = {}) {
   return (await getPayrollDatabase().transaction(async () => {
   const current = (await readPayrollLedgerEntry(orgId, entryId));

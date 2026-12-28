@@ -4,9 +4,9 @@ import type { HowToEntry } from "../types.js";
 // tests/payroll-back-pay-payments.test.ts. The screens that show the same: docs/architecture/payroll-app.md.
 export const payrollRun: HowToEntry = {
   id: "payroll_run",
-  title: "Run payroll: fix what is wrong, draft the pay run, approve it and mark it paid",
-  use_when: "The user asks to run, check, fix, approve or finish payroll or a pay run, or asks why somebody's pay is missing, held or different.",
-  keywords: ["pay run", "pay day", "payday", "pay people", "problems", "back pay", "unresolved", "held", "clawback", "gusto", "quickbooks", "approve payroll", "mark paid"],
+  title: "Run payroll: fix problems, draft, approve, export (Gusto, QuickBooks), mark paid, reopen",
+  use_when: "The user asks to run, check, fix, approve, export, finish or reopen a pay run, or why somebody's pay is missing, held or different.",
+  keywords: ["pay run", "pay day", "payday", "pay people", "problems", "back pay", "unresolved", "held", "clawback", "gusto", "quickbooks", "approve payroll", "mark paid", "export", "csv", "pdf", "reopen", "bills"],
   steps: [
     {
       title: "See which run it is and what is in the way",
@@ -20,8 +20,8 @@ export const payrollRun: HowToEntry = {
     },
     {
       title: "Fix what could not be worked out",
-      detail: "For `unresolved`, the reason says what is missing, usually a rate. Ask the user for it; never make one up. Read payroll.pay_setup for that person, add the parameter to the rule's entry and save the whole setup with payroll.paySetup.save, after payroll.paySetup.preview when it is backdated. For `no_schedule` and `reimbursement`, choose the pay schedule in the same setup (`schedules`), or for everyone with payroll.payDefault.save. For `finalized`, the assignee needs a rule for committed labor. Then run payroll.earnings.refresh and read payroll.attention again: what is gone is fixed.",
-      refs: { data: ["payroll.pay_setup", "payroll.attention"], actions: ["payroll.paySetup.preview", "payroll.paySetup.save", "payroll.payDefault.save", "payroll.earnings.refresh"] }
+      detail: "For `unresolved`, the reason says what is missing, usually a rate. Ask the user for it; never make one up. Set it as in the how-to change_someones_pay. For `no_schedule` and `reimbursement`, choose the pay schedule in the same setup (`schedules`), or for everyone with payroll.payDefault.save. For `finalized`, the assignee needs a rule for committed labor. Then run payroll.earnings.refresh and read payroll.attention again: what is gone is fixed.",
+      refs: { data: ["payroll.pay_setup", "payroll.attention"], actions: ["payroll.paySetup.save", "payroll.payDefault.save", "payroll.earnings.refresh"] }
     },
     {
       title: "Decide held corrections and back pay",
@@ -30,12 +30,12 @@ export const payrollRun: HowToEntry = {
     },
     {
       title: "Draft the run",
-      detail: "payroll.batch.create with the schedule_id and pay_date of the upcoming row. It works out earnings first; read out who is in `earnings_refresh.unresolved` instead of leaving them out silently. If a draft exists already and something it pays has changed since, use payroll.batch.action reopen, which works it out afresh. Then give the user the total, the number of people and anyone whose pay differs a lot from their last run (payroll.batch.read for this one and the one before).",
-      refs: { actions: ["payroll.batch.create", "payroll.batch.action", "payroll.batch.read"] }
+      detail: "payroll.batch.create with the schedule_id and pay_date of the upcoming row. It works out earnings first; read out who is in `earnings_refresh.unresolved` instead of leaving them out silently. If a draft exists already and something it pays has changed since, use payroll.batch.action reopen, which works it out afresh. Salary builds up day by day and hours count once approved, so a run drafted before its period ends is still short of the last days: say so. Then give the user the total, the number of people and anyone whose pay differs a lot from their last run (payroll.batches with limit 5 has what each person is paid in this one and the ones before; payroll.batch has the earnings behind one run, to explain a difference).",
+      refs: { data: ["payroll.batches", "payroll.batch"], actions: ["payroll.batch.create", "payroll.batch.action"] }
     },
     {
       title: "Get it approved",
-      detail: "Only when approval_required is on: payroll.batch.action submit_approval with approvers [{user_id}], then approve for the user if they are one of them, then finalize once everyone has approved. A named approver who does not manage payroll reads payroll.my_approvals and answers with payroll.batch.decide. Nobody can approve for somebody else: say who it still waits for.",
+      detail: "Only when approval_required is on: payroll.batch.action submit_approval with approvers [{user_id}], then approve for the user if they are one of them, then finalize once everyone has approved. A named approver who does not manage payroll reads payroll.my_approvals and answers with payroll.batch.decide. Nobody can approve for somebody else: say who it still waits for. After finalize the screen says Approved although the stored `status` stays draft: call it approved, never a draft.",
       refs: { data: ["payroll.my_approvals"], actions: ["payroll.batch.action", "payroll.batch.decide"] }
     },
     {

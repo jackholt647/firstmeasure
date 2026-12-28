@@ -51,6 +51,13 @@ test("the assistant approves a week, a person settles their own clock-out, and t
       const state = async (id: string) => { const row: any = await readCrewTimeShift(ORG, id); return row.approval_status; };
       assert.deepEqual([await state("s1"), await state("a3")], ["approved", "rejected"]);
       assert.notEqual(await state("s2"), "approved", "another week is not touched");
+      // Without days it is the weeks payroll.attention lists; with days, what the same people have waiting on others is said.
+      const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10), monday = (new Date().getUTCDay() + 6) % 7;
+      await shift("n1", "sam", day(monday + 7), 1); await shift("n2", "sam", day(monday + 5), 1);
+      const some = await act(owner, "payroll.timesheets.approveWaiting", { from: day(monday + 7), through: day(monday + 6), user_ids: ["sam"] });
+      assert.deepEqual([some.approved_count, some.still_waiting_other_days], [1, 1]);
+      const all = await act(owner, "payroll.timesheets.approveWaiting", { user_ids: ["sam"] });
+      assert.deepEqual([all.approved_count, all.still_waiting_other_days, all.from], [1, 0, day(monday + 7)]);
       await assert.rejects(act(auth("ben"), "payroll.timesheets.approveWaiting", week), "only someone who manages payroll");
     });
 
@@ -72,6 +79,19 @@ test("the assistant approves a week, a person settles their own clock-out, and t
       await act(owner, "payroll.attention.read", {});
       await act(owner, "payroll.settings.save", { approval_required: true }, "", "api");
       assert.equal((await seen("owner")).length, before + 1, "neither a read nor the page's own write is announced");
+    });
+
+    await t.test("the assistant's tools: another company is refused, and answers come without record keeping", async () => {
+      const { leanForModel } = await import("../agents/lean.js"), { platformAgentTools } = await import("../agents/platform_tools.js");
+      const run: any = { agentId: "assistant", orgId: ORG, userId: "owner", ctx: owner, settings: {}, scratch: {}, input: {}, renders: [], trace: [] };
+      const tool = (name: string) => platformAgentTools.find((entry) => entry.name === name)!;
+      await assert.rejects(Promise.resolve(tool("platform_read").execute(run, { source: { provider: "payroll", export: "attention", target: { scope: "organization", organizationId: "org_other" } } })), /outside this company/);
+      const shift = { id: "s1", organization_id: ORG, worked_seconds: 0, note: "", metadata: { audit: [] }, clock_in_location: { latitude: 1, distance_to_project_meters: 40 } };
+      assert.deepEqual(leanForModel("payroll.timesheets", { timesheets: [shift] }), { timesheets: [{ id: "s1", worked_seconds: 0, clock_in_location: { distance_to_project_meters: 40 } }] });
+      const batch = { id: "b1", total_cents: 5, items: [{ net_cents: 5, entries: [{ id: "e1", amount_cents: null }] }] };
+      assert.deepEqual(leanForModel("payroll.batch.create", { batch }), { batch: { id: "b1", total_cents: 5, items: [{ net_cents: 5 }] } });
+      assert.deepEqual(leanForModel("payroll.batch.read", batch), batch, "one run still has the earnings behind it, and an amount not known stays null");
+      assert.equal(leanForModel("contacts.list", shift), shift, "other apps are as they were");
     });
   } finally { await (await import("./helpers/platform-fixture.js")).closePlatformFixtureStores(); await rm(root, { recursive: true, force: true }).catch(() => {}); }
 });

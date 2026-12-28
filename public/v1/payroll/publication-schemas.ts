@@ -32,7 +32,9 @@ export const attentionSchema=object({total:cents,counts:z.record(cents),items:z.
 export const exportTemplateSchema=object({id:text,name:text,built_in:z.boolean(),based_on:text,revision:cents,formats:z.array(text),definition:json});
 export const exportTemplatesSchema=object({templates:z.array(exportTemplateSchema),sources:z.array(object({id:text,label:text,description:text,kind:text,group:text})),date_formats:z.array(text),pay_item_labels:z.record(text),people:z.array(object({id:text,label:text}))});
 export const exportPreviewSchema=object({headers:z.array(text),rows:z.array(z.array(text)),row_count:cents,person_count:cents,warnings:z.array(text),file:json});
-export const contractorSchema=object({users:z.array(object({id:text,name:text,worker_classification:text,payment_terms:json})),connections:z.array(object({id:text,name:text,payment_terms:json}))});
+const contractorUser={id:text,name:text,worker_classification:text,payment_terms:json};
+export const directoryUserSchema=object({...contractorUser,opens_payroll:z.boolean().optional()});
+export const contractorSchema=object({users:z.array(object(contractorUser)),connections:z.array(object({id:text,name:text,payment_terms:json}))});
 /** A schedule choice as stored on a pay default or a pay setup (see payScheduleChoiceSchema in pay-rules.ts). */
 export const scheduleChoiceSchema=object({id:text,earning_kind:text,schedule_id:text,effective_from:text});
 export const configurationSchema=object({schedules:z.array(scheduleSchema),schedule_choices:z.array(scheduleChoiceSchema)});
