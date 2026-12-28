@@ -26,7 +26,7 @@
   const base = here ? new URL('./', here).href : new URL('/libraries/flows/', location.href).href;
 
   // ── Templates: [first name] words and {{...}} pills ────────────────────────
-  // The words people read and type in place of templates, in both editors.
+  // The words people read and type in place of templates.
   const TOKENS = [['{{project.contacts.0.email}}', "lead's email"], ['{{project.contacts.0.phone}}', "lead's phone"], ['{{contact.first_name}}', 'first name'], ['{{contact.name}}', 'name'],
     ['{{contact.phone}}', 'phone'], ['{{contact.email}}', 'email'], ['{{user.first_name}}', 'your name'], ['{{organization.name}}', 'company name']];
   const TOKEN_WORDS = new Map(TOKENS);

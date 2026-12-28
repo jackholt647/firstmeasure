@@ -1860,7 +1860,7 @@ kept as `tests/fixtures/flow-player-v1.js`, and the new one on the call, panel a
 1280×800 and 390×844: same steps, text, writes and pixels; edit-mode registration and drafts; the
 `check` and `widget` renderers).
 
-**Not yet:** `each` is checked and edited (see "What both editors share") but not played (phase 1
+**Not yet:** `each` is checked and edited (see "What the staff workflow editor draws from the registries") but not played (phase 1
 plays it for closeout's work orders).
 
 ## What is built (v1, live on dev since 2026-11-23)

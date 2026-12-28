@@ -95,7 +95,7 @@
 .fme .fme-panel-head input.fme-title{flex:1;border-color:transparent;font-size:14px;font-weight:700;padding:5px 7px;margin-left:-4px}.fme .fme-panel-head input.fme-title:is(:hover,:focus){border-color:var(--fme-line)}
 .fme-panel-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:10px}
 .fme-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 12px;border:1px solid var(--fme-line);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
-.fme-btn.ghost{border-color:transparent;background:transparent}.fme-btn.small{height:30px;padding:0 10px;font-size:12px}.fme-btn.icon{width:30px;height:30px;padding:0;flex:none}.fme-btn.dash{border-style:dashed;width:100%;color:var(--primary-readable,#2563eb)}
+.fme-btn.ghost{border-color:transparent;background:transparent}.fme-btn.small{height:30px;padding:0 10px;font-size:12px}.fme-btn.icon{width:30px;height:30px;padding:0;flex:none}.fme-btn.dash{flex:none;border-style:dashed;width:100%;color:var(--primary-readable,#2563eb)}
 .fme-btn[disabled]{opacity:.4;cursor:default}.fme-btn:not([disabled]):hover{background:var(--fm-hover,#f2f4f7)}.fme-btn.bad:hover{color:var(--fm-danger,#d92d20)}
 .fme :is(button,summary,.fme-line):focus-visible{outline:2px solid var(--primary-readable,#2563eb);outline-offset:1px}
 .fme-banner{flex:none;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--fm-danger,#d92d20) 10%,var(--fm-surface,#fff));color:var(--fm-danger,#b42318);font-weight:650;display:flex;gap:10px;align-items:baseline}.fme-banner ul{margin:4px 0 0;padding-left:18px}

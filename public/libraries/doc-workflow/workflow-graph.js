@@ -20,6 +20,8 @@
   const FINISH = '$finish';
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const arr = (value) => Array.isArray(value) ? value : [];
+  /** A filled-in value reads as its name: {{contact.first_name}} is [first name]. */
+  const inWords = (value) => String(value).replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_all, path) => `[${path.split('.').pop().replace(/_+/g, ' ').trim()}]`);
   const text = (value) => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value).trim() : '';
   const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
   const slug = (value, fallback) => text(value).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || fallback;
@@ -103,7 +105,7 @@
       kind: 'workflow', scope: 'params',
       steps,
       title: (step, index) => text(step.title) || hooks.text('page_n', 'Page {n}', { n: index + 1 }),
-      lines: (step) => pageParts(step).map((part) => part.say ? { icon: 'fa-comment', text: part.say } : { icon: hooks.icon(part.kind), text: part.label || part.kind }),
+      lines: (step) => pageParts(step).map((part) => part.say ? { icon: 'fa-comment', text: inWords(part.say) } : { icon: hooks.icon(part.kind), text: part.label || part.kind }),
       choices: (step) => fields(step).filter((part) => CHOICE_KINDS.has(part.kind) && arr(first(part).options).length).map((part, index) => ({
         id: String(index), label: part.label, options: () => arr(first(part).options).map(optionObject), set: (options) => { setField(part, 'options', options); keep(part); }
       })),
