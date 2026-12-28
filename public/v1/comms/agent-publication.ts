@@ -16,7 +16,7 @@ import { badRequest, forbidden, notFound } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import { CALL_DISPOSITIONS } from "../flows/contracts.js";
 import { CALL_LIST_PERMISSION, COMMS_WRITE_PERMISSION } from "../platform/publication/permission-bundles.js";
-import { listSubjectSchema } from "./lists.js";
+import { listSubjectSchema } from "./list-subject.js";
 
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none" }) as JsonSchema;
 const text = (value: unknown) => String(value ?? "").trim();

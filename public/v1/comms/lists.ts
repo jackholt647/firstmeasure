@@ -3,6 +3,7 @@ import { z } from "zod";
 import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, forbidden, notFound } from "../platform/errors.js";
 import { listDocuments, readDocument, type JsonObject } from "../platform/storage.js";
+import { listSubjectSchema } from "./list-subject.js";
 import { relevantDepartmentContext } from "../workforce/department-access.js";
 import {
   addListEntries, claimNextListEntry, ensureCallList, listEntries, listLists, listVisibleTo, LIST_KINDS, readListEntry, readListWithCounts,
@@ -23,12 +24,7 @@ export const LIST_READ_PERMISSION = "view_projects|view_contacts|manage_projects
 /** Changing someone else's list (archiving it, taking an entry someone holds). */
 export const manageLists = (ctx: PlatformAuthContext) => hasPermission(ctx, "manage_communications|manage_company_settings");
 
-export const listSubjectSchema = z.object({
-  type: z.enum(["project", "contact"]).optional(),
-  project_id: z.string().trim().max(200).optional(),
-  contact_id: z.string().trim().max(200).optional(),
-  title: z.string().trim().max(300).optional()
-}).strict();
+export { listSubjectSchema };
 export type ListSubject = z.infer<typeof listSubjectSchema>;
 
 export const createListSchema = z.object({
