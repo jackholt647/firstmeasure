@@ -159,12 +159,13 @@ async function executeLoop(
   let previousCallBatch = "";
   let repeatedBatches = 0;
   let lastWord = false;
+  let unreported = "";
   const requestPayload = () => ({
     model: model.model,
     ...(model.effort ? { reasoning: { effort: model.effort } } : {}),
     input: conversation,
     tools: toolDeclarations,
-    tool_choice: lastWord ? "none" as const : "auto" as const,
+    tool_choice: lastWord ? "none" as const : unreported ? { type: "function" as const, name: "report_result" } : "auto" as const,
     max_output_tokens: options.maxOutputTokens
   });
 
@@ -212,6 +213,12 @@ async function executeLoop(
     if (!functionCalls.length) {
       outcome.finalText = messageText;
       if (lastWord && messageText && !outcome.reported) outcome.reported = { status: "needs_input", summary: messageText };
+      // A reply sent before its report: ask for the report alone, once, and keep the reply, so a good answer is not lost.
+      if (options.wrapUp && messageText && !outcome.reported && !unreported && definition.loop?.reportResult !== false && !definition.loop?.textAnswers?.(run)) {
+        unreported = messageText;
+        conversation.push(...output.map((item) => asObject(item)), { role: "system", content: "The person has your reply. Call report_result for it now, and nothing else: say it again in no other way." });
+        continue;
+      }
       if (definition.loop?.reportResult !== false && !outcome.reported && !(messageText && definition.loop?.textAnswers?.(run))) outcome.loopError = "The agent ended without reporting a result.";
       break;
     }
@@ -267,6 +274,7 @@ async function executeLoop(
       conversation.push({ type: "function_call_output", call_id: callObject.call_id, output: truncateJson(toolOutput, 80_000) });
     }
     // The reply came with the report: nothing is left to ask the model for.
+    if (unreported && outcome.reported) { outcome.finalText = unreported; break; }
     if (messageText && outcome.reported && functionCalls.every((call) => ["report_result", SUGGEST_REPLIES_TOOL.name].includes(cleanText(asObject(call).name)))) {
       outcome.finalText = messageText;
       break;
