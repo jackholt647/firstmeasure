@@ -195,7 +195,10 @@
     const payable = (run) => !!run.batch && ctx.can('runs.done') && (['approved', 'run', 'partial', 'bills'].includes(run.status.key) || (run.status.key === 'draft' && approvalOff()));
 
     /* Takes a step: drawn as taken at once, put back when the server says no. `work` resolves with the run as it is now. */
+    let last = Promise.resolve(), next = null;
     async function take(run, guess, work){
+      let free; const mine = last; last = new Promise((done) => { free = done; });
+      await mine;
       const before = ahead.get(run.id);
       const put = (step) => { if (step) ahead.set(run.id, step); else ahead.delete(run.id); if (!dead) draw(); };
       // Nothing is drawn as taken while another write is going: that one is not joined by a second.
@@ -204,11 +207,15 @@
         try { const batch = await work(); put(batch ? { batch, real:true } : null); return true; }
         catch (error) { put(before); throw error; }
       });
+      free();
       if (!dead) draw();
+      // The step asked for while this one was being saved, when it is still the one to take.
+      const wanted = next, now = open(); next = null;
+      if (done && !dead && wanted && now?.id === wanted.run && stepsOf(now, linesOf(now)).primary === wanted.id) act(wanted.id, now, null);
       return done;
     }
     const send = (batchId, action, options) => api().batches.action(ctx.orgId, batchId, action, options).then((result) => result.batch);
-    /** The step before is still being done on the server: the next one waits for it. */
+    /** The step before is still being done on the server: the next one waits for it (`next`). */
     const taking = (run) => !!ahead.get(run.id) && !ahead.get(run.id).real;
     /* An approved run is made final before anything is marked on it. */
     const final = async (batch) => { if (clean(approvalOf(batch).status) === 'approved') await send(batch.id, 'finalize'); };
@@ -673,6 +680,8 @@
         const { id, at } = pressed, now = Date.now();
         pressed = { id:step.dataset.do, at:now };
         if (event.detail && id !== step.dataset.do && now - at < 800) { pressed.id = id; return; }
+        // Being paid asks something first; any other step waits here for the one still being saved.
+        if (taking(run) && !['paid', 'payroll', 'rest'].includes(step.dataset.do)) { next = { run:run.id, id:step.dataset.do }; step.classList.add('asked'); return; }
         act(step.dataset.do, run, step); return;
       }
       const button = event.target.closest('[data-act]');
