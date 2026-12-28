@@ -12,7 +12,7 @@ import { currentAiUsage, type AiUsageAttribution } from "./context.js";
  * price corrects every report.
  */
 export type AiUsageCall = {
-  provider: "openai" | "gemini";
+  provider: "openai" | "gemini" | "anthropic";
   /** responses, chat_completions, realtime, transcription, live_session, generate_content, embeddings */
   endpoint: string;
   /** The model the provider reports, else the one requested. */
