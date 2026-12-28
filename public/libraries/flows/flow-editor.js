@@ -243,7 +243,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     const issueAt = (path) => issues.filter((issue) => issue.path === path);
     const issuesUnder = (prefix) => issues.filter((issue) => issue.path === prefix || issue.path.startsWith(`${prefix}.`));
     const issueHtml = (path) => issueAt(path).map((issue) => `<span class="fme-issue" role="alert" data-issue="${esc(path)}">${esc(issue.message)}</span>`).join('');
-    const graph = () => root.FMWorkflowGraph.of(flow, { icon: (kind, block) => iconOf(block || { kind }), line: summaryLine });
+    const graph = () => root.FMWorkflowGraph.of(flow, { text: (key, words, values) => /^(page_n|new_page)$/.test(key) ? L('step_n', 'Step {n}', values) : L(`map_${key}`, words, values), icon: (kind, block) => iconOf(block || { kind }), line: summaryLine });
     const inPlayer = () => K && styles.length ? K.presentationOf(flow, styles) : { id: flow.style?.id, params: flow.style?.params || {} };
 
     // ── Loading ──
@@ -418,7 +418,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       }
       if (view === 'map') {
         el_.classList.add('fme-map');
-        map = root.FMWorkflowMap.mount(el_, { graph, ...(readOnly ? {} : { change: (run) => { const made = run(); changed(); return made; } }), current: () => stepId,
+        map = root.FMWorkflowMap.mount(el_, { graph, ...(readOnly ? {} : { change: (run) => { const made = run(); changed(); return made; } }), current: () => stepId, noun: 'step',
           open: (id) => { stepId = id; picked = ''; if (readOnly) { showAside('step'); return; } setView('edit'); }, openOutcome: (id) => showAside(`outcome:${id}`),
           removed: (id) => { if (stepId === id) stepId = flow.steps[0].id; } });
         return;
@@ -1118,7 +1118,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
   async function edit(flowId, options = {}){
     let definition = null;
     try { definition = (await api(`/flows/${encodeURIComponent(flowId)}${options.readOnly ? '' : '?latest=1'}`)).flow?.definition || null; } catch { definition = null; }
-    const script = clean(definition?.metadata?.call_script_workflow);
+    const from = definition?.metadata?.call_script_workflow, script = clean(from?.id ?? from);
     if (script && !options.readOnly) { const opened = openCallScript(script, { ...options, flowId }); if (opened) return Object.assign(opened, { which: 'call_script' }); }
     return Object.assign(open(flowId, options), { which: 'flow' });
   }

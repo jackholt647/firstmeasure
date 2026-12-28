@@ -121,6 +121,8 @@ html[data-fm-theme="dark"] .fmwm [data-node] input[data-title]:not(:hover,:focus
   }
 
   function mount(host, options = {}) {
+    // A staff workflow has steps where a document workflow and a call script have pages.
+    const W = (key, page, stepKey, step) => options.noun === 'step' ? L(stepKey, step) : L(key, page);
     styles();
     const EF = root.FirstMateEditorFrame, editable = typeof options.change === 'function';
     let selected = '', selectedExit = '', alive = true, places = new Map(), shown = new Map(), frame = 0, hold = null, ruleBox = null, view = { x: 0, y: 0, k: 1 }, fitted = true;
@@ -129,7 +131,7 @@ html[data-fm-theme="dark"] .fmwm [data-node] input[data-title]:not(:hover,:focus
     el.dataset.workflowMap = '';
     el.innerHTML = `<div class="fmwm-world"><svg class="fmwm-wires" aria-hidden="true"></svg><div data-cards></div></div>
       <div class="fmwm-bar" role="toolbar" aria-label="${esc(L('tools', 'Map'))}">
-        ${editable ? `<button type="button" data-map="add" title="${esc(L('add_page', 'Page'))}" aria-label="${esc(L('add_page', 'Page'))}"><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(L('add_page', 'Page'))}</span></button><button type="button" data-map="outcome" title="${esc(L('add_outcome', 'Outcome'))}" aria-label="${esc(L('add_outcome', 'Outcome'))}"><i class="fas fa-flag-checkered" aria-hidden="true"></i><span>${esc(L('add_outcome', 'Outcome'))}</span></button><hr>` : ''}
+        ${editable ? `<button type="button" data-map="add" title="${esc(W('add_page', 'Page', 'step_add', 'Step'))}" aria-label="${esc(W('add_page', 'Page', 'step_add', 'Step'))}"><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(W('add_page', 'Page', 'step_add', 'Step'))}</span></button><button type="button" data-map="outcome" title="${esc(L('add_outcome', 'Outcome'))}" aria-label="${esc(L('add_outcome', 'Outcome'))}"><i class="fas fa-flag-checkered" aria-hidden="true"></i><span>${esc(L('add_outcome', 'Outcome'))}</span></button><hr>` : ''}
         <button type="button" data-map="out" title="${esc(L('zoom_out', 'Zoom out'))}" aria-label="${esc(L('zoom_out', 'Zoom out'))}"><i class="fas fa-minus" aria-hidden="true"></i></button><button type="button" data-map="in" title="${esc(L('zoom_in', 'Zoom in'))}" aria-label="${esc(L('zoom_in', 'Zoom in'))}"><i class="fas fa-magnifying-glass-plus" aria-hidden="true"></i></button><button type="button" data-map="fit" title="${esc(L('fit', 'Fit all'))}" aria-label="${esc(L('fit', 'Fit all'))}"><i class="fas fa-expand" aria-hidden="true"></i></button>
         ${editable ? `<button type="button" data-map="tidy" title="${esc(L('tidy', 'Tidy up'))}" aria-label="${esc(L('tidy', 'Tidy up'))}"><i class="fas fa-table-cells-large" aria-hidden="true"></i></button>` : ''}</div>`;
     host.replaceChildren(el);
@@ -177,7 +179,7 @@ html[data-fm-theme="dark"] .fmwm [data-node] input[data-title]:not(:hover,:focus
         return `<div class="fmwm-exit is-${exit.kind}${exit.target?.end ? ' is-end' : ''}" data-exit="${esc(exit.id)}" title="${esc(label)}"><i class="fas ${exit.kind === 'option' ? 'fa-circle-dot' : exit.kind === 'rule' ? 'fa-code-branch' : exit.kind === 'block' ? 'fa-flag-checkered' : 'fa-arrow-right'}" aria-hidden="true"></i><span data-end="${esc(L('end', 'End'))}">${esc(label)}</span>
           ${editable ? `<button type="button" class="fmwm-port${free ? ' is-free' : ''}" data-port="${esc(exit.id)}" aria-haspopup="menu" aria-label="${esc(L('port', '{label}: where it goes', { label }))}"></button>` : ''}</div>`;
       }).join('');
-      return `<div class="fmwm-head"><span class="fmwm-n">${step.n}</span>${editable ? `<input class="fmwm-title" data-title value="${esc(step.title)}" maxlength="200" spellcheck="false" aria-label="${esc(L('page_title', 'Name of the page'))}">` : `<strong class="fmwm-title">${esc(step.title)}</strong>`}
+      return `<div class="fmwm-head"><span class="fmwm-n">${step.n}</span>${editable ? `<input class="fmwm-title" data-title value="${esc(step.title)}" maxlength="200" spellcheck="false" aria-label="${esc(W('page_title', 'Name of the page', 'step_title', 'Name of the step'))}">` : `<strong class="fmwm-title">${esc(step.title)}</strong>`}
           ${step.when ? `<i class="fas fa-eye fmwm-mark" title="${esc(L('conditional', 'Shown only when its condition holds'))}"></i>` : ''}${step.id === first ? `<i class="fas fa-play fmwm-mark is-start" title="${esc(L('start', 'Start'))}"></i>` : ''}${reached ? '' : `<i class="fas fa-link-slash fmwm-mark" title="${esc(L('lost', 'Nothing leads here yet'))}"></i>`}</div>
         ${lines.length ? `<ul class="fmwm-lines">${lines.map((line) => `<li><i class="fas ${esc(line.icon)}" aria-hidden="true"></i><span>${esc(line.text)}</span></li>`).join('')}${rest > 0 ? `<li><i class="fas fa-ellipsis" aria-hidden="true"></i><span>${esc(L('more_lines', '{n} more', { n: rest }))}</span></li>` : ''}</ul>` : ''}
         ${exits ? `<div class="fmwm-exits">${exits}</div>` : ''}`;
@@ -262,7 +264,7 @@ html[data-fm-theme="dark"] .fmwm [data-node] input[data-title]:not(:hover,:focus
       if (!editable || hold?.kind === 'move' || (!outcome && !step)) { tools?.remove(); tools = null; return; }
       const button = (id, icon, label, extra = '') => `<button type="button" data-tool="${id}" title="${esc(label)}" aria-label="${esc(label)}" ${extra}><i class="fas ${icon}" aria-hidden="true"></i></button>`;
       const html = outcome ? `<input type="color" data-tool-color value="${esc(/^#[0-9a-f]{6}$/i.test(outcome.color || '') ? outcome.color : '#667085')}" title="${esc(L('color', 'Color'))}" aria-label="${esc(L('color', 'Color'))}">${options.openOutcome ? button('outcome', 'fa-bolt', L('what_it_does', 'What it does')) : ''}${button('remove', 'fa-trash-can', L('remove', 'Remove'), 'class="is-danger"')}`
-        : `${options.open ? button('open', 'fa-pen', L('open', 'Edit this page')) : ''}${button('branch', 'fa-code-branch', L('add_branch', 'Add a branch'), 'aria-haspopup="menu"')}${g.start() === selected ? '' : button('start', 'fa-play', L('start_here', 'Start here'))}${g.steps().length > 1 ? button('remove', 'fa-trash-can', L('remove', 'Remove'), 'class="is-danger"') : ''}`;
+        : `${options.open ? button('open', 'fa-pen', W('open', 'Edit this page', 'step_open', 'Edit this step')) : ''}${button('branch', 'fa-code-branch', L('add_branch', 'Add a branch'), 'aria-haspopup="menu"')}${g.start() === selected ? '' : button('start', 'fa-play', L('start_here', 'Start here'))}${g.steps().length > 1 ? button('remove', 'fa-trash-can', L('remove', 'Remove'), 'class="is-danger"') : ''}`;
       const fresh = !tools;
       if (!tools) { tools = document.createElement('div'); tools.className = 'fmwm-tools'; tools.setAttribute('role', 'toolbar'); el.append(tools); }
       if (tools._html !== selected + html) { tools.innerHTML = html; tools._html = selected + html; }
@@ -314,10 +316,10 @@ html[data-fm-theme="dark"] .fmwm [data-node] input[data-title]:not(:hover,:focus
       const mark = (on, icon) => on ? 'fa-check' : icon;
       EF.menu(button, [
         ...(exit.kind === 'rule' && exit.rule !== null ? [{ label: L('change_rule', 'Change the rule'), icon: 'fa-pen', run: () => ruleForm(stepId, exitId) }, '-'] : []),
-        ...(ends ? [] : [{ label: L('new_page', 'New page'), icon: 'fa-plus', run: () => newPage(stepId, exitId) }, ...g.steps().filter((step) => step.id !== stepId && !off(step.id)).map((step) => ({ label: `${step.n}. ${step.title}`, icon: mark(exit.target?.step === step.id, 'fa-file-lines'), run: () => connect(stepId, exitId, { step: step.id }) }))]),
+        ...(ends ? [] : [{ label: W('new_page', 'New page', 'step_new', 'New step'), icon: 'fa-plus', run: () => newPage(stepId, exitId) }, ...g.steps().filter((step) => step.id !== stepId && !off(step.id)).map((step) => ({ label: `${step.n}. ${step.title}`, icon: mark(exit.target?.step === step.id, 'fa-file-lines'), run: () => connect(stepId, exitId, { step: step.id }) }))]),
         ...(g.hasOutcomes() && (exit.kind === 'option' || ends) ? ['-', ...g.outcomes().map((outcome) => ({ label: outcome.label || outcome.id, icon: mark(exit.target?.outcome === outcome.id, 'fa-flag-checkered'), run: () => connect(stepId, exitId, { outcome: outcome.id }) })), { label: L('new_outcome_menu', 'New outcome'), icon: 'fa-plus', run: () => { const id = change(() => { const made = graph().addOutcome(); graph().connect(stepId, exitId, { outcome: made }); return made; }); editName(`outcome:${id}`); } }] : []),
         ...(ends ? [] : ['-', ...(exit.kind !== 'option' || !g.hasOutcomes() ? [{ label: L('end_here', 'End here'), icon: mark(!!exit.target?.end, 'fa-stop'), run: () => connect(stepId, exitId, { end: true }) }] : []),
-          ...(exit.kind === 'option' && exit.target ? [{ label: L('carry_on', 'Carry on with the page'), icon: 'fa-arrow-right', run: () => connect(stepId, exitId, {}) }] : []),
+          ...(exit.kind === 'option' && exit.target ? [{ label: W('carry_on', 'Carry on with the page', 'step_carry_on', 'Carry on with the step'), icon: 'fa-arrow-right', run: () => connect(stepId, exitId, {}) }] : []),
           ...(exit.kind === 'option' ? [{ label: L('rename_answer', 'Rename'), icon: 'fa-i-cursor', run: () => renameExit(stepId, exitId) }] : []),
           ...(exit.kind !== 'next' ? [{ label: L('remove_branch', 'Remove this branch'), icon: 'fa-trash-can', danger: true, run: () => change(() => graph().removeExit(stepId, exitId)) }] : [])])
       ]);
