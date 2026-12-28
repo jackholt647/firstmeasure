@@ -1,0 +1,9 @@
+{
+  "label": {
+    "key": "view_snoozed",
+    "text": "Snoozed"
+  },
+  "icon": "fa-clock",
+  "order": 80,
+  "snoozed": true
+}

@@ -327,7 +327,7 @@ function conversationChannel(conversation: Json) {
   return "";
 }
 
-export type OrgCommsInboxOptions = { channel?: string; status?: string; limit?: number; branch_id?: string; user_id?: string; snoozed?: boolean; before?: string };
+export type OrgCommsInboxOptions = { channel?: string; status?: string; limit?: number; branch_id?: string; user_id?: string; snoozed?: boolean; before?: string; project_id?: string; owner_user_id?: string; needs_reply?: boolean; missed?: boolean };
 
 function inboxCursor(value: unknown) {
   const text = cleanText(value);
@@ -351,26 +351,27 @@ export async function orgCommsInboxPage(orgId: string, options: OrgCommsInboxOpt
   const now = new Date().toISOString();
   const filters = {
     branch_id: options.branch_id, status: options.status, snoozed: options.snoozed === true, now, limit: limit + 1,
+    project_id: options.project_id, owner_user_id: options.owner_user_id, needs_reply: options.needs_reply === true, missed: options.missed === true,
     ...(cursor ? { before_at: cursor.at, before_id: cursor.id } : {})
   };
-  const wantsConversations = cleanText(options.channel) !== "call";
+  const wantsConversations = cleanText(options.channel) !== "call" && options.missed !== true;
   const found = wantsConversations ? await listInboxConversationRecords(orgId, { ...filters, channel: options.channel }) : [];
   const lastMessages = new Map((await listMessageRecordsByIds(orgId, found.map((entry) => entry.last_message_id))).map((message) => [cleanText(message.id), message]));
   const rows: Array<Json & { sort_at: string }> = [];
   const projectTitles = new Map<string, string>();
+  const projectTitle = async (projectId: string) => {
+    if (!projectId) return "";
+    if (!projectTitles.has(projectId)) {
+      const data = await readDocument(orgId, "projects", projectId).then((document) => asObject(document.data)).catch(() => ({} as Json));
+      projectTitles.set(projectId, cleanText(data.title || data.name || data.customer_name || data.address));
+    }
+    return projectTitles.get(projectId) || "";
+  };
   for (const { conversation, channel, sort_at, last_message_id, last_inbound_at } of found) {
     const lastRecord = lastMessages.get(last_message_id);
     const last = lastRecord ? commsMessageView(lastRecord) : null;
     const projectId = cleanText(conversation.project_id);
-    if (projectId && !projectTitles.has(projectId)) {
-      try {
-        const document = await readDocument(orgId, "projects", projectId);
-        const data = asObject(document.data);
-        projectTitles.set(projectId, cleanText(data.title || data.name || data.customer_name || data.address));
-      } catch {
-        projectTitles.set(projectId, "");
-      }
-    }
+    const project_title = await projectTitle(projectId);
     const participants = asArray(conversation.participants).map(asObject);
     const customer = participants.find((participant) => cleanText(participant.type) !== "internal") || participants[0] || {};
     rows.push({
@@ -379,7 +380,7 @@ export async function orgCommsInboxPage(orgId: string, options: OrgCommsInboxOpt
       ...(await incomingWorkflow(orgId,"conversation",cleanText(conversation.id),last_inbound_at,options.user_id,{status:conversation.status})),
       subject: cleanText(conversation.subject),
       project_id: projectId,
-      project_title: projectId ? projectTitles.get(projectId) || "" : "",
+      project_title,
       contact_name: cleanText(customer.name),
       contact_address: cleanText(customer.address || customer.email || customer.phone),
       participants: participants.filter(participant=>cleanText(participant.type)!=='internal').map(participant=>({name:cleanText(participant.name),address:cleanText(participant.address || participant.phone),contact_id:cleanText(participant.contact_id)})),
@@ -388,7 +389,7 @@ export async function orgCommsInboxPage(orgId: string, options: OrgCommsInboxOpt
       sort_at
     });
   }
-  if(!options.channel||options.channel==='call')rows.push(...(await callInbox(orgId,{...filters,user_id:options.user_id})).map(row=>({...row,sort_at:cleanText(row.last_message_at)})));
+  if(!options.channel||options.channel==='call')for(const row of await callInbox(orgId,{...filters,user_id:options.user_id}))rows.push({...row,project_title:await projectTitle(cleanText(row.project_id)),sort_at:cleanText(row.last_message_at)});
   // Both sources are already filtered and ordered; merge on the same key the queries page by.
   rows.sort((a,b)=>b.sort_at.localeCompare(a.sort_at)||cleanText(b.id).localeCompare(cleanText(a.id)));
   const page = rows.slice(0, limit);
@@ -412,7 +413,9 @@ export async function orgConversationDetail(orgId: string, conversationId: strin
     .map(commsMessageView)
     .reverse();
   const inbound=messages.filter(m=>m.direction==='inbound').at(-1);
-  return { ...conversation, ...(await incomingWorkflow(orgId,'conversation',conversationId,cleanText(inbound?.created_at),'',{status:conversation.status})),channel: conversationChannel(conversation) || cleanText(messages[messages.length - 1]?.channel), messages };
+  const projectId = cleanText(conversation.project_id);
+  const project = projectId ? await readDocument(orgId, "projects", projectId).then((document) => asObject(document.data)).catch(() => ({} as Json)) : {};
+  return { ...conversation, project_title: cleanText(project.title || project.name || project.customer_name || project.address), ...(await incomingWorkflow(orgId,'conversation',conversationId,cleanText(inbound?.created_at),'',{status:conversation.status})),channel: conversationChannel(conversation) || cleanText(messages[messages.length - 1]?.channel), messages };
 }
 
 // ---------------------------------------------------------------------------
@@ -653,6 +656,59 @@ export async function sendProjectSms(
     content: { text: input.text },
     context: { project_id: projectId, ...(contactIds.length === 1 ? { contact_id: contactIds[0] } : {}) },
     source: input.source as never,
+    metadata: { ...(cleanText(asObject(input.audio_note).media_id) ? { audio_note: asObject(input.audio_note) } : {}), ...(image ? { sms_image: image } : {}) },
+    idempotency_key: input.idempotency_key
+  } as never, ctx);
+}
+
+/**
+ * A new text or email that is not about a project (GP-745): the Communications tab's Send. It is its own conversation,
+ * a text to the same people continuing the one they already have, and the customer's answer threads back onto it.
+ */
+export async function sendDirectMessage(
+  orgId: string,
+  branchId: string,
+  input: { channel: "email" | "sms"; to: string[]; cc?: string[]; bcc?: string[]; names?: Json; subject?: string; text: string; html?: string; conversation_id?: string; business_number?: string;
+    attachments?: Array<{ name: string; content_type: string; content: Uint8Array | string }>; metadata?: Json; audio_note?: Json; image?: { media_id: string }; idempotency_key?: string },
+  ctx: PlatformAuthContext
+) {
+  const known = asObject(input.names);
+  const person = (address: string) => { const match = asObject(known[address]); return { address, name: cleanText(match.name), ...(cleanText(match.contact_id) ? { contact_id: cleanText(match.contact_id) } : {}) }; };
+  const email = input.channel === "email";
+  const existing = input.conversation_id ? await readConversationRecord(orgId, input.conversation_id) : null;
+  const recipients: ProjectRecipient[] = existing && !input.to.length
+    ? asArray(existing.participants).map(asObject).filter((participant) => cleanText(participant.address) && !["internal", "bcc"].includes(cleanText(participant.type)))
+        .map((participant) => ({ address: cleanText(participant.address), name: cleanText(participant.name), ...(email ? { type: (cleanText(participant.type) === "cc" ? "cc" : "to") as "to" | "cc" } : {}) }))
+    : email
+      ? normalizeEmailRecipientLists({ to: input.to, cc: input.cc, bcc: input.bcc }, "").map((recipient) => ({ ...person(recipient.address), ...recipient }))
+      : normalizeSmsRecipients(input.to, "").map(person);
+  if (!recipients.length) throw badRequest("recipient_missing", email ? "Add at least one email address." : "Add at least one phone number to text.");
+  const local = email ? cleanText((await ensureOrgEmailInbox(orgId, branchId)).address) : "";
+  const recipientKey = recipients.map((recipient) => recipient.address).sort().join("|");
+  const conversation = existing
+    || (email ? null : (await listConversationRecords(orgId, { limit: 250 })).find((entry) => cleanText(entry.channel_strategy) === "sms" && !cleanText(entry.project_id)
+      && cleanText(entry.status) !== "archived" && cleanText(entry.branch_id || "default") === branchId && !asObject(entry.metadata).sms_group && sameAddressSet(conversationParticipantAddresses(entry), recipients.map((recipient) => recipient.address))))
+    || await createConversationRecord({
+      organization_id: orgId, branch_id: branchId, channel_strategy: input.channel, subject: cleanText(input.subject),
+      participants: [...recipients.map((recipient) => ({ ...recipient, type: recipient.type || "to" })), ...(local ? [{ address: local, type: "internal" }] : [])],
+      context: {}, metadata: { source: "comms", recipient_key: recipientKey }
+    });
+  const conversation_id = cleanText(conversation.id);
+  if (email) {
+    const threading = await conversationThreadingHeaders(orgId, conversation_id);
+    return await sendEngineEmail(orgId, {
+      branch_id: branchId, conversation_id, recipients, subject: cleanText(input.subject), text: input.text, html: input.html,
+      ...(input.attachments?.length ? { attachments: input.attachments } : {}), ...(input.metadata ? { metadata: input.metadata } : {}),
+      context: {}, source: { type: "user", user_id: ctx.userId }, idempotency_key: input.idempotency_key,
+      in_reply_to: threading.in_reply_to || undefined, references: threading.references.length ? threading.references : undefined
+    }, ctx);
+  }
+  const identity = input.business_number ? (await listSenderIdentities(orgId, branchId, "sms")).find((sender) => sender.address === input.business_number && sender.status === "active") : null;
+  if (input.business_number && !identity) throw badRequest("sms_sender_unavailable", "This line is not ready to send text messages.");
+  const image = input.image?.media_id ? await validateSmsImage(orgId, input.image.media_id, ctx.userId) : null;
+  return await sendCommunication(orgId, {
+    branch_id: branchId, conversation_id, channel: "sms", purpose: "customer_care", recipients, ...(identity ? { sender: { identity_id: identity.id } } : {}),
+    content: { text: input.text }, context: {}, source: { type: "user", user_id: ctx.userId },
     metadata: { ...(cleanText(asObject(input.audio_note).media_id) ? { audio_note: asObject(input.audio_note) } : {}), ...(image ? { sms_image: image } : {}) },
     idempotency_key: input.idempotency_key
   } as never, ctx);

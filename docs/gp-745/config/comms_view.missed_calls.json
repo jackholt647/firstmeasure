@@ -1,0 +1,11 @@
+{
+  "label": {
+    "key": "view_missed_calls",
+    "text": "Missed calls"
+  },
+  "icon": "fa-phone-slash",
+  "order": 50,
+  "channel": "call",
+  "missed": true,
+  "status": "open"
+}

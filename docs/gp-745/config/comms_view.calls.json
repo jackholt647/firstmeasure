@@ -1,0 +1,9 @@
+{
+  "label": {
+    "key": "view_calls",
+    "text": "Calls"
+  },
+  "icon": "fa-phone",
+  "order": 60,
+  "channel": "call"
+}

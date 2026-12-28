@@ -115,3 +115,27 @@ test("inbox pages cover every match exactly once across conversations and calls"
   assert.equal(seen.at(-1), "old-sms-0");
   await assert.rejects(orgCommsInboxPage(org, { before: "not-a-cursor" }), /no longer valid/);
 });
+
+// GP-745: a view of the inbox is these filters over the same read, applied before the limit like the rest.
+test("a view narrows the inbox to a project, an owner, who had the last word and missed calls", async () => {
+  const { getCommunicationsDatabase } = await import("../messaging/communications_storage.js");
+  const { orgCommsInboxPage } = await import("../comms/service.js");
+  const db = getCommunicationsDatabase();
+  const scope = "inbox-views-org";
+  const add = async (id: string, minute: number, project: string, direction: string, owner = "") => {
+    await db.prepare(`INSERT INTO communication_conversations (id, organization_id, branch_id, project_id, status, channel_strategy, last_message_at, created_at, updated_at)
+      VALUES (?, ?, 'default', ?, 'open', 'sms', ?, ?, ?)`).run(id, scope, project, stamp(minute), stamp(minute), stamp(minute));
+    await db.prepare(`INSERT INTO communication_messages (id, organization_id, conversation_id, direction, channel, status, text_body, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 'sms', 'received', 'hello', ?, ?)`).run(`m-${id}`, scope, id, direction, stamp(minute), stamp(minute));
+    if (owner) await db.prepare("INSERT INTO customer_communication_workflow VALUES(?,?,?,?,?,?,?,?)").run(scope, "conversation", id, owner, "open", "", 1, stamp(minute + 1));
+  };
+  await add("a-waiting", 1, "p1", "inbound");
+  await add("a-answered", 2, "p1", "outbound", "u1");
+  await add("b-mine", 3, "p2", "inbound", "u1");
+  const ids = async (options: Record<string, unknown>) => (await orgCommsInboxPage(scope, options)).conversations.map((row) => row.id);
+  assert.deepEqual(await ids({ project_id: "p1" }), ["a-answered", "a-waiting"]);
+  assert.deepEqual(await ids({ needs_reply: true }), ["b-mine", "a-waiting"]);
+  assert.deepEqual(await ids({ owner_user_id: "u1" }), ["b-mine", "a-answered"]);
+  assert.deepEqual(await ids({ owner_user_id: "none", needs_reply: true }), ["a-waiting"]);
+  assert.deepEqual(await ids({ missed: true }), [], "conversations are not missed calls");
+});

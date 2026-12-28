@@ -1,0 +1,9 @@
+{
+  "label": {
+    "key": "view_inbox",
+    "text": "Inbox"
+  },
+  "icon": "fa-inbox",
+  "order": 10,
+  "status": "open"
+}
