@@ -280,6 +280,9 @@
     const purpose = scriptsOnly ? { purpose: 'call_script' } : {};
     const st = (key, fallback) => globalThis.PlatformLanguage?.text('documents', key, fallback) ?? fallback;
     const toastTitle = () => scriptsOnly ? st('call_scripts_title', 'Call scripts') : (globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates");
+    const isScript = (row) => scriptsOnly || cleanText(row?.kind) === 'call_script' || cleanText(row?.purpose) === 'call_script';
+    /** What is open is a call script: always in Communications, and in Templates when that is what was picked (GP-753). */
+    const scriptOpen = () => isScript(state.workflow);
     let embedVersion = 0;
 
     const state = {
@@ -599,7 +602,7 @@
         const [tplRes, themeRes, workflowRes, folders, filed, docSettings] = await Promise.all([
           api().templates.list(orgId()),
           api().themes.list(orgId()).catch((error) => { themeLoadError = error; return null; }),
-          api().workflows.list(orgId()).catch(() => ({ workflows: [] })),
+          Promise.all([api().workflows.list(orgId()).catch(() => ({ workflows: [] })), otherWorkflows()]).then(([mine, others]) => ({ ...objectValue(mine), workflows: [...arrayValue(mine.workflows || mine.items), ...others] })),
           loadCompleteFolderList(),
           Promise.resolve(api().documents?.types?.(orgId())).catch(() => null),
           Promise.resolve(api().documents?.settings?.(orgId())).catch(() => null),
@@ -637,6 +640,13 @@
         render();
         refreshVersions();
       }
+    }
+
+    /** The call scripts and staff workflows Workflows lists beside the documents' (GP-753, DocumentsAPI.workflows.library). */
+    async function otherWorkflows(archived = false){
+      if (typeof api().workflows.library !== 'function') return [];
+      const rows = arrayValue(await api().workflows.library(orgId(), { archived }).catch(() => []));
+      return rows.map(objectValue).filter((row) => cleanText(row.kind) !== 'document' && (!archived || isArchived(row)));
     }
 
     /** Call scripts only: the organization's call scripts, and whether this person may edit them. */
@@ -698,6 +708,7 @@
       if (state.view === 'make' || state.view === 'form') return;
       if (state.view === 'template') { renderTemplateEditor(); return; }
       if (state.view === 'workflow') { renderWorkflowEditor(); return; }
+      if (state.view === 'flow') return;
       if (state.view === 'theme') { renderThemeEditor(); return; }
       if (state.view === 'folder_item') { renderFolderItemEditor(); return; }
       renderLists();
@@ -906,7 +917,7 @@
         return [...sources.map(theme), theme(null)];
       }
       if (section === 'workflows') {
-        const sources = arrayValue(state.workflows).filter((workflow) => cleanText(workflow.status).toLowerCase() !== 'archived');
+        const sources = arrayValue(state.workflows).filter((workflow) => cleanText(workflow.status).toLowerCase() !== 'archived' && !cleanText(workflow.kind).match(/^(call_script|staff)$/));
         const workflow = (source) => ({
           id: source ? cleanText(source.id) : 'blank',
           label: source ? firstText(source.name, 'Workflow') : makeText('m_2416f559649d73', 'Blank workflow'),
@@ -921,7 +932,7 @@
             return () => { void openWorkflowEditor({ ...made, definition: made.definition || definition }); };
           }
         });
-        return [workflow(null), ...sources.map(workflow)];
+        return [workflow(null), ...await flowStarts(), ...sources.map(workflow)];
       }
       await loadCatalog();
       const types = arrayValue(state.catalog?.types).length
@@ -942,6 +953,27 @@
           }
         };
       }).filter((option) => option.id);
+    }
+    /** A call script or a staff workflow to start from, for whoever may edit them (GP-753). */
+    async function flowStarts(){
+      const editor = window.FirstMateFlowEditor || await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlowEditor')).catch(() => null) || window.FirstMateFlowEditor;
+      const library = objectValue(await Promise.resolve(editor?.library?.()).catch(() => null));
+      if (library.can_edit !== true) return [];
+      const scratch = makeText('studio_make_blank_note', 'Start from scratch');
+      const staff = (id, label, icon, note, definition) => ({ id, label, icon, note, make: async (name) => {
+        const made = await createFlow({ ...definition(), name: firstText(name, label) });
+        return (thread) => { state.carryThread = thread; void openStaffWorkflow(made.id); };
+      } });
+      return [
+        { id: 'call_script', label: themeText('workflow_kind_call', 'Call script'), icon: 'fa-headset', note: scratch, make: async (name) => {
+          const named = firstText(name, st('call_scripts_untitled', 'Untitled script')), definition = blankWorkflowDefinition(named);
+          const res = await api().workflows.create(orgId(), { purpose: 'call_script', name: named, ...(cleanText(name) ? {} : { metadata: { untitled: true } }), definition });
+          const made = objectValue(res.workflow || res);
+          return () => { void openWorkflowEditor({ ...made, purpose: 'call_script', definition: made.definition || definition }); };
+        } },
+        staff('staff_workflow', themeText('workflow_kind_staff', 'Staff workflow'), 'fa-diagram-project', scratch, () => editor.blankFlow('workflow')),
+        ...arrayValue(library.templates).filter((template) => cleanText(objectValue(template.definition).kind) === 'workflow').map((template) => staff(`flow:${template.id}`, firstText(template.title, 'Workflow'), firstText(objectValue(template.definition).icon, 'fa-diagram-project'), themeText('workflow_kind_staff', 'Staff workflow'), () => clone(template.definition)))
+      ];
     }
     /** The option the agent named (set.make): its id or name, else the one whose name holds it. */
     function makeOptionNamed(options, value){
@@ -1240,6 +1272,8 @@
 
     /** A row's type in the organization's own types: { id, label, icon, at (its place in their order) }. A workflow has the type of the templates that start with it. */
     function typeOfRow(kind, row){
+      const own = kind === 'workflow' && { call_script: ['workflow_kind_call', 'Call script', 'fa-headset', 1000], staff: ['workflow_kind_staff', 'Staff workflow', 'fa-diagram-project', 1010] }[cleanText(row.kind)];
+      if (own) return { id: `kind:${row.kind}`, label: themeText(own[0], own[1]), icon: own[2], at: own[3] };
       const template = kind === 'template' ? row : kind === 'workflow'
         ? arrayValue(state.templates).find((entry) => cleanText(objectValue(entry.metadata).default_workflow_id) === cleanText(row.id)) : null;
       if (!template) return { id: '', label: '', icon: 'fa-file', at: 999 };
@@ -1401,10 +1435,14 @@
     }
     async function loadArchived(kind){
       const tab = FILTERED[kind], result = await api()[tab].list(orgId(), { status: 'archived' }).catch(() => null);
-      if (result) filterOf(kind).archivedRows = arrayValue(result[tab]).map(objectValue);
+      if (result) filterOf(kind).archivedRows = [...arrayValue(result[tab]).map(objectValue), ...(kind === 'workflow' && !scriptsOnly ? await otherWorkflows(true) : [])];
     }
     async function restoreArchived(kind, row){
-      try { await api()[FILTERED[kind]].patch(orgId(), row.id, { status: 'active' }); await loadLists(); }
+      try {
+        if (isFlow(row)) await flowsApi(`/flows/${encodeURIComponent(row.id)}/archive`, { method: 'POST', body: { archived: false } });
+        else await api()[FILTERED[kind]].patch(orgId(), row.id, { status: 'active' });
+        await loadLists();
+      }
       catch (error) { showToast(studioTitle(), errorMessage(error, 'Could not restore it.'), false); }
     }
 
@@ -1519,7 +1557,7 @@
     const CARDS = {
       theme: { rows: () => state.themes, open: (row) => openThemeEditor(row), menu: (trigger, row) => openThemeActionsMenu(trigger, row) },
       template: { rows: () => state.templates, open: (row) => openTemplateEditor(row), menu: (trigger, row) => openTemplateActionsMenu(trigger, row) },
-      workflow: { rows: () => state.workflows, open: (row) => openWorkflowEditor(row), menu: (trigger, row) => openWorkflowActionsMenu(trigger, row) },
+      workflow: { rows: () => state.workflows, open: (row) => openWorkflow(row), menu: (trigger, row) => openWorkflowActionsMenu(trigger, row) },
       item: { rows: () => state.folderItems[cleanText(currentFolder()?.id)], open: (row) => openFolderItem(row, currentFolder()), menu: (trigger, row) => openFolderItemActionsMenu(trigger, row, currentFolder()) }
     };
     const cardRow = (kind, id) => [...arrayValue(CARDS[kind]?.rows()), ...arrayValue(objectValue(state.filters[kind]).archivedRows)].find((row) => cleanText(row.id) === id);
@@ -1537,7 +1575,7 @@
           </button>
           ${kind === 'template' ? button('pin', 'fa-thumbtack', themeText('card_pin', 'Pin for everyone')) : ''}
           <button type="button" class="fmdx-icon-btn" data-card-menu title="${esc(themeText('card_actions', 'Actions'))}" aria-label="${((v1) => globalThis.PlatformLanguage?.htmlText("documents","m_4ced6981451d49",`Actions for ${v1}`,{v1}) ?? `Actions for ${v1}`)(esc(firstText(row.name, 'item')))}"><i class="fas fa-ellipsis"></i></button>
-          ${kind === 'item' ? '' : button('versions', 'fa-clock-rotate-left', themeText('card_versions', 'Earlier versions'))}
+          ${kind === 'item' || (kind === 'workflow' && isFlow(row)) ? '' : button('versions', 'fa-clock-rotate-left', themeText('card_versions', 'Earlier versions'))}
         </div>`;
     }
     const cardGridHtml = (kind, rows) => `<div class="${gridClass(kind)}">${rows.map((row) => cardHtml(kind, row)).join('')}</div>`;
@@ -2853,8 +2891,8 @@
     function openWorkflowActionsMenu(trigger, workflow){
       if (isArchived(workflow)) { openFloatingMenu(trigger, [restoreItem('workflow', workflow)]); return; }
       openFloatingMenu(trigger, [
-        { icon: 'fa-pen', label: (globalThis.PlatformLanguage?.text("documents","m_5b9378df7220c1","Edit") ?? "Edit"), onSelect: () => openWorkflowEditor(workflow) },
-        ...versionsItem(trigger, 'workflow', workflow),
+        { icon: 'fa-pen', label: (globalThis.PlatformLanguage?.text("documents","m_5b9378df7220c1","Edit") ?? "Edit"), onSelect: () => openWorkflow(workflow) },
+        ...(isFlow(workflow) ? [] : versionsItem(trigger, 'workflow', workflow)),
         { icon: 'fa-copy', label: (globalThis.PlatformLanguage?.text("documents","m_24fc1d3519ef6a","Duplicate") ?? "Duplicate"), onSelect: () => duplicateWorkflow(workflow) },
         { icon: 'fa-box-archive', label: (globalThis.PlatformLanguage?.text("documents","m_5546a92389e386","Archive") ?? "Archive"), danger: true, onSelect: () => archiveWorkflow(workflow) }
       ]);
@@ -2879,11 +2917,24 @@
       };
     }
 
+    /** Kept as a flow (a staff workflow): the flows routes duplicate and archive it. */
+    const isFlow = (row) => row?.flow === true || cleanText(row?.kind) === 'staff';
+    const flowsApi = async (path, options) => { const flows = window.FirstMateFlows || await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlows')).catch(() => null) || window.FirstMateFlows; return flows.api(path, options); };
+    /** Makes a staff workflow: not published until somebody does. */
+    const createFlow = async (definition) => objectValue((await flowsApi('/flows', { method: 'POST', body: { definition, publish: false } })).flow);
     async function duplicateWorkflow(workflow, button){
       if (button) button.disabled = true;
       try {
+        const copy = `${firstText(workflow.name, 'Workflow')} (copy)`;
+        if (isFlow(workflow)) {
+          const found = objectValue((await flowsApi(`/flows/${encodeURIComponent(workflow.id)}?latest=1`)).flow);
+          await createFlow({ ...objectValue(found.definition), name: copy, entry: {} });
+          showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_93bd678bd4a810","Workflow duplicated.") ?? "Workflow duplicated."), true);
+          await loadLists();
+          return;
+        }
         const definition = (await workflowDefinition(workflow)) || blankWorkflowDefinition(workflow.name);
-        await api().workflows.create(orgId(), { ...purpose, name: `${firstText(workflow.name, 'Workflow')} (copy)`, tags:arrayValue(workflow.tags), definition });
+        await api().workflows.create(orgId(), { ...(isScript(workflow) ? { purpose: 'call_script' } : purpose), name: `${firstText(workflow.name, 'Workflow')} (copy)`, tags:arrayValue(workflow.tags), definition });
         showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_93bd678bd4a810","Workflow duplicated.") ?? "Workflow duplicated."), true);
         await loadLists();
       } catch (error) {
@@ -2894,12 +2945,14 @@
     }
 
     async function archiveWorkflow(workflow){
-      const prompt = scriptsOnly ? st('call_scripts_archive', 'Archive "{name}"? Calls keep the version they started on.').replace('{name}', firstText(workflow.name, 'this script'))
+      const prompt = isScript(workflow) ? st('call_scripts_archive', 'Archive "{name}"? Calls keep the version they started on.').replace('{name}', firstText(workflow.name, 'this script'))
+        : isFlow(workflow) ? themeText('workflow_archive_staff', 'Archive "{name}"?', { name: firstText(workflow.name, 'Workflow') })
         : `Archive "${firstText(workflow.name, 'this workflow')}"? Documents keep the version they were issued with.`;
       const confirmed = window.Portal?.ui?.confirm ? await window.Portal.ui.confirm(prompt) : window.confirm(prompt);
       if (!confirmed) return;
       try {
-        await api().workflows.archive(orgId(), workflow.id);
+        if (isFlow(workflow)) await flowsApi(`/flows/${encodeURIComponent(workflow.id)}/archive`, { method: 'POST', body: { archived: true } });
+        else await api().workflows.archive(orgId(), workflow.id);
         showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_f7c07108755d43","Workflow archived.") ?? "Workflow archived."), true);
         await loadLists();
       } catch (error) {
@@ -2929,7 +2982,7 @@
 
     function openNewWorkflowModal(){
       if (scriptsOnly) { void createCallScript(); return; }
-      const sources = arrayValue(state.workflows).filter((w) => cleanText(w.status).toLowerCase() !== 'archived');
+      const sources = arrayValue(state.workflows).filter((w) => cleanText(w.status).toLowerCase() !== 'archived' && !isFlow(w) && !isScript(w));
       let sourceId = '';
       const modal = openModal(`<h2><i class="fas fa-list-check"></i>${(scriptsOnly ? esc(st('call_scripts_new_title', ' New call script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow"))}</h2><div data-wf-body></div>`, { className: 'narrow' });
       const body = modal.el.querySelector('[data-wf-body]');
@@ -3045,7 +3098,7 @@
         get name(){ return firstText(state.workflow?.name); },
         async rename(name){
           // A call script named by hand is no longer new: its agent stops asking for a name (GP-706).
-          const res = await api().workflows.patch(orgId(), state.workflow.id, { name, ...(scriptsOnly ? { metadata: { untitled: false } } : {}) });
+          const res = await api().workflows.patch(orgId(), state.workflow.id, { name, ...(scriptOpen() ? { metadata: { untitled: false } } : {}) });
           const updated = objectValue(res?.workflow || res);
           state.workflow = { ...state.workflow, name, ...(updated.revision ? { revision: updated.revision, metadata: updated.metadata } : {}) };
           if (state.workflowDef) state.workflowDef.name = name;
@@ -3078,7 +3131,7 @@
       const definition = await readScriptDraft(record);
       if (!definition || cleanText(state.workflow?.id) !== id) return;
       state.workflowDef = definition;
-      state.workflowEditorHandle?.setDefinition?.(definition);
+      state.workflowEditorHandle?.setDefinition?.(definition, { source: 'agent' });
       markWorkflowDirty();
       void saveScriptDraft();
     }
@@ -3110,12 +3163,12 @@
       const token = { workflowId: cleanText(state.workflow?.id) };
       state.scriptWorkspace = token;
       root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-script-workspace" data-script-workspace></div></div>`;
-      const id = scriptsOnly ? 'script' : 'workflow';
+      const id = scriptOpen() ? 'script' : 'workflow';
       token.workspace = await EF.workspace(root.querySelector('[data-script-workspace]'), {
-        orgId: orgId(), tab: scriptsOnly ? '' : 'documents_studio', kind: scriptsOnly ? 'call_script' : 'workflow', flowId: scriptsOnly ? CALL_SCRIPT_FLOW : WORKFLOW_FLOW, agent: capabilityEnabled('documents.agent'),
-        subject: scriptsOnly ? { call_script_id: token.workflowId } : { workflow_id: token.workflowId }, chatWidth: 28,
+        orgId: orgId(), tab: scriptsOnly ? '' : 'documents_studio', kind: scriptOpen() ? 'call_script' : 'workflow', flowId: scriptOpen() ? CALL_SCRIPT_FLOW : WORKFLOW_FLOW, agent: capabilityEnabled('documents.agent'),
+        subject: scriptOpen() ? { call_script_id: token.workflowId } : { workflow_id: token.workflowId }, chatWidth: 28,
         back: { label: scriptsOnly ? st('call_scripts_title', 'Call scripts') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_back', 'Workflows') ?? 'Workflows'), run: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); } },
-        widget: { id, label: () => scriptsOnly ? st('call_scripts_script_tab', 'Script') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_tab', 'Workflow') ?? 'Workflow'),
+        widget: { id, label: () => scriptOpen() ? st('call_scripts_script_tab', 'Script') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_tab', 'Workflow') ?? 'Workflow'),
           mount(el, frame){
             state.scriptWidgetEl = el;
             token.frame = frame;
@@ -3125,6 +3178,7 @@
               destroy(){ if (state.scriptWidgetEl === el) { destroyWorkflowEditorHandle(); state.scriptWidgetEl = null; } }
             };
           } },
+        context: () => ({ surface: scriptOpen() ? 'call_script_editor' : 'workflow_editor', workflow_id: token.workflowId, ...objectValue(state.workflowEditorHandle?.selected?.()) }),
         // The agent reads the draft: what is on screen is saved before it answers, and what it changed comes back after.
         onTurn: (phase) => { if (phase === 'sent') void saveScriptDraft(); },
         onReply: () => { void reloadScriptDraft(); },
@@ -3147,6 +3201,7 @@
       destroyWorkflowEditorHandle();
       state.view = 'list';
       if (scriptsOnly) embed.onEditing?.(false);
+      if (cleanText(embed.scriptId)) return;
       releaseEditorSidebar();
       state.tab = 'workflows';
       state.workflow = null;
@@ -3160,7 +3215,7 @@
     const CALL_SCRIPT_KINDS = new Set(['text', 'number', 'currency', 'percent', 'date', 'select', 'multi_select', 'boolean', 'choice_group']);
     function workflowItemKinds(){
       const kinds = allWorkflowItemKinds();
-      return scriptsOnly ? kinds.filter((kind) => CALL_SCRIPT_KINDS.has(kind.id)) : kinds;
+      return scriptOpen() ? kinds.filter((kind) => CALL_SCRIPT_KINDS.has(kind.id)) : kinds;
     }
     function allWorkflowItemKinds(){
       const kinds = arrayValue(state.catalog?.itemKinds)
@@ -3199,9 +3254,8 @@
       if (!host) return;
       const definition = objectValue(currentWorkflowDefinition());
       host.innerHTML = `
-        <div class="fmdx-data-head"><strong><i class="fas fa-code"></i>${(scriptsOnly ? esc(st('call_scripts_definition', ' Script definition')) : (globalThis.PlatformLanguage?.htmlText("documents","m_cb3ffee428ed81"," Workflow definition") ?? " Workflow definition"))}</strong></div>
+        <div class="fmdx-data-head"><strong><i class="fas fa-code"></i>${(scriptOpen() ? esc(st('call_scripts_definition', ' Script definition')) : (globalThis.PlatformLanguage?.htmlText("documents","m_cb3ffee428ed81"," Workflow definition") ?? " Workflow definition"))}</strong></div>
         <div class="fmdx-data-body">
-          <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_2b7026aa5bda31","The shared visual editor owns page and element design. This JSON contains the same workflow contract, conditions, and the visual page documents.") ?? "The shared visual editor owns page and element design. This JSON contains the same workflow contract, conditions, and the visual page documents.")}</p>
           <textarea class="fmdx-wf-json" data-wf-definition-json spellcheck="false" style="min-height:420px">${String(esc(JSON.stringify(definition, null, 2)))}</textarea>
           <button type="button" class="fmdx-btn primary" data-wf-definition-apply><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_71b6a6dfb3851c"," Apply definition") ?? " Apply definition")}</button>
         </div>`;
@@ -3293,12 +3347,12 @@
         state.workflow = { ...state.workflow, ...updated, current_version: Number(updated.current_version || (Number(state.workflow.current_version || 0) + 1)) };
         state.workflowDef = definition;
         state.workflowDirty = false;
-        showToast(toastTitle(), (scriptsOnly ? st('call_scripts_published', 'Published as v{v0}. New calls play it.').replace('{v0}', String(state.workflow.current_version)) : ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version)), true);
+        showToast(toastTitle(), (scriptOpen() ? st('call_scripts_published', 'Published as v{v0}. New calls play it.').replace('{v0}', String(state.workflow.current_version)) : ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version)), true);
       } catch (error) {
         const issues = arrayValue(objectValue(error?.body || error?.data).issues || error?.issues);
         const detail = issues.length
           ? issues.slice(0, 3).map((issue) => `${arrayValue(objectValue(issue).path).join('.')}: ${cleanText(objectValue(issue).message)}`).join(' · ')
-          : errorMessage(error, `Could not publish the ${scriptsOnly ? 'script' : 'workflow'}.`);
+          : errorMessage(error, `Could not publish the ${scriptOpen() ? 'script' : 'workflow'}.`);
         showToast(toastTitle(), detail, false);
       } finally {
         state.workflowPublishing = false;
@@ -3319,8 +3373,8 @@
       const frame = objectValue(objectValue(state.scriptWorkspace).frame);
       const panel = (id) => () => { state.workflowEditorHandle?.openSidePanel?.(id); };
       state.workflowHead = EF.head({
-        source: workflowSource(), icon: scriptsOnly ? 'fa-headset' : 'fa-diagram-project', start: frame.start, title: frame.title, onHead: frame.onHead,
-        untitled: scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow',
+        source: workflowSource(), icon: scriptOpen() ? 'fa-headset' : 'fa-diagram-project', start: frame.start, title: frame.title, onHead: frame.onHead,
+        untitled: scriptOpen() ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow',
         actions: () => [{ id: 'publish', label: globalThis.PlatformLanguage?.text('documents', 'template_editor_menu_publish', 'Publish') ?? 'Publish', icon: 'fa-rocket', primary: true,
           busy: state.workflowPublishing === true, disabled: state.workflowPublishing === true || !state.workflowDirty && Number(state.workflow?.current_version || 0) > 0, run: () => void publishWorkflow() }],
         menu: () => [
@@ -3336,7 +3390,9 @@
           definition: clone(state.workflowDef),
           name: firstText(state.workflow?.name),
           itemKinds: workflowItemKinds(),
-          itemKindsOnly: scriptsOnly,
+          itemKindsOnly: scriptOpen(),
+          outcomes: scriptOpen(),
+          toast: (message, ok) => showToast(toastTitle(), message, ok),
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),
           theme: arrayValue(state.catalog?.themes)[0]?.definition || null,
@@ -3349,7 +3405,7 @@
           collaboration: { actor: editorActor() },
           sidePanels: [
             { id: 'setup', label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), render: (host) => {
-              host.innerHTML = `<div class="fmdx-data-head"><strong><i class="fas fa-sliders"></i> ${esc(scriptsOnly ? st('call_scripts_setup_title', 'Script setup') : globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}</strong></div><div class="fmdx-data-body"><div data-wf-icon-field></div><div data-wf-tags-field></div></div>`;
+              host.innerHTML = `<div class="fmdx-data-head"><strong><i class="fas fa-sliders"></i> ${esc(scriptOpen() ? st('call_scripts_setup_title', 'Script setup') : globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}</strong></div><div class="fmdx-data-body"><div data-wf-icon-field></div><div data-wf-tags-field></div></div>`;
               mountWorkflowIconField(host.querySelector('[data-wf-icon-field]'));
               TE.mountAssetTagField(host.querySelector('[data-wf-tags-field]'), orgId(), state.workflow, 'workflows');
             } },
@@ -3365,7 +3421,7 @@
           ],
           chrome: {
             orgId: orgId(),
-            palette: EF.palette(scriptsOnly ? 'call_script' : 'workflow'),
+            palette: EF.palette(scriptOpen() ? 'call_script' : 'workflow'),
             upload: { ownerType: 'document_workflow', ownerId: firstText(state.workflow?.id, 'workflow'), collection: 'documents' }
           },
           media: {
@@ -3398,6 +3454,44 @@
       destroyWorkflowEditorHandle();
       state.scriptWidgetEl.innerHTML = `<div class="fmdx-wf-open" data-studio-workflow-screen><div class="fmdx-editor-canvas" data-wf-canvas><div class="efr-wait" role="status"></div></div></div>`;
       if (state.workflowDef) mountWorkflowCanvas();
+    }
+
+    // --------------------------------------------- staff workflows (GP-753)
+    /** A staff workflow is kept as a flow and has the same editor's three views (libraries/flows/flow-editor.js). */
+    async function openStaffWorkflow(flowId, options = {}){
+      const editor = window.FirstMateFlowEditor || await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlowEditor')).catch(() => null) || window.FirstMateFlowEditor;
+      if (state.destroyed) return;
+      if (!editor?.workspace) { showToast(toastTitle(), globalThis.PlatformLanguage?.text("documents","m_d08399aef41777","Editor unavailable") ?? 'Editor unavailable', false); return; }
+      closeScriptWorkspace();
+      state.view = 'flow';
+      requestEditorSidebar();
+      root.innerHTML = '<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-script-workspace" data-staff-workflow></div></div>';
+      const token = state.flowWorkspace = editor.workspace(root.querySelector('[data-staff-workflow]'), {
+        ...options, flowId, tab: 'documents_studio',
+        back: { label: globalThis.PlatformLanguage?.text('documents', 'workflow_editor_back', 'Workflows') ?? 'Workflows', run: () => { if (state.flowWorkspace === token) closeStaffWorkflow(); } }
+      });
+    }
+    function closeStaffWorkflow({ toList = true } = {}){
+      const token = state.flowWorkspace;
+      state.flowWorkspace = null;
+      const saved = Promise.resolve(token?.close()).catch(() => undefined);
+      if (!toList) return;
+      state.view = 'list'; state.tab = 'workflows';
+      releaseEditorSidebar();
+      render();
+      void saved.then(() => { if (!state.destroyed && state.view === 'list') loadLists(); });
+    }
+    /**
+     * Opens what Templates › Workflows lists (DocumentsAPI.workflows.library): a document workflow, a call script or a
+     * staff workflow, in the one editor. `row` is a library row, or { id, kind }.
+     */
+    async function openWorkflow(row){
+      const kind = cleanText(row?.kind) || 'document', id = cleanText(row?.id);
+      if (!id) return;
+      if (kind === 'staff' || row.flow === true) { await openStaffWorkflow(id); return; }
+      const found = arrayValue(state.workflows).find((entry) => cleanText(entry.id) === id && entry.definition);
+      const record = found || objectValue(objectValue(await api().workflows.get(orgId(), id).catch((error) => { showToast(toastTitle(), errorMessage(error, ''), false); return null; })).workflow);
+      if (cleanText(record.id) && !state.destroyed) await openWorkflowEditor(record);
     }
 
     // ----------------------------------------------------------- new theme
@@ -3613,8 +3707,8 @@
 
     // ---------------------------------------------------------------- boot
     if (scriptsOnly) {
-      loadCatalog();
-      loadLists();
+      // embed.scriptId: one script and nothing else (the window FirstMateFlowEditor.edit opens); its way back is the host's.
+      if (cleanText(embed.scriptId)) void openWorkflow({ id: embed.scriptId, kind: 'call_script' }); else { loadCatalog(); loadLists(); }
       return {
         /** Opens one call script in the editor (the Call Center's "Open script"). */
         async open(id){
@@ -3682,6 +3776,8 @@
         if (active && state.view === 'list') loadLists();
       },
       update(){},
+      /** One way in for a workflow of any kind: { id, kind: 'document' | 'call_script' | 'staff' }. */
+      openWorkflow: (row) => openWorkflow(row),
       destroy(){
         state.destroyed = true;
         offThumbnails?.();
@@ -3699,7 +3795,8 @@
         clearTimeout(state.folderItemSaveTimer);
         clearTimeout(state.listRetryTimer);
         destroyThemeEditor();
-        destroyWorkflowAgent();
+        closeScriptWorkspace();
+        if (state.flowWorkspace) closeStaffWorkflow({ toList: false });
         destroyTemplateEditor();
         destroyFolderItemEditor();
         destroyWebSection();

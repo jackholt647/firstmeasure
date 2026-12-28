@@ -161,6 +161,49 @@
     return list.includes(audience);
   }
 
+  /**
+   * The pages in the order they are met (docs/architecture/flows.md, "One editor"): from the start, each page goes where
+   * its answers, its rules or its `next` say, and otherwise on to the page after it. A workflow that says none of this
+   * plays its pages in their order. `entries`: [{ id, next, start, shown, passes, routes: [{ writes, options }] }].
+   */
+  function pathOf(entries, start, scope){
+    const routed = (entry) => entry.next !== undefined || entry.routes.length > 0;
+    const at = new Map(entries.map((entry, index) => [entry.id, index]));
+    if (!at.has(cleanText(start)) && !entries.some(routed)) return entries.filter((entry) => entry.shown);
+    const read = (path) => cleanText(path).split('.').filter(Boolean).reduce((value, key) => value === null || value === undefined ? undefined : value[key], scope);
+    const told = (entry) => {
+      // A page skipped by its condition answered nothing; one another person fills in still decides.
+      for (const route of entry.passes ? entry.routes : []) {
+        const raw = read(route.writes), answer = cleanText(raw && typeof raw === 'object' ? (raw.value ?? raw.id) : raw);
+        const picked = answer && route.options.map(obj).find((option) => [option.value, option.id, option.label].some((value) => cleanText(value) === answer));
+        if (picked && (cleanText(picked.to) || cleanText(picked.outcome))) return cleanText(picked.to) || null;
+      }
+      if (!entry.next || typeof entry.next !== 'object') return entry.next;
+      const branch = arr(entry.next.branches).map(obj).find((rule) => cleanText(rule.when) && whenPasses(rule.when, scope));
+      return branch ? branch.to : entry.next.otherwise;
+    };
+    const path = [], met = new Set();
+    let index = at.has(cleanText(start)) ? at.get(cleanText(start)) : 0;
+    while (index >= 0 && index < entries.length && !met.has(index)) {
+      met.add(index);
+      const entry = entries[index], to = told(entry);
+      if (entry.shown) path.push(entry);
+      index = to === undefined ? index + 1 : !to || to === '$finish' ? -1 : at.has(to) ? at.get(to) : index + 1;
+    }
+    return path;
+  }
+  /** The questions of a page whose answer decides where it goes. */
+  const routesOf = (items) => items.map(obj).filter((item) => arr(item.options).some((option) => cleanText(obj(option).to) || cleanText(obj(option).outcome))).map((item) => ({ writes: item.writes, options: arr(item.options) }));
+
+  /** A stored workflow's pages in the order these answers lead through them. `seen(step)`: the pages this person plays. */
+  function workflowPath(workflow, scope, seen){
+    const entries = arr(workflow.steps).map(obj).filter((step) => cleanText(step.id)).map((step) => {
+      const passes = whenPasses(step.when, scope);
+      return { step, id: cleanText(step.id), next: step.next, passes, shown: passes && (!seen || seen(step)), routes: routesOf([...arr(step.sections).map(obj).flatMap((section) => arr(section.items)), ...arr(step.items)]) };
+    });
+    return pathOf(entries, workflow.start, scope).map((entry) => entry.step);
+  }
+
   // ------------------------------------------------------- options helpers
   function normalizeOption(option){
     if (option === null || option === undefined) return null;
@@ -4476,11 +4519,7 @@
       const sc = scope();
       const playing = playedFlow();
       if (playing) return playing.plan.steps(playing.flow, { audience, scope: sc }).map(playing.storedOf);
-      return arr(workflow.steps)
-        .map(obj)
-        .filter((step) => cleanText(step.id))
-        .filter((step) => stepVisibleFor(step, audience, workflow))
-        .filter((step) => whenPasses(step.when, sc));
+      return workflowPath(workflow, sc, (step) => stepVisibleFor(step, audience, workflow));
     }
 
     function stepItems(step){
@@ -6098,7 +6137,7 @@ button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-prim
      *  video:{url,caption?}|null, display:"inline"|"popup" }. */
     openMediaAttach,
     // exposed for hosts/tests
-    helpers: { evalExpr, whenPasses, resolveOptions, formatValue, stepVisibleFor, itemVisibleFor, normalizeScopeItem, scopeItemsTotal, normalizeContentBlock },
+    helpers: { evalExpr, whenPasses, path: workflowPath, resolveOptions, formatValue, stepVisibleFor, itemVisibleFor, normalizeScopeItem, scopeItemsTotal, normalizeContentBlock },
     /** Measurement structures: pure helpers the documents host and tests share. */
     structures: { fromDataset: structuresFromDataset, combine: combineStructures, label: structuresLabel, mergeReport: mergeReportStructures, rebase: rebaseMeasurements, pricesPerStructure, pricingMeasurements: structurePricingMeasurements, fieldsFromSchemas: structureFieldsFromSchemas, manualStructure, manualStructureError, tagScope: tagStructureScope }
   };

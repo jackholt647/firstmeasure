@@ -585,6 +585,16 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
       ...(purpose === "call_script" ? { can_edit: await (await callScripts()).canEditCallScripts(departmentCtx) } : {}) };
   });
 
+  // Templates › Workflows: document workflows, call scripts and staff workflows together, each with its kind.
+  app.get("/organizations/:orgId/workflows/library", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
+    await ensureDefaultDocumentAssets(orgId);
+    const query = asObject(request.query);
+    const { workflowLibrary } = await import("./workflows/library.js");
+    return { ok: true, workflows: await workflowLibrary(ctx, { archived: cleanText(query.archived) === "1", departmentId: cleanText(query.department_id) }) };
+  });
+
   app.post("/organizations/:orgId/workflows", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     const body = createWorkflowSchema.parse(request.body ?? {});

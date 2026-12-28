@@ -6,10 +6,30 @@
  * workflow-specific Fields palette, Flow side panel, page adapter, and the
  * projection between visual nodes and the executable workflow definition.
  *
+ * One editor, three views of the same definition (docs/architecture/flows.md, "One editor"): Edit is that canvas, Map is
+ * its pages and branches (workflow-map.js over workflow-graph.js, loaded when first shown), Preview plays it.
+ *
  * Global: FMWorkflowEditor
  */
 (function (global) {
   'use strict';
+
+  const HERE = document.currentScript?.src ? new URL(document.currentScript.src) : null;
+  const word = (key, text, values) => global.PlatformLanguage?.text?.('doc-workflow', key, text, values) ?? text.replace(/\{(\w+)\}/g, (_all, name) => values?.[name] ?? '');
+  const calm = () => !!global.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let mapFiles = null;
+  /** The map and what it reads, loaded beside this file the first time a map is shown. */
+  function ensureMap() {
+    if (global.FMWorkflowMap && global.FMWorkflowGraph) return Promise.resolve();
+    const load = (name) => new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = HERE ? new URL(`${name}${HERE.search}`, HERE).href : `/libraries/doc-workflow/${name}`;
+      tag.onload = resolve;
+      tag.onerror = () => { tag.remove(); reject(new Error(word('map_failed', 'The map could not be loaded.'))); };
+      document.head.append(tag);
+    });
+    return mapFiles ||= Promise.all([global.FMWorkflowGraph ? null : load('workflow-graph.js'), global.FMWorkflowMap ? null : load('workflow-map.js')]).catch((error) => { mapFiles = null; throw error; });
+  }
 
   const STYLE_ID = 'fm-workflow-editor-adapter-styles';
   const clone = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
@@ -66,7 +86,7 @@
 .fmwfe-flow{display:flex;flex-direction:column;min-height:100%;color:#344054}.fmwfe-flow-head{padding:12px;border-bottom:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between}.fmwfe-flow-head strong{font-size:12px}.fmwfe-flow-head span{display:block;margin-top:2px;font-size:9px;color:#98a2b3;font-weight:700}.fmwfe-tree{padding:8px;border-bottom:1px solid #eaecf0;display:flex;flex-direction:column;gap:2px;max-height:45vh;overflow:auto}.fmwfe-tree button{width:100%;border:0;border-radius:7px;background:transparent;padding:6px 7px;display:flex;align-items:center;gap:7px;color:#475467;font:inherit;font-size:10px;font-weight:800;text-align:left;cursor:pointer;min-width:0}.fmwfe-tree button:hover,.fmwfe-tree button.active{background:color-mix(in srgb,var(--fm-primary,#2563eb) 8%,#fff);color:var(--fm-primary,#2563eb)}.fmwfe-tree button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmwfe-tree button b{margin-left:auto;padding:2px 4px;border-radius:4px;background:#fef0c7;color:#93370d;font-size:7px}.fmwfe-tree .section{margin-left:11px;border-left:1px solid #d0d5dd;padding-left:4px}.fmwfe-tree .field{margin-left:14px;font-weight:700}.fmwfe-tree .field small{margin-left:auto;color:#98a2b3;font-size:7.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:76px}
 .fmwfe-inspector{padding:12px;display:flex;flex-direction:column;gap:11px}.fmwfe-inspector h4{margin:0;font-size:12px;color:#101828}.fmwfe-inspector-group{padding:10px;border:1px solid #eaecf0;border-radius:9px;background:#fff;display:flex;flex-direction:column;gap:9px}.fmwfe-inspector-group>strong{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#667085}.fmwfe-inspector label{display:flex;flex-direction:column;gap:4px}.fmwfe-inspector label>span{font-size:8px;text-transform:uppercase;letter-spacing:.05em;color:#8a92ab;font-weight:900}.fmwfe-inspector :is(input,select,textarea){width:100%;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:7px;background:#fff;padding:7px 8px;color:#344054;font:inherit;font-size:10px}.fmwfe-inspector textarea{min-height:70px;resize:vertical}.fmwfe-inspector .check{flex-direction:row;align-items:center}.fmwfe-inspector .check input{width:auto}.fmwfe-choice-list{display:flex;flex-direction:column;gap:7px}.fmwfe-choice-row{display:grid;grid-template-columns:1fr 30px;gap:6px;padding:8px;border:1px solid #e4e7ec;border-radius:8px;background:#f9fafb}.fmwfe-choice-row label{grid-column:1}.fmwfe-choice-row label+label{margin-top:2px}.fmwfe-choice-row button{grid-column:2;grid-row:1 / span 2;width:30px;border:0;border-radius:6px;background:transparent;color:#98a2b3;cursor:pointer}.fmwfe-choice-row button:hover{background:#fee4e2;color:#b42318}.fmwfe-add-choice{width:100%;min-height:31px;border:1px dashed #b8c0cc;border-radius:7px;background:#fff;color:var(--fm-primary,#2563eb);font:inherit;font-size:9px;font-weight:850;cursor:pointer}.fmwfe-muted{padding:12px;color:#98a2b3;font-size:10px;line-height:1.45}
 .fmve-kind-workflow .fmde-widget-controls-field-settings{padding:12px}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body{gap:11px}.fmve-kind-workflow .fmde-widget-controls-field-settings .fmde-widget-controls-head{padding-bottom:9px;border-bottom:1px solid #eaecf0}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body>.fmde-field:not(.fmde-field-stack){align-items:flex-start}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body>.fmde-field:not(.fmde-field-stack)>.fmde-field-label{flex-basis:92px;padding-top:6px}.fmve-kind-workflow .fmde-insp-tabs{overflow-x:auto;scrollbar-width:none}.fmve-kind-workflow .fmde-insp-tabs>*{flex:0 0 auto;white-space:nowrap;padding-inline:5px;font-size:12px}.fmve-kind-workflow .fmde-insp-tabs{gap:0}.fmve-kind-workflow .fmde-widget-controls-field-settings .fmde-list-object{background:#f9fafb}
-.fmwfe-preview-nav{flex:none;padding:11px 16px;border-top:1px solid #e4e7ec;background:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px}.fmwfe-preview-nav[hidden]{display:none}.fmwfe-preview-nav button{min-height:34px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:0 13px;color:#344054;font:inherit;font-size:11px;font-weight:850;cursor:pointer}.fmwfe-preview-nav button.primary{border-color:var(--fm-primary,#2563eb);background:var(--fm-primary,#2563eb);color:#fff}.fmwfe-preview-nav button:disabled{opacity:.4;cursor:not-allowed}.fmwfe-preview-nav span{font-size:9.5px;color:#98a2b3;font-weight:750}
+.fmwfe-preview-nav{flex:none;margin:8px auto 0;padding:5px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);box-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.08);display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:100%;box-sizing:border-box}.fmwfe-preview-nav[hidden]{display:none}.fmwfe-preview-nav button{min-height:34px;border:1px solid transparent;border-radius:10px;background:transparent;padding:0 13px;color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:7px;cursor:pointer}.fmwfe-preview-nav button:hover:not([disabled]){background:var(--fm-hover,#f2f4f7)}.fmwfe-preview-nav button.primary,.fmwfe-preview-nav button.primary:hover:not([disabled]){background:var(--primary,#1570ef);color:var(--on-primary,#fff)}.fmwfe-preview-nav button:disabled{opacity:.4;cursor:not-allowed}.fmwfe-preview-nav span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--fm-text-2,#475467);font-weight:650}
 /* The selected field's own controls: a small bar at the field that opens into its settings (GP-738). */
 .fmwfe-field-actions{--fa-surface:var(--fm-surface,#fff);--fa-line:var(--fm-border,#d0d5dd);--fa-text:var(--fm-text-2,#344054);--fm-text:var(--fa-text);--fa-muted:var(--fm-text-3,#667085);--fa-accent:var(--primary-readable,var(--fmwe-primary,#2563eb));position:absolute;z-index:40;left:0;top:0;width:max-content;max-width:calc(100% - 16px);display:flex;flex-direction:column;border:1px solid var(--fa-line);border-radius:12px;background:var(--fa-surface);box-shadow:0 8px 24px rgba(15,23,42,.18);color:var(--fa-text);font-size:13px}
 .fmwfe-field-actions[hidden]{display:none}.fmwfe-field-actions.open{width:348px;border-radius:14px;box-shadow:0 4px 10px rgba(15,23,42,.08),0 18px 48px rgba(15,23,42,.22)}
@@ -78,6 +98,16 @@
 .fmwfe-fa-choices{display:flex;flex-direction:column;gap:7px}.fmwfe-fa-choice{display:flex;align-items:center;gap:6px}.fmwfe-fa-choice button{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--fa-muted);cursor:pointer}.fmwfe-fa-choice button:hover{background:color-mix(in srgb,#d92d20 12%,transparent);color:#d92d20}.fmwfe-fa-add{min-height:34px;border:1px dashed var(--fa-line);border-radius:9px;background:transparent;color:var(--fa-accent);font-size:12.5px;font-weight:600;cursor:pointer}
 .fmwfe-fa-more>summary{list-style:none;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--fa-muted);cursor:pointer}.fmwfe-fa-more>summary::-webkit-details-marker{display:none}.fmwfe-fa-more>summary i{font-size:9px;transition:transform .16s ease}.fmwfe-fa-more[open]>summary i{transform:rotate(90deg)}.fmwfe-fa-more>div{display:flex;flex-direction:column;gap:11px;padding-top:11px}
 @media (prefers-reduced-motion:reduce){.fmwfe-field-actions *{transition:none!important}}
+/* Edit, Map and Preview are one switch; the canvas's own Visual/Preview pair gives way to it. */
+.fmve-kind-workflow.fmwfe-views .fmde-tb-mode{display:none!important}.fmve-kind-workflow.fmwfe-views .fmde-open-menu{order:-2}.fmve-kind-workflow.fmwfe-views .fmde-open-tools{order:-1;border-left:1px solid var(--fmde-open-line)}.fmve-kind-workflow.fmwfe-views .fmde-open-tools+.fmde-open-panel{border-left:0}
+.fmwfe-views-group{display:flex;align-items:center;gap:6px}.fmwfe-map-history{display:none;align-items:center;gap:2px;padding-left:6px;border-left:1px solid var(--fmde-open-line,var(--fm-border,#e4e7ec))}.fmwfe-mapping .fmwfe-map-history{display:flex}
+.fmwfe-map-history button{appearance:none;border:0;width:32px;height:32px;border-radius:10px;background:transparent;color:var(--fm-text-2,#475467);cursor:pointer}.fmwfe-map-history button:hover:not([disabled]){background:var(--fm-hover,#f2f4f7)}.fmwfe-map-history button[disabled]{opacity:.35;cursor:default}.fmwfe-map-history button:focus-visible{outline:2px solid var(--primary-readable,#1570ef);outline-offset:-1px}
+.fmwfe-mapping .fmde-toolbar>:is(.fmde-open-history,.fmde-editor-zoom,.fmde-open-panel,.fmde-visual-element-tools,.fmde-tb-host-actions,.fmde-tb-host-buttons){display:none!important}
+.fmwfe-mapping .fmde-body>:not(.fmwfe-map){visibility:hidden}.fmwfe-map{position:absolute;inset:0;z-index:20;border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden;background:var(--fm-surface-2,#f9fafb)}
+.fmwfe-map-wait{position:absolute;inset:0;margin:auto;width:26px;height:26px;border-radius:50%;border:3px solid var(--fm-border,#e4e7ec);border-top-color:var(--primary,#1570ef);animation:fmwfe-spin .8s linear infinite}@keyframes fmwfe-spin{to{transform:rotate(1turn)}}
+/* The switch is always there: a phone zooms with two fingers instead. */
+.fmve-kind-workflow.fmwfe-views .fmde-toolbar>.fmde-open-tools{display:flex!important}.fmve-kind-workflow.fmwfe-views .fmde-head-small .fmde-editor-zoom{display:none}
+.fmwfe-views :is(.fmde-head-small,.fmde-head-mid) .efr-mode{width:34px;padding:0;justify-content:center}.fmwfe-views :is(.fmde-head-small,.fmde-head-mid) .efr-mode span{display:none}
 `;
     document.head.appendChild(style);
   }
@@ -359,6 +389,19 @@
     return step;
   }
 
+  /** Puts one more field at the end of a page, as the palette would (the map makes a question this way). */
+  function addField(step, item) {
+    const document_ = ensureStepDesign(step), children = document_.root.children = arrayValue(document_.root.children);
+    let section = children.filter((node) => objectValue(node).type === 'frame').at(-1);
+    if (!section) children.push(section = createFieldSection({ id: model().generateId('section'), title: word('m_2128b09a02a1b0', 'Field section'), items: [] }, 0));
+    const node = createFieldNode(item), within = arrayValue(section.children), below = within.reduce((bottom, child) => Math.max(bottom, Number(objectValue(child.frame).y || 0) + Number(objectValue(child.frame).h || 0)), 0);
+    const width = Number(objectValue(section.frame).w) || WORKFLOW_WIDTH_PT, y = within.length ? below + FIELD_GUTTER_PT : FIELD_MARGIN_PT;
+    node.frame = { ...objectValue(node.frame), layout: 'absolute', x: FIELD_MARGIN_PT, y, w: Math.max(80, width - FIELD_MARGIN_PT * 2), z: within.length + 1 };
+    section.children = [...within, node];
+    section.frame = { ...objectValue(section.frame), h: Math.max(Number(objectValue(section.frame).h) || 0, y + Number(node.frame.h || 82) + FIELD_MARGIN_PT) };
+    return syncStepFromDesign(step, constrainWorkflowDesign(document_));
+  }
+
   function mount(container, options = {}) {
     ensureStyles();
     if (!container) throw new Error('FMWorkflowEditor.mount: container required.');
@@ -381,7 +424,117 @@
       try { opts.onChange?.(clone(definition), meta || {}); } catch (error) { global.console?.error?.('[FMWorkflowEditor] onChange failed', error); }
       renderFlowPanels();
     };
+    // ── The three views ──
+    let view = 'edit', mapLayer = null, map = null, graphOf = null, graphNow = null, undone = [], redone = [], left = '', viewGroup = null, agentChange = null;
+    const VIEWS = () => [{ id: 'edit', label: word('view_edit', 'Edit'), icon: 'fa-pen' }, { id: 'map', label: word('view_map', 'Map'), icon: 'fa-diagram-project' }, { id: 'preview', label: word('view_preview', 'Preview'), icon: 'fa-play' }];
+    const kindIcon = (id) => firstText(kinds.find((kind) => kind.id === id)?.icon, KIND_ICONS[id], 'fa-circle-question');
+    /** The graph of the definition as it is now; changing it changes the definition. */
+    const graph = () => {
+      if (graphOf !== definition) {
+        graphOf = definition;
+        graphNow = global.FMWorkflowGraph.of(definition, { icon: kindIcon, newField: addField, newStep: (step) => { step.design = blankPageDesign(step); }, outcomes: opts.outcomes === true, text: (key, text, values) => word(`map_${key}`, text, values) });
+      }
+      return graphNow;
+    };
+    function drawViews() {
+      visualHandle?.root?.classList.toggle('fmwfe-mapping', view === 'map');
+      viewGroup?.querySelectorAll('[data-editor-mode]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.editorMode === view)));
+      const [back, again] = viewGroup?.querySelectorAll('.fmwfe-map-history button') || [];
+      if (back) { back.disabled = !undone.length; again.disabled = !redone.length; }
+    }
+    function mountViews(host) {
+      viewGroup = document.createElement('div');
+      viewGroup.className = 'fmwfe-views-group';
+      const history = (id, icon, label) => `<button type="button" data-map-history="${id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+      viewGroup.innerHTML = `<div class="efr-modes" role="group">${VIEWS().map((entry) => `<button type="button" class="efr-mode" data-editor-mode="${entry.id}" title="${esc(entry.label)}" aria-label="${esc(entry.label)}" aria-pressed="${entry.id === view}"><i class="fas ${entry.icon}" aria-hidden="true"></i><span>${esc(entry.label)}</span></button>`).join('')}</div>
+        <div class="fmwfe-map-history">${history('undo', 'fa-rotate-left', word('undo', 'Undo'))}${history('redo', 'fa-rotate-right', word('redo', 'Redo'))}</div>`;
+      viewGroup.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (button?.dataset.editorMode) void setView(button.dataset.editorMode);
+        else if (button?.dataset.mapHistory) mapHistory(button.dataset.mapHistory === 'undo');
+      });
+      host.prepend(viewGroup);
+      drawViews();
+    }
+    const adopt = (next) => { definition = next; if (!steps().some((step) => firstText(step.id) === activeStepId)) activeStepId = firstText(steps()[0].id); };
+    function mapHistory(back) {
+      const from = back ? undone : redone, to = back ? redone : undone;
+      if (!from.length || view !== 'map') return;
+      to.push(JSON.stringify(definition));
+      adopt(JSON.parse(from.pop()));
+      map?.refresh();
+      emitDefinition({ source: back ? 'map.undo' : 'map.redo' });
+      drawViews();
+    }
+    /** One change on the map: one step to undo, saved like any other. */
+    function changeMap(run) {
+      const before = JSON.stringify(definition), made = run();
+      if (JSON.stringify(definition) === before) return made;
+      undone.push(before);
+      if (undone.length > 80) undone.shift();
+      redone = [];
+      emitDefinition({ source: 'map' });
+      drawViews();
+      return made;
+    }
+    const onMapKey = (event) => {
+      if (view !== 'map' || event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.target.closest?.('input,textarea,select,[contenteditable]')) return;
+      const key = event.key.toLowerCase();
+      if (key !== 'z' && key !== 'y') return;
+      event.preventDefault(); event.stopPropagation();
+      mapHistory(key === 'z' && !event.shiftKey);
+    };
+    async function openMap() {
+      if (view === 'map') return;
+      if (visualHandle.getMode?.() === 'preview') visualHandle.setMode('visual');
+      closeFieldCard?.();
+      syncCurrent();
+      visualHandle.select?.([]);
+      // Undo reaches back past a look at the pages, unless something was changed there.
+      if (left !== JSON.stringify(definition)) { undone = []; redone = []; }
+      view = 'map';
+      const body = visualHandle.root.querySelector('.fmde-body'), layer = mapLayer = document.createElement('div');
+      layer.className = 'fmwfe-map';
+      layer.innerHTML = '<div class="fmwfe-map-wait" role="status"></div>';
+      body.append(layer);
+      drawViews();
+      renderPreviewNav();
+      settle();
+      if (!calm()) layer.animate?.([{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.25,1)' });
+      document.addEventListener('keydown', onMapKey, true);
+      try { await ensureMap(); } catch (error) { if (mapLayer === layer) { say(error.message, false); await setView('edit'); } return; }
+      if (destroyed || mapLayer !== layer) return;
+      map = global.FMWorkflowMap.mount(layer, { graph, change: opts.readOnly ? undefined : changeMap, open: (id) => { activeStepId = id; void setView('edit'); }, current: () => activeStepId });
+      drawViews();
+    }
+    function closeMap() {
+      if (view !== 'map') return;
+      const layer = mapLayer, instance = map;
+      mapLayer = map = null;
+      view = 'edit';
+      document.removeEventListener('keydown', onMapKey, true);
+      left = JSON.stringify(definition);
+      // The page as the map left it: a question or an answer made there is on it.
+      if (!steps().some((step) => firstText(step.id) === activeStepId)) activeStepId = firstText(steps()[0].id);
+      visualHandle.setDocument(ensureStepDesign(activeStep()), { preserveHistory: false });
+      visualHandle.refreshPages?.();
+      const gone = () => { instance?.destroy(); layer.remove(); };
+      if (calm() || !layer.animate) gone(); else layer.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.985)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' }).finished.then(gone, gone);
+      drawViews();
+      renderFlowPanels();
+    }
+    /** Shows one of the three views. */
+    async function setView(id) {
+      if (destroyed || id === view && (id === 'map' || (visualHandle.getMode?.() === 'preview') === (id === 'preview'))) return;
+      if (id === 'map') { await openMap(); return; }
+      closeMap();
+      if (id === 'preview') { answers = {}; trail = []; }
+      visualHandle.setMode(id === 'preview' ? 'preview' : 'visual');
+    }
+    const say = (message, ok) => { if (typeof opts.toast === 'function') opts.toast(message, ok); else (global.FirstMateEditorFrame?.toast || ((text) => global.Portal?.ui?.showToast?.('', text, ok)))(message, ok); };
+
     const syncCurrent = () => {
+      if (view === 'map') return definition;
       if (visualHandle && activeStep()) syncStepFromDesign(activeStep(), visualHandle.getDocument());
       return definition;
     };
@@ -398,6 +551,12 @@
       renderPreviewNav();
     };
 
+    const branched = () => !!global.FMWorkflowGraph && (!!definition.start || steps().some((step) => step.next !== undefined || graph().exits(firstText(step.id)).some((exit) => exit.kind === 'option')));
+    /** A page after another in the strip comes after it in a run, too. */
+    const insertPage = (step, index) => { delete step.next; if (branched() && steps()[index]) graph().insertStep(step, firstText(steps()[index].id)); else steps().splice(index + 1, 0, step); };
+    // A workflow that already branches needs the graph for its page strip and its preview.
+    if (definition.start || steps().some((step) => step.next !== undefined || /"(to|outcome)":"/.test(JSON.stringify(step.sections || step.items || [])))) ensureMap().then(() => renderPreviewNav(), () => {});
+
     const pages = {
       list() {
         syncCurrent();
@@ -411,7 +570,7 @@
         const number = steps().length + 1;
         const step = { id: model().generateId('page'), title: ((v0) => globalThis.PlatformLanguage?.text("doc-workflow","m_5cc367ea2b4774",`Page ${v0}`,{v0}) ?? `Page ${v0}`)(number), audience: ['internal'], sections: [] };
         step.design = blankPageDesign(step);
-        steps().splice(index + 1, 0, step);
+        insertPage(step, index);
         activeStepId = step.id;
         visualHandle?.setDocument?.(clone(step.design), { preserveHistory: false });
         visualHandle?.refreshPages?.();
@@ -436,7 +595,7 @@
         next.title = ((v0) => globalThis.PlatformLanguage?.text("doc-workflow","m_2ec49fdf16087c",`${v0} copy`,{v0}) ?? `${v0} copy`)(firstText(next.title, 'Page'));
         next.design = ensureStepDesign(next);
         next.design.root.children = model().reassignIds(arrayValue(next.design.root.children));
-        steps().splice(index + 1, 0, next);
+        insertPage(next, index);
         activeStepId = next.id;
         visualHandle?.setDocument?.(clone(next.design), { preserveHistory: false });
         visualHandle?.refreshPages?.();
@@ -447,7 +606,8 @@
         if (steps().length < 2) return;
         const index = steps().findIndex((step) => firstText(step.id) === cleanText(id));
         if (index < 0) return;
-        steps().splice(index, 1);
+        // What led to it goes on to where it went, where the pages branch.
+        if (branched()) graph().removeStep(firstText(steps()[index].id)); else steps().splice(index, 1);
         const next = steps()[Math.min(index, steps().length - 1)];
         activeStepId = firstText(next.id);
         visualHandle?.setDocument?.(ensureStepDesign(next), { preserveHistory: false });
@@ -903,7 +1063,7 @@
             <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_db0640bcb0df97","Entrance") ?? "Entrance")}</span><select data-fmwfe-transition>${String(['fade','grow','slide','none'].map((value) => `<option ${firstText(cfg.transition, 'fade') === value ? 'selected' : ''}>${value}</option>`).join(''))}</select></label></div></div>`;
       }
       const visibility = objectValue(objectValue(node.props).workflow_visibility);
-      return `<div class="fmwfe-inspector"><h4>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_eb6d93dcf4a28a","Element flow") ?? "Element flow")}</h4><div class="fmwfe-muted" style="padding:0">${((v0) => globalThis.PlatformLanguage?.htmlText("doc-workflow","m_ac1207164a103f",`${v0} remains a normal visual element. These settings only control when it enters the workflow.`,{v0}) ?? `${v0} remains a normal visual element. These settings only control when it enters the workflow.`)(esc(firstText(node.name, node.type)))}</div>
+      return `<div class="fmwfe-inspector"><h4>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_eb6d93dcf4a28a","Element flow") ?? "Element flow")}</h4>
         <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_386f0bf7477d03","Show when") ?? "Show when")}</span><input data-fmwfe-when value="${String(esc(firstText(visibility.when)))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2975b72b690b92","Optional condition") ?? "Optional condition")}"></label>
         <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_db0640bcb0df97","Entrance") ?? "Entrance")}</span><select data-fmwfe-transition>${String(['fade','grow','slide','none'].map((value) => `<option ${firstText(visibility.transition, 'fade') === value ? 'selected' : ''}>${value}</option>`).join(''))}</select></label></div>`;
     }
@@ -912,7 +1072,7 @@
       if (!host || destroyed) return;
       const selectedId = arrayValue(visualHandle?.selection?.())[0];
       syncCurrent();
-      host.innerHTML = `<div class="fmwfe-flow"><div class="fmwfe-flow-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_ae23b158b6c400","Flow structure") ?? "Flow structure")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_e4323cd0b4bfd7","Pages, dependencies, and entrance order") ?? "Pages, dependencies, and entrance order")}</span></div><i class="fas fa-diagram-project"></i></div><div class="fmwfe-tree">${String(steps().map((step, pageIndex) => {
+      host.innerHTML = `<div class="fmwfe-flow"><div class="fmwfe-flow-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_ae23b158b6c400","Flow structure") ?? "Flow structure")}</strong></div><i class="fas fa-diagram-project"></i></div><div class="fmwfe-tree">${String(steps().map((step, pageIndex) => {
         const design = ensureStepDesign(step);
         const sections = arrayValue(objectValue(design.root).children).filter((node) => node.type === 'frame');
         return `<div><button data-fmwfe-page="${esc(step.id)}" class="${step.id === activeStepId && !selectedId ? 'active' : ''}"><i class="fas fa-file"></i><span>${esc(firstText(step.title, `Page ${pageIndex + 1}`))}</span>${step.when ? `<b>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_11cf7fd40040a9","IF") ?? "IF")}</b>` : ''}</button>${sections.map((section) => {
@@ -989,18 +1149,52 @@
     }
 
     function renderFlowPanels() { flowHosts.forEach(renderFlowHost); }
+    // Preview goes where the answers given in it lead; nothing is saved.
+    let answers = {}, trail = [];
+    const ANSWERS = '.fmdoc-workflow-field';
+    const previewScope = () => { const base = objectValue(opts.resolveScope); return { ...base, params: { ...objectValue(base.params), ...objectValue(answers.params) }, outputs: { ...objectValue(base.outputs), ...objectValue(answers.outputs) } }; };
+    const nextPage = () => {
+      const path = global.FMDocWorkflow?.helpers?.path, index = steps().indexOf(activeStep());
+      if (!path) return steps()[index + 1] || null;
+      const on = path({ ...definition, start: firstText(activeStep().id) }, previewScope());
+      return on[on.indexOf(activeStep()) + 1] || null;
+    };
+    const fieldNodes = () => { const list = [], shown = visualHandle?.getDocument?.(); (function visit(node) { if (isWorkflowField(node)) list.push(node); arrayValue(objectValue(node).children).forEach(visit); })(objectValue(shown).root); return list; };
+    const fieldElement = (node) => [...(visualHandle?.root?.querySelectorAll('.fmde-canvas [data-node-id]') || [])].find((element) => element.getAttribute('data-node-id') === node.id)?.querySelector(ANSWERS);
+    function readAnswers() {
+      for (const node of fieldNodes()) {
+        const config = objectValue(node.props.config), [area, ...path] = cleanText(config.writes).split('.'), element = path.length && ['params', 'outputs'].includes(area) ? fieldElement(node) : null;
+        if (!element) continue;
+        const options = arrayValue(config.options).map((option) => typeof option === 'object' ? firstText(option.value, option.id, option.label) : String(option)), picked = [...element.querySelectorAll('.fmdoc-workflow-option')].map((button, at) => button.classList.contains('selected') ? at : -1).filter((at) => at >= 0), input = element.querySelector('input,select,textarea');
+        const value = config.kind === 'boolean' ? picked.length ? picked[0] === 0 : undefined : picked.length ? config.kind === 'multi_select' ? picked.map((at) => options[at]) : options[picked[0]] : input ? input.type === 'number' && input.value !== '' ? Number(input.value) * (config.kind === 'currency' ? 100 : 1) : input.value || undefined : undefined;
+        let at = answers[area] ||= {};
+        path.slice(0, -1).forEach((key) => { at = at[key] = objectValue(at[key]); });
+        if (value === undefined) delete at[path.at(-1)]; else at[path.at(-1)] = value;
+      }
+    }
+    /** What was already answered is still picked when its page comes back. */
+    function showAnswers() {
+      for (const node of fieldNodes()) {
+        const config = objectValue(node.props.config), element = fieldElement(node), value = cleanText(config.writes).split('.').filter(Boolean).reduce((at, key) => objectValue(at)[key], answers);
+        if (!element || value === undefined) continue;
+        const options = arrayValue(config.options).map((option) => typeof option === 'object' ? firstText(option.value, option.id, option.label) : String(option)), input = element.querySelector('input,select,textarea');
+        element.querySelectorAll('.fmdoc-workflow-option').forEach((button, at) => button.classList.toggle('selected', config.kind === 'boolean' ? (at === 0) === value : [].concat(value).includes(options[at])));
+        if (input && !input.value) input.value = config.kind === 'currency' ? String(value / 100) : String(value);
+      }
+    }
     function renderPreviewNav(mode) {
       if (!previewNav || destroyed) return;
-      const currentMode = firstText(mode, visualHandle?.getMode?.(), 'visual');
-      previewNav.hidden = currentMode !== 'preview';
-      if (previewNav.hidden) return;
-      const index = Math.max(0, steps().findIndex((step) => firstText(step.id) === activeStepId));
-      previewNav.innerHTML = `<button type="button" data-fmwfe-prev ${String(index === 0 ? 'disabled' : '')}><i class="fas fa-arrow-left"></i>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_9c5b830c019950"," Previous") ?? " Previous")}</button><span>${((v1,v2) => globalThis.PlatformLanguage?.htmlText("doc-workflow","m_38042c9b59d2e5",`Page ${v1} of ${v2} · preview answers reset when you return to the builder`,{v1,v2}) ?? `Page ${v1} of ${v2} · preview answers reset when you return to the builder`)(index + 1,steps().length)}</span><button type="button" class="primary" data-fmwfe-next>${String(index === steps().length - 1 ? '<i class="fas fa-check"></i> Submit' : 'Next <i class="fas fa-arrow-right"></i>')}</button>`;
-      previewNav.querySelector('[data-fmwfe-prev]')?.addEventListener('click', () => { if (index > 0) switchStep(steps()[index - 1].id); });
-      previewNav.querySelector('[data-fmwfe-next]')?.addEventListener('click', () => {
-        if (index < steps().length - 1) switchStep(steps()[index + 1].id);
-        else if (typeof opts.toast === 'function') opts.toast((globalThis.PlatformLanguage?.text("doc-workflow","m_e0e3ad4a347a83","Preview submitted. No data was saved.") ?? "Preview submitted. No data was saved."), true);
-        else global.Portal?.ui?.showToast?.((globalThis.PlatformLanguage?.text("doc-workflow","m_cba194e8b06163","Workflow preview") ?? "Workflow preview"), (globalThis.PlatformLanguage?.text("doc-workflow","m_e0e3ad4a347a83","Preview submitted. No data was saved.") ?? "Preview submitted. No data was saved."), true);
+      const playing = view !== 'map' && firstText(mode, visualHandle?.getMode?.(), 'visual') === 'preview';
+      previewNav.hidden = !playing;
+      if (!playing) return;
+      const index = Math.max(0, steps().indexOf(activeStep())), last = !nextPage(), plain = !branched();
+      previewNav.innerHTML = `<button type="button" data-fmwfe-prev ${trail.length || (plain && index) ? '' : 'disabled'}><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(word('preview_back', 'Back'))}</button><span>${esc(firstText(activeStep().title, `${index + 1}`))}${plain && steps().length > 1 ? ` · ${index + 1} / ${steps().length}` : ''}</span><button type="button" class="primary" data-fmwfe-next>${last ? `<i class="fas fa-check" aria-hidden="true"></i>${esc(word('preview_submit', 'Submit'))}` : `${esc(word('preview_next', 'Next'))}<i class="fas fa-arrow-right" aria-hidden="true"></i>`}</button>`;
+      previewNav.querySelector('[data-fmwfe-prev]').addEventListener('click', () => { readAnswers(); const back = trail.pop() || firstText(steps()[index - 1]?.id); if (back) switchStep(back); });
+      previewNav.querySelector('[data-fmwfe-next]').addEventListener('click', () => {
+        readAnswers();
+        const next = nextPage();
+        if (next) { trail.push(activeStepId); switchStep(next.id); }
+        else say((globalThis.PlatformLanguage?.text("doc-workflow","m_e0e3ad4a347a83","Preview submitted. No data was saved.") ?? "Preview submitted. No data was saved."), true);
       });
     }
     const flowPanel = { id: 'flow', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_6c20fde3fabebb","Flow") ?? "Flow"), render(host) { flowHosts.add(host); renderFlowHost(host); } };
@@ -1018,8 +1212,10 @@
     };
     const first = activeStep();
     first.design = ensureStepDesign(first);
+    const shell = objectValue(opts.shell), views = shell.layout === 'open';
     visualHandle = global.FMVisualEditor.mount(container, {
       ...opts,
+      ...(views ? { shell: { ...shell, tools: (host) => { shell.tools?.(host); mountViews(host); } } } : {}),
       document: clone(first.design),
       profile: firstText(opts.profile, 'designer'),
       mode: firstText(opts.mode, 'visual'),
@@ -1039,8 +1235,9 @@
       },
       chrome,
       onChange(document_, meta) {
-        if (destroyed) return;
+        if (destroyed || view === 'map') return;
         syncStepFromDesign(activeStep(), document_);
+        undoAgent(objectValue(meta).commands);
         emitDefinition({ ...objectValue(meta), source: firstText(objectValue(meta).source, 'visual') });
       }
     });
@@ -1049,7 +1246,12 @@
     visualHandle.on?.('change', settle);
     visualHandle.on?.('render', positionFieldActions);
     visualHandle.on?.('moved', positionFieldActions);
-    visualHandle.on?.('mode', (mode) => { renderFlowPanels(); renderPreviewNav(mode); settle(); });
+    visualHandle.root?.classList.toggle('fmwfe-views', views);
+    drawViews();
+    visualHandle.on?.('mode', (mode) => { if (view !== 'map') { view = mode === 'preview' ? 'preview' : 'edit'; drawViews(); } renderFlowPanels(); renderPreviewNav(mode); settle(); });
+    // An answer in Preview decides whether this is the last page.
+    ['click', 'change'].forEach((name) => visualHandle.root?.addEventListener(name, (event) => { if (view === 'preview' && event.target.closest?.(ANSWERS)) { readAnswers(); renderPreviewNav(); } }));
+    visualHandle.on?.('render', () => { if (view === 'preview') requestAnimationFrame(showAnswers); });
     mountFieldActions();
     const canvas = canvasElement();
     canvas?.addEventListener('scroll', positionFieldActions, { passive: true });
@@ -1073,15 +1275,70 @@
     }
     requestAnimationFrame(renderFlowPanels);
 
+    /**
+     * What the assistant changed is one step to undo, whichever pages it touched: the canvas undoes the page it shows,
+     * and the other pages go with it.
+     */
+    function undoAgent(commands) {
+      const told = agentChange && arrayValue(commands).find((command) => objectValue(command).type === 'document.replace');
+      if (!told || activeStepId !== agentChange.stepId) return;
+      const shown = JSON.stringify(told.document), to = shown === agentChange.beforeDesign ? agentChange.before : shown === agentChange.afterDesign ? agentChange.after : null;
+      if (!to) return;
+      const own = activeStep(), kept = { sections: own.sections, design: own.design };
+      definition = JSON.parse(to);
+      const page = steps().find((step) => firstText(step.id) === activeStepId);
+      if (page) Object.assign(page, kept);
+      visualHandle.refreshPages?.();
+    }
+    function takeAgentDefinition(next) {
+      syncCurrent();
+      const before = JSON.stringify(definition), was = new Map(steps().map((step) => [firstText(step.id), JSON.stringify(step)]));
+      if (JSON.stringify(next) === before) return;
+      if (view === 'map') {
+        undone.push(before); redone = [];
+        adopt(next);
+        map?.refresh();
+        const changed = steps().find((step) => was.get(firstText(step.id)) !== JSON.stringify(step));
+        if (changed) map?.select(firstText(changed.id));
+        drawViews();
+        return;
+      }
+      const changed = arrayValue(next.steps).filter((step) => was.get(firstText(step.id)) !== JSON.stringify(step)).map((step) => firstText(step.id));
+      const target = changed.includes(activeStepId) || !changed.length ? activeStepId : changed.find((id) => was.has(id)) || changed[0];
+      if (target !== activeStepId && was.has(target)) switchStep(target);
+      const page = next.steps.find((step) => firstText(step.id) === target);
+      definition = next;
+      activeStepId = page ? target : firstText(steps()[0].id);
+      // A page that is new has nothing to go back to on the canvas: the page it came after does.
+      const fresh = !was.has(activeStepId);
+      const beforeDesign = JSON.stringify(visualHandle.getDocument());
+      visualHandle.setDocument(ensureStepDesign(activeStep()), fresh ? { preserveHistory: false } : { source: 'agent' });
+      agentChange = fresh ? null : { stepId: activeStepId, before, after: JSON.stringify(definition), beforeDesign, afterDesign: JSON.stringify(visualHandle.getDocument()) };
+      visualHandle.refreshPages?.();
+      renderFlowPanels();
+      renderPreviewNav();
+    }
+
     return {
       ...visualHandle,
       editor: visualHandle,
+      /** Edit, Map or Preview: what is shown, and showing another. */
+      getView: () => view, setView,
+      /** What is selected, for the assistant: a field, a section or the page itself. */
+      selected() {
+        if (view === 'map') { const id = map?.selected || activeStepId, step = steps().find((entry) => firstText(entry.id) === id); return step ? { page_id: id, page_title: firstText(step.title).slice(0, 80) } : { page_id: activeStepId }; }
+        const { type, node, step } = selectedEntity(), page = { page_id: firstText(step.id), page_title: firstText(step.title).slice(0, 80) };
+        return node ? { ...page, selected_id: node.id, selected_kind: type, selected_name: firstText(type === 'field' ? objectValue(node.props.config).label : '', type === 'section' ? objectValue(objectValue(node.props).workflow_section).title : '', node.name).slice(0, 80) } : page;
+      },
       getDefinition() { syncCurrent(); return clone(definition); },
       setDefinition(nextDefinition, setOptions = {}) {
+        if (setOptions.source === 'agent' && arrayValue(objectValue(nextDefinition).steps).length) { takeAgentDefinition(clone(nextDefinition)); return; }
         definition = clone(objectValue(nextDefinition));
+        agentChange = null;
         if (!Array.isArray(definition.steps) || !definition.steps.length) definition.steps = [{ id: 'page_1', title: (globalThis.PlatformLanguage?.text("doc-workflow","m_6bb8069fae869e","Page 1") ?? "Page 1"), audience: ['internal'], sections: [] }];
         const requested = firstText(setOptions.stepId, activeStepId);
         activeStepId = steps().some((step) => step.id === requested) ? requested : firstText(steps()[0].id);
+        if (view === 'map') { map?.refresh(); return; }
         visualHandle.setDocument(ensureStepDesign(activeStep()), { preserveHistory: false });
         visualHandle.refreshPages?.();
         renderFlowPanels();
@@ -1094,6 +1351,8 @@
         if (destroyed) return;
         destroyed = true;
         flowHosts.clear();
+        document.removeEventListener('keydown', onMapKey, true);
+        map?.destroy(); map = null; mapLayer = null;
         cancelAnimationFrame(dragFrame);
         trayWatch?.disconnect();
         ['pointerup', 'pointercancel', 'blur'].forEach((name) => global.removeEventListener(name, pointerDone));
@@ -1131,10 +1390,56 @@
     return syncStepFromDesign(step, constrainWorkflowDesign(document_));
   }
 
+  /**
+   * A call script's definition from the `call` flow it was made as before call scripts were workflows: its pages, words,
+   * questions, answers that go somewhere, rules and outcomes. Null when one of its rules cannot be said about one answer.
+   */
+  function scriptFromFlow(source) {
+    const flow = objectValue(source);
+    const name = firstText(flow.name, 'Call script');
+    const INPUT = { text: 'text', paragraph: 'text', number: 'number', money: 'currency', percent: 'percent', date: 'date', select: 'select', multi: 'multi_select', yes_no: 'boolean', phone: 'text', email: 'text', address: 'text' };
+    const keyOf = (block) => cleanText(block.key || block.id).replace(/[^A-Za-z0-9_]/g, '_');
+    const item = (block, kind) => ({ kind, label: block.label || block.key, ...(block.input === 'paragraph' ? { presentation: { multiline: true } } : {}), writes: `params.${keyOf(block)}`, required: block.required === true,
+      ...(block.placeholder ? { placeholder: block.placeholder } : {}), ...(block.description ? { description: block.description } : {}),
+      ...(arrayValue(block.options).length ? { options: block.options.map((option) => ({ value: String(option.value ?? option.id), label: option.label || String(option.id),
+        ...(option.outcome ? { outcome: option.outcome } : option.to ? { to: option.to } : {}) })) } : {}) });
+    const lines = (block) => block.kind === 'say' || block.kind === 'note' ? (block.text ? [{ say: block.text }] : [])
+      : block.kind === 'ask' ? [{ item: item(block, INPUT[block.input] || 'text') }]
+      : block.kind === 'choice' ? [{ item: item(block, 'select') }]
+      : block.kind === 'group' ? arrayValue(block.blocks).flatMap(lines) : [];
+    const SIGN = { equals: '==', not_equals: '!=', greater_than: '>', less_than: '<' };
+    const literal = (value) => typeof value === 'number' || typeof value === 'boolean' ? String(value) : `'${String(value ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+    const expression = (when) => {
+      const rules = arrayValue(when?.rules), rule = objectValue(rules[0]), key = String(rule.field || '').match(/^answers\.([\w.-]+)$/)?.[1];
+      if (rules.length !== 1 || !key) return '';
+      const path = `params.${key.replace(/[^A-Za-z0-9_]/g, '_')}`;
+      if (rule.operator === 'is_present' || rule.operator === 'is_missing') return `{{ ${rule.operator === 'is_missing' ? '!' : ''}${path} }}`;
+      return SIGN[rule.operator] ? `{{ ${path} ${SIGN[rule.operator]} ${literal(rule.value)} }}` : '';
+    };
+    // The steps in the order a call meets them (from its start), then any it never reaches.
+    const byId = new Map(arrayValue(flow.steps).map((step) => [step.id, step])), order = [];
+    for (let at = flow.start; at && byId.has(at) && !order.includes(at);) { order.push(at); const next = byId.get(at).next; at = typeof next === 'string' ? next : next?.otherwise; }
+    byId.forEach((step, id) => { if (!order.includes(id)) order.push(id); });
+    const to = (id) => byId.has(id) ? id : null;
+    let said = true;
+    const steps = order.map((id, index) => {
+      const from = byId.get(id), step = stepFromLines({ id, title: from.title || '', lines: arrayValue(from.blocks).flatMap(lines) });
+      const branched = arrayValue(from.next?.branches), on = to(branched.length || objectValue(from.next).otherwise !== undefined ? from.next.otherwise : from.next);
+      if (branched.length) step.next = { branches: branched.map((branch) => { const when = expression(branch.when); if (!when) said = false; return { when, to: to(branch.to) }; }), otherwise: on };
+      else if (on !== (order[index + 1] ?? null)) step.next = on;
+      return step;
+    });
+    if (!said) return null;
+    return { schema_version: 1, name, contract: { params: {}, outputs: {} }, steps, ...(arrayValue(flow.outcomes).length ? { outcomes: clone(flow.outcomes) } : {}) };
+  }
+
   global.FMWorkflowEditor = {
     version: 1,
     mount,
     stepFromLines,
+    scriptFromFlow,
+    addField,
+    ensureMap,
     createFieldNode,
     createFieldSection,
     blankPageDesign,

@@ -1,6 +1,6 @@
 /* libraries/flows/flow-editor-kit.js
- * What both flow editors (the map, flow-editor.js, and the script, flow-script-editor.js) share, loaded on demand
- * beside them (docs/architecture/flows.md, "Editing"). Nothing here is a fixed list of block kinds or styles: the
+ * What the staff workflow editor (flow-editor.js) draws a step's settings with, loaded on demand beside it
+ * (docs/architecture/flows.md, "The editor"). Nothing here is a fixed list of block kinds or styles: the
  * palette, each kind's settings form and the style picker are drawn from what the server's registries hold
  * (`GET /v1/flows/.../flows` and `/flows/library`: `block_kinds` with each kind's `fields` as JSON Schema, and `styles`
  * with their parameters and what they offer), so a kind or style another session registers shows up by itself.
@@ -144,7 +144,7 @@
     const dis = options.readOnly ? 'disabled' : '', each = object(block.each), issue = (path) => options.issueHtml ? options.issueHtml(path) : '';
     const open = block.when || block.each ? 'open' : '';
     return `<details class="fmk-more" ${open}><summary>${esc(L('more', 'Only when, for each row'))}</summary>
-      <label class="fmk-f"><span>${esc(L('only_when', 'Only when (conditions)'))}</span><textarea class="code" rows="2" data-path="${esc(at)}.when" data-type="json" ${dis}>${esc(block.when ? JSON.stringify(block.when) : '')}</textarea>${issue(`${at}.when`)}</label>
+      ${options.whenHtml ? options.whenHtml(block, at) : `<label class="fmk-f"><span>${esc(L('only_when', 'Only when (conditions)'))}</span><textarea class="code" rows="2" data-path="${esc(at)}.when" data-type="json" ${dis}>${esc(block.when ? JSON.stringify(block.when) : '')}</textarea>${issue(`${at}.when`)}</label>`}
       <div class="fmk-row"><label class="fmk-f"><span>${esc(L('each_read', 'For each row of (provider.export)'))}</span><input type="text" data-path="${esc(at)}.each.read" data-each value="${esc(each.read || '')}" placeholder="work-orders.open" ${dis}>${issue(`${at}.each.read`)}</label>
         <label class="fmk-f"><span>${esc(fieldLabel('row_key'))}</span><input type="text" data-path="${esc(at)}.each.row_key" data-each value="${esc(each.row_key || '')}" placeholder="id" ${dis}>${issue(`${at}.each.row_key`)}</label></div>
       <div class="fmk-row"><label class="fmk-f"><span>${esc(fieldLabel('path'))}</span><input type="text" data-path="${esc(at)}.each.path" data-each value="${esc(each.path || '')}" placeholder="rows" ${dis}></label>
@@ -287,5 +287,5 @@
   if (!document.getElementById('fm-flow-editor-kit-css')) { const style = document.createElement('style'); style.id = 'fm-flow-editor-kit-css'; style.textContent = css; document.head.appendChild(style); }
 
   root.FirstMateFlowEditorKit = { TOKENS, friendly, templated, pills, words, icon, familyTitle, audiencesOf, allowed, palette, newBlock, keysOf, formHtml, fieldLabel, jsonPanelHtml, moreHtml, tidyEach,
-    widgetCatalog, fit, fitOf, fitHtml, fitStyleIds, presentationOf, styleFormHtml, applyStyleField, stylePreview, styleLabel, SURFACE_STYLE };
+    widgetCatalog, fit, fitOf, fitHtml, fitStyleIds, presentationOf, styleFormHtml, applyStyleField, stylePreview, sheetWidth, styleLabel, SURFACE_STYLE };
 })();

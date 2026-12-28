@@ -328,7 +328,7 @@
     function mountBlock(block, parent, step, values, collecting, each = null){
       const renderer = blocks.get(block.kind);
       const box = document.createElement('div');
-      box.className = 'fmf-b'; box.dataset.kind = block.kind;
+      box.className = 'fmf-b'; box.dataset.kind = block.kind; if (preview) box.dataset.block = block.id || '';
       if (each) box.dataset.row = each.row;
       parent.appendChild(box);
       if (!renderer) return;

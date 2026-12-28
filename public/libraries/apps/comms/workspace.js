@@ -568,8 +568,8 @@
     async function convertFlowScripts(){
       // The flow library loads when something first needs it (docs/architecture/lazy-apps.md).
       const flows=window.FirstMateFlows||await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlows')).catch(()=>null)||window.FirstMateFlows,docs=window.DocumentsAPI,editor=window.FMWorkflowEditor;
-      if(!flows?.api||!docs?.workflows||!editor?.stepFromLines)return;
-      const [list,scripts]=await Promise.all([flows.api('/flows'),docs.workflows.list(ui.org(),{purpose:'call_script'})]);
+      if(!flows?.api||!docs?.workflows||!editor?.scriptFromFlow)return;
+      const [list,scripts]=await Promise.all([flows.api('/flows?kind=call&compiled=0'),docs.workflows.list(ui.org(),{purpose:'call_script'})]);
       if(!list?.can_edit||!scripts?.can_edit)return;
       const made=new Set((scripts.workflows||[]).map(w=>String(w.id)));
       for(const head of (list.flows||[]).filter(f=>f.kind==='call'&&!f.archived&&!made.has(String(f.id)))){
@@ -578,21 +578,10 @@
         if(!def||def.metadata?.call_script_workflow)continue;
         const id=String(head.id).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').slice(0,96);
         if(made.has(id))continue;
-        const INPUT={text:'text',paragraph:'text',number:'number',money:'currency',percent:'percent',date:'date',select:'select',multi:'multi_select',yes_no:'boolean',phone:'text',email:'text',address:'text'};
-        const item=(block,kind)=>({kind,label:block.label||block.key,...(block.input==='paragraph'?{presentation:{multiline:true}}:{}),writes:`params.${String(block.key||block.id).replace(/[^A-Za-z0-9_]/g,'_')}`,required:block.required===true,
-          ...(block.placeholder?{placeholder:block.placeholder}:{}),...(block.description?{description:block.description}:{}),
-          ...((block.options||[]).length?{options:block.options.map(o=>({value:String(o.value??o.id),label:o.label||String(o.id)}))}:{})});
-        const lines=block=>block.kind==='say'||block.kind==='note'?(block.text?[{say:block.text}]:[])
-          :block.kind==='ask'?[{item:item(block,INPUT[block.input]||'text')}]
-          :block.kind==='choice'?[{item:item(block,'select')}]
-          :block.kind==='group'?(block.blocks||[]).flatMap(lines):[];
-        // The flow's steps in the order a call meets them (from its start), then any it never reaches.
-        const byId=new Map((def.steps||[]).map(step=>[step.id,step])),order=[];
-        for(let at=def.start;at&&byId.has(at)&&!order.includes(at);){order.push(at);const next=byId.get(at).next;at=typeof next==='string'?next:'';}
-        for(const step of def.steps||[])if(!order.includes(step.id))order.push(step.id);
-        const steps=order.map(stepId=>byId.get(stepId)).map(step=>editor.stepFromLines({id:step.id,title:step.title||'',lines:(step.blocks||[]).flatMap(lines)}));
-        await docs.workflows.create(ui.org(),{purpose:'call_script',id,name:def.name||head.name||'Call script',description:def.description||'',
-          definition:{schema_version:1,name:def.name||head.name||'Call script',contract:{params:{},outputs:{}},steps}});
+        // With its branches; null when a rule in it cannot be said by a workflow page: it stays as it is (Templates opens it).
+        const definition=editor.scriptFromFlow({...def,name:def.name||head.name});
+        if(!definition)continue;
+        await docs.workflows.create(ui.org(),{purpose:'call_script',id,name:definition.name,description:def.description||'',definition});
         // Published under another id: the old flow stops being offered in calls.
         if(id!==String(head.id))await flows.api(`/flows/${encodeURIComponent(head.id)}/archive`,{method:'POST',body:{archived:true}}).catch(()=>null);
         made.add(id);
