@@ -51,16 +51,15 @@ export function organization(): Promise<Json> {
   return made;
 }
 
-export interface Opened { page: Page; org: Json; shot(name: string): Promise<unknown>; text(): Promise<string>; saved(): Promise<Json>; calls: string[] }
-/** Opens a document in the editor; `options.designer` false is a person who changes words and values only. */
-export async function openDocument(id: string, run: (opened: Opened) => Promise<void>, options: { designer?: boolean; mode?: string; viewport?: { width: number; height: number }; dark?: boolean; touch?: boolean; offline?: (url: string, method: string) => number; logo?: string } = {}) {
-  const org = await organization();
+interface PageOptions { viewport?: { width: number; height: number }; dark?: boolean; touch?: boolean; offline?: (url: string, method: string) => number }
+/** A page of these library files on this server, signed in. `body` is what stands in it before them. */
+async function newPage(org: Json, files: string[], body: string, options: PageOptions) {
   browser ||= await chromium.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
   const page = await browser.newPage({ viewport: options.viewport || { width: 1280, height: 900 }, reducedMotion: SHOTS ? "no-preference" : "reduce", ...(options.touch ? { isMobile: true, hasTouch: true } : {}) });
   const errors: string[] = [], calls: string[] = [];
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
   page.on("console", (message) => { if (message.type() === "error" && /editor|resolveBindings/i.test(message.text()) || /document-editor\]/.test(message.text())) errors.push(message.text()); });
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(20000);
   const theme = await readFile(new URL("portal/theme.css", PUBLIC), "utf8").catch(() => "");
   await page.route("**/*", async (route) => {
     const asked = route.request(), { origin, pathname, search } = new URL(asked.url());
@@ -74,10 +73,18 @@ export async function openDocument(id: string, run: (opened: Opened) => Promise<
       return route.fulfill({ status: answer.statusCode, contentType: String(answer.headers["content-type"] || "application/json"), body: answer.rawPayload }).catch(() => undefined);
     }
     if (pathname !== "/") return readFile(new URL(`.${pathname}`, PUBLIC)).then((body) => route.fulfill({ contentType: TYPES[pathname.split(".").pop()!] || "text/plain", body }), () => route.fulfill({ status: 404, body: "" }));
-    return route.fulfill({ contentType: "text/html", body: `<!doctype html><html${options.dark ? ' data-fm-theme="dark"' : ""}><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${SHOTS ? '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">' : ""}<style>${theme}</style><link rel="stylesheet" href="/libraries/apps/documents/documents.css"><style>html,body{margin:0;height:100%;font-family:system-ui,Segoe UI,sans-serif;background:var(--fm-bg,#f2f4f7);--primary:#b42318}#host{position:fixed;inset:12px;display:flex;flex-direction:column}#host>*{flex:1;min-height:0}</style><div id="host"></div>${FILES.map((file) => `<script src="/libraries/${file}"></script>`).join("")}` });
+    return route.fulfill({ contentType: "text/html", body: `<!doctype html><html${options.dark ? ' data-fm-theme="dark"' : ""}><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${SHOTS ? '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">' : ""}<style>${theme}</style><link rel="stylesheet" href="/libraries/apps/documents/documents.css"><style>html,body{margin:0;height:100%;font-family:system-ui,Segoe UI,sans-serif;background:var(--fm-bg,#f2f4f7);--primary:#b42318}#host{position:fixed;inset:12px;display:flex;flex-direction:column}#host>*{flex:1;min-height:0}</style><div id="host"></div>${body}${files.map((file) => `<script src="/libraries/${file}"></script>`).join("")}` });
   });
   await page.addInitScript("window.__name = (fn) => fn");
   await page.goto(`${ORIGIN}/`, { timeout: 60000 });
+  return { page, errors, calls };
+}
+
+export interface Opened { page: Page; org: Json; shot(name: string): Promise<unknown>; text(): Promise<string>; saved(): Promise<Json>; calls: string[] }
+/** Opens a document in the editor; `options.designer` false is a person who changes words and values only. */
+export async function openDocument(id: string, run: (opened: Opened) => Promise<void>, options: PageOptions & { designer?: boolean; mode?: string; logo?: string } = {}) {
+  const org = await organization();
+  const { page, errors, calls } = await newPage(org, FILES, "", options);
   await page.evaluate(async ([id, orgId, options]: any[]) => {
     const w = window as any;
     w.__said = [];
@@ -103,6 +110,28 @@ export async function openDocument(id: string, run: (opened: Opened) => Promise<
   await page.waitForTimeout(400);
   try {
     await run({ page, org, shot, calls, text: () => page.locator(".fmde-stage").innerText(), async saved() { await page.waitForFunction(() => (window as any).store.saver.state === "saved" && !(window as any).store.dirty); return org.read(id); } });
+  } catch (error) { if (errors.length) console.error(errors.join("\n")); await shot("failed"); throw error; } finally { await page.close(); }
+  assert.deepEqual(errors, []);
+}
+
+const APP_FILES = ["assistant-api/assistant-api.js", "agents-api/agents-api.js", ...FILES, "doc-workflow/firstmate-doc-workflow.js", "platform-assistant/platform-assistant.js", "flows/agentic.js", "apps/documents/project.js"];
+export interface OpenedApp { page: Page; org: Json; shot(name: string): Promise<unknown>; view(): Promise<string>; read(): Promise<Json>; calls: string[]; said(): Promise<Json[]> }
+/** Opens a project's document the way its Documents tab does: the app itself, in the workspace its document has. */
+export async function openInProject(id: string, run: (opened: OpenedApp) => Promise<void>, options: PageOptions & { agent?: boolean; designer?: boolean } = {}) {
+  const org = await organization();
+  const stub = `<script>window.__said=[];window.__APP={userOrgId:${JSON.stringify(org.ctx.orgId)},orgName:"Sample Roofing"};window.FirstMateEmbeddableApps={registerApp:(app)=>{window.docsApp=app},need:async(name)=>window[name]};
+    window.Portal={cfg:{orgId:window.__APP.userOrgId},can:(key)=>!(key==="apps.assistant"&&${options.agent === false}),appFlags:{current:()=>({}),has:()=>true},capabilities:{current:()=>(${JSON.stringify({ effective_by_key: { "documents.agent": options.agent !== false, ...(options.designer === false ? { "documents.designer_profile": false, "documents.templates_studio": false } : {}) } })}),value:(key,fallback)=>fallback},ui:{showToast:(_,message,ok)=>window.__said.push({message,ok})},util:{currentActor:()=>({id:"me",name:"Me"})}};</script>`;
+  const { page, errors, calls } = await newPage(org, APP_FILES, stub, options);
+  const shot = (name: string) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : Promise.resolve();
+  try {
+    await page.evaluate(async ([id, orgId, projectId]: string[]) => {
+      const w = window as any, root = document.querySelector("#host")!, answer = await w.DocumentsAPI.documents.get(orgId, id);
+      const project = { id: projectId, organization_id: orgId, title: "Whitfield residence", address: "68 Northfield Rd" };
+      w.app = w.docsApp.mount({ root, panelRoot: root, orgId, projectId, project, active: true, params: { embed: { enabled: true, history: false, onReady: (service: any) => { w.docs = service; } } } });
+      await w.docs.openDocument(answer.document || answer);
+    }, [id, org.ctx.orgId, org.projectId]);
+    await page.locator(".fmdx-doc-screen[data-view]").waitFor({ timeout: 15000 });
+    await run({ page, org, shot, calls, view: () => page.locator(".fmdx-doc-screen").getAttribute("data-view").then(String), read: () => org.read(id), said: () => page.evaluate(() => (window as any).__said) });
   } catch (error) { if (errors.length) console.error(errors.join("\n")); await shot("failed"); throw error; } finally { await page.close(); }
   assert.deepEqual(errors, []);
 }
