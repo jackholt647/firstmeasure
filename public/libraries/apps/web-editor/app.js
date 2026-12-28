@@ -797,12 +797,18 @@
         </div>`;
     }
     /** Draws page definitions, one under the other (a website's header, then the page), into a tile's frame. */
-    function paintWebFrame(frame, definitions, designPx, handles = state.thumbHandles){
+    /** The colours the server gives this site's pages (websites/service.ts websiteThemeVars): the company's, then the site's own. */
+    function siteThemeVars(site){
+      const own = Object.entries(objectValue(objectValue(objectValue(site).settings).theme_vars)).map(([name, value]) => [name.startsWith('--') ? name : `--${name}`, value]);
+      const primary = cleanText(getComputedStyle(document.documentElement).getPropertyValue('--primary'));
+      return { ...(primary ? { '--fm-primary': primary } : {}), ...Object.fromEntries(own) };
+    }
+    function paintWebFrame(frame, definitions, site, handles = state.thumbHandles){
       if (!frame || !window.FMDocRenderer?.render) return;
       const views = definitions.map(objectValue).filter(isViewDefinition);
       if (!views.length) return;
       const width = frame.clientWidth || 240;
-      const scale = Math.max(0.05, Math.min(1, width / (designPx || 960)));
+      const scale = Math.max(0.05, Math.min(1, width / siteDesignPx(site)));
       frame.innerHTML = '';
       views.forEach((definition) => {
         const stage = document.createElement('div');
@@ -811,7 +817,7 @@
         try {
           handles.push(window.FMDocRenderer.render(stage, {
             document: clone(definition), mode: 'static', widgetData: {}, widgetContext: { preview: true },
-            themeContext: { branding: orgBranding(), overrides: {} }, mediaUrl: mediaUrlResolver(), scale
+            themeContext: { branding: orgBranding(), overrides: siteThemeVars(site) }, mediaUrl: mediaUrlResolver(), scale
           }));
         } catch (_) { stage.remove(); }
       });
@@ -876,7 +882,7 @@
         if (!home) return;
         const layers = await Promise.all([header, home].filter(Boolean).map((p) => draftOf(id, p)));
         if (state.destroyed || !listShown()) return;
-        paintWebFrame(body.querySelector(`[data-site-frame="${CSS.escape(id)}"]`), layers, siteDesignPx(detail.site));
+        paintWebFrame(body.querySelector(`[data-site-frame="${CSS.escape(id)}"]`), layers, detail.site);
       });
       if (state.view === 'site' && state.siteId) openSitePanel(state.siteId, { animate: false });
     }
@@ -1028,7 +1034,6 @@
       requestAnimationFrame(() => {
         if (state.destroyed || state.view !== 'site') return;
         container.querySelectorAll('[data-portal-sample]').forEach((frame) => mountPortalSample(frame, frame.dataset.portalSample));
-        const designPx = designWidthPx();
         const siteId = cleanText(site.id);
         container.querySelectorAll('[data-page-frame]').forEach(async (frame) => {
           const page = pageById(frame.dataset.pageFrame);
@@ -1036,7 +1041,7 @@
           const pages = (cleanText(page.role) || 'page') === 'page' && !portal && header ? [header, page] : [page];
           const layers = await Promise.all(pages.map((p) => draftOf(siteId, p)));
           if (state.destroyed || state.view !== 'site' || !frame.isConnected) return;
-          paintWebFrame(frame, layers, designPx, handles);
+          paintWebFrame(frame, layers, site, handles);
         });
       });
     }
@@ -1379,7 +1384,7 @@
       const onState = () => tell(ed);
       ed.saver = EF().saver({ after: 800, onState, save: () => inTurn(ed, async () => {
         absorb(ed, await api().pages.saveDraft(orgId(), siteId, pageId, withRevision({ definition: clone(ed.definition) }, ed.revision)));
-        if (ed.page) ed.page.has_unpublished_changes = true;
+        if (ed.page) { ed.page.has_unpublished_changes = true; ed.page.draft = { ...objectValue(ed.page.draft), definition: clone(ed.definition) }; mergePage(ed.page); }
         ed.versions = null;
       }) });
       ed.settings = EF().saver({ after: 500, onState, save: () => inTurn(ed, () => saveSettings(ed)) });
@@ -1490,7 +1495,7 @@
         ed.versions = null;
         // The editor answers a new document with onChange: it is the server's, so it is not saved again.
         ed.taking = true;
-        try { ed.handle?.setDocument?.(clone(next), { source: 'agent' }); } finally { ed.taking = false; }
+        try { ed.handle?.setDocument?.(clone(next), { source: 'agent' }); if (ed.handle) ed.definition = ed.handle.getDocument(); } finally { ed.taking = false; }
         scheduleSiteChromePreview();
       }
       tell(ed);
@@ -1541,8 +1546,10 @@
       requestEditorSidebar();
       announceView('editor');
       const ed = state.ed = newEd(state.siteId, pageId, tab);
+      // The tools' state (the open panel, searches) stays on `state` while pages change; scripts read it there too.
+      window.__fmweState = state;
       state.device = 'desktop';
-      root.innerHTML = '<div class="fmwe-shell fmwe-work"><div class="fmwe-work-host" data-ed-host></div></div>';
+      root.innerHTML = '<div class="fmwe-shell fmwe-work"><div class="fmwe-work-host" data-ed-host><div class="fmwe-spinner" role="status"></div></div></div>';
       markEditorOpen(root, true);
       syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
       const loaded = loadEd(ed);
@@ -1619,6 +1626,12 @@
         await flush(ed);
         if (!openIs(ed)) return;
         if ((ed.saver.dirty || ed.settings.dirty) && !(await confirmDialog(wt('leave_unsaved', 'Your last changes are not saved yet.'), { title: wt('m_e550775d195182', 'Leave the editor?'), confirmLabel: wt('leave_anyway', 'Leave anyway'), icon: 'fa-triangle-exclamation', danger: true }))) return;
+        const work = root.querySelector('.fmwe-work');
+        if (work && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+          work.classList.add('is-leaving');
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          if (!openIs(ed)) return;
+        }
         gotoSite(ed.siteId, { keepData: true });
       } finally { ed.leaving = false; }
     }
@@ -1699,12 +1712,11 @@
     }
 
     function mountPage(ed, body){
+      if (EF().isPhone() && ed.builtShown) { ed.builtShown = ''; state.device = 'desktop'; }
       if (!VE()?.mount) { body.innerHTML = stateHtml({ icon: 'fa-pen-ruler', title: wt('m_d08399aef41777', 'Editor unavailable') }); return; }
       const head = makeHead(ed), chromePage = isSiteChromePage(ed.page);
       const upload = { ownerType: 'website_page', ownerId: ed.pageId, collection: 'websites' };
       try {
-        // The tools' state (the open panel, searches) stays on `state` while pages change; scripts read it there too.
-        window.__fmweState = state;
         ed.handle = VE().mount(body, {
           document: clone(ed.definition),
           profile: 'website',
@@ -1820,7 +1832,10 @@
     // ------------------------------------------------- a built-in portal page
     /** The portal itself, alive: its own tabs open that page here, and its settings are beside it (over it on a phone). */
     function mountBuiltIn(ed, body){
-      const head = makeHead(ed), narrow = EF().isPhone();
+      const narrow = EF().isPhone();
+      // On a phone the portal is what a customer's phone shows.
+      if (narrow && ed.tab !== ed.builtShown) { ed.builtShown = ed.tab; state.device = 'mobile'; }
+      const head = makeHead(ed);
       body.innerHTML = `<div class="fmwe-built efr-under${narrow ? '' : ' is-open'}"><div class="fmwe-built-stage" data-built-stage><div class="fmwe-built-sheet"></div></div>
         <aside class="fmwe-built-tray" aria-label="${esc(wt('portal_title', 'Portal'))}"><div data-built-tray></div></aside></div>`;
       const built = body.firstElementChild, stage = built.firstElementChild, sheet = stage.firstElementChild;
@@ -1872,10 +1887,12 @@
     function trayHtml(ed){
       const page = objectValue(ed.page), nav = objectValue(page.nav), seo = objectValue(page.seo), portal = isPortalSite();
       const home = cleanText(objectValue(state.site).home_page_id) === ed.pageId;
+      // Publishing a page the first time makes it visible: until then there is nothing to hide.
+      const live = Number(page.published_version || 0) > 0;
       if (portal) {
         const built = PORTAL_PAGE_SETTINGS[ed.tab === 'proposals' ? 'documents' : ed.tab] || [];
         const own = ed.tab ? built.map((setting, index) => trayRow(`portal:${index}`, setting.label(), readPath(portalDefaults(), setting.path) === true)).join('')
-          : isSummary(ed) ? '' : trayRow('portal_visible', wt('tray_portal_visible', 'Show in the portal'), page.enabled !== false && nav.header === true);
+          : isSummary(ed) ? '' : trayRow('portal_visible', wt('tray_portal_visible', 'Show in the portal'), (page.enabled !== false || !live) && nav.header === true);
         return `${own ? `<section><h3>${esc(wt('pv_this_page', 'This page'))}</h3>${own}</section>` : ''}
           <section><h3>${esc(wt('pv_every_page', 'Every page'))}</h3>${PORTAL_STYLE_CHOICES.map((choice) => {
             const now = cleanText(portalStyle()[choice.key]) || choice.options[0][0];
@@ -1883,7 +1900,7 @@
           }).join('')}</section>`;
       }
       return `<section>
-          ${trayRow('enabled', wt('tray_visible', 'Visible'), page.enabled !== false)}
+          ${live ? trayRow('enabled', wt('tray_visible', 'Visible'), page.enabled !== false) : ''}
           ${trayRow('nav_header', wt('tray_in_header', 'In the header menu'), nav.header === true)}
           ${trayRow('nav_footer', wt('tray_in_footer', 'In the footer menu'), nav.footer === true)}
           ${trayRow('home', wt('tile_home_page', 'Home page'), home, { disabled: home })}
@@ -1926,7 +1943,7 @@
           hold(ed, tray, () => {
             if (id === 'enabled') changePage(ed, { enabled: on });
             else if (id === 'nav_header' || id === 'nav_footer') changePage(ed, { nav: { ...nav, [id.slice(4)]: on } });
-            else if (id === 'portal_visible') changePage(ed, { enabled: on, nav: { ...nav, header: on } });
+            else if (id === 'portal_visible') changePage(ed, { ...(Number(ed.page.published_version || 0) > 0 ? { enabled: on } : {}), nav: { ...nav, header: on } });
             else if (id === 'home') { flip.disabled = true; changeSite(ed, { home_page_id: ed.pageId }); }
             else if (id.startsWith('portal:')) {
               const setting = PORTAL_PAGE_SETTINGS[ed.tab === 'proposals' ? 'documents' : ed.tab][Number(id.slice(7))], defaults = clone(portalDefaults());
@@ -1952,15 +1969,17 @@
       });
       tray.el.addEventListener('input', (event) => {
         const id = event.target.dataset?.trayInput, seo = objectValue(objectValue(ed.page).seo);
+        if (!id || id === 'slug') return;
         if (id === 'seo_title') changePage(ed, { seo: { ...seo, title: event.target.value } });
         if (id === 'seo_description') changePage(ed, { seo: { ...seo, description: event.target.value } });
+        tray.shown = trayHtml(ed);
       });
       // An address is only one when it is whole.
       tray.el.addEventListener('change', (event) => {
         if (event.target.dataset?.trayInput !== 'slug') return;
         const slug = slugify(event.target.value) || cleanText(objectValue(ed.page).slug);
         event.target.value = slug;
-        if (slug !== cleanText(objectValue(ed.page).slug)) changePage(ed, { slug });
+        if (slug !== cleanText(objectValue(ed.page).slug)) hold(ed, tray, () => changePage(ed, { slug }), kept);
       });
       tray.el.addEventListener('focusout', () => setTimeout(() => { if (tray.el.isConnected) drawTray(tray, ed); }, 0));
     }
@@ -2232,7 +2251,7 @@
       gotoEditor(initialPage, ['list', 'grid'].includes(tab) ? '' : tab);
     }
     else if (initialSite) gotoSite(initialSite);
-    else if (portalSection) void openPortalSite();
+    else if (portalSection || cleanText(embed.start) === 'portal') void openPortalSite();
     else void loadSites();
 
     return {

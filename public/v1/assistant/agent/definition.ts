@@ -7,6 +7,7 @@ import { formsTools, formsInstructions, formConversationContext } from '../../fo
 import { themeTools, themeInstructions } from '../../documents/theme-assistant.js';
 import { documentTemplateEditingInstructions, documentTemplateEditingTools } from '../../documents/template-assistant.js';
 import { websitePageInstructions, websitePageTools } from '../../websites/page-assistant.js';
+import { portalLookInstructions, portalLookTools } from '../../websites/portal-assistant.js';
 import { callScriptInstructions, callScriptTools } from '../../comms/calls/script-agent.js';
 import { workflowEditInstructions, workflowEditTools } from '../../documents/workflows/workflow-flow.js';
 import { marketingInstructions, marketingTools } from '../../documents/marketing/assistant.js';
@@ -216,6 +217,8 @@ const TOOLS: AgentTool[] = [
   ...documentTemplateEditingTools,
   // Website and portal pages: read one, change its wording, sections and settings, publish it (websites/page-assistant.ts).
   ...websitePageTools,
+  // How the customer portal looks and what customers can do on its built-in pages (websites/portal-assistant.ts).
+  ...portalLookTools,
   // Call scripts: named and written in their workspace, the agentic flow call_script_edit (comms/calls/script-agent.ts).
   ...callScriptTools,
   // Document workflows: changed in their workspace, the agentic flow workflow_edit (documents/workflows/workflow-flow.ts, GP-709).
@@ -884,6 +887,7 @@ ${run.scratch.formContext || ''}
 ${themeInstructions}
 ${documentTemplateEditingInstructions}
 ${websitePageInstructions}
+${portalLookInstructions}
 ${callScriptInstructions}
 ${workflowEditInstructions}
 ${flowsInstructions}

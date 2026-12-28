@@ -160,13 +160,17 @@
 
 /* ------------------------------------------------------------- the editor */
 .fmwe-shell.fmwe-work { position: absolute; inset: 0; z-index: 5; container-type: normal; }
+.fmwe-work { transition: opacity .15s ease, transform .15s ease; }
+.fmwe-work.is-leaving { opacity: 0; transform: translateY(6px); }
 .fmwe-work-host { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .fmwe-editor { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .fmwe-editor-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .fmwe-ed-failed { flex: 1; display: grid; place-content: center; }
 /* What a visitor sees lies on the page's own ground, whatever the app's colours are: a section without a fill is as light
    here as on the site. */
-.fmwe-work .fmde-canvas > .fmde-stage .fmdoc-page { background-color: var(--fmwe-paper, #fff); }
+.fmwe-work .fmde-canvas > .fmde-stage .fmdoc-page { background: var(--fmwe-paper, #fff) !important; }
+/* A page may use the same names for its own colours (var(--fm-text, #111827)): the app's are not set on the site, so not here. */
+:is(.fmwe-shell, .fmwe-modal-back, .fmwe-drawer-back) .fmdoc-root { --fm-text: initial; --fm-text-2: initial; --fm-text-3: initial; --fm-text-4: initial; --fm-bg: initial; --fm-surface: initial; --fm-surface-2: initial; --fm-surface-3: initial; --fm-elevated: initial; --fm-border: initial; --fm-border-strong: initial; --fm-hover: initial; --fm-pressed: initial; --fm-danger: initial; --fm-warning: initial; --fm-success: initial; --fm-info: initial; --fm-brand-soft: initial; }
 .fmde-canvas.fmwe-site-chrome-previewing > .fmde-stage { min-height: 0; padding-top: 0; padding-bottom: 0; gap: 0; }
 /* The site's header and footer, or the customer's portal, around the page: pictures; pressing one offers what changes it. */
 .fmwe-site-chrome-shell { position: relative; margin-inline: auto; flex: 0 0 auto; outline: none; cursor: pointer; }
@@ -182,8 +186,6 @@
 .fmwe-site-header-shell:is(:hover, :focus-within) .fmwe-site-chrome-edit { transform: translate(-50%, -16px); }
 .fmwe-site-footer-shell:is(:hover, :focus-within) .fmwe-site-chrome-edit { transform: translate(-50%, 16px); }
 .fmwe-site-chrome-edit:is(:hover, :focus-visible) { border-color: var(--fmwe-primary); color: var(--fmwe-primary); outline: none; }
-/* The assistant's drawer opens over the editor, under this editor's own drawers and windows. */
-body.fmwe-editor-open .fma-drawer { z-index: 2147483350; }
 
 /* A page's settings and the portal's look: in the palette's panel, or beside a built-in page. */
 .fmwe-tray { display: flex; flex-direction: column; gap: 22px; padding: 4px 2px 20px; color: var(--fm-text, #101828); }
