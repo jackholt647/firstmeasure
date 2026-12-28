@@ -1,7 +1,7 @@
 {
   "summary": {
     "routes": {
-      "total": 2425,
+      "total": 2427,
       "by_kind": {
         "any:login_only": 220,
         "any:login_only+handler_checks": 493,
@@ -27,7 +27,7 @@
         "app(portal.viewer|project.customer_portal|project.map|project.photos):permission": 1,
         "app(project.docs|project.documents):login_only+handler_checks": 5,
         "app(project.measurements):login_only": 132,
-        "app(project.measurements):login_only+handler_checks": 9,
+        "app(project.measurements):login_only+handler_checks": 11,
         "app(project.measurements):permission": 7,
         "library_route": 1,
         "mixed(any:login_only,any:permission)": 9,
@@ -606,6 +606,7 @@
     "GET /v1/firstmeasure-remote/ping": {"file":"firstmeasure-remote/api.ts","kind":"no_platform_session"},
     "GET /v1/firstmeasure-remote/summary": {"file":"firstmeasure-remote/api.ts","kind":"no_platform_session"},
     "GET /v1/firstmeasure/": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
+    "GET /v1/firstmeasure/admin/photo-tests": {"file":"firstmeasure/photo_tests.ts","checks":["authContextFromRequest"],"hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only+handler_checks"},
     "GET /v1/firstmeasure/admin/prices": {"file":"firstmeasure/pricing_admin.ts","gates":[{"app":"any","csrf":false}],"kind":"any:login_only"},
     "GET /v1/firstmeasure/admin/prices/": {"file":"firstmeasure/pricing_admin.ts","gates":[{"app":"any","csrf":false}],"kind":"any:login_only"},
     "GET /v1/firstmeasure/admin/prices/commercial": {"file":"firstmeasure/pricing_admin.ts","gates":[{"app":"any","csrf":false}],"kind":"any:login_only"},
@@ -1747,6 +1748,7 @@
     "POST /v1/firstmeasure/admin/jobs/:id": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "POST /v1/firstmeasure/admin/jobs/enqueue-stress": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "POST /v1/firstmeasure/admin/jobs/status": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
+    "POST /v1/firstmeasure/admin/photo-tests": {"file":"firstmeasure/photo_tests.ts","checks":["authContextFromRequest"],"hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only+handler_checks"},
     "POST /v1/firstmeasure/admin/prices/organizations/:orgId/commercial-profile": {"file":"firstmeasure/pricing_admin.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "POST /v1/firstmeasure/admin/prices/preview": {"file":"firstmeasure/pricing_admin.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "POST /v1/firstmeasure/admin/reindex": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
