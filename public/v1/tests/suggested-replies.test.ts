@@ -103,6 +103,13 @@ test("a turn ends with the reply that came with report_result, and its last roun
   // Report alone still gets its reply from the next round, as before.
   const apart = await turn((round) => round === 1 ? [call("report_result", { status: "success", summary: "Saved." }, "r1")] : [say("Done.")]);
   assert.equal(apart.bodies.length, 2); assert.equal(apart.result.assistant_message.content, "Done.");
+  // The reply alone: only its report is asked for, once, and the reply is kept.
+  const bare = await turn((round) => round === 1 ? [say("Nobody worked more than 40 hours.")] : [call("report_result", { status: "success", summary: "Checked." }, "r1")]);
+  assert.equal(bare.bodies.length, 2); assert.deepEqual(bare.bodies[1].tool_choice, { type: "function", name: "report_result" });
+  assert.equal(bare.result.assistant_message.data.status, "success"); assert.equal(bare.result.assistant_message.content, "Nobody worked more than 40 hours.");
+  // Still no report: not a success.
+  const never = await turn(() => [say("All done.")]);
+  assert.equal(never.bodies.length, 2); assert.equal(never.result.status, "failed");
   // Busy to the end: the last round has no tools and answers with what was done.
   const long = await turn((round, body) => body.tool_choice === "none" ? [say("I set Jamie's rate. The refresh is still to do.")] : [call("save_rate", { step: round }, `c${round}`)]);
   assert.equal(long.bodies.length, 4);

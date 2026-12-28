@@ -519,7 +519,7 @@ test("assistant cannot silently succeed without report_result", async () => {
   try {
     const result = await client.request("POST", `${base}/threads/${thread.thread.id}/messages`, { message: "Check a task" });
     assert.equal(result.status, "failed");
-    assert.equal(mock.calls.length, 1);
+    assert.equal(mock.calls.length, 2, "the report is asked for once more, on its own");
   } finally { mock.restore(); }
 });
 
