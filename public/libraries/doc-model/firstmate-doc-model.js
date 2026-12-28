@@ -2526,8 +2526,6 @@
     const spacing = tokens.spacing || {};
     for (const key of Object.keys(spacing)) vars[THEME_TOKEN_PREFIX + "space-" + key.replace(/_/g, "-")] = String(resolveTokenValue(spacing[key]) || "");
 
-    // A theme that sets a table header color gets words that read on it, unless it sets those too.
-    if (vars["--fm-color-table-header"] && !vars["--fm-color-table-header-text"]) vars["--fm-color-table-header-text"] = readableOn(vars["--fm-color-table-header"]);
     // The total's look, for widgets that draw their own rows.
     const total = theme && theme.type_styles && theme.type_styles.total;
     const totalFont = (total && (total.font || total)) || {};
@@ -2542,6 +2540,13 @@
     if (vars["--fm-color-text"]) vars["--fm-text"] = vars["--fm-color-text"];
     if (vars["--fm-font-body"]) vars["--fm-body-font"] = vars["--fm-font-body"];
     if (vars["--fm-font-display"]) vars["--fm-display-font"] = vars["--fm-font-display"];
+
+    // A theme that sets a table header color (its own, or another of its colors) gets words that read on it, unless it
+    // sets those too.
+    if (vars["--fm-color-table-header"] && !vars["--fm-color-table-header-text"]) {
+      const named = /^var\((--[a-z0-9-]+)\)$/i.exec(vars["--fm-color-table-header"].trim());
+      vars["--fm-color-table-header-text"] = readableOn(named ? vars[named[1]] : vars["--fm-color-table-header"]);
+    }
 
     const overrides = ctx.overrides || {};
     for (const key of Object.keys(overrides)) {
