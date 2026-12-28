@@ -33,6 +33,32 @@ tray, same tools. Someone without design access edits words and values in a
 document; with it, its layout too, and the head's note says "This document
 only".
 
+### One document
+
+`libraries/apps/documents/document-editor.js` (`FirstMateDocumentEditor`) is
+the source of every single document: a project's document or change order
+(`kind: 'document'`) and a folder's (`folder_document`).
+
+- `store(io)` holds what is open. A document with a template keeps its data
+  (`params`), its own changes to the template (`overrides`, worked out by
+  `FMDocModel.diffDocument` between what was last saved and what is on the
+  page) and its theme, and a save sends only what differs. A folder's document
+  has no template: its definition is saved whole and its values show a sample
+  job, as a template does.
+- Values are put on the page by `doc-editor/document-values.js` and typed by
+  `FMDocInlineEdit.attachValues`; what can be typed is the server's answer
+  (`kind: input`), never the editor's guess.
+- Someone else's save is taken in and what is unsaved here goes on top of it;
+  only after three tries does the head ask whose to keep.
+- `mount(root, { store, designer, ... })` is the template's own canvas and tray.
+  `designer: false` leaves words, values, theme and Preview.
+- `headOf(store)` is the same head over a view that is not the editor.
+
+A project's document (`documents/project.js`) is one `EF.workspace` around
+three views: its steps, the editor ("Edit manually"; back returns to the step)
+and the locked view of one that was signed. The steps stay mounted behind the
+editor. Never add a second head, save or assistant to one of them.
+
 ## The frame
 
 ```js

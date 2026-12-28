@@ -339,7 +339,8 @@ adding such an editor. There is one frame (`libraries/editor-frame`), one canvas
 source per record; a template and a single document differ only in their source. Never write another editor header, save
 status, retry, assistant pane or "AI" button. What an editor is (icon, conversation, palette) is config library data
 (`editor_kind`). Run `tests/editor-frame-browser.test.mjs`, `tests/template-workspace-browser.test.mjs` and, in
-`public/v1`, `tests/document-editor-outside-change-browser.test.ts` for changes here.
+`public/v1`, `tests/document-editor-outside-change-browser.test.ts` and `tests/document-editor-one-document-browser.test.ts`
+for changes here.
 
 ## Editing document templates
 
