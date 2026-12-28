@@ -185,3 +185,27 @@ test('payroll people: its columns and first sort follow the view the platform ke
   assert.deepEqual(errors, []);
   await close();
 }));
+
+test('payroll store: a write is read back once, though the server says it happened as well', () => withBrowser(async (browser) => {
+  const { page, close } = await openApp(browser, 'manager', { width:1440, height:900 });
+  const reads = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms)), asked = () => calls.filter((call) => call.action === 'payroll.dashboard.read' && call.target.organizationId === 'org_echo').length;
+    let echo = null;
+    window.PlatformRealtime = { ...window.PlatformRealtime, subscribe:(orgId, topic, fn) => { echo = fn; return () => {}; } };
+    const data = FirstMatePayrollCore.store('org_echo'), watch = data.watch(['dashboard'], () => {});
+    while (!data.ready(['dashboard'])) await wait(20);
+    while (!calls.some((call) => call.action === 'payroll.earnings.refresh')) await wait(20);
+    await wait(400);
+    const before = asked();
+    await FirstMatePayrollCore.perform(async () => { dispatchEvent(new Event('fm:payroll:updated')); return true; }, { data });
+    echo();
+    await wait(500);
+    const own = asked() - before;
+    // What somebody else changed is read at once.
+    await wait(1200); echo(); await wait(300);
+    watch.stop();
+    return [own, asked() - before - own];
+  });
+  assert.deepEqual(reads, [1, 1]);
+  await close();
+}));
