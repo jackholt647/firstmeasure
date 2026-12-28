@@ -21,7 +21,7 @@
 
   const SCRIPT_SRC = String(document.currentScript?.src || '');
   /* Raise with every payroll.css or screen file edit, so no browser keeps an old one. */
-  const REV = '20261228-gp743g';
+  const REV = '20261228-gp743h';
 
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -329,12 +329,17 @@
   // A name may carry its own arguments ('records?kind=commission'): two screens that filter a read differently each keep theirs.
   const resourceOf = (name) => { const [id, query = ''] = name.split('?'); return { id, extra:Object.fromEntries(new URLSearchParams(query)) }; };
   const stores = new Map();
+  const FORECAST = 'projected';
+  let wroteAt = 0;                         // when this page's last write ended
+  const ECHO_MS = 1500;
   /* What the assistant changes for this person is written on the server, so the page is told on its one event stream. */
   const followed = new Set();
   function followAssistant(orgId){
     if (!orgId || followed.has(orgId) || !window.PlatformRealtime?.subscribe) return;
     followed.add(orgId);
-    const changed = () => window.dispatchEvent(new Event('fm:payroll:updated'));
+    // This page's own write comes back as well, just after the screens began to read it: that one waits until they have.
+    let later = 0;
+    const changed = () => { clearTimeout(later); later = setTimeout(() => window.dispatchEvent(new Event('fm:payroll:updated')), Date.now() - wroteAt < ECHO_MS ? 2 * ECHO_MS : 0); };
     window.PlatformRealtime.subscribe(orgId, 'published.payroll', changed, { onResync:changed });
   }
   /** `range`: a widget that was given its own dates has a store of its own, so it never moves the days another one shows. */
@@ -348,25 +353,28 @@
     // What is the same for every branch is not read again for another one: its buttons and columns stay where they are.
     const sibling = [...stores.values()].find((other) => other.orgId === orgId);
     if (sibling) for (const name of STEADY) { const known = sibling.known(name); if (known) entries.set(name, known); }
-    const entry = (name) => { if (!entries.has(name)) entries.set(name, { value:undefined, key:'', error:'', at:0, busy:null, again:false }); return entries.get(name); };
+    const entry = (name) => { if (!entries.has(name)) entries.set(name, { value:undefined, key:'', error:'', at:0, busy:null, began:0, again:false }); return entries.get(name); };
     const tell = (names) => { for (const watch of [...watches]) { const mine = names.filter((name) => watch.names.includes(name)); if (mine.length) { try { watch.fn(mine); } catch (error) { console.error('[payroll] a screen failed to draw', error); } } } };
     function read(name){
       const it = entry(name);
       if (it.busy) { it.again = true; return it.busy; }
       const { id:resource, extra } = resourceOf(name);
       if (!RESOURCES[resource] || (!api() && name !== 'structure' && name !== 'views')) { it.error = t('unavailable', 'This could not be loaded.'); it.at = Date.now(); tell([name]); return Promise.resolve(); }
-      const asked = JSON.stringify(range);
+      const asked = JSON.stringify(range), began = it.began = Date.now();
       it.busy = Promise.resolve().then(() => RESOURCES[resource]({ orgId, args:{ ...args, ...extra }, range })).then((value) => ({ value }), (error) => ({ error:clean(error?.message) || t('unavailable', 'This could not be loaded.') })).then((result) => {
         it.busy = null;
-        if (it.again || (name === 'dashboard' && asked !== JSON.stringify(range))) { it.again = false; return read(name); }
+        // Asked for again meanwhile: an answer from before the last write is not shown, a later one is until the next.
+        const stale = name === 'dashboard' && asked !== JSON.stringify(range), again = it.again || stale;
+        it.again = false;
+        if (again && (stale || held || began < wroteAt)) return read(name);
         const first = !it.at;
         it.at = Date.now();
-        if (result.error) { const changed = first || it.error !== result.error; it.error = result.error; if (changed) tell([name]); return undefined; }
+        if (result.error) { const changed = first || it.error !== result.error; it.error = result.error; if (changed) tell([name]); return again ? read(name) : undefined; }
         const key = JSON.stringify(result.value) || '';
         const changed = first || it.key !== key || !!it.error;
         it.value = result.value; it.key = key; it.error = '';
         if (changed) tell([name]);
-        return undefined;
+        return again ? read(name) : undefined;
       });
       return it.busy;
     }
@@ -385,7 +393,12 @@
         for (const name of watch.names) if (!entry(name).at || (!STEADY.has(name) && Date.now() - entry(name).at > 4000)) read(name);
         return { stop(){ watches.delete(watch); }, pause(value){ const was = watch.paused; watch.paused = !!value; if (was && !value) self.reload(watch.names.filter((name) => !STEADY.has(name))); }, names:watch.names };
       },
-      reload(names){ return Promise.all((names ? arr(names) : watched().filter((name) => !STEADY.has(name))).map(read)); },
+      /** The forecast takes the server longest, so it is read after what the ledger holds. */
+      reload(names, since = Infinity){
+        // `since`: what is being read already, from after that moment, is not asked for twice.
+        const list = (names ? arr(names) : watched().filter((name) => !STEADY.has(name))).filter((name) => !(entry(name).busy && entry(name).began >= since)), last = list.filter((name) => name === FORECAST);
+        return Promise.all(list.filter((name) => name !== FORECAST).map(read)).then(() => Promise.all(last.map(read)));
+      },
       /** `attention` items a person has just settled: gone from every screen at once, until the next read says what is left. */
       settle(items){
         const it = entry('attention'), ids = new Set(arr(items).map((item) => item.id));
@@ -400,9 +413,9 @@
       /** One read, for code that does not draw it (a menu's list of people). */
       async once(name){ if (!entry(name).at) await (entry(name).busy || read(name)); return entry(name).value; },
       range(next){ if (next && (next.from !== range.from || next.through !== range.through)) { range = { from:clean(next.from), through:clean(next.through) }; read('dashboard'); } return range; },
-      soon(){ if (!held) { clearTimeout(timer); timer = setTimeout(() => self.reload(), 60); } },
+      soon(){ if (!held) { const since = Date.now(); clearTimeout(timer); timer = setTimeout(() => self.reload(null, since), 60); } },
       /** While a write of several steps runs (four shifts approved), nothing half done is read or shown: perform reads after. */
-      hold(on){ held = Math.max(0, held + (on ? 1 : -1)); if (held) clearTimeout(timer); }
+      hold(on){ held = Math.max(0, held + (on ? 1 : -1)); if (held) clearTimeout(timer); if (!on) wroteAt = Date.now(); }
     };
     window.addEventListener('fm:payroll:updated', self.soon);
     followAssistant(orgId);
