@@ -14,8 +14,15 @@ function groupMembers(){
 }
 
 test('Financials views: Reconcile is part of Payouts, and Receipts is a view', () => {
-  assert.deepEqual(groupMembers(), ['projects', 'cashflow', 'payouts', 'receipts', 'disputes']);
+  assert.deepEqual(groupMembers(), ['projects', 'cashflow', 'payouts', 'invoices', 'receipts', 'disputes']);
   assert.match(app, /const legacyView = \(value\) => String\(value \?\? ''\)\.trim\(\) === 'reconcile' \? 'payouts' : value;/, 'old Reconcile links land on Payouts');
+});
+
+test('Invoices loads the Invoices app first: its file waits, and Financials itself is loaded at page start', () => {
+  const lazy = JSON.parse(readFileSync(new URL('../public/libraries/app-runtime/lazy-files.json', import.meta.url), 'utf8'));
+  assert.ok(JSON.stringify(lazy.lazy).includes('libraries/apps/invoices/app.js'), 'the file still waits');
+  const body = app.slice(app.indexOf('function mountInvoices(host){'), app.indexOf("state.widget = { view:'invoices'"));
+  assert.match(body, /runtime\.prepare\('portal\.invoices'\)/);
 });
 
 test('Financials opens a project with navigate, which opens the project window (push only changed the address)', () => {
