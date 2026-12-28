@@ -12,7 +12,7 @@ const usd = z.number().min(0).max(100_000);
 const modelName = z.string().regex(/^[a-z0-9][a-z0-9._:/-]{0,119}$/i);
 
 const schema = z.object({
-  provider: z.enum(["openai", "gemini"]),
+  provider: z.enum(["openai", "gemini", "anthropic"]),
   /** Model names this price is for. A name also covers its dated versions (`gpt-4o-transcribe-2025-03-20`). */
   models: z.array(modelName).min(1).max(20),
   /** USD per million tokens. Cached, audio and image tokens fall back to `input`/`output` when not given. */
@@ -45,7 +45,7 @@ export const aiModelPriceKind: LibraryKind<AiModelPrice> = {
   kind: AI_MODEL_PRICE,
   title: "AI model prices",
   description: "What each AI provider model costs us, for the internal AI usage report. One entry per model.",
-  idPattern: /^(openai|gemini):[a-z0-9][a-z0-9._-]{0,119}$/,
+  idPattern: /^(openai|gemini|anthropic):[a-z0-9][a-z0-9._-]{0,119}$/,
   schema: schema as unknown as LibraryKind<AiModelPrice>["schema"],
   titleOf: (data, id) => `${data.models[0] || id} (${data.provider})`,
   validate(data, ctx) {
