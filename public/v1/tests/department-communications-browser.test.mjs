@@ -13,19 +13,21 @@ test('call department controls stay hidden for one option and filter without mob
   await page.evaluate(()=>{
    window.__APP={orgId:'org',userId:'manager'};window.requests=[];
    window.context={enabled:true,show_selector:false,departments:[{id:'sales',label:'Inside sales'}],department_ids:['sales'],member_department_ids:['sales']};
-   window.AppChrome={resolve:()=> 'history',header:()=>'',tabs:()=>''};
+   window.AppChrome={resolve:()=>'lists',header:()=>'',tabs:()=>''};
    window.Portal={navigation:{registerSchema(){},registerHandler(){},read:()=>({})},CustomerPhone:{refreshStatus:async()=>({}),status:{permissions:{manage:false}}}};
-   window.CommsAPI={customer:async(_org,path)=>{window.requests.push(path);return {department_context:window.context,can_manage_departments:true,calls:[],scripts:[],columns:[],agents:[],tasks:[]};}};
+   window.CommsAPI={customer:async(_org,path)=>{window.requests.push(path);return {department_context:window.context,can_manage_departments:true,columns:[{id:'one',title:'Leads',tasks:[]},{id:'two',title:'Follow-ups',tasks:[]}]};}};
   });
   for(const file of ['communications-ui.js','workspace.js'])await page.addScriptTag({content:await readFile(new URL('../../libraries/apps/comms/'+file,import.meta.url),'utf8')});
-  await page.addStyleTag({content:await readFile(new URL('../../libraries/apps/comms/communications.css',import.meta.url),'utf8')});
-  await page.evaluate(()=>window.handle=Portal.CommunicationsWorkspace.mount(document.querySelector('#app'),{standalone:'history'}));
-  await page.waitForFunction(()=>document.querySelector('[data-content]').getAttribute('aria-busy')==='false');
+  for(const file of ['communications.css','call-views.css'])await page.addStyleTag({content:await readFile(new URL('../../libraries/apps/comms/'+file,import.meta.url),'utf8')});
+  await page.evaluate(()=>window.handle=Portal.CommunicationsWorkspace.mountView(document.querySelector('#app'),'lists'));
+  await page.waitForSelector('[data-people] .fmcv-empty');
   assert.equal(await page.locator('[data-department]').count(),0);
   await page.evaluate(async()=>{window.context={...window.context,show_selector:true,departments:[...window.context.departments,{id:'production',label:'Production'}],department_ids:['sales','production']};await window.handle.refresh();});
   await page.locator('[data-department]').selectOption('production');
   await page.waitForFunction(()=>window.requests.some(p=>p.includes('department_id=production')));
   await page.setViewportSize({width:390,height:844});
+  // On a phone the lists and their departments are in the list menu.
+  await page.locator('[data-act=pick-list]').click();await page.locator('.fmcv-menu [data-department]').selectOption('sales');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'department filter fits mobile toolbar');
   await mkdir(new URL('../../../output/organization-structure-20261007/screenshots/',import.meta.url),{recursive:true});
   await page.screenshot({path:new URL('../../../output/organization-structure-20261007/screenshots/calls-mobile.png',import.meta.url).pathname.replace(/^\/(C:)/,'$1')});

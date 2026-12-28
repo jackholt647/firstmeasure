@@ -1,6 +1,6 @@
 // Communications › Call scripts is Templates' workflows list and editor (documents/studio.js, embed collection
-// call_script). GP-708: it must look as it does in Templates. Communications' own button, field and table looks stop at
-// its host, an open script takes the whole space (the header too), and the script workspace has one header row.
+// call_script). GP-708: it must look as it does in Templates. Communications has no tag rules that reach
+// it, an open script tells its host (the settings window) so it can take the whole space, and the script workspace has one header row.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,19 +10,14 @@ const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, 'public/libraries/apps', file), 'utf8');
 const css = read('comms/communications.css');
 
-test("Communications' tag rules do not reach the embedded call scripts", () => {
-  const leaks = [];
-  for (const match of css.matchAll(/(?<![\w-])\.fmcm (button|input|select|textarea|table|th|td|tbody|:focus-visible)(?![\w-])([^,{]*)/g)) {
-    if (!match[2].startsWith(':where(:not(.fmcm-scripts *))')) leaks.push(match[0]);
-  }
-  assert.deepEqual(leaks, [], 'scope each with :where(:not(.fmcm-scripts *)) so it keeps its specificity');
-  assert.match(css, /\.fmcm-scripts\{font-size:16px;line-height:normal\}/);
+test("Communications has no tag rules of its own that could reach the embedded call scripts", () => {
+  assert.deepEqual([...css.matchAll(/(?<![\w-])\.fmcm(?![\w-])[^{]*/g)].map((match) => match[0]), [], 'the .fmcm shell is gone');
+  assert.match(read('comms/call-views.css'), /\.fmcv-scripts\{font-size:16px;line-height:normal;/);
 });
 
-test('an open call script has the whole space, the header included', () => {
-  assert.match(css, /\.fmcm\.is-script-open>:not\(\.fmcm-scripts\)\{display:none!important\}/);
+test('an open call script tells its host, which gives it the whole space', () => {
   const workspace = read('comms/workspace.js');
-  assert.match(workspace, /embed:\{collection:'call_script',[\s\S]{0,400}onEditing\(open\)/);
+  assert.match(workspace, /embed:\{collection:'call_script',onEditing:value=>options\.onEditing\?\.\(!!value\)/);
   const studio = read('documents/studio.js');
   assert.match(studio, /if \(scriptsOnly\) embed\.onEditing\?\.\(true\)/);
   assert.match(studio, /if \(scriptsOnly\) embed\.onEditing\?\.\(false\)/);
