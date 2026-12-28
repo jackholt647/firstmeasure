@@ -15752,7 +15752,7 @@
       const insertRule = function () { docProjection.insertFlowNode(M.createNode("shape", { name: "Horizontal line", anchor: "flow", frame: { x: 0, y: 0, w: 0, h: 1, z: 0 }, style: { fill: { type: "solid", color: "#9aa0a6" } }, props: { shape: "rect" } })); };
       const toggleFullscreen = function () { if (document.fullscreenElement) document.exitFullscreen(); else dom.root.requestFullscreen && dom.root.requestFullscreen(); };
       const menuDefinitions = [
-        { label: (globalThis.PlatformLanguage?.text("doc-editor","m_fa09b3f3085cdc","File") ?? "File"), items: [
+        { label: (globalThis.PlatformLanguage?.text("doc-editor","m_fa09b3f3085cdc","File") ?? "File"), paged: true, items: [
           { label: "Insert Markdown…", disabled: !can("text_style"), onClick: showMarkdownImport },
           { any: true, label: "Export Markdown…", onClick: showMarkdownExport },
           { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_96834d2fc9c9a5","New") ?? "New"), icon: "plus", onClick: function () { invokeDocumentAction("new"); } },
@@ -15839,7 +15839,7 @@
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_40e02a827129a2","Headers & footers") ?? "Headers & footers"), children: function () { return [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_5024c72b09c78a","Header") ?? "Header"), onClick: function () { headerFooter("header"); } }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_cd4ea6358d65b3","Footer") ?? "Footer"), onClick: function () { headerFooter("footer"); } }]; } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_3b321d9a875e5b","Page numbers") ?? "Page numbers"), onClick: pageNumbers }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_d8d51729d83107","Page orientation") ?? "Page orientation"), onClick: showPageSetup }, "-", { label: (globalThis.PlatformLanguage?.text("doc-editor","m_7be1a0c063bd9d","Clear formatting") ?? "Clear formatting"), icon: "clearformat", onClick: function () { docProjection.format("removeFormat"); docProjection.applyStyleRef(null); } }
         ] },
-        { label: (globalThis.PlatformLanguage?.text("doc-editor","m_661f98dcbb2eda","Tools") ?? "Tools"), items: [
+        { label: (globalThis.PlatformLanguage?.text("doc-editor","m_661f98dcbb2eda","Tools") ?? "Tools"), paged: true, items: [
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_4fb436421421cc","Spelling and grammar") ?? "Spelling and grammar"), icon: "spellcheck", checked: state.spellcheck, onClick: function () { clickTool("Spelling and grammar"); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_5d63803b636282","Spelling & grammar check") ?? "Spelling & grammar check"), icon: "spellcheck", onClick: showSpellingPanel },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_425b432505615b","Autocorrect") ?? "Autocorrect"), checked: function () { return state.autocorrect !== false; }, onClick: function () { state.autocorrect = state.autocorrect === false ? true : false; } },
@@ -15858,7 +15858,8 @@
       dom.menuDefinitions = menuDefinitions;
       if (state.mode !== "doc") {
         // Visual and Preview (the open layout's menu): what acts on the document, not on a text caret.
-        dom.menuDefinitions = menuDefinitions.map(function (definition) {
+        // A web page is no paper document: its host says what can be done with it (opts.shell.menu).
+        dom.menuDefinitions = menuDefinitions.filter(function (definition) { return !definition.paged || !plainWords(); }).map(function (definition) {
           return { label: definition.label, items: definition.items.filter(function (item) { return item && item.any; }) };
         }).filter(function (definition) { return definition.items.length; });
         return;
