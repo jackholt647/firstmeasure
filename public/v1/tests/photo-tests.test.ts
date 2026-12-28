@@ -37,3 +37,43 @@ test("partial and duplicate results do not invalidate other photos",()=>{
 test("the inline browser script parses",()=>{
   new Function(photoPage.split("<script>")[1]!.split("</script>")[0]!);
 });
+
+test("photo viewer zooms around the cursor, pans within the image and resets",()=>{
+  const script=photoPage.slice(photoPage.indexOf("function zoomPane("),photoPage.indexOf("const resetReference="));
+  const zoomPane=new Function("ResizeObserver",script+";return zoomPane")(class {observe(){}});
+  function fixture(){
+    const image={naturalWidth:800,naturalHeight:600,style:{transform:""}};
+    const label={hidden:true,textContent:""};
+    const events:Record<string,Function>={};
+    const pane={
+      clientWidth:400,clientHeight:300,style:{},
+      getBoundingClientRect:()=>({left:10,top:20,width:400,height:300}),
+      querySelector:(s:string)=>s==="img"?image:label,
+      setPointerCapture:()=>{},
+      addEventListener:(type:string,fn:Function)=>{events[type]=fn}
+    };
+    const reset=zoomPane(pane);
+    return {image,label,events,pane:pane as typeof pane & Record<string,Function>,reset};
+  }
+  const a=fixture(),b=fixture();
+  const point={clientX:310,clientY:170,pointerId:1,button:0};
+  const wheel=(deltaY:number)=>a.events.wheel!({...point,deltaMode:0,deltaY,preventDefault(){}});
+  wheel(-100);
+  assert.equal(a.label.textContent,"128%");
+  const [dx,dy,scale]=a.image.style.transform.match(/-?[0-9.]+/g)!.map(Number);
+  assert.ok(Math.abs(dx!+100*scale!-100)<0.001);
+  assert.equal(dy,0);
+  assert.equal(b.label.hidden,true);
+  for(let i=0;i<10;i++)wheel(-500);
+  assert.equal(a.label.textContent,"800%");
+  a.pane.onpointerdown!(point);
+  a.pane.onpointermove!({...point,clientX:9000});
+  a.pane.onpointerup!(point);
+  assert.equal(a.image.style.transform,"translate(1400px,0px) scale(8)");
+  a.pane.onpointerdown!(point);
+  a.pane.onpointerup!(point);
+  assert.equal(a.label.hidden,true);
+  assert.equal(a.image.style.transform,"translate(0px,0px) scale(1)");
+  wheel(-100);a.reset();
+  assert.equal(a.label.hidden,true);
+});
