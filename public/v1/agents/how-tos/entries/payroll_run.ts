@@ -14,8 +14,8 @@ export const payrollRun: HowToEntry = {
       refs: { data: ["payroll.upcoming", "payroll.batches", "payroll.configuration", "payroll.attention"] }
     },
     {
-      title: "Get the hours decided",
-      detail: "Hourly pay counts only approved shifts. When attention lists `end_time` or `shifts` for days this run pays, settle those first (how-to approve_time_sheets). Do not approve hours only to make a run bigger: if the user did not ask for it, say how many shifts wait and for whom.",
+      title: "Get the hours decided, when the run pays hours",
+      detail: "Asked only to draft a run: go straight to drafting it. Open problems never hold a draft back: it can be worked out again once they are settled. Hourly pay counts only approved shifts. When attention lists `end_time` or `shifts` for days this run pays, settle those first (how-to approve_time_sheets). Do not approve hours only to make a run bigger: if the user did not ask for it, say how many shifts wait and for whom.",
       refs: { actions: ["payroll.timesheets.approveWaiting", "payroll.timesheet.clockOutDecide"] }
     },
     {
@@ -30,7 +30,7 @@ export const payrollRun: HowToEntry = {
     },
     {
       title: "Draft the run",
-      detail: "payroll.batch.create with the schedule_id and pay_date of the upcoming row. It works out earnings first; read out who is in `earnings_refresh.unresolved` instead of leaving them out silently. If a draft exists already and something it pays has changed since, use payroll.batch.action reopen, which works it out afresh. Salary builds up day by day and hours count once approved, so a run drafted before its period ends is still short of the last days: say so. Someone who worked is not in it? Read payroll.projected_earnings with target.id \"organization_user:<id>\": hours of a week that has not ended are there with the day they count as earned (`expected_on`), and a run whose period has that day takes them once the week is over: tell the user that, not that the hours are outside the run. Then give the user the total, the number of people and anyone whose pay differs a lot from their last run (payroll.batches with limit 5 has what each person is paid in this one and the ones before; payroll.batch has the earnings behind one run, to explain a difference).",
+      detail: "Asked to draft, draft at once, without asking about problems first; afterwards name only what is open for people and earnings this run pays (its schedule), not other people's hours or pay. payroll.batch.create with the schedule_id and pay_date of the upcoming row. It works out earnings first; read out who is in `earnings_refresh.unresolved` instead of leaving them out silently. If a draft exists already and something it pays has changed since, use payroll.batch.action reopen, which works it out afresh. Salary builds up day by day and hours count once approved, so a run drafted before its period ends is still short of the last days: say so. Someone who worked is not in it? Read payroll.projected_earnings with target.id \"organization_user:<id>\": hours of a week that has not ended are there with the day they count as earned (`expected_on`), and a run whose period has that day takes them once the week is over: tell the user that, not that the hours are outside the run. Then give the user the total, the number of people and anyone whose pay differs a lot from their last run (payroll.batches with limit 5 has what each person is paid in this one and the ones before; payroll.batch has the earnings behind one run, to explain a difference).",
       refs: { data: ["payroll.batches", "payroll.batch", "payroll.projected_earnings"], actions: ["payroll.batch.create", "payroll.batch.action"] }
     },
     {
