@@ -24597,7 +24597,10 @@
     "off_cycle_entries_paid": "Some of the chosen earnings are already recorded as paid outside a pay run.",
     "payroll_batch_empty": "Nobody has anything to be paid on this date.",
     "time_shift_too_long": "A shift cannot be longer than 24 hours. Check the day.",
-    "invalid_quad_image": "Choose all, north, south, east or west."
+    "invalid_quad_image": "Choose all, north, south, east or west.",
+    "model_test_running": "Stop its attempts first.",
+    "model_test_data_busy": "It is being fetched already.",
+    "model_test_data_used": "Attempts on this property are still using it. Wait for them, or stop them first."
   },
   "notifications": {
     "document_greeting": {
@@ -27325,5 +27328,30 @@
     "expired_body": "Connection requests last fifteen minutes and work once. Start the connection again from the app.",
     "stale_title": "This page expired",
     "stale_body": "Go back to the app and start the connection again."
+  },
+  "editor-frame": {
+    "saved": "Saved",
+    "saved_tip": "Every change is saved",
+    "saving": "Saving…",
+    "retrying": "Not saved yet",
+    "retrying_tip": "No connection. Trying again by itself; your changes are kept here.",
+    "not_saved": "Not saved",
+    "conflict": "Changed elsewhere",
+    "conflict_tip": "Someone else changed this at the same time",
+    "draft": "Draft",
+    "draft_tip": "Saved, not published. Version {v} is in use.",
+    "draft_new_tip": "Saved, never published",
+    "published": "Published",
+    "published_tip": "Version {v} is in use",
+    "name": "Name",
+    "untitled": "Untitled",
+    "use_theirs": "Load theirs",
+    "keep_mine": "Keep mine",
+    "retry": "Retry",
+    "rename_failed": "Could not rename it.",
+    "more": "More",
+    "editor": "Editor",
+    "back": "Back",
+    "no_assistant": "The assistant is not available, so your description was not used."
   }
 }

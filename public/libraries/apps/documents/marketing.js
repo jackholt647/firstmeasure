@@ -24,11 +24,6 @@ const FROM = () => ({ company: lt('mkt_from_company', 'Your company'), project: 
 const sizeOf = (design) => text(design.size);
 
 const CSS = `
-.fmte-btn.fmkt-missing{border:1.5px dashed var(--primary-readable,#b45309);color:var(--primary-readable,#b45309);background:transparent}
-.fmkt-missing .short{display:none}
-@container fmte-head (max-width:1560px){.fmkt-missing~[data-about]{width:34px;padding:0;justify-content:center}.fmkt-missing~[data-about] span{display:none}}
-@container fmte-head (max-width:1280px){.fmkt-missing span{display:none}.fmkt-missing .short{display:inline}.fmkt-missing~[data-print]{width:34px;padding:0;justify-content:center}.fmkt-missing~[data-print] span{display:none}.fmte-actions [data-about]{width:34px;padding:0;justify-content:center}.fmte-actions [data-about] span{display:none}}
-@container fmte-head (max-width:1060px){.fmte-btn.fmkt-missing{width:34px;padding:0;justify-content:center}.fmte-btn.fmkt-missing .short{display:none}}
 .fmkt-about{margin:0 0 12px;color:var(--fm-text-3,#667085);font-size:13px}
 .fmkt-phone{box-sizing:border-box;width:100%;height:42px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:16px}
 .fmkt-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
@@ -421,63 +416,65 @@ export async function openPrint({ orgId, itemId, name, size = '' }) {
 export function openPiece(root, options) {
   styles();
   const { orgId, itemId } = options;
-  let piece = null, editor = null, samples = null, gone = false, dirty = false, saving = null, timer = 0, baseline = '', off = null, name = null, status = null;
+  let piece = null, editor = null, samples = null, gone = false, baseline = '', off = null, head = null;
   root.innerHTML = `<div class="fmte is-padded fmkt-screen" data-studio-item-screen><div class="fmte-editor" data-host><div class="fmte-state"><div class="fmdx-spinner" style="margin:0 auto"></div></div></div></div>`;
   const host = root.querySelector('[data-host]');
-  const say = (state, words) => { if (status) { status.dataset.state = state; status.innerHTML = `<i class="dot"></i><span class="t">${esc(words)}</span>`; } };
-  const settle = (doc = editor?.getDocument()) => { const next = doc && JSON.stringify(doc); if (!next || next === baseline) return; baseline = next; dirty = true; say('unsaved', lt('mkt_unsaved', 'Not saved yet')); clearTimeout(timer); timer = setTimeout(() => void save(), 900); };
-  async function save() {
-    clearTimeout(timer);
-    if (saving) { await saving; return dirty ? save() : undefined; }
-    if (!dirty || !editor) return undefined;
-    dirty = false; say('saving', lt('mkt_saving', 'Saving'));
-    saving = api().folders.items.patch(orgId, FOLDER, itemId, { definition: JSON.parse(baseline), expected_revision: Number(piece.item.revision) || undefined })
-      .then((result) => { piece.item = { ...piece.item, ...obj(result.item || result) }; say('saved', lt('mkt_saved', 'Saved')); options.changed?.(); },
-        (error) => { dirty = true; say('error', Number(error?.status) === 409 ? lt('mkt_conflict', 'Changed elsewhere. Open it again.') : lt('mkt_not_saved', 'Not saved')); if (Number(error?.status) !== 409) failed(error, ''); else dirty = false; })
-      .finally(() => { saving = null; });
-    return saving;
-  }
-  const flush = async () => { if (editor) settle(); await save(); };
+  const EF = window.FirstMateEditorFrame, listeners = new Set(), tell = () => { for (const fn of listeners) fn(); };
+  const saver = EF.saver({ after: 900, onState: tell, save: async () => {
+    const result = await api().folders.items.patch(orgId, FOLDER, itemId, { definition: JSON.parse(baseline), expected_revision: Number(piece.item.revision) || undefined });
+    piece.item = { ...piece.item, ...obj(result.item || result) }; options.changed?.();
+  } });
+  const source = {
+    get name() { return text(piece?.item?.name); },
+    async rename(name) { await flush(); const result = await api().marketing.change(orgId, itemId, { name }); piece.item = { ...piece.item, ...result.item }; options.changed?.(); },
+    state: () => ({ id: piece ? saver.state : 'loading', text: saver.state === 'error' ? text(saver.error?.message) : '' }),
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    retry: () => saver.retry(),
+    /** Changed elsewhere: theirs is read again, or this is saved over it. */
+    async settle(mine) {
+      const next = await api().marketing.piece(orgId, itemId);
+      if (mine) { piece.item = { ...piece.item, revision: next.item.revision }; return saver.settle(true); }
+      await saver.settle(false); return reload();
+    }
+  };
+  const settle = (doc = editor?.getDocument()) => { const next = doc && JSON.stringify(doc); if (!next || next === baseline) return; baseline = next; saver.touch(); };
+  const flush = async () => { if (editor) settle(); await saver.flush(); };
   const change = async (slot = '') => { await flush(); await openMaker({ orgId, piece: await api().marketing.piece(orgId, itemId), slot, onDone: () => { options.changed?.(); void reload(); } }); };
   async function reload() {
     const next = await api().marketing.piece(orgId, itemId).catch(() => null);
-    if (!next || gone || dirty) return;
+    if (!next || gone || saver.dirty) return;
     const restyled = JSON.stringify(next.theme) !== JSON.stringify(piece.theme);
     piece = next;
-    if (name && document.activeElement !== name) name.value = text(piece.item.name);
+    tell();
     if (restyled) { mount(); return; }
     editor.setDocument(structuredClone(piece.item.definition), { source: 'agent' });
     baseline = JSON.stringify(editor.getDocument());
     samples?.changed();
   }
-  function lead(element) {
-    const head = make(`<div class="fmte-headwrap"><div class="fmte-head"><div class="fmte-start"><button type="button" class="fmte-btn">${icon('fa-arrow-left')}<span>${esc(lt('mkt_title', 'Marketing'))}</span></button></div><input class="fmte-name" maxlength="200" spellcheck="false" aria-label="${esc(lt('mkt_name', 'Name'))}"><span class="fmte-status" role="status"></span></div></div>`);
-    name = head.querySelector('input'); status = head.querySelector('.fmte-status');
-    name.value = text(piece.item.name);
-    name.addEventListener('keydown', (event) => { if (event.key === 'Enter') name.blur(); });
-    name.addEventListener('change', async () => { await flush(); await api().marketing.change(orgId, itemId, { name: text(name.value) || lt('mkt_untitled', 'Untitled') }).then((result) => { piece.item = { ...piece.item, ...result.item }; options.changed?.(); }, (error) => failed(error, '')); });
-    head.querySelector('button').addEventListener('click', () => void flush().finally(() => options.back()));
-    element.append(head);
-    say('saved', lt('mkt_saved', 'Saved'));
-  }
   // The prompt is the editor's, never something on the page: what is printed has no empty place and no reminder on it.
   const reachable = () => !!text(piece.data.org.phone) || (piece.piece.made_from === 'user' && !!text(piece.data.params.person_phone));
-  function trail(element) {
-    const about = ['fa-sliders', lt('mkt_setup', 'Setup')];
-    const actions = make(`<div class="fmte-actions">${reachable() ? '' : `<button type="button" class="fmte-btn fmkt-missing" data-add-phone aria-label="${esc(lt('mkt_phone_title', 'Add your phone number'))}" title="${esc(lt('mkt_no_company_phone', 'Your company has no phone number yet.'))}">${icon('fa-phone')}<span>${esc(lt('mkt_phone_title', 'Add your phone number'))}</span><span class="short">${esc(lt('mkt_phone_short', 'Add phone'))}</span></button>`}<button type="button" class="fmte-btn" data-about title="${esc(about[1])}" aria-label="${esc(about[1])}">${icon(about[0])}<span>${esc(about[1])}</span></button><button type="button" class="fmte-btn primary" data-print aria-label="${esc(lt('mkt_download_go', 'Download'))}">${icon('fa-download')}<span>${esc(lt('mkt_download_go', 'Download'))}</span></button></div>`);
-    actions.querySelector('[data-add-phone]')?.addEventListener('click', () => addPhone({ orgId, onDone: () => { options.changed?.(); void flush().then(async () => { const next = await api().marketing.piece(orgId, itemId).catch(() => null); if (next && !gone) { piece = next; mount(); } }); } }));
-    actions.querySelector('[data-about]').addEventListener('click', () => void change());
-    actions.querySelector('[data-print]').addEventListener('click', () => void flush().then(() => openPrint({ orgId, itemId, name: piece.item.name, size: piece.size })));
-    element.append(actions);
+  function header() {
+    const start = make(`<button type="button" class="efr-btn is-icon" data-editor-back title="${esc(lt('mkt_title', 'Marketing'))}" aria-label="${esc(lt('mkt_title', 'Marketing'))}">${icon('fa-arrow-left')}</button>`);
+    start.addEventListener('click', () => void flush().finally(() => options.back()));
+    return EF.head({
+      source, start, kind: 'marketing_piece', icon: 'fa-bullhorn', nameLabel: lt('mkt_name', 'Name'), untitled: lt('mkt_untitled', 'Untitled'), menu: () => [],
+      actions: () => [
+        { id: 'phone', label: lt('mkt_phone_title', 'Add your phone number'), icon: 'fa-phone', tip: lt('mkt_no_company_phone', 'Your company has no phone number yet.'), hidden: reachable(),
+          run: () => addPhone({ orgId, onDone: () => { options.changed?.(); void flush().then(async () => { const next = await api().marketing.piece(orgId, itemId).catch(() => null); if (next && !gone) { piece = next; mount(); } }); } }) },
+        { id: 'setup', label: lt('mkt_setup', 'Setup'), icon: 'fa-sliders', run: () => void change() },
+        { id: 'print', label: lt('mkt_download_go', 'Download'), icon: 'fa-download', primary: true, run: () => void flush().then(() => openPrint({ orgId, itemId, name: piece.item.name, size: piece.size })) }
+      ]
+    });
   }
   function mount() {
     try { editor?.destroy?.(); } catch (error) { /* drawn again below */ }
+    head?.destroy(); head = header();
     host.innerHTML = '';
     const M = window.FMDocModel, open = window.FMVisualEditor?.mount || window.FMDocEditor?.mount;
     samples = window.FMDocSamplePreviews?.createController({ M, previews: window.FMDocWidgetPreviews, org: { id: orgId, name: text(piece.data.org.name) }, exact: () => piece.data }) || null;
     editor = open(host, {
       ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId, upload: { ownerType: 'document_folder_item', ownerId: itemId, collection: 'documents' } } } : {}),
-      shell: { layout: 'open', lead, trail, menu: () => [] },
+      shell: head.shell({ panel: 'closed' }),
       document: structuredClone(piece.item.definition), theme: piece.theme, themeContext: { overrides: piece.theme_vars },
       profile: 'designer', mode: 'visual', allowedModes: ['visual', 'preview'], agentEnabled: false,
       editPolicy: { features: { widget_insert: ['doc.qr'], bind_edit: false } },
@@ -495,7 +492,7 @@ export function openPiece(root, options) {
     if (gone) return;
     piece = found; mount();
     // Changed by someone else, or by the assistant: a new picture of it is made each time it is saved.
-    off = api().thumbnails.follow(orgId, (drawn) => { if (!gone && !saving && (!drawn || (drawn.kind === 'item' && drawn.id === itemId))) void api().marketing.piece(orgId, itemId).then((next) => { if (Number(next.item.revision) !== Number(piece.item.revision)) void reload(); }, () => {}); });
+    off = api().thumbnails.follow(orgId, (drawn) => { if (!gone && saver.state === 'saved' && (!drawn || (drawn.kind === 'item' && drawn.id === itemId))) void api().marketing.piece(orgId, itemId).then((next) => { if (Number(next.item.revision) !== Number(piece.item.revision)) void reload(); }, () => {}); });
   }, (error) => { if (gone) return; host.innerHTML = `<div class="fmte-state"><strong>${esc(text(error?.message) || lt('mkt_open_failed', 'It could not be opened.'))}</strong><button type="button" class="fmte-btn">${icon('fa-arrow-left')}${esc(lt('mkt_title', 'Marketing'))}</button></div>`; host.querySelector('button').addEventListener('click', () => options.back()); });
-  return { ready, flush, get editor() { return editor; }, destroy() { if (gone) return; void flush(); gone = true; off?.(); try { editor?.destroy?.(); } catch (error) { /* already gone */ } root.innerHTML = ''; } };
+  return { ready, flush, get editor() { return editor; }, destroy() { if (gone) return; settle(); void saver.destroy(); gone = true; off?.(); head?.destroy(); try { editor?.destroy?.(); } catch (error) { /* already gone */ } root.innerHTML = ''; } };
 }

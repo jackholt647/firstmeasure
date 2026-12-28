@@ -8,11 +8,11 @@
  *   .forgetCatalog(orgId)   its themes changed: read again by the next editor
  *   .mountEditor(root, { orgId, templateId, panel, start })  the document, with its settings tray unless panel:false
  *   .mountPanel(root, { orgId, templateId })                 the template's own settings alone
- *   .mountHeader(root, store, { start, compact })                       name, save state, Save draft, Publish
+ *   .headOf(store, { start, title, onHead, menu })         its head in the editor frame (libraries/editor-frame)
  *
  * Everything open on one template shares its store, so an edit in the document and one in the panel are one draft. The
- * draft is saved a moment after the last change (documents/template-drafts.ts) and on Save draft; documents use what
- * was published. A change made elsewhere (another page, the assistant) arrives on `documents.template.<id>`.
+ * draft is saved a moment after the last change (documents/template-drafts.ts) and tried again by itself when it could not be; documents
+ * use what was published. A change made elsewhere (another page, the assistant) arrives on `documents.template.<id>`.
  */
 (function(){
   'use strict';
@@ -246,7 +246,7 @@
   }
 
   // ------------------------------------------------------------------ store
-  const SAVE_AFTER_MS = 2500;
+  const SAVE_AFTER_MS = 1500;
   const CATALOGS = new Map();
   function catalogFor(orgId){
     if (!CATALOGS.has(orgId)) CATALOGS.set(orgId, Promise.resolve(api().catalog.get(orgId)).then((res) => {
@@ -269,12 +269,13 @@
     const listeners = new Set();
     const editors = new Map();      // editor -> what it has not reported yet (settle)
     let timer = 0, busy = null, missed = false, unsubscribe = () => {};
+    const retry = window.FirstMateEditorFrame.retrier(() => save());
     const s = {
       refs: 1, orgId, templateId,
       template: { id: templateId }, catalog: null, departmentContext: null,
       paramRows: [], outputRows: [], editPolicy: null,
       definition: null, hasDraft: false, revision: 0,
-      status: 'loading',            // loading | saved | unsaved | saving | conflict | error | published | unavailable
+      status: 'loading',            // loading | saved | unsaved | saving | retrying | conflict | error | published | unavailable
       error: '',
       dirty: false,
       changedHere: false,           // something was edited on this page since it opened (an embedding host publishes it)
@@ -326,6 +327,7 @@
         s.touch();
       },
       save: () => save(),
+      retry(){ retry.ok(); return save(); },
       flush(){
         for (const settle of [...editors.values()]) settle?.();
         return s.dirty && s.status !== 'conflict' ? save() : busy || Promise.resolve();
@@ -371,7 +373,9 @@
         STORES.delete(key);
         clearTimeout(timer);
         unsubscribe();
-        if (s.dirty && s.status !== 'conflict') void save();
+        // One last save; nothing is left here to try it again.
+        const last = s.dirty && s.status !== 'conflict' ? save() : busy;
+        void Promise.resolve(last).finally(() => retry.destroy());
       }
     };
     // The same object for the store's life: the tag field keeps hold of it.
@@ -416,11 +420,12 @@
           takeRow(s.dirty ? { ...row, department_ids: s.template.department_ids, department_access: s.template.department_access } : row);
           s.revision = Number(result?.revision || s.revision);
           s.hasDraft = true; s.error = '';
+          retry.ok();
           s.status = s.dirty ? 'unsaved' : 'saved';
         } catch (error) {
           s.dirty = true;
           const conflict = Number(error?.status) === 409;
-          s.status = conflict ? 'conflict' : 'error';
+          s.status = conflict ? 'conflict' : retry.failed(error) ? 'retrying' : 'error';
           s.error = conflict ? lt('template_editor_changed_elsewhere', 'Changed somewhere else') : errorMessage(error, lt('template_editor_save_failed', 'Could not save the draft.'));
         } finally { busy = null; s.emit('status'); caughtUp(); }
       })();
@@ -787,22 +792,6 @@
 .fmte.is-padded{padding:10px 12px 4px}.fmaf.is-phone .fmte{padding:4px 8px 0}
 .fmte-state{margin:auto;padding:24px;text-align:center;color:var(--fm-text-3,#667085);flex:none}
 .fmte-state strong{display:block;margin:10px 0 4px;color:var(--fm-text,#101828)}
-/* The whole row is the container (the editor's top row, or the panel's header), so the name and the toolbar share it. */
-.fmte .fmde-open-top,.fmte>[data-fmte-head]{container:fmte-head/inline-size}
-.fmte-headwrap{box-sizing:border-box;min-width:0;width:100%;padding-left:var(--fmaf-lead-room,0px)}
-/* Beside an agent (flows/agentic.js, ownHead) only what is under the row makes room for it: at once, and the
-   document glides there (the editor's own motion, so its size and place move as one). */
-.fmte .fmde-shell-open>.fmde-body{margin-left:var(--fmaf-chat-room,0px)}
-.fma-ws-resizing .fmte .fmde-full-body{transition:none}
-/* An item's full view is the same shape: its row starts after the way back, the rest is clear of the agent. */
-.fmte .fmde-full>.fmde-full-top{padding-left:var(--fmaf-lead-room,0px)}
-.fmte .fmde-full>.fmde-full-body{margin-left:var(--fmaf-chat-room,0px);transition:margin-left .28s cubic-bezier(.2,.8,.25,1)}
-@media(prefers-reduced-motion:reduce){.fmte .fmde-full-body{transition:none}}
-/* One size control, the toolbar's, in every mode. */
-.fmte :is([data-ch-zoom-fit],[data-ch-zoom],[data-ch-zoom-readout]){display:none!important}
-.fmde-open-trail .fmte-actions{margin:0;gap:6px}.fmde-open-trail .fmte-btn{height:32px}
-/* A phone (GP-686): Publish is its rocket alone in the toolbar; its name stays its label and tooltip. */
-@media (max-width:900px){.fmde-open-trail .fmte-btn[data-tpl-publish]{width:34px;padding:0;justify-content:center}.fmde-open-trail .fmte-btn[data-tpl-publish] span{display:none}}
 .fmte-theme{height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border:0;border-radius:9px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer}
 .fmte-theme:is(:hover,[aria-expanded=true]){background:var(--fm-hover,#f2f4f7)}.fmte-theme:focus-visible{outline:2px solid var(--primary-readable,#b42318);outline-offset:1px}
 .fmte-theme-list{position:fixed;z-index:10050;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 36px rgba(16,24,40,.2);font-size:13px}
@@ -814,20 +803,6 @@
 .fmte-theme-row>i{visibility:hidden;color:var(--primary-readable,#b42318)}.fmte-theme-row[aria-selected=true]>i{visibility:visible}
 .fmte-theme-row>.fmte-btn{display:none}.fmte-theme-list.touch .fmte-theme-row.on:not([aria-selected=true])>.fmte-btn{display:inline-flex;grid-column:2/-1;justify-self:start}
 .fmte-theme-edit{flex:none;border:0;border-top:1px solid var(--fm-border,#e4e7ec);background:none;padding:10px 14px;text-align:left;font:inherit;font-size:12.5px;color:var(--fm-text-3,#667085);cursor:pointer}.fmte-theme-edit:hover{color:var(--fm-text,#101828);text-decoration:underline}
-.fmte-head{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px}
-.fmte-start{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
-.fmte-start:empty{display:none}
-.fmte-name{flex:0 1 auto;width:auto;field-sizing:content;min-width:60px;max-width:100%;font:inherit;font-size:15px;font-weight:750;line-height:1.25;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:9px;padding:6px 8px;background:transparent;text-overflow:ellipsis}
-.fmte-name:hover,.fmte-name:focus{border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}
-.fmte-status{flex:0 0 auto;min-width:150px;max-width:100%;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden}
-.fmte-status:is([data-state=error],[data-state=conflict]){flex-shrink:20}.fmte-status .t{overflow:hidden;text-overflow:ellipsis}.fmte-status .s{display:none}
-.fmte-status .dot{width:7px;height:7px;border-radius:50%;background:#12b76a;flex:none}
-.fmte-status[data-state=draft] .dot{background:#f79009}
-.fmte-status[data-state=unsaved] .dot,.fmte-status[data-state=saving] .dot{background:#98a2b3}
-.fmte-status[data-state=error],.fmte-status[data-state=conflict]{color:var(--fm-danger,#d92d20)}
-.fmte-status[data-state=error] .dot,.fmte-status[data-state=conflict] .dot{background:currentColor}
-.fmte-status button{appearance:none;border:0;background:transparent;padding:2px 4px;font:inherit;font-weight:700;color:var(--primary-readable,#1570ef);text-decoration:underline;cursor:pointer}
-.fmte-actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}
 .fmte-btn{appearance:none;height:34px;padding:0 13px;border-radius:10px;border:1px solid var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:700;line-height:1;display:inline-flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}
 .fmte-btn:hover:not([disabled]){background:var(--fm-hover,#f9fafb)}
 .fmte-btn.primary{border-color:transparent;background:var(--primary,#1570ef);color:var(--on-primary,#fff)}
@@ -836,21 +811,7 @@
 /* A phone (GP-685): the name and a short version ("V6") in the workspace's title row; the version's colour is its state,
    a tap on it says the state in full. */
 .fmaf-titles.fmte-titled{display:flex;align-items:center}.fmaf-titles.fmte-titled>h2{display:none}
-.fmte-head.is-compact{min-height:0;gap:2px;flex:1}
-.fmte-head.is-compact .fmte-name{min-width:40px;font-size:16px;font-weight:700;padding:4px 6px}
-.fmte-head.is-compact .fmte-status{min-width:0;flex:none;overflow:visible}
-.fmte-status .fmte-ver{appearance:none;border:0;height:24px;padding:0 9px;text-decoration:none;border-radius:999px;font:inherit;font-size:12px;font-weight:750;line-height:24px;background:#ecfdf3;color:#067647;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.fmte-status .fmte-ver[hidden]{display:none}.fmte-ver:focus-visible{outline:2px solid var(--primary-readable,#1570ef);outline-offset:1px}
-.fmte-status[data-state=draft] .fmte-ver{background:#fffaeb;color:#b54708}
-.fmte-status:is([data-state=unsaved],[data-state=saving]) .fmte-ver{background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-3,#667085)}
-.fmte-status:is([data-state=error],[data-state=conflict]) .fmte-ver{background:#fef3f2;color:#b42318}
-.fmte-ver-pop{position:fixed;z-index:10050;box-sizing:border-box;max-width:min(300px,calc(100vw - 24px));display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:9px 12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 30px rgba(16,24,40,.18);font-size:13px;font-weight:600;white-space:normal}
-.fmte-ver-pop[hidden]{display:none}.fmte-ver-pop .dot{width:8px;height:8px}
-@container fmte-head (max-width:1560px){.fmte-status{min-width:104px}.fmte-status [data-long]{display:none}.fmte-status .s{display:inline}.fmte-btn[data-tpl-save] span{display:none}.fmte-btn[data-tpl-save]{width:34px;padding:0;justify-content:center}}
-@container fmte-head (max-width:560px){.fmte-status{min-width:0}}
-@container fmte-head (max-width:360px){.fmte-status:not([data-state=error],[data-state=conflict]) .t{display:none}}
 /* Neither button works during a conflict, and its question needs the room: the name stays. */
-@container fmte-head (max-width:1000px){.fmte-head:has(>.fmte-status[data-state=conflict])>.fmte-actions{display:none}}
 .fmte-panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden}
 .fmte-pane{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
 .fmte-pane.fmde-tray-body{gap:18px;padding:18px}
@@ -874,14 +835,21 @@
     document.head.append(style);
   }
 
-  function statusOf(s){
-    if (s.status === 'loading') return ['loading', ''];
-    if (s.status === 'saving') return ['saving', lt('template_editor_saving', 'Saving…')];
-    if (s.status === 'unsaved') return ['unsaved', lt('template_editor_unsaved', 'Unsaved changes')];
-    if (s.status === 'conflict' || s.status === 'error' || s.status === 'unavailable') return [s.status === 'conflict' ? 'conflict' : 'error', s.error];
-    const version = Number(s.template.current_version || 0);
-    if (s.hasDraft && version) return ['draft', lt('template_editor_draft_saved', 'Draft saved, not published'), lt('template_editor_draft_saved_short', 'Draft')];
-    return version ? ['published', lt('template_editor_published', 'Published v{v}', { v: version })] : ['draft', lt('template_editor_never_published', 'Draft, never published')];
+  /** The template as the editor frame's source (libraries/editor-frame/editor-frame.js): its name, state and saving. */
+  function sourceOf(s){
+    return {
+      get name(){ return s.template.name; },
+      rename: (name) => s.rename(name),
+      state(){
+        const version = Number(s.template.current_version || 0);
+        if (s.status === 'unavailable') return { id: 'error', text: s.error };
+        if (['loading', 'saving', 'unsaved', 'retrying', 'conflict', 'error'].includes(s.status)) return { id: s.status, text: s.error, version };
+        return { id: s.hasDraft || !version ? 'draft' : 'published', version };
+      },
+      subscribe: (fn) => s.subscribe(fn),
+      settle: (mine) => s.settle(mine),
+      retry: () => s.retry()
+    };
   }
 
   // The width at which the studio opens a template as a phone's workspace (studio.js renderTemplateEditor).
@@ -906,81 +874,17 @@
   }
   const mayPublish = (s) => !['loading', 'saving', 'conflict', 'unavailable'].includes(s.status) && (s.dirty || s.hasDraft || !Number(s.template.current_version || 0));
 
-  /** The template's name, save state, Save draft and Publish: the left of the open layout's top row. */
-  function mountHeader(host, s, options = {}){
-    styles();
-    // With options.trail (the editor's toolbar) Save and Publish are its last buttons instead. options.compact (a phone's
-    // title row, GP-685): the state is a short version ("V6") coloured by it, and a tap on it says the state in full.
-    const compact = options.compact === true;
-    host.innerHTML = `<div class="fmte-headwrap"><div class="fmte-head${compact ? ' is-compact' : ''}"><div class="fmte-start" data-fmte-start></div>
-      <input class="fmte-name" data-tpl-name spellcheck="false" maxlength="160" aria-label="${esc(lt('template_editor_name', 'Template name'))}">
-      <span class="fmte-status" data-tpl-save-state${compact ? '><button type="button" class="fmte-ver" data-fmte-ver aria-expanded="false" hidden></button><span class="fmte-ver-pop" data-fmte-ver-pop role="status" hidden></span>' : ' role="status">'}</span>
-      <div class="fmte-actions"><button type="button" class="fmte-btn" data-tpl-save title="${esc(lt('template_editor_save_tip', 'Save the draft now. Documents keep using the published version.'))}"><i class="fas fa-floppy-disk"></i><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_c723e1998b1b0a"," Save draft") ?? " Save draft")}</span></button>
-      <button type="button" class="fmte-btn primary" data-tpl-publish title="${esc(lt('template_editor_publish_tip', 'New documents start from what you publish'))}"><i class="fas fa-rocket"></i><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</span></button></div></div></div>`;
-    const name = host.querySelector('[data-tpl-name]');
-    const status = host.querySelector('[data-tpl-save-state]');
-    const saveButton = host.querySelector('[data-tpl-save]');
-    const publishButton = host.querySelector('[data-tpl-publish]');
-    const start = host.querySelector('[data-fmte-start]'), actions = host.querySelector('.fmte-actions');
-    options.trail?.append(actions);
-    if (options.start) start.append(options.start);
-    const ver = host.querySelector('[data-fmte-ver]'), pop = host.querySelector('[data-fmte-ver-pop]');
-    const settleHtml = (state) => state === 'conflict' ? `<button type="button" data-fmte-settle="theirs">${esc(lt('template_editor_use_theirs', 'Load theirs'))}</button><button type="button" data-fmte-settle="mine">${esc(lt('template_editor_keep_mine', 'Keep mine'))}</button>` : '';
-    // The full state under the short version, kept on screen and clear of its edges.
-    const place = () => {
-      const at = ver.getBoundingClientRect();
-      pop.style.top = `${Math.round(at.bottom + 6)}px`;
-      pop.style.left = `${Math.round(Math.max(12, Math.min(at.left, window.innerWidth - pop.offsetWidth - 12)))}px`;
-    };
-    const showPop = (open) => {
-      if (!pop || open === !pop.hidden) return;
-      pop.hidden = !open;
-      ver.setAttribute('aria-expanded', String(open));
-      if (open) place();
-    };
-    const away = (event) => { if (pop && !pop.hidden && !status.contains(event.target)) showPop(false); };
-    const escape = (event) => { if (event.key === 'Escape' && pop && !pop.hidden) showPop(false); };
-    if (compact) { document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', escape); window.addEventListener('resize', away); }
-    let drawnState = '';
-    const draw = () => {
-      if (document.activeElement !== name) name.value = firstText(s.template.name, s.status === 'loading' ? '' : lt('template_editor_untitled', 'Untitled template'));
-      name.title = name.value;
-      const [state, text, short] = statusOf(s);
-      status.dataset.state = state;
-      status.title = text;
-      if (compact) {
-        const version = Number(s.template.current_version || 0);
-        ver.hidden = !text;
-        ver.textContent = version ? lt('template_editor_version_short', 'V{v}', { v: version }) : lt('template_editor_draft_saved_short', 'Draft');
-        ver.setAttribute('aria-label', text);
-        pop.innerHTML = text ? `<i class="dot"></i><span>${esc(text)}</span>${settleHtml(state)}` : '';
-        // A conflict needs an answer: its question opens by itself.
-        if (!text) showPop(false); else if (state === 'conflict' && drawnState !== 'conflict') showPop(true); else if (!pop.hidden) place();
-        drawnState = state;
-      } else status.innerHTML = text ? `<i class="dot"></i><span class="t"${short ? ' data-long' : ''}>${esc(text)}</span>${short ? `<span class="t s">${esc(short)}</span>` : ''}${settleHtml(state)}` : '';
-      saveButton.disabled = !s.dirty || s.status === 'saving' || s.status === 'conflict';
-      publishButton.disabled = !mayPublish(s);
-    };
-    status.addEventListener('click', (event) => {
-      if (ver && event.target.closest('[data-fmte-ver]')) { showPop(pop.hidden); return; }
-      const button = event.target.closest('[data-fmte-settle]');
-      if (button) { showPop(false); void s.settle(button.dataset.fmteSettle === 'mine'); }
+  /** The template's row in the editor frame: its name and state, Publish, and what else its menu has. */
+  function headOf(s, options = {}){
+    return window.FirstMateEditorFrame.head({
+      source: sourceOf(s), start: options.start, title: options.title, onHead: options.onHead, kind: isMarketing(s) ? 'marketing_design' : 'document_template', icon: isMarketing(s) ? 'fa-bullhorn' : 'fa-file-lines',
+      nameLabel: lt('template_editor_name', 'Template name'), untitled: lt('template_editor_untitled', 'Untitled template'),
+      actions: () => [{ id: 'publish', label: lt('template_editor_menu_publish', 'Publish'), icon: 'fa-rocket', tip: lt('template_editor_publish_tip', 'New documents start from what you publish'), primary: true, disabled: !mayPublish(s), run: () => void publish(s) }],
+      menu: () => [
+        ...(options.menu?.() || []),
+        ...(s.hasDraft && Number(s.template.current_version || 0) ? [{ label: lt('template_editor_menu_discard', 'Discard draft…'), icon: 'fa-rotate-left', onClick: () => discard(s) }] : [])
+      ]
     });
-    name.addEventListener('change', async () => {
-      try { await s.rename(cleanText(name.value) || lt('template_editor_untitled', 'Untitled template')); }
-      catch (error) { showToast(studioTitle(), errorMessage(error, lt('template_editor_rename_failed', 'Could not rename the template.')), false); }
-    });
-    name.addEventListener('keydown', (event) => { if (event.key === 'Enter') name.blur(); });
-    saveButton.addEventListener('click', () => void s.save());
-    publishButton.setAttribute('aria-label', lt('template_editor_menu_publish', 'Publish'));
-    publishButton.addEventListener('click', () => void publish(s));
-    const off = s.subscribe(draw);
-    draw();
-    return { destroy(){
-      off();
-      if (compact) { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', escape); window.removeEventListener('resize', away); }
-      actions.remove(); host.innerHTML = '';
-    } };
   }
 
   // ------------------------------------------------------------------ theme
@@ -1114,17 +1018,9 @@
     styles();
     const s = options.store || store(options.orgId, options.templateId);
     const owns = !options.store;
-    let destroyed = false, editor = null, removeEditor = null, header = null, theme = null, headWatch = null, baseline = '', wanted = null, awaited = null, samples = null, widgets = null;
+    let destroyed = false, editor = null, removeEditor = null, header = null, theme = null, baseline = '', wanted = null, awaited = null, samples = null, widgets = null;
     root.innerHTML = `<div class="fmte${options.padded ? ' is-padded' : ''}"><div class="fmte-editor" data-fmte-editor data-tpl-canvas>${loadingHtml()}</div></div>`;
     const host = root.querySelector('[data-fmte-editor]');
-    const titleSlot = options.title instanceof Element ? document.createElement('div') : null;
-    if (titleSlot) { titleSlot.className = 'fmte-titleslot'; titleSlot.style.cssText = 'flex:1;min-width:0;display:flex'; }
-    const menu = () => [
-      ...(theme && editor?.toolsInMenu() ? [{ label: lt('template_theme', 'Theme'), icon: 'fa-palette', onClick: () => theme.open() }] : []),
-      { label: lt('template_editor_menu_save', 'Save draft'), icon: 'fa-floppy-disk', disabled: !s.dirty, onClick: () => void s.save() },
-      { label: lt('template_editor_menu_publish', 'Publish'), icon: 'fa-rocket', disabled: !mayPublish(s), onClick: () => void publish(s) },
-      ...(s.hasDraft && Number(s.template.current_version || 0) ? [{ label: lt('template_editor_menu_discard', 'Discard draft…'), icon: 'fa-rotate-left', onClick: () => discard(s) }] : [])
-    ];
     // Reported by the editor a moment after typing stops; asked for before a save, so nothing typed is left behind.
     function settle(doc = editor.getDocument()){
       const text = JSON.stringify(doc);
@@ -1146,22 +1042,18 @@
       const open = window.FMVisualEditor?.mount || window.FMDocEditor?.mount;
       if (!open) { host.innerHTML = failedHtml(lt('template_editor_library_missing', 'The document editor could not be loaded. Reload the page to try again.')); return; }
       host.innerHTML = '';
-      const designer = s.can('documents.designer_profile'), trail = document.createElement('div');
+      const designer = s.can('documents.designer_profile');
+      header = headOf(s, { start: options.start, title: options.title, onHead: options.onHead, menu: () => theme && editor?.toolsInMenu() ? [{ label: lt('template_theme', 'Theme'), icon: 'fa-palette', onClick: () => theme.open() }] : [] });
       const platform = arrayValue(s.catalog?.widgets), mine = arrayValue(widgets?.list);
       editor = open(host, {
         ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId: s.orgId, upload: { ownerType: 'document_template', ownerId: s.templateId, collection: 'documents' } } } : {}),
-        shell: { layout: 'open', trail: (element) => element.append(trail), lead: (lead) => {
-          // Until the document is here the workspace's own title stays.
-          if (titleSlot) { header = mountHeader(titleSlot, s, { start: options.start, trail, compact: true }); options.title.append(titleSlot); options.title.classList.add('fmte-titled'); return; }
-          header = mountHeader(lead, s, { start: options.start, trail });
-          if (options.onHead) { headWatch = new ResizeObserver(() => options.onHead(lead.parentElement.offsetHeight + 12)); headWatch.observe(lead.parentElement); }
-        },
+        shell: header.shell({
         // Marketing has no theme to choose: a design's looks are its own variants (docs/architecture/marketing-suite.md).
         ...(isMarketing(s) ? {} : { tools: (element) => {
           const button = document.createElement('button');
           element.append(button);
           theme = themeMenu(s, { button, editor: () => editor, editTheme: options.editTheme });
-        } }), menu },
+        } }) }),
         document: clone(s.definition),
         // What is drawn while no theme is chosen: the one its documents get (v1/documents/template-theme.ts).
         theme: (arrayValue(s.catalog?.themes).find((entry) => firstText(entry.id, entry.theme_id) === s.defaultThemeId) || arrayValue(s.catalog?.themes)[0])?.definition || null,
@@ -1349,9 +1241,7 @@
         // The document as it was being typed stays with the store, which saves it.
         try { editor?.destroy?.(); if (editor) settle(); } catch (e) {}
         try { removeEditor?.(); } catch (e) {}
-        headWatch?.disconnect();
         header?.destroy();
-        if (titleSlot) { titleSlot.remove(); options.title.classList.remove('fmte-titled'); }
         root.innerHTML = '';
         if (owns) s.release();
       }
@@ -1377,7 +1267,8 @@
     let destroyed = false, cleanup = null;
     root.innerHTML = `<div class="fmte${options.padded ? ' is-padded' : ''}"><div data-fmte-head></div><div class="fmte-panel" data-fmte-panel>${loadingHtml()}</div></div>`;
     const card = root.querySelector('[data-fmte-panel]');
-    const header = mountHeader(root.querySelector('[data-fmte-head]'), s);
+    const header = headOf(s);
+    header.row(root.querySelector('[data-fmte-head]'));
     const show = (page) => {
       cleanup?.();
       card.innerHTML = '';
@@ -1400,7 +1291,7 @@
   }
 
   window.FirstMateTemplateEditor = {
-    store, mountEditor, mountPanel, mountHeader, styles, forgetCatalog: (orgId) => { CATALOGS.delete(orgId); },
+    store, mountEditor, mountPanel, sourceOf, headOf, styles, forgetCatalog: (orgId) => { CATALOGS.delete(orgId); },
     // Shared with the rest of the Template Studio (studio.js).
     blankDefinition, openModal, pickDocumentMedia, transcribeDocumentDictation, editorActor, sampleScope, mountAssetTagField
   };

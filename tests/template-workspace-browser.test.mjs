@@ -14,7 +14,7 @@ const SHOTS = process.env.TEMPLATE_WORKSPACE_SHOTS || '';
 const ORIGIN = 'http://fm.test';
 const PUBLIC = new URL('../public/', import.meta.url);
 const SCRIPTS = ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-renderer/firstmate-doc-renderer.js', 'doc-markdown/firstmate-markdown.js',
-  'doc-editor/firstmate-doc-editor.js', 'doc-widgets/widget-previews.js', 'doc-editor/sample-previews.js', 'doc-editor/widget-tray.js', 'visual-editor/firstmate-visual-editor.js', 'platform-assistant/platform-assistant.js', 'flows/agentic.js',
+  'editor-frame/editor-frame.js', 'doc-editor/firstmate-doc-editor.js', 'doc-widgets/widget-previews.js', 'doc-editor/sample-previews.js', 'doc-editor/widget-tray.js', 'visual-editor/firstmate-visual-editor.js', 'platform-assistant/platform-assistant.js', 'flows/agentic.js',
   'apps/documents/template-editor.js', 'apps/documents/studio.js'];
 // The page starts from the model's own blank document, so its regions are the ones the editor expects.
 const PAGE_DOCUMENT = `((lines = 0, picture = false) => {
@@ -107,7 +107,7 @@ test('the agent, the floating document, the toolbar, the one menu and the templa
     // Every menu the document menubar has, behind one button.
     await page.locator('.fmde-open-menu-btn').click();
     const names = await page.locator('.fmde-open-menu-list .fmde-menu-label').allInnerTexts();
-    for (const name of ['File', 'Edit', 'View', 'Insert', 'Format', 'Tools', 'Help', 'Save draft', 'Publish']) assert.ok(names.some((entry) => entry.trim() === name), `${name} is in the menu: ${names}`);
+    for (const name of ['File', 'Edit', 'View', 'Insert', 'Format', 'Tools', 'Help', 'Publish']) assert.ok(names.some((entry) => entry.trim() === name), `${name} is in the menu: ${names}`);
     await page.locator('.fmde-open-menu-list .fmde-menu-item', { hasText: 'Insert' }).first().hover();
     await page.waitForTimeout(350);
     assert.ok(await page.locator('.fmde-menu').count() >= 2, 'a menu opens beside it');
@@ -154,27 +154,27 @@ test('the agent, the floating document, the toolbar, the one menu and the templa
 
 test('the header is its own row: opening, closing and resizing the agent moves nothing in it, and nothing is drawn again', async () => {
   for (const width of [2000, 1600, 1180]) await withStudio({ motion: true, viewport: { width, height: 1000 } }, async (page, { shot }) => {
-    await page.locator('.fmte-name').waitFor();
+    await page.locator('.efr-name').waitFor();
     await page.waitForTimeout(500);
     assert.equal(await page.locator('.fmaf-agent-show,.fmaf-agent-hide').count(), 0, 'the top bar has the one agent button');
     assert.equal(await page.locator('.fmaf-lead .fmaf-titles').isVisible(), false, 'no title for the agent');
     await page.evaluate(() => {
-      window.__kept = ['.fmdx-shell', '.fmaf', '.fmaf-lead', '[data-fmaf-leave]', '.fmde-root', '.fmde-canvas', '.fmte-head', '.fma-msgs'].map((selector) => [selector, document.querySelector(selector)]);
+      window.__kept = ['.fmdx-shell', '.fmaf', '.fmaf-lead', '[data-fmaf-leave]', '.fmde-root', '.fmde-canvas', '.efr-head', '.fma-msgs'].map((selector) => [selector, document.querySelector(selector)]);
       window.__moved = [];
       new MutationObserver((list) => { for (const entry of list) for (const node of [...entry.addedNodes, ...entry.removedNodes]) if (node.nodeType === 1 && window.__kept.some(([, kept]) => node === kept || node.contains(kept))) window.__moved.push(node.className); }).observe(document.body, { childList: true, subtree: true });
       window.__toggle = (hidden) => document.querySelector('.fmaf').parentElement.__fmAgenticFlow.setChatHidden(hidden);
-      window.__look = () => Object.fromEntries([['back', '[data-fmaf-leave]'], ['name', '.fmte-name'], ['status', '[data-tpl-save-state]'], ['save', '[data-tpl-save]'], ['publish', '[data-tpl-publish]'], ['toolbar', '.fmde-toolbar'], ['menu', '.fmde-open-menu-btn'], ['panel', '.fmde-open-panel-btn']]
+      window.__look = () => Object.fromEntries([['back', '[data-fmaf-leave]'], ['name', '.efr-name'], ['status', '[data-editor-state]'], ['publish', '[data-editor-action=publish]'], ['toolbar', '.fmde-toolbar'], ['menu', '.fmde-open-menu-btn'], ['panel', '.fmde-open-panel-btn']]
         .map(([id, selector]) => { const r = document.querySelector(selector).getBoundingClientRect(); return [id, [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10)]; }));
       // Every frame of `ms`, whatever moves the agent: the header as it was.
       window.__watch = (ms) => { const first = JSON.stringify(window.__look()), until = performance.now() + ms; window.__strayed = []; return new Promise((done) => { const step = () => { const now = JSON.stringify(window.__look()); if (now !== first) window.__strayed.push(now); if (performance.now() < until) requestAnimationFrame(step); else done(window.__strayed.slice(0, 2)); }; step(); }); };
     });
     const at = await page.evaluate(() => window.__look());
     const right = (id) => at[id][0] + at[id][2], middle = (id) => at[id][1] + at[id][3] / 2;
-    assert.ok(at.name[0] >= right('back') && at.name[0] - right('back') < 14, 'the name follows the way back');
+    assert.ok(at.name[0] >= right('back') && at.name[0] - right('back') < 44, 'the name follows the way back and its icon');
     assert.ok(at.status[0] >= right('name') && at.status[0] - right('name') < 14, 'and its state follows the name');
     assert.ok(Math.abs(middle('back') - middle('name')) < 2 && Math.abs(middle('name') - middle('status')) < 2, 'on one line');
-    assert.ok(await page.locator('.fmte-name').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the name is whole');
-    assert.ok(at.publish[0] > right('save') && at.save[0] > right('panel') && right('toolbar') - right('publish') < 10, 'the toolbar ends with the settings, Save and Publish last');
+    assert.ok(await page.locator('.efr-name').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the name is whole');
+    assert.ok(at.publish[0] > right('panel') && right('toolbar') - right('publish') < 10, 'the toolbar ends with the settings and Publish');
     assert.ok(Math.abs(middle('publish') - middle('menu')) < 2, 'all on one line');
     const bottom = at.toolbar[1] + at.toolbar[3];
     for (const panel of ['as it opened', 'the other way']) {
@@ -211,8 +211,8 @@ test('the header is its own row: opening, closing and resizing the agent moves n
       await page.waitForTimeout(300);
     }
     // The header is the name's to click, over where the agent is.
-    await page.locator('.fmte-name').click();
-    assert.equal(await page.evaluate(() => document.activeElement?.className), 'fmte-name');
+    await page.locator('.efr-name').click();
+    assert.equal(await page.evaluate(() => document.activeElement?.className), 'efr-name');
     assert.deepEqual(await page.evaluate(() => window.__moved), []);
     assert.ok(await page.evaluate(() => window.__kept.every(([, node]) => node?.isConnected)));
   });
@@ -220,7 +220,7 @@ test('the header is its own row: opening, closing and resizing the agent moves n
 
 test('the size control is the same in every mode, keeps its size between them, and gives way last', async () => {
   for (const width of [2000, 1440, 1180]) await withStudio({ viewport: { width, height: 1000 } }, async (page, { shot }) => {
-    await page.locator('.fmte-name').waitFor();
+    await page.locator('.efr-name').waitFor();
     await page.waitForTimeout(500);
     const control = () => page.evaluate(() => [...document.querySelectorAll('.fmde-editor-zoom > *')].filter((el) => el.offsetParent).map((el) => el.classList.contains('fmde-zoom-label') ? el.textContent : el.title));
     const size = () => page.locator('.fmde-zoom-label').innerText();
@@ -238,7 +238,7 @@ test('the size control is the same in every mode, keeps its size between them, a
       // Fit is fitted to each mode's own room (Visual has its tools beside the page), so only the size may differ.
       assert.deepEqual(now.map((text) => /%/.test(text) ? '%' : text), first.map((text) => /%/.test(text) ? '%' : text), `${mode} at ${width}`);
       assert.equal(await page.locator('[data-ch-zoom]:visible').count(), 0, 'and there is no other');
-      const bar = await box(page, '.fmde-toolbar'), publish = await box(page, '[data-tpl-publish]');
+      const bar = await box(page, '.fmde-toolbar'), publish = await box(page, '[data-editor-action=publish]');
       assert.ok(publish.x + publish.width <= bar.x + bar.width && bar.x + bar.width - publish.x - publish.width < 10, 'Publish is last');
       assert.ok(await page.locator('.fmde-toolbar').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `nothing is cut off (${mode} at ${width})`);
     }
@@ -257,7 +257,7 @@ test('the size control is the same in every mode, keeps its size between them, a
 
 test('the document moves and changes size as one with what opens beside it, to the last frame', async () => {
   for (const width of [1440, 2000]) await withStudio({ motion: true, lines: 90, viewport: { width, height: 1000 } }, async (page) => {
-    await page.locator('.fmte-name').waitFor();
+    await page.locator('.efr-name').waitFor();
     await page.waitForTimeout(800);
     // At 2000 the page is whole size either way and only moves; at 1440 it changes size too.
     const sizes = width === 1440;
@@ -318,7 +318,7 @@ test('the document moves and changes size as one with what opens beside it, to t
     assert.deepEqual(await page.locator('.fmde-canvas').evaluate((el) => [el.style.marginLeft, el.style.paddingRight, el.querySelectorAll('.fmde-glide-floor').length]), ['', '', 0], 'nothing is left behind');
   });
   await withStudio({ viewport: { width: 2000, height: 1000 } }, async (page) => {
-    await page.locator('.fmte-name').waitFor();
+    await page.locator('.efr-name').waitFor();
     await page.waitForTimeout(500);
     await page.locator('.fmde-open-panel-btn').click();
     assert.equal(await page.locator('.fmde-gliding').count(), 0, 'less motion: it is simply there');
@@ -349,20 +349,18 @@ test('however the window changes while it moves, the document ends fitted and th
 test('an edit is saved as the draft, published on Publish, and a change from elsewhere is drawn', async () => {
   await withStudio({}, async (page) => {
     assert.equal(await page.evaluate(() => window.__server.saves.length), 0);
-    assert.equal(await page.locator('[data-tpl-save]').isDisabled(), true, 'opening is not a change');
     await page.evaluate(() => window.__elsewhere((doc) => { doc.pages[0].children[0].children[2].props.blocks[0].runs[0].text = 'Work starts on Monday.'; }));
     await page.locator('.fmde-canvas', { hasText: 'Work starts on Monday.' }).waitFor();
-    await page.locator('[data-tpl-save-state][data-state=draft]').waitFor();
+    await page.locator('[data-editor-state][data-state=draft]').waitFor();
     await page.locator('.fmde-canvas').getByText('Work starts on Monday.').click();
     await page.keyboard.press('End');
     await page.keyboard.type(' Weather permitting.');
-    await page.locator('[data-tpl-save]:not([disabled])').click();
     // Its own autosave can come while the words are still typed: none of them may be lost.
     await page.waitForFunction(() => /Weather permitting\./.test(JSON.stringify(window.__server.draft)));
     assert.match(await page.evaluate(() => JSON.stringify(window.__server.draft)), /Weather permitting/);
-    await page.locator('[data-tpl-publish]:not([disabled])').click();
+    await page.locator('[data-editor-action=publish]:not([disabled])').click();
     await page.waitForFunction(() => window.__server.publishes.length === 1);
-    await page.locator('[data-tpl-save-state]', { hasText: 'Published v4' }).waitFor();
+    await page.locator('[data-editor-state][data-state=published]').waitFor();
     assert.match(await page.evaluate(() => JSON.stringify(window.__server.published)), /Weather permitting/);
   });
 });
@@ -371,19 +369,19 @@ test('a phone has Doc and Visual, Publish is its icon, and it asks before publis
   await withStudio({ viewport: { width: 433, height: 870 } }, async (page) => {
     await page.evaluate(() => { window.__asked = []; window.PlatformUI = { confirm: (message, options) => { window.__asked.push(options.title); return Promise.resolve(window.__answer); } }; });
     assert.deepEqual(await page.locator('.fmde-modebtn').allTextContents(), ['Doc', 'Visual'], 'no Preview on a phone');
-    const publish = page.locator('[data-tpl-publish]');
+    const publish = page.locator('[data-editor-action=publish]');
     assert.equal(await publish.locator('span').evaluate((span) => getComputedStyle(span).display), 'none', 'Publish is its icon alone');
     assert.equal(await publish.getAttribute('aria-label'), 'Publish');
-    assert.ok((await box(page, '[data-tpl-publish]')).width <= 36);
+    assert.ok((await box(page, '[data-editor-action=publish]')).width <= 36);
     await page.evaluate(() => window.__elsewhere((doc) => { doc.pages[0].children[0].children[2].props.blocks[0].runs[0].text = 'Work starts on Monday.'; }));
-    await page.locator('[data-tpl-save-state][data-state=draft]').waitFor();
+    await page.locator('[data-editor-state][data-state=draft]').waitFor();
     await page.evaluate(() => { window.__answer = false; });
-    await page.locator('[data-tpl-publish]:not([disabled])').click();
+    await page.locator('[data-editor-action=publish]:not([disabled])').click();
     await page.waitForFunction(() => window.__asked.length === 1);
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => window.__server.publishes.length), 0, 'Not yet publishes nothing');
     await page.evaluate(() => { window.__answer = true; });
-    await page.locator('[data-tpl-publish]:not([disabled])').click();
+    await page.locator('[data-editor-action=publish]:not([disabled])').click();
     await page.waitForFunction(() => window.__server.publishes.length === 1);
     assert.deepEqual(await page.evaluate(() => window.__asked), ['Publish this template?', 'Publish this template?']);
   });
@@ -396,7 +394,7 @@ test('without the agent the editor fills the page with its way back', async () =
   await withStudio({ agent: false, viewport: { width: 1180, height: 800 } }, async (page, { shot }) => {
     assert.equal(await page.locator('.fma-ws-chat').count(), 0);
     await shot('solo');
-    await page.locator('[data-tpl-back]').click();
+    await page.locator('[data-editor-back]').click();
     await page.locator('[data-card-id="tpl_1"]').waitFor();
   });
 });
@@ -429,24 +427,24 @@ test('a phone opens on the document, and the workspace is drawn again when the w
     assert.ok((await box(page, '.fmde-canvas')).height > 380, 'the document has the height');
     await shot('phone-agent');
     // GP-685: one row: the way back, the name and a short version in the workspace's title; no header search.
-    const title = page.locator('.fmaf.is-phone>.fmaf-head .fmaf-titles.fmte-titled');
-    assert.equal(await title.locator('[data-tpl-name]').inputValue(), 'Roof Proposal');
-    assert.equal(await page.locator('[data-tpl-name]').count(), 1, 'the name is drawn once');
+    const title = page.locator('.fmaf.is-phone>.fmaf-head .fmaf-titles.efr-titled');
+    assert.equal(await title.locator('.efr-name').inputValue(), 'Roof Proposal');
+    assert.equal(await page.locator('.efr-name').count(), 1, 'the name is drawn once');
     assert.equal(await title.locator('h2').isVisible(), false, 'the flow title gives way to the name');
-    assert.equal((await title.locator('.fmte-ver').innerText()).trim(), 'V3');
+    assert.equal((await title.locator('.efr-chip').innerText()).trim(), 'V3');
     assert.ok((await box(page, '.fmaf.is-phone>.fmaf-head')).height <= 60, 'the title row stays one row');
-    assert.equal(await page.locator('.fmte-ver-pop').isVisible(), false);
-    await title.locator('.fmte-ver').click();
-    assert.match(await page.locator('.fmte-ver-pop').innerText(), /Published v3/);
+    assert.equal(await page.locator('.efr-pop.is-open').count(), 0);
+    await title.locator('.efr-chip').click();
+    assert.match(await page.locator('.efr-pop').innerText(), /Version 3 is in use/);
     await page.mouse.click(200, 600);
-    assert.equal(await page.locator('.fmte-ver-pop').isVisible(), false, 'a tap elsewhere closes the state');
+    assert.equal(await page.locator('.efr-pop.is-open').count(), 0, 'a tap elsewhere closes the state');
     assert.deepEqual(await page.evaluate(() => window.__searchHidden), ['documents_studio']);
     await page.locator('[data-fmaf-view="chat"]').click();
     await page.locator('.fmaf[data-view=chat]').waitFor();
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.locator('.fmaf.is-canvas .fmde-canvas').waitFor();
     assert.equal(await page.locator('.fmaf.is-phone').count(), 0);
-    assert.equal(await page.locator('.fmte-titled').count(), 0, 'a desktop keeps the name in its own row');
-    assert.equal(await page.locator('.fmte-ver').count(), 0);
+    assert.equal(await page.locator('.efr-titled').count(), 0, 'a desktop keeps the name in its own row');
+    assert.equal(await page.locator('.efr-head.is-compact').count(), 0);
   });
 });

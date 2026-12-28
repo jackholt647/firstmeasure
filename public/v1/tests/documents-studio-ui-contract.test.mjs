@@ -842,7 +842,7 @@ test('agent-created pages are reconciled to themed safe areas and canonical flow
   assert.match(documentEditor, /function reconcileAgentDocument\(doc, agentSource\)[\s\S]*?M\.themePageLayout\(theme, page, next\)\.margins/);
   assert.match(documentEditor, /const regionFrame = function \(region, safe\)[\s\S]*?M\.pageRegionBox\(region, safe, paper\)/);
   assert.match(documentEditor, /parent\.frame\.layout === "flow"[\s\S]*?\{ x: 0, y: 0, layout: "flow" \}[\s\S]*?node\.frame\.h = "auto"/);
-  assert.match(documentEditor, /reconcileAgentDocument\(doc, !!\(setOptions && setOptions\.source === "agent"\)\)/);
+  assert.match(documentEditor, /agent = !!\(setOptions && setOptions\.source === "agent"\)[\s\S]*?reconcileAgentDocument\(doc, agent\)/);
   assert.match(documentEditor, /generatedRegion[\s\S]*?docPageRegionChainId\(pageId, region\)[\s\S]*?isNew \|\| generatedRegion/);
   assert.match(documentEditor, /state\.doc = reconcileAgentDocument\(state\.doc, false\)/);
   assert.match(documentStudio, /setDocument\?\.\(clone\(docModel\), \{ source: 'agent' \}\)/);
@@ -1193,9 +1193,9 @@ test('new documents are titled by their kind alone, never "<kind> — <project o
 
 test('a theme opens as the agentic theme workspace with the theme widgets, the same widgets the assistant opens', () => {
   // The shared agentic flow runtime, not a tray of its own: the theme_edit flow about the theme, its card beside the agent.
-  assert.match(documentStudio, /player\.open\(host, \{[\s\S]*?flowId: THEME_FLOW, subject: \{ theme_id: themeId \}[\s\S]*?card: true[\s\S]*?widgets: \{ theme: themeWidget \}/);
+  assert.match(documentStudio, /EF\.workspace\(host, \{[\s\S]*?kind: 'theme', flowId: THEME_FLOW,[\s\S]*?subject: \{ theme_id: themeId \}[\s\S]*?widget: \{ id: 'theme'/);
   assert.match(documentStudio, /const THEME_FLOW = 'theme_edit'/);
-  assert.match(documentStudio, /W\.mountEditor\(el, \{ orgId: orgId\(\), themeId, bar: false \}\)/);
+  assert.match(documentStudio, /W\.mountEditor\(body, \{ orgId: orgId\(\), themeId, bar: false \}\)/);
   assert.doesNotMatch(documentStudio, /FirstMateThemeEditor|theme-editor\.js|FMDocAgentPanel\.create\(host, \{[\s\S]{0,200}mode: 'theme'/);
   // The widgets: one page at a time with a design switcher, settings in data-driven groups that open and close.
   assert.match(themeWidgets, /attachRenderer\('documents\.theme_editor'[\s\S]*?attachRenderer\('documents\.theme_preview'[\s\S]*?attachRenderer\('documents\.theme_settings'/);
