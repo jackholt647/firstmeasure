@@ -19,7 +19,7 @@ export async function workflowLibrary(auth: PlatformAuthContext, options: { arch
   const mine = (row: JsonObject) => canAccessDepartmentResource(auth, row) && hasResourcePermission(auth, "view_projects", row) && matchesDepartmentFilter(auth, row, text(options.departmentId));
   const stored = async (purpose: "document" | "call_script") => {
     const rows = [...await listDocumentWorkflows(auth.orgId, { purpose }), ...(options.archived ? await listDocumentWorkflows(auth.orgId, { purpose, status: "archived" }) : [])].filter(mine);
-    return (await withWorkflowIcons(auth.orgId, rows)).map((row): WorkflowLibraryRow => ({
+    return (await withWorkflowIcons(auth.orgId, rows) as JsonObject[]).map((row): WorkflowLibraryRow => ({
       id: text(row.id), name: text(row.name), kind: purpose, status: text(row.status) || "active", tags: Array.isArray(row.tags) ? row.tags.map(text).filter(Boolean) : [], description: text(row.description),
       icon: purpose === "call_script" && text(row.icon_source) !== "workflow" ? "fa-headset" : text(row.icon), current_version: Number(row.current_version || 0), updated_at: text(row.updated_at),
       has_draft: Object.keys(object(row.draft)).length > 0, flow: false }));

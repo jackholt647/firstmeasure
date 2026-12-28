@@ -78,7 +78,8 @@
 .fme .fmf-preview-tag{display:none}
 .fme-stage{container-type:size}.fme-canvas{position:relative;flex:1;min-height:0;overflow:auto;display:flex;padding:8px 14px 20px;scrollbar-gutter:stable}
 .fme-paper{position:relative;margin:clamp(4px,5cqh,44px) auto auto;width:min(var(--fme-paper,560px),100%);transition:width .25s ${EASE}}
-.fme-screen{border-radius:16px;background:var(--fm-surface,#fff);box-shadow:0 1px 3px rgba(16,24,40,.08),0 12px 34px rgba(16,24,40,.12);padding:18px 20px 20px}
+/* The page is paper: what people get when it plays is light, whatever the editor's colours are. */
+.fme-screen{border-radius:16px;background:#fff;color:#101828;color-scheme:light;box-shadow:0 1px 3px rgba(16,24,40,.08),0 12px 34px rgba(16,24,40,.12);padding:18px 20px 20px}
 .fme-screen[data-drawing]{position:absolute;inset:0;visibility:hidden}
 .fme-view.is-edit .fme-screen{cursor:pointer;user-select:none;-webkit-user-select:none}.fme-view.is-edit .fme-screen *{cursor:pointer!important}
 .fme-mark{position:absolute;z-index:2;pointer-events:none;border:2px solid var(--primary-readable,#2563eb);border-radius:10px;transition:left .18s ${EASE},top .18s ${EASE},width .18s ${EASE},height .18s ${EASE},opacity .15s}
@@ -123,6 +124,9 @@
 .fme-window{position:fixed;inset:0;z-index:2147483300;display:flex;background:var(--fm-bg,#f2f4f7);color:var(--fm-text,#101828)}.fme-window>div{flex:1;min-width:0;min-height:0;height:100%}
 .efr-pop,.fme-icons{z-index:2147483500!important}
 .fme-icons{border:0;border-radius:16px;padding:16px;width:min(560px,calc(100vw - 32px));max-height:80vh;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 24px 60px rgba(16,24,40,.3)}
+/* The dark theme colours every input it finds: not the names, which are text until they are touched, nor the paper's. */
+html[data-fm-theme="dark"] .fme .fme-panel-head input.fme-title:not(:hover,:focus){background-color:transparent!important;border-color:transparent!important}
+html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select){background-color:#fff!important;color:#101828!important;border-color:#d0d5dd!important}
 /* Less room: the page keeps it, and what is being changed comes up from below. */
 .fme.is-narrow .fme-panel{position:absolute;left:0;right:0;bottom:0;z-index:8;width:auto;max-height:min(74%,560px);border-radius:18px 18px 12px 12px;box-shadow:0 -12px 40px rgba(16,24,40,.22)}
 .fme.is-narrow .fme-canvas{padding:4px 4px 14px}.fme.is-narrow .fme-screen{padding:14px 14px 16px}
@@ -281,7 +285,7 @@
       issues = [];
       serverFit = sent === JSON.stringify(flow) && Array.isArray(result.fit) ? result.fit : null;
       shared.at = 0;
-      if (made || publish) root.dispatchEvent(new CustomEvent('fm:flows:changed', { detail: { flow_id: flowId } }));
+      if (made || publish) root.dispatchEvent(new CustomEvent('fm:flows:changed', { detail: { flow_id: flowId, by: el } }));
       if (again && alive) { renderPanel(); renderStrip(); }
       options.onSaved?.(result);
       return result;
@@ -634,14 +638,19 @@
       const names = props ? Object.keys(props).filter((name) => !['recipients'].includes(name) || input[name] !== undefined) : Object.keys(input);
       for (const name of Object.keys(input)) if (!names.includes(name)) names.push(name);
       if (!names.length) return `<p class="fme-sub">${esc(L('no_input', 'Nothing to fill in.'))}</p>`;
-      return names.map((name) => {
+      const field = (name) => {
         const prop = props?.[name] || {}, value = input[name], at = `${path}.${name}`;
-        const title = prop.title || name, structured = (value && typeof value === 'object') || ['object', 'array'].includes(Array.isArray(prop.type) ? '' : prop.type);
+        const title = K?.fieldLabel(name, prop) || prop.title || name, structured = (value && typeof value === 'object') || ['object', 'array'].includes(Array.isArray(prop.type) ? '' : prop.type);
         if (structured) return `<label class="fme-f"><span>${esc(title)}</span><textarea class="code" rows="2" data-path="${at}" data-type="json" ${dis}>${esc(value === undefined ? '' : JSON.stringify(value))}</textarea>${issueHtml(at)}</label>`;
-        if (Array.isArray(prop.enum)) return `<label class="fme-f"><span>${esc(title)}</span><select data-path="${at}" ${dis}><option value=""></option>${prop.enum.map((option) => `<option ${option === value ? 'selected' : ''}>${esc(option)}</option>`).join('')}</select></label>`;
-        const long = prop['x-control'] === 'template_long_text' || name === 'text' || name === 'message' || name === 'body';
-        return `<label class="fme-f"><span>${esc(title)}</span>${long ? `<textarea rows="3" data-path="${at}" data-copy data-words ${dis}>${esc(words(value ?? ''))}</textarea>${templateChips(at)}` : `<input type="text" data-path="${at}" value="${esc(value ?? '')}" ${dis}>`}${issueHtml(at)}</label>`;
-      }).join('');
+        if (Array.isArray(prop.enum)) return `<label class="fme-f"><span>${esc(title)}</span><select data-path="${at}" ${dis}><option value=""></option>${prop.enum.map((option) => `<option value="${esc(option)}" ${option === value ? 'selected' : ''}>${esc(plainWords(option))}</option>`).join('')}</select></label>`;
+        if (prop.type === 'boolean') return `<label class="fme-check"><input type="checkbox" data-path="${at}" data-type="bool" ${value ? 'checked' : ''} ${dis}>${esc(title)}</label>`;
+        const long = isLong(name);
+        return `<label class="fme-f"><span>${esc(title)}</span>${long ? `<textarea rows="3" data-path="${at}" data-copy data-words ${dis}>${esc(words(value ?? ''))}</textarea>${templateChips(at)}` : `<input type="text" data-path="${at}" data-words value="${esc(words(value ?? ''))}" ${dis}>`}${issueHtml(at)}</label>`;
+      };
+      const isLong = (name) => props?.[name]?.['x-control'] === 'template_long_text' || ['text', 'message', 'body'].includes(name);
+      // What it must know, says or already has is in the open; what few people set is folded.
+      const plain = names.filter((name) => (schema?.required || []).includes(name) || (input[name] !== undefined && input[name] !== '') || isLong(name) || name === 'title' || issueAt(`${path}.${name}`).length), rare = names.filter((name) => !plain.includes(name));
+      return `${plain.map(field).join('')}${rare.length ? more(rare.map(field).join('')) : ''}`;
     }
 
     function optionsEditor(step, index, block, b, withTargets){
@@ -980,8 +989,11 @@
     box.addEventListener('change', onChange);
     box.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey);
+    /** The assistant (or another window) saved this workflow: its version comes in. */
+    const onElsewhere = (event) => { if (event.detail?.flow_id === flowId && flowId && event.detail.by !== el) void handle.refresh(); };
+    root.addEventListener('fm:flows:changed', onElsewhere);
     const loaded = load();
-    return {
+    const handle = {
       loaded,
       get definition(){ return clone(flow); },
       get flowId(){ return flowId; },
@@ -996,21 +1008,26 @@
         return { page_id: stepId, page_title: short(row?.title), ...(outcome ? { selected_id: outcome.id, selected_kind: 'outcome', selected_name: short(outcome.label) } : block ? { selected_id: block.id, selected_kind: block.kind, selected_name: short(summaryLine(block)) } : {}) };
       },
       /** The newest saved version, when somebody else (the assistant) made it. */
-      async refresh(){ if (!flowId || !flow || saver?.dirty) return; const found = await readLatest().catch(() => null); if (!found || !alive || Number(found.latest_version) === version) return; adopt(found); take(found.definition); },
-      dirty: () => !!saver && keeps() && (saver.dirty || saver.state === 'saving'),
+      async refresh(){ if (!flowId || !flow) return; if (saver.dirty) await saver.flush(); if (saver.dirty) return; const found = await readLatest().catch(() => null); if (!found || !alive || Number(found.latest_version) === version) return; adopt(found); take(found.definition); },
+      /** Whether leaving now would lose something: what is only waiting its turn is saved on the way out. */
+      dirty: () => !!saver && keeps() && saver.dirty && ['error', 'conflict', 'retrying'].includes(saver.state),
       save, publish: () => save({ publish: true }),
       flush: () => saver ? saver.flush() : Promise.resolve(),
       destroy(){
         if (!alive) return Promise.resolve();
+        // A setup's draft is published by its own Continue, from what onChange gave it: a last save would land on top of that.
+        if (options.autosaveDraft && saver?.dirty) void saver.settle(false);
+        root.removeEventListener('fm:flows:changed', onElsewhere);
         const rest = saver?.destroy();
         alive = false; clearTimeout(drawTimer); watch?.disconnect(); screenWatch?.disconnect(); map?.destroy(); player?.destroy?.();
         shown?.querySelectorAll('.fme-screen').forEach((screen) => screen._played?.destroy?.());
         document.removeEventListener('keydown', onKey);
         (options.toolbarHost || box).querySelector?.('.fme-toolbar')?.remove();
         head?.destroy(); listeners.clear(); el.innerHTML = '';
-        return Promise.resolve(rest).then(() => { if (flowId && version !== published) root.dispatchEvent(new CustomEvent('fm:flows:changed', { detail: { flow_id: flowId } })); });
+        return Promise.resolve(rest).then(() => { if (flowId && version !== published) root.dispatchEvent(new CustomEvent('fm:flows:changed', { detail: { flow_id: flowId, by: el } })); });
       }
     };
+    return handle;
   }
 
   // ── Where it opens ──────────────────────────────────────────────────────────
@@ -1048,7 +1065,7 @@
       const editor = space.editor;
       if (!force && editor?.dirty()) {
         await editor.flush();
-        if (editor.dirty()) {
+        if (space.editor?.dirty()) {
           const EF = await ensureFrame(), anchor = layer.querySelector('[data-editor-back]') || layer.querySelector('.efr-state') || layer;
           EF.menu(anchor, [{ label: L('keep_editing', 'Keep editing'), icon: 'fa-pen', run: () => {} }, { label: L('leave_unsaved', 'Leave without the last change'), icon: 'fa-right-from-bracket', run: () => void close(true) }]);
           return;
@@ -1064,6 +1081,37 @@
   }
 
   /**
+   * One call script in a window over the page: the editor Communications and Templates open it in (documents/studio.js,
+   * embed `scriptId`), with its own way back. Null where the page has no apps runtime to bring it.
+   */
+  function openCallScript(scriptId, options = {}){
+    const apps = root.FirstMateEmbeddableApps;
+    if (typeof apps?.prepare !== 'function') return null;
+    ensureStyles();
+    const layer = document.createElement('div');
+    layer.className = 'fme-window'; layer.dataset.callScript = scriptId;
+    layer.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(options.label || L('call_script', 'Call script'))}" style="position:relative"><div class="fme-loading"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div></div>`;
+    document.body.append(layer);
+    if (!calm()) layer.animate?.([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
+    let app = null, gone = false, handle = null;
+    const remove = () => {
+      if (gone) return;
+      gone = true;
+      const out = () => { app?.destroy?.(); layer.remove(); if (options.flowId) root.FirstMateFlows?.reloadFlow?.(options.flowId); root.dispatchEvent(new CustomEvent('fm:flows:changed', { detail: { flow_id: options.flowId || scriptId } })); options.onClose?.(); };
+      if (calm() || !layer.animate) out(); else layer.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(14px)' }], { duration: 180, easing: 'ease-in', fill: 'forwards' }).finished.then(out, out);
+    };
+    const close = () => { if (handle?.close) handle.close('close'); else remove(); };
+    handle = root.Portal?.modals?.register?.(layer, { id: `call-script-${scriptId}`, closeOnBackdrop: false, onClose: remove }) || null;
+    const ready = Promise.resolve(apps.prepare('documents.studio')).then((found) => {
+      if (gone) return;
+      if (typeof found?.mount !== 'function') throw new Error(L('load_failed', 'This workflow could not be loaded.'));
+      const host = layer.firstElementChild; host.innerHTML = '';
+      app = found.mount({ root: host, panelRoot: host, roots: { main: host }, orgId: orgId(), instanceId: `call-script-${scriptId}`, params: { embed: { collection: 'call_script', scriptId, onEditing: (on) => { if (!on) close(); } } } }) || null;
+    }).catch((error) => { if (!gone) { toast(clean(error?.message), 'error'); close(); } });
+    return { close, modal: layer, ready };
+  }
+
+  /**
    * Opens the editor a flow has: a call compiled from a call script opens that script (its flow is only what plays), and
    * every other flow opens here. Publishing redraws the flow wherever it is on the page, at its step.
    */
@@ -1071,11 +1119,11 @@
     let definition = null;
     try { definition = (await api(`/flows/${encodeURIComponent(flowId)}${options.readOnly ? '' : '?latest=1'}`)).flow?.definition || null; } catch { definition = null; }
     const script = clean(definition?.metadata?.call_script_workflow);
-    if (script && !options.readOnly && root.FirstMateCallScripts?.open) return Object.assign(root.FirstMateCallScripts.open(script, options), { which: 'call_script' });
+    if (script && !options.readOnly) { const opened = openCallScript(script, { ...options, flowId }); if (opened) return Object.assign(opened, { which: 'call_script' }); }
     return Object.assign(open(flowId, options), { which: 'flow' });
   }
 
   // `blankFlow` is what New flow starts from (the CRM's button, edit mode): a workflow comes in the default presentation.
   // testDraft: mount({ testDraft: true }) saves into the person's test draft (the assistant's large view checks this).
-  root.FirstMateFlowEditor = { mount, workspace, open, edit, blankFlow: newFlow, library, ensureKit, testDraft: true };
+  root.FirstMateFlowEditor = { mount, workspace, open, edit, openCallScript, blankFlow: newFlow, library, ensureKit, testDraft: true };
 })();

@@ -12,8 +12,7 @@ const ROOT = new URL('../public/libraries/', import.meta.url).pathname;
 // Not agentic workflows: the player itself, a dashboard with its assistant, and a development tool.
 const ALLOWED = new Set([
   'flows/agentic.js',
-  'apps/stats/app.js',            // Stats: a dashboard beside the assistant, not a workflow
-  'flows/flow-script-editor.js'   // development tools audience: the flow script editor's chat
+  'apps/stats/app.js'             // Stats: a dashboard beside the assistant, not a workflow
 ]);
 // Agentic workflows still drawing their own workspace, each with the issue moving it onto the player.
 const PENDING = new Map([]);

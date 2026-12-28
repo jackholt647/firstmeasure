@@ -1,6 +1,6 @@
 /* libraries/flows/flow-editor-kit.js
- * What both flow editors (the map, flow-editor.js, and the script, flow-script-editor.js) share, loaded on demand
- * beside them (docs/architecture/flows.md, "Editing"). Nothing here is a fixed list of block kinds or styles: the
+ * What the staff workflow editor (flow-editor.js) draws a step's settings with, loaded on demand beside it
+ * (docs/architecture/flows.md, "The editor"). Nothing here is a fixed list of block kinds or styles: the
  * palette, each kind's settings form and the style picker are drawn from what the server's registries hold
  * (`GET /v1/flows/.../flows` and `/flows/library`: `block_kinds` with each kind's `fields` as JSON Schema, and `styles`
  * with their parameters and what they offer), so a kind or style another session registers shows up by itself.

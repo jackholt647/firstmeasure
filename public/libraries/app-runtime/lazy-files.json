@@ -5,7 +5,6 @@
   "libraries/doc-agent/doc-agent.js",
   "libraries/training-api/training-api.js",
   "libraries/flows/flow-editor.js",
-  "libraries/flows/flow-script-editor.js",
   "libraries/canvassing-api/canvassing-api.js",
   "libraries/editor-frame/editor-frame.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
@@ -39,7 +38,7 @@
    "FirstMateJourneyMap"
   ],
   "libraries/apps/comms/phone-modal.js": [
-   "FirstMateFlowScriptEditor"
+   "FirstMateFlowEditor"
   ],
   "libraries/apps/comms/workspace.js": [
    "FirstMateFlowEditor"
@@ -149,8 +148,7 @@
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
   "libraries/apps/settings/forms.js": [
-   "libraries/flows/flow-editor.js",
-   "libraries/flows/flow-script-editor.js"
+   "libraries/flows/flow-editor.js"
   ],
   "libraries/apps/stats/app.js": [
    "libraries/stats-api/stats-api.js"
@@ -185,12 +183,6 @@
   "libraries/doc-workflow/firstmate-workflow-editor.js": [
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
-  "libraries/flows/flow-editor.js": [
-   "libraries/flows/flow-script-editor.js"
-  ],
-  "libraries/flows/flow-script-editor.js": [
-   "libraries/flows/flow-editor.js"
-  ],
   "libraries/visual-editor/firstmate-visual-editor.js": [
    "libraries/doc-editor/firstmate-doc-editor.js"
   ]
@@ -199,7 +191,6 @@
   "FirstMateAutomations": "libraries/apps/automations/app.js",
   "FirstMateEditorFrame": "libraries/editor-frame/editor-frame.js",
   "FirstMateFlowEditor": "libraries/flows/flow-editor.js",
-  "FirstMateFlowScriptEditor": "libraries/flows/flow-script-editor.js",
   "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js",
   "FirstMateTemplateEditor": "libraries/apps/documents/template-editor.js"
  },
@@ -375,7 +366,6 @@
   "libraries/field-visit/field-visit.js",
   "libraries/financials-api/financials-api.js",
   "libraries/flows/flow-editor.js",
-  "libraries/flows/flow-script-editor.js",
   "libraries/insights/firstmate-insights.js",
   "libraries/markup/firstmate-markup.js",
   "libraries/materials-api/materials-api.js",

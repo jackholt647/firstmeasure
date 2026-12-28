@@ -196,10 +196,10 @@ export function mount(el, ctx){
         ], state.choice)}</div>`;
     } else if (part === 'script') {
       // The editors may not be on this page (a setup can play outside the portal page): load them first.
-      if (!window.FirstMateFlowScriptEditor && !state.loadingEditors) {
+      if (!window.FirstMateFlowEditor && !state.loadingEditors) {
         state.loadingEditors = true;
         el.innerHTML = '<div class="gxl"><span class="gxs-spin" aria-hidden="true"></span></div>';
-        flowLibraries().catch((error) => console.warn('The flow editors did not load; showing the simple list.', error)).finally(() => { if (alive) drawScript(); });
+        flowLibraries().catch((error) => console.warn('The flow editor did not load; showing the simple list.', error)).finally(() => { if (alive) drawScript(); });
         return;
       }
       drawScript();
@@ -222,17 +222,17 @@ export function mount(el, ctx){
     await (current?.flow ? flows.api(`/flows/${encodeURIComponent(id)}`, { method: 'PUT', body }) : flows.api('/flows', { method: 'POST', body: { ...body, id } }));
     return id;
   }
-  /** The flow player and both editors, from the same /libraries/ this module came from, each once per page. */
+  /** The flow player and the workflow editor, from the same /libraries/ this module came from, each once per page. */
   function flowLibraries(){
     const base = new URL('../flows/', import.meta.url).href.replace(/[?#].*$/, '');
     const version = new URL(import.meta.url).search;
     const load = (file, global) => window[global] ? Promise.resolve() : (window.__fmFlowLoads ||= {})[file] ||= new Promise((resolve, reject) => {
       const tag = document.createElement('script'); tag.src = `${base}${file}${version}`; tag.onload = resolve; tag.onerror = () => reject(new Error(`${file} did not load`)); document.head.appendChild(tag);
     });
-    // On the portal page the editors wait until one opens (docs/architecture/lazy-apps.md): the loader brings them first.
+    // On the portal page the editor waits until it opens (docs/architecture/lazy-apps.md): the loader brings them first.
     const apps = window.FirstMateEmbeddableApps;
-    const needed = typeof apps?.need === 'function' ? Promise.all([apps.need('FirstMateFlowEditor'), apps.need('FirstMateFlowScriptEditor')]).catch(() => null) : Promise.resolve();
-    return needed.then(() => load('flow-player.js', 'FirstMateFlows')).then(() => Promise.all([load('flow-editor.js', 'FirstMateFlowEditor'), load('flow-script-editor.js', 'FirstMateFlowScriptEditor')]));
+    const needed = typeof apps?.need === 'function' ? Promise.resolve(apps.need('FirstMateFlowEditor')).catch(() => null) : Promise.resolve();
+    return needed.then(() => load('flow-player.js', 'FirstMateFlows')).then(() => load('flow-editor.js', 'FirstMateFlowEditor'));
   }
   /**
    * No script: the questions are already saved for them, so this is only a look at them, page by page. Nothing to
@@ -253,10 +253,10 @@ export function mount(el, ctx){
     const flow = object(state.definition);
     if (flow.steps && flow.kind !== 'call' && object(flow.metadata).style === 'form') return drawFormPreview(flow);
     if (!flow.steps) { el.innerHTML = `<div class="gxl"><p class="gxl-lead">${T('script_none', 'You treat new leads like any project, so there’s no script to set up.')}</p></div>`; return; }
-    // The script editor (a prototype beside the map editor): the flow as the script itself, in the wide sheet. What the
+    // The workflow editor (Edit, Map, Preview), in the wide sheet. What the
     // step is about is its title's tooltip, so nothing above the editor takes height.
     const onChange = (definition) => { state.definition = definition; report(); };
-    if (window.FirstMateFlowScriptEditor?.mount && !state.map) {
+    if (window.FirstMateFlowEditor?.mount) {
       // The editor is the whole step: it fills the sheet, its controls sit in the step's title row, Back and Continue
       // float over it. The script is kept as a saved draft (unpublished until Continue) so the assistant can edit it too.
       ctx.setWide?.(true);
@@ -276,9 +276,8 @@ export function mount(el, ctx){
         if (!alive) return;
         // One editor per step: a second mount (the step drawn again) replaces the first, timers and all.
         player?.destroy?.(); player = null;
-        player = window.FirstMateFlowScriptEditor.mount(el.querySelector('[data-editor]'), { definition: flowId ? undefined : flow, flowId, embedded: true, autosaveDraft: !!flowId,
-          toolbarHost: ctx.actions || null, onChange,
-          onSwitchToMap: window.FirstMateFlowEditor?.mount ? (definition) => { state.definition = definition; state.map = true; player?.destroy?.(); drawScript(); } : undefined });
+        player = window.FirstMateFlowEditor.mount(el.querySelector('[data-editor]'), { definition: flowId ? undefined : flow, flowId, embedded: true, autosaveDraft: !!flowId,
+          toolbarHost: ctx.actions || null, onChange });
       };
       const onGuideAction = (event) => {
         if (event.detail?.event !== 'flows.skip_script' || !alive) return;
@@ -290,13 +289,6 @@ export function mount(el, ctx){
       return;
     }
 
-    if (window.FirstMateFlowEditor?.mount) {
-      ctx.setWide?.(true);
-      el.innerHTML = `<div class="gxl">${window.FirstMateFlowScriptEditor ? `<button type="button" class="gxl-btn" data-script-view style="align-self:flex-start"><i class="fas fa-align-left"></i> ${T('script_view', 'Script view')}</button>` : ''}<div data-editor></div></div>`;
-      player = window.FirstMateFlowEditor.mount(el.querySelector('[data-editor]'), { definition: flow, embedded: true, onChange });
-      el.querySelector('[data-script-view]')?.addEventListener('click', () => { player?.destroy?.(); state.map = false; drawScript(); });
-      return;
-    }
     const outcomes = new Map(array(flow.outcomes).map((entry) => [entry.id, entry]));
     const steps = new Map(array(flow.steps).map((entry) => [entry.id, entry]));
     const order = new Map(array(flow.steps).map((entry, index) => [entry.id, index + 1]));

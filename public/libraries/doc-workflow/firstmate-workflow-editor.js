@@ -1390,10 +1390,54 @@
     return syncStepFromDesign(step, constrainWorkflowDesign(document_));
   }
 
+  /**
+   * A call script's definition from the `call` flow it was made as before call scripts were workflows: its pages, words,
+   * questions, answers that go somewhere, rules and outcomes. Null when one of its rules cannot be said about one answer.
+   */
+  function scriptFromFlow(source) {
+    const flow = objectValue(source);
+    const name = firstText(flow.name, 'Call script');
+    const INPUT = { text: 'text', paragraph: 'text', number: 'number', money: 'currency', percent: 'percent', date: 'date', select: 'select', multi: 'multi_select', yes_no: 'boolean', phone: 'text', email: 'text', address: 'text' };
+    const keyOf = (block) => cleanText(block.key || block.id).replace(/[^A-Za-z0-9_]/g, '_');
+    const item = (block, kind) => ({ kind, label: block.label || block.key, ...(block.input === 'paragraph' ? { presentation: { multiline: true } } : {}), writes: `params.${keyOf(block)}`, required: block.required === true,
+      ...(block.placeholder ? { placeholder: block.placeholder } : {}), ...(block.description ? { description: block.description } : {}),
+      ...(arrayValue(block.options).length ? { options: block.options.map((option) => ({ value: String(option.value ?? option.id), label: option.label || String(option.id),
+        ...(option.outcome ? { outcome: option.outcome } : option.to ? { to: option.to } : {}) })) } : {}) });
+    const lines = (block) => block.kind === 'say' || block.kind === 'note' ? (block.text ? [{ say: block.text }] : [])
+      : block.kind === 'ask' ? [{ item: item(block, INPUT[block.input] || 'text') }]
+      : block.kind === 'choice' ? [{ item: item(block, 'select') }]
+      : block.kind === 'group' ? arrayValue(block.blocks).flatMap(lines) : [];
+    const SIGN = { equals: '==', not_equals: '!=', greater_than: '>', less_than: '<' };
+    const literal = (value) => typeof value === 'number' || typeof value === 'boolean' ? String(value) : `'${String(value ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+    const expression = (when) => {
+      const rules = arrayValue(when?.rules), rule = objectValue(rules[0]), key = String(rule.field || '').match(/^answers\.([\w.-]+)$/)?.[1];
+      if (rules.length !== 1 || !key) return '';
+      const path = `params.${key.replace(/[^A-Za-z0-9_]/g, '_')}`;
+      if (rule.operator === 'is_present' || rule.operator === 'is_missing') return `{{ ${rule.operator === 'is_missing' ? '!' : ''}${path} }}`;
+      return SIGN[rule.operator] ? `{{ ${path} ${SIGN[rule.operator]} ${literal(rule.value)} }}` : '';
+    };
+    // The steps in the order a call meets them (from its start), then any it never reaches.
+    const byId = new Map(arrayValue(flow.steps).map((step) => [step.id, step])), order = [];
+    for (let at = flow.start; at && byId.has(at) && !order.includes(at);) { order.push(at); const next = byId.get(at).next; at = typeof next === 'string' ? next : next?.otherwise; }
+    byId.forEach((step, id) => { if (!order.includes(id)) order.push(id); });
+    const to = (id) => byId.has(id) ? id : null;
+    let said = true;
+    const steps = order.map((id, index) => {
+      const from = byId.get(id), step = stepFromLines({ id, title: from.title || '', lines: arrayValue(from.blocks).flatMap(lines) });
+      const branched = arrayValue(from.next?.branches), on = to(branched.length || objectValue(from.next).otherwise !== undefined ? from.next.otherwise : from.next);
+      if (branched.length) step.next = { branches: branched.map((branch) => { const when = expression(branch.when); if (!when) said = false; return { when, to: to(branch.to) }; }), otherwise: on };
+      else if (on !== (order[index + 1] ?? null)) step.next = on;
+      return step;
+    });
+    if (!said) return null;
+    return { schema_version: 1, name, contract: { params: {}, outputs: {} }, steps, ...(arrayValue(flow.outcomes).length ? { outcomes: clone(flow.outcomes) } : {}) };
+  }
+
   global.FMWorkflowEditor = {
     version: 1,
     mount,
     stepFromLines,
+    scriptFromFlow,
     addField,
     ensureMap,
     createFieldNode,

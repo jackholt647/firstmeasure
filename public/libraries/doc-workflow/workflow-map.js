@@ -60,6 +60,7 @@ input.fmwm-title:is(:hover,:focus){border-color:var(--fm-border,#d0d5dd)}.fmwm-m
 .fmwm-rule-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fmwm-rule-pair[data-single]{grid-template-columns:1fr}.fmwm-rule footer{display:flex;justify-content:flex-end;gap:6px}
 .fmwm-rule footer button{height:32px;padding:0 13px;border:1px solid var(--fm-border,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}.fmwm-rule footer .is-primary{border-color:transparent;background:var(--primary,#1570ef);color:var(--on-primary,#fff)}.fmwm-rule footer button[disabled]{opacity:.45;cursor:default}
 @media (pointer:coarse){.fmwm-port{width:44px;height:36px;right:-22px;margin-top:-18px}.fmwm-exit{min-height:34px}}
+html[data-fm-theme="dark"] .fmwm [data-node] input[data-title]:not(:hover,:focus){background-color:transparent!important;border-color:transparent!important}
 @media (prefers-reduced-motion:reduce){.fmwm *{transition:none!important}}
 `;
   function styles() {
@@ -145,12 +146,12 @@ input.fmwm-title:is(:hover,:focus){border-color:var(--fm-border,#d0d5dd)}.fmwm-m
       at.forEach((place, id) => { const card = cardOf(id); if (!card) return; left = Math.min(left, place.x); top = Math.min(top, place.y); right = Math.max(right, place.x + card.offsetWidth); bottom = Math.max(bottom, place.y + card.offsetHeight); });
       return Number.isFinite(left) ? { left, top, right, bottom } : null;
     }
-    function fit(animated) {
+    function fit(animated, all) {
       const box = bounds(), w = el.clientWidth, h = el.clientHeight;
       if (!box || !w || !h) return;
       const pad = narrow() ? 22 : 40, foot = 64, width = box.right - box.left, height = box.bottom - box.top;
       // Whole when it can still be read; otherwise its beginning, at a size that can.
-      const whole = Math.min((w - pad * 2) / width, (h - pad - foot) / height, 1.1), floor = narrow() ? 0.72 : 0.6, k = clamp(Math.max(whole, floor), MIN, MAX), down = narrow();
+      const whole = Math.min((w - pad * 2) / width, (h - pad - foot) / height, 1.1), floor = all ? MIN : narrow() ? 0.72 : 0.6, k = clamp(Math.max(whole, floor), MIN, MAX), down = narrow();
       const start = places.get(graph().start()) || { x: box.left, y: box.top };
       const x = whole >= floor || width * k <= w - pad * 2 ? (w - width * k) / 2 - box.left * k : down ? w / 2 - (start.x + CARD / 2) * k : pad - box.left * k;
       const y = whole >= floor || height * k <= h - pad - foot ? pad + Math.max(0, (h - pad - foot - height * k) / 2) - box.top * k : down ? pad - box.top * k : clamp(h / 2 - (start.y + 60) * k, h - foot - box.bottom * k, pad - box.top * k);
@@ -479,13 +480,16 @@ input.fmwm-title:is(:hover,:focus){border-color:var(--fm-border,#d0d5dd)}.fmwm-m
       const port = event.target.closest('[data-port]');
       if (port) { if (!port.dataset.dragged) portMenu(port, port.closest('[data-node]').dataset.node, port.dataset.port); return; }
       const tool = event.target.closest('[data-tool]')?.dataset.tool, id = selected;
+      // Only to look at: a tap on a card shows what is on it.
+      const seen = !editable && !tool && event.target.closest('[data-node]')?.dataset.node;
+      if (seen) { if (!seen.startsWith('outcome:')) options.open?.(seen); else options.openOutcome?.(seen.slice(8)); return; }
       if (tool === 'open') options.open?.(id);
       else if (tool === 'outcome') options.openOutcome?.(id.slice(8));
       else if (tool === 'branch') branchMenu(event.target.closest('[data-tool]'));
       else if (tool === 'start') change(() => graph().setStart(id));
       else if (tool === 'remove') remove(id);
       const what = event.target.closest('[data-map]')?.dataset.map;
-      if (what === 'in') zoomTo(view.k * 1.25); else if (what === 'out') zoomTo(view.k / 1.25); else if (what === 'fit') fit(true);
+      if (what === 'in') zoomTo(view.k * 1.25); else if (what === 'out') zoomTo(view.k / 1.25); else if (what === 'fit') fit(true, true);
       else if (what === 'add') { const steps = graph().steps(), after = selected && !selected.startsWith('outcome:') ? selected : ''; newPage(after || (graph().kind === 'workflow' ? steps[steps.length - 1].id : ''), after || graph().kind === 'workflow' ? 'next' : undefined); }
       else if (what === 'outcome') editName(`outcome:${change(() => graph().addOutcome())}`);
       else if (what === 'tidy') { change(() => graph().tidy()); setTimeout(() => alive && fit(true), calm() ? 0 : 280); }
