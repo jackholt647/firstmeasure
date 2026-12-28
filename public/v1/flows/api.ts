@@ -26,7 +26,9 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/flows", async (request) => {
     const ctx = await auth(request);
-    return { ok: true, flows: await listFlows(ctx, { includeArchived: query(request, "archived") === "1" }), can_edit: canEditFlows(ctx), templates: canEditFlows(ctx) ? flowTemplates() : [], actions: canEditFlows(ctx) ? flowActions() : [],
+    // `kind`: only these (`call`, `workflow`, `agentic`, comma separated). `compiled=0`: without the flows call scripts made.
+    const kinds = query(request, "kind").split(",").map((kind) => kind.trim()).filter(Boolean);
+    return { ok: true, flows: await listFlows(ctx, { includeArchived: query(request, "archived") === "1", kinds, compiled: query(request, "compiled") !== "0" }), can_edit: canEditFlows(ctx), templates: canEditFlows(ctx) ? flowTemplates() : [], actions: canEditFlows(ctx) ? flowActions() : [],
       ...(canEditFlows(ctx) ? flowLibrary() : {}) };
   });
   // The block kinds and styles (with their parameters) a player, the editor and edit mode draw from.
