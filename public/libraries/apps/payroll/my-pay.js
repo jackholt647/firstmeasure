@@ -279,12 +279,14 @@
         const share = clean(row.share_of?.payee_name), why = share ? t('share_of_group', 'Your share of what {name} earns', { name:share }) : whyOf(row.details, currency) || (title === clean(row.description) ? '' : shortDates(row.description));
         return line({ key:`projected:${row.id}`, title, sub:[why, title.includes(day) ? '' : day].filter(Boolean).join(' \u00b7 '), amount:money(row.amount_cents, currency) });
       };
-      const unresolvedLine = (row, index) => line({ key:`projected-un:${index}`, title:clean(row.project_title) || clean(row.rule_name) || t('work', 'Work'), sub:[clean(row.reason), row.expected_on ? when(row) : ''].filter(Boolean).join(' \u00b7 '), amount:t('not_worked_out_short', 'Not worked out'), tone:'warn' });
+      // The same thing missing on every day of a salary is said once.
+      const unresolvedOnce = [...forecastUnresolved.reduce((same, row) => { const key = [row.rule_id, clean(row.project_title), clean(row.reason)].join('|'); same.set(key, [...(same.get(key) || []), row]); return same; }, new Map()).values()];
+      const unresolvedLine = (rows, index) => line({ key:`projected-un:${index}`, title:clean(rows[0].project_title) || clean(rows[0].rule_name) || t('work', 'Work'), sub:[clean(rows[0].reason), rows.length > 1 ? earningsCount(rows.length) : rows[0].expected_on ? when(rows[0]) : ''].filter(Boolean).join(' \u00b7 '), amount:t('not_worked_out_short', 'Not worked out'), tone:'warn' });
       function forecastHtml(){
         const groups = new Map();
         for (const row of forecast) { const key = clean(row.rule_id) || clean(row.kind); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(row); }
         // Many of one rule (a salary's days) are one line; a few are said one by one.
-        return [...groups].map(([key, rows]) => (rows.length < 8 ? rows.map(forecastLine).join('') : line({ key:`projected-rule:${key}`, title:clean(rows[0].rule_name) || kindLabel(rows[0].kind), sub:earningsCount(rows.length), amount:money(total(rows), currency), more:() => rows.slice(0, 200).map(forecastLine).join('') }))).join('') + forecastUnresolved.map(unresolvedLine).join('');
+        return [...groups].map(([key, rows]) => (rows.length < 8 ? rows.map(forecastLine).join('') : line({ key:`projected-rule:${key}`, title:clean(rows[0].rule_name) || kindLabel(rows[0].kind), sub:earningsCount(rows.length), amount:money(total(rows), currency), more:() => rows.slice(0, 200).map(forecastLine).join('') }))).join('') + unresolvedOnce.map(unresolvedLine).join('');
       }
       const forecastPart = forecast.length || forecastUnresolved.length ? part('projected', t('projected', 'Projected'), forecastHtml(), { tooltip:projectedTip }) : '';
       const heldPart = held.length ? part('held', t('held_for_review', 'Held for review'), held.map((entry) => earning(entry, num(entry.amount_cents), 'held', false)).join(''), { tooltip:heldTip }) : '';

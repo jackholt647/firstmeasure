@@ -3673,9 +3673,27 @@
       const table = h("table", "fmdoc-table");
       table.style.width = "100%";
       table.style.tableLayout = "fixed";
+      // With many columns, each is as wide as its longest word asks for, so words stay whole and headers never overlap.
+      const many = columns.length > 5, tight = columns.length > 9;
+      if (tight) { table.style.fontSize = "7pt"; table.style.setProperty("--fmdoc-table-cell-padding", "3.5pt"); }
+      if (many) {
+        const longest = (text) => Math.max(0, ...cleanText(text).split(/\s+/).map((word) => word.length));
+        const weights = columns.map((column) => {
+          const cells = rows.slice(0, 200).map((row) => cleanText(row && row[column.key]));
+          return 2 + Math.max(4, longest(column.label || column.key) * 1.05, ...cells.map(longest)) + Math.min(40, Math.max(0, ...cells.map((cell) => cell.length))) * 0.2;
+        });
+        const total = weights.reduce((sum, weight) => sum + weight, 0), group = h("colgroup");
+        for (const weight of weights) { const col = h("col"); col.style.width = (weight / total * 100).toFixed(2) + "%"; group.appendChild(col); }
+        table.appendChild(group);
+      }
       const thead = h("thead");
       const headRow = h("tr");
-      for (const column of columns) headRow.appendChild(h("th", null, cleanText(column.label || column.key)));
+      for (const column of columns) {
+        const th = h("th", null, cleanText(column.label || column.key));
+        if (many) th.style.overflowWrap = "anywhere";
+        if (tight) { th.style.fontSize = "5.5pt"; th.style.letterSpacing = "0"; }
+        headRow.appendChild(th);
+      }
       thead.appendChild(headRow);
       table.appendChild(thead);
       const tbody = h("tbody");

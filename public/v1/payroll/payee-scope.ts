@@ -108,7 +108,7 @@ export function scopedUpcoming<T extends JsonObject>(result: T, scope: PayeeScop
     };
   });
   const history = result.history === undefined ? {} : { history: asArray(result.history).map((batch) => scopedBatch(asObject(batch), scope)) };
-  return { ...result, upcoming, ...history, branch_scope: scope.summary };
+  return { ...result, upcoming, owed: asArray(result.owed).filter((row) => scope.visible(asObject(asObject(row).payee))), ...history, branch_scope: scope.summary };
 }
 
 /** A made file holds the people of whoever made it, so someone limited to some branches opens only files made for branches they see. */

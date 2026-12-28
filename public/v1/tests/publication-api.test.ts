@@ -78,6 +78,15 @@ test("publication API shares auth, CSRF, typed dataset actions and project isola
   const anyOrder=await agentTool("platform_search").execute(agentRun,{query:"todos work",kind:"action"});assert.equal((anyOrder as any).closest,undefined);assert.ok((anyOrder as any).matches.some((match:any)=>match.id==="work.todos"||match.id.startsWith("work.todos")));
   const closest=await agentTool("platform_search").execute(agentRun,{query:"work.todos zebra"}) as any;assert.equal(closest.closest,true);assert.ok(closest.matches.length);
   assert.deepEqual((await agentTool("platform_search").execute(agentRun,{query:"zebra"}) as any).matches,[]);
+  // A target without a company is this one, and an id given whole as the export is that provider's export.
+  const own=await agentTool("platform_read").execute(agentRun,{source:{...todoSource,target:{scope:"organization"}}}) as any;assert.equal(own.status,"ready");
+  const wholeId=await agentTool("platform_read").execute(agentRun,{source:{provider:"firstmate",export:"todos.items",target:{scope:"organization"}}}) as any;assert.deepEqual(wholeId.value,own.value);assert.equal(wholeId.source.provider,"todos");
+  // A person named in words is found as the person asking may see them, and a navigation place takes the name.
+  const {findPeople}=await import("../agents/people.js");const [me]=await findPeople(agentRun as any,"publication own");assert.equal(me?.name,"Publication Owner");assert.equal(me?.id,`organization_user:${me?.assignee_id}`);
+  const {navigationTools}=await import("../assistant/navigation.js");const screen={...(agentRun as any),renders:[],input:{ui_context:{navigation:{where:{app:"payroll"},apps:[{id:"payroll",title:"Payroll",places:[{key:"payrollWhy",about:"one person",who:"payee"},{key:"payrollPerson",about:"whose hours",who:"user"}]}]}}}};
+  const goTo=async(place:Record<string,string>)=>await navigationTools[0]!.execute(screen,{target:{app:"payroll",place}}) as any;
+  assert.equal((await goTo({payrollWhy:"Publication Owner"})).target.place.payrollWhy,me!.id);assert.equal((await goTo({payrollPerson:"publication~2026-12-21"})).target.place.payrollPerson,`${me!.assignee_id}~2026-12-21`);
+  assert.equal((await goTo({payrollWhy:"Nobody Here"})).reason,"person_not_found");
   const restrictedSearch=await agentTool("platform_search").execute(restrictedRun,{query:"todos",kind:"data"});
   assert.equal((restrictedSearch as any).matches.length,0);
   await assert.rejects(Promise.resolve().then(()=>agentTool("platform_read").execute(restrictedRun,{source:todoSource})),{code:"agent_data_denied"});

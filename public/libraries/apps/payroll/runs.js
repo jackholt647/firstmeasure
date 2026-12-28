@@ -423,7 +423,8 @@
       if (only) return kindLabel(line.kinds[0][0], data.get('vocabulary'));
       return [...line.kinds.map(([kind, cents]) => `${kindLabel(kind, data.get('vocabulary'))} ${moneyShort(cents, run.currency)}`),
         line.reimbursement ? `${t('reimbursed', 'Reimbursed')} ${moneyShort(line.reimbursement, run.currency)}` : '',
-        line.offCycle + line.clawback ? `\u2212${moneyShort(line.offCycle + line.clawback, run.currency)}` : ''].filter(Boolean).join(' \u00b7 ');
+        line.offCycle ? `${t('already_paid', 'Already paid')} \u2212${moneyShort(line.offCycle, run.currency)}` : '',
+        line.clawback ? `${t('taken_back', 'Taken back')} \u2212${moneyShort(line.clawback, run.currency)}` : ''].filter(Boolean).join(' \u00b7 ');
     }
     /** Why there is no pay run to show, and what to do about it. */
     function nothingHtml(){

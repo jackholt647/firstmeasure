@@ -87,6 +87,12 @@ readers already know, within the caller's branches. It works out no pay. A
 reader that fails is named in `unavailable`, never counted as nothing. The
 header's count, the flags on a run, a person's page and the assistant all read it.
 
+What someone is owed is one figure, the server's (`owedCents` in
+`payroll/earnings.ts`): everything accrued and not paid, corrections included,
+whether or not a pay date takes it. People reads it as `owed` on the dashboard,
+a person's page and My pay as `totals.owed_cents`. A voided run keeps its date,
+which then pays nobody: what it paid shows on the next one.
+
 A named approver is told by `payroll/approval-notice.ts`, a source of the
 platform's attention feed (the top bar and the pinned line in the bell). It is
 read from the pay runs, so it goes when they decide or the run is reopened or

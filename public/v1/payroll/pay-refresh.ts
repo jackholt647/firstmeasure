@@ -12,7 +12,7 @@ import {
 } from "./pay-rules.js";
 import type { PayrollLedgerEntryInput, PayrollPayeeRef } from "./schemas.js";
 import { badRequest } from "../platform/errors.js";
-import { findPayrollLedgerSourceEntries, getPayrollDatabase, nowIso, readPayrollLedgerEntry, voidPayrollLedgerEntry, withPayrollTransaction, type JsonObject } from "./storage.js";
+import { findPayrollLedgerSourceEntries, getPayrollDatabase, listPayrollBatches, nowIso, readPayrollLedgerEntry, voidPayrollLedgerEntry, withPayrollTransaction, type JsonObject } from "./storage.js";
 
 /**
  * Works out what each payee has earned from their pay rules and makes the
@@ -810,13 +810,14 @@ function projectTitles(orgId: string) {
 }
 /**
  * When each difference a preview reports would be paid: the pay schedule that pays that kind of earning for that
- * payee (`resolvePaySchedule`, as the ledger would choose it) and its first pay date on or after today whose cut-off
- * the earning makes. A correction to an earning already in a pay run is paid from now on, so it lands on the next pay
+ * payee (`resolvePaySchedule`, as the ledger would choose it) and its first pay date on or after today that has no pay
+ * run yet and whose cut-off the earning makes: a run already made, or voided, takes nothing more. A correction to an earning already in a pay run is paid from now on, so it lands on the next pay
  * date; one held for review lands on none until someone accepts it.
  */
 export async function withPayDates<T extends PayDifference>(orgId: string, owner: Assignee, differences: T[], kinds: Map<string, string>, asOf = nowIso()) {
   const { payrollEligibleAt, payrollOccurrences } = await import("./schedule.js");
   const today = asOf.slice(0, 10), through = dayOf(utc(today) + 400 * DAY);
+  const taken = new Set((await listPayrollBatches(orgId, { from: today, through, limit: 500, headers_only: true })).map((run) => `${run.schedule_id}|${run.pay_date}`));
   const cache = new Map<string, Promise<Awaited<ReturnType<typeof resolvePaySchedule>>>>(), projectTitle = projectTitles(orgId);
   const out: (T & { pay_date: string; schedule_id: string; schedule_name: string; project_title: string })[] = [];
   for (const entry of differences) {
@@ -830,7 +831,7 @@ export async function withPayDates<T extends PayDifference>(orgId: string, owner
     const chosen = await cache.get(key)!;
     if (!chosen || difference.handling === "hold") { out.push({ ...difference, pay_date: "", schedule_id: chosen?.schedule_id || "", schedule_name: chosen ? text(chosen.schedule.name) : "" }); continue; }
     const at = corrected ? asOf : payrollEligibleAt({ worked_at: `${difference.earned_on}T12:00:00.000Z`, completed_at: `${difference.earned_on}T12:00:00.000Z` }, chosen.timing_basis || text(chosen.schedule.timing_basis));
-    const landing = payrollOccurrences(chosen.schedule, today, through).find((occurrence) => Date.parse(text(occurrence.cutoff_at)) >= Date.parse(at));
+    const landing = payrollOccurrences(chosen.schedule, today, through).find((occurrence) => Date.parse(text(occurrence.cutoff_at)) >= Date.parse(at) && !taken.has(`${chosen.schedule_id}|${text(occurrence.pay_date)}`));
     out.push({ ...difference, pay_date: text(landing?.pay_date), schedule_id: chosen.schedule_id, schedule_name: text(chosen.schedule.name) });
   }
   return out;

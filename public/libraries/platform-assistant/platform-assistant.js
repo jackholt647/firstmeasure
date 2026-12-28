@@ -783,8 +783,12 @@
 
   // A conversation a page holds under its own agent (the Stats page's, the Stats Agent: surface.capability, GP-326)
   // opens where that is on; every other one needs the assistant.
+  // The server wants one of ASSISTANT_PERMISSIONS as well: without it every question would be refused, so it is not offered.
+  const ASSISTANT_PERMISSIONS = ['use_assistant', 'view_projects', 'manage_projects', 'manage_company_settings'];
   function available(){
     try {
+      const mine = window.Portal?.currentUser?.permissions || {};
+      if (!clean(surface.capability) && Object.keys(mine).length && !mine['*'] && !ASSISTANT_PERMISSIONS.some((key) => mine[key])) return false;
       if (window.Portal.can && window.Portal.capabilities?.can) return window.Portal.can(clean(surface.capability) || 'apps.assistant') !== false;
     } catch (_) {}
     return true;

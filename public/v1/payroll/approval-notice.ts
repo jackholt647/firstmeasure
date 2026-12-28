@@ -5,6 +5,7 @@
  */
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { registerAttentionSource } from "../platform/attention.js";
+import { publishRealtimeEvent } from "../platform/realtime.js";
 import { publishAttentionChanged } from "../platform/shell_events.js";
 import { asArray, asObject, cleanText, listPayrollBatches, type JsonObject } from "./storage.js";
 
@@ -40,10 +41,14 @@ export async function payRunApprovalNotices(orgId: string, auth?: PlatformAuthCo
   });
 }
 
-/** The approvers' open pages read the feed again after any step of a run's approval. */
+/** After any step of a run's approval, the approvers' open pages read the feed again, and theirs and the asker's read Payroll again. */
 export async function payRunApprovalChanged(orgId: string, run: JsonObject) {
   const approval = asObject(run.approval), people = [...approversOf(approval), ...approversOf(asObject(approval.prior))];
-  if (people.length) await publishAttentionChanged(orgId, people);
+  if (!people.length) return;
+  await publishAttentionChanged(orgId, people);
+  const askers = [approval, asObject(approval.prior)].map((entry) => cleanText(asObject(entry.submitted_by).user_id)).filter(Boolean);
+  // The step itself is saved: a page that misses this shows it when it next reads.
+  await publishRealtimeEvent({ organization_id: orgId, topic: "published.payroll", user_ids: [...people, ...askers], payload: { action: "payroll.batch.action" } }).catch(() => null);
 }
 
 export function registerPayRunApprovalNotices() {

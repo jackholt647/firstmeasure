@@ -731,7 +731,7 @@
   function appPlaces(appId){
     const params = (root.FirstMateAppsManifest?.apps || []).find((app) => app.id === clean(appId))?.route?.params || {};
     return Object.entries(params).filter(([, schema]) => clean(schema?.about)).slice(0, 12)
-      .map(([key, schema]) => ({ key, about: clean(schema.about).slice(0, 200), ...(Array.isArray(schema.values) ? { values: schema.values.map(clean).slice(0, 24) } : {}) }));
+      .map(([key, schema]) => ({ key, about: clean(schema.about).slice(0, 200), ...(Array.isArray(schema.values) ? { values: schema.values.map(clean).slice(0, 24) } : {}), ...(schema.who ? { who: clean(schema.who) } : {}) }));
   }
   function placeTarget(value){
     const entries = Object.entries(value && typeof value === 'object' ? value : {}).map(([key, item]) => [clean(key), clean(item)]).filter(([key, item]) => key && item);

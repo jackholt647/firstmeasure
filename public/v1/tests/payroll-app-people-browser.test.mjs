@@ -13,8 +13,8 @@ test('payroll people: what each person is owed and can expect, and why', () => w
   for (const [suffix, viewport] of SIZES) {
     const { page, errors, close } = await openApp(browser, 'manager', viewport), phone = suffix === 'phone';
     await show(page, 'payees');
-    // Owed is what undrafted dates collected, unpaid runs hold and no schedule picks up: Ben's reimbursement is the last.
-    await row(page, 'organization_user:ben').getByText('$1,133.00').waitFor();
+    // Owed is the server's figure, the one on their own page: Ben's back pay and unscheduled reimbursement are in it, though no date pays them.
+    await row(page, 'organization_user:ben').getByText('$1,217.00').waitFor();
     await row(page, 'organization_user:ana').getByText('$1,045.00').waitFor();
     await row(page, 'organization_user:carla').getByText('$3,550.00').waitFor();
     // Projected is beside it, and what a rule could not work out is said, never $0.

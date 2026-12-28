@@ -159,6 +159,19 @@ export async function waitingWeeks(orgId: string) {
   return { from: key(monday - 7 * day), through: key(monday + 6 * day) };
 }
 
+/** The closed shifts nobody has decided that started on these days, each shift's day being the one in its own time zone: Sunday evening in Ohio is Monday in UTC. */
+export async function waitingShifts(orgId: string, from: string, through: string) {
+  const zone = await resolveOrganizationTimezone(orgId, "default").catch(() => "UTC") || "UTC", shifted = (day: string, by: number) => new Date(Date.parse(`${day}T00:00:00.000Z`) + by * 86_400_000).toISOString();
+  return (await listCrewTimeShifts(orgId, { from: shifted(from, -1), through: shifted(through, 2), status: "closed", events: false, limit: 10_000 }))
+    .map(asObject).filter((shift) => !["approved", "rejected"].includes(cleanText(shift.approval_status)))
+    .map((shift): JsonObject => ({ ...shift, day: shiftDay(shift, zone) })).filter((shift) => String(shift.day) >= from && String(shift.day) <= through);
+}
+function shiftDay(shift: JsonObject, fallback: string) {
+  const at = new Date(cleanText(shift.clocked_in_at));
+  let parts; try { parts = zonedParts(at, cleanText(asObject(shift.metadata).timezone) || fallback); } catch { parts = zonedParts(at, fallback); }
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).toISOString().slice(0, 10);
+}
+
 /**
  * Approves every shift waiting in some days (none given: the weeks payroll.attention lists), except those the caller keeps back: "approve everyone except shifts over
  * 12 hours" is one operation, not one per shift. A shift waits when it ended and was neither approved nor rejected.
@@ -168,9 +181,8 @@ export async function waitingWeeks(orgId: string) {
 export async function approveWaitingTimesheets(orgId: string, input: { from?: string; through?: string; user_ids?: string[]; except_ids?: string[]; max_hours?: number }, actorUserId: string, manageable: (userId: string) => boolean) {
   const people = new Set(input.user_ids || []), except = new Set(input.except_ids || []);
   const weeks = await waitingWeeks(orgId), from = input.from || weeks.from, through = input.through || weeks.through;
-  const day = (shift: JsonObject) => cleanText(shift.clocked_in_at).slice(0, 10);
-  const all = (await listCrewTimeShifts(orgId, { from: `${from < weeks.from ? from : weeks.from}T00:00:00.000Z`, through: `${through > weeks.through ? through : weeks.through}T23:59:59.999Z`, status: "closed", events: false, limit: 10_000 }))
-    .map(asObject).filter((shift) => !["approved", "rejected"].includes(cleanText(shift.approval_status)))
+  const day = (shift: JsonObject) => String(shift.day);
+  const all = (await waitingShifts(orgId, from < weeks.from ? from : weeks.from, through > weeks.through ? through : weeks.through))
     .filter((shift) => (!people.size || people.has(cleanText(shift.user_id))) && manageable(cleanText(shift.user_id)));
   const waiting = all.filter((shift) => day(shift) >= from && day(shift) <= through);
   const names = new Map((waiting.length ? await listDocuments(orgId, "users") : []).map((row) => [cleanText(row.id), cleanText(asObject(row.data).name || asObject(row.data).email)]));
@@ -224,7 +236,7 @@ const inDays = (value: unknown, from: string, through: string) => {
  *   and a correction the day of what it corrects, not the day it was found);
  * - `owed_cents`: hourly earnings not paid yet, whenever earned: open in the ledger, or in a pay run not paid;
  * - `paid_cents` and `last_paid_on`: what was paid for hours, by pay runs or recorded as paid outside one;
- * - `unresolved`: hourly rules that could not be worked out for them, with the reason ("Set this payee's hourly rate.");
+ * - `unresolved`: hourly rules that could not be worked out for them, with the reason ("Set an hourly rate.");
  * - `worked_out`: whether any hourly rule has been worked out for them at all. False means nothing prices their hours
  *   (no hourly pay set up, or no refresh since), which the screen says rather than showing $0.
  */

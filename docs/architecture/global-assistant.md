@@ -292,9 +292,12 @@ depend on a separate worker being present. Queue claims still prevent duplicate
 execution when a worker or another replica is also draining it.
 
 The shared runtime stops after 16 rounds, 64 tool calls, or repeated identical
-tool batches, whichever comes first. Hitting a limit records a failed run and
+tool batches, whichever comes first. A conversation's 16th round has no tools: it
+is for telling the person what was done and what is left, so work already saved
+is never answered with "was stopped". Another limit records a failed run and
 attempts the agent's revert hook. A run requiring `report_result` fails if the
-model ends without it. Tool calls and outcomes are recorded in the message
+model ends without it; the reply written in the same step as that call ends the
+turn, which saves a round. Tool calls and outcomes are recorded in the message
 trace. The assistant defaults to `gpt-6-luna` with medium reasoning effort;
 `OPENAI_ASSISTANT_AGENT_MODEL` and `OPENAI_ASSISTANT_AGENT_EFFORT` can override
 it operationally.
@@ -710,6 +713,8 @@ A turn is slow for each step it takes and for each long answer it reads. So a ta
 company's, `platform_search` finds every word in any order, reading a how-to brings the input of all it calls
 (`operations`), and `agents/lean.ts` leaves record keeping (repeated snapshots, source ids, empty text) out of the answers
 named there. The page and the API still get everything; a fact a person could ask about is never left out.
+A person's name is enough: `search_platform` finds the company's people, crews and outside companies (type `person`, with
+the `ref` an action takes) as the person asking may see them, and a navigation place that is a person takes the name.
 
 ## Driving the screen
 

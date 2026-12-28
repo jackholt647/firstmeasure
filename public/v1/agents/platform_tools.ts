@@ -30,6 +30,10 @@ You may work across apps through one published catalog, regardless of which app 
 
 ${howToPromptIndex()}`;
 
+/** A data id (`payroll.attention`) as platform_read takes it. */
+const sourceOf = (id: string) => ({ provider: id.slice(0, id.lastIndexOf(".")), export: id.slice(id.lastIndexOf(".") + 1) });
+const dataExport = (id: string) => { const ref = sourceOf(id); return ref.provider ? describeDataProvider(ref.provider)?.exports[ref.export] : undefined; };
+
 function target(value: unknown, orgId: string): TargetRef {
   const raw = asObject(value);
   const scope = cleanText(raw.scope);
@@ -44,7 +48,9 @@ function target(value: unknown, orgId: string): TargetRef {
 function source(value: unknown, orgId: string): SourceRef {
   const raw = asObject(value);
   if (!cleanText(raw.provider) || !cleanText(raw.export)) throw badRequest("agent_source_invalid", "A provider and export are required.");
-  return { ...raw, target: target(raw.target, orgId) } as SourceRef;
+  // An id given whole as the export ({ provider: "firstmate", export: "payroll.attention" }) means that provider's export.
+  const named = !dataExport(`${cleanText(raw.provider)}.${cleanText(raw.export)}`) && dataExport(cleanText(raw.export)) ? sourceOf(cleanText(raw.export)) : {};
+  return { ...raw, ...named, target: target(raw.target, orgId) } as SourceRef;
 }
 
 function permittedSource(run: AgentRun, value: unknown): SourceRef {
@@ -93,10 +99,6 @@ async function discover(run: AgentRun, policy: AccessPolicy, scopes: readonly Ta
   }
   return false;
 }
-
-/** A data id (`payroll.attention`) as platform_read takes it. */
-const sourceOf = (id: string) => ({ provider: id.slice(0, id.lastIndexOf(".")), export: id.slice(id.lastIndexOf(".") + 1) });
-const dataExport = (id: string) => { const ref = sourceOf(id); return ref.provider ? describeDataProvider(ref.provider)?.exports[ref.export] : undefined; };
 
 /**
  * What the steps of a how-to call, ready to use: each published operation once with its input, so following the recipe

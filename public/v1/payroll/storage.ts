@@ -568,7 +568,7 @@ export async function listPayrollEarningsRecords(orgId: string, payeeValues: Pay
   if (through) { paymentConditions.push("b.pay_date<=?"); paymentParams.push(through.slice(0, 10)); }
   paymentParams.push(paymentLimit + 1);
   const paymentRows = (await getPayrollDatabase().prepare(`SELECT i.*, b.schedule_id, b.pay_date, b.period_start, b.period_end,
-      b.status AS batch_status, b.currency AS batch_currency, s.name AS schedule_name
+      b.status AS batch_status, b.currency AS batch_currency, b.metadata_json AS batch_metadata_json, s.name AS schedule_name
     FROM payroll_batch_items i
     JOIN payroll_batches b ON b.id=i.batch_id AND b.organization_id=i.organization_id
     LEFT JOIN payroll_schedules s ON s.organization_id=b.organization_id AND s.id=b.schedule_id
@@ -609,6 +609,7 @@ export async function listPayrollEarningsRecords(orgId: string, payeeValues: Pay
     return {
       ...batchItemView(row),
       batch_status: cleanText(row.batch_status),
+      run_type: runTypeOf(parseJson(row.batch_metadata_json)),
       pay_date: cleanText(row.pay_date),
       period_start: cleanText(row.period_start),
       period_end: cleanText(row.period_end),
@@ -705,6 +706,7 @@ export async function voidPayrollLedgerEntry(orgId: string, entryId: string, met
   }, orgId));
 }
 
+const runTypeOf = (metadata: unknown) => cleanText(asObject(metadata).run_type || "regular");
 function batchView(rowValue: unknown) {
   const row = asObject(rowValue);
   const metadata = asObject(parseJson(row.metadata_json));
@@ -713,7 +715,7 @@ function batchView(rowValue: unknown) {
     pay_date: cleanText(row.pay_date), period_start: cleanText(row.period_start), period_end: cleanText(row.period_end),
     status: cleanText(row.status), currency: cleanText(row.currency || "USD"), total_cents: Number(row.total_cents || 0),
     employee_total_cents: Number(row.employee_total_cents || 0), subcontractor_total_cents: Number(row.subcontractor_total_cents || 0),
-    metadata, run_type: cleanText(metadata.run_type || "regular"), approval: asObject(metadata.approval),
+    metadata, run_type: runTypeOf(metadata), approval: asObject(metadata.approval),
     revision: Number(row.revision || 1), created_by: cleanText(row.created_by),
     created_at: cleanText(row.created_at), updated_at: cleanText(row.updated_at), run_at: cleanText(row.run_at),
     paid_at: cleanText(row.paid_at), voided_at: cleanText(row.voided_at)
@@ -805,6 +807,17 @@ export async function listPayrollBatches(orgId: string, options: JsonObject = {}
   const batches = (await getPayrollDatabase().prepare(`SELECT * FROM payroll_batches WHERE ${conditions.join(" AND ")} ORDER BY pay_date DESC, created_at DESC, id DESC LIMIT ? OFFSET ?`).all(...params)).map(batchView);
   if (options.headers_only === true) return batches.map((batch) => ({ ...batch, items: [] as BatchItem[] }));
   return withPayrollBatchItems(orgId, batches, options.without_entries === true);
+}
+
+/** What every pay run not paid or voided holds for each person not paid in it, as their earnings count it (earnings.ts). */
+export async function listUnpaidRunAmounts(orgId: string) {
+  return (await getPayrollDatabase().prepare(`SELECT i.id, i.payee_type, i.payee_id, i.payee_name, i.worker_type, i.net_cents, b.currency, COUNT(a.id) AS allocation_count, SUM(a.applied_cents) AS allocated_cents
+    FROM payroll_batches b JOIN payroll_batch_items i ON i.batch_id=b.id AND i.organization_id=b.organization_id LEFT JOIN payroll_allocations a ON a.batch_item_id=i.id
+    WHERE b.organization_id=? AND b.status NOT IN ('paid','void') AND i.status<>'paid'
+    GROUP BY i.id, i.payee_type, i.payee_id, i.payee_name, i.worker_type, i.net_cents, b.currency ORDER BY i.id`).all(orgId)).map(asObject).map((row) => ({
+    payee: { type: cleanText(row.payee_type), id: cleanText(row.payee_id), name: cleanText(row.payee_name), worker_type: cleanText(row.worker_type) },
+    currency: cleanText(row.currency || "USD"), amount_cents: Number((Number(row.allocation_count) ? row.allocated_cents : row.net_cents) || 0)
+  }));
 }
 
 export async function readPayrollBatchItem(orgId: string, batchId: string, itemId: string) {

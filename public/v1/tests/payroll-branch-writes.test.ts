@@ -147,7 +147,7 @@ test('payroll writes that name an earning, a run or a file keep to the branches 
     });
 
     await t.test('how one person is paid: their setup, what they are projected to earn, and their classification', async () => {
-      const { schedule } = await setup(), of = (id: string, type = 'organization_user') => ({ type, id });
+      const { schedule, earn } = await setup(), of = (id: string, type = 'organization_user') => ({ type, id });
       await (await import('../payroll/sample-pay-rules.js')).seedSamplePayRules(org, { userId: 'owner' } as any);
       const change = (id: string) => ({ payee: of(id), entries: [{ kind: 'plan', plan_id: 'labor_by_commitment', effective_from: '2026-01-01' }], schedules: [{ effective_from: '2026-01-01', schedule_id: schedule.id }] });
       const terms = { worker_classification: 'employee', payment_terms: { basis: 'net_days', net_days: 7 } };
@@ -176,6 +176,11 @@ test('payroll writes that name an earning, a run or a file keep to the branches 
       assert.ok(await everywhere.act('payroll.projectedEarnings.read', { payee: of('nora') }));
       assert.equal((await everywhere.act('payroll.contractor.worker.update', terms, 'nora')).payment_terms.net_days, 7);
       // Everybody's projections: the action leaves out whom the published data leaves out.
+      // What each person is owed, beside the pay dates.
+      const owed = async (who: typeof alice) => (await who.read('dashboard')).value.owed.map((row: any) => row.payee.id);
+      await earn('kevin', 1000); await earn('nora', 2000);
+      const [hersOwed, allOwed] = [await owed(alice), await owed(owner)];
+      assert.deepEqual([hersOwed.includes('kevin'), hersOwed.includes('nora'), allOwed.includes('nora')], [true, false, true]);
       const paid = async (who: typeof alice) => (await who.act('payroll.projectedEarnings.read')).payees.map((row: any) => row.payee.id).sort();
       assert.deepEqual([(await paid(alice)).includes('nora'), (await paid(owner)).includes('nora')], [false, true]);
     });

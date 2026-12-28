@@ -34,7 +34,10 @@ roles. The browser app is [the Payroll app](../../../docs/architecture/payroll-a
   `payroll.settings.save`) a run is approved by named approvers and made final
   before it is marked run or paid; with it off a run goes draft, run, paid. A
   pay date that already has a run shows that run in the upcoming preview, and
-  newer earnings go to later runs.
+  newer earnings go to later runs. A voided run still holds its date (one run
+  per schedule and date), so the date pays nobody and what it paid is on the
+  next one. `owed` beside the preview is what each payee is owed in all: every
+  accrued cent not paid, corrections included, the same as their earnings.
 - Reimbursements are paid in full: deductions come off earnings only.
 - A **payment made outside a pay run** is a negative accrued entry of the kind
   it paid (`off-cycle.ts`); the next run takes it off, in full up to what that

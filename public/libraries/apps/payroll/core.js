@@ -21,7 +21,7 @@
 
   const SCRIPT_SRC = String(document.currentScript?.src || '');
   /* Raise with every payroll.css or screen file edit, so no browser keeps an old one. */
-  const REV = '20261228-gp743c';
+  const REV = '20261228-gp743d';
 
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -80,9 +80,9 @@
     if (from.slice(0, 4) !== through.slice(0, 4)) return `${dateLabel(from, { year:false })} \u2013 ${dateLabel(through, { year:false })}`;
     try { return new Intl.DateTimeFormat(locale(), { month:'short', day:'numeric' }).formatRange(new Date(`${from}T12:00:00`), new Date(`${through}T12:00:00`)); } catch (_) { return `${dateLabel(from)} \u2013 ${dateLabel(through)}`; }
   }
-  function timeLabel(value){
+  function timeLabel(value, timezone){
     const date = new Date(clean(value));
-    return Number.isFinite(date.getTime()) ? dateFormat({ hour:'numeric', minute:'2-digit' }).format(date) : '';
+    return Number.isFinite(date.getTime()) ? dateFormat({ hour:'numeric', minute:'2-digit', ...(clean(timezone) ? { timeZone:clean(timezone) } : {}) }).format(date) : '';
   }
   function dateTimeLabel(value){ const raw = clean(value); return raw ? `${dateLabel(raw)} ${timeLabel(raw)}` : ''; }
   function money(cents, currency = 'USD'){
@@ -398,7 +398,7 @@
         tell(['attention']);
       },
       /** One read, for code that does not draw it (a menu's list of people). */
-      async once(name){ if (!entry(name).at) await read(name); return entry(name).value; },
+      async once(name){ if (!entry(name).at) await (entry(name).busy || read(name)); return entry(name).value; },
       range(next){ if (next && (next.from !== range.from || next.through !== range.through)) { range = { from:clean(next.from), through:clean(next.through) }; read('dashboard'); } return range; },
       soon(){ if (!held) { clearTimeout(timer); timer = setTimeout(() => self.reload(), 60); } },
       /** While a write of several steps runs (four shifts approved), nothing half done is read or shown: perform reads after. */
@@ -425,7 +425,8 @@
       if (done) toast(done, note);
       return result ?? true;
     } catch (error) {
-      toast(failed || t('not_done', 'That did not work'), clean(error?.message), false);
+      // What a check of the request itself says is for a developer.
+      toast(failed || t('not_done', 'That did not work'), /does not match its declared schema/.test(clean(error?.message)) ? '' : clean(error?.message), false);
       return null;
     } finally {
       data?.hold?.(false);
@@ -735,8 +736,8 @@
         if (!active) inner.setActive?.(false);
         if (pending) { const target = pending; pending = null; inner.show?.(target); }
         tellAssistant();
-        // What a press opens is there before the press: the panels' files come once this screen is drawn and the page is idle.
-        if (options.go) (window.requestIdleCallback || setTimeout)(() => { if (!dead) ['person', ...(ctx.can('view.review') ? ['attention'] : []), ...(ctx.can('view.reports') ? ['export'] : [])].forEach((panel) => view(panel).catch(() => {})); });
+        // What a press opens is there before the press: the panels' files, and the people a form lists, come once this screen is drawn and the page is idle.
+        if (options.go) (window.requestIdleCallback || setTimeout)(() => { if (dead) return; if (ctx.can('runs.ask') || ctx.can('offcycle.record')) ctx.data.once('directory'); ['person', ...(ctx.can('view.review') ? ['attention'] : []), ...(ctx.can('view.reports') ? ['export'] : [])].forEach((panel) => view(panel).catch(() => {})); });
       } catch (error) {
         console.error('[payroll] a screen could not be opened', error);
         if (dead) return;

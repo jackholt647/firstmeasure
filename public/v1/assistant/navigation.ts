@@ -12,6 +12,7 @@ import { SLOT_DECLARATIONS } from "../platform/slots/registry.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asArray, asObject, cleanText, toolError, type JsonObject } from "../agents/util.js";
 import { sanitizeTutorialContext } from "./tutorial.js";
+import { findPeople } from "../agents/people.js";
 
 // A route is a list of places played in order (GP-558). There is no limit on tab or app changes; the bound only stops a
 // runaway reply. A step's own wait is capped so a route cannot hold the screen for minutes.
@@ -20,15 +21,15 @@ const MAX_STEP_WAIT_MS = 60_000;
 const text = (value: unknown, max = 160) => cleanText(value).slice(0, max);
 const list = (value: unknown, max: number) => (Array.isArray(value) ? value : []).slice(0, max);
 
-/** A place inside an app: a route key it declares in the manifest, what it opens and, for a fixed list, its values. */
-type AppPlace = { key: string; about: string; values?: string[] };
+/** A place inside an app: a route key it declares in the manifest, what it opens and, for a fixed list, its values; `who` when it is a person. */
+type AppPlace = { key: string; about: string; values?: string[]; who?: "payee" | "user" };
 type AppEntry = { id: string; app_id?: string; title: string; places?: AppPlace[] };
 const ROUTE_KEY = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 /** Route values by key: short plain text. */
 function placeValues(value: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(asObject(value)).slice(0, 12).map(([key, item]) => [key, text(item, 200)]).filter(([key, item]) => ROUTE_KEY.test(key!) && item));
 }
-const appPlaces = (value: unknown): AppPlace[] => list(value, 12).map(asObject).map((place) => ({ key: text(place.key, 40), about: text(place.about, 200), ...(Array.isArray(place.values) ? { values: list(place.values, 24).map((item) => text(item, 60)).filter(Boolean) } : {}) })).filter((place) => ROUTE_KEY.test(place.key) && place.about);
+const appPlaces = (value: unknown): AppPlace[] => list(value, 12).map(asObject).map((place) => ({ key: text(place.key, 40), about: text(place.about, 200), ...(Array.isArray(place.values) ? { values: list(place.values, 24).map((item) => text(item, 60)).filter(Boolean) } : {}), ...(place.who === "payee" || place.who === "user" ? { who: place.who } : {}) } as AppPlace)).filter((place) => ROUTE_KEY.test(place.key) && place.about);
 /** A Settings category (GP-627): its current name, what it is for, the category it is drawn in, and its sub-tabs. */
 export type SettingsEntry = { id: string; title: string; about?: string; parent?: string; views?: { id: string; title: string }[] };
 /** The app every Settings category lives in. */
@@ -127,6 +128,8 @@ const REASON_TEXT: Record<string, string> = {
   tab_unavailable: "That tab is not in this project window for this person.",
   tray_unavailable: "That tray is not in this project window for this person.",
   place_unavailable: "That app has no such place. Use the keys and values listed under the app's places in ui_context.navigation.apps, exactly as listed.",
+  person_not_found: "Nobody by that name is in this company, or this person may not see them. Say so.",
+  person_unclear: "More than one person has that name: ask which of `people` they mean, by name.",
   settings_unavailable: "That is not a Settings category this person has. Use an id or title from ui_context.navigation.settings, exactly as listed; never guess a name.",
   settings_view_unavailable: "That category has no such sub-tab. Use a view id or title listed under it in ui_context.navigation.settings, or go to the category alone.",
   unknown_slot: "That slot is not declared. Slot ids are listed in docs/architecture/slots.md.",
@@ -233,6 +236,16 @@ async function checkStep(run: AgentRun, ui: NavigationContext, state: RouteState
       if (placeKeys.length) {
         const wrong = placeKeys.find((key) => { const known = app.places?.find((entry) => entry.key === key); return !known || (known.values && !known.values.includes(place[key]!)); });
         if (wrong) return cannot("place_unavailable", { key: wrong, places: app.places || [] });
+        // A person may be named: "Sam Rivera" becomes the id the route takes, so showing someone needs no lookup first.
+        for (const key of placeKeys) {
+          const who = app.places?.find((entry) => entry.key === key)?.who;
+          const [name = "", ...rest] = place[key]!.split("~");
+          if (!who || !/^[^:_]+$/.test(name)) continue;
+          const people = (await findPeople(run, name)).filter((person) => who === "payee" || person.kind === "organization_user");
+          if (!people.length && /\d/.test(name)) continue; // an id with no name behind it is the page's to check
+          if (people.length !== 1) return cannot(people.length ? "person_unclear" : "person_not_found", { key, people: people.slice(0, 8).map((person) => ({ name: person.name, value: who === "user" ? person.assignee_id : person.id })) });
+          place[key] = [who === "user" ? people[0]!.assignee_id : people[0]!.id, ...rest].join("~");
+        }
       }
     } else { appTitle = cleanText(target.app); plan.push(`open ${appTitle}`); }
     // The keys and values are checked again by the page against the app's own route.
@@ -378,7 +391,7 @@ One platform_navigate call is one route, and the reply gets one "Go there" that 
 Add your own waits with a step's wait_ms (how long to stay there before the next step): "wait 3 seconds on Contacts" is wait_ms 3000 on that step. You may also go somewhere, do work there with your tools, and navigate again in a later call of the same reply; it is added to the same route. ui_context.navigation says where the person is now (where), the apps they have (apps), the open project's tabs and trays, Settings' categories with what each is for and their sub-tabs (settings), and how the last navigation ended (last). Only those apps exist for this person: never open one that is not listed. To point at a button without opening anything else, use focus {slot, item_id}; a button you just made in a slot is shown this way.
 
 ### Places inside an app
-Some apps list places in ui_context.navigation.apps: route keys with what each opens and, for a fixed list, its values. To take the person to one (a pay run, a person's pay, a week of Timesheets), use target.place {key: value} with those keys, together with the app. Take ids from what you read with your tools, never from memory. When the app is already open, going to a place in it only changes what it shows.
+Some apps list places in ui_context.navigation.apps: route keys with what each opens and, for a fixed list, its values. To take the person to one (a pay run, a person's pay, a week of Timesheets), use target.place {key: value} with those keys, together with the app. Where a place is a person, their name as the user said it will do: do not look the person up first. Take every other id from what you read with your tools, never from memory. "Show me Sam's pay" is one platform_navigate call: do not read their pay as well unless they asked a question about it. When the app is already open, going to a place in it only changes what it shows.
 
 ### Settings
 Settings is one app with categories (Company, Money, Lead Import, Scheduling, People, Configuration...) and, in some, sub-tabs. ui_context.navigation.settings lists the ones this person has, with their current names, what each is for (about) and their sub-tabs (views). To take them somewhere in Settings, use target.settings {section, view?} with ids from that list: it opens Settings and clicks the category, then the sub-tab. Pick the category from its title and about, never from memory: names change, and an old name sends the person to the wrong place (the lead inbox and lead services are in Lead Import; website forms, booking forms, call scripts and staff workflows are not in Settings but in the Templates app, its Forms section). Name the category exactly as listed in your reply. When nothing listed fits, say so rather than guess.

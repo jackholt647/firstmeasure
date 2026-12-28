@@ -104,6 +104,10 @@ header shows one (a button in `[data-app-header]` whose `data-*-view` or `-tab` 
 through `Portal.navigation`, so the app's route handler opens the place as it does for a link. A place is the whole of
 where to be: a declared key that is not named is cleared.
 
+A key whose value is a person says so with `who` (`payee`: `<type>:<id>`; `user`: the user id). The tool then takes the
+name as well ("Sam Rivera") and puts in the id, looked up as the person asking (`agents/people.ts`): nobody by that name is
+`person_not_found`, more than one `person_unclear` with the names to ask about.
+
 To give an app places, write `about` on its keys. There is no per-app code in the navigator or the tool. Payroll and
 Timesheets do ([payroll app](payroll-app.md)).
 

@@ -3,8 +3,8 @@
  * Payroll's people (GP-743): what everyone paid here is owed, when they are next paid, what they can expect and what is
  * wrong. A row opens that person (person.js).
  *
- * What someone is owed is what undrafted pay dates have collected for them, what unpaid pay runs hold, and what no pay
- * schedule picks up; the same three their own page lists. Projected pay asks every pay rule, so it is read on its own
+ * What someone is owed comes from the server (`owed` on the dashboard read), the same figure their own page shows: this
+ * list never adds it up. The pay dates only say when they are next paid. Projected pay asks every pay rule, so it is read on its own
  * and fills in when it is there.
  */
 (function(){
@@ -34,13 +34,11 @@
           }
           return people.get(id);
         };
-        const owes = (payee, cents, date, currency) => { const found = row(payee); found.owed += num(cents); if (date && num(cents) > 0) found.dates.push(clean(date)); if (clean(currency)) found.currency = clean(currency); return found; };
-        for (const run of arr(ctx.data.get('dashboard')?.upcoming).filter((entry) => !entry.batch)) for (const line of core.runLines({ occurrence:run })) owes(line.payee, line.net, run.pay_date, run.currency);
-        for (const batch of arr(ctx.data.get('batches')).filter((entry) => !['paid', 'void'].includes(clean(entry.status)))) for (const item of arr(batch.items).filter((entry) => clean(entry.status) !== 'paid')) owes(item.payee, item.net_cents, batch.pay_date, batch.currency);
-        for (const item of arr(ctx.data.get('attention')?.items).filter((entry) => entry.payee)) {
-          const found = ['no_schedule', 'reimbursement'].includes(item.kind) ? owes(item.payee, item.amount_cents, '', item.currency) : row(item.payee);
-          found.problems.push(item);
-        }
+        const paidOn = (payee, cents, date, currency) => { const found = row(payee); if (num(cents) > 0) found.dates.push(clean(date)); if (clean(currency)) found.currency = clean(currency); };
+        for (const run of arr(ctx.data.get('dashboard')?.upcoming).filter((entry) => !entry.batch)) for (const line of core.runLines({ occurrence:run })) paidOn(line.payee, line.net, run.pay_date, run.currency);
+        for (const batch of arr(ctx.data.get('batches')).filter((entry) => !['paid', 'void'].includes(clean(entry.status)))) for (const item of arr(batch.items).filter((entry) => clean(entry.status) !== 'paid')) paidOn(item.payee, item.net_cents, batch.pay_date, batch.currency);
+        for (const entry of arr(ctx.data.get('dashboard')?.owed)) { const found = row(entry.payee); found.owed = num(entry.owed_cents); found.currency = clean(entry.currency) || found.currency; }
+        for (const item of arr(ctx.data.get('attention')?.items).filter((entry) => entry.payee)) row(item.payee).problems.push(item);
         for (const entry of arr(ctx.data.get('projected')?.payees)) {
           const found = row({ ...entry.payee, name:entry.payee_name });
           found.projected = num(entry.count) || num(entry.total_cents) ? num(entry.total_cents) : null;
