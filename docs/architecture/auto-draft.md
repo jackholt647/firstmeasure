@@ -214,3 +214,11 @@ corner seen from outside, height above the ground, width and height in feet. Cod
 
 **Blind.** The person's own exterior and measurements of a test property are never given to a model. A roof copy is stripped of walls. The person's roof
 may only be the input when the user picks it, and is labelled as that.
+
+**Footage.** The order's photos (`elevation_photos`) and videos (`exterior_reference_videos`) are one more part of the starting data, `footage`
+(`footage.mjs.php`). A model reads pictures, not video, so the page has `model_tests/stills.php` cut up to 40 stills from each video once, on a web host (the
+worker has no ffmpeg), and hands them to Node (`POST .../houses/:id/stills`, collection `model_test_stills`). Fetching the part then picks at most 16
+pictures: per stretch of a video the sharpest still, sides nobody has seen first, near copies left out, each 1200 px or less (about 1,400 tokens). The drawing
+step has "Footage" (none, 8 or 16) next to the quad view, only on full exteriors, where the page starts on 8. The model is told the
+customer's word for the side, that nothing says which way the front faces, and that positions still come from the pictures from above.
+The pictures show homes and sometimes people: they stay behind staff sign-in and never go into the repository.

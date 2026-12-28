@@ -19,7 +19,7 @@ import { anthropicKey, autoDraftReady, loadPipeline, noteUsage, pipelineFolder }
 import { shouldRunFirstMeasureBackgroundProcessor } from "./background_role.js";
 import { conflict, FirstMeasureError } from "./errors.js";
 import { acquireFirstMeasureLock } from "./locks.js";
-import { dropKeptFiles, fetchFailed, forgetData, keptFor, openCopy, startingData, type Gather, type Needs, type Start } from "./model_test_data.js";
+import { dropKeptFiles, fetchFailed, forgetData, inTurn, keptFor, openCopy, startingData, type Gather, type Needs, type Start } from "./model_test_data.js";
 import { quadImage } from "./quad.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
@@ -270,10 +270,31 @@ export function quadFor(projectId: string, { image = quadImage as (id: string, s
   const forget = () => { if (quads.get(projectId) === making) quads.delete(projectId); }; void making.then((got) => { if (got.missing) forget(); else setTimeout(forget, QUAD_KEPT_MS).unref(); }); return making;
 }
 
+/**
+ * Stills taken from a project's videos (model_tests/stills.php makes them, since only the web hosts have ffmpeg), waiting to be chosen from when the
+ * starting data is fetched. One index per property, and the pictures in batches of their own: never list this collection.
+ */
+const STILLS = "model_test_stills", stillKey = (projectId: string, video: string, n: number) => `${projectId}-${createHash("sha256").update(video).digest("hex").slice(0, 12)}-${n}`;
+const videosOf = (manifest: Json) => list(manifest.exterior_reference_videos).map(record).filter((v) => text(v.file_name));
+export async function stillsOf(projectId: string) {
+  const videos = record((await one(STILLS, projectId)).videos), out: Json[] = [];
+  for (const [file, about] of Object.entries(videos).map(([k, v]) => [k, record(v)] as const)) { const stills: Json[] = []; for (let n = 0; n < Number(about.batches || 0); n++) for (const s of list((await one(STILLS, stillKey(projectId, file, n))).stills).map(record)) stills.push({ at: Number(s.at) || 0, image: Buffer.from(String(s.image), "base64") }); out.push({ file, stills, failed: about.failed ?? null }); }
+  return out;
+}
+/** { file, n, stills } adds a batch. { file, batches } says that was all of them; { file, failed } that there are none, and why. */
+export async function keepStills(projectId: string, body: Json) {
+  const manifest = record(await readManifest(projectId)), file = text(body.file); if (!videosOf(manifest).some((v) => v.file_name === file)) throw bad("That is not a video of this project.");
+  if (body.stills) {
+    const stills = list(body.stills).map(record).map((s) => ({ at: Number(s.at) || 0, image: String(s.image ?? "") })), n = Math.floor(Number(body.n)); if (!(n >= 0 && n < 40) || !stills.length || stills.length > 12 || stills.some((s) => !/^\/9j\/[A-Za-z0-9+/]+=*$/.test(s.image) || s.image.length > 2_000_000)) throw bad("Those stills could not be read.");
+    await saveInternalDocument(STILLS, stillKey(projectId, file, n), { data: { stills } }); return;
+  }
+  await inTurn(`stills-${projectId}`, async () => { const videos = record((await one(STILLS, projectId)).videos); await saveInternalDocument(STILLS, projectId, { data: { videos: { ...videos, [file]: body.failed ? { failed: String(body.failed).slice(0, 300), batches: 0, at: now() } : { batches: Math.min(40, Math.max(0, Math.floor(Number(body.batches) || 0))), at: now() } } } }); });
+}
+
 const appleFor = async () => { const apple = await readAppleKeyStore().catch(() => null); return apple ? { key: apple.key, tile_version: apple.tile_version } : null; };
 /** Makes parts of the starting data in a process of its own, in turn with the other computing. It serves everybody who waits for it, so stopping one attempt does not stop it. */
 const gatherer = (projectId: string, manifest: unknown, bench: Bench, pipeline: Pipeline): Gather => (need, files, keep, lack) => bench(1, async () => {
-  await pipeline.gatherStart!(need, { functions: { read: strictReader(projectId), quad: () => quadFor(projectId, { fresh: true }), keep, lack }, data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: await appleFor(), modules: modules(), start: { files } } }, { limitMs: 6 * 60_000 });
+  await pipeline.gatherStart!(need, { functions: { read: strictReader(projectId), quad: () => quadFor(projectId, { fresh: true }), stills: () => stillsOf(projectId), keep, lack }, data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: await appleFor(), modules: modules(), start: { files } } }, { limitMs: 6 * 60_000 });
 });
 const partTimes = (parts: Json[]) => Object.fromEntries(parts.map((p) => [text(p.part), p])), known = (parts: Json[]) => parts.reduce((s, p) => s + (Number(p.cost_usd) || 0), 0);
 /** What an attempt starts from. One that goes on, or follows up on a drawing, gets the copy that was used before, whatever has been fetched since. */
@@ -467,6 +488,12 @@ export function startModelTests(app: FastifyInstance) {
     const id = text(record(request.params).id), [kept, { starting }, open] = await Promise.all([keptFor(id), one(STATE, "options"), one(OPEN, `data-${id}`)]), copies = Object.values(kept.copies ?? {}).sort((a, b) => b.made_at.localeCompare(a.made_at));
     return { ok: true, data: { supported: Boolean(starting), working: open.id ? (open.forget ? "forgetting" : "fetching") : null, current: kept.current ?? null, copies, missing: kept.missing ?? {}, failed: kept.failed ?? null } };
   });
+  // What was sent with a full exterior order, and which of its videos have had stills taken from them.
+  app.get("/admin/model-tests/houses/:id/stills", async (request) => {
+    const id = text(record(request.params).id), [manifest, index] = await Promise.all([readManifest(id), one(STILLS, id)]), made = record(index.videos);
+    return { ok: true, footage: { photos: list(record(manifest).elevation_photos).length, videos: videosOf(record(manifest)).map((v) => { const m = record(made[text(v.file_name)]); return { file: v.file_name, view: v.view ?? "", ready: Boolean(m.at), failed: m.failed ?? null }; }) } };
+  });
+  app.post("/admin/model-tests/houses/:id/stills", { bodyLimit: 16 * 1024 * 1024 }, async (request) => { await keepStills(text(record(request.params).id), record(request.body)); return { ok: true }; });
   const lineUp = async (id: string, more: Json) => { await readManifest(id); if ((await one(OPEN, `data-${id}`)).id) throw conflict("model_test_data_busy", "It is being fetched already."); await saveInternalDocument(OPEN, `data-${id}`, { data: { id: `data-${id}`, kind: "data", project_id: id, ...more, created_at: now() } }); return { ok: true }; };
   app.post("/admin/model-tests/houses/:id/data", async (request) => lineUp(text(record(request.params).id), record(request.body).again === true ? { again: randomBytes(8).toString("hex") } : {}));
   app.post("/admin/model-tests/houses/:id/data/delete", async (request) => {
