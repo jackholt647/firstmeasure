@@ -15,6 +15,7 @@ const FILES = {
   'texting-setup.js': '../public/libraries/guided-experiences/texting-setup.js',
   'setup-wizard.js': '../public/libraries/setup-wizard/setup-wizard.js',
   'sms-registration.js': '../public/libraries/apps/settings/sms-registration.js',
+  'sms-agreement.js': '../public/libraries/flows/sms-agreement.js',
   'comms-setup.js': '../public/libraries/guided-experiences/comms-setup.js',
   'appointments-setup.js': '../public/libraries/guided-experiences/appointments-setup.js',
 };
