@@ -55,7 +55,8 @@ async function backPayToSettle(orgId: string, input: OffCyclePaymentInput) {
 
 export async function recordOffCyclePayment(orgId: string, value: unknown, actor: Actor) {
   const input = offCyclePaymentInputSchema.parse(value);
-  const today = nowIso().slice(0, 10);
+  // The last day it is anywhere: for someone ahead of UTC today has begun already.
+  const today = new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10);
   if (input.paid_on > today) throw badRequest("off_cycle_payment_future", "Record a payment once it has been made: the day it was paid cannot be in the future.");
   const found = await readAssignee(orgId, input.payee);
   if (!found) throw notFound("off_cycle_payee_not_found", "That payee was not found.");

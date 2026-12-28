@@ -22,9 +22,12 @@ function emptyTotals(): EarningsTotals {
   };
 }
 
+/** Owed is everything accrued and not paid, corrections included: what no pay run holds yet, and what unpaid runs hold. */
+export const owedCents = (accruedCents: number, inPayrollCents: number) => Math.max(0, accruedCents + inPayrollCents);
+
 function finishTotals(totals: EarningsTotals) {
   totals.projected_cents = Math.max(0, totals.projected_cents);
-  totals.owed_cents = Math.max(0, totals.accrued_cents + totals.in_payroll_cents);
+  totals.owed_cents = owedCents(totals.accrued_cents, totals.in_payroll_cents);
   totals.earned_cents = totals.owed_cents + totals.paid_cents;
   return totals;
 }
@@ -251,10 +254,10 @@ export async function myPayExtras(orgId: string, userId: string) {
   if (schedule) {
     const today = new Date().toISOString().slice(0, 10);
     const through = new Date(Date.now() + 400 * 86400000).toISOString().slice(0, 10);
-    // A pay run that has paid them already is not their next one.
+    // A pay run made without them, or that has paid them already, is not their next one, and nobody is paid on a date whose run was voided.
     const runs = await listPayrollBatches(orgId, { schedule_id: scheduleId, from: today, without_entries: true }).catch(() => []);
-    const paid = new Set(runs.filter((run) => run.run_type !== "off_cycle" && run.status !== "void" && (run.status === "paid" || run.items.some((item) => item.status === "paid" && item.payee.type === payee.type && item.payee.id === payee.id))).map((run) => run.pay_date));
-    const occurrence = payrollOccurrences(schedule, today, through).find((entry) => !paid.has(entry.pay_date));
+    const over = new Set(runs.filter((run) => run.status === "void" || (run.run_type !== "off_cycle" && (run.status === "paid" || !run.items.some((item) => item.status !== "paid" && item.payee.type === payee.type && item.payee.id === payee.id)))).map((run) => run.pay_date));
+    const occurrence = payrollOccurrences(schedule, today, through).find((entry) => !over.has(entry.pay_date));
     if (occurrence) next_payment = { pay_date: occurrence.pay_date, schedule_name: cleanText(schedule.name) };
   }
   const names = new Map((await listPayRules(orgId).catch(() => [])).map((rule) => [rule.id, rule.name]));

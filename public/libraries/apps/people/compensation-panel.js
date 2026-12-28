@@ -314,18 +314,21 @@
       return `<div class="pp-comp-bar"><strong${tip(t('divided_tip', 'How what the group earns reaches its members'))}>${esc(t('divided', 'Divided'))}</strong></div>
         <div class="pp-comp-row" data-comp-distribution><span class="pp-comp-name">${esc(t('pay_reaches', 'Pay reaches'))}</span>${selectBox(`data-comp-dist ${disabled} aria-label="${esc(t('pay_reaches', 'Pay reaches'))}"`, options.map(([id, label]) => `<option value="${id}" ${id === value ? 'selected' : ''}>${esc(label)}</option>`).join(''))}<span></span><span></span>${extra}</div>`;
     }
+    /** What one earning is for: the project, or the day or week it covers. */
+    const unitLabel = (difference) => text(difference.project_title) || (/^\d{4}-\d{2}-\d{2}$/.test(text(difference.unit)) ? dayLabel(difference.unit) : text(difference.unit));
     function previewMarkup(){
       const preview = state.preview;
       if (!preview) return '';
       const result = obj(preview.result);
       // A payee preview lists every earning that would post; a default preview lists, per payee, what the change itself moves.
       const lines = who.mode === 'payee'
-        ? arr(result.differences).map((difference) => ({ label:`${ruleName(difference.rule_id)} · ${text(difference.project_title, difference.unit)}`, from:difference.posted_cents, to:difference.target_cents, delta:difference.delta_cents, held:difference.handling === 'hold', pay_date:text(difference.pay_date), schedule:text(difference.schedule_name) }))
-        : arr(result.payees).flatMap((payee) => arr(payee.differences).map((difference) => ({ label:`${text(payee.payee_name, payee.payee?.id)} · ${ruleName(difference.rule_id)} · ${text(difference.project_title, difference.unit)}`, from:difference.without_change_cents, to:difference.target_cents, delta:difference.change_cents, held:difference.handling === 'hold', pay_date:text(difference.pay_date), schedule:text(difference.schedule_name) })));
-      const unresolved = who.mode === 'payee' ? arr(result.unresolved) : arr(result.payees).flatMap((payee) => arr(payee.unresolved));
+        ? arr(result.differences).map((difference) => ({ label:`${ruleName(difference.rule_id)} · ${unitLabel(difference)}`, from:difference.posted_cents, to:difference.target_cents, delta:difference.delta_cents, held:difference.handling === 'hold', pay_date:text(difference.pay_date), schedule:text(difference.schedule_name) }))
+        : arr(result.payees).flatMap((payee) => arr(payee.differences).map((difference) => ({ label:`${text(payee.payee_name, payee.payee?.id)} · ${ruleName(difference.rule_id)} · ${unitLabel(difference)}`, from:difference.without_change_cents, to:difference.target_cents, delta:difference.change_cents, held:difference.handling === 'hold', pay_date:text(difference.pay_date), schedule:text(difference.schedule_name) })));
+      // The same reason for several weeks is said once.
+      const unresolved = [...new Map((who.mode === 'payee' ? arr(result.unresolved) : arr(result.payees).flatMap((payee) => arr(payee.unresolved))).map((entry) => [text(entry.reason), entry])).values()];
       const total = who.mode === 'payee' ? result.total_delta_cents : result.change_cents;
       return `<div class="pp-comp-preview" data-comp-preview>
-        <div><strong>${esc(lines.length ? t('preview_changes', '{count} earnings would change', { count:lines.length }).replace('{count}', lines.length) : t('preview_none', 'No earnings would change'))}</strong>${lines.length ? `<b>${esc(signed(total))}</b>` : ''}</div>
+        <div><strong>${esc(lines.length === 1 ? t('preview_change_one', '1 earning would change') : lines.length ? t('preview_changes', '{count} earnings would change', { count:lines.length }).replace('{count}', lines.length) : t('preview_none', 'No earnings would change'))}</strong>${lines.length ? `<b>${esc(signed(total))}</b>` : ''}</div>
         ${lines.slice(0, 12).map((line) => `<div data-comp-difference><span>${esc(line.label)}: ${esc(money(line.from))} → ${esc(money(line.to))}${line.held ? ` (${esc(t('held', 'held for review'))})` : line.pay_date ? `, ${esc(t('paid_on', 'paid'))} ${esc(dayLabel(line.pay_date))}${line.schedule ? ` ${esc(t('paid_on_schedule', 'on'))} ${esc(line.schedule)}` : ''}` : ''}</span><b>${esc(signed(line.delta))}</b></div>`).join('')}
         ${lines.length > 12 ? `<div><span>${esc(`+${lines.length - 12}`)}</span></div>` : ''}
         ${unresolved.slice(0, 3).map((entry) => `<div data-comp-preview-unresolved><span>${esc(t('not_worked_out', 'Could not be worked out'))}: ${esc(text(entry.reason))}</span></div>`).join('')}
@@ -417,7 +420,9 @@
       // The refusal is a notice, not a failure: `code` tells the modal to stay open and say so plainly.
       if (state.previewKey !== draftKey()) {
         const shown = await preview();
-        throw Object.assign(new Error(shown ? t('check_preview', 'Check what this changes, then save again') : state.status), { code:shown ? 'preview_required' : 'preview_failed' });
+        const result = obj(state.preview?.result), moves = (of) => arr(of.differences).length + arr(of.unresolved).length > 0;
+        // A change that moves nothing has nothing to check: it is saved at once.
+        if (!shown || moves(result) || arr(result.payees).some(moves)) throw Object.assign(new Error(shown ? t('check_preview', 'Check what this changes, then save again') : state.status), { code:shown ? 'preview_required' : 'preview_failed' });
       }
       state.busy = true; state.status = t('saving', 'Saving'); state.statusBad = false; render();
       try {

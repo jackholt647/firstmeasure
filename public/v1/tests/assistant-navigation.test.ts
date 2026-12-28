@@ -307,3 +307,19 @@ test("the tour in the conversation moves with tutorial_go, only to one of its st
   assert.equal(sanitizeTutorialContext({ ...tutorial, step: "gone" })!.step, "intro");
   assert.match(tutorialInstructions, /tutorial_go/);
 });
+
+test("a place that is a person takes a name: one match goes there, several or none are said", async () => {
+  const { matchPeople } = await import("../agents/people.js");
+  const row = (name: string, kind = "organization_user") => ({ id: `${kind}:${name}`, kind, assignee_id: name, name });
+  const rows = [row("Sam Rivera"), row("Samantha Lee"), row("Dana Chen"), row("Chen Siding", "organization_connection")];
+  const names = (query: string) => matchPeople(rows, query).map((found) => found.name);
+  assert.deepEqual(names("sam rivera"), ["Sam Rivera"]); assert.deepEqual(names("Rivera, Sam"), ["Sam Rivera"]);
+  assert.deepEqual(names("sam"), ["Sam Rivera", "Samantha Lee"]); assert.deepEqual(names("Chen"), ["Dana Chen", "Chen Siding"]);
+  assert.deepEqual(names("zoe"), []); assert.deepEqual(names(" "), []);
+  const places = [{ key: "payrollWhy", about: "one person", who: "payee" }, { key: "payrollWeek", about: "a week", who: "anything" }];
+  const ui = { ...NAVIGATION, where: { ...NAVIGATION.where, app: "payroll", project: null }, apps: [{ id: "payroll", app_id: "portal.payroll", title: "Payroll", places }] };
+  assert.deepEqual(sanitizeNavigationContext(ui)!.apps[0]!.places, [places[0], { key: "payrollWeek", about: "a week" }]);
+  // An id goes through as it is.
+  const turn = run(ui), result = await tool.execute(turn, { target: { app: "payroll", place: { payrollWhy: "organization_user:user_1" } } }) as any;
+  assert.equal(result.target.place.payrollWhy, "organization_user:user_1");
+});

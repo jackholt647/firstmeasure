@@ -2,6 +2,7 @@ import type { SqlStore } from "../platform/sql_store.js";
 
 import { badRequest, conflict } from "../platform/errors.js";
 import { payrollEligibleAt, payrollOccurrence, payrollOccurrences } from "./schedule.js";
+import { owedCents } from "./earnings.js";
 import { payrollPayeeType, type PayrollLedgerEntryInput, type PayrollPayeeRef } from "./schemas.js";
 import { chosenClawbackCaps, resolvePaySchedule, type ResolvedPaySchedule } from "./pay-rules.js";
 import {
@@ -13,6 +14,7 @@ import {
   listPayrollBatches,
   listAllPayrollLedgerEntries,
   listPayrollSchedules,
+  listUnpaidRunAmounts,
   nowIso,
   putPayrollEntriesOnSchedule,
   readPayrollBatch,
@@ -332,8 +334,8 @@ export async function upcomingPayroll(orgId: string, options: JsonObject = {}) {
   const through = cleanText(options.through || options.to || isoDate(addDays(today, 90)));
   const includeProjected = options.include_projected !== false && cleanText(options.include_projected) !== "0";
   // Everything open is read once and shared out by schedule: every screen waits for this answer.
-  const [schedules, existingBatches, open] = await Promise.all([
-    listPayrollSchedules(orgId, false), listPayrollBatches(orgId, { from, through, limit: 500 }), listAllPayrollLedgerEntries(orgId, { open_only: true })
+  const [schedules, existingBatches, open, inRuns] = await Promise.all([
+    listPayrollSchedules(orgId, false), listPayrollBatches(orgId, { from, through, limit: 500 }), listAllPayrollLedgerEntries(orgId, { open_only: true }), listUnpaidRunAmounts(orgId)
   ]);
   const caps = clawbackCaps(orgId);
   const bySchedule = new Map<string, typeof open>();
@@ -353,12 +355,12 @@ export async function upcomingPayroll(orgId: string, options: JsonObject = {}) {
       .filter((entry) => cleanText(entry.state) === "accrued" || (includeProjected && cleanText(entry.state) === "projected"))
       .map((entry) => ({ ...entry, remaining_cents: Number(entry.remaining_cents || 0) } as PreviewEntry));
     for (const occurrence of payrollOccurrences(schedule, from, through)) {
-      // A pay date that already has a pay run pays what that run holds; earnings since then go to later runs, so the
-      // preview does not hand them to it.
-      const drafted = existingBatches.find((candidate) => cleanText(candidate.schedule_id) === schedule.id && cleanText(candidate.pay_date) === occurrence.pay_date && cleanText(candidate.status) !== "void");
-      if (drafted) {
-        upcoming.push({ ...occurrence, schedule, batch: drafted, employees: [], subcontractors: [],
-          accrued_total_cents: cleanText(drafted.status) === "paid" ? 0 : Number(drafted.total_cents || 0), projected_additional_cents: 0, forecast_total_cents: cleanText(drafted.status) === "paid" ? 0 : Number(drafted.total_cents || 0) });
+      // A schedule has one pay run per pay date, ever. That run pays what it holds, a voided one nothing, and no other can
+      // be drafted for the date: earnings no run holds go to a later one, so the preview does not hand them to this date.
+      const batch = existingBatches.find((candidate) => cleanText(candidate.schedule_id) === schedule.id && cleanText(candidate.pay_date) === occurrence.pay_date);
+      if (batch) {
+        const total = ["paid", "void"].includes(cleanText(batch.status)) ? 0 : Number(batch.total_cents || 0);
+        upcoming.push({ ...occurrence, schedule, batch, employees: [], subcontractors: [], accrued_total_cents: total, projected_additional_cents: 0, forecast_total_cents: total });
         continue;
       }
       const eligible = entries.filter((entry) => entry.remaining_cents !== 0 && Date.parse(cleanText(entry.eligible_at)) <= Date.parse(occurrence.cutoff_at));
@@ -383,13 +385,12 @@ export async function upcomingPayroll(orgId: string, options: JsonObject = {}) {
           forecast_net_cents: accrued.net_cents + projected.net_cents
         });
       }
-      const batch = existingBatches.find((candidate) => cleanText(candidate.schedule_id) === schedule.id && cleanText(candidate.pay_date) === occurrence.pay_date) || null;
       const employeeItems = items.filter((item) => cleanText(item.worker_type) === "employee");
       const subcontractorItems = items.filter((item) => cleanText(item.worker_type) !== "employee");
       upcoming.push({
         ...occurrence,
         schedule,
-        batch,
+        batch: null,
         employees: employeeItems,
         subcontractors: subcontractorItems,
         accrued_total_cents: items.reduce((sum, item) => sum + Number(asObject(item.accrued).net_cents || 0), 0),
@@ -401,7 +402,23 @@ export async function upcomingPayroll(orgId: string, options: JsonObject = {}) {
   const unassigned = bySchedule.get("") || [];
   if (unassigned.length) diagnostics.push({ code: "unassigned_entries", count: unassigned.length, entry_ids: unassigned.slice(0, 50).map((entry) => entry.id) });
   upcoming.sort((left, right) => cleanText(left.pay_date).localeCompare(cleanText(right.pay_date)) || cleanText(asObject(left.schedule).name).localeCompare(cleanText(asObject(right.schedule).name)));
-  return { from, through, schedules, upcoming, diagnostics };
+  return { from, through, schedules, upcoming, owed: owedByPayee(open, inRuns), diagnostics };
+}
+
+/**
+ * What each payee is owed, as their own earnings say it (`owedCents`): everything accrued and not paid, whichever pay
+ * date takes it, on a schedule or not, and corrections nothing takes off yet. Adding up the pay dates would miss those.
+ */
+function owedByPayee(open: JsonObject[], inRuns: Awaited<ReturnType<typeof listUnpaidRunAmounts>>) {
+  const owed = new Map<string, { payee: PayrollPayeeRef; currency: string; accrued: number; in_runs: number }>();
+  const of = (payee: PayrollPayeeRef, currency: string) => {
+    const key = `${payee.type}:${payee.id}`;
+    if (!owed.has(key)) owed.set(key, { payee, currency, accrued: 0, in_runs: 0 });
+    return owed.get(key)!;
+  };
+  for (const entry of open) if (cleanText(entry.state) === "accrued") of(entryPayee(entry), cleanText(entry.currency || "USD")).accrued += Number(entry.remaining_cents || 0);
+  for (const item of inRuns) of(entryPayee(item), item.currency).in_runs += item.amount_cents;
+  return [...owed.values()].map((row) => ({ payee: row.payee, currency: row.currency, owed_cents: owedCents(row.accrued, row.in_runs) })).filter((row) => row.owed_cents);
 }
 
 /**

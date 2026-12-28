@@ -160,7 +160,7 @@
         const args = previewArgs();
         if (gone || !args) return;
         const mine = ++token;
-        try { const result = await window.PayrollAPI.published.invoke(ctx.orgId, 'payroll.exportTemplate.preview', { ...args, definition, limit:DATED_ROWS.includes(rowsNow()) ? 20 : 12 }, '', false); if (gone || mine !== token) return; preview = result; error = ''; }
+        try { const result = await window.PayrollAPI.published.invoke(ctx.orgId, 'payroll.exportTemplate.preview', { ...args, definition:{ ...definition, name:clean(definition.name) || t('new_file', 'Your own file') }, limit:DATED_ROWS.includes(rowsNow()) ? 20 : 12 }, '', false); if (gone || mine !== token) return; preview = result; error = ''; }
         catch (failure) { if (gone || mine !== token) return; preview = null; error = clean(failure?.message) || t('preview_failed', 'This file cannot be made as it is.'); }
         drawPreview();
       }, delay);
@@ -229,6 +229,7 @@
     return {
       title:draft.id ? clean(template.name) : t('new_file', 'Your own file'),
       async save(button){
+        if (!clean(definition.name)) { el.querySelector('[data-tpl="name"]').focus(); core.toast(t('file_name_needed', 'Enter a name.'), '', false); return; }
         // Back to the list as soon as it is saved, and only the files read again for it: all of Payroll, which perform
         // reads after any change, can take a while.
         await ctx.perform(async () => {
@@ -262,7 +263,8 @@
     };
     // The date inputs are drawn once and then left to themselves (the shared date picker adds its own parts to them).
     const starts = { from:state.from, through:state.through };
-    let editing = null, dead = false, madeTimer = 0;
+    // `drafted`: the pay run just made here, until the list of pay runs has it.
+    let editing = null, dead = false, madeTimer = 0, drafted = null;
     pages.first.innerHTML = '<div class="fmp-x" data-export-list></div>';
     const list = pages.first.firstElementChild;
     const can = { runs:ctx.can('runs.export'), dated:ctx.can('reports.generate'), edit:ctx.can('templates.edit') };
@@ -275,7 +277,7 @@
     /* The pay run asked for: drafted ones have files; a coming one says so and can be drafted here. */
     function run(){
       if (!state.run) return null;
-      const batch = arr(ctx.data.get('batches')).find((entry) => entry.id === state.run);
+      const batch = arr(ctx.data.get('batches')).find((entry) => entry.id === state.run) || (drafted?.id === state.run ? drafted : null);
       if (batch) return { batch, pay_date:batch.pay_date, schedule_id:clean(batch.schedule_id), gone:clean(batch.status) === 'void' };
       const at = state.run.lastIndexOf('~');
       return at > 0 ? { batch:null, schedule_id:state.run.slice(0, at), pay_date:state.run.slice(at + 1) } : null;
@@ -402,7 +404,7 @@
       const it = run();
       const made = await ctx.perform(() => window.PayrollAPI.batches.create(ctx.orgId, { schedule_id:it.schedule_id, pay_date:it.pay_date }), { root:button });
       const id = clean(made?.batch?.id);
-      if (id && !dead) { state.run = id; draw(); }
+      if (id && !dead) { drafted = made.batch; state.run = id; draw(); }
     }
 
     function onClick(event){

@@ -62,9 +62,10 @@
     return !whole ? `${rest}m` : rest ? `${whole}h ${String(rest).padStart(2, '0')}` : `${whole}h`;
   }
   const weekday = (day, width = 'short') => core.dateFormat({ weekday:width }).format(new Date(`${day}T12:00:00`));
+  /** "Dec 21 \u2013 27"; the year only for a week far enough away to be mistaken, once, at its end. */
   function weekLabel(from){
-    const through = addDays(from, 6), sameMonth = from.slice(0, 7) === through.slice(0, 7);
-    return `${dateLabel(from)} \u2013 ${sameMonth && new Date(`${through}T12:00:00`).getFullYear() === new Date().getFullYear() ? Number(through.slice(8)) : dateLabel(through)}`;
+    const through = addDays(from, 6), end = core.dateNear(through);
+    return `${dateLabel(from, { year:false })} \u2013 ${from.slice(0, 7) === through.slice(0, 7) && end === dateLabel(through, { year:false }) ? Number(through.slice(8)) : end}`;
   }
   function distance(meters){
     const miles = /-(US|GB|LR|MM)\b/i.test(clean(core.locale()) || navigator.language || '');
@@ -315,7 +316,7 @@
         ...DAYS.map((index) => { const day = addDays(week, index); return { id:`day${index}`, dynamic:true, label:all ? `${weekday(day)} ${Number(day.slice(8))}` : weekday(day), align:'center', cls:`fmp-ts-cell${all && day === today ? ' today' : ''}`, min:58, width:'minmax(58px,1fr)', priority:0, render:(row) => dayHtml(row, addDays(all ? week : row.week, index), { on:opened?.row === row.id && opened.day === addDays(all ? week : row.week, index) }) }; }),
         { id:'total', label:t('ts_total', 'Total'), type:'number', main:true, sortable:true, min:98, width:'minmax(98px,.9fr)', value:(row) => row.seconds, render:(row) => esc(hm(row.seconds)), total:all ? (rows) => esc(hm(core.sum(rows, (row) => row.seconds))) : null },
         ...(showPay ? [
-          { id:'earned', label:t('ts_earned', 'Earned'), type:'money', sortable:true, priority:6, min:124, tooltip:t('ts_earned_tip_week', 'Approved hours of this week, at their pay rules.'), value:(row) => num(payOf(row.user).earned_cents), render:earnedHtml, total:(rows) => sumOf(rows, 'earned_cents') },
+          { id:'earned', label:t('ts_earned', 'Earned'), type:'money', sortable:true, priority:6, min:124, tooltip:t('ts_earned_tip_week', 'Approved hours of this week, at their pay rules.'), value:(row) => num(payOf(row.user).earned_cents), render:earnedHtml, total:(rows) => (rows.some((row) => notYet(row, payOf(row.user))) && !core.sum(rows, (row) => payOf(row.user).earned_cents) ? `<span class="fmp-muted"${tip(NOT_YET())}>\u2014</span>` : sumOf(rows, 'earned_cents')) },
           { id:'owed', label:t('ts_owed_word', 'Owed'), type:'money', sortable:true, priority:7, min:114, tooltip:t('ts_owed_tip', 'Earned for hours and not paid yet, whenever it was earned.'), value:(row) => num(payOf(row.user).owed_cents), render:owedHtml, total:(rows) => sumOf(rows, 'owed_cents') }
         ] : [])
       ];

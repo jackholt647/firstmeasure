@@ -17,7 +17,7 @@ export const SAMPLE_PAY_RULES = [
     grain: "period" as const, period: "week" as const, kind: "hourly" as const,
     inputs: { shifts: { source: { provider: "payroll", export: "time_shifts" }, date: "clocked_out_at", where: { rules: [mine, { field: "approval_status", operator: "equals", value: "approved" }] } } },
     parameters: { rate_cents: { label: "Hourly rate", type: "cents" as const }, overtime_after_hours: { label: "Weekly hours before overtime", type: "number" as const, default: 40 }, overtime_multiplier: { label: "Overtime multiplier", type: "number" as const, default: 1.5 } },
-    code: `if (!(params.rate_cents > 0)) throw new Error("Set this payee's hourly rate.");
+    code: `if (!(params.rate_cents > 0)) throw new Error("Set an hourly rate.");
 const hours = unit.rows.shifts.reduce((sum, shift) => sum + shift.worked_seconds, 0) / 3600;
 const regular = Math.min(hours, params.overtime_after_hours), overtime = hours - regular;
 const lines = [{ key: "regular", amount_cents: Math.round(regular * params.rate_cents), description: regular.toFixed(2) + " hours", details: { hours: regular, rate_cents: params.rate_cents } }];
@@ -77,7 +77,7 @@ return { amount_cents: Math.round(params.bonus_cents), description: counted.leng
   { id: "salary", name: "Salary", description: "An annual amount earned a day at a time. It reads no data; when it is paid follows the payee's pay schedule.", definition: {
     grain: "period" as const, period: "day" as const, always: true, kind: "salary" as const, inputs: {},
     parameters: { annual_cents: { label: "Annual salary", type: "cents" as const }, weekdays_only: { label: "Earn on weekdays only", type: "boolean" as const, default: false } },
-    code: `if (!(params.annual_cents > 0)) throw new Error("Set this payee's annual salary.");
+    code: `if (!(params.annual_cents > 0)) throw new Error("Set an annual salary.");
 const weekend = unit.period.weekday === 0 || unit.period.weekday === 6;
 if (params.weekdays_only && weekend) return null;
 // Every day of the year earns an equal share; with weekdays only, 260 working days share it.

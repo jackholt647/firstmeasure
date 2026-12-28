@@ -1017,6 +1017,8 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
 
   function assistantAllowed(){
     try {
+      const mine = window.Portal?.currentUser?.permissions || {};
+      if (Object.keys(mine).length && !['*', 'use_assistant', 'view_projects', 'manage_projects', 'manage_company_settings'].some((key) => mine[key])) return false;
       if (window.Portal?.can && window.Portal?.capabilities?.can) return window.Portal.can('apps.assistant') !== false;
     } catch (_) {}
     return true;

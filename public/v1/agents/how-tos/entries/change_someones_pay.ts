@@ -9,8 +9,8 @@ export const changeSomeonesPay: HowToEntry = {
   steps: [
     {
       title: "Find the person and what they are paid now",
-      detail: "When someone is open on screen ui_context names them; otherwise find them by name in payroll.directory (`users`; `resource_groups` and `connections` for groups and outside companies). Then read payroll.pay_setup with target.id \"organization_user:<their id>\". `effective` lists each rule that pays them today with its `params` (amounts in cents: rate_cents 2300 is 23.00 an hour), `entries` is their own setup and `revision` its revision. A parameter that is missing from `params` is what an `unresolved` problem asks for; payroll.pay_rules names every parameter of a rule.",
-      refs: { data: ["payroll.directory", "payroll.pay_setup", "payroll.pay_rules"] }
+      detail: "When someone is open on screen ui_context names them; otherwise find them by name with search_platform (types \"person\"; `ref` is the payee). Then read payroll.pay_setup with target.id \"<ref.type>:<ref.id>\". `effective` lists each rule that pays them today with its `params` (amounts in cents: rate_cents 2300 is 23.00 an hour), `entries` is their own setup and `revision` its revision. A parameter that is missing from `params` is what an `unresolved` problem asks for; payroll.pay_rules names every parameter of a rule.",
+      refs: { data: ["payroll.pay_setup", "payroll.pay_rules"], tools: ["assistant.search_platform"] }
     },
     {
       title: "Save the change from its date",

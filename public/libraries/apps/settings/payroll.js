@@ -1609,7 +1609,14 @@
         begin:(ed) => { ed.form._cadence = cadence; outcome(ed); },
         snapshot:(ed) => { try { return JSON.stringify(schedulePayload(ed.form, existing)); } catch (_) { return JSON.stringify([cadence, controlValue(ed.form, '[data-schedule-name]')]); } },
         click:(ed, button) => { if (onCadenceClick(cadence, button)) changed(ed); },
-        change:(ed, control) => { if (onCadenceChange(cadence, control)) changed(ed); },
+        change:(ed, control) => {
+          if (onCadenceChange(cadence, control)) return changed(ed);
+          // What the box shows is what is saved: a number outside its limits becomes the nearest one here, not on Save.
+          if (control.matches('[data-delay-periods],[data-delay-days],[data-schedule-clawback]')) {
+            const usual = control.matches('[data-schedule-clawback]') ? 100 : 0, kept = clampNumber(control.value === '' ? usual : control.value, 0, Number(control.max), usual);
+            control.value = String(control.matches('[data-schedule-clawback]') ? kept : Math.round(kept));
+          }
+        },
         menu:schedule && schedule.status !== 'archived' ? (ed) => [{ id:'archive', label:t('cfg_archive', 'Archive'), icon:'fa-box-archive', tone:'danger', run:(anchor) => archiveSchedule(ed, schedule, anchor) }] : null,
         async save(ed){
           const payload = schedulePayload(ed.form, existing);

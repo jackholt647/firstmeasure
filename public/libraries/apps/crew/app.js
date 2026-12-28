@@ -50,9 +50,10 @@
     ? fallback
     : (dateValue(value)?.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }) || fallback);
   const durationText = (secondsValue) => {
-    const seconds = Math.max(0, Math.floor(Number(secondsValue) || 0));
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
+    // To the nearest minute, as Payroll and My pay show the same hours.
+    const total = Math.max(0, Math.round((Number(secondsValue) || 0) / 60));
+    const hours = Math.floor(total / 60);
+    const minutes = total % 60;
     return hours ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`;
   };
   const statusError = (error, fallback) => clean(error?.data?.message || error?.message || fallback || 'Something went wrong.');
@@ -450,19 +451,22 @@
       if (shift.overnight) lines.push(['fa-moon', ctsText('cts_overnight', 'Overnight: this shift ends on a later day.'), '']);
       if (r.status === 'open' && r.claimed_out_at) lines.push(['fa-hourglass-half', ctsText('cts_stop_waiting', 'You said you stopped at {time}. Waiting for approval.', { time:timeText(r.claimed_out_at) }), '']);
       else if (r.status === 'open') lines.push(['fa-triangle-exclamation', ctsText('cts_auto_out', 'Clocked out automatically at {time}. Say when you stopped.', { time:timeText(r.recorded_out_at) }), 'bad']);
-      else if (r.status === 'accepted' || r.status === 'approved') lines.push(['fa-check', ctsText('cts_stop_set', 'End time changed to {time}.', { time:timeText(r.decided_out_at || shift.clocked_out_at) }), '']);
+      else if (r.status === 'accepted' || r.status === 'approved') lines.push(['fa-check', ctsText('cts_stop_set', 'End time changed to {time}.', { time:timeText(shift.clocked_out_at || r.decided_out_at) }), '']);
       else if (r.status === 'rejected') lines.push(['fa-comment', ctsText('cts_stop_kept', 'Your stop time was not accepted; it stays {time}. {note}', { time:timeText(r.recorded_out_at), note:clean(r.decision_note) }), 'bad']);
       return lines.map(([icon, text, tone]) => `<div class="cts-note ${tone}"><i class="fas ${icon}" aria-hidden="true"></i>${esc(text)}</div>`).join('');
     };
     // Shifts the clock closed by itself that wait for the person (time clock read: stop_questions).
     const askHtml = () => arr(clock.stop_questions).map((question) => `<section class="crew-card cts-ask"><p>${esc(ctsText('cts_ask_closed', 'Your shift from {day} was clocked out automatically after {hours} hours. When did you stop working?', { day:`${(dateValue(question.clocked_in_at) || new Date()).toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' })} ${timeText(question.clocked_in_at)}`, hours:question.auto_clock_out_hours }))}</p><button type="button" class="crew-btn primary" data-cts-stop="${esc(question.shift_id)}" data-cts-in="${esc(question.clocked_in_at)}" data-cts-out="${esc(question.recorded_out_at)}"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i>${esc(ctsText('cts_say_stop', 'Say when you stopped'))}</button></section>`).join('');
     const rowHtml = (shift) => {
-      const breaks = shiftBreaks(shift);
+      const punched = shiftBreaks(shift), taken = Math.max(0, Number(shift.break_seconds) || 0);
+      // A manager may have set the break: then its length is said, not the punches it no longer matches.
+      const set = closed(shift) && Math.abs(taken - punched.reduce((sum, item) => sum + (item.to ? (Date.parse(item.to) - Date.parse(item.from)) / 1000 : 0), 0)) >= 60;
+      const breaks = set ? [] : punched;
       const actions = crewTimesheetActions.flatMap((list) => { try { return (list(shift) || []).filter((action) => clean(action?.id) && clean(action?.label)); } catch (_) { return []; } });
       const project = clean(obj(shift.project).title);
       const day = dateValue(shift.clocked_in_at);
       return `<div class="cts-shift ${status(shift)}" data-cts-shift="${esc(shift.id)}"><div class="cts-shift-head"><div class="cts-day"><strong>${esc(day ? day.toLocaleDateString([], { weekday:'short' }) : '')}</strong><span>${esc(day ? day.toLocaleDateString([], { month:'short', day:'numeric' }) : '')}</span></div><div class="cts-shift-copy"><strong>${esc(`${timeText(shift.clocked_in_at)} – ${closed(shift) ? timeText(shift.clocked_out_at) : ctsText('cts_now', 'now')}`)}</strong><span>${esc(project || ctsText('cts_general', 'General labor'))}</span></div><div class="cts-shift-end"><strong>${esc(closed(shift) ? durationText(shift.worked_seconds) : '—')}</strong>${pill(shift)}</div></div>
-        ${breaks.length ? `<div class="cts-breaks"><i class="fas fa-mug-hot" aria-hidden="true"></i>${breaks.map((item) => esc(`${timeText(item.from)}–${item.to ? timeText(item.to) : ctsText('cts_now', 'now')}${item.to ? ` (${durationText((Date.parse(item.to) - Date.parse(item.from)) / 1000)})` : ''}`)).join(', ')}</div>` : (closed(shift) ? `<div class="cts-breaks muted">${esc(ctsText('cts_no_break', 'No break'))}</div>` : '')}
+        ${breaks.length ? `<div class="cts-breaks"><i class="fas fa-mug-hot" aria-hidden="true"></i>${breaks.map((item) => esc(`${timeText(item.from)}–${item.to ? timeText(item.to) : ctsText('cts_now', 'now')}${item.to ? ` (${durationText((Date.parse(item.to) - Date.parse(item.from)) / 1000)})` : ''}`)).join(', ')}</div>` : set && taken ? `<div class="cts-breaks"><i class="fas fa-mug-hot" aria-hidden="true"></i>${esc(durationText(taken))}</div>` : (closed(shift) ? `<div class="cts-breaks muted">${esc(ctsText('cts_no_break', 'No break'))}</div>` : '')}
         ${shift.corrected ? `<div class="cts-note"><i class="fas fa-pen" aria-hidden="true"></i>${esc(ctsText('cts_corrected', 'A manager changed the times.'))}</div>` : ''}
         ${stopNoteHtml(shift)}
         ${clean(shift.manager_note) ? `<div class="cts-note ${status(shift) === 'rejected' ? 'bad' : ''}"><i class="fas fa-comment" aria-hidden="true"></i>${esc(clean(shift.manager_note))}</div>` : ''}

@@ -47,9 +47,9 @@
       ],
       submit:async (form) => {
         const [type, ...rest] = clean(form.payee).split(':');
-        const cents = Math.round(Number(String(form.amount).replace(/[^0-9.]/g, '')) * 100);
+        const cents = Math.round(Number(form.amount) * 100);
         if (!type || !rest.length) throw new Error(t('choose_person', 'Choose who was paid.'));
-        if (!Number.isFinite(cents) || cents <= 0) throw new Error(t('amount_positive', 'Enter the amount that was paid.'));
+        if (!Number.isFinite(cents) || cents <= 0 || cents > 1e10) throw new Error(t('amount_positive', 'Enter the amount that was paid.'));
         // The back pay it settles is named only while it is still that person, that kind of pay and all of it.
         settles = !!preset.entry_id && form.payee === who && form.kind === clean(preset.kind) && cents === num(preset.cents);
         return window.PayrollAPI.offCycle.record(ctx.orgId, { payee:{ type, id:rest.join(':') }, kind:form.kind, amount_cents:cents, paid_on:form.paid_on, ...(form.reference ? { reference:form.reference } : {}), ...(form.note ? { note:form.note } : {}), ...(settles ? { entry_id:preset.entry_id } : {}) });
@@ -144,9 +144,9 @@
       const waiting = buckets.find((bucket) => bucket.date && sum(bucket.lines, (row) => row.cents) > 0);
       if (waiting) return waiting.date;
       const schedule = arr(state.setup?.schedule_today).find((row) => row.earning_kind === '*') || arr(state.setup?.schedule_today)[0];
-      // A pay run that has paid them already is not their next one.
-      const paid = (run) => { const batch = arr(ctx.data.get('batches')).find((entry) => clean(entry.id) === clean(run.batch?.id)) || run.batch; return !!batch && (clean(batch.status) === 'paid' || arr(batch.items).some((item) => clean(item.status) === 'paid' && payeeKey(item.payee) === payeeKey(payee))); };
-      return clean(upcoming().find((run) => clean(run.schedule?.id) === clean(schedule?.schedule_id) && clean(run.pay_date) >= dayKey() && !paid(run))?.pay_date);
+      // A pay run made without them, or that has paid them already, is not their next one.
+      const over = (run) => { const batch = arr(ctx.data.get('batches')).find((entry) => clean(entry.id) === clean(run.batch?.id)) || run.batch; return !!batch && (['paid', 'void'].includes(clean(batch.status)) || !arr(batch.items).some((item) => clean(item.status) !== 'paid' && payeeKey(item.payee) === payeeKey(payee))); };
+      return clean(upcoming().find((run) => clean(run.schedule?.id) === clean(schedule?.schedule_id) && clean(run.pay_date) >= dayKey() && !over(run))?.pay_date);
     }
 
     // -- Lines --
@@ -271,8 +271,9 @@
       // A day that has passed is not coming: the work is late.
       const when = (row) => (!row.expected_on ? t('not_scheduled', 'Not scheduled') : clean(row.expected_on).slice(0, 10) < dayKey() ? t('late_since', 'Late since {date}', { date:dateLabel(row.expected_on) }) : dateLabel(row.expected_on));
       const one = (earning) => { const title = clean(earning.project_title) || readable(earning.description) || readable(earning.record_title); return lineHtml({ key:`projected:${earning.id}`, title, cents:num(earning.amount_cents), sub:[clean(earning.share_of?.payee_name) ? t('share_of_name', 'Share of {name}', { name:earning.share_of.payee_name }) : clean(window.FirstMateMyPay?.whyOf?.(earning.details, currency())), title.includes(when(earning)) ? '' : when(earning)].filter(Boolean).join(' \u00b7 ') }); };
+      // The same thing missing on every day of a salary is said once.
       const inside = () => [...groups].map(([key, rows]) => rows.length < GROUP_FROM && groups.size === 1 ? rows.map(one).join('') : lineHtml({ key:`projected-rule:${key}`, title:clean(rows[0].rule_name) || ruleName(key), sub:earningsCount(rows.length), cents:sum(rows, (row) => row.amount_cents), more:() => rows.slice(0, 200).map(one).join('') })).join('')
-        + unresolved.map((row, index) => lineHtml({ key:`projected-un:${index}`, title:clean(row.project_title) || ruleName(row.rule_id), sub:[clean(row.reason), when(row)].filter(Boolean).join(' \u00b7 '), amount:esc(t('not_worked_out_short', 'Not worked out')), tone:'fmp-warn' })).join('');
+        + [...unresolved.reduce((same, row) => { const key = [row.rule_id, clean(row.project_title), clean(row.reason)].join('|'); same.set(key, [...(same.get(key) || []), row]); return same; }, new Map()).values()].map((rows, index) => lineHtml({ key:`projected-un:${index}`, title:clean(rows[0].project_title) || ruleName(rows[0].rule_id), sub:[clean(rows[0].reason), rows.length > 1 ? earningsCount(rows.length) : when(rows[0])].filter(Boolean).join(' \u00b7 '), amount:esc(t('not_worked_out_short', 'Not worked out')), tone:'fmp-warn' })).join('');
       return part({ cents:earnings.length ? num(value.total_cents) : null, amount:earnings.length ? '' : esc(t('not_worked_out_short', 'Not worked out')), tone:earnings.length ? '' : 'fmp-warn', more:inside });
     }
     /** A payment's reference without the day its line already names ("Direct deposit Dec 15" under Dec 15). */
@@ -333,7 +334,7 @@
       page.inert = true;
       shell.appendChild(holder);
       const save = holder.querySelector('[data-editor-save]'), group = record();
-      const handle = window.FirstMatePeople.compensationPanel.mount(holder.querySelector('[data-editor]'), { orgId, branchId:clean(window.__APP?.userBranchId || 'default'), readOnly:false, onDirty:(dirty) => { save.disabled = !dirty; },
+      const handle = window.FirstMatePeople.compensationPanel.mount(holder.querySelector('[data-editor]'), { orgId, branchId:clean(window.__APP?.userBranchId || 'default'), readOnly:false, onDirty:(dirty) => { save.disabled = !dirty; editor && (editor.dirty = dirty); },
         entity:{ kind:payee.type, id:payee.id, key:payeeKey(payee), name:payeeName(who()), ...(isGroup ? { traits:{ has_members:true }, members:arr(group?.members).map((member) => ({ id:clean(member.user_id), name:nameIn(directory().users, member.user_id) })) } : {}) } });
       void holder.offsetWidth;
       holder.classList.add('in');
@@ -356,7 +357,7 @@
         // The first save shows what it changes; the second saves it (compensation-panel.js).
         catch (error) { save.disabled = false; if (error?.code !== 'preview_required') core.toast(t('not_done', 'That did not work'), clean(error?.message), false); else holder.querySelector('[data-comp-preview]')?.scrollIntoView({ block:'nearest', behavior:'smooth' }); }
       });
-      editor = { close, destroy(){ handle?.destroy?.(); holder.remove(); } };
+      editor = { dirty:false, close, destroy(){ handle?.destroy?.(); holder.remove(); } };
     }
 
     // -- Drawing --
@@ -464,6 +465,8 @@
       /** Another part of the same person, asked for by a link. */
       show(next){ if (!clean(next)) return; editor?.close(); landing = clean(next); state.at = TABS[landing] || 'pay'; draw(); },
       context:() => ({ payee_type:payee.type, payee_id:payee.id, person:payeeName(who()), ...(state.report ? { owed:money(state.report.totals?.owed_cents, currency()) } : {}), problems:problemsOf().length, showing:state.at }),
+      unsaved:() => !!editor?.dirty,
+      letGo(){ if (editor) editor.dirty = false; },
       destroy(){ dead = true; clearTimeout(timer); window.removeEventListener('fm:payroll:updated', again); watch.stop(); problems?.destroy(); editor?.destroy(); shell.remove(); }
     };
   }
@@ -471,6 +474,11 @@
   function open(ctx, payee, { tab = '', onClose = null } = {}){
     let inner = null;
     const panel = ctx.panel({ id:`person:${payeeKey(payee)}`, label:t('pay_of', 'Pay of {name}', { name:payeeName(payee) }), width:480,
+      canClose(_reason, self){
+        if (!inner?.unsaved()) return true;
+        ui.discard(self.el.querySelector('[data-sp-close]')).then((yes) => { if (yes) { inner.letGo(); self.close('close'); } });
+        return false;
+      },
       mount(body, self){ inner = draws(body, ctx, payee, { tab, head:(html) => (self || panel)?.header(html) }); return inner; }, onClose });
     return Object.assign(panel, { payee, show:(next) => inner?.show(next), context:() => inner?.context() || {} });
   }

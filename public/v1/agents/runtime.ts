@@ -38,7 +38,7 @@ import { asArray, asObject, cleanText, errorMessage, traceValue, truncateJson, t
 
 const REPORT_RESULT_TOOL: AgentTool = {
   name: "report_result",
-  description: "REQUIRED final call before answering. status 'success': you did what was asked. 'needs_input': you are asking a clarifying question, or you declined or adjusted because of a rule, limit, permission or setting, and nothing broke. 'failed': you tried and could not complete it because of an error; side effects from a failed run are rolled back where possible.",
+  description: "REQUIRED final call. Write your whole reply to the person in the same step, as text before this call: the turn then ends at once and they get it sooner. status 'success': you did what was asked. 'needs_input': you are asking a clarifying question, or you declined or adjusted because of a rule, limit, permission or setting, and nothing broke. 'failed': you tried and could not complete it because of an error; side effects from a failed run are rolled back where possible.",
   parameters: {
     type: "object",
     properties: {
@@ -140,7 +140,7 @@ async function executeLoop(
   run: AgentRun,
   tools: AgentTool[],
   conversation: JsonObject[],
-  options: { maxRounds: number; maxOutputTokens: number; retryOnRetryable: boolean; checkLease?: () => void; maxDurationMs?: number; signal?: AbortSignal }
+  options: { maxRounds: number; maxOutputTokens: number; retryOnRetryable: boolean; checkLease?: () => void; maxDurationMs?: number; signal?: AbortSignal; wrapUp?: boolean }
 ): Promise<LoopOutcome> {
   const actionTurnId = randomUUID();
   const model = definition.model(run);
@@ -158,12 +158,13 @@ async function executeLoop(
   const toolDeclarations = openAIToolDeclarations(tools);
   let previousCallBatch = "";
   let repeatedBatches = 0;
+  let lastWord = false;
   const requestPayload = () => ({
     model: model.model,
     ...(model.effort ? { reasoning: { effort: model.effort } } : {}),
     input: conversation,
     tools: toolDeclarations,
-    tool_choice: "auto" as const,
+    tool_choice: lastWord ? "none" as const : "auto" as const,
     max_output_tokens: options.maxOutputTokens
   });
 
@@ -179,6 +180,9 @@ async function executeLoop(
       break;
     }
     outcome.rounds = round + 1;
+    // The last round is for saying where things stand: work already done must never be answered with "was stopped".
+    lastWord = options.wrapUp === true && round > 0 && round === options.maxRounds - 1;
+    if (lastWord) conversation.push({ role: "system", content: "You have no more tool calls in this turn. Reply to the person now, in plain words: what was done, as the tool results above show it, and what is still left. Claim nothing that no tool result shows. If something is left, offer to go on with it." });
     let result = await requestOpenAIResponse(requestPayload(), { timeoutMs: Math.max(1, Math.min(model.timeoutMs ?? 120_000, maxDurationMs - (Date.now() - startedAt))), signal: options.signal, usage: aiUsage });
     if (!result.ok && options.retryOnRetryable && isRetryableOpenAIStatus(result.status)) {
       result = await requestOpenAIResponse(requestPayload(), { timeoutMs: Math.max(1, Math.min(model.timeoutMs ?? 120_000, maxDurationMs - (Date.now() - startedAt))), signal: options.signal, usage: aiUsage });
@@ -207,6 +211,7 @@ async function executeLoop(
 
     if (!functionCalls.length) {
       outcome.finalText = messageText;
+      if (lastWord && messageText && !outcome.reported) outcome.reported = { status: "needs_input", summary: messageText };
       if (definition.loop?.reportResult !== false && !outcome.reported && !(messageText && definition.loop?.textAnswers?.(run))) outcome.loopError = "The agent ended without reporting a result.";
       break;
     }
@@ -260,6 +265,11 @@ async function executeLoop(
       }
       progress({ kind: "tool_end", name, ok: toolOutput.error === undefined && toolOutput.ok !== false, ...(toolOutput.error !== undefined ? { error: String(traceValue(toolOutput.error, 600)) } : {}), output: toolOutput });
       conversation.push({ type: "function_call_output", call_id: callObject.call_id, output: truncateJson(toolOutput, 80_000) });
+    }
+    // The reply came with the report: nothing is left to ask the model for.
+    if (messageText && outcome.reported && functionCalls.every((call) => ["report_result", SUGGEST_REPLIES_TOOL.name].includes(cleanText(asObject(call).name)))) {
+      outcome.finalText = messageText;
+      break;
     }
     if (pictures.length) conversation.push({ role: "user", content: [{ type: "input_text", text: "Picture(s) returned by the tool call above." }, ...pictures.map((image_url) => ({ type: "input_image", image_url }))] });
   }
@@ -426,6 +436,7 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
       maxRounds,
       maxOutputTokens: loop.maxOutputTokens ?? 8_000,
       retryOnRetryable: loop.retryOnRetryable !== false,
+      wrapUp: true,
       checkLease,
       ...(turn.signal ? { signal: turn.signal } : {})
     });

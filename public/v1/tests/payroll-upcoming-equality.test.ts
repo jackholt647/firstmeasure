@@ -10,10 +10,11 @@ import test from 'node:test';
 const ORG = 'org_upcoming_equality';
 
 test('the upcoming preview says exactly what reading everything again for every pay date said', async (t) => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'payroll-upcoming-'));
-  Object.assign(process.env, { NODE_ENV: 'test', FIRSTMATE_ENV: 'test', PLATFORM_STORAGE_ROOT: root, FIRSTMEASURE_DATABASE_MODE: 'local', FIRSTMEASURE_INDEX_DB_PATH: path.join(root, 'index.sqlite') });
+  const root = await mkdtemp(path.join(os.tmpdir(), 'payroll-upcoming-')), postgres = process.env.TEST_POSTGRES_URL || '';
+  Object.assign(process.env, { NODE_ENV: 'test', FIRSTMATE_ENV: 'test', PLATFORM_STORAGE_ROOT: root }, postgres
+    ? { FIRSTMEASURE_DATABASE_MODE: 'postgres', DATABASE_URL: postgres, POSTGRES_AUTO_MIGRATE: 'false' } : { FIRSTMEASURE_DATABASE_MODE: 'local', FIRSTMEASURE_INDEX_DB_PATH: path.join(root, 'index.sqlite') });
   const core = await import('../platform/storage.js'), store = await import('../payroll/storage.js'), service = await import('../payroll/service.js'), rules = await import('../payroll/pay-rules.js');
-  const { payrollOccurrences } = await import('../payroll/schedule.js');
+  const { payrollOccurrences } = await import('../payroll/schedule.js'), { payrollEarnings } = await import('../payroll/earnings.js');
   const text = (value: unknown) => String(value ?? '').trim(), actor = { userId: 'owner' };
 
   const { payrollPayeeType } = await import('../payroll/schemas.js');
@@ -49,10 +50,10 @@ test('the upcoming preview says exactly what reading everything again for every 
       const entries: any[] = (await store.listAllPayrollLedgerEntries(ORG, { schedule_id: schedule.id, open_only: true }))
         .filter((entry) => text(entry.state) === 'accrued' || (includeProjected && text(entry.state) === 'projected')).map((entry) => ({ ...entry, remaining_cents: Number(entry.remaining_cents || 0) }));
       for (const occurrence of payrollOccurrences(schedule, from, through)) {
-        const same = batches.filter((batch) => text(batch.schedule_id) === schedule.id && text(batch.pay_date) === occurrence.pay_date), drafted = same.find((batch) => text(batch.status) !== 'void');
-        if (drafted) {
-          const total = text(drafted.status) === 'paid' ? 0 : Number(drafted.total_cents || 0);
-          upcoming.push({ ...occurrence, schedule, batch: drafted, employees: [], subcontractors: [], accrued_total_cents: total, projected_additional_cents: 0, forecast_total_cents: total });
+        const run = batches.find((batch) => text(batch.schedule_id) === schedule.id && text(batch.pay_date) === occurrence.pay_date);
+        if (run) {
+          const total = ['paid', 'void'].includes(text(run.status)) ? 0 : Number(run.total_cents || 0);
+          upcoming.push({ ...occurrence, schedule, batch: run, employees: [], subcontractors: [], accrued_total_cents: total, projected_additional_cents: 0, forecast_total_cents: total });
           continue;
         }
         const groups = new Map<string, any[]>();
@@ -66,7 +67,7 @@ test('the upcoming preview says exactly what reading everything again for every 
           const projected = includeProjected ? await previewPayee(schedule, group, true) : { gross_cents: 0, deduction_cents: 0, net_cents: 0, subgroup_totals: {}, entry_count: 0 };
           if (accrued.entry_count || projected.entry_count) items.push({ payee: accrued.payee, worker_type: accrued.worker_type, accrued, projected, forecast_net_cents: accrued.net_cents + projected.net_cents });
         }
-        upcoming.push({ ...occurrence, schedule, batch: same[0] || null, employees: items.filter((item) => item.worker_type === 'employee'), subcontractors: items.filter((item) => item.worker_type !== 'employee'),
+        upcoming.push({ ...occurrence, schedule, batch: null, employees: items.filter((item) => item.worker_type === 'employee'), subcontractors: items.filter((item) => item.worker_type !== 'employee'),
           accrued_total_cents: sum(items, (item) => item.accrued.net_cents), projected_additional_cents: sum(items, (item) => item.projected.net_cents), forecast_total_cents: sum(items, (item) => item.forecast_net_cents) });
       }
     }
@@ -103,7 +104,10 @@ test('the upcoming preview says exactly what reading everything again for every 
 
     const same = async (label: string) => {
       for (const options of [{ from: '2026-07-01', through: '2026-09-20', include_projected: '1' }, { from: '2026-07-01', through: '2026-09-20', include_projected: false }, { from: '2026-08-05', through: '2026-08-20' }]) {
-        const [now, before] = [await service.upcomingPayroll(ORG, options), await reference(options)];
+        const [{ owed, ...now }, before] = [await service.upcomingPayroll(ORG, options), await reference(options)];
+        // What each person is owed is what their own page says, whatever the pay dates and runs hold.
+        const theirs = (await payrollEarnings(ORG, payees.map(({ type, id, name }) => ({ type, id, name })))).earnings.map((report) => [report.subject.id, report.totals.owed_cents]).filter(([, cents]) => cents).sort();
+        assert.deepEqual(owed.map((row: any) => [row.payee.id, row.owed_cents]).sort(), theirs, `${label}: owed`);
         assert.deepEqual(JSON.parse(JSON.stringify(now)), JSON.parse(JSON.stringify(before)), `${label}: ${JSON.stringify(options)}`);
       }
       return (await service.upcomingPayroll(ORG, { from: '2026-07-01', through: '2026-09-20' })).upcoming as any[];
@@ -138,6 +142,83 @@ test('the upcoming preview says exactly what reading everything again for every 
       for (const index of [1, 2, 3]) await store.upsertPayrollLedgerEntry(ORG, { payee: payees[index], schedule_id: '', currency: 'USD', eligible_at: '2026-07-03T12:00:00.000Z', source_event_id: `none-${index}`, kind: 'commission', subgroup: 'commission', amount_cents: 700 * index, state: 'accrued' } as any);
       await same('voided, later earnings, unassigned');
       assert.equal((await service.upcomingPayroll(ORG, { from: '2026-07-01', through: '2026-07-10' })).diagnostics[0]!.count, 3);
+    });
+    await t.test('a voided date pays nobody, and what it paid is on the next date, which drafts exactly what it shows', async () => {
+      const RANGE = { from: '2026-07-01', through: '2026-09-20', include_projected: false };
+      const dates = async (id: string) => (await service.upcomingPayroll(ORG, RANGE)).upcoming.filter((entry: any) => entry.schedule.id === id) as any[];
+      const paid = (entry: any) => [...entry.employees, ...entry.subcontractors].filter((item: any) => item.accrued.gross_cents > 0).map((item: any) => [item.payee.id, item.accrued.gross_cents, item.accrued.deduction_cents, item.accrued.net_cents]).sort();
+      const gross = (entries: any[]) => entries.flatMap(paid).reduce((sum, row: any) => sum + row[1], 0);
+      const draft = async (entry: any) => await service.createPayrollBatch(ORG, { schedule_id: entry.schedule.id, pay_date: entry.pay_date }, 'owner') as any;
+      const voidRun = (id: string) => service.applyPayrollBatchAction(ORG, id, { action: 'void', actor: { user_id: 'owner' } });
+      /** Drafts every date still open, soonest first: each run is what the preview said before it was made. */
+      const draftAll = async (id: string) => {
+        let made = 0;
+        for (;;) {
+          const next = (await dates(id)).find((entry) => paid(entry).length);
+          if (!next) return made;
+          const run = await draft(next); made += 1;
+          assert.deepEqual(run.items.map((item: any) => [item.payee.id, item.gross_cents, item.deduction_cents, item.net_cents]).sort(), paid(next), next.pay_date);
+          assert.equal(run.total_cents, next.accrued_total_cents, next.pay_date);
+        }
+      };
+      // The soonest date voided: all of it is on the next one.
+      const [first, second] = (await dates(other.id)).filter((entry) => paid(entry).length), all = gross(await dates(other.id)), run = await draft(first);
+      await voidRun(run.id);
+      const after = await dates(other.id), empty = after.find((entry) => entry.pay_date === first.pay_date), taker = after.find((entry) => entry.pay_date === second.pay_date);
+      assert.deepEqual([empty.batch.status, paid(empty), empty.accrued_total_cents, empty.projected_additional_cents, empty.forecast_total_cents], ['void', [], 0, 0, 0]);
+      assert.deepEqual([gross([taker]), gross(after)], [gross([first, second]), all], 'nothing is lost between dates');
+      await assert.rejects(draft(first), (error: any) => error.code === 'payroll_batch_exists');
+      await same('the soonest date voided');
+      assert.ok(await draftAll(other.id) > 1);
+      // A later date voided while two earlier ones are still open: they keep theirs, and only the rest moves on.
+      const open = (await dates(weekly.id)).filter((entry) => paid(entry).length), late = await draft(open[2]);
+      assert.equal(gross(await dates(weekly.id)), gross(open.slice(3)), 'a run drafted ahead takes the earlier dates too');
+      await voidRun(late.id);
+      const later = await dates(weekly.id), at = (date: string) => later.find((entry) => entry.pay_date === date);
+      assert.deepEqual([at(open[0].pay_date), at(open[1].pay_date)].map(paid), open.slice(0, 2).map(paid));
+      assert.deepEqual([paid(at(open[2].pay_date)), gross([at(open[3].pay_date)]), gross(later)], [[], gross(open.slice(2, 4)), gross(open)]);
+      await same('a later date voided, two earlier ones open');
+      assert.ok(await draftAll(weekly.id) > 2);
+      await same('everything drafted');
+    });
+    await t.test('owed counts a correction no pay date takes yet, earnings on a retired schedule, and a person paid part of a run', async () => {
+      const post = (id: string, amount: number, extra: any = {}) => store.upsertPayrollLedgerEntry(ORG, { payee: { type: 'organization_user', id, name: id }, schedule_id: monthly.id, currency: 'USD', eligible_at: '2026-07-02T12:00:00.000Z', source_event_id: `owed-${id}-${amount}`, kind: 'hourly', subgroup: 'hourly', amount_cents: amount, state: 'accrued', ...extra } as any);
+      payees.push({ type: 'organization_user', id: 'gus', name: 'gus' }, { type: 'organization_user', id: 'hal', name: 'hal' });
+      const owed = async (id: string) => (await service.upcomingPayroll(ORG, { from: '2026-07-01', through: '2026-09-20' })).owed.find((row) => row.payee.id === id)?.owed_cents;
+      await post('gus', 54_720); await post('gus', -107, { kind: 'adjustment', eligible_at: '2027-02-01T12:00:00.000Z' });
+      assert.equal(await owed('gus'), 54_613);
+      await post('hal', 1_000, { schedule_id: gone.id }); await post('hal', 500, { schedule_id: '' });
+      assert.equal(await owed('hal'), 1_500);
+      const july = (await service.upcomingPayroll(ORG, { from: '2026-07-01', through: '2026-09-20' })).upcoming.find((entry: any) => entry.schedule.id === monthly.id && !entry.batch && entry.employees.some((item: any) => item.payee.id === 'gus')) as any;
+      const run = await service.createPayrollBatch(ORG, { schedule_id: monthly.id, pay_date: july.pay_date }, 'owner') as any;
+      assert.equal(await owed('gus'), 54_613, 'in a run and not paid is still owed');
+      await same('in a run');
+      await store.savePayrollSettings(ORG, { approval_required: false } as any, 'owner');
+      await service.patchPayrollBatchItem(ORG, run.id, run.items.find((item: any) => item.payee.id === 'gus').id, { status: 'paid' });
+      assert.equal(await owed('gus'), undefined, 'paid, and what is to be taken back is not owed to them');
+      await same('one person paid');
+    });
+    await t.test('nothing else says a voided date pays someone, and an extra run is named as one with its payments', async () => {
+      const ivy = { type: 'organization_user', id: 'ivy', name: 'ivy' } as any, { myPayExtras } = await import('../payroll/earnings.js'), { withPayDates } = await import('../payroll/pay-refresh.js');
+      await core.upsertDocument(ORG, 'users', { id: 'ivy', data: { name: 'ivy', status: 'active' } });
+      const often = await make('Every Tuesday', { recurrence: { frequency: 'weekly', weekday: 2 } }), today = new Date().toISOString(), soon = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10);
+      await rules.savePaySetup(ORG, { payee: { type: ivy.type, id: ivy.id }, entries: [], schedules: [{ effective_from: '2020-01-01', schedule_id: often.id }] }, actor);
+      const earn = (id: string) => store.upsertPayrollLedgerEntry(ORG, { payee: ivy, schedule_id: often.id, currency: 'USD', eligible_at: '2026-07-02T12:00:00.000Z', source_event_id: id, kind: 'hourly', subgroup: 'hourly', amount_cents: 9_000, state: 'accrued' } as any);
+      const lands = async () => (await withPayDates(ORG, ivy, [{ rule_id: 'x', handling: 'normal', earned_on: '2026-07-02', project_id: '' } as any], new Map([['x', 'hourly']]), today))[0]!.pay_date;
+      const next = async () => (await myPayExtras(ORG, 'ivy')).next_payment!.pay_date;
+      const [first, second] = payrollOccurrences(often, today.slice(0, 10), soon);
+      assert.deepEqual([await next(), await lands()], [first!.pay_date, first!.pay_date]);
+      await earn('ivy-1');
+      const run = await service.createPayrollBatch(ORG, { schedule_id: often.id, pay_date: first!.pay_date }, 'owner') as any;
+      assert.deepEqual([await next(), await lands()], [first!.pay_date, second!.pay_date], 'she is in the drafted run; what she earns now goes to the one after');
+      await service.applyPayrollBatchAction(ORG, run.id, { action: 'void', actor: { user_id: 'owner' } });
+      assert.deepEqual([await next(), await lands()], [second!.pay_date, second!.pay_date]);
+      await service.createPayrollBatch(ORG, { schedule_id: often.id, pay_date: second!.pay_date }, 'owner');
+      await earn('ivy-2');
+      const extra = new Date(Date.parse(`${second!.pay_date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+      await service.createPayrollBatch(ORG, { schedule_id: often.id, pay_date: extra, run_type: 'off_cycle', reason: 'missed', period_start: '2026-07-01', period_end: '2026-07-05' }, 'owner');
+      const payments = (await payrollEarnings(ORG, [ivy])).earnings[0]!.payments.map((payment: any) => [payment.pay_date, payment.run_type]).sort();
+      assert.deepEqual(payments, [[second!.pay_date, 'regular'], [extra, 'off_cycle']]);
     });
   } finally {
     await (await import('./helpers/platform-fixture.js')).closePlatformFixtureStores();

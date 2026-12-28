@@ -428,6 +428,15 @@ export async function archivePaySplitRule(orgId: string, input: unknown) {
   const parsed = z.object({ id, expected_revision: z.number().int().nonnegative().optional() }).strict().parse(input);
   return archive(orgId, "split", parsed.id, await readPaySplitRule(orgId, parsed.id), parsed.expected_revision);
 }
+/** A rate, amount or number of hours is never below zero, unless the rule itself starts it there. */
+function refuseNegative(rule: PayRule | undefined, set: Record<string, unknown> | undefined) {
+  for (const [name, value] of Object.entries(set || {})) {
+    if (typeof value !== "number" || value >= 0) continue;
+    const declared = (rule?.versions || []).map((version) => version.definition.parameters?.[name]).filter(Boolean);
+    if (declared.some((entry) => typeof entry!.default === "number" && entry!.default < 0)) continue;
+    throw badRequest("pay_parameter_negative", `${declared.at(-1)?.label || name} cannot be less than zero.`);
+  }
+}
 /** The plan as saving this input would leave it, without saving. */
 export async function draftPayPlan(orgId: string, input: unknown, actor: Actor) {
   const parsed = payPlanSaveSchema.parse(input);
@@ -438,6 +447,7 @@ export async function draftPayPlan(orgId: string, input: unknown, actor: Actor) 
     if (!rules.has(ref.rule_id)) throw badRequest("pay_rule_unknown", `Pay rule ${ref.rule_id} does not exist.`);
     if (seen.has(ref.rule_id)) throw badRequest("pay_plan_duplicate_rule", "A plan lists each rule once.");
     seen.add(ref.rule_id);
+    refuseNegative(rules.get(ref.rule_id), ref.params);
   }
   const current = await readRow<Omit<PayPlan, "revision">>(orgId, "plan", planId) as PayPlan | null;
   const version: PayPlanVersion = { effective_from: parsed.effective_from || today(), rules: parsed.rules, entered_at: nowIso(), entered_by: actor.userId };
@@ -456,7 +466,7 @@ export async function archivePayPlan(orgId: string, input: unknown) {
 type EntryInput = z.infer<typeof paySetupEntrySchema>;
 /** Checks entries against the rules and plans that exist and stamps who entered each new or changed one, and when. */
 async function stampEntries(orgId: string, input: EntryInput[], actor: Actor, current: PaySetupEntry[]): Promise<PaySetupEntry[]> {
-  const rules = new Set((await listPayRules(orgId)).map((rule) => rule.id));
+  const rules = new Map((await listPayRules(orgId)).map((rule) => [rule.id, rule]));
   const plans = new Set((await listPayPlans(orgId)).map((plan) => plan.id));
   const previous = new Map(current.map((entry) => [entry.id, entry]));
   const entries = input.map((entry) => {
@@ -467,6 +477,7 @@ async function stampEntries(orgId: string, input: EntryInput[], actor: Actor, cu
     if (entry.kind === "override" && !entry.params && !entry.replacement_rule_id) throw badRequest("pay_setup_override_empty", "An override changes parameters or names a replacement rule.");
     const entryId = contentHash(entry).slice(0, 16);
     const kept = previous.get(entryId);
+    if (!kept && entry.kind !== "plan") refuseNegative(rules.get(entry.kind === "override" && entry.replacement_rule_id || entry.rule_id), "params" in entry ? entry.params : undefined);
     return { ...entry, id: entryId, entered_at: kept?.entered_at || nowIso(), entered_by: kept?.entered_by || actor.userId } as PaySetupEntry;
   });
   if (new Set(entries.map((entry) => entry.id)).size !== entries.length) throw badRequest("pay_setup_duplicate", "The same entry appears twice.");

@@ -17,7 +17,6 @@
  */
 import { listOrganizationConnections } from "../connections/storage.js";
 import { listDocuments } from "../platform/storage.js";
-import { listCrewTimeShifts } from "../workforce/crew_storage.js";
 import { listAssignmentGroups } from "../workforce/storage.js";
 import { finalizedWorkToPay } from "./finalized-work.js";
 import { listPayReview, listUnresolvedPay } from "./pay-refresh.js";
@@ -25,7 +24,7 @@ import { listPayRules, PAY_VOCABULARY_LABELS } from "./pay-rules.js";
 import { listPayrollBills } from "./payables.js";
 import type { PayeeScope } from "./payee-scope.js";
 import { asObject, cleanText, listAllPayrollLedgerEntries, type JsonObject } from "./storage.js";
-import { waitingWeeks } from "./timesheets.js";
+import { waitingShifts, waitingWeeks } from "./timesheets.js";
 
 /** Worst first: what stops someone being paid, then what changes what they are paid, then what is only untidy. */
 export const ATTENTION_KINDS = ["unresolved", "end_time", "shifts", "held", "back_pay", "finalized", "reimbursement", "no_schedule", "bill"] as const;
@@ -46,7 +45,7 @@ export type AttentionItem = {
   at: string;
   /** Only the kinds that have them: held (before, after), shifts (from, through, worked_seconds), end_time (the shift's times and revision). */
   before_cents?: number; after_cents?: number; from?: string; through?: string; worked_seconds?: number;
-  clocked_in_at?: string; recorded_out_at?: string; claimed_out_at?: string; revision?: number; project_id?: string;
+  clocked_in_at?: string; recorded_out_at?: string; claimed_out_at?: string; time_zone?: string; revision?: number; project_id?: string;
 };
 export type AttentionOptions = { from?: string; through?: string; kind?: string; payee_type?: string; payee_id?: string };
 
@@ -84,8 +83,7 @@ async function reviewItems(orgId: string, ruleNames: () => Promise<Map<string, s
 /** The shifts Timesheets calls "Needs approval": ended, and neither approved nor rejected. One with an open end time is settled first. */
 async function shiftItems(orgId: string, options: AttentionOptions) {
   const window = await waitingWeeks(orgId), from = cleanText(options.from) || window.from, through = cleanText(options.through) || window.through;
-  const rows = (await listCrewTimeShifts(orgId, { from: `${from}T00:00:00.000Z`, through: `${through}T23:59:59.999Z`, status: "closed", events: false, limit: 10_000 }))
-    .map(asObject).filter((shift) => !["approved", "rejected"].includes(cleanText(shift.approval_status)));
+  const rows = await waitingShifts(orgId, from, through);
   const people = new Map<string, AttentionItem>(), endTimes: AttentionItem[] = [];
   for (const shift of rows) {
     const userId = cleanText(shift.user_id), payee = { type: "organization_user", id: userId, name: "" };
@@ -93,7 +91,7 @@ async function shiftItems(orgId: string, options: AttentionOptions) {
     if (cleanText(review.status) === "open") {
       endTimes.push(item({ id: `end_time:${cleanText(shift.id)}`, kind: "end_time", payee, title: "End time to settle", reason: cleanText(review.claimed_out_at) ? "Forgot to clock out and said when they stopped" : "Clocked out automatically",
         ref: { type: "timesheet", id: cleanText(shift.id) }, at: cleanText(shift.clocked_in_at), clocked_in_at: cleanText(shift.clocked_in_at), recorded_out_at: cleanText(review.recorded_out_at || shift.clocked_out_at), claimed_out_at: cleanText(review.claimed_out_at),
-        project_id: cleanText(shift.project_id), revision: Number(shift.revision || 1) }));
+        time_zone: cleanText(asObject(shift.metadata).timezone), project_id: cleanText(shift.project_id), revision: Number(shift.revision || 1) }));
       continue;
     }
     const known = people.get(userId);

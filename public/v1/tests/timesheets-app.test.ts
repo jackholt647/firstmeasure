@@ -105,7 +105,7 @@ test("timesheets work without Payroll: approve shifts, read what the pay rules m
     // A rate nobody set is unresolved, never zero.
     await act("payroll.paySetup.save", { payee: { type: "organization_user", id: "ana" }, entries: [{ kind: "plan", plan_id: "hourly_staff", effective_from: "2026-01-01" }] });
     await refresh("ana");
-    assert.deepEqual((await pay()).ana.unresolved.map((item: any) => item.reason), ["Set this payee's hourly rate."]);
+    assert.deepEqual((await pay()).ana.unresolved.map((item: any) => item.reason), ["Set an hourly rate."]);
 
     // Without Pay for hours the hours are still managed, and pay is not offered.
     await saveCapabilityValues(ORG, { "timesheets.hours_pay": false });

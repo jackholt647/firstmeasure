@@ -215,7 +215,7 @@
       if (options.restoreFocus !== false && previous?.isConnected && result !== 'outside') previous.focus?.();
       leave(panel);
       // The second press of a double click belongs to the button that closed this, not to what stood behind it.
-      if (result !== 'outside' && result !== 'escape') { window.addEventListener('click', secondPress, true); setTimeout(() => window.removeEventListener('click', secondPress, true), 500); }
+      if (result !== 'outside' && result !== 'escape') ['mousedown', 'click'].forEach((name) => { window.addEventListener(name, secondPress, true); setTimeout(() => window.removeEventListener(name, secondPress, true), 500); });
       options.onClose?.(result);
     };
     const onDown = (event) => { if (!panel.contains(event.target) && !anchor.contains(event.target)) close('outside'); };

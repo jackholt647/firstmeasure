@@ -60,6 +60,7 @@
 .fmp-person-name{display:grid;min-width:0}
 .fmp-person-name>b{overflow:hidden;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
 .fmp-person-name>small{overflow:hidden;color:var(--fm-text-3,#667085);font-size:11.5px;text-overflow:ellipsis;white-space:nowrap}
+.fmdg.card .fmp-person-name>small{white-space:normal}
 
 /* State, and something wrong. */
 .fmp-status{display:inline-flex;align-items:center;gap:6px;color:var(--fm-text-2,#344054);font-size:12px;font-weight:650;white-space:nowrap}
@@ -577,6 +578,7 @@ button.fmp-p-line-head:hover .fmp-p-line-name>b{color:var(--primary-readable,#d9
 .fmp-p-editor{display:flex;flex-direction:column;min-height:100%;background:var(--fm-surface,#fff);opacity:0;transform:translateX(12%);transition:transform .28s var(--fmp-ease),opacity .2s ease}
 .fmp-p-editor.in{opacity:1;transform:none}
 .fmp-p-editor-body{flex:1;padding:6px 20px 20px}
+.fmp-p-editor [data-comp-preview]{scroll-margin-bottom:72px}
 .fmp-p-editor-foot{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--fm-border,#e4e7ec);background:var(--fm-surface,#fff)}
 .fmp-p-editor :is(.pp-comp-row,.pp-comp-seg button){background:var(--fm-surface,#fff)}
 .fmp-p-editor .pp-comp{gap:12px;font-size:13px}

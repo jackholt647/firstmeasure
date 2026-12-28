@@ -184,7 +184,7 @@ test("the sample pay rules price the real time clock, projects and labor commitm
     // No hourly rate has been set for Ben, and one commitment has unpriced lines: both are reported, neither is paid as zero.
     assert.equal(await total("ben", "hourly"), 0);
     const reasons = first.payees.flatMap((entry) => entry.unresolved.map((item) => item.reason)).sort();
-    assert.deepEqual(reasons, ["Set this payee's hourly rate.", "This commitment has 2 line(s) with no rate."]);
+    assert.deepEqual(reasons, ["Set an hourly rate.", "This commitment has 2 line(s) with no rate."]);
 
     await save(ben, [{ kind: "plan", plan_id: "hourly_staff", effective_from: "2026-01-01" }, { kind: "plan", plan_id: "inside_sales", effective_from: "2026-01-01" }, { kind: "override", rule_id: "hourly_time_clock", params: { rate_cents: 2500 }, effective_from: "2026-01-01" }]);
     const second = await engine.refreshOrganizationEarnings(ORG, { context, asOf });

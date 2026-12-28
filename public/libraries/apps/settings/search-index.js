@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "cbfec28b8b4952acb82fdc00c19611299449ece585c286e73597cbf5a295dd28"
+      "00430ad7c915811c88c1d592bed358945cc1c26a69cfe223ab549851b49a2cbe"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -28,7 +28,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/compensation-panel.js",
-      "d5aa7536acdaae034f1424e3e2dc8becf31a57171732d12f960193aa12bbd9dd"
+      "5e2f24d42d300791fb61ae2a33c6a0a76c30cea65d444c4f73eb521b848980c9"
     ],
     [
       "libraries/apps/people/departments-page.js",
@@ -88,7 +88,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/people-kit.js",
-      "c8a69e811ce0c7e0d21369054c73e2c7cb393a6a0cee40a95bf0ccd868e1f0d7"
+      "d9958b3773929cb6bfadb4af8c1a843427af2e1f8f37c731a15529cec7b8f9e0"
     ],
     [
       "libraries/apps/people/people-lists.js",
@@ -124,7 +124,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/connections.js",
-      "4f9753b160062b02f98061e87ca967d8c37569f065ef13153da87f4a1f16a049"
+      "4c6bad866ed0dbede4248ee770e1bdc56d7dd00fe2c6c064404a3ef304d87348"
     ],
     [
       "libraries/apps/settings/contacts.js",
@@ -132,7 +132,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/crm.js",
-      "e350616d177ec21a080ad4eeea41869a4de58813c0bbd5be884af7d2d4be1fb1"
+      "ed55aec4033b2dee16c8b1f6b7b831ae35e3a5cbbc0bf7371141706affc14082"
     ],
     [
       "libraries/apps/settings/domains.js",
@@ -156,7 +156,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/payroll.js",
-      "5afe5539deef05210664841c4b808a0a4bd4a33e042ab0fd1d432b9996094cb2"
+      "55d198078dc5f58acab7d0e23063089acb57bda48391502b5325daab548084fc"
     ],
     [
       "libraries/apps/settings/platform-billing.js",
@@ -5856,46 +5856,6 @@ window.FirstMateSettingsIndex = {
       "title": "%",
       "description": "",
       "kind": "control",
-      "selector": "[data-param-type=\"loose\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Advanced settings Timezone and clawback limits",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Advanced: the formula",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Advanced: the formula Run once per earning line. It returns each member's weight, not money.",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Clawback cap / check %",
-      "description": "",
-      "kind": "control",
       "selector": "[data-schedule-clawback=\"\"]"
     },
     {
@@ -5903,37 +5863,17 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Collection",
+      "title": "Archive",
       "description": "",
       "kind": "control",
-      "selector": "[data-in=\"source\"]"
+      "selector": ""
     },
     {
       "section": "payroll",
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Condition",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-c=\"operator\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Date field",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-in=\"date\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Date to count from",
+      "title": "Counting from",
       "description": "",
       "kind": "control",
       "selector": "[data-cadence-anchor=\"\"]"
@@ -5943,10 +5883,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Days before",
+      "title": "Custom",
       "description": "",
       "kind": "control",
-      "selector": "[data-in=\"window_days\"]"
+      "selector": "[data-cadence-custom=\"\\31 \"]"
     },
     {
       "section": "payroll",
@@ -5963,90 +5903,40 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Default",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-p=\"default\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Default recognition",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-schedule-timing=\"\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Delay — periods",
-      "description": "One period is common for weekly payroll.",
-      "kind": "control",
-      "selector": "[data-delay-periods=\"\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
       "title": "Description",
       "description": "",
       "kind": "control",
-      "selector": "[data-plan=\"description\"]"
+      "selector": "[data-fm_dynamic=\"description\"]"
     },
     {
       "section": "payroll",
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Earned-date field",
-      "description": "The field of the one-per-row input holding the day the earning was earned. A row without it has not been earned yet.",
-      "kind": "control",
-      "selector": "[data-rule=\"earned_at\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Earning type",
+      "title": "Duplicate",
       "description": "",
       "kind": "control",
-      "selector": "[data-rule=\"kind\"]"
+      "selector": ""
     },
     {
       "section": "payroll",
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Effective from",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-plan=\"effective_from\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "End field",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-in=\"window_end\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Equals the earning's",
+      "title": "Equals the earning’s",
       "description": "",
       "kind": "control",
       "selector": "[data-m=\"token\"]"
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Every",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-cadence-unitfm_dynamic=\"\"]"
     },
     {
       "section": "payroll",
@@ -6063,10 +5953,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Extra delay — days",
+      "title": "Every week",
       "description": "",
       "kind": "control",
-      "selector": "[data-delay-days=\"\"]"
+      "selector": "[data-cadence-preset=\"weekly\"]"
     },
     {
       "section": "payroll",
@@ -6083,10 +5973,30 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "How conditions combine",
+      "title": "Formula",
       "description": "",
       "kind": "control",
-      "selector": "[data-in=\"match\"]"
+      "selector": "[data-split=\"code\"]"
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Friday before",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-cadence-adjust=\"previous_weekday\"]"
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "From",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-when-from=\"\"]"
     },
     {
       "section": "payroll",
@@ -6103,40 +6013,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "If a paid earning goes down",
+      "title": "Kinds of pay",
       "description": "",
-      "kind": "control",
-      "selector": "[data-correction-decrease=\"\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "If a paid earning goes up",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-correction-increase=\"\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Kind",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-p=\"type\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Label people see",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-p=\"label\"]"
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "payroll",
@@ -6146,7 +6026,7 @@ window.FirstMateSettingsIndex = {
       "title": "Last day",
       "description": "",
       "kind": "control",
-      "selector": ""
+      "selector": "[data-cadence-day=\"-\\31 \"]"
     },
     {
       "section": "payroll",
@@ -6154,7 +6034,7 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
       "title": "Member field",
-      "description": "The field naming the member ( organization_user:<id> ) a row is about. Rows about anyone who did not share the earning are left out.",
+      "description": "",
       "kind": "control",
       "selector": "[data-in=\"member\"]"
     },
@@ -6163,7 +6043,37 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Monthly",
+      "title": "Monday after",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-cadence-adjust=\"next_weekday\"]"
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Name",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-fm_dynamic=\"name\"]"
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Numbers it asks for",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Once a month",
       "description": "",
       "kind": "control",
       "selector": "[data-cadence-preset=\"monthly\"]"
@@ -6173,28 +6083,8 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Most rows it may read",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-in=\"limit\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Name in the formula",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-in=\"name\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
       "title": "One earning per row",
-      "description": "Other inputs arrive whole as shared .",
+      "description": "",
       "kind": "control",
       "selector": "[data-in=\"primary\"]"
     },
@@ -6204,7 +6094,7 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
       "title": "Only rows that touch the earned day",
-      "description": "A row is in when the span from its start to its end touches the window. With an end field each row also carries the exact seconds inside it.",
+      "description": "",
       "kind": "control",
       "selector": "[data-in=\"window_on\"]"
     },
@@ -6223,10 +6113,30 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
+      "title": "Pay days",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
       "title": "Pay every period",
-      "description": "Even when no input has a row in it, as a salary does.",
+      "description": "",
       "kind": "control",
       "selector": "[data-rule=\"always\"]"
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Pay plans",
+      "description": "",
+      "kind": "control",
+      "selector": ""
     },
     {
       "section": "payroll",
@@ -6252,10 +6162,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Payroll setup",
+      "title": "Payroll settings",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "[data-key=\"title\"]"
     },
     {
       "section": "payroll",
@@ -6264,158 +6174,48 @@ window.FirstMateSettingsIndex = {
       "source": "libraries/apps/settings/payroll.js",
       "title": "Pays",
       "description": "",
-      "kind": "control",
-      "selector": "[data-rule=\"grain\"]"
+      "kind": "heading",
+      "selector": "[data-key=\"pays\"]"
     },
     {
       "section": "payroll",
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Period",
-      "description": "Earned on the period's last day, once that day is over.",
-      "kind": "control",
-      "selector": "[data-rule=\"period\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Plan name",
+      "title": "Quarters",
       "description": "",
       "kind": "control",
-      "selector": "[data-plan=\"name\"]"
+      "selector": "[data-cadence-quarterfm_dynamic=\"\"]"
     },
     {
       "section": "payroll",
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Project field",
-      "description": "Carries the row's project onto the earning.",
-      "kind": "control",
-      "selector": "[data-rule=\"project\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Published by",
+      "title": "Splits",
       "description": "",
       "kind": "control",
-      "selector": "[data-in=\"provider\"]"
+      "selector": ""
     },
     {
       "section": "payroll",
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Quarters fall on",
+      "title": "Starts",
       "description": "",
       "kind": "control",
-      "selector": "[data-cadence-quarter=\"\"]"
+      "selector": "[data-fm_dynamic=\"effective_from\"]"
     },
     {
       "section": "payroll",
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Row field",
+      "title": "That day",
       "description": "",
       "kind": "control",
-      "selector": "[data-m=\"field\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Rule name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-rule=\"name\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Schedule name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-schedule-name=\"\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Split rule name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-split=\"name\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Start field",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-in=\"window_start\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Start from version",
-      "description": "The form is filled from this version. Saving never changes it unless the dates match.",
-      "kind": "control",
-      "selector": "[data-pay-base=\"\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Starting",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-when-from=\"\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "The window starts",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-in=\"window_from\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Timezone",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-schedule-timezone=\"\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Timezone for period boundaries",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-rule=\"timezone\"]"
+      "selector": "[data-cadence-adjust=\"none\"]"
     },
     {
       "section": "payroll",
@@ -6432,16 +6232,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Unit",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-cadence-unit=\"\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
       "title": "Value",
       "description": "",
       "kind": "control",
@@ -6452,50 +6242,30 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Weekday",
-      "description": "Remove",
-      "kind": "control",
-      "selector": "[data-cadence-position-weekday=\"\"]"
+      "title": "What it reads",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "payroll",
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Weekly",
+      "title": "Which rows",
       "description": "",
       "kind": "control",
-      "selector": "[data-cadence-preset=\"weekly\"]"
+      "selector": "[data-in=\"whereJson\"]"
     },
     {
       "section": "payroll",
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Weeks start on",
+      "title": "Who is paid on which",
       "description": "",
-      "kind": "control",
-      "selector": "[data-rule=\"week_starts\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "When a pay day lands on a weekend",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-cadence-adjust=\"\"]"
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
-      "title": "Which one",
-      "description": "Remove",
-      "kind": "control",
-      "selector": "[data-cadence-nth=\"\"]"
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "people",
@@ -6551,6 +6321,16 @@ window.FirstMateSettingsIndex = {
       "section": "people",
       "tab": "People",
       "view": "",
+      "source": "libraries/apps/people/compensation-panel.js",
+      "title": "Add pay",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-comp-add-rule=\"\"]"
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "",
       "source": "libraries/apps/people/pay-sheets-list.js",
       "title": "Add pay sheet",
       "description": "",
@@ -6596,16 +6376,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-comp-add-plan=\"\"]"
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Add rule",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-add-rule=\"\"]"
     },
     {
       "section": "people",
@@ -7100,6 +6870,16 @@ window.FirstMateSettingsIndex = {
     {
       "section": "people",
       "tab": "People",
+      "view": "",
+      "source": "libraries/apps/people/compensation-panel.js",
+      "title": "Custom",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-comp-mode=\"override\"]"
+    },
+    {
+      "section": "people",
+      "tab": "People",
       "view": "subcontractors",
       "source": "libraries/apps/people/companies-page.js",
       "title": "Days",
@@ -7116,6 +6896,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-worker-days=\"\"]"
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "",
+      "source": "libraries/apps/people/compensation-panel.js",
+      "title": "Default",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-comp-mode=\"inherit\"]"
     },
     {
       "section": "people",
@@ -7476,16 +7266,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Inherit",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-mode=\"inherit\"]"
     },
     {
       "section": "people",
@@ -7851,6 +7631,16 @@ window.FirstMateSettingsIndex = {
       "section": "people",
       "tab": "People",
       "view": "",
+      "source": "libraries/apps/people/compensation-panel.js",
+      "title": "Not paid",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-comp-mode=\"remove\"]"
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "",
       "source": "libraries/apps/people/pay-sheets-editor.js",
       "title": "Not set",
       "description": "",
@@ -7946,16 +7736,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-perm-filter=\"overrides\"]"
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Override",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-mode=\"override\"]"
     },
     {
       "section": "people",
