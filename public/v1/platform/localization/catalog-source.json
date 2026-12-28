@@ -16826,7 +16826,15 @@
     "text_none": "No text is written yet, so none is sent.",
     "on_my_way_text": "“I’m on my way” text",
     "on_my_way_tip": "Sent when whoever goes taps “I’m on my way”. Placeholders:",
-    "reschedule_words_tip": "The portal and email use the grey words until you write your own. Texts are sent only in words you write."
+    "reschedule_words_tip": "The portal and email use the grey words until you write your own. Texts are sent only in words you write.",
+    "sms_review_sent_title": "What goes to the carriers",
+    "sms_review_change_wording": "Change wording",
+    "sms_review_not_loaded": "This couldn’t load.",
+    "sms_review_retry": "Try again",
+    "m_ba84599d22236c": {
+      "message": "Add {v1}",
+      "format": "icu"
+    }
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -24604,7 +24612,12 @@
     "off_cycle_entries_paid": "Some of the chosen earnings are already recorded as paid outside a pay run.",
     "payroll_batch_empty": "Nobody has anything to be paid on this date.",
     "time_shift_too_long": "A shift cannot be longer than 24 hours. Check the day.",
-    "invalid_quad_image": "Choose all, north, south, east or west."
+    "invalid_quad_image": "Choose all, north, south, east or west.",
+    "model_test_running": "Stop its attempts first.",
+    "model_test_data_busy": "It is being fetched already.",
+    "model_test_data_used": "Attempts on this property are still using it. Wait for them, or stop them first.",
+    "sms_start_required": "This person opted out by text. They can get texts again after they text START to your number.",
+    "sms_agreement_changed": "The registration changed since this page showed it. Read it again and agree."
   },
   "notifications": {
     "document_greeting": {
@@ -26692,7 +26705,32 @@
     "m_f643f568915438": "Remove",
     "m_3742924668fb10": "Close",
     "se_text_unwritten": "Write your text. Nothing is sent until you do.",
-    "se_text_none": "No text is written yet, so none is sent."
+    "se_text_none": "No text is written yet, so none is sent.",
+    "sms_agree_program": "What you text about",
+    "sms_agree_consent": "How customers agree",
+    "sms_agree_examples": "Example texts",
+    "sms_agree_replies": "Automatic replies",
+    "sms_agree_first_text": "First text to each customer",
+    "sms_agree_pages": "Your pages",
+    "sms_agree_answers": "Also told to the carriers",
+    "sms_agree_your_message": "Your message",
+    "sms_agree_yes": "Yes",
+    "sms_agree_no": "No",
+    "sms_agree_not_loaded": "Read what goes to the carriers first.",
+    "sms_agree_privacy": "Privacy policy",
+    "sms_agree_terms": "Texting terms",
+    "sms_agree_usecase": "Registered as",
+    "sms_agree_industry": "Industry",
+    "sms_agree_reseller": "Resells texting",
+    "sms_agree_links": "Links in texts",
+    "sms_agree_phone_numbers": "Phone numbers in texts",
+    "sms_agree_number_pool": "50 or more numbers",
+    "sms_agree_lending": "Loans or lending",
+    "sms_agree_age_gated": "Age-restricted",
+    "sms_agree_auto_renewal": "Renews each year",
+    "agentic_sms_review_sent_title": "What goes to the carriers",
+    "agentic_sms_review_wording_change": "Change wording",
+    "agentic_sms_agreement_missing": "What goes to the carriers couldn’t be shown. Close this and open it again."
   },
   "app-host": {
     "m_19c26fa692ea35": "That request is too large.",
