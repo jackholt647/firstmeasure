@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile,mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
 test('phone settings saves personal, routing, attribution and port drafts with usable mobile layout',async()=>{
- const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
  const page=await browser.newPage({viewport:{width:1360,height:950}}),errors=[],writes=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -39,7 +39,7 @@ test('phone settings saves personal, routing, attribution and port drafts with u
 
 
 test('reputation onboarding collects details, signs authorization, reports approvals and enrolls without billing',async()=>{
- const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
  const page=await browser.newPage({viewport:{width:1100,height:950}}),errors=[],writes=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const state={ok:true,can_manage:true,can_bill:false,carrier_writes:true,user_id:'owner',personal:{},people:[],departments:[],groups:[],lines:[{phone_number:'+12025550100',label:'Main',status:'active',can_manage:true}]};
