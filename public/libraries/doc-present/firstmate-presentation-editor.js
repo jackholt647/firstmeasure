@@ -13,7 +13,7 @@
  *   - an Interactive rail tab: FMDocParts assemblies by preset, and buttons;
  *   - Design additions: slide background and size, a widget's data source,
  *     and "When clicked" for any element;
- *   - Present: FMDocPresent full screen from the current slide.
+ *   - present(): FMDocPresent full screen from the current slide.
  *
  * Every edit goes through the editor's command bus (page.set, node.set,
  * doc.set, node.insert), so undo and redo cover all of it.
@@ -22,9 +22,12 @@
  *     document, theme, themeContext, media, catalog,
  *     scope,                    // binding data for the canvas and Present ({ org, customer, ... })
  *     sampleState, priceSample, // live state for assemblies (FMDocParts shape) and how to reprice it
- *     onChange(document), onSave(document) -> Promise, onClose()
+ *     shell(extra),             // the editor frame's head (FirstMateEditorFrame.head().shell): name, saving, Present
+ *     palette,                  // where the palette sits (FirstMateEditorFrame.palette)
+ *     agent,                    // null, or { ask(task) }: the assistant beside the slides
+ *     onChange(document)
  *   });
- *   editor.getDocument() / isDirty() / markSaved() / present() / showSlide(id) / previewStep(n) / destroy()
+ *   editor.getDocument() / present() / showSlide(id) / selected() / previewStep(n) / destroy()
  */
 (function (global) {
   'use strict';
@@ -54,8 +57,10 @@
 
   const STYLE_ID = 'fmpe-styles';
   const CSS = `
-.fmpe{position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:#f4f6f8}
+.fmpe{position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:transparent}
 .fmpe .fmde-insp-panel{padding:0}
+/* one slide, whole and in the middle */
+.fmpe .fmde-shell-open.fmde-single-page .fmde-stage{padding:12px}.fmpe .fmde-shell-open .fmde-canvas{scrollbar-gutter:auto}
 .fmpe .fmde-stage [data-part-empty]{visibility:visible!important;opacity:.35}
 .fmpe .fmde-stage [data-fmpe-ghost]{opacity:.14!important;filter:grayscale(.5)}
 .fmpe .fmde-stage [data-fmpe-dim]{opacity:.22!important}
@@ -63,23 +68,23 @@
 /* strip */
 .fmpe .fmwe-ch-pagecard{width:124px}
 .fmpe .fmwe-ch-pagecard .label{display:flex;align-items:baseline;justify-content:center;gap:5px;padding:0 2px}
-.fmpe .fmwe-ch-pagecard .label b{flex:none;font-weight:900;color:#98a2b3;font-variant-numeric:tabular-nums}
+.fmpe .fmwe-ch-pagecard .label b{flex:none;font-weight:900;color:var(--fm-text-4,#98a2b3);font-variant-numeric:tabular-nums}
 .fmpe .fmwe-ch-pagecard.active .label b{color:inherit}
 .fmpe .fmwe-ch-pagecard .label span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .fmpe-chips{display:flex;align-items:center;justify-content:center;gap:3px;height:18px}
-.fmpe-chip{flex:none;min-width:18px;height:16px;padding:0 4px;border:1px solid #d5dae2;border-radius:8px;background:#fff;color:#667085;font:800 9px/1 inherit;display:inline-grid;place-items:center;cursor:pointer;font-variant-numeric:tabular-nums}
-.fmpe-chip:hover{border-color:var(--fmwe-primary);color:var(--fmwe-primary)}
-.fmpe-chip.on{border-color:var(--fmwe-primary);background:var(--fmwe-primary);color:#fff}
-.fmpe-chip.auto{border-style:dashed}
+.fmpe .fmpe-chip{flex:none;min-width:18px;height:16px;padding:0 4px;border:1px solid var(--fm-border,#d5dae2);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text-3,#667085);font:inherit;font-size:9px;font-weight:800;line-height:1;display:inline-grid;place-items:center;cursor:pointer;font-variant-numeric:tabular-nums}
+.fmpe .fmpe-chip:hover{border-color:var(--fmwe-primary);color:var(--primary-readable,var(--fmwe-primary))}
+.fmpe .fmpe-chip.on{border-color:var(--fmwe-primary);background:var(--fmwe-primary);color:#fff}
+.fmpe .fmpe-chip.auto{border-style:dashed}
 .fmpe-chip i{font-size:7px}
-.fmpe-chips .dot{flex:none;width:5px;height:5px;border-radius:50%;background:#d0d5dd}
-.fmpe-chips .more{font:800 8.5px/1 inherit;color:#98a2b3}
-.fmpe-tmark{position:absolute;left:-13px;top:26px;z-index:3;display:grid;place-items:center;width:17px;height:17px;border:1px solid #d5dae2;border-radius:50%;background:#fff;color:#667085;font-size:7.5px;box-shadow:0 1px 3px rgba(16,24,40,.1)}
+.fmpe-chips .dot{flex:none;width:5px;height:5px;border-radius:50%;background:var(--fm-border-strong,#d0d5dd)}
+.fmpe-chips .more{font:inherit;font-size:8.5px;font-weight:800;line-height:1;color:var(--fm-text-4,#98a2b3)}
+.fmpe-tmark{position:absolute;left:-13px;top:26px;z-index:3;display:grid;place-items:center;width:17px;height:17px;border:1px solid var(--fm-border,#d5dae2);border-radius:50%;background:var(--fm-surface,#fff);color:var(--fm-text-3,#667085);font-size:7.5px;box-shadow:0 1px 3px rgba(16,24,40,.1)}
 /* step preview banner */
 .fmpe-banner{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:10px;height:32px;padding:0 6px 0 12px;border-radius:16px;background:#101828;color:#fff;font:600 12px/1 Inter,ui-sans-serif,system-ui,sans-serif;box-shadow:0 8px 24px rgba(16,24,40,.22);white-space:nowrap}
 .fmpe-banner[hidden]{display:none}
 .fmpe-banner small{color:#98a2b3;font-size:11px;font-weight:600}
-.fmpe-banner button{height:22px;padding:0 10px;border:0;border-radius:11px;background:rgba(255,255,255,.16);color:#fff;font:700 11px/1 inherit;cursor:pointer}
+.fmpe-banner button{height:22px;padding:0 10px;border:0;border-radius:11px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:11px;font-weight:700;line-height:1;cursor:pointer}
 .fmpe-banner button:hover{background:rgba(255,255,255,.26)}
 /* spotlight (hovering a row, or a widget piece on the slide) */
 .fmpe-spot{position:fixed;z-index:2147483160;pointer-events:none;border:1.5px solid var(--fmde-accent,#2563eb);border-radius:3px;box-shadow:0 0 0 3px color-mix(in srgb,var(--fmde-accent,#2563eb) 18%,transparent)}
@@ -92,126 +97,120 @@
 .fmpe-play .fmdp{min-height:0}
 .fmpe-present{position:fixed;inset:0;z-index:2147483250;background:#0b0d12}
 /* shared panel vocabulary (Animate, Interactive, Layers) */
-.fmpe-pane{display:flex;flex-direction:column;gap:14px;padding:12px;color:#111827;font-size:12.5px}
-.fmpe-pane h4{margin:0;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#6b7280}
-.fmpe-pane h4 em{margin-left:auto;font-style:normal;font-weight:700;letter-spacing:0;text-transform:none;color:#98a2b3}
+.fmpe-pane{display:flex;flex-direction:column;gap:14px;padding:12px;color:var(--fm-text,#111827);font-size:12.5px}
+.fmpe-pane h4{margin:0;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--fm-text-3,#6b7280)}
+.fmpe-pane h4 em{margin-left:auto;font-style:normal;font-weight:700;letter-spacing:0;text-transform:none;color:var(--fm-text-4,#98a2b3)}
 .fmpe-block{display:flex;flex-direction:column;gap:8px}
-.fmpe-target{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border-radius:9px;background:#f4f5f8;font-weight:700}
-.fmpe-target i{color:var(--fmde-accent);font-size:12px}
+.fmpe-target{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border-radius:9px;background:var(--fm-surface-3,#f4f5f8);font-weight:700}
+.fmpe-target i{color:var(--primary-readable,var(--fmde-accent));font-size:12px}
 .fmpe-target span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fmpe-target small{flex:none;color:#6b7280;font-weight:600;font-size:11px}
-.fmpe-hint{margin:0;color:#6b7280;font-size:11.5px;line-height:1.45}
+.fmpe-target small{flex:none;color:var(--fm-text-3,#6b7280);font-weight:600;font-size:11px}
+.fmpe-hint{margin:0;color:var(--fm-text-3,#6b7280);font-size:11.5px;line-height:1.45}
 .fmpe-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.fmpe-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:56px;padding:8px 4px 7px;border:1px solid rgba(17,24,39,.1);border-radius:9px;background:#fff;color:#374151;font:600 11px/1.15 inherit;text-align:center;cursor:pointer;transition:border-color .12s ease,color .12s ease,background .12s ease}
-.fmpe-tile i{font-size:14px;color:#6b7280}
-.fmpe-tile:hover{border-color:var(--fmde-accent);color:var(--fmde-accent)}
-.fmpe-tile:hover i,.fmpe-tile.on i{color:var(--fmde-accent)}
-.fmpe-tile.on{border-color:var(--fmde-accent);background:var(--fmde-accent-soft);color:var(--fmde-accent);box-shadow:0 0 0 1px var(--fmde-accent)}
-.fmpe-tile[data-kind=exit] i{transform:scaleX(-1)}
-.fmpe-seg{display:flex;padding:2px;border-radius:8px;background:#eef0f3}
-.fmpe-seg button{flex:1;min-width:0;height:26px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:#4b5563;font:600 11.5px/1 inherit;cursor:pointer;white-space:nowrap}
-.fmpe-seg button.on{background:#fff;color:#111827;box-shadow:0 1px 2px rgba(16,24,40,.14)}
+.fmpe .fmpe-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:56px;padding:8px 4px 7px;border:1px solid var(--fm-border,rgba(17,24,39,.1));border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#374151);font:inherit;font-size:11px;font-weight:600;line-height:1.15;text-align:center;cursor:pointer;transition:border-color .12s ease,color .12s ease,background .12s ease}
+.fmpe-tile i{font-size:14px;color:var(--fm-text-3,#6b7280)}
+.fmpe .fmpe-tile:hover{border-color:var(--fmde-accent);color:var(--primary-readable,var(--fmde-accent))}
+.fmpe .fmpe-tile:hover i,.fmpe .fmpe-tile.on i{color:var(--primary-readable,var(--fmde-accent))}
+.fmpe .fmpe-tile.on{border-color:var(--fmde-accent);background:var(--fmde-accent-soft);color:var(--primary-readable,var(--fmde-accent));box-shadow:0 0 0 1px var(--fmde-accent)}
+.fmpe .fmpe-tile[data-kind=exit] i{transform:scaleX(-1)}
+.fmpe-seg{display:flex;padding:2px;border-radius:8px;background:var(--fm-surface-3,#eef0f3)}
+.fmpe-seg button{flex:1;min-width:0;height:26px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--fm-text-2,#4b5563);font:inherit;font-size:11.5px;font-weight:600;line-height:1;cursor:pointer;white-space:nowrap}
+.fmpe-seg button.on{background:var(--fm-surface,#fff);color:var(--fm-text,#111827);box-shadow:0 1px 2px rgba(16,24,40,.14)}
 .fmpe-seg button:disabled{opacity:.45;cursor:default}
 .fmpe-row{display:flex;align-items:center;gap:8px;min-height:28px}
-.fmpe-row>label{flex:0 0 78px;color:#6b7280;font-weight:600;font-size:12px}
+.fmpe-row>label{flex:0 0 78px;color:var(--fm-text-3,#6b7280);font-weight:600;font-size:12px}
 .fmpe-row>.fmpe-seg,.fmpe-row>select,.fmpe-row>.fmpe-num{flex:1;min-width:0}
-.fmpe-pane select,.fmpe-pane input[type=text],.fmpe-pane input[type=number]{width:100%;height:28px;padding:0 8px;border:1px solid rgba(17,24,39,.12);border-radius:6px;background:#fff;color:#111827;font:inherit;font-size:12.5px}
+.fmpe-pane select,.fmpe-pane input[type=text],.fmpe-pane input[type=number]{width:100%;height:28px;padding:0 8px;border:1px solid var(--fm-border,rgba(17,24,39,.12));border-radius:6px;background:var(--fm-surface,#fff);color:var(--fm-text,#111827);font:inherit;font-size:12.5px}
 .fmpe-pane select:focus,.fmpe-pane input:focus{outline:none;border-color:var(--fmde-accent);box-shadow:0 0 0 2px var(--fmde-accent-soft)}
 .fmpe-num{position:relative;display:flex}
 .fmpe-num input{padding-right:26px!important}
-.fmpe-num::after{content:attr(data-unit);position:absolute;right:8px;top:50%;transform:translateY(-50%);color:#98a2b3;font-size:11px;pointer-events:none}
+.fmpe-num::after{content:attr(data-unit);position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--fm-text-4,#98a2b3);font-size:11px;pointer-events:none}
 .fmpe-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .fmpe-pair>div{display:flex;flex-direction:column;gap:4px}
-.fmpe-pair label{color:#6b7280;font-weight:600;font-size:11px}
-.fmpe-ibtn{flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:#6b7280;font-size:11px;cursor:pointer}
-.fmpe-ibtn:hover{background:rgba(17,24,39,.06);color:#111827}
-.fmpe-ibtn.danger:hover{background:#fef3f2;color:#b42318}
-.fmpe-ibtn.play{color:var(--fmde-accent)}
-.fmpe-ibtn.play:hover{background:var(--fmde-accent-soft);color:var(--fmde-accent)}
-.fmpe-card{display:flex;flex-direction:column;gap:8px;padding:9px;border:1px solid rgba(17,24,39,.1);border-radius:10px;background:#fff}
+.fmpe-pair label{color:var(--fm-text-3,#6b7280);font-weight:600;font-size:11px}
+.fmpe-ibtn{flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--fm-text-3,#6b7280);font-size:11px;cursor:pointer}
+.fmpe-ibtn:hover{background:var(--fm-hover,rgba(17,24,39,.06));color:var(--fm-text,#111827)}
+.fmpe-ibtn.danger:hover{background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318)}
+.fmpe-ibtn.play{color:var(--primary-readable,var(--fmde-accent))}
+.fmpe-ibtn.play:hover{background:var(--fmde-accent-soft);color:var(--primary-readable,var(--fmde-accent))}
+.fmpe-card{display:flex;flex-direction:column;gap:8px;padding:9px;border:1px solid var(--fm-border,rgba(17,24,39,.1));border-radius:10px;background:var(--fm-surface,#fff)}
 .fmpe-card.mine{border-color:color-mix(in srgb,var(--fmde-accent) 45%,transparent)}
 .fmpe-card.dragover{box-shadow:0 -2px 0 var(--fmde-accent)}
 .fmpe-card.on{border-color:var(--fmde-accent);box-shadow:0 0 0 1px var(--fmde-accent)}
 .fmpe-card-head{display:flex;align-items:center;gap:6px}
-.fmpe-card-head .grip{flex:none;width:12px;color:#c0c6cf;font-size:10px;cursor:grab;text-align:center}
-.fmpe-card-head .num{flex:none;display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border:0;border-radius:10px;background:#eef0f3;color:#374151;font:800 10.5px/1 inherit;cursor:pointer;font-variant-numeric:tabular-nums}
+.fmpe-card-head .grip{flex:none;width:12px;color:var(--fm-text-4,#c0c6cf);font-size:10px;cursor:grab;text-align:center}
+.fmpe-card-head .num{flex:none;display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border:0;border-radius:10px;background:var(--fm-surface-3,#eef0f3);color:var(--fm-text-2,#374151);font:inherit;font-size:10.5px;font-weight:800;line-height:1;cursor:pointer;font-variant-numeric:tabular-nums}
 .fmpe-card.on .num{background:var(--fmde-accent);color:var(--fmde-on-accent,#fff)}
 .fmpe-card-head input[type=text]{flex:1;min-width:0;height:26px;border-color:transparent;background:transparent;padding:0 6px;font-weight:700}
-.fmpe-card-head input[type=text]:hover{border-color:rgba(17,24,39,.12)}
+.fmpe-card-head input[type=text]:hover{border-color:var(--fm-border,rgba(17,24,39,.12))}
 .fmpe-card-head strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
 .fmpe-acts{display:flex;flex-direction:column;gap:1px;margin:0 -3px}
 .fmpe-act{display:flex;align-items:center;gap:7px;min-height:26px;padding:0 3px 0 6px;border-radius:6px;cursor:pointer}
-.fmpe-act:hover{background:rgba(17,24,39,.05)}
+.fmpe-act:hover{background:var(--fm-hover,rgba(17,24,39,.05))}
 .fmpe-act.sel{background:var(--fmde-accent-soft)}
-.fmpe-act>i{flex:none;width:12px;text-align:center;color:#98a2b3;font-size:10px}
+.fmpe-act>i{flex:none;width:12px;text-align:center;color:var(--fm-text-4,#98a2b3);font-size:10px}
 .fmpe-act span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.fmpe-act small{flex:none;color:#6b7280;font-size:11px}
+.fmpe-act small{flex:none;color:var(--fm-text-3,#6b7280);font-size:11px}
 .fmpe-act .fmpe-ibtn{width:22px;height:22px;visibility:hidden}
 .fmpe-act:hover .fmpe-ibtn{visibility:visible}
-.fmpe-check{display:flex;align-items:center;gap:8px;color:#4b5563;font-size:12px;font-weight:600;cursor:pointer}
-.fmpe-switch{flex:none;position:relative;width:30px;height:17px;padding:0;border:0;border-radius:9px;background:rgba(17,24,39,.2);cursor:pointer;transition:background .15s ease}
-.fmpe-switch::after{content:'';position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.3);transition:left .15s ease}
+.fmpe-check{display:flex;align-items:center;gap:8px;color:var(--fm-text-2,#4b5563);font-size:12px;font-weight:600;cursor:pointer}
+.fmpe-switch{flex:none;position:relative;width:30px;height:17px;padding:0;border:0;border-radius:9px;background:var(--fm-border-strong,rgba(17,24,39,.2));cursor:pointer;transition:background .15s ease}
+.fmpe-switch::after{content:'';position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:var(--fm-surface,#fff);box-shadow:0 1px 2px rgba(15,23,42,.3);transition:left .15s ease}
 .fmpe-switch.on{background:var(--fmde-accent)}
 .fmpe-switch.on::after{left:15px}
-.fmpe-empty{padding:14px 12px;border:1px dashed rgba(17,24,39,.16);border-radius:10px;color:#6b7280;font-size:12px;line-height:1.45;text-align:center}
-.fmpe-link{align-self:flex-start;padding:0;border:0;background:transparent;color:var(--fmde-accent);font:700 12px/1.3 inherit;cursor:pointer}
-.fmpe-link:hover{text-decoration:underline}
-.fmpe-rule{height:1px;margin:0 -12px;background:rgba(17,24,39,.07)}
+.fmpe-empty{padding:14px 12px;border:1px dashed var(--fm-border-strong,rgba(17,24,39,.16));border-radius:10px;color:var(--fm-text-3,#6b7280);font-size:12px;line-height:1.45;text-align:center}
+.fmpe .fmpe-link{align-self:flex-start;padding:0;border:0;background:transparent;color:var(--primary-readable,var(--fmde-accent));font:inherit;font-size:12px;font-weight:700;line-height:1.3;cursor:pointer}
+.fmpe .fmpe-link:hover{text-decoration:underline}
+.fmpe-rule{height:1px;margin:0 -12px;background:var(--fm-hover,rgba(17,24,39,.07))}
 /* Design additions */
-.fmpe-widgetbox{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid color-mix(in srgb,${PART} 32%,transparent);border-radius:10px;background:color-mix(in srgb,${PART} 5%,#fff)}
+.fmpe-widgetbox{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid color-mix(in srgb,${PART} 32%,transparent);border-radius:10px;background:color-mix(in srgb,${PART} 5%,var(--fm-surface,#fff))}
 .fmpe-widgetbox-head{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px}
-.fmpe-widgetbox-head i{color:${PART}}
+.fmpe-widgetbox-head i{color:var(--fmpe-part,${PART})}
 .fmpe-widgetbox-head>span:not(.fmpe-badge){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fmpe-badge{flex:none;display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 7px;border-radius:9px;background:${PART};color:#fff;font:700 10px/1 inherit;white-space:nowrap}
-.fmpe-badge.soft{background:color-mix(in srgb,${PART} 14%,#fff);color:${PART}}
-.fmpe-badge.warn{background:#fef0c7;color:#93370d}
+.fmpe-badge{flex:none;display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 7px;border-radius:9px;background:${PART};color:#fff;font:inherit;font-size:10px;font-weight:700;line-height:1;white-space:nowrap}
+.fmpe-badge.soft{background:color-mix(in srgb,${PART} 14%,var(--fm-surface,#fff));color:var(--fmpe-part,${PART})}
+.fmpe-badge.warn{background:var(--fm-warning-soft,#fef0c7);color:var(--fm-warning,#93370d)}
 .fmpe-badge i{font-size:8px}
-.fmpe-widgetbox p{margin:0;color:#4b5563;font-size:11.5px;line-height:1.45}
+.fmpe-widgetbox p{margin:0;color:var(--fm-text-2,#4b5563);font-size:11.5px;line-height:1.45}
 .fmpe-sizeseg{display:flex;gap:6px;flex:1}
-.fmpe-sizeseg button{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 4px 6px;border:1px solid rgba(17,24,39,.12);border-radius:8px;background:#fff;color:#4b5563;font:600 11px/1 inherit;cursor:pointer}
+.fmpe-sizeseg button{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 4px 6px;border:1px solid var(--fm-border,rgba(17,24,39,.12));border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#4b5563);font:inherit;font-size:11px;font-weight:600;line-height:1;cursor:pointer}
 .fmpe-sizeseg button i{display:block;height:18px;border:1.5px solid currentColor;border-radius:2px}
-.fmpe-sizeseg button.on{border-color:var(--fmde-accent);color:var(--fmde-accent);background:var(--fmde-accent-soft)}
+.fmpe-sizeseg button.on{border-color:var(--fmde-accent);color:var(--primary-readable,var(--fmde-accent));background:var(--fmde-accent-soft)}
 /* Interactive rail tab */
 .fmpe-rail{display:flex;flex-direction:column;gap:16px}
-.fmpe-rail-head{padding-right:34px}
-.fmpe-rail-head strong{display:block;font-size:14.5px;font-weight:900;letter-spacing:-.01em}
-.fmpe-rail-head span{display:block;margin-top:3px;color:#667085;font-size:11.5px;line-height:1.4}
-.fmpe-rail .fmpe-check{padding:8px 10px;border-radius:9px;background:#f4f5f8}
+.fmpe-rail .fmpe-check{padding:8px 10px;border-radius:9px;background:var(--fm-surface-3,#f4f5f8)}
 .fmpe-rail .fmpe-check span{flex:1}
 .fmpe-group{display:flex;flex-direction:column;gap:8px}
-.fmpe-group-head{display:flex;align-items:flex-start;gap:9px}
-.fmpe-group-head>i{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:color-mix(in srgb,${PART} 12%,#fff);color:${PART};font-size:12px}
-.fmpe-group-head strong{display:block;font-size:12.5px;font-weight:800}
-.fmpe-group-head span{display:block;margin-top:1px;color:#667085;font-size:11px;line-height:1.35}
+.fmpe-group-head{display:flex;align-items:center;gap:8px}
+.fmpe-group-head>i{flex:none;width:16px;text-align:center;color:var(--fmpe-part,${PART});font-size:12px}
+.fmpe-group-head strong{font-size:12.5px;font-weight:800}
 .fmpe-presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.fmpe-preset{display:flex;flex-direction:column;gap:0;padding:0;border:1px solid #e4e7ec;border-radius:10px;background:#fff;overflow:hidden;cursor:pointer;text-align:left;transition:border-color .12s ease,box-shadow .12s ease}
-.fmpe-preset:hover{border-color:${PART};box-shadow:0 4px 14px rgba(16,24,40,.08)}
-.fmpe-preset.wide{grid-column:1 / -1}
+.fmpe .fmpe-preset{display:flex;flex-direction:column;gap:0;padding:0;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff);overflow:hidden;cursor:pointer;text-align:left;transition:border-color .12s ease,box-shadow .12s ease}
+.fmpe .fmpe-preset:hover{border-color:${PART};box-shadow:0 4px 14px rgba(16,24,40,.08)}
+.fmpe .fmpe-preset.wide{grid-column:1 / -1}
 .fmpe-preset .shot{position:relative;display:grid;place-items:center;height:104px;background:#f4f5f8;overflow:hidden;pointer-events:none}
-.fmpe-preset.wide .shot{height:132px}
-.fmpe-preset.tall .shot{height:150px}
+.fmpe .fmpe-preset.wide .shot{height:132px}
+.fmpe .fmpe-preset.tall .shot{height:150px}
 .fmpe-preset .shot .fmdoc-page{box-shadow:none!important;background:transparent!important}
-.fmpe-preset em{display:block;padding:7px 9px 8px;border-top:1px solid #eef0f4;font-style:normal;font-size:11px;font-weight:700;color:#344054;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmpe-preset em{display:block;padding:7px 9px 8px;border-top:1px solid var(--fm-border,#eef0f4);font-style:normal;font-size:11px;font-weight:700;color:var(--fm-text-2,#344054);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmpe-btnsample{display:inline-grid;place-items:center;height:30px;padding:0 20px;border-radius:15px;font:700 11.5px/1 Inter,ui-sans-serif,system-ui,sans-serif}
 .fmpe-btnsample.primary{background:var(--fm-primary,var(--fmde-accent,#2563eb));color:#fff;box-shadow:0 6px 14px rgba(16,24,40,.16)}
 .fmpe-btnsample.plain{background:#fff;color:#101828;border:1px solid #e4e7ec}
 /* Layers rail tab */
 .fmpe-layers{display:flex;flex-direction:column;gap:1px}
-.fmpe-layer{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 6px 0 8px;border:0;border-radius:7px;background:transparent;color:#344054;font:600 12px/1 inherit;text-align:left;cursor:pointer}
-.fmpe-layer:hover{background:#f4f5f8}
-.fmpe-layer.sel{background:var(--fmwe-tint);color:var(--fmwe-primary)}
-.fmpe-layer>i{flex:none;width:14px;text-align:center;color:#98a2b3;font-size:11px}
-.fmpe-layer.sel>i{color:inherit}
+.fmpe .fmpe-layer{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 6px 0 8px;border:0;border-radius:7px;background:transparent;color:var(--fm-text-2,#344054);font:inherit;font-size:12px;font-weight:600;line-height:1;text-align:left;cursor:pointer}
+.fmpe .fmpe-layer:hover{background:var(--fm-surface-3,#f4f5f8)}
+.fmpe .fmpe-layer.sel{background:var(--fmwe-tint);color:var(--primary-readable,var(--fmwe-primary))}
+.fmpe-layer>i{flex:none;width:14px;text-align:center;color:var(--fm-text-4,#98a2b3);font-size:11px}
+.fmpe .fmpe-layer.sel>i{color:inherit}
 .fmpe-layer>span:not(.fmpe-badge):not(.mark){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fmpe-layer.off>span:not(.fmpe-badge):not(.mark){opacity:.45;text-decoration:line-through}
-.fmpe-layer .mark{flex:none;color:#98a2b3;font-size:9.5px}
-/* menus */
-.fmpe-menu{position:fixed;z-index:2147483200;width:270px;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 18px 50px rgba(16,24,40,.2);font:13px/1.3 Inter,ui-sans-serif,system-ui,sans-serif;color:#101828}
-.fmpe-menu button{display:flex;align-items:flex-start;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.fmpe-menu button:hover{background:#f4f5f8}
-.fmpe-menu button>i{flex:none;width:16px;margin-top:2px;text-align:center;color:#667085;font-size:12px}
-.fmpe-menu strong{display:block;font-weight:700}
-.fmpe-menu small{display:block;margin-top:2px;color:#667085;font-size:11.5px;line-height:1.35}
+.fmpe .fmpe-layer.off>span:not(.fmpe-badge):not(.mark){opacity:.45;text-decoration:line-through}
+.fmpe-layer .mark{flex:none;color:var(--fm-text-4,#98a2b3);font-size:9.5px}
+html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
+.fmpe :is(.fmpe-tile,.fmpe-chip,.fmpe-preset,.fmpe-ibtn,.fmpe-layer,.fmpe-seg button,.fmpe-sizeseg button):focus-visible{outline:2px solid var(--primary-readable,var(--fmde-accent,#2563eb));outline-offset:1px}
+.fmpe-banner:not([hidden]){animation:fmpe-in .2s cubic-bezier(.2,.8,.25,1)}@keyframes fmpe-in{from{opacity:0;transform:translate(-50%,-6px)}}
+.fmpe-present{animation:fmpe-stage .24s ease both}.fmpe-present.is-leaving{animation:fmpe-stage-out .18s ease both}@keyframes fmpe-stage{from{opacity:0;transform:scale(.985)}}@keyframes fmpe-stage-out{to{opacity:0;transform:scale(.985)}}
+@media (prefers-reduced-motion:reduce){.fmpe-banner:not([hidden]),.fmpe-present,.fmpe-present.is-leaving{animation:none}.fmpe *{transition:none!important}}
 `;
   function ensureStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -317,13 +316,11 @@
 
     let visual = null;
     let destroyed = false;
-    let savedJson = '';         // the document as last saved; anything else is unsaved work
     let stepPreview = null;      // number of steps played in the canvas preview, or null for "everything"
     let addTo = 'new';           // where a new animation goes: 'new' | 'last'
     const sampleOn = true;        // widgets on the canvas show the sample state, as they will when presenting
     let animHost = null;
     let railHost = null;         // { kind: 'interactive' | 'layers', host, api }
-    let menu = null;
     let playing = null;
     let player = null;
     let canvasParts = null;
@@ -398,7 +395,7 @@
         banner.hidden = stepPreview === null;
         if (stepPreview !== null) {
           const label = stepPreview === 0 ? 'Before any step' : `After step ${stepPreview}${text(steps[stepPreview - 1].name) ? ' \u00b7 ' + esc(steps[stepPreview - 1].name) : ''}`;
-          banner.innerHTML = `<span>${label}</span><small>Hidden elements are ghosted</small><button type="button" data-fmpe-preview-off>Show everything</button>`;
+          banner.innerHTML = `<span>${label}</span><button type="button" data-fmpe-preview-off>Show everything</button>`;
         }
       }
       if (stepPreview === null || !page) return;
@@ -510,7 +507,6 @@
     function present() {
       if (player) return;
       stopPlaying();
-      closeMenu();
       const doc = getDoc();
       const overlay = document.createElement('div');
       overlay.className = 'fmpe-present';
@@ -523,7 +519,8 @@
         document.removeEventListener('fullscreenchange', onFull);
         try { player.instance.destroy(); } catch (e) { /* already gone */ }
         if (document.fullscreenElement === overlay) document.exitFullscreen?.().catch(() => {});
-        overlay.remove();
+        overlay.classList.add('is-leaving');
+        setTimeout(() => overlay.remove(), 180);
         player = null;
         // Back in the editor on the slide that was showing.
         const page = pagesOf(getDoc())[at.page];
@@ -541,35 +538,6 @@
       player = { instance, overlay, close };
       document.addEventListener('fullscreenchange', onFull);
       try { overlay.requestFullscreen?.().catch(() => {}); } catch (e) { /* stays a full-window overlay */ }
-    }
-
-    // --------------------------------------------------------------- menus
-    function closeMenu() {
-      if (!menu) return;
-      document.removeEventListener('pointerdown', menu.outside, true);
-      document.removeEventListener('keydown', menu.key, true);
-      menu.el.remove();
-      menu = null;
-    }
-    function openMenu(anchor, items) {
-      closeMenu();
-      const el = document.createElement('div');
-      el.className = 'fmpe-menu';
-      el.setAttribute('role', 'menu');
-      el.innerHTML = items.map((item, index) => `<button type="button" role="menuitem" data-fmpe-menu="${esc(item.id || index)}">${icon(item.icon)}<span><strong>${esc(item.label)}</strong>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</span></button>`).join('');
-      document.body.appendChild(el);
-      const rect = anchor.getBoundingClientRect();
-      const box = el.getBoundingClientRect();
-      el.style.left = Math.max(8, Math.min(global.innerWidth - box.width - 8, rect.left + rect.width / 2 - box.width / 2)) + 'px';
-      el.style.top = (rect.top - box.height - 8 > 8 ? rect.top - box.height - 8 : rect.bottom + 8) + 'px';
-      el.querySelectorAll('button').forEach((button, index) => button.addEventListener('click', () => { closeMenu(); items[index].run(); }));
-      menu = {
-        el,
-        outside: (event) => { if (!el.contains(event.target)) closeMenu(); },
-        key: (event) => { if (event.key === 'Escape') { event.stopPropagation(); closeMenu(); } }
-      };
-      document.addEventListener('pointerdown', menu.outside, true);
-      document.addEventListener('keydown', menu.key, true);
     }
 
     // -------------------------------------------------------------- slides
@@ -624,9 +592,9 @@
       add(afterId, context) {
         const anchor = obj(context).anchor;
         if (!anchor) { addBlank(afterId); return; }
-        openMenu(anchor, [
-          { id: 'blank', icon: 'fa-plus', label: 'Blank slide', hint: 'An empty slide after this one.', run: () => addBlank() },
-          { id: 'duplicate', icon: 'fa-clone', label: 'Duplicate this slide', hint: 'Then move things: Match & move animates the difference.', run: () => pages.duplicate(currentId()) }
+        global.FirstMateEditorFrame.menu(anchor, [
+          { icon: 'fa-plus', label: 'Blank slide', run: () => addBlank() },
+          { icon: 'fa-clone', label: 'Duplicate this slide', run: () => pages.duplicate(currentId()) }
         ]);
       },
       rename(id, title) { if (text(title)) apply([{ type: 'page.set', page_id: id, prop: 'name', value: text(title) }]); },
@@ -708,7 +676,7 @@
 
     // ------------------------------------------------------ Animate panel
     function tiles(items, active, dataKey, iconFor) {
-      return `<div class="fmpe-tiles">${items.map((item) => `<button type="button" class="fmpe-tile${item.id === active ? ' on' : ''}" data-${dataKey}="${esc(item.id)}" data-kind="${esc(item.kind || '')}">${icon(iconFor(item))}<span>${esc(item.label)}</span></button>`).join('')}</div>`;
+      return `<div class="fmpe-tiles">${items.map((item) => `<button type="button" class="fmpe-tile${item.id === active ? ' on' : ''}" data-${dataKey}="${esc(item.id)}" data-kind="${esc(item.kind || '')}"${item.id === 'morph' ? ' title="Elements with the same name on the slide before glide to their new place. Duplicate a slide, then move things."' : ''}>${icon(iconFor(item))}<span>${esc(item.label)}</span></button>`).join('')}</div>`;
     }
     const directions = (value, dataKey) => `<div class="fmpe-seg" role="group" aria-label="Direction">${Present.DIRECTIONS.map((dir) => `<button type="button" class="${dir === value ? 'on' : ''}" data-${dataKey}="${dir}" title="From the ${dir === 'up' ? 'bottom' : dir === 'down' ? 'top' : dir === 'left' ? 'right' : 'left'}, moving ${dir}">${icon(DIRECTION_ICONS[dir])}</button>`).join('')}</div>`;
     const number = (key, value, placeholder, unit) => `<span class="fmpe-num" data-unit="${unit}"><input type="number" min="0" max="10000" step="50" data-fmpe-key="${esc(key)}" value="${value === undefined || value === null ? '' : esc(value)}" placeholder="${esc(placeholder)}"></span>`;
@@ -743,26 +711,25 @@
         }).join('');
         html += `</div><div class="fmpe-block"><h4>Add animation</h4>
           <div class="fmpe-seg" role="group" aria-label="Which step"><button type="button" class="${addTo === 'new' || !steps.length ? 'on' : ''}" data-fmpe-addto="new">New step</button><button type="button" class="${addTo === 'last' && steps.length ? 'on' : ''}" data-fmpe-addto="last" ${steps.length ? '' : 'disabled'}>With previous step</button></div>
-          ${EFFECT_GROUPS.map((group) => `<h4>${group.label}<em>${group.hint}</em></h4>${tiles(Present.EFFECTS.filter((item) => effectGroup(item) === group.kind), '', 'fmpe-add', (item) => EFFECT_ICONS[item.id] || 'fa-wand-magic-sparkles')}`).join('')}
+          ${EFFECT_GROUPS.map((group) => `<h4 title="${group.hint}">${group.label}</h4>${tiles(Present.EFFECTS.filter((item) => effectGroup(item) === group.kind), '', 'fmpe-add', (item) => EFFECT_ICONS[item.id] || 'fa-wand-magic-sparkles')}`).join('')}
         </div>`;
       } else {
         const transition = Present.pageTransition(page);
         const def = Present.TRANSITIONS.find((item) => item.id === transition.type) || {};
-        html += `<div class="fmpe-block"><h4>Slide transition<em>How this slide arrives</em></h4>
+        html += `<div class="fmpe-block"><h4 title="How this slide arrives">Transition</h4>
           ${tiles(Present.TRANSITIONS, transition.type, 'fmpe-transition', (item) => TRANSITION_ICONS[item.id] || 'fa-wand-magic-sparkles')}
-          ${transition.type === 'morph' ? '<p class="fmpe-hint">Elements with the same name on the previous slide glide to their new place; everything else fades. Duplicate a slide, then move things.</p>' : ''}
           ${def.directional ? `<div class="fmpe-row"><label>Direction</label>${directions(transition.direction, 'fmpe-tdir')}</div>` : ''}
           ${transition.type !== 'none' ? `<div class="fmpe-row"><label>Duration</label>${number('tduration', obj(page.transition).duration_ms, String(transition.duration_ms), 'ms')}<button type="button" class="fmpe-ibtn play" data-fmpe-play-transition title="Play the transition">${icon('fa-play')}</button></div>` : ''}
         </div>`;
       }
 
-      html += `<div class="fmpe-rule"></div><div class="fmpe-block"><h4>Steps<em>${steps.length ? 'One click each, in order' : ''}</em></h4>`;
+      html += `<div class="fmpe-rule"></div><div class="fmpe-block"><h4 title="One click each, in order">Steps</h4>`;
       html += steps.length ? steps.map((step, s) => `<div class="fmpe-card${stepPreview === s + 1 ? ' on' : ''}" data-fmpe-stepcard="${s}" draggable="true">
           <div class="fmpe-card-head"><span class="grip" title="Drag to reorder">${icon('fa-grip-vertical')}</span><button type="button" class="num" data-fmpe-preview="${s + 1}" title="Show the slide after this step">${s + 1}</button><input type="text" data-fmpe-name="${s}" data-fmpe-key="name:${s}" value="${esc(step.name)}" placeholder="Step ${s + 1}" aria-label="Step name"><button type="button" class="fmpe-ibtn play" data-fmpe-play="${s}" title="Play this step">${icon('fa-play')}</button><button type="button" class="fmpe-ibtn danger" data-fmpe-delstep="${s}" title="Delete step">${icon('fa-trash')}</button></div>
           <div class="fmpe-acts">${step.actions.map((action, a) => `<div class="fmpe-act${node && action.node === node.id ? ' sel' : ''}" data-fmpe-act="${esc(action.node)}">${icon(EFFECT_ICONS[action.effect] || 'fa-wand-magic-sparkles')}<span>${esc(names.get(action.node) || 'Missing element')}</span><small>${esc((effect(action.effect) || {}).label || action.effect)}</small><button type="button" class="fmpe-ibtn danger" data-fmpe-remove="${s}:${a}" title="Remove">${icon('fa-xmark')}</button></div>`).join('')}</div>
           <label class="fmpe-check"><button type="button" class="fmpe-switch${step.auto ? ' on' : ''}" role="switch" aria-checked="${step.auto ? 'true' : 'false'}" data-fmpe-auto="${s}"></button><span>Plays automatically</span></label>
         </div>`).join('')
-        : `<div class="fmpe-empty">${node ? 'Pick an effect above. The element appears, leaves or stands out on a click while presenting.' : 'This slide shows everything at once. Select an element to animate it.'}</div>`;
+        : `<div class="fmpe-empty">${node ? 'No steps yet. Pick an effect above.' : 'No steps yet. Select an element to animate it.'}</div>`;
       html += '</div>';
       animHost.innerHTML = `<div class="fmpe-pane" data-fmpe-animate>${html}</div>`;
       if (focusKey) animHost.querySelector(`[data-fmpe-key="${attr(focusKey)}"]`)?.focus({ preventScroll: true });
@@ -977,7 +944,7 @@
         const name = ui.textInputField(text(action.name), (value) => setAction({ type: 'custom', name: text(value) }), { placeholder: 'sign, send\u2026' });
         name.setAttribute('data-fmpe-action-name', '');
         click.body.appendChild(ui.fieldRow('Name', name));
-        click.body.appendChild(ui.el('div', { class: 'fmpe-hint', text: 'Handed to whatever is showing the presentation, such as signing or sending the estimate.' }));
+        name.title = 'Handed to whatever is showing the presentation, such as signing or sending the estimate.';
       }
       place(click.root);
 
@@ -988,9 +955,9 @@
       const type = Parts() && Parts().get ? obj(Parts().get(entry.type)) : {};
       const info = ctx.part;
       const box = ui.el('div', { class: 'fmpe-widgetbox', 'data-fmpe-widget': assemblyId });
-      box.appendChild(ui.el('div', { class: 'fmpe-widgetbox-head', html: `${icon(type.icon || 'fa-puzzle-piece')}<span>${esc(text(entry.name) || type.title || 'Widget')}</span>${info ? `<span class="fmpe-badge${info.required ? '' : ' soft'}" data-fmpe-required="${info.required ? 'yes' : 'no'}">${info.required ? icon('fa-lock') + 'Required' : 'Optional'}</span>` : ''}` }));
-      if (info) box.appendChild(ui.el('p', { html: `<strong>${esc(info.label)}</strong> \u2014 ${info.required ? 'the widget needs this piece. Move, resize and restyle it freely; deleting it deletes the widget.' : 'an optional piece. It can be deleted on its own.'}` }));
-      else if (type.description) box.appendChild(ui.el('p', { text: type.description }));
+      box.appendChild(ui.el('div', { class: 'fmpe-widgetbox-head', html: `${icon(type.icon || 'fa-puzzle-piece')}<span>${esc(text(entry.name) || type.title || 'Widget')}</span>${info ? `<span class="fmpe-badge${info.required ? '' : ' soft'}" data-fmpe-required="${info.required ? 'yes' : 'no'}" title="${info.required ? 'The widget needs this piece: deleting it deletes the widget' : 'It can be deleted on its own'}">${info.required ? icon('fa-lock') + 'Required' : 'Optional'}</span>` : ''}` }));
+      if (info) box.appendChild(ui.el('p', { text: info.label }));
+      else if (type.description) box.firstChild.title = type.description;
       const missing = M.assemblyMissingParts(entry, M.assemblyParts(doc, assemblyId, []));
       if (missing.length) box.appendChild(ui.el('p', { html: `<span class="fmpe-badge warn">${icon('fa-triangle-exclamation')}Missing pieces</span> ${esc(missing.map((item) => text(obj(type.roles)[item.role]) || item.role).join(', '))}` }));
       const source = sourceOptions(entry.type, obj(entry.config));
@@ -1060,13 +1027,12 @@
       railThumbs = [];
       const types = Parts() ? Parts().list() : [];
       host.innerHTML = `<div class="fmpe-rail">
-        <div class="fmpe-rail-head"><strong>Interactive</strong><span>Pieces that work while presenting: buttons, and widgets that read the estimate.</span></div>
-        <div class="fmpe-group"><div class="fmpe-group-head">${icon('fa-arrow-pointer')}<div><strong>Buttons</strong><span>Any element can be a button. These come ready.</span></div></div>
+        <div class="fmpe-group"><div class="fmpe-group-head" title="Any element can be a button. These come ready.">${icon('fa-arrow-pointer')}<strong>Buttons</strong></div>
           <div class="fmpe-presets">
             <button type="button" class="fmpe-preset" data-fmpe-button="back"><span class="shot"><span class="fmpe-btnsample plain">Back</span></span><em>Back button</em></button>
             <button type="button" class="fmpe-preset" data-fmpe-button="next"><span class="shot"><span class="fmpe-btnsample primary">Next</span></span><em>Next button</em></button>
           </div></div>
-        ${types.map((type) => `<div class="fmpe-group" data-fmpe-type="${esc(type.id)}"><div class="fmpe-group-head">${icon(type.icon || 'fa-puzzle-piece')}<div><strong>${esc(type.title || type.id)}</strong><span>${esc(type.description || '')}</span></div></div>
+        ${types.map((type) => `<div class="fmpe-group" data-fmpe-type="${esc(type.id)}"><div class="fmpe-group-head" title="${esc(type.description || '')}">${icon(type.icon || 'fa-puzzle-piece')}<strong>${esc(type.title || type.id)}</strong></div>
           <div class="fmpe-presets">${arr(type.presets).map((preset) => `<button type="button" class="fmpe-preset${obj(preset.size).w > obj(preset.size).h * 1.9 ? ' wide' : obj(preset.size).h > obj(preset.size).w ? ' tall' : ''}" data-fmpe-preset="${esc(type.id)}:${esc(preset.id)}" title="Add to this slide"><span class="shot" data-fmpe-shot></span><em>${esc(preset.label || preset.id)}</em></button>`).join('')}</div></div>`).join('')}
       </div>`;
       host.querySelectorAll('[data-fmpe-button]').forEach((button) => button.addEventListener('click', () => insertButton(button.dataset.fmpeButton)));
@@ -1120,8 +1086,7 @@
           if (node.type === 'frame') level(arr(node.children), depth + 1);
         });
       })(arr(obj(page).children), 0);
-      host.innerHTML = `<div class="fmpe-rail"><div class="fmpe-rail-head"><strong>Layers</strong><span>${esc(text(obj(page).name) || 'This slide')}, front to back. ${icon('fa-lock')} marks pieces a widget cannot lose.</span></div>
-        <div class="fmpe-layers">${rows.join('') || '<div class="fmpe-empty">Nothing on this slide yet.</div>'}</div></div>`;
+      host.innerHTML = `<div class="fmpe-rail"><div class="fmpe-layers">${rows.join('') || '<div class="fmpe-empty">Nothing on this slide yet.</div>'}</div></div>`;
       host.querySelector('.fmpe-layer.sel')?.scrollIntoView({ block: 'nearest' });
       if (host.dataset.fmpeWired) return;
       host.dataset.fmpeWired = '1';
@@ -1149,15 +1114,6 @@
       });
     }
 
-    const toolbarActions = [];
-    if (typeof opts.onClose === 'function') toolbarActions.push({ id: 'close', label: 'Close', title: 'Close the editor', onClick: () => opts.onClose() });
-    if (typeof opts.onSave === 'function') toolbarActions.push({ id: 'save', label: text(opts.saveLabel) || 'Save', icon: 'fa-cloud-arrow-up', title: 'Publish this version', onClick: (button) => {
-      if (button.disabled) return;
-      button.disabled = true;
-      Promise.resolve().then(() => { const doc = getDoc(); return Promise.resolve(opts.onSave(doc)).then(() => { savedJson = JSON.stringify(doc); }); }).then(null, (error) => { toast(text(obj(error).message) || 'Could not save.', false); }).then(() => { button.disabled = false; });
-    } });
-    toolbarActions.push({ id: 'present', label: 'Present', icon: 'fa-play', primary: true, title: 'Present from this slide', onClick: present });
-
     visual = global.FMVisualEditor.mount(root, {
       document: opts.document ? pinBackgrounds(clone(opts.document)) : blankDocument(),
       profile: 'designer', mode: 'visual', allowedModes: ['visual'],
@@ -1166,10 +1122,13 @@
       singlePage: true, keepSidePanelOnSelect: true, inspectTabLabel: 'Design',
       sidePanels: [{ id: 'animate', label: 'Animate', render(host) { animHost = host; wireAnimate(host); renderAnimate(); } }],
       initialSidePanel: opts.initialSidePanel || 'inspect',
-      inspectorSections, toolbarActions,
+      inspectorSections,
+      shell: opts.shell({ panel: 'closed' }),
+      agentEnabled: !!opts.agent,
+      ...(opts.agent ? { documentActions: { agent: ({ task } = {}) => opts.agent.ask(text(task)) } } : {}),
       onChange(doc, meta) { if (typeof opts.onChange === 'function') opts.onChange(doc, meta); },
       chrome: Object.assign({}, obj(opts.chrome), {
-        contentKind: 'document',
+        contentKind: 'document', palette: opts.palette,
         tabs: ['elements', 'interactive', 'widgets', 'media', 'text', 'brand', 'layers'],
         customTabs: [railTab('interactive', 'Interactive', 'fa-hand-pointer', 25, renderInteractive), railTab('layers', 'Layers', 'fa-layer-group', 75, renderLayers)],
         collection: { singular: 'Slide', plural: 'Slides' },
@@ -1177,7 +1136,6 @@
       })
     });
 
-    savedJson = JSON.stringify(visual.getDocument());
     const column = visual.root.querySelector('.fmwe-ch-canvas-column');
     if (column) {
       banner = document.createElement('div');
@@ -1208,12 +1166,17 @@
       root,
       editor: visual,
       getDocument: getDoc,
-      setDocument(next, setOptions) { stepPreview = null; visual.setDocument(next, setOptions); savedJson = JSON.stringify(visual.getDocument()); refresh(); },
+      setDocument(next, setOptions) { stepPreview = null; visual.setDocument(next, setOptions); refresh(); },
       apply: (command) => visual.apply(command),
       undo: () => visual.undo(),
       redo: () => visual.redo(),
       select: (ids) => visual.select(ids),
       selection: () => visual.selection(),
+      /** What is selected, as a person would call it: { id, kind, name }, or null. */
+      selected() {
+        const ids = visual.selection(), node = ids.length ? findNode(getDoc(), ids[0]) : null;
+        return node ? { id: ids.join(','), kind: node.type, name: nodeName(node).slice(0, 80) } : null;
+      },
       currentSlide: currentId,
       showSlide: (id) => visual.showPage(id),
       /** Preview the current slide after `count` steps (null shows everything). */
@@ -1225,15 +1188,11 @@
       /** The running player while presenting, else null. */
       player: () => (player ? player.instance : null),
       closePresent() { if (player) player.close(); },
-      /** True while the document differs from what was last saved (undoing back to it is clean again). */
-      isDirty: () => JSON.stringify(visual.getDocument()) !== savedJson,
-      markSaved() { savedJson = JSON.stringify(visual.getDocument()); },
       destroy() {
         if (destroyed) return;
         if (player) player.close();
         destroyed = true;
         stopPlaying();
-        closeMenu();
         cancelAnimationFrame(hoverFrame);
         root.removeEventListener('keydown', onKey);
         railThumbs.forEach((handle) => { try { handle.destroy(); } catch (e) { /* gone */ } });

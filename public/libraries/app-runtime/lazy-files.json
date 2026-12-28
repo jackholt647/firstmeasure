@@ -127,6 +127,7 @@
    "libraries/apps/automations/app.js"
   ],
   "libraries/apps/documents/presentation-editor.js": [
+   "libraries/editor-frame/editor-frame.js",
    "libraries/doc-present/firstmate-presentation-editor.js"
   ],
   "libraries/apps/documents/project.js": [

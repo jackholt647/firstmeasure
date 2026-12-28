@@ -1710,6 +1710,7 @@
 .fmwe-ch-pagecard .thumb {
   position: relative;
   display: block;
+  flex: none;
   align-self: center;
   width: auto;
   height: 68px;
