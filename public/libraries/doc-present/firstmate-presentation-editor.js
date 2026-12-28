@@ -1175,7 +1175,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       /** What is selected, as a person would call it: { id, kind, name }, or null. */
       selected() {
         const ids = visual.selection(), node = ids.length ? findNode(getDoc(), ids[0]) : null;
-        return node ? { id: ids.join(','), kind: node.type, name: nodeName(node).slice(0, 80) } : null;
+        return node ? { id: ids.join(','), kind: node.type, name: (text(nodeEl(ids[0])?.innerText).replace(/\s+/g, ' ') || nodeName(node)).slice(0, 80) } : null;
       },
       currentSlide: currentId,
       showSlide: (id) => visual.showPage(id),

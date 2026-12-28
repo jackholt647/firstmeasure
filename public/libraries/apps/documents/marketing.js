@@ -428,7 +428,7 @@ const MARKS = {
   bleed: '<rect x="4" y="2" width="26" height="30" rx="1" fill="currentColor" opacity=".25"/><rect x="8" y="6" width="18" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/>',
   marks: '<rect x="9" y="7" width="16" height="20" fill="currentColor" opacity=".25"/><path d="M9 1v4M25 1v4M9 29v4M25 29v4M2 7h4M2 27h4M28 7h4M28 27h4" stroke="currentColor" stroke-width="1.8"/>'
 };
-export async function openPrint({ orgId, itemId, name, size = '' }) {
+export async function openPrint({ orgId, itemId, name, size = '', changed = () => {} }) {
   styles();
   const formats = [['trim', lt('mkt_format_trim', 'Exact size'), size], ['bleed', lt('mkt_format_bleed', 'With bleed'), lt('mkt_format_bleed_for', 'What most print shops ask for')], ['marks', lt('mkt_format_marks', 'With crop marks'), lt('mkt_format_marks_for', 'Bleed, and where to cut')]];
   const modal = TE().openModal(`<h2>${esc(lt('mkt_download', 'Download to print'))}</h2>
@@ -452,7 +452,7 @@ export async function openPrint({ orgId, itemId, name, size = '' }) {
     const words = go.innerHTML;
     go.disabled = true; go.innerHTML = `${icon('fa-spinner fa-spin')}<span>${esc(lt('mkt_making', 'Making your PDF'))}</span>`;
     try {
-      if (needs.length) await api().marketing.change(orgId, itemId, { photo_permission: { confirmed: true } });
+      if (needs.length) { await api().marketing.change(orgId, itemId, { photo_permission: { confirmed: true } }); changed(); }
       const response = await (globalThis.PlatformAPI?.fetch || fetch)(api().marketing.pdfUrl(orgId, itemId, modal.el.querySelector('[name=fmktFormat]:checked').value), { credentials: 'include' });
       if (!response.ok) throw new Error(text((await response.json().catch(() => ({})))?.message) || lt('mkt_print_failed', 'The PDF could not be made.'));
       const link = document.createElement('a'), file = /filename="?([^";]+)/.exec(response.headers.get('content-disposition') || '')?.[1];
@@ -478,7 +478,22 @@ export function openPiece(root, options) {
   root.innerHTML = '<div class="fmkt-screen" data-studio-item-screen></div>';
   const EF = window.FirstMateEditorFrame, listeners = new Set(), tell = () => { for (const fn of listeners) fn(); };
   const read = () => api().marketing.piece(orgId, itemId);
+  // What was chosen in Setup travels in the open document (never in the saved one), so undo and redo take a choice back
+  // as they take back a word: one step, whether a person or the assistant made it.
+  const chosen = (from) => { const now = obj(from.piece); return { variant: text(now.variant), values: obj(now.values), photos: obj(now.photos), project_id: text(now.project_id), user_ids: arr(now.user_ids) }; };
+  const opened = () => { const doc = structuredClone(piece.item.definition); doc.metadata = { ...obj(doc.metadata), piece_setup: chosen(piece) }; return doc; };
+  const bare = (doc) => { const { piece_setup: _setup, ...metadata } = obj(doc.metadata); return JSON.stringify({ ...doc, metadata }); };
+  let undone = null, matched = '';
   const saver = EF.saver({ after: 900, onState: tell, save: async () => {
+    if (undone) {
+      const back = undone, { project_id, user_ids, ...rest } = back, from = piece.piece.made_from;
+      // A choice that was never made goes back to what the design says.
+      for (const option of arr(obj(piece.declaration).options)) if (option.key in obj(piece.piece.values) && !(option.key in rest.values)) rest.values = { ...rest.values, [option.key]: text(option.default) };
+      const next = await api().marketing.change(orgId, itemId, { ...rest, ...(from !== 'user' && project_id ? { project_id } : {}), ...(from === 'user' && user_ids.length ? { user_ids } : {}), replace_edits: true });
+      if (undone === back) { undone = null; matched = JSON.stringify(back); }
+      piece = { ...piece, ...next };
+      samples?.changed(); setup?.update(piece);
+    }
     const result = await api().folders.items.patch(orgId, FOLDER, itemId, { definition: JSON.parse(baseline), expected_revision: Number(piece.item.revision) || undefined });
     piece.item = { ...piece.item, ...obj(result.item || result) }; options.changed?.();
   } });
@@ -495,20 +510,27 @@ export function openPiece(root, options) {
       await saver.settle(false); return reload();
     }
   };
-  const settle = (doc = editor?.getDocument()) => { const next = doc && JSON.stringify(doc); if (!next || next === baseline) return; baseline = next; saver.touch(); };
+  const settle = (doc = editor?.getDocument()) => {
+    if (!doc) return;
+    const next = bare(doc), setupThen = obj(doc.metadata).piece_setup, back = !!setupThen && ![undone ? '' : matched, JSON.stringify(undone || chosen(piece))].includes(JSON.stringify(setupThen));
+    if (back) { undone = setupThen; matched = ''; }
+    if (next === baseline && !back) return;
+    baseline = next; saver.touch();
+    if (back) void saver.flush();
+  };
   const flush = async () => { if (editor) settle(); await saver.flush(); };
   /** Read again after a change made with Setup, by the assistant or somewhere else: shown in place, and one undo step. */
   async function reload(own = false) {
     const next = await read().catch(() => null);
     if (!next || gone || saver.dirty) return;
     if (Number(next.item.revision) === Number(piece.item.revision) && !own) return;
-    const restyled = JSON.stringify(next.theme) !== JSON.stringify(piece.theme), drawn = JSON.stringify(next.item.definition) !== JSON.stringify(piece.item.definition);
+    const restyled = JSON.stringify(next.theme) !== JSON.stringify(piece.theme), drawn = JSON.stringify([next.item.definition, chosen(next)]) !== JSON.stringify([piece.item.definition, chosen(piece)]);
     piece = next;
     tell();
     if (!own) setup?.update(piece);
     if (!editor) return;
     if (restyled) { mount(); return; }
-    if (drawn) { editor.setDocument(structuredClone(piece.item.definition), { source: 'agent' }); baseline = JSON.stringify(editor.getDocument()); }
+    if (drawn) { matched = ''; editor.setDocument(opened(), { source: 'agent' }); baseline = bare(editor.getDocument()); }
     samples?.changed();
   }
   // The prompt is the editor's, never something on the page: what is printed has no empty place and no reminder on it.
@@ -519,7 +541,7 @@ export function openPiece(root, options) {
     actions: () => [
       { id: 'phone', label: lt('mkt_phone_title', 'Add your phone number'), icon: 'fa-phone', tip: lt('mkt_no_company_phone', 'Your company has no phone number yet.'), hidden: reachable(),
         run: () => addPhone({ orgId, onDone: () => { options.changed?.(); void flush().then(async () => { const next = await read().catch(() => null); if (next && !gone) { piece = next; mount(); } }); } }) },
-      { id: 'print', label: lt('mkt_download_go', 'Download'), icon: 'fa-download', primary: true, run: () => void flush().then(() => openPrint({ orgId, itemId, name: piece.item.name, size: piece.size })) }
+      { id: 'print', label: lt('mkt_download_go', 'Download'), icon: 'fa-download', primary: true, run: () => void flush().then(() => openPrint({ orgId, itemId, name: piece.item.name, size: piece.size, changed: () => void reload(true) })) }
     ]
   });
   /** Setup in the editor's tray: the choices that made the piece, each kept as it is made. */
@@ -532,12 +554,22 @@ export function openPiece(root, options) {
         await flush();
         const saved = await api().marketing.change(orgId, itemId, change);
         options.changed?.();
+        // Something typed while this was being saved is kept: it goes on top of it.
+        if (saver.dirty && change.variant === piece.piece.variant) { piece.item = { ...piece.item, revision: saved.item.revision }; await saver.flush(); }
+        else if (saver.dirty) await saver.settle(false);
         await reload(true);
-        return saved.item;
+        return saved;
       }
     } });
     slot = '';
     return () => { mine.destroy(); if (setup === mine) setup = null; };
+  }
+  /** What is selected, as the assistant is told ("make this bigger"). */
+  function selected() {
+    const ids = editor?.selection?.() || [], node = ids.length ? window.FMDocModel.findNode(editor.getDocument(), ids[0])?.node : null;
+    if (!node) return {};
+    const words = text(place?.el.querySelector(`.fmde-stage [data-node-id="${window.CSS.escape(ids[0])}"]`)?.innerText).replace(/\s+/g, ' ');
+    return { selected_id: ids.join(','), selected_kind: text(node.type), selected_name: (words || text(node.name) || text(node.type)).slice(0, 80) };
   }
   /** A photo on the page is changed in Setup, at that photo. */
   function pick(key) {
@@ -556,8 +588,8 @@ export function openPiece(root, options) {
     editor = open(place.el, {
       ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId, palette: EF.palette('marketing_piece'), upload: { ownerType: 'document_folder_item', ownerId: itemId, collection: 'documents' } } } : {}),
       shell: head.shell({ panel: 'closed' }),
-      document: structuredClone(piece.item.definition), theme: piece.theme, themeContext: { overrides: piece.theme_vars },
-      profile: 'designer', mode: 'visual', allowedModes: ['visual', 'preview'], agentEnabled: !!place.frame.agent,
+      document: opened(), theme: piece.theme, themeContext: { overrides: piece.theme_vars },
+      profile: 'designer', mode: 'visual', allowedModes: ['visual'], agentEnabled: !!place.frame.agent,
       editPolicy: { features: { widget_insert: ['doc.qr'], bind_edit: false } },
       catalog: { widgets: [] }, samplePreviews: samples,
       settingsTray: { hasLogo: !!text(piece.data.org.logo_url), template: { title: lt('mkt_setup', 'Setup'), render: renderSetup }, fields: () => [], sections: () => {}, record: { keys: () => [], read: () => ({}), write: () => {} } },
@@ -568,7 +600,7 @@ export function openPiece(root, options) {
         url(ref, variant) { const media = typeof ref === 'string' ? { media_id: ref } : obj(ref); return media.url || (media.media_id ? window.PlatformAPI?.media?.fileUrl?.(orgId, media.media_id, variant || 'original') : '') || ''; } },
       onChange: (doc) => settle(doc)
     });
-    baseline = JSON.stringify(editor.getDocument());
+    baseline = bare(editor.getDocument());
     if (tray) editor.tray()?.showOther('template');
   }
   function unmount() { settle(); head?.destroy(); head = null; setup?.destroy(); setup = null; try { editor?.destroy?.(); } catch (error) { /* already gone */ } editor = null; place = null; }
@@ -595,6 +627,7 @@ export function openPiece(root, options) {
       // The assistant reads the piece as it is saved, and what it changed is read back when its answer is there.
       onTurn: (phase) => { if (phase === 'sent') void flush(); },
       onReply: () => { if (!gone && !saver.dirty) void reload(); },
+      context: selected,
       redraw: () => void flush().finally(() => { if (gone) return; workspace?.close(); void openWorkspace(); })
     });
     workspace = opened;
