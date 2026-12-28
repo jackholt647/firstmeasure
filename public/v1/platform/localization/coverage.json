@@ -1,7 +1,7 @@
 {
   "files": 494,
   "namespaces": 138,
-  "messages": 21673,
+  "messages": 21690,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -1840,7 +1840,7 @@
     {
       "file": "public/libraries/doc-editor/firstmate-doc-editor.js",
       "namespace": "doc-editor",
-      "references": 455,
+      "references": 472,
       "candidates": 7,
       "edits": 4
     },

@@ -235,7 +235,7 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261228-gp743d'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261219-marketing'),
         versionedBundle('../editor-frame/editor-frame.js', '20261228-gp746'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp746'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp752'),
         versionedBundle('photos/feed.js', '20261207-gp583'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
@@ -269,7 +269,7 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261228-gp743d'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261219-marketing'),
         versionedBundle('../editor-frame/editor-frame.js', '20261228-gp746'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp746'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp752'),
         versionedBundle('../doc-widgets/widget-previews.js', '20261219-variables'),
         versionedBundle('../doc-editor/sample-previews.js', '20261219-marketing'),
         versionedBundle('../doc-editor/widget-tray.js', '20261219-marketing'),
@@ -301,10 +301,10 @@
         versionedBundle('../web-widgets/firstmate-web-widgets.js', '20260728-web-editor-v1'),
         versionedBundle('../portal-widgets/firstmate-portal-widgets.js', '20261101-prod-sync'),
         versionedBundle('../editor-frame/editor-frame.js', '20261228-gp746'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp746'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp752'),
         versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261228-gp752'),
         versionedBundle('settings/domains.js', '20261221-tiles'),
-        versionedBundle('web-editor/app.js', '20261228-one-editor')
+        versionedBundle('web-editor/app.js', '20261228-one-editor-2')
       ]
     },
     {

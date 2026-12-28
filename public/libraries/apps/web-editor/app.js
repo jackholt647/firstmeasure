@@ -1723,6 +1723,7 @@
           mode: 'visual',
           shell: head.shell({ panel: 'selection' }),
           siteDesignWidthPt: designWidthPt,
+          linkPages: () => (isPortalSite() ? [] : state.pages.filter((p) => !isSiteChromePage(p) && cleanText(p.slug)).map((p) => ({ value: cleanText(p.slug), label: firstText(p.title, p.slug) }))),
           agentEnabled: false,
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),

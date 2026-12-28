@@ -20204,7 +20204,24 @@
     "m_9e6912035bfc77": "Insert Markdown…",
     "m_1c918b83c72460": "Export Markdown…",
     "m_894309a0cbf8a4": "Deposit",
-    "m_a7367171bef317": "Final"
+    "m_a7367171bef317": "Final",
+    "color_brand": "Brand color",
+    "color_muted": "Quiet text color",
+    "color_text": "Text color",
+    "color_background": "Background color",
+    "color_theme": "Theme color",
+    "color_none": "None",
+    "type_section": "Section",
+    "type_box": "Box",
+    "border": "Border",
+    "border_width": "Border width",
+    "corners": "Corners",
+    "color_automatic": "Automatic",
+    "link_address": "Address",
+    "link_new_tab": "New tab",
+    "link_goes_to": "Goes to",
+    "link_nowhere": "Nowhere",
+    "link_web_address": "Web address"
   },
   "doc-model": {
     "m_86b25bb1b4250e": "Document must be an object"
