@@ -1,4 +1,4 @@
-import { options as benchmarkModels } from "./photo_providers.js";
+import { options as benchmarkModels, providerFor, direct } from "./photo_providers.js";
 import { benchmarkReference, benchmarkStatus, startBenchmark } from "./photo_benchmark.js";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
@@ -18,7 +18,7 @@ import { photoPage } from "./photo_page.js";
 
 const settings = z.object({
   project: z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/),
-  model: z.enum(["gpt-6.1-terra","gpt-6-luna"]),
+  model: z.string().refine(model=>!!providerFor(model)),
   limit: z.number().int().min(1).max(40)
 });
 type Options = z.infer<typeof settings>;
@@ -68,6 +68,29 @@ export function galleryLinks(html:string,base:string) {
 
 async function ask(run:Run, prompt:string, images:Buffer[], schema:Record<string,unknown>, save:()=>Promise<void>){
   const search=!images.length;
+  const provider=providerFor(run.model);
+  if(!provider) throw failed("Unsupported photo model.");
+  if(provider!=="openai"){
+    const response=await direct(provider,run.model,search?
+      prompt+" Use web search, at most five queries. Return one exact HTTPS listing URL per line, without commentary.":prompt,
+      images.map(b=>b.toString("base64")),search?"photo_test.discovery":"photo_test.comparison");
+    if(!response.counts) throw failed(run.model+" request failed ("+response.status+"). Check provider access.");
+    const {counts,listing}=response;
+    const table=priceTable(),price=priceFor(table,provider,run.model)?.price;
+    const fee=priceFor(table,provider,"web-search")?.price.usd_per_unit;
+    const searches=listing?.searches??0;
+    const tokens=price&&counts.input_tokens?costOf(price,{...counts,image_input_tokens:0,audio_seconds:0,units:0}):null;
+    run.calls.push({stage:search?"Discovery":"Comparison",searches,input:counts.input_tokens,output:counts.output_tokens,
+      usd:tokens===null||(search&&(fee===undefined||!searches))?null:tokens+searches*(fee??0)});
+    await save();
+    if(listing){
+      if(!listing.searches&&!listing.sources.length) throw failed("No web search was reported. Check search access for "+run.model+".");
+      return {output:[{type:"web_search_call",results:undefined,action:{sources:listing.sources.map(url=>({url}))}}],
+        data:{pages:listing.pages}};
+    }
+    try{return {output:[],data:JSON.parse(response.text||"") as unknown};}
+    catch{throw failed("Incomplete comparison from "+run.model+".");}
+  }
   const result=await requestOpenAIResponse({
     model:run.model,store:false,max_output_tokens:3500,
     input:[{role:"user",content:[{type:"input_text",text:prompt},...images.map(b=>({
@@ -150,13 +173,14 @@ async function discover(run:Run,address:string,save:()=>Promise<void>,images?:Ma
     if(results.success) for(const i of results.data) if(plausible(i.source_website_url)&&i.source_website_url.startsWith("https://"))
       candidates.set(i.image_url,i.source_website_url);
     const action=z.object({sources:z.array(z.object({url:z.string()}))}).safeParse(item.action);
-    if(action.success) for(const s of action.data.sources) if(plausible(s.url)) pages.add(s.url);
+    if(action.success) for(const s of action.data.sources) if(plausible(s.url)||s.url.startsWith("https://vertexaisearch.cloud.google.com/grounding-api-redirect/")) pages.add(s.url);
   }
   const links=[...pages].filter(p=>/^https:\/\/[^/]+\//.test(p)&&!/people|whitepages|spokeo|beenverified/i.test(p)).slice(0,10);
   const galleries=await Promise.all(links.map(async page=>{
     try {
       const res=await safeFetch(page,{accept:["text/html"],maxBytes:6000000,timeoutMs:10000});
       if(res.status!==200) throw Error();
+      if(page.startsWith("https://vertexaisearch.cloud.google.com/")&&!plausible(res.url)) return [];
       return galleryLinks(res.body.toString(),res.url);
     } catch {run.blocked.push(page.split("/")[2]||"Listing");return [];}
   }));
@@ -277,7 +301,7 @@ export function registerPhotos(app:FastifyInstance,houses:()=>Promise<Record<str
     if(request.body && typeof request.body==="object" && "benchmark" in request.body)
       return startBenchmark(request.body,owner,ownedRun,{sourceNames,reference,storedPhoto,applyResults});
     const retry=z.object({resume:z.string().uuid()}).safeParse(request.body);
-    if(!env.openaiApiKey) throw failed("Missing dev OpenAI key.");
+
     // PostgreSQL renews the lease while the worker lives. A dev restart should
     // not leave the previous 20-minute lock blocking a saved run.
     const release=await acquireFirstMeasureLock("photo-review:"+owner,{ttlMs:180000,waitMs:0})
@@ -300,6 +324,8 @@ export function registerPhotos(app:FastifyInstance,houses:()=>Promise<Record<str
         if(!address) throw failed("Missing project address.");
         run={...options,owner,id:randomUUID(),started:Date.now(),stage:"Reading imagery",done:false,photos:[],calls:[],blocked:[]};
       }
+      if(!(await benchmarkModels()).some(m=>m.model===run.model&&m.ready))
+        throw failed("Missing dev provider key for "+run.model+".");
       await save();
     } catch(e){await release();throw e;}
     void execute(run,address,save,retry.success).catch(e=>{
