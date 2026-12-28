@@ -28,7 +28,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/compensation-panel.js",
-      "5e2f24d42d300791fb61ae2a33c6a0a76c30cea65d444c4f73eb521b848980c9"
+      "e69b5bf43ae12856f6f7301563fc632e02a79be42d665da17680e5a698e3784d"
     ],
     [
       "libraries/apps/people/departments-page.js",

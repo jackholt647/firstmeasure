@@ -21,7 +21,7 @@
 
   const SCRIPT_SRC = String(document.currentScript?.src || '');
   /* Raise with every payroll.css or screen file edit, so no browser keeps an old one. */
-  const REV = '20261228-gp743f';
+  const REV = '20261228-gp743g';
 
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
