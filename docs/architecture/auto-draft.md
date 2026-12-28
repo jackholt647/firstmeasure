@@ -221,9 +221,12 @@ without a browser and `exterior.mjs.php` does the rest: four sides A to D in the
 drawing of each side for the model, its answer settled (clamped, tops of a row lined up, nothing overlapping, what cannot be there left out and listed) and
 placed. Everything shown on the card is counted by the editor's own report afterwards. Porches become recesses with short side walls.
 
-**Ground.** The editor fits a plane through open ground around the house. On a wooded slope it finds none and takes the lowest spot of the whole picture,
-where a person would click the right one. `groundBeside` does that click: the low spots of a 3 m strip around the roof. The card then says the ground is an
-estimate. It is level, so a house with a walk-out basement still gets walls that are too short on the low side.
+**Ground, overhang, porches.** The editor fits a plane through open ground 20 m around the house, which on a slope or among trees was up to 1.8 m off.
+`groundBeside` puts one through the low spots of a 3 m strip around the roof instead (0.1 to 0.8 m from where a person put it, 4 houses); with too little
+to see it is level and the card says so. `overhangOf` measures how far an upper roof stands out past the wall a lower roof ends at. With another overhang
+the walls miss the lower roof, and indoor walls count twice. The drawn roofs run lower roofs about 1 ft under the upper one, so this is nearly always 12
+inches, whatever the house has; without such a place it is 18. Behind an open porch the house's own wall is used when it is there. Doors stand on the
+ground where they are, which may slope.
 
 **Opening an attempt.** `editor_attempt.js` keeps the walls of an attempt in memory only. The editor otherwise stores walls per project in the browser and
 opens the newest, so attempts, and a person's own work, would show in place of each other. Projects with an id `fullhouse_` are private drafts with their
