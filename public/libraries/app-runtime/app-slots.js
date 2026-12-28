@@ -351,7 +351,8 @@
       // Hidden by the app's own state (its part is not drawn, the feature behind it is off): not drawn, in edit mode
       // too, since Show could not bring it back (GP-333). Only what the organization hid is drawn there, faded.
       const pinned = item.kind === 'segmented' ? pinnedOptions(item) : null;
-      if (state.hidden === true || pinned === 'alone') { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
+      const empty = item.action?.type === 'menu' && !this.editing() && item.items?.length && !menuEntries(item.items, context).length;
+      if (state.hidden === true || pinned === 'alone' || empty) { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
       if (pinned) item = pinned;
       // What a search holds is typed into it: it is put in place, never a reason to draw the box again.
       const searching = item.kind === 'search';
@@ -969,7 +970,9 @@
     if (!openMenuState) return;
     const { popup, button } = openMenuState;
     openMenuState = null;
-    popup.remove();
+    popup.dataset.leaving = ''; popup.inert = true;
+    if (root.matchMedia?.('(prefers-reduced-motion:reduce)').matches || !popup.animate) popup.remove();
+    else { const leave = popup.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-4px) scale(.98)' }], { duration: 110, easing: 'ease-in', fill: 'forwards' }); leave.onfinish = leave.oncancel = () => popup.remove(); }
     button.setAttribute('aria-expanded', 'false');
     if (focusButton) button.focus({ preventScroll: true });
   }
@@ -995,11 +998,18 @@
     Object.assign(popup.style, { left: `${Math.round(left - origin.left)}px`, top: `${Math.round(at.bottom + 6 - origin.top)}px` });
     popup.dataset.slotFixed = '';
   }
+  /** A menu's entries as they stand: one whose own handler says it is hidden (its part is off) is not offered. */
+  function menuEntries(entries, context){
+    return (entries || []).filter((entry) => {
+      const id = entry?.handler_state || (entry?.action?.type === 'handler' ? entry.action.id : ''), code = id ? handlers.get(id) : null;
+      try { return code?.state?.(context, entry)?.hidden !== true; } catch (error) { devWarn(`state of ${id} failed`, error); return true; }
+    });
+  }
   function openMenu(instance, item, button, entries){
     if (openMenuState?.button === button) { closeMenu(true); return; }
     closeMenu(false);
     const context = instance.fullContext();
-    const menuItems = entries || item?.items || [];
+    const menuItems = menuEntries(entries || item?.items, context);
     const popup = doc.createElement('div');
     popup.className = 'fm-slot-popup';
     popup.setAttribute('role', 'menu');
@@ -1382,7 +1392,8 @@
       :where(app-slot[data-fit=icons] :is(i ~ .fm-slot-label,.fm-slot-label:has(~ i)),app-slot [data-slot-show=icon] :is(i ~ .fm-slot-label,.fm-slot-label:has(~ i))){display:none}
       :where(app-slot :is(button,input,select):focus-visible){outline:2px solid var(--primary,#245cc5);outline-offset:2px}
       :where(app-slot .fm-slot-menu-wrap){position:relative}
-      :where(.fm-slot-popup,.fm-slot-popover-panel){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(15,23,42,.16)}
+      :where(.fm-slot-popup,.fm-slot-popover-panel){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-elevated,#fff);box-shadow:0 14px 34px rgba(15,23,42,.16)}
+      @media (prefers-reduced-motion:no-preference){:where(.fm-slot-popup){transform-origin:100% 0;animation:fm-slot-popup .14s cubic-bezier(.2,.8,.2,1)}@keyframes fm-slot-popup{from{opacity:0;transform:translateY(-4px) scale(.98)}}}
       :where(.fm-slot-popover-panel){padding:12px;min-width:240px}
       .fm-slot-shown{width:min(430px,calc(100vw - 32px));max-height:min(620px,70vh);padding:8px;border-radius:16px;box-sizing:border-box;box-shadow:0 24px 70px rgba(15,23,42,.22);background:var(--fm-surface,#fff);border-color:var(--fm-border,#e4e7ec);color:var(--fm-text,#101828);animation:fm-slot-shown-in .16s ease-out}
       @keyframes fm-slot-shown-in{from{opacity:0;transform:translateY(-6px)}}@keyframes fm-slot-shown-up{from{transform:translateY(100%)}}

@@ -32,7 +32,7 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "money.settings", app: "project.money", description: "Open the project's financial settings.", bundle: "libraries/apps/money/project.js" },
   // communications.header.end and comms.conversation.header.end (libraries/apps/comms/kit.js, GP-745).
   { id: "comms.new_message", app: "portal.chat", description: "Start a new message or call: input { channel: email | sms | call }. Shown for the channels this person has.", bundle: "libraries/apps/comms/kit.js" },
-  { id: "comms.app_settings", app: "portal.chat", description: "Open Communications settings (phone setup, call scripts, app layout).", bundle: "libraries/apps/comms/kit.js" },
+  { id: "comms.app_settings", app: "portal.chat", description: "Open Communications settings (phone setup, call scripts, app layout).", bundle: "libraries/apps/chat/app.js" },
   { id: "comms.call_back", app: "portal.chat", description: "Call the person this conversation is with.", bundle: "libraries/apps/comms/kit.js" },
   { id: "comms.workflow", app: "portal.chat", description: "Change the open conversation: input { action: assign | unassign | resolve | reopen | snooze | unsnooze }.", bundle: "libraries/apps/comms/kit.js" },
   { id: "comms.open_project", app: "portal.chat", description: "Open the project this conversation is about.", bundle: "libraries/apps/comms/kit.js" },
