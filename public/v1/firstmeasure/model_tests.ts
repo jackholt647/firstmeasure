@@ -19,6 +19,7 @@ import { anthropicKey, autoDraftReady, loadPipeline, noteUsage } from "./auto_dr
 import { shouldRunFirstMeasureBackgroundProcessor } from "./background_role.js";
 import { conflict, FirstMeasureError } from "./errors.js";
 import { acquireFirstMeasureLock } from "./locks.js";
+import { dropKeptFiles, fetchFailed, forgetData, keptFor, openCopy, startingData, type Gather, type Needs, type Start } from "./model_test_data.js";
 import { quadImage } from "./quad.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
@@ -157,7 +158,8 @@ export async function savePrompt(value: Json) {
 }
 
 /** Lines up `count` attempts for each choice. Each is numbered within its property, so "#4" always means the same one. */
-export async function addRuns(projectId: string, choices: Json[], count: number, followed: Json | null = null) {
+export async function addRuns(projectId: string, choices: Json[], count: number, followed: Json | null = null, again = false) {
+  const fresh = again ? { again: randomBytes(8).toString("hex") } : {}; // all of one click share what is fetched again
   if (!choices.length || !(count >= 1)) throw bad("Pick at least one attempt."); if (choices.length * count > MOST_PER_CLICK) throw bad(`That is ${choices.length * count} attempts. ${MOST_PER_CLICK} is the most for one click, in case of a typing slip; click again for more.`);
   const manifest = await readManifest(projectId), offered = record(await one(STATE, "options")), known = (group: string, id: unknown) => list(offered[group]).some((x) => record(x).id === id), kindOf = (id: unknown) => record(list(offered.approaches).find((x) => record(x).id === id)).kind;
   const clean = choices.map((c) => {
@@ -177,12 +179,12 @@ export async function addRuns(projectId: string, choices: Json[], count: number,
   try {
     const follow: Json | null = followed ? await cleanFollow(projectId, followed) : null;
     if (ask) { // a question has no number: only drawings do
-      const id = randomBytes(8).toString("hex"), run = { id, kind: "ask", project_id: projectId, address: manifest.address, choice: clean[0], ...prompts[0], follow: { ...follow, talk: follow!.talk || id }, status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() };
+      const id = randomBytes(8).toString("hex"), run = { id, kind: "ask", project_id: projectId, address: manifest.address, choice: clean[0], ...fresh, ...prompts[0], follow: { ...follow, talk: follow!.talk || id }, status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() };
       await saveInternalDocument(RUNS, id, { data: run }); await saveInternalDocument(OPEN, id, { data: { id, kind: "ask", created_at: run.created_at } }); return [brief(run)];
     }
     let n = Math.max(0, ...(await all(RUNS)).filter((r) => r.project_id === projectId).map((r) => Number(r.n) || 0)); const made: Json[] = [];
     for (const [k, choice] of clean.entries()) for (let i = 0; i < count; i++) {
-      const id = randomBytes(8).toString("hex"), run = { id, project_id: projectId, address: manifest.address, n: ++n, choice, ...prompts[k], ...(follow ? { follow } : {}), status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() }; made.push(run);
+      const id = randomBytes(8).toString("hex"), run = { id, project_id: projectId, address: manifest.address, n: ++n, choice, ...fresh, ...prompts[k], ...(follow ? { follow } : {}), status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() }; made.push(run);
     }
     for (let i = 0; i < made.length; i += 4) await Promise.all(made.slice(i, i + 4).map(async (run) => { await saveInternalDocument(RUNS, text(run.id), { data: run }); await saveInternalDocument(OPEN, text(run.id), { data: { id: run.id, created_at: run.created_at, n: run.n } }); })); // a few at a time: the database has few connections
     return made.map(brief);
@@ -205,7 +207,7 @@ async function surely<T>(work: () => Promise<T>): Promise<T> { for (let i = 0; ;
 const parkings = new WeakMap<Set<string>, Promise<void>>(), ending = new Set<string>();
 export function parkModelTests(running: Set<string>) {
   const under = parkings.get(running); if (under) return under;
-  const parking = Promise.all([...running].filter((id) => !id.startsWith("views-") && !ending.has(id)).map((id) => patchRun(id, { status: "waiting", cut_off: true, beat_at: null, doing: null }).catch(() => null))).then(() => undefined);
+  const parking = Promise.all([...running].filter((id) => !/^(views|data)-/.test(id) && !ending.has(id)).map((id) => patchRun(id, { status: "waiting", cut_off: true, beat_at: null, doing: null }).catch(() => null))).then(() => undefined);
   parkings.set(running, parking); return parking;
 }
 
@@ -226,8 +228,13 @@ type Pipeline = {
   /** Runs an attempt up to its next question, or to its end. Older editions of the pipeline do not have it. */
   stepTest?: (run: Json, save: (p: Json) => Promise<void>, deps: Json, options: { limitMs: number; signal: AbortSignal }) => Promise<{ ask?: Ask }>;
   askClaude: (ask: Ask, options: Json) => Promise<{ message: string; ms: number }>;
+  /** Which parts of the starting data a choice uses, and making them. Editions without these load everything themselves, every time. */
+  startNeeds?: (choice: unknown, manifest: unknown) => Promise<Needs>;
+  gatherStart?: (need: string[], deps: Json, options: { limitMs: number }) => Promise<unknown>;
   makeTestViews: (save: (p: Json) => Promise<void>, deps: Json) => Promise<unknown>;
 };
+/** As `reader`, for what is kept: a file that is there but cannot be read is an error, not a photo the property does not have. */
+const strictReader = (projectId: string) => async (name: string) => { for (let i = 0; ; i++) try { return Buffer.from((await readArtifact(projectId, name)).content); } catch (error) { if ((error as FirstMeasureError)?.statusCode === 404) return null; if (i >= 2) throw error; await new Promise((go) => setTimeout(go, 500 * (i + 1))); } };
 const reader = (projectId: string) => async (name: string) => { try { return Buffer.from((await readArtifact(projectId, name)).content); } catch { return null; } };
 
 /**
@@ -236,8 +243,8 @@ const reader = (projectId: string) => async (name: string) => { try { return Buf
  * Resolves { images } or, when there are none, { missing: why }: that never stops a drawing.
  */
 const quads = new Map<string, Promise<Json>>(), QUAD_SIDES = ["north", "south", "east", "west"], QUADS_KEPT = 6, QUAD_KEPT_MS = 10 * 60_000;
-export function quadFor(projectId: string, { image = quadImage as (id: string, side: string) => Promise<Uint8Array>, waitMs = 2000 } = {}): Promise<Json> {
-  const known = quads.get(projectId); if (known) return known;
+export function quadFor(projectId: string, { image = quadImage as (id: string, side: string) => Promise<Uint8Array>, waitMs = 2000, fresh = false } = {}): Promise<Json> {
+  if (fresh) quads.delete(projectId); const known = quads.get(projectId); if (known) return known;
   const make = async (): Promise<Json> => {
     for (let busy = 0, failed = 0; ;) try { return { images: Object.fromEntries(await Promise.all(QUAD_SIDES.map(async (side) => [side, await image(projectId, side)]))) }; } catch (error) {
       const { code, statusCode } = error as FirstMeasureError; if (statusCode === 404) return { missing: code === "google_3d_manifest_not_found" ? "no Google 3D capture yet: open its 3D view in the editor once" : "its Google 3D capture shows nothing at the centre" };
@@ -248,18 +255,45 @@ export function quadFor(projectId: string, { image = quadImage as (id: string, s
   const forget = () => { if (quads.get(projectId) === making) quads.delete(projectId); }; void making.then((got) => { if (got.missing) forget(); else setTimeout(forget, QUAD_KEPT_MS).unref(); }); return making;
 }
 
+const appleFor = async () => { const apple = await readAppleKeyStore().catch(() => null); return apple ? { key: apple.key, tile_version: apple.tile_version } : null; };
+/** Makes parts of the starting data in a process of its own, in turn with the other computing. It serves everybody who waits for it, so stopping one attempt does not stop it. */
+const gatherer = (projectId: string, manifest: unknown, bench: Bench, pipeline: Pipeline): Gather => (need, files, keep, lack) => bench(1, async () => {
+  await pipeline.gatherStart!(need, { functions: { read: strictReader(projectId), quad: () => quadFor(projectId, { fresh: true }), keep, lack }, data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: await appleFor(), modules: modules(), start: { files } } }, { limitMs: 6 * 60_000 });
+});
+const partTimes = (parts: Json[]) => Object.fromEntries(parts.map((p) => [text(p.part), p])), known = (parts: Json[]) => parts.reduce((s, p) => s + (Number(p.cost_usd) || 0), 0);
+/** What an attempt starts from. One that goes on, or follows up on a drawing, gets the copy that was used before, whatever has been fetched since. */
+async function startOf(run: Json, manifest: unknown, bench: Bench, pipeline: Pipeline) {
+  const projectId = text(run.project_id), own = record(run.data), needs = await pipeline.startNeeds!(run.choice, manifest); let copy = text(own.copy), wants = needs.wants;
+  if (copy) wants = list(own.parts).map((p) => text(record(p).part)); else for (const id of list(record(run.follow).parents)) { const from = record((await one(RUNS, text(id))).data); if (!from.copy) continue; copy = text(from.copy); if (!list(from.parts).some((p) => record(p).part === "apple")) wants = wants.filter((p) => p !== "apple"); break; }
+  const start = await startingData(projectId, { ...needs, wants }, { copy, token: text(run.again), since: text(run.created_at) }, gatherer(projectId, manifest, bench, pipeline)), same = copy === start.copy.id && Boolean(own.copy);
+  if (same) return { start, data: { ...own, missing: record(own.missing) } }; const parts = start.parts.map(({ items: _items, format: _format, ...p }) => ({ ...p, reused: !start.fetched.includes(p.part) }));
+  return { start, data: { copy: start.copy.id, parts, missing: start.missing, cost_usd: known(parts), ...(copy && copy !== start.copy.id ? { replaced: true } : {}) } }; // replaced: what it should have started from is gone
+}
+/** Fetches everything there can be for a property, because somebody asked on the page. `forget`: throws it all away instead. */
+async function fetchData(item: Json, bench: Bench) {
+  const projectId = text(item.project_id);
+  try {
+    if (item.forget) { const copies = await forgetData(projectId); for (const key of [projectId, ...copies]) { for (const l of list((await one(VIEWS, key)).layers)) await deleteInternalDocument(VIEWS, `${key}-${text(record(l).id)}`); await deleteInternalDocument(VIEWS, key); } quads.delete(projectId); return; }
+    const { pipeline } = await loadPipeline() as unknown as { pipeline: Pipeline }, manifest = await readManifest(projectId); if (!pipeline.startNeeds) throw new Error("the measure editor on this server is older");
+    (await startingData(projectId, await pipeline.startNeeds(null, manifest), { token: text(item.again) }, gatherer(projectId, manifest, bench, pipeline))).release();
+  } catch (error) { await fetchFailed(projectId, text((error as Error)?.message || error).replace(/accessKey=[^&\s]+/g, "***").slice(0, 300)); } finally { await deleteInternalDocument(OPEN, `data-${projectId}`); }
+}
+
 /** Raise it when the pipeline makes more pictures for the fix window: older sets are made again the next time somebody opens it. */
 const VIEWS_V = 2;
-/** The pictures for the fix window, made once per property by the worker, which has everything that takes. */
-async function makeViews(projectId: string) {
+/** The pictures for the page's windows, made once per copy of the starting data by the worker, which has everything that takes. Attempts from before copies have the property's own set. */
+const partsKey = (parts: Json[]) => parts.map((p) => text(p.id)).sort().join();
+async function makeViews(projectId: string, copy = "") {
+  const key = copy || projectId; let start: Start | null = null;
   try {
+    if (copy && !(start = await openCopy(projectId, copy))) throw new Error("the data these pictures are made from is gone");
     const { pipeline } = await loadPipeline() as unknown as { pipeline: Pipeline }, [manifest, apple] = await Promise.all([readManifest(projectId), readAppleKeyStore().catch(() => null)]); let made: Json = {};
     await pipeline.makeTestViews(async (patch) => { made = { ...made, ...patch }; }, {
-      functions: { read: reader(projectId), quad: () => quadFor(projectId), saveView: async (name: string, jpeg: Uint8Array) => { await saveInternalDocument(VIEWS, `${projectId}-${name}`, { data: { image: Buffer.from(jpeg).toString("base64") } }); } },
-      data: { manifest: JSON.parse(JSON.stringify(manifest)), apiKey: "", apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules() }
+      functions: { read: reader(projectId), quad: () => quadFor(projectId), saveView: async (name: string, jpeg: Uint8Array) => { await saveInternalDocument(VIEWS, `${key}-${name}`, { data: { image: Buffer.from(jpeg).toString("base64") } }); } },
+      data: { manifest: JSON.parse(JSON.stringify(manifest)), apiKey: "", apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules(), ...(start ? { start: { files: start.files, parts: partTimes(start.parts), missing: start.missing } } : {}) }
     });
-    await saveInternalDocument(VIEWS, projectId, { data: { ...made, v: VIEWS_V, status: "ready", made_at: now() } });
-  } catch (error) { await saveInternalDocument(VIEWS, projectId, { data: { status: "failed", reason: text((error as Error)?.message || error).replace(/accessKey=[^&\s]+/g, "***").slice(0, 300), made_at: now() } }); } finally { await deleteInternalDocument(OPEN, `views-${projectId}`); }
+    await saveInternalDocument(VIEWS, key, { data: { ...made, v: VIEWS_V, ...(start ? { copy, parts: partsKey(start.parts) } : {}), status: "ready", made_at: now() } });
+  } catch (error) { await saveInternalDocument(VIEWS, key, { data: { status: "failed", reason: text((error as Error)?.message || error).replace(/accessKey=[^&\s]+/g, "***").slice(0, 300), made_at: now() } }); } finally { start?.release(); await deleteInternalDocument(OPEN, `views-${key}`); }
 }
 
 /**
@@ -295,11 +329,18 @@ const stops = new Map<string, AbortController>(); // how to stop each attempt th
 async function runOne(id: string, running: Set<string>, bench: Bench, pipeline: Pipeline, version: string) {
   const end = async (patch: Json, keepAnswers = false) => { ending.add(id); try { await parkings.get(running); await told; await finish(id, patch, keepAnswers); } finally { ending.delete(id); } };
   const stop = new AbortController(), parked = () => parkings.has(running), folder = path.join(scratch ||= mkdtempSync(path.join(tmpdir(), "fm-model-tests-")), id), unsaved = new Map<string, Json>(); stops.set(id, stop);
-  let doing = "", told: Promise<unknown> = Promise.resolve(), used = 0; const say = (what: string) => { if (what === doing || parked()) return; doing = what; told = told.then(() => parked() ? null : patchRun(id, { doing: what })).catch(() => null); };
+  let doing = "", told: Promise<unknown> = Promise.resolve(), used = 0, letGo = () => undefined as void; const say = (what: string) => { if (what === doing || parked()) return; doing = what; told = told.then(() => parked() ? null : patchRun(id, { doing: what })).catch(() => null); };
   try {
     await mkdir(folder, { recursive: true });
     const first = await one(RUNS, id), projectId = text(first.project_id), asked = record(first.follow), [manifest, apple] = await Promise.all([readManifest(projectId), readAppleKeyStore().catch(() => null)]), rank = first.kind === "ask" ? 0 : 2; let answers = list(first.answers).map(record);
     await patchRun(id, { version }); // which edition of the prompts and settings drew it
+    let begin: Json = {};
+    if (pipeline.startNeeds && pipeline.gatherStart) {
+      say("data"); const coming = startOf(first, manifest, bench, pipeline); letGo = () => { void coming.then((s) => s.start.release(), () => null); }; let left = () => {};
+      const { start, data } = await Promise.race([coming, new Promise<never>((_, no) => { left = () => no(STOPPED); stop.signal.addEventListener("abort", left, { once: true }); if (stop.signal.aborted) left(); })]).finally(() => stop.signal.removeEventListener("abort", left));
+      if (parked()) throw PARKED; await patchRun(id, { data }); const shared = path.join(start.folder, `made-${version}`); await mkdir(shared, { recursive: true });
+      begin = { start: { files: start.files, parts: partTimes(list(record(data).parts).map(record)), missing: record(data).missing, cost_usd: record(data).cost_usd, shared } };
+    }
     const answer = async (ask: Ask): Promise<Json> => {
       const ready = () => { if (parked()) throw PARKED; }; ready();
       const got = await pipeline.askClaude(ask, { apiKey: await anthropicKey(), signal: stop.signal, ready, onState: say, limitMs: Math.max(1000, LIMIT_MS - used) }); used += got.ms; // time spent waiting for a turn is not counted
@@ -318,7 +359,7 @@ async function runOne(id: string, running: Set<string>, bench: Bench, pipeline: 
         recall: async (key: string) => { const kept = unsaved.get(key) ?? await surely(() => one(ANSWERS, answerKey(id, key))); return kept.message ? { message: kept.message, ms: kept.ms ?? null } : null; },
         onUsage: (turn: Json) => noteUsage(turn, text(record(manifest.organization_ref).id), "model_test")
       },
-      data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules(), version, folder, follows: Boolean(first.follow) }
+      data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules(), version, folder, ...begin, follows: Boolean(first.follow) }
     };
     for (let again = answers.length > 0; ; again = true) { // those under way go before new ones, so each is over soon after it began
       const { ask } = await bench(rank && again ? 1 : rank, async () => {
@@ -331,15 +372,16 @@ async function runOne(id: string, running: Set<string>, bench: Bench, pipeline: 
   } catch (error) {
     if (stop.signal.aborted) await end({ status: "stopped", reason: null }, true);
     else if (!parked()) await end({ status: "failed", reason: text((error as Error)?.message || error).replace(/accessKey=[^&\s]+|sk-ant-[\w-]+/g, "***").slice(0, 400) }, Boolean((error as Json)?.keep)); // cut off by a restart: it is in line again already
-  } finally { stops.delete(id); await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => null); }
+  } finally { stops.delete(id); letGo(); await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => null); }
 }
 
 /** One pass over the open attempts: starts every one that is waiting. Exported for tests. */
 export async function tickModelTests(running: Set<string>, bench: Bench) {
   const waiting = await all(OPEN); for (const v of waiting) if (v.stop) stops.get(text(v.id))?.abort(STOPPED);
   const fresh = waiting.filter((v) => text(v.id) && !running.has(text(v.id))); if (!fresh.length || parkings.has(running)) return;
-  for (const v of fresh.filter((x) => x.kind === "views")) { const key = text(v.id); running.add(key); void bench(0, () => makeViews(text(v.project_id))).catch((error) => console.warn("[model-test]", key, text((error as Error)?.message || error).slice(0, 200))).finally(() => running.delete(key)); }
-  const open = fresh.filter((v) => v.kind !== "views").sort((a, b) => Number(b.kind === "ask") - Number(a.kind === "ask") || byTime(a, b) || Number(a.n) - Number(b.n)); if (!open.length) return;
+  for (const v of fresh.filter((x) => x.kind === "views")) { const key = text(v.id); running.add(key); void bench(0, () => makeViews(text(v.project_id), text(v.copy))).catch((error) => console.warn("[model-test]", key, text((error as Error)?.message || error).slice(0, 200))).finally(() => running.delete(key)); }
+  for (const v of fresh.filter((x) => x.kind === "data")) { const key = text(v.id); running.add(key); void fetchData(v, bench).catch((error) => console.warn("[model-test]", key, text((error as Error)?.message || error).slice(0, 200))).finally(() => running.delete(key)); }
+  const open = fresh.filter((v) => v.kind !== "views" && v.kind !== "data").sort((a, b) => Number(b.kind === "ask") - Number(a.kind === "ask") || byTime(a, b) || Number(a.n) - Number(b.n)); if (!open.length) return;
   const ready = await autoDraftReady(), { pipeline, version } = ready ? await loadPipeline() as unknown as { pipeline: Pipeline; version: string } : { pipeline: null, version: "" }; if (pipeline && !pipeline.stepTest) return; // the measure editor on this server is older; they wait for its next release
   const life = await lifeOf(running), signs = new Map<string, Json>(); await saveInternalDocument(WORKERS, life, { data: { id: life, beat_at: now() } });
   for (const item of open) {
@@ -374,7 +416,7 @@ export function startModelTests(app: FastifyInstance) {
   });
   app.post("/admin/model-tests/runs", async (request) => {
     const body = record(request.body), projectId = text(body.project_id); if (!projectId) throw bad("Pick a property first.");
-    return { ok: true, runs: await addRuns(projectId, list(body.choices).map(record), Math.floor(Number(body.count) || 1), body.follow ? record(body.follow) : null) };
+    return { ok: true, runs: await addRuns(projectId, list(body.choices).map(record), Math.floor(Number(body.count) || 1), body.follow ? record(body.follow) : null, body.again === true) };
   });
   app.post("/admin/model-tests/prompts", async (request) => ({ ok: true, prompt: await savePrompt(record(request.body)) }));
   app.post("/admin/model-tests/prompts/:id/delete", async (request) => { await deleteInternalDocument(PROMPTS, text(record(request.params).id)); return { ok: true }; });
@@ -398,12 +440,24 @@ export function startModelTests(app: FastifyInstance) {
   app.get("/admin/model-tests/houses/:id/sketch", async (request) => { const id = text(record(request.params).id), drawing = await drawingOf(id, `first-${id}`); return { ok: true, sketch: sketchOf(record(drawing?.metadata).geometry), drawing: drawing ? { metadata: drawing.metadata } : null }; });
   // The fix window's pictures. The first ask lines them up; the page asks again until they are ready. `?again=1` retries after a failure.
   app.get("/admin/model-tests/houses/:id/views", async (request) => {
-    const id = text(record(request.params).id), made = await one(VIEWS, id); if ((made.status === "failed" || (made.status === "ready" && made.v === VIEWS_V)) && record(request.query).again !== "1") return { ok: true, views: made };
-    await readManifest(id); if (!(await one(OPEN, `views-${id}`)).id) { if (made.status) await saveInternalDocument(VIEWS, id, { data: { status: "making" } }); await saveInternalDocument(OPEN, `views-${id}`, { data: { id: `views-${id}`, kind: "views", project_id: id, created_at: now() } }); }
+    // ?copy=<id>: from that copy of the starting data. `copy` in the answer says which set it is; when that copy is gone, the property's own.
+    const id = text(record(request.params).id), asked = text(record(request.query).copy), copy = asked ? (await keptFor(id)).copies?.[asked] : undefined, key = copy?.id ?? id, made = await one(VIEWS, key), same = !copy || made.parts === partsKey(Object.values(copy.parts));
+    if ((made.status === "failed" || (made.status === "ready" && made.v === VIEWS_V && same)) && record(request.query).again !== "1") return { ok: true, views: made };
+    await readManifest(id); if (!(await one(OPEN, `views-${key}`)).id) { if (made.status) await saveInternalDocument(VIEWS, key, { data: { status: "making" } }); await saveInternalDocument(OPEN, `views-${key}`, { data: { id: `views-${key}`, kind: "views", project_id: id, ...(copy ? { copy: copy.id } : {}), created_at: now() } }); }
     return { ok: true, views: { status: "making" } };
   });
+  // What attempts on a property start from: which copies are kept, what each part took and cost, and what could not be had. Fetching is the worker's work.
+  app.get("/admin/model-tests/houses/:id/data", async (request) => {
+    const id = text(record(request.params).id), [kept, { starting }, open] = await Promise.all([keptFor(id), one(STATE, "options"), one(OPEN, `data-${id}`)]), copies = Object.values(kept.copies ?? {}).sort((a, b) => b.made_at.localeCompare(a.made_at));
+    return { ok: true, data: { supported: Boolean(starting), working: open.id ? (open.forget ? "forgetting" : "fetching") : null, current: kept.current ?? null, copies, missing: kept.missing ?? {}, failed: kept.failed ?? null } };
+  });
+  const lineUp = async (id: string, more: Json) => { await readManifest(id); if ((await one(OPEN, `data-${id}`)).id) throw conflict("model_test_data_busy", "It is being fetched already."); await saveInternalDocument(OPEN, `data-${id}`, { data: { id: `data-${id}`, kind: "data", project_id: id, ...more, created_at: now() } }); return { ok: true }; };
+  app.post("/admin/model-tests/houses/:id/data", async (request) => lineUp(text(record(request.params).id), record(request.body).again === true ? { again: randomBytes(8).toString("hex") } : {}));
+  app.post("/admin/model-tests/houses/:id/data/delete", async (request) => {
+    const id = text(record(request.params).id); if ((await all(RUNS)).some((r) => r.project_id === id && !r.finished_at)) throw conflict("model_test_data_used", "Attempts on this property are still using it. Wait for them, or stop them first."); return lineUp(id, { forget: true });
+  });
   const picture = (reply: FastifyReply, image: unknown, type: string) => { if (!image) throw new FirstMeasureError("model_test_not_found", 404, "There is no such picture."); return reply.header("cache-control", "private, max-age=86400").header("x-content-type-options", "nosniff").type(type).send(Buffer.from(String(image), "base64")); };
-  app.get("/admin/model-tests/houses/:id/views/:layer", async (request, reply) => { const p = record(request.params); return picture(reply, (await one(VIEWS, `${text(p.id)}-${text(p.layer)}`)).image, "image/jpeg"); });
+  app.get("/admin/model-tests/houses/:id/views/:layer", async (request, reply) => { const p = record(request.params); return picture(reply, (await one(VIEWS, `${text(record(request.query).copy) || text(p.id)}-${text(p.layer)}`)).image, "image/jpeg"); });
   app.post("/admin/model-tests/shots", { bodyLimit: 6 * 1024 * 1024 }, async (request) => {
     const body = record(request.body), projectId = text(body.project_id), found = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image ?? "")); if (!projectId || !found) throw bad("That screenshot could not be read.");
     const bytes = Buffer.from(found[2]!, "base64"), jpeg = bytes[0] === 0xff && bytes[1] === 0xd8, png = bytes[0] === 0x89 && bytes[1] === 0x50; if (bytes.length > 4_000_000 || !(found[1] === "image/png" ? png : jpeg)) throw bad("That screenshot could not be read.");
@@ -427,5 +481,5 @@ export function startModelTests(app: FastifyInstance) {
   const tell = async () => { const { pipeline, version } = await loadPipeline() as unknown as { version: string; pipeline: { testOptions?: () => Promise<Json> } }, ready = await autoDraftReady(), key = `${version} ${ready}`; if (key === told || !pipeline.testOptions) return; await saveInternalDocument(STATE, "options", { data: { ...await pipeline.testOptions(), version, ready, most: MOST_PER_CLICK } }, { replace: true }); told = key; };
   const timer = setInterval(() => { if (busy) return; busy = true; void tell().catch((error) => app.log.warn({ err: error }, "model test options failed")).then(() => tickModelTests(running, bench)).catch((error) => app.log.warn({ err: error }, "model test check failed")).finally(() => { busy = false; }); }, 4_000);
   const park = () => { clearInterval(timer); clearInterval(lives.get(running)?.timer); return parkModelTests(running); }, stopping = () => { void park(); }; process.once("SIGTERM", stopping);
-  timer.unref(); app.addHook("onClose", async () => { process.removeListener("SIGTERM", stopping); await park(); });
+  timer.unref(); app.addHook("onClose", async () => { process.removeListener("SIGTERM", stopping); await park(); await dropKeptFiles(); });
 }
