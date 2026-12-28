@@ -1,0 +1,127 @@
+# The Financials app
+
+One app at two sizes: the company (`portal.financials`) and one project (`project.money`). Same record list, same
+panels, same forms, same server figures. The project tab is the company app with a project in its scope.
+
+FirstMate runs **job money**. QuickBooks stays the accounting books: no general ledger, bank feed, 1099 or tax filing
+here ([quickbooks.md](quickbooks.md)). Payments rules are [payments.md](payments.md).
+
+## Screens
+
+| Screen | Company | Project |
+|---|---|---|
+| `overview` | Five figures, Needs attention, cash chart | none |
+| `list` with direction `in` | Money in | the one list, filtered All / In / Out |
+| `list` with direction `out` | Money out | same |
+| `jobs` | Jobs: profit per project | none |
+| `profit` | none | the rail: profit, collected, materials, labor, commission, receipts drop |
+| `record` | the panel a row opens | same |
+| `new` | the forms behind + New | same |
+| `attention`, `export`, `settings` | header | header menu |
+
+Simple first: a view, a figure, a menu item or a mark for something the company does not use is not drawn
+(`used` in the summary: `payouts`, `disputes`, `bills`, `receipts`, `recurring`, `retainage`, `credits`, `quickbooks`,
+`autopay`, `tax`, `payments_ready`).
+
+## One record
+
+Everything money does is a **record**, one shape, from one read (`financials/records.ts`):
+
+```
+{ id: "invoice:inv_1", type, direction: "in"|"out", title, number,
+  party: { name, contact_id?, vendor_id? } | null, project: { id, title, address } | null, branch_id,
+  date, due_date, days_late,                      // YYYY-MM-DD; days_late 0 unless open and past due
+  state,                                          // see below; words and colours are the browser's
+  amount_cents, open_cents, currency,             // open_cents: still owed on it (in) or to pay (out)
+  method, category, memo, files,                  // files: count
+  payout_id?, invoice_ids?, parent_id?,
+  quickbooks: { state: "sent"|"waiting"|"failed", message, url } | null,   // null: not connected or never goes
+  can: ["remind", "record_payment", ...] }        // what its state allows; permission is checked apart
+```
+
+| type | is | states |
+|---|---|---|
+| `invoice` | a customer invoice | `draft` `due` `partial` `overdue` `paid` `void` |
+| `scheduled` | a payment-schedule amount not invoiced yet | `upcoming` `ready` `overdue` |
+| `payment` | money received | `pending` `received` `cleared` `refunded` `part_refunded` `failed` `void` |
+| `refund` | money given back | `pending` `done` `failed` |
+| `credit` | a credit or a write-off on an invoice or project | `applied` `open` `void` |
+| `payout` | processor money to the bank | `on_the_way` `arrived` `failed` |
+| `dispute` | a customer disputed a card payment | `needs_response` `open` `won` `lost` |
+| `bill` | owed to a vendor (payable) | `open` `partial` `overdue` `paid` `void` |
+| `expense` | a cost paid | `planned` `paid` `void` |
+| `receipt` | an uploaded receipt | `reading` `review` `applied` `void` |
+
+A type's `can` words are the actions of the same name (`record.<action>` below). The words `open`, `money in`, `owed`
+mean one thing each: owed = `open_cents` of records in state due, partial or overdue.
+
+**Reads** (all `/v1/financials/organizations/:orgId/…`, access `view_financials`; branch scope applied on the server):
+
+- `GET records?project_id&direction&types&states&party&category&from&through&date_field=date|due&q&sort=date|due|amount|open|name&dir&limit&cursor&branch_id&format=csv`
+  → `{ records, next_cursor, count, totals: { amount_cents, open_cents }, counts: { <state or type>: n } }`
+- `GET records/:id` → `{ record, lines, allocations, history, files, links }`: `lines` what it is made of;
+  `allocations` what paid it or what it paid; `history` `{ at, kind, by, note }`; `links` related records (short form).
+- `GET summary?project_id&from&through&today&branch_id` → `{ figures, used, currency, settings }`.
+  Company `figures`: `owed_cents overdue_cents to_pay_cents to_pay_overdue_cents cash_cents cash_projected_cents
+  cash_projected_on profit_cents collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
+  owed_cents overdue_cents invoiced_cents to_invoice_cents retained_cents credited_cents cost_cents cost_to_date_cents
+  profit_cents profit_to_date_cents margin costs: [{ key, label, planned_cents, actual_cents }] next_due`.
+- `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`
+  kinds: `overdue` `ready_to_invoice` `receipt_review` `receipt_no_project` `bill_due` `dispute` `payment_failed`
+  `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
+- `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin }], next_cursor, count, totals }`
+- `GET cash-flow?…` (exists): the chart's series.
+
+**One calculation.** `financials/figures.ts` is the only place that works out owed, collected, cost and profit. The
+project summary, Jobs, Overview, `payments.project.summary`, the project overview tile, Stats and the profit chart all
+call it. The browser adds nothing up and never guesses: an unknown figure is said in words, never $0.
+
+**Views are data.** The choices above a list (Open, Overdue, To invoice, Payments, Payouts…) are config library entries
+of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.project`: title, icon, `filters` (the query above), columns, sort, order, and `used` (which
+`summary.used` flag it needs). A new view needs no release. Columns are declared in `list.js`.
+
+## Browser files: `public/libraries/apps/finance/`
+
+| File | What | Built from |
+|---|---|---|
+| `core.js` | words, money, permissions (`ACTIONS`), store, `perform`, markup, `defineView`, routes | loaded at start |
+| `app.js` | registers `portal.financials` and `project.money`; headers, tabs, routes | loaded at start |
+| `list.js` | the record list and its views | data-grid |
+| `record.js` | the panel: header, figures, lines, history; asks the type's **part** | side-panel |
+| `records-in.js` | parts for invoice, scheduled, payment, refund, credit, payout, dispute | `core.definePart` |
+| `records-out.js` | parts for bill, expense, receipt | `core.definePart` |
+| `forms-in.js`, `forms-out.js` | the forms, as panels | `core.defineForm` |
+| `overview.js`, `jobs.js`, `profit.js`, `attention.js`, `export.js`, `settings.js` | the other screens | `core.defineView` |
+| `dashboard.js` | dashboard kinds | the same screens |
+| `finance.css` | the look; classes `fmf-`; tokens only | |
+
+The assistant's and dashboards' widgets (`platform-widgets/finance-widgets.js`) mount these screens; neither draws.
+Every control is an entry of `ACTIONS` in `core.js` with the permission, flag and published operation it uses.
+Header buttons are the slots `financials.header.end` and `project.money.header.end`.
+
+`core.definePart(type, part)`: `{ icon, title(record), actions(record, ctx): [{ id, label, icon, tone, primary }],
+body(detail, ctx): html, run(actionId, detail, ctx, anchor) }`. The panel draws the first (primary) action as the
+button, two more beside it as room allows, the rest under ⋯.
+
+`core.defineForm(id, form)`: `{ title, icon, needs, mount(body, ctx, params): { submit(), dirty(), destroy() }, submitLabel }`.
+A form is the same panel; opened with `ctx.openNew(id, params)`.
+
+## Routes
+
+Company: `tab=financials`, `financeView` (`overview` `in` `out` `jobs`), `financeList` (a view id), `financeRecord`
+(`invoice:inv_1`), `financeNew` (a form id). Project: `projectTab=money` with `financeList`, `financeRecord`,
+`financeNew`. Links other apps still make are read once and rewritten: `financialView`, `invoice`, `receipt`,
+`moneyView=take_payment|new_invoice|…`.
+
+## Permissions
+
+`view_financials` reads. `manage_project_billing` writes. `refund_payments` refunds, credits and write-offs.
+`manage_company_settings` settings, disputes, QuickBooks. Money in the field stays `crew.payments.*`, `crew.receipts.*`.
+The routes, the published operations and `ACTIONS` ask the same key.
+
+## The assistant
+
+No agent or AI button in the app. Each screen's `context()` is on the page's assistant context, with `suggest`, a word
+for the state shown; suggested questions are config library `guided_tab_faqs` (`portal.financials.<view>.<suggest>`,
+`project.money.<suggest>`). Everything a control does is a published operation in `financials/publication.ts`; after an
+agent's write the server publishes `published.financials` on the event stream and open screens read again.
