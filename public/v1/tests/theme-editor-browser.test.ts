@@ -49,7 +49,7 @@ async function open(run: (page: Page) => Promise<void>, { width = 1200, height =
   assert.deepEqual(errors, []);
   await context.close();
 }
-const css = (page: Page, sel: string, prop: string) => page.evaluate(([sel, prop]) => (getComputedStyle(document.querySelector(`.ftw-render ${sel}`)!) as any)[prop], [sel, prop]);
+const css = (page: Page, sel: string, prop: string) => page.evaluate(({ sel, prop }) => (getComputedStyle(document.querySelector(`.ftw-render ${sel}`)!) as any)[prop], { sel, prop });
 const title = (page: Page) => page.locator("[data-ftw-title]").textContent();
 const saved = (page: Page) => page.evaluate(() => (window as any).saved.definition);
 const flush = (page: Page) => page.evaluate(() => (window as any).editor.store.flush());

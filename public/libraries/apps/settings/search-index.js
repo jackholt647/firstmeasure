@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "a862aa8802ce949f98c69b71262d82eb172c51186588a7991aa17d6207fad8b9"
+      "153b1b97d22f0bf72b538c56874b4f643e241f1c6fdb1024697adfdda14bb8b5"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -180,7 +180,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/brand-kit/brand-kit.js",
-      "ef5d8e2d1149c81ff9250b22f347007194073c5bede4d8d1e3f038348f7cd4a0"
+      "951059f02186b17eccf5ea396fb42fa9c094bbf37ed96457d28104fc13c4235a"
     ],
     [
       "libraries/custom-fields/firstmate-custom-fields.js",
@@ -2350,8 +2350,8 @@ window.FirstMateSettingsIndex = {
       "tab": "Company",
       "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
-      "title": "Add",
-      "description": "",
+      "title": "Add a logo",
+      "description": "Add a logo",
       "kind": "control",
       "selector": ""
     },
@@ -2360,18 +2360,8 @@ window.FirstMateSettingsIndex = {
       "tab": "Company",
       "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
-      "title": "Advanced logo appearance",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "company",
-      "tab": "Company",
-      "view": "",
-      "source": "libraries/brand-kit/brand-kit.js",
       "title": "Circle",
-      "description": "",
+      "description": "Circle",
       "kind": "control",
       "selector": "[name=\"FM_DYNAMICLogoShape\"]"
     },
@@ -2469,7 +2459,7 @@ window.FirstMateSettingsIndex = {
       "tab": "Company",
       "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
-      "title": "Primary #",
+      "title": "Primary",
       "description": "",
       "kind": "control",
       "selector": ""
@@ -2489,8 +2479,8 @@ window.FirstMateSettingsIndex = {
       "tab": "Company",
       "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
-      "title": "Rounded square",
-      "description": "",
+      "title": "Rounded",
+      "description": "Rounded",
       "kind": "control",
       "selector": "[name=\"FM_DYNAMICLogoShape\"]"
     },
@@ -2499,7 +2489,7 @@ window.FirstMateSettingsIndex = {
       "tab": "Company",
       "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
-      "title": "Secondary #",
+      "title": "Secondary",
       "description": "",
       "kind": "control",
       "selector": ""
@@ -2510,7 +2500,7 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
       "title": "Square",
-      "description": "",
+      "description": "Square",
       "kind": "control",
       "selector": "[name=\"FM_DYNAMICLogoShape\"]"
     },
@@ -2520,16 +2510,6 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
       "title": "Title font family",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "company",
-      "tab": "Company",
-      "view": "",
-      "source": "libraries/brand-kit/brand-kit.js",
-      "title": "Use a separate title font",
       "description": "",
       "kind": "control",
       "selector": ""

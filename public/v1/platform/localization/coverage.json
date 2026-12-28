@@ -1,7 +1,7 @@
 {
   "files": 499,
   "namespaces": 139,
-  "messages": 21897,
+  "messages": 21900,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -1323,8 +1323,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1175,
-      "edits": 1175
+      "candidates": 1177,
+      "edits": 1177
     },
     {
       "file": "public/libraries/apps/settings/search.js",
