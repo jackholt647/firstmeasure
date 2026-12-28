@@ -70,6 +70,7 @@ import { getAppleKeyInfo, readOwnAppleKeyStore, setAppleKey } from "./apple.js";
 import { APPLE_KEY_SHARE_PUBLIC_KEYS, appleKeyShareIdentity, mayReadAppleKeyShare, shareKeyLabel } from "./apple_key_share.js";
 import { requestAutoDraft, startAutoDraft, wantsAutoDraft } from "./auto_draft.js";
 import { startModelTests } from "./model_tests.js";
+import { isAnswerProject } from "./exterior_tests.js";
 
 import { FIRSTMEASURE_FILE_NAMES, PDF_FILE_NAMES, firstMeasurePointValueForComplexity, type PdfSlot } from "./constants.js";
 
@@ -12840,6 +12841,9 @@ async function findPreviousReportImportCandidate(
     if (!projectId) continue;
 
     if (excludeProjectId && projectId === excludeProjectId) continue;
+
+    // A person's drawing kept to compare test attempts with is never offered to load, least of all into the test copy of the same house.
+    if (isAnswerProject(manifest)) continue;
 
 
 
