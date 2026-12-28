@@ -217,55 +217,6 @@
       rounded_corners: input.rounded_corners !== false && input.roundedCorners !== false
     };
   }
-  function rgbDistance(a, b){
-    return Math.sqrt((a.r-b.r)**2 + (a.g-b.g)**2 + (a.b-b.b)**2);
-  }
-  function rgbHex({ r, g, b }){
-    return `#${[r,g,b].map((v)=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('')}`.toUpperCase();
-  }
-  async function extractBrandPalette(source){
-    const raw = String(source || '').trim();
-    if (!raw) throw new Error('Upload a logo first.');
-    const image = new Image();
-    image.crossOrigin = 'anonymous';
-    await new Promise((resolve, reject)=>{
-      image.onload = resolve;
-      image.onerror = ()=>reject(new Error('Could not read colors from this logo.'));
-      image.src = portalAssetUrl(raw);
-    });
-    const scale = Math.min(1, 180 / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
-    const width = Math.max(1, Math.round((image.naturalWidth || 1) * scale));
-    const height = Math.max(1, Math.round((image.naturalHeight || 1) * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d', { willReadFrequently:true });
-    if (!context) throw new Error('Color extraction is unavailable in this browser.');
-    context.drawImage(image, 0, 0, width, height);
-    const pixels = context.getImageData(0, 0, width, height).data;
-    const buckets = new Map();
-    for (let i=0; i<pixels.length; i+=4){
-      const alpha = pixels[i+3];
-      if (alpha < 120) continue;
-      const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
-      const high = Math.max(r,g,b), low = Math.min(r,g,b);
-      const saturation = high ? (high-low)/high : 0;
-      if (r > 244 && g > 244 && b > 244) continue;
-      if (high > 226 && saturation < .16) continue;
-      const quantize = (v)=>Math.min(255, Math.round(v/20)*20);
-      const entry = { r:quantize(r), g:quantize(g), b:quantize(b) };
-      const key = `${entry.r},${entry.g},${entry.b}`;
-      const current = buckets.get(key) || { ...entry, count:0 };
-      current.count += 1;
-      buckets.set(key, current);
-    }
-    const ranked = Array.from(buckets.values()).sort((a,b)=>b.count-a.count);
-    const distinct = [];
-    ranked.forEach((entry)=>{
-      if (distinct.length < 6 && distinct.every((chosen)=>rgbDistance(entry, chosen) >= 42)) distinct.push(entry);
-    });
-    return distinct.map(rgbHex);
-  }
   /* The theme cache is shared by every account in this browser, so it carries its organization and is read only for it. */
   function cacheTheme(theme){
     try{ localStorage.setItem(LS_KEY, JSON.stringify({ ...(theme || {}), orgId: currentOrgId(), branchId: String(window.__APP?.userBranchId || 'default').trim() || 'default' })); }catch(e){}
@@ -2106,92 +2057,16 @@
       .company-phone-row input{flex:1 1 auto;min-width:0}
       .company-phone-row .fm-select-list-trigger{min-height:0;border-radius:10px;font-size:13px}
       .company-settings .cs-note{margin-top:5px;font-size:10px}
-      .brand-color-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-      .brand-color-control{display:grid;grid-template-columns:36px minmax(0,1fr);gap:8px;align-items:center;padding:7px;border:1px solid #e4e7ec;border-radius:11px;background:#fff}
-      .brand-color-control .cs-color{width:36px;height:36px;padding:0;border:0;border-radius:9px;overflow:hidden;background:transparent;cursor:pointer}
-      .brand-color-control .cs-color::-webkit-color-swatch-wrapper,.logo-background input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
-      .brand-color-control .cs-color::-webkit-color-swatch,.logo-background input[type="color"]::-webkit-color-swatch{border:0;border-radius:8px}
-      .brand-color-control .cs-color::-moz-color-swatch,.logo-background input[type="color"]::-moz-color-swatch{border:0;border-radius:8px}
-      .brand-color-copy{display:grid;gap:3px;min-width:0}
-      .brand-color-copy label{color:#667085;font-size:9px;font-weight:1000;text-transform:uppercase;letter-spacing:.04em}
-      .brand-color-copy .cs-chip{width:max-content;padding:3px 0;border:0;border-radius:0;font-size:12px}
-      .brand-palette-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:10px}
-      .brand-palette-swatch{position:relative;height:44px;border:1px solid rgba(15,23,42,.10);border-radius:10px;overflow:hidden;background:var(--swatch,#fff);box-shadow:inset 0 -18px 22px rgba(15,23,42,.03);cursor:pointer}
-      .brand-palette-swatch span{position:absolute;left:5px;right:5px;bottom:4px;overflow:hidden;color:var(--swatch-text,#fff);font-size:8px;font-weight:1000;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.35)}
-      .brand-palette-swatch.blessed::before{content:"";position:absolute;right:5px;top:5px;width:6px;height:6px;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.25)}
-      .brand-palette-swatch input{position:absolute!important;inset:0;width:100%!important;height:100%!important;padding:0!important;border:0!important;opacity:0;cursor:pointer;z-index:2}
-      .brand-palette-swatch:focus-within{outline:3px solid rgba(var(--primary-rgb,217,48,37),.16);outline-offset:1px}
-      .palette-inline-footer{display:flex;align-items:center;margin-top:7px}
-      .palette-regenerate{border:0;background:transparent;color:#667085;padding:4px 2px;font-size:9px;font-weight:950;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
-      .palette-regenerate:hover{color:var(--primary-readable,var(--primary,#d93025))}
-      .palette-regenerate:disabled{opacity:.55;cursor:default}
-      .company-advanced{margin-top:10px;border-top:1px solid #edf0f4}
-      .company-advanced summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 1px 0;color:#475467;font-size:10px;font-weight:1000;cursor:pointer;list-style:none}
-      .company-advanced summary::-webkit-details-marker{display:none}
-      .company-advanced summary::after{content:"\\f078";font-family:"Font Awesome 6 Free","Font Awesome 5 Free";font-weight:900;font-size:9px;transition:transform .16s ease}
-      .company-advanced[open] summary::after{transform:rotate(180deg)}
-      .company-advanced-body{display:grid;gap:9px;padding-top:9px}
-      .support-color-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
-      .support-color{display:grid;gap:5px;color:#667085;font-size:9px;font-weight:1000;text-transform:uppercase}
-      .support-color-box{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;border:1px solid #e4e7ec;border-radius:9px;overflow:hidden;background:#fff}
-      .support-color-box input[type="color"]{width:30px;height:32px;padding:0;border:0;background:transparent}
-      .support-color-box input[type="text"]{width:100%;min-width:0;height:32px;padding:0 5px;border:0;outline:0;color:#344054;font-size:10px;font-weight:900;text-transform:uppercase}
-      .palette-tools{display:flex;align-items:center;justify-content:space-between;gap:10px}
-      .palette-tools .cs-note{margin:0;max-width:260px}
-      .palette-tools .cs-btn{padding:8px 10px;font-size:10px;white-space:nowrap}
-      .logo-editor{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;align-items:center}
-      .logo-stage{width:118px;aspect-ratio:1;border:1px solid rgba(15,23,42,.10);background:var(--logo-bg,#fff);border-radius:var(--logo-radius,14px);display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden;box-sizing:border-box;box-shadow:0 9px 24px rgba(15,23,42,.08)}
-      .logo-stage.circle{border-radius:50%}
-      .logo-stage img{display:block;max-width:100%;max-height:100%;object-fit:contain}
-      .logo-stage.default-firstmeasure-logo img{display:none}
-      .logo-stage.default-firstmeasure-logo::before{content:"";display:block;width:100%;height:100%;background:var(--primary,#d93025);-webkit-mask:url("/images/logo_red.png") center / contain no-repeat;mask:url("/images/logo_red.png") center / contain no-repeat}
-      .logo-main-controls{display:grid;align-content:center;gap:8px;min-width:0}
-      .logo-main-controls strong{color:#101828;font-size:12px;font-weight:1000}
-      .logo-main-controls .cs-note{margin:0}
-      .logo-main-controls .cs-btn{width:max-content;padding:9px 11px;font-size:11px}
-      .logo-advanced-grid{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:end}
-      .logo-background{display:flex!important;align-items:center;gap:8px;width:max-content;height:36px;border:0;background:transparent;overflow:visible;white-space:normal!important}
-      .logo-background input[type="color"]{flex:0 0 36px;width:36px!important;height:36px!important;padding:0!important;border:1px solid #d0d5dd!important;border-radius:9px;background:transparent;overflow:hidden;cursor:pointer}
-      .logo-background input[type="text"]{min-width:0;width:8ch!important;height:36px;padding:0!important;border:0!important;background:transparent;outline:0;font-size:11px;font-weight:900;text-transform:uppercase}
-      .logo-options{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-      .logo-choice{position:relative}
-      .logo-choice input{position:absolute;opacity:0;pointer-events:none}
-      .logo-choice span,.logo-corners{height:34px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#475467;display:inline-flex;align-items:center;gap:6px;padding:0 9px;font-size:10px;font-weight:1000;cursor:pointer}
-      .logo-choice input:checked + span,.logo-corners.active{border-color:rgba(var(--primary-rgb,217,48,37),.35);background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--primary,#d93025))}
-      .logo-corners:disabled{opacity:.45;cursor:not-allowed}
-      .alternate-logos{display:grid;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #edf0f4}
-      .alternate-logos-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-      .alternate-logos-title{display:flex;align-items:center;gap:5px;color:#667085;font-size:9px;font-weight:1000;text-transform:uppercase;letter-spacing:.04em}
-      .alternate-logo-add{border:0;background:transparent;color:#667085;padding:3px 0;font-size:9px;font-weight:1000;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
-      .alternate-logo-add:hover{color:var(--primary-readable,var(--primary,#d93025))}
-      .alternate-logo-add input{display:none}
-      .alternate-logo-list{display:flex;align-items:center;gap:6px;min-height:42px;overflow-x:auto;padding-bottom:2px}
-      .alternate-logo-item{width:46px;height:40px;flex:0 0 46px;border:1px solid #e4e7ec;border-radius:8px;background:#f8fafc;display:grid;place-items:center;padding:5px;box-sizing:border-box}
-      .alternate-logo-item img{display:block;max-width:100%;max-height:100%;object-fit:contain}
-      .alternate-logo-empty{color:#98a2b3;font-size:9px;font-weight:800}
       .company-document-preview{position:sticky;top:12px;min-width:0}
       .company-document-preview-head{display:flex;align-items:center;gap:10px;margin-bottom:7px;color:#667085;font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.04em}
       .company-document-preview-head span{display:flex;align-items:center;gap:6px}
       .company-document-preview .cs-previewWrap{padding:0;border-style:solid;background:#fff;overflow:hidden}
       .company-document-preview .cs-page{max-height:none;border-radius:15px;box-shadow:none}
       .company-brand-row .company-settings-card-head span{max-width:220px}
-      .company-brand-row .brand-color-control{grid-template-columns:34px minmax(0,1fr);gap:7px;padding:7px}
-      .company-brand-row .brand-color-control .cs-color{width:34px;height:34px}
-      .company-brand-row .brand-palette-strip{gap:4px;margin-top:8px}
-      .company-brand-row .brand-palette-swatch{height:38px;border-radius:8px}
-      .company-brand-row .brand-palette-swatch span{font-size:7px}
-      .company-brand-row .support-color-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-      .company-brand-row .palette-tools{align-items:stretch;flex-direction:column}
-      .company-brand-row .palette-tools .cs-btn{width:100%;justify-content:center}
-      .company-brand-row .logo-editor{grid-template-columns:92px minmax(0,1fr);gap:9px}
-      .company-brand-row .logo-stage{width:92px;padding:10px}
-      .company-brand-row .logo-main-controls{gap:6px}
-      .company-brand-row .logo-main-controls .cs-btn{padding:8px 9px}
-      .company-brand-row .logo-advanced-grid{grid-template-columns:1fr}
       #csStatus:empty{display:none}
-      @media(max-width:1100px){.company-settings-grid{grid-template-columns:1fr}.company-document-preview{position:static}.support-color-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      @media(max-width:1100px){.company-settings-grid{grid-template-columns:1fr}.company-document-preview{position:static}}
       @media(max-width:700px){.company-brand-row{grid-template-columns:1fr}}
-      @media(max-width:620px){.company-settings-head{align-items:stretch;flex-direction:column}.company-settings-head .cs-actions{display:grid;grid-template-columns:1fr auto}.company-info-grid,.brand-color-main{grid-template-columns:1fr}.company-info-grid .address{grid-template-columns:1fr}.company-info-grid .address>*{grid-column:auto!important}.logo-editor{grid-template-columns:108px minmax(0,1fr)}.logo-stage{width:108px}.logo-advanced-grid{grid-template-columns:1fr}.brand-palette-strip{gap:3px}.brand-palette-swatch{height:40px}.brand-palette-swatch span{display:none}.palette-tools{align-items:stretch;flex-direction:column}.palette-tools .cs-btn{width:100%;justify-content:center}}
+      @media(max-width:620px){.company-settings-head{align-items:stretch;flex-direction:column}.company-settings-head .cs-actions{display:grid;grid-template-columns:1fr auto}.company-info-grid{grid-template-columns:1fr}.company-info-grid .address{grid-template-columns:1fr}.company-info-grid .address>*{grid-column:auto!important}}
       @media(max-width:820px){
         .company-settings .company-info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
         .company-contact-name{grid-column:1;grid-row:1}
@@ -11732,7 +11607,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       const csPaletteStrip = $('#csPaletteStrip', paneCompany);
       const csLogoBackground = $('#csLogoBackground', paneCompany);
       const csLogoBackgroundHex = $('#csLogoBackgroundHex', paneCompany);
-      const csGeneratePalette = $('#csGeneratePalette', paneCompany);
       const csAlternateLogoFiles = $('#csAlternateLogoFiles', paneCompany);
       const csAlternateLogoList = $('#csAlternateLogoList', paneCompany);
       if (writeInputs){
@@ -11746,10 +11620,8 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
         if(csPrimary) csPrimary.value = clampHex(state.primary, DEFAULT_PRIMARY);
         if(csSecondary) csSecondary.value = clampHex(state.secondary, DEFAULT_SECONDARY);
         if(csBrandFont) csBrandFont.value = state.font_family || 'Montserrat';
-        const title= $('#csTitleFont',paneCompany), toggle=$('#csSeparateTitleFont',paneCompany), field=$('#csTitleFontField',paneCompany);
-        if(title) title.value=state.title_font || state.font_family || 'Montserrat';
-        if(toggle) toggle.checked=!!state.title_font;
-        if(field) field.hidden=!state.title_font;
+        const title= $('#csTitleFont',paneCompany);
+        if(title) title.value=state.title_font || '';
         if(csPrimaryHex) csPrimaryHex.value = clampHex(csPrimary.value, DEFAULT_PRIMARY).slice(1);
         if(csSecondaryHex) csSecondaryHex.value = clampHex(csSecondary.value, DEFAULT_SECONDARY).slice(1);
         writeText(csCompanyEmail, state.company_email || '');
@@ -13126,7 +12998,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       const csPaletteStrip = $('#csPaletteStrip', paneCompany);
       const csLogoBackground = $('#csLogoBackground', paneCompany);
       const csLogoBackgroundHex = $('#csLogoBackgroundHex', paneCompany);
-      const csGeneratePalette = $('#csGeneratePalette', paneCompany);
       const csAlternateLogoFiles = $('#csAlternateLogoFiles', paneCompany);
       const csAlternateLogoList = $('#csAlternateLogoList', paneCompany);
       const readBusinessAddressInputs = () => !companyBusinessAddress ? organizationBusinessAddressFromState() : normalizeOrganizationBusinessAddress({
@@ -13173,7 +13044,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       brandRoot?.addEventListener('change', (event) => {
         if (event.target?.id === 'csBrandFont') { state.font_family = event.target.value; scheduleBrandSave(); }
         if (event.target?.id === 'csTitleFont') {state.title_font=event.target.value;scheduleBrandSave();}
-        if (event.target?.id === 'csSeparateTitleFont') {state.title_font=event.target.checked ? state.font_family : '';const field=$('#csTitleFontField',paneCompany);if(field)field.hidden=!event.target.checked;const title=$('#csTitleFont',paneCompany);if(title)title.value=state.title_font || state.font_family;scheduleBrandSave();}
         if (event.target?.matches?.('[data-palette-direct], input[name="csLogoShape"]')) scheduleBrandSave();
       });
       function wireHexChip(chip, input){
@@ -13281,31 +13151,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
           state.logo_display = window.PlatformBrandKit.selectShape(state.logo_display,input.value);
           renderLogoAppearance();
         });
-      });
-      csGeneratePalette?.addEventListener('click', async ()=>{
-        if (!state.logo) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_33e333511389de","Add a logo first") ?? "Add a logo first"), (globalThis.PlatformLanguage?.text("settings","m_484f439bbd72ff","Upload a company logo before generating a palette.") ?? "Upload a company logo before generating a palette."), false);
-          return;
-        }
-        const defaultHtml = csGeneratePalette.innerHTML;
-        csGeneratePalette.disabled = true;
-        csGeneratePalette.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Reading logo...';
-        try {
-          const extracted = await extractBrandPalette(state.logo);
-          if (!extracted.length) throw new Error('No usable colors were found in this logo.');
-          state.primary = extracted[0];
-          state.secondary = extracted[1] || state.secondary;
-          const supporting = extracted.slice(2,6);
-          const fallbacks = defaultBrandPalette(state.primary, state.secondary).slice(2);
-          state.palette = [state.primary, state.secondary, ...fallbacks.map((fallback,index)=>supporting[index] || fallback)];
-          renderCompany({ writeInputs:true });
-          scheduleBrandSave();
-        } catch(e) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_3e81c0909c4003","Could not generate palette") ?? "Could not generate palette"), e?.message || settingsText("fm_the_logo_colors_could_not_be_read", "The logo colors could not be read."), false);
-        } finally {
-          csGeneratePalette.disabled = false;
-          csGeneratePalette.innerHTML = defaultHtml;
-        }
       });
       const renderAlternateLogos = (items=[])=>{
         window.PlatformBrandKit.renderAlternates(paneCompany, 'cs', items, {orgId:currentOrgId(),primary:state.logo,
