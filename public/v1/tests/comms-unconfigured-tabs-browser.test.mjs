@@ -1,93 +1,66 @@
-// FM-588: a project's Texts and Calls offer New text and New call only once texts and calls work (voice/status
-// `channels`, comms/setup.ts phoneChannels). Until then they say where setup stands: Continue setup (the
-// Communications setup) while texts and calls are not set up or need changes, or pending approval while the
-// carriers review the registration.
-import test from 'node:test';
+// FM-588: a project's Comms tab offers a text only once texts work (voice/status `channels`, comms/setup.ts
+// phoneChannels). Until then it says where setup stands: Set up (the Communications setup) while texts are not set up or
+// need changes, or that the carriers are still reviewing, with what was written before still there to read. Calls need no
+// setup: without FirstMate calling a call is made and logged from the person's own phone (GP-749).
+import {after,before,test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-import {chromium} from 'playwright-core';
+import {box,conversation,did,inbound,launch,openProjectTab,openRow,pane,said,start} from '../../../tests/helpers/comms-kit-page.mjs';
 
-async function fixture(browser,channels,{threads=[],calls=[]}={}){
-  const page=await browser.newPage({viewport:{width:1100,height:800}}),errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
-  await page.route('https://comms-tab.test/**',route=>route.fulfill({contentType:'text/html',body:'<main id="app"></main>'}));
-  await page.goto('https://comms-tab.test');
-  await page.evaluate(({channels,threads,calls})=>{
-    window.__APP={orgId:'org-test',userId:'rep-one'};window.played=[];
-    const status={settings:{enabled:true},permissions:{manage:true},channels};
-    window.FirstMateEmbeddableApps={registerApp:app=>{window.commsApp=app;}};
-    window.FirstMateGuides={play:async(id,options)=>{window.played.push({id,options,start:window.__fmCommsSetupStart});return {status:'completed'};}};
-    window.AppChrome={resolve:()=>'history',header:()=>'',tabs:()=>'',settingsTabs:()=>''};
-    window.Portal={can:()=>true,navigation:{registerSchema(){},registerHandler(){},read:()=>({}),push(){}},
-      CustomerPhone:{status,dialer:{active:false},currentCall:null,refreshStatus:async()=>status,open:async()=>true}};
-    const conversations=threads.map((id,i)=>({id,participants:[{address:'+12065550100',name:'Ada'}],message_count:1,last_message_at:new Date().toISOString(),messages:[{id:'m'+i,direction:'inbound',text:'Hello',created_at:new Date().toISOString()}]}));
-    window.CommsAPI={
-      overview:async()=>({overview:{channels:{}}}),
-      sms:{conversation:async()=>({conversations,conversation:conversations[0]||null})},
-      customer:async(_org,path)=>path.startsWith('calls')?{calls,next_cursor:null}:path==='voice/status'?status:{}
-    };
-  },{channels,threads,calls});
-  for(const file of ['communications-ui.js','workspace.js','project.js'])await page.addScriptTag({content:await readFile(new URL('../../libraries/apps/comms/'+file,import.meta.url),'utf8')});
-  await page.evaluate(()=>{const root=document.querySelector('#app');root.innerHTML=commsApp.panelHtml();Portal.CommsTab.mount({panelRoot:root,projectId:'project-one',orgId:'org-test'});});
-  return {page,errors};
-}
-const open=async(page,view)=>{await page.locator(`[data-co-tab="${view}"]`).click();};
+let browser;
+before(async()=>{browser=await launch();});
+after(()=>browser?.close());
 
-test('texts and calls that are not set up offer Continue setup, not New text or New call',async()=>{
-  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
-  try{
-    const {page,errors}=await fixture(browser,{texts:'setup',calls:'setup'});
-    await open(page,'sms');
-    await page.locator('[data-co-phone-setup="setup"]').waitFor();
-    assert.equal(await page.locator('[data-co-sms-compose]').count(),0,'New text is offered before texts are set up');
-    assert.equal(await page.getByText('No text threads yet.').count(),0);
-    assert.match(await page.locator('[data-co-phone-setup]').innerText(),/Texts are not set up yet/);
-    await page.getByRole('button',{name:'Continue setup'}).click();
-    await page.waitForFunction(()=>played.length===1);
-    assert.deepEqual(await page.evaluate(()=>played[0]),{id:'comms.setup',options:{replay:true},start:'phone'});
+const threads=()=>[conversation('c1','sms',{name:'Ada Lane',address:'+12065550100',project_id:'project_1',messages:[inbound('Hello',30)]})];
+const guides=()=>{window.FirstMateGuides={play:async(id,options)=>{window.did.push(['setup',{id,options,start:window.__fmCommsSetupStart}]);return {status:'completed'};}};};
+const tab=(options,run)=>async()=>{
+  const opened=await openProjectTab(browser,{conversations:threads(),before:guides,...options});
+  try{await run(opened);assert.deepEqual(opened.errors,[]);}finally{await opened.close();}
+};
+const composing=page=>page.evaluate(()=>Portal.CommsTab.context().comms_new_message);
 
-    await open(page,'calls');
-    await page.locator('[data-calls-setup="setup"]').waitFor();
-    assert.equal(await page.locator('[data-action="new-call"]').count(),0,'New call is offered before calls are set up');
-    assert.match(await page.locator('[data-calls-setup]').innerText(),/Calls are not set up yet/);
-    await page.locator('[data-calls-setup] [data-action="comms-setup"]').click();
-    await page.waitForFunction(()=>played.length===2);
-    assert.equal(await page.evaluate(()=>played[1].start),'phone');
-    assert.deepEqual(errors,[]);
-  }finally{await browser.close();}
-});
+for(const texts of ['setup','attention'])test(`texts that are ${texts==='setup'?'not set up':'waiting for changes'} offer their setup, and nothing to write`,tab({texts},async({page})=>{
+  await openRow(page,'Ada');
+  await pane(page).getByText('Texts are not set up').waitFor();
+  assert.deepEqual(await said(page).allInnerTexts(),['Hello']);
+  assert.equal(await box(page).count(),0,'no reply box for a text that cannot be sent');
+  await pane(page).getByRole('button',{name:'Set up'}).click();
+  await page.waitForFunction(()=>window.did.some(([kind])=>kind==='setup'));
+  assert.deepEqual((await did(page,'setup'))[0],[{id:'comms.setup',options:{replay:true},start:'phone'}]);
+  await start(page,'Text');
+  await page.waitForFunction(()=>window.did.filter(([kind])=>kind==='setup').length===2);
+  assert.equal(await composing(page),undefined,'a new text is its setup too');
+}));
 
-test('pending approval says to check back later and offers nothing to send',async()=>{
-  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
-  try{
-    const {page,errors}=await fixture(browser,{texts:'pending',calls:'pending'},{threads:['thread-one']});
-    await open(page,'sms');
-    await page.locator('[data-co-phone-setup="pending"]').waitFor();
-    assert.match(await page.locator('[data-co-phone-setup]').innerText(),/pending approval[^]*check back later/);
-    assert.equal(await page.locator('[data-co-phone-setup] button').count(),0,'nothing to continue while carriers review it');
-    assert.equal(await page.locator('[data-co-sms-compose]').count(),0);
-    assert.equal(await page.locator('[data-co-sms-thread]').count(),1,'earlier threads can still be read');
-    assert.equal(await page.locator('[data-co-sms-send]').isVisible(),false,'a reply can be sent while texting is pending');
-    assert.match(await page.locator('[data-co-sms-off]').innerText(),/once texting is approved/);
+test('someone who cannot set texts up is not sent to the setup',tab({texts:'setup',manages:false},async({page})=>{
+  await openRow(page,'Ada');
+  await pane(page).getByText('Texts are not set up').waitFor();
+  assert.equal(await pane(page).getByRole('button',{name:'Set up'}).count(),0);
+  assert.equal(await box(page).count(),0);
+}));
 
-    await open(page,'calls');
-    await page.locator('[data-calls-setup="pending"]').waitFor();
-    assert.match(await page.locator('[data-calls-setup]').innerText(),/Calls are pending approval[^]*check back later/);
-    assert.equal(await page.locator('[data-action="new-call"]').count(),0);
-    assert.deepEqual(errors,[]);
-  }finally{await browser.close();}
-});
+test('pending approval says so and offers nothing to send; earlier texts can still be read',tab({texts:'pending'},async({page})=>{
+  await openRow(page,'Ada');
+  await pane(page).getByText('Texts are waiting for carrier approval').waitFor();
+  assert.deepEqual(await said(page).allInnerTexts(),['Hello']);
+  assert.equal(await box(page).count(),0,'a reply can be sent while texting is pending');
+  assert.equal(await pane(page).getByRole('button',{name:'Set up'}).count(),0,'nothing to continue while carriers review it');
+  await start(page,'Text');
+  await page.waitForFunction(()=>window.did.some(([kind])=>kind==='toast'));
+  assert.match(JSON.stringify(await did(page,'toast')),/carrier approval/);
+  assert.equal(await composing(page),undefined);
+  assert.deepEqual(await did(page,'setup'),[]);
+}));
 
-test('texts and calls that work keep New text and New call',async()=>{
-  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
-  try{
-    const {page,errors}=await fixture(browser,{texts:'ready',calls:'ready'});
-    await open(page,'sms');
-    await page.locator('[data-co-sms-compose]').waitFor();
-    assert.equal(await page.locator('[data-co-phone-setup]').count(),0);
-    await open(page,'calls');
-    await page.locator('[data-action="new-call"]').waitFor();
-    assert.equal(await page.locator('[data-calls-setup]').count(),0);
-    assert.deepEqual(errors,[]);
-  }finally{await browser.close();}
-});
+test('texts that work are answered and started',tab({},async({page})=>{
+  await openRow(page,'Ada');
+  assert.equal(await box(page).count(),1);
+  assert.equal(await pane(page).getByText(/not set up|approval/).count(),0);
+  await start(page,'Text');
+  await page.waitForFunction(()=>Portal.CommsTab.context().comms_new_message==='sms');
+}));
+
+test('a call can be started while calls are not set up',tab({texts:'setup',phone:false},async({page})=>{
+  await start(page,'Call');
+  await page.waitForFunction(()=>window.did.some(([kind])=>kind==='call'));
+  assert.deepEqual(await did(page,'setup'),[]);
+}));
