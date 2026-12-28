@@ -211,6 +211,8 @@
   // ---------------------------------------------------------------------------------------------------------
   const READ_INIT_KEYS = new Set(['method', 'headers', 'credentials', 'cache']);
   const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
+  // A file (a PDF, a picture) is shared as its bytes: read as text it would no longer be that file.
+  const FILE_TYPE = /^(image|audio|video|font)\/|\/(pdf|zip|octet-stream)\b/i;
   const PRIMED_MS = 15000;          // a part nobody waited for is good for one read within this long
   const READS_WAIT_MS = 8000;       // readers stop waiting for a combined answer after this long
   const READS_MAX_PATHS = 40;
@@ -268,7 +270,9 @@
     entry.promise = fetch(input, init).then(async (res) => {
       const headers = [];
       try { res.headers?.forEach?.((value, name) => headers.push([name, value])); } catch (_) {}
-      return { status: res.status, statusText: res.statusText || '', headers, text: await res.text() };
+      const answer = { status: res.status, statusText: res.statusText || '', headers };
+      if (FILE_TYPE.test(cleanText(res.headers?.get?.('content-type')))) return { ...answer, text: '', bytes: await res.arrayBuffer() };
+      return { ...answer, text: await res.text() };
     });
     const done = () => { if (reads.flying.get(plan.key) === entry) reads.flying.delete(plan.key); };
     entry.promise.then(done, done);
@@ -364,7 +368,7 @@
       sent.then(noteWrite, noteWrite);
       return sent;
     }
-    return sharedRead(input, init, plan).then((answer) => new Response(NULL_BODY_STATUS.has(answer.status) ? null : answer.text, {
+    return sharedRead(input, init, plan).then((answer) => new Response(NULL_BODY_STATUS.has(answer.status) ? null : answer.bytes || answer.text, {
       status: answer.status, statusText: answer.statusText, headers: answer.headers
     }));
   }

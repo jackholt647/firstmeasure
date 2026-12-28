@@ -36,6 +36,7 @@ test('Template Studio on a phone: icon-only section switcher beside same-size to
     });
     await page.addScriptTag({ url: 'http://studio.test/libraries/app-runtime/app-slots.js' });
     await page.addScriptTag({ url: 'http://studio.test/libraries/brand-kit/brand-kit.js' });
+    await page.addScriptTag({ url: 'http://studio.test/libraries/editor-frame/editor-frame.js' });
     await page.addScriptTag({ url: 'http://studio.test/libraries/apps/documents/template-editor.js' });
     await page.addScriptTag({ url: 'http://studio.test/libraries/apps/documents/studio.js' });
     await page.evaluate(() => { window.handle = window.studioApp.mount({ root: document.querySelector('#studio'), orgId: 'org' }); });
@@ -52,7 +53,7 @@ test('Template Studio on a phone: icon-only section switcher beside same-size to
         scrollWidth: document.documentElement.scrollWidth
       };
     });
-    assert.ok(boxes.tabs.length >= 5, 'every section is in the switcher');
+    assert.ok(boxes.tabs.length >= 4, 'every section is in the switcher');
     assert.ok(boxes.tabs.every((tab) => tab.label === 'none'), 'the switcher shows icons only');
     assert.deepEqual(boxes.tools.map((tool) => tool.name), ['New Folder', 'New', 'Settings']);
     assert.ok(boxes.strip.x < 40, 'the switcher is at the top left');

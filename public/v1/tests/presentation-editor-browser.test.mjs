@@ -31,6 +31,7 @@ const shown=page=>page.evaluate(()=>Array.from(document.querySelectorAll('.fmde-
 const slide=(page,id)=>page.evaluate(id=>editor.getDocument().pages.find(entry=>entry.id===id),id);
 const ghosted=page=>page.evaluate(()=>Array.from(document.querySelectorAll('.fmde-stage [data-fmpe-ghost]')).map(el=>el.dataset.nodeId).sort());
 const frame=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+const openPanel=async(page,tab)=>{const hidden=await page.evaluate(()=>!!document.querySelector('.fmde-insp-collapsed'));if(hidden)await page.locator('.fmde-open-panel-btn').click();await page.getByRole('button',{name:tab,exact:true}).click();};
 const selectNode=async(page,id)=>{await page.evaluate(id=>editor.select([id]),id);await frame(page);};
 
 test('the canvas shows one slide, the strip switches and reorders slides, and Present returns to the editor',async()=>{
@@ -47,10 +48,12 @@ test('the canvas shows one slide, the strip switches and reorders slides, and Pr
   assert.equal(await page.locator('[data-ch-page-card="anatomy"].active').count(),1);
   assert.equal(await page.locator('[data-ch-page-card="anatomy"] .fmpe-chip').count(),5,'the current slide lists its steps: before, then one chip per step');
   assert.equal(await page.locator('[data-ch-pages-label]').textContent(),'Slides 4/10');
+  // One row of buttons, the editor frame's: Present is the main one, and the panel opens from its own button.
+  assert.deepEqual(await page.locator('[data-editor-action]').evaluateAll(all=>all.map(el=>[el.dataset.editorAction,el.classList.contains('is-primary')])),[['present',true]]);
   // The + offers a blank slide or a duplicate (how Match & move is authored).
   await page.locator('[data-ch-page-new]').click();
-  assert.match(await page.locator('.fmpe-menu').textContent(),/Blank slide[\s\S]*Duplicate this slide[\s\S]*Match & move/);
-  await page.locator('.fmpe-menu [data-fmpe-menu="duplicate"]').click();
+  assert.deepEqual(await page.locator('.efr-pop button').allTextContents(),['Blank slide','Duplicate this slide']);
+  await page.locator('.efr-pop button').nth(1).click();
   await frame(page);
   const pages=await page.evaluate(()=>editor.getDocument().pages.map(entry=>({id:entry.id,name:entry.name,steps:(entry.steps||[]).length})));
   assert.equal(pages.length,11);assert.equal(pages[4].name,'Anatomy of a roof copy');assert.equal(pages[4].steps,4);
@@ -66,12 +69,12 @@ test('the canvas shows one slide, the strip switches and reorders slides, and Pr
   assert.equal(await page.evaluate(()=>editor.getDocument().pages.length),10,'undo takes the move and the copy back');
   // Present plays from the slide on screen and comes back to where the audience was.
   await page.evaluate(()=>editor.showSlide('choose_shingles'));
-  await page.locator('[data-fmde-action="present"]').click();
+  await page.locator('[data-editor-action="present"]').click();
   await page.waitForFunction(()=>editor.player()&&document.querySelector('[data-fmpe-present] .fmdoc-page[data-fmdp-on]'));
   assert.equal(await page.evaluate(()=>editor.player().position().page_id),'choose_shingles');
   await page.evaluate(()=>editor.player().goTo(8,0,{animate:false}));
   await page.evaluate(()=>editor.closePresent());
-  assert.equal(await page.locator('[data-fmpe-present]').count(),0);
+  await page.waitForSelector('[data-fmpe-present]',{state:'detached'});
   assert.deepEqual(await shown(page),['estimate'],'closing returns to the editor on the slide that was showing');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
@@ -80,8 +83,8 @@ test('the canvas shows one slide, the strip switches and reorders slides, and Pr
 test('Animate adds an entrance as a step, undo removes it, step chips ghost what is not there yet, and a transition is set',async()=>{
  const browser=await launch();try{
   const {page,errors}=await open(browser,'?slide=good_roof');
-  await page.getByRole('button',{name:'Animate',exact:true}).click();
-  assert.match(await page.locator('[data-fmpe-animate]').textContent(),/Slide transition/);
+  await openPanel(page,'Animate');
+  assert.match(await page.locator('[data-fmpe-animate]').textContent(),/Transition/);
   assert.equal(await page.locator('[data-fmpe-stepcard]').count(),3);
   await selectNode(page,'good_title');
   assert.equal(await page.getByRole('button',{name:'Animate',exact:true}).evaluate(el=>el.classList.contains('active')),true,'selecting keeps Animate open');
@@ -165,12 +168,13 @@ test('a widget is inserted with its assembly and pieces; a required piece is mar
   assert.equal(made.roles.filter(role=>role==='option').length,3);assert.deepEqual(made.missing,[]);
   assert.equal(made.selected.length,1,'the new widget is selected');
   // Its data source is edited from Design.
-  await page.getByRole('button',{name:'Design',exact:true}).click();
+  await openPanel(page,'Design');
   await page.locator('[data-fmpe-source]').selectOption('addons');
   await frame(page);
   assert.deepEqual(await page.evaluate(id=>editor.getDocument().assemblies[id].config.source,made.id),{kind:'addons'});
   // A required piece: its own outline color, a role chip, and a badge in Layers.
   const price=await page.evaluate(id=>FMDocModel.assemblyParts(editor.getDocument(),id,[]).find(part=>part.role==='option.price'&&part.key==='0').node.id,made.id);
+  await openPanel(page,'Design');
   await selectNode(page,price);
   assert.equal(await page.locator('.fmde-selbox.fmde-selbox-part .fmde-partchip.required').textContent(),'Option price \u00b7 required');
   assert.equal(await page.locator('[data-fmpe-required="yes"]').count(),1);
@@ -197,6 +201,7 @@ test('a widget is inserted with its assembly and pieces; a required piece is mar
 test('any element gets a click action, buttons come ready, and the slide has a background and a size',async()=>{
  const browser=await launch();try{
   const {page,errors}=await open(browser,'?slide=about');
+  await openPanel(page,'Design');
   await selectNode(page,'about_photo');
   await page.locator('[data-fmpe-action]').selectOption('goto');
   await frame(page);
@@ -212,7 +217,7 @@ test('any element gets a click action, buttons come ready, and the slide has a b
   await page.locator('[data-fmpe-action]').selectOption('next');
   await frame(page);
   // The action works while presenting.
-  await page.locator('[data-fmde-action="present"]').click();
+  await page.locator('[data-editor-action="present"]').click();
   await page.waitForFunction(()=>editor.player()&&document.querySelector('[data-fmpe-present] [data-node-id="about_photo"][data-part-action="next"]'));
   await page.locator('[data-fmpe-present] [data-node-id="about_photo"]').click();
   assert.equal(await page.evaluate(()=>editor.player().position().step),1);
@@ -229,6 +234,7 @@ test('any element gets a click action, buttons come ready, and the slide has a b
   await page.locator('[data-fmpe-button="back"]').click();
   await frame(page);
   assert.deepEqual(await page.evaluate(()=>FMDocModel.findNode(editor.getDocument(),editor.selection()[0]).node.props.action),{type:'back'});
+  await openPanel(page,'Design');
   // Nothing selected: the slide. Its background is the full-bleed "Background" rectangle.
   await page.evaluate(()=>editor.select([]));
   await frame(page);
@@ -258,39 +264,98 @@ test('any element gets a click action, buttons come ready, and the slide has a b
  }finally{await browser.close();}
 });
 
-test('the Docs host loads a module layout, publishes an edited one as a new version, and protects unsaved changes',async()=>{
+async function openHost(browser,viewport={width:1600,height:900}){
+ const page=await browser.newPage({viewport}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('http://present.test/**',async route=>{const pathname=new URL(route.request().url()).pathname;
+  if(pathname==='/v1/config-library/read/presentation_deck')return route.fulfill({contentType:'application/json',body:await readDecks()});
+  try{return await route.fulfill({contentType:types[pathname.split('.').pop()]||'text/plain',body:await readFile(new URL(pathname.slice('/libraries/'.length),libraries))});}
+  catch{return route.fulfill({status:404,body:''});}
+ });
+ await page.goto('http://present.test/libraries/doc-present/dev-presentation-editor.html?host=1');
+ await page.waitForSelector('[data-fm-presentation-editor] .fmde-stage .fmdoc-page[data-fmde-current]');
+ return {page,errors};
+}
+const stateIs=(page,id)=>page.waitForFunction(id=>document.querySelector('[data-editor-state]').dataset.state===id,id);
+const calls=page=>page.evaluate(()=>requests.map(entry=>entry.method+' '+entry.path.split('/').pop()));
+
+test('the Docs host keeps every change as a draft, publishes when asked, and closes without asking',async()=>{
  const browser=await launch();try{
-  const page=await browser.newPage({viewport:{width:1600,height:900}}),errors=[];
-  page.on('pageerror',e=>errors.push(e.message));
-  await page.route('http://present.test/**',async route=>{const pathname=new URL(route.request().url()).pathname;
-   if(pathname==='/v1/config-library/read/presentation_deck')return route.fulfill({contentType:'application/json',body:await readDecks()});
-   try{return await route.fulfill({contentType:types[pathname.split('.').pop()]||'text/plain',body:await readFile(new URL(pathname.slice('/libraries/'.length),libraries))});}
-   catch{return route.fulfill({status:404,body:''});}
-  });
-  await page.goto('http://present.test/libraries/doc-present/dev-presentation-editor.html?host=1');
-  await page.waitForSelector('[data-fm-presentation-editor] .fmde-stage .fmdoc-page[data-fmde-current]');
-  assert.deepEqual(await page.evaluate(()=>requests.map(entry=>entry.method+' '+entry.path)),['GET /modules/preset_presentation_roofing']);
+  const {page,errors}=await openHost(browser);
+  assert.deepEqual(await calls(page),['GET editing']);
   assert.equal(await page.evaluate(()=>FMPresentationEditorHost.isOpen()),true);
-  // An edit, then Close: the editor asks before losing it.
-  await page.getByRole('button',{name:'Animate',exact:true}).click();
+  assert.equal(await page.locator('[data-editor-name]').inputValue(),'Roof presentation');
+  await stateIs(page,'published');
+  assert.equal(await page.locator('[data-editor-action="publish"]').count(),0,'nothing to publish yet');
+  await openPanel(page,'Animate');
   await page.locator('[data-fmpe-transition="zoom"]').click();
-  await page.waitForFunction(()=>document.querySelector('[data-fmpe-transition="zoom"].on'));
-  await page.locator('[data-fmde-action="close"]').click();
-  assert.match(await page.locator('.fmpeh-ask').textContent(),/Save your changes\?[\s\S]*Roof presentation/);
-  await page.locator('[data-fmpeh="stay"]').click();
-  assert.equal(await page.locator('.fmpeh-ask').count(),0);
-  assert.equal(await page.locator('[data-fm-presentation-editor]').count(),1,'still editing');
-  // Save publishes the same definition with the edited layout, to the same module.
-  await page.locator('[data-fmde-action="save"]').click();
-  await page.waitForFunction(()=>requests.length===2);
-  const post=await page.evaluate(()=>{const entry=requests[1];return {call:entry.method+' '+entry.path,moduleId:entry.body.moduleId,kind:entry.body.definition.kind,name:entry.body.definition.name,spec:entry.body.definition.presentation,transition:entry.body.definition.renderer.pages[0].transition,pages:entry.body.definition.renderer.pages.length};});
-  assert.deepEqual(post,{call:'POST /presentation-modules',moduleId:'preset_presentation_roofing',kind:'presentation',name:'Roof presentation',spec:{pricing:'scope'},transition:{type:'zoom'},pages:10});
-  // Saved: Close closes without asking and reports what was published.
-  await page.waitForFunction(()=>!document.querySelector('[data-fmde-action="save"]').disabled);
-  await page.locator('[data-fmde-action="close"]').click();
+  await stateIs(page,'draft');
+  assert.deepEqual(await calls(page),['GET editing','PUT draft']);
+  assert.deepEqual(await page.evaluate(()=>[stored.draft.layout.pages[0].transition,stored.published.layout.pages[0].transition?.type||'none',stored.version]),[{type:'zoom'},'none',1],'kept as a draft; what proposals use is as it was');
+  // Its name is changed in the row, as every editor's is.
+  await page.locator('[data-editor-name]').fill('Roof talk');
+  await page.locator('[data-editor-name]').press('Enter');
+  await page.waitForFunction(()=>stored.draft.name==='Roof talk');
+  await stateIs(page,'draft');
+  await page.locator('[data-editor-action="publish"]').click();
+  await stateIs(page,'published');
+  assert.deepEqual(await page.evaluate(()=>[stored.published.name,stored.published.layout.pages[0].transition,stored.version,stored.draft]),['Roof talk',{type:'zoom'},2,null]);
+  await page.waitForFunction(()=>!document.querySelector('[data-editor-action="publish"]'));
+  // A change made just before leaving is saved on the way out, and nothing is asked.
+  await page.locator('[data-fmpe-transition="fade"]').click();
+  await page.locator('[data-editor-back]').click();
   await page.waitForFunction(()=>window.closedWith);
-  assert.deepEqual(await page.evaluate(()=>closedWith),{saved:true,module:{id:'preset_presentation_roofing',name:'Roof presentation',kind:'presentation',version:'v2'}});
+  assert.equal(await page.evaluate(()=>stored.draft.layout.pages[0].transition.type),'fade');
+  assert.deepEqual(await page.evaluate(()=>closedWith),{saved:true,module:{id:'preset_presentation_roofing',name:'Roof talk',kind:'presentation',version:'v2'}});
   assert.equal(await page.locator('[data-fm-presentation-editor]').count(),0);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+test('a failed save tries again by itself, a change made elsewhere is offered, and a draft can be discarded',async()=>{
+ const browser=await launch();try{
+  const {page,errors}=await openHost(browser);
+  await openPanel(page,'Animate');
+  await page.evaluate(()=>{failNext=503;});
+  await page.locator('[data-fmpe-transition="zoom"]').click();
+  await stateIs(page,'retrying');
+  await stateIs(page,'draft');
+  assert.equal(await page.evaluate(()=>stored.draft.layout.pages[0].transition.type),'zoom','it was saved without anyone asking');
+  // Changed elsewhere while something is changed here: neither is lost before the person chose.
+  await page.evaluate(()=>changeElsewhere(next=>{next.layout.pages[1].name='Theirs';}));
+  await page.locator('[data-fmpe-transition="push"]').click();
+  await stateIs(page,'conflict');
+  await page.locator('[data-editor-back]').click();
+  await frame(page);
+  assert.equal(await page.evaluate(()=>FMPresentationEditorHost.isOpen()),true,'closing does not throw it away');
+  await page.locator('[data-efr="mine"]').click();
+  await stateIs(page,'draft');
+  assert.equal(await page.evaluate(()=>stored.draft.layout.pages[0].transition.type),'push');
+  await page.evaluate(()=>changeElsewhere(next=>{next.layout.pages[1].name='Theirs';}));
+  await page.locator('[data-fmpe-transition="fade"]').click();
+  await stateIs(page,'conflict');
+  await page.locator('[data-efr="theirs"]').click();
+  await stateIs(page,'draft');
+  assert.match(await page.locator('[data-ch-page-card="about"] .label').textContent(),/Theirs/);
+  assert.equal(await page.evaluate(()=>stored.draft.layout.pages[0].transition.type),'push');
+  await page.locator('.fmde-open-menu-btn').click();
+  await page.getByText('Discard changes',{exact:true}).click();
+  await stateIs(page,'published');
+  await page.waitForFunction(()=>!/Theirs/.test(document.querySelector('[data-ch-page-card="about"] .label').textContent));
+  assert.equal(await page.evaluate(()=>stored.draft),null);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+test('on a phone the slide, its strip and Present fit the width',async()=>{
+ const browser=await launch();try{
+  const {page,errors}=await openHost(browser,{width:390,height:844});
+  await page.locator('[data-ch-pages-toggle]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-ch-page-card="cover"] .stage .fmdoc-page'));
+  const fit=await page.evaluate(()=>{const thumb=document.querySelector('[data-ch-page-card="cover"] .stage'),drawn=thumb.querySelector('.fmdoc-page').getBoundingClientRect(),room=thumb.getBoundingClientRect(),present=document.querySelector('[data-editor-action="present"]').getBoundingClientRect();
+   return {thumb:drawn.width/room.width,wide:document.documentElement.scrollWidth,present:present.right};});
+  assert.ok(fit.thumb>0.9,'a slide fills its card in the strip: '+fit.thumb);
+  assert.ok(fit.wide<=390&&fit.present<=390,JSON.stringify(fit));
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
@@ -300,7 +365,7 @@ test('screenshots for review',async()=>{
   await mkdir(shots,{recursive:true});
   const {page,errors}=await open(browser,'?slide=choose_shingles');
   const settle=()=>page.waitForTimeout(700);
-  await page.getByRole('button',{name:'Animate',exact:true}).click();
+  await openPanel(page,'Animate');
   await selectNode(page,'choose_shingles_lead');
   await settle();
   await page.screenshot({path:fileURLToPath(new URL('animate-shingle-choice.png',shots))});
@@ -310,7 +375,7 @@ test('screenshots for review',async()=>{
   await settle();
   await page.screenshot({path:fileURLToPath(new URL('widget-insert-panel.png',shots))});
   await page.locator('[data-ch-tab="layers"]').click();
-  await page.getByRole('button',{name:'Design',exact:true}).click();
+  await openPanel(page,'Design');
   const price=await page.evaluate(()=>FMDocModel.assemblyParts(editor.getDocument(),'asm_shingles',[]).find(part=>part.role==='option.price'&&part.key==='1').node.id);
   await selectNode(page,price);
   await settle();
