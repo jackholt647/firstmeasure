@@ -92,7 +92,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
 .efr-head.is-compact :is(.efr-icon,.efr-word){display:none}.efr-head.is-compact .efr-chip{cursor:pointer;font-size:12px;font-weight:750;background:var(--fm-surface-3,#f2f4f7)}
 .efr-head.is-compact [data-state=draft] .efr-chip{background:color-mix(in srgb,#f79009 18%,transparent);color:color-mix(in srgb,#b54708 80%,var(--fm-text,#101828))}.efr-head.is-compact [data-state=published] .efr-chip{background:color-mix(in srgb,#12b76a 18%,transparent);color:color-mix(in srgb,#067647 80%,var(--fm-text,#101828))}.efr-head.is-compact .efr-dot{display:none}.efr-head.is-compact .efr-v{display:inline}.efr-v{display:none}
 .efr-title{flex:1;min-width:0;display:flex}.efr-titled>:not(.efr-title){display:none!important}
-.efr-pop{position:fixed;z-index:2147483000;box-sizing:border-box;min-width:180px;max-width:min(300px,calc(100vw - 24px));padding:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 32px rgba(16,24,40,.18);font-size:13px;opacity:0;transform:translateY(-6px) scale(.98);transform-origin:var(--efr-origin,top right);transition:opacity .16s ease,transform .2s ${EASE};pointer-events:none}
+.efr-pop{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;position:fixed;z-index:2147483000;box-sizing:border-box;min-width:180px;max-width:min(300px,calc(100vw - 24px));padding:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 32px rgba(16,24,40,.18);font-size:13px;opacity:0;transform:translateY(-6px) scale(.98);transform-origin:var(--efr-origin,top right);transition:opacity .16s ease,transform .2s ${EASE};pointer-events:none}
 .efr-pop.is-open{opacity:1;transform:none;pointer-events:auto}
 .efr-pop button{appearance:none;width:100%;box-sizing:border-box;min-height:36px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;font-weight:600;text-align:left;display:flex;align-items:center;gap:10px;cursor:pointer}
 .efr-pop button:hover:not([disabled]){background:var(--fm-hover,#f2f4f7)}.efr-pop button[disabled]{opacity:.45;cursor:default}.efr-pop button.is-danger{color:var(--fm-danger,#d92d20)}
@@ -144,7 +144,8 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
       const at = anchor.getBoundingClientRect(), up = at.bottom + pop.offsetHeight + 12 > root.innerHeight && at.top > pop.offsetHeight + 12;
       const left = Math.max(12, Math.min(isText ? at.left : at.right - pop.offsetWidth, root.innerWidth - pop.offsetWidth - 12));
       pop.style.left = `${Math.round(left)}px`;
-      pop.style.top = `${Math.round(up ? at.top - pop.offsetHeight - 6 : at.bottom + 6)}px`;
+      // A long list stays on the screen and scrolls in itself.
+      pop.style.top = `${Math.round(Math.max(12, Math.min(up ? at.top - pop.offsetHeight - 6 : at.bottom + 6, root.innerHeight - pop.offsetHeight - 12)))}px`;
       pop.style.setProperty('--efr-origin', `${up ? 'bottom' : 'top'} ${isText ? 'left' : 'right'}`);
     };
     place();
