@@ -1294,7 +1294,7 @@
   }
 
   window.FirstMateTemplateEditor = {
-    store, mountEditor, mountPanel, sourceOf, headOf, styles, themeMenu, widgetsFor, forgetCatalog: (orgId) => { CATALOGS.delete(orgId); },
+    store, mountEditor, mountPanel, sourceOf, headOf, styles, themeMenu, widgetsFor, samplesFor, forgetCatalog: (orgId) => { CATALOGS.delete(orgId); },
     // Shared with the rest of the Template Studio (studio.js).
     blankDefinition, openModal, pickDocumentMedia, transcribeDocumentDictation, editorActor, sampleScope, mountAssetTagField
   };

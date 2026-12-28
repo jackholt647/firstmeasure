@@ -297,15 +297,8 @@
       folders: null,
       folderItems: {},               // folderId -> items array (definition omitted)
       folderItem: null,              // item open in the folder-item editor
-      folderItemDef: null,
-      folderItemDirty: false,
-      folderItemSaving: false,
-      folderItemQueued: false,
-      folderItemSaveTimer: 0,
       folderItemOpenToken: 0,
-      folderItemHeader: null,
-      itemEditorHandle: null,
-      folderItemAgent: null,
+      folderEditor: null,            // its editor: { store, editor, workspace }
       pendingFolderItemAgentTask: null,
       // workflow editor
       workflow: null,
@@ -343,7 +336,6 @@
 
     const orgId = () => firstText(context.orgId, window.Portal?.cfg?.userOrgId, window.__APP?.userOrgId, window.__APP?.orgId);
     const api = () => window.DocumentsAPI;
-    const folderItemTopbarOwner = `documents.studio.folder-item.${context.instanceId || 'main'}`;
 
     /** Workflows are offered: Documents' workflow authoring, or always among call scripts (the server checks who edits). */
     function canWorkflows(){ return scriptsOnly || capabilityEnabled('documents.workflow_authoring'); }
@@ -2164,16 +2156,16 @@
     }
 
     // ------------------------------------------- folder item editor (autosave)
+    /** Takes it off the screen; resolves when what it had is saved. */
     function destroyFolderItemEditor(){
       state.pieceView?.destroy(); state.pieceView = null;
-      clearTimeout(state.folderItemSaveTimer);
-      try { state.folderItemAgent?.destroy?.(); } catch (e) {}
-      state.folderItemAgent = null;
-      state.pendingFolderItemAgentTask = null;
-      try { state.itemEditorHandle?.destroy?.(); } catch (e) {}
-      state.itemEditorHandle = null;
-      window.Portal?.topbar?.releaseLeft?.(folderItemTopbarOwner);
-      state.folderItemHeader = null;
+      const token = state.folderEditor;
+      state.folderEditor = null;
+      if (!token) return Promise.resolve();
+      const last = token.store.flush().catch(() => {});
+      token.workspace?.close();
+      token.editor?.destroy(); token.editor = null;
+      return last.finally(() => token.store.destroy());
     }
 
     function downloadDocumentData(documentDef, format, name){
@@ -2196,24 +2188,16 @@
       state.view = 'folder_item';
       requestEditorSidebar();
       state.folderItem = { ...objectValue(item), folder_id:folderId, id:itemId };
-      state.folderItemDef = null;
-      state.folderItemDirty = false;
-      state.folderItemSaving = false;
-      state.folderItemQueued = false;
       if (folderId) state.tab = `folder:${folderId}`;
       if (!options.fromRoute) {
         writeStudioRoute(state.tab, { studioSection:'folder', studioFolder:folderId, studioDocument:itemId }, { source:'documents-studio-document-open' });
       }
-      renderFolderItemEditor();
-      await loadCatalog();
-      if (state.destroyed || openToken !== state.folderItemOpenToken) return;
+      root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-template-workspace" data-studio-item-screen><div class="fmdx-state" style="margin:auto;border:0;background:transparent"><div class="fmdx-spinner"></div></div></div></div>`;
       try {
         const res = await api().folders.items.get(orgId(), folderId, itemId);
         const full = objectValue(res.item || res);
+        if (openToken !== state.folderItemOpenToken) return;
         state.folderItem = { ...full, folder_id:firstText(full.folder_id, folderId), id:firstText(full.id, itemId) };
-        state.folderItemDef = Object.keys(objectValue(full.definition)).length
-          ? clone(full.definition)
-          : (cleanText(full.item_type) === 'visual_document' ? (blankViewDefinition() || blankDefinition('generic')) : blankDefinition('generic'));
       } catch (error) {
         if (openToken !== state.folderItemOpenToken) return;
         showToast(toastTitle(), errorMessage(error, 'Could not open the item.'), false);
@@ -2224,18 +2208,13 @@
       if (state.folderItem.piece) {
         const { openPiece } = await marketingModule();
         if (state.destroyed || openToken !== state.folderItemOpenToken) return;
-        state.folderItemHeader?.remove(); window.Portal?.topbar?.releaseLeft?.(folderItemTopbarOwner); state.folderItemHeader = null;
         state.pieceView = openPiece(root, { orgId:orgId(), itemId:state.folderItem.id, back:() => closeFolderItemEditor(), changed:() => invalidateFolderItems(folderId) });
         return;
       }
-      renderFolderItemEditor();
-      mountFolderItemCanvas();
+      void renderFolderItemEditor();
     }
 
     async function closeFolderItemEditor(options = {}){
-      // Flush a pending autosave so nothing typed in the last second is lost.
-      clearTimeout(state.folderItemSaveTimer);
-      if (state.folderItemDirty && !state.folderItemSaving) await saveFolderItem();
       if (!options.fromRoute) {
         const folderId = firstText(state.folderItem?.folder_id, cleanText(state.tab).replace(/^folder:/, ''));
         const result = window.Portal?.navigation?.backOrClose?.(
@@ -2246,102 +2225,92 @@
         if (result?.backed) return;
       }
       state.folderItemOpenToken += 1;
-      destroyFolderItemEditor();
+      const saved = destroyFolderItemEditor(), left = state.folderItem?.folder_id;
       state.view = 'list';
       releaseEditorSidebar();
-      if (state.folderItem?.folder_id) invalidateFolderItems(state.folderItem.folder_id);
       state.folderItem = null;
-      state.folderItemDef = null;
-      render();
+      // The list shows what was just saved.
+      await saved;
+      if (left) invalidateFolderItems(left);
+      if (state.view === 'list') render();
     }
 
-    function renderFolderItemEditor(){
-      if (state.view !== 'folder_item') return;
-      const item = state.folderItem || {};
-      const meta = ITEM_TYPE_META[cleanText(item.item_type)] || ITEM_TYPE_META.document;
-      const existing = root.querySelector('[data-studio-item-screen]');
-      if (existing) {
-        syncFolderItemHeader(item, meta);
-        syncFolderItemHeaderHost();
-        return;
-      }
-      root.innerHTML = `
-        <div class="fmdx-shell">
-          <div class="fmdx-studio-editor" data-studio-item-screen>
-            <header class="fmdx-editor-top">
-              <button type="button" class="fmdx-icon-btn" data-item-back title="${(globalThis.PlatformLanguage?.htmlText("documents","m_9a8ae4bb33e74e","Back to folder") ?? "Back to folder")}"><i class="fas fa-arrow-left"></i></button>
-              <input class="fmdx-doc-title-input" data-item-name value="${String(esc(firstText(item.name, 'Untitled')))}" spellcheck="false">${arrayValue(state.folders).find((folder) => cleanText(folder.id) === cleanText(item.folder_id))?.system === true ? '' : '<button type="button" class="fmdx-btn" data-item-tags><i class="fas fa-tags"></i> Tags</button>'}
-              <span class="fmdx-chip plain"><i class="fas ${String(esc(meta.icon))}" style="font-size:9px"></i> ${String(esc(meta.label))}</span>
-              <span class="fmdx-save-state" data-item-save-state>${(globalThis.PlatformLanguage?.htmlText("documents","m_8942ebbfe02463","Saves automatically") ?? "Saves automatically")}</span>
-            </header>
-            <div class="fmdx-editor-main">
-              <div class="fmdx-editor-canvas" data-item-canvas>
-                <div class="fmdx-state" style="margin:20px"><div class="fmdx-spinner"></div><strong>${((v3) => globalThis.PlatformLanguage?.htmlText("documents","m_b9453f8651aeec",`Opening ${v3}`,{v3}) ?? `Opening ${v3}`)(esc(meta.label.toLowerCase()))}</strong></div>
-              </div>
-            </div>
-          </div>
-        </div>`;
-      state.folderItemHeader = root.querySelector('[data-studio-item-screen] > .fmdx-editor-top');
-      state.folderItemHeader?.querySelector('[data-item-back]')?.addEventListener('click', () => closeFolderItemEditor());
-      state.folderItemHeader?.querySelector('[data-item-tags]')?.addEventListener('click', async () => {
-        try { const { openTagManager } = await import(documentModuleUrl('./tag-manager.js')); await openTagManager(orgId(), { tags:arrayValue(state.folderItem.tags), save:async tags => { const result = await api().folders.items.patch(orgId(),state.folderItem.folder_id,state.folderItem.id,{ tags, expected_revision:state.folderItem.revision }); state.folderItem.tags=tags; if(result?.item?.revision) state.folderItem.revision=result.item.revision; } }); } catch(error) { showToast('Document tags',errorMessage(error),false); }
+    /** Where the open item lives, for the editor every document has (document-editor.js). It has no template and no data
+     *  of its own: the definition is the document, shown with sample values. */
+    function folderItemIo(){
+      const { id, folder_id:folderId } = state.folderItem;
+      const recordOf = (res) => {
+        const item = { ...state.folderItem, ...objectValue(res?.item || res) };
+        const blank = () => (cleanText(item.item_type) === 'visual_document' && blankViewDefinition()) || blankDefinition('generic');
+        const definition = Object.keys(objectValue(item.definition)).length ? item.definition : blank();
+        return { ...item, title:firstText(item.name), definition, theme_ref:definition.theme_ref || null };
+      };
+      const mine = () => cleanText(state.folderItem?.id) === cleanText(id);
+      return {
+        orgId:orgId(), id, kind:'folder_document',
+        catalog: async () => { await loadCatalog(); return state.catalog; },
+        load: async () => ({ record:recordOf(state.folderItem), template:null, answer:{} }),
+        get: () => api().folders.items.get(orgId(), state.folderItem?.folder_id || folderId, id).then(recordOf),
+        patch: ({ title, ...body }) => api().folders.items.patch(orgId(), mine() ? state.folderItem.folder_id : folderId, id, { ...body, ...(title === undefined ? {} : { name:title }) }).then(recordOf),
+        resolve: async () => ({}),
+        onRecord(record){ if (mine()) state.folderItem = { ...state.folderItem, ...record, name:record.title }; }
+      };
+    }
+
+    async function renderFolderItemEditor(){
+      const host = root.querySelector('[data-studio-item-screen]'), DE = window.FirstMateDocumentEditor;
+      if (state.view !== 'folder_item' || !host || state.folderEditor) return;
+      if (!DE) { host.innerHTML = `<div class="fmdx-state" style="margin:auto"><i class="fas fa-triangle-exclamation"></i><strong>${esc(globalThis.PlatformLanguage?.text('documents', 'template_editor_library_missing', 'The document editor could not be loaded. Reload the page to try again.') ?? 'The document editor could not be loaded. Reload the page to try again.')}</strong></div>`; return; }
+      const id = cleanText(state.folderItem.id), visual = cleanText(state.folderItem.item_type) === 'visual_document';
+      const token = state.folderEditor = { store:DE.store(folderItemIo()), editor:null, workspace:null };
+      const { store } = token, open = () => state.folderEditor === token && !state.destroyed;
+      const folder = arrayValue(state.folders).find((entry) => cleanText(entry.id) === cleanText(state.folderItem.folder_id));
+      const text = (key, fallback) => globalThis.PlatformLanguage?.text('documents', key, fallback) ?? fallback;
+      token.workspace = await EF.workspace(host, {
+        orgId:orgId(), tab:embedded ? '' : 'documents_studio', kind:'folder_document', flowId:'folder_document_edit', agent:capabilityEnabled('documents.agent'), subject:{ item_id:id }, ready:store.ready,
+        back:{ label:firstText(folder?.label, text('m_9a8ae4bb33e74e', 'Back to folder')), run:() => void store.flush().finally(() => { if (open()) void closeFolderItemEditor(); }) },
+        widget:{ id:'document', label:() => text('document_widget', 'Document'), mount(el, frame){
+          const actions = folderItemDocumentActions();
+          token.editor = DE.mount(el, {
+            store, ...frame, designer:visual || capabilityEnabled('documents.designer_profile'),
+            // A page that grows with what is on it is laid out by eye; it has no words view.
+            ...(visual ? { profile:'website', mode:'visual', modes:['visual', 'preview'] } : {}),
+            head:() => ({
+              actions:() => [{ id:'download', label:text('m_4944e59816b60a', 'Download PDF'), icon:'fa-download', primary:true, run:() => actions.download() }],
+              menu:() => [
+                ...(folder?.system === true ? [] : [{ label:text('m_562d2cd3a48b8f', 'Tags'), icon:'fa-tags', run:() => void editFolderItemTags() }]),
+                { label:text('m_3fe33cd11f8a29', 'History'), icon:'fa-clock-rotate-left', run:() => void actions.versions() },
+                { label:text('document_duplicate', 'Duplicate'), icon:'fa-copy', run:() => void actions.copy() }
+              ]
+            }),
+            documentActions:actions,
+            upload:{ ownerType:'document_folder_item', ownerId:id, collection:'documents' },
+            onDictate:() => transcribeDocumentDictation(orgId(), state.folderItem?.name),
+            media:{
+              pick:() => pickDocumentMedia({ organizationId:orgId(), ownerType:'document_folder_item', ownerId:id }),
+              url:(mediaRef, variant) => mediaRefUrl(mediaRef, variant)
+            }
+          });
+          return { refresh:(set) => token.editor?.focus({ node:cleanText(set?.node) }), destroy(){ token.editor?.destroy(); token.editor = null; } };
+        } },
+        context:() => token.editor?.showing(),
+        // The assistant reads the document as it is saved, and its change is shown when it answers.
+        onTurn:(phase) => { if (phase === 'sent') void store.flush(); },
+        onReply:() => { if (open()) void store.refresh().catch((error) => console.warn('The document could not be read again', error)); },
+        redraw:() => void store.flush().finally(() => { if (open()) void destroyFolderItemEditor().then(() => renderFolderItemEditor()); })
       });
-      const titleInput = state.folderItemHeader?.querySelector('[data-item-name]');
-      titleInput?.addEventListener('input', (event) => {
-        sizeFolderItemTitle(event.target);
-        if (state.folderItem) state.folderItem.name = event.target.value;
-      });
-      titleInput?.addEventListener('change', async (event) => {
-        const name = cleanText(event.target.value) || 'Untitled';
-        event.target.value = name;
-        sizeFolderItemTitle(event.target);
-        try {
-          await api().folders.items.patch(orgId(), state.folderItem.folder_id, state.folderItem.id, { name });
-          state.folderItem = { ...state.folderItem, name };
-          invalidateFolderItems(state.folderItem.folder_id);
-        } catch (error) {
-          showToast(toastTitle(), errorMessage(error, 'Could not rename the item.'), false);
-        }
-      });
-      syncFolderItemHeader(item, meta);
-      syncFolderItemHeaderHost();
+      if (!open()) token.workspace.close();
     }
 
-    function sizeFolderItemTitle(input){
-      if (!input) return;
-      const canvas = sizeFolderItemTitle.canvas || (sizeFolderItemTitle.canvas = document.createElement('canvas'));
-      const measure = canvas.getContext('2d');
-      const style = window.getComputedStyle(input);
-      if (measure) measure.font = style.font;
-      const textWidth = measure ? measure.measureText(input.value || input.placeholder || (globalThis.PlatformLanguage?.text("documents","m_05017f54f07448","Untitled") ?? "Untitled")).width : String(input.value || '').length * 8;
-      const maxWidth = Math.min(340, Math.max(150, window.innerWidth * .38));
-      input.style.width = `${Math.max(44, Math.min(maxWidth, Math.ceil(textWidth + 22)))}px`;
-    }
-
-    function syncFolderItemHeader(item = state.folderItem || {}, meta = ITEM_TYPE_META[cleanText(state.folderItem?.item_type)] || ITEM_TYPE_META.document){
-      const header = state.folderItemHeader;
-      if (!header) return;
-      const input = header.querySelector('[data-item-name]');
-      const name = firstText(item.name, 'Untitled');
-      if (input && document.activeElement !== input) input.value = name;
-      sizeFolderItemTitle(input);
-      const chip = header.querySelector('.fmdx-chip.plain');
-      if (chip) chip.innerHTML = `<i class="fas ${esc(meta.icon)}" style="font-size:9px"></i> ${esc(meta.label)}`;
-    }
-
-    function syncFolderItemHeaderHost(){
-      const header = state.folderItemHeader;
-      const screen = root.querySelector('[data-studio-item-screen]');
-      const main = screen?.querySelector('.fmdx-editor-main');
-      if (!header || !screen || !main) return;
-      const topbar = window.Portal?.topbar;
-      const injected = state.active !== false && topbar?.isVisible?.() && topbar.mountLeft?.(folderItemTopbarOwner, header);
-      header.classList.toggle('platform-topbar-injected', !!injected);
-      if (!injected) {
-        topbar?.releaseLeft?.(folderItemTopbarOwner);
-        if (header.parentElement !== screen) screen.insertBefore(header, main);
-      }
-      sizeFolderItemTitle(header.querySelector('[data-item-name]'));
+    async function editFolderItemTags(){
+      try {
+        const { openTagManager } = await import(documentModuleUrl('./tag-manager.js')), store = state.folderEditor?.store, item = state.folderItem;
+        await openTagManager(orgId(), { tags:arrayValue(item.tags), save:async (tags) => {
+          await store?.flush();
+          await api().folders.items.patch(orgId(), item.folder_id, item.id, { tags, expected_revision:state.folderItem?.revision });
+          await store?.refresh();
+        } });
+      } catch (error) { showToast(toastTitle(), errorMessage(error), false); }
     }
 
     function folderItemDocumentActions(){
@@ -2350,7 +2319,7 @@
         new: async () => { const folder = currentFolder(); await closeFolderItemEditor({ fromRoute:true }); if (!folder) return; writeStudioRoute(`folder:${folder.id}`, { studioSection:'folder', studioFolder:folder.id, studioDocument:null }, { replace:true, source:'documents-studio-document-new' }); requestAnimationFrame(() => openNewFolderItemModal(folder)); },
         open: () => closeFolderItemEditor(),
         copy: async () => {
-          const definition = clone(state.itemEditorHandle?.getDocument?.() || state.folderItemDef);
+          const definition = clone(state.folderEditor?.editor?.editor?.getDocument() || state.folderItem.definition);
           const res = await api().folders.items.create(orgId(), state.folderItem.folder_id, { item_type: state.folderItem.item_type, name: `${firstText(state.folderItem.name, 'Document')} (copy)`, definition });
           const item = objectValue(res.item || res);
           invalidateFolderItems(state.folderItem.folder_id);
@@ -2363,8 +2332,8 @@
           else { await navigator.clipboard?.writeText?.(data.url); showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_83b3cddc831f9d","Document link copied.") ?? "Document link copied."), true); }
         },
         email: () => { window.location.href = `mailto:?subject=${encodeURIComponent(firstText(state.folderItem?.name, 'Document'))}&body=${encodeURIComponent(currentUrl())}`; },
-        download: async ({ format = 'pdf', document: documentDef } = {}) => { await saveFolderItem(); if (format === 'pdf') downloadFolderItem(state.folderItem); else downloadDocumentData(documentDef || state.folderItemDef, format, state.folderItem?.name); },
-        rename: () => { const input = state.folderItemHeader?.querySelector('[data-item-name]'); input?.focus(); input?.select(); },
+        download: async ({ format = 'pdf', document: documentDef } = {}) => { await state.folderEditor?.store.flush(); if (format === 'pdf') downloadFolderItem(state.folderItem); else downloadDocumentData(documentDef || state.folderItem.definition, format, state.folderItem?.name); },
+        rename: () => { const input = root.querySelector('[data-studio-item-screen] .efr-name'); input?.focus(); input?.select(); },
         move: () => {
           const choices = arrayValue(state.folders).filter((folder) => cleanText(folder.id) !== cleanText(state.folderItem?.folder_id));
           const modal = openModal(`<h2><i class="fas fa-folder-tree"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f560ff2bcfdb50"," Move document") ?? " Move document")}</h2><label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_9636a74fb73e2d","Destination folder") ?? "Destination folder")}</span><select data-move-folder>${String(choices.map((folder) => `<option value="${esc(folder.id)}">${esc(folder.label)}</option>`).join(''))}</select></label><div class="fmdx-modal-actions"><button type="button" class="fmdx-btn" data-move-cancel>${(globalThis.PlatformLanguage?.htmlText("documents","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="fmdx-btn primary" data-move-save ${String(choices.length ? '' : 'disabled')}>${(globalThis.PlatformLanguage?.htmlText("documents","m_552d55b4b2e140","Move") ?? "Move")}</button></div>`);
@@ -2372,9 +2341,10 @@
           modal.el.querySelector('[data-move-save]')?.addEventListener('click', async () => {
             const folderId = cleanText(modal.el.querySelector('[data-move-folder]')?.value);
             if (!folderId) return;
-            await saveFolderItem();
+            await state.folderEditor?.store.flush();
             const res = await api().folders.items.patch(orgId(), state.folderItem.folder_id, state.folderItem.id, { folder_id: folderId });
-            state.folderItem = { ...state.folderItem, ...objectValue(res.item || res), folder_id: folderId };
+            state.folderItem = { ...state.folderItem, folder_id: folderId };
+            await state.folderEditor?.store.refresh();
             invalidateFolderItems(folderId); modal.close(); showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_a6b49c975dfdae","Document moved.") ?? "Document moved."), true);
           });
         },
@@ -2389,166 +2359,8 @@
           host.innerHTML = `<div class="fmdx-menu-note">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("documents","m_3a1a837e75bcde",`Current revision ${v0} · saved ${v1}`,{v0,v1}) ?? `Current revision ${v0} · saved ${v1}`)(Number(item.revision || 1),esc(item.updated_at ? timeAgo(item.updated_at) : 'just now'))}</div>${String(versions.length ? versions.map((version) => `<div class="fmdx-list-row"><div><strong>${((v0) => globalThis.PlatformLanguage?.htmlText("documents","m_b485bf55fda42c",`Revision ${v0}`,{v0}) ?? `Revision ${v0}`)(Number(version.source_revision || 0))}</strong><small>${esc(version.captured_at ? timeAgo(version.captured_at) : '')} · ${esc(firstText(version.updated_by_user_id, 'Autosave'))}</small></div></div>`).join('') : `<div class="fmdx-state" style="margin:0"><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_c2ca11a09530eb","No earlier versions yet") ?? "No earlier versions yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_7b5b72178f4987","Earlier revisions appear here after the document is saved.") ?? "Earlier revisions appear here after the document is saved.")}</span></div>`)}`;
         },
         trash: async () => { await archiveFolderItem(state.folderItem); await closeFolderItemEditor({ fromRoute:true }); },
-        agent: ({ task } = {}) => {
-          state.pendingFolderItemAgentTask = firstText(task) || null;
-          state.itemEditorHandle?.openSidePanel?.('agent');
-          if (state.folderItemAgent && state.pendingFolderItemAgentTask) {
-            const prompt = state.pendingFolderItemAgentTask;
-            state.pendingFolderItemAgentTask = null;
-            state.folderItemAgent.send?.(prompt);
-          }
-        }
+        agent: ({ task } = {}) => { state.folderEditor?.workspace?.ask(firstText(task)); }
       };
-    }
-
-    function mountFolderItemAgent(host){
-      try { state.folderItemAgent?.destroy?.(); } catch (e) {}
-      state.folderItemAgent = null;
-      if (!window.FMDocAgentPanel?.create) {
-        host.innerHTML = `<div class="fmdx-state" style="margin:14px"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_b81cd219469c9b","The document copilot library is not loaded.") ?? "The document copilot library is not loaded.")}</span></div>`;
-        return;
-      }
-      const kickoff = firstText(state.pendingFolderItemAgentTask);
-      state.pendingFolderItemAgentTask = null;
-      state.folderItemAgent = window.FMDocAgentPanel.create(host, {
-        orgId: orgId(),
-        subjectId: firstText(state.folderItem?.id),
-        title: (globalThis.PlatformLanguage?.text("documents","m_ec99d1d510fb3c","Document copilot") ?? "Document copilot"),
-        initialMessage: kickoff,
-        placeholder: (globalThis.PlatformLanguage?.text("documents","m_a6794f2378bc40","Describe the change…") ?? "Describe the change…"),
-        welcome: 'Tell me what should change on this document — wording, layout, sections — and I’ll edit it in real time.',
-        suggestions: [
-          'Rewrite the introduction to be warmer',
-          'Add a page with our workmanship warranty',
-          'Make the totals section more prominent'
-        ],
-        getInput: () => ({
-          mode: 'document',
-          subject: {
-            id: firstText(state.folderItem?.id),
-            name: firstText(state.folderItem?.name),
-            status: 'draft',
-            document_type: cleanText(state.folderItem?.item_type) || 'document'
-          },
-          definition: objectValue(state.itemEditorHandle?.getDocument?.() || state.folderItemDef)
-        }),
-        onAction: (action) => {
-          if (cleanText(objectValue(action).type) !== 'document.set_definition') return;
-          const docModel = clone(objectValue(objectValue(action).document));
-          if (!arrayValue(docModel.pages).length && !docModel.root) return;
-          state.itemEditorHandle?.setDocument?.(clone(docModel), { source: 'agent' });
-          state.folderItemDef = clone(state.itemEditorHandle?.getDocument?.() || docModel);
-          state.folderItemDirty = true;
-          setItemSaveState('Unsaved changes', 'dirty');
-          scheduleFolderItemAutosave();
-        }
-      });
-    }
-
-    function setItemSaveState(text, cls){
-      const el = state.folderItemHeader?.querySelector('[data-item-save-state]') || root.querySelector('[data-item-save-state]');
-      if (!el) return;
-      el.className = `fmdx-save-state ${cls || ''}`;
-      el.textContent = text || '';
-    }
-
-    function mountFolderItemCanvas(){
-      const canvas = root.querySelector('[data-item-canvas]');
-      if (!canvas || !state.folderItemDef) return;
-      if (!window.FMDocEditor?.mount) {
-        canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-pen-ruler"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_d08399aef41777","Editor unavailable") ?? "Editor unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_a501de9d8db031","The document editor library is not loaded for this session.") ?? "The document editor library is not loaded for this session.")}</span></div>`;
-        return;
-      }
-      canvas.innerHTML = '';
-      // Visual documents use the web editor's "website" profile; if this
-      // session ships an older doc-editor library, fall back to designer
-      // rather than fail to mount (same guard as the web editor).
-      const isVisualDocument = cleanText(state.folderItem?.item_type) === 'visual_document';
-      let profile = isVisualDocument ? 'website' : 'designer';
-      if (profile === 'website' && typeof window.FMDocEditor.registerProfile !== 'function') {
-        profile = 'designer';
-        console.warn('Templates: FMDocEditor "website" profile unavailable — falling back to "designer".');
-      }
-      try {
-        // Shared visual-editor chrome (global FMVisualEditor): identical
-        // Canva-style rail/panels as the Web Editor, document-flavored
-        // defaults. Falls back to the bare doc editor on older loaders.
-        const mountEditor = window.FMVisualEditor?.mount || window.FMDocEditor.mount;
-        const chromeOpts = window.FMVisualEditor?.mount ? { chrome: {
-          contentKind: 'document',
-          orgId: orgId(),
-          upload: { ownerType: 'document_folder_item', ownerId: firstText(state.folderItem?.id, 'item'), collection: 'documents' }
-        } } : {};
-        state.itemEditorHandle = mountEditor(canvas, {
-          ...chromeOpts,
-          document: clone(state.folderItemDef),
-          theme: arrayValue(state.catalog?.themes)[0]?.definition || null,
-          themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding) },
-          profile,
-          // Folder documents are word-processing documents, so open them in
-          // Doc mode. Visual documents keep the free-form media canvas.
-          mode: isVisualDocument ? 'visual' : 'doc',
-          agentEnabled: capabilityEnabled('documents.agent'),
-          catalog: state.catalog,
-          capabilities: objectValue(state.catalog?.capabilities),
-          resolveScope: TE.sampleScope(),
-          collaboration: { actor: editorActor() },
-          documentActions: folderItemDocumentActions(),
-          sidePanels: capabilityEnabled('documents.agent')
-            ? [{ id: 'agent', label: (globalThis.PlatformLanguage?.text("documents","m_b8071e017821d8","Agent") ?? "Agent"), render: (host) => mountFolderItemAgent(host) }]
-            : [],
-          onDictate: () => transcribeDocumentDictation(orgId(), state.folderItem?.name),
-          media: {
-            pick(){
-              return pickDocumentMedia({ organizationId: orgId(), ownerType: 'document_folder_item', ownerId: firstText(state.folderItem?.id, 'item') });
-            },
-            url(mediaRef, variant){ return mediaRefUrl(mediaRef, variant); }
-          },
-          onChange: (doc) => {
-            state.folderItemDef = doc;
-            state.folderItemDirty = true;
-            setItemSaveState('Unsaved changes', 'dirty');
-            scheduleFolderItemAutosave();
-          }
-        });
-      } catch (error) {
-        console.warn('FMDocEditor mount failed', error);
-        canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_61445ee660b4e6","Editor failed to start") ?? "Editor failed to start")}</strong><span>${String(esc(errorMessage(error, '')))}</span></div>`;
-      }
-    }
-
-    function scheduleFolderItemAutosave(){
-      clearTimeout(state.folderItemSaveTimer);
-      state.folderItemSaveTimer = setTimeout(() => saveFolderItem(), 800);
-    }
-
-    async function saveFolderItem(){
-      if (!state.folderItem?.id) return;
-      if (state.folderItemSaving) { state.folderItemQueued = true; return; }
-      state.folderItemSaving = true;
-      setItemSaveState('Saving…', 'saving');
-      try {
-        const definition = clone(state.itemEditorHandle?.getDocument?.() || state.folderItemDef);
-        const res = await api().folders.items.patch(orgId(), state.folderItem.folder_id, state.folderItem.id, {
-          definition,
-          expected_revision: Number(state.folderItem.revision || 0) || undefined
-        });
-        const updated = objectValue(res.item || res);
-        if (updated.id) state.folderItem = { ...state.folderItem, ...updated };
-        state.folderItemDirty = false;
-        setItemSaveState('Saved', 'saved');
-      } catch (error) {
-        if (Number(error?.status) === 409) {
-          setItemSaveState('Conflict — reopen to continue', 'error');
-          showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_8fb661900ff3cb","Someone else saved this item. Go back and reopen it to continue.") ?? "Someone else saved this item. Go back and reopen it to continue."), false);
-        } else {
-          setItemSaveState('Save failed — retrying on next change', 'error');
-          showToast(toastTitle(), errorMessage(error, 'Could not save the item.'), false);
-        }
-      } finally {
-        state.folderItemSaving = false;
-        if (state.folderItemQueued) { state.folderItemQueued = false; scheduleFolderItemAutosave(); }
-      }
     }
 
     // -------------------------------------------------------- new template
@@ -3628,7 +3440,6 @@
       immediate: true,
       apply: applyStudioRoute
     });
-    const onPlatformTopbarVisibility = () => { if (!state.destroyed && state.view === 'folder_item') syncFolderItemHeaderHost(); };
     // The company's colors or logo changed: the pictures drawn with them are out of date, and reading the list says so.
     const onCompanyThemeUpdated = () => { if (!state.destroyed) { syncOnPrimaryVar(root); rereadCards(1500); } };
     // The switches or the session were read (or changed): a section they decide (Forms) comes, goes or stops waiting.
@@ -3643,9 +3454,7 @@
     window.addEventListener('fm:capabilities:updated', onAccessRead);
     window.addEventListener('fm:platform-session:updated', onAccessRead);
     window.addEventListener('fm:perms:updated', onAccessRead);
-    window.addEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
     window.addEventListener('fm:theme:updated', onCompanyThemeUpdated);
-    window.addEventListener('resize', onPlatformTopbarVisibility);
     const offThumbnails = api()?.thumbnails?.follow(orgId(), onThumbnail);
     loadCatalog().then(() => { if (!state.destroyed && state.view === 'list') render(); });
     loadLists();
@@ -3654,8 +3463,8 @@
       setActive(active){
         state.active = active !== false;
         state.web?.handle?.setActive?.(state.active);
-        if (!state.active) { closeFloatingMenu(); releaseEditorSidebar(); window.Portal?.topbar?.releaseLeft?.(folderItemTopbarOwner); }
-        else if (state.view !== 'list') { requestEditorSidebar(); syncFolderItemHeaderHost(); }
+        if (!state.active) { closeFloatingMenu(); releaseEditorSidebar(); }
+        else if (state.view !== 'list') { requestEditorSidebar(); }
         if (active && state.view === 'list') loadLists();
       },
       update(){},
@@ -3666,14 +3475,11 @@
         state.listTools?.destroy();
         clearTimeout(cardsTimer);
         unregisterStudioRoute?.();
-        window.removeEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
         window.removeEventListener('fm:theme:updated', onCompanyThemeUpdated);
-        window.removeEventListener('resize', onPlatformTopbarVisibility);
         window.removeEventListener('fm:capabilities:updated', onAccessRead);
         window.removeEventListener('fm:platform-session:updated', onAccessRead);
         window.removeEventListener('fm:perms:updated', onAccessRead);
         closeFloatingMenu();
-        clearTimeout(state.folderItemSaveTimer);
         clearTimeout(state.listRetryTimer);
         destroyThemeEditor();
         destroyWorkflowAgent();

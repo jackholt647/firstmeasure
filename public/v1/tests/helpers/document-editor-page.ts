@@ -116,11 +116,15 @@ export async function openDocument(id: string, run: (opened: Opened) => Promise<
 
 const APP_FILES = ["assistant-api/assistant-api.js", "agents-api/agents-api.js", ...FILES, "doc-workflow/firstmate-doc-workflow.js", "platform-assistant/platform-assistant.js", "flows/agentic.js", "apps/documents/project.js"];
 export interface OpenedApp { page: Page; org: Json; shot(name: string): Promise<unknown>; view(): Promise<string>; read(): Promise<Json>; calls: string[]; said(): Promise<Json[]> }
+/** What the portal gives an app here: who is signed in and what they may do. */
+function portalStub(org: Json, options: { agent?: boolean; designer?: boolean }) {
+  return `<script>window.__said=[];window.__APP={userOrgId:${JSON.stringify(org.ctx.orgId)},orgName:"Sample Roofing"};window.FirstMateEmbeddableApps={registerApp:(app)=>{window.docsApp=app},need:async(name)=>window[name]};
+    window.Portal={cfg:{orgId:window.__APP.userOrgId},can:(key)=>!(key==="apps.assistant"&&${options.agent === false}),appFlags:{current:()=>({}),has:()=>true},capabilities:{current:()=>(${JSON.stringify({ effective_by_key: { "documents.agent": options.agent !== false, ...(options.designer === false ? { "documents.designer_profile": false, "documents.templates_studio": false } : {}) } })}),value:(key,fallback)=>fallback},ui:{showToast:(_,message,ok)=>window.__said.push({message,ok})},navigation:{registerHandler:(_,handler)=>{(window.__routes||=[]).push(handler);return()=>{}},write(){},backOrClose:()=>null},util:{currentActor:()=>({id:"me",name:"Me"})}};</script>`;
+}
 /** Opens a project's document the way its Documents tab does: the app itself, in the workspace its document has. */
 export async function openInProject(id: string, run: (opened: OpenedApp) => Promise<void>, options: PageOptions & { agent?: boolean; designer?: boolean } = {}) {
   const org = await organization();
-  const stub = `<script>window.__said=[];window.__APP={userOrgId:${JSON.stringify(org.ctx.orgId)},orgName:"Sample Roofing"};window.FirstMateEmbeddableApps={registerApp:(app)=>{window.docsApp=app},need:async(name)=>window[name]};
-    window.Portal={cfg:{orgId:window.__APP.userOrgId},can:(key)=>!(key==="apps.assistant"&&${options.agent === false}),appFlags:{current:()=>({}),has:()=>true},capabilities:{current:()=>(${JSON.stringify({ effective_by_key: { "documents.agent": options.agent !== false, ...(options.designer === false ? { "documents.designer_profile": false, "documents.templates_studio": false } : {}) } })}),value:(key,fallback)=>fallback},ui:{showToast:(_,message,ok)=>window.__said.push({message,ok})},util:{currentActor:()=>({id:"me",name:"Me"})}};</script>`;
+  const stub = portalStub(org, options);
   const { page, errors, calls } = await newPage(org, APP_FILES, stub, options);
   const shot = (name: string) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : Promise.resolve();
   try {
@@ -132,6 +136,23 @@ export async function openInProject(id: string, run: (opened: OpenedApp) => Prom
     }, [id, org.ctx.orgId, org.projectId]);
     await page.locator(".fmdx-doc-screen[data-view]").waitFor({ timeout: 15000 });
     await run({ page, org, shot, calls, view: () => page.locator(".fmdx-doc-screen").getAttribute("data-view").then(String), read: () => org.read(id), said: () => page.evaluate(() => (window as any).__said) });
+  } catch (error) { if (errors.length) console.error(errors.join("\n")); await shot("failed"); throw error; } finally { await page.close(); }
+  assert.deepEqual(errors, []);
+}
+
+/** Opens a document kept in a folder of Template Studio, the way its address does. */
+export async function openInFolder(folderId: string, id: string, run: (opened: OpenedApp) => Promise<void>, options: PageOptions & { agent?: boolean; designer?: boolean } = {}) {
+  const org = await organization();
+  const { page, errors, calls } = await newPage(org, [...APP_FILES.slice(0, -1), "apps/documents/studio.js"], portalStub(org, options), options);
+  const shot = (name: string) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : Promise.resolve();
+  try {
+    await page.evaluate(async ([folder, id, orgId]: string[]) => {
+      const w = window as any;
+      w.app = w.docsApp.mount({ root: document.querySelector("#host"), orgId, active: true, params: {} });
+      await w.__routes[0].apply({ tab: "documents_studio", studioSection: "folder", studioFolder: folder, studioDocument: id });
+    }, [folderId, id, org.ctx.orgId]);
+    await page.locator("[data-studio-item-screen] .fmde-stage [data-node-id]").first().waitFor({ timeout: 20000 });
+    await run({ page, org, shot, calls, view: async () => "folder", read: async () => (await org.request("GET", `/folders/${folderId}/items/${id}`)).item, said: () => page.evaluate(() => (window as any).__said) });
   } catch (error) { if (errors.length) console.error(errors.join("\n")); await shot("failed"); throw error; } finally { await page.close(); }
   assert.deepEqual(errors, []);
 }
