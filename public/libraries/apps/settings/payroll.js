@@ -380,7 +380,8 @@
     if (!timezone) throw new Error(t('cfg_err_timezone', 'Enter an IANA timezone.'));
     return {
       name,
-      status:text(existing.status, 'active'),
+      // Saving an archived schedule brings it back, as it does a plan, a rule and a split.
+      status:'active',
       currency:text(existing.currency, 'USD'),
       timezone,
       recurrence,
@@ -1343,7 +1344,7 @@
         ${state.whenError ? `<p class="fmp-set-said bad">${esc(state.whenError)}</p>` : ''}
         ${row('*', t('cfg_everyone', 'Everyone'), t('cfg_not_chosen', 'Not chosen yet'))}
         ${fold(state.open, 'kinds', t('cfg_other_kinds', 'Another schedule for one kind of pay'), kinds.map(([kind, label]) => row(kind, label, t('cfg_same', 'Same as everyone'))).join(''), { count:own })}
-        <div class="fmp-folded${changed ? ' open' : ''}"${changed ? '' : ' inert'}><div><div class="fmp-set-save"><span>${esc(t('cfg_from', 'From'))}</span><span class="fmp-set-date" data-patch-opaque data-key="${esc(state.whenDrawn || from)}">${input(`type="date" data-when-from aria-label="${esc(t('cfg_from', 'From'))}"`, state.whenDrawn || from)}</span>${past ? ui.status({ label:t('cfg_backdated', 'Backdated'), tone:'warn', tooltip:t('cfg_when_past_why', 'What is already on a pay run stays on the schedule it was posted on') }) : ''}<i></i>${ui.button({ label:t('cancel', 'Cancel'), tone:'quiet', attrs:'data-when-cancel' })}<button type="submit" class="fmp-btn primary"><span>${esc(t('save', 'Save'))}</span></button></div></div></div>
+        <div class="fmp-folded${changed ? ' open' : ''}"${changed ? '' : ' inert'}><div><div class="fmp-set-save"><span>${esc(t('cfg_from', 'From'))}</span><span class="fmp-set-date" data-patch-opaque data-key="${esc(state.whenDrawn || from)}">${input(`type="date" required data-when-from aria-label="${esc(t('cfg_from', 'From'))}"`, state.whenDrawn || from)}</span>${past ? ui.status({ label:t('cfg_backdated', 'Backdated'), tone:'warn', tooltip:t('cfg_when_past_why', 'What is already on a pay run stays on the schedule it was posted on') }) : ''}<span class="fmp-set-do">${ui.button({ label:t('cancel', 'Cancel'), tone:'quiet', attrs:'data-when-cancel' })}<button type="submit" class="fmp-btn primary"><span>${esc(t('save', 'Save'))}</span></button></span></div></div></div>
       </form>`;
     }
     const whenChanged = () => {
@@ -1411,7 +1412,8 @@
       const day = localToday(), active = (entries) => array(entries).filter((entry) => inEffect(entry, day));
       const own = kind === 'plan' ? array(versionInfo(payItem('plan', id)).shown?.rules).map((reference) => reference.rule_id) : kind === 'rule' ? [id] : [];
       // Someone's own figure in a rule only says which plan they are on when that rule is in no other.
-      const only = own.filter((rule) => state.pay.plans.filter((plan) => plan.status !== 'archived' && array(versionInfo(plan).shown?.rules).some((reference) => reference.rule_id === rule)).length < 2);
+      const plansOf = (rule) => state.pay.plans.filter((plan) => plan.status !== 'archived' && array(versionInfo(plan).shown?.rules).some((reference) => reference.rule_id === rule));
+      const only = own.filter((rule) => (kind === 'plan' ? plansOf(rule).every((plan) => plan.id === id) : plansOf(rule).length < 2));
       const splitNow = (list) => array(list).filter((entry) => text(entry.effective_from) <= day).sort((left, right) => text(left.effective_from).localeCompare(text(right.effective_from))).pop()?.split_rule_id;
       const given = (item) => kind === 'split' ? splitNow(item.distribution) === id : active(item.entries).some((entry) => kind === 'plan' ? entry.kind === 'plan' && entry.plan_id === id : entry.kind === 'add' && entry.rule_id === id);
       const set = (item) => Object.fromEntries(active(item.entries).filter((entry) => ['override', 'add'].includes(entry.kind) && entry.params && own.includes(entry.rule_id)).map((entry) => [entry.rule_id, entry.params]));
@@ -1490,7 +1492,7 @@
       ui.patch(main, `<div data-key="${state.loading ? 'loading' : state.section}" class="fmp-set-place">${!orgId ? ui.state({ icon:'fa-building-circle-exclamation', title:t('cfg_no_org', 'Choose an organization first') }) : state.loading ? (state.section === 'schedules' ? `<div class="fmp-set-two"><section class="fmp-set-loading">${ui.skeletonRows(3, { parts:4 })}</section></div>` : ui.skeletonRows(5, { lead:true })) : state.error ? ui.state({ icon:'fa-triangle-exclamation', title:state.error, retry:true }) : state.section === 'schedules' ? schedulesMarkup() : state.section === 'pay' ? plansMarkup() : splitsMarkup()}</div>`);
     }
     const backButton = () => ui.iconButton({ label:t('back', 'Back'), icon:'fa-arrow-left', attrs:'data-pay-close' });
-    const editorBar = (ed, save) => `${backButton()}<strong>${esc(ed.title)}</strong><span class="fmp-gap"></span>${ed.menu ? ui.iconButton({ label:t('cfg_more', 'More'), icon:'fa-ellipsis-vertical', attrs:'data-editor-menu' }) : ''}<button type="submit" class="fmp-btn primary" ${save}><span>${esc(ed.checked ? t('cfg_confirm', 'Confirm') : t('save', 'Save'))}</span></button>`;
+    const editorBar = (ed, save) => `${backButton()}<strong>${esc(ed.title)}</strong><span class="fmp-gap"></span>${ed.menu ? ui.iconButton({ label:t('cfg_more', 'More'), icon:'fa-ellipsis-vertical', attrs:'data-editor-menu' }) : ''}<button type="submit" class="fmp-btn primary" ${save}><span>${esc(ed.checked ? t('cfg_confirm', 'Confirm') : ed.archived ? t('restore', 'Restore') : t('save', 'Save'))}</span></button>`;
     /* In the window the tabs are drawn as every other app's settings draws them, and an editor takes their place. */
     function drawBar(){
       const add = state.loading || state.error || !orgId ? '' : `<span data-key="new-${state.section}">${NEW[state.section]()}</span>`;
@@ -1594,7 +1596,7 @@
       const outcome = (ed) => ui.patch(ed.part('side'), outcomeMarkup(cadence));
       const changed = (ed) => { ed.say(''); ed.redraw(); outcome(ed); };
       edit({
-        title:schedule ? t('cfg_schedule', 'Pay schedule') : t('cfg_new_schedule', 'New schedule'), known:!!schedule && schedule.status !== 'archived', open, layout:'schedule',
+        title:schedule ? t('cfg_schedule', 'Pay schedule') : t('cfg_new_schedule', 'New schedule'), known:!!schedule && schedule.status !== 'archived', archived:schedule?.status === 'archived', open, layout:'schedule',
         attrs:`data-schedule-form data-schedule-id="${esc(text(existing.id, '__new__'))}"`,
         head:`<input class="fmp-x-name" data-schedule-name value="${esc(existing.name)}" maxlength="200" aria-label="${esc(t('file_name', 'Name'))}" placeholder="${esc(t('cfg_schedule_name', 'Name, such as Weekly payroll'))}">`,
         rest:fold(open, 'advanced', t('cfg_advanced', 'Advanced'), `<div class="fmp-set-grid">
@@ -1803,7 +1805,7 @@
       };
       const listed = hiddenByKind().rules;
       edit({
-        kind, item, draft, known:!!item && item.status !== 'archived', title:item ? one : fresh, attrs:`data-pay-form="${kind}"`, sideAttrs:'data-pay-preview-result', layout:'pay',
+        kind, item, draft, known:!!item && item.status !== 'archived', archived:item?.status === 'archived', title:item ? one : fresh, attrs:`data-pay-form="${kind}"`, sideAttrs:'data-pay-preview-result', layout:'pay',
         // A new rule or split is nothing without its formula, so it starts with Advanced open.
         open:kind !== 'plan' && !source ? ['advanced', 'input-0'] : [],
         head:headMarkup(kind, draft, example, kind === 'plan'),
@@ -1888,7 +1890,7 @@
     }
     pages.first.addEventListener('click', onListClick);
     if (windowBar) bar.addEventListener('click', (event) => (editor ? onEditorClick(editor, event) : onListClick(event)));
-    pages.first.addEventListener('submit', (event) => { event.preventDefault(); if (event.target.matches('[data-when-form]')) saveWhen(); });
+    pages.first.addEventListener('submit', (event) => { event.preventDefault(); if (event.target.matches('[data-when-form]') && event.target.querySelector('[data-when-from]').reportValidity()) saveWhen(); });
     pages.first.addEventListener('change', (event) => {
       const control = event.target;
       if (control.matches('[data-when-schedule]')) { state.whenPicked[control.closest('[data-when-kind]').dataset.whenKind] = text(control.value); draw(); }

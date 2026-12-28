@@ -72,8 +72,16 @@ async function unresolvedItems(orgId: string, ruleNames: () => Promise<Map<strin
   return [...groups.values()];
 }
 const ruleOf = (entry: JsonObject) => cleanText(asObject(asObject(entry.metadata).pay_rule).rule_id);
+/** A week's hours were corrected and that shift now waits for approval: until it is approved its whole day reads as taken back, so the shift is what is listed, not the correction. */
+async function withoutWaitingWeeks(orgId: string, held: JsonObject[]) {
+  const weekOf = (entry: JsonObject) => { const rule = asObject(asObject(entry.metadata).pay_rule), from = cleanText(rule.unit), through = cleanText(rule.earned_on); return /^\d{4}-\d\d-\d\d$/.test(from) && through >= from ? { from, through } : null; };
+  const weeks = held.flatMap((entry) => weekOf(entry) || []);
+  if (!weeks.length) return held;
+  const waiting = await waitingShifts(orgId, weeks.map((week) => week.from).sort()[0]!, weeks.map((week) => week.through).sort().at(-1)!);
+  return held.filter((entry) => { const week = weekOf(entry); return !week || !waiting.some((shift) => cleanText(shift.user_id) === cleanText(asObject(entry.payee).id) && String(shift.day) >= week.from && String(shift.day) <= week.through); });
+}
 async function reviewItems(orgId: string, ruleNames: () => Promise<Map<string, string>>) {
-  const review = await listPayReview(orgId);
+  const review = await listPayReview(orgId); review.held = await withoutWaitingWeeks(orgId, review.held) as typeof review.held;
   const names = review.held.length || review.off_cycle.length ? await ruleNames() : new Map<string, string>();
   return {
     held: review.held.map((entry) => { const correction = asObject(entry.metadata.correction); return entryItem("held", entry, { reason: names.get(ruleOf(entry)) || "", amount_cents: Number(entry.amount_cents || 0), before_cents: Number(correction.posted_cents || 0), after_cents: Number(correction.target_cents || 0), at: cleanText(entry.created_at) }); }),

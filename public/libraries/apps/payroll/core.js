@@ -21,7 +21,7 @@
 
   const SCRIPT_SRC = String(document.currentScript?.src || '');
   /* Raise with every payroll.css or screen file edit, so no browser keeps an old one. */
-  const REV = '20261228-gp743d';
+  const REV = '20261228-gp743e';
 
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -435,6 +435,11 @@
       Promise.resolve(data?.reload?.()).catch(() => {});
     }
   }
+  /** What working out earnings came to: only what there is something to say about. */
+  function refreshed(result){
+    const parts = [[result.posted_count, 'refresh_changed', '{count} changed'], [result.held_count, 'refresh_review', '{count} to review'], [result.unresolved_count, 'refresh_problem', '{count} with a problem']];
+    toast(t('refreshed', 'Earnings refreshed'), parts.filter(([count]) => num(count)).map(([count, key, words]) => t(key, words, { count:num(count) })).join(' \u00b7 '), !num(result.unresolved_count));
+  }
   /*
    * A coming pay run is what the ledger holds, and pay rules post to it only when they are asked: until then what was
    * earned since, and the people who earned it, are missing. So a screen that shows a coming run has the rules asked
@@ -797,7 +802,7 @@
     dayKey, addDays, mondayOf, twoWeeks, locale, dateFormat, dateLabel, dateNear, dayIn, periodLabel, timeLabel, dateTimeLabel, money, moneyShort, minus, hours, hoursShort, localInput, payeeKey,
     kindLabel, payeeName, paidAs, paidThroughOf, runName, sectionOf, dueOf, termsOf, termsLabel, line, runLines, runStatus, steps, runKey,
     ACTIONS, allows, feature, orgOf, meOf, approvalsSeen,
-    store, perform, freshEarnings, download, ui, branchWords, groupWord, howMany, branchOptions, columnsFor, viewOf,
+    store, perform, refreshed, freshEarnings, download, ui, branchWords, groupWord, howMany, branchOptions, columnsFor, viewOf,
     defineView, view, mountView, ensureStyles, timesheets,
     /** The form for a payment made outside a pay run (person.js, which takes this place once it is loaded). */
     recordPayment:async (...args) => { await view('person'); return window.FirstMatePayrollCore.recordPayment(...args); },

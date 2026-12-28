@@ -523,6 +523,25 @@ test("assistant cannot silently succeed without report_result", async () => {
   } finally { mock.restore(); }
 });
 
+test("the schedule tool reads the events of projects, on the company's own days", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const { upsertDocument } = await import("../platform/storage.js"), { resolveOrganizationTimezone } = await import("../platform/timezone.js"), { localInstant } = await import("../assignees/availability.js");
+  const timezone = await resolveOrganizationTimezone(orgId, "default").catch(() => "UTC"), at = (day: string, hour: number) => new Date(localInstant(day, hour * 60, timezone)).toISOString();
+  await upsertDocument(orgId, "projects", { id: "project_schedule_tool", data: { title: "Campbell roof", events: [
+    { id: "late", title: "Final walk", start_at: at("2027-03-02", 22), end_at: at("2027-03-02", 23), status: "scheduled" },
+    { id: "next", title: "Roof replacement", start_at: at("2027-03-03", 8), end_at: at("2027-03-03", 16), status: "scheduled" }
+  ] } });
+  const thread = await client.request("POST", `/v1/assistant/organizations/${orgId}/threads`, {});
+  const mock = mockOpenAI([{ output: [functionCall("get_schedule", { from: "2027-03-02", through: "2027-03-02" }, "call_1")] }, { output: [functionCall("report_result", { status: "success", summary: "Read." }, "call_2"), messageOutput("One visit.")] }]);
+  try {
+    await client.request("POST", `/v1/assistant/organizations/${orgId}/threads/${thread.thread.id}/messages`, { message: "What is on March 2?" });
+    const output = JSON.parse((mock.calls[1] as any).input.find((item: any) => item.type === "function_call_output" && item.call_id === "call_1").output);
+    assert.deepEqual(output.events.map((event: any) => [event.title, event.project, event.start]), [["Final walk", "Campbell roof", "2027-03-02 22:00"]]);
+    assert.equal(output.total, 1);
+  } finally { mock.restore(); }
+});
+
 test("assistant can create a to-do and the navigation chip is recorded", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);

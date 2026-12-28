@@ -76,7 +76,7 @@
     const stage = host.firstElementChild, rail = stage.children[0], section = stage.children[1];
 
     let runs = [], selected = '', routed = '', showing = false, person = '', personTab = '', personPanel = null, settling = false, focus = clean(ctx.params.view), sort = { id:'person', dir:'asc' };
-    let past = PAST_FIRST, older = [], olderDone = false, olderBusy = false, grid = null, panelDraw = null, dead = false, placed = false, missing = '';
+    let past = PAST_FIRST, older = [], olderDone = false, olderBusy = false, grid = null, panelDraw = null, dead = false, placed = false, missing = '', refreshing = false;
     const ahead = new Map();      // run id -> { batch, real }: a step taken here that the store does not show yet
     const details = new Map();    // batch id -> { revision, batch }: a run read on its own, for what its reimbursements are
 
@@ -90,7 +90,10 @@
     function current(id, stored){
       const step = ahead.get(id);
       if (!step) return stored;
-      if (step.real && !approver && stored && num(stored.revision) >= num(step.batch.revision)) { ahead.delete(id); return stored; }
+      // An approver keeps what they decided on screen, until they are asked again.
+      const askedAt = (batch) => clean(approvalOf(batch).submitted_at);
+      const passed = stored && (approver ? askedAt(stored) > askedAt(step.batch) : num(stored.revision) >= num(step.batch.revision));
+      if (step.real && passed) { ahead.delete(id); return stored; }
       return step.batch;
     }
     function build(){
@@ -126,7 +129,8 @@
       if (approver && !pinned) runs = runs.filter((run) => waitsForMe(run) || (run.id === selected && ahead.has(run.id)));
       if (dates) runs = runs.filter((run) => run.date >= dates.from && run.date <= dates.through);
     }
-    const find = (key) => runs.find((run) => run.id === key || (key && clean(run.batch?.id) === key)) || null;
+    // By its id, its schedule and day, or the day alone ("the December 18 run").
+    const find = (key) => runs.find((run) => run.id === key || (key && clean(run.batch?.id) === key)) || (/^\d{4}-\d\d-\d\d$/.test(key) && runs.find((run) => run.id.endsWith(`~${key}`))) || null;
     const open = () => find(selected);
     const linesOf = (run) => core.runLines(run).sort((a, b) => payeeName(a.payee).localeCompare(payeeName(b.payee)));
     const waitsForMe = (run) => run.status.key === 'pending' && arr(approvalOf(run.batch).requested_approvers).some((entry) => clean(entry.user_id) === me) && !arr(approvalOf(run.batch).decisions).some((entry) => clean(entry.user_id) === me);
@@ -299,7 +303,7 @@
         : pastOnly ? sumHtml(dates ? t('paid', 'Paid') : t('paid_last_30_days', 'Paid, last 30 days'), dates ? periodLabel(dates.from, dates.through) : t('paid_last_30_tip', 'What the pay runs of the last 30 days came to, once paid.'), sum(due, (run) => run.total))
           : sumHtml(t('next_30_days', 'Next 30 days'), [t('due_30_tip_short', 'What the pay runs of the next 30 days pay, from what is earned so far.'), projected ? t('projected_on_top_of', '{amount} more is projected.', { amount:money(projected, currency) }) : ''].filter(Boolean).join(' '), sum(due.filter((run) => run.status.key !== 'paid' && run.status.key !== 'void'), (run) => run.total));
       const count = inWidget && views && !approver && !pastOnly ? num(obj(data.get('attention')).total) : 0;
-      ui.patch(el('rail-head'), `<div class="fmp-rail-top">${figure}${count ? ui.button({ label:t('needs_attention', 'Needs attention'), icon:'fa-triangle-exclamation', tone:'warn', collapse:true, count, attrs:'data-act="attention"' }) : ''}${everywhere().length ? ui.iconButton({ label:t('more', 'More'), icon:'fa-ellipsis', attrs:'data-act="more-all" aria-haspopup="menu"' }) : ''}</div>${branches.length ? ui.select({ name:'branch', value:ctx.branch, options:branches, label:core.branchWords().Branch, attrs:'data-branch' }) : ''}`);
+      ui.patch(el('rail-head'), `<div class="fmp-rail-top">${figure}${count ? ui.button({ label:t('needs_attention', 'Needs attention'), icon:'fa-triangle-exclamation', tone:'warn', collapse:true, count, attrs:'data-act="attention"' }) : ''}${everywhere().length ? ui.iconButton({ label:t('more', 'More'), icon:refreshing ? 'fa-rotate' : 'fa-ellipsis', attrs:`data-act="more-all" aria-haspopup="menu"${refreshing ? ' aria-busy="true"' : ''}` }) : ''}</div>${branches.length ? ui.select({ name:'branch', value:ctx.branch, options:branches, label:core.branchWords().Branch, attrs:'data-branch' }) : ''}`);
       if (!placed && !loading() && runs.length) { placed = true; reveal(); }
     }
     /** Brings the open run's row into the rail's view. */
@@ -566,7 +570,7 @@
         ctx.can('offcycle.record') ? { id:'record', label:t('record_payment_short', 'Record a payment'), icon:'fa-hand-holding-dollar', tooltip:t('record_payment_tip', 'You paid someone outside the normal pay run. Record it here and their next pay run takes it off, so nobody is paid twice.') } : null,
         ctx.can('offcycle.record') && arr(data.get('offCycle')).length ? { id:'outside', label:t('paid_outside_runs', 'Paid outside pay runs'), icon:'fa-receipt', hint:waiting ? String(waiting) : '' } : null,
         ctx.can('bills.view') && bills ? { id:'bills', label:t('bills', 'Bills'), icon:'fa-file-invoice-dollar', hint:String(bills) } : null,
-        ctx.can('earnings.refresh') ? { id:'refresh', label:t('refresh_earnings', 'Refresh earnings'), icon:'fa-rotate', tooltip:t('refresh_tip', 'Work out everyone\u2019s earnings from their pay rules now. Drafting a pay run does this too.') } : null
+        ctx.can('earnings.refresh') ? { id:'refresh', disabled:refreshing, label:t('refresh_earnings', 'Refresh earnings'), icon:'fa-rotate', tooltip:t('refresh_tip', 'Work out everyone\u2019s earnings from their pay rules now. Drafting a pay run does this too.') } : null
       ].filter(Boolean);
     }
     function menuItems(run, lines){
@@ -577,7 +581,11 @@
         more.includes('void') ? { separator:true } : null, more.includes('void') ? { id:'void', disabled, ...STEP.void() } : null].filter(Boolean);
     }
     async function everywhereAct(id, anchor){
-      if (id === 'refresh') { await core.view('attention'); await core.refreshEarnings(ctx); }
+      if (id === 'refresh') {
+        if (refreshing) return;
+        refreshing = true; draw();
+        try { await core.view('attention'); await core.refreshEarnings(ctx); } finally { refreshing = false; if (!dead) draw(); }
+      }
       else if (id === 'record') core.recordPayment(ctx, anchor);
       else if (id === 'outside') openOutside();
       else if (id === 'bills') openBillsPanel();
@@ -610,8 +618,8 @@
       ui.pop(anchor, { label:t('left_out_title', 'Left out of this pay run'), html:`<ul class="fmp-story plain">${leftOut(run).map(row).join('')}</ul>` });
     }
     /** A side panel with one small grid in it, kept current while it is open. */
-    function gridPanel({ id, title, actions, options, onClick }){
-      ctx.panel({ id, label:title, header:`<strong class="fmp-panel-title">${esc(title)}</strong>`, actions:actions(), width:480, mount(body, panel){
+    function gridPanel({ id, title, width = 480, actions, options, onClick }){
+      ctx.panel({ id, label:title, header:`<strong class="fmp-panel-title">${esc(title)}</strong>`, actions:actions(), width, mount(body, panel){
         body.classList.add('fmp-in-panel');
         const inner = window.FirstMateDataGrid.create(body, { label:title, cardWidth:360, ...options() });
         const redraw = () => { inner.update(options()); panel.actions(actions()); };
@@ -634,12 +642,12 @@
     }
     function openOutside(){
       const left = (row) => num(row.waiting_cents), removed = new Set();
-      gridPanel({ id:'outside', title:t('paid_outside_runs', 'Paid outside pay runs'),
+      gridPanel({ id:'outside', title:t('paid_outside_runs', 'Paid outside pay runs'), width:560,
         actions:() => ui.button({ label:t('record', 'Record'), icon:'fa-plus', attrs:'data-record' }),
-        options:() => ({ rows:arr(data.get('offCycle')).filter((row) => !removed.has(row.id)).sort((a, b) => (left(b) > 0) - (left(a) > 0) || clean(b.paid_on).localeCompare(clean(a.paid_on))), empty:{ icon:'fa-receipt', title:t('none_outside', 'Nothing has been paid outside a pay run.') }, columns:[
-          { id:'payee', label:t('person', 'Person'), lead:true, value:(row) => payeeName(row.payee), render:(row) => `<span${tip(row.note)}>${ui.person(row.payee, { sub:[kindLabel(row.kind, data.get('vocabulary')), dateLabel(row.paid_on), clean(row.reference)].filter(Boolean).join(' \u00b7 ') })}</span>` },
+        options:() => ({ cardWidth:420, rows:arr(data.get('offCycle')).filter((row) => !removed.has(row.id)).sort((a, b) => (left(b) > 0) - (left(a) > 0) || clean(b.paid_on).localeCompare(clean(a.paid_on))), empty:{ icon:'fa-receipt', title:t('none_outside', 'Nothing has been paid outside a pay run.') }, columns:[
+          { id:'payee', label:t('person', 'Person'), lead:true, value:(row) => payeeName(row.payee), render:(row, { card }) => `<span${tip(row.note)}>${ui.person(row.payee, { sub:[kindLabel(row.kind, data.get('vocabulary')), dateLabel(row.paid_on), clean(row.reference), card && left(row) ? `${t('to_take_off', 'To take off')} ${money(left(row), row.currency)}` : ''].filter(Boolean).join(' \u00b7 ') })}</span>` },
           { id:'amount', label:t('amount', 'Amount'), type:'money', main:true, min:84, priority:0, value:(row) => num(row.amount_cents), render:(row) => esc(money(row.amount_cents, row.currency)) },
-          { id:'waiting', label:t('to_take_off', 'To take off'), tooltip:t('to_take_off_tip', 'What the next pay runs still take off what they are paid.'), type:'money', min:92, value:left, render:(row) => (left(row) ? `<span class="fmp-neg">${esc(minus(left(row), row.currency))}</span>` : `<span class="fmp-paid"${tip(t('taken_off_all', 'Taken off'))}>${ui.icon('fa-check')}</span>`) },
+          { id:'waiting', label:t('to_take_off', 'To take off'), tooltip:t('to_take_off_tip', 'What the next pay runs still take off what they are paid.'), type:'money', inCard:true, min:92, value:left, render:(row, { card }) => (left(row) ? (card ? '' : `<span class="fmp-neg">${esc(minus(left(row), row.currency))}</span>`) : `<span class="fmp-paid"${tip(t('taken_off_all', 'Taken off'))}>${ui.icon('fa-check')}</span>`) },
           { id:'remove', label:'', inCard:true, width:'64px', min:64, align:'end', render:(row) => (row.status === 'waiting' && ctx.can('offcycle.remove') ? ui.iconButton({ label:t('remove_tip', 'Remove a payment recorded by mistake. Only possible before a pay run takes it off.'), icon:'fa-trash-can', attrs:`data-remove="${esc(row.id)}"` }) : '') }
         ] }),
         async onClick(event){

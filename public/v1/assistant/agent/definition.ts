@@ -484,34 +484,41 @@ const TOOLS: AgentTool[] = [
   {
     name: "get_schedule",
     permission: "view_schedule",
-    description: "Read calendar events between two dates (YYYY-MM-DD, inclusive).",
+    description: "Everything on the schedule between two dates (YYYY-MM-DD, inclusive, in the company's time zone): appointments and visits of projects and events of the calendar, with local start and end, project, status and who is assigned.",
     parameters: { type: "object", properties: { from: { type: "string" }, through: { type: "string" } }, required: ["from", "through"], additionalProperties: false },
     gate: (run) => dataScope(run).schedule ? true : scopeDisabled("the schedule"),
     async execute(run, args) {
       const from = cleanText(args.from);
       const through = cleanText(args.through);
       if (!from || !through) return toolError("from and through (YYYY-MM-DD) are both required.");
-      const fromIso = `${from}T00:00:00.000Z`;
-      const throughIso = `${through}T23:59:59.999Z`;
-      const events = (await listDocuments(run.orgId, "calendar_events").catch(() => []))
-        .map(asObject)
-        .map((doc) => ({ ...asObject(doc.data), id: cleanText(doc.id) } as JsonObject))
-        .filter((event) => {
-          const start = cleanText(event.start_at || event.start);
-          const end = cleanText(event.end_at || event.end) || start;
-          return start && start <= throughIso && end >= fromIso;
-        })
-        .map((event) => ({
-          id: cleanText(event.id),
-          title: cleanText(event.title || event.name),
-          project_id: cleanText(event.project_id),
-          start_at: cleanText(event.start_at || event.start),
-          end_at: cleanText(event.end_at || event.end),
-          status: cleanText(event.status),
-          assigned_user_ids: asArray(event.assigned_user_ids ?? event.user_ids).map(cleanText)
-        }))
-        .slice(0, 100);
-      return { from, through, events };
+      if (![from, through].every((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)) || through < from) return toolError("Use real dates as YYYY-MM-DD, the first one first.");
+      // A job's events are kept on its project and the rest on the calendar: the calendar's own range read has both.
+      const { readScheduleRange, MAX_SCHEDULE_RANGE_DAYS } = await import("../../scheduling/event-store.js");
+      const { localInstant, addDays, localDate } = await import("../../assignees/availability.js");
+      const { canViewAppointmentDepartment } = await import("../../appointments/department-access.js");
+      const { readProjectForAccess } = await import("../../projects/access.js");
+      if (through > addDays(from, MAX_SCHEDULE_RANGE_DAYS)) return toolError(`Read at most ${MAX_SCHEDULE_RANGE_DAYS} days at a time.`);
+      const ctx = run.ctx;
+      if (!ctx) return toolError("The schedule needs a signed-in person.");
+      const timezone = await resolveOrganizationTimezone(run.orgId, run.branchId).catch(() => "UTC");
+      const read = await readScheduleRange(run.orgId, localInstant(from, 0, timezone), localInstant(addDays(through, 1), 0, timezone));
+      const local = (value: unknown) => { const at = Date.parse(cleanText(value)); return Number.isFinite(at) ? `${localDate(at, timezone)} ${new Date(at).toLocaleTimeString("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit" })}` : ""; };
+      const found: JsonObject[] = [];
+      const add = (event: JsonObject, project: JsonObject = {}) => {
+        if (!canViewAppointmentDepartment(ctx, event as never)) return;
+        const people = [...new Set([...asArray(event.resource_refs).map((ref) => cleanText(asObject(ref).id)), ...asArray(event.assigned_user_ids).map(cleanText)].filter(Boolean))];
+        found.push({ id: cleanText(event.id), title: cleanText(event.title || event.name), ...project, start: local(event.start_at || event.start), end: local(event.end_at || event.end), ...(event.all_day === true ? { all_day: true } : {}), status: cleanText(event.status), assigned_ids: people });
+      };
+      for (const document of read.projects) {
+        if (!await readProjectForAccess(ctx, document.id, "view_projects").then(() => true, () => false)) continue;
+        const data = asObject(document.data);
+        for (const event of asArray(data.events)) add(asObject(event), { project_id: cleanText(document.id), project: cleanText(data.title || data.customer_name), address: typeof data.address === "string" ? data.address : "" });
+      }
+      for (const document of read.calendar) add({ ...asObject(document.data), id: cleanText(document.id) });
+      found.sort((a, b) => cleanText(a.start).localeCompare(cleanText(b.start)));
+      const events = found.slice(0, 100);
+      if (found.length > events.length) return { from, through, timezone, events, total: found.length, truncated: true };
+      return { from, through, timezone, events, total: events.length };
     }
   },
   {
@@ -786,7 +793,7 @@ registerAgent({
   }),
   // An agentic flow's turn is a conversation of short questions: a plain reply without report_result is the answer (GP-352).
   // So is a turn in the agentic flow editor's conversation (GP-363).
-  loop: { maxRounds: 16, textAnswers: (run) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId)) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId)) },
+  loop: { maxRounds: 16, replyWithReport: true, textAnswers: (run) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId)) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId)) },
   // What the agent is doing, told to the agentic flow editor while it works (GP-363; other conversations say nothing).
   onProgress: agenticEditorProgress,
   settings: {

@@ -819,7 +819,8 @@ button.fmp-att-who:focus-visible{outline:2px solid var(--primary-readable,#d9302
 .fmp-att-sum{flex:none;font-weight:700}
 .fmp-att-steps{display:flex;flex:none;align-items:center;gap:4px}
 .fmp-att-steps>.fmp-btn{height:32px;padding:0 11px}
-@container fmp (max-width:350px){.fmp-att-row{flex-wrap:wrap;gap:6px 10px}.fmp-att-who{flex:1 1 55%}.fmp-att-steps{flex:1 0 100%;justify-content:flex-end;margin-left:-4px}}
+/* Narrow: one step beside the name; where there are two, the row itself opens what the second one does. */
+@container fmp (max-width:350px){.fmp-att-row{gap:8px}.fmp-att-steps>.fmp-btn:not(:first-child):last-child{display:none}}
 @media (pointer:coarse){.fmp-att-steps>.fmp-btn{height:38px}.fmp-att-who{min-height:42px}}
 .fmp-att-missing{display:flex;align-items:center;gap:8px;padding:12px var(--fmp-pad,20px);color:var(--fm-warning,#b54708);font-weight:600}
 .fmp-att-what{display:flex;flex:1;align-items:center;gap:10px;min-width:0;color:var(--fm-warning,#b54708)}
@@ -830,7 +831,7 @@ button.fmp-att-who:focus-visible{outline:2px solid var(--primary-readable,#d9302
 .fmp-att-what small{overflow:hidden;color:var(--fm-text-3,#667085);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
 .fmp-clear{display:grid;justify-items:center;gap:12px;padding:72px 20px;font-size:14px;animation:fmp-enter .3s cubic-bezier(.22,.8,.24,1) both}
 .fmp-clear>i{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--fm-success-soft,#ecfdf3);color:#17b26a;font-size:18px}
-.fmp-icon-btn.spin>i{animation:fmp-ts-turn .8s linear infinite}
+.fmp-icon-btn:is(.spin,[aria-busy=true])>i{animation:fmp-ts-turn .8s linear infinite}
 
 /* ---- Settings (settings/payroll.js) ---------------------------------------------------------------------- */
 .fm-settings-modal-body.fmp-set-window{padding:0;overflow:hidden}
@@ -921,7 +922,8 @@ button.fmp-set-row{cursor:pointer}
 .fmp-set-unit.after>.pp-input{padding-right:28px;-moz-appearance:textfield}
 .fmp-set-unit>.pp-input::-webkit-inner-spin-button{display:none}
 .fmp-set-save{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 2px 4px}
-.fmp-set-save>i{flex:1}
+.fmp-set-do{display:flex;align-items:center;gap:8px;margin-left:auto}
+.fmp-set-save .fmp-set-date{flex:1 1 132px;max-width:168px}
 .fmp-set-switch{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:650;cursor:pointer}
 .fmp-set-switch>span:first-child:not(.tile){flex:1}
 .fmp-set-switch>i{color:var(--fm-warning,#b54708);font-size:12px}

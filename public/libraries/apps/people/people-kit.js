@@ -218,7 +218,8 @@
       if (result !== 'outside' && result !== 'escape') ['mousedown', 'click'].forEach((name) => { window.addEventListener(name, secondPress, true); setTimeout(() => window.removeEventListener(name, secondPress, true), 500); });
       options.onClose?.(result);
     };
-    const onDown = (event) => { if (!panel.contains(event.target) && !anchor.contains(event.target)) close('outside'); };
+    // A toast lies over whatever is open: closing it is not leaving the menu or form under it.
+    const onDown = (event) => { if (!panel.contains(event.target) && !anchor.contains(event.target) && !event.target.closest?.('.fm-toast')) close('outside'); };
     const secondPress = (event) => { if (event.detail > 1) { event.preventDefault(); event.stopPropagation(); } };
     const onKey = (event) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close('escape'); }

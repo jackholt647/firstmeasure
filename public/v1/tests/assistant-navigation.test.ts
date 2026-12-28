@@ -323,3 +323,14 @@ test("a place that is a person takes a name: one match goes there, several or no
   const turn = run(ui), result = await tool.execute(turn, { target: { app: "payroll", place: { payrollWhy: "organization_user:user_1" } } }) as any;
   assert.equal(result.target.place.payrollWhy, "organization_user:user_1");
 });
+
+test("a part of an app and then something in it, told as two steps, is one place", async () => {
+  const places = [{ key: "payrollView", about: "the part", values: ["payees", "timesheets"] }, { key: "payrollWhy", about: "one person", who: "payee" }, { key: "payrollWeek", about: "a week" }];
+  const ui = { ...NAVIGATION, where: { ...NAVIGATION.where, app: "payroll", project: null }, apps: [{ id: "payroll", app_id: "portal.payroll", title: "Payroll", places }] };
+  const at = (place: Record<string, string>, more = {}) => ({ target: { app: "payroll", place }, ...more });
+  const played = async (steps: unknown[]) => { const turn = run(ui); await tool.execute(turn, { steps }); return (turn.renders[0] as any).steps.map((step: any) => step.target.place); };
+  assert.deepEqual(await played([at({ payrollView: "payees" }), at({ payrollWhy: "organization_user:user_1" })]), [{ payrollView: "payees", payrollWhy: "organization_user:user_1" }]);
+  // Two parts, or a stop on the way, stay two steps.
+  assert.equal((await played([at({ payrollView: "payees" }), at({ payrollView: "timesheets", payrollWeek: "2026-12-21" })])).length, 2);
+  assert.equal((await played([at({ payrollView: "timesheets" }, { wait_ms: 3000 }), at({ payrollWeek: "2026-12-21" })])).length, 2);
+});

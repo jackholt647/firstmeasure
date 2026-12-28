@@ -90,6 +90,27 @@ test('a node whose data-* identity changed is swapped and handed over', async ()
   }
 });
 
+test('a form Google Tag Manager has marked while it is typed in stays the same form', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const page = await browser.newPage();
+    const form = (note) => `<form data-when><span data-patch-opaque><input type="date" value="2026-12-28"></span>${note}</form>`;
+    await page.setContent(`<!doctype html><body><div id="root">${form('')}</div></body>`);
+    await page.addScriptTag({ content: source });
+    const result = await page.evaluate((html) => {
+      const root = document.getElementById('root'), form = root.firstElementChild, input = form.querySelector('input');
+      input.value = '2027-03-01';
+      form.setAttribute('data-gtm-form-interact-id', '0');
+      input.setAttribute('data-gtm-form-interact-field-id', '0');
+      window.PlatformUI.patchChildren(root, html);
+      return { same: form === root.firstElementChild, value: root.querySelector('input').value, note: root.querySelector('b').textContent };
+    }, form('<b>Backdated</b>'));
+    assert.deepEqual(result, { same: true, value: '2027-03-01', note: 'Backdated' });
+  } finally {
+    await browser.close();
+  }
+});
+
 test('attributes the app sets itself after drawing (options.preserve) are neither identity nor reset', async () => {
   const browser = await chromium.launch({ executablePath: CHROME });
   try {

@@ -83,7 +83,7 @@
   /** Works out everyone's earnings again, or one person's, and says what came of it. */
   async function refreshEarnings(ctx, payee = null){
     const result = await ctx.perform(() => api().pay.refreshEarnings(ctx.orgId, payee ? [{ type:payee.type, id:payee.id }] : undefined));
-    if (result) core.toast(t('refreshed', 'Earnings refreshed'), t('refresh_result', '{posted} changes posted, {held} held for review, {unresolved} could not be worked out.', { posted:num(result.posted_count), held:num(result.held_count), unresolved:num(result.unresolved_count) }), !num(result.unresolved_count));
+    if (result) core.refreshed(result);
     return result;
   }
 

@@ -276,8 +276,8 @@ test('goes to a place inside an app: its own tab is pressed, the rest is its rou
     const panel = document.getElementById('tab_scheduling'), route = { planRun: 'run_1' }, applied = [];
     panel.innerHTML = '<header data-app-header="shared"><button data-plan-view="runs">Runs</button><button data-plan-view="sheets">Sheets</button></header>';
     Portal.navigation.read = () => ({ tab: Portal.tabs.activeId, ...route });
-    Portal.navigation.navigate = (patch, options) => { for (const [key, value] of Object.entries(patch)) if (value) route[key] = value; else delete route[key]; applied.push({ patch, owned: options.ownedKeys }); };
-    panel.addEventListener('click', (event) => { const view = event.target.closest('[data-plan-view]'); if (view) { window.__clicks.push({ what: `view:${view.dataset.planView}`, at: performance.now() }); route.planView = view.dataset.planView; } });
+    Portal.navigation.navigate = (patch, options) => { for (const [key, value] of Object.entries(patch)) if (value) route[key] = value; else delete route[key]; applied.push({ patch, owned: options.ownedKeys, during: !!Portal.navigation.applying }); };
+    panel.addEventListener('click', (event) => { const view = event.target.closest('[data-plan-view]'); if (view) { window.__clicks.push({ what: `view:${view.dataset.planView}`, at: performance.now() }); route.planView = view.dataset.planView; Portal.navigation.applying = true; setTimeout(() => { Portal.navigation.applying = false; }, 700); } });
     const listed = PlatformNavigator.context().apps.find((app) => app.id === 'scheduling').places;
     const there = await PlatformNavigator.go({ app: 'scheduling', place: { planView: 'sheets', planWeek: '2026-12-14' } });
     const again = await PlatformNavigator.go({ app: 'scheduling', place: { planView: 'sheets', planWeek: '2026-12-14' } });
@@ -289,6 +289,7 @@ test('goes to a place inside an app: its own tab is pressed, the rest is its rou
   assert.deepEqual(result.clicks, ['link:scheduling', 'view:sheets']);
   assert.deepEqual(result.route, { tab: 'scheduling', planView: 'sheets', planWeek: '2026-12-14' }, 'what else the app had open is not kept');
   assert.equal(result.applied.length, 1, 'already there: nothing to do');
+  assert.equal(result.applied[0].during, false, 'the route the tab set is applied first: one given meanwhile reaches no app');
   assert.equal(result.again.arrived, true);
   assert.equal(result.nowhere.reason, 'place_unavailable'); assert.match(result.said, /no such place/);
 });
