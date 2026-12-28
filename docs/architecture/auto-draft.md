@@ -148,6 +148,25 @@ through the fixes a drawing came from, so a conversation carries on from one att
 and what was said, not its private reasoning from when it drew.
 `GET /admin/model-tests/runs/:id` returns one attempt with its drawing. `editor.php?folder=<project>&attempt=<id>` opens it unsaved.
 
+## Starting data
+
+What an attempt starts from is fetched once per property and kept (`model_test_data.ts`; how it is made and read is in `starting.mjs.php`). Orders do not use this.
+
+- A property has **copies**, a copy has **parts**: `ground` (height map, mask, stored photos, pins, all on one grid), `apple`, `quad`, `planes` (the flat surfaces).
+  A part that was missing is added later without fetching the others. Fetching again makes a new copy; old ones stay for the attempts that used them.
+- `model_test_data` has one small record per property; the bytes are in `model_test_data_parts`, one document per part (never list that collection). The worker keeps
+  files of the last few copies on its disk, and attempts read those. Next to them (`made-<edition>`) lie the turned photos and the pictures without a drawing
+  on them, which are the slowest part of getting ready, so a batch makes each once. That folder goes when the worker restarts.
+- An attempt's `data` says which copy and parts it used, whether each was reused, and what it took and cost **when it was fetched**. Its own time and `cost_usd`
+  include that, so reusing gives the same total as fetching. Sums over several attempts (`spentOn` on the page) count each part's money once.
+- `cost_usd` of a part is 0 for our own work on what the project has, and null when nobody knows (Apple). What the order once paid for its imagery is not recorded.
+- Going on after an answer or a restart, trying again, and fixes and questions use the copy recorded before, never the newest.
+- Nothing that failed is kept: `missing` on the property only says why, and the next attempt that wants the part tries again. A stored photo that could not be
+  read makes a copy only its own attempts use. Raise `FORMAT` in `starting.mjs.php` when parts would come out otherwise; the planes notice changes to their code by themselves.
+- Routes (admins): `GET` and `POST .../houses/:id/data` (`{ again: true }` fetches anew), `POST .../houses/:id/data/delete`, and `?copy=` on `.../views`. `POST .../runs` takes `again: true`.
+- It holds Google imagery. See the open question under "The quad view": deleting it is one button in the page's window, for all copies of a property.
+- An attempt's time leaves out turning the photos and drawing the pictures before the first question, as it always has.
+
 ## Poor or missing height maps
 
 No order or attempt is refused for its height map. `loadSite` sets `site.heights` to `coarse` (pixels over 0.3 m: a rough guide, outer edges are not
@@ -168,8 +187,7 @@ A test attempt can show the model the four pictures of the [quad view](quad-view
   `quad.ts` changes any of that, change `ACROSS` and `SLANT` too. Corners are still placed in the pictures from above.
 - It needs the project's Google 3D capture, which the editor makes when somebody opens its 3D view; nothing here orders one. Without it the drawing goes on
   without the quad view, and the attempt's notes and its "Get the pictures" step say so. Leave such attempts out when comparing with and without.
-- Pictures live in the attempt's folder and for ten minutes in the worker's memory. The fix window's are stored with its others (`model_test_views`); after a
-  first capture ask for `.../houses/:id/views?again=1`.
+- They are kept with the rest of the starting data (above). The windows' pictures are stored per copy, or per property for older attempts (`model_test_views`).
 - **Google's terms are an open question.** Read 27 December 2026: the Map Tiles API policies rule out image analysis and machine interpretation, and the
   Maps Platform terms rule out caching (3.2.3 b) and content made from Google's (3.2.3 c). It is on for development tests by the owner's choice. Settle it before orders or
   production use it.
