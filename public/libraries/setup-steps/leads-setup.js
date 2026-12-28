@@ -236,7 +236,7 @@ export function mount(el, ctx){
   }
   /**
    * No script: the questions are already saved for them, so this is only a look at them, page by page. Nothing to
-   * edit here (they can in CRM settings › Flows), no tutorial, no skip.
+   * edit here (they can in Templates › Workflows), no tutorial, no skip.
    */
   function drawFormPreview(flow){
     const heading = el.closest('.gxs-step')?.querySelector('.gxs-titlebar h2');
@@ -245,7 +245,7 @@ export function mount(el, ctx){
     const kinds = { text: 'Short answer', paragraph: 'Longer answer', number: 'Number', money: 'Amount', select: 'Pick one', multi: 'Pick any', yes_no: 'Yes or no', date: 'Date', phone: 'Phone', email: 'Email', address: 'Address' };
     const pages = array(flow.steps).filter((step) => array(step.blocks).some((block) => block.kind === 'ask'));
     const last = array(flow.steps).find((step) => array(step.blocks).some((block) => block.kind === 'choice'));
-    el.innerHTML = `<div class="gxl gxl-form-preview"><p class="gxl-lead">${T('form_preview_lead', 'Here’s what you’ll fill in for each new lead. Change it any time in CRM settings › Flows.')}</p>
+    el.innerHTML = `<div class="gxl gxl-form-preview"><p class="gxl-lead">${T('form_preview_lead', 'Here’s what you’ll fill in for each new lead. Change it any time in Templates › Workflows.')}</p>
       <div class="gxl-pages">${pages.map((step, index) => `<div class="gxl-page"><h4><span>${index + 1}</span>${esc(step.title)}</h4>${array(step.blocks).filter((block) => block.kind === 'ask').map((block) => `<div class="gxl-q">${esc(block.label)}<small>${esc(L(`gx_leads_kind_${block.input}`, kinds[block.input] || block.input))}</small></div>`).join('')}</div>`).join('')}
       ${last ? `<div class="gxl-page"><h4><span>${pages.length + 1}</span>${esc(last.title)}</h4><div class="gxl-goes">${array(array(last.blocks).find((block) => block.kind === 'choice')?.options).map((option) => `<span>${esc(option.label)}</span>`).join('')}</div></div>` : ''}</div></div>`;
   }
@@ -320,7 +320,7 @@ export function mount(el, ctx){
       <div class="gxl-try"><div data-try></div></div>${tip()}</div>`;
     try_();
   }
-  const tip = () => `<div class="gxl-tip"><i class="fas fa-pen-to-square" aria-hidden="true"></i><span>${T('script_words', 'Words in [brackets] are filled in for each lead: [first name], [your name], [company name].')} ${T('script_later', 'To edit your scripts later, go to CRM settings › Flows or call center settings.')}</span></div>`;
+  const tip = () => `<div class="gxl-tip"><i class="fas fa-pen-to-square" aria-hidden="true"></i><span>${T('script_words', 'Words in [brackets] are filled in for each lead: [first name], [your name], [company name].')} ${T('script_later', 'To edit your scripts later, go to Templates › Workflows or call center settings.')}</span></div>`;
   function try_(){
     const target = el.querySelector('[data-try]');
     if (!target || !window.FirstMateFlows?.preview) return;
