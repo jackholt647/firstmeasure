@@ -47,6 +47,8 @@ nothing goes out until the business writes one. The assistant drafts a text only
   may show an example; they are never saved or sent. `tests/sms-own-words.test.ts` checks the shipped defaults.
 - `messaging/own_words.ts` resolves what a sender texts: what the business saved (saved empty means no text); otherwise
   the old default, only for a business that was already texting it; otherwise nothing, recorded as `no_message`.
+- A document is texted with the message the person wrote when sending it. Without one only the email goes, and the send
+  answers `no_message` for that number.
 - The registration's example texts and the START, STOP and HELP replies stay, because the carriers require them: they are
   shown and agreed to.
 
