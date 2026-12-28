@@ -30,9 +30,8 @@ test('an open call script has the whole space, the header included', () => {
 
 test('the script workspace is one header row: the open layout with the name and buttons in its bar', () => {
   const studio = read('documents/studio.js');
-  const open = studio.slice(studio.indexOf('async function openScriptWorkspace'), studio.indexOf('function destroyWorkflowAgent'));
-  assert.match(open, /card: true, canvas: true/);
-  assert.match(open, /bar: \{ before: token\.bar\.name, after: token\.bar\.end \}/);
-  const screen = studio.slice(studio.indexOf('function renderWorkflowEditor'), studio.indexOf('// ----------------------------------------------------------- new theme'));
-  assert.match(screen, /\$\{inWorkspace \? '' : `<header class="fmdx-editor-top">/);
+  const open = studio.slice(studio.indexOf('async function openScriptWorkspace'));
+  assert.match(open, /EF\.workspace\(root\.querySelector\('\[data-script-workspace\]'\)/);
+  assert.match(open, /state\.workflowHead = EF\.head\(/);
+  assert.match(open, /shell: state\.workflowHead\.shell\(/);
 });

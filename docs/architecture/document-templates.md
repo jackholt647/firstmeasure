@@ -12,14 +12,14 @@ that is no longer current is refused (409), and the editor then offers "Load the
 publish and discard is announced on the realtime topic `documents.template.<id>`; open editors follow it, and are left
 alone while they hold changes of their own. Editing needs `manage_company_settings` and `documents.templates_studio`.
 
-The editor saves the draft by itself a moment after the last change; **Save draft** saves at once. Only an edit counts:
+The editor saves the draft by itself a moment after the last change; there is no Save button, and a save that could not reach the server is tried again by itself. Only an edit counts:
 opening a template, or drawing a change from elsewhere, is never reported as one.
 
 ## One editor, opened anywhere
 
 `libraries/apps/documents/template-editor.js` (`FirstMateTemplateEditor`, loaded when first needed) holds everything:
 a store per template on the page, `mountEditor` (the document, with or without its settings tray), `mountPanel` (the template's own
-settings alone) and the header (name, save state, Save draft, Publish). It is mounted by:
+settings alone) and the header (name, save state, Publish: the shared [editor frame](visual-editors.md)). It is mounted by:
 
 - the **platform widgets** `documents.template_editor`, `documents.template_document` and `documents.template_panel`
   (`libraries/platform-widgets/template-widgets.js`, a small file registered at page start; config `template_id`). The global assistant opens them with `document_template_show` from any conversation;
@@ -54,7 +54,7 @@ framed as it always was, which is what "Edit manually" (document-as-sent-editing
   zoom, font, size, bold, italic, underline and colors). Everything else is one menu button: the whole File to Help
   menubar as submenus, the host's own items (`menu()`), and "More tools" for the toolbar controls that were put away.
 - The right panel is a floating card that slides away; its button follows the controls.
-- `trail(host)` draws the host's own buttons last in the toolbar: Save draft, then Publish at the far right. They never
+- `trail(host)` draws the host's own buttons last in the toolbar: Publish at the far right. They never
   leave it. When room is short the formatting goes into the menu first, then font, size and history.
 - The size control (smaller, the percentage with its menu, larger, fit) is the same in Doc, Visual and Preview, in the
   same place, and keeps one size between them. It is the PDF viewer's control; there is no second zoom bar.

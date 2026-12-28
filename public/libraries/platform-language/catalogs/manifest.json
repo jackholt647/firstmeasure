@@ -108,7 +108,8 @@
     "list-actions",
     "invoices-batch",
     "api-access",
-    "api-oauth"
+    "api-oauth",
+    "editor-frame"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -247,6 +248,7 @@
     "invoices-batch": "invoices-batch.1f55e9f7a0d5cbc2.json",
     "project-overview": "project-overview.96f45f0e4fc3d909.json",
     "api-access": "api-access.d1495a3a5d0c2da3.json",
-    "api-oauth": "api-oauth.112c526e16fc3a76.json"
+    "api-oauth": "api-oauth.112c526e16fc3a76.json",
+    "editor-frame": "editor-frame.ee3d25bf2f1ebc1e.json"
   }
 }

@@ -1,0 +1,84 @@
+# Visual editors
+
+Everything people edit by looking at it is edited in one editor: document
+templates and single documents, folder documents, change orders, presentations,
+marketing designs and pieces, website pages, the customer portal, website
+forms, document workflows, call scripts, staff workflows, themes and messages.
+An editor is three parts, and a new thing to edit adds only the third.
+
+| Part | What it is | Where |
+| --- | --- | --- |
+| **Frame** | The row on top, its words, the save, the menu and the shared assistant beside it | `libraries/editor-frame/editor-frame.js` (`FirstMateEditorFrame`) |
+| **Canvas** | The thing itself, as large as there is room for; clicking an item opens its settings beside it | `libraries/doc-editor`, `libraries/visual-editor` |
+| **Source** | What is edited, where it saves, and what a value is | the app that owns the record |
+
+Not visual editors: dashboards, automations, checklists, training lessons,
+App Studio, purchase orders and the invoice entry form.
+
+## A template and one document differ only in their source
+
+In a template a value is a variable; in a document it is the real value, and
+typing over it changes that document and everything worked out from it
+([editing a document as sent](document-as-sent-editing.md)). Same canvas, same
+tray, same tools. Someone without design access edits words and values in a
+document; with it, its layout too, and the head's note says "This document
+only".
+
+## The frame
+
+```js
+const EF = FirstMateEditorFrame;
+const workspace = await EF.workspace(host, {
+  orgId, kind: 'website_page', flowId, subject: { page_id }, back: { label, run }, ready,
+  widget: { id: 'page', label, mount(el, frame) { /* the editor, with EF.head({ ...frame }) */ return { refresh(set) {}, destroy() {} }; } },
+  onTurn: (phase) => phase === 'sent' && save(),   // the assistant reads what is saved
+  redraw                                            // the width passed between a phone's and a desktop's
+});
+```
+
+- `head({ source, kind, icon, note, start, title, actions(), menu() })` is the
+  row. A document editor takes it through `head.shell({ panel, tools })`
+  (the open layout's `shell`); any other editor through `head.row(host, { modes })`.
+  Its buttons become icons and then one menu as the room shrinks, by container
+  query: never write a second header or a breakpoint for one.
+- `source` is `{ name, rename?, state(), subscribe(fn), settle(mine)?, retry()? }`.
+  `state()` gives an id, never words: `loading`, `saved`, `unsaved`, `saving`,
+  `retrying`, `error`, `conflict`, `draft`, `published`. The frame has the one
+  set of words for them.
+- `saver({ save, after, onState })` saves a moment after the last change, one at
+  a time. A save that could not reach the server is tried again by itself; a
+  refusal is not. There is no Save button.
+- `workspace` opens the shared assistant beside the editor, or the editor alone
+  where there is none. An editor has no assistant, chat pane or "AI" button of
+  its own.
+- `menu(anchor, items)` is the frame's menu. Everything that opens closes with
+  the same movement backwards.
+
+## What an editor is, as data
+
+Config library kind `editor_kind`, one entry per kind of thing: `title`, `icon`,
+`flow` (the assistant's conversation, a `flow_template` entry, where its
+suggested replies live), `chat_width`, `palette` (`desktop`, `phone`). Pass the
+id as `kind`; the values in code are only what is used until the entry is read.
+
+## A change from the assistant
+
+An editor that is told of a change made elsewhere calls
+`handle.setDocument(doc, { source: 'agent' })`. It is one step: undo takes it
+back whole, and what the person did before it can still be undone. The first
+thing that changed is scrolled to if none of it is on screen, and what changed
+glows once. `quiet: true` leaves out the showing. Without `source: 'agent'` the
+document is another one, and its history starts again.
+
+## Look
+
+Chrome uses the `--fm-*` tokens ([colour scheme](color-scheme.md)). Inside a
+document `--fm-text` is the document's ink, so an editor's own words use
+`--fm-app-text`. A page stays light in dark mode: it is paper.
+
+No subtitles, hints or paragraphs on screen: an icon, a word, and a tooltip.
+No box in a box. The canvas gets the room.
+
+Run `tests/editor-frame-browser.test.mjs`, `tests/template-workspace-browser.test.mjs`,
+and in `public/v1` `tests/document-editor-outside-change-browser.test.ts` and
+`tests/config-library-editor-kind.test.ts` for changes here.
