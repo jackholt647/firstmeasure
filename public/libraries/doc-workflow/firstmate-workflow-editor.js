@@ -1068,7 +1068,7 @@
       previewNav = document.createElement('div');
       previewNav.className = 'fmwfe-preview-nav';
       previewNav.hidden = true;
-      const bottom = canvasColumn.querySelector('[data-ch-bottom]');
+      const bottom = canvasColumn.querySelector(':scope > [data-ch-bottom]');
       canvasColumn.insertBefore(previewNav, bottom || null);
     }
     requestAnimationFrame(renderFlowPanels);

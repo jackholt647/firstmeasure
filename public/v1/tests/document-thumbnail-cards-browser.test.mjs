@@ -45,6 +45,7 @@ async function open(browser, width) {
     items: [{ id: 'i1', name: 'Flyer', item_type: 'document', thumbnail: thumb('i1') }, { id: 'i2', name: 'Job photo', item_type: 'media', media_ref: { media_id: 'm1' }, thumbnail: null }, { id: 'i3', name: 'Price list', item_type: 'file', media_ref: { media_id: 'm2', file_name: 'prices.pdf' }, thumbnail: null }]
   } });
   await page.addScriptTag({ url: 'http://studio.test/libraries/brand-kit/brand-kit.js' });
+  await page.addScriptTag({ url: 'http://studio.test/libraries/editor-frame/editor-frame.js' });
   await page.addScriptTag({ url: 'http://studio.test/libraries/apps/documents/template-editor.js' });
   await page.addScriptTag({ url: 'http://studio.test/libraries/apps/documents/studio.js' });
   await page.evaluate(() => window.studioApp.mount({ root: document.querySelector('#studio'), orgId: 'org' }));
@@ -105,7 +106,7 @@ for (const width of [1280, 375]) test(`every list in the studio is picture cards
     assert.equal(await page.locator('[data-card="workflow"] img').count(), 0);
     assert.equal(asked.slice(pictures).filter((path) => path.includes('/workflow/')).length, 0, 'no workflow picture is asked for');
     await shot('workflows');
-    await page.locator('[data-tab="themes"]').click();
+    await page.locator('[data-tab="brand-kit"]').click();
     await page.waitForSelector('[data-card="theme"] img');
     assert.equal(await page.locator('[data-card="theme"] .fmdx-theme-dots i').count(), 3);
     await page.locator('[data-tab="folder:docfld_marketing"]').click();

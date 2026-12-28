@@ -61,7 +61,7 @@ async function open(browser, width = 1280, pinned = ['co']) {
       publish: async (_org, id, body) => { window.published.push([id, body]); row(id).current_version += 1; return {}; }
     };
   });
-  for (const file of ['brand-kit/brand-kit', 'apps/documents/template-editor', 'apps/documents/studio']) await page.addScriptTag({ url: `http://studio.test/libraries/${file}.js` });
+  for (const file of ['brand-kit/brand-kit', 'editor-frame/editor-frame', 'apps/documents/template-editor', 'apps/documents/studio']) await page.addScriptTag({ url: `http://studio.test/libraries/${file}.js` });
   await page.evaluate(() => { window.studio = window.studioApp.mount({ root: document.querySelector('#studio'), orgId: 'org' }); });
   await page.waitForSelector('[data-slot-item="shown"]').catch(async (error) => { throw new Error(`${error.message} ${errors.join()} ${(await page.locator('[data-studio-body]').innerHTML()).slice(0, 700)}`); });
   await page.waitForSelector('[data-card] img');
