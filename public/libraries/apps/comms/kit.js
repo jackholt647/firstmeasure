@@ -729,7 +729,7 @@
     function callLayer(target, row){
       const node = document.createElement('div');
       node.className = 'ck-layer ck-call';
-      node.innerHTML = `<header class="ck-head"><button type="button" class="ck-icon ck-back" data-back aria-label="${esc(t('kit_back', 'Back'))}">${fa('fa-chevron-left')}</button>${avatar(row?.name || '', 'call')}<span class="ck-head-who"><strong data-call-name>${esc(row?.name || t('kit_call', 'Call'))}</strong><small data-call-sub>${esc([addressLabel(row?.address), surface === 'project' ? '' : row?.project_title].filter(Boolean).join(' · '))}</small></span><span data-slot></span></header><div class="ck-call-body" data-call>${SKELETON}</div>`;
+      node.innerHTML = `<header class="ck-head"><button type="button" class="ck-icon ck-back" data-back aria-label="${esc(t('kit_back', 'Back'))}">${fa('fa-chevron-left')}</button>${avatar(row?.name || '', 'call')}<span class="ck-head-who"><strong data-call-name>${esc(row?.name || t('kit_call', 'Call'))}</strong><small data-call-sub>${esc([addressLabel(row?.address), surface === 'project' ? '' : row?.project_title].filter(Boolean).join(' · '))}</small></span><app-slot data-slot></app-slot></header><div class="ck-call-body" data-call>${SKELETON}</div>`;
       const slot = mountSlot(node, () => ({ channel:'call', status:'', owner:'', snoozed:false, phone:false, project:row?.project_id || '' }));
       let handle = null, gone = false;
       void calls().then((workspace) => {
@@ -754,7 +754,7 @@
       const node = document.createElement('div');
       node.className = 'ck-layer';
       node.innerHTML = `
-        <header class="ck-head"><button type="button" class="ck-icon ck-back" data-back aria-label="${esc(t('kit_back', 'Back'))}">${fa('fa-chevron-left')}</button><button type="button" class="ck-head-open" data-details aria-haspopup="dialog" aria-expanded="false"></button><span data-slot></span></header>
+        <header class="ck-head"><button type="button" class="ck-icon ck-back" data-back aria-label="${esc(t('kit_back', 'Back'))}">${fa('fa-chevron-left')}</button><button type="button" class="ck-head-open" data-details aria-haspopup="dialog" aria-expanded="false"></button><app-slot data-slot></app-slot></header>
         <div class="ck-notices" data-notices></div>
         <div class="ck-messages" data-messages tabindex="-1"></div>
         <div class="ck-foot" data-foot></div>`;

@@ -1,0 +1,249 @@
+{
+  "slot": "comms.conversation.header.end",
+  "items": [
+    {
+      "id": "resolve",
+      "kind": "button",
+      "label": {
+        "key": "comms.slot_resolve",
+        "fallback": "Resolve"
+      },
+      "icon": "fa-check",
+      "group": "actions",
+      "priority": 100,
+      "when": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "comms.status",
+            "operator": "equals",
+            "value": "open"
+          }
+        ]
+      },
+      "action": {
+        "type": "handler",
+        "id": "comms.workflow",
+        "input": {
+          "action": "resolve"
+        }
+      },
+      "presentation": [
+        {
+          "below": 420,
+          "show": "icon"
+        }
+      ],
+      "overflow_priority": 910
+    },
+    {
+      "id": "call",
+      "kind": "button",
+      "label": {
+        "key": "comms.slot_call",
+        "fallback": "Call"
+      },
+      "icon": "fa-phone",
+      "group": "actions",
+      "priority": 110,
+      "when": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "comms.phone",
+            "operator": "equals",
+            "value": true
+          }
+        ]
+      },
+      "action": {
+        "type": "handler",
+        "id": "comms.call_back"
+      },
+      "presentation": [
+        {
+          "below": 420,
+          "show": "icon"
+        }
+      ],
+      "overflow_priority": 900
+    },
+    {
+      "id": "assign",
+      "kind": "button",
+      "label": {
+        "key": "comms.slot_assign",
+        "fallback": "Assign to me"
+      },
+      "icon": "fa-user-check",
+      "group": "actions",
+      "priority": 200,
+      "when": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "comms.owner",
+            "operator": "not_equals",
+            "value": "me"
+          }
+        ]
+      },
+      "action": {
+        "type": "handler",
+        "id": "comms.workflow",
+        "input": {
+          "action": "assign"
+        }
+      },
+      "presentation": [
+        {
+          "below": 4000,
+          "show": "overflow"
+        }
+      ]
+    },
+    {
+      "id": "unassign",
+      "kind": "button",
+      "label": {
+        "key": "comms.slot_unassign",
+        "fallback": "Unassign"
+      },
+      "icon": "fa-user-xmark",
+      "group": "actions",
+      "priority": 210,
+      "when": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "comms.owner",
+            "operator": "equals",
+            "value": "me"
+          }
+        ]
+      },
+      "action": {
+        "type": "handler",
+        "id": "comms.workflow",
+        "input": {
+          "action": "unassign"
+        }
+      },
+      "presentation": [
+        {
+          "below": 4000,
+          "show": "overflow"
+        }
+      ]
+    },
+    {
+      "id": "snooze",
+      "kind": "button",
+      "label": {
+        "key": "comms.slot_snooze",
+        "fallback": "Snooze"
+      },
+      "icon": "fa-clock",
+      "group": "actions",
+      "priority": 220,
+      "when": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "comms.snoozed",
+            "operator": "not_equals",
+            "value": true
+          },
+          {
+            "field": "comms.status",
+            "operator": "equals",
+            "value": "open"
+          }
+        ]
+      },
+      "action": {
+        "type": "handler",
+        "id": "comms.workflow",
+        "input": {
+          "action": "snooze"
+        }
+      },
+      "presentation": [
+        {
+          "below": 4000,
+          "show": "overflow"
+        }
+      ]
+    },
+    {
+      "id": "unsnooze",
+      "kind": "button",
+      "label": {
+        "key": "comms.slot_unsnooze",
+        "fallback": "Return to inbox"
+      },
+      "icon": "fa-inbox",
+      "group": "actions",
+      "priority": 230,
+      "when": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "comms.snoozed",
+            "operator": "equals",
+            "value": true
+          }
+        ]
+      },
+      "action": {
+        "type": "handler",
+        "id": "comms.workflow",
+        "input": {
+          "action": "unsnooze"
+        }
+      },
+      "presentation": [
+        {
+          "below": 4000,
+          "show": "overflow"
+        }
+      ]
+    },
+    {
+      "id": "project",
+      "kind": "button",
+      "label": {
+        "key": "comms.slot_open_project",
+        "fallback": "Open project"
+      },
+      "icon": "fa-folder-open",
+      "group": "actions",
+      "priority": 300,
+      "when": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "comms.project",
+            "operator": "is_present",
+            "value": ""
+          },
+          {
+            "field": "comms.surface",
+            "operator": "not_equals",
+            "value": "project"
+          }
+        ]
+      },
+      "action": {
+        "type": "handler",
+        "id": "comms.open_project"
+      },
+      "presentation": [
+        {
+          "below": 4000,
+          "show": "overflow"
+        }
+      ]
+    }
+  ]
+}
