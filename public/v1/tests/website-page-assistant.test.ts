@@ -60,6 +60,26 @@ test("the assistant reads a website page, changes its draft and publishes it; th
     const published = await run("website_page_publish", {});
     assert.equal(published.version, startVersion + 1);
 
+    // The portal's look: the same record the editor's tray saves, live at once, one setting never clearing another.
+    const { portalLookTools } = await import("../websites/portal-assistant.js");
+    await websites.ensureDefaultWebsites(ctx.orgId, ctx);
+    const portalId = String((await storage.listSites(ctx.orgId)).find((entry: any) => entry.site_kind === "customer_portal")!.id);
+    const portalRun = async (name: string, input: Record<string, unknown>): Promise<any> => {
+      const agentRun: any = { ctx, orgId: ctx.orgId, renders: [], pending_renders: [], changeLog: [], settings: {}, scratch: { threadSubjectId: subject } };
+      const result = await (portalLookTools.find((tool) => tool.name === name) as any).execute(agentRun, input);
+      return { ...result, renders: agentRun.renders };
+    };
+    assert.deepEqual((await portalRun("portal_look_read", {})).style, { corners: "soft", background: "grey", bar: "line", tabs: "underline" });
+    const styled = await portalRun("portal_look_save", { style: { corners: "round" }, customers_can: { reschedule_visits: true } });
+    assert.equal(styled.ok, true, JSON.stringify(styled));
+    assert.ok(styled.renders.some((render: any) => render.widget === "page"), "the open editor draws the portal again");
+    const again = await portalRun("portal_look_save", { style: { bar: "brand" }, customers_can: { add_photos: true } });
+    assert.deepEqual(again.style, { corners: "round", background: "grey", bar: "brand", tabs: "underline" });
+    assert.equal(again.customers_can.reschedule_visits, true, "what was set before stays");
+    assert.equal(again.customers_can.add_photos, true);
+    assert.equal((await storage.readSite(ctx.orgId, portalId) as any).settings.portal_defaults.scheduling.enabled, true, "rescheduling turns scheduling on with it");
+    assert.match(JSON.stringify(await portalRun("portal_look_save", { style: { corners: "pointy" } })), /soft, square, round/);
+
     // The workspace's conversation: one per page, for those who may change websites.
     const { agenticSubject, agenticAbout } = await import("../flows/agentic.js");
     const flow: any = { agent: { subject: "web_page", ensure: [], widgets: [] } };

@@ -1604,6 +1604,19 @@
 .fmwe-device-tool:hover { color:var(--fmwe-primary);border-color:var(--fmwe-primary);transform:translateX(2px); }
 .fmwe-device-tool i { width:14px;text-align:center; }
 .fmwe-device-preset { width:100%;padding:0 26px 0 9px;cursor:pointer; }
+/* No room beside the device (GP-752): icons only, their words in the tooltips, so they never cover the page. */
+.fmwe-device-tools.is-tight { width:36px; }
+.fmwe-device-tools.is-tight .fmwe-device-tool { justify-content:center;padding:0; }
+.fmwe-device-tools.is-tight .fmwe-device-tool:hover { transform:none; }
+.fmwe-device-tools.is-tight :is(.fmwe-device-tool > span, .fmwe-device-readout) { display:none; }
+.fmwe-device-tools.is-tight .fmwe-device-zoomrow { grid-template-columns:1fr; }
+/* On a phone the settings lie over the page: a section's own buttons wait under them (GP-752). */
+.fmwe-editor-canvas:has(> .fmde-shell-open.fmde-open-small:not(.fmde-insp-collapsed)) > :is([data-ch-sec-actions], [data-ch-sec-mobile-actions], [data-ch-sec-pill]) { display:none; }
+.fmwe-device-pick { position:relative;display:block; }
+.fmwe-device-pick > i { display:none; }
+.fmwe-device-tools.is-tight .fmwe-device-pick > i { display:grid;place-items:center;position:absolute;inset:0;color:var(--fm-text-2,#344054);font-size:11px;pointer-events:none; }
+.fmwe-device-tools.is-tight .fmwe-device-preset { appearance:none; padding:0;color:transparent;text-indent:36px; }
+.fmwe-device-tools.is-tight .fmwe-device-preset option { color:var(--fm-text-2,#344054); }
 .fmwe-device-zoomrow { display:grid;grid-template-columns:1fr 1fr;gap:6px; }
 .fmwe-device-zoomrow .fmwe-device-tool { justify-content:center;padding:0; }
 .fmwe-device-readout { text-align:center;color:#667085;font:700 10px Montserrat,Inter,sans-serif; }
@@ -2117,6 +2130,8 @@
    *   collection: { singular, plural },         // what the pages are called (default Page/Pages, Section/Sections for web)
    *   device: true|false,                       // enables handle.setDevice/getDevice (mobile 390pt / desktop)
    *   addSection: true|false|'auto',            // 'auto' (default): only when the mounted doc kind === 'view'
+   *             | 'choose',                     // sections: Add section opens the palette's drawn sections; the one picked
+   *                                             // goes in where Add was pressed (GP-752)
    *   markup: { persist?(items, session) } | null,   // null removes the tab; default persists into a page-level markup_overlay node
    *   brand: { branding } | null,               // null removes the tab; default org branding
    *   qr: { defaultUrl } | null,                // null removes the tab
@@ -2468,6 +2483,18 @@
     else if (!collectionIsSections && (pagesApi === 'document' || (pagesApi === undefined && contentKind === 'document'))) pagesApi = documentPagesAdapter();
     else if (!pagesApi || typeof pagesApi.list !== 'function') pagesApi = null;
 
+    // Add section is a choice of drawn sections (chrome.addSection 'choose'): it opens the palette there, and
+    // state.sectionPlace is the section the picked one comes after.
+    const chooseSection = chromeOpts.addSection === 'choose' && collectionIsSections && !!pagesApi;
+    if (chooseSection) pagesApi = {
+      ...pagesApi,
+      add(afterId){
+        if (!requireEditor()) return;
+        state.chromeTab = state.chromeTab === 'templates' ? '' : state.chromeTab;
+        setChromeTab('templates', cleanText(afterId) || cleanText(objectValue(pageEntries().at(-1)).id) || '*');
+      }
+    };
+
     const notesOpts = chromeOpts.notes && typeof chromeOpts.notes === 'object' ? chromeOpts.notes : null;
     const markupOpts = chromeOpts.markup === null ? null : objectValue(chromeOpts.markup);
     const qrOpts = chromeOpts.qr === null ? null : objectValue(chromeOpts.qr);
@@ -2504,6 +2531,7 @@
       if (contentKind === 'document') return false;
       const cfg = chromeOpts.addSection;
       if (cfg === true || cfg === false) return cfg;
+      if (cfg === 'choose') return false;
       return cleanText(objectValue(opts.document).kind) === 'view'; // 'auto'
     })();
 
@@ -2618,12 +2646,16 @@
       if (!requireEditor()) return null;
       const editor = editorHandle;
       let lastId = '';
+      // After a section, and after its phone version when it has one; else at the end.
+      const children = options.after ? arrayValue(objectValue(editor.getDocument().root).children) : [];
+      let index = children.findIndex((child) => cleanText(objectValue(child).id) === options.after) + 1;
+      while (index && cleanText(objectValue(objectValue(children[index]).props).variant_of) === options.after) index += 1;
       sections.forEach((section) => {
         const node = M().reassignIds(clone(section));
         const maximum = sectionMaxWidthPx();
         if (maximum !== null) node.props = { ...objectValue(node.props), section_width: constrainSectionWidth(objectValue(node.props).section_width) };
-        const res = editor.apply({ type: 'node.insert', node, parent_id: null });
-        if (res && res.ok !== false) lastId = node.id;
+        const res = editor.apply({ type: 'node.insert', node, parent_id: null, ...(index ? { index } : {}) });
+        if (res && res.ok !== false) { lastId = node.id; if (index) index += 1; }
       });
       if (lastId && !options.silent) {
         editor.select([lastId]);
@@ -2942,10 +2974,12 @@
     }
 
     // ---------------------------------------------------------- rail/panel
-    function setChromeTab(tabId){
+    /** `place` (Templates only): the section the one picked there comes after. */
+    function setChromeTab(tabId, place = ''){
       const next = state.chromeTab === tabId ? '' : cleanText(tabId);
       if (state.chromeTab === 'markup' && next !== 'markup') endMarkupSession();
       state.chromeTab = next;
+      state.sectionPlace = place;
       const swap = trayOpen() && !!editorHandle?.sidePanelOpen?.() && sharesPanelRoom();
       const apply = () => { renderChromePanel(); if (swap) editorHandle.closeSidePanel(); };
       if (swap) swapTrays(apply); else apply();
@@ -2972,6 +3006,9 @@
       const panel = root.querySelector('[data-ch-panel]');
       const body = root.querySelector('[data-ch-panel-body]');
       if (!panel || !body) return;
+      // A strip's panel ends below the editor's row, however little room there is.
+      const strip = panel.closest('.fmwe-ch-hstrip'), over = strip && state.palette === 'bottom' && root.querySelector('.fmwe-ch-canvas-column');
+      panel.style.maxHeight = over ? `${Math.max(220, Math.round(strip.getBoundingClientRect().top - over.getBoundingClientRect().top - 12))}px` : '';
       // Only the panel's own thumbnails: the pages strip keeps its renders.
       state.chromeThumbHandles.forEach((handle) => { try { handle?.destroy?.(); } catch (e) { /* noop */ } });
       state.chromeThumbHandles = [];
@@ -3035,7 +3072,12 @@
     }
 
     function renderTemplatesPanel(body){
-      const groups = templateGroups();
+      const place = chooseSection ? cleanText(state.sectionPlace) : '';
+      // Adding a section: only the sections, an empty one first.
+      const groups = !place ? templateGroups() : [{ id: 'add_section', entries: [
+        { id: 'section_blank', kind: 'section', name: globalThis.PlatformLanguage?.text("visual-editor","section_blank","Blank") ?? "Blank", keywords: 'empty', build: () => tplSection('Section', 160, []) },
+        ...templateGroups().flatMap((group) => group.entries).filter((entry) => entry.kind !== 'page')
+      ] }];
       const entries = [];
       groups.forEach((group) => group.entries.forEach((entry) => entries.push(entry)));
       const collapsed = collapsedTemplateGroups();
@@ -3046,14 +3088,14 @@
         </button>`;
       const groupHtml = (group) => `
         <section class="fmwe-ch-template-group ${collapsed.has(group.id) ? 'collapsed' : ''}" data-ch-tpl-group="${esc(group.id)}">
-          <button type="button" class="fmwe-ch-group-head" data-ch-tpl-group-toggle="${esc(group.id)}" aria-expanded="${collapsed.has(group.id) ? 'false' : 'true'}">
+          ${place ? '' : `<button type="button" class="fmwe-ch-group-head" data-ch-tpl-group-toggle="${esc(group.id)}" aria-expanded="${collapsed.has(group.id) ? 'false' : 'true'}">
             <span><strong>${esc(group.label)}</strong><small>${esc(group.description || '')}</small></span>
             <span class="count">${group.entries.length}</span><i class="fas fa-chevron-down"></i>
-          </button>
+          </button>`}
           <div class="fmwe-ch-cardgrid fmwe-ch-group-body">${group.entries.map(card).join('')}</div>
         </section>`;
       body.innerHTML = `
-        <div class="fmwe-ch-head"><strong>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_6831430b8abcaa","Templates") ?? "Templates")}</strong></div>
+        <div class="fmwe-ch-head"><strong>${place ? esc(globalThis.PlatformLanguage?.text("visual-editor","add_section_title","Add section") ?? "Add section") : (globalThis.PlatformLanguage?.htmlText("visual-editor","m_6831430b8abcaa","Templates") ?? "Templates")}</strong></div>
         <div class="fmwe-ch-search">
           <input type="search" data-ch-tpl-search placeholder="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_7f0fd4e2e8569b","Search templates") ?? "Search templates")}" value="${String(esc(firstText(state.chromeSearch.templates)))}">
         </div>
@@ -3092,7 +3134,11 @@
         const entry = entries.find((t) => t.id === el.dataset.chTplCard);
         if (!entry) return;
         if (entry.kind === 'page') applyPageTemplate(entry);
-        else appendSections([entry.build()]);
+        else {
+          appendSections([entry.build()], place ? { after: place } : {});
+          // Its own settings come in the panel's place; where they cannot, the panel still makes way for the page.
+          if (place && state.chromeTab === 'templates') setChromeTab('');
+        }
       }));
       applyFilter();
       renderTemplateThumbs(body, entries);
@@ -5308,7 +5354,11 @@
       const physicalScale = devicePhysicalScale(preview);
       const physicalFrameWidth = preview.width * physicalScale + 28;
       const physicalFrameHeight = preview.height * physicalScale + 28;
-      const fittedZoom = Math.min(1, availableWidth / physicalFrameWidth, availableHeight / physicalFrameHeight);
+      // The controls keep their words only where they fit beside the device, and the device leaves room for the icons.
+      const beside = (deviceLayout.clientWidth - Math.min(availableWidth, physicalFrameWidth * Math.min(1, availableHeight / physicalFrameHeight))) / 2;
+      const tight = beside < 164;
+      tools?.classList.toggle('is-tight', tight);
+      const fittedZoom = Math.min(1, (tight ? Math.max(220, availableWidth - 88) : availableWidth) / physicalFrameWidth, availableHeight / physicalFrameHeight);
       const zoom = Math.max(.25, Math.min(1.4, Number(preview.zoom) || fittedZoom));
       const scale = physicalScale * zoom;
       preview.renderedZoom = zoom;
@@ -5425,10 +5475,10 @@
       deviceLayout.innerHTML = `
         <aside class="fmwe-device-tools" data-device-tools aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_5fa7f02ba31afe","Mobile preview controls") ?? "Mobile preview controls")}">
           <button type="button" class="fmwe-device-tool" data-device-rotate title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_ed5e3d916ea4a5","Rotate device") ?? "Rotate device")}"><i class="fas fa-rotate"></i><span>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_fc42f4452e070c","Rotate") ?? "Rotate")}</span></button>
-          <select class="fmwe-device-preset" data-device-preset aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_8a12668467f09a","Preview device") ?? "Preview device")}">
+          <label class="fmwe-device-pick"><i class="fas fa-mobile-screen" aria-hidden="true"></i><select class="fmwe-device-preset" data-device-preset aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_8a12668467f09a","Preview device") ?? "Preview device")}">
             ${String(devicePresetsFor(preview.device || 'mobile').map((item) => `<option value="${item.id}">${esc(item.label)}</option>`).join(''))}
             <option value="custom">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_aa8339bdd1228b","Custom size") ?? "Custom size")}</option>
-          </select>
+          </select></label>
           <div class="fmwe-device-zoomrow">
             <button type="button" class="fmwe-device-tool" data-device-zoom-out title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_acf282d479dddf","Zoom out") ?? "Zoom out")}"><i class="fas fa-minus"></i></button>
             <button type="button" class="fmwe-device-tool" data-device-zoom-in title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_a593d968057ce9","Zoom in") ?? "Zoom in")}"><i class="fas fa-plus"></i></button>
@@ -5663,7 +5713,7 @@
       renderPagesStrip();
     };
     handle.destroy = destroyInstance;
-    handle.setChromeTab = setChromeTab;
+    handle.setChromeTab = (tabId) => setChromeTab(tabId);
     handle.getChromeTab = () => state.chromeTab;
     handle.refreshChrome = () => { renderChromePanel(); renderPagesStrip(); };
     handle.refreshPages = renderPagesStrip;
