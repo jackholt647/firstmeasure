@@ -1,7 +1,7 @@
 {
-  "files": 494,
-  "namespaces": 138,
-  "messages": 21586,
+  "files": 496,
+  "namespaces": 139,
+  "messages": 21658,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -1168,16 +1168,16 @@
     {
       "file": "public/libraries/apps/settings/comms.js",
       "namespace": "settings",
-      "references": 77,
+      "references": 74,
       "candidates": 0,
       "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1272,
+      "references": 1268,
       "candidates": 57,
-      "edits": 82
+      "edits": 81
     },
     {
       "file": "public/libraries/apps/settings/connections.js",
@@ -1224,7 +1224,7 @@
     {
       "file": "public/libraries/apps/settings/feedback.js",
       "namespace": "settings",
-      "references": 65,
+      "references": 60,
       "candidates": 0,
       "edits": 1
     },
@@ -1316,8 +1316,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1179,
-      "edits": 1179
+      "candidates": 1175,
+      "edits": 1175
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -2589,6 +2589,20 @@
     {
       "file": "public/libraries/materials-api/materials-api.js",
       "namespace": "materials-api",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/message-editor/message-editor.js",
+      "namespace": "message-editor",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/message-editor/message-format.js",
+      "namespace": "message-editor",
       "references": 0,
       "candidates": 0,
       "edits": 0

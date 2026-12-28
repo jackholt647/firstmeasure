@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "00430ad7c915811c88c1d592bed358945cc1c26a69cfe223ab549851b49a2cbe"
+      "a862aa8802ce949f98c69b71262d82eb172c51186588a7991aa17d6207fad8b9"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -120,7 +120,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/comms.js",
-      "d33d078283afac21551bc868ea3f2708fe78a66c46764bf21ea378293e043c33"
+      "1d8857c48a91bd24d9e4e5591bcf551e983663af1213309af9785b90113cc8b3"
     ],
     [
       "libraries/apps/settings/connections.js",
@@ -156,7 +156,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/payroll.js",
-      "ffc814e770a9f6e5d9dc325e310d1d814401d49ca45fff496664b13f9f2d9692"
+      "68f53f4ed5d1eed07ec64b0f23c64042542dd67aee1f6c53253a883e81c0ba49"
     ],
     [
       "libraries/apps/settings/platform-billing.js",
@@ -2213,26 +2213,6 @@ window.FirstMateSettingsIndex = {
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Email subject",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-template-subject=\"\"]"
-    },
-    {
-      "section": "comms",
-      "tab": "Communications",
-      "view": "",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Example preview",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "comms",
-      "tab": "Communications",
       "view": "general",
       "source": "libraries/apps/settings/comms.js",
       "title": "Fallback email",
@@ -2263,22 +2243,22 @@ window.FirstMateSettingsIndex = {
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Message",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-template-body=\"\"]"
-    },
-    {
-      "section": "comms",
-      "tab": "Communications",
       "view": "templates",
       "source": "libraries/apps/settings/comms.js",
       "title": "Message templates",
       "description": "",
       "kind": "view",
       "selector": "[data-co-view=\"templates\"]"
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "templates",
+      "source": "libraries/apps/settings/comms.js",
+      "title": "Message templates New template",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-template-filter=\"\"]"
     },
     {
       "section": "comms",
@@ -6262,7 +6242,7 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Who is paid on which",
+      "title": "Who is paid when",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -10633,26 +10613,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[id=\"csApptConfirmEmail\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Email body",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmEmailBody\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Email subject",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"csApptConfirmEmailSubject\"]"
     },
     {
       "section": "scheduling",

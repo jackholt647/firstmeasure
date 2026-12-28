@@ -8,6 +8,8 @@
   "libraries/flows/flow-script-editor.js",
   "libraries/canvassing-api/canvassing-api.js",
   "libraries/editor-frame/editor-frame.js",
+  "libraries/message-editor/message-format.js",
+  "libraries/message-editor/message-editor.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
   "libraries/doc-widgets/widget-previews.js",
   "libraries/doc-editor/sample-previews.js",
@@ -48,7 +50,20 @@
    "FirstMateFlowEditor"
   ],
   "libraries/apps/settings/company.js": [
-   "FirstMateAutomations"
+   "FirstMateAutomations",
+   "FirstMateMessageEditor"
+  ],
+  "libraries/apps/settings/comms.js": [
+   "FirstMateMessageEditor"
+  ],
+  "libraries/apps/settings/feedback.js": [
+   "FirstMateMessageEditor"
+  ],
+  "libraries/blast/blast.js": [
+   "FirstMateMessageEditor"
+  ],
+  "libraries/apps/crm/overview-schedule.js": [
+   "FirstMateMessageEditor"
   ],
   "libraries/platform-widgets/automations-widgets.js": [
    "FirstMateAutomations"
@@ -191,6 +206,10 @@
   "libraries/flows/flow-script-editor.js": [
    "libraries/flows/flow-editor.js"
   ],
+  "libraries/message-editor/message-editor.js": [
+   "libraries/editor-frame/editor-frame.js",
+   "libraries/message-editor/message-format.js"
+  ],
   "libraries/visual-editor/firstmate-visual-editor.js": [
    "libraries/doc-editor/firstmate-doc-editor.js"
   ]
@@ -201,6 +220,7 @@
   "FirstMateFlowEditor": "libraries/flows/flow-editor.js",
   "FirstMateFlowScriptEditor": "libraries/flows/flow-script-editor.js",
   "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js",
+  "FirstMateMessageEditor": "libraries/message-editor/message-editor.js",
   "FirstMateTemplateEditor": "libraries/apps/documents/template-editor.js"
  },
  "files": [
@@ -379,6 +399,8 @@
   "libraries/insights/firstmate-insights.js",
   "libraries/markup/firstmate-markup.js",
   "libraries/materials-api/materials-api.js",
+  "libraries/message-editor/message-editor.js",
+  "libraries/message-editor/message-format.js",
   "libraries/payment-intake/payment-intake.js",
   "libraries/payments-api/payments-api.js",
   "libraries/payments-widgets/payments-widgets.js",

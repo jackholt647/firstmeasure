@@ -109,7 +109,8 @@
     "invoices-batch",
     "api-access",
     "api-oauth",
-    "editor-frame"
+    "editor-frame",
+    "message-editor"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -147,7 +148,7 @@
     "referrals": "referrals.d093660bb005ba64.json",
     "sales": "sales.df3dec6ccc1a9c21.json",
     "scheduling": "scheduling.0b74efb1902378cf.json",
-    "settings": "settings.51716ad22598dc71.json",
+    "settings": "settings.a069957c2ca7def3.json",
     "signatures": "signatures.2aa557c430ac213e.json",
     "smoke": "smoke.31b98d86e919c068.json",
     "stats": "stats.dbb04b9ddd1da6d1.json",
@@ -198,7 +199,7 @@
     "web-widgets": "web-widgets.e728515d924f58e1.json",
     "window-manager": "window-manager.6cb6eadd9e643d59.json",
     "reports": "reports.349636fea983bcc9.json",
-    "errors": "errors.9fdf5b4dff628ae5.json",
+    "errors": "errors.2a5a1f4ed85fa759.json",
     "notifications": "notifications.47ceed6a7a52fb6d.json",
     "mobile": "mobile.35647c76c870d74d.json",
     "google-auth": "google-auth.fe5bfb1d435938b4.json",
@@ -217,7 +218,7 @@
     "platform-widgets": "platform-widgets.4fc45d50ca79d92e.json",
     "project-selector": "project-selector.8bab6f8fc6533ecb.json",
     "project-trays": "project-trays.70dc8fc79fda56f8.json",
-    "crm": "crm.41bc414ddaf19226.json",
+    "crm": "crm.d125a65387b32331.json",
     "people": "people.9a23307439a25558.json",
     "doc-parts": "doc-parts.5c1b1909374efbdf.json",
     "doc-present": "doc-present.2e3fedaadf30bd90.json",
@@ -249,6 +250,7 @@
     "project-overview": "project-overview.96f45f0e4fc3d909.json",
     "api-access": "api-access.d1495a3a5d0c2da3.json",
     "api-oauth": "api-oauth.112c526e16fc3a76.json",
-    "editor-frame": "editor-frame.ee3d25bf2f1ebc1e.json"
+    "editor-frame": "editor-frame.ee3d25bf2f1ebc1e.json",
+    "message-editor": "message-editor.248080dc257a88b4.json"
   }
 }

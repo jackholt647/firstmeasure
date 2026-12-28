@@ -191,6 +191,8 @@
     let target=item.selector?pane.querySelector(item.selector):null;
     if(!target)target=extract(pane).find(entry=>normalize(entry.title)===normalize(item.title))?.element;
     if(!target)return;
+    // A message's words are in hidden inputs beside its editor (libraries/message-editor).
+    if(target.type==='hidden')target=target.parentElement;
     for(let parent=target.parentElement;parent&&parent!==pane;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
     if(!target.getClientRects().length)return;
     target.scrollIntoView({block:'center',behavior:'smooth'});

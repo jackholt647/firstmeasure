@@ -7175,10 +7175,8 @@
           ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_95c03a22892876","If there is no confirmation") ?? "If there is no confirmation"), `<select class="ss-input" id="csApptConfirmNoResponse">${ssOptions([['keep_reserved', (globalThis.PlatformLanguage?.text("settings","m_e6aa85b40079af","Keep the appointment reserved") ?? "Keep the appointment reserved")], ['notify_staff', (globalThis.PlatformLanguage?.text("settings","m_82495552a30dff","Keep it and notify staff") ?? "Keep it and notify staff")], ['release_to_unscheduled', (globalThis.PlatformLanguage?.text("settings","m_557ff8764fd4e6","Release it back to unscheduled") ?? "Release it back to unscheduled")], ['cancel', (globalThis.PlatformLanguage?.text("settings","m_764f551d513ae6","Cancel the appointment") ?? "Cancel the appointment")]], settings.no_response_action || 'keep_reserved')}</select>`)}
         `)}
         ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_820b9cb136d6ed","Messages") ?? "Messages"), `
-          ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_def279b4381c15","Text message") ?? "Text message"), `<textarea class="ss-input" id="csApptConfirmSmsText" rows="3">${escapeHtml(String(messages.sms_text || ''))}</textarea>`)}
-          ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_eb218e4bd1f2dd","Email subject") ?? "Email subject"), `<input class="ss-input" id="csApptConfirmEmailSubject" value="${escapeHtml(String(messages.email_subject || ''))}">`)}
-          ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_63ea7578d93f41","Email body") ?? "Email body"), `<textarea class="ss-input" id="csApptConfirmEmailBody" rows="7">${escapeHtml(String(messages.email_body || ''))}</textarea>`)}
-        `, { tip:`${(globalThis.PlatformLanguage?.text("settings","m_adf4f0e063e6d2","Placeholders:") ?? "Placeholders:")} {{customer_first_name}}, {{company_name}}, {{appointment_summary}}, {{confirm_link}}, {{portal_link}}` })}
+          <div class="ss-item stack" data-message-box><input type="hidden" id="csApptConfirmSmsText"><input type="hidden" id="csApptConfirmEmailSubject"><input type="hidden" id="csApptConfirmEmailBody"><div id="csApptConfirmMessage" data-settings-autosave="off"></div></div>
+        `)}
         ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_744709d066fbc1","Who sees confirmation status") ?? "Who sees confirmation status"), `
           ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_164a2749228801","Visible to") ?? "Visible to"), `<select class="ss-input" id="csApptConfirmVisibility">${ssOptions([['everyone', (globalThis.PlatformLanguage?.text("settings","m_b768683ff3624d","Everyone who can see the schedule") ?? "Everyone who can see the schedule")], ['permission', (globalThis.PlatformLanguage?.text("settings","m_42c77eddbd24a6","Only people with the permission") ?? "Only people with the permission")]], String(visibility.mode) === 'permission' ? 'permission' : 'everyone')}</select>`)}
           ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_b4535c02b8d9b3","Always visible to these permission sets") ?? "Always visible to these permission sets"), `<div class="ss-chips">${roles.map((role) => ssChip(`data-appt-confirm-role="${escapeHtml(role.id)}"`, selectedRoles.includes(String(role.id)), escapeHtml(role.name))).join('')}</div>${roles.length ? '' : `<span class="ss-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_dd4bec4cdf5607","No permission sets found.") ?? "No permission sets found.")}</span>`}`, { attrs:`id="csApptConfirmRoles" ${String(visibility.mode) === 'permission' ? '' : 'hidden'}` })}
@@ -7186,6 +7184,24 @@
         <div class="ss-actions"><button class="cs-btn primary" id="csApptConfirmSave" type="button">${(globalThis.PlatformLanguage?.htmlText("settings","m_08de00f61b9fe1","Save Settings") ?? "Save Settings")}</button></div>
         <div class="cs-note" id="csApptConfirmStatus" role="status"></div>
       `;
+
+      // The stored messages stay in these inputs, exactly; the message editor shows them and writes what the person changes.
+      const smsText = host.querySelector('#csApptConfirmSmsText'), emailSubject = host.querySelector('#csApptConfirmEmailSubject'), emailBody = host.querySelector('#csApptConfirmEmailBody');
+      smsText.value = String(messages.sms_text || ''); emailSubject.value = String(messages.email_subject || ''); emailBody.value = String(messages.email_body || '');
+      Promise.resolve(window.FirstMateMessageEditor || window.FirstMateEmbeddableApps?.need('FirstMateMessageEditor')).then((library) => {
+        if (!smsText.isConnected) return;
+        const portal = host.querySelector('#csApptConfirmPortal'), links = { confirm:`${location.origin}/v1/appointments/public/0123456789abcdef0123456789abcdef/app`, portal:`${location.origin}/p/0123456789abcdef` };
+        const words = (key, fallback) => window.PlatformLanguage?.text?.('message-editor', key, fallback) ?? fallback, visit = words('sample_visit', 'Roof inspection, Tuesday at 9:00 AM');
+        // A message without its link gets it at the end (appointments/service.ts): that is shown, and counted.
+        const added = (channel, body) => [!body.includes(links.confirm) && (channel === 'sms' ? links.confirm : `Confirm here: ${links.confirm}`), portal?.checked && !body.includes(links.portal) && `${channel === 'sms' ? 'Your project portal:' : 'You can see everything about your project here:'} ${links.portal}`].filter(Boolean).join(channel === 'sms' ? '\n' : '\n\n');
+        const message = library.mount(host.querySelector('#csApptConfirmMessage'), {
+          tail:added,
+          channels:['sms', 'email'], fields:{ sms:{ body:smsText }, email:{ subject:emailSubject, body:emailBody } }, max:{ subject:998, body:20000 },
+          label:words('confirmation', 'Appointment confirmation'),
+          variables:['customer_first_name', 'customer_name', 'company_name', { key:'appointment_summary', sample:visit }, { key:'appointment_list', sample:visit }, { key:'confirm_link', sample:links.confirm }, { key:'portal_link', sample:() => portal?.checked ? links.portal : '' }]
+        });
+        portal?.addEventListener('change', () => message.refresh());
+      }).catch(() => showToast(window.PlatformLanguage?.text?.('message-editor', 'load_failed', 'The message could not be opened. Try again.') ?? 'The message could not be opened. Try again.', '', false));
 
       const syncModeRows = () => {
         const value = host.querySelector('#csApptConfirmMode')?.value || 'morning_of';
