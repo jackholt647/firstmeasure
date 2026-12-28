@@ -11,6 +11,7 @@
 import { badRequest } from "../platform/errors.js";
 import { env } from "../src/config/env.js";
 import { smsConsentPurposesAllow } from "./compliance_rules.js";
+import { FIRST_TEXT_NOTICE } from "./registration_wording.js";
 import {
   createCommunicationEvent, listDeliveryRecords, readFirstNotices, readMessageRecord, readSmsConsent, readSmsConsentsFor, suppressPendingSmsDeliveries,
   updateMessageText, upsertSmsConsent, withCommunicationsTransaction, writeFirstNotice, type CommunicationsJson as Json
@@ -19,7 +20,7 @@ import {
 const clean = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): Json => value && typeof value === "object" && !Array.isArray(value) ? value as Json : {};
 
-export const FIRST_TEXT_NOTICE = "Reply STOP to opt out.";
+export { FIRST_TEXT_NOTICE };
 export const SMS_TEXT_MAX = 1600;
 /** The one code every refused text to an opted-out number carries, at send, in the queue and in an automation's record. */
 export const SMS_OPTED_OUT = "sms_opted_out";

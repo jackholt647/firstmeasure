@@ -82,6 +82,13 @@ after(async () => {
   }
 });
 
+/** The one checkbox on Review: agreeing to what this registration sends, as it stands (GP-747). */
+async function agreeToSms(client: ReturnType<typeof createSessionClient>, orgId: string, profileId: string) {
+  const at = `/v1/messaging/organizations/${orgId}/sms/compliance-profiles/${profileId}`;
+  const { profile } = await client.request("GET", at);
+  return (await client.request("POST", `${at}/agreement`, { hash: profile.agreement.hash, agreed: true })).profile;
+}
+
 async function drainTelnyxInbox() {
   return (await import("../messaging/telnyx_webhooks.js")).drainTelnyxWebhookInbox();
 }
@@ -1059,6 +1066,7 @@ test("a submitted registration fills only the company's empty phone and address 
     const before = await companyContact(orgId);
     const created = await client.request("POST", `/v1/messaging/organizations/${orgId}/sms/compliance-profiles`, { brand: value, campaign: {} });
     assert.deepEqual(await companyContact(orgId), before, "saving a draft never writes the company");
+    await agreeToSms(client, orgId, created.profile.id);
     return await client.request("POST", `/v1/messaging/organizations/${orgId}/sms/compliance-profiles/${created.profile.id}/submit-brand`, { submit: true });
   };
   let brands = 0;
@@ -1249,6 +1257,7 @@ test("a rejected 10DLC brand is corrected with idempotent PUT and no duplicate r
     (env as any).messagingEncryptionKey = "test-encryption-key";
     (await recordBrandRegistrationFee(orgId, brandId, created.profile.id, "PRIVATE_PROFIT"));
 
+    await agreeToSms(client, orgId, created.profile.id);
     const corrected = await client.request("POST", `/v1/messaging/organizations/${orgId}/sms/compliance-profiles/${created.profile.id}/submit-brand`, { submit: true });
     assert.equal(corrected.profile.provider_refs.telnyx_brand_id, brandId);
     assert.equal(corrected.profile.brand_status, "pending");
@@ -2198,6 +2207,7 @@ test("10DLC mock campaign submit records qualification failure and still calls T
       phone_number_campaign_id: "C_OLD_ASSIGNMENT"
     });
 
+    await agreeToSms(client, orgId, created.profile.id);
     const submitted = await client.request("POST", `/v1/messaging/organizations/${orgId}/sms/compliance-profiles/${created.profile.id}/submit-campaign`, {
       submit: true
     });
@@ -2229,6 +2239,7 @@ test("10DLC mock campaign submit records qualification failure and still calls T
       }
     });
 
+    await agreeToSms(client, orgId, created.profile.id);
     const replacement = await client.request("POST", `/v1/messaging/organizations/${orgId}/sms/compliance-profiles/${created.profile.id}/submit-campaign`, {
       submit: true,
       replace_rejected_campaign: true
@@ -2326,7 +2337,8 @@ test("verified business automatically submits the campaign after one registratio
     const stored = await readSmsComplianceProfile(messagingOrganization.id, created.profile.id);
     const preflight = await client.raw("POST", `/v1/messaging/organizations/${orgId}/sms/compliance-profiles/${created.profile.id}/submit-campaign`, { dry_run: true });
     assert.equal(preflight.statusCode, 200, preflight.body);
-    await updateSmsComplianceProfile(stored, { brand_status: "pending", provider_refs: { telnyx_brand_id: "B_AUTO" } });
+    // Submitted and confirmed before agreements were kept (GP-747): what they are waiting for still follows by itself.
+    await updateSmsComplianceProfile(stored, { brand_status: "pending", provider_refs: { telnyx_brand_id: "B_AUTO" }, campaign: { ...stored.campaign, messageFlowConfirmed: true }, events: [...stored.events, { type: "brand_submitted", attestation: { user_id: "user_before" }, at: new Date().toISOString() }] });
     const refreshed = await client.request("POST", `/v1/messaging/organizations/${orgId}/sms/compliance-profiles/${created.profile.id}/refresh-status`, {});
     assert.equal(refreshed.profile.provider_refs.telnyx_campaign_id, "C_AUTO", JSON.stringify({ status: refreshed.profile.status, campaign_status: refreshed.profile.campaign_status, events: refreshed.profile.events?.slice(-2), campaignPosts }));
     assert.equal(refreshed.profile.status, "campaign_submitted");

@@ -113,8 +113,8 @@ async function wizard() {
   const source = await readFile(new URL("../../libraries/apps/settings/sms-registration.js", import.meta.url), "utf8");
   const part = source.slice(source.indexOf("const smsDefaults = {"), source.indexOf("function smsRegistrationHome("));
   assert.ok(part.length > 10_000, "the wizard's rules moved: point this at them");
-  return new Function("window", "escapeHtml", "env", `${part}; return { smsGeneratedCampaign, smsConsentAttestation, smsStepIssues };`)({}, String, { state: () => null }) as {
-    smsGeneratedCampaign: (profile: unknown) => any; smsConsentAttestation: (profile: unknown) => string; smsStepIssues: (step: string, profile: unknown) => string[] };
+  return new Function("window", "escapeHtml", "env", `${part}; return { smsGeneratedCampaign, smsStepIssues };`)({}, String, { state: () => null }) as {
+    smsGeneratedCampaign: (profile: unknown) => any; smsStepIssues: (step: string, profile: unknown) => string[] };
 }
 
 test("the agentic texting setup takes a business from nothing to submitted (GP-676)", async () => {
@@ -168,6 +168,15 @@ test("the agentic texting setup takes a business from nothing to submitted (GP-6
   assert.equal(withTax.values.tax_id_last4, "6789");
   assert.doesNotMatch(JSON.stringify(withTax), /3456789/);
   assert.equal(withTax.pieces[0]!.state, "done");
+  // GP-747: Review shows the words with what the company filled in, and saving exactly that (what submitting does first)
+  // changes none of them, so the box ticked for them still counts.
+  const filledIn = withTax.pieces.filter((piece) => piece.state === "confirm").map((piece) => piece.id);
+  assert.ok(filledIn.length, JSON.stringify(withTax.pieces));
+  assert.ok(withTax.agreement!.items.some((entry) => entry.text.includes("Ortiz Roofing")));
+  const confirmed = await save({ brand_name: withTax.values.brand_name, first_name: withTax.values.first_name, last_name: withTax.values.last_name });
+  // How customers agree is still unanswered here, so that one line is not settled yet.
+  const settledWords = (agreement: typeof withTax.agreement) => agreement!.items.filter((entry) => entry.id !== "consent_process");
+  assert.deepEqual(settledWords(confirmed.agreement), settledWords(withTax.agreement));
 
   // Answers are put right where they can be, and refused in plain words where they cannot.
   for (const [answer, why] of [[{ email: "owner@signup-sandbox.test" }, /can.t receive email/], [{ phone: "12" }, /not a US phone/], [{ state: "Ontario" }, /not a US state/], [{ postal_code: "78" }, /5 digits/]] as const) assert.match(JSON.stringify(await tool("sms_setup_save").execute(run(), answer)), why);
@@ -203,7 +212,6 @@ test("the agentic texting setup takes a business from nothing to submitted (GP-6
   const sameWords = async (what: string) => {
     const profile = await stored(), expected = browser.smsGeneratedCampaign({ ...profile, campaign: { ...profile.campaign, standardWording: true } });
     for (const key of ["description", "messageFlow", "optInDisclosure", "sample1", "sample2", "sample3", "sample4", "optinMessage", "optoutMessage", "helpMessage", "usecase", "enabledFeatures", "optInMethods", "standardWording", "embeddedLink", "embeddedPhone"]) assert.deepEqual(profile.campaign[key], expected[key], `${what}: ${key}`);
-    assert.equal((await smsSetupStatus(ctx)).attestation, browser.smsConsentAttestation(profile), what);
   };
   await sameWords("conversations and updates");
   status = await save({ purposes: ["conversations", "updates", "marketing"] });
@@ -245,11 +253,34 @@ test("the agentic texting setup takes a business from nothing to submitted (GP-6
   assert.equal(status.number.can_add, true);
 
   // Agreeing is the person's, and changing an answer takes it back.
-  const agree = () => client.request("PATCH", `${messaging}/compliance-profiles/${registration}`, { campaign: { messageFlowConfirmed: true, autoSubmitCampaign: true } });
+  const at = `${messaging}/compliance-profiles/${registration}`;
+  const agree = async () => {
+    await client.request("POST", `${at}/agreement`, { hash: (await smsSetupStatus(ctx)).agreement!.hash, agreed: true });
+    await client.request("PATCH", at, { campaign: { messageFlowConfirmed: true, autoSubmitCampaign: true } });
+  };
+  // GP-747: the list the box covers has every word that goes out, and nothing is submitted without it.
+  const shown = (await smsSetupStatus(ctx)).agreement!, words = (id: string) => shown.items.find((entry) => entry.id === id)?.text;
+  const now = (await stored()).campaign;
+  assert.equal(shown.agreed, null);
+  for (const [id, key] of [["description", "description"], ["consent_wording", "optInDisclosure"], ["sample1", "sample1"], ["sample2", "sample2"], ["start_reply", "optinMessage"], ["stop_reply", "optoutMessage"], ["help_reply", "helpMessage"], ["privacy", "privacyPolicyLink"], ["terms", "termsAndConditionsLink"]] as const) assert.equal(words(id), now[key], id);
+  assert.ok(words("consent_process")!.startsWith(now.messageFlow));
+  assert.equal(words("first_text"), "Reply STOP to opt out.");
+  assert.ok(shown.items.filter((entry) => entry.group === "answers").length >= 7, "the carriers' yes and no questions too");
+  const refused = async (path: string, code: string, body: unknown = { submit: true }) => { const response = await client.raw("POST", `${at}/${path}`, body); assert.equal(response.statusCode, 409, response.body); assert.equal(JSON.parse(response.body).error, code, response.body); };
+  await refused("submit-brand", "sms_agreement_required");
+  await client.request("PATCH", at, { campaign: { messageFlowConfirmed: true }, sms_agreement: { hash: shown.hash } });
+  await refused("submit-brand", "sms_agreement_required");
+  assert.equal((await client.raw("POST", `${at}/agreement`, { hash: shown.hash, agreed: false })).statusCode, 400);
+  await refused("agreement", "sms_agreement_changed", { hash: "something else", agreed: true });
   await agree();
-  assert.equal((await smsSetupStatus(ctx)).agreed, true);
-  status = await save({ phone: "512-555-0143" });
-  assert.equal(status.agreed, false);
+  const kept = (await stored()).sms_agreement;
+  assert.deepEqual([kept.hash, kept.items, kept.attestation, kept.user_id, kept.version], [shown.hash, shown.items, shown.attestation, userId, shown.version], "exactly what was shown, by whom");
+  assert.ok(Date.parse(kept.agreed_at));
+  assert.equal((await smsSetupStatus(ctx)).agreement!.agreed!.user_id, userId);
+  // A detail that changes none of those words leaves it; one that does takes it back.
+  status = await save({ email: "texts@ortizroofing.com" });
+  assert.equal(status.agreement!.agreed, null, "the HELP reply names the email");
+  await refused("submit-brand", "sms_agreement_required");
   await agree();
   // Everything the wizard's Review would hold it up for is there (the masked tax ID is the one thing it re-reads itself).
   const ready = await stored();
@@ -316,6 +347,7 @@ test("one person with no tax ID, and someone who may not change settings (GP-676
   status = await saveSmsSetup(as(ctx), { opt_in_methods: ["in_person"] });
   const messaging = `/v1/messaging/organizations/${orgId}/sms`, at = `${messaging}/compliance-profiles/${status.registration_id}`;
   await client.request("POST", `${at}/select-number`, { phone_number: "+15125550178", area_code: "512", display_number: "(512) 555-0178" });
+  await client.request("POST", `${at}/agreement`, { hash: status.agreement!.hash, agreed: true });
   await client.request("PATCH", at, { campaign: { messageFlowConfirmed: true, autoSubmitCampaign: true } });
   const asked: string[] = [];
   const carriers = createServer((request, response) => {
