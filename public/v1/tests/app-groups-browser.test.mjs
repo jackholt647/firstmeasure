@@ -81,12 +81,12 @@ test('Communications, Financials and Payroll render declared tabs and scope thei
     await page.addStyleTag({content:await readFile(new URL('../../libraries/apps/comms/communications.css',import.meta.url),'utf8')});
     const mount=async(id,params={})=>page.evaluate(async({id,params})=>{window.handle?.destroy();window.handle=await window.FirstMateEmbeddableApps.mount(document.querySelector('main'),id,{surface:'portal_tab',orgId:'test',permissions:{'*':true},params});}, {id,params});
     await mount('portal.chat');
-    await page.waitForSelector('[data-action=new-call]');
+    await page.waitForSelector('[data-comms-view=lists]');
     assert.equal(await page.locator('[data-app-header] h1').textContent(),'Communications');
     // The declared tabs, whichever of AppChrome's two rows draws them.
     const strip=()=>page.locator('[data-app-header] :is(.app-tabs,.app-tabstrip) button').evaluateAll(list=>list.map(b=>b.dataset.view||b.dataset.fnView));
     assert.deepEqual(await strip(),['inbox','lists','history','scripts']);
-    assert.equal(await page.locator('[data-app-header] [data-action=new-call]').count(),0);
+    assert.equal(await page.locator('[data-app-header] [data-act]').count(),0);
     if(process.env.APP_GROUP_SCREENSHOT_DIR)await page.screenshot({path:process.env.APP_GROUP_SCREENSHOT_DIR+'/communications-desktop.png'});
     // GP-623: the gear opens Communications settings in the shared settings window; App layout is one of its tabs.
     assert.equal(await page.locator('[data-view=setup]').count(),0);

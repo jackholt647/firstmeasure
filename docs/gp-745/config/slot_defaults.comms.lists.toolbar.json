@@ -1,0 +1,88 @@
+{
+  "slot": "comms.lists.toolbar",
+  "items": [
+    {
+      "id": "start",
+      "kind": "button",
+      "group": "actions",
+      "priority": 100,
+      "emphasis": "primary",
+      "label": {
+        "key": "comms.slot_list_start",
+        "fallback": "Start calling"
+      },
+      "icon": "fa-phone",
+      "action": {
+        "type": "handler",
+        "id": "comms.list_start"
+      }
+    },
+    {
+      "id": "mode",
+      "kind": "button",
+      "group": "actions",
+      "priority": 200,
+      "tooltip": {
+        "key": "comms.slot_list_mode_tip",
+        "fallback": "How to dial"
+      },
+      "presentation": [
+        {
+          "below": 560,
+          "show": "icon"
+        }
+      ],
+      "label": {
+        "key": "comms.slot_list_mode",
+        "fallback": "One by one"
+      },
+      "icon": "fa-user",
+      "action": {
+        "type": "handler",
+        "id": "comms.list_mode"
+      }
+    },
+    {
+      "id": "add",
+      "kind": "button",
+      "group": "actions",
+      "priority": 300,
+      "presentation": [
+        {
+          "below": 560,
+          "show": "overflow"
+        }
+      ],
+      "label": {
+        "key": "comms.slot_list_add",
+        "fallback": "Add person"
+      },
+      "icon": "fa-user-plus",
+      "action": {
+        "type": "handler",
+        "id": "comms.list_add_person"
+      }
+    },
+    {
+      "id": "edit",
+      "kind": "button",
+      "group": "actions",
+      "priority": 400,
+      "presentation": [
+        {
+          "below": 560,
+          "show": "overflow"
+        }
+      ],
+      "label": {
+        "key": "comms.slot_list_edit",
+        "fallback": "Edit list"
+      },
+      "icon": "fa-pen",
+      "action": {
+        "type": "handler",
+        "id": "comms.list_edit"
+      }
+    }
+  ]
+}

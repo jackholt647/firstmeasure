@@ -59,12 +59,12 @@ test('Communications (Calls) shows a styled loading state until communications.c
   try {
     const { page, release } = await open(browser);
     await page.evaluate(() => { window.CommsAPI = { customer: () => new Promise(() => {}) }; Portal.CommunicationsWorkspace.mount(document.getElementById('calls'), { projectId: 'project_1' }); });
-    assert.equal(await visible(page, '#calls > .fmcm'), false, 'nothing drawn with communications.css shows yet');
+    assert.equal(await visible(page, '#calls > .fmcv'), false, 'nothing drawn with communications.css shows yet');
     assert.equal(await visible(page, '#calls > [data-fmcm-css-wait]'), true, 'a loading state shows instead');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-fmcm-css-wait]')).justifyContent), 'center', 'and it is styled inline');
     release();
     await page.waitForFunction(() => !document.querySelector('[data-fmcm-css-wait]'));
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#calls > .fmcm')).display !== 'none'), true);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#calls > .fmcv')).display !== 'none'), true);
   } finally {
     await browser.close();
   }

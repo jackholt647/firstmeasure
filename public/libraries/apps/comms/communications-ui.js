@@ -23,23 +23,28 @@
   const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i>`;
   const date = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'No due date';
   const label = value => String(value || '').replaceAll('_',' ').replace(/^./, c => c.toUpperCase());
-  // GP-8: communications.css arrives as a <link>; anything drawn with its classes before it loads paints unstyled.
-  // cssReady settles once it has loaded or failed (after 20 s at the most, should neither event come); whenStyled(el)
-  // keeps el hidden behind an inline-styled "Loading…" until then.
+  // GP-8: communications.css and call-views.css (the views in workspace.js) arrive as <link>s; anything drawn with their
+  // classes before they load paints unstyled. cssReady settles once both have loaded or failed (after 20 s at the most,
+  // should neither event come); whenStyled(el) keeps el hidden behind an inline-styled "Loading…" until then.
   let cssLoaded=false;
-  function css(){
-    let link=document.getElementById('fm-communications-css');
+  const cssSource=new URL(document.currentScript?.src || `${location.origin}/libraries/apps/comms/communications-ui.js`);
+  function sheet(id,file){
+    let link=document.getElementById(id);
     if (!link) {
-      link = document.createElement('link'); link.id='fm-communications-css'; link.rel='stylesheet';
-      const source=new URL(document.currentScript?.src || `${location.origin}/libraries/apps/comms/communications-ui.js`);
-      link.href=new URL('communications.css?v=20261225-upcoming',source).href;
+      link = document.createElement('link'); link.id=id; link.rel='stylesheet';
+      link.href=new URL(file,cssSource).href;
       document.head.append(link);
-    } else if (link.sheet) return Promise.resolve(cssLoaded=true);
+    } else if (link.sheet) return null;
     return new Promise(resolve=>{
-      const done=()=>{cssLoaded=true;clearTimeout(timer);resolve(true);};
+      const done=()=>{clearTimeout(timer);resolve(true);};
       const timer=setTimeout(done,20000);
       link.addEventListener('load',done,{once:true});link.addEventListener('error',done,{once:true});
     });
+  }
+  function css(){
+    const waits=[sheet('fm-communications-css','communications.css?v=20261228-gp749'),sheet('fm-call-views-css','call-views.css?v=20261228-gp749')].filter(Boolean);
+    if(!waits.length)return Promise.resolve(cssLoaded=true);
+    return Promise.all(waits).then(()=>cssLoaded=true);
   }
   const cssReady=css();
   const loadingHtml=()=>`<div data-fmcm-css-wait role="status" style="display:flex;align-items:center;justify-content:center;gap:12px;min-height:160px;padding:24px;color:#475467;font:inherit;font-size:14px;font-weight:500"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("comms","m_d2da77452877dd","Loading…") ?? "Loading…")}</span></div>`;
@@ -54,14 +59,19 @@
     const el=document.createElement('dialog');el.className='fmcm-dialog';
     el.innerHTML=`<form><header><h2>${String(esc(title))}</h2><button type="button" data-close aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_3742924668fb10","Close") ?? "Close")}">${String(icon('xmark'))}</button></header><div class="fmcm-form-body">${String(content)}<p class="fmcm-error" role="alert" hidden></p></div><footer><button type="button" data-close>${(globalThis.PlatformLanguage?.htmlText("comms","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>${String(onSubmit?`<button class="fmcm-primary" type="submit">${esc(options.submit||'Save')}</button>`:'')}</footer></form>`;
     const before=document.activeElement;document.body.append(el);el.showModal();
-    const close=()=>{el.close();el.remove();before?.focus?.();};
+    // It leaves the way it came in, whoever closes it: el.close() (and the el.remove() callers pair with it) plays the exit.
+    const shut=HTMLDialogElement.prototype.close.bind(el),drop=Element.prototype.remove.bind(el);let leaving=false;
+    const close=()=>{if(leaving)return;leaving=true;const done=()=>{shut();drop();before?.focus?.({preventScroll:true});};
+      if(!cssLoaded||matchMedia('(prefers-reduced-motion: reduce)').matches)return done();
+      el.classList.add('is-closing');el.inert=true;setTimeout(done,150);};
+    el.close=close;el.remove=close;
     el.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);
     el.addEventListener('cancel',event=>{event.preventDefault();close();});
     el.querySelector('form').onsubmit=async event=>{
       event.preventDefault();if(!onSubmit)return;
-      const button=el.querySelector('[type=submit]'), error=el.querySelector('[role=alert]');button.disabled=true;error.hidden=true;
+      const button=el.querySelector('[type=submit]'), error=el.querySelector('[role=alert]');button.disabled=true;button.setAttribute('aria-busy','true');error.hidden=true;
       try { await onSubmit(Object.fromEntries(new FormData(event.target)),el);close(); }
-      catch(err){error.textContent=err.message;error.hidden=false;button.disabled=false;}
+      catch(err){error.textContent=err.message;error.hidden=false;button.disabled=false;button.removeAttribute('aria-busy');}
     };
     return el;
   }

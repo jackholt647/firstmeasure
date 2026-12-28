@@ -61,11 +61,40 @@ test('reputation onboarding collects details, signs authorization, reports appro
  for(const key of ['organization_contact','billing_contact'])for(const [k,v]of Object.entries({first_name:'Jane',last_name:'Example',email:'jane@example.test',phone_number:'+12025550100',...(key==='organization_contact'?{job_title:'Owner'}:{})}))await page.locator(`[name="${key}.${k}"]`).fill(v);
  for(const key of ['organization_physical_address','billing_address'])for(const [k,v]of Object.entries({street_address:'100 Test St',city:'Seattle',administrative_area:'WA',postal_code:'98101'}))await page.locator(`[name="${key}.${k}"]`).fill(v);
  await page.getByRole('button',{name:'Save business details',exact:true}).click();await page.getByLabel('Federal EIN (for example, 12-3456789)',{exact:true}).fill('12-3456789');await page.getByRole('button',{name:'Register business with Telnyx',exact:true}).click();
- await page.getByRole('button',{name:'Download authorization',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('[data-form="rep-sign"] button:not([type])').disabled);
+ await page.getByRole('button',{name:'Download authorization',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-form="rep-sign"] button:not([type])')?.disabled===false);
  await page.getByLabel('Authorized signer’s full name',{exact:true}).fill('Jane Example');const canvas=page.locator('[data-signature]');await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox();await page.mouse.move(box.x+20,box.y+40);await page.mouse.down();await page.mouse.move(box.x+100,box.y+65,{steps:8});await page.mouse.up();
  await page.getByText('I reviewed the authorization and am authorized to sign for this business.',{exact:true}).click();await page.getByText('I accept the Telnyx reputation-service terms and authorize carrier activation and its fees.',{exact:true}).click();await page.getByRole('button',{name:'Submit signed authorization',exact:true}).click();await page.getByText('Business approval: pending · Authorization: pending',{exact:true}).waitFor();
  const submit=writes.find(x=>x.path.endsWith('/reputation/authorization'));assert.equal(submit.body.signer_name,'Jane Example');assert.equal(submit.body.authorized,true);assert.ok(writes.some(x=>x.path.endsWith('/authorization/render')&&x.body.signature));
  rep.settings={status:'approved',loa_status:'approved',check_frequency:'never'};await page.getByRole('button',{name:'Sync carrier results',exact:true}).click();await page.getByRole('button',{name:'Enroll number',exact:true}).click();await page.getByText('low',{exact:true}).waitFor();
  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));await mkdir(new URL('../../../output/reputation-onboarding/',import.meta.url),{recursive:true});await page.screenshot({path:new URL('../../../output/reputation-onboarding/mobile.png',import.meta.url).pathname.replace(/^\/(C:)/,'$1'),fullPage:true});assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+test('work hours: a switch and time inputs per day, several intervals, saved as the same business_hours',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ try{
+ const page=await browser.newPage({viewport:{width:1100,height:950}}),errors=[],writes=[];page.setDefaultTimeout(6000);page.on('pageerror',e=>errors.push(e.message));
+ const hours=[1,2,3,4,5].map(day=>({day,open:'08:00',close:'17:00'}));
+ const state={ok:true,can_manage:true,user_id:'alice',personal:{revision:0,schedule:{timezone:'America/Los_Angeles',business_hours:hours,holidays:['2027-07-05']}},messaging:{},people:[],departments:[],groups:[],sms_profiles:[],lines:[]};
+ await page.route('https://hours.test/**',async route=>{const r=route.request(),{pathname}=new URL(r.url());if(pathname==='/')return route.fulfill({contentType:'text/html',body:'<style>body{font-family:Arial;margin:16px}</style><div id="root"></div>'});
+  const body=r.postDataJSON();if(body)writes.push(body);await route.fulfill({contentType:'application/json',body:JSON.stringify(pathname.endsWith('/voicemail')?{ok:true,messages:[]}:body?{ok:true}:state)});});
+ await page.goto('https://hours.test');for(const file of ['audio-player/audio-player.js','apps/settings/phone.js'])await page.addScriptTag({content:await readFile(new URL('../../libraries/'+file,import.meta.url),'utf8')});
+ await page.evaluate(()=>FirstMatePhoneSettings.mount(document.querySelector('#root'),{orgId:'fixture'}));
+ const day=n=>page.locator(`[data-day="${n}"]`),save=()=>page.locator('[data-form=personal]').evaluate(form=>form.requestSubmit());
+ await day(1).waitFor();
+ assert.deepEqual(await page.locator('[data-hours-day]').evaluateAll(list=>list.map(i=>i.checked)),[false,true,true,true,true,true,false]);
+ assert.equal(await page.locator('[data-hours] input[type=time]:visible').count()>=10,true,'the shared time input');
+ // Monday in two parts; Saturday until midnight; Friday off; the closed date is swapped.
+ await day(1).locator('input[type=time]').nth(1).fill('12:00');await day(1).locator('[data-hours-add]').click();
+ assert.equal(await day(1).locator('input[type=time]').nth(2).inputValue(),'13:00');
+ await day(1).locator('input[type=time]').nth(2).fill('11:00');await save();await page.getByText('Monday has hours that overlap.').waitFor();assert.equal(writes.length,0);
+ await day(1).locator('input[type=time]').nth(2).fill('13:00');
+ await day(6).locator('[data-hours-day]').check();await day(6).locator('input[type=time]').nth(0).fill('10:00');await day(6).locator('input[type=time]').nth(1).fill('00:00');
+ await day(5).locator('[data-hours-remove]').click();
+ await page.locator('[data-closed-remove]').click();await page.locator('[data-closed-add]').evaluate(input=>{input.value='2027-12-24';input.dispatchEvent(new Event('change',{bubbles:true}));});
+ for(const width of [390,360]){await page.setViewportSize({width,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`fits ${width}`);}
+ await page.waitForTimeout(200);await save();await page.waitForFunction(()=>true);for(let i=0;i<40&&!writes.length;i++)await page.waitForTimeout(50);
+ assert.deepEqual(writes[0].schedule,{timezone:'America/Los_Angeles',business_hours:[{day:1,open:'08:00',close:'12:00'},{day:1,open:'13:00',close:'17:00'},{day:2,open:'08:00',close:'17:00'},{day:3,open:'08:00',close:'17:00'},{day:4,open:'08:00',close:'17:00'},{day:6,open:'10:00',close:'24:00'}],holidays:['2027-12-24']});
+ assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

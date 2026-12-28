@@ -177,17 +177,17 @@ test('an email thread opens on the click, and a reply joins it as a sending card
 
 test('a Calls button shows it is working while what it starts is slow', () => withPage(undefined, async (page) => {
   await page.click('[data-co-tab="calls"]');
-  await page.waitForSelector('[data-action="new-call"]');
+  await page.waitForSelector('[data-act="new-call"]');
   await hold(page, 'phone.open');
-  await page.click('[data-action="new-call"]');
-  await page.waitForFunction(() => document.querySelector('[data-action="new-call"]').getAttribute('aria-busy') === 'true');
-  assert.equal(await page.locator('[data-action="new-call"]').isDisabled(), true);
+  await page.click('[data-act="new-call"]');
+  await page.waitForFunction(() => document.querySelector('[data-act="new-call"]').getAttribute('aria-busy') === 'true');
+  assert.equal(await page.locator('[data-act="new-call"]').isDisabled(), true);
   await release(page, 'phone.open', true);
-  await page.waitForFunction(() => !document.querySelector('[data-action="new-call"]').hasAttribute('aria-busy'));
-  // Choosing a call moves its pane in at once, and its details fade in over "Loading call…".
-  await page.click('[data-action="select-call"]');
-  await page.waitForSelector('[data-call-detail].fmco-enter');
-  await page.waitForSelector('[data-call-detail] .fmco-call-facts');
+  await page.waitForFunction(() => !document.querySelector('[data-act="new-call"]').hasAttribute('aria-busy'));
+  // Choosing a call opens its pane at once, with a skeleton until its details are here.
+  await page.click('[data-call-list] [data-act="select"]');
+  assert.equal(await page.locator('[data-call-detail] [data-one]').count(), 1);
+  await page.waitForSelector('[data-call-detail] .fmcv-call-top');
 }));
 
 test('motion has a reduced-motion fallback', () => {

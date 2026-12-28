@@ -52,6 +52,7 @@ const SHIPPED: Record<string, Record<string, string>> = {
   "crew_job.actions": {},
   "project.overview.actions": {},
   "crm.view.header": { new_contact: "button" },
+  "comms.lists.toolbar": { start: "button", mode: "button", add: "button", edit: "button" },
   "payroll.header.end": { attention: "button", export: "button", settings: "button" }
 };
 

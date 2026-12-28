@@ -256,6 +256,24 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
       item_classes: { attention: "fmp-btn warn collapse", export: "fmp-btn collapse", settings: "fmp-icon-btn" }
     }
   },
+  // ---- Communications (docs/architecture/communications-calls.md) ---------------------------------------------------
+  {
+    // Call lists' toolbar (libraries/apps/comms/workspace.js mountLists), after the list picker: Start calling (Next,
+    // Pause), how it dials, Add person and Edit list. It has the width the toolbar has left: on a phone the dialing mode is
+    // an icon and the rest is in More.
+    id: "comms.lists.toolbar",
+    style: "section_toolbar",
+    side: "start",
+    app: "portal.chat",
+    label: { key: "comms.slot_lists_toolbar", fallback: "Call list buttons" },
+    context: ["app"],
+    context_fields: {
+      "comms.ready": { type: "number", label: { key: "comms.slot_ctx_ready", fallback: "How many people are ready to call" } },
+      "comms.calling": { type: "boolean", label: { key: "comms.slot_ctx_calling", fallback: "FirstMate calling is on and set up" } }
+    },
+    overlay: "organization",
+    overflow: "more_menu"
+  },
   // ---- The job view and the Overview (docs/architecture/project-overview.md "Buttons") ------------------------------
   {
     // The field app's job view (apps/crew/job-layout.js): drawn where the layout's `buttons` tile is. No buttons until an

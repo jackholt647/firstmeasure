@@ -1,7 +1,7 @@
 {
   "files": 493,
   "namespaces": 137,
-  "messages": 21560,
+  "messages": 21689,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -265,9 +265,9 @@
     {
       "file": "public/libraries/apps/comms/calling-runtime.js",
       "namespace": "comms",
-      "references": 46,
-      "candidates": 36,
-      "edits": 23
+      "references": 42,
+      "candidates": 25,
+      "edits": 20
     },
     {
       "file": "public/libraries/apps/comms/communications-ui.js",
@@ -307,9 +307,9 @@
     {
       "file": "public/libraries/apps/comms/workspace.js",
       "namespace": "comms",
-      "references": 88,
-      "candidates": 90,
-      "edits": 54
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/contacts/app.js",
@@ -1281,8 +1281,8 @@
       "file": "public/libraries/apps/settings/phone.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 111,
-      "edits": 50
+      "candidates": 118,
+      "edits": 52
     },
     {
       "file": "public/libraries/apps/settings/platform-billing.js",

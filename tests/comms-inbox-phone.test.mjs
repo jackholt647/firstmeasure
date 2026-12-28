@@ -26,7 +26,7 @@ test('no agent of its own: no Ask AI button, no comms agent thread, the page ass
 
 test('phone: Communications tabs hide the header search; the inbox has its own search and a status picker', () => {
   assert.match(workspace, /Portal\.topbar\?\.hidePhoneSearch\?\.\(tab\)/);
-  assert.match(workspace, /if\(!options\.projectId\)hideHeaderSearch\(options\.standalone\?`chat\.\$\{options\.standalone\}`:'chat'\)/);
+  assert.match(workspace, /if\(options\.projectId\)return mountCalls\(root,options\);\s*hideHeaderSearch\(options\.standalone\?`chat\.\$\{options\.standalone\}`:'chat'\)/);
   assert.match(chat, /<input type="search" data-inbox-search/);
   assert.match(chat, /<select class="fmchat-filter-select" data-filter-select/);
   assert.match(chat, /commsApi\(\)\.search\(orgId\(\), \{ q: query/);

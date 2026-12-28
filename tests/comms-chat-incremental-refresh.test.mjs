@@ -25,24 +25,13 @@ function body(source, name){
   return next < 0 ? source.slice(start) : source.slice(start, start + 1 + next);
 }
 
-test('Communications workspace: every view is patched, keyed by row', () => {
+test('Communications calls: every view is patched, keyed by row, and a refresh that fails keeps what is drawn', () => {
   assert.match(body(workspace, 'paint'), /PlatformUI\?\.patchChildren/);
   assert.match(body(workspace, 'paint'), /key:node=>node\.dataset\?\.row/);
-  const render = body(workspace, 'render');
-  assert.doesNotMatch(render, /state\.host\.innerHTML/, 'render patches the view');
-  assert.match(render, /paint\(state\.host,listsToolbar\(\)/);
-  assert.doesNotMatch(body(workspace, 'renderCenter'), /state\.host\.innerHTML/);
-  assert.match(body(workspace, 'projectCalls'), /paint\(column,list\)/);
-  for (const row of ['fmcc-history-row', 'fmcc-lead', 'fmcc-agent', 'fmcc-manager-list', 'fmcm-list-card', 'fmcm-list-item fmcm-call-row', 'fmco-call-row']) {
-    assert.match(workspace, new RegExp(`${row}[^>]*data-row=`), row);
-  }
-});
-
-test('Communications workspace: a silent refresh shows no busy state and keeps the view on an error', () => {
-  const load = body(workspace, 'load');
-  assert.match(load, /if\(!silent\)state\.host\.setAttribute\('aria-busy','true'\)/);
-  assert.match(load, /if\(silent&&!state\.host\.querySelector\(':scope>\.fmcm-empty'\)\)return;/);
-  assert.match(body(workspace, 'updatePhone'), /button\.dataset\.phoneStatus!==\(phone\.takingCalls\?'available':'off'\)\)button\.outerHTML=/, 'the phone button is redrawn only when it changes');
+  // The one place that may write a list whole is paint's fallback; the views below only paint.
+  for (const view of ['mountLists', 'mountManager', 'mountCall', 'mountCalls']) assert.doesNotMatch(body(workspace, view), /(people|list|body|rail)\.innerHTML=/, view);
+  assert.equal(workspace.match(/if\(!state\.loaded\)draw\(\);/g).length, 3, 'lists, manager and calls show an error only before they have loaded');
+  assert.match(workspace, /if\(quiet&&before===JSON\.stringify\(\[state\.call,state\.artifacts\]\)\)return;/, 'an unchanged call is not drawn again');
 });
 
 test('project Comms tab: the poll patches rows by id and compares the overview by what it draws', () => {
@@ -74,9 +63,6 @@ test('calling runtime: the call panel is patched, and polls and phone updates re
   assert.match(body(runtime, 'render'), /paintPanel\(el,`<header class="fmcp-header">/);
   assert.match(body(runtime, 'paintPanel'), /patch\(el,html\)/);
   assert.match(runtime, /data-flow-slot data-patch-opaque/, 'the script player keeps its slot');
-  const poll = body(runtime, 'poll');
-  assert.match(poll, /const drawn=analysisMarkup\(\);state\.analysis=analysis;if\(analysisMarkup\(\)!==drawn\)render\(\);/);
-  assert.doesNotMatch(poll, /state\.analysis=analysis;render\(\);/);
   assert.match(runtime, /else if\(state\.call&&state\.drawnSdk!==sdkKey\(\)\)render\(\);/, 'a callUpdate redraws only a drawn change');
   assert.doesNotMatch(runtime, /else if\(state\.call\)render\(\);/);
 });

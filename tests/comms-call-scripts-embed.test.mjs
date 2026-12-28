@@ -12,17 +12,17 @@ const css = read('comms/communications.css');
 
 test("Communications' tag rules do not reach the embedded call scripts", () => {
   const leaks = [];
-  for (const match of css.matchAll(/(?<![\w-])\.fmcm (button|input|select|textarea|table|th|td|tbody|:focus-visible)(?![\w-])([^,{]*)/g)) {
-    if (!match[2].startsWith(':where(:not(.fmcm-scripts *))')) leaks.push(match[0]);
+  for (const match of css.matchAll(/(?<![\w-])\.fmcm (button|input|select|textarea|table|th|td|tbody|:focus-visible)(?![\w-])([^{]*)/g)) {
+    if (!match[2].startsWith(':where(:not(.fmcv-scripts *,.fmcv *))')) leaks.push(match[0]);
   }
-  assert.deepEqual(leaks, [], 'scope each with :where(:not(.fmcm-scripts *)) so it keeps its specificity');
-  assert.match(css, /\.fmcm-scripts\{font-size:16px;line-height:normal\}/);
+  assert.deepEqual(leaks, [], 'scope each with :where(:not(.fmcv-scripts *,.fmcv *)) so it keeps its specificity');
+  assert.match(read('comms/call-views.css'), /\.fmcv-scripts\{font-size:16px;line-height:normal;/);
 });
 
 test('an open call script has the whole space, the header included', () => {
-  assert.match(css, /\.fmcm\.is-script-open>:not\(\.fmcm-scripts\)\{display:none!important\}/);
+  assert.match(css, /\.fmcm\.is-script-open>:is\(\[data-app-header\],app-tab-strip\)\{display:none!important\}/);
   const workspace = read('comms/workspace.js');
-  assert.match(workspace, /embed:\{collection:'call_script',[\s\S]{0,400}onEditing\(open\)/);
+  assert.match(workspace, /embed:\{collection:'call_script',onEditing:value=>options\.onEditing\?\.\(!!value\)/);
   const studio = read('documents/studio.js');
   assert.match(studio, /if \(scriptsOnly\) embed\.onEditing\?\.\(true\)/);
   assert.match(studio, /if \(scriptsOnly\) embed\.onEditing\?\.\(false\)/);
