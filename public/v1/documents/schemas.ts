@@ -37,6 +37,10 @@ export type FMDocModelApi = {
   horizontalPositionToLeft: (position: unknown, parentWidthPx: number, itemWidthPx: number) => number;
   horizontalPositionFromLeft: (leftPx: number, itemWidthPx: number, parentWidthPx: number, options?: unknown) => { unit: "percent" | "px"; anchor: "left" | "center" | "right"; value: number };
   normalizeViewHorizontalPositions: <T extends JsonObject>(doc: T, options?: { parent_width_pt?: number }) => T;
+  /** A view section's version for computers, and its own phone version when it has one. */
+  desktopViewSection: (doc: JsonObject, section: unknown) => JsonObject | null;
+  mobileViewSection: (doc: JsonObject, desktop: unknown) => JsonObject | null;
+  createMobileViewSection: (section: JsonObject, options?: { magic?: boolean; parent_width_pt?: number }) => JsonObject | null;
   applyOverrides: (definition: JsonObject, ops: unknown[]) => { document: JsonObject; applied: number; skipped: unknown[] };
   overrideItemId: (op: unknown) => string;
   withOverrideIds: (ops: unknown[]) => JsonObject[];

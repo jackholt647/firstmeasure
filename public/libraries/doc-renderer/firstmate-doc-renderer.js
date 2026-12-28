@@ -1683,7 +1683,12 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         td.style.verticalAlign = props.cell_valign || "top";
         if (cell && Number(cell.colspan) > 1) td.colSpan = Number(cell.colspan);
         if (cell && cell.fill) td.style.backgroundColor = String(cell.fill);
-        if (Array.isArray(cell.blocks)) {
+        if (cell && cell.total === "sum") {
+          // Adds up its column whenever it is drawn (FMDocModel.tableColumnTotal).
+          td.setAttribute("data-cell-total", "sum");
+          td.style.fontWeight = "700";
+          td.textContent = model().tableColumnTotal(props, rowIndex, cellIndex);
+        } else if (Array.isArray(cell.blocks)) {
           renderTextBlocks(td, { props: { blocks: cell.blocks }, style: node.style || {} }, rctx);
         } else {
           td.textContent = cleanText(cell.text !== undefined ? cell.text : cell);

@@ -607,7 +607,14 @@ const isAgentic = (run: AgentRun) => !!parseAgenticSubject(cleanText(run.scratch
 export const withoutDashes = (text: string) => text.replace(/(\d)[ \t]*[\u2013\u2014][ \t]*(?=\d)/g, "$1-").replace(/^([ \t]*)[\u2013\u2014]+[ \t]*/gm, "$1")
   .replace(/[ \t]*[\u2013\u2014]+[ \t]*(?=[.,;:!?)]|$)/gm, "").replace(/[ \t]*[\u2013\u2014]+[ \t]*/g, ", ");
 /** An agentic flow's reply carries no em or en dashes (GP-371). */
-export const agenticFlowFinishReply = (run: AgentRun, text: string) => isAgentic(run) ? withoutDashes(text) : text;
+export const agenticFlowFinishReply = (run: AgentRun, text: string): string | Promise<string> => {
+  if (!isAgentic(run)) return text;
+  const finish = FINISHES.get(parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId))?.flowId || "");
+  return finish ? finish(run).catch((error) => { console.warn("[agentic-flow] finishing the reply failed", error); }).then(() => withoutDashes(text)) : withoutDashes(text);
+};
+/** What a domain does once the reply is written (flows/editor-assistant.ts: the ideas that fit the record now). */
+const FINISHES = new Map<string, (run: AgentRun) => Promise<void>>();
+export function registerAgenticFinish(flowId: string, finish: (run: AgentRun) => Promise<void>) { FINISHES.set(flowId, finish); }
 /** The conversation's flow when it ensures a project (GP-342), else null. */
 async function projectFlowOf(run: AgentRun) {
   const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));

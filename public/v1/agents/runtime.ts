@@ -452,7 +452,7 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
       ...(turn.signal ? { signal: turn.signal } : {})
     });
   let finalText = loopError ? "" : loopText;
-  if (finalText && definition.finishReply) finalText = definition.finishReply(run, finalText);
+  if (finalText && definition.finishReply) finalText = await definition.finishReply(run, finalText);
 
   const failed = loopError !== "" || (reported ? reported.status === "failed" : false);
   let reverted: string[] = [];

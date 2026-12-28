@@ -200,6 +200,7 @@ const openingLine = z.object({
   /** An upload offer under the line (as the Ops configuration's "Attach my material sheet"): the file goes to the agent with `message`. */
   upload: z.object({ label: z.string().trim().min(1).max(80), accept: z.string().trim().max(200).optional(), message: z.string().trim().min(1).max(600) }).strict().optional()
 }).strict();
+const editorWhen = conditions.optional();
 export const agentSchema = z.object({
   /** The header's title ("Generate Proposal"); default: the flow's name. */
   title: z.string().trim().max(80).optional(),
@@ -233,6 +234,19 @@ export const agentSchema = z.object({
    * each, GP-680's notification settings, `call_script`: one per call script, GP-706's call script workspace, `workflow`: one per document workflow, GP-709's workflow workspace, `web_page`: one per website or portal page, the page workspace, websites/page-flow.ts, or `none`:
    * one only).
    */
+  /**
+   * Beside a visual editor (flows/editor-assistant.ts): what fits the record that is open. `when` is a condition
+   * (work/conditions.ts) over what the editor says is in it (its facts: docs/architecture/visual-editors.md); {name} in
+   * a text is the record's name.
+   */
+  editor: z.object({
+    /** The first line whose `when` fits is said; none fits: `opening`. */
+    opening: z.array(z.object({ when: editorWhen, content: z.string().trim().min(1).max(600), suggested_replies: z.array(z.string().trim().min(1).max(60)).max(4).optional(), composer_placeholder: z.string().trim().max(80).optional() }).strict()).max(8).default([]),
+    /** What is said when the conversation is opened again. */
+    reopen: z.string().trim().max(300).optional(),
+    /** Things to do to this one, best first: the first few that fit are offered, again after every change. */
+    suggestions: z.array(z.object({ say: z.string().trim().min(1).max(60), when: editorWhen }).strict()).max(80).default([])
+  }).strict().optional(),
   subject: z.enum(["document", "project", "form", "theme", "template", "call_script", "workflow", "web_page", "automation", "blast", "connection", "person", "none"]).default("none")
 }).strict();
 export type AgenticFlowAgent = z.infer<typeof agentSchema>;

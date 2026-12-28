@@ -11,12 +11,13 @@
 import { panelEnvelope } from "../agents/panels.js";
 import { authorizePanelWidget } from "../agents/platform_tools.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
-import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, truncateJson, type JsonObject } from "../agents/util.js";
+import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../agents/util.js";
 import { pushWidgetRender } from "../flows/agentic.js";
+import { noteChange, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { can, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
-import { applyLayoutChanges, documentPageImages, find, LAYOUT_OPS, layoutChanges, outline, paragraphBlocks, replaceInBlocks, stylesInUse } from "./editing-assistant.js";
+import { applyLayoutChanges, applyTextEdits, documentPageImages, fullDefinition, LAYOUT_OPS, layoutChanges, outline, stylesInUse } from "./editing-assistant.js";
 import { ensureDefaultDocumentAssets } from "./library-copies.js";
 import { FMDocModel } from "./schemas.js";
 import { listDocumentTemplates } from "./storage.js";
@@ -55,13 +56,13 @@ function tool(name: string, description: string, properties: JsonObject, require
   return {
     name,
     description,
-    parameters: { type: "object", properties, required, additionalProperties: false },
+    parameters: { type: "object", properties: write ? summarized(properties) : properties, required, additionalProperties: false },
     permission: TEMPLATE_EDIT_PERMISSION,
     ...(write ? { gate: (run: AgentRun) => run.settings.allow_actions === false || run.scratch.actionsAllowed === false ? "Assistant actions are disabled." : true as const } : { publication: { effect: "read" as const } }),
     async execute(run, args, key) {
       try {
         if (run.ctx && !(await can(run.ctx, DOCUMENT_CAPABILITIES.studio).catch(() => false))) return toolError("Editing document templates is not available to this user.");
-        return await execute(run, args, key);
+        return await execute(run, write ? takeSummary(run, args) : args, key);
       } catch (error) {
         return toolError(errorMessage(error));
       }
@@ -96,10 +97,19 @@ async function themeArg(run: AgentRun, value: unknown) {
   return { id: found.id, name: found.name };
 }
 
+const UNDO_KIND = "document_template";
+registerEditorRestore(UNDO_KIND, async (run, templateId, definition) => {
+  const { revision } = await readTemplateForEditing(run.orgId, templateId);
+  await save(run, templateId, definition, revision, "");
+  return { revision };
+});
+
 /** Saves what a tool changed as the template's draft, on the revision it read: a person's save in between wins. */
 async function save(run: AgentRun, templateId: string, definition: JsonObject, revision: number, note: string) {
-  await saveTemplateDraft(auth(run), templateId, definition, { expected_revision: revision || undefined });
-  run.changeLog.push(note);
+  const before = (await readTemplateForEditing(run.orgId, templateId)).definition, offer = undoing(run, UNDO_KIND, templateId, revision);
+  const saved = await saveTemplateDraft(auth(run), templateId, definition, { expected_revision: revision || undefined });
+  await rememberEdit(run, UNDO_KIND, templateId, before, saved.revision, offer);
+  noteChange(run, note);
   return { ok: true, template_id: templateId, published: false, note: "Saved as the template's draft; the open editor shows it. Documents use it once it is published." };
 }
 
@@ -129,7 +139,7 @@ export const documentTemplateEditingTools: AgentTool[] = [
       params: asObject(definition.params), outputs: asObject(definition.outputs),
       ...stylesInUse(definition),
       pages: outline(definition, definition),
-      ...(cleanText(args.detail) === "full" ? { definition: JSON.parse(truncateJson(definition, 70_000)) } : {})
+      ...(cleanText(args.detail) === "full" ? fullDefinition(definition) : {})
     };
   }),
   tool("document_template_view", "Look at a document template's pages (its unpublished draft included) as pictures, drawn exactly as a PDF is, with a sample job in it: sample lines, photos, payments and totals, none of which are in the template (up to 4 pages per call). Look after every visual change.", { template: templateProp, pages: { type: "array", items: { type: "integer" }, description: "Page numbers (1-based). Default: the first 4." }, theme: { ...themeProp, description: `Look at it in this theme instead of its own, without changing it. ${themeProp.description}` } }, [], false, async (run, args) => {
@@ -148,21 +158,7 @@ export const documentTemplateEditingTools: AgentTool[] = [
     const templateId = await templateArg(run, args);
     const { definition: stored, revision } = await readTemplateForEditing(run.orgId, templateId);
     const definition = FMDocModel.deepClone(stored);
-    const edits = asArray(args.edits).map(asObject).slice(0, 40);
-    if (!edits.length) return toolError("Say what to change.");
-    for (const edit of edits) {
-      const nodeId = cleanText(edit.node_id), node = find(definition, nodeId)?.node;
-      if (!node || cleanText(node.type) !== "text") return toolError(`${nodeId} is not a text node of this template. Nothing was saved.`);
-      const props = asObject(node.props), current = asArray(props.blocks).map(asObject);
-      if (cleanText(edit.find)) {
-        const replaced = replaceInBlocks(current, String(edit.find), String(edit.replace ?? ""));
-        if (!replaced.count) return toolError(`"${cleanText(edit.find)}" is not in ${nodeId} as written (it may be split by styling: use text). Nothing was saved.`);
-        node.props = { ...props, blocks: replaced.blocks };
-      } else if (edit.text !== undefined) {
-        const { text: _text, bind: _bind, binding: _binding, ...runStyle } = asObject(asArray(current[0]?.runs)[0]);
-        node.props = { ...props, blocks: paragraphBlocks(String(edit.text), node).map((block) => ({ ...block, runs: block.runs.map((entry) => ({ ...runStyle, ...entry })) })) };
-      } else return toolError("Each edit needs find and replace, or text.");
-    }
+    applyTextEdits(definition, asArray(args.edits));
     return await save(run, templateId, definition, revision, "Changed a document template's wording.");
   }),
   tool("document_template_layout", `Change a document template's layout. Changes apply in order; node ids come from document_template_read (new nodes' ids are returned). Ops:

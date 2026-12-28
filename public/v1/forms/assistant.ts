@@ -10,12 +10,15 @@ import { panelEnvelope } from "../agents/panels.js";
 import { authorizePanelWidget } from "../agents/platform_tools.js";
 import { createAgentThread, getAgentsDatabase } from "../agents/storage.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
-import { asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../agents/util.js";
+import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../agents/util.js";
 import { hasPermission, requireCapability, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
+import { env } from "../src/config/env.js";
+import { noteChange, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { compileFormModule } from "./compile.js";
-import { formDefinitionSchema } from "./contracts.js";
-import { createForm, formInsights, formsContext, getForm, listForms, priceDraft, publishForm, updateForm } from "./service.js";
+import { formDefinitionSchema, type FormDefinition } from "./contracts.js";
+import { applyFormChanges, FORM_CHANGES_GUIDE, formChangesProp, formProblems } from "./form-edits.js";
+import { createForm, duplicateForm, formInsights, formsContext, getForm, listForms, listFormSubmissions, priceDraft, publishForm, updateForm } from "./service.js";
 // The form builder (GP-584): the agentic workspace about one form, with the form's widgets beside the conversation.
 import { FORM_BUILD_SUBJECT } from "./form-flow.js";
 
@@ -51,6 +54,7 @@ Pricing: { currency, quantity: { param, label, unit, fallback, waste_percent }, 
 - quantity.param is the answer path that sets the size of the job (a number block's param, or a measured value such as "measurement.roof_area_sqft"). Leave it "" for flat prices.
 - options: [{ id, label, description, low_rate, high_rate, flat_low, flat_high, minimum, visible_when }]. Each option's range is (flat + quantity x rate), low to high. With a quantity use the rates; for flat pricing use flat_low and flat_high.
 - adjustments: [{ id, label, percent, when }] raise or lower every option by a percentage when their conditions match, e.g. +15 for a rush timeline.
+- Branching: visible_when on a step or a block, on an earlier question. A form that goes different ways asks the deciding question first; each way is a step of its own shown for one of its choices ([{ param: "service", op: "eq", value: "repair" }]), and what everyone is asked (contact details) comes after without a condition. Up to 20 steps.
 - Never invent prices. If the user has not given rates, ask for them, or use clearly round placeholder numbers and say plainly that they are placeholders to replace.
 
 Building well:
@@ -60,7 +64,7 @@ Building well:
 - An estimate form should end with a consent block and collect an email, since the estimate is emailed.`;
 
 export const formsInstructions = `## Website forms
-Companies build website forms (lead capture, appointment booking, instant estimates) in Templates › Forms, and you can build and edit them from any conversation. Use forms_list to find a form and forms_get to read it. Before your first edit in a conversation call forms_building_blocks for the definition format and the blocks, appointment types and measurements this company can use. Change a form with forms_save, always submitting the COMPLETE definition built from the current one and keeping existing ids and answer keys stable. forms_save changes the draft only; visitors see it after forms_publish, which you call only when the user asks to publish. After changing pricing, check it with forms_test_estimate. Use forms_show to put the live preview or the submissions view beside the conversation. Describe changes in plain language, never as JSON or field names.`;
+Companies build website forms (lead capture, appointment booking, instant estimates) in Templates › Forms, and you can build and edit them from any conversation. Use forms_list to find a form and forms_get to read it. Change it with forms_change: each change names one step, question, choice or price by its id and leaves the rest alone. forms_building_blocks has the blocks, appointment types and measurements this company can use; call it before adding an appointment, a measurement or an estimate. forms_save replaces the whole definition, only to build a form from nothing. Changes are the draft; visitors see them after forms_publish, which you call only when the user asks to publish. After changing pricing, check it with forms_test_estimate. forms_settings pauses a form, limits the websites that may show it, renames it and has its link and embed code; forms_duplicate copies one; forms_submissions has what people sent. Use forms_show to put the live preview or the submissions view beside the conversation. Describe changes in plain language, never as JSON or field names.`;
 
 function auth(run: AgentRun): PlatformAuthContext {
   if (!run.ctx) throw forbidden("forms_user", "A signed-in user is required to work with forms.");
@@ -99,6 +103,19 @@ function tool(name: string, description: string, properties: JsonObject, require
 }
 
 const string = { type: "string" };
+const UNDO_KIND = "form";
+/** Saves a form's draft on the revision it was read at: a person's save in between wins, and the reply's Undo puts it back. */
+async function save(run: AgentRun, form: Form, definition: FormDefinition, note: string, name = "") {
+  const offer = undoing(run, UNDO_KIND, form.id, form.revision);
+  const saved = await updateForm(auth(run), form.id, { definition, ...(name ? { name } : {}), expected_revision: form.revision });
+  await rememberEdit(run, UNDO_KIND, form.id, form.definition as unknown as JsonObject, saved.revision, offer);
+  noteChange(run, note);
+  return saved;
+}
+registerEditorRestore(UNDO_KIND, async (run, formId, definition) => ({ revision: (await save(run, await getForm(auth(run), formId), definition as unknown as FormDefinition, "")).revision }));
+/** Where a published form is: its own page, and what goes on a website. */
+const placesOf = (form: Form) => form.public_key ? { link: `${env.publicBaseUrl}/libraries/forms-embed/form.html?k=${encodeURIComponent(form.public_key)}`, embed_code: `<script src="${env.publicBaseUrl}/libraries/forms-embed/firstmate-forms-embed.js" data-form="${form.public_key}"></script>` } : { link: "", note: "Its link and embed code exist once it is published." };
+type Form = Awaited<ReturnType<typeof getForm>>;
 const summary = (form: Awaited<ReturnType<typeof getForm>>) => ({ form_id: form.id, name: form.name, status: form.status, has_unpublished_changes: form.has_unpublished_changes, features: form.features, submissions: form.submissions.count });
 
 export const formsTools: AgentTool[] = [
@@ -115,22 +132,52 @@ export const formsTools: AgentTool[] = [
   }),
   tool("forms_get", "Read one form: its full draft definition, status and whether the draft differs from what visitors see.", { form_id: string }, ["form_id"], false, async (run, args) => {
     const form = await getForm(auth(run), cleanText(args.form_id));
-    return { ...summary(form), definition: form.definition };
+    const problems = formProblems(form.definition);
+    return { ...summary(form), definition: form.definition, ...(problems.length ? { still_to_finish: problems } : {}) };
   }),
-  tool("forms_create", "Create a new draft form from a starting template (see forms_building_blocks; use \"blank\" to start empty). Returns its id and definition to edit with forms_save.", { name: string, template: string }, ["name"], true, async (run, args) => {
+  tool("forms_change", `Change a form's draft: its steps, questions, choices, prices, look and wording. Changes apply in order; ids come from forms_get (new ones are returned). Everything you do not name stays as it is. Ops:
+${FORM_CHANGES_GUIDE}`, summarized({ form_id: string, changes: formChangesProp }), ["form_id", "changes"], true, async (run, given) => {
+    const args = takeSummary(run, given), form = await getForm(auth(run), cleanText(args.form_id));
+    const { definition, created, unfinished } = applyFormChanges(form.definition, asArray(args.changes).map(asObject).slice(0, 60));
+    if (!unfinished.length) compileFormModule("Form", definition);
+    const saved = await save(run, form, definition, `Updated the form "${form.name}".`);
+    await present(run, form.id, form.name, "preview");
+    return { ok: true, ...summary(saved), ...(created.length ? { new_ids: created } : {}), ...(unfinished.length ? { still_to_finish: unfinished } : {}) };
+  }),
+  tool("forms_create", "Create a new draft form from a starting template (see forms_building_blocks; use \"blank\" to start empty). Returns its id and definition to edit with forms_change.", { name: string, template: string }, ["name"], true, async (run, args) => {
     const form = await createForm(auth(run), { name: cleanText(args.name), template: cleanText(args.template) || "blank" });
-    run.changeLog.push(`Created the form "${form.name}".`);
+    noteChange(run, `Created the form "${form.name}".`);
     await present(run, form.id, form.name, "preview");
     return { ...summary(form), definition: form.definition };
   }),
-  tool("forms_save", "Validate and save a COMPLETE replacement definition as the form's draft. Start from forms_get and submit the whole definition, never a fragment. Returns validation errors to fix when the form would not be publishable. Visitors are unaffected until the form is published.", { form_id: string, definition: { type: "string", description: "The full form definition as a JSON string." }, name: { type: "string", description: "Optional new name for the form." }, change_note: { type: "string", description: "One plain-language sentence describing the change." } }, ["form_id", "definition"], true, async (run, args) => {
-    const parsed = formDefinitionSchema.safeParse(parseJsonArg(args.definition, "definition"));
-    if (!parsed.success) return { ok: false, errors: parsed.error.issues.slice(0, 14).map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`) };
+  tool("forms_save", "Replace a form's whole draft definition, to build a form from nothing or rebuild it entirely; forms_change is for every smaller change. Start from forms_get and submit the COMPLETE definition, never a fragment. Returns validation errors to fix when the form would not be publishable. Visitors are unaffected until the form is published.", summarized({ form_id: string, definition: { type: "string", description: "The full form definition as a JSON string." }, name: { type: "string", description: "Optional new name for the form." } }), ["form_id", "definition"], true, async (run, given) => {
+    const args = takeSummary(run, given), definition = parseJsonArg(args.definition, "definition"), parsed = formDefinitionSchema.safeParse(definition);
+    if (!parsed.success) return { ok: false, errors: formProblems(definition) };
     compileFormModule("Form", parsed.data);
-    const form = await updateForm(auth(run), cleanText(args.form_id), { definition: parsed.data, ...(cleanText(args.name) ? { name: cleanText(args.name) } : {}) });
-    run.changeLog.push(cleanText(args.change_note) || `Updated the form "${form.name}".`);
-    await present(run, form.id, form.name, "preview");
-    return { ok: true, ...summary(form) };
+    const form = await getForm(auth(run), cleanText(args.form_id)), saved = await save(run, form, parsed.data, `Updated the form "${form.name}".`, cleanText(args.name));
+    await present(run, saved.id, saved.name, "preview");
+    return { ok: true, ...summary(saved) };
+  }),
+  tool("forms_settings", "A form's name, whether it takes answers, which websites may show it, and where it is: with nothing to change it returns its link and embed code. Pausing and the websites apply right away, without publishing.", summarized({
+    form_id: string, name: string, paused: { type: "boolean" }, allowed_websites: { type: "array", items: string, description: "Domains such as example.com or *.example.com; an empty list lets every website show it." }
+  }), ["form_id"], true, async (run, given) => {
+    const args = takeSummary(run, given), form = await getForm(auth(run), cleanText(args.form_id));
+    const change = { ...(cleanText(args.name) ? { name: cleanText(args.name) } : {}), ...(typeof args.paused === "boolean" ? { enabled: !args.paused } : {}), ...(Array.isArray(args.allowed_websites) ? { embed: { allowed_domains: args.allowed_websites } } : {}) };
+    if (!Object.keys(change).length) return { ...summary(form), allowed_websites: form.embed.allowed_domains, ...placesOf(form) };
+    const saved = await updateForm(auth(run), form.id, { ...change, expected_revision: form.revision });
+    noteChange(run, `Changed the settings of the form "${saved.name}".`);
+    return { ok: true, ...summary(saved), allowed_websites: saved.embed.allowed_domains, ...placesOf(saved) };
+  }),
+  tool("forms_duplicate", "Copy a form: a new draft with the same questions, prices and look, its own name and nothing submitted yet.", { form_id: string, name: string }, ["form_id"], true, async (run, args) => {
+    const ctx = auth(run);
+    let copy = await duplicateForm(ctx, cleanText(args.form_id));
+    if (cleanText(args.name)) copy = await updateForm(ctx, copy.id, { name: cleanText(args.name), expected_revision: copy.revision });
+    noteChange(run, `Made the form "${copy.name}".`);
+    return { ok: true, ...summary(copy) };
+  }),
+  tool("forms_submissions", "What people sent with a form, newest first: who, their answers, estimate, appointment and the project it became.", { form_id: string, limit: { type: "integer" } }, ["form_id"], false, async (run, args) => {
+    const sent = await listFormSubmissions(auth(run), cleanText(args.form_id));
+    return { count: sent.length, submissions: sent.slice(0, Math.min(40, Math.max(1, Number(args.limit) || 15))) };
   }),
   tool("forms_test_estimate", "Run a form's draft pricing against example answers and return the estimate a visitor would see. `answers` maps each block's param to an example answer; measured values go under the measurement block's param.", { form_id: string, answers: { type: "string", description: "Example answers as a JSON object string." } }, ["form_id", "answers"], false, async (run, args) => {
     const form = await getForm(auth(run), cleanText(args.form_id));
@@ -140,8 +187,8 @@ export const formsTools: AgentTool[] = [
   }),
   tool("forms_publish", "Publish the form's draft so visitors see it. Only when the user asks to publish or go live.", { form_id: string }, ["form_id"], true, async (run, args) => {
     const form = await publishForm(auth(run), cleanText(args.form_id));
-    run.changeLog.push(`Published the form "${form.name}".`);
-    return { ok: true, ...summary(form) };
+    noteChange(run, `Published the form "${form.name}".`);
+    return { ok: true, ...summary(form), ...placesOf(form) };
   }),
   tool("forms_insights", "How a form is performing: views, starts, submissions and completion rate, how far visitors get step by step, how each question is answered, average estimates, bookings and the most recent submissions.", { form_id: string }, ["form_id"], false, async (run, args) => {
     const insights = await formInsights(auth(run), cleanText(args.form_id));

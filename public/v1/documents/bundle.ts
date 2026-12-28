@@ -32,7 +32,7 @@ function text(value: unknown) {
 }
 
 /** A copy of `value` whose media references hold the picture itself (a data URI) instead of an id. */
-async function inlineMedia(orgId: string, value: unknown, missing: Set<string>): Promise<unknown> {
+export async function inlineMedia(orgId: string, value: unknown, missing: Set<string>): Promise<unknown> {
   if (Array.isArray(value)) return await Promise.all(value.map((item) => inlineMedia(orgId, item, missing)));
   if (!value || typeof value !== "object") return value;
   const source = value as JsonObject;

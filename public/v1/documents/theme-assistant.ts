@@ -14,6 +14,7 @@ import { asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonOb
 import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { pushWidgetRender } from "../flows/agentic.js";
+import { noteChange, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { applyThemeSettings, layoutSummary, THEME_GUIDE, themeDefinitionProblems, themePagePictures } from "./agent/theme_tools.js";
 import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
 import { findTheme, publishThemeDraft, readThemeForEditing, saveThemeDraft, THEME_EDIT_PERMISSION } from "./theme-drafts.js";
@@ -50,13 +51,13 @@ function tool(name: string, description: string, properties: JsonObject, require
   return {
     name,
     description,
-    parameters: { type: "object", properties, required, additionalProperties: false },
+    parameters: { type: "object", properties: write ? summarized(properties) : properties, required, additionalProperties: false },
     permission: THEME_EDIT_PERMISSION,
     ...(write ? { gate: (run: AgentRun) => run.settings.allow_actions === false || run.scratch.actionsAllowed === false ? "Assistant actions are disabled." : true as const } : { publication: { effect: "read" as const } }),
     async execute(run, args, key) {
       try {
         if (run.ctx && !(await can(run.ctx, DOCUMENT_CAPABILITIES.themeAuthoring).catch(() => false))) return toolError("Document themes are not available to this user.");
-        return await execute(run, args, key);
+        return await execute(run, write ? takeSummary(run, args) : args, key);
       } catch (error) {
         return toolError(errorMessage(error));
       }
@@ -102,6 +103,17 @@ async function present(run: AgentRun, themeId: string, title: string, view: stri
   run.renders.push(panelEnvelope({ title: view === "preview" ? `${title} preview` : view === "settings" ? `${title} settings` : title, key }, [widget]));
   return "Shown beside the conversation.";
 }
+
+const UNDO_KIND = "document_theme";
+/** Saves what a tool changed as the theme's draft, on the revision it read; the reply's Undo puts it back. */
+async function save(run: AgentRun, editing: Awaited<ReturnType<typeof readThemeForEditing>>, definition: JsonObject, note: string) {
+  const themeId = cleanText(editing.theme.id), offer = undoing(run, UNDO_KIND, themeId, editing.revision);
+  const saved = await saveThemeDraft(auth(run), themeId, definition, { expected_revision: editing.revision || undefined });
+  await rememberEdit(run, UNDO_KIND, themeId, editing.definition, saved.revision, offer);
+  noteChange(run, note);
+  return saved;
+}
+registerEditorRestore(UNDO_KIND, async (run, themeId, definition) => ({ revision: (await save(run, await readThemeForEditing(run.orgId, themeId), definition, "")).revision }));
 
 const list = (value: unknown, allowed: string[]) => (Array.isArray(value) ? value : []).map((entry) => cleanText(entry)).filter((entry) => allowed.includes(entry));
 
@@ -162,7 +174,7 @@ export const themeTools: AgentTool[] = [
       if (picture !== undefined && !Object.keys(changes).length) return { ok: true, theme_id: themeId, ...(await drawThumbnail()) };
       const { definition, errors } = applyThemeSettings(editing.definition, changes);
       if (errors.length) return { ok: false, errors };
-      const saved = await saveThemeDraft(auth(run), themeId, definition);
+      const saved = await save(run, editing, definition, "Changed the theme.");
       return { ok: true, theme_id: themeId, published: false, note: "Saved as an unpublished change; open theme widgets show it.", page_designs: layoutSummary(saved.definition), ...(await drawThumbnail()) };
     }),
   tool("document_theme_replace", "Replace a document theme's whole definition (tokens, type_styles, page_masters, widget_skins), for changes document_theme_change cannot express. Start from document_theme_get with full:true and keep everything you were not asked to change. Saved as the unpublished draft. Returns {ok:false, errors} to fix and retry.",
@@ -172,7 +184,7 @@ export const themeTools: AgentTool[] = [
       const definition = parseJsonArg(args.definition, "definition");
       const errors = themeDefinitionProblems(definition);
       if (errors.length) return { ok: false, errors };
-      const saved = await saveThemeDraft(auth(run), themeId, definition);
+      const saved = await save(run, await readThemeForEditing(run.orgId, themeId), definition, "Changed the theme.");
       return { ok: true, theme_id: themeId, published: false, page_designs: layoutSummary(saved.definition) };
     }),
   tool("document_theme_view_pages", "Look at a document theme (its unpublished changes included) on the sample proposal, drawn exactly as a PDF is: one picture per page design asked for (default = an ordinary page; cover, pricing, signature). Look after every layout or artwork change: content must sit clear of the artwork and inside the margins.",
@@ -190,10 +202,11 @@ export const themeTools: AgentTool[] = [
     const editing = await readThemeForEditing(run.orgId, themeId);
     if (!editing.has_draft) return { ok: true, theme_id: themeId, note: "There were no unpublished changes." };
     const published = await publishThemeDraft(ctx, themeId);
+    noteChange(run, `Published the theme ${cleanText(published.theme.name)}.`);
     return { ok: true, theme_id: themeId, version: Number(published.theme.current_version || 0) };
   })
 ];
 
 export const themeInstructions = `## Document themes
-A document theme decides how the company's documents (proposals, estimates, invoices, contracts) look and how their pages are laid out: colors, fonts, heading and paragraph styles, and page designs: the default page plus optional cover, pricing and signature designs, each with its own orientation, margins and artwork. Find a theme with document_themes_list and read it with document_theme_get. Change it with document_theme_change (document_theme_replace only for what that cannot express): no widget needs to be open, the change is saved at once as an unpublished draft, and any theme widget already open shows it. When someone wants to edit or look at a theme, call document_theme_show (view editor shows the preview and the settings side by side; settings with groups for one part, e.g. just the colors; preview alone to look). After a layout or artwork change, check it with document_theme_view_pages. Each theme's picture in the Themes list is drawn from the theme again by itself after a change; document_theme_change's thumbnail option chooses which page design it shows ("use the cover page for the thumbnail") or draws it again. Documents use the changes only after document_theme_publish, which you call only when the person asks to publish; say that the changes are unpublished until then. Describe changes in plain language, never as JSON or field names.
+A document theme decides how the company's documents (proposals, estimates, invoices, contracts) look and how their pages are laid out: colors, fonts, heading and paragraph styles, and page designs: the default page plus optional cover, pricing and signature designs, each with its own orientation, margins and artwork. Find a theme with document_themes_list and read it with document_theme_get. Change it with document_theme_change (document_theme_replace only for what that cannot express): no widget needs to be open, the change is saved at once as an unpublished draft, and any theme widget already open shows it. When someone wants to edit or look at a theme, call document_theme_show (view editor shows the preview and the settings side by side; settings with groups for one part, e.g. just the colors; preview alone to look). After a layout or artwork change, check it with document_theme_view_pages. "Make it look like this photo" (or a logo, a brochure, a website): look at the picture they attached, take its real colors as hex (the strongest one is primary, a second one accent, its darkest readable one text) and the closest fonts, change the theme with those in one go, look at the pages and say which colors you took; keep words readable on their background. Each theme's picture in the Themes list is drawn from the theme again by itself after a change; document_theme_change's thumbnail option chooses which page design it shows ("use the cover page for the thumbnail") or draws it again. Documents use the changes only after document_theme_publish, which you call only when the person asks to publish; say that the changes are unpublished until then. Describe changes in plain language, never as JSON or field names.
 ${THEME_GUIDE.replace(/^## Themes\n/, "")}`;

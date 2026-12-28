@@ -81,12 +81,9 @@ import {
   readDocumentTemplateVersion,
   readDocumentTheme,
   readDocumentThemeVersion,
-  archiveDocumentWorkflow,
   createDocumentWorkflow,
   listDocumentWorkflowVersions,
   listDocumentWorkflows,
-  patchDocumentWorkflow,
-  publishDocumentWorkflow,
   readDocumentWorkflow,
   readDocumentWorkflowVersion,
   ensureDefaultDocumentFolders,
@@ -610,21 +607,17 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
 
   app.patch("/organizations/:orgId/workflows/:workflowId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const { current, ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
+    const { ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
     const body = patchWorkflowSchema.parse(request.body ?? {});
-    const workflow = await patchDocumentWorkflow(orgId, getParam(request.params, "workflowId"), body, ctx);
-    // A call script restored from the archive is offered in calls again; one archived here is no longer.
-    const was = cleanText(current.status) === "archived", is = cleanText(workflow.status) === "archived";
-    if (was !== is) await (await callScripts()).archiveCallScriptFlow(ctx, workflow, is);
-    if (Object.prototype.hasOwnProperty.call(body, "name") && cleanText(current.name) !== cleanText(workflow.name)) await (await callScripts()).publishCallScriptFlow(ctx, workflow);
+    // A call script renamed, archived or restored: its call flow follows.
+    const workflow = await (await import("./workflows/publish.js")).patchWorkflow(ctx, getParam(request.params, "workflowId"), body);
     return { ok: true, workflow };
   });
 
   app.delete("/organizations/:orgId/workflows/:workflowId", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const { ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
-    const workflow = await archiveDocumentWorkflow(orgId, getParam(request.params, "workflowId"), ctx);
-    await (await callScripts()).archiveCallScriptFlow(ctx, workflow, true);
+    const workflow = await (await import("./workflows/publish.js")).patchWorkflow(ctx, getParam(request.params, "workflowId"), { status: "archived" });
     return { ok: true, workflow };
   });
 
@@ -652,10 +645,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const { ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
     const body = publishWorkflowSchema.parse(request.body ?? {});
-    let workflow = await publishDocumentWorkflow(orgId, getParam(request.params, "workflowId"), body, ctx);
-    // What was being edited is now the published version (GP-706: a call script's draft).
-    if (asObject(workflow).draft) workflow = await patchDocumentWorkflow(orgId, getParam(request.params, "workflowId"), { draft: null }, ctx);
-    await (await callScripts()).publishCallScriptFlow(ctx, workflow);
+    const workflow = await (await import("./workflows/publish.js")).publishWorkflow(ctx, getParam(request.params, "workflowId"), body);
     reply.code(201);
     return { ok: true, workflow };
   });

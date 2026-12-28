@@ -719,6 +719,34 @@
     return overrides ? deepMerge(node, overrides) : node;
   }
 
+  /**
+   * What a table's total cell shows (`cell.total: "sum"`): the numbers above it in its column, added up, written as they
+   * are (their currency sign, unit and decimals). Worked out whenever the table is drawn, so it is right after any
+   * change to a number; nothing typed in the cell is kept. A cell that holds no number counts as nothing.
+   */
+  function tableColumnTotal(props, rowIndex, cellIndex) {
+    const rows = (props && Array.isArray(props.rows) && props.rows) || [];
+    const textOf = (cell) => (cell && Array.isArray(cell.blocks) ? cell.blocks.map((block) => ((block && block.runs) || []).map((run) => (run && run.text) || "").join("")).join(" ") : String(cell && typeof cell === "object" ? (cell.text === undefined || cell.text === null ? "" : cell.text) : cell === undefined || cell === null ? "" : cell)).trim();
+    let sum = 0, decimals = 0, prefix = "", suffix = "", grouped = false;
+    for (let index = props.header !== false ? 1 : 0; index < rowIndex; index += 1) {
+      const cell = ((rows[index] && rows[index].cells) || [])[cellIndex];
+      if (cell && cell.total) continue;
+      const match = /^(\()?\s*([^\d.,()-]*)(-)?\s*([^\d.,()-]*)((?:\d[\d,]*)?(?:\.\d+)?)\s*([^\d)]*)\)?$/.exec(textOf(cell));
+      if (!match || !/\d/.test(match[5])) continue;
+      const value = Number(match[5].replace(/,/g, "")) || 0;
+      sum += match[1] || match[3] ? -value : value;
+      decimals = Math.max(decimals, (match[5].split(".")[1] || "").length);
+      grouped = grouped || match[5].includes(",");
+      const sign = (match[2] + match[4]).trim(), unit = match[6].trim();
+      if (sign && !prefix) prefix = sign;
+      if (unit && !suffix) suffix = unit;
+    }
+    const written = Math.abs(sum).toFixed(Math.min(decimals, 4));
+    const whole = written.split(".");
+    if (prefix || grouped || Math.abs(sum) >= 10000) whole[0] = whole[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (sum < 0 ? "-" : "") + (prefix && /[A-Za-z]$/.test(prefix) ? prefix + " " : prefix) + whole.join(".") + (suffix ? (/^[%°]/.test(suffix) ? "" : " ") + suffix : "");
+  }
+
   function createPage(role, overrides) {
     const page = {
       id: generateId("pg"),
@@ -3274,6 +3302,7 @@
     createDocument,
     createBlankDocument,
     createPage,
+    tableColumnTotal,
     createNode,
     paperDimensions,
 
