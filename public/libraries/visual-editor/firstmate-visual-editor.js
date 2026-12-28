@@ -2007,7 +2007,9 @@
 .fmde-shell-open .fmwe-ch-bottom { border: 1px solid var(--fmde-open-line, #e4e7ec); border-radius: 16px; background: var(--fmde-open-card, #fff); box-shadow: var(--fmde-open-shadow, none); }
 /* The editor scrolls itself; its closed panel waits past the right edge and must not give this frame a scrollbar. */
 .fmwe-editor-canvas:has(> .fmde-shell-open) { overflow: clip; overflow-clip-margin: 24px; }
-.fmde-shell-open .fmwe-ch-under { border: 0; background: transparent; }
+.fmde-shell-open .fmwe-ch-under { position: relative; z-index: 23; padding: 0 12px; border: 0; background: transparent; }
+.fmde-shell-open .fmwe-ch-pstrip { max-height: 132px; padding: 8px 2px 4px; transition: max-height .26s cubic-bezier(.2, .8, .25, 1), padding .26s cubic-bezier(.2, .8, .25, 1), opacity .18s ease, visibility 0s; }
+.fmde-shell-open .fmwe-ch-pstrip.hidden { display: flex; max-height: 0; padding-block: 0; opacity: 0; visibility: hidden; overflow: hidden; transition-delay: 0s, 0s, 0s, .26s; }
 /* In the open layout (the agentic workspaces) the rail is icons only, its words in each button's tooltip (GP-726). */
 .fmde-shell-open { --fmwe-open-rail: 56px; }
 .fmde-shell-open .fmwe-ch-rail { flex-basis: var(--fmwe-open-rail); scrollbar-width: none; }
@@ -2017,7 +2019,11 @@
 .fmde-shell-open .fmde-body > .fmwe-ch-rail .fmwe-ch-railbtn span { display: none; }
 .fmde-shell-open .fmwe-ch-panel.hidden { margin-left: calc(-1 * var(--fmde-open-gap, 12px)); border: 0; background: transparent; box-shadow: none; }
 .fmde-shell-open .fmwe-ch-panel-clip { border-radius: 15px; }
-.fmde-shell-open .fmwe-ch-bottom { margin: 8px 12px 2px; border-radius: 12px; overflow-x: auto; scrollbar-width: none; }
+/* What is under the canvas elsewhere floats over its corner here, above the pages when they show: no row of its own. */
+.fmde-shell-open .fmwe-ch-bottom { position: absolute; right: 12px; bottom: calc(100% + 8px); gap: 2px; min-height: 0; max-width: calc(100% - 24px); padding: 3px; border-radius: 12px; overflow-x: auto; scrollbar-width: none; }
+.fmde-shell-open .fmwe-ch-bottom :is(.fmwe-ch-bspacer, .fmwe-ch-bsep) { display: none; }
+.fmde-shell-open .fmwe-ch-bottom .fmwe-ch-addsection { width: auto; min-height: 27px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font-size: 11.5px; color: var(--fm-text-2,#475467); white-space: nowrap; }
+.fmde-shell-open .fmwe-ch-bottom .fmwe-ch-addsection:hover { background: var(--fm-hover,#f4f5f8); }
 .fmde-shell-open.fmde-open-mid .fmwe-ch-panel:not(.hidden) { position: absolute; left: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); top: 0; bottom: 0; width: min(var(--fmwe-tray), calc(100% - var(--fmwe-open-rail, 86px) - 16px)); max-width: none; z-index: 29; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
 .fmde-shell-open.fmde-open-mid .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
 .fmde-shell-open.fmde-open-small { --fmwe-open-rail: 48px; }
@@ -2041,7 +2047,10 @@
 .fmwe-ch-hstrip .fmwe-ch-railbtn span { white-space: nowrap; }
 .fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel:not(.hidden) { position: absolute; left: 0; right: auto; top: calc(100% + 8px); bottom: auto; width: var(--fmwe-tray); max-width: 100%; height: min(560px, 62vh); flex: none; z-index: 29; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 14px; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
 .fmve-palette-bottom .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel:not(.hidden) { top: auto; bottom: calc(100% + 8px); }
-.fmwe-ch-hstrip > .fmwe-ch-panel.hidden { display: none; }
+.fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel { transform-origin: 50% 0; transition: transform .24s cubic-bezier(.2, .8, .25, 1), opacity .18s ease, visibility 0s; }
+.fmve-palette-bottom .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel { transform-origin: 50% 100%; }
+.fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel.hidden { position: absolute; left: 0; right: auto; top: calc(100% + 8px); bottom: auto; width: var(--fmwe-tray); max-width: 100%; height: min(560px, 62vh); margin: 0; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 14px; background: var(--fm-surface,#fff); transform: translateY(var(--fmwe-strip-from, -10px)) scale(.98); opacity: 0; visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, .24s; }
+.fmve-palette-bottom .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel.hidden { top: auto; bottom: calc(100% + 8px); --fmwe-strip-from: 14px; }
 /* The page's own layers stay under the palette's panel, which opens over it. */
 :is(.fmve-palette-top, .fmve-palette-bottom) .fmwe-ch-canvas-column > .fmde-canvas { isolation: isolate; }
 .fmve-chrome .fmwe-ch-hstrip .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
@@ -2063,7 +2072,7 @@
   transform: translateX(var(--fmwe-over-from)); opacity: 0; visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, .28s;
 }
 .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
-@media (prefers-reduced-motion: reduce) { .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .fmde-shell-open .fmwe-ch-pstrip, .fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel { transition: none !important; } .fmve-palette-over .fmde-shell-open .fmde-body > .fmwe-ch-panel { transition: none !important; } }
 
 @media (max-width: 760px) {
   .fmve-chrome { --fmwe-tray: 300px; }
@@ -5225,7 +5234,11 @@
       editorBody.insertBefore(canvasColumn, editorCanvas);
       canvasColumn.appendChild(editorCanvas);
       canvasColumn.appendChild(under);
-      canvasColumn.appendChild(bottom);
+      if (objectValue(opts.shell).layout === 'open') {
+        const add = under.querySelector('[data-ch-add-section]');
+        if (add) bottom.prepend(add);
+        under.prepend(bottom);
+      } else canvasColumn.appendChild(bottom);
       return true;
     }
     dockChromePaletteBelowEditorHeaders();
@@ -5597,7 +5610,7 @@
         if (destroyed) return;
         const left = motion.from.x - motion.to.x;
         const right = (motion.to.x + motion.to.w) - (motion.from.x + motion.from.w);
-        root.querySelectorAll('[data-ch-under],[data-ch-bottom]').forEach((bar) => {
+        root.querySelectorAll('[data-ch-under],.fmwe-ch-canvas-column>[data-ch-bottom]').forEach((bar) => {
           if (!bar.animate || !bar.offsetWidth) return;
           const style = global.getComputedStyle(bar);
           const at = (dx, dy) => ({ marginLeft: `${(parseFloat(style.marginLeft) || 0) + dx}px`, marginRight: `${(parseFloat(style.marginRight) || 0) + dy}px` });
