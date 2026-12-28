@@ -1,71 +1,54 @@
 // GP-8: Communications never paints unstyled while its stylesheets load. The project window draws the Comms tab's
-// panelHtml (with its own "Loading…") before mount, so panelHtml injects the tab's styles and keeps the shell hidden;
-// communications.css is a <link>, so whatever is drawn with it (Texts' setup panel, Calls, the Communications tab)
-// stays a styled "Loading…" until CommunicationsUI.cssReady settles. Runs the real files in Chromium with the
-// stylesheet request held back.
-import { test } from 'node:test';
+// panelHtml before it is mounted, so that shell is hidden until the inbox's styles (kit.css) are here, and the app runtime
+// shows one loading state meanwhile, for the tab and for Communications alike. Whatever the call screens draw with
+// communications.css waits behind CommunicationsUI.whenStyled. The stylesheet's request is held back here.
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { launch, loaded, openPage } from './helpers/comms-kit-page.mjs';
 
-const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
-const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const file = (name) => readFileSync(new URL(`../public/libraries/apps/comms/${name}`, import.meta.url), 'utf8');
-const ORIGIN = 'http://fm.test';
-const PAGE = `<!doctype html><html><head><script>window.FirstMateEmbeddableApps={registerApp(app){window.__commsApp=app;}};</script>
-  <script src="/libraries/apps/comms/communications-ui.js"></script><script src="/libraries/apps/comms/workspace.js"></script><script src="/libraries/apps/comms/project.js"></script></head>
-  <body style="margin:0"><div id="panel" style="height:600px"></div><div id="calls"></div></body></html>`;
+let browser;
+before(async () => { browser = await launch(); });
+after(() => browser?.close());
 
-async function open(browser){
-  const page = await browser.newPage({ viewport: { width: 433, height: 870 } });
-  let release;
-  const held = new Promise((resolve) => { release = resolve; });
-  await page.route(`${ORIGIN}/**`, async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
-    const name = url.pathname.split('/').pop();
-    if (name === 'communications.css') { await held; return route.fulfill({ contentType: 'text/css', body: file(name) }); }
-    return route.fulfill({ contentType: 'text/javascript', body: file(name) });
-  });
-  await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
-  return { page, release };
-}
+/** Whether a person can see it: drawn, not hidden and not see-through. */
+const seen = (page, selector) => page.evaluate((selector) => { const el = document.querySelector(selector); return !!el && el.getBoundingClientRect().height > 0 && el.checkVisibility({ visibilityProperty:true, opacityProperty:true }); }, selector);
 
-const visible = (page, selector) => page.evaluate((s) => { const el = document.querySelector(s); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0; }, selector);
-
-test('the project Comms tab is styled before mount and loads until communications.css has', async () => {
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+for (const [what, id, files, surface] of [
+  ['a project\'s Comms tab', 'project.comms', ['apps/comms/project.js'], 'project_modal'],
+  ['Communications', 'portal.chat', ['apps/comms/workspace.js', 'apps/chat/app.js'], 'portal_tab']
+]) test(`${what} is loading, never unstyled, until its styles are here`, async () => {
+  const { page, errors, release, close } = await openPage(browser, { viewport:{ width:433, height:870 }, route:{ tab:'chat' }, held:['kit.css'], files });
   try {
-    const { page, release } = await open(browser);
-    assert.equal(await page.evaluate(() => Portal.CommunicationsUI.cssLoaded()), false);
-    // What the project window paints before mount: the tab's styles are in and its shell is hidden.
-    await page.evaluate(() => { document.getElementById('panel').innerHTML = window.__commsApp.panelHtml({}); });
-    assert.equal(await page.evaluate(() => !!document.getElementById('css_project_comms') || [...document.querySelectorAll('style')].some((s) => s.textContent.includes('.fmco-shell{'))), true, 'panelHtml injects the tab styles');
-    assert.equal(await visible(page, '[data-comms-root]'), false, 'the pre-mount shell is hidden');
-    // Mounted: the header shows, the content is the tab's own loading state until communications.css arrives.
-    await page.evaluate(() => { const api = window.__commsApp.mount({ panelRoot: document.getElementById('panel'), projectId: 'project_1' }); api.render(); });
-    assert.equal(await visible(page, '[data-comms-root]'), true);
-    assert.equal(await visible(page, '[data-co-content] > .fmco-empty[data-co-css-wait]'), true, 'loading while the stylesheet is held');
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.fmco-search')).borderTopStyle), 'solid', 'the header is styled');
-    release();
-    await page.waitForFunction(() => Portal.CommunicationsUI.cssLoaded() && !document.querySelector('[data-co-css-wait]'));
-  } finally {
-    await browser.close();
-  }
+    await page.waitForFunction((id) => window.FirstMateEmbeddableApps.getApp(id)?.mount, id);
+    if (id === 'project.comms') {
+      // What the project window paints before it mounts the tab.
+      await page.evaluate((id) => { document.getElementById('root').innerHTML = window.FirstMateEmbeddableApps.getApp(id).panelHtml({}); }, id);
+      assert.equal(await seen(page, '#root h2'), false, 'the shell painted before mount is hidden');
+    }
+    await page.evaluate(([id, surface]) => { void window.FirstMateEmbeddableApps.mount(document.getElementById('root'), id, { surface, orgId:'org_1', project:{ id:'project_1' }, projectId:'project_1', active:true }); }, [id, surface]);
+    await page.waitForFunction(() => document.querySelector('.fm-styles-wait') && !document.querySelector('.fm-styles-wait').getAnimations().length);
+    assert.equal(await seen(page, '.fm-styles-wait'), true, 'loading');
+    assert.equal(await page.locator('#root').getAttribute('aria-busy'), 'true');
+    assert.equal(await seen(page, '#root :is(h1,h2)'), false, 'nothing of the app shows without its styles');
+    release('kit.css');
+    await loaded(page);
+    await page.waitForFunction(() => !document.querySelector('.fm-styles-wait'));
+    await page.waitForFunction(() => document.querySelector('#root :is(h1,h2)').checkVisibility({ visibilityProperty:true }) && document.querySelector('.ck').checkVisibility({ visibilityProperty:true }));
+    assert.equal(await page.locator('#root').getAttribute('aria-busy'), null);
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
 });
 
-test('Communications (Calls) shows a styled loading state until communications.css has loaded', async () => {
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+test('what is drawn with communications.css is a loading state until that has loaded', async () => {
+  const { page, release, close } = await openPage(browser, { held:['communications.css'] });
   try {
-    const { page, release } = await open(browser);
-    await page.evaluate(() => { window.CommsAPI = { customer: () => new Promise(() => {}) }; Portal.CommunicationsWorkspace.mount(document.getElementById('calls'), { projectId: 'project_1' }); });
-    assert.equal(await visible(page, '#calls > .fmcm'), false, 'nothing drawn with communications.css shows yet');
-    assert.equal(await visible(page, '#calls > [data-fmcm-css-wait]'), true, 'a loading state shows instead');
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-fmcm-css-wait]')).justifyContent), 'center', 'and it is styled inline');
-    release();
-    await page.waitForFunction(() => !document.querySelector('[data-fmcm-css-wait]'));
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#calls > .fmcm')).display !== 'none'), true);
-  } finally {
-    await browser.close();
-  }
+    await page.evaluate(() => { document.getElementById('root').innerHTML = '<section class="fmcm">Calls</section>'; Portal.CommunicationsUI.whenStyled(document.querySelector('.fmcm')); });
+    assert.equal(await seen(page, '.fmcm'), false);
+    const waiting = page.getByRole('status').filter({ hasText:'Loading' });
+    assert.equal(await waiting.isVisible(), true);
+    assert.equal(await waiting.evaluate((el) => getComputedStyle(el).justifyContent), 'center', 'styled without the stylesheet');
+    release('communications.css');
+    await waiting.waitFor({ state:'detached' });
+    assert.equal(await seen(page, '.fmcm'), true);
+  } finally { await close(); }
 });

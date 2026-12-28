@@ -808,6 +808,17 @@ with capacity from the assignee's units; what an overlap does (`warn`, `block`,
 `tests/schedule-events.test.ts` and `tests/scheduling-event-writes.test.ts` for
 changes here.
 
+## Communications
+
+Read [Communications](docs/architecture/communications-app.md) before changing the Communications tab, a project's
+Comms tab, their widgets, the inbox read, or how a message is written and sent. There is one inbox, one conversation and
+one reply box (`apps/comms/kit.js`, `kit-composer.js`); the places that show them are thin hosts, and a project's tab is
+the company inbox kept to one project. Never draw a second list, thread or composer, or add something to one place only.
+What the inbox shows is a view, which is data (config library kind `comms_view`); header buttons are slots. The pieces
+lay themselves out by their own width, so they work on a phone, in a widget and beside the assistant. No AI buttons or
+drafts of its own: the page's assistant writes into the reply box and the person sends. Run
+`tests/comms-kit-browser.test.mjs` and the other `tests/comms-*.test.mjs` for changes here.
+
 ## Calendar sync
 
 Read [calendar sync](docs/architecture/calendar-sync.md) and

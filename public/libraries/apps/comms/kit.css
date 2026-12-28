@@ -232,7 +232,7 @@ a.ck-file:hover{border-color:var(--ck-line-2);background:var(--ck-hover)}
 .ck .ck-send:active:not(:disabled){transform:scale(.94)}
 .ck .ck-send:disabled{background:var(--ck-chip);color:var(--ck-faint);cursor:default}
 .ck-send.is-sending i{animation:ck-sent .34s var(--ck-ease)}
-.ck-emoji{position:absolute;right:0;bottom:calc(100% + 6px);z-index:8;max-width:100%;border-radius:14px;transform-origin:80% 100%;animation:ck-pop .16s var(--ck-ease)}
+.ck-emoji{background:var(--fm-elevated,var(--ck-surface));border:1px solid var(--ck-line);box-shadow:var(--fm-shadow-lg,0 14px 34px rgba(15,23,42,.16));position:absolute;right:0;bottom:calc(100% + 6px);z-index:8;max-width:100%;border-radius:14px;transform-origin:80% 100%;animation:ck-pop .16s var(--ck-ease)}
 .ck-emoji.below{bottom:auto;top:calc(100% + 6px);transform-origin:80% 0}
 .ck-emoji.is-leaving{animation:ck-unpop .13s ease-in both}
 /* A small reply box is one line: + opens its tools. */
