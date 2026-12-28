@@ -15,7 +15,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 
 import { deleteInternalDocument, listInternalDocuments, readInternalDocument, saveInternalDocument } from "../internal/storage.js";
 import { readAppleKeyStore } from "./apple.js";
-import { anthropicKey, autoDraftReady, loadPipeline, noteUsage } from "./auto_draft.js";
+import { anthropicKey, autoDraftReady, loadPipeline, noteUsage, pipelineFolder } from "./auto_draft.js";
 import { shouldRunFirstMeasureBackgroundProcessor } from "./background_role.js";
 import { conflict, FirstMeasureError } from "./errors.js";
 import { acquireFirstMeasureLock } from "./locks.js";
@@ -24,7 +24,7 @@ import { quadImage } from "./quad.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
 type Json = Record<string, unknown>;
-const RUNS = "model_test_runs", DRAWINGS = "model_test_drawings", OPEN = "model_test_open", NOTES = "model_test_notes", HOUSES = "model_test_houses", STATE = "model_test_state", SHOTS = "model_test_shots", VIEWS = "model_test_views", ANSWERS = "model_test_answers", WORKERS = "model_test_workers", PROMPTS = "model_test_prompts";
+const RUNS = "model_test_runs", DRAWINGS = "model_test_drawings", OPEN = "model_test_open", NOTES = "model_test_notes", HOUSES = "model_test_houses", STATE = "model_test_state", SHOTS = "model_test_shots", VIEWS = "model_test_views", ANSWERS = "model_test_answers", WORKERS = "model_test_workers", PROMPTS = "model_test_prompts", INPUTS = "model_test_inputs";
 const BEAT_MS = 20_000, SILENT_MS = 90_000, MAX_CRASHES = 3, MAX_STARTS = 15, LIMIT_MS = 40 * 60_000;
 /** How many one click may line up. Not a limit on how many run, which has none: it only catches a slip while typing. */
 const MOST_PER_CLICK = 1000;
@@ -95,12 +95,16 @@ const calls = (turns: unknown) => list(turns).map(record).map((t) => { const u =
 const seconds = (r: Json) => r.draw_ms ? Math.round(Number(r.draw_ms) / 1000) : lasted(r), lasted = (r: Json) => r.finished_at && r.started_at ? Math.round((Date.parse(text(r.finished_at)) - Date.parse(text(r.started_at))) / 1000) : null;
 /** Which system prompt an attempt ran with. Its text is read with the attempt itself. */
 const promptName = (value: unknown) => { const { text: _text, ...prompt } = record(value); return Object.keys(prompt).length ? { prompt } : {}; };
+/** "exterior" when the whole house is wanted, walls and all; "roof" for the rest. */
+const projectKind = (manifest: Json, asked: unknown = "") => manifest.measurement_scope === "full_house" || asked === "exterior" ? "exterior" : "roof";
+/** What an attempt draws. Those from before there were stages are all roofs. */
+const stageOf = (r: Json) => text(r.stage) || "roof";
 const brief = ({ turns, answers: _answers, prompt, ...run }: Json): Json => ({ ...run, ...promptName(prompt), calls: calls(turns), seconds: seconds(run), waited: Math.max(0, (lasted(run) ?? 0) - (seconds(run) ?? 0)) });
 
 /** Every property drafted by software so far, plus any added by hand. The first draft is the one its order got. */
 async function houses(): Promise<Json[]> {
-  const drafts = await all("auto_drafts"), added = await all(HOUSES), seen = new Set(drafts.map((d) => text(d.project_id)));
-  const every: Json[] = [...drafts.map((d) => ({ project_id: d.project_id, address: d.address, added_at: d.requested_at, first: { id: `first-${text(d.project_id)}`, status: d.status, reason: d.reason, cost_usd: d.cost_usd, quality: d.quality, config: d.config, calls: calls(d.turns), seconds: seconds(d), finished_at: d.finished_at } })), ...added.filter((h) => !seen.has(text(h.project_id))).map((h) => ({ ...h, first: null }))]
+  const drafts = await all("auto_drafts"), added = await all(HOUSES), seen = new Set(drafts.map((d) => text(d.project_id))), kinds = new Map(added.map((h) => [text(h.project_id), h.kind]));
+  const every: Json[] = [...drafts.map((d) => ({ project_id: d.project_id, address: d.address, added_at: d.requested_at, first: { id: `first-${text(d.project_id)}`, status: d.status, reason: d.reason, cost_usd: d.cost_usd, quality: d.quality, config: d.config, calls: calls(d.turns), seconds: seconds(d), finished_at: d.finished_at } })), ...added.filter((h) => !seen.has(text(h.project_id))).map((h) => ({ ...h, first: null }))].map((h: Json) => ({ ...h, kind: kinds.get(text(h.project_id)) || "roof" }));
   return every.sort((a, b) => text(b.added_at).localeCompare(text(a.added_at)));
 }
 
@@ -114,6 +118,17 @@ async function drawingOf(projectId: string, id: string) {
   }
   const run = await one(RUNS, id), drawing = await one(DRAWINGS, id); if (run.project_id !== projectId || !drawing.metadata) return null;
   return { id, label: `drawing #${Number(run.n)}`, answer: drawing.answer ?? null, view_px: record(run.config).view_px ?? null, metadata: drawing.metadata };
+}
+
+/**
+ * The roof an exterior attempt stands on, copied when the attempt is lined up. Picking another input roof later, or a change to the order's own
+ * draft, never reaches it. Attempts from the same roof share one copy, named after its content.
+ */
+export async function takeRoof(projectId: string, id: string): Promise<Json> {
+  const run = id.startsWith("first-") ? {} : await one(RUNS, id), found = await drawingOf(projectId, id); if (!found || (run.id && stageOf(run) !== "roof")) throw bad("Pick a finished roof to build the exterior from.");
+  const metadata = record(found.metadata), { exteriorsWalls: _walls, exteriorsRoofTrim: _trim, ...roof } = metadata, words = JSON.stringify(roof), copy = `${projectId}-${createHash("sha256").update(words).digest("hex").slice(0, 16)}`;
+  if (!(await one(INPUTS, copy)).metadata) await saveInternalDocument(INPUTS, copy, { data: { id: copy, project_id: projectId, metadata: JSON.parse(words), created_at: now() } });
+  return { roof: id, copy, label: found.label, from: id.startsWith("first-") ? "order" : text(record(run.choice).approach) };
 }
 
 const byTime = (a: Json, b: Json) => text(a.created_at).localeCompare(text(b.created_at)), sameSet = (a: unknown[], b: unknown[]) => [...a].sort().join() === [...b].sort().join();
@@ -131,7 +146,7 @@ const withShots = (notes: unknown) => Promise.all(list(notes).map(record).map(as
 /** What a follow-up works from: which drawings, the screenshots with their words, and a message about the whole. */
 async function cleanFollow(projectId: string, value: Json) {
   const parents = [...new Set(list(value.parents).map(text).filter(Boolean))]; if (!parents.length || parents.length > 6) throw bad("Pick between 1 and 6 drawings to work from.");
-  for (const id of parents) if (!await drawingOf(projectId, id)) throw bad("One of those has no drawing to work from.");
+  for (const id of parents) if (!await drawingOf(projectId, id)) throw bad("One of those has no drawing to work from."); else if (stageOf(await one(RUNS, id)) !== "roof") throw bad("Only roofs can be asked about or fixed.");
   const notes: Json[] = []; if (list(value.notes).length > 20) throw bad("20 screenshots is the most.");
   for (const n of list(value.notes).map(record)) {
     const shot = await one(SHOTS, text(n.shot)); if (shot.project_id !== projectId || !parents.includes(text(n.parent))) throw bad("One of the screenshots is missing. Take it again.");
@@ -158,10 +173,10 @@ export async function savePrompt(value: Json) {
 }
 
 /** Lines up `count` attempts for each choice. Each is numbered within its property, so "#4" always means the same one. */
-export async function addRuns(projectId: string, choices: Json[], count: number, followed: Json | null = null, again = false) {
+export async function addRuns(projectId: string, choices: Json[], count: number, followed: Json | null = null, again = false, roofId = "") {
   const fresh = again ? { again: randomBytes(8).toString("hex") } : {}; // all of one click share what is fetched again
   if (!choices.length || !(count >= 1)) throw bad("Pick at least one attempt."); if (choices.length * count > MOST_PER_CLICK) throw bad(`That is ${choices.length * count} attempts. ${MOST_PER_CLICK} is the most for one click, in case of a typing slip; click again for more.`);
-  const manifest = await readManifest(projectId), offered = record(await one(STATE, "options")), known = (group: string, id: unknown) => list(offered[group]).some((x) => record(x).id === id), kindOf = (id: unknown) => record(list(offered.approaches).find((x) => record(x).id === id)).kind;
+  const manifest = await readManifest(projectId), offered = record(await one(STATE, "options")), known = (group: string, id: unknown) => list(offered[group]).some((x) => record(x).id === id), wayOf = (id: unknown) => record(list(offered.approaches).find((x) => record(x).id === id)), kindOf = (id: unknown) => wayOf(id).kind, onRoof = (id: unknown) => list(wayOf(id).needs).includes("roof");
   const clean = choices.map((c) => {
     if (!known("approaches", c.approach) || !known("models", c.model) || (c.check_model && !known("models", c.check_model))) throw bad("That approach or model is not available on this server.");
     const kind = kindOf(c.approach); if ((kind === "fix" || kind === "ask") !== Boolean(followed)) throw bad(followed ? "That approach cannot follow up on a drawing." : "That approach needs a drawing to work from.");
@@ -177,14 +192,14 @@ export async function addRuns(projectId: string, choices: Json[], count: number,
   const ask = clean.some((c) => kindOf(c.approach) === "ask"); if (ask && (clean.length > 1 || count > 1)) throw bad("Ask one model at a time.");
   const release = await acquireFirstMeasureLock(`model_test_add:${projectId}`, { ttlMs: 180_000, waitMs: 60_000 });
   try {
-    const follow: Json | null = followed ? await cleanFollow(projectId, followed) : null;
+    const roof = clean.some((c) => onRoof(c.approach)) ? await takeRoof(projectId, roofId) : null, follow: Json | null = followed ? await cleanFollow(projectId, followed) : null;
     if (ask) { // a question has no number: only drawings do
       const id = randomBytes(8).toString("hex"), run = { id, kind: "ask", project_id: projectId, address: manifest.address, choice: clean[0], ...fresh, ...prompts[0], follow: { ...follow, talk: follow!.talk || id }, status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() };
       await saveInternalDocument(RUNS, id, { data: run }); await saveInternalDocument(OPEN, id, { data: { id, kind: "ask", created_at: run.created_at } }); return [brief(run)];
     }
     let n = Math.max(0, ...(await all(RUNS)).filter((r) => r.project_id === projectId).map((r) => Number(r.n) || 0)); const made: Json[] = [];
     for (const [k, choice] of clean.entries()) for (let i = 0; i < count; i++) {
-      const id = randomBytes(8).toString("hex"), run = { id, project_id: projectId, address: manifest.address, n: ++n, choice, ...fresh, ...prompts[k], ...(follow ? { follow } : {}), status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() }; made.push(run);
+      const id = randomBytes(8).toString("hex"), run = { id, project_id: projectId, address: manifest.address, n: ++n, choice, ...fresh, ...(wayOf(choice.approach).stage ? { stage: wayOf(choice.approach).stage } : {}), ...(roof && onRoof(choice.approach) ? { input: roof } : {}), ...prompts[k], ...(follow ? { follow } : {}), status: "waiting", starts: 0, turns: [], cost_usd: 0, created_at: now() }; made.push(run);
     }
     for (let i = 0; i < made.length; i += 4) await Promise.all(made.slice(i, i + 4).map(async (run) => { await saveInternalDocument(RUNS, text(run.id), { data: run }); await saveInternalDocument(OPEN, text(run.id), { data: { id: run.id, created_at: run.created_at, n: run.n } }); })); // a few at a time: the database has few connections
     return made.map(brief);
@@ -355,11 +370,12 @@ async function runOne(id: string, running: Set<string>, bench: Bench, pipeline: 
     const deps = {
       functions: {
         read: reader(projectId), quad: () => quadFor(projectId), follow, answer,
+        input: async () => { const { metadata } = await one(INPUTS, text(record(first.input).copy)); if (!metadata) throw new Error("The roof this was to be built on is gone."); return JSON.parse(JSON.stringify(metadata)); },
         saveDrawing: async (drawing: Json) => { await saveInternalDocument(DRAWINGS, id, { data: { ...drawing, id, project_id: projectId } }); await patchRun(id, { sketch: sketchOf(record(drawing.metadata).geometry) }); },
         recall: async (key: string) => { const kept = unsaved.get(key) ?? await surely(() => one(ANSWERS, answerKey(id, key))); return kept.message ? { message: kept.message, ms: kept.ms ?? null } : null; },
         onUsage: (turn: Json) => noteUsage(turn, text(record(manifest.organization_ref).id), "model_test")
       },
-      data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules(), version, folder, ...begin, follows: Boolean(first.follow) }
+      data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules(), version, folder, ...begin, follows: Boolean(first.follow), onRoof: Boolean(first.input), editorScripts: path.join(pipelineFolder()!, "..", "editor_scripts") }
     };
     for (let again = answers.length > 0; ; again = true) { // those under way go before new ones, so each is over soon after it began
       const { ask } = await bench(rank && again ? 1 : rank, async () => {
@@ -416,7 +432,7 @@ export function startModelTests(app: FastifyInstance) {
   });
   app.post("/admin/model-tests/runs", async (request) => {
     const body = record(request.body), projectId = text(body.project_id); if (!projectId) throw bad("Pick a property first.");
-    return { ok: true, runs: await addRuns(projectId, list(body.choices).map(record), Math.floor(Number(body.count) || 1), body.follow ? record(body.follow) : null, body.again === true) };
+    return { ok: true, runs: await addRuns(projectId, list(body.choices).map(record), Math.floor(Number(body.count) || 1), body.follow ? record(body.follow) : null, body.again === true, text(body.roof)) };
   });
   app.post("/admin/model-tests/prompts", async (request) => ({ ok: true, prompt: await savePrompt(record(request.body)) }));
   app.post("/admin/model-tests/prompts/:id/delete", async (request) => { await deleteInternalDocument(PROMPTS, text(record(request.params).id)); return { ok: true }; });
@@ -435,7 +451,7 @@ export function startModelTests(app: FastifyInstance) {
   app.post("/admin/model-tests/runs/:id/retry", async (request) => ({ ok: true, run: await retryRun(text(record(request.params).id)) }));
   app.post("/admin/model-tests/houses", async (request) => {
     const body = record(request.body), manifest = await readManifest(text(body.project_id)), projectId = text(manifest.id) || text(body.project_id);
-    await saveInternalDocument(HOUSES, projectId, { data: { project_id: projectId, address: manifest.address, added_at: now() } }); return { ok: true, project_id: projectId };
+    await saveInternalDocument(HOUSES, projectId, { data: { project_id: projectId, address: manifest.address, kind: projectKind(record(manifest), body.kind), added_at: now() } }); return { ok: true, project_id: projectId };
   });
   app.get("/admin/model-tests/houses/:id/sketch", async (request) => { const id = text(record(request.params).id), drawing = await drawingOf(id, `first-${id}`); return { ok: true, sketch: sketchOf(record(drawing?.metadata).geometry), drawing: drawing ? { metadata: drawing.metadata } : null }; });
   // The fix window's pictures. The first ask lines them up; the page asks again until they are ready. `?again=1` retries after a failure.
@@ -470,6 +486,9 @@ export function startModelTests(app: FastifyInstance) {
     const patch: Json = { target, updated_at: now() };
     if ("note" in body) patch.note = String(body.note ?? "").slice(0, 10_000); if ("tags" in body) patch.tags = cleanTags(body.tags);
     if ("verdict" in body) { if (!["right", "wrong", "mixed", null].includes(body.verdict as string | null)) throw bad("A verdict is right, wrong or mixed."); patch.verdict = body.verdict; }
+    if ("input_roof" in body) { // the roof new exterior attempts are built on; those there are keep the copy they were made from
+      const id = text(body.input_roof), projectId = target.slice(6); if (!target.startsWith("house-") || (id && !await drawingOf(projectId, id)) || (id && !id.startsWith("first-") && stageOf(await one(RUNS, id)) !== "roof")) throw bad("That is not a finished roof of this property."); patch.input_roof = id || null;
+    }
     if ("facts" in body) patch.facts = record(body.facts); // known answers to compare with, such as how many faces a person drew
     await saveInternalDocument(NOTES, target, { data: patch }); return { ok: true, note: await one(NOTES, target) };
   });

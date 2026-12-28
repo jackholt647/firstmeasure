@@ -191,3 +191,26 @@ A test attempt can show the model the four pictures of the [quad view](quad-view
 - **Google's terms are an open question.** Read 27 December 2026: the Map Tiles API policies rule out image analysis and machine interpretation, and the
   Maps Platform terms rule out caching (3.2.3 b) and content made from Google's (3.2.3 c). It is on for development tests by the owner's choice. Settle it before orders or
   production use it.
+
+## Full exteriors
+
+Development only. The page's list switches between Roofing and Full exteriors (`kind` of a property in the `houses` document; a project with
+`measurement_scope: "full_house"` is always an exterior). A full exterior is made in two stages, each with its own launcher and cards.
+
+1. **The roof**, by the same approaches as any roof. One finished roof attempt is marked as the input roof (`input_roof` on the note `house-<project>`).
+2. **The exterior**, built on that roof. An attempt has `stage: "exterior"` and `input: { roof, copy, label, from }`. `copy` names a frozen copy of the
+   roof in `model_test_inputs`, so choosing or fixing another roof later never changes an exterior that is already there.
+
+An approach says what it is for: `stage` ("roof" when left out, or "exterior"), `projects` (kinds of project, all when left out) and `needs`
+(`["roof"]` when it must be given an input roof). An approach that draws roof and walls together later is stage "exterior" without `needs`.
+
+**Data.** An exterior attempt is saved like a roof attempt: `metadata` is the input roof's own metadata plus `exteriorsWalls`, the snapshot the editor's
+wall mode saves (`WallMode.serialize()`, see `exterior-extrusion-audit.md`). So the editor opens it as a real exterior, unsaved. Windows and doors are the
+editor's own stickers: four points on the wall's plane in `wallEdits.$surfaces` with a `feature`. The walls themselves are not cut.
+
+**Who does what.** Code runs the editor's own wall mode on the roof and the ground, so walls and gable walls are exact and the same as a person would get
+from that roof. The model looks at the footage and the pictures and answers per numbered wall: material, and openings by distance from the wall's left
+corner seen from outside, height above the ground, width and height in feet. Code clamps, squares and places them. The model never gives coordinates.
+
+**Blind.** The person's own exterior and measurements of a test property are never given to a model. A roof copy is stripped of walls. The person's roof
+may only be the input when the user picks it, and is labelled as that.
