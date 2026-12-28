@@ -80,6 +80,24 @@ it, through published operations. Everything a control does is one.
   that person's pages on the event stream (`published.payroll`,
   [realtime](realtime.md)) and the store reads again.
 
+## Settings
+
+`apps/settings/payroll.js` is one page: Pay days, Pay plans and Splits, as titled
+cards. The header's gear opens it in the shared settings window
+(`AppChrome.settingsModal` with `icon`, the soft square mark an agentic window
+has) through `FirstMatePayrollSettings.open`: the settings are drawn at once and
+the platform's assistant comes in beside them as the agentic flow
+`payroll_settings` (config library `flow_template`, one conversation per
+person). It is told the place and what is open (`context()`), and what it saves
+is read again there and in Payroll. `mount` is the page alone, as in an agent's
+widget; `open` falls back to it where there is no assistant, no flow, or it
+fails. `warm(orgId)` reads the assistant ahead, when the pointer reaches the
+gear. `payroll/settings-flow.ts` has a conversation that is come back to offer
+the flow's own suggestions again.
+
+The app's header has no background of its own: header and page are one surface,
+so do not give either a colour. Only the list on the left of Pay runs differs.
+
 ## What waits on a person
 
 `payroll/attention.ts` publishes `payroll.attention`: one list of what other

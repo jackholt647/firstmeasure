@@ -27,6 +27,7 @@ import {
   projectEmailThreads,
   projectSmsConversation,
   searchComms,
+  sendDirectMessage,
   sendProjectEmail,
   sendProjectSms,
   simulateProjectInbound
@@ -80,6 +81,31 @@ const sendSmsSchema = z.object({
   audio_note: objectSchema.optional(),
   image: z.object({ media_id: z.string().trim().min(1).max(180) }).optional()
 }).refine(value => value.text || value.image || cleanText(asObject(value.audio_note).media_id), { message: "Enter a message or attach an image or audio note." });
+
+const replyEmailSchema = sendEmailSchema.pick({ html: true, attachments: true, format: true });
+
+const newMessageSchema = z.object({
+  channel: z.enum(["email", "sms"]),
+  project_id: z.string().trim().max(180).optional(),
+  to: z.array(z.string().trim().min(1).max(500)).min(1).max(100),
+  cc: emailAddressListSchema.optional(),
+  bcc: emailAddressListSchema.optional(),
+  // Who the addresses are, as the sender picked them: { "<address>": { name, contact_id } }.
+  names: z.record(z.object({ name: z.string().max(300).optional(), contact_id: z.string().max(180).optional() })).optional(),
+  subject: z.string().trim().max(998).optional(),
+  text: z.string().max(100_000),
+  html: z.string().max(500_000).optional(),
+  format: z.enum(["text", "markdown"]).optional(),
+  attachments: sendEmailSchema.shape.attachments,
+  business_number: z.string().trim().max(40).optional(),
+  audio_note: objectSchema.optional(),
+  image: z.object({ media_id: z.string().trim().min(1).max(180) }).optional(),
+  idempotency_key: z.string().trim().max(500).optional()
+}).superRefine((value, check) => {
+  const fail = (message: string, path: string) => check.addIssue({ code: "custom", message, path: [path] });
+  if (value.channel === "email") { if (!value.subject) fail("Add a subject.", "subject"); if (!value.text.trim()) fail("Write a message.", "text"); }
+  else { if (value.text.length > 1600) fail("Texts can be up to 1600 characters.", "text"); if (!value.text.trim() && !value.image && !cleanText(asObject(value.audio_note).media_id)) fail("Enter a message or attach an image or audio note.", "text"); }
+});
 
 const simulateSchema = z.object({
   channel: z.enum(["email", "sms"]),
@@ -443,9 +469,16 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/inbox", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx=await requirePlatformAuth(request, { orgId, permission: VIEW_PERMISSION, capability: "apps.comms" });
+    const projectId=getQuery(request.query,"project_id"),owner=getQuery(request.query,"owner");
+    if(projectId)await customerCallProjectContext(ctx,projectId);
     return {
       ok: true,
       ...await orgCommsInboxPage(orgId, {
+        // A view's filters (config library comms_view, GP-745): one project, whose they are, who had the last word.
+        project_id:projectId||undefined,
+        owner_user_id:owner==="me"?ctx.userId:owner==="none"?"none":undefined,
+        needs_reply:getQuery(request.query,"needs_reply")==="true",
+        missed:getQuery(request.query,"missed")==="true",
         before: getQuery(request.query, "before") || undefined,
         user_id:ctx.userId,
         snoozed:getQuery(request.query,'snoozed')==='true',
@@ -527,14 +560,47 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
       } as never,ctx);
       return { ok: true, ...result };
     }
-    if (!projectId) throw new PlatformError("conversation_project_missing", 400, "This email conversation is not linked to a project yet.");
-    const result = await sendProjectEmail(orgId, ctx.branchId || "default", projectId, {
+    // GP-745: the reply box sends the same formatted email with files from both tabs, about a project or not.
+    const email = replyEmailSchema.parse(body);
+    const files = email.attachments?.length ? await loadEmailAttachments(orgId, email.attachments.map((item) => item.media_id), ctx.userId) : null;
+    const metadata = { ...(email.format === "markdown" ? { email_format: "markdown" } : {}), ...(files ? { email_attachments: files.summaries } : {}) };
+    const content = {
       subject: cleanText(body.subject) || `Re: ${cleanText(detail.subject) || "your message"}`.replace(/^Re: Re:/i, 'Re:'),
       text,
+      html: email.html,
       conversation_id: conversationId,
+      ...(files ? { attachments: files.files } : {}),
+      ...(Object.keys(metadata).length ? { metadata } : {}),
       idempotency_key: cleanText(body.idempotency_key) || undefined
-    }, ctx);
+    };
+    const result = projectId
+      ? await sendProjectEmail(orgId, ctx.branchId || "default", projectId, content, ctx)
+      : await sendDirectMessage(orgId, ctx.branchId || "default", { channel: "email", to: [], ...content }, ctx);
     return { ok: true, ...result };
+  });
+
+  // A new text or email, about a project or not (the Send menu of the Communications tab, GP-745).
+  app.post("/organizations/:orgId/messages", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const body = newMessageSchema.parse(request.body ?? {});
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: SEND_PERMISSION, capability: body.channel === "email" ? "comms.email" : "comms.sms" });
+    const branchId = ctx.branchId || "default";
+    if (body.project_id) await customerCallProjectContext(ctx, body.project_id);
+    if (body.channel === "email") {
+      const files = body.attachments?.length ? await loadEmailAttachments(orgId, body.attachments.map((item) => item.media_id), ctx.userId) : null;
+      const metadata = { ...(body.format === "markdown" ? { email_format: "markdown" } : {}), ...(files ? { email_attachments: files.summaries } : {}) };
+      const content = { to: body.to, cc: body.cc, bcc: body.bcc, subject: cleanText(body.subject), text: body.text, html: body.html, ...(files ? { attachments: files.files } : {}),
+        ...(Object.keys(metadata).length ? { metadata } : {}), idempotency_key: body.idempotency_key };
+      return { ok: true, ...(body.project_id
+        ? await sendProjectEmail(orgId, branchId, body.project_id, { ...content, source: { type: "user", user_id: ctx.userId } }, ctx)
+        : await sendDirectMessage(orgId, branchId, { channel: "email", names: body.names, ...content }, ctx)) };
+    }
+    if (body.business_number && !(await voiceResources(orgId, "number")).some((line) => line.phone_number === body.business_number && line.status === "active"
+      && cleanText(line.branch_id || "default") === branchId && (!cleanText(line.assigned_user_id) || cleanText(line.assigned_user_id) === ctx.userId))) throw forbidden("business_line_unavailable", "Choose a company line available to you.");
+    const content = { to: body.to, text: body.text, business_number: body.business_number, audio_note: body.audio_note, image: body.image, idempotency_key: body.idempotency_key };
+    return { ok: true, ...(body.project_id
+      ? await sendProjectSms(orgId, branchId, body.project_id, { ...content, source: { type: "user", user_id: ctx.userId } }, ctx)
+      : await sendDirectMessage(orgId, branchId, { channel: "sms", names: body.names, ...content }, ctx)) };
   });
 
   // ── AI auto-reply drafts ─────────────────────────────────────────────────

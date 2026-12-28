@@ -3758,5 +3758,276 @@
     },
     "sources": [],
     "actions": []
+  },
+  {
+    "id": "comms.inbox",
+    "version": "1",
+    "title": "Inbox",
+    "description": "Emails, texts, web chats and calls in one list, for the company or one project. Opening one shows the conversation with its reply box. Set view to a saved inbox view (inbox, needs_reply, mine, unassigned, missed_calls, calls, upcoming, snoozed, closed), channel to keep one channel, project_id for one project.",
+    "app": "comms",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 260,
+      "minHeight": 320,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "email",
+            "sms",
+            "webchat",
+            "call"
+          ]
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 180
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "customer-calls",
+        "export": "record"
+      }
+    ],
+    "actions": [
+      "comms.conversation.assign",
+      "comms.conversation.resolve",
+      "comms.conversation.reopen",
+      "comms.conversation.snooze"
+    ],
+    "icon": "fa-inbox",
+    "drawsOwnData": true,
+    "scopeConfig": {
+      "project_id": "project?"
+    },
+    "targets": [
+      "organization"
+    ],
+    "settings": [
+      {
+        "key": "view",
+        "type": "select",
+        "label": "Show",
+        "labelKey": "dash_show",
+        "choices": [
+          {
+            "value": "inbox",
+            "label": "Inbox"
+          },
+          {
+            "value": "needs_reply",
+            "label": "Needs reply"
+          },
+          {
+            "value": "mine",
+            "label": "Mine"
+          },
+          {
+            "value": "unassigned",
+            "label": "Unassigned"
+          },
+          {
+            "value": "missed_calls",
+            "label": "Missed calls"
+          },
+          {
+            "value": "calls",
+            "label": "Calls"
+          },
+          {
+            "value": "upcoming",
+            "label": "Upcoming"
+          },
+          {
+            "value": "snoozed",
+            "label": "Snoozed"
+          },
+          {
+            "value": "closed",
+            "label": "Closed"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "comms.conversation",
+    "version": "1",
+    "title": "Conversation",
+    "description": "One email, text or web chat conversation, or one call, with its reply box. Needs a conversation_id.",
+    "app": "comms",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 260,
+      "minHeight": 320,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "conversation_id": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "email",
+            "sms",
+            "webchat",
+            "call"
+          ]
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 180
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "customer-calls",
+        "export": "record"
+      }
+    ],
+    "actions": [
+      "comms.conversation.assign",
+      "comms.conversation.resolve",
+      "comms.conversation.reopen",
+      "comms.conversation.snooze"
+    ],
+    "icon": "fa-comments",
+    "drawsOwnData": true,
+    "targets": [
+      "organization"
+    ]
+  },
+  {
+    "id": "comms.compose",
+    "version": "1",
+    "title": "New message",
+    "description": "A new email or text, ready to send: who it is to, the words and a project if it is about one. Nothing goes out until the person presses Send.",
+    "app": "comms",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 260,
+      "minHeight": 320,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string",
+          "enum": [
+            "email",
+            "sms"
+          ]
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 180
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "customer-calls",
+        "export": "record"
+      }
+    ],
+    "actions": [],
+    "icon": "fa-pen-to-square",
+    "drawsOwnData": true,
+    "scopeConfig": {
+      "project_id": "project?"
+    },
+    "targets": [
+      "organization"
+    ]
+  },
+  {
+    "id": "comms.call_lists",
+    "version": "1",
+    "title": "Call lists",
+    "description": "The people to call on each call list, next one first: start calling, skip someone or open who they are. Set list to one list's key.",
+    "app": "comms",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 260,
+      "minHeight": 320,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "list": {
+          "type": "string",
+          "maxLength": 180
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "customer-calls",
+        "export": "record"
+      }
+    ],
+    "actions": [
+      "comms.callList.add",
+      "comms.callList.remove",
+      "comms.callList.reschedule"
+    ],
+    "icon": "fa-list-check",
+    "drawsOwnData": true,
+    "targets": [
+      "organization"
+    ]
   }
 ]

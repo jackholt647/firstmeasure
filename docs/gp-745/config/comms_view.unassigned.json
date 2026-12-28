@@ -1,0 +1,13 @@
+{
+  "label": {
+    "key": "view_unassigned",
+    "text": "Unassigned"
+  },
+  "icon": "fa-user-slash",
+  "order": 40,
+  "status": "open",
+  "owner": "none",
+  "surfaces": [
+    "portal"
+  ]
+}

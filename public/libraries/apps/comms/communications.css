@@ -1,34 +1,23 @@
-.fmcm,.fmcm-dialog,.fmcp{--cm-ink:var(--fm-text,#101828);--cm-muted:var(--fm-text-3,#667085);--cm-line:var(--fm-border,#e4e7ec);--cm-bg:var(--fm-surface-2,#f8fafc);--cm-surface:var(--fm-surface,#fff);--cm-soft:var(--fm-surface-3,#f2f4f7);--cm-field:var(--fm-border-strong,#d0d5dd);--cm-accent:var(--primary,#d93025);--cm-on-accent:var(--on-primary,#fff);--cm-readable:var(--primary-readable,var(--primary,#d93025));--cm-good:var(--fm-success,#067647);color:var(--cm-ink);font-family:inherit;font-size:14px;line-height:1.45;box-sizing:border-box}
-.fmcm *,.fmcm-dialog *,.fmcp *{box-sizing:border-box}
+.fmcm-dialog,.fmcp{--cm-ink:var(--fm-text,#101828);--cm-muted:var(--fm-text-3,#667085);--cm-line:var(--fm-border,#e4e7ec);--cm-bg:var(--fm-surface-2,#f8fafc);--cm-surface:var(--fm-surface,#fff);--cm-soft:var(--fm-surface-3,#f2f4f7);--cm-field:var(--fm-border-strong,#d0d5dd);--cm-accent:var(--primary,#d93025);--cm-on-accent:var(--on-primary,#fff);--cm-readable:var(--primary-readable,var(--primary,#d93025));--cm-good:var(--fm-success,#067647);color:var(--cm-ink);font-family:inherit;font-size:14px;line-height:1.45;box-sizing:border-box}
+.fmcm-dialog *,.fmcp *{box-sizing:border-box}
 #rOverlay.communications-wide .r-left{display:none!important}
 #rOverlay.communications-wide .r-right{flex:1;min-width:0;width:100%;max-height:none}
 .fmcp{z-index:2147483300!important}
-.fmchat-mobile-back{display:none}
-.fmcm button:where(:not(.fmcv-scripts *,.fmcv *)),.fmcm-dialog button,.fmcp button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:7px 12px;border:1px solid var(--cm-line);border-radius:9px;background:var(--cm-surface);color:var(--cm-ink);font-size:14px;line-height:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
-.fmcm button:where(:not(.fmcv-scripts *,.fmcv *)):hover,.fmcm-dialog button:hover,.fmcp button:hover{background:var(--cm-soft)}
-.fmcm button:where(:not(.fmcv-scripts *,.fmcv *)):disabled,.fmcm-dialog button:disabled,.fmcp button:disabled{opacity:.45;cursor:not-allowed}
-.fmcm [hidden],.fmcm-dialog [hidden],.fmcp [hidden]{display:none!important}
-.fmcm :focus-visible:where(:not(.fmcv-scripts *,.fmcv *)),.fmcm-dialog :focus-visible,.fmcp :focus-visible{outline:2px solid var(--cm-readable);outline-offset:1px}
+.fmcm-dialog button,.fmcp button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:7px 12px;border:1px solid var(--cm-line);border-radius:9px;background:var(--cm-surface);color:var(--cm-ink);font-size:14px;line-height:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.fmcm-dialog button:hover,.fmcp button:hover{background:var(--cm-soft)}
+.fmcm-dialog button:disabled,.fmcp button:disabled{opacity:.45;cursor:not-allowed}
+.fmcm-dialog [hidden],.fmcp [hidden]{display:none!important}
+.fmcm-dialog :focus-visible,.fmcp :focus-visible{outline:2px solid var(--cm-readable);outline-offset:1px}
 .fmcm-dialog :is(input:not([type=checkbox],[type=radio]),select,textarea):focus{outline:0;border-color:var(--cm-readable);box-shadow:0 0 0 1px var(--cm-readable)}
 .fmcp .fmcp-dial{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;margin:8px 0 14px;padding:8px 13px;border:1px solid var(--cm-field);border-radius:10px;color:var(--cm-ink);font-size:13px;font-weight:600;text-decoration:none}.fmcp .fmcp-dial:hover{background:var(--cm-soft)}
-:is(.fmcm,.fmcm-dialog,.fmcp) .fmcm-primary:hover:not(:disabled){filter:brightness(.94)}
-.fmcm .fmcm-primary,.fmcm-dialog .fmcm-primary,.fmcp .fmcm-primary,:is(.fmcm,.fmcm-dialog,.fmcp) button.fmcm-primary:hover{background:var(--cm-accent);border-color:var(--cm-accent);color:var(--cm-on-accent)}
-.fmcm .fmcm-danger,.fmcm-dialog .fmcm-danger,.fmcp .fmcm-danger{background:var(--fm-danger,#b42318);border-color:var(--fm-danger,#b42318);color:var(--fm-surface,#fff)}
-.fmcm{height:100%;min-height:400px;display:flex;flex-direction:column;background:var(--cm-bg);overflow:hidden}
+:is(.fmcm-dialog,.fmcp) .fmcm-primary:hover:not(:disabled){filter:brightness(.94)}
+.fmcm-dialog .fmcm-primary,.fmcp .fmcm-primary,:is(.fmcm-dialog,.fmcp) button.fmcm-primary:hover{background:var(--cm-accent);border-color:var(--cm-accent);color:var(--cm-on-accent)}
+.fmcm-dialog .fmcm-danger,.fmcp .fmcm-danger{background:var(--fm-danger,#b42318);border-color:var(--fm-danger,#b42318);color:var(--fm-surface,#fff)}
 .fmcm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.fmcm-view{min-height:0;flex:1;overflow:auto;padding:24px 28px}
-.fmcm-inbox{flex:1;min-height:0;overflow:hidden}.fmcm-inbox[hidden],.fmcm-view[hidden]{display:none!important}
-.fmcm-inbox .fmchat-head{padding-top:12px;padding-bottom:12px}.fmcm-inbox .fmchat-head h2{display:none}
-.fmcm-inbox .fmchat-head{justify-content:flex-end}.fmcm-inbox .fmchat-channels{display:flex;flex-wrap:wrap;gap:5px}.fmcm-inbox .fmchat-channel{min-width:0;font-size:12px;padding:6px 8px;flex:1}.fmcm-inbox .fmchat-filters{display:flex;gap:4px}.fmcm-inbox .fmchat-filter{padding:5px 7px;font-size:12px;min-width:0;flex:1}.fmcm-inbox .fmchat-main{min-height:0}
-.fmcm-inbox .fmchat-main>*{min-width:0}.fmcm .fmchat-row{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;text-align:left;white-space:normal}.fmcm .fmchat-row-top,.fmcm .fmchat-row-preview{min-width:0}.fmcm .fmchat-row-name{flex:1}.fmcm-inbox .fmchat-thread-head>*{min-width:0}
-.fmcm-inbox .fmchat-filter.active,.fmcm-inbox .fmchat-channel.active,.fmcm-inbox .fmchat-btn.primary{background:var(--cm-accent);color:var(--cm-on-accent);border-color:var(--cm-accent)}.fmcm-inbox .fmchat-live[hidden]{display:none!important}
-.fmcm-inbox .fmchat-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.fmcm-inbox .fmchat-filter{padding:5px 4px;font-size:11px}@media(min-width:600px) and (max-width:820px){.fmcm-inbox .fmchat-filters{grid-template-columns:repeat(5,minmax(0,1fr))}}
-.fmcm-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap}.fmcm-toolbar h3{font-size:18px;margin:0 auto 0 0}
-.fmcm-call-actions{display:inline-flex;gap:6px;flex:0 0 auto}
-.fmcm input:where(:not(.fmcv-scripts *,.fmcv *)),.fmcm select:where(:not(.fmcv-scripts *,.fmcv *)),.fmcm textarea:where(:not(.fmcv-scripts *,.fmcv *)),.fmcm-dialog input,.fmcm-dialog select,.fmcm-dialog textarea,.fmcp input,.fmcp select,.fmcp textarea{font-size:14px;color:inherit;border:1px solid var(--cm-field);border-radius:9px;background:var(--cm-surface);min-height:38px;padding:8px 10px;max-width:100%}
-.fmcm textarea:where(:not(.fmcv-scripts *,.fmcv *)),.fmcp textarea,.fmcm-dialog textarea{resize:vertical;min-height:90px}
+.fmcm-dialog input,.fmcm-dialog select,.fmcm-dialog textarea,.fmcp input,.fmcp select,.fmcp textarea{font-size:14px;color:inherit;border:1px solid var(--cm-field);border-radius:9px;background:var(--cm-surface);min-height:38px;padding:8px 10px;max-width:100%}
+.fmcp textarea,.fmcm-dialog textarea{resize:vertical;min-height:90px}
 .fmcm-avatar{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--cm-soft);color:var(--cm-muted);flex-shrink:0}.fmcm-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--cm-soft);color:var(--cm-muted);white-space:nowrap}.fmcm-pill.good{background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#067647)}.fmcm-pill.warn{background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning,#b54708)}.fmcm-pill.bad{background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318)}
-.fmcm-empty{padding:50px 24px;text-align:center;color:var(--cm-muted)}.fmcm-empty>i{font-size:28px;color:var(--cm-muted);margin-bottom:8px}.fmcm-empty h3{color:var(--cm-ink);font-size:17px;margin:12px 0 5px}.fmcm-empty p{max-width:400px;margin:0 auto 18px}.fmcm-error{padding:12px 15px;border:1px solid transparent;border-radius:9px;background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318);font-size:13px}.fmcm-error[hidden]{display:none}
+.fmcm-error{padding:12px 15px;border:1px solid transparent;border-radius:9px;background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318);font-size:13px}.fmcm-error[hidden]{display:none}
 .fmcm-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.fmcm-field{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;margin:0 0 14px;min-width:0}.fmcm-field input,.fmcm-field select,.fmcm-field textarea{font-size:14px;font-weight:400;width:100%}.fmcm-help{color:var(--cm-muted);font-size:12px;margin:5px 0 16px}.fmcm-check{display:flex;align-items:flex-start;gap:10px;margin:12px 0;font-size:13px}.fmcm-check input{min-height:0;margin-top:3px}
 /* A dialog of Communications (CommunicationsUI.dialog): it comes in and leaves the same way; on a phone it is a sheet. */
 .fmcm-dialog{width:min(520px,calc(100vw - 32px));max-height:min(90dvh,860px);padding:0;border:1px solid var(--cm-line);border-radius:16px;background:var(--fm-elevated,#fff);box-shadow:var(--fm-shadow-lg,0 24px 80px rgba(16,24,40,.22));overflow:hidden;animation:fmcm-dialog-in .22s cubic-bezier(.2,.8,.2,1)}
@@ -45,25 +34,9 @@
 @media(max-width:600px){.fmcm-dialog:not(.fmcp-invite){width:100%;max-width:none;max-height:88dvh;margin:auto 0 0;border-width:1px 0 0;border-radius:18px 18px 0 0;animation:fmcm-sheet-in .26s cubic-bezier(.2,.8,.2,1)}.fmcm-dialog:not(.fmcp-invite).is-closing{animation:fmcm-sheet-out .15s ease both}.fmcm-dialog:not(.fmcp-invite) footer{padding-bottom:max(12px,env(safe-area-inset-bottom))}.fmcm-dialog footer button{min-height:42px}.fmcm-dialog :is(input,select,textarea){font-size:16px}}
 .fmcp{position:fixed;z-index:9200;right:22px;bottom:20px;width:min(650px,calc(100vw - 32px));max-height:calc(100dvh - 110px);display:flex;flex-direction:column;background:var(--fm-elevated,#fff);border:1px solid var(--cm-line);border-radius:15px;box-shadow:var(--fm-shadow-lg,0 16px 70px rgba(16,24,40,.22));overflow:hidden}.fmcp[hidden]{display:none}.fmcp-header{padding:17px 20px;display:flex;align-items:center;gap:12px;background:#243846;color:white}.fmcp-header .fmcm-avatar{background:#ffffff18;color:inherit}.fmcp-header strong{font-size:16px;display:block}.fmcp-header small{color:#c4d0d8;display:block;font-size:12px;margin-top:2px}.fmcp-header>div:nth-child(2){flex:1;min-width:0}.fmcp-header button{background:transparent;color:white;border-color:#ffffff30;min-width:34px;padding:5px}
 .fmcp-body{padding:20px;overflow:auto;min-height:0}.fmcp-controls{display:flex;gap:7px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--cm-line);margin-bottom:16px}.fmcp-footer{display:flex;gap:10px;justify-content:space-between;padding:14px 20px;border-top:1px solid var(--cm-line)}.fmcp .fmcp-notes{min-height:110px}.fmcp-script{padding:14px;background:var(--cm-bg);border-radius:10px;margin-bottom:16px}.fmcp-script summary{cursor:pointer;font-weight:650}.fmcp-script h4{font-size:13px;margin:14px 0 5px}.fmcp-script p{white-space:pre-wrap;margin:0 0 12px;font-size:13px;color:var(--cm-muted)}.fmcp.minimized{width:350px}.fmcp.minimized .fmcp-body,.fmcp.minimized .fmcp-footer{display:none}.fmcp .fmcm-form-grid{gap:12px}.fmcp audio{max-width:100%;width:100%;margin:8px 0}.fmcp-transcript{white-space:pre-wrap;font-size:13px;max-height:260px;overflow:auto;padding:12px;background:var(--cm-bg);border-radius:10px}
-@media(max-width:800px){.fmcm-view{padding:18px}.fmcm-form-grid{grid-template-columns:1fr}.fmcp{right:12px;bottom:12px;max-height:calc(100dvh - 75px)}.fmcp-body{padding:16px}}
-@media(prefers-reduced-motion:reduce){.fmcm *,.fmcp *,.fmcm-dialog *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
-@media(max-width:600px){.fmcm-toolbar h3{flex-basis:100%}.fmcp-header strong{font-size:14px}.fmcp.minimized{width:calc(100vw - 24px)}.fmcp-controls button{font-size:12px}}
-.fmcm-view{padding:16px 18px}.fmcm-toolbar{margin-bottom:12px;gap:8px}.fmcm-toolbar h3{font-size:15px}
-.fmcm-inbox .fmchat-shell{height:100%;min-height:0}
-.fmchat-list-tools{display:flex;align-items:center;gap:8px;padding:10px 12px;min-height:48px;border-bottom:1px solid var(--cm-line);flex-wrap:wrap}
-.fmchat-list-tools .fmchat-live{font-size:10px;padding:3px 6px}.fmchat-list-tools .fmchat-live[hidden]{display:none!important}
-.fmcm-inbox .fmchat-channels{padding:8px 10px 4px;gap:4px}.fmcm-inbox .fmchat-filters{display:flex;flex-wrap:wrap;padding:4px 10px 8px;gap:2px}
-.fmcm-inbox .fmchat-filter{flex:1 0 auto;font-size:10px;min-height:26px;padding:4px 3px;border-color:transparent}.fmcm-inbox .fmchat-channel{min-height:28px;padding:4px 6px;font-size:11px}
-.fmcm-inbox .fmchat-list{padding:4px 6px}.fmcm-inbox .fmchat-row{padding:9px 10px;gap:3px;border-color:transparent;min-height:58px;border-radius:7px}
-.fmcm-inbox .fmchat-row.active{background:rgba(var(--primary-rgb,217,48,37),.07);border-color:rgba(var(--primary-rgb,217,48,37),.22)}
-.fmcm-inbox .fmchat-thread-head{padding:12px 16px}.fmcm-inbox .fmchat-ctx-col{padding:12px}
-@media(max-width:820px){.fmcm-view{padding:12px}.fmcm-toolbar h3{flex-basis:auto}.fmcm-inbox .fmchat-filter{flex:1}.fmcm-inbox .fmchat-list-tools{padding:8px 12px}}
-.fmcm-view{padding:20px 22px 28px}
-.fmcm-empty>i{width:46px;height:46px;display:grid;place-items:center;background:var(--cm-bg);border-radius:14px;font-size:19px;color:var(--cm-muted)}.fmcm-empty h3{font-size:14px;font-weight:600}.fmcm-empty p{font-size:12px;line-height:1.7;max-width:330px;margin-bottom:0}.fmcm-empty p+button{margin-top:18px}
-@media(max-width:600px){.fmcm-view{padding:16px 12px}}
-.fmcm-view>.app-tabs{margin-bottom:18px;padding:3px;border:1px solid var(--cm-line);border-radius:10px;background:var(--fm-surface,#fff);width:fit-content}.fmcm-view>.app-tabs button:first-child{border-right:1px solid var(--cm-line);border-radius:0;margin-right:3px}
-.fmcm-view>.app-tabs button{border:0;background:transparent}.fmcm-view>.app-tabs button[aria-current=page]{background:var(--fm-brand-soft,rgba(var(--primary-rgb,217,48,37),.1));color:var(--cm-readable)}
-.fmcm-empty>i{margin:0 auto 8px}
+@media(max-width:800px){.fmcm-form-grid{grid-template-columns:1fr}.fmcp{right:12px;bottom:12px;max-height:calc(100dvh - 75px)}.fmcp-body{padding:16px}}
+@media(prefers-reduced-motion:reduce){.fmcp *,.fmcm-dialog *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+@media(max-width:600px){.fmcp-header strong{font-size:14px}.fmcp.minimized{width:calc(100vw - 24px)}.fmcp-controls button{font-size:12px}}
 .fmcp-participants{margin:12px 0;padding:10px 0;border-top:1px solid var(--cm-line,#dadce0);border-bottom:1px solid var(--cm-line,#dadce0)}
 .fmcp-participants>strong{display:flex;align-items:center;gap:7px;font-size:12px;margin-bottom:5px}
 .fmcp-participant{display:flex;align-items:center;gap:8px;padding:7px 0;font-size:12px;min-width:0}
@@ -76,7 +49,6 @@
 .fmcp-invite-modes label:focus-within{outline:2px solid var(--primary,#d93025);outline-offset:1px}.fmcp-invite-modes input{position:absolute;width:1px;height:1px;opacity:0}
 .fmcp-invite-results{max-height:180px;overflow:auto}.fmcp-invite-results button{display:flex;align-items:center;gap:8px;width:100%;padding:9px 2px;border:0;border-bottom:1px solid var(--cm-line,#dadce0);background:transparent;text-align:left;font:inherit;font-size:12px;cursor:pointer}
 .fmcp-invite-results button>span{flex:1;min-width:0;overflow-wrap:anywhere}.fmcp-invite-results small,.fmcp-invite [data-invite-selection]{display:block;color:var(--cm-muted,#5f6368);font-size:11px}
-
 /* Call assistance stays inside the existing phone surface. */
 .fmcp-dialer,.fmcp-supervision{padding:12px;border:1px solid var(--cm-line);border-radius:8px;margin:12px 0;background:var(--fm-surface,#fff)}
 .fmcp-dialer p{font-size:12px;line-height:1.5;margin:6px 0 10px;color:var(--fm-text-3,#667085)}
@@ -131,50 +103,12 @@
 .fm-phone-tray .fm-text-private-button,.fmpm-window .fm-text-private-button{display:inline-flex;gap:6px;align-items:center;font-size:11px;background:transparent;color:var(--primary-readable,var(--primary,#d93025));border:0;padding:6px 0;min-height:30px;white-space:normal;text-align:left}
 .fm-text-private-head [data-cancel-private]{flex:0 0 28px;padding:4px!important;min-height:28px!important;height:28px}
 .fm-text-private-button{max-width:100%}.fm-text-private-button>span{min-width:0;overflow-wrap:anywhere}
-
-/* Phone: the portal's mobile top bar carries the title, so the call center starts with one compact control row. */
-@media(max-width:820px){
-.fmcm>[data-app-header] .app-heading{display:none}
-
-}
-/* GP-63: on a phone a header that only holds the strip (its title is in the top bar) is just the full-width strip. */
-@media(max-width:800px){.fmcm>[data-app-header]:not(:has(>.app-header-tools>*)){padding:0!important;min-height:0;gap:0!important}.fmcm>[data-app-header]:not(:has(>.app-header-tools>*))>.app-header-strip{flex-basis:100%;margin:0}}
-/* FM-594: the not-set-up panel of a project's Texts and Calls (CommunicationsUI.setupPanel). Its rules name its own
-   classes twice over so .fmcm's button and text rules never reach it: it looks the same in the Comms tab and in Calls. */
-.fmcm-setup{border:1px dashed var(--fm-border-strong,#d0d5dd);border-radius:12px;background:var(--fm-surface-2,#fcfcfd);padding:14px 16px;display:grid;gap:6px;justify-items:start;text-align:left;color:var(--fm-text-3,#667085)}
-.fmcm-setup-page{max-width:460px;margin:28px auto;padding:0 12px}.fmcm-view>.fmcm-setup{margin-bottom:12px}
-.fmcm-setup>strong{display:flex;align-items:center;gap:8px;margin:0;font-size:13.5px;line-height:1.35;font-weight:700;color:var(--fm-text,#101828)}.fmcm-setup>strong>i{color:var(--fm-text-3,#667085);margin:0;font-size:inherit}
-.fmcm-setup>p{margin:0;max-width:none;font-size:12.5px;line-height:1.45;color:var(--fm-text-3,#667085)}
-.fmcm-setup[data-setup-status=pending]{border-style:solid;border-color:var(--fm-warning,#fedf89);background:var(--fm-warning-soft,#fffcf5)}.fmcm-setup[data-setup-status=pending]>strong>i{color:var(--fm-warning,#dc6803)}.fmcm-setup[data-setup-status=attention]>strong>i{color:var(--fm-danger,#d92d20)}
-.fmcm-setup .fmcm-setup-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:0;margin-top:4px;padding:6px 12px;border:1px solid var(--primary,#d93025);border-radius:8px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-size:12px;font-weight:800;line-height:1.45;cursor:pointer;white-space:nowrap}
-.fmcm-setup .fmcm-setup-btn:hover{background:var(--primary,#d93025);border-color:var(--primary,#d93025);filter:brightness(.94)}.fmcm-setup .fmcm-setup-btn:disabled{opacity:.5;cursor:default;filter:none}
-.fmcm-setup .fmcm-setup-note{font-size:12px;color:var(--fm-text-3,#667085)}.fmcm-setup .fmcm-setup-note:empty{display:none}
-/* GP-12: every click answers at once. Pressed buttons give; one that starts something slow (New call, opening a call)
-   shows a spinner until it is done; a view's rows move in when they replace "Loading…", instead of snapping. */
-.fmcm button:where(:not(.fmcv-scripts *,.fmcv *)){transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .12s ease}
-.fmcm button:where(:not(.fmcv-scripts *,.fmcv *)):active:not(:disabled){transform:scale(.96)}
-.fmcm button:where(:not(.fmcv-scripts *,.fmcv *))[aria-busy="true"]{position:relative;color:transparent!important;cursor:progress}
-.fmcm button:where(:not(.fmcv-scripts *,.fmcv *))[aria-busy="true"]::after{content:'';position:absolute;inset:0;margin:auto;width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:2px solid var(--cm-muted,#647182);border-right-color:transparent;animation:fmcm-busy-spin .7s linear infinite}
+/* A button shows it is working while what it started is slow. */
 .fmcm-dialog .fmcm-primary[aria-busy="true"]{position:relative;color:transparent!important;opacity:1;cursor:progress}
 .fmcm-dialog .fmcm-primary[aria-busy="true"]::after{content:'';position:absolute;inset:0;margin:auto;width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:2px solid var(--cm-on-accent);border-right-color:transparent;animation:fmcm-busy-spin .7s linear infinite}
-.fmcm .fmcm-primary[aria-busy="true"]::after,.fmcm .fmco-btn.primary[aria-busy="true"]::after{border-color:var(--cm-on-accent,#fff);border-right-color:transparent}
-.fmcm-shell-view{flex:1;min-height:0}.fmcm.is-script-open>:is([data-app-header],app-tab-strip){display:none!important}
-.fmcm-view>.fmcm-empty[role=status]{animation:fmcm-fade .3s ease .12s both}
 @keyframes fmcm-busy-spin{to{transform:rotate(360deg)}}
 @keyframes fmcm-fade{from{opacity:0}to{opacity:1}}
-@media(prefers-reduced-motion:reduce){.fmcm button:where(:not(.fmcv-scripts *,.fmcv *)):active:not(:disabled){transform:none}.fmcm button:where(:not(.fmcv-scripts *,.fmcv *))[aria-busy="true"]::after{animation:fmcm-busy-spin 1.4s linear infinite!important}}
-/* GP-79: Settings › Phone Settings (settings/phone.js) mounted in the Settings tab keeps its own buttons, not .fmcm's. */
+/* GP-79: Settings › Phone Settings (settings/phone.js) mounted in the Settings tab keeps its own buttons. App layout is the group's form
+   without the card it had as a page. */
 .fmcm-phone-settings .ph button{font-weight:400;padding:9px 13px;white-space:normal}.fmcm-phone-settings .ph .ph-nav button{justify-content:flex-start;text-align:left}.fmcm-phone-settings .ph .ph-nav button[aria-current=page]{font-weight:700}
-/* GP-623: the gear at the right end of the header opens Communications settings in the shared settings window
-   (AppChrome.settingsModal): a square icon button the height of the view strip beside it. In the window, App layout
-   is the group's form without the card it had as a page, and Phone setup keeps its own buttons (GP-79 above). */
-.fmcm>[data-app-header] .app-header-tools>.fmcm-settings-btn{flex:none;width:38px;min-width:38px;height:38px;min-height:38px;padding:0;border-radius:10px;font-size:14px;color:var(--muted,#5f6368)}
 .fm-settings-modal .fmcm-layout-settings>.app-layout{max-width:none;margin:0;padding:0;border:0;border-radius:0;background:transparent}
-/* On a phone the title is in the top bar, so the gear ends the view strip's row instead of taking a row of its own. */
-@media(max-width:800px){
-.fmcm>[data-app-header]:has(>.app-header-tools>.fmcm-settings-btn)>.app-header-strip{order:0;flex:1 1 0;min-width:0;margin:0}
-
-/* GP-687: there the gear is one more cell of the strip (the strip's height, no box of its own), not a floating button. */
-.fmcm>[data-app-header] .app-header-tools>.fmcm-settings-btn{width:48px;min-width:48px;height:auto;min-height:0;align-self:stretch;border:0;border-radius:0;background:transparent;color:var(--fm-text-2,#475467);font-size:16px}
-.fmcm>[data-app-header] .app-header-tools>.fmcm-settings-btn:active{background:var(--fm-surface-3,#f2f4f7)}
-}

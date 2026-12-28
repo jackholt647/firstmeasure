@@ -105,7 +105,7 @@ export function parseAgenticSubject(subject: string) {
   return flowId ? { flowId, record: rest.join(":"), ...(chain ? { chain } : {}) } : null;
 }
 
-async function agenticFlow(orgId: string, flowId: string) {
+export async function agenticFlow(orgId: string, flowId: string) {
   const flow = await readFlow(orgId, flowId);
   if (flow.definition.kind !== "agentic" || !flow.definition.agent) throw badRequest("agentic_flow_not_agentic", "This flow is not an agentic flow.");
   return flow;

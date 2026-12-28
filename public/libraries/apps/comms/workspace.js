@@ -8,7 +8,6 @@
  *     callBack({ call | callId, projectId })         opens the call panel for whoever that call was with
  *     canManage()                                    whether Manager view shows (window event fm:comms:manager-changed)
  *     resolveRoute(route)                            what an older link opens: { view, inboxView?, entry? }
- *     mount(root, options)                           the older shell (header, tabs, a project's Calls), over the same views
  *
  * docs/architecture/communications-calls.md. The call itself is the call panel (call-tray.js, calling-runtime.js): these
  * views open it and never draw call controls. Everything works without FirstMate calling (comms.voice): the panel logs a
@@ -703,112 +702,12 @@
     return {view:'inbox'};
   }
 
-  // ── The older shell ──────────────────────────────────────────────────────────────────────────────────────────────
-  // chat/app.js and comms/project.js still mount this until the Communications page (GP-745) draws the views itself: a header
-  // with the views' tabs, or a project's list of calls, over the views above. Remove it with its last caller.
-  const SETTINGS_TABS=[{id:'setup',title:t('calls_phone_setup','Phone setup'),icon:'fa-phone'},{id:'layout',title:t('calls_app_layout','App layout'),icon:'fa-table-columns'}];
-  const SHELL_VIEWS=['inbox','lists','history','center'];
-  Portal.navigation?.registerSchema?.('communicationsView',{history:'push',values:[...SHELL_VIEWS,'setup','layout','scripts'],scopes:[{tab:'chat'}]});
-  Portal.navigation?.registerSchema?.('communicationsFilter',{history:'replace',scopes:[{tab:'chat'}]});
-  Portal.navigation?.registerSchema?.('centerMode',{history:'push',values:['personal','call','manager'],scopes:[{tab:'chat.center'}]});
-  const shells=new Set();
-  /** The calls of a project (or of everyone), and the one chosen beside them. */
-  function mountCalls(root,options){
-    const state={calls:[],cursor:'',query:'',filter:'all',callId:'',pane:null,loaded:false,error:'',sequence:0,disposed:false},types=options.contactTypes||null;
-    root.innerHTML=`<div class="fmcv fmcv-calls" data-project-calls><div class="fmcv-main"><div class="fmcv-bar" data-bar></div><div class="fmcv-people" data-call-list></div></div><div class="fmcv-pane" data-call-detail></div></div>`;
-    const split=root.firstElementChild,bar=split.querySelector('[data-bar]'),list=split.querySelector('[data-call-list]'),pane=split.lastElementChild;ui.whenStyled?.(split);
-    function draw(){
-      if(state.disposed)return;
-      bar.hidden=!state.loaded;if(!state.loaded){paint(list,state.error?failed('reload'):skeleton(5));return;}
-      const shown=types?state.calls.filter(call=>types.shown(call)):state.calls;
-      paint(bar,`<select data-filter aria-label="${esc(t('calls_filter','Calls shown'))}">${[['all','calls_everyone','Everyone'],['mine','calls_mine','Mine'],['wrap_up','calls_needs_outcome','Needs outcome']].map(([value,key,text])=>`<option value="${value}" ${state.filter===value?'selected':''}>${esc(t(key,text))}</option>`).join('')}</select>${types&&state.calls.length?types.buttonHtml(state.calls):''}<button type="button" class="fmcv-btn primary" data-act="new-call">${icon('phone')}<span>${esc(t('calls_new_call','New call'))}</span></button>`);
-      void paintRows(list,shown.map(call=>{const result=resultOf(call),seconds=connectedFor(call),open=['needs_wrap_up'].includes(call.wrap_up_state);
-        return `<article class="fmcv-row${call.id===state.callId?' is-current':''}" data-row="${esc(call.id)}"><button type="button" class="fmcv-row-main" data-act="select" data-id="${esc(call.id)}" aria-current="${call.id===state.callId}"><span class="fmcv-result" data-tone="${missed(call)?'bad':''}">${icon(missed(call)?'phone-slash':call.direction==='inbound'?'phone-volume':'phone')}</span><span class="fmcv-row-text"><strong>${esc(call.customer_name||formatPhone(call.customer_number)||t('calls_unknown','Unknown'))}</strong><small>${esc([result.label,seconds?clock(seconds):'',dayText(call.created_at)].filter(Boolean).join(' · '))}</small></span>${open?`<span class="fmcv-chip" data-tone="warn">${esc(t('calls_needs_outcome','Needs outcome'))}</span>`:''}</button></article>`;}).join('')+
-        (shown.length?'':empty('phone',state.query||state.filter!=='all'||state.calls.length?t('calls_no_matches','No matches'):t('calls_none','No calls')))+
-        (state.cursor?`<button type="button" class="fmcv-btn fmcv-more" data-act="more" data-row="more">${esc(t('calls_more','More'))}</button>`:''),true);
-      split.classList.toggle('is-open',!!state.callId);
-    }
-    async function load(more=false){
-      const sequence=++state.sequence,params={limit:'50',query:state.query,project_id:options.projectId||'',cursor:more?state.cursor:'',...(state.filter==='mine'?{owner_user_id:ui.user()}:state.filter==='wrap_up'?{wrap_up_state:'needs_wrap_up'}:{})};
-      try{const result=await request(`calls?${Object.entries(params).filter(([,value])=>value).map(([key,value])=>`${key}=${encodeURIComponent(value)}`).join('&')}`);if(sequence!==state.sequence||state.disposed)return;
-        state.calls=more?[...state.calls,...result.calls||[]]:result.calls||[];state.cursor=result.next_cursor||'';state.loaded=true;state.error='';draw();}
-      catch(error){if(sequence===state.sequence&&!state.disposed){state.error=error.message;if(!state.loaded)draw();}}
-    }
-    function select(id){
-      state.callId=id;draw();
-      if(!id){const old=state.pane;state.pane=null;setTimeout(()=>{old?.destroy();if(!state.callId)pane.replaceChildren();},reduced()?0:200);return;}
-      const call=state.calls.find(item=>item.id===id)||{};
-      pane.innerHTML=`<header class="fmcv-pane-head"><strong>${esc(call.customer_name||formatPhone(call.customer_number)||t('calls_unknown','Unknown'))}</strong><button type="button" class="fmcv-icon" data-act="close" aria-label="${esc(t('calls_close','Close'))}">${icon('xmark')}</button></header><div class="fmcv-pane-body" data-one></div>`;
-      state.pane?.destroy();state.pane=mountCall(pane.querySelector('[data-one]'),{callId:id,projectId:options.projectId,onChange:()=>void load()});
-    }
-    const onClick=event=>{
-      if(event.target.closest('[data-contact-type-filter]')&&types){types.open(event.target.closest('button'),()=>state.calls,draw);return;}
-      const button=event.target.closest('[data-act]');if(!button||button.closest('.fmcv-call'))return;const {act,id}=button.dataset;
-      if(act==='new-call')void busy(button,()=>openPanel({project_id:options.projectId||''},{projectId:options.projectId})).catch(error=>notify(error.message));
-      else if(act==='select')select(id);else if(act==='close')select('');else if(act==='more')void load(true);else if(act==='reload')void load();
-    };
-    const onChange=event=>{if(event.target.dataset.filter===undefined)return;state.filter=event.target.value;void load();};
-    root.addEventListener('click',onClick);root.addEventListener('change',onChange);
-    let timer=0;const later=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(!state.disposed)void load();},250);};
-    window.addEventListener('fm:customer-calls:changed',later);const stop=poll(30000,()=>void load());
-    draw();void load();
-    return {redraw:draw,refresh:load,search(query){query=String(query||'');if(query===state.query)return;state.query=query;later();},
-      destroy(){state.disposed=true;stop();clearTimeout(timer);state.pane?.destroy();window.removeEventListener('fm:customer-calls:changed',later);root.removeEventListener('click',onClick);root.removeEventListener('change',onChange);}};
-  }
-  // GP-687: on a phone Communications has no header search (its views have their own); held once per tab for the page.
-  const searchHidden=new Set();
-  function hideHeaderSearch(tab){if(!searchHidden.has(tab)&&Portal.topbar?.hidePhoneSearch?.(tab))searchHidden.add(tab);}
-  function mount(root,options={}){
-    if(options.projectId)return mountCalls(root,options);
-    hideHeaderSearch(options.standalone?`chat.${options.standalone}`:'chat');
-    const chrome=window.AppChrome,alone=options.standalone||'';
-    const state={view:'',handle:null,inbox:null,active:true,settings:null};
-    const words={inbox:['Communications','comments'],lists:[t('calls_lists','Call lists'),'list-check'],history:[t('calls_calls','Calls'),'clock-rotate-left'],center:[t('calls_center','Call center'),'headset'],scripts:[t('calls_scripts','Call scripts'),'file-lines']};
-    const settingsLabel=t('calls_settings','Communications settings');
-    const header=()=>chrome.header({title:alone?words[alone]?.[0]||'':'Communications',icon:`fa-${alone?words[alone]?.[1]||'comments':'comments'}`,strip:alone==='center'&&canManage()?chrome.tabStrip({label:words.center[0],attribute:'data-center-mode',selected:route().centerMode==='manager'?'manager':'call',items:[{id:'call',title:words.lists[0],icon:'fa-list-check'},{id:'manager',title:t('calls_manager','Manager view'),icon:'fa-user-tie'}]}):alone?'':chrome.tabs('communications',state.view,'data-view',{},{strip:true}),
-      actions:`<button type="button" class="fmcm-settings-btn" data-comms-settings aria-label="${esc(settingsLabel)}" title="${esc(settingsLabel)}">${icon('gear')}</button>`});
-    root.innerHTML=`<div class="fmcm">${header()}<div class="fmcm-inbox" data-inbox hidden></div><main class="fmcm-shell-view" data-content></main></div>`;
-    const frame=root.firstElementChild,content=root.querySelector('[data-content]'),inbox=root.querySelector('[data-inbox]');ui.whenStyled?.(frame);
-    function redrawHeader(){root.querySelectorAll('.fmcm>:is([data-app-header],app-tab-strip)').forEach(node=>node.remove());frame.insertAdjacentHTML('afterbegin',header());}
-    function show(view,fromRoute=false){
-      if(SETTINGS_TABS.some(tab=>tab.id===view)){// an older link to a settings view: its window, over the view that was there
-        openSettings(view);const under=state.view||chrome.resolve('communications');if(!alone)Portal.navigation?.replace?.({tab:'chat',communicationsView:under});if(state.view)return;view='';}
-      view=alone||chrome.resolve('communications',view);
-      if(view===state.view&&view!=='center')return;state.view=view;
-      root.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-current',button.dataset.view===view?'page':'false'));
-      inbox.hidden=view!=='inbox';content.hidden=view==='inbox';
-      state.handle?.destroy?.();state.handle=null;content.replaceChildren();
-      if(view==='inbox'){state.inbox||=options.mountInbox?.(inbox,{tab:alone?'chat.inbox':'chat'})||{};state.inbox.activate?.();}
-      else if(view==='scripts')state.handle=mountScripts(content,{onEditing:open=>frame.classList.toggle('is-script-open',open)});
-      else if(view==='history')state.handle=mountCalls(content,{});
-      else if(view==='center'&&route().centerMode==='manager'&&canManage())state.handle=mountView(content,'manager');
-      else state.handle=mountView(content,'lists');
-      if(!fromRoute&&!alone&&!Portal.navigation?.applying)Portal.navigation?.push?.({tab:'chat',communicationsView:view});
-    }
-    function openSettings(tab){
-      if(state.settings){if(tab)state.settings.select(tab);return;}
-      const modal=chrome.settingsModal({id:'communications-settings',title:settingsLabel,selected:tab||'setup',tabs:SETTINGS_TABS,onClose:()=>{if(state.settings===modal)state.settings=null;},
-        render:(body,id)=>{
-          if(id==='layout'){body.innerHTML=`<div class="fmcm-layout-settings">${chrome.settings('communications')}</div>`;return null;}
-          const pane=document.createElement('div');pane.className='fmcm-phone-settings';pane.dataset.phoneSettings='';body.append(pane);
-          return window.FirstMateSmsRegistration?.mountPhoneSettings?.(pane,{orgId:ui.org()})||null;
-        }});
-      state.settings=modal;
-    }
-    const onClick=event=>{const button=event.target.closest('button');if(!button)return;
-      if(button.dataset.view)show(button.dataset.view);else if(button.dataset.commsSettings!==undefined)openSettings();
-      else if(button.dataset.centerMode){Portal.navigation?.push?.({centerMode:button.dataset.centerMode},{source:'call-center-mode',ownedKeys:['centerMode']});state.view='';show('center',true);redrawHeader();}};
-    const onLayout=()=>{redrawHeader();if(!alone)show(route().communicationsView,true);};
-    root.addEventListener('click',onClick);window.addEventListener('fm:app-placements:updated',onLayout);window.addEventListener('fm:app-subviews:updated',onLayout);
-    const shell={options,show,state};shells.add(shell);show(alone||route().communicationsView,true);
-    return {refresh:()=>state.handle?.refresh?.(),setActive(value){state.active=!!value;if(value&&state.view==='inbox')state.inbox?.activate?.();},
-      destroy(){shells.delete(shell);state.settings?.close();state.handle?.destroy?.();state.inbox?.destroy?.();root.removeEventListener('click',onClick);window.removeEventListener('fm:app-placements:updated',onLayout);window.removeEventListener('fm:app-subviews:updated',onLayout);}};
-  }
   function mountView(root,view,options={}){return view==='manager'?mountManager(root,options):mountLists(root,options);}
-  // Back and Forward, and links followed while a page is open: the shell's view, and the person a list address names.
-  Portal.navigation?.registerHandler?.('communications-workspace',{priority:420,apply:at=>{
-    for(const {options,show,state} of shells)if(!options.standalone&&at.tab==='chat'){const view=at.communicationsView||window.AppChrome.resolve('communications');if(view!==state.view)show(view,true);}
+  // The Call center's own address, for links made before it was Call lists and Manager view (resolveRoute).
+  Portal.navigation?.registerSchema?.('centerMode',{history:'push',values:['personal','call','manager'],scopes:[{tab:'chat.center'}]});
+  // Back and Forward, and links followed while a list is open: the person the address names.
+  Portal.navigation?.registerHandler?.('communications-lists',{priority:420,apply:at=>{
     if(at.communicationsEntry&&at.communicationsEntry!==phone?.currentEntry)for(const view of listViews.values())view.openRoute?.();
   }});
-  Portal.CommunicationsWorkspace={mountView,mountCall,mountScripts,callBack,canManage,resolveRoute,mount};
+  Portal.CommunicationsWorkspace={mountView,mountCall,mountScripts,callBack,canManage,resolveRoute};
 })();

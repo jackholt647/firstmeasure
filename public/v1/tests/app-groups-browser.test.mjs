@@ -71,7 +71,7 @@ test('Communications, Financials and Payroll render declared tabs and scope thei
       window.CommsAPI={customer:async()=>({columns:[],calls:[],agents:[],tasks:[],scripts:[]})};
       window.Portal.CustomerPhone={refreshStatus:async()=>({permissions:{manage:false},numbers:[]}),open:async()=>{},status:{permissions:{manage:false}}};
       window.FinancialsAPI={projects:async()=>({projects:[],totals:{}}),cashFlow:async()=>({totals:{},series:[],transactions:{items:[]}})};
-      window.FirstMatePayrollSettings={mount:root=>{root.innerHTML='<p>Payroll settings content</p>';return {destroy(){}};}};
+      window.FirstMatePayrollSettings={open:root=>{root.innerHTML='<p>Payroll settings content</p>';return {destroy(){}};}};window.FirstMatePayrollSettings.mount=window.FirstMatePayrollSettings.open;
     });
     const script=async file=>page.addScriptTag({content:await readFile(new URL('../../libraries/'+file,import.meta.url),'utf8')});
     await script('app-runtime/firstmate-embeddable-apps.js');await script('app-runtime/app-chrome.js');await script('app-runtime/app-slots.js');
@@ -108,7 +108,7 @@ test('Communications, Financials and Payroll render declared tabs and scope thei
     assert.equal(await page.locator('[data-app-header] h1').textContent(),'Payroll');
     assert.deepEqual(await page.locator('[data-app-header] [data-payroll-act]').evaluateAll(list=>list.map(b=>b.dataset.payrollAct)),['export','settings']);
     await page.locator('[data-payroll-act=settings]').click();
-    assert.equal(await page.locator('.fm-settings-modal [data-payroll-settings-host]').textContent(),'Payroll settings content');
+    assert.equal(await page.locator('.fm-settings-modal-body').textContent(),'Payroll settings content');
     await page.locator('[data-settings-modal-close]').click();
     assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),4);
     await page.evaluate(async()=>{window.handle.destroy();window.handle=await window.FirstMateEmbeddableApps.mount(document.querySelector('main'),'portal.financials',{surface:'portal_tab',orgId:'test',permissions:{'*':true},entitlements:Object.fromEntries(['projects','cashflow','payouts','invoices','receipts','disputes'].map(id=>['portal.financials.'+id,false]))});});

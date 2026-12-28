@@ -37,3 +37,23 @@ test("a person flow keeps one conversation per person", async () => {
   assert.equal(personalParts(parseAgenticSubject(mine)!.record)?.userId, "u1");
   assert.throws(() => agenticSubject(flow, "notifications", {}, ""), /works on a person/);
 });
+
+test("payroll settings: opened again it offers its own suggestions, not a generic line (GP-743)", async () => {
+  await import("../payroll/settings-flow.js");
+  const { readFile } = await import("node:fs/promises");
+  const entry = JSON.parse(await readFile(new URL("./fixtures/payroll-settings-flow.json", import.meta.url), "utf8"));
+  const org = "org_payroll_settings_flow", ctx = { orgId: org, userId: "u1", role: "owner", permissions: { "*": true }, branchId: "default", capabilities: { effectiveByKey: { "apps.assistant": true } }, applicationAccess: { management: { enabled: true } } } as any;
+  await (await import("../platform/storage.js")).createOrganization({ id: org, name: "Payroll settings" });
+  await (await import("../flows/service.js")).saveFlow(ctx, { id: "payroll_settings", definition: entry.definition || entry, publish: true });
+  const agentic = await import("../flows/agentic.js"), storage = await import("../agents/storage.js");
+  const { thread } = await agentic.ensureAgenticFlowConversation(ctx, "payroll_settings", { reopen: true });
+  const id = String(thread.id), opening = (await storage.listAgentMessages("assistant", org, id)).at(-1) as any;
+  assert.ok(opening.data.suggested_replies.length, "it opens with suggestions");
+  await storage.appendAgentMessage("assistant", org, id, { role: "user", content: "Turn approval off" });
+  await storage.appendAgentMessage("assistant", org, id, { role: "assistant", content: "Pay runs no longer need approval." });
+  await agentic.ensureAgenticFlowConversation(ctx, "payroll_settings", { reopen: true });
+  const again = (await storage.listAgentMessages("assistant", org, id)).at(-1) as any;
+  assert.equal(again.data.source, "agentic_flow_reopen");
+  assert.equal(again.content, opening.content);
+  assert.deepEqual(again.data.suggested_replies, opening.data.suggested_replies);
+});

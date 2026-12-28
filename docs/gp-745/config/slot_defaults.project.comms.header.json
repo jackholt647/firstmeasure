@@ -1,0 +1,97 @@
+{
+  "slot": "project.comms.header",
+  "items": [
+    {
+      "id": "send",
+      "kind": "menu",
+      "label": {
+        "key": "comms.m_c23a056552a09f",
+        "fallback": "Send"
+      },
+      "icon": "fa-paper-plane",
+      "group": "actions",
+      "priority": 200,
+      "emphasis": "primary",
+      "action": {
+        "type": "menu"
+      },
+      "items": [
+        {
+          "id": "email",
+          "kind": "button",
+          "label": {
+            "key": "comms.m_5d2b9327181e33",
+            "fallback": "Email"
+          },
+          "icon": "fa-envelope",
+          "action": {
+            "type": "handler",
+            "id": "comms.new_message",
+            "input": {
+              "channel": "email"
+            }
+          }
+        },
+        {
+          "id": "text",
+          "kind": "button",
+          "label": {
+            "key": "comms.m_124287f184b88b",
+            "fallback": "Text"
+          },
+          "icon": "fa-comment-sms",
+          "action": {
+            "type": "handler",
+            "id": "comms.new_message",
+            "input": {
+              "channel": "sms"
+            }
+          }
+        },
+        {
+          "id": "call",
+          "kind": "button",
+          "label": {
+            "key": "comms.m_8d4eaa0da004be",
+            "fallback": "Call"
+          },
+          "icon": "fa-phone",
+          "action": {
+            "type": "handler",
+            "id": "comms.new_message",
+            "input": {
+              "channel": "call"
+            }
+          }
+        }
+      ],
+      "presentation": [
+        {
+          "below": 170,
+          "show": "icon"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "kind": "button",
+      "label": {
+        "key": "comms.m_c4955421e825c8",
+        "fallback": "Project communication settings"
+      },
+      "icon": "fa-gear",
+      "group": "settings",
+      "priority": 1000,
+      "action": {
+        "type": "handler",
+        "id": "comms.settings"
+      },
+      "presentation": [
+        {
+          "below": 4000,
+          "show": "icon"
+        }
+      ]
+    }
+  ]
+}

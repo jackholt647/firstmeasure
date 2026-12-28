@@ -26,7 +26,7 @@ registerCapabilities([
     kind: "feature",
     parent: "live_chat.ai_agent",
     label: "Suggested Responses",
-    description: "AI-drafted reply suggestions and composer cleanup inside the team chat inbox."
+    description: "Retired: the assistant drafts a reply when someone asks it to. Kept so stored settings stay readable; it changes nothing."
   },
   {
     key: "permission.view_live_chat",

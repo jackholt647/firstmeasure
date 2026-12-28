@@ -26,6 +26,7 @@ import { documentStyleInstructions, documentStyleTools } from '../../documents/s
 import '../../firstmeasure/order-agent.js';
 // The Ops configuration editor's agentic flow (GP-374): its guide, checklist and brand answer.
 import '../../materials/ops-configuration-flow.js';
+import '../../payroll/settings-flow.js';
 import { documentsSetupInstructions, documentsSetupTools } from '../../documents/setup-assistant.js';
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
 import { documentTemplateInstructions, documentTemplateTools } from '../../documents/template-lookup.js';
@@ -44,6 +45,7 @@ import { conversationPlaceContext } from '../project-context.js';
 import { threadMoveTools, threadMoveInstructions } from '../thread-move.js';
 import { navigationTools, navigationInstructions } from '../navigation.js';
 import { placementInstructions, placementTools } from '../placement.js';
+import { commsInstructions, commsTools } from '../../comms/assistant.js';
 import { tutorialTools, tutorialInstructions } from '../tutorial.js';
 import { channelConversationContext } from '../channel-context.js';
 import { notificationAssistantInstructions, notificationAssistantTools } from './notifications.js';
@@ -264,6 +266,8 @@ const TOOLS: AgentTool[] = [
   ...threadMoveTools,
   // The docked assistant moves itself left or right (GP-338).
   ...placementTools,
+  // Communications (GP-748): a draft into the person's reply box, their calling panel ready to dial.
+  ...commsTools.map((tool): AgentTool => ({ ...tool, gate: (run) => run.ctx && !actionsAllowed(run) ? ACTIONS_DISABLED : tool.gate!(run) })),
   ...tutorialTools,
   {
     name: "open_payment_setup",
@@ -911,6 +915,8 @@ ${feedbackInstructions}
 ${supplierInstructions}
 
 ${smsSetupInstructions}
+
+${commsInstructions}
 ${run.scratch.crmContext || ''}
 ${statsInstructions}
 

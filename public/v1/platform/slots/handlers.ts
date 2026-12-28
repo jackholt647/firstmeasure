@@ -30,6 +30,12 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "money.reports", app: "project.money", description: "Open the project's financial reports.", bundle: "libraries/apps/money/project.js" },
   { id: "money.add_menu", app: "project.money", description: "Open the phone's New menu (payments, expenses, receipts, invoices).", bundle: "libraries/apps/money/project.js" },
   { id: "money.settings", app: "project.money", description: "Open the project's financial settings.", bundle: "libraries/apps/money/project.js" },
+  // communications.header.end and comms.conversation.header.end (libraries/apps/comms/kit.js, GP-745).
+  { id: "comms.new_message", app: "portal.chat", description: "Start a new message or call: input { channel: email | sms | call }. Shown for the channels this person has.", bundle: "libraries/apps/comms/kit.js" },
+  { id: "comms.app_settings", app: "portal.chat", description: "Open Communications settings (phone setup, call scripts, app layout).", bundle: "libraries/apps/chat/app.js" },
+  { id: "comms.call_back", app: "portal.chat", description: "Call the person this conversation is with.", bundle: "libraries/apps/comms/kit.js" },
+  { id: "comms.workflow", app: "portal.chat", description: "Change the open conversation: input { action: assign | unassign | resolve | reopen | snooze | unsnooze }.", bundle: "libraries/apps/comms/kit.js" },
+  { id: "comms.open_project", app: "portal.chat", description: "Open the project this conversation is about.", bundle: "libraries/apps/comms/kit.js" },
   { id: "comms.settings", app: "project.comms", description: "Open the project's communication settings.", bundle: "libraries/apps/comms/project.js" },
   { id: "checklists.settings", app: "project.checklists", description: "Open checklist settings (shown to those who manage checklist defaults).", bundle: "libraries/apps/checklists/app.js" },
   { id: "checklists.new", app: "project.checklists", description: "Start a new, blank checklist on this project.", bundle: "libraries/apps/checklists/app.js" },

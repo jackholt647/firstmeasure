@@ -1,7 +1,7 @@
 {
-  "files": 493,
+  "files": 497,
   "namespaces": 137,
-  "messages": 21689,
+  "messages": 21690,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -244,7 +244,7 @@
     {
       "file": "public/libraries/apps/chat/app.js",
       "namespace": "chat",
-      "references": 97,
+      "references": 0,
       "candidates": 0,
       "edits": 0
     },
@@ -277,6 +277,20 @@
       "edits": 19
     },
     {
+      "file": "public/libraries/apps/comms/kit-composer.js",
+      "namespace": "comms",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/apps/comms/kit.js",
+      "namespace": "comms",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/comms/phone-modal.js",
       "namespace": "comms",
       "references": 0,
@@ -300,9 +314,9 @@
     {
       "file": "public/libraries/apps/comms/project.js",
       "namespace": "comms",
-      "references": 144,
-      "candidates": 6,
-      "edits": 7
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/comms/workspace.js",
@@ -1238,7 +1252,7 @@
     {
       "file": "public/libraries/apps/settings/live_chat.js",
       "namespace": "settings",
-      "references": 50,
+      "references": 49,
       "candidates": 0,
       "edits": 0
     },
@@ -2699,9 +2713,16 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/platform-assistant/comms-renders.js",
+      "namespace": "platform-assistant",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/platform-assistant/platform-assistant.js",
       "namespace": "platform-assistant",
-      "references": 81,
+      "references": 85,
       "candidates": 63,
       "edits": 29
     },
@@ -2959,6 +2980,13 @@
     },
     {
       "file": "public/libraries/platform-widgets/automations-widgets.js",
+      "namespace": "platform-widgets",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-widgets/comms-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
       "candidates": 0,

@@ -42,7 +42,7 @@
     });
   }
   function css(){
-    const waits=[sheet('fm-communications-css','communications.css?v=20261228-gp749'),sheet('fm-call-views-css','call-views.css?v=20261228-gp749')].filter(Boolean);
+    const waits=[sheet('fm-communications-css','communications.css?v=20261228-gp749b'),sheet('fm-call-views-css','call-views.css?v=20261228-gp749b')].filter(Boolean);
     if(!waits.length)return Promise.resolve(cssLoaded=true);
     return Promise.all(waits).then(()=>cssLoaded=true);
   }
@@ -78,11 +78,6 @@
   const field=(title,name,value='',type='text',extra='')=>`<label class="fmcm-field">${esc(title)}<input aria-label="${esc(title)}" name="${esc(name)}" type="${type}" value="${esc(value)}" ${extra}></label>`;
   const area=(title,name,value='',extra='')=>`<label class="fmcm-field">${esc(title)}<textarea aria-label="${esc(title)}" name="${esc(name)}" ${extra}>${esc(value)}</textarea></label>`;
   const select=(title,name,values,selected='')=>`<label class="fmcm-field">${esc(title)}<select aria-label="${esc(title)}" name="${esc(name)}">${values.map(v=>{const [key,text]=Array.isArray(v)?v:[v,label(v)];return `<option value="${esc(key)}" ${key===selected?'selected':''}>${esc(text)}</option>`;}).join('')}</select></label>`;
-  const empty=(title,body,action='')=>`<div class="fmcm-empty">${icon('comments')}<h3>${esc(title)}</h3><p>${esc(body)}</p>${action}</div>`;
-  // FM-594: a channel that is not set up yet (a project's Texts and Calls) says so in this one panel, so both look the
-  // same. title and body are HTML; `button` is {label (HTML), attrs, note} where note is the attribute of the line that
-  // says why setup could not open. The panel's own classes style it inside and outside .fmcm (communications.css).
-  const setupPanel=({status,icon:name,title,body,attrs='',button=null})=>`<div class="fmcm-setup" data-setup-status="${esc(status)}" role="status" ${attrs}><strong>${icon(name)}<span>${title}</span></strong><p>${body}</p>${button?`<button type="button" class="fmcm-setup-btn" ${button.attrs}>${button.label}</button><div class="fmcm-setup-note" ${button.note}></div>`:''}</div>`;
   const projectField=(selected='')=>`<div data-project-picker>${field('Find a project','project_search','','search','placeholder="Search by project or customer name" autocomplete="off"')}${select('Project','project_id',[['','No project'],...(selected?[[selected,selected]]:[])],selected)}<p class="fmcm-help" data-project-status></p></div>`;
   function bindProjectPicker(el,selected=''){
     const host=el.querySelector('[data-project-picker]');if(!host)return;
@@ -187,5 +182,13 @@
   // (the phone status reads settings.enabled false while comms.voice is off). Not known yet reads as off, so nothing that
   // needs our phone (Auto dial, power dialing, taking incoming calls) shows until the status says it works.
   const callingReady=()=>voiceOn()&&Portal.CustomerPhone?.status?.settings?.enabled===true;
-  Portal.CommunicationsUI={voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,empty,setupPanel,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};
+  // The inbox every place shares (comms/kit.js, GP-745): its files come with the first look at it, styles before anything is drawn.
+  let inboxFiles=null;
+  function inbox(){
+    if(window.CommsKit&&window.CommsComposer)return Promise.resolve(window.CommsKit);
+    const runtime=window.FirstMateEmbeddableApps;
+    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261228-gp745',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js'])]).then(()=>window.CommsKit).catch(error=>{inboxFiles=null;throw error;});
+    return inboxFiles;
+  }
+  Portal.CommunicationsUI={inbox,voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};
 })();

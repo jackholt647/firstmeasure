@@ -85,6 +85,7 @@ export const chatSettingsSchema = z.object({
       get_business_info: z.boolean().optional(),
       lookup_customer: z.boolean().optional()
     }).passthrough().optional(),
+    // Retired (GP-748), still accepted and kept so stored settings read back as they were saved.
     suggestions: z.object({
       enabled: z.boolean().optional(),
       auto: z.boolean().optional(),
@@ -165,10 +166,3 @@ export const teamPresenceSchema = z.object({
   conversation_id: z.string().trim().max(180).optional()
 }).passthrough();
 
-export const suggestSchema = z.object({
-  hint: z.string().trim().max(1000).optional()
-}).passthrough();
-
-export const polishSchema = z.object({
-  text: z.string().trim().min(1).max(8000)
-}).passthrough();
