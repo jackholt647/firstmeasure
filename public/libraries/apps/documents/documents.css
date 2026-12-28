@@ -306,23 +306,11 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-form-grid .wide{grid-column:1/-1}
 .fmdx-entity-chip{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(var(--primary-rgb,217,48,37),.25);border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--primary,#d93025));padding:8px 11px;font-size:12px;font-weight:900;text-transform:none;letter-spacing:0}
 .fmdx-entity-chip i{font-size:11px}
-
-/* ------------------------------------------------------------ editor page */
-.fmdx-editor-top{flex:none;display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #e4e7ec;background:#fff;flex-wrap:wrap}
-.fmdx-editor-top .fmdx-doc-title-input{border:1px solid transparent;border-radius:9px;background:transparent;font:inherit;font-size:14px;font-weight:1000;color:#111827;padding:6px 9px;min-width:44px;width:auto;max-width:min(340px,38vw);field-sizing:content}
-.fmdx-editor-top .fmdx-doc-title-input:hover{border-color:#e4e7ec}
-.fmdx-editor-top .fmdx-doc-title-input:focus{outline:none;border-color:var(--fmdx-primary,#d93025);background:#fff}
-.fmdx-save-state{font-size:10.5px;font-weight:900;color:#98a2b3;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .fmdx-top-total b{font-size:14px;font-weight:1000;color:var(--fmdx-ink,#111827);white-space:nowrap;font-variant-numeric:tabular-nums}
 .fmdx-top-total{padding:0 6px}.fmdx-top-total:has(b:empty){display:none}
-.fmdx-save-state.dirty{color:#b54708}
-.fmdx-save-state.saving{color:var(--primary-readable,var(--fmdx-primary,#d93025))}
-.fmdx-save-state.saved{color:#137a45}
-.fmdx-save-state.error{color:#b42318}
 .fmdx-data-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid #eef0f6}
 .fmdx-data-head strong{font-size:12px;font-weight:1000;text-transform:uppercase;letter-spacing:.06em;color:#4a5372;display:flex;align-items:center;gap:8px}
 .fmdx-data-body{flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:13px}
-.fmdx-data-foot{flex:none;padding:11px 14px;border-top:1px solid #eef0f6;display:flex;justify-content:flex-end;gap:8px;background:#fbfcfe}
 .fmdx-data-hint{font-size:10.5px;font-weight:800;color:#8a92ab;line-height:1.45}
 
 /* ------------------------------------------------------------ scope items */
@@ -415,7 +403,6 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-chip.locked::before{display:none}
 .fmdx-chip.locked i{font-size:9px}
 .fmdx-chip.paid{background:#e0f2fe;color:#075985}
-.fmdx-float-note{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:8px;border:1px solid #f5dc9a;border-radius:999px;background:#fffbeb;color:#8a6400;padding:6px 12px;font-size:10.5px;font-weight:900;box-shadow:0 8px 20px rgba(15,23,42,.12);pointer-events:none;max-width:min(92%,560px);height:auto}
 .fmdx-doc-total{flex:none;font-size:13px;font-weight:1000;color:#111827;white-space:nowrap}
 
 /* ---------------------------------------------------------- send recipients */
@@ -709,7 +696,6 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 
 /* studio editor page */
 .fmdx-studio-editor{position:absolute;inset:0;display:flex;flex-direction:column;background:#f8fafc;z-index:5}
-.fmdx-studio-editor .fmdx-editor-main{position:relative}
 .fmdx-studio-side{flex:none;width:350px;border-left:1px solid #e4e7ec;background:#fff;display:flex;flex-direction:column;min-height:0}
 .fmdx-studio-side.collapsed{display:none}
 @media(max-width:1100px){.fmdx-studio-side{position:absolute;right:0;top:0;bottom:0;z-index:8;box-shadow:-16px 0 34px rgba(15,23,42,.14);width:min(350px,90vw)}}
@@ -751,10 +737,6 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-theme-dots i{width:13px;height:13px;border-radius:99px;border:1px solid rgba(15,23,42,.14);display:inline-block}
 .fmdx-pick-grid .fmdx-theme-card{flex-direction:column;align-items:flex-start;gap:9px}
 .fmdx-pick-grid .fmdx-theme-card .fmdx-theme-thumb{width:74px;height:96px}
-
-/* ── Line-items selection chip + data-drawer flash ───────────────────────── */
-.fmdx-selection-chip{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:40;display:inline-flex;align-items:center;gap:8px;border:1px solid color-mix(in srgb,var(--fmdx-primary,#d93025) 40%,#e4e7ec);border-radius:999px;background:#fff;color:var(--primary-readable,var(--fmdx-primary,#d93025));padding:9px 16px;font:inherit;font-size:12px;font-weight:1000;cursor:pointer;box-shadow:0 12px 30px rgba(15,23,42,.18);animation:fmdx-chip-in .18s ease}
-.fmdx-selection-chip:hover{background:color-mix(in srgb,var(--fmdx-primary,#d93025) 7%,#fff)}
 @keyframes fmdx-chip-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 .fmdx-flash{animation:fmdx-flash-bg 1.7s ease}
 @keyframes fmdx-flash-bg{0%{background:color-mix(in srgb,var(--fmdx-primary,#d93025) 16%,#fff);box-shadow:0 0 0 3px color-mix(in srgb,var(--fmdx-primary,#d93025) 25%,transparent);border-radius:12px}70%{background:color-mix(in srgb,var(--fmdx-primary,#d93025) 8%,#fff)}100%{background:transparent;box-shadow:none}}
@@ -814,19 +796,14 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-workflow-host>.fmdw{flex:1;min-height:0}
 /* Unified screen keeps BOTH hosts mounted; the inactive one hides via the
    hidden attribute, which must beat the display:flex rules above. */
-.fmdx-editor-main[hidden],.fmdx-workflow-host[hidden]{display:none!important}
+.fmdx-workflow-host[hidden]{display:none!important}
 
 /* ── Workflow studio editor v2 (visual builder + agent tray) ─────────────── */
 .fmdx-wf-json{width:100%;box-sizing:border-box;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;line-height:1.5;border:1px solid #d0d5dd;border-radius:10px;padding:10px;resize:vertical;background:#fff;color:#111827}.fmdx-wf-json:focus{outline:none;border-color:var(--fmdx-primary,#d93025)}
-
-/* ── Data tray subtabs (Setup | Agent) ───────────────────────────────────── */
-.fmdx-tray-tabs{flex:0 0 auto;display:flex;gap:2px;padding:8px 10px 0;border-bottom:1px solid #eef0f6;background:#fff}
 .fmdx-tray-tab{border:0;border-bottom:2px solid transparent;background:transparent;color:#667085;padding:7px 11px 9px;font:inherit;font-size:11.5px;font-weight:1000;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
 .fmdx-tray-tab i{font-size:10px}
 .fmdx-tray-tab:hover{color:#111827}
 .fmdx-tray-tab.active{color:var(--primary-readable,var(--fmdx-primary,#d93025));border-bottom-color:var(--fmdx-primary,#d93025)}
-.fmdx-tray-pane{flex:1;min-height:0;display:flex;flex-direction:column}
-.fmdx-tray-pane[hidden]{display:none!important}
 
 /* ── Workflow runtime: docked copilot beside the stepper ─────────────────── */
 .fmdx-workflow-host{flex-direction:row;position:relative}
@@ -888,7 +865,6 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
    takes these layouts. The common path stays in view (fill in, preview, send,
    present, sign); the rest of a bar's actions move into its ⋯ menu. */
 .fmdx-phone-only{display:none!important}
-.fmdx-menu-sep{display:block;height:1px;margin:4px 6px;background:#eef0f4;flex:none}
 html[data-fm-doc-phone] .fmdx-phone-only{display:inline-flex!important}
 html[data-fm-doc-phone] .fmdx-desk-only{display:none!important}
 @keyframes fmdx-sheet-up{from{transform:translateY(28px);opacity:0}to{transform:none;opacity:1}}
