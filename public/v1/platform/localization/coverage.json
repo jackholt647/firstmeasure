@@ -1,7 +1,7 @@
 {
-  "files": 497,
+  "files": 498,
   "namespaces": 137,
-  "messages": 21690,
+  "messages": 21731,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -1189,9 +1189,9 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1272,
+      "references": 1277,
       "candidates": 57,
-      "edits": 82
+      "edits": 84
     },
     {
       "file": "public/libraries/apps/settings/connections.js",
@@ -1343,7 +1343,7 @@
     {
       "file": "public/libraries/apps/settings/sms-registration.js",
       "namespace": "settings",
-      "references": 77,
+      "references": 82,
       "candidates": 76,
       "edits": 53
     },
@@ -2050,7 +2050,7 @@
     {
       "file": "public/libraries/field-visit/field-visit.js",
       "namespace": "field-visit",
-      "references": 39,
+      "references": 41,
       "candidates": 1,
       "edits": 1
     },
@@ -2252,6 +2252,13 @@
     },
     {
       "file": "public/libraries/flows/run-view.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/sms-agreement.js",
       "namespace": "flows",
       "references": 0,
       "candidates": 0,

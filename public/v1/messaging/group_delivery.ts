@@ -3,6 +3,7 @@ import { guardDevelopmentSms } from "../src/environment_safety.js";
 import { smsConsentPurposesAllow, outboundSmsComplianceIssue } from "./compliance_rules.js";
 import { createTelnyxClient, telnyxDeliveryWebhookUrl, TelnyxError } from "./telnyx.js";
 import { createCommunicationEvent, listDeliveryRecords, readDeliveryRecord, readSmsConsent, updateDeliveryRecord, withCommunicationsTransaction, type CommunicationsJson } from "./communications_storage.js";
+import { optedOutNumbers, SMS_OPTED_OUT, SMS_OPTED_OUT_MESSAGE } from "./opt_out.js";
 import { groupMmsMembers } from "./group_mms.js";
 import { audioMediaPublicUrl } from "../audio-notes/links.js";
 import { smsImagePublicUrl } from "../comms/sms-images.js";
@@ -33,6 +34,8 @@ export async function dispatchGroupMms(leader: CommunicationsJson, message: Comm
   }
   const issue = outboundSmsComplianceIssue(configuration.profile, message.purpose, message.text_body);
   if (issue) { await patchAll("failed", issue); return; }
+  const optedOut = await optedOutNumbers(org, recipients.map(recipient => text(recipient.address)));
+  if (optedOut.length) { await patchAll("failed", { code: SMS_OPTED_OUT, recipients: optedOut, message: SMS_OPTED_OUT_MESSAGE }); return; }
   for (const recipient of recipients) {
     const address = text(recipient.address);
     const guard = guardDevelopmentSms(address);

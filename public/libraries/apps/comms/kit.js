@@ -1322,7 +1322,7 @@
       openProject:() => openProject(layer?.detail?.project_id || layer?.row?.project_id),
       /** The assistant's words, into the box they were asked for. */
       draft(input){
-        if (clean(input.conversation_id)) { open(input.conversation_id, input.channel, { focus:true }); return layer?.draft?.(input) === true; }
+        if (clean(input.conversation_id)) { open(input.conversation_id, input.channel, { focus:true }); const taken = layer?.draft?.(input) === true; changed(); return taken; }
         return compose({ channel:input.channel, to:arr(input.to).length ? input.to : clean(input.to) ? [input.to] : people().slice(0, 1), subject:input.subject, text:input.text, ...(clean(input.project_id) && surface !== 'project' ? { project:{ id:clean(input.project_id), title:'' } } : {}) }) !== false;
       },
       route(next = {}){

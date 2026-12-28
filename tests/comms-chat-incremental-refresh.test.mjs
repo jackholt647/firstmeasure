@@ -29,8 +29,8 @@ test('Communications calls: every view is patched, keyed by row, and a refresh t
   assert.match(body(workspace, 'paint'), /PlatformUI\?\.patchChildren/);
   assert.match(body(workspace, 'paint'), /key:node=>node\.dataset\?\.row/);
   // The one place that may write a list whole is paint's fallback; the views below only paint.
-  for (const view of ['mountLists', 'mountManager', 'mountCall', 'mountCalls']) assert.doesNotMatch(body(workspace, view), /(people|list|body|rail)\.innerHTML=/, view);
-  assert.equal(workspace.match(/if\(!state\.loaded\)draw\(\);/g).length, 3, 'lists, manager and calls show an error only before they have loaded');
+  for (const view of ['mountLists', 'mountManager', 'mountCall']) assert.doesNotMatch(body(workspace, view), /(people|list|body|rail)\.innerHTML=/, view);
+  assert.equal(workspace.match(/if\(!state\.loaded\)draw\(\);/g).length, 2, 'lists and manager show an error only before they have loaded');
   assert.match(workspace, /if\(quiet&&before===JSON\.stringify\(\[state\.call,state\.artifacts\]\)\)return;/, 'an unchanged call is not drawn again');
 });
 

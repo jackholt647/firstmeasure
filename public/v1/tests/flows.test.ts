@@ -90,7 +90,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   run = await flows.advanceRun(rep, run.run.id, { step_id: "dial", answers: { answered: "no" } });
   assert.equal(run.step.id, "no_answer");
   const text = run.step.blocks.find((block: { id: string }) => block.id === "no_answer_text") as unknown as { preview: string };
-  assert.match(text.preview, /^Hi .*this is Sam with Flow Roofing/, "the person sees the text's words before it is sent");
+  assert.equal(text.preview, "", "FirstMate writes no text for the company: it starts empty and sends nothing until they write it");
   run = await flows.advanceRun(rep, run.run.id, { step_id: "no_answer", answers: { voicemail: "yes" } });
   assert.deepEqual([run.run.status, run.outcome?.id], ["done", "no_answer"]);
   await drainWorkEvents();

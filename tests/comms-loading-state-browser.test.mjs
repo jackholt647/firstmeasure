@@ -1,6 +1,6 @@
 // GP-8: Communications never paints unstyled while its stylesheets load. The project window draws the Comms tab's
 // panelHtml (with its own "Loading…") before mount, so panelHtml injects the tab's styles and keeps the shell hidden;
-// communications.css is a <link>, so whatever is drawn with it (Texts' setup panel, Calls, the Communications tab)
+// communications.css is a <link>, so whatever is drawn with it (a call, Call lists, Manager view)
 // stays a styled "Loading…" until CommunicationsUI.cssReady settles. Runs the real files in Chromium with the
 // stylesheet request held back.
 import { test } from 'node:test';
@@ -54,18 +54,20 @@ test('the project Comms tab is styled before mount and loads until communication
   }
 });
 
-test('Communications (Calls) shows a styled loading state until communications.css has loaded', async () => {
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
-  try {
-    const { page, release } = await open(browser);
-    await page.evaluate(() => { window.CommsAPI = { customer: () => new Promise(() => {}) }; Portal.CommunicationsWorkspace.mount(document.getElementById('calls'), { projectId: 'project_1' }); });
-    assert.equal(await visible(page, '#calls > .fmcv'), false, 'nothing drawn with communications.css shows yet');
-    assert.equal(await visible(page, '#calls > [data-fmcm-css-wait]'), true, 'a loading state shows instead');
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-fmcm-css-wait]')).justifyContent), 'center', 'and it is styled inline');
-    release();
-    await page.waitForFunction(() => !document.querySelector('[data-fmcm-css-wait]'));
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#calls > .fmcv')).display !== 'none'), true);
-  } finally {
-    await browser.close();
-  }
-});
+for (const [name, mount] of [['Call lists', "mountView(root, 'lists', {})"], ['Manager view', "mountView(root, 'manager', {})"], ['One call', "mountCall(root, { callId: 'call_1' })"]]) {
+  test(`${name} shows a styled loading state until communications.css has loaded`, async () => {
+    const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+    try {
+      const { page, release } = await open(browser);
+      await page.evaluate((code) => { window.CommsAPI = { customer: () => new Promise(() => {}) }; new Function('root', `Portal.CommunicationsWorkspace.${code}`)(document.getElementById('calls')); }, mount);
+      assert.equal(await visible(page, '#calls > .fmcv'), false, 'nothing drawn with communications.css shows yet');
+      assert.equal(await visible(page, '#calls > [data-fmcm-css-wait]'), true, 'a loading state shows instead');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-fmcm-css-wait]')).justifyContent), 'center', 'and it is styled inline');
+      release();
+      await page.waitForFunction(() => !document.querySelector('[data-fmcm-css-wait]'));
+      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#calls > .fmcv')).display !== 'none'), true);
+    } finally {
+      await browser.close();
+    }
+  });
+}

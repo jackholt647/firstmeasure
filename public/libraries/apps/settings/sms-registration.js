@@ -168,8 +168,8 @@
       .sms-advanced .cs-btn{min-height:40px;border-radius:9px;font-size:13px;font-weight:600;padding:9px 14px;cursor:pointer}
       .sms-advanced .cs-btn.primary{background:var(--primary,#d93025);color:var(--on-primary,#fff);border:0}.sms-advanced .cs-btn.ghost{background:#fff;border:1px solid #d0d5dd;color:#344054}
       .sms-program .sms-ack{margin-top:10px}
-      .sms-review-split{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:12px;align-items:stretch}.sms-review-number .sms-final-row strong{font-size:15px}.sms-review-number .sms-final-row small{font-size:12px;color:#667085}.sms-review-number .sms-text-button{justify-self:start}
-      @media(max-width:860px){.sms-review-split{grid-template-columns:minmax(0,1fr)}}
+      .sms-final-grid.sms-review-facts{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(180px,220px)}.sms-review-number .sms-final-row strong{font-size:15px}.sms-review-number .sms-final-row small{font-size:12px;color:#667085}.sms-review-number .sms-text-button{justify-self:start}
+      @media(max-width:860px){.sms-final-grid.sms-review-facts{grid-template-columns:minmax(0,1fr)}}
       .sms-advanced .sms-feature-grid{gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}.sms-advanced .sms-feature-tile{min-height:0;padding:12px;border-radius:9px;gap:0;transform:none}.sms-advanced .sms-feature-tile input{width:16px;height:16px;right:10px;top:12px}.sms-advanced .sms-feature-copy strong{font-size:13px;padding-right:20px}.sms-advanced .sms-feature-copy span{font-size:12px;line-height:1.4;margin-top:4px}
       @media(max-width:640px){.sms-advanced .sms-feature-grid{grid-template-columns:1fr}}
       .sms-advanced .sms-field label{font-size:13px;font-weight:600;text-transform:none;letter-spacing:0}.sms-advanced .sms-field input,.sms-advanced .sms-field select,.sms-advanced .sms-field textarea{font-size:14px;font-weight:400}
@@ -1119,7 +1119,7 @@
       const guidance = {
         'Opt-in flow of at least 40 characters': 'Describe when and how the customer agrees, who records consent, and what confirmation follows (at least 40 characters).',
         'SMS policy confirmation': 'Review the live Privacy Policy and SMS Terms, then check the policy confirmation below.',
-        'Opt-in flow confirmation': 'Confirm that this is how your business gets permission to text customers.',
+        'Opt-in flow confirmation': 'Read what goes to the carriers and tick the box to agree to it.',
         'Marketing sample message': 'Add a real promotional sample message that matches Marketing.',
         'Public HTTPS SMS Terms URL': 'Enter the public HTTPS page containing the SMS program terms.',
         'Public HTTPS Privacy Policy URL': 'Enter the public HTTPS Privacy Policy page.',
@@ -1248,7 +1248,7 @@
       const contact = [brand.firstName, brand.lastName].filter(Boolean).join(' ').trim() || 'Not set';
       const businessPhone = smsFormatE164ForDisplay(brand.phone) || brand.phone || 'Not set';
       return `
-        <div class="sms-final-grid">
+        <div class="sms-final-grid sms-review-facts">
           <div class="sms-final-panel">
             <h4><i class="fas fa-building"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_e85c828dc8cd78"," Business") ?? " Business")}</h4>
             <div class="sms-final-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_dc8d40b3a46dad","Legal name") ?? "Legal name")}</span><strong>${String(escapeHtml(smsLegalName(brand) || brand.displayName || 'Not set'))}</strong></div>
@@ -1261,9 +1261,10 @@
             <div class="sms-final-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_5d2b9327181e33","Email") ?? "Email")}</span><strong>${String(escapeHtml(brand.email || 'Not set'))}</strong></div>
             <div class="sms-final-row"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_53d803cdbe9ab1","Address") ?? "Address")}</span><strong>${String(escapeHtml([brand.street, brand.address2, brand.city, brand.state, brand.postalCode].filter(Boolean).join(', ') || 'Not set'))}</strong></div>
           </div>
+          ${smsReviewNumberPanel(profile)}
         </div>`;
     }
-    // GP-151: the Review step's narrow number column: one heading, the numbers, and adding another, beside Texting program.
+    // GP-151: the Review step's narrow number column: one heading, the numbers, and adding another, beside the business and its contact (GP-747: what goes to the carriers has the full width).
     function smsReviewNumberPanel(profile){
       return `<div class="sms-final-panel sms-review-number">
             <h4><i class="fas fa-phone"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_0912bf5a2cd0ef"," Phone number") ?? " Phone number")}</h4>
@@ -1434,22 +1435,6 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
       ];
       return `<ol class="sms-timeline">${states.map(([title, note, done, pending], i) => `<li class="${done ? 'done' : pending ? 'pending' : ''}"><span class="sms-timeline-dot">${done ? '<i class="fas fa-check" aria-hidden="true"></i>' : i + 1}</span><div><strong>${title}</strong>${compact ? '' : `<span>${note}</span>`}</div></li>`).join('')}</ol>`;
     }
-    /** One line for Review: what the business texts about, and how customers agree. */
-    function smsProgramSummary(profile){
-      const selected = smsSelectedFeatures(profile), c = profile.campaign || {};
-      const what = smsFeatureOptions.filter((feature) => selected.includes(feature.id)).map((feature) => feature.label.toLowerCase()).join(', ');
-      if (smsUsesStandardWording(mergeSmsProfile(profile))) return `FirstMate standard: ${what || 'no message types'}. Customers agree to your texts before you send them.`;
-      const how = smsOptInMethods(c).map((method) => ({ VERBAL: 'phone or in person', WEBSITE_FORM: 'a website form', PAPER_FORM: 'a paper form', KEYWORD: 'texting a keyword' })[method] || method).join(', ');
-      return `Your own wording: ${what || 'no message types'}. Customers agree by ${how || 'a method you choose in Advanced'}.`;
-    }
-    function smsConsentAttestation(profile){
-      const marketing = smsSelectedFeatures(profile).includes('customer_growth');
-      // FM-584: the business also accepts the Privacy policy and Texting terms linked just above the checkbox.
-      const policies = ' We have read, understand and accept the Privacy policy and Texting terms above, and we follow them.';
-      // FM-584: the standard program attests consent itself, not one way of getting it (lead forms, calls, visits).
-      if (smsUsesStandardWording(mergeSmsProfile(profile))) return `Everyone we text has given us the consent the law requires to receive our texts, and we keep a record of it.${marketing ? ' Marketing texts go only to customers who also agreed in writing.' : ''}${policies}`;
-      return `The consent process in Advanced is how my business gets permission to text customers, and we keep a record of each agreement.${policies}`;
-    }
     /**
      * Business step (FM-585, FM-595): one switch beside Website, "Hosted by FirstMate", on by default, with a tooltip
      * saying what that means. Turning it off asks for the business's own two links and what carriers need on them.
@@ -1478,15 +1463,17 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
     function smsSummaryContent(profile, options = {}){
       const submitted = smsHasProviderCampaign(profile) && smsRegistrationLocked(profile);
       const campaign = profile.campaign || {};
-      const edit = (step, label) => submitted ? '' : `<button type="button" class="sms-text-button" data-sms-fix-step="${step}">${label}<span aria-hidden="true"> →</span></button>`;
+      // Everything FirstMate filled in is listed from the server's own document of what it sends (GP-747), above the one
+      // checkbox that agrees to it; a page the business still has to give is asked for here.
+      const missingPages = submitted ? '' : [['Privacy policy', campaign.privacyPolicyLink, 'privacyPolicyLink'], ['Texting terms', campaign.termsAndConditionsLink, 'termsAndConditionsLink']].filter(([, url]) => !smsValidHttpsUrl(url)).map(([label, , field]) => `<button type="button" class="sms-review-missing" data-sms-fix-step="business" data-sms-fix-selector='[data-sms-field="campaign.${field}"]'>Add ${label}</button>`).join('');
       const status = String(profile.campaign_status || '') === 'auto_submit_failed' ? 'We couldn’t finish submitting your campaign. Review the details below, then try again.' : smsHasProviderCampaign(profile) ? 'Your SMS registration is under review. Approval and number activation update automatically.' : smsHasProviderBrand(profile) ? profile.campaign?.autoSubmitCampaign === true ? smsBrandReadyForCampaign(profile) ? 'Your business is verified. We’re submitting your campaign automatically.' : 'Business verification is in progress. Your campaign will be submitted automatically once it is verified.' : smsBrandReadyForCampaign(profile) ? 'Your business is verified. Submit your campaign to finish registration.' : 'Business verification is in progress.' : '';
       return `${status ? `<p class="sms-review-status" role="status">${status}</p>` : ''}
         ${smsSoleProprietorOtpPanel(profile)}
         ${smsReviewRows(profile)}
-        <div class="sms-review-split">${smsReviewNumberPanel(profile)}
-        <section class="sms-section sms-review-section sms-program"><div class="sms-section-title"><div><h3>Texting program</h3><p>${escapeHtml(smsProgramSummary(profile))}</p></div><button type="button" class="sms-text-button" data-sms-advanced>${submitted ? 'View details' : 'Advanced'}<span aria-hidden="true"> →</span></button></div>
-          <div class="sms-review-links">${[['Privacy policy', campaign.privacyPolicyLink, 'privacyPolicyLink'], ['Texting terms', campaign.termsAndConditionsLink, 'termsAndConditionsLink']].map(([label, url, field]) => smsValidHttpsUrl(url) ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${label} <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : `<button type="button" class="sms-review-missing" data-sms-fix-step="business" data-sms-fix-selector='[data-sms-field="campaign.${field}"]'>Add ${label}</button>`).join('')}</div>
-          <label class="sms-ack ${submitted ? 'locked' : ''}"><input type="checkbox" data-sms-flow-ack ${campaign.messageFlowConfirmed ? 'checked' : ''} ${submitted ? 'disabled' : ''}><span>${escapeHtml(smsConsentAttestation(profile))}</span></label></section></div>
+        <section class="sms-section sms-review-section sms-program"><div class="sms-section-title"><div><h3>${escapeHtml(globalThis.PlatformLanguage?.text("settings","sms_review_sent_title","What goes to the carriers") ?? "What goes to the carriers")}</h3></div>${submitted ? '' : `<button type="button" class="sms-text-button" data-sms-advanced>${escapeHtml(globalThis.PlatformLanguage?.text("settings","sms_review_change_wording","Change wording") ?? "Change wording")}<span aria-hidden="true"> →</span></button>`}</div>
+          ${missingPages ? `<div class="sms-review-links">${missingPages}</div>` : ''}
+          ${options.agreementState === 'failed' ? `<p class="sms-muted" role="alert">${escapeHtml(globalThis.PlatformLanguage?.text("settings","sms_review_not_loaded","This couldn’t load.") ?? "This couldn’t load.")} <button type="button" class="sms-text-button" data-sms-agreement-retry>${escapeHtml(globalThis.PlatformLanguage?.text("settings","sms_review_retry","Try again") ?? "Try again")}</button></p>` : options.agreementState === 'loading' ? `<p class="sms-muted" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(globalThis.PlatformLanguage?.text("settings","m_cf106559e52254","Loading...") ?? "Loading...")}</p>`
+            : window.FirstMateSmsAgreement?.html(profile.agreement, { checked: campaign.messageFlowConfirmed === true, locked: submitted, attrs: 'data-sms-flow-ack' }) || ''}</section>
         ${submitted || !options.attempted ? '' : `<div class="sms-summary-checklist ${smsStepIssues('summary', profile).length ? '' : 'ready'}" data-sms-summary-checklist aria-live="polite">${smsSummaryChecklistHtml(profile)}</div>`}`;
     }
     function smsStepContent(step, profile, options = {}){
@@ -1672,7 +1659,7 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         // The plan a company without one has to take first. GP-676: the agent asks for the plan itself, on the way to
         // submitting, so this comes first only where the registration goes step by step.
         const planFirst = async () => !smsRegistrationLiveMode && await window.FirstMatePlatformBilling?.setup(host, {orgId,canView:canPlatformBilling,capabilityKeys:['comms.sms','apps.messaging','platform.sms_settings'],onReady:()=>renderSmsRegistration(host)}) === true;
-        const TEXTING_SETUP_SRC = '/libraries/guided-experiences/texting-setup.js?v=20261218-gp676e';
+        const TEXTING_SETUP_SRC = '/libraries/guided-experiences/texting-setup.js?v=20261228-gp747';
         const texting = await import(TEXTING_SETUP_SRC).catch(() => null);
         const agentFirst = !smsRegistrationLiveMode && texting?.assistantOn?.() === true;
         if (!agentFirst && await planFirst()) return;
@@ -1753,6 +1740,23 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
       let operationMessage = '';
       let submissionError = '';
       const attemptedSteps = new Set();
+      // Which version of what goes to the carriers the person ticked the box for (its hash), and the answers it was read
+      // from. Changed answers are saved first, so what is on screen is always what would be sent.
+      let readHash = profile.agreement?.agreed ? profile.agreement.hash : '', agreementFor = '', agreementFailed = '', agreementSaving = false;
+      const answersKey = () => { const { messageFlowConfirmed, autoSubmitCampaign, ...campaign } = prepareSmsProfileForSave(profile).campaign; return JSON.stringify([profile.brand, campaign]); };
+      const agreed = () => !!profile.agreement?.hash && readHash === profile.agreement.hash;
+      const agreementState = () => {
+        if (smsRegistrationLocked(profile)) return 'ready';
+        const key = answersKey();
+        if (key === agreementFor) { profile.campaign.messageFlowConfirmed = agreed(); return 'ready'; }
+        if (key === agreementFailed) return 'failed';
+        if (!agreementSaving) {
+          agreementSaving = true;
+          const done = () => { agreementSaving = false; const now = answersKey(); if (now !== agreementFor) agreementFailed = now; refresh(); };
+          void Promise.resolve().then(flushDraft).then(done, done);
+        }
+        return 'loading';
+      };
       const rootEl = () => wizard?.el || ctxRef?.root || null;
       const refresh = () => ctxRef?.refresh?.();
       const refreshEvidence = (scrollTop) => {
@@ -1771,7 +1775,9 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
           const result = profile.id
             ? await messagingRequest(`/organizations/${encodeURIComponent(orgId)}/sms/compliance-profiles/${encodeURIComponent(profile.id)}`, { method: 'PATCH', body: payload })
             : await messagingRequest(`/organizations/${encodeURIComponent(orgId)}/sms/compliance-profiles`, { method: 'POST', body: payload });
-          profile = mergeSmsProfile({ ...(result.profile || profile), ...(profile !== savingProfile ? { brand: profile.brand, campaign: profile.campaign } : {}) });
+          const unchanged = profile === savingProfile;
+          profile = mergeSmsProfile({ ...(result.profile || profile), ...(unchanged ? {} : { brand: profile.brand, campaign: profile.campaign }) });
+          if (unchanged) agreementFor = answersKey();
         } catch (error) {
           showToast((globalThis.PlatformLanguage?.text("settings","m_348d6bcfc41fb7","SMS setup save failed") ?? "SMS setup save failed"), error?.message || 'Could not save draft.', false);
           throw error;
@@ -1849,15 +1855,21 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         if (operationBusy) return;
         operationBusy = true;
         submissionError = '';
-        if (!submitOptions.replaceRejectedCampaign && !smsHasProviderCampaign(profile)) profile.campaign = { ...profile.campaign, autoSubmitCampaign: true };
-        if (!(await flushDraft())) {
+        const automatic = !submitOptions.replaceRejectedCampaign && !smsHasProviderCampaign(profile);
+        const ready = !smsStepIssues('summary', profile).length;
+        if (automatic && ready) profile.campaign = { ...profile.campaign, autoSubmitCampaign: true };
+        if (ready && !(await flushDraft())) {
           operationBusy = false;
           refresh();
           return;
         }
+        // Saving may have changed what would be sent since the box was ticked: then it is read and ticked again.
+        profile.campaign.messageFlowConfirmed = agreed();
         const finalIssues = smsStepIssues('summary', profile);
         if (finalIssues.length) {
           operationBusy = false;
+          // Nothing goes by itself until it is agreed to and sent.
+          if (automatic && ready) { profile.campaign = { ...profile.campaign, autoSubmitCampaign: false }; ctxRef?.touch?.(); }
           attemptedSteps.add('summary');
           const message = `Please finish: ${finalIssues.slice(0, 3).join(', ')}${finalIssues.length > 3 ? '...' : ''}`;
           setStatus(message);
@@ -1870,6 +1882,8 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         setStatus(operationMessage);
         refresh();
         try {
+          const registrationRequest = (path, request) => messagingRequest(`/organizations/${encodeURIComponent(orgId)}/sms/compliance-profiles/${encodeURIComponent(profile.id)}${path}`, request);
+          if (!profile.agreement.agreed) profile = mergeSmsProfile(await window.FirstMateSmsAgreement.agree({ request: registrationRequest, agreement: profile.agreement }) || profile);
           if (!smsHasProviderBrand(profile) || /failed|rejected|unverified/.test(String(profile?.brand_status || '').toLowerCase())) {
             const brand = await messagingRequest(`/organizations/${encodeURIComponent(orgId)}/sms/compliance-profiles/${encodeURIComponent(profile.id)}/submit-brand`, { method: 'POST', body: { submit: true } });
             profile = mergeSmsProfile(brand.profile || profile);
@@ -2344,7 +2358,7 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         container.innerHTML = `<div class="sms-workspace">${smsStepHeading(stepId, options.inline)}
           ${submissionError ? `<div class="sms-api-error" role="alert"><strong>We couldn’t complete that step</strong><p>${escapeHtml(submissionError)}</p>${/privacy|polic|terms|consent|opt.in/i.test(submissionError) ? '<button class="sms-text-button" type="button" data-sms-fix-step="consent">Review consent & policy links →</button>' : '<span>Your saved details are still here. Review the message and try again.</span>'}</div>` : ''}
           <p class="sms-muted sms-auto-status" data-sms-auto-status role="status">${escapeHtml(automaticStatusError)}</p>
-          ${smsStepContent(stepId, profile, { numberSearch, attempted: attemptedSteps.has(stepId) })}
+          ${smsStepContent(stepId, profile, { numberSearch, attempted: attemptedSteps.has(stepId), agreementState: stepId === 'summary' ? agreementState() : 'ready' })}
           <div class="sms-step-errors" data-sms-step-errors role="alert">${stepIssues.length ? `<strong>Finish these details to continue</strong><ul>${smsIssueLinks(stepIssues)}</ul>` : ''}</div></div>`;
         container.onclick = async (event) => {
           if (event.target.closest('[data-sms-advanced]')) { openAdvanced(); return; }
@@ -2379,6 +2393,8 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         container.querySelector('#smsRequestOtp')?.addEventListener('click', requestSoleProprietorOtp);
         container.querySelector('#smsRefreshOtp')?.addEventListener('click', refreshSoleProprietorOtp);
         container.querySelector('#smsVerifyOtp')?.addEventListener('click', verifySoleProprietorOtp);
+        container.querySelector('[data-sms-agreement-retry]')?.addEventListener('click', () => { agreementFailed = ''; refresh(); });
+        container.querySelector('[data-sms-flow-ack]')?.addEventListener('input', (event) => { readHash = event.target.checked ? String(profile.agreement?.hash || '') : ''; });
         bindWorkspaceInputs(container);
         requestAnimationFrame(() => {
           const active = rootEl()?.querySelector('.fm-wizard-step.active');

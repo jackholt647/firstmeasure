@@ -6,6 +6,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import { notFound } from "../platform/errors.js";
+import { wordsFor } from "../messaging/own_words.js";
 import {
   listDocuments,
   readBranchModule,
@@ -47,7 +48,6 @@ export type FeedbackDestination = {
   enabled: boolean;
 };
 
-const DEFAULT_SMS_TEXT = "Hi {{customer_first_name}}, thanks for choosing {{company_name}}! We'd love to hear how everything went: {{link}}";
 const DEFAULT_EMAIL_SUBJECT = "How did we do, {{customer_first_name}}?";
 const DEFAULT_EMAIL_BODY = "Hi {{customer_first_name}},\n\nThank you for choosing {{company_name}} for {{project_title}}. We'd really appreciate a moment of your time to tell us how everything went.\n\nShare your experience here: {{link}}\n\nThank you,\nThe {{company_name}} team";
 const DEFAULT_PORTAL_TITLE = "How did we do?";
@@ -104,7 +104,8 @@ export function normalizeFeedbackSettings(value: unknown): JsonObject {
       portal: channels.portal === true
     },
     messages: {
-      sms_text: cleanText(messages.sms_text) || DEFAULT_SMS_TEXT,
+      // The business writes its own text; empty means none is sent (messaging/own_words.ts).
+      sms_text: cleanText(messages.sms_text),
       email_subject: cleanText(messages.email_subject) || DEFAULT_EMAIL_SUBJECT,
       email_body: cleanText(messages.email_body) || DEFAULT_EMAIL_BODY,
       portal_title: cleanText(messages.portal_title) || DEFAULT_PORTAL_TITLE,
@@ -119,10 +120,9 @@ export async function readFeedbackSettings(orgId: string, branchId: string) {
   const module = await readBranchModule(orgId, normalizedBranch, FEEDBACK_MODULE_ID).catch(() => (
     normalizedBranch === "default" ? null : readBranchModule(orgId, "default", FEEDBACK_MODULE_ID).catch(() => null)
   ));
-  return {
-    settings: normalizeFeedbackSettings(asObject(module?.data)),
-    revision: Number(module?.revision ?? 0)
-  };
+  const settings = normalizeFeedbackSettings(asObject(module?.data)), messages = asObject(settings.messages);
+  messages.sms_text = await wordsFor(orgId, "feedback", asObject(asObject(module?.data).messages).sms_text);
+  return { settings: { ...settings, messages } as JsonObject, revision: Number(module?.revision ?? 0) };
 }
 
 export async function writeFeedbackSettings(orgId: string, branchId: string, input: JsonObject) {

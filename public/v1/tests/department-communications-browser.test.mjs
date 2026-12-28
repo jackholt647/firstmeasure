@@ -19,7 +19,7 @@ test('call department controls stay hidden for one option and filter without mob
   });
   for(const file of ['communications-ui.js','workspace.js'])await page.addScriptTag({content:await readFile(new URL('../../libraries/apps/comms/'+file,import.meta.url),'utf8')});
   for(const file of ['communications.css','call-views.css'])await page.addStyleTag({content:await readFile(new URL('../../libraries/apps/comms/'+file,import.meta.url),'utf8')});
-  await page.evaluate(()=>window.handle=Portal.CommunicationsWorkspace.mount(document.querySelector('#app'),{standalone:'lists'}));
+  await page.evaluate(()=>window.handle=Portal.CommunicationsWorkspace.mountView(document.querySelector('#app'),'lists'));
   await page.waitForSelector('[data-people] .fmcv-empty');
   assert.equal(await page.locator('[data-department]').count(),0);
   await page.evaluate(async()=>{window.context={...window.context,show_selector:true,departments:[...window.context.departments,{id:'production',label:'Production'}],department_ids:['sales','production']};await window.handle.refresh();});
