@@ -1,0 +1,34 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.chat.followups",
+  "revision": 1,
+  "data": {
+    "tab": "portal.chat.followups",
+    "questions": [
+      {
+        "id": "chat_followups.due",
+        "text": {
+          "key": "gx_faq_chat_followups_due",
+          "text": "Which follow-ups are due today?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "chat_followups.add",
+        "text": {
+          "key": "gx_faq_chat_followups_add",
+          "text": "Add a follow-up"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "chat_followups.overdue",
+        "text": {
+          "key": "gx_faq_chat_followups_overdue",
+          "text": "Which follow-ups are overdue?"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

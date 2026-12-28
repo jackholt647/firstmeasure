@@ -1,0 +1,83 @@
+{
+  "kind": "guided_experience",
+  "id": "comms.call_center_setup",
+  "revision": 4,
+  "data": {
+    "id": "comms.call_center_setup",
+    "version": 1,
+    "kind": "modal",
+    "scope": "organization",
+    "salt": "cc-v1",
+    "title": {
+      "key": "gx_cc_setup_title",
+      "text": "Set up the Call center"
+    },
+    "description": {
+      "key": "gx_cc_setup_description",
+      "text": "Set up your business phone (texts and calls, one carrier registration) for the Call center. The same steps as the Communications setup's business phone, without email; email is set up in Communications (GP-147)."
+    },
+    "eligibility": {
+      "capabilities": [
+        "apps.comms"
+      ],
+      "permissions": [
+        "manage_company_settings"
+      ]
+    },
+    "triggers": [
+      {
+        "kind": "tab_opened",
+        "tab": "portal.chat.center",
+        "once": true,
+        "delay_ms": 600
+      },
+      {
+        "kind": "manual"
+      }
+    ],
+    "variants": [
+      {
+        "id": "default",
+        "weight": 1,
+        "content": {}
+      }
+    ],
+    "requires": [],
+    "steps": [
+      {
+        "id": "phone",
+        "widget": "comms-hub",
+        "requires": [],
+        "title": {
+          "key": "gx_comms_register_title",
+          "text": "Register your business for texting"
+        },
+        "say": [],
+        "options": {
+          "only": "phone",
+          "finish": {
+            "key": "gx_cc_finish",
+            "text": "Go to the Call center"
+          }
+        },
+        "selects": [
+          "comms_setup"
+        ],
+        "required": true
+      }
+    ],
+    "completion": {
+      "action": {
+        "id": "comms.setup.complete",
+        "target": "organization",
+        "input": {}
+      },
+      "screen": "none",
+      "say": [],
+      "then": []
+    },
+    "launch_point": "comms.texting.setup",
+    "replayable": true,
+    "reveal": []
+  }
+}

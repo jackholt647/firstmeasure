@@ -1,0 +1,344 @@
+{
+  "kind": "flow_template",
+  "id": "leads_setup",
+  "revision": 6,
+  "data": {
+    "name": "Set up the CRM (agent)",
+    "description": "The agent sets up your CRM with you: where leads come from and bringing them in, how you first contact them, who answers, the first call and its script, texts and calls, your New button, your views and your automations.",
+    "category": "Workflows",
+    "sort_order": 53,
+    "plays": true,
+    "definition": {
+      "schema_version": 2,
+      "name": "Set up the CRM (agent)",
+      "description": "The agent sets up your CRM with you: new leads (sources, bringing them in, first contact, the first call and its script, texts and calls, the New button), your views and your automations.",
+      "icon": "fa-user-plus",
+      "color": "#d93025",
+      "kind": "agentic",
+      "audience": "staff",
+      "style": {
+        "id": "agentic_workspace",
+        "params": {
+          "container": "modal",
+          "chat_side": "left",
+          "chat_width": 36
+        }
+      },
+      "start": "sources",
+      "steps": [
+        {
+          "id": "sources",
+          "title": "Where leads come from",
+          "blocks": [],
+          "agent": {
+            "say": [
+              "Where do your leads come from? Pick everything you use on the right, then press **Done**."
+            ],
+            "instructions": "Ask where their leads come from and show lead_sources. They pick every source they use (phone calls, website forms, lead emails, lead services); Done turns each one on. Acknowledge in a few words and go on.",
+            "widgets": [
+              "lead_sources"
+            ]
+          },
+          "next": "lead_import"
+        },
+        {
+          "id": "lead_import",
+          "title": "Bringing leads in",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Only when their lead sources include lead emails or lead services (their sources answer); otherwise go on without a word about it. Lead emails: say in one sentence that each branch has its own lead inbox address (Settings › Lead Import) and every lead email sent or forwarded there becomes a new lead, so they give it to their website and lead services. Lead services: ask which ones they use (agentic_flow_reply_options with Angi, HomeAdvisor, Google, Facebook and Not now) and connect each with your connections tools: connections_search first, connections_install when there is a package, otherwise ask for its documentation or a redacted sample lead and draft it with connections_draft; preview a lead before activating, and never say a connection works until it is active. Not now is fine: they can ask you any time. Then go on.",
+            "widgets": [],
+            "when": {
+              "read": "lead-setup.status",
+              "conditions": {
+                "match": "any",
+                "rules": [
+                  {
+                    "field": "answers.sources",
+                    "operator": "contains",
+                    "value": "email"
+                  },
+                  {
+                    "field": "answers.sources",
+                    "operator": "contains",
+                    "value": "services"
+                  }
+                ]
+              }
+            }
+          },
+          "next": "contact"
+        },
+        {
+          "id": "contact",
+          "title": "The first contact",
+          "blocks": [],
+          "agent": {
+            "say": [
+              "Next, when a new lead comes in, how do you usually contact them first?"
+            ],
+            "instructions": "Ask how they usually contact a new lead first and show lead_contact. If they answer Straight onto our board, there is no script: the prompt then shows who answers, no answer, the first call, the questions, the script and texts and calls as answered, so go straight to the New button. Otherwise ask who answers the phone (lead_answering), then what happens when a lead does not answer (lead_no_answer), one at a time.",
+            "widgets": [
+              "lead_contact",
+              "lead_answering",
+              "lead_no_answer"
+            ]
+          },
+          "next": "first_call"
+        },
+        {
+          "id": "first_call",
+          "title": "The first call",
+          "blocks": [],
+          "agent": {
+            "say": [
+              "How do you handle that first call: a script, or just the info you need?"
+            ],
+            "instructions": "Ask whether the first call follows a script or they just get the info they need (lead_approach), then what they need to find out from a new lead (lead_questions). With no script their questions become a simple form at once and the script is answered by itself; go on. With a script, show lead_script: the call script their answers make, which they can read, try and change; Done saves it as their new-lead script.",
+            "widgets": [
+              "lead_approach",
+              "lead_questions",
+              "lead_script"
+            ]
+          },
+          "next": "phone"
+        },
+        {
+          "id": "phone",
+          "title": "Texts and calls",
+          "blocks": [],
+          "agent": {
+            "say": [
+              "Calling and texting leads from FirstMate needs a business phone number registered with the carriers. You can set it up now, or later."
+            ],
+            "instructions": "Only when the prompt shows it not answered: say in one sentence that calling and texting leads from FirstMate needs a business phone number registered with the carriers, and show lead_phone. Set it up now opens the Communications setup; Later is fine too. Either way go on.",
+            "widgets": [
+              "lead_phone"
+            ]
+          },
+          "next": "new_menu"
+        },
+        {
+          "id": "new_menu",
+          "title": "The New button",
+          "blocks": [],
+          "agent": {
+            "say": [
+              "Last thing for your new leads: your **New** button. How do you add a lead by hand? Pick what it offers and in what order."
+            ],
+            "instructions": "Show lead_new_menu: what their New button offers and in what order (New › Lead plays their lead questions). When their message says it is saved, say in one sentence that their new leads are set up (they land in the CRM's New leads, and New › Lead adds one by hand), then go on to their views.",
+            "widgets": [
+              "lead_new_menu"
+            ],
+            "done": [
+              "Your new leads are set up: they land in the CRM's **New leads**, and **New › Lead** adds one by hand."
+            ]
+          },
+          "next": "views"
+        },
+        {
+          "id": "views",
+          "title": "Your views",
+          "blocks": [],
+          "agent": {
+            "say": [
+              "Now part 2, how you view your leads. What else do you want to see at a glance in the CRM?"
+            ],
+            "instructions": "The step's first line has asked what else they want to see at a glance, with suggested views. For each one they want (tapped or in their words), call crm_views to see what they already have (do not make one they have), read the collection's fields with crm_fields, save it with crm_save_view (visibility everyone, named in their words) and say in a few words that it is in the CRM's list. One view at a time; offer the remaining suggestions and These are fine again (agentic_flow_reply_options). When they are happy, go on to automations.",
+            "widgets": [],
+            "replies": [
+              {
+                "label": "New leads by source"
+              },
+              {
+                "label": "Follow-ups due today"
+              },
+              {
+                "label": "Appointments this week"
+              },
+              {
+                "label": "These are fine",
+                "next": true
+              }
+            ],
+            "composer_placeholder": "Or tell me what you want to see..."
+          },
+          "next": "automations"
+        },
+        {
+          "id": "automations",
+          "title": "Your automations",
+          "blocks": [],
+          "agent": {
+            "say": [
+              "Last, part 3: how you automate. Do you want to look at your automations now: where each new lead goes and what happens on its own at each stage?"
+            ],
+            "instructions": "Ask: Do you want to look at your automations now: where each new lead goes and what happens on its own at each stage? (agentic_flow_reply_options: Yes, show me; Not now). Yes: show automations, their automations as CRM settings › Automations shows them: what happens to new leads, in every stage of each pipeline and to contacts, each in plain words with its on/off switch. Tell them they can turn one on or off, open one to change it, or add a new one there. When their message says they are set, say it back in a sentence. Either way finish: in two sentences, their CRM is set up (new leads, views and automations), and they can change any of it from the CRM's settings, Settings › Automations or by asking you.",
+            "widgets": [
+              "automations"
+            ],
+            "replies": [
+              {
+                "label": "Yes, show me",
+                "say": [
+                  "Here are your automations: what happens to new leads and at each stage, each in plain words with its switch. Turn one on or off, open one to change it, or add a new one."
+                ],
+                "open": "automations"
+              },
+              {
+                "label": "Not now",
+                "say": [
+                  "No problem. Your CRM is set up: your new leads, your views and your automations. You can change any of it from the CRM's settings, Settings › Automations, or by asking me."
+                ]
+              }
+            ],
+            "composer_placeholder": "Or tell me how you want leads handled..."
+          },
+          "next": null
+        }
+      ],
+      "outcomes": [],
+      "entry": {},
+      "agent": {
+        "title": "Set up your CRM",
+        "icon": "fa-user-plus",
+        "instructions": "You set up the company's CRM with the person, one question at a time, each by its widget, in the order the prompt lists them: first their new leads (where leads come from, bringing them in, how they first contact a lead, who answers, what happens when the lead does not answer, whether the first call follows a script, what they ask, the script, texts and calls, then the New button), then their views, then their automations. Ask only what the prompt shows as NOT ANSWERED; a question the earlier answers settle is shown answered, so skip it. Acknowledge each answer in a few words before the next question. Replies are one or two short sentences, in plain words. Never save the setup answers yourself and never call leads.setup.save: each widget saves its own answer when they press Done. Views you save with crm_save_view; automations they build in the automations widget, never with tools of yours.",
+        "opening": [
+          {
+            "content": "Hi! Let's set up your CRM."
+          },
+          {
+            "content": "We'll work through three parts:\n\n1. **How you get leads**: where they come from and how you first reach them\n2. **How you view your leads**: the lists you see in the CRM\n3. **How you automate**: what happens on its own as a lead moves along"
+          },
+          {
+            "content": "Let's start with how you get leads. Where do your leads come from? Pick everything you use on the right, then press **Done**.",
+            "composer_placeholder": "Or tell me where your leads come from...",
+            "widgets": [
+              "lead_sources"
+            ]
+          }
+        ],
+        "widgets": [
+          {
+            "id": "lead_sources",
+            "label": "Lead sources",
+            "icon": "fa-inbox",
+            "source": "setup_step",
+            "setup_step": "leads.sources",
+            "show_title": false,
+            "description": "Where their leads come from: phone calls, website forms, lead emails, lead services. Done turns on each one picked."
+          },
+          {
+            "id": "lead_contact",
+            "label": "First contact",
+            "icon": "fa-phone-volume",
+            "source": "setup_step",
+            "setup_step": "leads.contact",
+            "show_title": false,
+            "description": "How they first contact a new lead: call, text, email, or straight onto their board with no script."
+          },
+          {
+            "id": "lead_answering",
+            "label": "Who answers",
+            "icon": "fa-headset",
+            "source": "setup_step",
+            "setup_step": "leads.answering",
+            "show_title": false,
+            "description": "Who takes and makes the calls to new leads: just them, a few of them, or office or call center staff."
+          },
+          {
+            "id": "lead_no_answer",
+            "label": "No answer",
+            "icon": "fa-clock-rotate-left",
+            "source": "setup_step",
+            "setup_step": "leads.no_answer",
+            "show_title": false,
+            "description": "What happens when a new lead does not answer the first call: a text, try again later, an email."
+          },
+          {
+            "id": "lead_approach",
+            "label": "The first call",
+            "icon": "fa-scroll",
+            "source": "setup_step",
+            "setup_step": "leads.approach",
+            "show_title": false,
+            "description": "Whether the first call follows a script or they just fill in a few questions as they go."
+          },
+          {
+            "id": "lead_questions",
+            "label": "What you ask",
+            "icon": "fa-clipboard-list",
+            "source": "setup_step",
+            "setup_step": "leads.questions",
+            "show_title": false,
+            "description": "What they need to find out from a new lead: suggested questions to keep, reorder or add to."
+          },
+          {
+            "id": "lead_script",
+            "label": "New lead script",
+            "icon": "fa-file-lines",
+            "source": "setup_step",
+            "setup_step": "leads.script",
+            "show_title": false,
+            "description": "The call script (or first message) their answers make: they read it, try it and change its words; Done saves it as the new-lead script the call list plays.",
+            "ask": "Here's the call script your answers make. Read it, try it and change any words, then press **Done** to save it."
+          },
+          {
+            "id": "lead_phone",
+            "label": "Texts and calls",
+            "icon": "fa-phone",
+            "source": "setup_step",
+            "setup_step": "leads.phone",
+            "show_title": false,
+            "description": "The business phone: Set it up now plays the Communications setup (number, texts, calls, carrier registration); Later for now.",
+            "ask": "Calling and texting leads from FirstMate needs a business phone number registered with the carriers. You can set it up now, or later."
+          },
+          {
+            "id": "lead_new_menu",
+            "label": "New button",
+            "icon": "fa-plus",
+            "source": "setup_step",
+            "setup_step": "leads.new_menu",
+            "show_title": false,
+            "description": "What their New button offers and in what order; New › Lead plays their lead questions."
+          },
+          {
+            "id": "automations",
+            "label": "Automations",
+            "icon": "fa-bolt",
+            "source": "automations",
+            "description": "Their automations as CRM settings › Automations shows them: what happens to new leads, in every stage of each pipeline and to contacts, each in plain words with its on/off switch. They change them in place; Done says they are set."
+          }
+        ],
+        "ensure": [
+          "leads.new_menu"
+        ],
+        "subject": "none"
+      },
+      "metadata": {
+        "launch_points": [
+          "leads.setup"
+        ],
+        "code_files": [
+          {
+            "label": "Lead setup pages (browser)",
+            "path": "public/libraries/setup-steps/leads-setup.js"
+          },
+          {
+            "label": "Setup step widgets (browser)",
+            "path": "public/libraries/flows/agentic-widgets.js"
+          },
+          {
+            "label": "Lead setup actions (server)",
+            "path": "public/v1/leads/setup.ts"
+          },
+          {
+            "label": "Automations widget: the Automations app (browser)",
+            "path": "public/libraries/apps/automations/app.js"
+          }
+        ]
+      }
+    }
+  }
+}

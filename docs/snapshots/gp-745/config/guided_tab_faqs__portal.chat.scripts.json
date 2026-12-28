@@ -1,0 +1,34 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.chat.scripts",
+  "revision": 1,
+  "data": {
+    "tab": "portal.chat.scripts",
+    "questions": [
+      {
+        "id": "chat_scripts.new",
+        "text": {
+          "key": "gx_faq_chat_scripts_new",
+          "text": "Write a new call script"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "chat_scripts.improve",
+        "text": {
+          "key": "gx_faq_chat_scripts_improve",
+          "text": "Improve one of my call scripts"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "chat_scripts.which",
+        "text": {
+          "key": "gx_faq_chat_scripts_which",
+          "text": "Which script should I use for new leads?"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

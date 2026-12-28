@@ -1,0 +1,34 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.chat.center",
+  "revision": 1,
+  "data": {
+    "tab": "portal.chat.center",
+    "questions": [
+      {
+        "id": "chat_center.start",
+        "text": {
+          "key": "gx_faq_chat_center_start",
+          "text": "Start taking calls"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "chat_center.queue",
+        "text": {
+          "key": "gx_faq_chat_center_queue",
+          "text": "Who is waiting in the queue?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "chat_center.today",
+        "text": {
+          "key": "gx_faq_chat_center_today",
+          "text": "How many calls did we take today?"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

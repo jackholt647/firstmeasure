@@ -1,0 +1,44 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "project.comms",
+  "revision": 1,
+  "data": {
+    "tab": "project.comms",
+    "questions": [
+      {
+        "id": "comms.text",
+        "text": {
+          "key": "gx_faq_comms_text",
+          "text": "How do I text this customer?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "comms.log_call",
+        "text": {
+          "key": "gx_faq_comms_log_call",
+          "text": "How do I log a call I made from my own phone?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "comms.setup",
+        "text": {
+          "key": "gx_faq_comms_setup",
+          "text": "Set up texts, calls or email"
+        },
+        "action": "play",
+        "experience": "comms.setup"
+      },
+      {
+        "id": "comms.tour",
+        "text": {
+          "key": "gx_faq_comms_tour",
+          "text": "Show me the tutorial again"
+        },
+        "action": "play",
+        "experience": "comms.tab_tutorial"
+      }
+    ]
+  }
+}

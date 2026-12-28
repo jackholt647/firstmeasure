@@ -1,0 +1,50 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.chat",
+  "revision": 1,
+  "data": {
+    "tab": "portal.chat",
+    "questions": [
+      {
+        "id": "chat.text",
+        "text": {
+          "key": "gx_faq_chat_text",
+          "text": "Text a customer"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "chat.call",
+        "text": {
+          "key": "gx_faq_chat_call",
+          "text": "Call a customer"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "chat.unanswered",
+        "text": {
+          "key": "gx_faq_chat_unanswered",
+          "text": "Which messages haven’t been answered?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "chat.missed",
+        "text": {
+          "key": "gx_faq_chat_missed",
+          "text": "Show me today’s missed calls"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "chat.number",
+        "text": {
+          "key": "gx_faq_chat_number",
+          "text": "Set up my business phone number"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

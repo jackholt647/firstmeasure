@@ -1,0 +1,165 @@
+{
+  "kind": "guided_experience",
+  "id": "comms.tab_tutorial",
+  "revision": 2,
+  "data": {
+    "id": "comms.tab_tutorial",
+    "version": 1,
+    "kind": "overlay",
+    "scope": "person",
+    "salt": "comms-v1",
+    "title": {
+      "key": "gx_comms_tour_title",
+      "text": "Communications tour"
+    },
+    "tab": "project.comms",
+    "eligibility": {
+      "capabilities": [
+        "apps.comms"
+      ],
+      "permissions": []
+    },
+    "triggers": [
+      {
+        "kind": "after_experience",
+        "experience": "comms.setup",
+        "once": true
+      },
+      {
+        "kind": "tab_opened",
+        "tab": "project.comms",
+        "once": true,
+        "delay_ms": 900,
+        "when": {
+          "match": "any",
+          "rules": [
+            {
+              "field": "organization.finished",
+              "operator": "contains",
+              "value": "comms.setup"
+            },
+            {
+              "field": "person.eligible",
+              "operator": "not_contains",
+              "value": "comms.setup"
+            }
+          ]
+        }
+      }
+    ],
+    "variants": [
+      {
+        "id": "tour",
+        "weight": 1,
+        "content": {}
+      }
+    ],
+    "requires": [],
+    "steps": [
+      {
+        "id": "intro",
+        "title": {
+          "key": "gx_comms_tour_intro_title",
+          "text": "This project’s conversations"
+        },
+        "body": {
+          "key": "gx_comms_tour_intro_body",
+          "text": "Every text, call and email with this customer is here, for anyone on your team."
+        },
+        "targets": [
+          "[data-co-tabs]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "texts",
+        "title": {
+          "key": "gx_comms_tour_texts_title",
+          "text": "Texts"
+        },
+        "body": {
+          "key": "gx_comms_tour_texts_body",
+          "text": "Text the customer from here. Their replies come back to this project."
+        },
+        "targets": [
+          "[data-co-tab=\"sms\"]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500,
+        "eligibility": {
+          "capabilities": [
+            "comms.sms"
+          ],
+          "permissions": []
+        }
+      },
+      {
+        "id": "email",
+        "title": {
+          "key": "gx_comms_tour_email_title",
+          "text": "Email"
+        },
+        "body": {
+          "key": "gx_comms_tour_email_body",
+          "text": "Email the customer from your company inbox. Replies land here too."
+        },
+        "targets": [
+          "[data-co-tab=\"email\"]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500,
+        "eligibility": {
+          "capabilities": [
+            "comms.email"
+          ],
+          "permissions": []
+        }
+      },
+      {
+        "id": "calls",
+        "title": {
+          "key": "gx_comms_tour_calls_title",
+          "text": "Calls"
+        },
+        "body": {
+          "key": "gx_comms_tour_calls_body",
+          "text": "Press New call to call the customer, or to log a call you made from another phone. Notes and outcomes stay on the project."
+        },
+        "targets": [
+          "[data-co-tab=\"calls\"]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      },
+      {
+        "id": "search",
+        "title": {
+          "key": "gx_comms_tour_search_title",
+          "text": "Find anything"
+        },
+        "body": {
+          "key": "gx_comms_tour_search_body",
+          "text": "Search every text, call and email on this project at once."
+        },
+        "targets": [
+          "[data-co-search]"
+        ],
+        "placement": "auto",
+        "advance": "next",
+        "wait_ms": 1500
+      }
+    ],
+    "completion": {
+      "screen": "none",
+      "say": [],
+      "then": []
+    },
+    "replayable": true,
+    "reveal": []
+  }
+}

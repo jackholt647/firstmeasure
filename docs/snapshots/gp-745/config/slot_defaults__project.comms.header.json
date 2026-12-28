@@ -1,0 +1,80 @@
+{
+  "kind": "slot_defaults",
+  "id": "project.comms.header",
+  "revision": 1,
+  "data": {
+    "slot": "project.comms.header",
+    "items": [
+      {
+        "id": "icon",
+        "kind": "control",
+        "label": {
+          "key": "comms.slot_icon",
+          "fallback": "Comms"
+        },
+        "group": "identity",
+        "priority": 100,
+        "control": "platform.adopted"
+      },
+      {
+        "id": "channels",
+        "kind": "control",
+        "label": {
+          "key": "comms.slot_channels",
+          "fallback": "Channels"
+        },
+        "group": "views",
+        "priority": 100,
+        "control": "platform.adopted"
+      },
+      {
+        "id": "spacer",
+        "kind": "control",
+        "label": {
+          "key": "comms.slot_spacer",
+          "fallback": "Space"
+        },
+        "group": "actions",
+        "priority": 100,
+        "control": "platform.adopted"
+      },
+      {
+        "id": "send",
+        "kind": "control",
+        "label": {
+          "key": "comms.m_c23a056552a09f",
+          "fallback": "Send"
+        },
+        "group": "actions",
+        "priority": 200,
+        "control": "platform.adopted"
+      },
+      {
+        "id": "search",
+        "kind": "control",
+        "label": {
+          "key": "comms.slot_search",
+          "fallback": "Search all communications"
+        },
+        "group": "actions",
+        "priority": 300,
+        "control": "platform.adopted"
+      },
+      {
+        "id": "settings",
+        "kind": "button",
+        "label": {
+          "key": "comms.m_c4955421e825c8",
+          "fallback": "Project communication settings"
+        },
+        "icon": "fa-gear",
+        "group": "settings",
+        "priority": 1000,
+        "action": {
+          "type": "handler",
+          "id": "comms.settings"
+        }
+      }
+    ]
+  }
+}

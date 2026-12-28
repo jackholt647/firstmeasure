@@ -1,0 +1,66 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.crm",
+  "revision": 1,
+  "data": {
+    "tab": "portal.crm",
+    "questions": [
+      {
+        "id": "crm.new_leads",
+        "text": {
+          "key": "gx_faq_crm_new_leads",
+          "text": "Show me today’s new leads"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "crm.follow_up",
+        "text": {
+          "key": "gx_faq_crm_follow_up",
+          "text": "Which leads need a follow-up?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "crm.add_lead",
+        "text": {
+          "key": "gx_faq_crm_add_lead",
+          "text": "Add a new lead"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "crm.sources",
+        "text": {
+          "key": "gx_faq_crm_sources",
+          "text": "How many leads did we get this month, by source?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "crm.appointments",
+        "text": {
+          "key": "gx_faq_crm_appointments",
+          "text": "Which sales appointments are coming up?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "crm.close_rate",
+        "text": {
+          "key": "gx_faq_crm_close_rate",
+          "text": "What’s our close rate this month?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "crm.new_view",
+        "text": {
+          "key": "gx_faq_crm_new_view",
+          "text": "Make me a new CRM view"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

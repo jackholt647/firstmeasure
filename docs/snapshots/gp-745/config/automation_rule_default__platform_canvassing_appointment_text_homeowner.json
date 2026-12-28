@@ -1,0 +1,37 @@
+{
+  "kind": "automation_rule_default",
+  "id": "platform_canvassing_appointment_text_homeowner",
+  "revision": 1,
+  "data": {
+    "id": "platform_canvassing_appointment_text_homeowner",
+    "sort_order": 502,
+    "enabled": false,
+    "title": "Text the homeowner when an appointment is set at the door",
+    "explainer": "Off until you switch it on. When a rep books an appointment at a door, the homeowner gets a text thanking them and saying it is booked. It needs texting set up for your company, and the homeowner's mobile number.",
+    "customer_visible": true,
+    "event": "canvassing.knock.recorded",
+    "conditions": {
+      "match": "all",
+      "rules": [
+        {
+          "field": "payload.appointment",
+          "operator": "equals",
+          "value": true
+        },
+        {
+          "field": "payload.event_id",
+          "operator": "is_present"
+        },
+        {
+          "field": "project.contacts.0.phone",
+          "operator": "is_present"
+        }
+      ]
+    },
+    "automation": "communications.sendSms.v1",
+    "input": {
+      "to": "{{project.contacts.0.phone}}",
+      "text": "Thanks for your time today! Your appointment with {{organization.name}} is booked, and we'll confirm the time before we come."
+    }
+  }
+}
