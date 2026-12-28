@@ -367,3 +367,18 @@ test("signup cannot claim a verified email, and a squatted staff address loses i
   const adopted: any = await storage.findIdentityByEmail(email);
   assert.equal(adopted.metadata.invite_pending, true);
 });
+
+test("photo tests keep the page, project imagery, saved photos and paid calls private", async () => {
+  const route = "/v1/firstmeasure/admin/photo-tests";
+  const technician = await staffMember("photo-tech", "technician");
+  const organization = await customer("photo-client");
+  for (const cookie of [undefined, technician.cookie, organization.cookie]) {
+    const headers: Record<string,string> = cookie ? { cookie } : {};
+    for (const query of ["", "?catalog=1", "?reference=google.png&project=demo", "?run=demo&image=any"]) {
+      const response = await inject("GET", route + query, headers);
+      assert.ok([401, 403].includes(response.statusCode), query);
+    }
+    const response = await inject("POST", route, headers, { project: "demo", model: "gpt-6.1-terra", limit: 10 });
+    assert.ok([401, 403].includes(response.statusCode));
+  }
+});

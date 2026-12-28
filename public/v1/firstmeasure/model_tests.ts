@@ -5,6 +5,7 @@
  * can be run (approaches, models) comes from the drafting pipeline in `measure/internal/.auto_draft/`, so new ones ship with
  * the measure editor and need nothing here. See docs/architecture/auto-draft.md.
  */
+import { registerPhotos } from "./photo_tests.js";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
@@ -305,6 +306,7 @@ export async function redrawSketches() {
 }
 
 export function startModelTests(app: FastifyInstance) {
+  registerPhotos(app, houses);
   // `?runs=1` leaves out the properties and the texts of prompts, for a page that is only waiting for attempts.
   app.get("/admin/model-tests", async (request) => {
     const only = record(request.query).runs === "1", [runs, notes, { prompts, messages, ...options }, places, versions] = await Promise.all([redrawSketches(), all(NOTES), one(STATE, "options"), only ? null : houses(), only ? null : all(PROMPTS)]);
