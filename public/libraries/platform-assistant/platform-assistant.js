@@ -21,7 +21,7 @@
   if (!window.Portal || window.PlatformAssistant) return;
 
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261207-gp604', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261228-gp743i', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   // The flow editor the large view shows a workflow in (global-assistant.md "Large view"), loaded on first use.
   const flowsScriptBase = new URL('../flows/', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
@@ -3431,8 +3431,12 @@
       if (disposed) return false;
       state.threadId = clean(object(result.thread).id);
       const draft = conversationDrafts.get(state.threadId);
-      els.input.value = draft?.text || '';
-      state.attachments = [...(draft?.attachments || [])];
+      // Fast open: what the person typed while the conversation was loading stays in the box (GP-743).
+      const early = surface.fast && bootPromise && !draft && (clean(els.input.value) || state.attachments.length);
+      if (!early) {
+        els.input.value = draft?.text || '';
+        state.attachments = [...(draft?.attachments || [])];
+      }
       renderAttachments();
       if (state.threadId === clean(state.mainThread?.id)) state.mainThread = { ...state.mainThread, ...object(result.thread) };
       state.messages = mapThreadMessages(result.messages);

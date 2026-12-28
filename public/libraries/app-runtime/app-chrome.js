@@ -154,13 +154,19 @@
   // size 'small' is a form (a view's settings); 'large' (the default) is a whole app's settings. canClose(reason) may
   // return false to keep it open (Escape closing a popover inside it first, or a question about unsaved changes);
   // reason is 'escape', 'backdrop' or 'button' (the X). With animated:true the window comes and goes with a short
-  // motion, and what render returned is destroyed once it is out of sight.
+  // motion, and what render returned is destroyed once it is out of sight. With icon the bar is the one an agentic
+  // window has (flows/agentic.js): the icon in a soft square, then the title, and no line under it.
   const settingsModalCss = `
     .fm-settings-modal-backdrop{position:fixed;inset:0;z-index:2400;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.42)}
     .fm-settings-modal{position:relative;outline:0;display:flex;flex-direction:column;width:min(1280px,96vw);height:min(860px,92vh);max-height:92vh;overflow:hidden;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border:1px solid rgba(15,23,42,.12);border-radius:18px;box-shadow:0 24px 70px rgba(15,23,42,.28);font-family:inherit}
     .fm-settings-modal.is-small{width:min(560px,96vw);height:auto}
     .fm-settings-modal-bar{display:flex;align-items:center;gap:18px;min-height:68px;padding:12px 64px 12px 22px;border-bottom:1px solid var(--fm-border,#e4e7ec);box-sizing:border-box}
     .fm-settings-modal-title{margin:0;flex:0 0 auto;font-size:18px;line-height:1.2;font-weight:800;letter-spacing:-.2px;color:var(--fm-text,#101828)}
+    .fm-settings-modal-bar.has-mark{gap:12px;min-height:62px;padding:16px 64px 8px 22px;border-bottom:0}
+    .fm-settings-modal-mark{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px}
+    .has-mark>.fm-settings-modal-title{font-size:17px;font-weight:700;letter-spacing:-.01em}
+    .has-mark~.fm-settings-modal-close{top:16px;background:transparent;color:var(--fm-text-3,#667085);font-size:17px}
+    .has-mark~.fm-settings-modal-close:hover{background:var(--fm-hover,rgba(15,23,42,.06))}
     .fm-settings-modal-tabs{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:4px;border:1px solid var(--fm-border,#e4e7ec);border-radius:999px;background:var(--fm-surface-2,#f5f7fa);overflow-x:auto;box-sizing:border-box}
     .fm-settings-modal-tabs>button{display:inline-flex;align-items:center;gap:7px;min-height:36px;margin:0;padding:8px 13px;border:0;border-radius:999px;background:transparent;color:var(--fm-text-2,#667085);font:850 11.5px/1 inherit;white-space:nowrap;cursor:pointer}
     .fm-settings-modal-tabs>button[aria-selected="true"]{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 1px 4px rgba(16,24,40,.13)}
@@ -192,6 +198,8 @@
       .fm-settings-modal-bar{flex-wrap:wrap;gap:10px;padding:14px 60px 12px 16px}
       .fm-settings-modal-tabs{flex:1 0 100%}
       .fm-settings-modal-close{top:13px;right:12px}
+      .fm-settings-modal-bar.has-mark{min-height:54px;padding:10px 60px 8px 14px}
+      .has-mark~.fm-settings-modal-close{top:10px;right:10px}
       .fm-settings-modal-body{padding:16px}
       .fm-settings-modal-bare .fm-settings-modal-close{top:10px}
       .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:'title' 'subtabs' 'content'}
@@ -214,9 +222,10 @@
     const animated=options.animated===true && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     back.className=`fm-settings-modal-backdrop${animated ? ' is-animated' : ''}`;
     back.dataset.settingsModal=String(options.id || 'settings');
+    const mark=/^fa-[a-z0-9-]+$/.test(String(options.icon || '')) ? `<span class="fm-settings-modal-mark" aria-hidden="true"><i class="fas ${options.icon}"></i></span>` : '';
     const tabsHtml=()=>tabs.length>1 ? `<nav class="fm-settings-modal-tabs" role="tablist" aria-label="${escape(title)}">${tabs.map(tab=>`<button type="button" role="tab" data-settings-modal-tab="${escape(tab.id)}" aria-selected="${tab.id===selected}">${tab.icon ? `<i class="fas ${escape(tab.icon)}" aria-hidden="true"></i>` : ''}${escape(tab.title)}</button>`).join('')}</nav>` : '';
     back.innerHTML=`<div class="fm-settings-modal${embedded ? ' fm-settings-modal-bare' : ''}${options.size==='small' ? ' is-small' : ''}" role="dialog" aria-modal="true" aria-label="${escape(title)}">
-      ${embedded ? '' : `<div class="fm-settings-modal-bar"><h2 class="fm-settings-modal-title">${escape(title)}</h2>${tabsHtml()}</div>`}
+      ${embedded ? '' : `<div class="fm-settings-modal-bar${mark ? ' has-mark' : ''}">${mark}<h2 class="fm-settings-modal-title">${escape(title)}</h2>${tabsHtml()}</div>`}
       <button type="button" class="fm-settings-modal-close" data-settings-modal-close aria-label="${escape(text('close','Close'))}" title="${escape(text('close','Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
       <div class="fm-settings-modal-body" data-settings-modal-host></div>
     </div>`;

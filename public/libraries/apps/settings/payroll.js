@@ -5,8 +5,10 @@
  *
  *   FirstMatePayrollSettings.mount(host, options) -> { refresh(), destroy(), unsaved(), discard(anchor) }
  *     orgId, branchId, showToast(title, message, ok), onBack
- *     embedded     inside Payroll's settings window: its bar names the page and holds the tabs, or an editor's Back and Save
+ *     embedded     inside something that already names the page (Payroll's settings window, a widget)
  *     routed       the page's route holds the open schedule (settingsEntity); off in a window, where `scheduleId` opens one
+ *   FirstMatePayrollSettings.open(body, options) -> the same, with the assistant beside them where the person has it: they
+ *     are the one widget of the agentic flow `payroll_settings` (config library flow_template; docs/architecture/flows.md)
  *   payDates(recurrence, from, through), describeRecurrence(recurrence), scheduleChoicesFrom(existing, picked, from)
  *
  * Built from Payroll's shared pieces (payroll/core.js); every formula, input and limit waits behind Advanced.
@@ -1225,11 +1227,8 @@
     host.innerHTML = '<div class="fmp fmp-set"><div class="fmp-set-pages"></div></div>';
     const rootEl = host.firstElementChild;
     const pages = ui.slides(rootEl.firstElementChild);
-    // One bar, never two: in the window it is the window's own.
-    const windowBar = embedded ? windowBody?.closest('.fm-settings-modal')?.querySelector('.fm-settings-modal-bar') : null;
-    pages.first.innerHTML = `${windowBar ? '' : '<div class="fmp-set-bar"></div>'}<main></main>`;
-    const main = pages.first.lastElementChild, bar = windowBar ? document.createElement('div') : pages.first.firstElementChild;
-    if (windowBar) { bar.className = 'fmp-set-head'; windowBar.append(bar); rootEl.classList.add('in-window'); }
+    pages.first.innerHTML = '<div class="fmp-set-bar"></div><main></main>';
+    const main = pages.first.lastElementChild, bar = pages.first.firstElementChild;
     let editor = null, formId = 0;
 
     const saved = (message) => toast(t('cfg_saved', 'Saved'), message, true);
@@ -1340,7 +1339,7 @@
       const kinds = [...EARNING_KINDS.filter(([kind]) => kind !== '*'), ...off];
       const own = kinds.filter(([kind]) => text(choiceOn(stored, kind, from)?.schedule_id)).length;
       const changed = whenChanged(), past = from < localToday();
-      return `<form class="fmp-set-when" data-when-form data-key="when" novalidate><h3>${esc(t('cfg_who_when', 'Who is paid on which'))}</h3>
+      return `<form class="fmp-set-when" data-when-form data-key="when" novalidate>
         ${state.whenError ? `<p class="fmp-set-said bad">${esc(state.whenError)}</p>` : ''}
         ${row('*', t('cfg_everyone', 'Everyone'), t('cfg_not_chosen', 'Not chosen yet'))}
         ${fold(state.open, 'kinds', t('cfg_other_kinds', 'Another schedule for one kind of pay'), kinds.map(([kind, label]) => row(kind, label, t('cfg_same', 'Same as everyone'))).join(''), { count:own })}
@@ -1357,10 +1356,14 @@
       const on = state.payrollSettings.approval_required !== false;
       return `<label class="fmp-set-switch" data-approval-setting data-key="approval"${tip(on ? t('cfg_approval_on_tip', 'The people you name approve each pay run before it is submitted or paid') : t('cfg_approval_off_tip', 'A pay run can be submitted and paid as soon as it is drafted'))}><span>${esc(t('cfg_approval', 'Pay runs need approval'))}</span>${switchMarkup('data-approval-required', on)}</label>`;
     }
+    /* A titled part of a place, and what adds to it. */
+    const card = (key, title, body, { action = '', attrs = '' } = {}) => `<section class="fmp-set-card" data-key="${key}" ${attrs}><header><h3>${esc(title)}</h3>${action}</header>${body}</section>`;
+    const adds = (label, attrs) => ui.button({ label, icon:'fa-plus', attrs });
     function schedulesMarkup(){
       const live = activeSchedules(), archived = byName(state.schedules).filter((schedule) => schedule.status === 'archived');
       if (!state.schedules.length) return ui.state({ icon:'fa-calendar-plus', title:t('cfg_no_schedules', 'No pay schedules yet'), action:ui.button({ label:t('cfg_new_schedule', 'New schedule'), icon:'fa-plus', tone:'primary', attrs:'data-add-schedule' }) });
-      return `<div class="fmp-set-two" data-key="schedules"><section><ul class="fmp-set-list">${live.map(scheduleRow).join('')}</ul>${archived.length ? fold(state.open, 'archived-schedules', t('cfg_archived', 'Archived'), `<ul class="fmp-set-list">${archived.map(scheduleRow).join('')}</ul>`, { count:archived.length }) : ''}</section><aside>${state.company ? `${whenMarkup()}${approvalMarkup()}` : ui.skeletonRows(2)}</aside></div>`;
+      return card('schedules', t('cfg_schedules', 'Pay schedules'), `<ul class="fmp-set-list">${live.map(scheduleRow).join('')}</ul>${archived.length ? fold(state.open, 'archived-schedules', t('cfg_archived', 'Archived'), `<ul class="fmp-set-list">${archived.map(scheduleRow).join('')}</ul>`, { count:archived.length }) : ''}`, { action:adds(t('cfg_new_schedule', 'New schedule'), 'data-add-schedule') })
+        + (state.company ? `${card('when', t('cfg_paid_when', 'Who is paid when'), whenMarkup())}${state.payrollSettings ? `<section class="fmp-set-card" data-key="approval">${approvalMarkup()}</section>` : ''}` : card('when', t('cfg_paid_when', 'Who is paid when'), ui.skeletonRows(1)));
     }
 
     async function saveWhen(){
@@ -1441,7 +1444,7 @@
     }
     const ruleRow = (rule) => itemRow('rule', rule, KIND_ICONS[kindOfRule(rule)] || 'fa-calculator', wordsLine(ruleWords(rule, {}, currency)));
     const listOf = (id, items, draw, empty) => { const live = items.filter((item) => item.status !== 'archived'), gone = items.filter((item) => item.status === 'archived'); return `${live.length ? `<ul class="fmp-set-list">${live.map(draw).join('')}</ul>` : empty}${gone.length ? fold(state.open, `archived-${id}`, t('cfg_archived', 'Archived'), `<ul class="fmp-set-list">${gone.map(draw).join('')}</ul>`, { count:gone.length }) : ''}`; };
-    const payReady = () => (state.pay.loaded && state.words ? '' : state.pay.error ? ui.state({ icon:'fa-triangle-exclamation', title:state.pay.error, retry:true }) : `<div class="fmp-set-two"><section>${ui.skeletonRows(5, { lead:true })}</section></div>`);
+    const payReady = () => (state.pay.loaded && state.words ? '' : state.pay.error ? ui.state({ icon:'fa-triangle-exclamation', title:state.pay.error, retry:true }) : `<section class="fmp-set-card">${ui.skeletonRows(5, { lead:true })}</section>`);
 
     // A rule of a kind the company has switched off (commission, piece rate) is not offered: it is left out of the
     // list unless it still pays someone, and a plan made only of such rules goes with it. Nothing is deleted.
@@ -1456,18 +1459,18 @@
        pays it, and those rules are named (docs/architecture/pay-rules.md, Kinds of pay offered). */
     function payKindsMarkup(){
       if (!state.payKinds.length) return '';
-      return `<div data-pay-kinds data-key="kinds"><h3>${esc(t('cfg_kinds_title', 'Kinds of pay'))}</h3>${state.payKinds.map((item) => {
+      return card('kinds', t('cfg_kinds_title', 'Kinds of pay'), state.payKinds.map((item) => {
         const paying = array(item.rules_paying), warn = !item.enabled && paying.length;
         return `<label class="fmp-set-switch"><span>${esc(text(EARNING_KIND_LABELS[item.kind], humanized(item.kind)))}</span>${warn ? `<i class="fas fa-triangle-exclamation" data-pay-kind-warn aria-hidden="true"${tip(t('cfg_kind_still_paid', 'Still paid by {rules}', { rules:paying.map((rule) => text(rule.name, rule.id)).join(', ') }))}></i>` : ''}${switchMarkup(`data-pay-kind="${esc(item.kind)}"`, item.enabled)}</label>`;
-      }).join('')}</div>`;
+      }).join(''), { attrs:'data-pay-kinds' });
     }
     function plansMarkup(){
       const waiting = payReady();
       if (waiting) return waiting;
       const hidden = hiddenByKind(), rules = byName(state.pay.rules.filter((rule) => !hidden.rules.has(rule.id)));
       const empty = ui.state({ icon:'fa-layer-group', title:t('cfg_no_plans', 'No pay plans yet'), action:ui.button({ label:t('cfg_new_plan', 'New plan'), icon:'fa-plus', tone:'primary', attrs:'data-pay-new="plan"' }) });
-      return `<div class="fmp-set-two" data-key="plans"><section><div data-pay-list="plans">${listOf('plans', byName(state.pay.plans.filter((plan) => !hidden.plans.has(plan.id))), planRow, empty)}</div>
-        ${fold(state.open, 'rules', t('cfg_rules', 'Pay rules'), `${listOf('rules', rules, ruleRow, '')}<div class="fmp-set-adds">${ui.button({ label:t('cfg_new_rule', 'New rule'), icon:'fa-plus', tone:'quiet', attrs:'data-pay-new="rule"' })}</div>`, { count:rules.filter((rule) => rule.status !== 'archived').length, attrs:'data-pay-list="rules"' })}</section><aside>${payKindsMarkup()}</aside></div>`;
+      return card('plans', t('cfg_pay_plans', 'Pay plans'), listOf('plans', byName(state.pay.plans.filter((plan) => !hidden.plans.has(plan.id))), planRow, empty), { action:adds(t('cfg_new_plan', 'New plan'), 'data-pay-new="plan"'), attrs:'data-pay-list="plans"' })
+        + `<section class="fmp-set-card folds" data-key="rules">${fold(state.open, 'rules', t('cfg_rules', 'Pay rules'), `${listOf('rules', rules, ruleRow, '')}<div class="fmp-set-adds">${ui.button({ label:t('cfg_new_rule', 'New rule'), icon:'fa-plus', tone:'quiet', attrs:'data-pay-new="rule"' })}</div>`, { count:rules.filter((rule) => rule.status !== 'archived').length, attrs:'data-pay-list="rules"' })}</section>${payKindsMarkup()}`;
     }
     const splitSource = (name) => ({ time_shifts:t('cfg_from_hours', 'hours clocked'), work_roster:t('cfg_from_roster', 'who was on the job') })[name] || name.replace(/_/g, ' ');
     function splitsMarkup(){
@@ -1479,30 +1482,24 @@
         const by = Object.values(object(definition.inputs)).map((entry) => splitSource(text(object(entry?.source).export))).filter(Boolean);
         return itemRow('split', split, 'fa-people-arrows', `<small><span>${esc(by.length ? t('cfg_split_by', 'From {what}', { what:joinList([...new Set(by)]) }) : t('cfg_split_people', 'From who is in the group'))}</span></small>`, whoTag(paidBy('split', split.id)));
       };
-      return `<div class="fmp-set-two" data-key="splits"><section data-pay-list="splits">${listOf('splits', byName(state.pay.splits), row, empty)}</section></div>`;
+      return card('splits', t('cfg_splits_title', 'How groups share'), listOf('splits', byName(state.pay.splits), row, empty), { action:adds(t('cfg_new_split', 'New split'), 'data-pay-new="split"'), attrs:'data-pay-list="splits"' });
     }
 
     // ---- Drawing the lists --------------------------------------------------------------------------------------
 
     const SECTIONS = () => [{ id:'schedules', icon:'fa-calendar-day', label:t('cfg_pay_days', 'Pay days') }, { id:'pay', icon:'fa-money-bill-wave', label:t('cfg_pay_plans', 'Pay plans') }, { id:'splits', icon:'fa-people-arrows', label:t('cfg_splits', 'Splits') }];
-    const NEW = { schedules:() => ui.button({ label:t('cfg_new_schedule', 'New schedule'), icon:'fa-plus', attrs:'data-add-schedule', collapse:true }), pay:() => ui.button({ label:t('cfg_new_plan', 'New plan'), icon:'fa-plus', attrs:'data-pay-new="plan"', collapse:true }), splits:() => ui.button({ label:t('cfg_new_split', 'New split'), icon:'fa-plus', attrs:'data-pay-new="split"', collapse:true }) };
     function draw(){
       if (destroyed) return;
       drawBar();
-      ui.patch(main, `<div data-key="${state.loading ? 'loading' : state.section}" class="fmp-set-place">${!orgId ? ui.state({ icon:'fa-building-circle-exclamation', title:t('cfg_no_org', 'Choose an organization first') }) : state.loading ? (state.section === 'schedules' ? `<div class="fmp-set-two"><section class="fmp-set-loading">${ui.skeletonRows(3, { parts:4 })}</section></div>` : ui.skeletonRows(5, { lead:true })) : state.error ? ui.state({ icon:'fa-triangle-exclamation', title:state.error, retry:true }) : state.section === 'schedules' ? schedulesMarkup() : state.section === 'pay' ? plansMarkup() : splitsMarkup()}</div>`);
+      ui.patch(main, `<div data-key="${state.loading ? 'loading' : state.section}" class="fmp-set-place">${!orgId ? ui.state({ icon:'fa-building-circle-exclamation', title:t('cfg_no_org', 'Choose an organization first') }) : state.loading ? (state.section === 'schedules' ? `<section class="fmp-set-card fmp-set-loading">${ui.skeletonRows(3, { parts:4 })}</section>` : `<section class="fmp-set-card">${ui.skeletonRows(5, { lead:true })}</section>`) : state.error ? ui.state({ icon:'fa-triangle-exclamation', title:state.error, retry:true }) : state.section === 'schedules' ? schedulesMarkup() : state.section === 'pay' ? plansMarkup() : splitsMarkup()}</div>`);
     }
     const backButton = () => ui.iconButton({ label:t('back', 'Back'), icon:'fa-arrow-left', attrs:'data-pay-close' });
-    const editorBar = (ed, save) => `${backButton()}<strong>${esc(ed.title)}</strong><span class="fmp-gap"></span>${ed.menu ? ui.iconButton({ label:t('cfg_more', 'More'), icon:'fa-ellipsis-vertical', attrs:'data-editor-menu' }) : ''}<button type="submit" class="fmp-btn primary" ${save}><span>${esc(ed.checked ? t('cfg_confirm', 'Confirm') : ed.archived ? t('restore', 'Restore') : t('save', 'Save'))}</span></button>`;
-    /* In the window the tabs are drawn as every other app's settings draws them, and an editor takes their place. */
+    const editorBar = (ed) => `${backButton()}<strong>${esc(ed.title)}</strong><span class="fmp-gap"></span>${ed.menu ? ui.iconButton({ label:t('cfg_more', 'More'), icon:'fa-ellipsis-vertical', attrs:'data-editor-menu' }) : ''}<button type="submit" class="fmp-btn primary"><span>${esc(ed.checked ? t('cfg_confirm', 'Confirm') : ed.archived ? t('restore', 'Restore') : t('save', 'Save'))}</span></button>`;
+    /* The three places; an editor has a bar of its own, with Back and Save. */
     function drawBar(){
-      const add = state.loading || state.error || !orgId ? '' : `<span data-key="new-${state.section}">${NEW[state.section]()}</span>`;
-      if (windowBar) {
-        windowBar.classList.toggle('fmp-set-editing', !!editor);
-        ui.patch(bar, editor ? `<div class="fmp-set-head-row" data-key="${esc(editor.formId)}">${editorBar(editor, `form="${esc(editor.formId)}"`)}</div>`
-          : `<div class="fmp-set-head-row" data-key="lists"><nav class="fm-settings-modal-tabs" role="tablist" aria-label="${esc(t('settings_title', 'Payroll settings'))}">${SECTIONS().map((item) => `<button type="button" role="tab" data-pay-section="${item.id}" aria-selected="${item.id === state.section}">${icon(item.icon)}${esc(item.label)}</button>`).join('')}</nav><span class="fmp-gap"></span>${add}</div>`);
-        return;
-      }
-      ui.patch(bar, `${onBack ? ui.iconButton({ label:t('cfg_back_to_payroll', 'Back to payroll'), icon:'fa-arrow-left', attrs:'data-payroll-settings-back data-key="back"' }) : ''}${embedded ? '' : `<h2 data-key="title">${esc(t('settings_title', 'Payroll settings'))}</h2>`}${ui.segments(SECTIONS().map(({ id, label }) => ({ id, label })), state.section, { attr:'data-pay-section', label:t('settings_title', 'Payroll settings') })}<span class="fmp-gap"></span>${add}`);
+      const row = editor?.form.querySelector('.fmp-set-bar');
+      if (row) ui.patch(row, editorBar(editor));
+      ui.patch(bar, `${onBack ? ui.iconButton({ label:t('cfg_back_to_payroll', 'Back to payroll'), icon:'fa-arrow-left', attrs:'data-payroll-settings-back data-key="back"' }) : ''}${embedded ? '' : `<h2 data-key="title">${esc(t('settings_title', 'Payroll settings'))}</h2>`}${ui.segments(SECTIONS(), state.section, { attr:'data-pay-section', label:t('settings_title', 'Payroll settings') })}`);
     }
 
     // ---- Editors ------------------------------------------------------------------------------------------------
@@ -1517,7 +1514,7 @@
       pages.push((el) => {
         const ed = editor = { ...spec, el, below, formId:`fmpSetForm${++formId}`, open:new Set(spec.open), gone:false, saving:false, drawn:text(spec.draft?.effective_from) };
         el.innerHTML = `<form class="fmp-set-editor" id="${esc(ed.formId)}" ${spec.attrs} novalidate>
-          ${windowBar ? '' : `<div class="fmp-set-bar">${editorBar(ed, '')}</div>`}
+          <div class="fmp-set-bar">${editorBar(ed)}</div>
           <div class="fmp-folded" data-part="error" inert><div><p class="fmp-set-said bad" data-form-status role="alert"></p></div></div>
           <div class="fmp-set-cols ${esc(spec.layout || '')}"><div class="fields">${spec.head}<div data-part="fields"></div>${spec.rest || ''}</div>${spec.layout === 'alone' ? '' : `<aside data-part="side" ${spec.sideAttrs || ''} aria-live="polite"></aside>`}</div></form>`;
         const form = ed.form = el.firstElementChild;
@@ -1537,7 +1534,7 @@
       });
       drawBar();
     }
-    const backOf = (ed) => (windowBar ? bar : ed.form).querySelector('[data-pay-close]');
+    const backOf = (ed) => ed.form.querySelector('[data-pay-close]');
     function close(){
       const ed = editor;
       if (!ed) return;
@@ -1561,7 +1558,7 @@
       // Nothing was changed: no version of it is made.
       if (ed.known && !changed(ed)) { close(); return; }
       ed.saving = working = true;
-      for (const busy of [ed.form, bar]) busy.classList.add('fmp-busy');
+      ed.form.classList.add('fmp-busy');
       try { await ed.save(ed); if (!destroyed && editor === ed) close(); tellPayroll(); }
       catch (error) {
         const said = text(error?.message, t('not_done', 'That did not work'));
@@ -1569,7 +1566,7 @@
         if (destroyed || ed.gone) failed(error, t('not_done', 'That did not work')); else if (error?.code !== 'preview_required') { ed.say(said); ed.el.scrollTo({ top:0, behavior:'smooth' }); }
       }
       ed.saving = working = false;
-      for (const busy of [ed.form, bar]) busy.classList.remove('fmp-busy');
+      ed.form.classList.remove('fmp-busy');
     }
     function onEditorClick(ed, event){
       const button = event.target.closest('button');
@@ -1889,7 +1886,6 @@
       else if (data.act === 'retry') { if (state.section === 'schedules' || state.error) { state.loading = true; draw(); load(); } else { state.pay.error = ''; draw(); loadPay().then(draw); } }
     }
     pages.first.addEventListener('click', onListClick);
-    if (windowBar) bar.addEventListener('click', (event) => (editor ? onEditorClick(editor, event) : onListClick(event)));
     pages.first.addEventListener('submit', (event) => { event.preventDefault(); if (event.target.matches('[data-when-form]') && event.target.querySelector('[data-when-from]').reportValidity()) saveWhen(); });
     pages.first.addEventListener('change', (event) => {
       const control = event.target;
@@ -1944,11 +1940,14 @@
         pages.destroy();
         host.replaceChildren();
         windowBody?.classList.remove('fmp-set-window');
-        if (windowBar) { bar.remove(); windowBar.classList.remove('fmp-set-editing'); }
         delete host.dataset.payrollSettingsMounted;
         delete host._firstMatePayrollSettings;
       },
       refresh:() => load(),
+      /** Reads again what may have been changed elsewhere; what is being edited is left alone. */
+      reload:updated,
+      /** What is on screen, for the assistant: the place, and what is open in its editor. */
+      context:() => ({ settings_tab:SECTIONS().find((item) => item.id === state.section)?.label || '', ...(editor ? { settings_open:text(editor.kind, 'schedule'), settings_open_name:text(editor.item?.name, editor.form?.querySelector('.fmp-x-name')?.value, editor.title), settings_open_id:text(editor.item?.id, editor.form?.dataset.scheduleId), unsaved_changes:changed(editor) } : {}) }),
       /** Something typed is not saved, in an editor (or one under it) or in who is paid on which schedule. */
       unsaved(){ for (let ed = editor; ed; ed = ed.below) if (changed(ed)) return true; return whenChanged(); },
       /** Asks at `anchor`; resolves true when it may go. */
@@ -1960,7 +1959,59 @@
     return controller;
   }
 
+  // ---- With the assistant beside them --------------------------------------------------------------------------
+
+  const FLOW_ID = 'payroll_settings';
+  const flowsUrl = '/libraries/flows/agentic.js?v=20261228-gp743i';
+  function assistantHere(){
+    try { return root.Portal?.can?.('apps.assistant') !== false && typeof root.PlatformAssistant?.workspace === 'function'; } catch (_) { return false; }
+  }
+  function flowPlayer(){
+    if (root.FirstMateAgenticFlow?.open) return Promise.resolve(root.FirstMateAgenticFlow);
+    return new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = flowsUrl;
+      tag.onload = () => (root.FirstMateAgenticFlow?.open ? resolve(root.FirstMateAgenticFlow) : reject(new Error('The assistant could not be loaded.')));
+      tag.onerror = () => reject(new Error('The assistant could not be loaded.'));
+      document.head.append(tag);
+    });
+  }
+  /** The flow read ahead, so the assistant is there with the settings. Null where it is not to be had. */
+  const warm = (orgId) => (assistantHere() ? flowPlayer().then((player) => player.preload(text(orgId, APP.userOrgId), FLOW_ID).then((flow) => (flow ? player : null))) : Promise.resolve(null)).catch(() => null);
+
+  /* The settings are drawn at once, with the assistant's side kept free; it comes in when it is ready, and they move into
+     its workspace as they are. Without it they have the whole window. */
+  function open(body, options = {}){
+    const orgId = text(options.orgId, APP.userOrgId), pane = document.createElement('div');
+    pane.className = text(options.className);
+    pane.dataset.payrollSettingsHost = '';
+    let flow = null, closed = false;
+    if (!assistantHere()) { body.append(pane); return mount(pane, options); }
+    const box = document.createElement('div');
+    box.className = 'fmp-set-beside waiting';
+    box.append(pane);
+    body.append(box);
+    const settings = mount(pane, options);
+    // On a phone the player's own header is the window's: it also switches between the conversation and the settings.
+    const headed = (on) => body.closest('.fm-settings-modal')?.classList.toggle('fmp-set-phone', on);
+    const alone = () => { if (closed) return; box.classList.remove('waiting'); if (!box.contains(pane)) box.append(pane); };
+    warm(orgId).then((player) => {
+      if (closed) return;
+      if (!player) { alone(); return; }
+      flow = player.open(box, {
+        orgId, flowId:FLOW_ID, title:t('settings_title', 'Payroll settings'), fast:true, open:'settings', paneFirst:true, style:{ chat_side:'right', chat_width:30 },
+        widgets:{ settings:{ phone:'pane', mount(el){ el.append(pane); box.classList.remove('waiting'); return { refresh:() => settings.reload() }; } } },
+        getContext:() => settings.context(),
+        // Payroll itself is under the window: it reads again too.
+        onReply:() => root.dispatchEvent(new Event('fm:payroll:updated')),
+        onError:() => { const failed = flow; flow = null; box.append(pane); failed?.close?.(); headed(false); alone(); }
+      });
+      headed(!!box.querySelector(':scope > .fmaf.is-phone'));
+    }).catch((error) => { console.warn('[payroll-settings] the assistant could not open', error); alone(); });
+    return { ...settings, back:() => !!flow?.back?.(), destroy(){ closed = true; settings.destroy(); try { flow?.close({ quiet:true }); } catch (_) {} box.remove(); } };
+  }
+
   // payDates and describeRecurrence are exposed so tests can hold them against the server's payrollPayDates.
   // scheduleChoicesFrom is exposed so what the schedule panel saves can be held against the server's schema.
-  root.FirstMatePayrollSettings = { mount, payDates, describeRecurrence:recurrenceSummary, scheduleChoicesFrom };
+  root.FirstMatePayrollSettings = { mount, open, warm, payDates, describeRecurrence:recurrenceSummary, scheduleChoicesFrom };
 })(window);

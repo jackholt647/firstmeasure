@@ -63,9 +63,9 @@
     return { refresh:() => handle?.refresh?.(), destroy:() => handle?.destroy?.() };
   } });
   // Never routed: the page's route stays Payroll's.
-  function mountSettings(host, orgId, scheduleId = ''){
+  function mountSettings(host, orgId, scheduleId = '', beside = false){
     if (!window.FirstMatePayrollSettings?.mount) { host.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:t('settings_unavailable', 'Payroll settings could not be loaded.') }); return null; }
-    return window.FirstMatePayrollSettings.mount(host, { orgId, branchId:clean(window.__APP?.userBranchId || 'default'), routeTab:'payroll', routed:false, scheduleId, embedded:true, showToast:(title, message, ok) => core.toast(title, message, ok !== false) });
+    return window.FirstMatePayrollSettings[beside ? 'open' : 'mount'](host, { className:'pp fmp-settings', orgId, branchId:clean(window.__APP?.userBranchId || 'default'), routeTab:'payroll', routed:false, scheduleId, embedded:true, showToast:(title, message, ok) => core.toast(title, message, ok !== false) });
   }
   core.defineView('settings', { mount(host, ctx){ const handle = mountSettings(host, ctx.orgId, clean(ctx.params.schedule_id)); return { destroy:() => handle?.destroy?.() }; } });
 
@@ -138,17 +138,14 @@
     function openSettings(scheduleId = ''){
       if (!alive || settingsWindow || !allows('view.settings', context)) return;
       let settings = null;
-      const opened = window.AppChrome?.settingsModal?.({ id:'payroll-settings', title:t('settings_title', 'Payroll settings'), animated:true, onClose(){
+      const opened = window.AppChrome?.settingsModal?.({ id:'payroll-settings', title:t('settings_title', 'Payroll settings'), icon:'fa-money-check-dollar', animated:true, onClose(){
         if (settingsWindow === opened) settingsWindow = null;
         // The header is drawn again by a save: focus goes to the gear that is there now.
         if (!root.contains(document.activeElement)) root.querySelector('[data-payroll-act="settings"]')?.focus({ preventScroll:true });
       },
         // Something typed is not saved: the X, Escape and a click outside ask first, at the X.
         canClose(_reason, modal){ if (!settings?.unsaved?.()) return true; settings.discard(modal.element.querySelector('[data-settings-modal-close]')).then((yes) => { if (yes) modal.close(); }); return false; }, render:(body) => {
-        const host = document.createElement('div');
-        host.className = 'pp fmp-settings'; host.dataset.payrollSettingsHost = '';
-        body.appendChild(host);
-        settings = mountSettings(host, orgId, clean(scheduleId));
+        settings = mountSettings(body, orgId, clean(scheduleId), true);
         return settings;
       } }) || null;
       settingsWindow = opened;
@@ -260,6 +257,13 @@
     // GP-474: a view pinned to the left column on its own leaves the strip, and stands alone when opened from its pin.
     const layout = () => { if (standalone) return; const wanted = target(readRoute()); if (wanted.tab !== view) apply(readRoute()); else drawShell(); };
     root.addEventListener('click', onClick);
+    // Reaching for Payroll settings (or the header's menu, on a phone) reads its assistant ahead, so both open together.
+    const reach = (event) => {
+      if (!event.target.closest?.('[data-payroll-act="settings"],[data-slot-more]') || !allows('view.settings', context)) return;
+      root.removeEventListener('pointerover', reach);
+      void window.FirstMatePayrollSettings?.warm?.(orgId);
+    };
+    root.addEventListener('pointerover', reach);
     window.addEventListener('fm:app-placements:updated', layout);
     window.addEventListener('fm:app-subviews:updated', layout);
 
@@ -273,6 +277,8 @@
       const data = core.store(orgId);
       watch = data.watch(['attention'], () => { const next = num(obj(data.get('attention')).total); if (next !== attention) showAttention(next); });
     }
+    // The other tabs' files, once this one is up: the first switch to each is not a blank page.
+    (window.requestIdleCallback || setTimeout)(() => { if (alive && !standalone) for (const [id] of TABS) if (id !== view && tabAllowed(id, context)) core.view(screenOf[id]).catch(() => {}); });
     askWaiting();
     // What the assistant is told is on screen; `suggest` picks its suggested questions for that state (guided_tab_faqs).
     const releaseAssistant = standalone ? null : window.Portal?.assistantContext?.set?.('payroll', () => ({ subtab:view, ...screen?.context() }));
