@@ -107,6 +107,8 @@
       error.responseText = text;
       throw error;
     }
+    // Every open Financials screen reads again after a write, whoever sent it (docs/architecture/financials-app.md).
+    if (!['GET', 'HEAD'].includes(cleanText(options.method || 'GET').toUpperCase())) root.dispatchEvent(new Event('fm:payments:updated'));
     return data;
   }
 

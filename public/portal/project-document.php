@@ -44,8 +44,6 @@ const PORTAL_PROJECT_DOCUMENT_SKIPS = [
     'libraries/apps/proposals/global.js',
     'libraries/apps/contacts/app.js',
     'libraries/apps/scheduling/',
-    'libraries/apps/financials/',
-    'libraries/apps/invoices/',
     'libraries/apps/stats/',
     'libraries/apps/payroll/core.js',
     'libraries/apps/payroll/app.js',

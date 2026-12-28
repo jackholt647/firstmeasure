@@ -588,6 +588,16 @@ rules routes and adds no editor engine. Run `tests/crm-views.test.ts`,
 `tests/crm-automations-browser.test.mjs` and `tests/crm-app-browser.test.mjs`
 for changes here.
 
+## Financials
+
+Read [the Financials app](docs/architecture/financials-app.md) before changing the company's Financials, a project's Financials
+tab, what money owes or makes, or a payment, invoice, bill, expense or receipt screen. Both are one app
+(`public/libraries/apps/finance`, on [app screens](docs/architecture/app-screens.md)). Everything money does is a **record** from
+one read; owed, collected, cost and profit are worked out only in `financials/figures.ts`, and the browser never adds up or
+guesses. A list choice is a `collection_view` entry, never a tab; a record type is a **part**, a thing to fill in a **form**.
+QuickBooks stays the accounting books. Run `tests/finance-app-browser.test.mjs` and `tests/financials-records.test.ts` in
+`public/v1` for changes here.
+
 ## Dashboards
 
 Read [dashboards](docs/architecture/dashboards.md) before drawing widgets in a grid, changing a dashboard's

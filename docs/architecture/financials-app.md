@@ -97,7 +97,7 @@ of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.proj
 
 The assistant's and dashboards' widgets (`platform-widgets/finance-widgets.js`) mount these screens; neither draws.
 Every control is an entry of `ACTIONS` in `core.js` with the permission, flag and published operation it uses.
-Header buttons are the slots `financials.header.end` and `project.money.header.end`.
+Header buttons are the slots `financials.header.end` and `project.financials.header.end`.
 
 `core.definePart(type, part)`: `{ icon, title(record), actions(record, ctx): [{ id, label, icon, tone, primary }],
 body(detail, ctx): html, run(actionId, detail, ctx, anchor) }`. The panel draws the first (primary) action as the

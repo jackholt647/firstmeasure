@@ -1,0 +1,190 @@
+/* public/libraries/apps/finance/record.js
+ *
+ * The panel a row opens, and the panel a form is in (docs/architecture/financials-app.md). One panel per app: a form
+ * opened from a record takes its place and gives it back. What a type of record says and can do is its part
+ * (records-in.js, records-out.js); what every record has (its figures, lines, what paid it, files, history, links) is
+ * drawn here once.
+ */
+(function(){
+  'use strict';
+  const core = window.FirstMateFinance;
+  if (!core) return;
+  const { t, clean, obj, arr, num, esc, ui, money, dateLabel, dateNear, dateTimeLabel } = core;
+
+  /* What an area shows: { key, panel, quiet }. `quiet` closes it without telling the route, which already knows. */
+  const open = new WeakMap();
+
+  // ---- What every record has -------------------------------------------------------------------------------
+
+  const section = (id, title, html, { folded = null } = {}) => (!html ? '' : folded === null
+    ? `<section class="fmf-part" data-key="${id}"><h3>${esc(title)}</h3>${html}</section>`
+    : `<section class="fmf-part" data-key="${id}"><button type="button" class="fms-fold" data-fold="${id}" aria-expanded="${!folded}"><i class="fas fa-chevron-right" aria-hidden="true"></i><span>${esc(title)}</span></button><div class="fms-folded${folded ? '' : ' open'}"><div>${html}</div></div></section>`);
+  const fact = (label, value, attrs = '') => (value ? `<div class="fmf-fact" data-key="${esc(label)}"><dt>${esc(label)}</dt><dd>${attrs ? `<button type="button" class="fmf-link" ${attrs}>${esc(value)}</button>` : esc(value)}</dd></div>` : '');
+
+  const markup = {
+    section, fact,
+    facts:(list) => (list.join('') ? `<dl class="fmf-facts">${list.join('')}</dl>` : ''),
+    /** Lines with their amounts; the last ones are tax, discount and total. */
+    lines(list, currency){
+      return arr(list).length ? `<ul class="fmf-lines">${arr(list).map((line, at) => `<li class="${esc(line.kind || 'item')}" data-key="${esc(line.id || at)}"><span><b>${esc(line.label)}</b>${line.note || num(line.quantity) > 1 ? `<small>${esc([num(line.quantity) > 1 && line.unit_cents ? `${line.quantity} \u00d7 ${money(line.unit_cents, currency)}` : '', clean(line.note)].filter(Boolean).join(' \u00b7 '))}</small>` : ''}</span><b class="fms-num">${esc(num(line.amount_cents) < 0 ? core.minus(line.amount_cents, currency) : money(line.amount_cents, currency))}</b></li>`).join('')}</ul>` : '';
+    },
+    /** Other records this one is made of, was paid by or belongs with: each opens. */
+    records(list, currency){
+      return arr(list).length ? `<ul class="fmf-links">${arr(list).map((one) => { const id = clean(one.record_id || one.id), known = core.TYPES[core.typeOf(id)]; const inner = `${ui.mark(known?.icon || 'fa-link')}<span><b>${esc(clean(one.title) || core.recordTitle({ ...one, id }))}</b><small>${esc([one.date ? dateNear(one.date) : '', one.state ? core.stateOf(one).label : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b class="fms-num">${esc(money(one.amount_cents, one.currency || currency))}</b>`; return `<li data-key="${esc(id)}">${id ? `<button type="button" data-open-record="${esc(id)}">${inner}</button>` : `<div>${inner}</div>`}</li>`; }).join('')}</ul>` : '';
+    },
+    files:(list) => (arr(list).length ? `<div class="fmf-files">${arr(list).map((file) => `<a href="${esc(file.url)}" target="_blank" rel="noopener" data-key="${esc(file.id)}" data-file="${esc(file.id)}"${core.tip(file.name)}>${/^image\//.test(clean(file.content_type)) ? `<img src="${esc(file.url)}" alt="${esc(file.name)}" loading="lazy">` : ui.icon('fa-file-pdf')}</a>`).join('')}</div>` : ''),
+    history:(list) => (arr(list).length ? `<ol class="fmf-history">${arr(list).map((entry, at) => `<li data-key="${esc(`${entry.at}|${entry.kind}|${at}`)}"><i aria-hidden="true"></i><span><b>${esc(historyWord(entry))}</b>${entry.note ? `<small>${esc(entry.note)}</small>` : ''}</span><time datetime="${esc(entry.at)}"${core.tip(dateTimeLabel(entry.at))}>${esc(dateNear(entry.at))}</time></li>`).join('')}</ol>` : '')
+  };
+  const HISTORY = {
+    created:() => t('did_created', 'Created'), sent:() => t('did_sent', 'Sent'), viewed:() => t('did_viewed', 'Opened by the customer'), reminded:() => t('did_reminded', 'Reminder sent'),
+    payment:() => t('did_payment', 'Payment'), cleared:() => t('did_cleared', 'Cleared'), refunded:() => t('did_refunded', 'Refunded'), voided:() => t('did_voided', 'Voided'), edited:() => t('did_edited', 'Changed'),
+    quickbooks:() => t('did_quickbooks', 'QuickBooks'), credited:() => t('did_credited', 'Credited'), applied:() => t('did_applied', 'Applied'), paid:() => t('did_paid', 'Paid'), failed:() => t('did_failed', 'Failed')
+  };
+  const historyWord = (entry) => [HISTORY[entry.kind]?.() || clean(entry.kind).replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase()), clean(entry.by)].filter(Boolean).join(' \u00b7 ');
+
+  // ---- The frame ---------------------------------------------------------------------------------------------
+
+  function openPanel(ctx, key, options){
+    const area = ctx.area(), entry = { key, quiet:false, panel:null };
+    entry.panel = ctx.panel({ ...options, onClose(reason){ options.onClose?.(reason, entry); if (open.get(area) === entry) open.delete(area); } });
+    open.set(area, entry);
+    return entry;
+  }
+  /** Closed by the person: the route says so too, or, without one, the record a form came from is shown again. */
+  function left(ctx, reason, entry, { form = '', record = '' }){
+    if (entry.quiet || reason === 'replaced' || reason === 'host') return;
+    if (ctx.routed) ctx.go(form ? { form:'' } : { record:'' }, { replace:true });
+    else if (form && record) setTimeout(() => void openRecord(ctx, record));
+  }
+
+  function headHtml(record, part){
+    const title = part?.title?.(record) || core.recordName(record), under = [title === core.recordName(record) ? core.recordUnder(record) : core.recordName(record), clean(obj(record.project).title)].filter(Boolean).join(' \u00b7 ');
+    return `<div class="fmf-head">${ui.mark(part?.icon || core.TYPES[core.typeOf(record)]?.icon)}<span><strong>${esc(title)}</strong>${under ? `<small>${esc(under)}</small>` : ''}</span></div>`;
+  }
+
+  async function openRecord(ctx, id, params = {}){
+    const key = `record:${id}`, area = ctx.area(), now = open.get(area);
+    if (now?.key === key && now.panel?.isOpen()) return now.panel;
+    const name = core.queryName('record', { id }), type = core.typeOf(id);
+    let record = obj(params.record).id === id ? params.record : null, part = null, extra = null, watch = null, folded = { history:true }, gone = false;
+    const entry = openPanel(ctx, key, {
+      id:'finance-record', label:record ? core.recordTitle(record) : core.typeWord(type), width:480, header:record ? headHtml(record) : `<div class="fmf-head">${ui.mark(core.TYPES[type]?.icon)}<span><strong>${esc(core.typeWord(type))}</strong></span></div>`,
+      onClose:(reason, mine) => left(ctx, reason, mine, { record:id }),
+      mount(body, panel){
+        body.innerHTML = '<div class="fms fms-finance fms-in-panel fmf-record"><div data-body></div><div class="fms-panel-foot" data-foot hidden></div></div>';
+        const root = body.firstElementChild, main = root.querySelector('[data-body]'), foot = root.querySelector('[data-foot]');
+        const detail = () => ctx.data.get(name);
+        const actions = () => (record && part ? arr(part.actions?.(record, ctx)).filter((action) => action && ctx.canDo(action.id, record)) : []);
+        function draw(){
+          if (gone) return;
+          const full = detail(), error = ctx.data.error(name);
+          if (full?.record) record = full.record;
+          if (!full && error) { main.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:error, retry:true }); foot.hidden = true; return; }
+          if (record) panel.header(headHtml(record, part), core.recordTitle(record));
+          if (!record) { main.innerHTML = ui.skeleton(6, { lead:false }); return; }
+          const { currency } = record, open_ = num(record.open_cents);
+          const top = `<div class="fmf-top" data-key="top"><div class="fmf-sum"><b class="fms-num">${esc(core.amount(record))}</b>${core.stateMark(record)}</div>
+            ${markup.facts([open_ && open_ !== num(record.amount_cents) ? fact(t('col_open', 'Open'), money(open_, currency)) : '', fact(t('col_date', 'Date'), record.date ? dateLabel(record.date) : ''), fact(t('col_due', 'Due'), record.due_date ? dateLabel(record.due_date) : ''), fact(t('col_method', 'Method'), record.method ? core.methodWord(record.method) : ''), fact(t('col_category', 'Category'), record.category), fact(t('memo', 'Note'), record.memo),
+              record.project && !ctx.projectId ? fact(t('col_project', 'Project'), record.project.title, `data-open-project="${esc(record.project.id)}"`) : ''])}
+            ${record.quickbooks?.state === 'failed' ? `<div class="fmf-warn">${ui.icon('fa-triangle-exclamation')}<span>${esc(clean(record.quickbooks.message) || t('qb_failed', 'QuickBooks did not take it'))}</span></div>` : ''}</div>`;
+          const own = full && part?.body ? part.body(full, ctx, markup) : '';
+          const rest = full ? `${part?.lines === false ? '' : section('lines', t('lines', 'Items'), markup.lines(full.lines, currency))}${section('allocations', part?.allocationsTitle?.(record) || t('allocations', 'Payments'), markup.records(full.allocations, currency))}${section('links', t('links', 'Related'), markup.records(full.links, currency))}${section('files', t('files', 'Files'), markup.files(full.files))}${section('history', t('history', 'History'), markup.history(full.history), { folded:folded.history })}` : `<div data-key="wait">${ui.skeleton(4, { lead:false })}</div>`;
+          ui.patch(main, `${top}${own ? `<div data-key="own" class="fmf-own">${own}</div>` : ''}${rest}`);
+          const list = actions(), shown = [...list.filter((action) => action.primary), ...list.filter((action) => !action.primary)], first = shown.slice(0, 3), more = shown.slice(3);
+          foot.hidden = !shown.length;
+          ui.patch(foot, `${more.length ? ui.iconButton({ label:t('more', 'More'), icon:'fa-ellipsis', attrs:'data-more aria-haspopup="menu"' }) : ''}<span class="fms-gap"></span>${first.slice().reverse().map((action, at) => ui.button({ label:action.label, icon:action.icon, tone:at === first.length - 1 && action.primary ? 'primary' : clean(action.tone), attrs:`data-run="${esc(action.id)}"`, collapse:at < first.length - 1 })).join('')}`);
+          if (full && part?.mount && !extra) extra = part.mount(root, full, ctx) || {};
+        }
+        const run = (id_, anchor) => { const full = detail() || { record }; return part.run(id_, full, ctx, anchor); };
+        root.addEventListener('click', (event) => {
+          const at = event.target;
+          const fold = at.closest('[data-fold]');
+          if (fold) { const next = fold.getAttribute('aria-expanded') !== 'true'; folded[fold.dataset.fold] = !next; fold.setAttribute('aria-expanded', String(next)); fold.nextElementSibling.classList.toggle('open', next); return; }
+          const other = at.closest('[data-open-record]');
+          if (other) { ctx.openRecord(other.dataset.openRecord); return; }
+          const project = at.closest('[data-open-project]');
+          if (project) { core.openProject(project.dataset.openProject); return; }
+          const act = at.closest('[data-run]');
+          if (act) { void run(act.dataset.run, act); return; }
+          const more = at.closest('[data-more]');
+          if (more) { const list = actions(), rest = [...list.filter((action) => action.primary), ...list.filter((action) => !action.primary)].slice(3); ui.menu(more, { align:'start', items:rest.map((action) => ({ label:action.label, icon:action.icon, tone:action.tone === 'danger' ? 'danger' : '', onSelect:() => run(action.id, more) })) }); return; }
+          if (at.closest('[data-act="retry"]')) void ctx.data.reload([name]);
+        });
+        draw();
+        void core.partOf(type).then((loaded) => { part = loaded; draw(); }, () => core.toast(t('part_failed', 'Some of this could not be loaded'), t('part_failed_note', 'Reload the page to try again.'), false));
+        watch = ctx.data.watch([name], draw);
+        return { refresh:draw, destroy(){ gone = true; watch?.stop(); extra?.destroy?.(); } };
+      }
+    });
+    return entry.panel;
+  }
+
+  async function openForm(ctx, id, params = {}){
+    const record = clean(params.record_id || obj(params.record).id), key = `form:${id}:${record}`, area = ctx.area(), now = open.get(area);
+    if (now?.key === key && now.panel?.isOpen()) return now.panel;
+    const form = await core.formOf(id);
+    if (!form) { console.warn('[finance] no form', id); return null; }
+    let handle = null, sending = false, done = false;
+    const given = { ...params, ...(ctx.projectId ? { project_id:ctx.projectId } : {}), ...(record ? { record_id:record } : {}) };
+    const entry = openPanel(ctx, key, {
+      id:`finance-${id}`, label:clean(form.title(given)), width:num(form.width) || 480, header:`<div class="fmf-head">${ui.mark(form.icon)}<span><strong>${esc(form.title(given))}</strong></span></div>`,
+      canClose(_reason, panel){ if (done || !handle?.dirty?.()) return true; void ui.discard(panel.el.querySelector('[data-sp-close]')).then((yes) => { if (yes) { done = true; panel.close('close'); } }); return false; },
+      onClose:(reason, mine) => left(ctx, reason, mine, { form:id, record }),
+      mount(body, panel){
+        body.innerHTML = `<form class="fms fms-finance fms-in-panel fmf-form" novalidate><div class="fms-form" data-form></div><div class="fms-panel-foot" data-foot>${ui.button({ label:clean(form.submitLabel?.(given)) || t('save', 'Save'), tone:'primary', attrs:'data-submit' })}</div></form>`;
+        const root = body.firstElementChild, submit = root.querySelector('[data-submit]');
+        const controls = {
+          panel,
+          /** The button's words follow what is typed ("Pay $240.00"); `on` false while it cannot be sent. */
+          submit({ label, on = true, hidden = false } = {}){ if (label) { submit.querySelector('span').textContent = label; submit.setAttribute('aria-label', label); } submit.disabled = !on; root.querySelector('[data-foot]').hidden = hidden; },
+          title(text){ panel.header(`<div class="fmf-head">${ui.mark(form.icon)}<span><strong>${esc(text)}</strong></span></div>`, text); },
+          close(){ done = true; panel.close('close'); }
+        };
+        async function send(){
+          if (sending || submit.disabled) return;
+          sending = true;
+          // The form checks itself and answers false when something is missing; what it writes goes through ctx.perform.
+          const result = await ctx.perform(() => handle.submit(), { root });
+          sending = false;
+          if (!result) return;
+          done = true;
+          core.changed();
+          const next = clean(obj(result).open);
+          if (next && ctx.routed) ctx.go({ form:'', record:next }, { replace:true });
+          else { panel.close('close'); if (next) void openRecord(ctx, next); }
+        }
+        root.addEventListener('submit', (event) => { event.preventDefault(); void send(); });
+        submit.addEventListener('click', () => void send());
+        root.addEventListener('keydown', (event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } });
+        handle = form.mount(root.querySelector('[data-form]'), ctx, given, controls) || {};
+        return { destroy:() => handle?.destroy?.() };
+      }
+    });
+    return entry.panel;
+  }
+
+  /** A whole screen in the panel: Needs attention, Export. Pressing its button again closes it. */
+  function openScreen(ctx, id, { label, icon = '', width = 480, params = {} } = {}){
+    const key = `screen:${id}`, now = open.get(ctx.area());
+    if (now?.key === key) { now.panel.close('close'); return null; }
+    if (ctx.routed && now) ctx.go({ record:'', form:'' }, { replace:true, quiet:true });
+    let handle = null;
+    return openPanel(ctx, key, {
+      id:`finance-${id}`, label, width, header:`<div class="fmf-head">${ui.mark(icon)}<span><strong>${esc(label)}</strong></span></div>`,
+      mount(body){ body.classList.add('fmf-screen'); handle = ctx.child(id, body, { ...params, panel:true }); return { refresh:() => handle.refresh(), destroy:() => handle.destroy() }; }
+    }).panel;
+  }
+
+  /** Makes the panel say what the route says: a form over the record it is about, a record, or nothing. */
+  function sync(ctx, { record = '', form = '', params = {} } = {}){
+    const now = open.get(ctx.area()), key = form ? `form:${form}:${record}` : record ? `record:${record}` : '';
+    // Something the route does not name (Needs attention, Export) is closed by whoever opened it, or replaced.
+    if ((now?.key || '') === key || (!key && now.key.startsWith('screen:'))) return;
+    if (!key) { now.quiet = true; now.panel.close('close'); return; }
+    if (form) void openForm(ctx, form, { ...params, record_id:record }); else void openRecord(ctx, record, params);
+  }
+
+  /** The project a record belongs to, at its money. */
+  core.openProject = (id) => window.Portal?.navigation?.navigate?.({ project:id, projectTab:'money' }, { source:'financials' });
+  core.record = { open:openRecord, openForm, openScreen, sync, markup, shown:(ctx) => open.get(ctx.area())?.key || '' };
+})();

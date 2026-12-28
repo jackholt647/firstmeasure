@@ -2647,7 +2647,9 @@ ob_start('portalDocumentFilter');
   <?php if ($platformExpandedAssets): ?>
   <script src="../libraries/apps/documents/project.js?v=<?= portalAssetVersion('../libraries/apps/documents/project.js') ?>"></script>
   <?php endif; ?>
-  <script src="../libraries/apps/money/project.js?v=<?= portalAssetVersion('../libraries/apps/money/project.js') ?>"></script>
+  <script src="../libraries/app-screens/app-screens.js?v=<?= portalAssetVersion('../libraries/app-screens/app-screens.js') ?>"></script>
+  <script src="../libraries/apps/finance/core.js?v=<?= portalAssetVersion('../libraries/apps/finance/core.js') ?>"></script>
+  <script src="../libraries/apps/finance/app.js?v=<?= portalAssetVersion('../libraries/apps/finance/app.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
   <script src="../libraries/apps/checklists/app.js?v=<?= portalAssetVersion('../libraries/apps/checklists/app.js') ?>"></script>
   <?php endif; ?>
@@ -2660,8 +2662,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/availability/firstmate-availability-editor.js?v=<?= portalAssetVersion('../libraries/availability/firstmate-availability-editor.js') ?>"></script>
   <script src="../libraries/apps/scheduling/app.js?v=<?= portalAssetVersion('../libraries/apps/scheduling/app.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
-  <script src="../libraries/apps/financials/app.js?v=<?= portalAssetVersion('../libraries/apps/financials/app.js') ?>"></script>
-  <script src="../libraries/apps/invoices/app.js?v=<?= portalAssetVersion('../libraries/apps/invoices/app.js') ?>"></script>
   <script src="../libraries/apps/stats/app.js?v=<?= portalAssetVersion('../libraries/apps/stats/app.js') ?>"></script>
   <script src="../libraries/apps/payroll/my-pay.js?v=<?= portalAssetVersion('../libraries/apps/payroll/my-pay.js') ?>"></script>
   <script src="../libraries/apps/payroll/core.js?v=<?= portalAssetVersion('../libraries/apps/payroll/core.js') ?>"></script>

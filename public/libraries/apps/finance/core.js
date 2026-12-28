@@ -1,0 +1,209 @@
+/* public/libraries/apps/finance/core.js
+ *
+ * What every Financials screen stands on (GP-750): the words and colours of a record, what each control needs, the data
+ * all of them share, and the parts and forms the record types bring. The plumbing is app-screens.js. The contract every
+ * file here follows is docs/architecture/financials-app.md. The company app and a project's tab are the same screens:
+ * the project's have a project in their scope.
+ */
+(function(){
+  'use strict';
+  if (window.FirstMateFinance) return;
+  const S = window.FirstMateScreens;
+  if (!S) return;
+  const { clean, obj, arr, num, esc, ui, perm, feature } = S;
+  const REV = '20261229-gp750a';
+  const SRC = String(document.currentScript?.src || '');
+  const api = () => window.FinancialsAPI;
+
+  // ---- What each control needs -----------------------------------------------------------------------------
+  /*
+   * Every control is here with what it needs and the published operation that does the same for the assistant. The
+   * server asks for the same permission. A record's own `can` says what its state allows; both must hold.
+   */
+  const READ = 'view_financials', WRITE = 'manage_project_billing', GIVE_BACK = 'refund_payments', COMPANY = 'manage_company_settings';
+  const PROCESSING = 'flag:money.merchant_processing', QUICKBOOKS = 'flag:integrations.quickbooks';
+  const ACTIONS = {
+    'view':{ all:[READ], operation:'financials.records' },
+    'view.jobs':{ all:[READ], operation:'financials.jobs' },
+    'export':{ all:[READ], operation:'financials.export' },
+    'settings':{ all:[COMPANY], operation:'financials.settings' },
+    // New
+    'new.invoice':{ all:[WRITE], operation:'payments.invoice.create' },
+    'new.payment':{ all:[WRITE], operation:'payments.payment.record' },
+    'new.bill':{ all:[WRITE], operation:'payments.payable.create' },
+    'new.expense':{ all:[WRITE], operation:'payments.expense.create' },
+    'new.receipt':{ all:[WRITE], operation:'payments.receipt.upload' },
+    'new.statement':{ all:[WRITE], operation:'financials.statement.send' },
+    // On a record
+    'record.edit':{ all:[WRITE], operation:'financials.record.update' },
+    'record.send':{ all:[WRITE], operation:'payments.invoice.send' },
+    'record.remind':{ all:[WRITE], operation:'payments.invoice.remind' },
+    'record.invoice':{ all:[WRITE], operation:'payments.invoice.create' },
+    'record.record_payment':{ all:[WRITE], operation:'payments.payment.record' },
+    'record.charge':{ all:[WRITE, PROCESSING], operation:'payments.payment.charge' },
+    'record.clear':{ all:[WRITE], operation:'payments.payment.clear' },
+    'record.apply':{ all:[WRITE], operation:'payments.payment.reallocate' },
+    'record.pay':{ all:[WRITE], operation:'payments.payable.pay' },
+    'record.review':{ all:[WRITE], operation:'payments.receipt.apply' },
+    'record.move':{ all:[WRITE], operation:'financials.record.move' },
+    'record.refund':{ all:[GIVE_BACK], operation:'payments.payment.refund' },
+    'record.credit':{ all:[GIVE_BACK], operation:'payments.credit.create' },
+    'record.void':{ all:[WRITE], operation:'financials.record.void' },
+    'record.respond':{ all:[COMPANY, PROCESSING], operation:'payments.dispute.respond' },
+    'record.quickbooks_retry':{ all:[COMPANY, QUICKBOOKS], operation:'quickbooks.sync.retry' },
+    'record.download':{ all:[READ], operation:'financials.record.document' },
+    'remind.all':{ all:[WRITE], operation:'payments.invoice.remind' },
+    'invoice.all':{ all:[WRITE], operation:'payments.invoice.create' }
+  };
+  const flagHolds = Object.fromEntries([PROCESSING, QUICKBOOKS].map((key) => [key, () => feature(key.slice(5))]));
+
+  // ---- Data ------------------------------------------------------------------------------------------------
+
+  const PAGE = 100;
+  /** The parts of a question the server knows; what is empty is left out, so one question has one name. */
+  const queryName = (resource, query = {}) => {
+    const entries = Object.entries(obj(query)).map(([key, value]) => [key, Array.isArray(value) ? value.join(',') : clean(value)]).filter(([, value]) => value).sort();
+    return entries.length ? `${resource}?${new URLSearchParams(entries)}` : resource;
+  };
+  const wide = ({ pages, ...rest }) => rest;
+  const RESOURCES = {
+    /** `pages` is how far down the list someone has gone: that many pages as one answer. */
+    records:async ({ orgId, args }) => {
+      const pages = Math.max(1, num(args.pages)), found = new Map();
+      let answer = null, cursor = '';
+      for (let at = 0; at < pages; at += 1) {
+        const page = await api().records(orgId, { limit:PAGE, ...wide(args), cursor });
+        arr(page.records).forEach((record) => found.set(record.id, record));
+        answer = answer || page; cursor = clean(page.next_cursor);
+        if (!cursor) break;
+      }
+      return { ...answer, records:[...found.values()], next_cursor:cursor || null };
+    },
+    record:({ orgId, args }) => api().record(orgId, args.id),
+    summary:({ orgId, args }) => api().summary(orgId, args),
+    attention:({ orgId, args }) => api().attention(orgId, args),
+    jobs:async ({ orgId, args }) => {
+      const pages = Math.max(1, num(args.pages)), items = [];
+      let answer = null, cursor = '';
+      for (let at = 0; at < pages; at += 1) {
+        const page = await api().jobs(orgId, { limit:PAGE, ...wide(args), cursor });
+        items.push(...arr(page.items)); answer = answer || page; cursor = clean(page.next_cursor);
+        if (!cursor) break;
+      }
+      return { ...answer, items, next_cursor:cursor || null };
+    },
+    cashflow:({ orgId, args }) => api().cashFlow(orgId, args),
+    /** How each list is shown (config library kind collection_view), by id. */
+    views:() => fetch(new URL('/v1/config-library/read/collection_view', location.href)).then((response) => (response.ok ? response.json() : { entries:[] })).then((body) => Object.fromEntries(arr(body?.entries).filter((entry) => /^finance\./.test(clean(entry.id))).map((entry) => [entry.id, entry.data])))
+  };
+
+  // ---- Words and colours -----------------------------------------------------------------------------------
+
+  let core = null;
+  const t = (key, fallback, values) => core.t(key, fallback, values);
+
+  /** Each kind of record: its icon, its direction and its word. */
+  const TYPES = {
+    invoice:{ icon:'fa-file-invoice-dollar', file:'in', word:() => t('type_invoice', 'Invoice') },
+    scheduled:{ icon:'fa-calendar-day', file:'in', word:() => t('type_scheduled', 'Scheduled payment') },
+    payment:{ icon:'fa-arrow-down', file:'in', word:() => t('type_payment', 'Payment') },
+    refund:{ icon:'fa-rotate-left', file:'in', word:() => t('type_refund', 'Refund') },
+    credit:{ icon:'fa-tag', file:'in', word:() => t('type_credit', 'Credit') },
+    payout:{ icon:'fa-building-columns', file:'in', word:() => t('type_payout', 'Payout') },
+    dispute:{ icon:'fa-scale-balanced', file:'in', word:() => t('type_dispute', 'Dispute') },
+    bill:{ icon:'fa-file-lines', file:'out', word:() => t('type_bill', 'Bill') },
+    expense:{ icon:'fa-arrow-up', file:'out', word:() => t('type_expense', 'Expense') },
+    receipt:{ icon:'fa-receipt', file:'out', word:() => t('type_receipt', 'Receipt') }
+  };
+  const typeOf = (record) => clean(obj(record).type) || clean(typeof record === 'string' ? record : obj(record).id).split(':')[0];
+  const typeWord = (type) => TYPES[type]?.word() || '';
+
+  /* A state's word and colour. Colour means one thing: green is settled, amber needs doing soon, red is wrong or late,
+     blue is on its way, grey is neither. Red is never for ordinary money going out. */
+  const STATES = {
+    draft:['muted', () => t('state_draft', 'Draft')], upcoming:['muted', () => t('state_upcoming', 'Upcoming')], ready:['warn', () => t('state_ready', 'Ready to invoice')],
+    due:['info', () => t('state_due', 'Due')], partial:['info', () => t('state_partial', 'Part paid')], overdue:['danger', () => t('state_overdue', 'Overdue')], paid:['ok', () => t('state_paid', 'Paid')], void:['muted', () => t('state_void', 'Void')],
+    pending:['info', () => t('state_pending', 'Pending')], received:['ok', () => t('state_received', 'Received')], cleared:['ok', () => t('state_cleared', 'Cleared')],
+    refunded:['muted', () => t('state_refunded', 'Refunded')], part_refunded:['muted', () => t('state_part_refunded', 'Part refunded')], failed:['danger', () => t('state_failed', 'Failed')],
+    done:['ok', () => t('state_done', 'Done')], applied:['ok', () => t('state_applied', 'Applied')], open:['info', () => t('state_open', 'Open')],
+    on_the_way:['info', () => t('state_on_the_way', 'On the way')], arrived:['ok', () => t('state_arrived', 'In the bank')],
+    needs_response:['danger', () => t('state_needs_response', 'Needs a response')], won:['ok', () => t('state_won', 'Won')], lost:['muted', () => t('state_lost', 'Lost')],
+    planned:['muted', () => t('state_planned', 'Planned')], reading:['info', () => t('state_reading', 'Reading')], review:['warn', () => t('state_review', 'To review')]
+  };
+  function stateOf(record){
+    const [tone, word] = STATES[obj(record).state] || ['neutral', () => clean(obj(record).state)];
+    const late = num(obj(record).days_late);
+    if (obj(record).state === 'overdue' && late) return { tone, label:late === 1 ? t('late_one', '1 day late') : t('late_days', '{count} days late', { count:late }) };
+    return { tone, label:word() };
+  }
+  const stateMark = (record) => ui.status(stateOf(record));
+  const METHODS = {
+    card:() => t('method_card', 'Card'), ach:() => t('method_ach', 'Bank transfer'), bank:() => t('method_ach', 'Bank transfer'), check:() => t('method_check', 'Check'), cash:() => t('method_cash', 'Cash'),
+    financing:() => t('method_financing', 'Financing'), wire:() => t('method_wire', 'Wire'), other:() => t('method_other', 'Other')
+  };
+  const methodWord = (method) => METHODS[clean(method).toLowerCase()]?.() || clean(method).replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
+
+  /** What a record is called: who it is with, and what it is. */
+  const partyName = (record) => clean(obj(obj(record).party).name);
+  const recordTitle = (record) => clean(record.title) || [typeWord(typeOf(record)), clean(record.number)].filter(Boolean).join(' ');
+  const recordName = (record) => partyName(record) || recordTitle(record);
+  /** The line under the name: what it is, when the name says who it is with. */
+  const recordUnder = (record) => { const party = partyName(record), title = recordTitle(record); return !party ? '' : title === party ? [typeWord(typeOf(record)), clean(record.number)].filter(Boolean).join(' ') : title; };
+  const amount = (record, cents = record.amount_cents) => S.money(cents, record.currency);
+  /** A record's mark in a list: its icon, on its state's colour only when the state asks for something. */
+  const recordMark = (record) => { const { tone } = stateOf(record); return ui.mark(TYPES[typeOf(record)]?.icon || 'fa-circle', ['danger', 'warn'].includes(tone) ? tone : 'neutral'); };
+
+  // ---- Parts and forms -------------------------------------------------------------------------------------
+  /*
+   * A record type's part (records-in.js, records-out.js): what its panel says and what can be done with it.
+   *   { icon, title(record), actions(record, ctx): [{ id, label, icon, tone, primary }], body(detail, ctx): html,
+   *     run(actionId, detail, ctx, anchor), mount?(host, detail, ctx): { destroy } }
+   * A form (forms-in.js, forms-out.js):
+   *   { title(params), icon, action, submitLabel(params), width, mount(body, ctx, params, panel): { submit(): result|null, dirty(), destroy() } }
+   */
+  const parts = new Map(), forms = new Map();
+  const definePart = (type, part) => parts.set(type, part);
+  const defineForm = (id, form) => forms.set(id, form);
+  const FORM_FILES = { invoice:'forms-in.js', payment:'forms-in.js', schedule:'forms-in.js', credit:'forms-in.js', refund:'forms-in.js', statement:'forms-in.js', remind:'forms-in.js', invoice_many:'forms-in.js', bill:'forms-out.js', expense:'forms-out.js', receipt:'forms-out.js', pay_bill:'forms-out.js' };
+  async function partOf(type){ if (!parts.has(type)) await core.load(TYPES[type]?.file === 'out' ? 'records-out.js' : 'records-in.js'); return parts.get(type) || null; }
+  async function formOf(id){ if (!forms.has(id) && FORM_FILES[id]) await core.load(FORM_FILES[id]); return forms.get(id) || null; }
+
+  /** Whether this person may do it, and the record's state allows it. */
+  const canDo = (ctx, id, record) => !!ACTIONS[`record.${id}`] && ctx.can(`record.${id}`) && arr(record?.can).includes(id);
+
+  core = S.create({
+    id:'finance', src:SRC, rev:REV, css:'finance.css',
+    files:{ list:'list.js', overview:'overview.js', jobs:'jobs.js', profit:'profit.js', attention:'attention.js', export:'export.js', settings:'settings.js' },
+    actions:ACTIONS, holds:flagHolds, resources:RESOURCES, steady:['views'],
+    updated:'fm:payments:updated', realtime:['published.financials'],
+    /*
+     * What every screen can open. In the app and in a project's tab it goes through the route, so Back, a link and the
+     * assistant open the same thing; in a widget or beside the assistant it opens in the screen itself.
+     */
+    context:(ctx) => ({
+      get projectId(){ return clean(ctx.scope.project_id); },
+      openRecord(id, params = {}){ if (ctx.routed) ctx.go({ record:id, params }); else void showRecord(ctx, id, params); },
+      openNew(id, params = {}){ if (ctx.routed) ctx.go({ form:id, params }); else void showForm(ctx, id, params); },
+      /** Runs one of a record's actions from a row or the panel. `detail` is optional: a row has only the record. */
+      async act(id, record, anchor, detail = null){
+        const part = await partOf(typeOf(record));
+        if (!part) return null;
+        return part.run(id, detail || { record }, ctx, anchor);
+      },
+      canDo:(id, record) => canDo(ctx, id, record)
+    })
+  });
+
+  async function showRecord(ctx, id, params){ await core.load('record.js'); return window.FirstMateFinance.record.open(ctx, id, params); }
+  async function showForm(ctx, id, params){ await core.load('record.js'); return window.FirstMateFinance.record.openForm(ctx, id, params); }
+
+  /** Tells every screen, here and in the project windows, that money changed: the same event a payment sends. */
+  const changed = () => window.dispatchEvent(new Event('fm:payments:updated'));
+
+  Object.assign(core, S, {
+    t:core.t, store:core.store, perform:core.perform, REV,
+    ACTIONS, TYPES, STATES, queryName, typeOf, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
+    definePart, defineForm, partOf, formOf, showRecord, showForm, changed, create:undefined
+  });
+  window.FirstMateFinance = core;
+})();

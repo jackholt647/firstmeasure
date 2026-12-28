@@ -29,11 +29,10 @@
   const schedulingAppBundle = versionedBundle('scheduling/app.js', '20261221-day8');
   const priorityFieldsBundle = versionedBundle('../priority-fields/priority-fields.js', '20261015-ready-event');
   const gifDisplayBundle=versionedBundle('../platform-widgets/gifs.js','20261012-composer-media-fixes-v1');
-  // What the project Financials tab and each of its versions load besides its own file.
-  // What Financials versions A, B and C share (GP-607): the Reports view and the Settings view.
-  const moneyVersionSharedBundles = () => [versionedBundle('money/reports.js', '20261208-gp625'), versionedBundle('money/settings.js', '20261208-gp626')];
   const quickbooksMarksBundle = versionedBundle('../platform-widgets/quickbooks-marks.js', '20261227-gp744b');
-  const moneyTabLibBundles = [gifDisplayBundle, quickbooksMarksBundle, versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../documents-api/documents-api.js', '20261221-callscripts'), versionedBundle('photos/feed.js', '20261207-gp583'), versionedBundle('receipts/app.js', '20261119-gp109')];
+  // Financials, the company's and a project's (GP-750): what it stands on. Its screens load themselves when they are shown (finance/core.js).
+  const financeRev = '20261229-gp750a';
+  const financeBundles = [versionedBundle('../payments-api/payments-api.js', financeRev), versionedBundle('../financials-api/financials-api.js', financeRev), versionedBundle('../app-screens/app-screens.js', financeRev), versionedBundle('finance/core.js', financeRev), versionedBundle('finance/app.js', financeRev)];
   const widgetBundles = [gifDisplayBundle,...['scope-data','runtime','project-widgets'].map(name=>versionedBundle('../platform-widgets/'+name+'.js',name==='runtime'?'20261201-gp449':name==='project-widgets'?'20261124-gp212-grow':'20261003-project-widgets-v1'))];
   // Saving a tick, switch or rating the person can flip faster than the server answers (GP-249).
   const latestWriteBundle = versionedBundle('../platform-latest-write/platform-latest-write.js', '20261125-gp249');
@@ -335,16 +334,7 @@
       // leaving, if it closed it (GP-607; every version, since the manifest's presentation reaches them all).
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['project.proposal', 'project.materials'],
-      // Version C (GP-610) is the Financials tab everyone gets (GP-607, Jack's pick); the others stay versions.
-      bundles: [...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-c.js', '20261227-gp744b')],
-      // Split-test versions (GP-607): the dev audience picks one in More apps; everyone else gets the first.
-      // One line each, so each version's author changes only their own.
-      variants: [
-        { id:'c', label:'C' },
-        { id:'original', label:'Original', bundles:[...moneyTabLibBundles, versionedBundle('money/project.js', '20261208-gp607-version')] },
-        { id:'a', label:'A', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-a.js', '20261208-gp607')] },
-        { id:'b', label:'B', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-b.js', '20261208-gp607')] }
-      ]
+      bundles: financeBundles
     },
     {
       id: 'project.request',
@@ -551,22 +541,6 @@
       ]
     },
     {
-      id: 'portal.invoices',
-      package: 'invoices',
-      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_74b68c454b06a0","Invoices") ?? "Invoices"),
-      terminologyKey: 'invoices.portal_tab',
-      icon: 'fa-file-invoice-dollar',
-      kind: 'portal_tab',
-      surfaces: ['portal_tab'],
-      portalTabId: 'invoices',
-      order: 51,
-      bundles: [
-        versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
-        versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261227-gp744b'),
-        quickbooksMarksBundle, versionedBundle('invoices/app.js', '20261227-gp744b')
-      ]
-    },
-    {
       id: 'portal.financials',
       package: 'financials',
       title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_187b087cb700ce","Financials") ?? "Financials"),
@@ -576,19 +550,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'financials',
       order: 52,
-      params: {
-        financialView: { default:'projects', history:'push' },
-        financialGrain: { default:'month', history:'replace' },
-        financialDate: { history:'replace' }
-      },
-      bundles: [
-        versionedBundle('../financials-api/financials-api.js', '20260715-financial-read-model'),
-        versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
-        versionedBundle('../payments-widgets/payments-widgets.js', '20261120-gp134'),
-        versionedBundle('financials/app.js', '20261205-gp532'),
-        // Financials › Invoices mounts the Invoices app (GP-532).
-        quickbooksMarksBundle, versionedBundle('invoices/app.js', '20261227-gp744b')
-      ]
+      bundles: financeBundles
     },
     {
       id: 'portal.stats',
@@ -1112,7 +1074,6 @@
     // Apps whose files wait until they are opened (libraries/app-runtime/lazy-files.json): what the shell shows of
     // them before that is declared here, exactly as their own file registers it.
     'documents.studio': { visible:true, fullBleed:true, order:58 },
-    'portal.invoices': { visible:true, fullBleed:true },
     'portal.stats': { visible:true, fullBleed:true },
     'portal.training': { visible:undefined, fullBleed:true, tabId:'training' },
     'portal.training_studio': { visible:undefined, fullBleed:true, tabId:'training_studio' },
@@ -1160,15 +1121,15 @@
     channels: { channel:{ history:'push' }, channelThread:{ history:'replace' }, channelMessage:{ history:'replace' }, channelsView:{ default:'channel', values:['channel','saved','search'], history:'replace' } },
     canvassing: { door:{ history:'push' }, door_list:{ history:'push' } },
     settings: { sub:{ history:'push' }, settingsView:{ history:'push' }, settingsEntity:{ history:'push' }, scopeTemplateView:{ default:'details', values:['details','boards','scheduling','developer','automations','todos','checklists','documents','materials','events','notifications','communications','resources','fields','calls','transitions','workflows','portal','payments','other','assistant'], history:'push' }, scopeArtifact:{ history:'replace' }, scopeArtifactFilter:{ default:'all', values:['all','conditional','inactive'], history:'replace' }, scopeAutomation:{ history:'push' }, scopeEventFocus:{ history:'push' }, scopeEventFilter:{ default:'all', values:['all','connected','unused','actions','documents','todos','events','materials','checklists','notifications'], history:'replace' }, previewMode:{ history:'replace' }, terminologyQuery:{ history:'replace' }, terminologySection:{ history:'replace' }, terminologyStatus:{ history:'replace' }, workflow:{ history:'push' }, workflow_step:{ history:'push' } },
-    money: { moneyView:{ default:'overview', values:['overview','ledger','payments','invoices','recurring','expenses','receipts','take_payment','new_invoice'], history:'push' }, receipt:{ history:'push' } },
+    // Financials in a project (GP-750). moneyView and receipt are links made before it: read once and rewritten (finance/app.js).
+    money: { financeList:{ history:'push', about:'the list: all, in or out' }, financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:['payment','invoice','statement','bill','expense','receipt'], about:'a form to fill in' }, moneyView:{ history:'replace' }, receipt:{ history:'replace' } },
     receipts: { receipt:{ history:'push' } },
     documents: { doc:{ history:'push' }, documentsKind:{ values:['proposal','report'], history:'push' } },
-    invoices: { invoicesView:{ default:'outstanding', values:['outstanding','needs_invoicing','history'], history:'push' }, invoice:{ history:'push' }, invoicesStatus:{ history:'replace' } },
-    // GP-532: Financials › Invoices is the Invoices app, its route under Financials (or the view's own tab when placed alone).
     financials: {
-      invoicesView:{ default:'outstanding', values:['outstanding','needs_invoicing','history'], history:'push', scope:{ tab:'financials', financialView:'invoices' }, scopes:[{ tab:'financials.invoices' }] },
-      invoice:{ history:'push', scope:{ tab:'financials', financialView:'invoices' }, scopes:[{ tab:'financials.invoices' }] },
-      invoicesStatus:{ history:'replace', scope:{ tab:'financials', financialView:'invoices' }, scopes:[{ tab:'financials.invoices' }] }
+      financeView:{ default:'overview', values:['overview','in','out','jobs'], history:'push', about:'the part of Financials: overview, in is Money in, out is Money out, jobs is profit per project' },
+      financeList:{ history:'push', about:'the list in it: open, overdue, to_invoice, payments, payouts, disputes or all in Money in; to_pay, receipts, expenses or all in Money out' },
+      financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:['payment','invoice','statement','bill','expense','receipt'], about:'a form to fill in' },
+      financialView:{ history:'replace' }, invoice:{ history:'replace' }, receipt:{ history:'replace' }
     },
     docs: { document:{ history:'push' }, documentView:{ default:'tiles', values:['tiles','list'], history:'replace' }, documentFolder:{ history:'push' } },
     materials: { materialList:{ history:'push' }, materialSection:{ default:'all', history:'replace' } },
@@ -1238,7 +1199,6 @@
     'portal.app_studio': 'apps.studio',
     'portal.equipment': 'apps.equipment',
     'portal.financials': 'money.profitability',
-    'portal.invoices': 'money.invoices',
     'portal.documents': 'platform.documents',
     'portal.stats': 'apps.stats',
     'portal.payroll': 'apps.payroll',

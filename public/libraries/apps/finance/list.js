@@ -1,0 +1,196 @@
+/* public/libraries/apps/finance/list.js
+ *
+ * The one list of money (docs/architecture/financials-app.md): what came in, what went out, or one project's both. Its
+ * choices are data (config library kind collection_view, finance.<in|out|project>.<id>): each has a question for the
+ * server, its columns, its order, and, when all of it can be settled at once, one button. The columns are declared here.
+ */
+(function(){
+  'use strict';
+  const core = window.FirstMateFinance;
+  if (!core) return;
+  const { t, clean, obj, arr, num, esc, ui, money, dateNear, monthLabel, dayKey, addDays } = core;
+
+  /** The choices a collection has, in order, without those the company does not use. */
+  function choicesOf(views, collection, used){
+    return Object.entries(obj(views)).filter(([id, view]) => id.startsWith(`${collection}.`) && view && (!view.used || obj(used)[view.used] !== false))
+      .map(([id, view]) => ({ id:id.slice(collection.length + 1), key:id, ...view })).sort((a, b) => num(a.order) - num(b.order));
+  }
+
+  /** The days a period means, today's words for them. */
+  const PERIODS = [
+    ['', () => t('period_any', 'Any time')],
+    ['month', () => t('period_month', 'This month')],
+    ['last_month', () => t('period_last_month', 'Last month')],
+    ['quarter', () => t('period_quarter', 'This quarter')],
+    ['year', () => t('period_year', 'This year')],
+    ['last_year', () => t('period_last_year', 'Last year')]
+  ];
+  function periodDays(id){
+    const now = new Date(), year = now.getFullYear(), month = now.getMonth();
+    const span = (from, until) => ({ from:dayKey(from), through:addDays(dayKey(until), -1) });
+    if (id === 'month') return span(new Date(year, month, 1), new Date(year, month + 1, 1));
+    if (id === 'last_month') return span(new Date(year, month - 1, 1), new Date(year, month, 1));
+    if (id === 'quarter') { const start = month - month % 3; return span(new Date(year, start, 1), new Date(year, start + 3, 1)); }
+    if (id === 'year') return span(new Date(year, 0, 1), new Date(year + 1, 0, 1));
+    if (id === 'last_year') return span(new Date(year - 1, 0, 1), new Date(year, 0, 1));
+    return {};
+  }
+
+  /** What an outgoing amount looks like where both directions are listed: with a minus, never in red. */
+  const signed = (record, cents) => (record.direction === 'out' && cents ? core.minus(cents, record.currency) : money(cents, record.currency));
+  const QUICK = ['remind', 'invoice', 'review', 'pay', 'respond', 'quickbooks_retry', 'send'];
+  const QUICK_WORDS = {
+    remind:['fa-bell', () => t('remind', 'Remind')], invoice:['fa-file-invoice-dollar', () => t('invoice', 'Invoice')], review:['fa-check', () => t('review', 'Review')], pay:['fa-money-check-dollar', () => t('pay', 'Pay')],
+    respond:['fa-reply', () => t('respond', 'Respond')], quickbooks_retry:['fa-rotate', () => t('send_again', 'Send again')], send:['fa-paper-plane', () => t('send', 'Send')]
+  };
+
+  function mount(host, ctx){
+    const project = clean(ctx.scope.project_id);
+    const collection = `finance.${project ? 'project' : ctx.params.direction === 'out' ? 'out' : 'in'}`;
+    const place = { list:clean(ctx.params.list), q:clean(ctx.params.q), period:clean(ctx.params.period), sort:null, pages:1 };
+    // `end` lets the app put its own buttons at the end of the one row of tools (a project has no header of its own).
+    host.innerHTML = '<div class="fms-tools fmf-list-tools"><div class="fmf-tools-main" data-tools></div><div class="fmf-tools-end" data-tools-end></div></div><div class="fms-scroll" data-rows></div>';
+    ctx.params.end?.(host.querySelector('[data-tools-end]'));
+    const tools = host.querySelector('[data-tools]'), rowsHost = host.querySelector('[data-rows]');
+    let grid = null, kept = null, keptFor = '', searching = !!place.q, typing = 0, selected = '', dead = false;
+
+    const data = ctx.data;
+    const summaryName = core.queryName('summary', { project_id:project });
+    const used = () => obj(obj(data.get(summaryName)).used);
+    const choices = () => choicesOf(data.get('views'), collection, used());
+    const choice = () => { const all = choices(); return all.find((view) => view.id === place.list) || all[0] || null; };
+    const sortNow = () => place.sort || obj(choice()).sort || { id:'date', dir:'desc' };
+    function question(){
+      const view = choice();
+      if (!view) return '';
+      const sort = sortNow();
+      return core.queryName('records', { ...obj(view.filters), ...periodDays(place.period), q:place.q, sort:sort.id, dir:sort.dir, counts_for:choices().map((one) => one.key), pages:place.pages > 1 ? place.pages : '' });
+    }
+    const watch = data.watch(['views', summaryName], draw);
+    let asked = '';
+    function ask(){ const next = question(); if (next === asked) return; asked = next; watch.use(['views', summaryName, ...(next ? [next] : [])]); }
+
+    /** The columns, in the words of the collection. Which ones show, and in what order, is the view's. */
+    function columns(){
+      const company = !project, both = collection === 'finance.project';
+      const shown = (record, cents) => (both ? signed(record, cents) : money(cents, record.currency));
+      const totals = obj(obj(kept).totals), currency = clean(obj(data.get(summaryName)).currency) || 'USD', one = arr(kept?.records).length > 1;
+      // In a list of what is owed the figure an item keeps is what is still open; everywhere else it is the amount.
+      const owing = arr(obj(choice()).columns).some((column) => column.id === 'open') && !arr(obj(choice()).columns).some((column) => column.id === 'amount');
+      const cardState = (record) => `<small class="fmf-card-state">${core.stateMark(record)}</small>`;
+      return [
+        { id:'name', lead:true, sortable:true, min:190, label:collection === 'finance.out' ? t('col_who_out', 'Vendor') : both ? t('col_what', 'What') : t('col_who', 'Customer'), value:core.recordName,
+          render:(record, { card }) => ui.name(core.recordName(record), esc([core.recordUnder(record), card && company ? clean(obj(record.project).title) : ''].filter(Boolean).join(' \u00b7 ')), core.recordMark(record)) },
+        ...(company ? [{ id:'project', label:t('col_project', 'Project'), hideEmpty:true, value:(record) => clean(obj(record.project).title) }] : []),
+        { id:'date', label:t('col_date', 'Date'), sortable:true, min:84, width:'92px', value:(record) => clean(record.date), render:(record) => esc(record.date ? dateNear(record.date) : '') },
+        { id:'due', label:t('col_due', 'Due'), sortable:true, hideEmpty:true, min:84, width:'92px', value:(record) => clean(record.due_date), render:(record) => (record.due_date ? `<span class="${record.state === 'overdue' ? 'fms-neg' : ''}">${esc(dateNear(record.due_date))}</span>` : '') },
+        { id:'method', label:t('col_method', 'Method'), hideEmpty:true, min:104, value:(record) => clean(record.method), render:(record) => esc(record.method ? core.methodWord(record.method) : '') },
+        { id:'category', label:t('col_category', 'Category'), hideEmpty:true, value:(record) => clean(record.category) },
+        { id:'state', label:t('col_state', 'Status'), min:120, width:'132px', inCard:false, value:(record) => clean(record.state), render:(record) => core.stateMark(record) },
+        { id:'files', label:'', hideEmpty:true, min:40, width:'40px', cls:'fmf-c-mark', value:(record) => num(record.files), render:(record) => (num(record.files) ? `<i class="fas fa-paperclip fmf-dim" aria-hidden="true"${core.tip(t('files_count', 'Files: {count}', { count:record.files }))}></i>` : '') },
+        { id:'quickbooks', label:'', hideEmpty:true, min:44, width:'44px', cls:'fmf-c-mark', value:(record) => clean(obj(record.quickbooks).state), render:(record) => quickbooksMark(record) },
+        { id:'open', label:t('col_open', 'Open'), type:'money', sortable:true, hideEmpty:true, main:owing, value:(record) => num(record.open_cents), render:(record, { card }) => `${num(record.open_cents) ? esc(money(record.open_cents, record.currency)) : ''}${card ? cardState(record) : ''}`, ...(one && totals.open_cents ? { total:() => esc(money(totals.open_cents, currency)) } : {}) },
+        { id:'amount', label:t('col_amount', 'Amount'), type:'money', sortable:true, main:!owing, value:(record) => num(record.amount_cents), render:(record, { card }) => `${esc(shown(record, record.amount_cents))}${card ? cardState(record) : ''}`, ...(one && !both && totals.amount_cents ? { total:() => esc(money(totals.amount_cents, currency)) } : {}) },
+        { id:'act', label:'', min:96, width:'104px', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
+      ];
+    }
+    const quickOf = (record) => QUICK.find((id) => ctx.canDo(id, record)) || '';
+    function quickbooksMark(record){
+      const sync = record.quickbooks;
+      if (!sync) return '';
+      const word = sync.state === 'failed' ? clean(sync.message) || t('qb_failed', 'QuickBooks did not take it') : sync.state === 'waiting' ? t('qb_waiting', 'Waiting for QuickBooks') : t('qb_sent', 'In QuickBooks');
+      return `<span class="fmf-qb ${esc(sync.state)}"${core.tip(word)} role="img" aria-label="${esc(word)}">qb</span>`;
+    }
+
+    function drawTools(){
+      const all = choices(), now = choice(), counts = obj(obj(kept).view_counts), bulk = obj(BULK[obj(now).action]);
+      const strip = all.length > 1 ? `<div class="fmf-choices">${ui.segments(all.map((view) => ({ id:view.id, label:clean(view.title), count:view.id === 'all' ? 0 : num(counts[view.key]) })), now.id, { attr:'data-choice', label:t('views', 'Views') })}</div>
+        <button type="button" class="fms-btn fmf-choice-menu" data-choice-menu aria-haspopup="menu"><span>${esc(clean(now.title))}</span>${num(counts[now.key]) && now.id !== 'all' ? `<b class="fms-count">${esc(counts[now.key])}</b>` : ''}<i class="fas fa-chevron-down" aria-hidden="true"></i></button>` : '';
+      const period = PERIODS.find(([id]) => id === place.period) || PERIODS[0];
+      ui.patch(tools, `${strip}<span class="fms-gap"></span>
+        ${bulk.action && ctx.can(bulk.action) && num(kept?.count) ? ui.button({ label:bulk.label(), icon:bulk.icon, attrs:'data-bulk', collapse:true }) : ''}
+        <div class="fmf-find${searching ? ' open' : ''}">${ui.search({ value:place.q, label:t('search', 'Search') })}${ui.iconButton({ label:t('search', 'Search'), icon:'fa-magnifying-glass', attrs:'data-find' })}</div>
+        ${ui.iconButton({ label:place.period ? period[1]() : t('period', 'Period'), icon:'fa-calendar', attrs:'data-period aria-haspopup="menu"', pressed:!!place.period })}`);
+    }
+    const BULK = {
+      remind_all:{ action:'remind.all', icon:'fa-bell', label:() => t('remind_all', 'Remind all'), form:'remind' },
+      invoice_all:{ action:'invoice.all', icon:'fa-file-invoice-dollar', label:() => t('invoice_all', 'Invoice all'), form:'invoice_many' }
+    };
+
+    function draw(){
+      if (dead) return;
+      ask();
+      const view = choice(), answer = asked ? data.get(asked) : null, error = (asked && data.error(asked)) || (data.error('views') && t('views_failed', 'The lists could not be loaded.'));
+      if (error && !answer) { grid?.destroy(); grid = null; rowsHost.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:error, retry:true }); return; }
+      // Rows stay until the next ones are here: going down the list or typing never blanks it.
+      const same = keptFor === `${place.list}|${place.period}`;
+      if (answer) { kept = answer; keptFor = `${place.list}|${place.period}`; }
+      const loading = !answer && !(kept && same);
+      if (view) drawTools();
+      if (rowsHost.querySelector(':scope > .fms-state')) rowsHost.replaceChildren();
+      const rows = loading ? [] : arr(kept?.records), byMonth = obj(view).group === 'month' && sortNow().id === 'date';
+      const next = {
+        label:clean(obj(view).title) || t('records', 'Records'), rows, loading, rowId:(record) => record.id, rowLabel:(record) => `${core.recordName(record)}, ${core.amount(record)}, ${core.stateOf(record).label}`,
+        columns:[...core.columnsFor(columns(), view), ...(arr(obj(view).columns).length ? columns().filter((column) => column.id === 'act') : [])],
+        sort:sortNow(), onSort(sort){ place.sort = sort; place.pages = 1; draw(); }, selected, onOpen:(record) => ctx.openRecord(record.id, { record }),
+        rowClass:(record) => (['void', 'refunded', 'lost'].includes(record.state) ? 'fmf-gone' : ''), cardWidth:560,
+        groups:byMonth ? [...new Set(rows.map((record) => clean(record.date).slice(0, 7)))].map((month) => ({ id:month, label:month ? monthLabel(`${month}-15`) : t('no_date', 'No date') })) : null, groupOf:byMonth ? (record) => clean(record.date).slice(0, 7) : null,
+        empty:{ icon:place.q || place.period ? 'fa-magnifying-glass' : 'fa-check', title:place.q || place.period ? t('nothing_found', 'Nothing found') : t('nothing_here', 'Nothing here') }
+      };
+      if (grid) grid.update(next); else grid = window.FirstMateDataGrid.create(rowsHost, next);
+      ctx.changed();
+    }
+
+    function choose(id){ if (id === obj(choice()).id) return; Object.assign(place, { list:id, sort:null, pages:1 }); if (ctx.routed) ctx.go({ list:id }); draw(); rowsHost.scrollTop = 0; }
+    function onClick(event){
+      const at = event.target;
+      const seg = at.closest('[data-choice]');
+      if (seg) { choose(seg.dataset.choice); return; }
+      const menu = at.closest('[data-choice-menu]');
+      if (menu) { const counts = obj(obj(kept).view_counts); ui.menu(menu, { align:'start', items:choices().map((view) => ({ label:clean(view.title), chosen:view.id === obj(choice()).id, hint:view.id !== 'all' && num(counts[view.key]) ? String(counts[view.key]) : '', onSelect:() => choose(view.id) })) }); return; }
+      const period = at.closest('[data-period]');
+      if (period) { ui.menu(period, { align:'end', items:PERIODS.map(([id, word]) => ({ label:word(), chosen:id === place.period, onSelect(){ place.period = id; place.pages = 1; draw(); } })) }); return; }
+      if (at.closest('[data-find]')) { searching = true; drawTools(); tools.querySelector('[data-search]').focus(); return; }
+      if (at.closest('[data-bulk]')) { ctx.openNew(BULK[choice().action].form, { filters:obj(choice().filters) }); return; }
+      const quick = at.closest('[data-row-act]');
+      if (quick) { const record = arr(kept?.records).find((one) => one.id === quick.closest('[data-dg-row]')?.dataset.dgRow); if (record) void ctx.act(quick.dataset.rowAct, record, quick); return; }
+      if (at.closest('[data-act="retry"]')) { rowsHost.replaceChildren(); void data.reload(['views', summaryName, ...(asked ? [asked] : [])]); }
+    }
+    function onInput(event){
+      if (!event.target.matches('[data-search]')) return;
+      clearTimeout(typing);
+      typing = setTimeout(() => { place.q = clean(event.target.value); place.pages = 1; draw(); }, 220);
+    }
+    function onFocusOut(event){ if (event.target.matches?.('[data-search]') && !clean(event.target.value)) { searching = false; drawTools(); } }
+    function onKey(event){ if (event.key === 'Escape' && event.target.matches?.('[data-search]')) { event.preventDefault(); event.stopPropagation(); event.target.value = ''; clearTimeout(typing); place.q = ''; event.target.blur(); draw(); } }
+    // Near the end the next page is read: one step at a time, and only while there is one.
+    function onScroll(){
+      if (!kept?.next_cursor || !asked || data.loading(asked)) return;
+      if (rowsHost.scrollHeight - rowsHost.scrollTop - rowsHost.clientHeight < 600) { place.pages += 1; draw(); }
+    }
+    host.addEventListener('click', onClick); host.addEventListener('input', onInput); host.addEventListener('focusout', onFocusOut); host.addEventListener('keydown', onKey);
+    rowsHost.addEventListener('scroll', onScroll, { passive:true });
+    draw();
+
+    return {
+      show(target){
+        const list = clean(target?.list);
+        if (target && 'record' in target && clean(target.record) !== selected) { selected = clean(target.record); grid?.update({ selected }); }
+        if (target && 'list' in target && list !== place.list) { Object.assign(place, { list, sort:null, pages:1 }); draw(); }
+      },
+      setActive(value){ watch.pause(!value); },
+      refresh:() => data.reload(),
+      serialize:() => ({ list:place.list, period:place.period, q:place.q }),
+      context(){
+        const view = choice();
+        return { view:collection.slice(8), list:obj(view).id || '', list_title:clean(obj(view).title), count:num(kept?.count), totals:obj(kept).totals || {}, search:place.q, period:place.period, record:selected || undefined, suggest:kept && !num(kept.count) && !place.q ? 'empty' : obj(view).id || '' };
+      },
+      /** The question on screen, for Export. */
+      question:() => ({ ...obj(obj(choice()).filters), ...periodDays(place.period), q:place.q, sort:sortNow().id, dir:sortNow().dir }),
+      destroy(){ dead = true; clearTimeout(typing); watch.stop(); grid?.destroy(); host.removeEventListener('click', onClick); host.removeEventListener('input', onInput); host.removeEventListener('focusout', onFocusOut); host.removeEventListener('keydown', onKey); }
+    };
+  }
+
+  core.periods = PERIODS; core.periodDays = periodDays;
+  core.defineView('list', { mount });
+})();
