@@ -13,6 +13,7 @@ import { env } from "../src/config/env.js";
 import { resolveContact } from "../contacts/service.js";
 import { projectContactLinks } from "../contacts/records.js";
 import { normalizeEmailAddress, sendEngineEmail } from "../email/engine.js";
+import { messageEmail, messageLook, messageValues } from "../email/message-html.js";
 import { recipientAccess, renderBroadcast } from "./phone/broadcast.js";
 import { sendProjectEmail } from "./service.js";
 import * as s from "./calls/storage.js";
@@ -195,8 +196,8 @@ export async function addEmailAudience(ctx: PlatformAuthContext, id: string, inp
 
 const footerText = (template: string, url: string) => !template ? `Unsubscribe: ${url}` : template.includes("{{") ? template.replace(/\{\{\s*unsubscribe_url\s*\}\}/g, url) : `${template}\n${url}`;
 function rendered(found: Run, recipient: Recipient) {
-  const subject = renderBroadcast(s.text(found.subject), recipient).trim(), body = renderBroadcast(s.text(found.body), recipient).trim();
-  return { subject, body };
+  const subject = renderBroadcast(s.text(found.subject), recipient).trim(), written = renderBroadcast(s.text(found.body), messageValues(recipient)).trim();
+  return { subject, body: messageEmail(written).text, written };
 }
 /** "" when this recipient gets the email, else why not. Checked for the preview and again right before each send. */
 async function eligibility(ctx: PlatformAuthContext, found: Run, recipient: Recipient) {
@@ -299,6 +300,7 @@ export async function maintainListEmails(limit = 25) {
       const owner = await backgroundAuthContext(org, s.text(found.owner_user_id)).catch(() => null);
       try { if (!owner) throw forbidden("list_email_owner_revoked"); await assertEmailFeature(org); assertListEmail(owner); }
       catch { await pauseRun(org, id, "owner_or_feature_changed"); continue; }
+      const look = await messageLook(org, s.text(found.branch_id) || "default");
       let waitUntil = "", done = true;
       for (let index = Number(found.cursor || 0); index < Number(found.chunks || 0) && processed < limit && !waitUntil; index++) {
         const { recipients } = await chunk(org, id, index); let changed = false;
@@ -311,8 +313,8 @@ export async function maintainListEmails(limit = 25) {
             const reason = await eligibility(owner!, found, recipient);
             if (reason) { recipient.state = "skipped"; recipient.reason = reason; continue; }
             const message = rendered(found, recipient);
-            const text = `${message.body}\n\n${footerText(s.text(found.footer), await emailOptOutUrl(org, recipient.address, id))}`;
-            const send = { subject: message.subject, text, purpose: "marketing" as const, tags: ["list_email"], source: { type: "user", id: "list-email", user_id: s.text(found.owner_user_id) }, metadata: { list_email_run_id: id }, idempotency_key: `list-email:${id}:${recipient.id}` };
+            const content = messageEmail(message.written, look, footerText(s.text(found.footer), await emailOptOutUrl(org, recipient.address, id)));
+            const send = { subject: message.subject, ...content, purpose: "marketing" as const, tags: ["list_email"], source: { type: "user", id: "list-email", user_id: s.text(found.owner_user_id) }, metadata: { list_email_run_id: id }, idempotency_key: `list-email:${id}:${recipient.id}` };
             const result = recipient.project_id
               ? await sendProjectEmail(org, s.text(found.branch_id) || "default", recipient.project_id, { ...send, to: recipient.address }, owner!)
               : await sendEngineEmail(org, { ...send, branch_id: s.text(found.branch_id) || "default", recipients: [{ address: recipient.address, name: recipient.name, contact_id: recipient.contact_id }], context: { contact_id: recipient.contact_id, list_email_run_id: id } }, owner!);
