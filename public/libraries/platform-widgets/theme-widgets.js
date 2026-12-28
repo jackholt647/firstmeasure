@@ -613,7 +613,7 @@
 .ftw-item:hover{background:var(--fm-hover,#f2f4f7)}.ftw-item>i:first-child{width:16px;text-align:center;font-size:12.5px;color:var(--fm-text-3,#667085)}.ftw-item>.fa-chevron-right{font-size:10px;color:var(--fm-text-3,#98a2b3)}
 .ftw-item b{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ftw-item em{font-style:normal;font-weight:500;color:var(--fm-text-3,#667085);max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ftw-item u{display:flex;gap:4px;text-decoration:none}.ftw-item s{width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(16,24,40,.14)}
+.ftw-item u{display:flex;gap:4px;text-decoration:none}.ftw-item s{width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fm-text,#101828) 22%,transparent)}
 .ftw-row{display:flex;align-items:center;gap:10px;min-width:0;min-height:34px;flex-wrap:wrap}.ftw-row:not(:has(>.ftw-dots)){flex-wrap:nowrap}
 .ftw-lab{flex:1 1 auto;min-width:0;color:var(--fm-text-2,#475467);font-weight:600}
 .ftw-select{appearance:none;-webkit-appearance:none;height:34px;max-width:190px;min-width:0;flex:0 1 auto;padding:0 28px 0 11px;border:1px solid var(--fm-border,#d0d5dd);border-radius:10px;background-color:var(--fm-surface,#fff);color:inherit;font:inherit;font-weight:600;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 15px) 15px,calc(100% - 11px) 15px;background-size:4px 4px;background-repeat:no-repeat}

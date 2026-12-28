@@ -246,8 +246,8 @@
         versionedBundle('photos/feed.js', '20261207-gp583'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
-        versionedBundle('documents/template-editor.js', '20261228-gp751'),
-        versionedBundle('documents/document-editor.js', '20261228-gp751'),
+        versionedBundle('documents/template-editor.js', '20261228-gp758'),
+        versionedBundle('documents/document-editor.js', '20261228-gp758'),
         versionedBundle('documents/project.js', '20261228-gp751')
       ]
     },
@@ -290,8 +290,8 @@
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
         versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'),
-        versionedBundle('documents/template-editor.js', '20261228-gp751'),
-        versionedBundle('documents/document-editor.js', '20261228-gp751'),
+        versionedBundle('documents/template-editor.js', '20261228-gp758'),
+        versionedBundle('documents/document-editor.js', '20261228-gp758'),
         versionedBundle('documents/studio.js', '20261228-gp758')
       ]
     },

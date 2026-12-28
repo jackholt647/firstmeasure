@@ -79,14 +79,14 @@ text-transform: uppercase;
 .fmbk-colors{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
 .fmbk-color{display:flex;align-items:center;gap:9px;min-width:0}
 .fmbk-color>span{display:grid;gap:1px}.fmbk-color label,.fmbk-fonts label>span{font-size:11px;font-weight:600;color:var(--fm-text-3,#667085);white-space:nowrap}
-.fm-brand-kit input[type=color].cs-color{appearance:none;-webkit-appearance:none;width:36px;height:36px;flex:none;padding:0;border:0;border-radius:50%;background:transparent;overflow:hidden;box-shadow:0 0 0 1px var(--fm-border,#d0d5dd);cursor:pointer;transition:transform .15s}
+.fm-brand-kit input[type=color].cs-color{appearance:none;-webkit-appearance:none;width:36px;height:36px;flex:none;padding:0;border:0;border-radius:50%;background:transparent;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb,var(--fm-text,#101828) 22%,transparent);cursor:pointer;transition:transform .15s}
 .fm-brand-kit input[type=color].cs-color:hover{transform:scale(1.06)}
 .fm-brand-kit input[type=color]::-webkit-color-swatch-wrapper{padding:0}.fm-brand-kit input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}.fm-brand-kit input[type=color]::-moz-color-swatch{border:0;border-radius:50%}
 .fmbk-hex{display:inline-flex;align-items:center;font-size:12.5px;font-weight:700;color:var(--fm-text,#101828)}
 .fmbk-hex input{width:7.6ch;border:0;outline:0;padding:0;margin:0;background:transparent;font:inherit;color:inherit;text-transform:uppercase}
 .fmbk-hex .hash{color:var(--fm-text-3,#98a2b3)}
 .fm-brand-kit .brand-palette-strip{display:flex;gap:6px;margin:0}
-.fm-brand-kit .brand-palette-swatch{position:relative;width:26px;height:26px;border-radius:50%;background:var(--swatch,#fff);box-shadow:0 0 0 1px var(--fm-border,#d0d5dd);cursor:pointer;transition:transform .15s}
+.fm-brand-kit .brand-palette-swatch{position:relative;width:26px;height:26px;border-radius:50%;background:var(--swatch,#fff);box-shadow:0 0 0 1px color-mix(in srgb,var(--fm-text,#101828) 22%,transparent);cursor:pointer;transition:transform .15s}
 .fm-brand-kit .brand-palette-swatch:hover{transform:scale(1.1)}.fm-brand-kit .brand-palette-swatch:focus-within{outline:2px solid var(--primary-readable,#1570ef);outline-offset:2px}
 .fm-brand-kit .brand-palette-swatch.blessed,.fm-brand-kit .brand-palette-swatch span{display:none}
 .fm-brand-kit .brand-palette-swatch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
