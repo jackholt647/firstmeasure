@@ -1,7 +1,7 @@
 {
-  "files": 498,
-  "namespaces": 137,
-  "messages": 21731,
+  "files": 494,
+  "namespaces": 138,
+  "messages": 21586,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -244,7 +244,7 @@
     {
       "file": "public/libraries/apps/chat/app.js",
       "namespace": "chat",
-      "references": 0,
+      "references": 97,
       "candidates": 0,
       "edits": 0
     },
@@ -265,9 +265,9 @@
     {
       "file": "public/libraries/apps/comms/calling-runtime.js",
       "namespace": "comms",
-      "references": 42,
-      "candidates": 25,
-      "edits": 20
+      "references": 46,
+      "candidates": 36,
+      "edits": 23
     },
     {
       "file": "public/libraries/apps/comms/communications-ui.js",
@@ -275,20 +275,6 @@
       "references": 6,
       "candidates": 27,
       "edits": 19
-    },
-    {
-      "file": "public/libraries/apps/comms/kit-composer.js",
-      "namespace": "comms",
-      "references": 0,
-      "candidates": 1,
-      "edits": 1
-    },
-    {
-      "file": "public/libraries/apps/comms/kit.js",
-      "namespace": "comms",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
     },
     {
       "file": "public/libraries/apps/comms/phone-modal.js",
@@ -314,16 +300,16 @@
     {
       "file": "public/libraries/apps/comms/project.js",
       "namespace": "comms",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
+      "references": 144,
+      "candidates": 6,
+      "edits": 7
     },
     {
       "file": "public/libraries/apps/comms/workspace.js",
       "namespace": "comms",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
+      "references": 88,
+      "candidates": 90,
+      "edits": 54
     },
     {
       "file": "public/libraries/apps/contacts/app.js",
@@ -489,7 +475,7 @@
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 193,
+      "references": 180,
       "candidates": 7,
       "edits": 7
     },
@@ -510,7 +496,7 @@
     {
       "file": "public/libraries/apps/documents/template-editor.js",
       "namespace": "documents",
-      "references": 29,
+      "references": 27,
       "candidates": 0,
       "edits": 0
     },
@@ -1189,9 +1175,9 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1277,
+      "references": 1272,
       "candidates": 57,
-      "edits": 84
+      "edits": 82
     },
     {
       "file": "public/libraries/apps/settings/connections.js",
@@ -1252,7 +1238,7 @@
     {
       "file": "public/libraries/apps/settings/live_chat.js",
       "namespace": "settings",
-      "references": 49,
+      "references": 50,
       "candidates": 0,
       "edits": 0
     },
@@ -1295,8 +1281,8 @@
       "file": "public/libraries/apps/settings/phone.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 118,
-      "edits": 52
+      "candidates": 111,
+      "edits": 50
     },
     {
       "file": "public/libraries/apps/settings/platform-billing.js",
@@ -1343,7 +1329,7 @@
     {
       "file": "public/libraries/apps/settings/sms-registration.js",
       "namespace": "settings",
-      "references": 82,
+      "references": 77,
       "candidates": 76,
       "edits": 53
     },
@@ -2034,6 +2020,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/editor-frame/editor-frame.js",
+      "namespace": "editor-frame",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/email-api/email-api.js",
       "namespace": "email-api",
       "references": 0,
@@ -2050,7 +2043,7 @@
     {
       "file": "public/libraries/field-visit/field-visit.js",
       "namespace": "field-visit",
-      "references": 41,
+      "references": 39,
       "candidates": 1,
       "edits": 1
     },
@@ -2252,13 +2245,6 @@
     },
     {
       "file": "public/libraries/flows/run-view.js",
-      "namespace": "flows",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
-      "file": "public/libraries/flows/sms-agreement.js",
       "namespace": "flows",
       "references": 0,
       "candidates": 0,
@@ -2720,16 +2706,9 @@
       "edits": 0
     },
     {
-      "file": "public/libraries/platform-assistant/comms-renders.js",
-      "namespace": "platform-assistant",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
       "file": "public/libraries/platform-assistant/platform-assistant.js",
       "namespace": "platform-assistant",
-      "references": 85,
+      "references": 81,
       "candidates": 63,
       "edits": 29
     },
@@ -2987,13 +2966,6 @@
     },
     {
       "file": "public/libraries/platform-widgets/automations-widgets.js",
-      "namespace": "platform-widgets",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
-      "file": "public/libraries/platform-widgets/comms-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
       "candidates": 0,

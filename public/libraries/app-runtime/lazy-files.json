@@ -7,6 +7,7 @@
   "libraries/flows/flow-editor.js",
   "libraries/flows/flow-script-editor.js",
   "libraries/canvassing-api/canvassing-api.js",
+  "libraries/editor-frame/editor-frame.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
   "libraries/doc-widgets/widget-previews.js",
   "libraries/doc-editor/sample-previews.js",
@@ -31,6 +32,9 @@
   "libraries/apps/automations/app.js"
  ],
  "routed": {
+  "libraries/platform-widgets/theme-widgets.js": [
+   "FirstMateEditorFrame"
+  ],
   "libraries/apps/payroll/journey-map-timesheets.js": [
    "FirstMateJourneyMap"
   ],
@@ -116,6 +120,9 @@
   "libraries/apps/canvassing/app.js": [
    "libraries/canvassing-api/canvassing-api.js"
   ],
+  "libraries/apps/comms/workspace.js": [
+   "libraries/doc-workflow/firstmate-workflow-editor.js"
+  ],
   "libraries/apps/crm/app.js": [
    "libraries/apps/automations/app.js"
   ],
@@ -129,11 +136,12 @@
    "libraries/apps/documents/presentation-editor.js"
   ],
   "libraries/apps/documents/studio.js": [
-   "libraries/doc-agent/doc-agent.js",
+   "libraries/editor-frame/editor-frame.js",
    "libraries/doc-workflow/firstmate-workflow-editor.js",
    "libraries/apps/documents/template-editor.js"
   ],
   "libraries/apps/documents/template-editor.js": [
+   "libraries/editor-frame/editor-frame.js",
    "libraries/doc-editor/firstmate-doc-editor.js",
    "libraries/doc-widgets/widget-previews.js",
    "libraries/doc-editor/sample-previews.js",
@@ -189,6 +197,7 @@
  },
  "provides": {
   "FirstMateAutomations": "libraries/apps/automations/app.js",
+  "FirstMateEditorFrame": "libraries/editor-frame/editor-frame.js",
   "FirstMateFlowEditor": "libraries/flows/flow-editor.js",
   "FirstMateFlowScriptEditor": "libraries/flows/flow-script-editor.js",
   "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js",
@@ -361,6 +370,7 @@
   "libraries/doc-workflow/firstmate-workflow-editor.js",
   "libraries/documents-api/documents-api.js",
   "libraries/domains-api/domains-api.js",
+  "libraries/editor-frame/editor-frame.js",
   "libraries/equipment-api/equipment-api.js",
   "libraries/field-visit/field-visit.js",
   "libraries/financials-api/financials-api.js",
@@ -383,6 +393,7 @@
   "libraries/platform-terminology/editor.js",
   "libraries/platform-widgets/gifs.js",
   "libraries/platform-widgets/project-widgets.js",
+  "libraries/platform-widgets/quickbooks-marks.js",
   "libraries/platform-widgets/runtime.js",
   "libraries/platform-widgets/scope-data.js",
   "libraries/portal-widgets/firstmate-portal-widgets.js",

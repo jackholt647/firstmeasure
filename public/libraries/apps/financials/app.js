@@ -1269,6 +1269,17 @@
     // the member's own tab when the organization placed Invoices on its own).
     function mountInvoices(host){
       const app = runtime.getApp('portal.invoices');
+      // Its file waits until it is asked for: this app runs at page start, so its own bundles are never loaded again.
+      if (!app?.mount && runtime.prepare && !state.invoicesTried) {
+        host.innerHTML = '<div class="fn-empty" role="status"><i class="fas fa-circle-notch fn-spin"></i></div>';
+        state.invoicesLoad ||= Promise.resolve(runtime.prepare('portal.invoices')).catch(() => null).then(() => {
+          state.invoicesLoad = null;
+          state.invoicesTried = !runtime.getApp('portal.invoices')?.mount;
+          mountWidget();
+        });
+        return;
+      }
+      state.invoicesTried = false;
       if (!app?.mount) { host.innerHTML = `<div class="fn-empty"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("financials","m_6b5da0442fb68b","Invoices are unavailable right now.") ?? "Invoices are unavailable right now.")}</strong></div>`; return; }
       if (!state.widget || state.widget.view !== 'invoices' || state.widget.orgId !== state.orgId) {
         state.widget?.instance?.destroy?.();

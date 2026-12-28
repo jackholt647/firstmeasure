@@ -13,7 +13,7 @@ const start = async (run: (page: Page, shot: (name: string) => Promise<unknown>)
 };
 const state = (page: Page) => page.evaluate(() => {
   const w = window as any, e = w.handle.editor, canvas = document.querySelector(".fmde-canvas")!;
-  return { doc: JSON.stringify(e.getDocument()), saves: w.__server.saves.length, status: document.querySelector(".fmte-status")?.textContent, undo: e.canUndo?.(), theme: e.getDocument().theme_ref?.theme_id || null,
+  return { doc: JSON.stringify(e.getDocument()), saves: w.__server.saves.length, status: document.querySelector("[data-editor-state]")?.textContent, undo: e.canUndo?.(), theme: e.getDocument().theme_ref?.theme_id || null,
     open: !!document.querySelector(".fmte-theme-list"), pages: document.querySelectorAll(".fmdoc-page").length, top: canvas.scrollTop,
     look: [...document.querySelectorAll(".fmde-stage .fmdoc-page .fmdoc-block")].slice(0, 25).map((block) => { const page = block.closest(".fmdoc-page")!.getBoundingClientRect(), box = block.getBoundingClientRect(), style = getComputedStyle(block.querySelector(".fmdoc-run") || block); return [Math.round(box.left - page.left), Math.round(box.top - page.top), style.fontFamily.slice(0, 12), style.fontSize, style.color].join(" "); }).join("|") };
 });

@@ -144,10 +144,9 @@ test("disabled template elements remain visible and non-interactive", () => {
 // draws the workspace's header row, its settings panel stays closed until something is being changed, and the palette's
 // place is one setting (left, right, top or bottom) that the host can change at any time.
 test("the workflow workspace uses the open layout with a closed panel and a placeable palette", () => {
-  assert.match(studio, /const WORKSPACE_PALETTE = 'right';/);
-  assert.match(studio, /ownHead: true,/);
-  assert.match(studio, /layout: 'open', panel: 'closed',/);
-  assert.match(studio, /palette: WORKSPACE_PALETTE/);
+  assert.match(studio, /EF\.workspace\([\s\S]*?flowId: scriptsOnly \? CALL_SCRIPT_FLOW : WORKFLOW_FLOW/);
+  assert.match(studio, /shell\(\{ panel: 'closed'/);
+  assert.match(studio, /palette: EF\.palette\(scriptsOnly \? 'call_script' : 'workflow'\)/);
   assert.match(docEditor, /const panelClosed = openShell && shell\.panel === "closed";/);
   assert.match(docEditor, /if \(trayOn \|\| panelClosed\) state\.inspectorCollapsed = true;/);
   assert.match(visualEditor, /const PALETTE_PLACES = \['left', 'right', 'top', 'bottom'\];/);

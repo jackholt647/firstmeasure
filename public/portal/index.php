@@ -2550,6 +2550,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/doc-present/firstmate-present-signing.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-present-signing.js') ?>"></script>
   <script src="../libraries/doc-workflow/firstmate-doc-workflow.js?v=<?= portalAssetVersion('../libraries/doc-workflow/firstmate-doc-workflow.js') ?>"></script>
   <script src="../libraries/doc-language/firstmate-doc-language.js?v=<?= portalAssetVersion('../libraries/doc-language/firstmate-doc-language.js') ?>"></script>
+  <script src="../libraries/editor-frame/editor-frame.js?v=<?= portalAssetVersion('../libraries/editor-frame/editor-frame.js') ?>"></script>
   <script src="../libraries/doc-editor/firstmate-doc-editor.js?v=<?= portalAssetVersion('../libraries/doc-editor/firstmate-doc-editor.js') ?>"></script>
   <script src="../libraries/doc-widgets/widget-previews.js?v=<?= portalAssetVersion('../libraries/doc-widgets/widget-previews.js') ?>"></script>
   <script src="../libraries/doc-editor/sample-previews.js?v=<?= portalAssetVersion('../libraries/doc-editor/sample-previews.js') ?>"></script>

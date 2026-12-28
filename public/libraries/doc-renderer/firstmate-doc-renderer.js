@@ -144,6 +144,12 @@
 
 /* ------------------------------------------------------------------ page */
 
+/* A page is paper in the dark scheme too: what is drawn on it takes the light tokens (docs/architecture/color-scheme.md). */
+html[data-fm-theme="dark"] .fmdoc-page {
+  color-scheme: light; --fm-surface: #fff; --fm-surface-2: #f8fafc; --fm-surface-3: #f2f4f7; --fm-elevated: #fff; --fm-app-text: #101828;
+  --fm-text-2: #344054; --fm-text-3: #667085; --fm-text-4: #98a2b3; --fm-border: #e4e7ec; --fm-border-strong: #d0d5dd;
+  --fm-hover: rgba(16,24,40,.05); --primary-readable: var(--primary, #d93025);
+}
 .fmdoc-page {
   position: relative;
   overflow: hidden;

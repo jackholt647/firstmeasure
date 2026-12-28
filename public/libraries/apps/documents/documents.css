@@ -1255,27 +1255,10 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 /* The theme workspace (studio.js renderThemeEditor): the agentic flow's open layout (`canvas`). The theme's name and
    save state are one row over the floating page, Publish at its end; without the agent, the same widgets under a bar of their own. */
 .fmdx-theme-workspace{background:var(--fm-bg,#f8fafc)}
-.fmdx-theme-namebar{display:flex;align-items:center;gap:8px;min-width:0}
-.fmdx-theme-name{field-sizing:content;font-family:inherit;font-size:17px;font-weight:700;line-height:1.2;margin-left:-8px;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:8px;padding:5px 8px;background:transparent;min-width:80px;max-width:260px;width:auto}
-.fmdx-theme-name:hover,.fmdx-theme-name:focus{border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}
-.fmdx-theme-save{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fmdx-theme-save:not(:empty)::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
-.fmdx-theme-save[data-state=unsaved],.fmdx-theme-save[data-state=saving]{color:var(--fm-warning,#b54708)}
-.fmdx-theme-save[data-state=error]{color:var(--fm-danger,#d92d20)}
-.fmdx-theme-publish{appearance:none;border:0;border-radius:9px;background:var(--primary,#1570ef);color:var(--on-primary,#fff);font-family:inherit;font-size:13px;font-weight:700;line-height:1;height:36px;padding:0 16px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;flex:0 0 auto}
-.fmdx-theme-publish[disabled]{opacity:.45;cursor:default}
-.fmdx-theme-widget{height:100%;min-height:0;padding:0}
-.fmdx-theme-solo{position:absolute;inset:0;display:flex;flex-direction:column;container:fmdx-theme-solo/inline-size}
-.fmdx-theme-solobar{display:flex;align-items:center;gap:16px;padding:14px 20px 12px;flex:0 0 auto}
-.fmdx-theme-solobar .fmdx-theme-namebar{flex:1 1 auto}
-.fmdx-theme-back{appearance:none;border:1px solid var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);border-radius:9px;height:32px;padding:0 10px;display:inline-flex;align-items:center;gap:7px;font:700 12px/1 inherit;cursor:pointer}
-.fmdx-theme-solobody{flex:1 1 auto;min-height:0;padding:0 20px 18px}
-@container fmdx-theme-solo (max-width:520px){.fmdx-theme-back span,.fmdx-theme-publish span,.fmdx-theme-save{display:none}}
+.fmdx-theme-widget{gap:12px}.fmdx-theme-body{flex:1;min-height:0}
 /* The template workspace (studio.js renderTemplateEditor): the template's editor floats on the page beside the agent; alone, it
    fills the page with the same margin. Its own styles are template-editor.js .fmte-*. */
 .fmdx-template-workspace{background:var(--fm-bg,#f2f4f7)}
-.fmdx-template-solo{position:absolute;inset:0;padding:14px 18px 12px}
-@media(max-width:600px){.fmdx-template-solo{padding:8px 8px 4px}}
 /* New's workspace (studio.js openMaker, GP-707): the agent asks what to make, and the picker sits beside it on the page,
    where the editor will open; the header row is the way back and what is being made. */
 .fmdx-make-workspace{background:var(--fm-bg,#f2f4f7)}
@@ -1292,12 +1275,6 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-make-more:hover{text-decoration:underline}
 .fmaf.is-phone .fmdx-make{height:auto;overflow:visible;padding:0}
 .fmaf.is-phone .fmdx-make-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-/* The header row matches the template's: the way back, the name, its state. */
-.fmdx-theme-workspace .fmaf .fmdx-theme-name{margin-left:0;font-size:15px;font-weight:750;max-width:100%;min-width:60px;text-overflow:ellipsis;flex:0 1 auto;border-radius:9px;padding:6px 8px}
-.fmdx-theme-workspace .fmaf .fmdx-theme-save{font-size:11.5px;font-weight:600;flex:0 0 auto}
-.fmdx-theme-workspace .fmaf .fmdx-theme-publish{height:34px;font-size:12.5px;border-radius:10px;padding:0 13px}
-/* One widget (the theme): no tab strip for it. */
-.fmdx-theme-workspace [data-fmaf-chips]{display:none}
 .fmdx-icon-dialog{width:min(440px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);box-sizing:border-box;padding:0;border:0;border-radius:12px;background:transparent;overflow:auto}
 .fmdx-icon-dialog::backdrop{background:rgba(16,24,40,.45)}
 .fmdx-icon-dialog>[data-icon-close]{position:absolute;top:8px;right:8px;z-index:1}
@@ -1314,12 +1291,3 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-script-workspace{background:var(--fm-bg,#f8fafc)}
 .fmdx-wf-open{height:100%;min-height:0;display:flex;flex-direction:column}
 .fmdx-wf-open>.fmdx-editor-canvas{flex:1;min-height:0;display:flex;flex-direction:column;overflow:visible}
-.fmdx-wf-open .fmde-shell-open>.fmde-body{margin-left:var(--fmaf-chat-room,0px);transition:margin-left .28s cubic-bezier(.2,.8,.25,1)}
-.fma-ws-resizing .fmdx-wf-open .fmde-body{transition:none}
-@media(prefers-reduced-motion:reduce){.fmdx-wf-open .fmde-body{transition:none}}
-.fmdx-wf-head{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-width:0;min-height:44px;padding-left:var(--fmaf-lead-room,0px)}
-.fmdx-wf-head .fmdx-doc-title-input{field-sizing:content;font-family:inherit;font-size:17px;font-weight:700;line-height:1.2;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:8px;padding:5px 8px;background:transparent;min-width:80px;max-width:min(420px,100%);width:auto;text-overflow:ellipsis}
-.fmdx-wf-head .fmdx-doc-title-input:hover,.fmdx-wf-head .fmdx-doc-title-input:focus{border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}
-.fmdx-wf-head>:not(.fmdx-doc-title-input){flex:none}
-.fmdx-wf-open .fmde-open-trail .fmdx-btn{height:32px;border-radius:10px;box-sizing:border-box;white-space:nowrap}
-.fmaf.is-phone .fmdx-wf-head .fmdx-doc-title-input{font-size:15px}.fmaf.is-phone .fmdx-wf-head .fmdx-chip{display:none}
