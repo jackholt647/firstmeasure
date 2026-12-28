@@ -1,0 +1,189 @@
+import { createRequire } from "node:module";
+import path from "node:path";
+import { chromium } from "playwright-core";
+import { badRequest, FirstMeasureError, notFound } from "./errors.js";
+import { geodeticToECEF, readProjectGoogle3dManifest, readProjectGoogle3dTile, type Google3dManifest } from "./google3d.js";
+import { resolveBrowserExecutablePath } from "./pdf_runtime.js";
+
+// Camera positions in the editor's east / up / south frame, in production order.
+const angles = [
+  { name: "north", x: 0, z: -1 }, { name: "south", x: 0, z: 1 },
+  { name: "east", x: 1, z: 0 }, { name: "west", x: -1, z: 0 }
+];
+// Concurrent requests for different sides share the same tile reads and browser.
+const pending = new Map<string, Promise<Record<string, Buffer>>>();
+
+export async function quadImage(projectId: string, image: unknown) {
+  if (typeof image !== "string" || (image !== "all" && !angles.some(a => a.name === image))) {
+    throw badRequest("invalid_quad_image", "Choose all, north, south, east or west.");
+  }
+  let job = pending.get(projectId);
+  if (!job) {
+    if (pending.size >= 2) throw new FirstMeasureError("quad_busy", 503, "Please retry shortly.");
+    job = readProjectGoogle3dManifest(projectId).then(manifest =>
+      renderQuad(manifest, async file => (await readProjectGoogle3dTile(projectId, file)).content)
+    ).finally(() => pending.delete(projectId));
+    pending.set(projectId, job);
+  }
+  return (await job)[image]!;
+}
+
+export async function renderQuad(manifest: Google3dManifest, read: (file: string) => Promise<Buffer>) {
+  const { lat, lon } = manifest.anchor;
+  if (!manifest.tiles.length) throw notFound("quad_unavailable", "Empty Google 3D capture.");
+  const libs = path.join(path.dirname(createRequire(import.meta.url).resolve("three")), "../examples/js");
+  const browser = await chromium.launch({
+    executablePath: await resolveBrowserExecutablePath(),
+    args: ["--enable-unsafe-swiftshader", "--disable-dev-shm-usage"]
+  });
+  const timer = setTimeout(() => void browser.close(), 45000);
+  try {
+    const page = await browser.newPage({ serviceWorkers: "block" });
+    // Offline origin. No user URLs, Google credentials or portal cookies reach Chromium.
+    await page.route("**/*", async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== "https://quad.invalid") return route.abort();
+      if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
+      if (/^\/draco\/(draco_decoder\.wasm|draco_wasm_wrapper\.js|draco_decoder\.js)$/.test(url.pathname)) {
+        return route.fulfill({ path: path.join(libs, "libs/draco/gltf", path.basename(url.pathname)) });
+      }
+      const index = /^\/tile\/(\d+)$/.exec(url.pathname)?.[1];
+      const tile = index && manifest.tiles[Number(index)];
+      if (!tile) return route.abort();
+      try {
+        await route.fulfill({ body: await read(tile.file), contentType: "model/gltf-binary" });
+      } catch {
+        await route.abort().catch(() => {});
+      }
+    });
+    await page.goto("https://quad.invalid/");
+    for (const file of ["../../build/three.min.js", "loaders/DRACOLoader.js", "loaders/GLTFLoader.js"]) {
+      await page.addScriptTag({ path: path.join(libs, file) });
+    }
+    const data = await page.evaluate(async ({ lat, lon, origin, count, views }) => {
+      const T = (window as any).THREE;
+      const scene = new T.Scene();
+      const phi = lat * Math.PI / 180, lambda = lon * Math.PI / 180;
+      const up = new T.Vector3(Math.cos(phi)*Math.cos(lambda), Math.cos(phi)*Math.sin(lambda), Math.sin(phi));
+      const east = new T.Vector3(-Math.sin(lambda), Math.cos(lambda), 0);
+      const south = east.clone().cross(up);
+      const root = new T.Group();
+      root.matrixAutoUpdate = false;
+      root.matrix.makeBasis(east, up, south).setPosition(origin.x, origin.y, origin.z).invert();
+      scene.add(root);
+      const draco = new T.DRACOLoader().setDecoderPath("/draco/").setWorkerLimit(2);
+      const loader = new T.GLTFLoader().setDRACOLoader(draco);
+      const credits = new Set<string>(["Google"]);
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(4, count) }, async () => {
+        while (next < count) {
+          const gltf = await loader.loadAsync("/tile/" + next++);
+          for (const credit of (gltf.asset?.copyright || "").split(";")) {
+            if (credit.trim()) credits.add(credit.trim());
+          }
+          gltf.scene.traverse((mesh: any) => {
+            if (!mesh.isMesh) return;
+            mesh.material = new T.MeshBasicMaterial({
+              map: mesh.material.map, color: mesh.material.color, side: T.DoubleSide
+            });
+          });
+          root.add(gltf.scene);
+        }
+      }));
+      draco.dispose();
+      scene.updateMatrixWorld(true);
+      // The anchor is at ellipsoid height zero. Aim at the actual roof surface.
+      const ray = new T.Raycaster(new T.Vector3(0, 12000, 0), new T.Vector3(0, -1, 0));
+      const hit = ray.intersectObject(root, true)[0];
+      if (!hit) return null;
+      const w = 1280, h = 960, cols = 2;
+      const renderer = new T.WebGLRenderer({ antialias: true });
+      renderer.outputEncoding = T.sRGBEncoding;
+      renderer.setSize(w, h);
+      const sheet = document.createElement("canvas");
+      sheet.width = w * cols;
+      sheet.height = h * cols;
+      const ctx = sheet.getContext("2d")!;
+      const camera = new T.OrthographicCamera(-32, 32, 24, -24, 1, 400);
+      const images: Record<string, string> = {};
+      const side = document.createElement("canvas");
+      side.width = w;
+      side.height = h;
+      views.forEach(({ x, z, name }, i) => {
+        camera.position.set(x * 100, hit.point.y + 100, z * 100);
+        camera.lookAt(hit.point);
+        renderer.render(scene, camera);
+        ctx.save();
+        ctx.translate(i % cols * w, Math.floor(i / cols) * h);
+        ctx.drawImage(renderer.domElement, 0, 0);
+        ctx.fillStyle = "#081317cc";
+        ctx.fillRect(18, 18, 138, 44);
+        ctx.fillStyle = "white";
+        ctx.font = "bold 22px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(name.toUpperCase(), 87, 48);
+        ctx.font = "18px sans-serif";
+        ctx.textAlign = "right";
+        ctx.shadowColor = "black";
+        ctx.shadowBlur = 4;
+        ctx.fillText("© " + [...credits].join(" · "), w - 14, h - 14, w - 28);
+        ctx.restore();
+        side.getContext("2d")!.drawImage(sheet, i % cols * w, Math.floor(i / cols) * h, w, h, 0, 0, w, h);
+        images[name] = side.toDataURL("image/jpeg", 0.94);
+      });
+      images.all = sheet.toDataURL("image/jpeg", 0.94);
+      return images;
+    }, { lat, lon, origin: geodeticToECEF(lat, lon), count: manifest.tiles.length, views: angles });
+    if (!data) throw notFound("quad_unavailable", "No surface at the project center.");
+    return Object.fromEntries(Object.entries(data).map(([key, url]) =>
+      [key, Buffer.from(url.split(",")[1]!, "base64")]
+    ));
+  } catch (error) {
+    if (error instanceof FirstMeasureError) throw error;
+    throw new FirstMeasureError("quad_render_failed", 502, "Could not render the Google 3D capture.");
+  } finally {
+    clearTimeout(timer);
+    await browser.close();
+  }
+}
+
+export const quadPage = `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quad view · FirstMeasure</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1013;color:#fff;font:16px system-ui}
+main{height:100vh;height:100dvh;display:grid;place-items:center}
+section{grid-area:1/1;width:min(100vw,133.333dvh);aspect-ratio:4/3;position:relative}
+img,nav{position:absolute;inset:0;width:100%;height:100%}
+nav{display:grid;grid-template:1fr 1fr/1fr 1fr}
+a{color:#adede5}
+aside{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:18px;padding:9px 15px;background:#0b1013ed;border-radius:9px;font-size:14px;white-space:nowrap}
+aside a{text-decoration:none}
+aside a:hover{text-decoration:underline}
+nav a{border:1px solid #0b1013;cursor:zoom-in}
+nav a:is(:hover,:focus-visible){outline:3px solid #8aefdf;outline-offset:-4px}
+p{grid-area:1/1;text-align:center;padding:1rem}
+[hidden]{display:none}
+</style>
+<main>
+<p role="status">Loading four views…</p>
+<section hidden><img alt="North and south views above east and west views">
+<nav aria-label="Open individual image">
+${angles.map(a => `<a href="?image=${a.name}" aria-label="Open ${a.name} view"></a>`).join("")}
+</nav></section></main>
+<aside><a href="/v1/firstmeasure/quad">← Projects</a><a hidden href="?image=all">Combined JPEG ↗</a></aside>
+<script>
+const img=document.querySelector('img'), statusText=document.querySelector('p');
+img.onload=()=>{document.querySelector('aside a:last-child').hidden=false;statusText.hidden=true;img.parentElement.hidden=false};
+async function load(){
+  try{
+    const response=await fetch('?image=all');
+    if(response.status===404){statusText.textContent='No Google 3D capture is available for this house.';return}
+    if(!response.ok || !response.headers.get('content-type')?.startsWith('image/jpeg')) throw Error();
+    img.src=URL.createObjectURL(await response.blob());
+    await img.decode();
+  }catch{statusText.innerHTML='Unable to load the views. <a href="">Try again</a>'}
+}
+load();
+</script></html>`;

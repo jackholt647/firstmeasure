@@ -496,7 +496,7 @@ async function resolveRuntimeRoots(): Promise<RuntimeRootInfo> {
   return runtimeRootPromise;
 }
 
-async function resolveBrowserExecutablePath() {
+export async function resolveBrowserExecutablePath() {
   const configured = process.env.FIRSTMEASURE_PDF_BROWSER;
   if (configured) {
     await access(configured);

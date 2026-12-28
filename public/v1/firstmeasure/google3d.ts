@@ -387,7 +387,7 @@ function normalizeCaptureRadius(value?: number | null) {
   return Math.max(MIN_CAPTURE_RADIUS_METERS, Math.min(MAX_CAPTURE_RADIUS_METERS, Number(value)));
 }
 
-function geodeticToECEF(latDeg: number, lonDeg: number, hMeters = 0): EcefPoint {
+export function geodeticToECEF(latDeg: number, lonDeg: number, hMeters = 0): EcefPoint {
   const a = 6378137.0;
   const e2 = 6.69437999014e-3;
   const lat = (latDeg * Math.PI) / 180;

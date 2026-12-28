@@ -1,7 +1,7 @@
 {
   "summary": {
     "routes": {
-      "total": 2423,
+      "total": 2425,
       "by_kind": {
         "any:login_only": 220,
         "any:login_only+handler_checks": 493,
@@ -26,7 +26,7 @@
         "app(portal.photos_feed|project.photos):login_only": 1,
         "app(portal.viewer|project.customer_portal|project.map|project.photos):permission": 1,
         "app(project.docs|project.documents):login_only+handler_checks": 5,
-        "app(project.measurements):login_only": 130,
+        "app(project.measurements):login_only": 132,
         "app(project.measurements):login_only+handler_checks": 9,
         "app(project.measurements):permission": 7,
         "library_route": 1,
@@ -645,9 +645,11 @@
     "GET /v1/firstmeasure/projects/:id/pdfs/runtime": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "GET /v1/firstmeasure/projects/:id/pdfs/sync/:jobId": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "GET /v1/firstmeasure/projects/:id/previous-report-candidate": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
+    "GET /v1/firstmeasure/projects/:id/quad": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "GET /v1/firstmeasure/projects/:id/roof-lines": {"file":"firstmeasure/api.ts","gates":[{"app":"any","permission":"view_reports"}],"hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):permission"},
     "GET /v1/firstmeasure/projects/:id/thumbnail": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "GET /v1/firstmeasure/projects/:id/xml": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
+    "GET /v1/firstmeasure/quad": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "GET /v1/firstmeasure/queue/changes": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "GET /v1/firstmeasure/report-expedite-options": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "GET /v1/firstmeasure/rush/current": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
