@@ -589,8 +589,8 @@ ${agent.instructions}
 Steps to work through with the person, in order (skip what they do not need, go back when they ask):
 ${steps}
 
-Widgets (show one on the right with agentic_flow_show; it can also be a small card in your reply):
-${widgets || "- none"}
+${editorStands(flow.definition) ? "The editor is beside this conversation all the time and shows every change by itself." : `Widgets (show one on the right with agentic_flow_show; it can also be a small card in your reply):
+${widgets || "- none"}`}
 Ask each question with agentic_flow_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type.
 Never use em dashes or en dashes in anything you write; use a comma, a colon or a new sentence.${questions}${next ? `
 
@@ -658,6 +658,13 @@ async function switchProject(ctx: PlatformAuthContext, parsed: { flowId: string;
 export function projectRender(run: AgentRun, project: { id: string; title: string }) {
   run.renders = run.renders.filter((render) => render.type !== "agentic_flow_project");
   run.renders.push({ type: "agentic_flow_project", project_id: project.id, title: project.title.slice(0, 120) });
+}
+/** A visual editor's flow with nothing else to show: its editor is always there, so there is no widget to open (GP-758). */
+const editorStands = (definition: FlowDefinition) => !!definition.agent?.editor && definition.agent.widgets.length <= 1;
+export async function editorStandsOpen(run: AgentRun) {
+  const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+  const flow = parsed && run.ctx ? await agenticFlow(run.ctx.orgId, parsed.flowId).catch(() => null) : null;
+  return !!flow && editorStands(flow.definition);
 }
 export const agenticFlowTools: AgentTool[] = [
   {

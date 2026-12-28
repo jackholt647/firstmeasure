@@ -73,7 +73,7 @@ const fontOf = (node: JsonObject) => {
 const short = (text: string, length = 240) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
 
 /** One node as the model reads it: what it is, what it says, what can be done with it. */
-function describeNode(node: JsonObject, working: JsonObject | null) {
+function describeNode(node: JsonObject, working: JsonObject | null, room: { left: number } = { left: 0 }) {
   const props = asObject(node.props), type = cleanText(node.type);
   const out: JsonObject = { id: cleanText(node.id), type };
   if (cleanText(node.name)) out.name = cleanText(node.name);
@@ -82,7 +82,10 @@ function describeNode(node: JsonObject, working: JsonObject | null) {
   if (cleanText(frame.layout) !== "flow") out.frame = { x: frame.x, y: frame.y, w: frame.w, h: frame.h };
   else if (typeof frame.h === "number" && frame.h > 0) out.height = frame.h;
   if (type === "text") {
-    out.text = short(asArray(props.blocks).map(asObject).map((block) => asArray(block.runs).map(asObject).map((run) => cleanText(run.text)).join("")).join("\n"));
+    // Whole, while the document's words are few enough to read them all: a text cut off cannot be worked on.
+    const whole = asArray(props.blocks).map(asObject).map((block) => asArray(block.runs).map(asObject).map((run) => String(run.text ?? "")).join("")).join("\n").trim();
+    out.text = short(whole, Math.max(240, Math.min(4000, room.left)));
+    room.left -= Math.max(0, whole.length - 240);
     const font = fontOf(node);
     if (Object.keys(font).length) out.font = font;
     const align = cleanText(asObject(asArray(props.blocks)[0]).align);
@@ -96,7 +99,7 @@ function describeNode(node: JsonObject, working: JsonObject | null) {
       if (asSent.edited) out.edited = true;
       const written = working ? FMDocModel.findNode(working, cleanText(node.id)) : null;
       const source = written ? textOfBlocks(asObject(written.node.props).blocks) : "";
-      if (source && source !== out.text) out.written_as = short(source);
+      if (source && source !== out.text) out.written_as = short(source, Math.max(240, Math.min(4000, room.left)));
     }
   } else if (type === "image") {
     const media = asObject(props.media);
@@ -125,10 +128,11 @@ function describeNode(node: JsonObject, working: JsonObject | null) {
 /** The pages and their nodes, nested; rows made from data are summarized, not listed. */
 export function outline(resolved: JsonObject, working: JsonObject | null, limit = 400) {
   let count = 0;
+  const room = { left: 24_000 };
   const visit = (node: JsonObject): JsonObject | null => {
     if (count >= limit) return null;
     count += 1;
-    const out = describeNode(node, working);
+    const out = describeNode(node, working, room);
     const children = asArray(node.children).map(asObject);
     if (cleanText(node.type) === "repeater" || children.length && children.every((child) => child.generated === true)) {
       if (children.length) out.rows = children.length;

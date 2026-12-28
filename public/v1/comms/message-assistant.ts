@@ -8,8 +8,8 @@
 
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, toolError, type JsonObject } from "../agents/util.js";
-import { pushWidgetRender, registerAgenticContext, registerAgenticDone } from "../flows/agentic.js";
-import { EDITOR_RULES, noteChange, summarized, takeSummary } from "../flows/editor-assistant.js";
+import { pushWidgetRender, registerAgenticContext } from "../flows/agentic.js";
+import { EDITOR_RULES, noteChange, registerEditorRestore, registerTurnEditorFlow, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { createCommsTemplate, listCommsTemplates, updateCommsTemplate } from "./storage.js";
@@ -39,7 +39,40 @@ registerAgenticContext(MESSAGE_EDIT_FLOW_ID, async () => `You are beside one mes
 ${WRITING}
 
 ${EDITOR_RULES}`);
-registerAgenticDone(MESSAGE_EDIT_FLOW_ID, () => true);
+
+type Written = Partial<Record<"subject" | "text" | "title" | "button", string>>;
+/** The message as it is after this turn: what the page sent, with what was written over it. */
+function messageNow(run: AgentRun): OpenMessage | null {
+  const open = openMessage(run), written = asObject(run.scratch.messageWritten) as Written;
+  return open ? { ...open, ...written } : null;
+}
+registerTurnEditorFlow(MESSAGE_EDIT_FLOW_ID, (run) => {
+  const now = messageNow(run);
+  if (!now) return null;
+  const text = `${now.subject}\n${now.title}\n${now.text}`;
+  return { name: now.place || "this message", context: "", facts: {
+    channel: now.channel, place: now.place, empty: !now.text.trim(), characters: now.text.length, words: now.text.split(/\s+/).filter(Boolean).length, values: messageValues(text), offers: now.values,
+    names: messageValues(text).some((value) => /name/.test(value) && !/company/.test(value)), link: /https?:|\{\{[^}]*(link|url)\s*\}\}/.test(text), button: /\*\*\[/.test(now.text), subject: Boolean(now.subject.trim()), text: text.toLowerCase()
+  } };
+});
+/** Puts words into the open message on the page, keeping the ones they replace for Undo. */
+async function put(run: AgentRun, open: OpenMessage, given: Written) {
+  const before = Object.fromEntries(Object.keys(given).map((key) => [key, messageNow(run)![key as keyof Written] ?? ""])), id = cleanText(run.ctx?.userId);
+  run.scratch.messageWritten = { ...asObject(run.scratch.messageWritten), ...given };
+  pushWidgetRender(run, { widget: "message", open: true, set: Object.fromEntries(Object.entries(asObject(run.scratch.messageWritten)).map(([key, value]) => [`message_${key}`, value as string])) });
+  if (inWorkspace(run) && id) {
+    const kept = asObject(run.scratch.messageBefore);
+    run.scratch.messageBefore = { ...before, ...kept };
+    await rememberEdit(run, "message", id, { was: run.scratch.messageBefore as JsonObject, became: run.scratch.messageWritten as JsonObject, channel: open.channel, place: open.place }, 0, undoing(run, "message", id, 0), true);
+  }
+}
+registerEditorRestore("message", async (run, _id, kept) => {
+  const open = openMessage(run), became = asObject(kept.became);
+  // Another message is open, or the person wrote in it since: nothing is put over their words.
+  if (!open || open.channel !== kept.channel || open.place !== kept.place || Object.entries(became).some(([key, value]) => open[key as keyof Written] !== value)) throw Object.assign(new Error("It changed since then."), { code: "editor_changed_since" });
+  await put(run, open, asObject(kept.was) as Written);
+  return { revision: 0 };
+});
 
 const PERMISSION = "manage_company_settings", branch = (ctx: PlatformAuthContext) => ctx.branchId || "default";
 function settings(run: AgentRun): PlatformAuthContext {
@@ -76,7 +109,7 @@ export const messageTools: AgentTool[] = [
       const usable = [...open.values, ...messageValues(`${open.subject}\n${open.text}\n${open.title}`)], unknown = unknownValues(Object.values(given).join("\n"), usable);
       if (unknown.length) return toolError(`This message cannot fill ${unknown.map((value) => `{{${value}}}`).join(", ")}. It can use: ${usable.length ? [...new Set(usable)].map((value) => `{{${value}}}`).join(", ") : "no values"}.`);
       if (open.max && (given.text?.length || 0) > open.max) return toolError(`That is ${given.text!.length} characters; this message holds ${open.max}.`);
-      pushWidgetRender(run, { widget: "message", open: true, set: Object.fromEntries(Object.entries(given).map(([key, value]) => [`message_${key}`, value])) });
+      await put(run, open, given);
       noteChange(run, "Changed the message.");
       return { ok: true, saved: false, ...(given.text && open.channel === "sms" ? { characters: given.text.length } : {}), note: "It is in the editor now. The person saves or sends it there." };
     }),

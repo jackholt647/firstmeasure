@@ -20,13 +20,18 @@ export function replaceInBlocks(blocks: JsonObject[], findText: string, replace:
   return { blocks: out, count };
 }
 
+const PARAGRAPH_LOOK = ["style", "level", "style_ref", "list_style", "indent", "line_height", "space_before_pt", "space_after_pt", "first_line_indent_pt", "direction"];
 export const paragraphBlocks = (text: string, like: JsonObject | null) => {
-  const first = asObject(asArray(asObject(like?.props).blocks)[0]);
-  return cleanText(text).split(/\n{2,}|\n/).map((line) => ({
-    id: FMDocModel.generateId("blk"), type: cleanText(first.type) || "paragraph", align: cleanText(first.align) || "left",
-    ...(first.level !== undefined ? { level: first.level } : {}), ...(cleanText(first.style_ref) ? { style_ref: cleanText(first.style_ref) } : {}),
-    runs: [{ text: line }]
-  }));
+  // Line by line, so a heading over a smaller line stays one; further lines look like the last.
+  const looks = asArray(asObject(like?.props).blocks).map(asObject);
+  return cleanText(text).split(/\n{2,}|\n/).map((line, index) => {
+    const look = asObject(looks[Math.min(index, looks.length - 1)]);
+    return {
+      id: FMDocModel.generateId("blk"), type: cleanText(look.type) || "paragraph", align: cleanText(look.align) || "left",
+      ...Object.fromEntries(PARAGRAPH_LOOK.filter((key) => look[key] !== undefined && look[key] !== null && look[key] !== "").map((key) => [key, look[key]])),
+      runs: [{ text: line }]
+    };
+  });
 };
 
 /**
@@ -49,7 +54,7 @@ export function applyTextEdits(definition: JsonObject, wanted: unknown[]) {
       // Each line keeps the look of the line that was there, so a heading over a smaller line stays one.
       node.props = { ...props, blocks: paragraphBlocks(String(edit.text), node).map((block, index) => {
         const like = asObject(current[Math.min(index, Math.max(0, current.length - 1))]), { text: _text, bind: _bind, binding: _binding, ...look } = asObject(asArray(like.runs)[0]);
-        return { ...block, ...(cleanText(like.align) ? { align: cleanText(like.align) } : {}), runs: block.runs.map((entry) => ({ ...look, ...entry })) };
+        return { ...block, runs: block.runs.map((entry) => ({ ...look, ...entry })) };
       }) };
     } else throw new Error("Each edit needs find and replace, or text.");
   }

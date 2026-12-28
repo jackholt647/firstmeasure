@@ -195,7 +195,7 @@ export function documentWidgetTools(host: WidgetToolHost): AgentTool[] {
       const found = await widgetArg(run, args.widget);
       if (!found.definition) {
         const known = builtin(found.id)!;
-        return { widget: found.id, built_in: true, settings: known.settings, looks: known.looks, samples: asArray(known.samples).map(asObject).map((sample) => ({ id: sample.id, title: sample.title })), explain: known.explain, note: "Built in: its settings and look can be changed on a template, its code cannot." };
+        return { widget: found.id, built_in: true, settings: known.settings ?? {}, looks: known.looks ?? [], samples: asArray(known.samples).map(asObject).map((sample) => ({ id: sample.id, title: sample.title })), explain: known.explain ?? "", note: "Built in: its settings and look can be changed on a template, its code cannot." };
       }
       return { widget: `${found.id}@${found.version}`, ...(found.has_draft ? { has_draft: true, note: `Its unpublished draft is ${found.id}@0.` } : {}), definition: found.definition, kit: WIDGET_KIT_GUIDE };
     }),

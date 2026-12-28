@@ -37,7 +37,8 @@ export type EditorRecord = {
   /** Nothing on it can change (a signed document): the agent answers, without the rules for changing things. */
   locked?: boolean;
 };
-type ReadRecord = (ctx: PlatformAuthContext, record: string) => Promise<EditorRecord | null>;
+/** `run` is there only once a turn is done: a message's words come with the turn, not from a store. */
+type ReadRecord = (ctx: PlatformAuthContext, record: string, run?: AgentRun) => Promise<EditorRecord | null>;
 const READERS = new Map<string, ReadRecord>();
 
 const fits = (when: unknown, facts: Record<string, unknown>) => when === undefined || when === null || evaluateConditions(when, facts, { payloadFallback: false });
@@ -63,9 +64,10 @@ export function editorOpening(agent: Agent, record: EditorRecord): OpeningLine {
 export const EDITOR_RULES = `## Working in an open editor
 - Do the smallest thing that does what they asked. Change only that, in place, and leave everything else exactly as it is: its wording, order, look and settings. Never rewrite, restyle, tidy or replace what they did not mention, and never rebuild a whole record to change a part of it.
 - Do it, then say it. When you know what they mean, make the change right away instead of describing it or asking whether to. Ask one short question only when two readings would give really different results.
+- Never make up what only they know (how long they guarantee their work, a price, a phone or license number). Look it up once; when it is not there, ask for just that in one short question with likely answers to tap ("How long do you guarantee your work?": 2 years, 5 years, 10 years), then do it and ask nothing else.
 - "This", "it", "here", "that one", "bigger", "move it up" mean what is selected in the editor: ui_context.selected_id, selected_kind and selected_name (several ids are separated by commas); selected_words are the words marked inside it, and selected_cell the table cell. Pass that id to the tools. With nothing selected and no single thing it could be, ask which one, naming two or three they could mean.
 - After a change, look at it where a tool shows a picture, and put right what your change broke. Do not mention looking.
-- Then say what is different in one short sentence, naming the thing as they would ("The headline is larger now." or "Added a 10-year workmanship warranty after the price."). Never a list of steps, never the same thing twice, never what you did not do unless they asked for it. When something they asked for could not be done, say that instead, plainly, with the closest thing you can do.
+- Then say what is different in one short sentence, naming the thing as they would ("The headline is larger now." or "Added a 10-year workmanship warranty after the price."). That sentence is the whole reply: not that it is a draft, saved or not published yet or what publishing would do (the editor shows that), not that something is open, not what else you could do. Never a list of steps, never the same thing twice, never what you did not do unless they asked for it. When something they asked for could not be done, say that instead, plainly, with the closest thing you can do.
 - Then stop. Offer up to 3 next things with agentic_flow_reply_options, each something to do to this one that it does not have yet, in the words they would use, never one that is done. When you have none better, leave the tool out: the ideas under "Ideas that fit it now" are offered by themselves.
 - Publishing, sending, charging and deleting happen only when they ask for exactly that.
 - Plain words: never ids, field names, JSON or formulas, and never say "AI".`;
@@ -100,6 +102,15 @@ export function registerEditorFlow(flowId: string, idKey: string, read: ReadReco
     const agent = await agentOf(ctx), opening = editorOpening(agent, record), reopen = agent.editor?.reopen;
     return reopen ? { ...opening, content: filled(reopen, record), suggested_replies: editorIdeas(agent, record) } : opening;
   });
+  registerAgenticDone(flowId, () => true);
+  registerAgenticFinish(flowId, (run) => finishEditorTurn(run, flowId));
+  registerAgenticFollowUps(flowId, (run, message, { previous }) => editorUndoReply(run, message, previous));
+}
+
+/** An editor whose record is only on the page (a message being written): it comes with the turn, so its opening is the
+ * entry's own, and the ideas after a reply come from what the turn made of it. */
+export function registerTurnEditorFlow(flowId: string, read: (run: AgentRun) => EditorRecord | null) {
+  READERS.set(flowId, async (_ctx, _record, run) => run ? read(run) : null);
   registerAgenticDone(flowId, () => true);
   registerAgenticFinish(flowId, (run) => finishEditorTurn(run, flowId));
   registerAgenticFollowUps(flowId, (run, message, { previous }) => editorUndoReply(run, message, previous));
@@ -143,7 +154,7 @@ async function finishEditorTurn(run: AgentRun, flowId: string) {
   const offered = run.renders.find((render) => render.type === "reply_options"), extra = asArray(run.scratch.extraReplies).map(cleanText).filter(Boolean);
   const own = asArray(offered?.suggested_replies).map(cleanText).filter((reply) => reply && !extra.includes(reply));
   if (!own.length && cleanText(offered?.display) !== "widget") {
-    const record = await READERS.get(flowId)!(run.ctx, open.record).catch(() => null);
+    const record = await READERS.get(flowId)!(run.ctx, open.record, run).catch(() => null);
     if (record) {
       const agent = (await agenticFlow(run.ctx.orgId, flowId)).definition.agent!;
       const said = [cleanText(run.scratch.userMessage), ...await saidBefore(run)];
@@ -176,10 +187,11 @@ const undoId = (kind: string, id: string) => `${kind}.${id}`.slice(0, 160);
 /**
  * One save by the assistant: the definition as it was before the turn's first one is kept, with the revision the last one
  * made, so the reply's Undo puts it back while nobody changed it since. One is kept per record, the newest.
+ * `wholeTurn`: `before` already says what the whole turn did.
  */
-export async function rememberEdit(run: AgentRun, kind: string, id: string, before: JsonObject, revision: number, offer = EDITOR_UNDO_REPLY) {
+export async function rememberEdit(run: AgentRun, kind: string, id: string, before: JsonObject, revision: number, offer = EDITOR_UNDO_REPLY, wholeTurn = false) {
   const turns = asObject(run.scratch.editorTurns), key = undoId(kind, id), turn = cleanText(asObject(turns[key]).turn) || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  const first = asObject(asObject(turns[key]).before), was = Object.keys(first).length ? first : before;
+  const first = asObject(asObject(turns[key]).before), was = Object.keys(first).length && !wholeTurn ? first : before;
   run.scratch.editorTurns = { ...turns, [key]: { turn, before: was } };
   const kept = await upsertDocument(run.orgId, UNDO_COLLECTION, { id: key, data: { id: key, kind, record_id: id, turn, before: was, revision, offer, user_id: run.ctx?.userId || "", saved_at: new Date().toISOString() } }, { replace: true }).then(() => true, (error) => { console.error("[editor-assistant] what Undo needs could not be kept", error); return false; });
   // Without it there is nothing to go back to, so no Undo is offered.

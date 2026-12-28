@@ -100,9 +100,9 @@ function markWords(blocks: JsonObject[], wanted: string, mark: JsonObject) {
 
 // ---- the changes ------------------------------------------------------------------------------------------------------
 
-export const PART_OPS = ["insert_table", "set_table", "insert_shape", "insert_box", "insert_button", "insert_widget", "duplicate", "duplicate_page", "move_page", "page_setup", "mark", "look", "order", "lock"] as const;
+export const PART_OPS = ["insert_table", "set_table", "insert_shape", "insert_box", "insert_button", "insert_qr", "insert_chart", "insert_widget", "duplicate", "duplicate_page", "move_page", "page_setup", "page_numbers", "mark", "look", "order", "lock"] as const;
 /** The ones that need pages: refused on a web page, which has sections. */
-export const PAGED_PART_OPS = new Set<string>(["duplicate_page", "move_page", "page_setup"]);
+export const PAGED_PART_OPS = new Set<string>(["duplicate_page", "move_page", "page_setup", "page_numbers"]);
 
 /** One of the changes above → override ops; null when it is none of them. */
 export function partOps(doc: JsonObject, change: JsonObject, host: LayoutHost): JsonObject[] | null {
@@ -155,6 +155,16 @@ export function partOps(doc: JsonObject, change: JsonObject, host: LayoutHost): 
     if (anchor) button.anchor = anchor;
     return host.insert(button, placement);
   }
+  if (op === "insert_qr") {
+    const link = cleanText(change.link), printed = Object.keys(asObject(asObject(doc.metadata).marketing)).length > 0;
+    if (link && !/^https?:\/\/|^(tel|mailto):/i.test(link)) throw new Error("insert_qr: link is a whole address (https://...). Leave it out for the company's own website.");
+    const qr = FMDocModel.createNode("widget", { name: "QR code" }), size = number(change.width ?? change.height, 90, 36, 600);
+    // A marketing design's own field already leaves the code out while the company has no website.
+    qr.props = { widget: "doc.qr@1", config: { url: link || (printed ? "{{params.qr_url}}" : "{{org.website}}") } };
+    if (!link) qr.bind = { if: printed ? "not_empty(params.qr_url)" : "not_empty(org.website)" };
+    return put(host, { ...change, width: size }, qr, { w: size, h: size });
+  }
+  if (op === "insert_chart") return insertChart(host, change);
   if (op === "insert_widget") {
     const id = cleanText(change.widget).split("@")[0]!;
     if (!host.widgets) throw new Error("Items go on a document template with document_widget_place.");
@@ -186,6 +196,13 @@ export function partOps(doc: JsonObject, change: JsonObject, host: LayoutHost): 
     return host.apply([{ op: "page.insert", page: copy, index: has(change, "to") ? number(change.to, at + 2, 1, pages.length + 1) - 1 : at + 1 }]);
   }
   if (op === "page_setup") return pageSetup(doc, change, host);
+  if (op === "page_numbers") {
+    // The document's own setting (Insert, Page numbers in the editor): counted when the pages are laid out.
+    const before = asObject(asObject(doc.metadata).page_numbers), format = cleanText(change.format);
+    if (format && !format.includes("{page}")) throw new Error('page_numbers: format says where the number goes, like "{page}", "Page {page}" or "{page} of {pages}".');
+    return host.apply([{ op: "doc.set", prop: "metadata.page_numbers", value: { start: 1, first_page: true, ...before, enabled: change.visible !== false, position: cleanText(change.position) === "header" ? "header" : cleanText(change.position) ? "footer" : cleanText(before.position) || "footer",
+      align: ["left", "center", "right"].includes(cleanText(change.align)) ? cleanText(change.align) : cleanText(before.align) || "center", format: format || cleanText(before.format) || "{page}", ...(typeof change.first_page === "boolean" ? { first_page: change.first_page } : {}) } }]);
+  }
   if (op === "mark") {
     const { node: text } = node();
     if (cleanText(text.type) !== "text") throw new Error(`${nodeId} is not text.`);
@@ -237,6 +254,44 @@ export function partOps(doc: JsonObject, change: JsonObject, host: LayoutHost): 
   return null;
 }
 
+/**
+ * A chart of plain numbers, made of boxes and text: it can be clicked and changed by hand like anything else, prints as it
+ * looks, and works on a page, a slide and a website alike. A chart of a job's own figures is a widget (widget-assistant.ts).
+ */
+function insertChart(host: LayoutHost, change: JsonObject) {
+  const data = asArray(change.data).map(asObject).map((entry) => ({ label: cleanText(entry.label), value: Number(entry.value) })).filter((entry) => entry.label && Number.isFinite(entry.value) && entry.value >= 0).slice(0, 16);
+  if (data.length < 2) throw new Error('insert_chart needs data: at least two { label, value } with a number of 0 or more.');
+  const placement = host.placement(change), columns = cleanText(change.kind) === "columns", most = Math.max(...data.map((entry) => entry.value)) || 1, total = data.reduce((sum, entry) => sum + entry.value, 0);
+  const width = number(change.width, Math.min(640, host.width(placement)), 120, 4000), size = number(change.size_pt, 11, 6, 40), color = cleanText(change.fill) || "var(--fm-primary)";
+  const shows = (value: number) => `${cleanText(change.before_number)}${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}${cleanText(change.after_number) ? `${/^[%a-z]?$/i.test(cleanText(change.after_number)) ? "" : " "}${cleanText(change.after_number)}` : ""}${change.shares === true && total ? ` (${Math.round(value / total * 100)}%)` : ""}`;
+  const text = (words: string, w: number, align: string, weight: number) => {
+    const node = FMDocModel.createNode("text", { name: words, style: { font: { family: "var(--fm-body-font)", size_pt: size, weight, color: cleanText(change.color) || "var(--fm-text)" } }, props: { blocks: [{ id: FMDocModel.generateId("blk"), type: "paragraph", align, runs: [{ text: words }] }] } });
+    node.frame = flowFrame("auto", w); node.anchor = "flow";
+    return node;
+  };
+  const bar = (name: string, w: number, h: number) => {
+    const node = FMDocModel.createNode("frame", { name, style: { fill: { type: "solid", color }, radius: [3, 3, 3, 3] }, props: { background: null, clip: false, flow: null, overflow: "visible" } });
+    node.children = []; node.frame = flowFrame(h, w); node.anchor = "flow";
+    return node;
+  };
+  const group = (name: string, direction: "row" | "column", align: string, gap: number, children: JsonObject[], w: number, h: number | "auto" = "auto") => {
+    const node = FMDocModel.createNode("frame", { name, props: { background: null, clip: false, flow: { direction, gap, padding: [0, 0, 0, 0], align, wrap: false }, overflow: "visible" } });
+    node.children = children; node.frame = flowFrame(h, w); node.anchor = "flow";
+    return node;
+  };
+  const parts: JsonObject[] = [], title = cleanText(change.title);
+  if (title) { const head = text(title, width, "left", 700); (head.style as JsonObject).font = { ...asObject(asObject(head.style).font), size_pt: Math.round(size * 1.35) }; parts.push(head); }
+  if (columns) {
+    const gap = Math.min(24, Math.round(width / data.length / 4)), each = Math.floor((width - gap * (data.length - 1)) / data.length), tall = number(change.height, 170, 60, 1200), room = tall - size * 3.6;
+    parts.push(group("Columns", "row", "end", gap, data.map((entry) => group(entry.label, "column", "center", 4, [text(shows(entry.value), each, "center", 700), bar(`${entry.label} column`, Math.min(each, 90), Math.max(2, Math.round(room * entry.value / most))), text(entry.label, each, "center", 500)], each)), width));
+  } else {
+    const words = Math.min(width * 0.36, Math.max(56, Math.max(...data.map((entry) => entry.label.length)) * size * 0.62)), numbers = Math.max(36, Math.max(...data.map((entry) => shows(entry.value).length)) * size * 0.66), room = Math.max(40, width - words - numbers - 20);
+    for (const entry of data) parts.push(group(entry.label, "row", "center", 10, [text(entry.label, Math.round(words), "left", 500), bar(`${entry.label} bar`, Math.max(2, Math.round(room * entry.value / most)), Math.round(size * 1.7)), text(shows(entry.value), Math.round(numbers), "left", 700)], width));
+  }
+  const chart = group(title || "Chart", "column", "start", columns ? 10 : 7, parts, width);
+  return put(host, { ...change, width }, chart, { w: width, h: "auto" }, placement);
+}
+
 /** Paper, orientation and margins, as the editor's Page setup writes them (margins only where no style lays pages out). */
 function pageSetup(doc: JsonObject, change: JsonObject, host: LayoutHost) {
   if (cleanText(doc.kind) === "view") throw new Error("A web page has no paper.");
@@ -252,6 +307,7 @@ function pageSetup(doc: JsonObject, change: JsonObject, host: LayoutHost) {
     if (!["portrait", "landscape"].includes(cleanText(change.orientation))) throw new Error("orientation is portrait or landscape.");
     ops.push({ op: "doc.set", prop: "settings.paper.orientation", value: cleanText(change.orientation) });
   }
+  if (cleanText(change.page_color)) ops.push({ op: "doc.set", prop: "settings.page_background", value: /^(none|white)$/i.test(cleanText(change.page_color)) ? null : cleanText(change.page_color) });
   if (Number(change.size_pt) > 0) ops.push({ op: "doc.set", prop: "settings.base_font_pt", value: number(change.size_pt, 11, 5, 40) });
   if (!ops.length && !asArray(change.margins_in).length) throw new Error("page_setup needs paper, orientation, width_in and height_in, margins_in or size_pt.");
   const done = ops.length ? host.apply(ops) : [];
@@ -278,16 +334,20 @@ export const PART_OPS_GUIDE = `- insert_table {before|after|inside, rows: [["Ite
 - insert_shape {before|after|inside, shape: rect|rounded|ellipse|line|triangle, width?, height?, fill?, x?, y?}; a line in the text is a rule across the column
 - insert_box {before|after|inside, fill?, border?, border_color?, radius?, padding?, gap?, direction? (column|row)}: a container; put text and photos inside its returned id (a highlighted note, a card, columns)
 - insert_button {before|after|inside, text, link?: https://, tel:, mailto: or /path, link_page? (a page id, on a website), fill?, color?, radius?, width?, height?}
+- insert_qr {before|after|inside, link?: https://... (left out: the company's own website), width? (points; at least 58, about 0.8 in, to scan from a hand, much more on a sign)}: a QR code on white or a light color
+- insert_chart {before|after|inside, data: [{label, value}], kind?: bars (default) | columns (years, months), title?, before_number? ("$"), after_number? ("%", "years"), shares?: true adds each one's percent of the whole, fill? (the bars' color), width?, height?}: a chart of the numbers they gave, drawn to scale. To change it, remove it and insert it again where it was.
 - duplicate {node_id, before|after|inside?}: a copy with everything in it, right after it unless you say where
 - mark {node_id, text?: the words (all of it without), bold?, italic?, underline?, strike?, color?, size_pt?, link?}: gives some words their own look, or a link
 - look {node_id, radius?, border? (points), border_color?, opacity? (0-1), rotation?, padding?, gap?, direction?, width?, height?, x?, y?}
 - order {node_id, to: front|back|forward|backward}: what lies over what; lock {node_id, locked}`;
 export const PAGED_PART_OPS_GUIDE = `- duplicate_page {page_id, to?, name?}; move_page {page_id, to: its new page number}
-- page_setup {paper?: letter|legal|a4, orientation?, width_in? and height_in? (any other size), margins_in?: one number or [top,right,bottom,left], size_pt? (the base text size)}`;
+- page_setup {paper?: letter|legal|a4, orientation?, width_in? and height_in? (any other size), margins_in?: one number or [top,right,bottom,left], size_pt? (the base text size), page_color?}
+- page_numbers {format? ("{page}", "Page {page}", "{page} of {pages}"), position? (footer|header), align?, first_page?: false leaves the first page without one, visible?: false takes them off}: numbers that count by themselves. Never type a page number.`;
 export const partChangeProps: JsonObject = {
+  data: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "number" } }, required: ["label", "value"], additionalProperties: false } }, kind: { type: "string" }, title: { type: "string" }, before_number: { type: "string" }, after_number: { type: "string" }, shares: { type: "boolean" },
   rows: { type: "array", items: { type: "array", items: { type: "string" } } }, header: { type: "boolean" }, totals: { type: "array", items: { type: "integer" } }, aligns: { type: "array", items: { type: "string", enum: ["left", "center", "right"] } }, stripe: { type: "boolean" },
   border: { type: "number" }, border_color: { type: "string" }, shape: { type: "string" }, width: { type: "number" }, x: { type: "number" }, y: { type: "number" }, radius: { type: "number" }, padding: { type: "number" }, direction: { type: "string", enum: ["row", "column"] },
-  link: { type: "string" }, link_page: { type: "string" }, widget: { type: "string" }, config: { type: "object", additionalProperties: true }, to: { type: ["string", "integer"] }, locked: { type: "boolean" },
+  link: { type: "string" }, link_page: { type: "string" }, format: { type: "string" }, position: { type: "string", enum: ["header", "footer"] }, first_page: { type: "boolean" }, page_color: { type: "string" }, widget: { type: "string" }, config: { type: "object", additionalProperties: true }, to: { type: ["string", "integer"] }, locked: { type: "boolean" },
   bold: { type: "boolean" }, underline: { type: "boolean" }, strike: { type: "boolean" }, opacity: { type: "number" }, rotation: { type: "number" },
   paper: { type: "string" }, orientation: { type: "string", enum: ["portrait", "landscape"] }, width_in: { type: "number" }, height_in: { type: "number" }, margins_in: { type: "array", items: { type: "number" } }
 };

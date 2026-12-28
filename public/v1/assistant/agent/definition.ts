@@ -23,7 +23,7 @@ import { flowsTools, flowsInstructions, flowConversationContext } from '../../fl
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
-import { agenticFlowConversationContext, agenticFlowFinishReply, agenticFlowPresetFirst, agenticFlowPresetReply, agenticFlowTools, parseAgenticSubject } from '../../flows/agentic.js';
+import { agenticFlowConversationContext, agenticFlowFinishReply, agenticFlowPresetFirst, agenticFlowPresetReply, agenticFlowTools, editorStandsOpen, parseAgenticSubject } from '../../flows/agentic.js';
 import { AGENTIC_EDITOR_TOOL_NAMES, agenticEditorContext, agenticEditorProgress, agenticEditorTools, editorFlowOf } from '../../flows/agentic-editor.js';
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
 import { invoiceFlowInstructions, invoiceFlowTools } from '../../documents/invoice-assistant.js';
@@ -836,6 +836,7 @@ registerAgent({
     run.scratch.statsContext = await statsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialCalculationsContext = await materialCalculationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.agenticFlowContext = await agenticFlowConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
+    run.scratch.editorStands = await editorStandsOpen(run);
     run.scratch.agenticEditorContext = await agenticEditorContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     // Its home project, or the project or contact window it is open in now (GP-559), checked on every turn.
     run.scratch.projectContext = await conversationPlaceContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId), run.input.ui_context);
@@ -854,7 +855,7 @@ registerAgent({
     if (run.scratch.statsOnly) run.scratch.usePermission = "view_stats";
   },
   // The agentic flow editor's tools exist only in its conversation (GP-363).
-  allowTool: (run, name) => (run.scratch.statsOnly !== true || STATS_ONLY_TOOLS.has(name)) && (!AGENTIC_EDITOR_TOOL_NAMES.has(name) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId))),
+  allowTool: (run, name) => !(name === "agentic_flow_show" && run.scratch.editorStands === true) && (run.scratch.statsOnly !== true || STATS_ONLY_TOOLS.has(name)) && (!AGENTIC_EDITOR_TOOL_NAMES.has(name) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId))),
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
   // And an agentic flow's (GP-317): the proposal builder's roof type, send and present.
   // Undo / Redo under a reply that changed a document (GP-373) first: they answer for any conversation.

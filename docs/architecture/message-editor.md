@@ -36,7 +36,7 @@ Load it with `FirstMateEmbeddableApps.need('FirstMateMessageEditor')`; it waits 
 ([lazy apps](lazy-apps.md)). Options: `channels`, `channel`, `value` or `fields` (hidden inputs that hold the stored
 text and get a bubbling `input` event when the person changes it), `variables`, `sample` or `samples`, `tail`,
 `footer`, `look`, `max`, `rich`, `pictures`, `uploadPicture`, `onChange`, `onChannel`, `onSample`. The handle has `value`, `set`,
-`apply({ subject, text })` (one undo step, for the assistant), `context()`, `undo`, `redo`, `openLarge`, `destroy`.
+`apply({ subject, text })` (one undo step, for the assistant), `context()` (`ui_context.open_message`), `undo`, `redo`, `openLarge`, `destroy`.
 
 - A host that draws itself again keeps the editor's element and puts it back; it never mounts a second one while the
   person types. `hold()` keeps the caret across the move.

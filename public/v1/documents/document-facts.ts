@@ -25,9 +25,11 @@ export function pageFacts(definition: JsonObject) {
     if (props.link && type === "frame") buttons += 1;
     return true;
   });
+  const numbered = asObject(definition.metadata).page_numbers;
   const text = words.filter(Boolean).join("\n").toLowerCase().slice(0, MAX_TEXT);
   return {
     text, widgets: [...widgets], pages: asArray(definition.pages).length, sections: asArray(asObject(definition.root).children).length, words: text ? text.split(/\s+/).length : 0,
-    photos, empty_photos: emptyPhotos, tables, buttons, hidden, repeats: bound
+    photos, empty_photos: emptyPhotos, tables, buttons, hidden, repeats: bound,
+    page_numbers: widgets.has("doc.page_number") || Boolean(numbered) && asObject(numbered).enabled !== false
   };
 }
