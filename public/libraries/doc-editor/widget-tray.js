@@ -266,6 +266,8 @@
 
     const isOpen = () => !state.inspectorCollapsed;
     function show(next) {
+      // host.words: whoever only changes the words and values of a document has no settings of its items.
+      if (host.words && next.kind !== 'template') return;
       const before = subject;
       subject = next;
       if (next.kind === 'node' && state.mode !== 'preview' && !state.textEditing) editor.select(next.id);

@@ -1290,6 +1290,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         // A traced resolution (FMDocModel resolveBindings trace) says where a
         // bound value comes from; only editors read this.
         if (isObject(run.binding) && run.binding.kind) runEl.setAttribute("data-binding-kind", String(run.binding.kind));
+        // One of a document's own values that is empty, shown by its name while it is being edited (doc-editor/document-values.js).
+        if (isObject(run.binding) && run.binding.blank) runEl.setAttribute("data-blank", "");
         markOffline(runEl, run.offline);
         blockEl.appendChild(runEl);
       });

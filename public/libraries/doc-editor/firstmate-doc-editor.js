@@ -638,8 +638,11 @@
         }
         case "page.insert":
         case "page.move":
-        case "page.set":
         case "theme.apply":
+          // opts.themeChoice: whoever may change the words of a document may choose its look, though not its pages.
+          if (cmd.type === "theme.apply" && canFeature("theme_choice")) return { ok: true };
+        // falls through
+        case "page.set":
           if (!canFeature("page_manage")) return reject("feature_disabled:page_manage");
           return { ok: true };
         case "page.remove": {
@@ -1900,6 +1903,7 @@
       // mysteriously-ungroupable blocks.
       if (flags.free_transform) flags.group = true;
       if (state.policy.unlock.allowed === false) flags.unlock = false;
+      if (opts.themeChoice) flags.theme_choice = true;
       return flags;
     }
 
@@ -14968,12 +14972,15 @@
     function applyRemoteCommands(commands) {
       if (!Array.isArray(commands) || !commands.length) return;
       docProjection.commitNow("collab-remote");
+      const before = typeof opts.onRemote === "function" ? M.deepClone(state.doc) : null;
       state.collabApplying = true;
       try {
         engine.apply(commands, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_7eefb16381796c","remote:collab") ?? "remote:collab") });
       } finally {
         state.collabApplying = false;
       }
+      // Theirs to save, not this page's: a host that saves what differs from what it last saved is told.
+      if (before) opts.onRemote(before, M.deepClone(state.doc));
     }
 
     function pushCollabCommands(commands) {

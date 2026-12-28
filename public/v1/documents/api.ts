@@ -125,6 +125,7 @@ import {
   recordPublicDocumentView,
   resolveDocumentInstance,
   editDocumentAsSent,
+  templateDefinitionFor,
   sendDocument,
   documentSendPreview,
   updateDocumentWorkflowState,
@@ -984,6 +985,8 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     });
     return {
       ok: true,
+      // An editor lays the document's own changes over it: a draft follows its template's newest version (templateDefinitionFor).
+      ...(body.trace === true ? { template_definition: await templateDefinitionFor(orgId, document) } : {}),
       resolved_definition: resolved.resolved_definition,
       widget_data: resolved.widget_data,
       widget_problems: asObject((resolved as JsonObject).widget_problems),

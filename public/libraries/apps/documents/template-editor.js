@@ -892,7 +892,8 @@
   /**
    * The theme button and its list. Pointing at a theme (or the arrow keys) draws the open document in it and nothing
    * else: no edit, no save, no undo step. Leaving draws the document's own again; choosing is one edit. On a touch
-   * screen the first tap shows it and "Use this theme" chooses. options: editor(), button, editTheme(theme).
+   * screen the first tap shows it and "Use this theme" chooses. options: editor(), button, editTheme(theme), and for a
+   * single document (document-editor.js) defaultLabel (what no theme of its own means there) and onList(list, close).
    */
   function themeMenu(s, options){
     const button = options.button;
@@ -906,7 +907,7 @@
     const chosen = () => cleanText(objectValue(options.editor()?.getDocument().theme_ref).theme_id);
     const nameOf = (id) => firstText((id ? byId(id) : fallback())?.name, id);
     let list = null, timer = 0, shown, asked = 0;
-    const draw = () => { const id = chosen(), name = nameOf(id); button.title = id ? lt('template_theme_tip', 'Theme: {name}', { name }) : lt('template_theme_tip_default', 'Theme: company default ({name})', { name }); };
+    const draw = () => { const id = chosen(), name = nameOf(id); button.title = id || options.defaultLabel ? lt('template_theme_tip', 'Theme: {name}', { name }) : lt('template_theme_tip_default', 'Theme: company default ({name})', { name }); };
     const show = (id) => {
       clearTimeout(timer);
       if (shown === id) return;
@@ -944,7 +945,7 @@
         if (theme?.thumbnail) api().thumbnails?.paint(item.firstElementChild, s.orgId, 'theme', theme);
         return item;
       };
-      list.querySelector('[role=listbox]').replaceChildren(...(first ? [row('', first, lt('template_theme_default', 'Company default'), firstText(first.name))] : []), ...themes().map((theme) => row(idOf(theme), theme, firstText(theme.name, idOf(theme)))));
+      list.querySelector('[role=listbox]').replaceChildren(...(first ? [row('', first, options.defaultLabel || lt('template_theme_default', 'Company default'), firstText(first.name))] : []), ...themes().map((theme) => row(idOf(theme), theme, firstText(theme.name, idOf(theme)))));
       if (held !== undefined) item(held)?.focus({ preventScroll: true });
     }
     const item = (id) => list && [...list.querySelectorAll('[data-theme]')].find((row) => row.dataset.theme === id);
@@ -992,6 +993,7 @@
           rows(); draw();
         }, (error) => console.warn('[template-editor] themes', error));
       }
+      if (!list.dataset.told) { list.dataset.told = '1'; options.onList?.(list, close); }
       const row = item(id === undefined ? chosen() : id) || item('');
       row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: 'nearest' });
       if (id !== undefined && row) { list.classList.add('touch'); show(row.dataset.theme); }
@@ -1291,7 +1293,7 @@
   }
 
   window.FirstMateTemplateEditor = {
-    store, mountEditor, mountPanel, sourceOf, headOf, styles, forgetCatalog: (orgId) => { CATALOGS.delete(orgId); },
+    store, mountEditor, mountPanel, sourceOf, headOf, styles, themeMenu, widgetsFor, forgetCatalog: (orgId) => { CATALOGS.delete(orgId); },
     // Shared with the rest of the Template Studio (studio.js).
     blankDefinition, openModal, pickDocumentMedia, transcribeDocumentDictation, editorActor, sampleScope, mountAssetTagField
   };
