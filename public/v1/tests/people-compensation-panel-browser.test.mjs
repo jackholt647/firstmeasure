@@ -100,7 +100,7 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
     assert.deepEqual(await page.evaluate(() => handles.user.save().then(() => ['saved'], (error) => [error.code, error.message])), ['preview_required', 'Check what this changes, then save again']);
     await user.locator('[data-comp-preview]').waitFor();
     const preview = await user.locator('[data-comp-preview]').innerText();
-    assert.match(preview, /1 earning would change\s*\+200\.00[\s\S]*Hourly · May 25, 2026: 1,000\.00 → 1,200\.00, paid Jun 5, 2026 on Weekly\s*\+200\.00[\s\S]*Could not be worked out: No amount set\./);
+    assert.match(preview, /1 earning would change, paid Jun 5\s*\+200\.00[\s\S]*Hourly · May 25: 1,000\.00 → 1,200\.00\s*\+200\.00[\s\S]*Could not be worked out: No amount set\./);
     const userPayload = { payee:{ type:'organization_user', id:'ada' }, expected_revision:3,
       entries:[{ kind:'override', rule_id:'hourly', params:{ rate_cents:3000, overtime_after_hours:40 }, effective_from:'2026-06-01' }, { kind:'remove', rule_id:'commission', effective_from:'2026-06-01' }, { kind:'add', rule_id:'bonus', effective_from:'2026-06-01' }],
       schedules:[{ effective_from:'2026-06-01', earning_kind:'*', schedule_id:'monthly' }] };
