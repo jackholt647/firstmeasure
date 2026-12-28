@@ -144,7 +144,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
   // ── The model ───────────────────────────────────────────────────────────────
 
   function blankFlow(kind = 'workflow'){
-    return { name: kind === 'call' ? L('new_call_script', 'New call script') : L('new_flow', 'New flow'), description: '', icon: kind === 'call' ? 'fa-phone-volume' : 'fa-diagram-project', color: '#2563eb',
+    return { name: kind === 'call' ? L('new_call_script', 'New call script') : L('new_flow', 'New workflow'), description: '', icon: kind === 'call' ? 'fa-phone-volume' : 'fa-diagram-project', color: '#2563eb',
       kind, audience: 'staff', start: 'step_1', steps: [{ id: 'step_1', title: L('first_step', 'First step'), blocks: [{ id: 'say_1', kind: 'say', label: '', text: '' }], next: null }],
       outcomes: [], entry: {}, metadata: {} };
   }
@@ -243,7 +243,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     const issueAt = (path) => issues.filter((issue) => issue.path === path);
     const issuesUnder = (prefix) => issues.filter((issue) => issue.path === prefix || issue.path.startsWith(`${prefix}.`));
     const issueHtml = (path) => issueAt(path).map((issue) => `<span class="fme-issue" role="alert" data-issue="${esc(path)}">${esc(issue.message)}</span>`).join('');
-    const graph = () => root.FMWorkflowGraph.of(flow, { text: (key, words, values) => /^(page_n|new_page)$/.test(key) ? L('step_n', 'Step {n}', values) : L(`map_${key}`, words, values), icon: (kind, block) => iconOf(block || { kind }), line: summaryLine });
+    const graph = () => root.FMWorkflowGraph.of(flow, { text: (key, words, values) => key === 'page_n' ? L('step_n', 'Step {n}', values) : L(`map_${key}`, words, values), icon: (kind, block) => iconOf(block || { kind }), line: summaryLine });
     const inPlayer = () => K && styles.length ? K.presentationOf(flow, styles) : { id: flow.style?.id, params: flow.style?.params || {} };
 
     // ── Loading ──

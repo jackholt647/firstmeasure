@@ -254,7 +254,7 @@
       /** A new page after this one. Reached from `exitId` when given; it goes on to where the page went before. */
       addStep(afterId, { title, exitId } = {}) {
         const taken = new Set(d.steps().map((entry) => text(entry.id))), n = d.steps().length + 1;
-        const step = d.newStep(unique(`${d.idPrefix}_${n}`, taken), title || hooks.text('new_page', 'Page {n}', { n }));
+        const step = d.newStep(unique(`${d.idPrefix}_${n}`, taken), title || hooks.text('page_n', 'Page {n}', { n }));
         hooks.newStep?.(step);
         return api.insertStep(step, afterId, exitId);
       },

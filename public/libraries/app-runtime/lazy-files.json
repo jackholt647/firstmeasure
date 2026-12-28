@@ -41,7 +41,7 @@
    "FirstMateFlowEditor"
   ],
   "libraries/apps/comms/workspace.js": [
-   "FirstMateFlowEditor"
+   "FMWorkflowEditor"
   ],
   "libraries/platform-assistant/platform-assistant.js": [
    "FirstMateFlowEditor"
@@ -119,9 +119,6 @@
   "libraries/apps/canvassing/app.js": [
    "libraries/canvassing-api/canvassing-api.js"
   ],
-  "libraries/apps/comms/workspace.js": [
-   "libraries/doc-workflow/firstmate-workflow-editor.js"
-  ],
   "libraries/apps/crm/app.js": [
    "libraries/apps/automations/app.js"
   ],
@@ -135,6 +132,7 @@
    "libraries/apps/documents/presentation-editor.js"
   ],
   "libraries/apps/documents/studio.js": [
+   "libraries/flows/flow-editor.js",
    "libraries/editor-frame/editor-frame.js",
    "libraries/doc-workflow/firstmate-workflow-editor.js",
    "libraries/apps/documents/template-editor.js"
@@ -181,13 +179,18 @@
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
   "libraries/doc-workflow/firstmate-workflow-editor.js": [
+   "libraries/editor-frame/editor-frame.js",
    "libraries/visual-editor/firstmate-visual-editor.js"
+  ],
+  "libraries/flows/flow-editor.js": [
+   "libraries/editor-frame/editor-frame.js"
   ],
   "libraries/visual-editor/firstmate-visual-editor.js": [
    "libraries/doc-editor/firstmate-doc-editor.js"
   ]
  },
  "provides": {
+  "FMWorkflowEditor": "libraries/doc-workflow/firstmate-workflow-editor.js",
   "FirstMateAutomations": "libraries/apps/automations/app.js",
   "FirstMateEditorFrame": "libraries/editor-frame/editor-frame.js",
   "FirstMateFlowEditor": "libraries/flows/flow-editor.js",
