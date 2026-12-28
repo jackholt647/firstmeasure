@@ -62,7 +62,7 @@ test("an Instant Full Org starts with a roofing company's people, and running th
   }
   const byKey = (key: string) => users.find((doc) => doc.id === people.stableId(org, `person:${key}`))!;
   const bookkeeper = await access.resolveAccessProfile(org, byKey("tom"));
-  assert.ok(bookkeeper.allowed_app_ids.includes("portal.payroll") && bookkeeper.allowed_app_ids.includes("portal.invoices"));
+  assert.ok(bookkeeper.allowed_app_ids.includes("portal.payroll") && bookkeeper.allowed_app_ids.includes("portal.financials"));
   assert.ok(!(await access.resolveAccessProfile(org, byKey("priya"))).allowed_app_ids.includes("portal.payroll"), "a CSR does not see payroll");
   assert.ok(!(await access.resolveAccessProfile(org, byKey("jamie"))).allowed_app_ids.includes("portal.viewer"), "an installer has only the field app");
   // GP-641: the canvassers hold the seeded Canvasser persona, so Canvassing is their phone's home.

@@ -309,12 +309,12 @@ test('project subtab changes prune sibling project parameters', () => {
   });
   nav.registerApp({
     id:'project.money',
-    route:{ parent:'project', params:{ project:{ history:'push' }, projectTab:{ default:'money', history:'push' }, moneyView:{ history:'push' } } }
+    route:{ parent:'project', params:{ project:{ history:'push' }, projectTab:{ default:'money', history:'push' }, financeList:{ history:'push' } } }
   });
 
-  nav.push({ projectTab:'money', moneyView:'invoices' });
+  nav.push({ projectTab:'money', financeList:'in' });
 
-  assert.deepEqual({ ...nav.read() }, { tab:'viewer', project:'p1', projectTab:'money', moneyView:'invoices' });
+  assert.deepEqual({ ...nav.read() }, { tab:'viewer', project:'p1', projectTab:'money', financeList:'in' });
 });
 
 test('project route restoration cannot replace a requested tab with an async fallback', () => {
@@ -398,66 +398,6 @@ test('capability-gated apps fail closed until organization capabilities load', a
   assert.doesNotMatch(runtime, /if \(!state\?\.definitions_by_key\) return true;/);
 });
 
-test('project Money is one ledger: Docs-style header, metric tiles, no rail or sub-tabs, old views land on ledger filters', async () => {
-  const manifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
-  const moneyApp = await readFile(path.join(publicRoot, 'libraries/apps/money/project.js'), 'utf8');
-  const host = await readFile(path.join(publicRoot, 'libraries/apps/project-request/app.js'), 'utf8');
-  // Old links (Invoices and Receipts apps, the phone's Ledger and Payments) keep their route values.
-  assert.match(manifest, /moneyView:\{ default:'overview', values:\['overview','ledger','payments','invoices','recurring','expenses','receipts','take_payment'\]/);
-  assert.match(moneyApp, /function filterForView\(view\)\{\s*return \(\{ payments:'in', expenses:'out', invoices:'invoices', receipts:'receipts', recurring:'recurring' \}\)/);
-  assert.match(moneyApp, /Portal\?\.navigation\?\.replace\?\.\(\{ moneyView:viewForFilter\(filter\) \}/);
-  // No private rail and no sub-tabs: the host gives Money no .r-tab-sidebar and the tab draws no tab strip.
-  assert.match(host, /function projectTabHasSidebar\(tab = activePreviewTab\)\{\s*return \['proposal','materials'\]\.includes\(tab\);/);
-  assert.doesNotMatch(moneyApp, /sidebarRoot|renderLeft|mn-left|mn-tabs|visibleMoneyTabs|data-money-view=/);
-  // Header like Docs and Photos: icon and one word, the actions, then Reports and Settings; no refresh or timestamp.
-  assert.match(moneyApp, /<div class="mn-title"><i class="fas fa-dollar-sign" aria-hidden="true"><\/i><strong>\$\{escapeHtml\(term\('workspace'\)\)\}<\/strong><\/div>/);
-  assert.match(moneyApp, /data-money-take-payment[\s\S]*data-money-upload-receipt[\s\S]*data-money-open-modal="invoice"[\s\S]*data-money-open-modal="reports"[\s\S]*data-money-open-modal="settings"/);
-  assert.doesNotMatch(moneyApp, /data-money-refresh|lastLoadedAt|Updated \$\{/);
-  // The six figures are tiles under the header, explained in tooltips.
-  for (const key of ['revenue', 'collected', 'remaining', 'cost_forecast', 'forecast_profit', 'profit_to_date']) assert.match(moneyApp, new RegExp(`tile\\(\\{ key:'${key}', label:term\\('${key}'\\)`));
-  assert.match(moneyApp, /class="mn-metric \$\{tone\}" data-money-metric="\$\{key\}" data-fm-tooltip=/);
-  // One ledger: payment schedule on top, search, type and category filter, list or tiles, sortable columns.
-  assert.match(moneyApp, /<section class="mn-ledger"[\s\S]*\$\{scheduleHtml\(\)\}[\s\S]*data-money-ledger-search[\s\S]*data-money-ledger-filter[\s\S]*data-money-ledger-view="list"[\s\S]*data-money-ledger-view="tiles"/);
-  assert.match(moneyApp, /sortHeader\('date'[\s\S]*sortHeader\('item'[\s\S]*sortHeader\('category'[\s\S]*sortHeader\('status'[\s\S]*sortHeader\('amount'[\s\S]*sortHeader\('balance'/);
-  assert.match(moneyApp, /aria-sort=/);
-  assert.match(moneyApp, /kind:'invoice', type:'record'[\s\S]*kind:'receipt', type:'record'/, 'invoices and receipts are ledger records');
-  assert.match(moneyApp, /option\('recurring', term\('recurring'\)\)/);
-  assert.match(moneyApp, /hasRecurring \|\| state\.ledgerFilter === 'recurring' \?/, 'Recurring is offered only when something recurs');
-  // Adding a payment or expense, invoices, reports and settings are modals.
-  for (const modal of ['take_payment', 'add_payment', 'add_expense', 'invoice', 'reports', 'settings', 'autopay', 'expense_lists', 'item']) assert.match(moneyApp, new RegExp(`\\b${modal}:\\w+ModalHtml`));
-  assert.match(moneyApp, /data-fm-window-backdrop="off" class="mn-modal-shade/);
-  // Brand colours, never the old hard-coded green.
-  assert.doesNotMatch(moneyApp, /#067647|6,118,71|#05603a|#ecfdf3|#f6fef9/i);
-  assert.match(moneyApp, /\.mn-btn\.primary\{background:var\(--primary,#d93025\)/);
-  // Generate Invoice is the invoice document's workflow in a modal (GP-104), with its generate buttons.
-  assert.match(moneyApp, /\/invoices\/draft`/);
-  assert.match(moneyApp, /Generate & Download/);
-  assert.match(moneyApp, /Generate an Email/);
-  assert.match(moneyApp, /data-money-invoice-email-modal-form/);
-  assert.match(moneyApp, /data-money-invoice-email-existing/);
-  assert.match(moneyApp, /name="tax_enabled"/);
-  assert.match(moneyApp, /line_items:lineItems/);
-  assert.match(moneyApp, /const recipient = customerEmail\(\) \|\| cleanText\(invoice\?\.customer\?\.email\)/);
-  assert.match(moneyApp, /value="\$\{escapeHtml\(recipient\)\}"/);
-  // Words are library terminology.
-  assert.doesNotMatch(moneyApp, /MONEY_TERM_DEFAULTS|add_collected_payment:'/, 'money words are library terminology');
-  assert.equal(JSON.parse(await readFile(path.join(publicRoot, 'v1/config-library/snapshot/terminology_namespace/money.json'), 'utf8')).data.terms.find((item) => item.key === 'add_collected_payment')?.label, 'Add Collected Payment');
-  assert.match(moneyApp, /title:term\('add_collected_payment'\)/);
-  assert.match(moneyApp, /PlatformTerminology\?\.ready\?\.\(\)/);
-  assert.match(moneyApp, /cleanText\(event\.type, event\.event_type\)/);
-  assert.doesNotMatch(moneyApp, /PaymentsAPI\.ledger/);
-  // Expense categories are the payable kind; Settings saves them as the money_settings branch module.
-  assert.match(moneyApp, /const BUILT_IN_CATEGORIES = \['labor', 'material_order', 'reimbursement', 'other'\]/);
-  assert.match(moneyApp, /branchModules\.save\(requestedOrgId, branchId\(\), 'money_settings'/);
-  const platformApi = await readFile(path.join(publicRoot, 'v1/platform/api.ts'), 'utf8');
-  assert.match(platformApi, /if \(moduleId === "money_settings"\) return "manage_projects\|manage_company_settings";/);
-  // A repeating expense is one payable per date, linked by its recurrence group.
-  assert.match(moneyApp, /metadata:\{ recurring:true, recurrence_group_id:groupId, occurrence_index:index, recurrence:\{ frequency, interval, until \} \}/);
-  const settingsApp = await readFile(path.join(publicRoot, 'libraries/apps/settings/company.js'), 'utf8');
-  assert.match(settingsApp, /id:'money'[^\n]+tabId:'csTabMoney'/);
-  assert.match(settingsApp, /branchModules\.save\(orgId, branchId, 'payment_settings'/);
-});
-
 test('inviting someone from inside a group gives the roles its type gives on joining, and old Users and Crews links land on People', async () => {
   const groupsPage = await readFile(path.join(publicRoot, 'libraries/apps/people/groups-page.js'), 'utf8');
   assert.ok(groupsPage.includes("roleIds:data.state.types.find((type) => type.kind === 'resource_group' && type.id === String(current().kind_id))?.member_role_ids || []"));
@@ -531,38 +471,11 @@ test('payroll settings open from Payroll\'s gear in the shared settings window',
   assert.doesNotMatch(payrollSettings, /renderSummary\(/);
 });
 
-test('receipt browsers share a routed global tab and the viewer project Money opens from its ledger', async () => {
-  const manifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
-  const portalIndex = await readFile(path.join(publicRoot, 'portal/index.php'), 'utf8');
-  const moneyApp = await readFile(path.join(publicRoot, 'libraries/apps/money/project.js'), 'utf8');
-  const receiptsApp = await readFile(path.join(publicRoot, 'libraries/apps/receipts/app.js'), 'utf8');
-  const receiptsScriptIndex = portalIndex.indexOf('../libraries/apps/receipts/app.js');
-  const moneyScriptIndex = portalIndex.indexOf('../libraries/apps/money/project.js');
-  assert.ok(receiptsScriptIndex >= 0, 'portal must load the receipt browser bundle');
-  assert.ok(receiptsScriptIndex < moneyScriptIndex, 'portal must load the receipt browser before the Money app');
-  assert.match(manifest, /id: 'portal\.receipts'/);
-  assert.match(manifest, /portalTabId: 'receipts'/);
-  assert.match(manifest, /moneyView:\{ default:'overview', values:\[[^\]]*'receipts'/);
-  assert.match(manifest, /receipts: \{ receipt:\{ history:'push' \} \}/);
-  // Money lists receipts in its ledger and opens each as its own receipt screen (GP-109), routed by `receipt`.
-  assert.match(moneyApp, /key\.startsWith\('receipt:'\) \? openReceiptViewer\(key\.slice\(8\)\)/);
-  assert.match(moneyApp, /state\.receiptViewer = \{ receiptId:\(\) => cleanText\(state\.receiptReview\?\.receipt\?\.id\), close:closeReceiptReview \}/);
-  assert.match(moneyApp, /routeReceipt\(id, 'replace'\)/);
-  assert.match(moneyApp, /backOrClose\?\.\(\['receipt'\], \{ receipt:null \}/);
-  assert.doesNotMatch(moneyApp, /function receiptsSection\(|data-money-receipts-browser/);
-  assert.match(receiptsApp, /Portal\.PhotoFeed\.mountProjectGallery/);
-  assert.match(receiptsApp, /\.rb-browser-global\{box-sizing:border-box;padding:12px\}/);
-  assert.match(receiptsApp, /root\.classList\.toggle\('rb-browser-global', scope === 'global'\)/);
-  assert.match(receiptsApp, /Portal\.navigation\?\.backOrClose\?\.\(\['receipt'\]/);
-  assert.match(receiptsApp, /onChange:\(nextReceipt\) => routePatch\(nextReceipt\.id, 'replace'\)/);
-});
-
 test('project Docs adapts document features into the shared media gallery', async () => {
   const docsApp = await readFile(path.join(publicRoot, 'libraries/apps/docs/project.js'), 'utf8');
   const mediaViewer = await readFile(path.join(publicRoot, 'libraries/markup/firstmate-markup.js'), 'utf8');
   const photoFeed = await readFile(path.join(publicRoot, 'libraries/apps/photos/feed.js'), 'utf8');
   const projectPhotos = await readFile(path.join(publicRoot, 'libraries/apps/photos/project.js'), 'utf8');
-  const receiptsApp = await readFile(path.join(publicRoot, 'libraries/apps/receipts/app.js'), 'utf8');
   assert.match(docsApp, /Portal\.PhotoFeed\.mountProjectGallery\(gallery,/);
   assert.match(docsApp, /renderThumbnail:documentThumbnailHtml/);
   assert.match(docsApp, /renderTileMeta:documentTileMeta/);
@@ -588,7 +501,6 @@ test('project Docs adapts document features into the shared media gallery', asyn
   assert.doesNotMatch(docsApp, /type="checkbox"[^>]*doc-category/);
   assert.match(photoFeed, /options\.includeReceipts === true \|\| !isReceiptMedia\(photo\)/);
   assert.match(projectPhotos, /filter\(\(photo\) => !isReceiptPhoto\(photo\)\)/);
-  assert.match(receiptsApp, /includeReceipts:true/);
 });
 
 test('project Photos owns and closes its focused viewer when the tab deactivates', async () => {
@@ -703,14 +615,11 @@ test('focused photos show immediate and persistent customer portal sharing feedb
 
 test('pay is configured through pay rules, not commission workspaces in Money or Scope Templates', async () => {
   const manifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
-  const moneyApp = await readFile(path.join(publicRoot, 'libraries/apps/money/project.js'), 'utf8');
   const settingsApp = await readFile(path.join(publicRoot, 'libraries/apps/settings/company.js'), 'utf8');
   const payrollApi = await readFile(path.join(publicRoot, 'libraries/payroll-api/payroll-api.js'), 'utf8');
   const moneyTerms = JSON.parse(await readFile(path.join(publicRoot, 'v1/config-library/snapshot/terminology_namespace/money.json'), 'utf8')).data;
-  assert.doesNotMatch(manifest, /moneyView:\{ default:'overview', values:\[[^\]]*'commissions'/);
   assert.doesNotMatch(manifest, /scopeTemplateView:\{ default:'details', values:\[[^\]]*'commissions'/);
   assert.match(manifest, /scopeTemplateView:\{ default:'details', values:\[[^\]]*'automations'[^\]]*'events'[^\]]*\], history:'push' \}/);
-  assert.doesNotMatch(moneyApp, /FirstMateProjectCommissions|state\.activeView === 'commissions'/);
   assert.doesNotMatch(settingsApp, /scope-editor-panel-commissions|readCommissionEditor|\['commissions','Commissions','fa-percent'\]/);
   assert.doesNotMatch(payrollApi, /projectPayees|commission/);
   for (const action of ['payroll.payRule.save', 'payroll.payPlan.save', 'payroll.paySetup.preview', 'payroll.paySetup.save', 'payroll.earnings.refresh', 'payroll.correction.decline']) assert.ok(payrollApi.includes(`'${action}'`), action);

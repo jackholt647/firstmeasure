@@ -75,12 +75,10 @@ When no `tab` is present, the portal opens the first visible app in the rendered
 sidebar order. App-level `defaultHome` hints do not override the top-level portal
 order.
 
-The project Money workspace uses `moneyView` for `overview`, `ledger`,
-`payments`, `invoices`, `recurring`, `expenses`, `receipts` and
-`take_payment`. Opening a receipt pushes `receipt`; next/previous receipt uses
-replace, and closing the viewer uses `backOrClose()`. The global Receipts tab
-uses the same `receipt` key. Invoice email confirmation and the generate form
-are transactional state and are not written to browser history.
+Financials, the company's tab and a project's alike, uses `financeView` (company only: `overview`, `in`, `out`, `jobs`),
+`financeList` (a list's view), `financeRecord` (`invoice:<id>`, what is open in the panel) and `financeNew` (the form that
+is open). Opening something pushes; stepping through a list with the arrows replaces. The addresses of the screens before
+GP-750 (`moneyView`, `financialView`, `invoice`, `receipt`) are read once and rewritten.
 
 The Scope Template editor uses `scopeTemplateView` for `details`, `boards`, `scheduling`, `developer`,
 `automations`, `todos`, `checklists`, `documents`, `materials`, `events`,

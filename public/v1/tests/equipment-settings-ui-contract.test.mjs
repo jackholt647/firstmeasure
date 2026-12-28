@@ -17,7 +17,7 @@ test('equipment exposes Fleet and Maintenance with Timeline parked without the t
   assert.match(views, /TIMELINE_ENABLED && capabilityOn/);
   assert.match(views, /id:'maintenance'/);
   assert.doesNotMatch(views, /id:'settings'/);
-  const equipmentManifest = manifest.slice(manifest.indexOf("id: 'portal.equipment'"), manifest.indexOf("id: 'portal.invoices'"));
+  const equipmentManifest = manifest.slice(manifest.indexOf("id: 'portal.equipment'"), manifest.indexOf("id: 'portal.financials'"));
   assert.doesNotMatch(equipmentManifest, /settingsTabId|settings\/equipment\.js/);
 });
 

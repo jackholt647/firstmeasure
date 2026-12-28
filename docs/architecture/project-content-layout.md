@@ -179,42 +179,10 @@ Pane weights are relative. `project-layout.js` rescales them to average 1 on eve
 
 Projects and Contacts share the [entity window shell](window-shell.md). Its optional persistent sidebar is declared by Contacts; Projects declare none and keep the content ownership above.
 
-## The Money tab
+## The Financials tab
 
-Money (`apps/money/project.js`, named Financials through `money.project_tab`) is one surface with no rail and no
-sub-tabs. Its header is the Docs and Photos one: the icon and **Money**, then Take a payment (the processor checkout,
-`FirstMatePaymentIntake` with `prepareCheckout`; see [payments](payments.md)), Upload receipts and Generate invoice,
-then Reports and Settings as icon buttons. There is no refresh control and no "updated" time. Under it the six project
-figures (revenue, collected, remaining, cost forecast, forecast profit, profit to date) are a row of tiles; Cost
-forecast opens the project's expense lists with their projected and actual costs.
-
-Generate invoice is the invoice document's own workflow (`wfl_invoice` over `tpl_invoice_default`, GP-104): the same
-one step (what to bill, other charges, dates, sales tax and its rate, paid in full, a note) and live preview as an
-invoice made in Docs, in a wide modal. Its draft is resolved by `POST /v1/payments/.../projects/:id/invoices/draft`
-(`documents/invoice-draft.ts`) and never saved; Generate makes the Finances invoice from it, with sales tax on the
-other charges only (`tax_base: "charges"`), as the document taxes them. Change the step's questions in the config
-library entry, not in the Money app. A workflow of one step shows no step list (`FMDocWorkflow`, `single-step`).
-
-The rest is one ledger. The payment schedule (and autopay, when the customer has a saved method) runs across its
-top. Below are every payment, refund, expense, invoice and receipt, searchable, filtered by type or expense
-category, sorted by any column, shown as a list (default) or tiles (remembered in this browser). Payments, refunds
-and expenses carry the running balance; invoices and receipts are records with their amounts and no balance.
-A receipt shows its thumbnail and opens in the shared receipt viewer, routed by `receipt`. Opening an entry shows
-it in a modal with what can be done to it (refund, reallocate, mark cleared, pay, remove, email, mark due, void,
-review and apply). Adding a payment or an expense is a modal from the ledger's own buttons.
-
-An expense category is the payable `kind`. Settings renames or hides the built-in four (`labor`, `material_order`,
-`reimbursement`, `other`) and adds the organization's own, saved as the `money_settings` branch module
-(`manage_projects` or `manage_company_settings`). A repeating expense is one payable per date through its end date
-(at most 36), linked by `metadata.recurrence_group_id`; each is paid or removed on its own, and Recurring is offered
-as a filter only when something recurs. Recurring billing comes from recurrence series and shows in the schedule.
-
-The old view names stay valid route values: `moneyView` `payments`, `expenses`, `invoices`, `receipts` and
-`recurring` select that ledger filter, `overview` and `ledger` show everything, `take_payment` opens Take a payment.
-Explanations are tooltips (`data-fm-tooltip`), never sentences on the page. Colours are the organization's brand
-(`--primary`); a status is only coloured when it needs attention. Modals are local to the tab and keep their own
-dimming (`data-fm-window-backdrop="off"`); Escape closes the topmost one only. Test:
-`public/v1/tests/navigation-contract.test.mjs` ("project Money is one ledger").
+Financials (`project.money`, `apps/finance`) is one page: what the job makes, and one list of everything it earns and
+spends. It is the same app, screens and forms as the company's Financials. Read [the Financials app](financials-app.md).
 
 ## Overview entry workflows and project trays
 

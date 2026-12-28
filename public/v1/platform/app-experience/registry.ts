@@ -128,9 +128,7 @@ const APP_SOURCE: AppSource[] = [
   // Every company document in one list, each opened in the document viewer (GP-69). In More apps, not pinned to the
   // left column (its manifest placement); global search opens documents here.
   tab("portal.documents", "Documents", "fa-file-signature", 41, { description: "Every document across the company: proposals, contracts, invoices and more, each opened in the document viewer.", capabilities: ["platform.documents"] }),
-  // GP-532: Invoices is a view of Financials; on its own it is no longer offered in More apps (links still open it).
-  tab("portal.invoices", "Invoices", "fa-file-invoice-dollar", 51, { terminology_key: "invoices.portal_tab", description: "Outstanding invoices, aging, projects that still need billing, and invoice sending.", capabilities: ["money.invoices"], default_visible: false, default_params: { invoicesView: "outstanding" }, launcher: false }),
-  tab("portal.financials", "Financials", "fa-chart-line", 52, { terminology_key: "financials.portal_tab", description: "Project profitability, revenue history, obligations, and cash flow forecasts.", capabilities: ["money.profitability"], default_visible: false, default_params: { financialView: "projects", financialGrain: "month" } }),
+  tab("portal.financials", "Financials", "fa-chart-line", 52, { terminology_key: "financials.portal_tab", description: "What you are owed, what you owe, and what each job makes.", capabilities: ["money.profitability"], default_visible: false, default_params: { financeView: "overview" } }),
   tab("portal.stats", "Stats", "fa-chart-column", 53, { terminology_key: "stats.portal_tab", description: "Sales and production statistics.", capabilities: ["apps.stats"] }),
   // docs/architecture/timesheets.md. Shown to everyone the organization has it for: a payroll manager approves
   // everyone's shifts here, someone with Today's time clock sees their own, and anyone else is told what it is for.
@@ -150,7 +148,6 @@ const APP_SOURCE: AppSource[] = [
   tab("portal.canvassing", "Canvassing", "fa-map-location-dot", 70, { terminology_key: "canvassing.portal_tab", description: "Canvassing maps and door-to-door activity.", capabilities: ["canvassing.app"] }),
   // Websites and the customer portal's pages are sections of Templates (switch apps.web_editor), not a tab of their own.
   tab("documents.studio", "Templates", "fa-pen-ruler", 72, { terminology_key: "document_engine.templates_tab", description: "Design the templates the company works from: documents, workflows, themes, marketing, websites, forms and the customer portal.", capabilities: ["documents.templates_studio"] }),
-  tab("portal.receipts", "Receipts", "fa-receipt", 76, { terminology_key: "receipts.portal_tab", description: "Upload job receipts.", capabilities: ["crew.receipts"], default_visible: false }),
   tab("portal.company_settings", "Settings", "fa-gear", 80, { terminology_key: "settings.portal_tab", description: "Company configuration, people and integrations.", launcher: false }),
   tab("portal.crew_overview", "Home", "fa-house", 10, {
     terminology_key: "crew.home_portal_tab", description: "Today's assigned work, overdue work, and shift controls.", capabilities: ["apps.crew"], default_visible: false, default_home: true,

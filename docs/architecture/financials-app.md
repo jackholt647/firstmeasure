@@ -55,12 +55,17 @@ Everything money does is a **record**, one shape, from one read (`financials/rec
 A type's `can` words are the actions of the same name (`record.<action>` below). The words `open`, `money in`, `owed`
 mean one thing each: owed = `open_cents` of records in state due, partial or overdue.
 
+Someone who asks to be paid back for a receipt (`crew.reimbursements`) is decided on that receipt: `reimburse_approve`
+(on the next pay run, or now), `reimburse_ask` (say what is missing) and `reimburse_decline` (give a reason).
+
 **Reads** (all `/v1/financials/organizations/:orgId/…`, access `view_financials`; branch scope applied on the server):
 
 - `GET records?project_id&direction&types&states&party&category&from&through&date_field=date|due&q&sort=date|due|amount|open|name&dir&limit&cursor&branch_id&format=csv`
   → `{ records, next_cursor, count, totals: { amount_cents, open_cents }, counts: { <state or type>: n } }`
-- `GET records/:id` → `{ record, lines, allocations, history, files, links }`: `lines` what it is made of;
-  `allocations` what paid it or what it paid; `history` `{ at, kind, by, note }`; `links` related records (short form).
+- `GET records/:id` → `{ record, lines, allocations, history, files, links }`. What it is made of is
+  `lines` `{ id, label, note, quantity, unit_cents, amount_cents, kind }`; `allocations` what paid it or what it paid,
+  `{ record_id, title, date, amount_cents, state }`; `history` `{ at, kind, by, note }`; `files` `{ id, name, url,
+  content_type }`; `links` related records, as list rows.
 - `GET summary?project_id&from&through&today&branch_id` → `{ figures, used, currency, settings }`.
   Company `figures`: `owed_cents overdue_cents to_pay_cents to_pay_overdue_cents cash_cents cash_projected_cents
   cash_projected_on profit_cents collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
@@ -68,7 +73,7 @@ mean one thing each: owed = `open_cents` of records in state due, partial or ove
   profit_cents profit_to_date_cents margin costs: [{ key, label, planned_cents, actual_cents }] next_due`.
 - `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`
   kinds: `overdue` `ready_to_invoice` `receipt_review` `receipt_no_project` `bill_due` `dispute` `payment_failed`
-  `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
+  `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
 - `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin }], next_cursor, count, totals }`
 - `GET cash-flow?…` (exists): the chart's series.
 
@@ -78,7 +83,7 @@ call it. The browser adds nothing up and never guesses: an unknown figure is sai
 
 **Views are data.** The choices above a list (Open, Overdue, To invoice, Payments, Payouts…) are config library entries
 of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.project`: title, icon, `filters` (the query above), columns, sort, order, and `used` (which
-`summary.used` flag it needs). A new view needs no release. Columns are declared in `list.js`.
+`summary.used` flag it needs), `group` (`month`, `party` or none) and `action` (`remind_all`, `invoice_all` or none). A new view needs no release. Columns are declared in `list.js`.
 
 ## Browser files: `public/libraries/apps/finance/`
 

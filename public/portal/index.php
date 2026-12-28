@@ -2634,7 +2634,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/photos/feed.js?v=<?= portalAssetVersion('../libraries/apps/photos/feed.js') ?>"></script>
   <script src="../libraries/camera-capture/camera-capture.js?v=<?= portalAssetVersion('../libraries/camera-capture/camera-capture.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
-  <script src="../libraries/apps/receipts/app.js?v=<?= portalAssetVersion('../libraries/apps/receipts/app.js') ?>"></script>
   <?php endif; ?>
   <script src="../libraries/apps/photos/project.js?v=<?= portalAssetVersion('../libraries/apps/photos/project.js') ?>"></script>
   <script src="../libraries/apps/docs/project.js?v=<?= portalAssetVersion('../libraries/apps/docs/project.js') ?>"></script>

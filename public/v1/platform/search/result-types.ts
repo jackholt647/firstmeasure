@@ -55,8 +55,8 @@ export const SEARCH_SOURCES: readonly SearchSource[] = Object.freeze([
   { id: "contact", type: "contact", capabilities: ["platform.contacts"] },
   { id: "equipment", type: "equipment", capabilities: ["apps.equipment"], app: "portal.equipment" },
   { id: "event", type: "event", capabilities: ["platform.scheduling"], app: "portal.scheduling" },
-  { id: "invoice", type: "document", capabilities: ["money.invoices"], app: "portal.invoices" },
-  { id: "receipt", type: "document", capabilities: ["crew.receipts"], app: "portal.receipts" },
+  { id: "invoice", type: "document", capabilities: ["money.invoices"], app: "portal.financials" },
+  { id: "receipt", type: "document", capabilities: ["crew.receipts"], app: "portal.financials" },
   { id: "document", type: "document", capabilities: ["documents.templates_studio"], app: "documents.studio" },
   // Every company document, opened in the company Documents app (GP-69).
   { id: "company_document", type: "document", capabilities: ["platform.documents"], app: "portal.documents" },

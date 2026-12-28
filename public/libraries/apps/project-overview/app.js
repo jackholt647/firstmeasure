@@ -506,7 +506,7 @@
       if (cash && cash.remaining > 0) return {
         about:'money', icon:'fa-hand-holding-dollar', title: T('next_collect', 'Collect {amount}', { amount: money(cash.remaining, cash.currency) }), tone:'attention',
         sub: facts.doneAt ? T('finished_on', 'Finished {when}', { when: inlineDay(facts.doneAt) }) : '',
-        primary: { act:'money', label: T('take_payment', 'Take payment'), icon:'fa-hand-holding-dollar', attrs:' data-po2-view="take_payment"' }
+        primary: { act:'money', label: T('take_payment', 'Take payment'), icon:'fa-hand-holding-dollar', attrs:' data-po2-view="payment"' }
       };
       return {
         icon:'fa-champagne-glasses', title: T('next_complete', 'Job complete'),
@@ -614,7 +614,7 @@
     const paid = cash.remaining <= 0;
     return tile({
       key:'money', tone:'green', iconName:'fa-dollar-sign', label,
-      act: !paid && facts.phase === 'done' ? 'money' : 'open', attrs: !paid && facts.phase === 'done' ? ' data-po2-view="take_payment"' : ' data-po2-tab="money"',
+      act: !paid && facts.phase === 'done' ? 'money' : 'open', attrs: !paid && facts.phase === 'done' ? ' data-po2-view="payment"' : ' data-po2-tab="money"',
       visual: ring(fraction, 'var(--primary,#d93025)', `${Math.round(fraction * 100)}%`),
       value: esc(money(cash.total, cash.currency)),
       sub: paid ? `<span class="po2-good">${esc(T('paid_in_full', 'Paid in full'))}</span>` : esc(T('to_collect', '{amount} to collect', { amount: money(cash.remaining, cash.currency) }))
@@ -1045,7 +1045,7 @@
 
   function moneyDialog(view){
     openTab('money');
-    window.Portal?.navigation?.push?.({ projectTab:'money', moneyView:view }, { ownedKeys:['projectTab', 'moneyView'] });
+    window.Portal?.navigation?.push?.({ projectTab:'money', financeNew:view }, { ownedKeys:['projectTab', 'financeNew'] });
   }
 
   // A proposal, not any document (GP-503): with one proposal template it starts at once; with several the person
