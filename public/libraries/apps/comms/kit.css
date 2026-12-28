@@ -283,7 +283,7 @@ a.ck-file:hover{border-color:var(--ck-line-2);background:var(--ck-hover)}
 /* ---- Menus and small windows ---- */
 .ck-pop{position:fixed;z-index:2147482000;min-width:220px;max-width:min(360px,calc(100vw - 16px));max-height:min(70vh,520px);padding:5px;border:1px solid var(--ck-line);border-radius:12px;background:var(--fm-elevated,var(--ck-surface));box-shadow:var(--fm-shadow-lg,0 14px 34px rgba(15,23,42,.16));overflow:auto;font-family:inherit;animation:ck-pop .15s var(--ck-ease)}
 .ck-pop.is-leaving{pointer-events:none;animation:ck-unpop .12s ease-in both}
-:is(.ck-menu,.ck-details)>:is(button,div,label){display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 10px;border-radius:8px;font-weight:600;font-size:13px;white-space:nowrap}
+:is(.ck-menu,.ck-details)>:is(button,div,label){display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 10px;border-radius:8px;font-weight:500;font-size:13px;white-space:nowrap}
 .ck-pop button:hover{background:var(--ck-hover)}
 .ck-pop>:is(button,div,label)>i:first-child{flex:none;width:17px;text-align:center;color:var(--ck-muted);font-size:13px}
 .ck-pop>:is(button,div)>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -362,6 +362,6 @@ a.ck-file:hover{border-color:var(--ck-line-2);background:var(--ck-hover)}
 .ck-set-chips button[aria-pressed=true]{border-color:var(--primary-readable,var(--primary,#d93025));background:color-mix(in srgb,var(--primary,#d93025) 9%,var(--fm-surface,#fff));color:var(--primary-readable,var(--primary,#d93025))}
 .ck-set :is(textarea,select){width:100%;padding:9px 11px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-size:13.5px}
 .ck-set textarea{min-height:84px;resize:vertical}
-.ck-set-address{display:flex;align-items:center;gap:8px;color:var(--fm-text-2,#344054)}
+.ck-set>.ck-set-address{display:flex;align-items:center;gap:8px;color:var(--fm-text-2,#344054)}
 .ck-set-address button{border:0;background:none;color:var(--fm-text-3,#667085);cursor:pointer;padding:6px;border-radius:6px}
 @media (pointer:coarse){.ck-set-chips button{min-height:40px}}

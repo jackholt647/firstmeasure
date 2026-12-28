@@ -722,7 +722,7 @@
       const node = document.createElement('div');
       node.className = 'ck-layer ck-call';
       node.innerHTML = `<header class="ck-head"><button type="button" class="ck-icon ck-back" data-back aria-label="${esc(t('kit_back', 'Back'))}">${fa('fa-chevron-left')}</button>${avatar(row?.name || '', 'call')}<span class="ck-head-who"><strong data-call-name>${esc(row?.name || t('kit_call', 'Call'))}</strong><small data-call-sub>${esc([addressLabel(row?.address), surface === 'project' ? '' : row?.project_title].filter(Boolean).join(' · '))}</small></span><span data-slot></span></header><div class="ck-call-body" data-call>${SKELETON}</div>`;
-      const slot = mountSlot(node, () => ({ channel:'call', status:'', owner:'', snoozed:false, phone:true, project:row?.project_id || '' }));
+      const slot = mountSlot(node, () => ({ channel:'call', status:'', owner:'', snoozed:false, phone:false, project:row?.project_id || '' }));
       let handle = null, gone = false;
       void calls().then((workspace) => {
         if (gone || !workspace?.mountCall) return;
@@ -994,6 +994,9 @@
     async function deliver(item){
       item.status = 'sending'; item.error = ''; item.created_at = item.created_at || new Date().toISOString();
       if (!pending.includes(item)) pending.push(item);
+      // Its row says so at once too; an internal note is not the conversation's last word.
+      const listed = !item.isNew && !item.note && rowFor(item.conversation);
+      if (listed) Object.assign(listed, { preview:item.channel === 'email' ? listed.preview : oneLine(item.text) || listed.preview, outbound:true, at:item.created_at });
       if (layer?.id === item.conversation) layer.paintMessages({ toEnd:true, smooth:true });
       paintRows();
       let sent;
