@@ -308,70 +308,22 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-entity-chip i{font-size:11px}
 
 /* ------------------------------------------------------------ editor page */
-.fmdx-editor-screen{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--fmdx-bg,#f8fafc);z-index:5}
 .fmdx-editor-top{flex:none;display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #e4e7ec;background:#fff;flex-wrap:wrap}
 .fmdx-editor-top .fmdx-doc-title-input{border:1px solid transparent;border-radius:9px;background:transparent;font:inherit;font-size:14px;font-weight:1000;color:#111827;padding:6px 9px;min-width:44px;width:auto;max-width:min(340px,38vw);field-sizing:content}
 .fmdx-editor-top .fmdx-doc-title-input:hover{border-color:#e4e7ec}
 .fmdx-editor-top .fmdx-doc-title-input:focus{outline:none;border-color:var(--fmdx-primary,#d93025);background:#fff}
 .fmdx-save-state{font-size:10.5px;font-weight:900;color:#98a2b3;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .fmdx-top-total b{font-size:14px;font-weight:1000;color:var(--fmdx-ink,#111827);white-space:nowrap;font-variant-numeric:tabular-nums}
-/* One header row: when the screen is narrow, actions keep their icon and
-   drop the label (each button carries a title). */
-.fmdx-editor-screen{container-type:inline-size;container-name:fmdx-screen}
-@container fmdx-screen (max-width:1240px){
-  /* "Back to steps" keeps its words: it is the way back from "Edit manually" (GP-169). */
-  .fmdx-editor-top .fmdx-btn.fmdx-btn:not(.primary):not([data-fmdx-mode-toggle]){font-size:0;gap:0;padding:0;width:36px}
-  .fmdx-editor-top .fmdx-btn.fmdx-btn:not(.primary):not([data-fmdx-mode-toggle]) i{font-size:13px}
-  .fmdx-editor-top .fmdx-mode-toggle button{font-size:0;gap:0}
-  .fmdx-editor-top .fmdx-mode-toggle button i{font-size:12px}
-  .fmdx-editor-top .fmdx-save-state{font-size:0;gap:0}
-  .fmdx-editor-top .fmdx-save-state i{font-size:11px}
-}
-@container fmdx-screen (max-width:760px){
-  .fmdx-editor-top .fmdx-btn.fmdx-btn.primary{font-size:0;gap:0;padding:0;width:38px}
-  .fmdx-editor-top .fmdx-btn.fmdx-btn.primary i{font-size:13px}
-  .fmdx-editor-top .fmdx-btn.fmdx-btn[data-fmdx-mode-toggle]{font-size:0;gap:0;padding:0;width:36px}
-  .fmdx-editor-top .fmdx-btn.fmdx-btn[data-fmdx-mode-toggle] i{font-size:13px}
-  .fmdx-editor-top .fmdx-doc-title-input{max-width:150px}
-}
-/* [Workflow | Editor] segmented mode toggle (unified document top bar) */
-.fmdx-mode-toggle{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--fmdx-line,#e4e7ec);border-radius:11px;background:#f2f4f8;padding:3px;flex:none}
-.fmdx-mode-toggle[hidden]{display:none}
-.fmdx-mode-toggle button{border:0;border-radius:8px;background:transparent;color:#5a6382;padding:6px 12px;font:inherit;font-size:11.5px;font-weight:1000;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;transition:background .12s ease,color .12s ease}
-.fmdx-mode-toggle button:hover{color:var(--primary-readable,var(--fmdx-primary,#d93025))}
-.fmdx-mode-toggle button.active{background:#fff;color:var(--primary-readable,var(--fmdx-primary,#d93025));box-shadow:0 1px 4px rgba(15,23,42,.14)}
+.fmdx-top-total{padding:0 6px}.fmdx-top-total:has(b:empty){display:none}
 .fmdx-save-state.dirty{color:#b54708}
 .fmdx-save-state.saving{color:var(--primary-readable,var(--fmdx-primary,#d93025))}
 .fmdx-save-state.saved{color:#137a45}
 .fmdx-save-state.error{color:#b42318}
-.platform-topbar-app-left .fmdx-editor-top{width:100%;min-width:0;padding:0;border:0;background:transparent;flex-wrap:nowrap}
-.platform-topbar-app-left .fmdx-editor-top .fmdx-doc-title-input{flex:0 1 auto}
-.fmdx-editor-main{flex:1;min-height:0;display:flex;align-items:stretch;position:relative}
-.fmdx-editor-canvas{flex:1;min-width:0;min-height:0;position:relative;overflow:hidden}
-/* While the Data drawer is open the editor's own inspector column yields its
-   width to the canvas — one right-hand surface at a time. */
-.fmdx-editor-screen.data-open .fmde-inspector{display:none!important}
-.fmdx-editor-canvas>*{height:100%}
-
-/* ------------------------------------------------------------- data panel */
-/* The Data panel is a docked side tray: it pushes the canvas viewport left
-   (flex sibling below the editor toolbar) instead of overlaying it, so the
-   document stays visually centered in the remaining space and never covers
-   the editor's own toolbar. The editor inspector still yields while open
-   (.data-open hides it) so there is one right-hand surface at a time. */
-.fmdx-data-panel{flex:0 0 380px;width:380px;min-width:0;border-left:1px solid #e4e7ec;background:#fff;display:flex;flex-direction:column;min-height:0}
-/* Docked below the editor's own toolbar row: project.js measures the mounted
-   .fmde-toolbar height and sets margin-top so the tray never covers the
-   zoom/page controls (recomputed on window resize; 0 when not found). */
-.fmdx-data-panel.below-toolbar{border-top:1px solid #e4e7ec}
-.fmdx-data-panel.collapsed{display:none}
-@media(max-width:980px){.fmdx-data-panel{position:absolute;right:0;top:0;bottom:0;z-index:30;box-shadow:-16px 0 34px rgba(15,23,42,.14);width:min(340px,88vw)}}
 .fmdx-data-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid #eef0f6}
 .fmdx-data-head strong{font-size:12px;font-weight:1000;text-transform:uppercase;letter-spacing:.06em;color:#4a5372;display:flex;align-items:center;gap:8px}
 .fmdx-data-body{flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:13px}
 .fmdx-data-foot{flex:none;padding:11px 14px;border-top:1px solid #eef0f6;display:flex;justify-content:flex-end;gap:8px;background:#fbfcfe}
 .fmdx-data-hint{font-size:10.5px;font-weight:800;color:#8a92ab;line-height:1.45}
-@media(max-width:980px){.fmdx-data-panel{position:absolute;right:0;top:0;bottom:0;z-index:8;box-shadow:-16px 0 34px rgba(15,23,42,.14);width:min(340px,88vw)}}
 
 /* ------------------------------------------------------------ scope items */
 .fmdx-scope-editor{border:1px solid #e4e7ec;border-radius:13px;background:#fbfcfe;display:flex;flex-direction:column;min-width:0;overflow:hidden}
@@ -880,10 +832,6 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-workflow-host{flex-direction:row;position:relative}
 .fmdx-wfrun-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 .fmdx-wfrun-main>.fmdw{flex:1;min-height:0}
-.fmdx-wfrun-agent{flex:0 0 330px;min-width:0;border-left:1px solid #e4e7ec;background:#fff;display:flex;flex-direction:column;min-height:0}
-.fmdx-wfrun-agent.collapsed{display:none}
-.fmdx-wfrun-agent>.fmda-panel{flex:1;min-height:0}
-@media(max-width:1200px){.fmdx-wfrun-agent{position:absolute;right:0;top:0;bottom:0;z-index:9;box-shadow:-16px 0 34px rgba(15,23,42,.14);width:min(340px,92vw)}}
 
 .fmdx-brand-kit{padding:12px 16px;box-sizing:border-box;max-width:1100px}.fmdx-brand-head{margin-bottom:8px}.fmdx-brand-head h2{font-size:18px}
 
@@ -1045,44 +993,13 @@ html[data-fm-doc-phone] .fmdx-menu-item i{width:20px;font-size:15px}
    so its own back and title row is at the top. The Docs tab's engine host turns
    fixed; the active panel's settled transform (translateY(0) scale(1)) would
    otherwise hold a fixed box inside the panel. Steps (workflow view) stay put. */
-html[data-fm-doc-phone] .r-preview-panel.active:has(> .r-tab-content > .r-tab-main > .fm-docs-wrap > [data-docs-engine-host]:not([hidden]) > .fmdx-shell > .fmdx-editor-screen:not(.workflow-view)){transform:none}
-html[data-fm-doc-phone] [data-docs-engine-host]:not([hidden]):has(> .fmdx-shell > .fmdx-editor-screen:not(.workflow-view)){position:fixed!important;inset:0!important;z-index:100!important}
-html[data-fm-doc-phone] [data-docs-engine-host] .fmdx-editor-screen:not(.workflow-view)>.fmdx-editor-top{padding-top:max(8px,env(safe-area-inset-top))}
+html[data-fm-doc-phone] .r-preview-panel.active:has(> .r-tab-content > .r-tab-main > .fm-docs-wrap > [data-docs-engine-host]:not([hidden]) > .fmdx-shell > .fmdx-doc-screen:not([data-view=steps])){transform:none}
+html[data-fm-doc-phone] [data-docs-engine-host]:not([hidden]):has(> .fmdx-shell > .fmdx-doc-screen:not([data-view=steps])){position:fixed!important;inset:0!important;z-index:100!important}
+html[data-fm-doc-phone] [data-docs-engine-host] > .fmdx-shell > .fmdx-doc-screen:not([data-view=steps]){padding-top:env(safe-area-inset-top)}
 
-/* The document's top bar: one row. Back, the title with its status, total and
-   save state beneath it, then Preview, Send and ⋯ (which holds Setup, Agent,
-   Theme, History, PDF, Present and Amend). */
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top{display:grid;grid-template-columns:auto auto auto minmax(0,auto) minmax(0,1fr) auto auto;grid-template-rows:auto auto;column-gap:0;row-gap:0;align-items:center;padding:8px 10px 8px 8px;flex-wrap:nowrap}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>[data-fmdx-back]{grid-column:1;grid-row:1/3;width:36px;height:36px;margin-right:8px;font-size:13px}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>.fmdx-doc-title-input{grid-column:2/6;grid-row:1;align-self:end;width:100%;max-width:100%;min-width:0;field-sizing:fixed;padding:1px 4px;border-radius:7px;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>.fmdx-chip{grid-row:2;align-self:start;justify-self:start;margin:2px 0 0 4px;padding:2px 7px;font-size:8.5px}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>.fmdx-chip.locked{grid-column:2}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>.fmdx-chip:not(.locked){grid-column:3}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>.fmdx-top-total{grid-column:4;grid-row:2;align-self:start;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:1px 0 0 7px;line-height:1.3}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>.fmdx-top-total b{font-size:11.5px;color:#475467}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>.fmdx-save-state{grid-column:5;grid-row:2;align-self:start;margin:3px 0 0 6px}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>[data-fmdx-mode-toggle]{grid-column:6;grid-row:1/3;margin-left:6px}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>.fmdx-doc-actions{grid-column:7;grid-row:1/3;flex-wrap:nowrap!important;gap:6px!important;margin-left:6px!important}
-html[data-fm-doc-phone] .fmdx-doc-actions>:is([data-fmdx-data-toggle],[data-fmdx-agent-btn],[data-fmdx-theme],[data-fmdx-history],[data-fmdx-pdf],[data-fmdx-present],[data-fmdx-amend]){display:none!important}
-html[data-fm-doc-phone] .fmdx-doc-actions .fmdx-btn.fmdx-btn{min-height:38px;border-radius:11px}
-html[data-fm-doc-phone] .fmdx-doc-actions .fmdx-btn.fmdx-btn-icon,html[data-fm-doc-phone] .fmdx-doc-actions .fmdx-btn.fmdx-btn-more{width:38px;padding:0;font-size:0}
-html[data-fm-doc-phone] .fmdx-doc-actions .fmdx-btn i{font-size:14px}
-html[data-fm-doc-phone] .fmdx-editor-top .fmdx-doc-actions .fmdx-btn.fmdx-btn.primary[data-fmdx-send]{width:auto;padding:0 13px;font-size:12.5px;gap:6px}
-/* With Back to steps showing as well, Send keeps its icon only. */
-html[data-fm-doc-phone] .fmdx-editor-top:has(>[data-fmdx-mode-toggle]:not([hidden])) .fmdx-doc-actions .fmdx-btn.fmdx-btn.primary[data-fmdx-send]{width:38px;padding:0;font-size:0}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top>[data-fmdx-mode-toggle]{width:38px;min-height:38px;padding:0;font-size:0;gap:0}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top:has(>[data-fmdx-mode-toggle]:not([hidden]))>.fmdx-doc-actions{gap:4px!important;margin-left:4px!important}
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top:has(>[data-fmdx-mode-toggle]:not([hidden])) :is([data-fmdx-mode-toggle],.fmdx-doc-actions .fmdx-btn.fmdx-btn){width:36px;min-height:36px}
-/* ...and the status keeps only its coloured dot, so the total stays whole. */
-html[data-fm-doc-phone] [data-fmdx-editor-screen]>.fmdx-editor-top:has(>[data-fmdx-mode-toggle]:not([hidden]))>.fmdx-chip:not(.locked){font-size:0;gap:0;padding:0;background:none;margin-top:6px}
 html[data-fm-doc-phone] .fmdx-doc-card{padding:6px 10px;overflow-x:auto}
 html[data-fm-doc-phone] .fmdx-doc-card-variants{flex-wrap:nowrap}
 
-/* Setup and Agent cover the page and close from their own tab row. */
-html[data-fm-doc-phone] .fmdx-data-panel,html[data-fm-doc-phone] .fmdx-wfrun-agent{position:absolute;inset:0;width:auto;z-index:60;border-left:0;box-shadow:none;animation:fmdx-slide-in .22s cubic-bezier(.2,.8,.2,1)}
-html[data-fm-doc-phone] .fmdx-data-panel.collapsed,html[data-fm-doc-phone] .fmdx-wfrun-agent.collapsed{display:none}
-html[data-fm-doc-phone] .fmdx-tray-tabs{align-items:center;padding:6px 8px 0}
-html[data-fm-doc-phone] .fmdx-tray-tab{padding:10px 12px;font-size:13px}
 html[data-fm-doc-phone] .fmdx-scope-row{grid-template-columns:minmax(0,1fr) 54px 40px 70px 30px 30px;gap:5px;padding:8px}
 
 /* Steps (doc-workflow runtime inside the document screen). */
@@ -1225,34 +1142,24 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-bottom{opacity:1;padding:14p
 html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-seg{height:22px}
 html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;font-family:var(--fm-body-font,system-ui),system-ui,sans-serif}
 @media (prefers-reduced-motion:reduce){
-  html[data-fm-doc-phone] .fmdx-modal,html[data-fm-doc-phone] .fmdx-modal-back,html[data-fm-doc-phone] .fmdx-menu,html[data-fm-doc-phone] .fmdx-data-panel,html[data-fm-doc-phone] .fmdx-wfrun-agent,html[data-fm-doc-phone] .fmdx-hist-detail,html[data-fm-doc-phone] .fmdw-foot-deliver .fmdw-btn,.fmdx-menu-scrim{animation:none}
+  html[data-fm-doc-phone] .fmdx-modal,html[data-fm-doc-phone] .fmdx-modal-back,html[data-fm-doc-phone] .fmdx-menu,html[data-fm-doc-phone] .fmdx-hist-detail,html[data-fm-doc-phone] .fmdw-foot-deliver .fmdw-btn,.fmdx-menu-scrim{animation:none}
   html[data-fm-doc-phone] .fmdx-modal-back>.fmdx-modal.fmdx-tray{animation:none;transition:none}
 }
-/* The agentic document viewer (GP-577): the document is the workspace's widget, beside the conversation. The workspace
-   sits in the screen under its top bar (GP-605) and takes the document's background: the editor's, or the viewer's grey
-   for a locked document, with the conversation recoloured to read on it. */
-.fmdx-agentic-viewer[hidden]{display:none!important}
-.fmdx-editor-screen>.fmdx-pb-host.fmdx-agentic-viewer{flex:1;height:auto;min-height:0;background:transparent}
-.fmdx-editor-screen.workflow-view>.fmdx-agentic-viewer{display:none}
-.fmdx-agentic-viewer>.fmaf{background:transparent}
-.fmdx-agentic-viewer .fmaf-ws .fma-ws-agent{background:transparent}
-.fmdx-agentic-viewer .fmaf-ws .fma-msg.assistant{background:var(--fm-surface,#fff)}
-.fmaf-pane.fmdx-viewer-pane{overflow:hidden;padding:0}
-.fmdx-viewer-pane>.fmdx-editor-main{height:100%}
-.fmdx-viewer-pane .fmde-root{--fmde-bg:var(--fmdx-bg,#f8fafc)}
-.fmdx-viewer-pane .fmde-canvas{background:var(--fmdx-bg,#f8fafc)}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer{background:var(--fmdx-stage,#525a66);color:#f2f4f7}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fma-msgs{scrollbar-color:rgba(255,255,255,.3) transparent}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-msg.assistant{background:rgba(255,255,255,.1);color:#fff;box-shadow:none}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fma-msg.assistant a{color:inherit;text-decoration:underline}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fma-msg.assistant code{background:rgba(255,255,255,.14);color:inherit}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fma-msg.assistant.failed{background:var(--fm-warning-soft,#fffaeb);color:#93370d}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-action{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.28);color:#f2f4f7}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-action:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.55);color:#fff}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-compose-shell{background:rgba(16,24,40,.28);border-color:rgba(255,255,255,.18);box-shadow:none}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-compose-shell:focus-within{border-color:rgba(255,255,255,.55)}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-compose-shell :is(textarea,button,i){color:#f2f4f7}
-.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-compose-shell textarea::placeholder{color:rgba(255,255,255,.62)}
+/* One document's screen (project.js drawDocScreen, GP-751): the workspace every visual editor has, filled by the editor, by
+   a locked document as the customer has it, or by its steps. */
+.fmdx-doc-screen{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--fm-bg,#f2f4f7);color:var(--fm-text,#101828)}
+.fmdx-doc-screen>*{flex:1;min-height:0}
+.fmdx-doc-view[hidden]{display:none}
+.fmdx-doc-view>.efr-bar{flex:none;padding-bottom:12px}
+.fmaf.is-phone .fmdx-doc-view>.efr-bar{padding:0}
+.fmdx-doc-steps{flex:1;min-height:0;display:flex;flex-direction:column;border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden;background:var(--fm-surface,#fff)}
+.fmdx-doc-locked{flex:1;min-height:0;position:relative;--fmdx-stage:transparent}
+.fmdx-doc-locked>*{height:100%}
+/* The document's data in the editor's settings panel. */
+.fmdx-details{display:flex;flex-direction:column;gap:14px;min-width:0}
+.fmdx-details [data-rich-json-toggle]{display:none}
+.fmdx-details-none{display:flex;align-items:center;gap:9px;padding:14px 2px;font-size:13px;font-weight:600;color:var(--fm-text-3,#667085)}
+.fmdx-theme-newer{padding:10px 12px;font-size:12.5px;line-height:1.4;color:var(--fm-text-2,#475467)}
 
 /* The theme workspace (studio.js renderThemeEditor): the agentic flow's open layout (`canvas`). The theme's name and
    save state are one row over the floating page, Publish at its end; without the agent, the same widgets under a bar of their own. */

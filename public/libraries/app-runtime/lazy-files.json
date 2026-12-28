@@ -11,13 +11,16 @@
   "libraries/doc-editor/firstmate-doc-editor.js",
   "libraries/doc-widgets/widget-previews.js",
   "libraries/doc-editor/sample-previews.js",
+  "libraries/doc-editor/document-values.js",
   "libraries/doc-editor/widget-tray.js",
   "libraries/doc-fields/variable-blocks.js",
   "libraries/doc-fields/doc-fields.js",
+  "libraries/doc-inline-edit/doc-inline-edit.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
   "libraries/apps/documents/presentation-editor.js",
   "libraries/doc-workflow/firstmate-workflow-editor.js",
+  "libraries/apps/documents/document-editor.js",
   "libraries/apps/documents/project.js",
   "libraries/apps/invoices/app.js",
   "libraries/apps/stats/app.js",
@@ -126,15 +129,24 @@
   "libraries/apps/crm/app.js": [
    "libraries/apps/automations/app.js"
   ],
+  "libraries/apps/documents/document-editor.js": [
+   "libraries/editor-frame/editor-frame.js",
+   "libraries/doc-editor/firstmate-doc-editor.js",
+   "libraries/doc-editor/document-values.js",
+   "libraries/doc-editor/widget-tray.js",
+   "libraries/doc-inline-edit/doc-inline-edit.js",
+   "libraries/visual-editor/firstmate-visual-editor.js",
+   "libraries/apps/documents/template-editor.js"
+  ],
   "libraries/apps/documents/presentation-editor.js": [
    "libraries/editor-frame/editor-frame.js",
    "libraries/doc-present/firstmate-presentation-editor.js"
   ],
   "libraries/apps/documents/project.js": [
-   "libraries/doc-agent/doc-agent.js",
-   "libraries/doc-editor/firstmate-doc-editor.js",
-   "libraries/visual-editor/firstmate-visual-editor.js",
-   "libraries/apps/documents/presentation-editor.js"
+   "libraries/editor-frame/editor-frame.js",
+   "libraries/doc-inline-edit/doc-inline-edit.js",
+   "libraries/apps/documents/presentation-editor.js",
+   "libraries/apps/documents/document-editor.js"
   ],
   "libraries/apps/documents/studio.js": [
    "libraries/editor-frame/editor-frame.js",
@@ -167,6 +179,9 @@
    "libraries/doc-agent/doc-agent.js",
    "libraries/doc-editor/firstmate-doc-editor.js",
    "libraries/visual-editor/firstmate-visual-editor.js"
+  ],
+  "libraries/doc-editor/document-values.js": [
+   "libraries/doc-editor/sample-previews.js"
   ],
   "libraries/doc-editor/firstmate-doc-editor.js": [
    "libraries/doc-editor/widget-tray.js",
@@ -251,6 +266,7 @@
   "libraries/apps/customer-portal/project.js",
   "libraries/apps/docs/project.js",
   "libraries/apps/documents/company.js",
+  "libraries/apps/documents/document-editor.js",
   "libraries/apps/documents/presentation-editor.js",
   "libraries/apps/documents/project.js",
   "libraries/apps/documents/studio.js",
@@ -356,11 +372,13 @@
   "libraries/date-time-picker/date-time-picker.js",
   "libraries/day-view/day-view.js",
   "libraries/doc-agent/doc-agent.js",
+  "libraries/doc-editor/document-values.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
   "libraries/doc-editor/sample-previews.js",
   "libraries/doc-editor/widget-tray.js",
   "libraries/doc-fields/doc-fields.js",
   "libraries/doc-fields/variable-blocks.js",
+  "libraries/doc-inline-edit/doc-inline-edit.js",
   "libraries/doc-model/firstmate-doc-model.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
   "libraries/doc-renderer/firstmate-doc-renderer.js",

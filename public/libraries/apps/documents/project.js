@@ -787,104 +787,6 @@
     return 0;
   }
 
-  // ------------------------------------------ commands → override ops (§4)
-  const OVERRIDE_OPS = ['doc.set', 'node.set', 'node.insert', 'node.remove', 'node.move', 'page.insert', 'page.remove', 'page.move', 'page.set'];
-
-  /**
-   * Map one editor command (contracts §4 command bus) onto override ops
-   * (contracts §3 / FMDocModel.OVERRIDE_OPS). Commands map ~1:1; anything the
-   * op vocabulary can't express (group/ungroup/unknown) falls back to a
-   * whole-pages doc.set snapshot of the editor's working document — heavy but
-   * always correct, and consecutive fallbacks collapse to a single op.
-   */
-  function commandToOps(cmd, editorHandle, workingDoc){
-    const command = objectValue(cmd);
-    const type = cleanText(command.type);
-    const nodeId = firstText(command.node_id, command.nodeId, command.id);
-    const prop = firstText(command.prop, command.path);
-    const pageId = firstText(command.page_id, command.pageId);
-    switch (type) {
-      case 'doc.set':
-        if (prop) return [{ op: 'doc.set', prop, value: clone(command.value) }];
-        break;
-      case 'node.set':
-        if (nodeId && prop) return [{ op: 'node.set', node_id: nodeId, prop, value: clone(command.value) }];
-        break;
-      case 'node.insert':
-        if (command.node) {
-          return [{
-            op: 'node.insert',
-            node: clone(command.node),
-            ...(firstText(command.parent_id, command.parentId) ? { parent_id: firstText(command.parent_id, command.parentId) } : {}),
-            ...(pageId ? { page_id: pageId } : {}),
-            ...(Number.isFinite(Number(command.index)) ? { index: Number(command.index) } : {})
-          }];
-        }
-        break;
-      case 'node.remove': {
-        const ids = arrayValue(command.node_ids || command.nodeIds || (nodeId ? [nodeId] : [])).map(cleanText).filter(Boolean);
-        if (ids.length) return ids.map((id) => ({ op: 'node.remove', node_id: id }));
-        break;
-      }
-      case 'node.move':
-        if (nodeId) {
-          return [{
-            op: 'node.move',
-            node_id: nodeId,
-            ...(firstText(command.parent_id, command.parentId) ? { parent_id: firstText(command.parent_id, command.parentId) } : {}),
-            ...(pageId ? { page_id: pageId } : {}),
-            ...(Number.isFinite(Number(command.index)) ? { index: Number(command.index) } : {}),
-            ...(command.frame ? { frame: clone(command.frame) } : {})
-          }];
-        }
-        break;
-      case 'node.reorder':
-        if (nodeId && command.z !== undefined) return [{ op: 'node.set', node_id: nodeId, prop: 'frame.z', value: Number(command.z) || 0 }];
-        break;
-      case 'text.edit': {
-        if (!nodeId) break;
-        let blocks = command.blocks;
-        if (blocks === undefined) {
-          const source = editorHandle?.getDocument?.() || workingDoc;
-          const found = source && window.FMDocModel?.findNode ? window.FMDocModel.findNode(source, nodeId) : null;
-          blocks = found ? objectValue(found.node.props).blocks : undefined;
-        }
-        if (blocks !== undefined) return [{ op: 'node.set', node_id: nodeId, prop: 'props.blocks', value: clone(blocks) }];
-        break;
-      }
-      case 'page.insert':
-        if (command.page) return [{ op: 'page.insert', page: clone(command.page), ...(Number.isFinite(Number(command.index)) ? { index: Number(command.index) } : {}) }];
-        break;
-      case 'page.remove':
-        if (pageId) return [{ op: 'page.remove', page_id: pageId }];
-        break;
-      case 'page.move':
-        if (pageId) return [{ op: 'page.move', page_id: pageId, index: Number(command.index) || 0 }];
-        break;
-      case 'page.set':
-        if (pageId && prop) return [{ op: 'page.set', page_id: pageId, prop, value: clone(command.value) }];
-        break;
-      default:
-        // The command may already be a raw override op.
-        if (OVERRIDE_OPS.includes(cleanText(command.op))) return [clone(command)];
-        break;
-    }
-    // Fallback: whole-tree snapshot from the editor's working document.
-    const doc = objectValue(editorHandle?.getDocument?.() || workingDoc);
-    if (Array.isArray(doc.pages)) return [{ op: 'doc.set', prop: 'pages', value: clone(doc.pages) }];
-    if (doc.root) return [{ op: 'doc.set', prop: 'root', value: clone(doc.root) }];
-    return [];
-  }
-
-  function sameSetTarget(a, b){
-    if (!a || !b || a.op !== b.op) return false;
-    if (a.op === 'node.set') return a.node_id === b.node_id && a.prop === b.prop;
-    if (a.op === 'page.set') return a.page_id === b.page_id && a.prop === b.prop;
-    if (a.op === 'doc.set') return a.prop === b.prop;
-    return false;
-  }
-
-  /** Collapse consecutive same-target set ops so the override log stays lean. */
   /**
    * A view made without a connection (docs/architecture/offline.md, "Documents"): the last resolved document
    * with the person's changes, where what the server computes is marked. Says so above the page.
@@ -906,16 +808,6 @@
     text.textContent = globalThis.PlatformLanguage?.text?.('shared', offline.made === true ? 'offline_document_made_note' : 'offline_document_view_note', english) ?? english;
     note.append(icon, text);
     return note;
-  }
-
-  function collapseOps(ops){
-    const out = [];
-    for (const op of arrayValue(ops)) {
-      if (!op) continue;
-      if (out.length && sameSetTarget(out[out.length - 1], op)) out[out.length - 1] = op;
-      else out.push(op);
-    }
-    return out;
   }
 
   // ---------------------------------------------------------- param fields
@@ -1027,6 +919,7 @@
     const write = (value) => {
       if (!hidden) return;
       hidden.value = value === null || value === undefined ? '' : JSON.stringify(value, null, 2);
+      hidden.dispatchEvent(new CustomEvent('fmdx:param', { bubbles: true }));
     };
     return { field, hidden, read, write };
   }
@@ -1363,17 +1256,10 @@
       doc: null,                      // current instance record
       resolved: null,                 // latest /resolve payload
       working: null,                  // { definition, fromTemplate } — overrides applied to the template
-      editorHandle: null,
-      workingDoc: null,               // latest editor document (dirty copy)
-      baseOverrides: [],              // overrides already persisted on the instance
-      pendingOps: [],                 // accumulated command→override ops not yet PATCHed
-      dirty: false,
-      saving: false,
-      saveTimer: 0,
-      saveFailures: 0,
-      saveState: 'idle',              // idle|dirty|saving|saved|error|conflict
-      // A phone opens documents on the page; the Data tray covers it, so it starts closed there.
-      dataPanelOpen: !isPhone(),
+      screen: null,                   // the open document's workspace: its view, editor and store (drawDocScreen)
+      leaving: null,                  // what the document just left is still saving
+      stepsSave: 'saved',             // how the steps' own save is going (setWorkflowSaveState)
+      readonlyViewer: null,
       previewCleanup: null,
       // workflow view (contracts §8)
       docWorkflow: null,              // { definition, state } for the open doc (null = none)
@@ -1383,14 +1269,10 @@
       previewLast: null,               // that resolve: the definition, scope and widget data the local preview starts from
       workflowFlushTimer: 0,
       workflowFlushing: null,
-      // unified document screen (one top bar for BOTH views)
-      docView: 'editor',              // 'editor' | 'workflow' — sub-mode of view 'editor'
-      editorLoaded: false,            // editor canvas resolved + mounted at least once
-      editorLoading: false,
-      workflowTouched: false,         // workflow wrote data since the editor last resolved
+      docView: 'editor',              // 'editor' | 'workflow' — sub-mode of view 'editor' (a locked document is 'editor' too)
       pieceCatalog: null,             // cached scope-template piece vocabulary
       pieceCatalogAll: null,          // every scope template, before the company's kinds of work filter it (GP-245)
-      cardTotalCents: null            // live total from the last resolve (rail doc card)
+      cardTotalCents: null            // live total from the last resolve
     };
 
     // ====================================================== back control
@@ -1404,8 +1286,8 @@
       for (let n = 0; n < count && !state.destroyed; n += 1) if (!pressBack()) break;
       syncBack();
     } }) || null;
-    // The layout editor goes back to the steps when "Back to steps" would (updateModeToggle).
-    const stepsBehindEditor = () => !!state.docWorkflow && !isReadOnlyStatus(state.doc?.status);
+    // "Edit manually" goes back to the steps it was opened from.
+    const stepsBehindEditor = () => !!state.docWorkflow && !state.backToBuilder && !isReadOnlyStatus(state.doc?.status);
     function docBackDepth(){
       if (state.view === 'proposal_builder') return 1;
       if (state.view !== 'editor') return 0;
@@ -2154,44 +2036,22 @@
      *  is missing (backend built in parallel) or nothing is attached. */
     async function loadDocWorkflow(){
       state.docWorkflow = null;
-      updateModeToggle();
+      syncBack();
       if (!state.doc?.id || typeof api()?.documents?.workflow !== 'function') return null;
       try {
         state.docWorkflow = normalizeWorkflowRecord(await api().documents.workflow(orgId(), state.doc.id));
       } catch (error) {
         state.docWorkflow = null; // 404/501 → no workflow, keep the old flow
       }
-      if (!state.destroyed) updateModeToggle();
+      if (!state.destroyed) syncBack();
       return state.docWorkflow;
-    }
-
-    /** [Workflow | Editor] segmented control in the unified top bar. The
-     *  workflow segment (and therefore the whole toggle) is hidden when the
-     *  instance has no attached workflow or is locked read-only. */
-    function updateModeToggle(){
-      syncBack();
-      const toggle = root.querySelector('[data-fmdx-mode-toggle]');
-      if (!toggle) return;
-      // A document with steps opens on them; this is the way back after "Edit manually".
-      toggle.hidden = !state.docWorkflow || isReadOnlyStatus(state.doc?.status) || state.docView !== 'editor';
     }
 
     // Debounced write-through: params.* accumulate into one PATCH, outputs.*
     // go through recordOutput (falling back to a PATCH on older backends).
     function setWorkflowSaveState(mode){
-      // The unified top bar has ONE save-state element shared by both views.
-      const el = root.querySelector('[data-fmdx-save-state]');
-      if (!el) return;
-      const map = {
-        idle: ['', ''],
-        dirty: ['dirty', 'Unsaved changes'],
-        saving: ['saving', 'Saving…'],
-        saved: ['saved', 'Saved'],
-        error: ['error', 'Save failed — retrying']
-      };
-      const [cls, text] = map[mode] || map.idle;
-      el.className = `fmdx-save-state ${cls}`;
-      el.innerHTML = text ? `<i class="fas ${mode === 'saving' ? 'fa-circle-notch fa-spin' : (mode === 'saved' ? 'fa-check' : 'fa-circle')}"></i> ${esc(text)}` : '';
+      state.stepsSave = { dirty: 'unsaved', saving: 'saving', error: 'retrying' }[mode] || 'saved';
+      headStore.emit();
     }
 
     function queueWorkflowWrite(path, value){
@@ -2202,7 +2062,6 @@
         if (res.document) state.doc = res.document;
         return true;
       });
-      state.workflowTouched = true; // editor view must re-resolve on switch
       if (target.startsWith('outputs.')) state.workflowWrites.outputs[target.slice('outputs.'.length)] = clone(value);
       else {
         state.workflowWrites.params[target.replace(/^params\./, '')] = clone(value);
@@ -2648,81 +2507,6 @@
       state.workflowFlushTimer = 0;
       try { state.workflowHandle?.destroy?.(); } catch (e) {}
       state.workflowHandle = null;
-      destroyWfRunAgent();
-    }
-
-    // ── Copilot beside the running workflow (internal audience only) ──
-    function destroyWfRunAgent(){
-      try { state.wfRunAgent?.destroy?.(); } catch (e) {}
-      state.wfRunAgent = null;
-    }
-
-    function setWfRunAgentOpen(open){
-      state.wfAgentOpen = !!open;
-      const aside = root.querySelector('[data-fmdx-wfrun-agent]');
-      root.querySelector('[data-fmdx-agent-btn]')?.classList.toggle('active', state.wfAgentOpen && state.docView === 'workflow');
-      if (!aside) return;
-      aside.classList.toggle('collapsed', !state.wfAgentOpen);
-      if (state.wfAgentOpen && !state.wfRunAgent) mountWfRunAgent(aside);
-    }
-
-    /** The copilot needs the working DocModel; workflow-first entry never
-     *  loads it, so warm the same resolve + template path lazily. */
-    async function ensureAgentWorkingDefinition(){
-      if (state.workingDoc || objectValue(state.working).definition) return;
-      try {
-        if (!Object.keys(objectValue(state.resolved)).length) {
-          const resolvedRes = await api().documents.resolve(orgId(), state.doc.id);
-          state.resolved = objectValue(resolvedRes);
-        }
-        state.working = await instanceWorkingDefinition();
-      } catch (error) {
-        console.warn('Could not load the working definition for the copilot', error);
-      }
-    }
-
-    async function mountWfRunAgent(host){
-      destroyWfRunAgent();
-      if (!window.FMDocAgentPanel?.create) {
-        host.innerHTML = `<div class="fmdx-state" style="margin:14px"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_b81cd219469c9b","The document copilot library is not loaded.") ?? "The document copilot library is not loaded.")}</span></div>`;
-        return;
-      }
-      await ensureAgentWorkingDefinition();
-      if (state.destroyed || !host.isConnected) return;
-      state.wfRunAgent = window.FMDocAgentPanel.create(host, {
-        orgId: orgId(),
-        subjectId: firstText(state.doc?.id),
-        title: (globalThis.PlatformLanguage?.text("documents","m_ec99d1d510fb3c","Document copilot") ?? "Document copilot"),
-        placeholder: (globalThis.PlatformLanguage?.text("documents","m_a6794f2378bc40","Describe the change…") ?? "Describe the change…"),
-        welcome: 'I can edit this document while you walk through the workflow — wording, layout, sections — and the live preview updates as I go.',
-        suggestions: [
-          'Rewrite the intro paragraph to be warmer',
-          'Add a page with our workmanship warranty',
-          'Make the totals section more prominent'
-        ],
-        getInput: () => ({
-          mode: 'document',
-          subject: {
-            id: firstText(state.doc?.id),
-            name: firstText(state.doc?.title),
-            status: cleanText(state.doc?.status) || 'draft',
-            document_type: cleanText(state.doc?.document_type) || 'generic'
-          },
-          definition: objectValue(state.workingDoc || state.editorHandle?.getDocument?.() || objectValue(state.working).definition)
-        }),
-        onAction: (action) => {
-          if (cleanText(objectValue(action).type) !== 'document.set_definition') return;
-          if (isReadOnlyStatus(state.doc?.status)) return;
-          const docModel = clone(objectValue(objectValue(action).document));
-          if (!arrayValue(docModel.pages).length && !docModel.root) return;
-          applyAgentDocument(docModel);
-          // The stepper's live preview resolves server-side — wait for the
-          // override autosave so the agent's edit is actually in the resolve.
-          flushAutosave().then(() => {
-            try { state.workflowHandle?.refreshPreview?.(); } catch (e) {}
-          }).catch(() => {});
-        }
-      });
     }
 
     /**
@@ -2760,19 +2544,20 @@
       }
     }
 
-    /** Mounts the stepper runtime into the unified screen's workflow host.
-     *  Anything missing (runtime, record, host) falls back to editor view. */
+    /** The steps in their view of the document screen. Without their runtime the document opens in its editor. */
     async function mountWorkflowHost(){
+      const screen = state.screen;
+      if (screen) screen.mounting = true;
+      const [runtime] = await Promise.all([ensureWorkflowRuntime(), state.leaving]);
+      if (screen) screen.mounting = false;
+      if (state.destroyed || state.view !== 'editor' || state.screen !== screen) return;
       const doc = objectValue(state.doc);
       const record = state.docWorkflow;
-      const runtime = await ensureWorkflowRuntime();
-      if (state.destroyed || state.view !== 'editor') return;
-      const host = root.querySelector('[data-fmdx-wfrun-main]') || root.querySelector('[data-fmdx-workflow-host]');
+      const host = root.querySelector('[data-fmdx-wfrun-main]');
       if (!runtime || !record || !host || !doc.id) {
+        if (state.docView !== 'workflow') return;
         state.docView = 'editor';
-        updateModeToggle();
-        syncDocViewVisibility();
-        if (!state.editorLoaded) loadEditorView();
+        drawDocView();
         return;
       }
       destroyWorkflowView();
@@ -2798,7 +2583,7 @@
           // Announced with the opened workflow, so a guide can play the first time a kind of document is built.
           document: { id: doc.id, type: cleanText(doc.document_type) },
           onWrite: (path, value) => queueWorkflowWrite(path, value),
-          onStepState: (stepState) => { persistWorkflowStepState(stepState); syncDeliverableButtons(objectValue(stepState).ready); syncBack(); if (embedded) embed.onWorkflowStep?.(stepState); },
+          onStepState: (stepState) => { persistWorkflowStepState(stepState); syncBack(); if (embedded) embed.onWorkflowStep?.(stepState); },
           labels: { finish: 'Send' },
           // Finishing the workflow means the document is ready to go out —
           // open the Send flow directly (the editor stays one toggle away).
@@ -2825,96 +2610,38 @@
           // top bar, Previous on the first step back to the setup; FM-614).
           ...(embedded ? objectValue(embed.workflowOptions) : {})
         });
-        if (state.wfAgentOpen) setWfRunAgentOpen(true);
         syncBack();
       } catch (error) {
         console.warn('Workflow runtime mount failed — falling back to the editor', error);
         destroyWorkflowView();
         state.docView = 'editor';
-        updateModeToggle();
-        syncDocViewVisibility();
-        if (!state.editorLoaded) loadEditorView();
+        drawDocView();
       }
-    }
-
-    /** Switch the unified screen between the Workflow stepper and the Editor
-     *  canvas WITHOUT recreating the inactive surface: both hosts stay in the
-     *  DOM; pending writes flush on every switch; the editor re-resolves only
-     *  when the workflow actually wrote data since it last resolved. */
-    async function setDocView(view){
-      const next = view === 'workflow' ? 'workflow' : 'editor';
-      if (state.view !== 'editor' || state.docView === next) return;
-      if (next === 'workflow' && !state.docWorkflow) return;
-      state.docView = next;
-      updateModeToggle();
-      syncDocViewVisibility();
-      if (next === 'editor') {
-        await flushWorkflowWrites();
-        if (!state.editorLoaded) {
-          await loadEditorView();
-        } else if (state.workflowTouched) {
-          state.workflowTouched = false;
-          await refreshResolvedEditor();
-          renderDataPanel();
-        } else {
-          setTimeout(() => { try { state.editorHandle?.zoom?.('fit-width'); } catch (e) {} }, 60);
-        }
-      } else {
-        await flushAutosave();
-        destroyEditor();
-        state.editorLoaded = false;
-        state.editorLoading = false;
-        if (!state.workflowHandle) {
-          await mountWorkflowHost();
-        } else {
-          // Editor-side data saves live on state.doc — hand the stepper the
-          // fresh values without restarting it (step position preserved).
-          try {
-            state.workflowHandle.refresh({
-              params: clone(objectValue(state.doc?.params)),
-              outputs: clone(objectValue(state.doc?.outputs))
-            });
-          } catch (e) { /* the stepper keeps its local copy */ }
-        }
-      }
-    }
-
-    /** Flush BOTH write paths (editor override autosave + workflow param/
-     *  output queue) — used before Preview/PDF/Send/Theme so those actions
-     *  always operate on the latest data regardless of the active view. */
-    async function flushAllWrites(){
-      try { await flushAutosave(); } catch (e) { /* retried by autosave */ }
-      try { await flushWorkflowWrites(); } catch (e) { /* retried by queue */ }
     }
 
     /**
-     * The document screen before there is a document: its top bar and an
+     * The document screen before there is a document: its name and an
      * opening state, shown the instant a template is picked. openDocScreen
      * replaces it; cancel() goes back to the list.
      */
     function showOpeningScreen(title){
-      closeAgenticViewer();
+      closeDocWorkspace();
       state.openingDoc = true;
       setEditorFocus(true);
       syncDetailsTrayHold();
       root.innerHTML = `
         <div class="fmdx-shell">
-          <div class="fmdx-editor-screen workflow-view" data-fmdx-opening>
-            <header class="fmdx-editor-top">
-              <button type="button" class="fmdx-icon-btn" disabled><i class="fas fa-arrow-left"></i></button>
-              <strong class="fmdx-doc-title-input" style="border-color:transparent">${esc(firstText(title, 'New document'))}</strong>
-              ${statusChip('draft')}
-            </header>
-            <div class="fmdx-state" style="margin:64px auto"><div class="fmdx-spinner"></div><strong>Opening\u2026</strong></div>
+          <div class="fmdx-doc-screen" data-fmdx-opening data-view="steps">
+            <div class="fmdx-state" style="margin:auto"><div class="fmdx-spinner"></div><strong>${esc(firstText(title, 'New document'))}</strong></div>
           </div>
         </div>`;
       if (embedded) embed.onDocScreen?.();
       return { cancel(){ const shown = state.openingDoc && !!root.querySelector('[data-fmdx-opening]'); state.openingDoc = false; syncDetailsTrayHold(); if (!shown) return; setEditorFocus(false); render(); } };
     }
 
-    /** Entry: open the unified document screen (one top bar for both views). */
+    /** Entry: open the document screen on its steps. */
     function openWorkflowView(docRecord, workflowRecord){
-      return openDocScreen(docRecord, { view: 'workflow', workflow: workflowRecord || state.docWorkflow });
+      return openDocScreen(docRecord, { workflow: workflowRecord || state.docWorkflow });
     }
 
     // ================================================== the proposal builder
@@ -3314,9 +3041,7 @@
      */
     async function openProposalBuilder(docRecord, workflowRecord, flowId = PROPOSAL_FLOW_ID, options = {}){
       state.builderFlowId = cleanText(flowId) || PROPOSAL_FLOW_ID;
-      closeAgenticViewer();
-      destroyWorkflowView();
-      destroyEditor();
+      closeDocWorkspace();
       setEditorFocus(true);
       state.openingDoc = false;
       state.view = 'proposal_builder';
@@ -3390,9 +3115,7 @@
      * builder, chained (agent.next) into Generate Proposal on a new draft of the proposal template it set up.
      */
     async function openAgenticSetup(flowId = 'documents_setup'){
-      closeAgenticViewer();
-      destroyWorkflowView();
-      destroyEditor();
+      closeDocWorkspace();
       setEditorFocus(true);
       state.openingDoc = false;
       state.view = 'proposal_builder';
@@ -3601,9 +3324,7 @@
     /** Generate Invoice (GP-390) full screen in this tab, as the builder; false when the player is not there. */
     async function openInvoiceFlow(){
       if (!projectId()) return false;
-      closeAgenticViewer();
-      destroyWorkflowView();
-      destroyEditor();
+      closeDocWorkspace();
       setEditorFocus(true);
       state.openingDoc = false;
       state.view = 'proposal_builder';
@@ -4364,8 +4085,6 @@
         state.forcedFullscreen = false;
         if (overlay?.classList?.contains('fullscreen')) toggleBtn?.click();
       }
-      // Re-fit the canvas once the slide/expand transition settles.
-      if (active) setTimeout(() => { try { state.editorHandle?.zoom?.('fit-width'); } catch (e) {} }, 620);
     }
 
     // Building a document is a flow that needs the window's width (GP-100): from the moment a picked kind starts opening
@@ -4388,12 +4107,100 @@
       }
     }
 
-    /** One document screen shell for BOTH views. options:
-     *  { view: 'editor'|'workflow', workflow?: {definition,state} } */
+    // ================================================= the document screen
+    /*
+     * One document, in the workspace every visual editor has (GP-751; docs/architecture/visual-editors.md, "One
+     * document"): the conversation about it on the left (`flow_template/document_view`, the agent's side in
+     * documents/viewer-flow.ts) and the document on the right, under one row. The document is one of three views:
+     *   editor  the editor its template has (document-editor.js), its values typed where they show
+     *   steps   the workflow it is being built with, the conversation closed until it is asked for
+     *   locked  signed or closed: as the customer has it
+     * The steps stay mounted behind the editor, so "Edit manually" comes back to the step it was opened from.
+     */
+    const VIEWER_FLOW_ID = 'document_view';
+    const dw = (key, fallback, vars) => {
+      let value = globalThis.PlatformLanguage?.text('documents', key, fallback, vars) ?? fallback;
+      for (const [name, replacement] of Object.entries(vars || {})) value = String(value).replace(`{${name}}`, String(replacement));
+      return value;
+    };
+    const docLocked = () => isReadOnlyStatus(state.doc?.status);
+    const docViewKind = () => (state.docView === 'workflow' ? 'steps' : docLocked() ? 'locked' : 'editor');
+    const ownFrame = () => embedded && embed.focus === false;
+    /** The conversation beside it: not in a host's own frame, nor under a phone's steps, which end in their own buttons. */
+    const docAgentWanted = () => !ownFrame() && !(phoneWorkflow() && docViewKind() === 'steps')
+      && window.Portal?.can?.('apps.assistant') !== false && assistantOnForFlows() && (docLocked() || capabilityEnabled('documents.agent'));
+
+    /** Its name, note and save where the editor is not open: the steps, a locked document. */
+    const headStore = {
+      kind: 'document', failed: '', error: '', listeners: new Set(),
+      get record(){ return state.doc; },
+      get loaded(){ return docViewKind() !== 'locked'; },
+      saver: { get state(){ return state.stepsSave || 'saved'; }, settle: async () => {} },
+      subscribe(fn){ headStore.listeners.add(fn); return () => headStore.listeners.delete(fn); },
+      emit(){ headStore.listeners.forEach((fn) => fn()); },
+      retry: () => flushWorkflowWrites(),
+      refresh: async () => {},
+      async rename(title){
+        const res = await api().documents.patch(orgId(), state.doc.id, { title });
+        state.doc = { ...state.doc, ...objectValue(res.document || res.doc) };
+      }
+    };
+
+    /** What a change here reaches, or why there is none; and where the document stands, once it is more than a draft. */
+    function docNote(){
+      const doc = objectValue(state.doc), progress = firstText(window.FMDocModel?.documentProgress?.(doc), doc.status, 'draft').toLowerCase();
+      const label = STATUS_LABELS[progress] || STATUS_LABELS[cleanText(doc.status).toLowerCase()] || STATUS_LABELS.draft;
+      const only = dw('document_only', 'This document only');
+      switch (docViewKind()) {
+        case 'locked': return { icon: 'fa-lock', label, tip: isAmendableStatus(doc.status) ? dw('document_locked_amend', 'Locked. Amend it with a change order to change something.') : dw('document_locked_tip', 'Locked. It can no longer be changed.') };
+        case 'steps': return { icon: 'fa-file-lines', label, tip: label };
+        default: return { icon: 'fa-file-lines', label: progress === 'draft' ? only : `${label} · ${only}`, tip: dw('document_only_tip', 'You are editing this document. Its template and other documents stay as they are.') };
+      }
+    }
+    /** The head's buttons, the main one last. */
+    function docActions(){
+      const kind = docViewKind(), doc = objectValue(state.doc);
+      const send = { id: 'send', label: dw('m_c23a056552a09f', 'Send'), icon: 'fa-paper-plane', primary: true, run: async () => { await flushAllWrites(); openSendModal(state.doc); } };
+      if (kind === 'locked') return [isAmendableStatus(doc.status)
+        ? { id: 'amend', label: dw('document_amend', 'Amend'), tip: dw('document_amend_tip', 'Start a change order for this document'), icon: 'fa-file-medical', primary: true, run: () => amendToChangeOrder(state.doc) } : send];
+      const preview = { id: 'preview', label: dw('m_afff48796c3165', 'Preview'), icon: 'fa-eye', run: async () => {
+        // The steps' own preview beside them; a phone has no room for it, so it opens full screen.
+        if (kind === 'steps' && !isPhone() && state.workflowHandle?.togglePreview?.()) return;
+        await flushAllWrites(); openPreview(state.doc);
+      } };
+      // Present and Send are the last step's own buttons while on the steps.
+      if (kind === 'steps') return [preview];
+      // On a desktop the editor has Preview beside Doc and Visual.
+      return [{ ...preview, hidden: !isPhone() },
+        { id: 'present', label: dw('document_present', 'Present'), tip: dw('document_present_tip', 'Present this to the customer'), icon: 'fa-chalkboard-user', hidden: state.canPresent !== true, run: () => openPresentation() }, send];
+    }
+    /** What is used less, in the row's menu. */
+    function docMenu(){
+      const doc = objectValue(state.doc), open = !docLocked();
+      const deck = open && state.canPresent && docViewKind() === 'editor';
+      return [
+        ...(docViewKind() === 'steps' ? [{ label: dw('m_e352b4d5acce2e', 'Theme'), icon: 'fa-palette', run: () => void openThemeMenu() }] : []),
+        ...(api()?.revisions ? [{ label: dw('m_3fe33cd11f8a29', 'History'), icon: 'fa-clock-rotate-left', run: () => void openHistoryMenu() }] : []),
+        { label: dw('m_4944e59816b60a', 'Download PDF'), icon: 'fa-download', run: async () => { await flushAllWrites(); downloadPdf(state.doc, null); } },
+        { label: dw('document_duplicate', 'Duplicate'), icon: 'fa-copy', run: async () => { await flushAllWrites(); await duplicateDoc(state.doc, null); } },
+        ...(open && cleanText(doc.document_type).toLowerCase() === 'proposal' && isMultiOptionDoc(doc, objectValue(doc.params)) ? [{ label: dw('document_add_option', 'Add an option'), icon: 'fa-layer-group', run: () => void addVariant() }] : []),
+        ...(deck && window.FMPresentationEditorHost ? [{ label: dw('document_edit_presentation', 'Edit presentation'), icon: 'fa-pen-ruler', run: () => editPresentation(objectValue(objectValue(state.presentOptions).presentation).module_id) }] : []),
+        ...(deck ? [{ label: dw('document_send_presentation', 'Email the presentation'), icon: 'fa-envelope-open-text', run: () => void sendPresentation() }] : [])
+      ];
+    }
+    function loadPresentOptions(){
+      const id = cleanText(state.doc?.id);
+      presentationOptions(id).then((options) => {
+        if (state.destroyed || cleanText(state.doc?.id) !== id) return;
+        state.presentOptions = objectValue(options);
+        state.canPresent = canPresent(options);
+        state.screen?.editor?.head()?.draw();
+      });
+    }
+
+    /** Opens a document. options: { workflow: { definition, state }, manual: straight into the editor }. */
     async function openDocScreen(docRecord, options = {}){
-      closeAgenticViewer();
-      destroyWorkflowView();
-      destroyEditor();
+      closeDocWorkspace();
       setEditorFocus(true);
       state.openingDoc = false;
       state.view = 'editor';
@@ -4403,246 +4210,301 @@
       else if (state.returnTo?.docId && state.returnTo.docId !== cleanText(state.doc.id)) state.returnTo = null;
       const record = objectValue(options.workflow);
       state.docWorkflow = arrayValue(objectValue(record.definition).steps).length ? record : null;
-      // A document that has steps always opens on them, at the step it was
-      // left on; the editor is "Edit manually" on the last step. A locked
-      // document has nothing left to step through.
-      const stepsFirst = () => !!state.docWorkflow && options.manual !== true && !isReadOnlyStatus(state.doc?.status);
-      // The record usually says whether it has steps, so the right surface
-      // shows at once instead of after the workflow has been fetched.
-      const expectsSteps = !!firstText(objectValue(state.doc.workflow_ref).workflow_id) && options.manual !== true && !isReadOnlyStatus(state.doc?.status);
+      // A document that has steps always opens on them, at the step it was left on; the editor is "Edit manually" on the
+      // last step. A locked document has nothing left to step through.
+      const stepsFirst = () => !!state.docWorkflow && options.manual !== true && !docLocked();
+      // The record usually says whether it has steps, so the right view shows before they are fetched.
+      const expectsSteps = !!firstText(objectValue(state.doc.workflow_ref).workflow_id) && options.manual !== true && !docLocked();
       state.docView = stepsFirst() || expectsSteps ? 'workflow' : 'editor';
       if (state.docView === 'workflow') state.flowDocIds.add(cleanText(state.doc.id));
       syncDetailsTrayHold();
-      state.canPresent = false;
-      state.presentOptions = null;
-      state.resolved = null;
-      state.working = null;
-      state.workingDoc = null;
-      state.dirty = false;
-      state.baseOverrides = [];
-      state.pendingOps = [];
-      state.saveFailures = 0;
-      state.saveState = 'idle';
-      state.forceScopeSection = false;
-      state.editorLoaded = false;
-      state.editorLoading = false;
-      state.workflowTouched = false;
-      state.workflowWrites = { params: {}, outputs: {} };
-      state.cardTotalCents = null;
-      state.cardTotalWaits = false;
-      // Viewing a document (not its steps, nor the editor Generate Proposal's Edit manually opened) has the agent in it.
-      state.viewerWanted = state.docView === 'editor' && options.manual !== true && agenticViewerWanted();
-      renderDocScreen();
+      Object.assign(state, { canPresent: false, presentOptions: null, resolved: null, working: null, forceScopeSection: false, stepsSave: 'saved', workflowWrites: { params: {}, outputs: {} }, cardTotalCents: null, cardTotalWaits: false });
+      const opened = cleanText(state.doc.id);
+      // Fetched beside the document, not after it.
+      if (state.docView === 'workflow') { ensureWorkflowRuntime(); loadCatalog(); }
+      drawDocScreen();
       syncBack();
-      if (state.viewerWanted) attachAgenticViewer();
-      // Attach the instance's workflow when the caller didn't hand one over
-      // (silent — reveals the [Workflow | Editor] toggle when found).
-      if (!state.docWorkflow) {
-        const opened = state.doc.id;
-        const waiting = root.querySelector('[data-fmdx-wfrun-main]');
-        if (waiting && state.docView === 'workflow') waiting.innerHTML = '<div class="fmdx-state" style="margin:48px auto"><div class="fmdx-spinner"></div><strong>Opening\u2026</strong></div>';
-        ensureWorkflowRuntime(); // fetched alongside the workflow, not after it
-        await loadDocWorkflow();
-        if (state.destroyed || state.view !== 'editor' || state.doc?.id !== opened) return;
-        const next = stepsFirst() ? 'workflow' : 'editor';
-        if (next !== state.docView) {
-          state.docView = next;
-          if (next === 'workflow') { state.flowDocIds.add(cleanText(opened)); syncDetailsTrayHold(); }
-          if (waiting) waiting.innerHTML = '';
-          updateModeToggle();
-          syncDocViewVisibility();
-        }
-      }
-      if (state.docView === 'workflow') {
-        mountWorkflowHost();
-        loadCatalog(); // warm the catalog for the editor switch
-      } else {
-        loadEditorView();
-      }
+      if (state.docWorkflow) return;
+      await loadDocWorkflow();
+      if (state.destroyed || state.view !== 'editor' || cleanText(state.doc?.id) !== opened) return;
+      if (stepsFirst()) { state.flowDocIds.add(opened); state.docView = 'workflow'; syncDetailsTrayHold(); }
+      else if (state.docView === 'workflow') state.docView = 'editor';
+      drawDocView();
     }
 
     function openEditor(docRecord){
       // A draft an agentic flow made or edited opens in that flow, in its conversation (GP-331, metadata.agentic_flow_id).
       const doc = objectValue(docRecord), flowId = cleanText(objectValue(doc.metadata).agentic_flow_id);
       if (flowId && doc.id && !isReadOnlyStatus(doc.status) && window.Portal?.can?.('apps.assistant') !== false) return openProposalBuilder(doc, null, flowId);
-      return openDocScreen(docRecord, { view: 'editor' });
+      return openDocScreen(docRecord);
     }
 
-    /*
-     * The agentic document viewer (GP-577, Jack): a document opened to look at is a workspace like Generate Proposal's,
-     * the conversation about it on the left, on when it opens, and the document (the viewer or the editor) on the right
-     * as the flow's `preview` widget (`flow_template/document_view`, the agent's side in documents/viewer-flow.ts). The
-     * screen's top bar (title, History, Send) stays above both, across the whole width (GP-605, Jack): the workspace sits
-     * in the screen under it, on the document's own background (the viewer's grey for a locked one). The screen draws in
-     * the tab at once; when the player is ready its body moves into the widget, so nothing waits for the conversation. The project window's Agent button
-     * (registered with PlatformAssistant.dock.host, project-trays.js) turns the conversation off and on, and the screen
-     * has no Agent button of its own (GP-611, Jack): the window's own agent never slides over the document. Phones (their agent bar), a host's own frame and organizations without the assistant keep
-     * the plain screen, as does a document whose flow cannot open.
-     */
-    const VIEWER_FLOW_ID = 'document_view';
-    function agenticViewerWanted(){
-      return !(embedded && embed.focus === false) && !phoneWorkflow() && !state.backToBuilder
-        && window.Portal?.can?.('apps.assistant') !== false && assistantOnForFlows();
-    }
-    function attachAgenticViewer(){
-      const docId = cleanText(state.doc?.id);
-      if (!docId) return;
-      const token = state.viewerToken = (state.viewerToken || 0) + 1;
-      const current = () => token === state.viewerToken && !state.destroyed && state.view === 'editor' && cleanText(state.doc?.id) === docId;
-      loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open, FLOWS_VERSION).then((ready) => {
-        if (!ready || !current()) return;
-        ensureProposalBuilderStyles();
-        const host = document.createElement('div');
-        host.className = 'fmdx-pb-host fmdx-agentic-viewer';
-        host.dataset.fmdxAgenticViewer = '';
-        host.hidden = true;
-        const viewer = { host, docId, flow: null, pane: null, release: null };
-        state.viewer = viewer;
-        if (!placeAgenticViewer(viewer)) root.append(host);
-        // The document screen's body is the widget: moved in as it is (its viewer or editor stays mounted), drawn there after.
-        const screen = {
-          size: 'large',
-          mount(el){
-            el.classList.add('fmdx-viewer-pane');
-            viewer.pane = el;
-            if (!placeAgenticViewer(viewer)) renderDocScreen();
-            host.hidden = false;
-            syncViewerChat();
-            return { refresh: () => reloadViewedDocument(), destroy(){ if (viewer.pane === el) viewer.pane = null; } };
-          }
-        };
-        try {
-          viewer.flow = window.FirstMateAgenticFlow.open(host, {
-            orgId: orgId(),
-            flowId: VIEWER_FLOW_ID,
-            header: false,
-            open: 'preview',
-            title: firstText(state.doc?.title, 'Document'),
-            subject: { document_id: docId },
-            // Send is the builder's (the dialog drawn in place; Cancel comes back to the document).
-            widgets: { preview: screen, send: proposalWidgets(docId).send },
-            getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}) }),
-            files: [{ label: 'Document viewer agent (server)', path: 'public/v1/documents/viewer-flow.ts' }, { label: 'Document editing tools (server)', path: 'public/v1/documents/editing-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
-            // The agent changed the document: the open screen reads it again.
-            onReply: (message) => { if (arrayValue(objectValue(message?.data).changes).length && state.viewer === viewer) void reloadViewedDocument(); },
-            onClose: () => { if (state.viewer === viewer) closeAgenticViewer({ keep: true }); }
-          });
-        } catch (error) {
-          console.warn('The agentic document viewer could not open; the document stays as it is', error);
-          closeAgenticViewer({ keep: true });
-          return;
-        }
-        viewer.release = window.PlatformAssistant?.dock?.host?.(host, { isOpen: () => !host.hidden && !!viewer.flow && !viewer.flow.chatHidden, toggle: () => setViewerChat(!!viewer.flow?.chatHidden) }) || null;
+    /** The workspace around the open document, from nothing. */
+    function drawDocScreen(){
+      closeDocWorkspace();
+      if (embedded) embed.onDocScreen?.();
+      root.innerHTML = '<div class="fmdx-shell"><div class="fmdx-doc-screen" data-fmdx-doc-screen></div></div>';
+      const host = root.querySelector('[data-fmdx-doc-screen]');
+      const EF = window.FirstMateEditorFrame;
+      if (!EF || !window.FirstMateDocumentEditor) {
+        host.innerHTML = `<div class="fmdx-state" style="margin:64px auto"><i class="fas fa-triangle-exclamation"></i><strong>${esc(dw('m_804ccab73a4f98', 'Couldn’t open this document'))}</strong></div>`;
+        return;
+      }
+      const screen = state.screen = { host, agent: docAgentWanted(), kind: '', el: null, frame: {}, head: null, store: null, editor: null, steps: null, workspace: null };
+      const mine = () => state.screen === screen && !state.destroyed;
+      EF.workspace(host, {
+        orgId: orgId(), kind: 'document', flowId: VIEWER_FLOW_ID, agent: screen.agent, subject: { document_id: cleanText(state.doc?.id) },
+        back: { label: dw('document_back', 'Back'), run: () => { if (mine()) leaveDocView(); } },
+        widget: { id: 'preview', label: () => dw('document_widget', 'Document'), mount(el, frame){
+          screen.el = el; screen.frame = frame;
+          drawDocView();
+          return { refresh(){}, destroy(){ if (screen.el === el) { void unmountDocView(screen); dropSteps(screen); screen.el = null; } } };
+        } },
+        // The agent offers to send it: the same dialog as the Send button, over the document.
+        widgets: { send: { mount(){
+          const open = () => setTimeout(() => { if (!mine()) return; screen.workspace?.flow?.show?.('preview'); void flushAllWrites().then(() => { if (mine()) openSendModal(state.doc); }); }, 0);
+          open();
+          return { refresh: open, destroy(){} };
+        } } },
+        context: () => ({ ...(projectId() ? { projectId: projectId() } : {}), ...objectValue(screen.editor?.showing()) }),
+        // The agent reads the document as it is saved.
+        onTurn: (phase) => { if (phase === 'sent') void flushAllWrites(); },
+        onReply: () => { if (mine()) void docChangedElsewhere(); },
+        redraw: () => { if (mine()) void flushAllWrites().finally(() => { if (mine()) drawDocScreen(); }); }
+      }).then((workspace) => {
+        screen.workspace = workspace;
+        if (!mine()) { workspace.close(); return; }
+        syncDocConversation();
       });
     }
-    /**
-     * The workspace in the document screen, under its top bar (GP-605), and the screen's body in the preview widget once
-     * it is drawn. False when there is no screen to go in.
-     */
-    function placeAgenticViewer(viewer){
-      const body = root.querySelector('[data-fmdx-editor-screen] > [data-fmdx-editor-body]');
-      if (!body) return false;
-      body.before(viewer.host);
-      if (viewer.pane) viewer.pane.replaceChildren(body);
-      return true;
-    }
-    /** Ends the viewer's workspace; `keep` (still on this document) puts its screen's body back under the top bar as it is. */
-    function closeAgenticViewer({ keep = false } = {}){
-      state.viewerToken = (state.viewerToken || 0) + 1;
-      const viewer = state.viewer;
-      if (!viewer) return;
-      state.viewer = null;
-      const body = viewer.pane?.querySelector(':scope > [data-fmdx-editor-body]');
-      if (keep && body && viewer.host.isConnected && state.view === 'editor' && !state.destroyed) { state.viewerWanted = false; viewer.host.replaceWith(body); renderDocScreen(); }
-      // Leaving the document: its screen goes with the workspace, as it did when the whole screen was the widget.
-      else if (body) viewer.host.closest('.fmdx-shell')?.remove();
-      try { viewer.release?.(); } catch (e) {}
-      try { viewer.flow?.close?.(); } catch (e) {}
-      viewer.host.remove();
-      syncViewerChat();
-    }
-    /** The conversation on (true) or off; the window's Agent button follows. */
-    function setViewerChat(open){
-      state.viewer?.flow?.setChatHidden?.(!open);
-      syncViewerChat();
-      // The document is laid out again for the width it now has.
-      setTimeout(() => { try { state.editorHandle?.zoom?.('fit-width'); } catch (e) {} }, 320);
-    }
-    function syncViewerChat(){
-      window.dispatchEvent(new CustomEvent('fm:project-trays:tabs'));
-    }
-    /** After the agent changed the open document: the screen shows it as it is now (not over unsaved edits of its own). */
-    async function reloadViewedDocument(){
-      const docId = cleanText(state.doc?.id);
-      const same = () => !state.destroyed && state.view === 'editor' && state.docView === 'editor' && state.editorLoaded && cleanText(state.doc?.id) === docId && !state.dirty && !arrayValue(state.pendingOps).length;
-      if (!docId || !same()) return;
-      try {
-        const fresh = objectValue(await freshDoc(docId));
-        if (!same()) return;
-        if (fresh.id) state.doc = { ...state.doc, ...fresh };
-        renderDocScreen();
-        await refreshResolvedEditor();
-      } catch (error) { console.warn('The document could not be read again after the agent changed it', error); }
+    /** The steps need the width: the conversation is closed on them, until the top bar's button opens it. */
+    function syncDocConversation(){
+      const flow = state.screen?.workspace?.flow;
+      if (!flow || phoneWorkflow()) return;
+      const steps = docViewKind() === 'steps';
+      if (steps !== flow.chatHidden) flow.setChatHidden(steps);
+      window.PlatformAssistant?.dock?.syncButton?.();
     }
 
-    /** Resolve + mount the editor canvas into the unified screen (lazy: only
-     *  runs when the editor view is first shown). */
-    async function loadEditorView(){
-      if (state.editorLoading || !state.doc?.id) return;
-      state.editorLoading = true;
+    /** The view the document is in now; the same one is only brought up to date. */
+    function drawDocView(){
+      syncBack();
+      const screen = state.screen;
+      if (!screen || state.view !== 'editor' || state.destroyed) return;
+      const kind = docViewKind();
+      // Another view with (or without) the conversation is another workspace: a phone's steps have none.
+      if (screen.kind && screen.kind !== kind && screen.agent !== docAgentWanted()) { drawDocScreen(); return; }
+      if (!screen.el) return;
+      if (screen.kind !== kind) {
+        void unmountDocView(screen);
+        screen.kind = kind;
+        screen.host.dataset.view = kind;
+        if (kind === 'steps') mountSteps(screen); else if (kind === 'locked') void mountLocked(screen); else mountDocEditor(screen);
+        syncDocConversation();
+      }
+      headStore.emit();
+      screen.editor?.head()?.draw();
+      renderDocCard();
+      if (kind === 'steps' && state.docWorkflow && !state.workflowHandle && !screen.mounting) void mountWorkflowHost();
+    }
+    const renderDocScreen = () => { if (state.screen) drawDocView(); else drawDocScreen(); };
+
+    function docView(screen){
+      const view = document.createElement('div');
+      view.className = 'fmdx-doc-view efr-fill';
+      screen.el.append(view);
+      return view;
+    }
+    /** The row over the steps or a locked document. */
+    function viewHead(screen, view, tools){
+      screen.head = window.FirstMateDocumentEditor.headOf(headStore, { start: screen.frame.start, title: screen.frame.title, onHead: screen.frame.onHead, locked: () => docViewKind() === 'locked', note: docNote, actions: docActions, menu: docMenu });
+      return screen.head.row(view, tools ? { tools } : {});
+    }
+    /** Takes the view off the screen; resolves when what it had is saved. The steps stay, hidden. */
+    function unmountDocView(screen){
+      screen.kind = '';
+      screen.head?.destroy(); screen.head = null;
+      try { state.readonlyViewer?.destroy?.(); } catch (e) {}
+      state.readonlyViewer = null;
+      const { editor, store } = screen;
+      screen.editor = null; screen.store = null;
+      editor?.destroy();
+      const last = store ? Promise.resolve(store.destroy()).catch((error) => console.warn('The document was not saved', error)) : Promise.resolve();
+      screen.view?.remove(); screen.view = null;
+      if (screen.steps) { screen.steps.hidden = true; screen.steps.querySelector(':scope>.efr-bar')?.remove(); }
+      return last;
+    }
+    function dropSteps(screen){ destroyWorkflowView(); screen.steps?.remove(); screen.steps = null; }
+
+    function mountSteps(screen){
+      if (!screen.steps) {
+        screen.steps = docView(screen);
+        screen.steps.innerHTML = `<div class="fmdx-doc-steps efr-under"><div class="fmdx-doc-card-row" data-fmdx-doc-card-row hidden><div class="fmdx-doc-card" data-fmdx-doc-card></div></div>
+          <div class="fmdx-workflow-host" data-fmdx-workflow-host><div class="fmdx-wfrun-main" data-fmdx-wfrun-main><div class="fmdx-state" style="margin:48px auto"><div class="fmdx-spinner"></div><strong>${esc(dw('m_b86508131600f7', 'Opening document'))}</strong></div></div></div></div>`;
+      }
+      screen.steps.hidden = false;
+      viewHead(screen, screen.steps, (host) => { host.innerHTML = `<span class="fmdx-top-total" title="${esc(dw('m_9403c7637d4905', 'Total'))}"><b data-card-total></b></span>`; });
+    }
+
+    /** A signed or closed document, as the customer has it. */
+    async function mountLocked(screen){
+      const view = screen.view = docView(screen), doc = state.doc;
+      viewHead(screen, view);
+      const canvas = document.createElement('div');
+      canvas.className = 'fmdx-doc-locked efr-under';
+      canvas.dataset.fmdxCanvas = '';
+      canvas.innerHTML = `<div class="fmdx-state" style="margin:64px auto"><div class="fmdx-spinner"></div><strong>${esc(dw('m_b86508131600f7', 'Opening document'))}</strong></div>`;
+      view.append(canvas);
+      const shown = () => screen.view === view && cleanText(state.doc?.id) === cleanText(doc?.id);
       try {
-        await loadCatalog();
-        const [detailRes, resolvedRes] = await Promise.all([
-          api().documents.get(orgId(), state.doc.id),
-          api().documents.resolve(orgId(), state.doc.id)
-        ]);
-        if (state.destroyed || state.view !== 'editor') return;
-        const detail = objectValue(detailRes.document || detailRes.doc || detailRes);
-        if (detail.id) state.doc = { ...state.doc, ...detail };
-        state.resolved = objectValue(resolvedRes);
+        const [detail, resolved] = await Promise.all([api().documents.get(orgId(), doc.id), api().documents.resolve(orgId(), doc.id), loadCatalog()]);
+        if (!shown()) return;
+        state.doc = { ...state.doc, ...objectValue(detail.document || detail.doc || detail) };
+        state.resolved = objectValue(resolved);
         captureResolvedTotal(state.resolved);
-        state.baseOverrides = arrayValue(state.doc.overrides).map((op) => clone(op));
-        state.working = isReadOnlyStatus(state.doc.status) ? null : await instanceWorkingDefinition();
-        if (state.destroyed || state.view !== 'editor') return;
-        state.editorLoaded = true;
-        state.workflowTouched = false;
-        renderDocScreen();
-        mountEditorCanvas();
-        renderDataPanel();
+        headStore.emit();
+        mountReadOnlyCanvas(canvas);
       } catch (error) {
-        if (state.destroyed) return;
-        const canvas = root.querySelector('[data-fmdx-canvas]');
-        if (canvas) canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-cloud-bolt"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_804ccab73a4f98","Couldn’t open this document") ?? "Couldn’t open this document")}</strong><span>${String(esc(errorMessage(error, '')))}</span></div>`;
-      } finally {
-        state.editorLoading = false;
+        if (shown()) canvas.innerHTML = `<div class="fmdx-state" style="margin:64px auto"><i class="fas fa-cloud-bolt"></i><strong>${esc(dw('m_804ccab73a4f98', 'Couldn’t open this document'))}</strong><span>${esc(errorMessage(error, 'The document could not be loaded.'))}</span></div>`;
       }
     }
 
-    /** Working definition for the editor: the instance's overrides applied to
-     * its template version (never binding-resolved — the editor previews
-     * bindings live through resolveScope). Falls back to the server-resolved
-     * copy when the template can't be fetched, with bound values baked in. */
-    async function instanceWorkingDefinition(){
-      const ref = objectValue(state.doc?.template_ref);
-      const FM = window.FMDocModel;
-      if (firstText(ref.template_id) && FM?.applyOverrides) {
-        try {
-          let version = Number(ref.version || 0);
-          if (!version) {
-            const detail = await api().templates.get(orgId(), ref.template_id);
-            version = Number(objectValue(detail.template || detail).current_version || 0);
-          }
-          const definition = await templateDefinition({ id: ref.template_id, current_version: version });
-          if (definition) {
-            const applied = FM.applyOverrides(definition, arrayValue(state.doc.overrides));
-            return { definition: applied.document, fromTemplate: true };
-          }
-        } catch (error) {
-          console.warn('Template definition unavailable — editing the resolved copy', error);
+    /** Where the open document lives, for its editor. */
+    function documentIo(id){
+      const recordOf = (res) => objectValue(res?.document || res?.doc || res);
+      const resolve = () => api().documents.resolve(orgId(), id, { trace: true }).then(objectValue);
+      return {
+        orgId: orgId(), id, kind: 'document',
+        catalog: loadCatalog,
+        async load(){
+          // What was just answered in the steps is part of it.
+          await Promise.all([flushWorkflowWrites(), state.leaving]);
+          const [record, answer] = await Promise.all([api().documents.get(orgId(), id).then(recordOf), resolve(), loadCatalog()]);
+          // A draft follows its template's current version (documents/service.ts templateDefinitionFor): the server says which.
+          // Without a connection its answer is the last one with the edits applied, so the version read then is used.
+          const template = objectValue(answer.template_definition).pages ? answer.template_definition : await templateOf(record);
+          if (!template) throw new Error(dw('document_template_missing', 'The template it was made from could not be loaded.'));
+          const type = arrayValue(state.catalog?.types).find((entry) => cleanText(entry.id) === cleanText(record.document_type));
+          return { record, template, answer, defaultThemeId: firstText(objectValue(type).default_theme_id, 'thm_margin') };
+        },
+        get: () => api().documents.get(orgId(), id).then(recordOf),
+        patch: (body) => api().documents.patch(orgId(), id, body).then(recordOf),
+        resolve,
+        write: (writes) => api().documents.editAsSent(orgId(), id, { writes }),
+        onRecord(record){
+          if (cleanText(state.doc?.id) !== id) return;
+          const was = docLocked();
+          state.doc = { ...state.doc, ...record };
+          // Signed or closed meanwhile: it is shown as it is now, locked.
+          if (docLocked() !== was) setTimeout(() => { if (cleanText(state.doc?.id) === id) drawDocView(); }, 0);
+        },
+        onAnswer(answer){ if (cleanText(state.doc?.id) === id) { state.resolved = answer; captureResolvedTotal(answer); } }
+      };
+    }
+    async function templateOf(record){
+      const ref = objectValue(record.template_ref);
+      if (!firstText(ref.template_id)) return null;
+      const version = Number(ref.version || 0) || Number(objectValue(await api().templates.get(orgId(), ref.template_id).then((res) => res.template || res)).current_version || 0);
+      return templateDefinition({ id: ref.template_id, current_version: version });
+    }
+
+    function mountDocEditor(screen){
+      const view = screen.view = docView(screen), DE = window.FirstMateDocumentEditor, id = cleanText(state.doc?.id);
+      view.dataset.fmdxCanvas = '';
+      const store = screen.store = DE.store(documentIo(id));
+      const showing = () => screen.store === store && !state.destroyed;
+      const policy = () => editPolicyFor(store.template);
+      screen.editor = DE.mount(view, {
+        store,
+        ...screen.frame,
+        padded: !screen.agent,
+        head: () => ({ actions: docActions, menu: docMenu, note: docNote }),
+        // Who may change a template's layout may change this document's; anyone else its words and values.
+        get designer(){ return policy().unlock.allowed === true; },
+        get editPolicy(){ return policy(); },
+        paramDefs: instanceParamDefs,
+        details: { title: dw('document_details', 'Details'), render: (body) => mountDetails(body, store) },
+        upload: { ownerType: 'document', ownerId: id, collection: 'documents' },
+        media: mediaBridge(),
+        onDictate: () => transcribeDocumentDictation(orgId(), state.doc?.title),
+        onRequestData: (kind, cb) => { if (kind === 'scope_items') openPricebookPicker({ onDone: (items) => cb?.(items) }); },
+        // Tools ▸ Compare reads the document's history; the History panel is this app's.
+        versionsApi: api()?.revisions ? {
+          list: async () => ({ checkpoints: arrayValue(objectValue(await api().revisions.list(orgId(), id)).revisions).map((row) => ({ id: String(row.seq), name: cleanText(row.label) || `#${row.seq}`, reason: row.cut, created_at: row.created_at, created_by: row.actor_name })) }),
+          get: async (seq) => ({ definition: objectValue(await api().revisions.get(orgId(), id, seq)).definition }),
+          create: (body) => api().revisions.mark(orgId(), id, { label: cleanText(objectValue(body).name) }),
+          diff: async (a, b) => ({ diff: objectValue(objectValue(objectValue(await api().revisions.diff(orgId(), id, a, b)).diff).content) })
+        } : null,
+        collab: api()?.collab ? { actor: objectValue(window.Portal?.util?.currentActor?.()), connect: (handlers) => api().collab.connect(id, handlers, orgId()) } : null,
+        documentActions: {
+          versions: () => void openHistoryMenu(),
+          download: async ({ format = 'pdf', document: definition } = {}) => { await flushAllWrites(); if (format === 'pdf') downloadPdf(state.doc, null); else downloadDocumentData(definition || store.document(), format, state.doc?.title); }
+        },
+        onThemes: offerNewestStyle,
+        onReady(editor){
+          const note = offlineViewNote(state.resolved);
+          if (note) view.prepend(note);
+          playPhoneEditorTour();
+          // A double click on the lines opens where they are added and taken off.
+          view.addEventListener('dblclick', () => { if (selectedLineItemsNode(editor)) openLineItems(); });
         }
-      }
-      const resolvedDefinition = clone(objectValue(state.resolved).resolved_definition);
-      return { definition: resolvedDefinition, fromTemplate: false };
+      });
+      store.subscribe((reason) => { if (reason === 'template' && showing()) { void unmountDocView(screen).then(() => { if (state.screen === screen) drawDocView(); }); } });
+      loadPresentOptions();
+    }
+
+    /** Changed by the assistant or outside this screen: what is shown is brought up to date, what is typed here kept. */
+    async function docChangedElsewhere(){
+      const screen = state.screen, id = cleanText(state.doc?.id);
+      const same = () => state.screen === screen && !!screen && cleanText(state.doc?.id) === id;
+      if (!same()) return;
+      try {
+        if (screen.store) { await screen.store.refresh(); return; }
+        const before = state.doc, fresh = objectValue(await freshDoc(id));
+        if (!same() || Number(fresh.revision || 0) === Number(before.revision || 0)) return;
+        if (state.workflowHandle) {
+          try { state.workflowHandle.refresh({ params: clone(objectValue(fresh.params)), outputs: clone(objectValue(fresh.outputs)) }); state.workflowHandle.refreshPreview?.(); } catch (e) { /* the steps keep what they have */ }
+        }
+        drawDocView();
+      } catch (error) { console.warn('The document could not be read again', error); }
+    }
+
+    /** The way back from what is open: "Edit manually" returns to the steps, anything else leaves the document. */
+    function leaveDocView(){
+      if (state.docView === 'editor' && stepsBehindEditor() && !state.backToBuilder) { void setDocView('workflow'); return; }
+      closeDocScreen();
+    }
+
+    /** From the steps to the editor ("Edit manually") and back. */
+    async function setDocView(view){
+      const next = view === 'workflow' ? 'workflow' : 'editor';
+      if (state.view !== 'editor' || state.docView === next) return;
+      if (next === 'workflow' && !state.docWorkflow) return;
+      const store = state.screen?.store;
+      const saved = store ? state.leaving = store.flush().catch(() => null) : null;
+      state.docView = next;
+      drawDocView();
+      if (!saved) return;
+      await saved;
+      // What was typed on the page is what the steps ask for too: they get it without starting again.
+      try { state.workflowHandle?.refresh?.({ params: clone(objectValue(state.doc?.params)), outputs: clone(objectValue(state.doc?.outputs)) }); state.workflowHandle?.refreshPreview?.(); } catch (e) { /* the steps keep what they have */ }
+    }
+
+    /** Everything unsaved, saved: before Preview, a PDF, Send, or anything else that reads the document from the server. */
+    async function flushAllWrites(){
+      try { await state.screen?.store?.flush(); } catch (e) { /* it keeps trying by itself */ }
+      try { await flushWorkflowWrites(); } catch (e) { /* retried by queue */ }
+    }
+
+    /** Ends the open document's workspace; what it had is saved on the way out. */
+    function closeDocWorkspace(){
+      const screen = state.screen;
+      state.screen = null;
+      if (!screen) { destroyWorkflowView(); return; }
+      state.leaving = unmountDocView(screen);
+      dropSteps(screen);
+      screen.el = null;
+      screen.workspace?.close?.();
     }
 
     function closeDocScreen(){
@@ -4650,20 +4512,14 @@
       const back = state.backToBuilder;
       if (back && cleanText(state.doc?.id) === back.docId) {
         state.backToBuilder = null;
-        flushAutosave();
         flushWorkflowWrites();
-        closeAgenticViewer();
-        destroyEditor();
+        closeDocWorkspace();
         openProposalBuilder(state.doc, back.workflow, back.flowId);
         return;
       }
       const closing = state.doc;
-      flushAutosave();
       flushWorkflowWrites();
-      closeAgenticViewer();
-      state.viewerWanted = false;
-      destroyWorkflowView();
-      destroyEditor();
+      closeDocWorkspace();
       setEditorFocus(false);
       state.view = 'list';
       state.doc = null;
@@ -4671,11 +4527,11 @@
       syncDetailsTrayHold();
       state.docWorkflow = null;
       state.resolved = null;
-      state.editorLoaded = false;
       state.docView = 'editor';
       render();
       syncBack();
-      loadDocs({ silent: true });
+      // The list shows what was just saved.
+      Promise.resolve(state.leaving).finally(() => { if (!state.destroyed) loadDocs({ silent: true }); });
       if (closing?.id && cleanText(state.returnTo?.docId) === cleanText(closing.id)) finishDocumentReturn(closing);
     }
 
@@ -4689,285 +4545,13 @@
       try { target.onFinish(doc ? objectValue(doc) : null); } catch (error) { console.warn('Returning from the document failed', error); }
     }
 
-    function destroyEditor(){
-      rememberDocumentViewport();
-      clearTimeout(state.saveTimer);
-      state.saveTimer = 0;
-      destroyDocAgent();
-      try { state.editorHandle?.destroy?.(); } catch (e) {}
-      state.editorHandle = null;
-      state.mountedEditorDocumentId = '';
-      state.workingDoc = null;
-    }
-
-    function rememberDocumentViewport(){
-      const canvas = root.querySelector('.fmde-canvas');
-      const documentId = cleanText(state.mountedEditorDocumentId);
-      if (!canvas || !documentId) return;
-      state.editorCanvasViewport = {
-        documentId,
-        left: canvas.scrollLeft,
-        top: canvas.scrollTop
-      };
-    }
-
-    function restoreDocumentViewport(){
-      const saved = objectValue(state.editorCanvasViewport);
-      if (!saved.documentId || saved.documentId !== cleanText(state.doc?.id)) return;
-      const apply = () => {
-        if (state.destroyed || state.view !== 'editor') return;
-        const canvas = root.querySelector('.fmde-canvas');
-        if (!canvas) return;
-        canvas.scrollLeft = Number(saved.left) || 0;
-        canvas.scrollTop = Number(saved.top) || 0;
-      };
-      requestAnimationFrame(() => {
-        apply();
-        requestAnimationFrame(apply);
-      });
-      setTimeout(apply, 120);
-    }
-
-    // ── Right-tray subtabs: Setup (the data panel) | Agent (doc copilot) ──
-    function setTrayTab(tab){
-      state.trayTab = tab === 'agent' ? 'agent' : 'data';
-      const panel = root.querySelector('[data-fmdx-data-panel]');
-      if (!panel) return;
-      panel.querySelectorAll('[data-fmdx-tray-tab]').forEach((btn) => btn.classList.toggle('active', btn.dataset.fmdxTrayTab === state.trayTab));
-      const dataPane = panel.querySelector('[data-fmdx-tray-data]');
-      const agentPane = panel.querySelector('[data-fmdx-tray-agent]');
-      if (dataPane) dataPane.hidden = state.trayTab !== 'data';
-      if (agentPane) agentPane.hidden = state.trayTab !== 'agent';
-      if (state.trayTab === 'agent' && agentPane && !state.docAgent) mountDocAgent(agentPane);
-    }
-
-    function destroyDocAgent(){
-      try { state.docAgent?.destroy?.(); } catch (e) {}
-      state.docAgent = null;
-    }
-
-    /** Apply an agent-staged full document to the live editor + autosave. */
-    function applyAgentDocument(docModel){
-      try { state.editorHandle?.setDocument?.(clone(docModel), { source: 'agent' }); } catch (error) { console.warn('Agent document apply failed', error); }
-      state.workingDoc = clone(state.editorHandle?.getDocument?.() || docModel);
-      // Autosave as coarse doc.set override ops through the normal op log so
-      // revision handling and conflict rebase stay on one path.
-      for (const op of coarseOverrideOps(state.workingDoc)) state.pendingOps.push(op);
-      state.dirty = true;
-      if (state.saveState !== 'saving') { state.saveState = 'dirty'; updateSaveState(); }
-      scheduleAutosave();
-      syncTrayOffset();
-    }
-
-    function mountDocAgent(host){
-      destroyDocAgent();
-      if (!window.FMDocAgentPanel?.create) {
-        host.innerHTML = `<div class="fmdx-state" style="margin:14px"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_b81cd219469c9b","The document copilot library is not loaded.") ?? "The document copilot library is not loaded.")}</span></div>`;
-        return;
-      }
-      state.docAgent = window.FMDocAgentPanel.create(host, {
-        orgId: orgId(),
-        subjectId: firstText(state.doc?.id),
-        title: (globalThis.PlatformLanguage?.text("documents","m_ec99d1d510fb3c","Document copilot") ?? "Document copilot"),
-        placeholder: (globalThis.PlatformLanguage?.text("documents","m_a6794f2378bc40","Describe the change…") ?? "Describe the change…"),
-        welcome: 'Tell me what should change on this document — wording, layout, sections — and I’ll edit it in real time.',
-        suggestions: [
-          'Rewrite the intro paragraph to be warmer',
-          'Add a page with our 5-year workmanship warranty',
-          'Make the totals section more prominent'
-        ],
-        getInput: () => ({
-          mode: 'document',
-          subject: {
-            id: firstText(state.doc?.id),
-            name: firstText(state.doc?.title),
-            status: cleanText(state.doc?.status) || 'draft',
-            document_type: cleanText(state.doc?.document_type) || 'generic'
-          },
-          definition: objectValue(state.workingDoc || state.editorHandle?.getDocument?.() || objectValue(state.working).definition)
-        }),
-        onAction: (action) => {
-          if (cleanText(objectValue(action).type) !== 'document.set_definition') return;
-          if (isReadOnlyStatus(state.doc?.status)) return;
-          const docModel = clone(objectValue(objectValue(action).document));
-          if (!arrayValue(docModel.pages).length && !docModel.root) return;
-          applyAgentDocument(docModel);
-        }
-      });
-    }
-
-    /** Show/hide the editor body vs the workflow host (both stay mounted so
-     *  switching preserves state), and keep the Data button editor-only. */
-    function syncDocViewVisibility(){
-      const body = root.querySelector('[data-fmdx-editor-body]');
-      const wfHost = root.querySelector('[data-fmdx-workflow-host]');
-      const workflowMode = state.docView === 'workflow';
-      if (body) body.hidden = workflowMode;
-      if (wfHost) wfHost.hidden = !workflowMode;
-      root.querySelector('[data-fmdx-editor-screen]')?.classList.toggle('workflow-view', workflowMode);
-      const dataBtn = root.querySelector('[data-fmdx-data-toggle]');
-      if (dataBtn) {
-        dataBtn.disabled = workflowMode;
-        dataBtn.title = workflowMode ? 'The Data tray lives in the editor view' : 'Data';
-      }
-      syncDeliverableButtons();
-      syncTrayOffset();
-    }
-
-    /** ONE top bar for BOTH views (owner direction): back, title, status,
-     *  save state, [Workflow | Editor] toggle, then Data (editor only),
-     *  Theme, History, Preview, PDF, Send — all working from either view. */
-    function renderDocScreen(){
-      rememberDocumentViewport();
-      if ((!capabilityEnabled('documents.agent') || state.viewerWanted) && state.trayTab === 'agent') state.trayTab = 'data';
-      if (state.view !== 'editor') return;
-      // Several paths render the doc screen without going through render() —
-      // make sure the embedded host surface is revealed on every one of them.
-      if (embedded) embed.onDocScreen?.();
-      const doc = state.doc || {};
-      const readOnly = isReadOnlyStatus(doc.status);
-      // Preserve canvas/panel/workflow hosts between chrome refreshes when
-      // already present in the right mode; rebuild when read-only flips.
-      const existing = root.querySelector('[data-fmdx-editor-screen]');
-      if (existing && existing.dataset.readonly === String(readOnly)) {
-        // The status can move without the lock flipping (draft to sent).
-        const chip = existing.querySelector('.fmdx-editor-top > .fmdx-chip:not(.locked)');
-        if (chip) chip.outerHTML = progressChip(doc);
-        updateSaveState();
-        updateModeToggle();
-        syncDocViewVisibility();
-        renderDocCard();
-        return;
-      }
-      const statusLabel = STATUS_LABELS[cleanText(doc.status).toLowerCase()] || 'locked';
-      // The agentic viewer (GP-577) has the conversation, turned off and on by the project window's Agent button (no
-      // second one here, GP-611), and the editor's copilot tab is not offered beside it (one agent on screen).
-      const docAgent = !readOnly && !state.viewerWanted && capabilityEnabled('documents.agent');
-      // The viewer's workspace (GP-605) is kept as it is while the screen around it is drawn again, then put back.
-      const viewer = state.viewer?.host?.isConnected ? state.viewer : null;
-      viewer?.host.remove();
-      root.innerHTML = `
-        <div class="fmdx-shell">
-          <div class="fmdx-editor-screen ${String(!readOnly && state.dataPanelOpen ? 'data-open' : '')}" data-fmdx-editor-screen data-readonly="${String(readOnly)}">
-            <header class="fmdx-editor-top">
-              <button type="button" class="fmdx-icon-btn" data-fmdx-back title="${(globalThis.PlatformLanguage?.htmlText("documents","m_2e600c57ddd018","Back to documents") ?? "Back to documents")}"><i class="fas fa-arrow-left"></i></button>
-              ${String(readOnly
-                ? `<strong class="fmdx-doc-title-input" style="border-color:transparent">${esc(firstText(doc.title, 'Document'))}</strong>`
-                : `<input class="fmdx-doc-title-input" data-fmdx-title value="${esc(firstText(doc.title, 'Untitled document'))}" spellcheck="false">`)}
-              ${String(readOnly ? `<span class="fmdx-chip locked" tabindex="0" title="${esc(`This document is ${statusLabel.toLowerCase()} and locked. ${isAmendableStatus(doc.status) ? 'Amend it with a change order to make revisions.' : 'It can no longer be edited.'}`)}"><i class="fas fa-lock"></i>Locked</span>` : '')}
-              ${String(progressChip(doc))}
-              <span class="fmdx-top-total" title="${(globalThis.PlatformLanguage?.htmlText("documents","m_9403c7637d4905","Total") ?? "Total")}"><b data-card-total>—</b></span>
-              <span class="fmdx-save-state" data-fmdx-save-state></span>
-              <button type="button" class="fmdx-btn" data-fmdx-mode-toggle data-fmdx-mode="workflow" title="Go back to this document's steps" hidden><i class="fas fa-list-check"></i> Back to steps</button>
-              <div class="fmdx-doc-actions" style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">
-                ${String(readOnly ? '' : `<button type="button" class="fmdx-btn fmdx-btn-icon ${state.dataPanelOpen ? 'active' : ''}" data-fmdx-data-toggle title="Data"><i class="fas fa-database"></i></button>`)}
-                ${String(docAgent ? `<button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-agent-btn title="Agent"><i class="fas fa-wand-magic-sparkles"></i></button>` : '')}
-                ${String(readOnly ? '' : `<button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-theme title="Theme"><i class="fas fa-palette"></i></button>`)}
-                <button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-history title="History"><i class="fas fa-clock-rotate-left"></i></button>
-                ${String(readOnly ? '' : `<button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-preview title="Preview"><i class="fas fa-eye"></i></button>
-                <button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-pdf title="Download PDF"><i class="fas fa-download"></i></button>`)}
-                <button type="button" class="fmdx-btn fmdx-btn-more" data-fmdx-more title="More actions"><i class="fas fa-ellipsis"></i></button>
-                ${String(readOnly ? '' : `<button type="button" class="fmdx-btn" data-fmdx-present title="Present this estimate to the customer" hidden><i class="fas fa-chalkboard-user"></i> Present</button>`)}
-                ${String(readOnly && isAmendableStatus(doc.status)
-                  ? `<button type="button" class="fmdx-btn primary" data-fmdx-amend><i class="fas fa-file-medical"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_4986fc99e268e8"," Amend → Change Order") ?? " Amend → Change Order")}</button>`
-                  : `<button type="button" class="fmdx-btn primary" data-fmdx-send><i class="fas fa-paper-plane"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_c66c415b0e5570"," Send") ?? " Send")}</button>`)}
-              </div>
-            </header>
-            <div class="fmdx-doc-card-row" data-fmdx-doc-card-row hidden>
-              <div class="fmdx-doc-card" data-fmdx-doc-card></div>
-            </div>
-            <div class="fmdx-editor-main" data-fmdx-editor-body>
-              <div class="fmdx-editor-canvas" data-fmdx-canvas>
-                <div class="fmdx-state" style="margin:20px"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_b86508131600f7","Opening document") ?? "Opening document")}</strong></div>
-              </div>
-              ${String(readOnly ? '' : `<aside class="fmdx-data-panel ${state.dataPanelOpen ? '' : 'collapsed'}" data-fmdx-data-panel>
-                <div class="fmdx-tray-tabs">
-                  <button type="button" class="fmdx-tray-tab ${state.trayTab === 'agent' ? '' : 'active'}" data-fmdx-tray-tab="data"><i class="fas fa-database"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6b124d14be8596"," Setup") ?? " Setup")}</button>
-                  ${docAgent ? `<button type="button" class="fmdx-tray-tab ${state.trayTab === 'agent' ? 'active' : ''}" data-fmdx-tray-tab="agent"><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6132f8a9f6606d"," Agent") ?? " Agent")}</button>` : ''}
-                </div>
-                <div class="fmdx-tray-pane" data-fmdx-tray-data ${state.trayTab === 'agent' ? 'hidden' : ''}></div>
-                ${docAgent ? `<div class="fmdx-tray-pane" data-fmdx-tray-agent ${state.trayTab === 'agent' ? '' : 'hidden'}></div>` : ''}
-              </aside>`)}
-            </div>
-            <div class="fmdx-workflow-host" data-fmdx-workflow-host hidden>
-              <div class="fmdx-wfrun-main" data-fmdx-wfrun-main></div>
-              ${String(!docAgent ? '' : `<aside class="fmdx-wfrun-agent ${state.wfAgentOpen ? '' : 'collapsed'}" data-fmdx-wfrun-agent></aside>`)}
-            </div>
-          </div>
-        </div>`;
-      if (viewer) placeAgenticViewer(viewer);
-      root.querySelector('[data-fmdx-back]')?.addEventListener('click', () => closeDocScreen());
-      root.querySelectorAll('[data-fmdx-mode]').forEach((button) => {
-        button.addEventListener('click', () => setDocView(button.dataset.fmdxMode));
-      });
-      root.querySelector('[data-fmdx-data-toggle]')?.addEventListener('click', () => {
-        if (state.docView !== 'editor') return;
-        setDataPanelOpen(!state.dataPanelOpen);
-      });
-      root.querySelectorAll('[data-fmdx-tray-tab]').forEach((button) => {
-        button.addEventListener('click', () => setTrayTab(button.dataset.fmdxTrayTab));
-      });
-      if (state.trayTab === 'agent') setTrayTab('agent');
-      // One Agent button for both views: the Data-tray Agent tab in editor
-      // view, the docked copilot aside beside the stepper in workflow view.
-      root.querySelector('[data-fmdx-agent-btn]')?.addEventListener('click', () => {
-        if (state.docView === 'workflow') { setWfRunAgentOpen(!state.wfAgentOpen); return; }
-        setDataPanelOpen(true);
-        setTrayTab('agent');
-      });
-      if (state.wfAgentOpen && state.docView === 'workflow') setWfRunAgentOpen(true);
-      root.querySelector('[data-fmdx-theme]')?.addEventListener('click', async (event) => {
-        const anchor = event.currentTarget;
-        await flushAllWrites();
-        openThemeMenu(anchor);
-      });
-      root.querySelector('[data-fmdx-history]')?.addEventListener('click', (event) => openHistoryMenu(event.currentTarget));
-      root.querySelector('[data-fmdx-more]')?.addEventListener('click', (event) => openMoreMenu(event.currentTarget));
-      // One preview: in a workflow it is the docked live preview (which has
-      // its own full-screen button); elsewhere it opens full screen.
-      root.querySelector('[data-fmdx-preview]')?.addEventListener('click', async () => {
-        // A phone has no room for the docked preview: it always opens full screen.
-        if (state.docView === 'workflow' && !isPhone() && state.workflowHandle?.togglePreview?.()) return;
-        await flushAllWrites();
-        openPreview(state.doc);
-      });
-      root.querySelector('[data-fmdx-pdf]')?.addEventListener('click', async (event) => {
-        const anchor = event.currentTarget;
-        await flushAllWrites();
-        downloadPdf(state.doc, anchor);
-      });
-      root.querySelector('[data-fmdx-send]')?.addEventListener('click', async () => {
-        await flushAllWrites();
-        openSendModal(state.doc);
-      });
-      const presentButton = root.querySelector('[data-fmdx-present]');
-      if (presentButton) {
-        presentButton.addEventListener('click', () => openPresentation());
-        presentationOptions(doc.id).then((options) => {
-          if (state.destroyed || state.doc?.id !== doc.id) return;
-          state.presentOptions = objectValue(options);
-          state.canPresent = canPresent(options);
-          syncDeliverableButtons();
-        });
-      }
-      syncDeliverableButtons();
-      root.querySelector('[data-fmdx-amend]')?.addEventListener('click', () => amendToChangeOrder(state.doc));
-      const titleInput = root.querySelector('[data-fmdx-title]');
-      titleInput?.addEventListener('change', async () => {
-        const title = cleanText(titleInput.value) || 'Untitled document';
-        try {
-          const res = await api().documents.patch(orgId(), state.doc.id, { title });
-          state.doc = objectValue(res.document || res.doc) || { ...state.doc, title };
-          showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","m_f5a2169ab59181","Title updated.") ?? "Title updated."), true);
-          renderDocCard();
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), errorMessage(error, 'Could not rename the document.'), false);
-        }
-      });
-      updateSaveState();
-      updateModeToggle();
-      syncDocViewVisibility();
-      renderDocCard();
+    /** The template with this document's own changes: what the steps' preview resolves typed answers into. */
+    async function instanceWorkingDefinition(){
+      try {
+        const template = await templateOf(objectValue(state.doc));
+        if (template) return { definition: window.FMDocModel.applyOverrides(template, arrayValue(state.doc?.overrides)).document, fromTemplate: true };
+      } catch (error) { console.warn('Template definition unavailable', error); }
+      return { definition: null, fromTemplate: false };
     }
 
     // Amend gesture (§10.3): a signed/completed document is never edited —
@@ -4986,12 +4570,7 @@
     }
 
     // ==================================== rail document card + variants
-    // A persistent card representing the DOCUMENT itself, pinned to the top
-    // of the step rail in workflow view (visually continuous with the fmdw
-    // rail) and shown as a slim band in editor view. Carries title, status,
-    // live total, Duplicate, and — for proposals — the variant mechanics
-    // (Add variant / jump / rename / remove). General rail furniture, not a
-    // workflow step.
+    // A multi-option proposal's options (jump / rename / remove), over its steps.
     const OPTION_SLOTS = [
       { slot: 'a', step: 'st_option_a', fallback: 'Good' },
       { slot: 'b', step: 'st_option_b', fallback: 'Better' },
@@ -5040,7 +4619,7 @@
     }
 
     function updateDocCardTotal(){
-      const el = root.querySelector('[data-fmdx-editor-screen] [data-card-total]');
+      const el = root.querySelector('[data-fmdx-doc-screen] [data-card-total]');
       if (!el) return;
       if (state.cardTotalWaits) {
         const waits = 'Updates when you reconnect';
@@ -5050,7 +4629,7 @@
       }
       el.removeAttribute('title');
       const total = docCardTotalCents();
-      el.textContent = total ? moneyFromCents(total) : '—';
+      el.textContent = total ? moneyFromCents(total) : '';
     }
 
     /** Variant chips for multi-option proposals. The document's title, status
@@ -5113,7 +4692,6 @@
         renderDocCard();
         try { state.workflowHandle?.refresh?.({ params: clone(objectValue(state.doc.params)) }); } catch (e) {}
         try { state.workflowHandle?.refreshPreview?.(); } catch (e) {}
-        state.workflowTouched = true;
       } catch (error) {
         showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), errorMessage(error, 'Could not rename the option.'), false);
       }
@@ -5143,7 +4721,6 @@
         // live; if it was current the stepper falls back to the first open step.
         try { state.workflowHandle?.refresh?.({ params: clone(objectValue(state.doc.params)) }); } catch (e) {}
         try { state.workflowHandle?.refreshPreview?.(); } catch (e) {}
-        state.workflowTouched = true;
       } catch (error) {
         showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), errorMessage(error, 'Could not remove the option.'), false);
       }
@@ -5188,7 +4765,6 @@
           params: { ...params, [`option_${empty.slot}_items`]: sourceItems, [`option_${empty.slot}_label`]: label }
         };
         showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_245d50f1a7e006",`Added option "${v0}"${v1}.`,{v0,v1}) ?? `Added option "${v0}"${v1}.`)(label,active ? ` from ${active.label}` : ''), true);
-        state.workflowTouched = true;
         renderDocCard();
         // Reveal the `when` step and land on it.
         if (state.docView !== 'workflow' && state.docWorkflow) await setDocView('workflow');
@@ -5227,36 +4803,52 @@
       showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","m_c4129b381059c3","Converted to a multi-option proposal.") ?? "Converted to a multi-option proposal."), true);
       // Template + workflow changed under the open screen: drop every cached
       // surface, re-attach the new workflow, and land on Option B.
-      state.editorLoaded = false;
-      state.editorLoading = false;
       state.working = null;
       state.resolved = null;
       state.cardTotalCents = null;
       state.cardTotalWaits = false;
-      state.workflowTouched = false;
-      state.baseOverrides = arrayValue(state.doc.overrides).map((op) => clone(op));
-      state.pendingOps = [];
-      destroyEditor();
-      destroyWorkflowView();
+      closeDocWorkspace();
       const attached = await loadDocWorkflow();
-      renderDocCard();
-      if (attached) {
-        state.docView = 'workflow';
-        updateModeToggle();
-        syncDocViewVisibility();
-        await mountWorkflowHost();
-        try { state.workflowHandle?.refresh?.({ current_step: 'st_option_b' }); } catch (e) {}
-        persistWorkflowStepState({ current_step: 'st_option_b' });
-        try { state.workflowHandle?.refreshPreview?.(); } catch (e) {}
-      } else {
-        state.docView = 'editor';
-        updateModeToggle();
-        syncDocViewVisibility();
-        loadEditorView();
-      }
+      if (attached) { state.docWorkflow.state = { ...objectValue(state.docWorkflow.state), current_step: 'st_option_b' }; persistWorkflowStepState({ current_step: 'st_option_b' }); }
+      state.docView = attached ? 'workflow' : 'editor';
+      drawDocScreen();
     }
 
-    function openThemeMenu(anchor){
+    /**
+     * A document keeps the theme version and branding it was made with (v1/documents/style-pins.ts): when newer ones exist
+     * its list of themes offers them, and moving is this one click.
+     */
+    function offerNewestStyle(list, close){
+      if (docLocked()) return;
+      api().documents.styleStatus?.(orgId(), state.doc.id).then((res) => {
+        const status = objectValue(res?.style);
+        if (status.newer_available !== true || !list.isConnected) return;
+        const note = document.createElement('div');
+        note.className = 'fmdx-theme-newer';
+        const words = status.theme?.newer
+          ? dw('theme_newer_version_available', 'A newer version of this theme is available.')
+          : dw('theme_newer_branding_available', "Your company's branding has changed since this document was made.");
+        note.innerHTML = `<span>${esc(words)}</span> <button type="button" class="fmdx-theme-newer-use">${esc(dw('theme_newer_use', 'Use the newest'))}</button>`;
+        list.prepend(note);
+        note.querySelector('button').addEventListener('click', async () => {
+          close();
+          try {
+            await flushAllWrites();
+            const updated = objectValue(await api().documents.patch(orgId(), state.doc.id, { style_update: true }).then((saved) => saved.document || saved.doc));
+            if (!state.screen?.store && updated.id) state.doc = { ...state.doc, ...updated };
+            showToast(dw('m_5d7c7ad6033624', 'Documents'), dw('theme_newer_applied', 'Now using the newest theme and branding.'), true);
+            await state.screen?.store?.refresh();
+            try { state.workflowHandle?.refreshPreview?.(); } catch (e) {}
+          } catch (error) { showToast(dw('m_5d7c7ad6033624', 'Documents'), errorMessage(error, 'Could not change the theme.'), false); }
+        });
+      }).catch(() => {});
+    }
+
+    /** The themes over the steps, whose preview follows; the editor has its own (template-editor.js themeMenu). */
+    async function openThemeMenu(){
+      const anchor = state.screen?.host.querySelector('.efr-btn.is-more');
+      if (!anchor) return;
+      await Promise.all([flushAllWrites(), loadCatalog()]);
       const doc = state.doc || {};
       const themes = arrayValue(state.catalog?.themes);
       // A theme pinned only because the document has none of its own (documents/style-pins.ts) is the template default.
@@ -5286,47 +4878,19 @@
           current: firstText(theme.id, theme.theme_id) === currentId
         })).join('') : `<div class="fmdx-menu-note">${(globalThis.PlatformLanguage?.htmlText("documents","themes_none_templates_app","No published themes yet — create them in Templates › Themes.") ?? "No published themes yet — create them in Templates › Themes.")}</div>`)}`);
       menu.el.classList.add('fmdx-theme-menu');
-      // A document keeps the theme version and branding it was made with (v1/documents/style-pins.ts): when newer
-      // ones exist the menu offers them, and moving is this one click.
-      if (!isReadOnlyStatus(doc.status)) api().documents.styleStatus?.(orgId(), doc.id).then((res) => {
-        const status = objectValue(res?.style);
-        if (status.newer_available !== true || !menu.el.isConnected) return;
-        const note = document.createElement('div');
-        note.className = 'fmdx-menu-note fmdx-theme-newer';
-        const words = status.theme?.newer
-          ? (globalThis.PlatformLanguage?.text("documents","theme_newer_version_available","A newer version of this theme is available.") ?? "A newer version of this theme is available.")
-          : (globalThis.PlatformLanguage?.text("documents","theme_newer_branding_available","Your company's branding has changed since this document was made.") ?? "Your company's branding has changed since this document was made.");
-        note.innerHTML = `<span>${esc(words)}</span> <button type="button" class="fmdx-theme-newer-use">${esc(globalThis.PlatformLanguage?.text("documents","theme_newer_use","Use the newest") ?? "Use the newest")}</button>`;
-        menu.el.insertBefore(note, menu.el.firstChild);
-        note.querySelector('button').addEventListener('click', async () => {
-          menu.close();
-          try {
-            await flushAutosave();
-            const res = await api().documents.patch(orgId(), state.doc.id, { style_update: true });
-            const updated = objectValue(res.document || res.doc);
-            if (updated.id) state.doc = { ...state.doc, ...updated };
-            showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","theme_newer_applied","Now using the newest theme and branding.") ?? "Now using the newest theme and branding."), true);
-            await refreshResolvedEditor();
-            try { state.workflowHandle?.refreshPreview?.(); } catch (e) {}
-          } catch (error) {
-            showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), errorMessage(error, 'Could not change the theme.'), false);
-          }
-        });
-      }).catch(() => {});
+      offerNewestStyle(menu.el, menu.close);
       // The card layout is wider than the default menu — re-clamp to viewport.
       menu.el.style.left = `${Math.max(8, Math.min(parseFloat(menu.el.style.left) || 8, window.innerWidth - menu.el.offsetWidth - 8))}px`;
       menu.el.querySelectorAll('[data-menu-theme]').forEach((button) => button.addEventListener('click', async () => {
         const themeId = cleanText(button.dataset.menuTheme);
         menu.close();
         try {
-          await flushAutosave();
           // A page style brings its own layout (margins, orientation, artwork):
           // rendering applies it (FMDocModel.applyThemeLayout), so only theme_ref changes.
           const res = await api().documents.patch(orgId(), state.doc.id, { theme_ref: themeId ? { theme_id: themeId } : null });
           const updated = objectValue(res.document || res.doc);
           if (updated.id) state.doc = { ...state.doc, ...updated };
           showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), themeId ? 'Theme applied.' : 'Reverted to the template theme.', true);
-          await refreshResolvedEditor();
           // The workflow live preview re-resolves on its own writes only —
           // out-of-band changes like a theme switch must push a refresh.
           try { state.workflowHandle?.refreshPreview?.(); } catch (e) {}
@@ -5334,52 +4898,6 @@
           showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), errorMessage(error, 'Could not change the theme.'), false);
         }
       }));
-    }
-
-    /** Less-used document actions, kept out of the top bar. */
-    function openMoreMenu(anchor){
-      const doc = state.doc || {};
-      const readOnly = isReadOnlyStatus(doc.status);
-      const isProposal = cleanText(doc.document_type).toLowerCase() === 'proposal';
-      const multi = isProposal && isMultiOptionDoc(doc, objectValue(doc.params));
-      // A phone's top bar keeps Preview, Send and this menu; the rest of the
-      // bar's actions are here, each pressing the bar's own button.
-      const barButton = (selector) => {
-        const button = root.querySelector(`[data-fmdx-editor-screen] ${selector}`);
-        return button && !button.hidden && !button.disabled ? button : null;
-      };
-      const phoneItems = isPhone() ? [
-        ['[data-fmdx-data-toggle]', 'fa-database', (globalThis.PlatformLanguage?.text("documents","m_6b124d14be8596"," Setup") ?? " Setup").trim()],
-        ['[data-fmdx-agent-btn]', 'fa-wand-magic-sparkles', (globalThis.PlatformLanguage?.text("documents","m_6132f8a9f6606d"," Agent") ?? " Agent").trim()],
-        ['[data-fmdx-theme]', 'fa-palette', (globalThis.PlatformLanguage?.text("documents","m_e352b4d5acce2e","Theme") ?? "Theme")],
-        ['[data-fmdx-history]', 'fa-clock-rotate-left', (globalThis.PlatformLanguage?.text("documents","m_3fe33cd11f8a29","History") ?? "History")],
-        ['[data-fmdx-pdf]', 'fa-download', 'Download PDF'],
-        ['[data-fmdx-present]', 'fa-chalkboard-user', 'Present'],
-        ['[data-fmdx-amend]', 'fa-file-medical', (globalThis.PlatformLanguage?.text("documents","m_4986fc99e268e8"," Amend → Change Order") ?? " Amend → Change Order").trim()]
-      ].filter(([selector]) => barButton(selector)) : [];
-      const menu = openMenu(anchor, `
-        ${phoneItems.map(([selector, icon, label]) => `<button type="button" class="fmdx-menu-item" data-more-bar="${esc(selector)}"><i class="fas ${icon}"></i> ${esc(label)}</button>`).join('')}
-        ${phoneItems.length ? '<span class="fmdx-menu-sep"></span>' : ''}
-        ${!readOnly && multi ? `<button type="button" class="fmdx-menu-item" data-more-variant title="${multi ? 'Add another option to this proposal' : 'Turn this into a multi-option (Good/Better/Best) proposal'}"><i class="fas fa-code-branch"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_95299bfa43bab3"," Add variant") ?? " Add variant")}</button>` : ''}
-        <button type="button" class="fmdx-menu-item" data-more-duplicate title="${(globalThis.PlatformLanguage?.htmlText("documents","m_eab1f6b49f7769","Create a draft copy of this document") ?? "Create a draft copy of this document")}"><i class="fas fa-copy"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_7eec37dfa2be3f"," Duplicate") ?? " Duplicate")}</button>
-        ${!readOnly && state.canPresent ? `${window.FMPresentationEditorHost ? '<button type="button" class="fmdx-menu-item" data-more-edit-presentation title="Open this presentation in the visual editor"><i class="fas fa-chalkboard"></i> Edit presentation</button>' : ''}${arrayValue(objectValue(state.presentOptions).offers).includes('send_presentation') ? '<button type="button" class="fmdx-menu-item" data-more-send-presentation title="Email the customer a link to go through the presentation themselves"><i class="fas fa-share-from-square"></i> Email presentation link</button>' : ''}` : ''}`);
-      menu.el.querySelectorAll('[data-more-bar]').forEach((item) => item.addEventListener('click', () => {
-        menu.close();
-        barButton(item.dataset.moreBar)?.click();
-      }));
-      menu.el.querySelector('[data-more-edit-presentation]')?.addEventListener('click', () => { menu.close(); editPresentation(objectValue(objectValue(state.presentOptions).presentation).moduleId); });
-      menu.el.querySelector('[data-more-send-presentation]')?.addEventListener('click', () => { menu.close(); sendPresentation(); });
-      menu.el.querySelector('[data-more-variant]')?.addEventListener('click', (event) => {
-        const button = event.currentTarget;
-        menu.close();
-        addVariant(button);
-      });
-      menu.el.querySelector('[data-more-duplicate]')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        menu.close();
-        await flushAllWrites();
-        await duplicateDoc(state.doc, button);
-      });
     }
 
     // Document history (docs/architecture/document-history.md): every revision
@@ -5551,8 +5069,6 @@
             const restored = objectValue(await api().revisions.restore(orgId(), doc.id, revision.seq));
             modal.close();
             showToast((globalThis.PlatformLanguage?.text("documents","m_3fe33cd11f8a29","History") ?? "History"), (globalThis.PlatformLanguage?.text("documents","m_2e72e049730ed5","The earlier version was restored.") ?? "The earlier version was restored."), true);
-            // The screen keeps its header while the lock state is unchanged; rebuild it from the restored document.
-            root.querySelector('[data-fmdx-editor-screen]')?.remove();
             if (objectValue(restored.document).id) await openDocScreen(restored.document, { manual: state.docView === 'editor' });
           } catch (error) {
             event.currentTarget.disabled = false;
@@ -5648,33 +5164,6 @@
         event.currentTarget.disabled = false;
       });
       load();
-    }
-
-    function updateSaveState(){
-      const el = root.querySelector('[data-fmdx-save-state]');
-      if (!el) return;
-      const map = {
-        idle: ['', ''],
-        dirty: ['dirty', 'Unsaved changes'],
-        saving: ['saving', 'Saving…'],
-        saved: ['saved', 'Saved'],
-        error: ['error', 'Save failed — retrying'],
-        conflict: ['error', 'Autosave paused — reopen this document to retry']
-      };
-      const [cls, text] = map[state.saveState] || map.idle;
-      el.className = `fmdx-save-state ${cls}`;
-      el.innerHTML = text ? `<i class="fas ${state.saveState === 'saving' ? 'fa-circle-notch fa-spin' : (state.saveState === 'saved' ? 'fa-check' : 'fa-circle')}"></i> ${esc(text)}` : '';
-    }
-
-    function editorScope(){
-      const doc = state.doc || {};
-      return {
-        params: objectValue(doc.params),
-        outputs: objectValue(doc.outputs),
-        project: project(),
-        customer: objectValue(project().customer),
-        org: { id: orgId() }
-      };
     }
 
     function mediaBridge(){
@@ -5999,133 +5488,6 @@
       setTimeout(() => { window.print(); setTimeout(done, 1500); }, 120);
     }
 
-    function mountEditorCanvas(){
-      const canvas = root.querySelector('[data-fmdx-canvas]');
-      if (!canvas || !state.resolved) return;
-      if (isReadOnlyStatus(state.doc?.status)) { mountReadOnlyCanvas(canvas); return; }
-      if (!window.FMDocEditor?.mount) {
-        canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-pen-ruler"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_d08399aef41777","Editor unavailable") ?? "Editor unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_ef10e4987f32bc","The document editor library is not loaded. You can still preview, send, and download this document.") ?? "The document editor library is not loaded. You can still preview, send, and download this document.")}</span></div>`;
-        return;
-      }
-      canvas.innerHTML = '';
-      canvas.parentElement?.querySelector(':scope > [data-fmdx-offline-note]')?.remove();
-      const editorNote = offlineViewNote(state.resolved);
-      if (editorNote) canvas.before(editorNote);
-      const workingDefinition = objectValue(state.working).definition || state.resolved.resolved_definition;
-      const fromTemplate = objectValue(state.working).fromTemplate === true;
-      try {
-        // Shared visual-editor chrome: instance documents open in Doc mode
-        // (chrome hidden); switching to Visual gets the same rail/panels as
-        // the Web Editor, applied to the document.
-        const mountEditor = window.FMVisualEditor?.mount || window.FMDocEditor.mount;
-        const chromeOpts = window.FMVisualEditor?.mount ? { chrome: {
-          contentKind: 'document',
-          orgId: window.Portal?.cfg?.orgId || undefined,
-          upload: { ownerType: 'document', ownerId: firstText(state.doc?.id, 'document'), collection: 'documents' }
-        } } : {};
-        state.editorHandle = mountEditor(canvas, {
-          ...chromeOpts,
-          document: clone(workingDefinition),
-          theme: state.resolved.theme,
-          themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding), overrides: { ...objectValue(state.resolved?.theme_vars), ...objectValue(state.doc?.theme_overrides) } },
-          profile: 'document',
-          // Documents open in the word-processor surface by default; the
-          // in-editor mode control switches to Visual (Canva) or Preview.
-          mode: 'doc',
-          allowedModes: designerAllowed() ? ['doc', 'visual', 'preview'] : ['doc', 'preview'],
-          agentEnabled: capabilityEnabled('documents.agent'),
-          editPolicy: editPolicyFor(workingDefinition),
-          widgetData: state.resolved.widget_data,
-          resolveScope: objectValue(state.resolved.scope).params ? state.resolved.scope : editorScope(),
-          // Instances open with resolved data showing (templates keep raw
-          // {{tokens}} — studio does not pass this).
-          dataPreview: true,
-          catalog: state.catalog,
-          collaboration: { actor: objectValue(window.Portal?.util?.currentActor?.()) },
-          // Document history for Tools ▸ Compare; the History button opens the
-          // documents History panel (documentActions.versions).
-          versionsApi: state.doc?.id && window.DocumentsAPI?.revisions ? {
-            list: async () => ({ checkpoints: arrayValue(objectValue(await window.DocumentsAPI.revisions.list(orgId(), state.doc.id)).revisions).map((row) => ({ id: String(row.seq), name: cleanText(row.label) || `#${row.seq}`, reason: row.cut, created_at: row.updated_at })) }),
-            get: async (seq) => ({ definition: objectValue(await window.DocumentsAPI.revisions.get(orgId(), state.doc.id, seq)).definition }),
-            create: (body) => window.DocumentsAPI.revisions.mark(orgId(), state.doc.id, { label: cleanText(objectValue(body).name) }),
-            diff: async (a, b) => ({ diff: objectValue(objectValue(objectValue(await window.DocumentsAPI.revisions.diff(orgId(), state.doc.id, a, b)).diff).content) })
-          } : null,
-          // Phase-1 realtime collaboration (presence + serialized command log).
-          collab: state.doc?.id && window.DocumentsAPI?.collab ? {
-            actor: objectValue(window.Portal?.util?.currentActor?.()),
-            connect: (handlers) => window.DocumentsAPI.collab.connect(state.doc.id, handlers, orgId())
-          } : null,
-          documentActions: {
-            new: () => { closeDocScreen(); openCreateModal({}); },
-            open: () => closeDocScreen(),
-            copy: async () => {
-              await flushAllWrites();
-              const source = state.doc || {};
-              const res = await createDocumentRecord({ document_type: source.document_type, template_id: objectValue(source.template_ref).template_id || null, template_version: objectValue(source.template_ref).version || undefined, workflow_id: objectValue(source.workflow_ref).workflow_id || null, title: ((v0) => globalThis.PlatformLanguage?.text("documents","m_69a8e411deda5e",`${v0} (copy)`,{v0}) ?? `${v0} (copy)`)(firstText(source.title, 'Document')), params: clone(objectValue(source.params)), theme_ref: clone(objectValue(source.theme_ref)) });
-              const created = objectValue(res.document || res.doc || res);
-              rememberStandaloneDoc(created);
-              showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","m_a571fd03354b1f","Copy created.") ?? "Copy created."), true);
-              if (created.id) openDocScreen(created);
-            },
-            share: async () => {
-              const data = { title: firstText(state.doc?.title, 'Document'), url: window.location.href };
-              if (navigator.share) await navigator.share(data);
-              else { await navigator.clipboard?.writeText?.(data.url); showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","m_83b3cddc831f9d","Document link copied.") ?? "Document link copied."), true); }
-            },
-            email: async () => { await flushAllWrites(); openSendModal(state.doc); },
-            download: async ({ format = 'pdf', document: documentDef } = {}) => { await flushAllWrites(); if (format === 'pdf') downloadPdf(state.doc, null); else downloadDocumentData(documentDef || objectValue(state.working).definition, format, state.doc?.title); },
-            rename: () => { const input = root.querySelector('[data-fmdx-title]'); input?.focus(); input?.select(); },
-            versions: () => { const anchor = root.querySelector('[data-fmdx-history]'); if (anchor) openHistoryMenu(anchor); },
-            trash: async () => {
-              const confirmed = window.Portal?.ui?.confirm ? await window.Portal.ui.confirm(((v0) => globalThis.PlatformLanguage?.text("documents","m_374f3cd66d87e4",`Move "${v0}" to trash?`,{v0}) ?? `Move "${v0}" to trash?`)(firstText(state.doc?.title, 'this document'))) : window.confirm((globalThis.PlatformLanguage?.text("documents","m_4f4fab5c316170","Move this document to trash?") ?? "Move this document to trash?"));
-              if (!confirmed) return;
-              await api().documents.archive(orgId(), state.doc.id);
-              showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","m_f7c00219137166","Document moved to trash.") ?? "Document moved to trash."), true);
-              closeDocScreen();
-            },
-            agent: ({ task } = {}) => {
-              setDataPanelOpen(true);
-              setTrayTab('agent');
-              if (firstText(task)) state.docAgent?.send?.(task);
-            }
-          },
-          media: mediaBridge(),
-          onDictate: () => transcribeDocumentDictation(orgId(), state.doc?.title),
-          onChange: (docModel) => {
-            state.workingDoc = docModel;
-            state.dirty = true;
-            if (state.saveState !== 'saving') { state.saveState = 'dirty'; updateSaveState(); }
-            scheduleAutosave();
-          },
-          onCommand: (cmd) => queueEditorCommand(cmd),
-          onRequestData: (kind, cb) => {
-            if (kind === 'scope_items') openPricebookPicker({ onDone: (items) => cb?.(items) });
-          }
-        });
-        state.mountedEditorDocumentId = cleanText(state.doc?.id);
-        restoreDocumentViewport();
-        playPhoneEditorTour();
-        // Line-items affordance (§bug 3): selection chip + double-click.
-        try { state.editorHandle.on?.('selection', (ids) => updateLineItemsChip(ids)); } catch (e) { /* optional */ }
-        if (canvas.dataset.fmdxDblBound !== '1') {
-          canvas.dataset.fmdxDblBound = '1';
-          canvas.addEventListener('dblclick', () => {
-            const ids = state.editorHandle?.selection?.() || [];
-            if (selectedLineItemsNode(ids)) openScopeItemsSection();
-          });
-        }
-        if (!fromTemplate) {
-          canvas.insertAdjacentHTML('afterbegin', `<div class="fmdx-float-note"><i class="fas fa-circle-info"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_c8553a97311096"," Editing a resolved copy — the source template could not be loaded, so data bindings are baked in for this session.") ?? " Editing a resolved copy — the source template could not be loaded, so data bindings are baked in for this session.")}</div>`);
-        }
-      } catch (error) {
-        console.warn('FMDocEditor mount failed', error);
-        canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_61445ee660b4e6","Editor failed to start") ?? "Editor failed to start")}</strong><span>${String(esc(errorMessage(error, '')))}</span></div>`;
-      }
-      // Dock the Data tray under the editor's toolbar row (owner bug #1).
-      syncTrayOffset();
-      setTimeout(() => syncTrayOffset(), 80);
-    }
-
     /** The first time someone opens the editor on a phone: a short tour of its
      *  gestures (two fingers zoom and move, one finger selects, press and hold
      *  to move). A config library guided_experience; the runtime keeps who has
@@ -6137,222 +5499,32 @@
       if (!guides?.play || (known?.progress && known.progress.status !== 'started')) return;
       const opened = state.doc?.id;
       // Asked again by the runtime after it reads the server (GP-209): an editor closed meanwhile gets no tour.
-      const showing = () => !state.destroyed && state.view === 'editor' && state.docView === 'editor' && state.doc?.id === opened;
+      const showing = () => !state.destroyed && state.view === 'editor' && docViewKind() === 'editor' && state.doc?.id === opened;
       setTimeout(() => {
         if (!showing()) return;
         guides.play(PHONE_EDITOR_TOUR, { showing }).catch?.(() => {});
       }, 700);
     }
 
-    // Accumulate command→override ops (collapsing consecutive same-target
-    // sets) so autosave PATCHes an append-only op log, not document blobs.
-    function queueEditorCommand(cmd){
-      if (isReadOnlyStatus(state.doc?.status)) return;
-      const ops = commandToOps(cmd, state.editorHandle, state.workingDoc);
-      if (!ops.length) return;
-      for (const op of ops) {
-        if (state.pendingOps.length && sameSetTarget(state.pendingOps[state.pendingOps.length - 1], op)) {
-          state.pendingOps[state.pendingOps.length - 1] = op;
-        } else {
-          state.pendingOps.push(op);
-        }
-      }
-      state.dirty = true;
-      if (state.saveState !== 'saving') { state.saveState = 'dirty'; updateSaveState(); }
-      scheduleAutosave();
+    // ============================================================= details
+    // The document's data that shows nowhere on the page, or is easier changed as a list: its lines, its measurements, its
+    // payment schedule. In the editor's settings panel when nothing on the page is picked; saved as it is changed.
+    /** The document's own lines block, when that is what is picked. */
+    function selectedLineItemsNode(editor){
+      const ids = arrayValue(editor?.selection?.()), FM = window.FMDocModel;
+      if (ids.length !== 1 || !FM?.findNode) return null;
+      const node = objectValue(FM.findNode(editor.getDocument(), ids[0])?.node);
+      return cleanText(node.type) === 'widget' && /^doc\.(line_items|account_lines)$/.test(cleanText(objectValue(node.props).widget).split('@')[0]) ? node : null;
     }
-
-    // Autosave. Preferred path: the editor's command stream, mapped 1:1 onto
-    // override ops (queueEditorCommand), APPENDED to the instance's existing
-    // override log and PATCHed with expected_revision. Fallback path (an
-    // editor build without onCommand): a coarse-but-correct whole-document
-    // doc.set snapshot from the working copy. Conflicts rebase optimistically:
-    // re-GET the record, replay unsent ops on the fresh override log, retry.
-    function scheduleAutosave(){
-      clearTimeout(state.saveTimer);
-      state.saveTimer = setTimeout(() => { flushAutosave(); }, 1200);
-    }
-
-    function coarseOverrideOps(docModel){
-      const ops = [];
-      if (docModel?.pages) ops.push({ op: 'doc.set', prop: 'pages', value: docModel.pages });
-      if (docModel?.root) ops.push({ op: 'doc.set', prop: 'root', value: docModel.root });
-      if (docModel?.settings) ops.push({ op: 'doc.set', prop: 'settings', value: docModel.settings });
-      return ops;
-    }
-
-    async function flushAutosave(){
-      clearTimeout(state.saveTimer);
-      state.saveTimer = 0;
-      if (!state.doc?.id || state.saving || isReadOnlyStatus(state.doc.status)) return;
-      if (!state.pendingOps.length && !state.dirty) return;
-      const usingCommandOps = state.pendingOps.length > 0;
-      let sending = [];
-      let batch = [];
-      if (usingCommandOps) {
-        sending = state.pendingOps.splice(0, state.pendingOps.length);
-        batch = collapseOps([...state.baseOverrides, ...sending]);
-      } else if (state.workingDoc) {
-        batch = coarseOverrideOps(state.workingDoc);
-        if (!batch.length) { state.dirty = false; updateSaveState(); return; }
-      } else {
-        state.dirty = false;
-        updateSaveState();
-        return;
-      }
-      state.saving = true;
-      state.saveState = 'saving';
-      updateSaveState();
-      try {
-        const res = await api().documents.patch(orgId(), state.doc.id, {
-          overrides: batch,
-          expected_revision: Number(state.doc.revision || 0) || undefined
-        });
-        const updated = objectValue(res.document || res.doc);
-        if (updated.id) state.doc = { ...state.doc, ...updated };
-        state.baseOverrides = batch;
-        state.saveFailures = 0;
-        state.dirty = state.pendingOps.length > 0;
-        state.saveState = state.dirty ? 'dirty' : 'saved';
-      } catch (error) {
-        if (usingCommandOps) state.pendingOps = [...sending, ...state.pendingOps];
-        state.saveFailures += 1;
-        if (Number(error?.status) === 409) {
-          // Someone else advanced the revision — rebase on their overrides and
-          // retry with ours replayed on top.
-          try {
-            const freshRes = await api().documents.get(orgId(), state.doc.id);
-            const fresh = objectValue(freshRes.document || freshRes.doc || freshRes);
-            if (fresh.id) {
-              state.doc = { ...state.doc, ...fresh };
-              state.baseOverrides = arrayValue(fresh.overrides).map((op) => clone(op));
-            }
-          } catch (refreshError) {
-            console.warn('Conflict rebase failed', refreshError);
-          }
-        }
-        state.dirty = true;
-        if (state.saveFailures >= 5) {
-          state.saveState = 'conflict';
-          showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","m_98b208db341db5","Autosave keeps failing — check your connection, then reopen this document.") ?? "Autosave keeps failing — check your connection, then reopen this document."), false);
-        } else {
-          state.saveState = 'error';
-          scheduleAutosave();
-        }
-      } finally {
-        state.saving = false;
-        updateSaveState();
-        if ((state.dirty || state.pendingOps.length) && !state.saveTimer && state.saveState !== 'conflict') scheduleAutosave();
-      }
-    }
-
-    // Re-resolve the instance and remount the editor so bound values (params,
-    // widget data) refresh live after a data change.
-    async function refreshResolvedEditor(){
-      // Editor never loaded (e.g. theme changed from the workflow view): the
-      // next switch to editor view resolves fresh anyway — nothing to remount.
-      if (!state.editorLoaded) return;
-      try {
-        const res = await api().documents.resolve(orgId(), state.doc.id);
-        if (state.destroyed || state.view !== 'editor') return;
-        state.resolved = objectValue(res);
-        captureResolvedTotal(state.resolved);
-        renderDocCard();
-        state.baseOverrides = arrayValue(state.doc?.overrides).map((op) => clone(op));
-        state.pendingOps = [];
-        state.working = isReadOnlyStatus(state.doc?.status) ? null : await instanceWorkingDefinition();
-        if (state.destroyed || state.view !== 'editor') return;
-        destroyEditor();
-        state.dirty = false;
-        state.saveState = 'saved';
-        updateSaveState();
-        mountEditorCanvas();
-      } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), errorMessage(error, 'Could not refresh the document.'), false);
-      }
-    }
-
-    // ---------------------------------------------------------- data panel
-    /** ONE open/close path for the Data drawer (§bug 2): the toolbar toggle,
-     *  the drawer's X, and the line-items chip all go through here, so the
-     *  editor inspector (hidden while data-open) is always restored. */
-    function setDataPanelOpen(open){
-      state.dataPanelOpen = !!open;
-      root.querySelector('[data-fmdx-data-toggle]')?.classList.toggle('active', state.dataPanelOpen);
-      root.querySelector('[data-fmdx-data-panel]')?.classList.toggle('collapsed', !state.dataPanelOpen);
-      root.querySelector('[data-fmdx-editor-screen]')?.classList.toggle('data-open', state.dataPanelOpen);
-      syncTrayOffset();
-      // The tray pushes the canvas (flex sibling) — refit so the page stays
-      // centered in the remaining width instead of hanging off one side.
-      setTimeout(() => { try { state.editorHandle?.zoom?.('fit-width'); } catch (e) {} }, 60);
-    }
-
-    /** Owner bug #1: the Data tray used to sit flush with the screen top and
-     *  cover the editor's own toolbar row (zoom/page controls). Offset the
-     *  tray below that row by measuring the mounted editor's .fmde-toolbar
-     *  height (recomputed on window resize; 0 when no editor is mounted). */
-    function syncTrayOffset(){
-      const panel = root.querySelector('[data-fmdx-data-panel]');
-      if (!panel) return;
-      let offset = 0;
-      // Only a tray laid over the editor (narrow screens) can cover its toolbar;
-      // beside it, an offset is just a gap above Setup / Agent (GP-169).
-      if (state.docView === 'editor' && getComputedStyle(panel).position === 'absolute') {
-        try {
-          const toolbar = root.querySelector('[data-fmdx-canvas] .fmde-toolbar');
-          if (toolbar) offset = Math.round(toolbar.getBoundingClientRect().height);
-        } catch (e) { offset = 0; }
-      }
-      panel.style.marginTop = offset > 0 ? `${offset}px` : '';
-      panel.classList.toggle('below-toolbar', offset > 0);
-    }
-
-    // §bug 3: selecting a doc.line_items widget surfaces an "Edit line items"
-    // chip that opens the Data drawer scrolled to the scope-items section.
-    function selectedLineItemsNode(ids){
-      const list = arrayValue(ids);
-      if (list.length !== 1) return null;
-      const FM = window.FMDocModel;
-      const doc = state.workingDoc || (state.editorHandle?.getDocument ? state.editorHandle.getDocument() : null);
-      if (!doc || !FM?.findNode) return null;
-      const found = FM.findNode(doc, list[0]);
-      const node = objectValue(found?.node);
-      if (cleanText(node.type) !== 'widget') return null;
-      const widgetId = cleanText(objectValue(node.props).widget).split('@')[0];
-      return widgetId === 'doc.line_items' ? node : null;
-    }
-
-    function updateLineItemsChip(ids){
-      const canvas = root.querySelector('[data-fmdx-canvas]');
-      if (!canvas) return;
-      const existing = canvas.querySelector('[data-fmdx-li-chip]');
-      if (isReadOnlyStatus(state.doc?.status) || !selectedLineItemsNode(ids)) {
-        existing?.remove();
-        return;
-      }
-      if (existing) return;
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'fmdx-selection-chip';
-      chip.setAttribute('data-fmdx-li-chip', '1');
-      chip.innerHTML = '<i class="fas fa-table-list"></i> Edit line items';
-      chip.addEventListener('click', () => openScopeItemsSection());
-      canvas.appendChild(chip);
-    }
-
-    function openScopeItemsSection(){
+    function openLineItems(){
+      const editor = state.screen?.editor;
+      if (!editor) return;
       state.forceScopeSection = true;
-      setDataPanelOpen(true);
-      setTrayTab('data');
-      const panel = root.querySelector('[data-fmdx-data-panel]');
-      if (!panel) return;
-      if (!panel.querySelector('[data-scope-editor-for]')) renderDataPanel();
-      const holder = panel.querySelector('[data-scope-editor-for]');
-      const field = holder?.closest('.fmdx-field') || holder;
-      if (!field) return;
-      // Wait a beat for the drawer slide-in, then scroll + flash-highlight.
+      editor.focus({ view: 'details' });
       setTimeout(() => {
-        try { field.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { field.scrollIntoView(); }
+        const field = state.screen?.host.querySelector('[data-scope-editor-for]')?.closest('.fmdx-field');
+        if (!field) return;
+        field.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
         field.classList.remove('fmdx-flash');
         void field.offsetWidth;
         field.classList.add('fmdx-flash');
@@ -6368,76 +5540,55 @@
       return objectValue(catalogType?.param_schema);
     }
 
-    function renderDataPanel(){
-      const panel = root.querySelector('[data-fmdx-data-panel]');
-      if (!panel || !state.doc) return;
-      const pane = panel.querySelector('[data-fmdx-tray-data]') || panel;
-      const defs = instanceParamDefs();
-      const params = objectValue(state.doc.params);
-      const entries = Object.entries(defs);
-      const scopeEditors = new Map();
-      // Always offer a scope_items section for project docs even when the
-      // schema omits it — the roofing flow stores line items there.
-      const hasScopeParam = entries.some(([key, def]) => isScopeItemsParam(key, objectValue(def)));
-      const extraScope = !hasScopeParam && (Array.isArray(params.scope_items) || state.forceScopeSection === true);
-      pane.innerHTML = `
-        <div class="fmdx-data-head">
-          <strong><i class="fas fa-database"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_afc71019d2978d"," Data") ?? " Data")}</strong>
-          <button type="button" class="fmdx-icon-btn" data-data-close title="${(globalThis.PlatformLanguage?.htmlText("documents","m_2c2a1aeb49b92d","Hide panel") ?? "Hide panel")}"><i class="fas fa-xmark"></i></button>
-        </div>
-        <div class="fmdx-data-body" data-data-fields>
-          ${String(entries.length || extraScope ? '' : `<p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_1c093aace018f2","This document has no data inputs. Params defined on its template will appear here.") ?? "This document has no data inputs. Params defined on its template will appear here.")}</p>`)}
-          ${String(entries.map(([key, def]) => paramFieldHtml(key, objectValue(def), params[key], { project: project() })).join(''))}
-          ${String(extraScope ? paramFieldHtml('scope_items', { type: 'list', items: { type: 'pricebook_line' }, label: (globalThis.PlatformLanguage?.htmlText("documents","m_3b9617d28d534e","Scope line items") ?? "Scope line items") }, params.scope_items, { project: project() }) : '')}
-          <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_081725d329b5ee","Values here feed the document’s bound fields and widgets — line items, totals, customer info — wherever the template references them.") ?? "Values here feed the document’s bound fields and widgets — line items, totals, customer info — wherever the template references them.")}</p>
-        </div>
-        <div class="fmdx-data-foot">
-          <button type="button" class="fmdx-btn primary" data-data-save><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f88972b3f98242"," Save & refresh") ?? " Save & refresh")}</button>
-        </div>`;
-      let richHandles = new Map();
-      panel.querySelectorAll('[data-scope-editor-for]').forEach((holder) => {
-        const key = holder.dataset.scopeEditorFor;
-        scopeEditors.set(key, mountScopeEditor(holder, arrayValue(params[key]).map(normalizeScopeItem), {
-          onScopeWorkflow: (scope) => {
-            const measurements = objectValue(scope.measurements);
-            const measHolder = panel.querySelector('[data-rich-param-for][data-rich-kind="measurements"]');
-            if (measHolder && Object.keys(measurements).length) richParamState(measHolder).write(measurements);
-            richHandles.forEach((handle) => handle?.rerender?.());
-          }
-        }));
-      });
-      richHandles = mountRichParamEditors(panel, {
-        project: project(),
-        orgId: orgId(),
-        getScopeItems: () => {
-          for (const editor of scopeEditors.values()) return editor.getItems();
-          return arrayValue(params.scope_items);
-        }
-      });
-      panel.querySelector('[data-data-close]')?.addEventListener('click', () => setDataPanelOpen(false));
-      panel.querySelector('[data-data-save]')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-          await flushAutosave();
-          const values = collectParamValues(panel.querySelector('[data-data-fields]'), defs, scopeEditors);
-          const res = await api().documents.patch(orgId(), state.doc.id, {
-            params: { ...params, ...values },
-            expected_revision: Number(state.doc.revision || 0) || undefined
-          });
-          const updated = objectValue(res.document || res.doc);
-          if (updated.id) state.doc = { ...state.doc, ...updated };
-          else state.doc = { ...state.doc, params: { ...params, ...values } };
-          showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","m_c60565e4d90e99","Data saved.") ?? "Data saved."), true);
-          await refreshResolvedEditor();
-          renderDataPanel();
-          try { state.workflowHandle?.refreshPreview?.(); } catch (e) {}
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), errorMessage(error, 'Could not save the data.'), false);
-        } finally {
-          button.disabled = false;
-        }
-      });
+    function mountDetails(body, store){
+      const box = document.createElement('div');
+      box.className = 'fmdx-details';
+      body.append(box);
+      let shown = {}, collect = () => ({}), timer = 0, gone = false, saving = 0;
+      const signature = () => JSON.stringify(objectValue(state.doc?.params));
+      let drawnFor = '';
+      function draw(){
+        const params = objectValue(state.doc?.params);
+        drawnFor = signature();
+        // A detail kept as code has no field a person can use.
+        const entries = Object.entries(instanceParamDefs()).filter(([key, def]) => isScopeItemsParam(key, objectValue(def)) || !['list', 'object', 'signature_request', 'entity'].includes(cleanText(objectValue(def).type).toLowerCase()));
+        const hasLines = entries.some(([key, def]) => isScopeItemsParam(key, objectValue(def)));
+        // A project's document keeps its lines there even where its kind does not ask for any.
+        if (!hasLines && (Array.isArray(params.scope_items) || state.forceScopeSection === true)) entries.push(['scope_items', { type: 'list', items: { type: 'pricebook_line' }, label: dw('document_lines', 'Line items') }]);
+        const defs = Object.fromEntries(entries), scopeEditors = new Map();
+        box.innerHTML = entries.length ? entries.map(([key, def]) => paramFieldHtml(key, objectValue(def), params[key], { project: project() })).join('')
+          : `<div class="fmdx-details-none"><i class="fas fa-circle-check" aria-hidden="true"></i><span>${esc(dw('document_details_none', 'Everything is on the page'))}</span></div>`;
+        let richHandles = new Map();
+        box.querySelectorAll('[data-scope-editor-for]').forEach((holder) => {
+          const key = holder.dataset.scopeEditorFor;
+          scopeEditors.set(key, mountScopeEditor(holder, arrayValue(params[key]).map(normalizeScopeItem), { onChange: () => changed(0) }));
+        });
+        richHandles = mountRichParamEditors(box, {
+          project: project(), orgId: orgId(),
+          getScopeItems: () => { for (const editor of scopeEditors.values()) return editor.getItems(); return arrayValue(params.scope_items); }
+        });
+        collect = () => collectParamValues(box, defs, scopeEditors);
+        shown = collect();
+      }
+      /** Only what the person changed is sent, so a value a field shows another way is never rewritten. */
+      function save(){
+        clearTimeout(timer); timer = 0;
+        const now = collect(), FM = window.FMDocModel, values = {};
+        for (const key of Object.keys(now)) if (!FM.sameValue(now[key], shown[key])) values[key] = now[key];
+        if (!Object.keys(values).length) return;
+        shown = now;
+        saving += 1;
+        Promise.resolve(store.setParams(values)).catch((error) => showToast(dw('m_5d7c7ad6033624', 'Documents'), errorMessage(error, dw('document_not_saved', 'It could not be saved.')), false))
+          .finally(() => { saving -= 1; if (!saving) drawnFor = signature(); });
+      }
+      const changed = (wait = 700) => { clearTimeout(timer); timer = setTimeout(save, wait); };
+      box.addEventListener('input', () => changed());
+      box.addEventListener('change', () => changed(0));
+      box.addEventListener('fmdx:param', () => changed(0));
+      // Typed on the page, undone, or changed by the assistant: the fields follow, except while they are being typed in.
+      const off = store.subscribe(() => { if (!gone && !timer && !saving && signature() !== drawnFor && !box.contains(document.activeElement)) draw(); });
+      draw();
+      return () => { gone = true; off(); if (timer) save(); box.remove(); };
     }
 
     // ===================================================== scope line items
@@ -6512,20 +5663,22 @@
         return null;
       }
 
+      const changed = () => { renderRows(); hooks.onChange?.(); };
+
       function bindRows(){
         holder.querySelectorAll('[data-scope-id]').forEach((row) => {
           const id = row.dataset.scopeId;
           row.querySelector('[data-scope-qty]')?.addEventListener('change', (event) => {
             const found = findItem(items, id);
-            if (found) { found.item.quantity = String(Math.max(0, Number(event.target.value || 0))); renderRows(); }
+            if (found) { found.item.quantity = String(Math.max(0, Number(event.target.value || 0))); changed(); }
           });
           row.querySelector('[data-scope-price]')?.addEventListener('change', (event) => {
             const found = findItem(items, id);
-            if (found) { found.item.unit_price = Math.max(0, Number(event.target.value || 0)); renderRows(); }
+            if (found) { found.item.unit_price = Math.max(0, Number(event.target.value || 0)); changed(); }
           });
           row.querySelector('[data-scope-remove]')?.addEventListener('click', () => {
             const found = findItem(items, id);
-            if (found) { found.list.splice(found.list.indexOf(found.item), 1); renderRows(); }
+            if (found) { found.list.splice(found.list.indexOf(found.item), 1); changed(); }
           });
           row.querySelector('[data-scope-attach]')?.addEventListener('click', async (event) => {
             const button = event.currentTarget;
@@ -6547,7 +5700,7 @@
                 found.item.media = arrayValue(applied.media);
                 found.item.video = applied.video && firstText(objectValue(applied.video).url) ? applied.video : null;
                 found.item.display = cleanText(applied.display) === 'popup' ? 'popup' : 'inline';
-                renderRows();
+                changed();
               }
             });
           });
@@ -6559,18 +5712,18 @@
             const loaded = await loadScopeFromProject();
             if (!loaded.length) { showToast((globalThis.PlatformLanguage?.text("documents","m_9d3e82ecfd10ec","Scope") ?? "Scope"), (globalThis.PlatformLanguage?.text("documents","m_bd5b322492b17f","No scope line items were found on this project’s proposals.") ?? "No scope line items were found on this project’s proposals."), false); return; }
             items = loaded.map(normalizeScopeItem);
-            renderRows();
+            changed();
             showToast((globalThis.PlatformLanguage?.text("documents","m_9d3e82ecfd10ec","Scope") ?? "Scope"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_f71f7a7671c20d",`Loaded ${v0} line item${v1} from the project scope.`,{v0,v1}) ?? `Loaded ${v0} line item${v1} from the project scope.`)(loaded.length,loaded.length === 1 ? '' : 's'), true);
           } finally { button.disabled = false; }
         });
         holder.querySelector('[data-scope-pricebook]')?.addEventListener('click', () => {
-          openPricebookPicker({ onDone: (picked) => { items = [...items, ...picked.map(normalizeScopeItem)]; renderRows(); } });
+          openPricebookPicker({ onDone: (picked) => { items = [...items, ...picked.map(normalizeScopeItem)]; changed(); } });
         });
         holder.querySelector('[data-scope-manual]')?.addEventListener('click', () => {
           const name = window.prompt((globalThis.PlatformLanguage?.text("documents","m_eea3c1be9ead94","Line item name") ?? "Line item name"));
           if (!cleanText(name)) return;
           items.push(makeScopeItem({ name: cleanText(name), display_name: cleanText(name) }));
-          renderRows();
+          changed();
         });
       }
 
@@ -6827,12 +5980,10 @@
     /**
      * "Edit manually": the full document editor (the one Template Studio uses), for
      * every organization; the Template Studio flag only hides the global tab.
-     * Back returns to the steps (docBackDepth).
+     * Back returns to the steps (leaveDocView).
      */
     async function openFullEditor(){
       if (!state.doc?.id) return;
-      // Straight onto the page: the Setup / Agent tray starts closed here.
-      if (state.dataPanelOpen) setDataPanelOpen(false);
       await setDocView('editor');
     }
 
@@ -6868,26 +6019,6 @@
 
     // ============================================================= present
     const canPresent = (options) => arrayValue(objectValue(options).offers).includes('present') && !!objectValue(options).presentation && !!window.FMDocPresent && !!window.FMDocParts;
-    /**
-     * Send and Present in the header wait for the workflow: until it stands on
-     * its last step the deliverables are not ready, and the buttons say so.
-     * Outside a workflow there is nothing to wait for.
-     */
-    function syncDeliverableButtons(ready){
-      const host = state.root || document;
-      const inWorkflow = state.docView === 'workflow' && !!state.workflowHandle;
-      const isReady = !inWorkflow || (ready === undefined ? state.workflowHandle?.deliverablesReady?.() !== false : ready === true);
-      // On the steps, Present and Send are the last step's own buttons; the
-      // header carries them only while editing manually. No presentation, no Present.
-      const onSteps = state.docView === 'workflow';
-      host.querySelectorAll('[data-fmdx-send]').forEach((button) => { button.hidden = onSteps; });
-      host.querySelectorAll('[data-fmdx-present]').forEach((button) => { button.hidden = onSteps || state.canPresent !== true; });
-      host.querySelectorAll('[data-fmdx-present],[data-fmdx-send]').forEach((button) => {
-        if (!button.dataset.readyTitle) button.dataset.readyTitle = button.getAttribute('title') || '';
-        button.disabled = !isReady;
-        button.setAttribute('title', isReady ? button.dataset.readyTitle : 'Finish the steps before Review & send first');
-      });
-    }
     /** Open the workflow's presentation in the visual editor; saving publishes a new version for new proposals. */
     async function editPresentation(moduleId){
       if (!moduleId || !window.FMPresentationEditorHost) return;
@@ -7545,8 +6676,6 @@
     // Once the tab has its documents, warm New document's first step so its tray paints at once (FM-572).
     loadDocs().finally(() => setTimeout(() => { if (!state.destroyed && api()) loadPickerData().catch(() => {}); }, 300));
     ensureWorkflowRuntime(); // warm, so the first document opens without waiting on it
-    const onWindowResize = () => { if (state.view === 'editor' && !state.destroyed) syncTrayOffset(); };
-    window.addEventListener('resize', onWindowResize);
 
     if (embedded) {
       embed.onReady?.({
@@ -7608,19 +6737,14 @@
       update(){ /* context refreshes handled lazily */ },
       destroy(){
         state.destroyed = true;
-        clearTimeout(state.saveTimer);
-        window.removeEventListener('resize', onWindowResize);
         if (state.documentFlowSaves) window.removeEventListener('fm:agentic-document:saved', state.documentFlowSaves);
-        flushAutosave();
         flushWorkflowWrites();
         try { state.previewCleanup?.(); } catch (e) {}
         modalWatchers.delete(syncBack);
         backHistory?.release();
         try { setEditorFocus(false); } catch (e) {}
         syncDetailsTrayHold();
-        closeAgenticViewer();
-        destroyWorkflowView();
-        destroyEditor();
+        closeDocWorkspace();
         root.innerHTML = '';
       }
     };

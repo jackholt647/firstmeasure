@@ -257,3 +257,22 @@ function summaryTemplate(heading: string, label = "Labor") {
   );
   return doc;
 }
+
+test("an invoice's charge is typed over where it shows, and what it adds up to is not", async () => {
+  const { ctx, projectId, service, store } = await organization();
+  const { document } = await service.createDocumentInstance(ctx.orgId, projectId, { document_type: "invoice", params: { tax_enabled: false, line_items: [
+    { id: "li_1", name: "Gutter guards", quantity: 2, unit_price: 100, description: "Front and back" }, { id: "li_2", name: "Skylight", quantity: 1, unit_price: 450 }
+  ] } }, ctx) as Line;
+  const id = String(document.id), saved = async () => await store.readDocumentInstance(ctx.orgId, id) as Line;
+  const at = (resolved: Line, path: string) => runs(resolved).find((entry) => entry.run.binding?.path === path);
+  const traced = await service.resolveDocumentInstance(ctx.orgId, await saved(), { trace: true }) as Line;
+  assert.equal(at(traced, "params.line_items.0.amount_cents")?.run.binding.kind, "input");
+  assert.equal(at(traced, "params.line_items.0.label")?.run.binding.kind, "input");
+  assert.equal(at(traced, "params.amount_due_cents")?.run.binding.kind, "derived");
+  const edited = await service.editDocumentAsSent(ctx.orgId, id, { writes: [{ path: "params.line_items.0.amount_cents", text: "$300" }, { path: "params.line_items.0.label", text: "Leaf guards" }] }, ctx) as Line;
+  assert.equal(edited.document.params.line_items[0].unit_price, 150);
+  assert.equal(edited.document.params.line_items[0].name, "Leaf guards");
+  assert.equal(at(edited.resolved, "params.amount_due_cents")?.run.text, "$750.00");
+  assert.ok(edited.resolved.scope.params.billing, "the answer has what the page was worked out with");
+  await assert.rejects(service.editDocumentAsSent(ctx.orgId, id, { writes: [{ path: "params.amount_due_cents", text: "1" }] }, ctx), (error: any) => error.code === "document_input_not_writable");
+});
