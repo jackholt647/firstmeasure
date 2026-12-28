@@ -20,7 +20,7 @@ button,select{cursor:pointer}button:hover{border-color:#00826c}button:disabled{o
 .tile img{width:100%;object-fit:cover;display:block;aspect-ratio:1.42;background:#e5ebef}
 #refs button{flex:1;min-width:150px;max-width:340px}#refs img{height:157px}
 .tag{position:absolute;left:10px;top:10px;background:#172c39dd;color:white;font-size:12px;padding:4px 9px;border-radius:6px}
-.match{background:#006750}.uncertain{background:#86551a}.reject{background:#953d34}
+.match{background:#006750}.uncertain{background:#86551a}.failed,.reject{background:#953d34}
 nav{gap:5px}nav button{padding:6px 11px;border-color:transparent;background:none;font-size:13px}
 nav button[aria-pressed=true]{background:#daeee9;color:#006758;font-weight:600}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(246px,100%),1fr));gap:16px;margin:15px 0}
@@ -41,6 +41,7 @@ dialog{width:min(1160px,96vw);border:none;border-radius:16px;padding:20px}dialog
 <label>Photo limit<input style="width:88px" type="number" min="1" max="40" value="20" required id="limit"></label>
 <button id="start" disabled>Search photos</button></form>
 <div id="notice" role="alert"></div>
+<div id="recovery" hidden><button id="retry">Retry unfinished</button> <small>Uses saved photos. Only new comparisons incur API costs.</small></div>
 <div class="row"><h2>Reference imagery</h2><span role="status" id="status">Loading properties…</span></div>
 <div id="refs"></div>
 <div class="row"><h2>Listing photos</h2><nav id="tabs"></nav></div>
@@ -55,12 +56,12 @@ dialog{width:min(1160px,96vw);border:none;border-radius:16px;padding:20px}dialog
 <script>
 const $=id=>document.getElementById(id), base=location.pathname, money=n=>'$'+n.toFixed(4);
 let catalog=[],ready=false,run=null,filter='all',visible=[],index=0,timer,serial=0;
-const titles={all:'All',match:'Match',uncertain:'Uncertain',reject:'Rejected',pending:'Pending'};
+const titles={all:'All',match:'Match',uncertain:'Uncertain',reject:'Rejected',pending:'Pending',failed:'Needs retry'};
 function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
 async function api(query='',body){
- const res=await fetch(base+query,body?{method:'POST',headers:{'Content-Type':'application/json','X-Photo-Test':'1'},body:JSON.stringify(body)}:{});
+ const res=await fetch(base+query,body?{method:'POST',headers:{'Content-Type':'application/json','X-Photo-Test':'1'},body:JSON.stringify(body)}:{signal:AbortSignal.timeout(15000)});
  const data=await res.json().catch(()=>({}));
- if(!res.ok)throw Error(res.status===401||res.status===403?'Sign in with your dev staff admin account.':data.message||data.error?.message||'Request failed ('+res.status+')');
+ if(!res.ok)throw Object.assign(Error(res.status===401||res.status===403?'Sign in with your dev staff admin account.':data.message||data.error?.message||'Request failed ('+res.status+')'),{status:res.status});
  return data;
 }
 function project(){const value=$('project').value.trim();return catalog.find(h=>h.label===value)?.project||value}
@@ -78,16 +79,20 @@ function refs(){
 }
 function busy(on){
  for(const e of $('controls').elements)e.disabled=on;
- $('start').disabled=on||!ready;$('start').textContent=on?'Searching…':'Search photos';$('history').disabled=on;
+ $('start').disabled=on||!ready;$('start').textContent=on?(run?.stage||'Starting...'):'Search photos';$('history').disabled=on;$('retry').disabled=on||!ready;
 }
 function render(){
  const photos=run?.photos||[], calls=run?.calls||[];
+ const failed=photos.filter(p=>p.verdict==='failed').length;
+ $('recovery').hidden=!run?.done||!failed;
+ $('retry').textContent='Retry '+failed+' unfinished '+(failed===1?'photo':'photos');
  $('cost').textContent=calls.some(c=>c.usd==null)?'Unavailable':money(calls.reduce((a,c)=>a+c.usd,0));
  $('details').replaceChildren(...calls.map(c=>el('p',c.stage+' · '+c.input+' input / '+c.output+' output tokens · '+c.searches+' searches · '+(c.usd==null?'Unpriced':money(c.usd)))));
  if(run)$('details').prepend(el('p',run.model+' · '+new Date(run.started).toLocaleString()));
  if(run?.blocked.length)$('details').append(el('p','Unavailable sources: '+[...new Set(run.blocked)].join(', ')));
  $('tabs').replaceChildren();$('grid').replaceChildren();
- for(const key of ['all','match','uncertain','reject']){
+ for(const key of ['all','match','uncertain','reject','pending','failed']){
+  if(['failed','pending'].includes(key)&&filter!==key&&!photos.some(p=>p.verdict===key))continue;
   const b=el('button',titles[key]+' '+photos.filter(p=>key==='all'||p.verdict===key).length);
   b.setAttribute('aria-pressed',filter===key);b.onclick=()=>{filter=key;render()};$('tabs').append(b);
  }
@@ -114,18 +119,35 @@ $('close').onclick=()=>$('viewer').close();
 $('prev').onclick=()=>show((index+visible.length-1)%visible.length);
 $('next').onclick=()=>show((index+1)%visible.length);
 function error(e){$('notice').textContent=e.message;busy(false);$('status').textContent='Stopped'}
-async function poll(id,n){
+async function poll(id,n,attempt=0){
  try{
   const data=await api('?run='+encodeURIComponent(id));if(n!==serial)return;
-  const changed=!run||run.photos.length!==data.photos.length||run.calls.length!==data.calls.length||run.stage!==data.stage||data.done;
-  if(!run){$('project').value=catalog.find(h=>h.project===data.project)?.label||data.project;refs()}
-  run=data;$('status').textContent=run.stage;$('notice').textContent=run.error||'';
+  if(!data.id)throw Error('Invalid status response');
+  const changed=!run||run.updated!==data.updated||run.stage!==data.stage||data.done;
+  if(!run){$('model').value=data.model;$('limit').value=data.limit;$('project').value=catalog.find(h=>h.project===data.project)?.label||data.project;refs()}
+  run=data;
+  const reviewed=run.photos.filter(p=>['match','uncertain','reject'].includes(p.verdict)).length;
+  $('status').textContent=run.stage+(run.photos.length?' · '+reviewed+' of '+run.photos.length+' reviewed':'')+
+   ' · Updated '+new Date(run.updated).toLocaleTimeString();$('notice').textContent=run.error||'';
   if(changed)render();
-  const active=!run.done&&Date.now()-run.started<1200000;
-  busy(active);if(active)timer=setTimeout(()=>poll(id,n),2000);
-  else if(!run.done)$('status').textContent='Interrupted';
- }catch(e){error(e)}
+  busy(!run.done);
+  if(!run.done)timer=setTimeout(()=>poll(id,n),2500);
+ }catch(e){
+  if(n!==serial)return;
+  if([400,401,403,404].includes(e.status)){error(e);return}
+  $('status').textContent='Reconnecting to saved run...';
+  $('notice').textContent='Status unavailable. Retrying automatically. No new search will be started.';
+  timer=setTimeout(()=>poll(id,n,attempt+1),Math.min(15000,2000*(attempt+1)));
+ }
 }
+$('retry').onclick=async()=>{
+ if(!run?.done)return;
+ busy(true);$('start').textContent='Resuming...';$('notice').textContent='';
+ try{
+  const data=await api('',{resume:run.id});
+  filter='all';poll(data.id,++serial);
+ }catch(e){error(e)}
+};
 function historyList(){
  const ids=JSON.parse(localStorage.getItem('photo-tests')||'[]');
  $('history').length=1;ids.forEach((id,i)=>$('history').add(new Option('Run '+id.slice(0,8)+(i?'':' · latest'),id)));return ids;
@@ -148,6 +170,8 @@ api('?catalog=1').then(data=>{
  const selected=new URLSearchParams(location.search).get('project');
  $('project').value=catalog.find(h=>h.project===selected)?.label||selected||catalog[0]?.label||'';
  $('status').textContent='Ready';if(!ready)$('notice').textContent='The dev OpenAI key is not configured.';
- busy(false);render();refs();
+ const last=$('history').options[1]?.value;
+ if(last&&!selected){$('history').value=last;busy(true);poll(last,++serial)}
+ else{busy(false);render();refs()}
 }).catch(error);
 </script></body></html>`;
