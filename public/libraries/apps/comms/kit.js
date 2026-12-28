@@ -36,6 +36,10 @@
   const orgId = () => clean(root.__APP?.userOrgId || root.__APP?.orgId);
   const userId = () => clean(root.__APP?.userId || Portal.currentUser?.id);
   const can = (key) => { try { return typeof Portal.can === 'function' ? Portal.can(key) !== false : true; } catch (_) { return true; } };
+  /** Whether the server takes this from this person (its routes' own permission lists); not known yet counts as yes. */
+  const may = (permission) => { for (const win of [root, root.parent, root.top]) { try { const said = win?.Portal?.util?.mayUse?.(permission); if (typeof said === 'boolean') return said; } catch (_) { /* another site's page */ } } return true; };
+  const WRITE = 'send_comms|send_communications|manage_projects|manage_company_settings', MANAGE = 'manage_communications|manage_company_settings', CALLS = `make_calls|${MANAGE}|${WRITE}`;
+  const maySend = (channel, live) => may(channel === 'call' ? CALLS : live ? 'send_live_chat' : WRITE);
   const manages = () => { try { return Portal.util?.hasPerm?.('manage_company_settings') === true; } catch (_) { return false; } };
   const toast = (title, message) => (Portal.ui?.showToast ? Portal.ui.showToast(title, message, false) : root.PlatformUI?.showToast?.(title, message, false));
   const comms = () => root.CommsAPI;
@@ -103,7 +107,7 @@
 
   const hub = () => !!comms() && can('apps.comms');
   /** Website chat with who is on the page, typing and who took it: the Communications tab's own machinery. */
-  const liveChat = (surface) => surface !== 'project' && can('apps.live_chat');
+  const liveChat = (surface) => surface !== 'project' && can('apps.live_chat') && may('view_live_chat');
   function channelOn(channel, surface){
     if (channel === 'webchat') return liveChat(surface) || (hub() && can('comms.portal_chat'));
     if (!hub()) return false;
@@ -140,7 +144,19 @@
     return channelState(channel) === 'ready';
   }
   /** The channels Send offers: what this person has, and what they could set up. */
-  const sendable = () => ['email', 'sms', 'call'].filter((channel) => channel === 'call' ? hub() : hub() && (channelState(channel) !== 'off' || (manages() && !!setupPlayer())));
+  const sendable = () => ['email', 'sms', 'call'].filter((channel) => maySend(channel)).filter((channel) => channel === 'call' ? hub() : hub() && (channelState(channel) !== 'off' || (manages() && !!setupPlayer())));
+
+  /** The line where the reply box would be, when there is none. */
+  function footLine(state, detail, channelName = 'sms'){
+    const optedOut = (status) => status?.source === 'inbound_stop' ? t('kit_replied_stop', 'Replied STOP on {date}. Texts are blocked.', { date:shortTime(status.changed_at) }) : t('kit_do_not_text', 'On the do-not-text list');
+    const [icon, words, act, label] = state === 'closed' ? ['fa-circle-check', detail?.live ? t('kit_ended', 'Chat ended') : t('kit_resolved', 'Resolved'), detail?.live || !may(CALLS) ? '' : 'reopen', t('kit_reopen', 'Reopen')]
+      : state === 'opted_out' ? ['fa-ban', optedOut(detail?.sms_status), '', '']
+        : state === 'no_consent' ? ['fa-ban', t('kit_no_consent', 'Has not agreed to texts'), '', '']
+          : state === 'setup_pending' ? ['fa-hourglass-half', t('kit_texts_pending', 'Texts are waiting for carrier approval'), '', '']
+            : channelName === 'email' ? ['fa-envelope', t('kit_email_off', 'Email is not set up'), manages() ? 'setup' : '', t('kit_set_up', 'Set up')]
+              : ['fa-comment-sms', state === 'setup_attention' ? t('kit_texts_attention', 'Texts need changes before they can go out') : t('kit_texts_off', 'Texts are not set up'), manages() ? 'setup' : '', state === 'setup_attention' ? t('kit_fix', 'Fix') : t('kit_set_up', 'Set up')];
+    return `<div class="ck-closed" data-state="${esc(state)}">${fa(icon)}<span>${esc(words)}</span>${act ? `<button type="button" class="ck-btn" data-do="${act}">${esc(label)}</button>` : ''}</div>`;
+  }
 
   // ---- Website chat (/v1/chat) ----------------------------------------------------------------------------------------
 
@@ -203,6 +219,22 @@
     setTimeout(() => node.classList.remove(name), 500);
   }
 
+  /** A change of height somebody can follow: `change` redraws the box, which then grows or shrinks to its new size. */
+  function morph(box, change){
+    const before = box.offsetHeight;
+    change();
+    const now = box.offsetHeight;
+    if (reduced() || !box.animate || before === now) return;
+    box.animate([{ height:`${before}px`, overflow:'clip' }, { height:`${now}px`, overflow:'clip' }], { duration:200, easing:EASE });
+  }
+  /** A chip or a file goes the way it came, then `done` redraws what it was in. */
+  function leaveChip(node, done){
+    if (!node?.animate || reduced()) { done(); return; }
+    node.style.pointerEvents = 'none';
+    const finish = () => done();
+    node.animate([{ opacity:1, transform:'none' }, { opacity:0, transform:'scale(.9)' }], { duration:120, easing:'ease-in', fill:'forwards' }).finished.then(finish, finish);
+  }
+
   let popover = null;
   function closePopover(focusBack){
     const open = popover;
@@ -210,8 +242,8 @@
     popover = null;
     open.anchor.setAttribute('aria-expanded', 'false');
     open.off();
-    open.el.classList.add('is-leaving');
-    after(open.el, () => { open.cleanup?.(); open.el.remove(); }, 130);
+    open.el.classList.add('is-leaving'); open.scrim?.classList.add('is-leaving');
+    after(open.el, () => { open.cleanup?.(); open.el.remove(); open.scrim?.remove(); }, 130);
     if (focusBack) open.anchor.focus?.({ preventScroll:true });
   }
   /** A small window under its button: a menu, a conversation's details, when to snooze to. A sheet on a phone. */
@@ -224,8 +256,14 @@
     el.setAttribute('aria-label', label || '');
     el.style.fontFamily = getComputedStyle(anchor).fontFamily;
     const cleanup = build(el);
-    const phone = root.innerWidth <= 700;
+    // On a phone what has content comes up as a sheet; a menu drops from its button there too.
+    const phone = root.innerWidth <= 700 && !className.includes('ck-menu');
     el.dataset.sheet = String(phone);
+    // Above whatever window it was opened from (Portal.modals lifts those).
+    const under = Portal.modals?.top?.()?.el, over = under ? Number(getComputedStyle(under).zIndex) || 0 : 0;
+    if (over) el.style.zIndex = String(over + 2);
+    const scrim = phone ? Object.assign(document.createElement('div'), { className:'ck-scrim' }) : null;
+    if (scrim) { if (over) scrim.style.zIndex = String(over + 1); document.body.appendChild(scrim); }
     document.body.appendChild(el);
     if (!phone) {
       const at = anchor.getBoundingClientRect(), width = el.offsetWidth, height = el.offsetHeight;
@@ -247,7 +285,7 @@
     const onResize = () => closePopover(false);
     root.addEventListener('resize', onResize);
     anchor.setAttribute('aria-expanded', 'true');
-    popover = { el, anchor, cleanup:typeof cleanup === 'function' ? cleanup : null, off(){ root.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onDown, true); root.removeEventListener('resize', onResize); } };
+    popover = { el, scrim, anchor, cleanup:typeof cleanup === 'function' ? cleanup : null, off(){ root.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onDown, true); root.removeEventListener('resize', onResize); } };
     (el.querySelector('[aria-checked="true"]') || el.querySelector('button,input'))?.focus({ preventScroll:true });
     return popover;
   }
@@ -255,7 +293,7 @@
   function openMenu(anchor, items, onPick, options = {}){
     return openPopover(anchor, { ...options, className:'ck-menu', build(el){
       el.innerHTML = items.map((item) => `${item.rule ? '<hr>' : ''}<button type="button" role="${item.checked === undefined ? 'menuitem' : 'menuitemradio'}" ${item.checked === undefined ? '' : `aria-checked="${!!item.checked}"`} data-pick="${esc(item.id)}">${fa(item.icon)}<span>${esc(item.label)}</span></button>`).join('');
-      el.addEventListener('click', (event) => { const pick = event.target.closest('[data-pick]')?.dataset.pick; if (!pick) return; closePopover(false); onPick(pick); });
+      el.addEventListener('click', (event) => { const pick = event.target.closest('[data-pick]')?.dataset.pick; if (!pick) return; closePopover(true); onPick(pick); });
     } });
   }
 
@@ -330,8 +368,22 @@
   const drafts = new Map();                 // what was being typed, per conversation, for as long as the page is open
   const details = new Map();                // the last conversations opened, so opening one again is instant
   const pending = [];                       // sent and not answered yet, or not sent
-  const draftFor = (conversation) => { const name = `${orgId()}:${conversation}`; if (!drafts.has(name)) drafts.set(name, Composer().emptyDraft()); return drafts.get(name); };
-  const newDraft = (surface) => { const name = `${orgId()}:new:${surface}`; if (!drafts.has(name)) drafts.set(name, { ...Composer().emptyDraft(), channel:'email', to:[], cc:[], bcc:[], more:false, subject:'', project:null }); return drafts.get(name); };
+  const draftFor = (conversation) => { const name = `${orgId()}:${conversation}`; if (!drafts.has(name)) drafts.set(name, { ...Composer().emptyDraft(), ...kept(name) }); return drafts.get(name); };
+  const newDraft = (surface) => { const name = `${orgId()}:new:${surface}`; if (!drafts.has(name)) drafts.set(name, { ...Composer().emptyDraft(), channel:sendable()[0] === 'sms' ? 'sms' : 'email', to:[], cc:[], bcc:[], more:false, subject:'', project:null, ...kept(name) }); return drafts.get(name); };
+  // A reload, or a window closed by mistake, does not lose the words: they are kept for this browser tab, files are not.
+  const KEPT = ['body', 'buttons', 'note', 'format', 'channel', 'to', 'cc', 'bcc', 'more', 'subject', 'project'];
+  const keptKey = (name) => `fm-comms-draft:${userId()}:${name}`;
+  function kept(name){ try { return object(JSON.parse(root.sessionStorage.getItem(keptKey(name)) || '{}')); } catch (_) { return {}; } }
+  let keeping = 0;
+  function keepDrafts(){
+    clearTimeout(keeping);
+    keeping = setTimeout(() => {
+      for (const [name, draft] of drafts) {
+        const worth = clean(draft.body) || clean(draft.subject) || arr(draft.to).length && !name.includes(':pending:');
+        try { if (worth) root.sessionStorage.setItem(keptKey(name), JSON.stringify(Object.fromEntries(KEPT.filter((field) => draft[field] !== undefined).map((field) => [field, draft[field]])))); else root.sessionStorage.removeItem(keptKey(name)); } catch (_) { /* full or refused: the words are still on the page */ }
+      }
+    }, 300);
+  }
   function remember(detail){ details.delete(detail.id); details.set(detail.id, detail); if (details.size > 40) details.delete(details.keys().next().value); }
   const patch = (target, html, options) => root.PlatformUI?.patchChildren ? root.PlatformUI.patchChildren(target, html, options) : ((target.innerHTML = html), { added:[...target.children] });
   const patchKey = (node) => node.dataset?.key || null;
@@ -461,7 +513,7 @@
     const view = () => s.views.find((entry) => entry.id === s.view) || s.views[0] || EVERY_OPEN;
     const channels = () => Object.keys(CHANNELS).filter((channel) => channelOn(channel, surface));
     const shownViews = () => s.views.filter((entry) => (!arr(entry.surfaces).length || entry.surfaces.includes(surface === 'widget' ? (project() ? 'project' : 'portal') : surface))
-      && (!entry.channel || channelOn(entry.channel, surface)) && (entry.source !== 'upcoming' || channelOn('email', surface) || channelOn('sms', surface)) && (hub() || !(entry.snoozed || entry.source || entry.channel === 'call')));
+      && (!entry.channel || channelOn(entry.channel, surface)) && (!entry.missed || can('comms.voice')) && (entry.source !== 'upcoming' || channelOn('email', surface) || channelOn('sms', surface)) && (hub() || !(entry.snoozed || entry.source || entry.channel === 'call')));
     const channel = () => view().channel || s.channel;
     /** The channels offered as buttons beside the view; a list too narrow for them offers them in the view's menu. */
     function channelPicks(){
@@ -482,7 +534,7 @@
       s.view = next;
       if (view().channel) s.channel = '';
       paintBar();
-      if (changed) { s.older = []; s.cursor = ''; if (push) route(false); if (load) void reload(); }
+      if (changed) { s.older = []; s.cursor = ''; if (push) route(true); if (load) void reload(); }
     }
     function setChannel(next, { push = true } = {}){
       const value = CHANNELS[next] ? next : '';
@@ -493,7 +545,7 @@
       void reload();
       search();
     }
-    function route(push){ options.onRoute?.({ view:s.view === 'inbox' ? '' : s.view, channel:s.channel, conversation:s.active?.id || '', conversationChannel:s.active?.channel || '' }, { push:!!push }); changed(); }
+    function route(push){ options.onRoute?.({ view:s.view === 'inbox' ? '' : s.view, channel:s.channel, conversation:s.active?.id || (s.compose ? 'new' : ''), conversationChannel:s.active?.channel || '' }, { push:!!push }); changed(); }
 
     // ---- reading the list
     const listKey = () => `${s.view}|${s.channel}|${project()}`;
@@ -555,8 +607,10 @@
       const asked = listKey(), swap = s.loadedFor !== asked;
       if (swap) paintRows({ swap:true });
       try { await read(); } catch (error) { if (asked === listKey()) s.error = error?.message || t('kit_failed', 'Something went wrong.'); }
-      if (!s.destroyed && asked === listKey()) paintRows({ swap });
+      if (!s.destroyed && asked === listKey()) { paintRows({ swap }); fill(); }
     }
+    /** A page that leaves the list short (the host's own filter) is followed by the next one, as scrolling would ask. */
+    function fill(){ if (s.cursor && rowsEl.clientHeight && rowsEl.scrollHeight - rowsEl.clientHeight < 60) void readMore(); }
     async function readMore(){
       if (!s.cursor || s.more || (surface === 'project' && !project()) || s.query || view().source === 'upcoming' || !hub()) return;
       s.more = true;
@@ -567,6 +621,7 @@
         s.older.push(...arr(data?.conversations).map(commsRow));
         s.cursor = clean(data?.next_cursor);
         paintRows();
+        setTimeout(fill, 0);
       } catch (_) { /* scrolling again asks again */ } finally { s.more = false; }
     }
     async function poll(){
@@ -585,7 +640,7 @@
       if (now.source === 'upcoming') return s.upcoming.filter((row) => !s.channel || row.channel === s.channel).sort((a, b) => a.at.localeCompare(b.at));
       const live = wantsChats(), seen = new Set(), out = [];
       const mine = (row) => now.owner === 'me' ? row.owner === userId() || arr(row.live?.viewers).some((viewer) => viewer.user_id === userId()) : now.owner === 'none' ? !row.owner : true;
-      for (const row of [...s.chats, ...s.rows, ...s.older]) {
+      for (const row of [...(live ? s.chats : []), ...s.rows, ...s.older]) {
         if (seen.has(row.id) || !channelOn(row.channel, surface) || (channel() && row.channel !== channel())) continue;
         if (row.channel === 'webchat' && live && !row.live) continue;
         if (row.live && (!mine(row) || (now.needs_reply && (row.outbound || row.live.ai)))) continue;
@@ -620,7 +675,7 @@
     }
     function emptyHtml(){
       const now = view();
-      const [icon, words] = s.query ? ['fa-magnifying-glass', t('kit_no_matches', 'No matches')] : now.id === 'inbox' && !s.channel ? ['fa-comments', t('kit_no_messages', 'No messages yet')] : [clean(now.icon) || 'fa-inbox', t('kit_nothing', 'Nothing here')];
+      const [icon, words] = s.query ? ['fa-magnifying-glass', t('kit_no_matches', 'No matches')] : now.id === 'inbox' && !s.channel && channels().some((entry) => entry !== 'call') ? ['fa-inbox', t('kit_no_messages', 'No messages yet')] : [clean(now.icon) || 'fa-inbox', t('kit_nothing', 'Nothing here')];
       return `<div class="ck-empty" data-key="empty">${fa(icon)}<span>${esc(words)}</span></div>`;
     }
     function paintRows({ swap = false } = {}){
@@ -685,7 +740,6 @@
       const old = layer;
       layer = next;
       if (old) {
-        old.leave?.();
         old.el.inert = true;
         const drop = () => { old.destroy?.(); old.el.remove(); };
         if (next) { old.el.classList.add(back ? 'to-right' : 'is-leaving'); after(old.el, drop, 160); }
@@ -710,7 +764,7 @@
     }
     const blank = document.createElement('div');
     blank.className = 'ck-blank';
-    blank.innerHTML = fa('fa-comments');
+    blank.innerHTML = fa('fa-inbox');
     paneEl.appendChild(blank);
 
     function rowFor(conversation){ return [...s.chats, ...s.rows, ...s.older].find((row) => row.id === conversation) || null; }
@@ -719,10 +773,11 @@
       if (!target) return;
       const waiting = pending.find((item) => item.key === target);
       const row = rowFor(target) || (waiting ? { channel:waiting.channel } : null);
-      const kind = clean(channelName) || row?.channel || details.get(target)?.channel || (target.startsWith('call_') ? 'call' : '');
+      const kind = clean(channelName) || row?.channel || details.get(target)?.channel || (target.startsWith('call_') ? 'call' : hub() ? '' : 'webchat');
       if (s.active?.id === target && layer) return;
       s.active = { id:target, channel:kind }; s.compose = false;
       show(kind === 'call' ? callLayer(target, row) : conversationLayer(target, kind, row, waiting, { focus }));
+      layer.arrived?.();
       paintRows();
       if (push) route(true);
     }
@@ -734,12 +789,13 @@
       node.innerHTML = `<header class="ck-head"><button type="button" class="ck-icon ck-back" data-back aria-label="${esc(t('kit_back', 'Back'))}">${fa('fa-chevron-left')}</button>${avatar(row?.name || '', 'call')}<span class="ck-head-who"><strong data-call-name>${esc(row?.name || t('kit_call', 'Call'))}</strong><small data-call-sub>${esc([addressLabel(row?.address), surface === 'project' ? '' : row?.project_title].filter(Boolean).join(' · '))}</small></span><app-slot data-slot></app-slot></header><div class="ck-call-body" data-call>${SKELETON}</div>`;
       const slot = mountSlot(node, () => ({ channel:'call', status:'', owner:'', snoozed:false, phone:false, project:row?.project_id || '' }));
       let handle = null, gone = false;
+      const me = { el:node, kind:'call', row, slot, refresh:() => handle?.refresh?.(), destroy(){ gone = true; slot?.destroy?.(); handle?.destroy?.(); } };
       void calls().then((workspace) => {
         if (gone || !workspace?.mountCall) return;
-        handle = workspace.mountCall(node.querySelector('[data-call]'), { callId:target, projectId:project(), onBack:() => close(), onChange:() => void reload() });
+        handle = workspace.mountCall(node.querySelector('[data-call]'), { callId:target, projectId:project(), onBack:() => close(), onChange:() => void reload(), onLoad:(call) => { if (row || gone || !node.isConnected) return; row = me.row = { name:clean(call.customer_name) || addressLabel(call.customer_number), address:clean(call.customer_number), contact_id:clean(call.contact_id), project_id:clean(call.project_id), project_title:'' }; node.querySelector('[data-call-name]').textContent = row.name || t('kit_call', 'Call'); node.querySelector('[data-call-sub]').textContent = row.name === addressLabel(row.address) ? '' : addressLabel(row.address); node.querySelector('.ck-avatar')?.replaceWith(document.createRange().createContextualFragment(avatar(row.name, 'call'))); slot?.update?.(); } });
       });
       node.querySelector('[data-back]').addEventListener('click', () => close());
-      return { el:node, kind:'call', row, slot, refresh:() => handle?.refresh?.(), destroy(){ gone = true; slot?.destroy?.(); handle?.destroy?.(); } };
+      return me;
     }
 
     // ---- an open conversation's buttons (the slot)
@@ -767,7 +823,7 @@
       const me = { el:node, kind:'conversation', id:target, detail:details.get(target) || null, slot:null };
       const who = () => { const people = me.detail?.people || []; return people.length ? people.map((person) => clean(person.name) || addressLabel(person.address)).join(', ') : row?.name || waiting?.name || ''; };
       const phoneOf = () => clean(me.detail?.people.map((person) => person.phone || (isPhone(person.address) ? person.address : '')).find(Boolean) || (isPhone(row?.address) ? row.address : ''));
-      const facts = () => ({ channel:kind, status:clean(me.detail?.status || row?.status) || 'open', owner:!((me.detail || row)?.owner) ? 'none' : (me.detail || row).owner === userId() ? 'me' : 'other', snoozed:!!me.detail?.snoozed_until && new Date(me.detail.snoozed_until) > new Date(), phone:hub() && !!(phoneOf() || me.detail?.contact_id || me.detail?.project_id), project:clean(me.detail?.project_id) });
+      const facts = () => ({ channel:kind, live:liveHere(), status:clean(me.detail?.status || row?.status) || 'open', owner:!((me.detail || row)?.owner) ? 'none' : (me.detail || row).owner === userId() ? 'me' : 'other', snoozed:!!me.detail?.snoozed_until && new Date(me.detail.snoozed_until) > new Date(), phone:hub() && !!(phoneOf() || me.detail?.contact_id || me.detail?.project_id), project:clean(me.detail?.project_id) });
 
       function paintHead(){
         const detail = me.detail, title = who() || t('kit_unknown', 'Unknown');
@@ -780,14 +836,14 @@
         const detail = me.detail, list = [];
         if (detail) {
           const other = detail.owner && detail.owner !== userId() ? s.people.get(detail.owner) || t('kit_teammate', 'A teammate') : '';
-          if (detail.live?.ai) list.push(['ai', 'fa-robot', t('kit_ai_replying', 'The assistant is replying'), 'takeover', t('kit_take_over', 'Take over')]);
-          else if (detail.live && other) list.push(['claimed', 'fa-lock', t('kit_has_this', '{name} has this', { name:firstName(other) }), 'claim', t('kit_take_over', 'Take over')]);
-          if (detail.snoozed_until && new Date(detail.snoozed_until) > new Date()) list.push(['snoozed', 'fa-clock', t('kit_snoozed_until', 'Snoozed until {time}', { time:whenLabel(detail.snoozed_until) }), 'unsnooze', t('kit_return', 'Return to inbox')]);
+          if (detail.live?.ai) list.push(['ai', 'fa-robot', t('kit_ai_replying', 'The assistant is replying'), maySend('webchat', true) ? 'takeover' : '', t('kit_take_over', 'Take over')]);
+          else if (detail.live && other) list.push(['claimed', 'fa-lock', t('kit_has_this', '{name} has this', { name:firstName(other) }), maySend('webchat', true) ? 'claim' : '', t('kit_take_over', 'Take over')]);
+          if (detail.snoozed_until && new Date(detail.snoozed_until) > new Date()) list.push(['snoozed', 'fa-clock', t('kit_snoozed_until', 'Snoozed until {time}', { time:whenLabel(detail.snoozed_until) }), may(CALLS) ? 'unsnooze' : '', t('kit_return', 'Return to inbox')]);
         }
         const place = at('[data-notices]'), first = place.childElementCount === 0 && !me.painted;
         const keep = new Set(list.map(([name]) => name));
         [...place.children].filter((item) => !keep.has(item.dataset.key) && !item.dataset.leaving).forEach(leaveRow);
-        const { added } = patch(place, list.map(([name, icon, words, act, label]) => `<div class="ck-notice" data-key="${name}">${fa(icon)}<span>${esc(words)}</span><button type="button" class="ck-btn" data-do="${act}">${esc(label)}</button></div>`).join(''), { key:patchKey, preserve:['data-leaving'], keep:(item) => !!item.dataset.leaving });
+        const { added } = patch(place, list.map(([name, icon, words, act, label]) => `<div class="ck-notice" data-key="${name}">${fa(icon)}<span>${esc(words)}</span>${act ? `<button type="button" class="ck-btn" data-do="${act}">${esc(label)}</button>` : ''}</div>`).join(''), { key:patchKey, preserve:['data-leaving'], keep:(item) => !!item.dataset.leaving });
         if (!first) added.forEach(joinRow);
       }
       function paintMessages({ toEnd = false, smooth = false } = {}){
@@ -816,40 +872,45 @@
       }
 
       /** Under the messages: the reply box, or the one reason there is none. */
+      const liveHere = () => kind === 'webchat' && (me.detail ? !!me.detail.live : liveChat(surface) && !project());
       function paintFoot(){
-        const detail = me.detail, opt = clean(detail?.sms_status?.state);
-        const state = detail?.status === 'closed' ? 'closed' : kind === 'sms' && opt === 'opted_out' ? 'opted_out' : kind === 'sms' && opt === 'no_consent' ? 'no_consent' : kind === 'sms' && channelState('sms') !== 'ready' ? `setup_${channelState('sms')}` : 'reply';
+        const detail = me.detail, opt = clean(detail?.sms_status?.state), live = liveHere();
+        // Until the channel is known there is no box to draw; a channel that is off, or not this person's to answer, has none.
+        const state = !kind ? 'wait' : detail?.status === 'closed' ? 'closed' : !channelOn(kind, surface) || !maySend(kind, live) ? 'none' : kind === 'sms' && opt === 'opted_out' ? 'opted_out' : kind === 'sms' && opt === 'no_consent' ? 'no_consent' : kind === 'sms' && channelState('sms') !== 'ready' ? `setup_${channelState('sms')}` : `reply:${kind}:${live}`;
         composer?.notice(noticeText()); composer?.sync();
-        if (state === footKind) return;
-        const first = !footKind;
-        footKind = state;
-        composer?.destroy(); composer = null;
-        foot.replaceChildren();
-        if (state === 'reply') {
-          const draft = draftFor(target), offered = detail?.pending_draft;
-          if (offered && !clean(draft.body) && draft.offered !== offered.id) { draft.body = offered.text; draft.offered = offered.id; draft.fromAssistant = offered.id; }
-          composer = Composer().mount(foot, { channel:kind, draft, voice:voice[kind], note:!!detail?.live, notice:noticeText(), waiting:() => !me.detail && !waiting ? true : !!pending.find((item) => item.conversation === target && item.isNew), onSend:(ready) => reply(ready), onChange:() => { if (!clean(draft.body) && draft.fromAssistant) dismissDraft(draft); changed(); }, onTyping:detail?.live ? () => { chat(`conversations/${encodeURIComponent(target)}/typing`, {}).catch(() => {}); } : null });
-          if (draft.fromAssistant) composer.element.classList.add('is-drafted');
-          if (focus && !coarse()) { composer.focus(); focus = false; }
-        } else {
-          const [icon, words, act, label] = state === 'closed' ? ['fa-circle-check', detail.live ? t('kit_ended', 'Chat ended') : t('kit_resolved', 'Resolved'), detail.live ? '' : 'reopen', t('kit_reopen', 'Reopen')]
-            : state === 'opted_out' ? ['fa-ban', optedOutWords(detail.sms_status), '', '']
-              : state === 'no_consent' ? ['fa-ban', t('kit_no_consent', 'Has not agreed to texts'), '', '']
-                : state === 'setup_pending' ? ['fa-hourglass-half', t('kit_texts_pending', 'Texts are waiting for carrier approval'), '', '']
-                  : ['fa-comment-sms', state === 'setup_attention' ? t('kit_texts_attention', 'Texts need changes before they can go out') : t('kit_texts_off', 'Texts are not set up'), manages() ? 'setup' : '', state === 'setup_attention' ? t('kit_fix', 'Fix') : t('kit_set_up', 'Set up')];
-          foot.innerHTML = `<div class="ck-closed" data-state="${esc(state)}">${fa(icon)}<span>${esc(words)}</span>${act ? `<button type="button" class="ck-btn" data-do="${act}">${esc(label)}</button>` : ''}</div>`;
+        const offered = detail?.pending_draft, draft = draftFor(target);
+        if (state.startsWith('reply') && offered && !clean(draft.body) && draft.offered !== offered.id) {
+          Object.assign(draft, { body:offered.text, offered:offered.id, fromAssistant:offered.id });
+          if (composer) { composer.setText(draft.body); composer.element.classList.add('is-drafted'); }
         }
-        if (!first) replay(foot, 'is-swapping');
+        if (state === footKind) return;
+        const first = !footKind || footKind === 'wait';
+        footKind = state;
+        const swap = () => {
+          composer?.destroy(); composer = null;
+          foot.replaceChildren();
+          foot.hidden = state === 'none' || state === 'wait';
+          if (state.startsWith('reply')) {
+            composer = Composer().mount(foot, { channel:kind, draft, voice:voice[kind], note:live, notice:noticeText(), waiting:() => !me.detail && !waiting ? true : !!pending.find((item) => item.conversation === target && item.isNew), onSend:(ready) => reply(ready), onChange:() => { if (!clean(draft.body) && draft.fromAssistant) dismissDraft(draft); changed(); }, onTyping:live ? () => { chat(`conversations/${encodeURIComponent(target)}/typing`, {}).catch(() => {}); } : null });
+            if (draft.fromAssistant) composer.element.classList.add('is-drafted');
+            arrived();
+          } else if (!foot.hidden) foot.innerHTML = footLine(state, detail);
+        };
+        if (first) swap(); else { morph(foot, swap); replay(foot, 'is-swapping'); }
       }
+      /** The cursor goes into the box of a conversation somebody chose, once the box is on the page. */
+      function arrived(){ if (focus && composer && node.isConnected && !coarse()) { composer.focus(); focus = false; } }
       const noticeText = () => kind === 'sms' ? clean(me.detail?.sms_status?.first_text_notice) : '';
-      const optedOutWords = (status) => status?.source === 'inbound_stop' ? t('kit_replied_stop', 'Replied STOP on {date}. Texts are blocked.', { date:shortTime(status.changed_at) }) : t('kit_do_not_text', 'On the do-not-text list');
 
       function paint(){ paintHead(); paintNotices(); paintFoot(); me.painted = true; }
       async function load({ quiet = false } = {}){
         if (waiting?.isNew && pending.includes(waiting)) return;
         try {
-          const live = kind === 'webchat' && liveChat(surface) && !project();
-          const detail = live ? chatDetail(await chat(`conversations/${encodeURIComponent(target)}`)) : commsDetail(object((await comms().conversation(orgId(), target)).conversation));
+          const website = liveChat(surface) && !project(), readChat = async () => chatDetail(await chat(`conversations/${encodeURIComponent(target)}`));
+          let live = kind === 'webchat' && website;
+          let detail = live ? await readChat() : commsDetail(object((await comms().conversation(orgId(), target)).conversation));
+          // Opened by its address, only the answer says it is a website chat.
+          if (!live && website && detail.channel === 'webchat') { live = true; detail = await readChat(); }
           if (gone) return;
           kind = detail.channel || kind; if (s.active?.id === target) s.active.channel = kind;
           arr(detail.live?.viewers).forEach((viewer) => s.people.set(clean(viewer.user_id), clean(viewer.user_name)));
@@ -897,7 +958,7 @@
         const act = event.target.closest('[data-do]')?.dataset.do;
         if (!act) return;
         if (act === 'again') { failed = ''; paintMessages(); void load(); }
-        else if (act === 'setup') void startSetup('sms');
+        else if (act === 'setup') void startSetup(kind || 'sms');
         else if (act === 'takeover') void chatAction(target, 'ai', { active:false });
         else if (act === 'claim') void chatAction(target, 'claim');
         else void workflow(act);
@@ -913,9 +974,9 @@
       }
 
       Object.assign(me, {
-        paint, paintMessages, facts, phoneOf, refresh:() => kind === 'webchat' && me.detail?.live ? null : load({ quiet:true }), reload:() => load({ quiet:true }),
+        paint, paintMessages, facts, phoneOf, arrived, refresh:() => kind === 'webchat' && me.detail?.live ? null : load({ quiet:true }), reload:() => load({ quiet:true }),
         draft:(input) => { const draft = draftFor(target); draft.body = clean(input.text) ? String(input.text) : ''; if (composer) { composer.setText(draft.body); composer.focus(); } else { focus = true; } return true; },
-        composerText:() => clean(draftFor(target).body), leave:() => {}, destroy(){ gone = true; me.slot?.destroy?.(); composer?.destroy(); }
+        composerText:() => clean(draftFor(target).body), destroy(){ gone = true; me.slot?.destroy?.(); composer?.destroy(); }
       });
       paintHead(); paintFoot(); paintMessages();
       void load();
@@ -973,7 +1034,7 @@
       const later = new Date(Date.now() + 3 * 3600000), monday = ((8 - new Date().getDay()) % 7) || 7;
       const choices = [[later, t('kit_later_today', 'In 3 hours'), 'fa-clock'], [at(1, 8), t('kit_tomorrow', 'Tomorrow'), 'fa-sun'], [at(monday, 8), t('kit_next_week', 'Next week'), 'fa-calendar-week']];
       openPopover(anchor, { label:t('kit_snooze', 'Snooze'), className:'ck-menu ck-snooze', align:'end', build(pop){
-        pop.innerHTML = `${choices.map(([date, label, icon], index) => `<button type="button" role="menuitem" data-until="${index}">${fa(icon)}<span>${esc(label)}</span><small>${esc(whenLabel(date.toISOString()))}</small></button>`).join('')}<label class="ck-until">${fa('fa-calendar')}<input type="datetime-local" aria-label="${esc(t('kit_pick_time', 'Pick a time'))}"></label>`;
+        pop.innerHTML = `${choices.map(([date, label, icon], index) => `<button type="button" role="menuitem" data-until="${index}">${fa(icon)}<span>${esc(label)}</span><small>${esc(date.toLocaleString(locale(), { ...(index === 2 ? { weekday:'short' } : {}), hour:'numeric', minute:'2-digit' }))}</small></button>`).join('')}<label class="ck-until">${fa('fa-calendar')}<span>${esc(t('kit_pick_time', 'Pick a time'))}</span><input type="datetime-local" aria-label="${esc(t('kit_pick_time', 'Pick a time'))}"></label>`;
         pop.addEventListener('click', (event) => { const pick = event.target.closest('[data-until]')?.dataset.until; if (pick === undefined) return; closePopover(true); void workflow('snooze', { snoozed_until:choices[pick][0].toISOString() }); });
         const input = pop.querySelector('input');
         input.addEventListener('change', () => { const date = new Date(input.value); if (!(date > new Date())) return; closePopover(true); void workflow('snooze', { snoozed_until:date.toISOString() }); });
@@ -1062,8 +1123,11 @@
         if (!clean(draft.body) && !draft.files.length || input.text !== undefined || input.to) Object.assign(draft, { ...Composer().emptyDraft(), cc:[], bcc:[], more:false, subject:clean(input.subject), body:String(input.text || ''), buttons:arr(input.buttons), to:arr(input.to).map(personOf).filter(Boolean), project:input.project || null, auto:false });
         draft.channel = wanted;
       }
+      if (!maySend(draft.channel)) return false;
       if (channelState(draft.channel) !== 'ready') {
-        if (['off', 'not_ready', 'attention'].includes(channelState(draft.channel)) || channelState(draft.channel) !== 'pending') { void startSetup(draft.channel).then((ready) => { if (ready && !s.destroyed) compose({ keep:true }); }); return false; }
+        // A widget says what is missing and starts nothing by itself.
+        if (options.solo) { show(setupLayer(draft.channel)); return false; }
+        if (channelState(draft.channel) !== 'pending') { void startSetup(draft.channel).then((ready) => { if (ready && !s.destroyed) compose({ keep:true }); }); return false; }
         toast(CHANNELS.sms.label(), t('kit_texts_pending', 'Texts are waiting for carrier approval'));
         return false;
       }
@@ -1080,6 +1144,15 @@
       return out.name || out.email || out.phone ? out : null;
     }
     const people = () => arr(typeof options.contacts === 'function' ? options.contacts() : options.contacts).map(personOf).filter(Boolean);
+
+    /** A new message whose channel cannot send yet, on its own: what is missing, and its setup. */
+    function setupLayer(channelName){
+      const node = document.createElement('div'), state = `setup_${channelState(channelName)}`;
+      node.className = 'ck-layer ck-new';
+      node.innerHTML = `<div class="ck-solo-setup">${footLine(state, null, channelName)}</div>`;
+      node.querySelector('[data-do]')?.addEventListener('click', () => void startSetup(channelName).then((ready) => { if (ready && !s.destroyed) compose({ keep:true, push:false }); }));
+      return { el:node, kind:'setup', destroy(){} };
+    }
 
     function composeLayer(draft){
       const node = document.createElement('div');
@@ -1106,13 +1179,13 @@
         const host = at(`[data-chips="${list}"]`), input = host.querySelector('input');
         const html = draft[list].map((person, index) => { const address = addressOf(person); return `<span class="ck-chip${address ? '' : ' missing'}" data-key="${list}:${esc(clean(person.contact_id) || person.email || person.phone)}" title="${esc(address ? addressLabel(address) : email() ? t('kit_no_email', 'No email address') : t('kit_no_phone', 'No phone number'))}"><span>${esc(clean(person.name) || addressLabel(address || person.email || person.phone))}</span><button type="button" data-unpick="${list}:${index}" aria-label="${esc(t('kit_remove', 'Remove'))}">${fa('fa-xmark')}</button></span>`; }).join('');
         if (!input) {
-          host.innerHTML = `${html}<input autocomplete="off" autocapitalize="off" spellcheck="false" data-typed="${list}" aria-label="${esc({ to:t('kit_to_label', 'To'), cc:t('kit_cc', 'Cc'), bcc:t('kit_bcc', 'Bcc') }[list])}" ${list === 'to' ? `placeholder="${esc(t('kit_name_or_address', 'Name, email or number'))}"` : ''}>`;
+          host.innerHTML = `${html}<input autocomplete="off" autocapitalize="off" spellcheck="false" data-typed="${list}" aria-label="${esc({ to:t('kit_to_label', 'To'), cc:t('kit_cc', 'Cc'), bcc:t('kit_bcc', 'Bcc') }[list])}" ${list === 'to' ? `placeholder="${esc(email() ? t('kit_name_or_email', 'Name or email') : t('kit_name_or_number', 'Name or number'))}"` : ''}>`;
           bindTyped(host.querySelector('input'), list);
         } else patch(host, `${html}<span data-key="input"></span>`, { key:(item) => item.tagName === 'INPUT' ? 'input' : patchKey(item), keep:(item) => item.tagName === 'INPUT' });
         host.querySelector('span[data-key="input"]')?.remove();
         const field = host.querySelector('input');
         if (field && host.lastElementChild !== field) host.appendChild(field);
-        if (field && list === 'to') field.placeholder = draft.to.length ? '' : t('kit_name_or_address', 'Name, email or number');
+        if (field && list === 'to') field.placeholder = draft.to.length ? '' : email() ? t('kit_name_or_email', 'Name or email') : t('kit_name_or_number', 'Name or number');
         composer?.sync();
       }
       function take(list, person){
@@ -1128,8 +1201,10 @@
       function typedPerson(text){ const value = clean(text).replace(/[,;]$/, ''); if (email() ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) : isPhone(value)) return email() ? { email:value } : { phone:e164(value) }; return null; }
       function bindTyped(input, list){
         const commit = () => { const person = typedPerson(input.value); if (person) take(list, person); return !!person; };
+        // Words that are neither a person nor an address are why Send stays grey: they say so.
+        const doubt = (on) => input.classList.toggle('is-bad', !!on);
         input.addEventListener('focus', () => suggest(list, input));
-        input.addEventListener('input', () => { if (/[,;]\s*$/.test(input.value)) commit(); else suggest(list, input); });
+        input.addEventListener('input', () => { doubt(false); if (/[,;]\s*$/.test(input.value)) commit(); else suggest(list, input); });
         input.addEventListener('paste', () => setTimeout(() => { const parts = input.value.split(/[,;\n\s]+/).map(typedPerson).filter(Boolean); if (parts.length > 1) { parts.forEach((person) => take(list, person)); input.value = ''; } }, 0));
         input.addEventListener('keydown', (event) => {
           if (event.key === 'Backspace' && !input.value && draft[list].length) { draft[list].pop(); chips(list); if (list === 'to') paintProject(); }
@@ -1137,7 +1212,7 @@
           else if (event.key === 'Enter' || (event.key === 'Tab' && input.value)) { if (commit()) event.preventDefault(); else if (found[pick] && (input.value || event.key === 'Enter')) { event.preventDefault(); take(list, found[pick]); } else if (event.key === 'Enter') event.preventDefault(); }
           else if (event.key === 'Escape' && found.length) { event.preventDefault(); event.stopPropagation(); hideSuggest(); }
         });
-        input.addEventListener('blur', () => setTimeout(() => { if (gone || node.querySelector('[data-suggest]')?.contains(document.activeElement)) return; commit(); hideSuggest(); }, 140));
+        input.addEventListener('blur', () => setTimeout(() => { if (gone || node.querySelector('[data-suggest]')?.contains(document.activeElement)) return; if (!commit()) doubt(clean(input.value)); hideSuggest(); }, 140));
       }
       function hideSuggest(){ found = []; const box = at('[data-suggest]'); if (box.hidden || box.classList.contains('is-leaving')) return; box.classList.add('is-leaving'); after(box, () => { box.hidden = true; box.classList.remove('is-leaving'); }, 120); }
       function paintSuggest(){
@@ -1202,7 +1277,7 @@
         const pendingKey = `pending:${id()}`;
         const body = { channel:kind, ...(chosen ? { project_id:chosen } : {}), to:list('to').map(addressOf), ...(email() ? { cc:list('cc').map(addressOf), bcc:list('bcc').map(addressOf), subject:clean(draft.subject), format:'markdown', ...(ready.html ? { html:ready.html } : {}), ...(ready.attachments.length ? { attachments:ready.attachments } : {}) } : { ...(ready.audio ? { audio_note:ready.audio } : {}), ...(ready.image ? { image:ready.image } : {}) }), names, text:ready.text, idempotency_key:once };
         const item = { key:pendingKey, conversation:pendingKey, isNew:true, channel:kind, name:recipients.filter((person) => person.type === 'to').map((person) => person.name || addressLabel(person.address)).join(', '), subject:body.subject || '', text:ready.text, preview:ready.preview || '', audio:ready.audio, files:ready.files, recipients, draft:kept, project:project(), project_id:chosen, project_title:clean(draft.project?.title), surface, created_at:new Date().toISOString(), request:() => comms().customer(orgId(), 'messages', body) };
-        drafts.delete(`${orgId()}:new:${draftName}`);
+        drafts.delete(`${orgId()}:new:${draftName}`); try { root.sessionStorage.removeItem(keptKey(`${orgId()}:new:${draftName}`)); } catch (_) {}
         pending.push(item);
         // The new message opens as its own conversation straight away.
         setTimeout(() => { s.active = null; open(pendingKey, kind, { push:false }); void deliver(item); }, 0);
@@ -1212,7 +1287,7 @@
       node.addEventListener('click', (event) => {
         const chosen = event.target.closest('[data-found]'), unpick = event.target.closest('[data-unpick]')?.dataset.unpick, kind = event.target.closest('[data-to-kind]')?.dataset.toKind;
         if (chosen) { take(suggestFor, found[chosen.dataset.found]); void firstTextNotice(); return; }
-        if (unpick) { const [list, index] = unpick.split(':'); draft[list].splice(Number(index), 1); chips(list); paintProject(); void firstTextNotice(); return; }
+        if (unpick) { const [list, index] = unpick.split(':'), gone = draft[list][Number(index)]; leaveChip(event.target.closest('.ck-chip'), () => { const now = draft[list].indexOf(gone); if (now >= 0) draft[list].splice(now, 1); chips(list); paintProject(); void firstTextNotice(); changed(); }); return; }
         if (kind && kind !== draft.channel) { draft.channel = kind; draft.files = []; paintKind(); ['to', 'cc', 'bcc'].forEach(chips); paintComposer(); return; }
         if (event.target.closest('[data-more]')) { draft.more = !draft.more; paintKind(); if (draft.more) at('[data-typed="cc"]').focus(); return; }
         if (event.target.closest('[data-no-project]')) { event.stopPropagation(); draft.project = null; draft.auto = false; paintProject(); return; }
@@ -1224,18 +1299,21 @@
       function pickProject(button){
         openPopover(button, { label:t('kit_project', 'Project'), className:'ck-projects', build(pop){
           const place = document.createElement('div'); pop.append(place);
-          const picker = root.FirstMateProjectSelector?.mount(place, { orgId:orgId(), inline:true, projectId:'', onChange:(value) => { if (!value) return; draft.project = { id:value, title:clean(picker?.input?.value) }; draft.auto = false; closePopover(true); paintProject(); } });
-          setTimeout(() => picker?.input?.focus(), 30);
-          return () => picker?.destroy?.();
+          let picker = null, closed = false;
+          const search = () => { picker = root.FirstMateProjectSelector?.mount(place, { orgId:orgId(), inline:true, projectId:'', onChange:(value) => { if (!value) return; draft.project = { id:value, title:clean(picker?.input?.value) }; draft.auto = false; closePopover(true); paintProject(); changed(); } }); setTimeout(() => picker?.input?.focus(), 30); };
+          // The shared project search comes with its first use.
+          if (root.FirstMateProjectSelector) search();
+          else { place.className = 'ck-wait'; place.innerHTML = fa('fa-circle-notch fa-spin'); void Promise.resolve(root.FirstMateEmbeddableApps?.ensureFiles?.(['/libraries/project-selector/project-selector.js'])).catch(() => null).then(() => { if (closed) return; place.className = ''; place.innerHTML = ''; if (root.FirstMateProjectSelector) search(); else place.textContent = t('kit_failed', 'Something went wrong.'); }); }
+          return () => { closed = true; picker?.destroy?.(); };
         } });
       }
       const subject = at('[data-subject]');
       subject.value = draft.subject;
-      subject.addEventListener('input', () => { draft.subject = subject.value; composer?.sync(); });
+      subject.addEventListener('input', () => { draft.subject = subject.value; composer?.sync(); changed(); });
       if (!draft.to.length && surface === 'project' && !clean(draft.body)) { const first = people().find((person) => addressOf(person)); if (first) draft.to.push(first); }
       paintKind(); ['to', 'cc', 'bcc'].forEach(chips); paintProject(); paintComposer(); void nameProject();
       setTimeout(() => { if (gone || coarse()) return; if (!draft.to.length) at('[data-typed="to"]')?.focus({ preventScroll:true }); else if (email() && !draft.subject) subject.focus({ preventScroll:true }); else composer.focus(); }, 60);
-      return { el:node, kind:'compose', draftChannel:() => draft.channel, composerText:() => clean(draft.body), refill(){ paintKind(); ['to', 'cc', 'bcc'].forEach(chips); subject.value = draft.subject; paintProject(); paintComposer(); }, destroy(){ gone = true; clearTimeout(timer); composer?.destroy(); } };
+      return { el:node, kind:'compose', escape(){ if (at('[data-suggest]').hidden) return false; hideSuggest(); return true; }, draftChannel:() => draft.channel, composerText:() => clean(draft.body), refill(){ paintKind(); ['to', 'cc', 'bcc'].forEach(chips); subject.value = draft.subject; paintProject(); paintComposer(); }, destroy(){ gone = true; clearTimeout(timer); composer?.destroy(); } };
     }
 
     /** Send, from the header, a widget or the assistant: a new email or text, or the call panel. */
@@ -1283,7 +1361,19 @@
     });
     const query = $('[data-query]');
     query.addEventListener('input', () => { s.query = query.value; paintRows(); search(); });
-    query.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); showSearch(false); $('[data-search]').focus(); } });
+
+    // Escape closes the smallest thing open here before the window it is in hears it: suggestions, the search, then the
+    // box being typed in (its words stay). A menu and the emoji picker have their own.
+    const onEscape = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || popover || !el.contains(event.target) || el.querySelector('.ck-emoji:not([hidden]):not(.is-leaving)')) return;
+      const box = event.target.closest('input,textarea,[contenteditable]');
+      if (layer?.escape?.()) { /* closed */ }
+      else if ($('.ck-bar').classList.contains('is-searching') && box?.closest('.ck-search')) { showSearch(false); $('[data-search]').focus(); }
+      else if (box) box.blur();
+      else return;
+      event.preventDefault(); event.stopImmediatePropagation();
+    };
+    root.addEventListener('keydown', onEscape, true);
 
     // ---- its own width decides its form, not the window's
     const sizeFor = (width) => width < 620 ? 'small' : width < 900 ? 'medium' : 'large';
@@ -1304,7 +1394,7 @@
       return Object.fromEntries(Object.entries({ ...out, conversation_id:clip(s.active.id, 120), conversation_channel:s.active.channel, conversation_with:clip(people.map((person) => clean(person.name) || addressLabel(person.address)).join(', ') || layer?.row?.name), conversation_subject:clip(detail?.subject), conversation_project_id:clip(detail?.project_id, 120), conversation_project:clip(detail?.project_title), conversation_status:facts.snoozed ? 'snoozed' : clip(facts.status, 40), conversation_owner:facts.owner, sms_status:clip(detail?.sms_status?.state, 40), reply_box_has_text:layer?.composerText?.() ? 'true' : '' }).filter(([, value]) => clean(value)));
     }
 
-    function changed(){ announce(); options.onChange?.(); }
+    function changed(){ announce(); keepDrafts(); options.onChange?.(); }
     /** The assistant's suggested questions follow what is open: say when that changed, never on every keystroke. */
     let said = '', saying = 0;
     function announce(){
@@ -1335,14 +1425,16 @@
         if (wanted !== s.view && s.views.some((entry) => entry.id === wanted)) setView(wanted, { push:false });
         else if (wanted !== s.view && s.views.length === 1) s.view = wanted;
         if (clean(next.channel) !== s.channel) setChannel(clean(next.channel), { push:false });
-        if (clean(next.conversation)) { if (clean(next.conversation) !== s.active?.id) open(next.conversation, next.conversationChannel, { push:false }); } else if (s.active && !s.active.id.startsWith('pending:')) close({ push:false });
+        if (clean(next.conversation) === 'new') { if (!s.compose && sendable().some((entry) => entry !== 'call' && channelState(entry) === 'ready')) compose({ keep:true, push:false }); }
+        else if (s.compose && !clean(next.conversation)) close({ push:false });
+        else if (clean(next.conversation)) { if (clean(next.conversation) !== s.active?.id) open(next.conversation, next.conversationChannel, { push:false }); } else if (s.active && !s.active.id.startsWith('pending:')) close({ push:false });
       },
       setActive(on){ const was = s.active_; s.active_ = !!on; if (on && !was) void poll(); if (!on) closePopover(false); },
       get active(){ return s.active_ && el.isConnected; },
       repaint:() => paintRows(),
       refresh(){ paintBar(); s.loadedFor = ''; layer?.paint?.(); void reload(); },
       live:() => s.chatStatus,
-      destroy(){ s.destroyed = true; clearTimeout(searchTimer); poller?.stop(); observer?.disconnect(); closePopover(false); layer?.destroy?.(); mounts.delete(mountId); el.remove(); }
+      destroy(){ s.destroyed = true; clearTimeout(searchTimer); poller?.stop(); observer?.disconnect(); root.removeEventListener('keydown', onEscape, true); closePopover(false); layer?.destroy?.(); mounts.delete(mountId); el.remove(); }
     };
     mounts.set(mountId, handle);
     paintBar();
@@ -1355,7 +1447,8 @@
       paintBar(); s.loadedFor = '';
       return reload();
     });
-    if (clean(options.conversation)) open(options.conversation, options.conversationChannel, { push:false });
+    if (clean(options.conversation) === 'new') handle.route({ view:s.view, channel:s.channel, conversation:'new' });
+    else if (clean(options.conversation)) open(options.conversation, options.conversationChannel, { push:false });
     return handle;
   }
 
@@ -1385,11 +1478,12 @@
     if (!slots?.handler || registerHandlers.done) return;
     registerHandlers.done = true;
     slots.handler('comms.new_message', { state:(context, item) => ({ hidden:!sendable().includes(clean(object(item.action?.input).channel) || 'email') }), run:(context, item) => { const wanted = clean(object(item.action?.input).channel) || 'email'; const here = named(context); if (here) return here.start(wanted); return CommsKit.onNew?.(wanted); } });
-    slots.handler('comms.call_back', { run:(context) => named(context)?.call() });
+    slots.handler('comms.call_back', { state:() => ({ hidden:!maySend('call') }), run:(context) => named(context)?.call() });
     slots.handler('comms.open_project', { run:(context) => named(context)?.openProject() });
     slots.handler('comms.workflow', {
       // A website chat is claimed, released and ended; it is not snoozed or opened again.
-      state:(context, item) => ({ hidden:object(context.comms).channel === 'call' || (object(context.comms).channel === 'webchat' && ['snooze', 'unsnooze', 'reopen'].includes(clean(object(item.action?.input).action))) }),
+      // Someone else's conversation is changed by a manager, as the server has it.
+      state:(context, item) => ({ hidden:object(context.comms).channel === 'call' || !may(object(context.comms).live ? 'send_live_chat' : CALLS) || (!object(context.comms).live && object(context.comms).owner === 'other' && !may(MANAGE)) || (object(context.comms).channel === 'webchat' && ['snooze', 'unsnooze', 'reopen'].includes(clean(object(item.action?.input).action))) }),
       run:(context, item) => named(context)?.workflow(clean(object(item.action?.input).action))
     });
   }
@@ -1401,9 +1495,16 @@
     if (here.surface === 'project' && clean(detail.project_id) && clean(detail.project_id) !== here.project()) return;
     if (here.draft(detail)) event.preventDefault();
   });
+  // What this person may do is known a moment after the page: what is drawn follows.
+  let allowed = '';
+  root.addEventListener('fm:platform-session:updated', () => {
+    const now = [WRITE, CALLS, MANAGE, 'view_live_chat', 'send_live_chat'].map(may).join();
+    if (now === allowed) return;
+    allowed = now; mounts.forEach((mounted) => mounted.refresh());
+  });
   root.addEventListener('fm:comms:setup-changed', () => { statusAsked = null; void askPhoneStatus(true).then(() => mounts.forEach((mounted) => mounted.refresh())); });
 
-  const CommsKit = root.CommsKit = { mount, sendable, channelOn, channelState, startSetup, openMenu, openPopover, closePopover, current, calls, channels:CHANNELS, askPhoneStatus, registerHandlers, onNew:null, version:1 };
+  const CommsKit = root.CommsKit = { mount, sendable, maySend, may, channelOn, channelState, startSetup, openMenu, openPopover, closePopover, current, calls, channels:CHANNELS, askPhoneStatus, registerHandlers, onNew:null, version:1 };
   registerHandlers();
   root.AppSlots?.ready?.then?.(registerHandlers);
 })();

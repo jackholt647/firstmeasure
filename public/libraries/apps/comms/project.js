@@ -94,11 +94,13 @@
 
   // ---- The settings of this project's communications ---------------------------------------------------------------------------
   const ROLES = [['office', 'm_aa20efe27f3230', 'Office'], ['sales', 'm_2680c31facb03d', 'Sales'], ['operations', 'm_33dfb8f7cb012a', 'Operations'], ['crew', 'm_5b8ee9e9110e54', 'Crew']];
-  const AUTO = [['inherit', 'm_c0888d774a9fc5', 'Auto-reply: company default'], ['off', 'm_d398221c829b80', 'Auto-reply: off for this project'], ['draft', 'm_4fa2295071335a', 'Auto-reply: draft for review'], ['send', 'm_ff3f10c06cefde', 'Auto-reply: send automatically']];
+  const AUTO = [['inherit', 'm_4072ee4e7867cd', 'Company default'], ['off', 'kit_auto_off', 'Off'], ['draft', 'kit_auto_draft', 'Draft for review'], ['send', 'kit_auto_send', 'Send']];
+  // The settings routes' own permission (public/v1/comms/api.ts); not known yet counts as yes.
+  const maySet = () => { try { return Portal.util?.mayUse?.('manage_projects|manage_company_settings') !== false; } catch (_) { return true; } };
   function openSettings(){
     if (state.settings || !rootWindow.AppChrome?.settingsModal || !projectId()) return;
     const org = orgId(), project = projectId();
-    let overrides = null, saving = Promise.resolve();
+    let overrides = null, stored = null, saving = Promise.resolve();
     const modal = rootWindow.AppChrome.settingsModal({ id:'project-comms-settings', size:'small', animated:true, title:t('m_c4955421e825c8', 'Project communication settings'), onClose:() => { if (state.settings === modal) state.settings = null; }, render:(body) => {
       const box = document.createElement('div');
       box.className = 'ck-set';
@@ -106,15 +108,15 @@
       const save = (change) => {
         overrides = { ...overrides, ...change };
         const sent = overrides;
-        saving = saving.then(() => rootWindow.CommsAPI.settings.saveProject(org, project, sent)).then((result) => { if (overrides === sent) overrides = object(result.overrides); })
-          .catch((error) => { (Portal.ui?.showToast || rootWindow.PlatformUI?.showToast)?.(t('m_c4955421e825c8', 'Project communication settings'), error?.message, false); });
+        saving = saving.then(() => rootWindow.CommsAPI.settings.saveProject(org, project, sent)).then((result) => { stored = object(result.overrides); if (overrides === sent) overrides = stored; })
+          .catch((error) => { if (overrides === sent) { overrides = stored; if (box.isConnected) draw(); } (Portal.ui?.showToast || rootWindow.PlatformUI?.showToast)?.(t('m_c4955421e825c8', 'Project communication settings'), error?.message, false); });
       };
       const draw = () => {
-        const notify = object(overrides.notifications), inherit = notify.inherit !== false, roles = Array.isArray(notify.target_role_ids) ? notify.target_role_ids : [], auto = clean(overrides.auto_response) || 'inherit', address = clean(state.overview?.inbox);
+        const notify = object(overrides.notifications), inherit = notify.inherit !== false, roles = Array.isArray(notify.target_role_ids) ? notify.target_role_ids : [], auto = clean(overrides.auto_response) || 'inherit', address = can('comms.email') ? clean(state.overview?.inbox) : '';
         box.innerHTML = `
           ${address ? `<div class="ck-set-address"><i class="fa-solid fa-envelope" aria-hidden="true"></i><span>${esc(address)}</span><button type="button" data-copy aria-label="${esc(t('kit_copy', 'Copy'))}" title="${esc(t('kit_copy', 'Copy'))}"><i class="fa-regular fa-copy" aria-hidden="true"></i></button></div>` : ''}
           <div><b>${esc(t('m_1c74bcbcebceaa', 'Who gets notified'))}</b><div class="ck-set-chips"><button type="button" data-inherit aria-pressed="${inherit}">${esc(t('m_4072ee4e7867cd', 'Company default'))}</button>${ROLES.map(([id, key, label]) => `<button type="button" data-role="${id}" aria-pressed="${!inherit && roles.includes(id)}">${esc(t(key, label))}</button>`).join('')}</div></div>
-          ${can('comms.agent') ? `<div><b>${esc(t('m_9b382173066415', 'AI for this project'))}</b>${can('comms.auto_response') ? `<select data-auto aria-label="${esc(t('kit_auto_reply', 'Auto-reply'))}">${AUTO.map(([id, key, label]) => `<option value="${id}" ${auto === id ? 'selected' : ''}>${esc(t(key, label))}</option>`).join('')}</select>` : ''}<textarea data-notes aria-label="${esc(t('kit_ai_notes', 'Instructions'))}" placeholder="${esc(t('kit_ai_notes', 'Instructions'))}">${esc(clean(overrides.agent_instructions))}</textarea></div>` : ''}`;
+          ${can('comms.agent') && can('comms.auto_response') && (can('comms.email') || can('comms.sms')) ? `<div><b>${esc(t('kit_auto_reply', 'Auto-reply'))}</b><select data-auto aria-label="${esc(t('kit_auto_reply', 'Auto-reply'))}">${AUTO.map(([id, key, label]) => `<option value="${id}" ${auto === id ? 'selected' : ''}>${esc(t(key, label))}</option>`).join('')}</select><textarea data-notes aria-label="${esc(t('kit_ai_notes', 'Instructions'))}" placeholder="${esc(t('kit_ai_notes', 'Instructions'))}">${esc(clean(overrides.agent_instructions))}</textarea></div>` : ''}`;
       };
       box.addEventListener('click', (event) => {
         const button = event.target.closest('button');
@@ -131,7 +133,7 @@
         if (event.target.dataset.auto !== undefined) save({ auto_response:event.target.value });
         if (event.target.dataset.notes !== undefined) save({ agent_instructions:clean(event.target.value) });
       });
-      void Promise.all([rootWindow.CommsAPI.settings.loadProject(org, project), loadOverview()]).then(([result]) => { overrides = object(result.overrides); draw(); }).catch((error) => { box.textContent = error?.message || ''; });
+      void Promise.all([rootWindow.CommsAPI.settings.loadProject(org, project), loadOverview()]).then(([result]) => { overrides = stored = object(result.overrides); draw(); }).catch((error) => { box.textContent = error?.message || ''; });
       return { destroy(){ const notes = box.querySelector('[data-notes]'); if (overrides && notes && clean(notes.value) !== clean(overrides.agent_instructions)) save({ agent_instructions:clean(notes.value) }); } };
     } });
     state.settings = modal;
@@ -139,20 +141,21 @@
 
   // ---- The tab ---------------------------------------------------------------------------------------------------------------------
   function panelHtml(){
-    return `<div class="ck-app" data-comms-root style="visibility:hidden"><div class="ck-app-top"><div><header class="ck-app-head"><i class="fa-solid fa-comments" aria-hidden="true"></i><h2>${esc(t('m_da0c54815d9259', 'Comms'))}</h2><app-slot data-comms-tools></app-slot></header></div></div><div class="ck-app-body" data-comms-body></div></div>`;
+    // Until its styles are here the tab is one spinner in the shell's own look, then it fades in.
+    return `<div class="ck-app" data-comms-root><div class="ck-app-wait" data-comms-wait role="status" style="display:grid;place-items:center;height:100%"><i class="fas fa-circle-notch fa-spin" aria-hidden="true" style="font-size:22px;color:var(--fm-text-4,#98a2b3)"></i></div><div class="ck-app-top" hidden><div><header class="ck-app-head"><i class="fa-solid fa-inbox" aria-hidden="true"></i><h2>${esc(t('m_da0c54815d9259', 'Comms'))}</h2><app-slot data-comms-tools></app-slot></header></div></div><div class="ck-app-body" data-comms-body hidden></div></div>`;
   }
   function mountSlot(){
     const slots = rootWindow.AppSlots, place = state.panelRoot?.querySelector('[data-comms-tools]');
     if (!slots || !place || state.slot) return;
     if (!slots.has?.(SLOT)) { slots.ready?.then?.(() => { if (state.mounted && slots.has?.(SLOT)) mountSlot(); }); return; }
-    if (!mountSlot.registered) { mountSlot.registered = true; slots.handler('comms.settings', { run:() => openSettings() }); }
+    if (!mountSlot.registered) { mountSlot.registered = true; slots.handler('comms.settings', { state:() => ({ hidden:!maySet() }), run:() => openSettings() }); }
     state.slot = slots.mount(place, SLOT, { context:{ project:{ id:projectId() }, comms:{ mount:state.inbox?.id || '' } } });
   }
   async function start(){
     const ticket = ++state.ticket, body = state.panelRoot?.querySelector('[data-comms-body]');
     if (!body) return;
     // The look first: the header is drawn with the kit's styles, not before them.
-    const shown = () => { const frame = state.panelRoot?.querySelector('[data-comms-root]'); if (frame) frame.style.visibility = ''; };
+    const shown = () => { const frame = state.panelRoot?.querySelector('[data-comms-root]'); frame?.querySelector('[data-comms-wait]')?.remove(); frame?.querySelectorAll(':scope>[hidden]').forEach((part) => { part.hidden = false; }); };
     let kit;
     try { kit = await load(); shown(); } catch (_) {
       if (ticket !== state.ticket || !state.mounted) return;
@@ -213,7 +216,8 @@
 
   /** Another tab, or a contact, starts an email or a text here. */
   function openContactDraft(channel, recipient){
-    if (!['email', 'sms'].includes(channel) || !can('apps.comms') || !can(`comms.${channel}`)) throw new Error('This communication channel is not available.');
+    if (!['email', 'sms'].includes(channel) || !can('apps.comms')) throw new Error('This communication channel is not available.');
+    // A channel that is not set up yet starts its setup, as Send does.
     withInbox((inbox) => inbox.compose({ channel, to:[clean(recipient)] }));
   }
   /** GP-243: a new email, filled in (the Customer portal tab's Email). `body` is Markdown; `button` ({ label, url }) is
@@ -248,7 +252,7 @@
   });
 
   runtime?.registerApp?.({
-    id:'project.comms', kind:'project_modal_app', title:t('m_da0c54815d9259', 'Comms'), label:t('m_da0c54815d9259', 'Comms'), icon:'fa-comments', order:45, visible:true,
+    id:'project.comms', kind:'project_modal_app', title:t('m_da0c54815d9259', 'Comms'), label:t('m_da0c54815d9259', 'Comms'), icon:'fa-inbox', order:45, visible:true,
     surfaces:['project_modal'], regions:['main'], requiresContext:['project'], dependencies:[], panelHtml, mount
   });
 })();

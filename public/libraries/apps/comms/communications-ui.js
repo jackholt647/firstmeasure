@@ -187,7 +187,9 @@
   function inbox(){
     if(window.CommsKit&&window.CommsComposer)return Promise.resolve(window.CommsKit);
     const runtime=window.FirstMateEmbeddableApps;
-    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261228-gp745',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js'])]).then(()=>window.CommsKit).catch(error=>{inboxFiles=null;throw error;});
+    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261228-gp745',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js']),
+      // Dictation and audio notes are the reply box's buttons: they are there with it, not a moment later.
+      window.FirstMateAudioNotes?null:runtime.ensureFiles(['/libraries/audio-notes/audio-notes.js']).catch(()=>null)]).then(()=>window.CommsKit).catch(error=>{inboxFiles=null;throw error;});
     return inboxFiles;
   }
   Portal.CommunicationsUI={inbox,voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};

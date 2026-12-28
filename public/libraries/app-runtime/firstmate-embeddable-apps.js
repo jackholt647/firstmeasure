@@ -639,7 +639,8 @@
     // disabled products and may run lifecycle work that should never start.
     // Ungated shell apps remain available while capability state is loading.
     if (!state?.definitions_by_key) return !explicit;
-    if (explicit) return state.effective_by_key?.[explicit] === true;
+    // `capability_any`: other switches that show the app too (Communications with website chat alone).
+    if (explicit) return [explicit, ...[].concat(access.capability_any || manifestAccess.capability_any || [])].some((key) => state.effective_by_key?.[key] === true);
     const stamp = cleanText(state.loaded_at) + ':' + cleanText(state.org_id);
     if (!capabilityAppIndex || capabilityAppIndexStamp !== stamp) {
       capabilityAppIndex = {};

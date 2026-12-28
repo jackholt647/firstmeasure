@@ -188,7 +188,15 @@
       } catch (error) { Object.assign(item, { status:'failed', error:error?.message || t('kit_upload_failed', 'Could not upload this file.') }); }
       paintFiles();
     }
-    function removeFile(key){
+    function removeFile(key, gone){
+      const chip = gone ? null : $(`[data-file-key="${CSS.escape(key)}"]`);
+      // It goes the way it came before the row closes up.
+      if (chip?.animate && !root.matchMedia?.('(prefers-reduced-motion:reduce)').matches) {
+        const finish = () => removeFile(key, true);
+        chip.style.pointerEvents = 'none';
+        chip.animate([{ opacity:1, transform:'none' }, { opacity:0, transform:'scale(.92)' }], { duration:120, easing:'ease-in', fill:'forwards' }).finished.then(finish, finish);
+        return;
+      }
       const removed = draft.files.find((file) => file.key === key);
       draft.files = draft.files.filter((file) => file.key !== key);
       if (removed?.audio) $('[data-voice-mount]')?.replaceChildren();
@@ -263,6 +271,9 @@
       const panel = (box.closest('.ck-pane') || document.documentElement).getBoundingClientRect(), rect = box.getBoundingClientRect();
       pop.classList.toggle('below', panel.bottom - rect.bottom > rect.top - panel.top);
       pop.hidden = false;
+      // Over its own button, kept inside the box.
+      const at = button.getBoundingClientRect(), wide = pop.offsetWidth;
+      pop.style.left = `${Math.round(Math.max(0, Math.min(at.left + at.width / 2 - wide / 2, rect.right - wide) - rect.left))}px`;
       button.setAttribute('aria-expanded', 'true');
       picker = root.FirstMateChannels.mountEmojiPicker(pop, (emoji) => {
         if (editor.insertText) editor.insertText(emoji); else editor.setRangeText(emoji, editor.selectionStart, editor.selectionEnd, 'end');
@@ -276,6 +287,12 @@
       if (box.dataset.extras === 'open' && !box.contains(event.target)) extras(false);
     };
     document.addEventListener('pointerdown', outside, true);
+    // Escape closes the emoji before the window this is in hears it.
+    const escape = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || $('[data-emoji]').hidden || !box.contains(event.target)) return;
+      event.preventDefault(); event.stopImmediatePropagation(); closeEmoji(); editor.focus();
+    };
+    root.addEventListener('keydown', escape, true);
 
     function extras(open){ box.dataset.extras = open ? 'open' : ''; $('[data-tool="more"]').setAttribute('aria-expanded', String(!!open)); }
     function setNote(on){ draft.note = !!on; box.classList.toggle('is-note', draft.note); editor.placeholder = placeholder(); editor.dataset.placeholder = placeholder(); editor.setAttribute('aria-label', placeholder()); $('[data-tool="note"]')?.setAttribute('aria-pressed', String(draft.note)); notice(options.notice); }
@@ -340,7 +357,8 @@
     }
     function setText(text){ draft.body = String(text || ''); editor.value = draft.body; styleButtons(editor, draft.buttons); grow(); sync(); }
     function clear(){
-      draft.body = ''; draft.files = []; draft.buttons = [];
+      draft.body = ''; draft.files = []; draft.buttons = []; draft.fromAssistant = '';
+      box.classList.remove('is-drafted');
       editor.value = '';
       $('[data-voice-mount]').replaceChildren();
       grow(); paintFiles();
@@ -380,7 +398,7 @@
     requestAnimationFrame(grow);
     return {
       element:box, draft, focus, setText, sync, notice, fail, clear, empty,
-      destroy(){ destroyed = true; draft.recorder?.stop?.(); picker?.destroy?.(); document.removeEventListener('pointerdown', outside, true); clearTimeout(errorTimer); box.remove(); }
+      destroy(){ destroyed = true; draft.recorder?.stop?.(); picker?.destroy?.(); document.removeEventListener('pointerdown', outside, true); root.removeEventListener('keydown', escape, true); clearTimeout(errorTimer); box.remove(); }
     };
   }
 

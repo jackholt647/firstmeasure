@@ -34,12 +34,22 @@
   const shells = new Set();
   const current = () => [...shells].reverse().find((shell) => shell.active) || null;
 
-  function openSettings(tab){
-    const chrome = window.AppChrome, tabs = [
-      ...(hub() ? [{ id:'setup', title:t('calls_phone_setup', 'Phone setup'), icon:'fa-phone' }, { id:'scripts', title:t('calls_scripts', 'Call scripts'), icon:'fa-file-lines' }] : []),
-      { id:'layout', title:t('calls_app_layout', 'App layout'), icon:'fa-table-columns' }
+  // Each part shows to who has it: phone setup with texts or calls, the layout to who may change it for everyone.
+  const settingsTabs = () => [
+      ...(hub() && (Portal.can?.('comms.sms') !== false || Portal.can?.('comms.voice') !== false) ? [{ id:'setup', title:t('calls_phone_setup', 'Phone setup'), icon:'fa-phone' }] : []),
+      ...(hub() ? [{ id:'scripts', title:t('calls_scripts', 'Call scripts'), icon:'fa-file-lines' }] : []),
+      ...(Portal.util?.mayUse?.('manage_company_settings') !== false && VIEWS.filter((view) => !view.available || view.available()).length > 1 ? [{ id:'layout', title:t('calls_app_layout', 'App layout'), icon:'fa-table-columns' }] : [])
     ];
-    return chrome.settingsModal({ id:'communications-settings', title:t('calls_settings', 'Communications settings'), animated:true, selected:tabs.some((entry) => entry.id === tab) ? tab : tabs[0].id, tabs, render:(body, id) => {
+  function openSettings(tab){
+    const chrome = window.AppChrome, tabs = settingsTabs();
+    if (!tabs.length) return null;
+    // Escape in an open script goes back to the scripts; the next one closes the window.
+    const canClose = (reason) => {
+      const back = reason === 'escape' && document.querySelector('[data-settings-modal="communications-settings"] .fmcm-scripts-settings.is-editing :is([data-fmaf-leave],[data-fmaf-back],[data-editor-back])');
+      if (!back) return true;
+      back.click(); return false;
+    };
+    return chrome.settingsModal({ canClose, id:'communications-settings', title:t('calls_settings', 'Communications settings'), animated:true, selected:tabs.some((entry) => entry.id === tab) ? tab : tabs[0].id, tabs, render:(body, id) => {
       if (id === 'layout') { body.innerHTML = `<div class="fmcm-layout-settings">${chrome.settings('communications')}</div>`; return null; }
       const pane = document.createElement('div');
       pane.className = id === 'scripts' ? 'fmcm-scripts-settings' : 'fmcm-phone-settings';
@@ -56,10 +66,12 @@
     const node = document.createElement('div');
     node.className = 'ck-app';
     node.dataset.app = 'communications';
-    // Nothing is drawn before its styles are here.
-    node.style.visibility = 'hidden';
-    void load().catch(() => null).then(() => { node.style.visibility = ''; });
-    root.replaceChildren(node);
+    // Nothing is drawn before its styles are here: one spinner, then the app fades in over it.
+    const wait = Object.assign(document.createElement('div'), { innerHTML:'<i class="fas fa-circle-notch fa-spin" aria-hidden="true" style="font-size:22px;color:var(--fm-text-4,#98a2b3)"></i>' });
+    wait.setAttribute('role', 'status'); wait.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center';
+    node.style.opacity = '0';
+    void load().catch(() => null).then(() => { node.style.transition = 'opacity .18s ease-out'; node.style.opacity = ''; wait.remove(); });
+    root.replaceChildren(node, ...(window.CommsKit ? [] : [wait]));
     const shell = { active:true, tab, view:'', inbox:null, handle:null, gone:false, context };
     shells.add(shell);
     // Communications searches itself: a phone's header search would be a second box above it (GP-687).
@@ -146,7 +158,7 @@
   window.addEventListener('fm:open-chat-conversation', (event) => {
     const id = clean(event.detail?.conversation_id), shell = current();
     if (!id) return;
-    if (shell) shell.withInbox((inbox) => inbox.open(id));
+    if (shell) shell.withInbox((inbox) => inbox.open(id, 'webchat'));
     else Portal.navigation?.write?.({ tab:'chat', chatConversation:id }, { history:'push', source:'chat-notification' });
   });
   let told = false;
@@ -160,7 +172,7 @@
     const slots = window.AppSlots;
     if (!slots?.handler || registerHandlers.done) return;
     registerHandlers.done = true;
-    slots.handler('comms.app_settings', { run:() => { openSettings(); } });
+    slots.handler('comms.app_settings', { state:() => ({ hidden:!settingsTabs().length }), run:() => { openSettings(); } });
     // Send works from Call lists and Manager view too, before the inbox was ever drawn.
     void load().catch(() => null);
   }
@@ -181,7 +193,7 @@
         registered = true;
         const open = (root, options) => { tellAssistant(); registerHandlers(); window.CommsKit && window.CommsKit.registerHandlers(); return mount(root, options); };
         Portal.apps.registerPortalApp({ id:'portal.chat', tabId:'chat', title:title(), terminologyKey:'chat.portal_tab', icon:'fa-inbox', order:23, fullBleed:true, mount:(root) => open(root) });
-        window.AppChrome.registerGroup({ id:'communications', parent:'portal.chat', routeParam:'communicationsView', title:title(), icon:'fa-comments', default:'inbox',
+        window.AppChrome.registerGroup({ id:'communications', parent:'portal.chat', routeParam:'communicationsView', title:title(), icon:'fa-inbox', default:'inbox',
           members:VIEWS.map((view) => ({ id:view.id, title:view.title(), icon:view.icon, ...(view.short ? { short:view.short() } : {}), ...(view.available ? { available:view.available } : {}) })),
           mount:(view, context) => open(context.root || context.roots.main, { standalone:view }) });
         Portal.tabs.renderTabs?.();

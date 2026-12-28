@@ -3,7 +3,7 @@
  *
  *   Portal.CommunicationsWorkspace
  *     mountView(root, 'lists' | 'manager', options)  a view -> { destroy, update(options), context(), refresh() }
- *     mountCall(root, { callId, projectId, onBack, onChange, callBack })  one call, for a conversation pane
+ *     mountCall(root, { callId, projectId, onBack, onLoad(call), onChange, callBack })  one call, for a conversation pane
  *     mountScripts(root, { onEditing })              call scripts, for a settings window
  *     callBack({ call | callId, projectId })         opens the call panel for whoever that call was with
  *     canManage()                                    whether Manager view shows (window event fm:comms:manager-changed)
@@ -29,6 +29,9 @@
   const formatPhone=value=>Portal.PhoneTray?.formatPhone?.(value)||clean(value);
   const notify=message=>ui.notice?ui.notice(message):undefined;
   const scope=()=>`${ui.org()}:${ui.user()}`;
+  // What the calls routes ask of a write (public/v1/comms/calls/api.ts); not known yet counts as yes.
+  const WRITE='make_calls|manage_communications|manage_company_settings|send_comms|send_communications|manage_projects';
+  const mayCall=()=>{for(const win of [window,window.parent,window.top]){try{const said=win?.Portal?.util?.mayUse?.(WRITE);if(typeof said==='boolean')return said;}catch(_){/* another site's page */}}return true;};
   const canSupervise=status=>['manage','monitor','whisper','barge','takeover'].some(key=>status?.permissions?.[key]);
   const initials=name=>{const parts=clean(name).split(/\s+/).filter(part=>/\p{L}/u.test(part));return parts.length?(parts[0][0]+(parts.length>1?parts.at(-1)[0]:'')).toUpperCase():'';};
   const avatar=(name,extra='')=>`<span class="fmcv-avatar${extra}" aria-hidden="true">${esc(initials(name))||icon('user')}</span>`;
@@ -98,18 +101,19 @@
     const place=()=>{const at=button.getBoundingClientRect(),width=el.offsetWidth,height=el.offsetHeight,view=document.documentElement.clientWidth;
       const left=at.left+width>view-8?at.right-width:at.left,below=at.bottom+6+height<=innerHeight-8||at.top<height+14;
       el.style.left=`${Math.round(Math.max(8,Math.min(left,view-width-8)))}px`;el.style.top=`${Math.round(below?at.bottom+6:at.top-6-height)}px`;el.dataset.above=String(!below);};
+    const over=Portal.modals?.top?.()?.el,z=over?Number(getComputedStyle(over).zIndex)||0:0;if(z>=2147483000)el.style.zIndex=String(z+2);
     place();
     const items=()=>[...el.querySelectorAll('button:not([disabled]),select')];
     const outside=event=>{if(!el.contains(event.target)&&!button.contains(event.target))closeMenu();};
     const scrolled=event=>{if(!el.contains(event.target)&&event.target.contains?.(button))closeMenu();};
     const key=event=>{
-      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeMenu(true);return;}
+      if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeMenu(true);return;}
       if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key)||event.target.matches?.('select'))return;
       const list=items(),index=list.indexOf(document.activeElement);event.preventDefault();
       list[event.key==='Home'?0:event.key==='End'?list.length-1:(index+(event.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus({preventScroll:false});
     };
-    document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',key,true);document.addEventListener('scroll',scrolled,true);window.addEventListener('resize',place);
-    menu={el,button,off(){document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',key,true);document.removeEventListener('scroll',scrolled,true);window.removeEventListener('resize',place);}};
+    document.addEventListener('pointerdown',outside,true);window.addEventListener('keydown',key,true);document.addEventListener('scroll',scrolled,true);window.addEventListener('resize',place);
+    menu={el,button,off(){document.removeEventListener('pointerdown',outside,true);window.removeEventListener('keydown',key,true);document.removeEventListener('scroll',scrolled,true);window.removeEventListener('resize',place);}};
     el.addEventListener('click',event=>{const picked=event.target.closest('button');if(!picked)return;const stay=picked.dataset.stay!==undefined;if(!stay)closeMenu(true);onPick?.(picked.dataset,picked);});
     (el.querySelector('[aria-checked=true]')||items()[0])?.focus({preventScroll:true});
     return el;
@@ -156,7 +160,12 @@
   // The department a view shows, when the person works in several.
   function departmentSelect(context,selected){
     if(!context?.show_selector)return '';
-    return `<label class="fmcv-department"><span class="fmcv-sr">${esc(context.department_label||t('calls_department','Department'))}</span><select data-department><option value="">${esc(t('calls_all_departments','All {name}',{name:(context.departments_label||'departments').toLowerCase()}))}</option>${context.departments.map(d=>`<option value="${esc(d.id)}" ${selected===d.id?'selected':''}>${esc(d.label)}</option>`).join('')}</select></label>`;
+    return `<button type="button" class="fmcv-department" data-act="departments" data-row="departments" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(context.department_label||t('calls_department','Department'))}">${icon('sitemap')}<span>${esc(context.departments.find(d=>d.id===selected)?.label||allDepartments(context))}</span>${icon('chevron-down')}</button>`;
+  }
+  const allDepartments=context=>t('calls_all_departments','All {name}',{name:(context.departments_label||'departments').toLowerCase()});
+  /** The departments to choose from, as the inbox offers its views. */
+  function departmentMenu(button,context,selected,onPick){
+    openMenu(button,[['',allDepartments(context)],...context.departments.map(d=>[d.id,d.label])].map(([value,name])=>menuItem('department',name,'sitemap',{checked:selected===value,attrs:`data-value="${esc(value)}"`})).join(''),{name:context.department_label||t('calls_department','Department'),onPick:data=>onPick(data.value)});
   }
 
   // ── Call lists ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -201,10 +210,10 @@
     const free=()=>{const call=phone?.currentCall;return !call||TERMINAL.has(call.state)&&(!phone.status?.settings?.require_disposition||call.wrap_up_state==='saved');};
 
     const api={
-      startState:()=>dialing()?{label:t('calls_pause','Pause'),symbol:'fa-pause'}:{label:state.seen.size&&mode()==='one'?t('calls_next','Next'):t('calls_start','Start calling'),symbol:'fa-phone',disabled:!free()||(mode()==='one'?!next():!chosen().length)},
-      modeState:()=>!ui.callingReady()?{hidden:true}:{label:modeWords(state.mode).label,symbol:modeWords(state.mode).icon,disabled:dialing()},
-      addState:()=>state.listId&&state.listId!=='all'?{}:{hidden:true},
-      editState:()=>state.listId&&state.listId!=='all'&&mayManage()?{}:{hidden:true},
+      startState:()=>!mayCall()?{hidden:true}:dialing()?{label:t('calls_pause','Pause'),symbol:'fa-pause'}:{label:state.seen.size&&mode()==='one'?t('calls_next','Next'):t('calls_start','Start calling'),symbol:'fa-phone',disabled:!free()||(mode()==='one'?!next():!chosen().length)},
+      modeState:()=>!ui.callingReady()||!mayCall()?{hidden:true}:{label:modeWords(state.mode).label,symbol:modeWords(state.mode).icon,disabled:dialing()},
+      addState:()=>mayCall()&&state.listId&&state.listId!=='all'?{}:{hidden:true},
+      editState:()=>mayCall()&&state.listId&&state.listId!=='all'&&mayManage()?{}:{hidden:true},
       act:name=>act(name),pickMode,openRoute(){state.lastEntry='';openWanted();}
     };
     listViews.set(id,api);
@@ -218,10 +227,10 @@
         const last=entry.last_attempt,lastText=last?`${last.result?.disposition?outcomeOf(last.result.disposition).label:ui.callStatus(last)} ${dayText(last.ended_at||last.created_at)}`:'';
         const about=[entry.title&&entry.title!==name?entry.title:'',many?titles.get(entry.id):'',lastText].filter(Boolean).join(' · ');
         const chip=blocked?`<span class="fmcv-chip" data-tone="warn">${esc(entry.blocked_reason)}</span>`:state.skipped.has(entry.id)?`<span class="fmcv-chip">${esc(t('calls_skipped','Skipped'))}</span>`:entry.due_at?`<span class="fmcv-chip"${overdue(entry)?' data-tone="warn"':''}>${icon('clock')}${dayChip(entry.due_at)}</span>`:'';
-        const off=!(entry.ready||fix||entry.upcoming);
-        return `<article class="fmcv-row${current?' is-current':''}" data-row="${esc(entry.id)}"><button type="button" class="fmcv-row-main" data-act="open-entry" data-id="${esc(entry.id)}" ${off?'disabled':''} aria-label="${esc(t('calls_call_name','Call {name}',{name}))}">${avatar(entry.name)}<span class="fmcv-row-text"><strong>${esc(name)}</strong><small>${esc([formatPhone(entry.phone),about].filter(Boolean).join(' · '))}</small></span>${chip}<span class="fmcv-go" aria-hidden="true">${icon(fix?'pen':'phone')}</span></button><button type="button" class="fmcv-icon" data-act="entry-menu" data-id="${esc(entry.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('calls_more_name','More for {name}',{name}))}">${icon('ellipsis')}</button></article>`;
+        const off=!mayCall()||!(entry.ready||fix||entry.upcoming);
+        return `<article class="fmcv-row${current?' is-current':''}" data-row="${esc(entry.id)}"><button type="button" class="fmcv-row-main" data-act="open-entry" data-id="${esc(entry.id)}" ${off?'disabled':''} aria-label="${esc(t('calls_call_name','Call {name}',{name}))}">${avatar(entry.name)}<span class="fmcv-row-text"><strong>${esc(name)}</strong><small>${esc([formatPhone(entry.phone),about].filter(Boolean).join(' · '))}</small></span>${chip}${mayCall()?`<span class="fmcv-go" aria-hidden="true">${icon(fix?'pen':'phone')}</span>`:''}</button><button type="button" class="fmcv-icon" ${mayCall()||entry.project_id?'':'hidden'} data-act="entry-menu" data-id="${esc(entry.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('calls_more_name','More for {name}',{name}))}">${icon('ellipsis')}</button></article>`;
       };
-      if(!all.length)return wanted?empty('magnifying-glass',t('calls_no_matches','No matches')):empty('user-check',t('calls_nobody','Nobody to call'),state.listId!=='all'?`<button type="button" class="fmcv-btn primary" data-act="add">${icon('user-plus')}<span>${esc(t('calls_add_person','Add person'))}</span></button>`:'');
+      if(!all.length)return wanted?empty('magnifying-glass',t('calls_no_matches','No matches')):empty('user-check',t('calls_nobody','Nobody to call'),state.listId!=='all'&&mayCall()?`<button type="button" class="fmcv-btn primary" data-act="add">${icon('user-plus')}<span>${esc(t('calls_add_person','Add person'))}</span></button>`:'');
       return now.map(row).join('')+(later.length?`<h4 class="fmcv-group" data-row="later">${esc(t('lists_upcoming','Upcoming'))}<em>${later.length}</em></h4>${later.map(row).join('')}`:'');
     }
     /** Lists this person owns or is named on come first. */
@@ -229,7 +238,7 @@
     function listItems(){
       const item=(value,name,count,symbol)=>`<button type="button" role="menuitemradio" class="fmcv-list" data-act="list" data-id="${esc(value)}" data-row="${esc(value)}" aria-checked="${state.listId===value}">${icon(symbol)}<span>${esc(name)}</span><em data-ready="${count>0}">${count}</em></button>`;
       return (state.columns.length>1?item('all',t('calls_all_lists','All lists'),state.columns.reduce((sum,c)=>sum+ready(c),0),'layer-group'):'')+ordered().map(c=>item(c.id,c.title,ready(c),'list-check')).join('')+
-        (mayManage()?`<button type="button" class="fmcv-list quiet" data-act="new" data-row="new">${icon('plus')}<span>${esc(t('calls_new_list','New list'))}</span></button>`:'');
+        (mayCall()&&mayManage()?`<button type="button" class="fmcv-list quiet" data-act="new" data-row="new">${icon('plus')}<span>${esc(t('calls_new_list','New list'))}</span></button>`:'');
     }
     function drawTools(){
       const calling=String(ui.callingReady());if(el.dataset.calling!==calling)el.dataset.calling=calling;
@@ -253,7 +262,7 @@
       if(state.error&&!state.loaded){paint(people,failed('reload'));return;}
       if(!state.loaded){paint(people,skeleton(6));return;}
       if(state.listId!=='all'&&!column()||state.listId==='all'&&state.columns.length<2)state.listId=(ordered().find(ready)||ordered()[0])?.id||'';
-      if(none){paint(people,empty('list-check',t('calls_no_lists','No call lists'),mayManage()?`<button type="button" class="fmcv-btn primary" data-act="new">${icon('plus')}<span>${esc(t('calls_new_list','New list'))}</span></button>`:''));shownList=null;return;}
+      if(none){paint(people,empty('list-check',t('calls_no_lists','No call lists'),mayCall()&&mayManage()?`<button type="button" class="fmcv-btn primary" data-act="new">${icon('plus')}<span>${esc(t('calls_new_list','New list'))}</span></button>`:''));shownList=null;return;}
       paint(rail,departmentSelect(state.context,state.department)+listItems());
       const count=chosen().reduce((sum,c)=>sum+ready(c),0),name=state.listId==='all'?t('calls_all_lists','All lists'):column()?.title||'';
       const nameEl=el.querySelector('[data-picker-name]'),countEl=el.querySelector('[data-picker-count]');
@@ -312,7 +321,7 @@
     function choose(listId){state.listId=listId;state.seen.clear();state.query='';search.value='';remember('list',listId);draw();}
     function entryMenu(button,entryId){
       const found=find(entryId);if(!found)return;const {entry}=found;
-      openMenu(button,[entry.ready||entry.upcoming?menuItem('call',t('calls_call','Call'),'phone'):'',menuItem('due',t('calls_reschedule','Reschedule'),'clock'),entry.project_id?menuItem('project',t('calls_open_project','Open project'),'folder-open'):'',mayManage()?menuItem('remove',t('calls_remove','Remove'),'trash',{danger:true}):''].join(''),{onPick:data=>{
+      openMenu(button,[mayCall()&&(entry.ready||entry.upcoming)?menuItem('call',t('calls_call','Call'),'phone'):'',mayCall()?menuItem('due',t('calls_reschedule','Reschedule'),'clock'):'',entry.project_id?menuItem('project',t('calls_open_project','Open project'),'folder-open'):'',mayCall()&&mayManage()?menuItem('remove',t('calls_remove','Remove'),'trash',{danger:true}):''].join(''),{onPick:data=>{
         if(data.act==='call')void run(()=>openEntry(found));else if(data.act==='due')dueDialog(entry);else if(data.act==='project')ui.project(entry.project_id);else if(data.act==='remove')void run(()=>removeEntry(entry));}});
     }
     async function removeEntry(entry){
@@ -368,14 +377,15 @@
     function onClick(event){
       const button=event.target.closest('[data-act]');if(!button||!el.contains(button))return;const {act:name,id:value}=button.dataset;
       if(name==='list')choose(value);
-      else if(name==='pick-list'){const box=openMenu(button,departmentSelect(state.context,state.department)+listItems(),{wide:true,name:t('calls_lists','Call lists'),onPick:data=>data.act==='list'?choose(data.id):act(data.act)});box?.addEventListener('change',onChange);}
+      else if(name==='pick-list'){openMenu(button,departmentSelect(state.context,state.department)+listItems(),{wide:true,name:t('calls_lists','Call lists'),onPick:data=>data.act==='list'?choose(data.id):data.act==='departments'?pickDepartment(button):act(data.act)});}
+      else if(name==='departments')pickDepartment(button);
       else if(name==='open-entry'){const found=find(value);if(found)void run(()=>busy(button,()=>openEntry(found)));}
       else if(name==='entry-menu')entryMenu(button,value);
       else void act(name);
     }
-    function onChange(event){if(event.target.dataset.department===undefined)return;state.department=event.target.value;closeMenu();state.loaded=listCache.has(`${scope()}:${state.department}`);if(state.loaded)Object.assign(state,listCache.get(`${scope()}:${state.department}`));draw();void load();}
+    const pickDepartment=button=>departmentMenu(button,state.context,state.department,value=>{state.department=value;state.loaded=listCache.has(`${scope()}:${state.department}`);if(state.loaded)Object.assign(state,listCache.get(`${scope()}:${state.department}`));draw();void load();});
     const onSearch=()=>{state.query=search.value;draw();};
-    el.addEventListener('click',onClick);el.addEventListener('change',onChange);search.addEventListener('input',onSearch);
+    el.addEventListener('click',onClick);search.addEventListener('input',onSearch);
     // Next contact and Skip in the call panel: the next person of the list opens there.
     const onNext=async event=>{
       const {entry_id:from,skip}=event.detail||{};if(!state.lastEntry||state.lastEntry!==from||dialing())return;
@@ -470,14 +480,14 @@
     async function onClick(event){
       const button=event.target.closest('[data-act]');if(!button)return;const {act,id,mode}=button.dataset;
       try{
-        if(act==='open-call')await(options.onCall?options.onCall(id):openPanel({call_id:id}));
+        if(act==='departments')departmentMenu(button,state.context,state.department,value=>{state.department=value;state.loaded=false;void load();});
+        else if(act==='open-call')await(options.onCall?options.onCall(id):openPanel({call_id:id}));
         else if(act==='supervise')await supervise(id,mode);
         else if(act==='take'){button.disabled=true;await phone.availability(true);await load();}
         else if(act==='reload'){state.error='';draw();await load();}
       }catch(error){button.disabled=false;notify(error.message);}
     }
-    const onChange=event=>{if(event.target.dataset.department===undefined)return;state.department=event.target.value;state.loaded=false;void load();};
-    el.addEventListener('click',onClick);el.addEventListener('change',onChange);
+    el.addEventListener('click',onClick);
     let changeTimer=0;const onCalls=()=>{clearTimeout(changeTimer);changeTimer=setTimeout(()=>{if(!state.disposed)void load();},250);};
     window.addEventListener('fm:customer-calls:changed',onCalls);window.addEventListener('fm:platform-session:updated',onCalls);
     // A refresh never starts over a load still on its way: a slow answer would be dropped every 5 seconds, forever.
@@ -493,7 +503,7 @@
   // For a conversation's pane. Whoever mounts it draws the header (who it is, Call, Resolve, more); this draws how it went,
   // what was recorded, the notes and what comes next.
   const OUTCOMES=[['answered','calls_outcome_answered','Answered','phone','good'],['voicemail','calls_outcome_voicemail','Left voicemail','voicemail',''],['no_answer','calls_outcome_no_answer','No answer','phone-slash',''],['busy','calls_outcome_busy','Busy','phone-slash',''],
-    ['callback','calls_outcome_callback','Call back','reply',''],['wrong_number','calls_outcome_wrong_number','Wrong number','user-xmark',''],['do_not_call','calls_outcome_do_not_call','Do not call','ban','bad'],['technical_failure','calls_outcome_failed','Didn’t connect','triangle-exclamation','']];
+    ['callback','calls_outcome_callback','Wants a call back','reply',''],['wrong_number','calls_outcome_wrong_number','Wrong number','user-xmark',''],['do_not_call','calls_outcome_do_not_call','Do not call','ban','bad'],['technical_failure','calls_outcome_failed','Didn’t connect','triangle-exclamation','']];
   function outcomeOf(value){const found=OUTCOMES.find(o=>o[0]===value);return found?{label:t(found[1],found[2]),icon:found[3],tone:found[4]}:{label:label(value||''),icon:'phone',tone:''};}
   const connectedFor=call=>{const from=Date.parse(call.connected_at||''),to=Date.parse(call.ended_at||'');return Number.isFinite(from)&&Number.isFinite(to)&&to>from?(to-from)/1000:0;};
   /** A call logged from the person's own phone has no connection times: its outcome says whether anyone answered. */
@@ -511,7 +521,7 @@
     const body=el.querySelector('[data-body]');
     const path=(suffix='')=>`calls/${encodeURIComponent(state.id)}${suffix}`;
     const mediaUrl=artifact=>window.CommsAPI.customerUrl(ui.org(),path(`/artifacts/${encodeURIComponent(artifact.id)}/media`));
-    const needsOutcome=()=>state.call?.wrap_up_state==='needs_wrap_up'||state.call?.wrap_up_state==='draft'&&(state.call.mode==='external'||TERMINAL.has(state.call.state));
+    const needsOutcome=()=>mayCall()&&!!state.call&&(state.call?.wrap_up_state==='needs_wrap_up'||state.call?.wrap_up_state==='draft'&&(state.call.mode==='external'||TERMINAL.has(state.call.state)));
     const settled=()=>['saved','processing_effects'].includes(state.call?.wrap_up_state);
 
     /** When to call again: the company's quick choices, or a time of one's own. */
@@ -536,7 +546,7 @@
       const call=state.call,result=resultOf(call),seconds=connectedFor(call),active=LIVE.has(call.state),script=call.result?.flow_outcome?.label;
       const facts=[dayText(call.created_at),seconds?clock(seconds):'',call.direction==='inbound'?t('calls_incoming','Incoming'):t('calls_outgoing','Outgoing'),formatPhone(call.customer_number),script].filter(Boolean);
       const planned=state.planned||(call.result?.next_action==='follow_up'?call.result.due_at:'');
-      return `<header class="fmcv-call-top" data-row="top"><span class="fmcv-result" data-tone="${result.tone}">${icon(result.icon)}</span><span class="fmcv-row-text"><strong>${esc(result.label)}</strong><small>${facts.map(fact=>`<span>${esc(fact)}</span>`).join('')}</small></span>${planned?`<span class="fmcv-chip fmcv-planned" data-tone="info" title="${esc(t('calls_follow_up','Follow up'))}">${icon('clock')}${esc(dayText(planned))}</span>`:''}<span class="fmcv-actions">${planned?'':settled()&&state.follow?`<button type="button" class="fmcv-btn" data-act="follow" aria-expanded="${state.following}" aria-label="${esc(t('calls_follow_up','Follow up'))}">${icon('clock')}<span>${esc(t('calls_follow_up','Follow up'))}</span></button>`:''}${active?`<button type="button" class="fmcv-btn primary" data-act="open">${icon('phone')}<span>${esc(t('calls_open','Open'))}</span></button>`:options.callBack!==false&&call.customer_number?`<button type="button" class="fmcv-btn primary" data-act="call-back" aria-label="${esc(t('calls_call_back','Call back'))}">${icon('phone')}<span>${esc(t('calls_call_back','Call back'))}</span></button>`:''}</span></header>
+      return `<header class="fmcv-call-top" data-row="top"><span class="fmcv-result" data-tone="${result.tone}">${icon(result.icon)}</span><span class="fmcv-row-text"><strong>${esc(result.label)}</strong><small>${facts.map(fact=>`<span>${esc(fact)}</span>`).join('')}</small></span>${planned?`<span class="fmcv-chip fmcv-planned" data-tone="info" title="${esc(t('calls_follow_up','Follow up'))}">${icon('clock')}${esc(dayText(planned))}</span>`:''}<span class="fmcv-actions">${planned?'':settled()&&state.follow&&mayCall()?`<button type="button" class="fmcv-btn" data-act="follow" aria-expanded="${state.following}" aria-label="${esc(t('calls_follow_up','Follow up'))}">${icon('clock')}<span>${esc(t('calls_follow_up','Follow up'))}</span></button>`:''}${active?`<button type="button" class="fmcv-btn primary" data-act="open">${icon('phone')}<span>${esc(t('calls_open','Open'))}</span></button>`:options.callBack!==false&&call.customer_number&&mayCall()?`<button type="button" class="fmcv-btn primary" data-act="call-back" aria-label="${esc(t('calls_call_back','Call back'))}">${icon('phone')}<span>${esc(t('calls_call_back','Call back'))}</span></button>`:''}</span></header>
         <div class="fmcv-reveal${state.following&&!planned?' is-open':''}" data-row="follow" data-reveal="follow"><div>${settled()?whenChoices('follow-due',''):''}</div></div>`;
     }
     function draw(){
@@ -544,7 +554,7 @@
       if(state.error&&!state.call){paint(body,failed('reload'));return;}
       if(!state.call){paint(body,skeleton(3));return;}
       const side=media();
-      paint(body,`${top()}${outcomeForm()}<div class="fmcv-call-cols" data-row="cols" data-media="${!!side}">${side}<label class="fmcv-notes" data-row="notes" data-patch-opaque><textarea data-notes placeholder="${esc(t('calls_notes','Notes'))}" aria-label="${esc(t('calls_notes','Notes'))}" maxlength="100000"></textarea><span class="fmcv-saved" data-saved role="status"></span></label></div>`);
+      paint(body,`${top()}${outcomeForm()}<div class="fmcv-call-cols" data-row="cols" data-media="${!!side}">${side}<label class="fmcv-notes" data-row="notes" data-patch-opaque><textarea data-notes placeholder="${esc(t('calls_notes','Notes'))}" aria-label="${esc(t('calls_notes','Notes'))}" maxlength="100000" ${mayCall()?'':'readonly'}></textarea><span class="fmcv-saved" data-saved role="status"></span></label></div>`);
       const input=body.querySelector('[data-notes]');if(input&&!state.dirty&&document.activeElement!==input&&input.value!==state.notes)input.value=state.notes;
       body.querySelectorAll('[data-reveal]').forEach(node=>{node.inert=!node.classList.contains('is-open');});
       options.onContext?.(context());
@@ -556,7 +566,7 @@
       if(ticket!==state.ticket||state.disposed||state.id!==id)return;
       if(detail.status==='rejected'){if(!quiet){state.error=detail.reason?.message||'error';draw();}return;}
       const before=JSON.stringify([state.call,state.artifacts]);
-      state.error='';state.detail=detail.value;take(detail.value.call);state.artifacts=artifacts.status==='fulfilled'?artifacts.value.artifacts||[]:[];if(follow.status==='fulfilled')state.follow=follow.value;
+      state.error='';state.detail=detail.value;take(detail.value.call);options.onLoad?.(state.call);state.artifacts=artifacts.status==='fulfilled'?artifacts.value.artifacts||[]:[];if(follow.status==='fulfilled')state.follow=follow.value;
       if(quiet&&before===JSON.stringify([state.call,state.artifacts]))return;
       draw();
       if(!quiet&&state.call.direction==='inbound')void request('conversation-workflow',{kind:'call',source_id:id,revision:0,action:'read'}).then(()=>options.onChange?.({call:state.call,read:true})).catch(()=>{});

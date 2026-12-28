@@ -310,14 +310,20 @@ export async function projectCommsFeed(orgId: string, projectId: string, options
   return [...messages.map(commsMessageView),...calls].sort((a,b)=>cleanText(b.created_at).localeCompare(cleanText(a.created_at))).slice(0,options.limit||200).reverse();
 }
 
-export async function orgCommsFeed(orgId: string, options: { channel?: string; limit?: number; branch_id?:string } = {}) {
+/** What a reader may see of messages (channels.ts readableChannels): only these channels, and website chats only where allowed. */
+type ReadableOptions = { channels?: string[]; webchat_projects_only?: boolean };
+function readable(options: ReadableOptions) {
+  return (message: { channel?: unknown; project_id?: unknown }) => (!options.channels || options.channels.includes(cleanText(message.channel))) && !(options.webchat_projects_only && cleanText(message.channel) === "webchat" && !cleanText(message.project_id));
+}
+
+export async function orgCommsFeed(orgId: string, options: { channel?: string; limit?: number; branch_id?:string } & ReadableOptions = {}) {
   const messages = (await listMessageRecords(orgId, {
     branch_id:options.branch_id,
     ...(cleanText(options.channel) ? { channel: cleanText(options.channel) } : {}),
     limit: Math.max(1, Math.min(500, Number(options.limit || 200)))
   }));
   const calls=!options.channel||options.channel==='call'?(await callActivityRows(orgId,{branch_id:options.branch_id,limit:options.limit||200})):[];
-  return [...messages.map(commsMessageView),...calls].sort((a,b)=>cleanText(b.created_at).localeCompare(cleanText(a.created_at))).slice(0,options.limit||200).reverse();
+  return [...messages.map(commsMessageView),...calls].filter(readable(options)).sort((a,b)=>cleanText(b.created_at).localeCompare(cleanText(a.created_at))).slice(0,options.limit||200).reverse();
 }
 
 // ---------------------------------------------------------------------------
@@ -330,7 +336,7 @@ function conversationChannel(conversation: Json) {
   return "";
 }
 
-export type OrgCommsInboxOptions = { channel?: string; status?: string; limit?: number; branch_id?: string; user_id?: string; snoozed?: boolean; before?: string; project_id?: string; owner_user_id?: string; needs_reply?: boolean; missed?: boolean };
+export type OrgCommsInboxOptions = { channel?: string; status?: string; limit?: number; branch_id?: string; user_id?: string; snoozed?: boolean; before?: string; project_id?: string; owner_user_id?: string; needs_reply?: boolean; missed?: boolean; channels?: string[]; webchat_projects_only?: boolean };
 
 function inboxCursor(value: unknown) {
   const text = cleanText(value);
@@ -355,6 +361,7 @@ export async function orgCommsInboxPage(orgId: string, options: OrgCommsInboxOpt
   const filters = {
     branch_id: options.branch_id, status: options.status, snoozed: options.snoozed === true, now, limit: limit + 1,
     project_id: options.project_id, owner_user_id: options.owner_user_id, needs_reply: options.needs_reply === true, missed: options.missed === true,
+    ...(options.channels ? { channels: options.channels.filter((channel) => channel !== "call"), webchat_projects_only: options.webchat_projects_only === true } : {}),
     ...(cursor ? { before_at: cursor.at, before_id: cursor.id } : {})
   };
   const wantsConversations = cleanText(options.channel) !== "call" && options.missed !== true;
@@ -750,7 +757,7 @@ export async function projectChatConversations(orgId: string, projectId: string)
 // Search
 // ---------------------------------------------------------------------------
 
-export async function searchComms(orgId: string, query: string, options: { project_id?: string; channel?: string; limit?: number;branch_id?:string } = {}) {
+export async function searchComms(orgId: string, query: string, options: { project_id?: string; channel?: string; limit?: number;branch_id?:string } & ReadableOptions = {}) {
   const messages=(await searchCommunicationMessages(orgId, query, options)).map((hit) => ({
     ...commsMessageView({
       ...hit.message,
@@ -767,7 +774,7 @@ export async function searchComms(orgId: string, query: string, options: { proje
     snippet: hit.snippet
   }));
   const calls=!options.channel||options.channel==='call'?(await callActivityRows(orgId,{...options,query})).map(call=>({...call,snippet:call.text})):[];
-  return [...messages,...calls].sort((a,b)=>cleanText(b.created_at).localeCompare(cleanText(a.created_at))).slice(0,options.limit||100);
+  return [...messages,...calls].filter(readable(options)).sort((a,b)=>cleanText(b.created_at).localeCompare(cleanText(a.created_at))).slice(0,options.limit||100);
 }
 
 // ---------------------------------------------------------------------------

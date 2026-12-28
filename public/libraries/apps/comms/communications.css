@@ -112,3 +112,4 @@
    without the card it had as a page. */
 .fmcm-phone-settings .ph button{font-weight:400;padding:9px 13px;white-space:normal}.fmcm-phone-settings .ph .ph-nav button{justify-content:flex-start;text-align:left}.fmcm-phone-settings .ph .ph-nav button[aria-current=page]{font-weight:700}
 .fm-settings-modal .fmcm-layout-settings>.app-layout{max-width:none;margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.fm-settings-modal .fmcm-layout-settings>.app-layout>h2{display:none}

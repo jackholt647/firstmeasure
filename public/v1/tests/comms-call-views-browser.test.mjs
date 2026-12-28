@@ -128,7 +128,7 @@ test('Manager view: who is on and waiting, with Listen, Whisper, Barge in and Ta
   assert.deepEqual(await page.evaluate(()=>[opened[0],did[0]]),[{call_id:'c1'},['supervise','whisper']]);
   await page.evaluate(()=>{PlatformUI.confirm=async()=>false;});await page.locator('[data-mode=takeover]').click();
   assert.equal(await page.evaluate(()=>did.length),1,'taking over asks first');
-  await page.locator('[data-department]').selectOption('service');
+  await page.locator('[data-act=departments]').click();await page.locator('.fmcv-menu [data-value=service]').click();
   await page.waitForFunction(()=>sent.some(r=>r.path==='voice/center?department_id=service'));
   for(const width of [390,360]){await page.setViewportSize({width,height:844});assert.equal(await overflows(page),false,`fits ${width}`);}
 }));

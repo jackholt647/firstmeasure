@@ -1246,8 +1246,7 @@
     'portal.pricebook': 'platform.pricebook',
     'portal.automations_hub': 'apps.automations_hub',
     'portal.crm': 'apps.crm',
-    // The global communications center: shown when the comms hub is on (the
-    // live-chat channel additionally gates itself inside the app).
+    // The one inbox: shown when the comms hub is on, or website chat alone (alsoShownBy below).
     'portal.chat': 'apps.comms',
     'portal.channels': 'apps.channels',
     'portal.assistant': 'apps.assistant',
@@ -1272,13 +1271,16 @@
     referrals: 'apps.referrals'
   };
 
+  // Another switch that shows the app by itself.
+  const alsoShownBy = { 'portal.chat': ['apps.live_chat'] };
+
   apps.forEach((app) => {
     app.bundles = [versionedBundle('../app-runtime/app-chrome.js', '20261228-gp743i'), ...(app.bundles || [])];
     // Slots (docs/architecture/slots.md): the condition contract, resolveSlot and AppSlots load before app bundles.
     app.bundles = [versionedBundle('../conditions/conditions.js', '20261127-slots'), versionedBundle('../app-runtime/slot-resolve.js', '20261127-slots'), versionedBundle('../app-runtime/app-slots.js', '20261227-gp743b'), ...(app.bundles || [])];
     app.bundles = [versionedBundle('../date-time-picker/date-time-picker.js', '20260930-scheduling-qa-v2'), ...(app.bundles || [])];
     const capability = appCapabilities[app.id];
-    if (capability) app.access = { ...(app.access || {}), capability };
+    if (capability) app.access = { ...(app.access || {}), capability, ...(alsoShownBy[app.id] ? { capability_any: alsoShownBy[app.id] } : {}) };
     app.route = app.route || routeDefinition(app);
     runtime.registerManifest(app);
     runtime.registerApp({

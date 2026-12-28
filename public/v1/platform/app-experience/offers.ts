@@ -22,7 +22,9 @@ export const APP_OFFERS: Record<string, readonly string[]> = {
   "project.checklists": ["apps.checklists"],
   // Scheduling's project tab and its Scheduling page are one app, like Money.
   "project.schedule": ["platform.scheduling"],
-  "portal.scheduling": ["platform.scheduling"]
+  "portal.scheduling": ["platform.scheduling"],
+  // The tab also shows with website chat alone; an offer of it holds and starts Communications, never the chat.
+  "portal.chat": ["apps.comms"]
 };
 
 /** An app id that can be offered: any app with at least one organization switch. */

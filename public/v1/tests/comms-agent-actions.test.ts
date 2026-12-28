@@ -186,3 +186,23 @@ test("a waiting AI draft comes with its conversation until it is dismissed or so
   await saveCapabilityValues(orgId, { "comms.agent": false });
   assert.equal(await pending(), null, "without the communications AI there is nothing to send a draft with");
 });
+
+test("the inbox holds the channels a person may read, and a reply needs its channel to be on", async () => {
+  const channels = await import("../comms/channels.js"), { orgCommsInboxPage } = await import("../comms/service.js");
+  const { createMessageRecord } = await import("../messaging/communications_storage.js");
+  for (const [id, channel] of [["conv-a", "sms"], ["conv-b", "email"], ["conv-chat", "webchat"]] as const)
+    await createMessageRecord({ organization_id: orgId, conversation_id: conv[id], channel, direction: "inbound", status: "received", purpose: "customer_care", text_body: "Hello" } as never);
+  const seen = async (auth: PlatformAuthContext) => [...new Set((await orgCommsInboxPage(orgId, await channels.readableChannels(auth))).conversations.map((row) => String(row.channel)))].filter((channel) => channel !== "call").sort();
+  const chatter = principal("rep", { view_comms: true, view_live_chat: true });
+  assert.deepEqual(await seen(chatter), ["email", "sms", "webchat"]);
+  assert.deepEqual(await seen(viewer()), ["email", "sms"], "no website chats without their permission");
+  await channels.assertCanReadConversation(chatter, { channel: "webchat" });
+  await assert.rejects(channels.assertCanReadConversation(viewer(), { channel: "webchat" }), refused("live_chat_access_denied"));
+  await assert.rejects(channels.assertCanReply(chatter, { channel: "webchat" }), refused("live_chat_send_denied"));
+  await channels.assertCanReply(rep(), { channel: "email" });
+  await enableExpandedPlatformFixture(orgId, { "crm.call_lists": true, "apps.live_chat": true, "comms.email": false });
+  try {
+    assert.deepEqual(await seen(chatter), ["sms", "webchat"], "a channel that is off takes no place on the page");
+    await assert.rejects(channels.assertCanReply(rep(), { channel: "email" }), refused("channel_disabled"));
+  } finally { await enableExpandedPlatformFixture(orgId, { "crm.call_lists": true, "apps.live_chat": true, "comms.email": true }); }
+});

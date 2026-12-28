@@ -578,6 +578,14 @@ export async function listInboxConversationRecords(organizationId: string, optio
   const outer = [`${channelSql} <> ''`];
   const channel = cleanText(options.channel);
   if (channel) { outer.push(`${channelSql} = ?`); params.push(channel); }
+  // The channels this person may read (comms/channels.ts): filtered here, so a page is never spent on rows they cannot see.
+  if (Array.isArray(options.channels)) {
+    const channels = options.channels.map(cleanText).filter(Boolean);
+    if (!channels.length) return [];
+    outer.push(`${channelSql} IN (${channels.map(() => "?").join(", ")})`);
+    params.push(...channels);
+    if (options.webchat_projects_only === true) outer.push(`(${channelSql} <> 'webchat' OR COALESCE(q.project_id, '') <> '')`);
+  }
   const status = cleanText(options.status);
   if (status) { outer.push(`${flow.status} = ?`); params.push(status); }
   const now = cleanText(options.now) || nowIso();

@@ -123,7 +123,7 @@ const APP_SOURCE: AppSource[] = [
   tab("portal.proposals", "Proposals", "fa-file-signature", 40, { terminology_key: "proposals.portal_tab", description: "Organization-wide proposal workspace.", capabilities: ["platform.proposals"] }),
   tab("portal.channels", "Channels", "fa-comments", 44, { terminology_key: "channels.portal_tab", description: "Team channels and conversations.", capabilities: ["apps.channels"] }),
   tab("portal.assistant", "FirstMate Assistant", "fa-wand-magic-sparkles", 45, { terminology_key: "assistant.portal_tab", description: "The FirstMate assistant.", capabilities: ["apps.assistant"], launcher: false }),
-  tab("portal.chat", "Communications", "fa-inbox", 46, { terminology_key: "chat.portal_tab", description: "Calls, texts and live chat in one inbox.", capabilities: ["apps.comms"] }),
+  tab("portal.chat", "Communications", "fa-inbox", 46, { terminology_key: "chat.portal_tab", description: "Calls, texts and live chat in one inbox.", capabilities: ["apps.comms", "apps.live_chat"] }),
   tab("portal.scheduling", "Scheduling", "fa-calendar-days", 50, { terminology_key: "scheduling.portal_tab", description: "Organization scheduling and resource planning.", capabilities: ["platform.scheduling"] }),
   // Every company document in one list, each opened in the document viewer (GP-69). In More apps, not pinned to the
   // left column (its manifest placement); global search opens documents here.
@@ -200,7 +200,7 @@ const APP_SOURCE: AppSource[] = [
   projectView("project.documents", "Documents", "fa-file-signature", 42, { terminology_key: "document_engine.project_tab", description: "Documents built from templates for the project.", capabilities: ["platform.documents"] }),
   projectView("project.materials", "Operations", "fa-clipboard-list", 50, { terminology_key: "scope.project_tab", description: "Project scope, materials, and expense projections.", capabilities: ["platform.materials"] }),
   projectView("project.money", "Financials", "fa-dollar-sign", 60, { terminology_key: "money.project_tab", description: "Project financials, payments, expenses, and profitability.", capabilities: ["platform.money"] }),
-  projectView("project.comms", "Comms", "fa-comments", 65, { terminology_key: "comms.project_tab", description: "Calls, texts and email with the customer.", capabilities: ["apps.comms"] }),
+  projectView("project.comms", "Comms", "fa-inbox", 65, { terminology_key: "comms.project_tab", description: "Calls, texts and email with the customer.", capabilities: ["apps.comms"] }),
   projectView("project.customer_portal", "Customer Portal", "fa-user-lock", 70, { terminology_key: "customer_portal.project_tab", description: "Customer-facing project portal configuration and preview.", capabilities: ["platform.customer_portal"] }),
   projectView("project.schedule", "Project Schedule", "fa-calendar-days", 80, { terminology_key: "scheduling.project_tab", description: "Scheduling and assigned work for this project.", capabilities: ["platform.scheduling"] }),
   projectView("project.measurements", "Reports", "fa-ruler-combined", 90, { terminology_key: "reports.project_tab", description: "Measurements and report ordering for this project.", capabilities: ["apps.firstmeasure"], options: [projectWindowTabOption("Reports and report ordering stay available in the project details.")] }),

@@ -21,13 +21,13 @@ test('call department controls stay hidden for one option and filter without mob
   for(const file of ['communications.css','call-views.css'])await page.addStyleTag({content:await readFile(new URL('../../libraries/apps/comms/'+file,import.meta.url),'utf8')});
   await page.evaluate(()=>window.handle=Portal.CommunicationsWorkspace.mountView(document.querySelector('#app'),'lists'));
   await page.waitForSelector('[data-people] .fmcv-empty');
-  assert.equal(await page.locator('[data-department]').count(),0);
+  assert.equal(await page.locator('[data-act=departments]').count(),0);
   await page.evaluate(async()=>{window.context={...window.context,show_selector:true,departments:[...window.context.departments,{id:'production',label:'Production'}],department_ids:['sales','production']};await window.handle.refresh();});
-  await page.locator('[data-department]').selectOption('production');
+  await page.locator('[data-rail] [data-act=departments]').click();await page.locator('.fmcv-menu [data-value=production]').click();
   await page.waitForFunction(()=>window.requests.some(p=>p.includes('department_id=production')));
   await page.setViewportSize({width:390,height:844});
   // On a phone the lists and their departments are in the list menu.
-  await page.locator('[data-act=pick-list]').click();await page.locator('.fmcv-menu [data-department]').selectOption('sales');
+  await page.locator('[data-act=pick-list]').click();await page.locator('.fmcv-menu:not(.is-closing) [data-act=departments]').click();await page.locator('.fmcv-menu [data-value=sales]').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'department filter fits mobile toolbar');
   await mkdir(new URL('../../../output/organization-structure-20261007/screenshots/',import.meta.url),{recursive:true});
   await page.screenshot({path:new URL('../../../output/organization-structure-20261007/screenshots/calls-mobile.png',import.meta.url).pathname.replace(/^\/(C:)/,'$1')});
