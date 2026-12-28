@@ -10,6 +10,15 @@ export type LoggedCall = {
   outcome: (typeof CALL_DISPOSITIONS)[number]; notes: string; next?: "none" | "complete" | "follow_up"; follow_up_at?: string; assigned_user_id?: string;
 };
 
+/** A contact's name, phone and email, only when the person can see them. */
+export async function reachContact(ctx: PlatformAuthContext, contactId: string) {
+  const { allowedSubjects } = await import("../lists.js");
+  const [contact] = (await allowedSubjects(ctx, [{ type: "contact", contact_id: contactId }])).allowed.length
+    ? await (await import("../../contacts/records.js")).readContacts(ctx.orgId, [contactId]) : [];
+  if (!contact) throw notFound("contact_not_found", "That contact is not available.");
+  return { contact_id: contactId, name: text(contact.name), phone: text(contact.phone), email: text(contact.email) };
+}
+
 /**
  * A call made on the person's own phone, in one step: the record and its outcome the calling panel saves in two
  * (`createCall` in external mode, then `saveWrapUp`), as the person. What could refuse the outcome is checked first,
@@ -24,12 +33,9 @@ export async function logCall(ctx: PlatformAuthContext, input: LoggedCall, opera
   }
   let number = input.customer_number || "", name = input.customer_name || "";
   if (!number && input.contact_id) {
-    // A contact named on their own: the call is with them, whoever the project's first contact is. Only one they can see.
-    const { allowedSubjects } = await import("../lists.js");
-    if (!(await allowedSubjects(ctx, [{ type: "contact", contact_id: input.contact_id }])).allowed.length) throw notFound("contact_not_found", "That contact is not available.");
-    const [contact] = await (await import("../../contacts/records.js")).readContacts(ctx.orgId, [input.contact_id]);
-    number = text(contact?.phone);
-    name ||= text(contact?.name);
+    // A contact named on their own: the call is with them, whoever the project's first contact is.
+    const contact = await reachContact(ctx, input.contact_id);
+    number = contact.phone; name ||= contact.name;
   }
   const call = await createCall(ctx, {
     operation_id: operationId, mode: "external", direction: input.direction, customer_number: number, customer_name: name,
