@@ -4,6 +4,7 @@ import { backgroundAuthContext } from "../platform/auth.js";
 import { userPublicationContext } from "../platform/publication/context.js";
 import type { PublicationContext } from "../platform/publication/contracts.js";
 import { describeDataProvider } from "../platform/publication/providers.js";
+import { PAY_SOURCE_EXPORTS } from "./pay-sources.js";
 import { selectionReads, selectPublishedData, type SelectedRow, type SelectionReads } from "../platform/publication/select.js";
 import { contentHash as hashJson } from "../platform/publication/validation.js";
 import {
@@ -53,6 +54,8 @@ export type PayRefreshOptions = {
    * runs past it (this week's hours) is earned up to and including that day.
    */
   removed?: { closeThrough: string };
+  /** What one refresh of many payees reads, read once (`projectionReads`). */
+  shared?: ProjectionReads;
 };
 
 type Row = SelectedRow;
@@ -168,6 +171,9 @@ async function payeeRef(orgId: string, payee: Assignee, includeArchived = false)
   return { type: payee.type, id: payee.id, name: found.name, worker_type } as PayrollPayeeRef;
 }
 
+/** Payroll's own records (the ledger, pay runs) move while people are refreshed, so they are read as they stand for each one and never shared. */
+const changesWithPay = (source: { provider: string; export: string }) => source.provider === "payroll" && !(PAY_SOURCE_EXPORTS as readonly string[]).includes(source.export);
+
 /** `projected` names inputs read as their source projects them (`args.projected`); every other input is read as it is. */
 async function readInputs(ctx: PublicationContext, orgId: string, definition: PayRuleDefinition, payee: Assignee, projected?: ReadonlySet<string>, reads?: SelectionReads) {
   const rows: Record<string, Row[]> = {};
@@ -175,7 +181,7 @@ async function readInputs(ctx: PublicationContext, orgId: string, definition: Pa
     const args = projected?.has(name) ? { ...input.source.args, projected: true } : input.source.args;
     const result = await selectPublishedData(ctx, withTokens({
       provider: input.source.provider, export: input.source.export, target: { scope: "organization" as const, organizationId: orgId }, ...(args ? { args } : {})
-    }, payee), withTokens({ ...(input.where === undefined ? {} : { where: input.where }), limit: input.limit ?? 5000 }, payee), reads);
+    }, payee), withTokens({ ...(input.where === undefined ? {} : { where: input.where }), limit: input.limit ?? 5000 }, payee), changesWithPay(input.source) ? undefined : reads);
     if (result.status !== "ready") return { failure: `${name}: ${result.message}` };
     rows[name] = result.rows;
   }
@@ -585,7 +591,7 @@ export async function refreshPayeeEarnings(orgId: string, payee: Assignee, optio
     const shape = contentHash(version.definition.inputs);
     if (!splitReads.has(shape)) splitReads.set(shape, (async (): Promise<SplitRead> => {
       let ctx = options.context;
-      if (!ctx) try { ctx = userPublicationContext(await backgroundAuthContext(orgId, version.entered_by)); }
+      if (!ctx) try { ctx = options.shared ? await options.shared.contextOf(version.entered_by) : userPublicationContext(await backgroundAuthContext(orgId, version.entered_by)); }
       catch { return { failure: "The person who last saved this split rule can no longer read its inputs. Save the split rule again." }; }
       return readSplitInputs(ctx, orgId, version.definition, payee, await memberUniverse());
     })());
@@ -688,9 +694,9 @@ export async function refreshPayeeEarnings(orgId: string, payee: Assignee, optio
     for (const [shape, sample] of shapes) {
       const definition = sample.version.definition;
       let ctx = options.context;
-      if (!ctx) try { ctx = userPublicationContext(await backgroundAuthContext(orgId, sample.version.entered_by)); }
+      if (!ctx) try { ctx = options.shared ? await options.shared.contextOf(sample.version.entered_by) : userPublicationContext(await backgroundAuthContext(orgId, sample.version.entered_by)); }
       catch { await ruleFailed(ruleId, "The person who last saved this rule can no longer read its inputs. Save the rule again."); break; }
-      const read = await readInputs(ctx, orgId, definition, payee);
+      const read = await readInputs(ctx, orgId, definition, payee, undefined, options.shared?.reads);
       if (!read.rows) { await ruleFailed(ruleId, read.failure!); break; }
       const schedule = definition.timezone ? null : await scheduleFor(owner, definition.kind, asOf.slice(0, 10));
       const timezone = definition.timezone || text((schedule?.schedule as JsonObject | undefined)?.timezone) || "UTC";
@@ -971,8 +977,9 @@ export async function payeesWithPay(orgId: string, defaults?: Overrides["default
 export async function refreshOrganizationEarnings(orgId: string, options: PayRefreshOptions & { payees?: Assignee[] } = {}) {
   const payees = options.payees?.length ? options.payees : await payeesWithPay(orgId);
   // Reading and working out run side by side; what each one posts is still written one transaction at a time.
+  const shared = projectionReads(orgId);
   const results = await severalAtOnce(payees, 4, async (payee): Promise<PayRefreshResult> => {
-    try { return await refreshPayeeEarnings(orgId, payee, { asOf: options.asOf, context: options.context }); }
+    try { return await refreshPayeeEarnings(orgId, payee, { asOf: options.asOf, context: options.context, shared }); }
     catch (error) { return { payee, evaluated: 0, unchanged: 0, differences: [], posted: [], unresolved: [{ rule_id: "", reason: text((error as Error).message) || "Refresh failed." }] }; }
   });
   // One event per payee whose pay changed, so an automation can tell them or their manager.
