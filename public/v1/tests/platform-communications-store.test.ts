@@ -34,10 +34,7 @@ test("communications, chat and customer calls share atomic records, search and r
   await store.getCommunicationsDatabase().prepare("UPDATE communication_messages SET text_body=? WHERE organization_id=? AND id=?").run("Siding confirmation", org, messageId);
   assert.equal((await comms.searchCommunicationMessages(org, "roof")).length, 0);
   assert.equal((await comms.searchCommunicationMessages(org, "siding")).length, 1);
-  await Promise.all(Array.from({ length: 10 }, () => comms.seedCommsTemplates(org)));
-  const templates = await comms.listCommsTemplates(org, "default");
-  assert.ok(templates.length > 0);
-  assert.equal(new Set(templates.map(row => row.seed_key)).size, templates.length);
+  assert.deepEqual(await comms.listCommsTemplates(org, "default"), []);
   const keys = await Promise.all(Array.from({ length: 10 }, () => chat.ensureWidgetKey(org)));
   assert.equal(new Set(keys.map(row => row.widget_key)).size, 1);
   await Promise.all(["2026-09-10", "2026-09-01", "2026-09-04"].map(date => chat.upsertReadState(org, "alice", String(conversation.id), date)));

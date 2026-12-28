@@ -183,12 +183,14 @@ test("appointment confirmations: schedule, queue, send, and confirm by reply", a
   const initial = await owner.request("GET", settingsUrl);
   assert.equal(initial.settings.enabled, false, "confirmations are off until a company turns them on");
   assert.equal(initial.settings.schedule.mode, "morning_of");
+  assert.equal(initial.settings.messages.sms_text, "", "the company writes its own text");
 
   await owner.request("PUT", settingsUrl, {
     ...initial.settings,
     enabled: true,
     default_required: true,
     channels: { email: true, sms: true },
+    messages: { ...initial.settings.messages, sms_text: "Hi {{customer_first_name}}, see you for your {{appointment_summary}}. Reply YES to confirm." },
     schedule: { mode: "days_before", days_before: 1, time_of_day: "16:00" },
     timezone: "America/Chicago"
   });

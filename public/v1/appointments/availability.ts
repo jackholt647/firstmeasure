@@ -7,6 +7,7 @@ import { resolveOrganizationTimezone, zonedInstant, zonedParts } from "../platfo
 import { resolveAssignableSubjects } from "../workforce/service.js";
 import { normalizeAssignmentPolicy } from "../workforce/assignability.js";
 import { readScopeTemplate } from "../scopes/storage.js";
+import { hasTextedBefore } from "../messaging/own_words.js";
 import { eventAssigneeKeys, eventEquipment } from "../scheduling/event-model.js";
 import { assigneeCapacities } from "../scheduling/occupancy.js";
 import { availableThroughout, loadAvailabilityContext, resolveFor, type ResolvedAvailability } from "../assignees/availability.js";
@@ -47,6 +48,8 @@ export type CustomerSchedulingPolicy = JsonObject & {
   reschedule_review_todo: boolean;
   reschedule_review_role_ids: string[];
   reschedule_customer_notification: "none" | "sms" | "email" | "both";
+  messages: Record<string, string>;
+  text_messages: Record<string, unknown>;
 };
 
 export function normalizeCustomerSchedulingPolicy(value: unknown, defaults: unknown = {}): CustomerSchedulingPolicy {
@@ -72,6 +75,8 @@ export function normalizeCustomerSchedulingPolicy(value: unknown, defaults: unkn
     reschedule_customer_notification: ["sms", "email", "both"].includes(cleanText(raw.reschedule_customer_notification || base.reschedule_customer_notification))
       ? cleanText(raw.reschedule_customer_notification || base.reschedule_customer_notification) as "sms" | "email" | "both"
       : "none",
+    // What the business saved for texts, key by key: saved empty means no text (rescheduleWords). The portal and email keep the wording below.
+    text_messages: { ...asObject(base.text_messages), ...Object.fromEntries(Object.entries(asObject(raw.text_messages || raw.messages)).filter(([, words]) => typeof words === "string")) },
     messages: {
       intro: cleanText(asObject(raw.messages).intro || asObject(base.messages).intro) || "Let's find another time that works.",
       slot_prompt: cleanText(asObject(raw.messages).slot_prompt || asObject(base.messages).slot_prompt) || "Reply with the number of the time you prefer, or use your project portal.",
@@ -595,6 +600,14 @@ function appointmentTimeLabel(value: unknown, timezone: string) {
     : cleanText(value);
 }
 
+/** The policy's words for a channel. A text says only what the business saved, or what it was already texting. */
+export async function rescheduleWords(orgId: string, policy: CustomerSchedulingPolicy, channel: string): Promise<Record<string, string>> {
+  const { messages } = policy;
+  if (channel !== "sms") return messages;
+  const saved = policy.text_messages, before = Object.keys(messages).some((key) => typeof saved[key] !== "string") && await hasTextedBefore(orgId, "reschedule");
+  return Object.fromEntries(Object.entries(messages).map(([key, words]) => [key, typeof saved[key] === "string" ? cleanText(saved[key]) : before ? words : ""]));
+}
+
 function policyMessage(policy: CustomerSchedulingPolicy, key: string, appointmentTime: string) {
   return cleanText(asObject(policy.messages)[key]).replaceAll("{{appointment_time}}", appointmentTime);
 }
@@ -674,13 +687,22 @@ async function resolveRescheduleReviewTodo(orgId: string, projectId: string, req
 async function sendRescheduleDecision(orgId: string, branchId: string, projectId: string, request: JsonObject, policy: CustomerSchedulingPolicy, approved: boolean) {
   if (policy.reschedule_customer_notification === "none") return [];
   const timezone = await resolveOrganizationTimezone(orgId, branchId);
-  const text = policyMessage(policy, approved ? "approved" : "declined", appointmentTimeLabel(request.requested_start_at, timezone));
+  const key = approved ? "approved" : "declined", time = appointmentTimeLabel(request.requested_start_at, timezone);
+  const text = policyMessage(policy, key, time);
   const deliveries: JsonObject[] = [];
   try {
     const { sendProjectEmail, sendProjectSms } = await import("../comms/service.js");
     if (["sms", "both"].includes(policy.reschedule_customer_notification)) {
-      const sent = await sendProjectSms(orgId, branchId, projectId, { text, source:{ type:"system", id:"appointment_reschedule_review" }, idempotency_key:`reschedule:${cleanText(request.id)}:${approved ? "approved" : "declined"}:sms` });
+      const words = cleanText((await rescheduleWords(orgId, policy, "sms"))[key]).replaceAll("{{appointment_time}}", time);
+      if (!words) deliveries.push({ channel:"sms", status:"skipped", reason:"no_message" });
+      else try {
+      const sent = await sendProjectSms(orgId, branchId, projectId, { text:words, source:{ type:"system", id:"appointment_reschedule_review" }, idempotency_key:`reschedule:${cleanText(request.id)}:${approved ? "approved" : "declined"}:sms` });
       deliveries.push({ channel:"sms", status:"sent", message_id:cleanText(asObject(sent.message).id) });
+      } catch (error) {
+        // Someone who opted out of texts still gets the email.
+        if ((error as { code?: string }).code !== "sms_opted_out") throw error;
+        deliveries.push({ channel:"sms", status:"skipped", reason:"sms_opted_out" });
+      }
     }
     if (["email", "both"].includes(policy.reschedule_customer_notification)) {
       const sent = await sendProjectEmail(orgId, branchId, projectId, { subject:approved ? "Your appointment change is confirmed" : "Update on your appointment change", text, source:{ type:"system", id:"appointment_reschedule_review" }, idempotency_key:`reschedule:${cleanText(request.id)}:${approved ? "approved" : "declined"}:email` });
