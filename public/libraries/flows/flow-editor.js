@@ -1,16 +1,19 @@
 /* libraries/flows/flow-editor.js
- * The flow editor (docs/architecture/flows.md, "The editor"): one component for call scripts and workflows, embedded in
- * CRM settings › Flows, Communications › Call scripts, setups and the automations hub. It draws the WHOLE flow as a map:
- * steps in columns by how far they are from the start, a line from every way out of a step (a choice's options, a
- * branch, "then") to the step or outcome it leads to, and the outcomes at the end. Clicking a step opens it in place,
- * where its blocks are edited. Read-only is the same map with nothing to edit.
+ * The editor of staff workflows (docs/architecture/flows.md, "One editor"), in the frame every visual editor has. Three
+ * views of one definition, as documents' workflows and call scripts have (doc-workflow/firstmate-workflow-editor.js):
  *
- *   FirstMateFlowEditor.mount(el, { flowId | definition, readOnly, testDraft, onSave, onChange })  → { save, destroy, definition, dirty }
- *   FirstMateFlowEditor.open(flowId, { readOnly, definition, onSave, onClose })          → { close }
+ *   Edit     the step as people see it, drawn by the flow player in the flow's own style; a block is picked on it and
+ *            changed in the panel beside it. The steps are the strip under it.
+ *   Map      every step, branch and outcome (doc-workflow/workflow-map.js, the one map there is).
+ *   Preview  the workflow played from its start; nothing is saved.
  *
- * Saving sends the whole definition (`PUT /v1/flows/organizations/:orgId/flows/:id` with `expected_version`, or `POST`
- * for a new flow); the server's validation issues carry a path (`steps.2.blocks.1.options.0.to`) and are drawn next to
- * the field they name. The play button plays the unsaved definition in `FirstMateFlows.preview`.
+ *   FirstMateFlowEditor.mount(el, { flowId | definition, readOnly, testDraft, embedded, onSave, onChange })  -> { save, publish, destroy, definition, dirty }
+ *   FirstMateFlowEditor.workspace(host, { flowId, back })   the same with the shared assistant beside it, where it has one
+ *   FirstMateFlowEditor.open(flowId, { readOnly, onSave, onClose })                  the workspace in a window of its own
+ *   FirstMateFlowEditor.edit(flowId, ...)   whichever editor a flow has: a compiled call script opens its script
+ *
+ * Every change is saved a moment later as a version nobody plays yet; Publish makes the newest one the one that plays.
+ * The server's validation issues carry a path (`steps.2.blocks.1.options.0.to`) and are drawn at what they name.
  */
 (function(){
   const root = window;
@@ -23,19 +26,24 @@
   const toast = (message, kind = 'success') => root.Portal?.ui?.showToast?.(message, kind);
   /** `/v1/flows`, beside the platform API's base (`/v1/platform`), absolute so PlatformAPI does not prefix it. */
   const flowsBase = () => new URL((clean(root.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows'), location.href).href.replace(/\/$/, '');
-  // What both editors share (palette, settings forms, fit, the style picker, template words): flow-editor-kit.js, beside this file.
+  // The settings forms (flow-editor-kit.js), the editor frame and the map load beside this file when an editor opens.
   const here = (() => { try { return new URL(document.currentScript.src); } catch { return null; } })();
-  let kitLoading = null;
-  function ensureKit(){
-    if (root.FirstMateFlowEditorKit) return Promise.resolve(root.FirstMateFlowEditorKit);
-    return kitLoading ||= new Promise((resolve, reject) => {
+  const loading = {};
+  function need(file, global){
+    if (root[global]) return Promise.resolve(root[global]);
+    return loading[global] ||= new Promise((resolve, reject) => {
       const tag = document.createElement('script');
-      tag.src = here ? new URL(`flow-editor-kit.js${here.search}`, here).href : '/libraries/flows/flow-editor-kit.js';
+      tag.src = here ? new URL(`${file}${here.search}`, here).href : new URL(file, `${location.origin}/libraries/flows/`).href;
       tag.async = true;
-      tag.onload = () => resolve(root.FirstMateFlowEditorKit); tag.onerror = () => { kitLoading = null; reject(new Error(L('load_failed', 'This flow could not be loaded.'))); };
+      tag.onload = () => resolve(root[global]); tag.onerror = () => { tag.remove(); delete loading[global]; reject(new Error(L('load_failed', 'This workflow could not be loaded.'))); };
       document.head.appendChild(tag);
     });
   }
+  const ensureKit = () => need('flow-editor-kit.js', 'FirstMateFlowEditorKit');
+  const ensureFrame = () => need('../editor-frame/editor-frame.js', 'FirstMateEditorFrame');
+  const ensurePlayer = () => need('flow-player.js', 'FirstMateFlows');
+  const calm = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const EASE = 'cubic-bezier(.2,.8,.25,1)';
   const api = (path, options = {}) => {
     if (!root.PlatformAPI?.request) return Promise.reject(new Error(L('unavailable', 'Flows are not available here.')));
     return root.PlatformAPI.request(`${flowsBase()}/organizations/${encodeURIComponent(orgId())}${path}`, options);
@@ -60,111 +68,66 @@
     restart: L('btn_restart', 'Start again'), start_flow: L('btn_start_flow', 'Start another flow'), close: L('btn_close', 'Close') }[kind] || kind);
 
   const css = `
-.fme{container-type:inline-size;display:flex;flex-direction:column;min-height:0;height:100%;color:#101828;font-size:13px;background:#f8fafc;border-radius:14px;overflow:hidden}
-.fme *{box-sizing:border-box}
-.fme-top{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#fff;border-bottom:1px solid #eaecf0;flex-wrap:wrap}
-.fme-top .fme-icon{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;color:#fff}
-.fme-name{flex:1 1 200px;min-width:0;font:inherit;font-size:16px;font-weight:850;border:1px solid transparent;border-radius:8px;padding:6px 8px;background:transparent;color:#101828}
-.fme-name:hover,.fme-name:focus{border-color:#d0d5dd;background:#fff;outline:none}
-.fme-seg{display:inline-flex;border:1px solid #d0d5dd;border-radius:10px;overflow:hidden;flex:none}
-.fme-seg button{border:0;background:#fff;padding:7px 11px;font:inherit;font-weight:750;color:#475467;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
-.fme-seg button+button{border-left:1px solid #d0d5dd}
-.fme-seg button[aria-pressed="true"]{background:rgba(var(--primary-rgb,37,99,235),.1);color:var(--primary,#2563eb)}
-.fme-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
-.fme-btn.primary{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:var(--on-primary,#fff)}
-.fme-btn.ghost{border-color:transparent;background:transparent}
-.fme-btn.small{height:28px;padding:0 9px;font-size:12px}
-.fme-btn.icon{width:28px;height:28px;padding:0;justify-content:center}
-.fme-btn[disabled]{opacity:.5;cursor:default}
-.fme-btn:not([disabled]):hover{filter:brightness(.97)}
-.fme-status{color:#667085;font-weight:700;font-size:12px;white-space:nowrap}
-.fme-status.dirty{color:#b54708}
-.fme-banner{margin:10px 12px 0;padding:9px 12px;border-radius:10px;background:#fef3f2;border:1px solid #fecdca;color:#b42318;font-weight:700;display:flex;gap:10px;align-items:center}
-.fme-banner ul{margin:4px 0 0;padding-left:18px;font-weight:600}
-.fme-body{flex:1;min-height:0;display:flex;flex-direction:column}
-.fme-settings{background:#fff;border-bottom:1px solid #eaecf0;padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.fme-settings[hidden]{display:none}
-.fme-map{position:relative;flex:1;min-height:320px;overflow:auto}
-.fme-cols{position:relative;display:flex;align-items:flex-start;gap:56px;padding:18px 18px 28px;min-width:max-content;z-index:1}
-.fme-col{display:flex;flex-direction:column;gap:18px;width:280px;flex:none}
-.fme-col.wide{width:440px}
-.fme-col-head{font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.06em;color:#98a2b3;padding-left:2px}
-.fme-wires{position:absolute;left:0;top:0;pointer-events:none;z-index:0;overflow:visible}
-.fme-wires path{fill:none;stroke:#98a2b3;stroke-width:1.6}
-.fme-wires path.back{stroke-dasharray:5 4}
-.fme-wires path.outcome{stroke-width:2}
-.fme-card{background:#fff;border:1.5px solid #e4e7ec;border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.05);cursor:pointer;position:relative}
-.fme-card:hover{border-color:#c7d7fe}
-.fme-card[aria-current="true"]{border-color:var(--primary,#2563eb);box-shadow:0 0 0 3px rgba(var(--primary-rgb,37,99,235),.14);cursor:default}
-.fme-card.has-error{border-color:#f04438}
-.fme-card-head{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}
-.fme-card-head .fme-step-n{width:22px;height:22px;border-radius:7px;background:#f2f4f7;color:#475467;display:grid;place-items:center;font-size:11px;font-weight:850;flex:none}
-.fme-card-head strong{flex:1;min-width:0;font-size:13.5px;font-weight:850;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fme-start{font-size:10.5px;font-weight:850;color:#027a48;background:#ecfdf3;border-radius:999px;padding:2px 7px;flex:none}
-.fme-err-dot{color:#d92d20;flex:none}
-.fme-sum{list-style:none;margin:0;padding:0 12px 8px;display:flex;flex-direction:column;gap:4px}
-.fme-sum li{display:flex;gap:7px;align-items:baseline;color:#475467;line-height:1.35;min-width:0}
-.fme-sum li i{color:#98a2b3;width:13px;text-align:center;flex:none;font-size:11px}
-.fme-sum li>span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.fme-exits{border-top:1px solid #f2f4f7;padding:6px 0 6px;display:flex;flex-direction:column}
-.fme-exit{display:flex;align-items:center;gap:6px;padding:3px 12px;font-size:12px;font-weight:700;color:#344054;min-width:0}
-.fme-exit .fme-exit-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#667085}
-.fme-exit .fme-exit-to{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:999px;padding:1px 8px;background:#f2f4f7}
-.fme-exit .fme-exit-to.outcome{color:#fff}
-.fme-exit .fme-exit-to.end{background:transparent;color:#98a2b3}
-.fme-exit button.fme-exit-to{border:0;font:inherit;font-weight:750;cursor:pointer}
-.fme-detail{padding:4px 12px 12px;display:flex;flex-direction:column;gap:10px;cursor:auto}
-.fme-block{border:1px solid #eaecf0;border-radius:11px;background:#fcfcfd;padding:9px 10px;display:flex;flex-direction:column;gap:8px}
-.fme-block.has-error{border-color:#f04438;background:#fffbfa}
-.fme-block-head{display:flex;align-items:center;gap:6px}
-.fme-block-head i.k{color:var(--primary,#2563eb);width:16px;text-align:center}
-.fme-block-head strong{flex:1;font-size:12px;font-weight:850;text-transform:uppercase;letter-spacing:.04em;color:#475467}
-.fme-f{display:flex;flex-direction:column;gap:4px;min-width:0}
-.fme-f>span{font-size:11.5px;font-weight:800;color:#667085}
-.fme-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
-.fme-row>.fme-f{flex:1 1 120px}
-.fme input[type=text],.fme input[type=number],.fme textarea,.fme select{font:inherit;font-size:13px;border:1px solid #d0d5dd;border-radius:8px;padding:6px 8px;color:#101828;background:#fff;min-width:0;width:100%}
-.fme textarea{resize:vertical;min-height:58px;max-height:320px;line-height:1.45;field-sizing:content}
-
-.fme textarea.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
-.fme input:focus,.fme textarea:focus,.fme select:focus{outline:none;border-color:var(--primary,#2563eb);box-shadow:0 0 0 3px rgba(var(--primary-rgb,37,99,235),.12)}
-.fme input[type=color]{width:34px;height:30px;padding:2px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;flex:none}
-.fme-check{display:inline-flex;gap:6px;align-items:center;font-weight:700;color:#344054;cursor:pointer}
-.fme-chips{display:flex;flex-wrap:wrap;gap:4px}
-.fme-chip{border:1px dashed #c7d7fe;background:#f5f8ff;color:#3538cd;border-radius:999px;padding:1px 8px;font:inherit;font-size:11px;font-weight:750;cursor:pointer}
-.fme-opt{display:grid;grid-template-columns:1fr minmax(0,1fr) auto;gap:6px;align-items:center}
-.fme-opt.two{grid-template-columns:1fr auto}
-.fme-issue{color:#b42318;font-weight:750;font-size:11.5px}
-.fme-add{display:flex;flex-wrap:wrap;gap:4px}
-.fme-sub{font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.05em;color:#98a2b3;margin-top:2px}
-.fme-outcome-card .fme-card-head strong{color:#fff}
-.fme-outcome-card .fme-card-head{border-radius:12px 12px 0 0;padding:8px 12px}
-.fme-empty-col{color:#98a2b3;font-weight:700;padding:8px}
-.fme-loading{display:grid;place-items:center;min-height:200px;color:#98a2b3;font-size:18px}
+.fme{--fme-line:var(--fm-border,#e4e7ec);container-type:inline-size;position:relative;display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0;height:100%;color:var(--fm-text,#101828);font-size:13px}
+.fme *,.fme-window *{box-sizing:border-box}.fme [hidden]{display:none!important}
+.fme[data-embedded] .efr-wrap{display:none}
+.fme-body{position:relative;flex:1;min-height:0;display:flex;gap:12px}
+.fme-stage{position:relative;flex:1;min-width:0;min-height:0;display:flex}
+.fme-view{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.fme-map{border:1px solid var(--fme-line);border-radius:16px;overflow:hidden;background:var(--fm-surface-2,#f9fafb)}
+.fme .fmf-preview-tag{display:none}
+.fme-stage{container-type:size}.fme-canvas{position:relative;flex:1;min-height:0;overflow:auto;display:flex;padding:8px 14px 20px;scrollbar-gutter:stable}
+.fme-paper{position:relative;margin:clamp(4px,5cqh,44px) auto auto;width:min(var(--fme-paper,560px),100%);transition:width .25s ${EASE}}
+.fme-screen{border-radius:16px;background:var(--fm-surface,#fff);box-shadow:0 1px 3px rgba(16,24,40,.08),0 12px 34px rgba(16,24,40,.12);padding:18px 20px 20px}
+.fme-screen[data-drawing]{position:absolute;inset:0;visibility:hidden}
+.fme-view.is-edit .fme-screen{cursor:pointer;user-select:none;-webkit-user-select:none}.fme-view.is-edit .fme-screen *{cursor:pointer!important}
+.fme-mark{position:absolute;z-index:2;pointer-events:none;border:2px solid var(--primary-readable,#2563eb);border-radius:10px;transition:left .18s ${EASE},top .18s ${EASE},width .18s ${EASE},height .18s ${EASE},opacity .15s}
+.fme-foot{display:flex;justify-content:center;padding:12px 0 0}
+.fme-strip{flex:none;display:flex;align-items:center;gap:6px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none;margin:0 auto;max-width:100%}.fme-strip::-webkit-scrollbar{display:none}
+.fme-tab{flex:none;display:inline-flex;align-items:center;gap:7px;height:36px;max-width:190px;padding:0 12px 0 7px;border:1px solid var(--fme-line);border-radius:11px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#475467);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;transition:border-color .15s,color .15s}
+.fme-tab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fme-tab b{flex:none;min-width:22px;height:22px;padding:0 5px;border-radius:7px;display:grid;place-items:center;background:var(--fm-surface-2,#f2f4f7);font-size:11px}
+.fme-tab:hover{border-color:var(--fm-border-strong,#c4cad4)}.fme-tab[aria-current=true]{border-color:var(--primary-readable,#2563eb);color:var(--primary-readable,#2563eb)}.fme-tab[aria-current=true] b{background:var(--primary,#2563eb);color:var(--on-primary,#fff)}
+.fme-tab.is-add{padding:0;width:36px;justify-content:center;border-style:dashed}.fme-tab i.bad{color:var(--fm-danger,#d92d20);font-size:11px}
+.fme-panel{flex:none;width:352px;min-height:0;display:flex;flex-direction:column;border:1px solid var(--fme-line);border-radius:16px;background:var(--fm-surface,#fff);box-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.08);overflow:hidden}
+.fme-panel-head{flex:none;display:flex;align-items:center;gap:4px;padding:9px 9px 9px 12px;border-bottom:1px solid var(--fme-line)}
+.fme-panel-head strong{flex:1;min-width:0;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fme .fme-panel-head input.fme-title{flex:1;border-color:transparent;font-size:14px;font-weight:700;padding:5px 7px;margin-left:-4px}.fme .fme-panel-head input.fme-title:is(:hover,:focus){border-color:var(--fme-line)}
+.fme-panel-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:10px}
+.fme-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 12px;border:1px solid var(--fme-line);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.fme-btn.ghost{border-color:transparent;background:transparent}.fme-btn.small{height:30px;padding:0 10px;font-size:12px}.fme-btn.icon{width:30px;height:30px;padding:0;flex:none}.fme-btn.dash{border-style:dashed;width:100%;color:var(--primary-readable,#2563eb)}
+.fme-btn[disabled]{opacity:.4;cursor:default}.fme-btn:not([disabled]):hover{background:var(--fm-hover,#f2f4f7)}.fme-btn.bad:hover{color:var(--fm-danger,#d92d20)}
+.fme :is(button,summary,.fme-line):focus-visible{outline:2px solid var(--primary-readable,#2563eb);outline-offset:1px}
+.fme-banner{flex:none;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--fm-danger,#d92d20) 10%,var(--fm-surface,#fff));color:var(--fm-danger,#b42318);font-weight:650;display:flex;gap:10px;align-items:baseline}.fme-banner ul{margin:4px 0 0;padding-left:18px}
+.fme-line{width:100%;min-height:40px;display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--fme-line);border-radius:11px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px;text-align:left;cursor:pointer;flex-wrap:wrap}
+.fme-line:hover{border-color:var(--fm-border-strong,#c4cad4)}.fme-line>i{flex:none;width:16px;text-align:center;color:var(--fm-text-3,#667085)}.fme-line>span.t{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
+.fme-block{border:1.5px solid var(--primary-readable,#2563eb);border-radius:12px;padding:9px 11px 12px;display:flex;flex-direction:column;gap:10px}
+.fme-block.inner{border:1px solid var(--fme-line)}.has-error{border-color:var(--fm-danger,#d92d20)!important}
+.fme-block-head{display:flex;align-items:center;gap:4px}.fme-block-head i.k{color:var(--primary-readable,#2563eb);width:18px;text-align:center}.fme-block-head strong{flex:1;font-size:13px;font-weight:700;padding-left:4px}
+.fme-f,.fme .fmk-f{display:flex;flex-direction:column;gap:5px;min-width:0}.fme-f>span:first-child,.fme .fmk-f>span:first-child{font-size:12px;font-weight:600;color:var(--fm-text-3,#667085)}
+.fme-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.fme-row>.fme-f{flex:1 1 120px}
+.fme-panel :is(input[type=text],input[type=number],textarea,select){font:inherit;font-size:13px;min-height:36px;border:1px solid var(--fm-border,#d0d5dd);border-radius:9px;padding:7px 9px;color:var(--fm-text,#101828);background:var(--fm-surface,#fff);min-width:0;width:100%}
+.fme-panel textarea{resize:vertical;min-height:58px;max-height:320px;line-height:1.45;field-sizing:content}.fme-panel textarea.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.fme-panel :is(input,textarea,select):focus{outline:none;border-color:var(--primary-readable,#2563eb);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary,#2563eb) 14%,transparent)}
+.fme-panel input[type=color]{width:38px;height:36px;padding:3px;border:1px solid var(--fm-border,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);flex:none}
+.fme-check,.fme .fmk-check{display:inline-flex;gap:8px;align-items:center;font-weight:600;color:var(--fm-text-2,#344054);cursor:pointer}
+.fme-insert{align-self:flex-start;height:26px;padding:0 9px;color:var(--primary-readable,#2563eb)}
+.fme-opt{display:grid;grid-template-columns:1fr minmax(0,1fr) auto;gap:6px;align-items:center}.fme-opt.two{grid-template-columns:1fr auto}
+.fme-issue{flex:1 0 100%;color:var(--fm-danger,#b42318);font-weight:650;font-size:12px;line-height:1.35}
+.fme-more>summary{list-style:none;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--fm-text-3,#667085);cursor:pointer}.fme-more>summary::-webkit-details-marker{display:none}.fme-more>summary::before{content:"\\f054";font-family:"Font Awesome 6 Free";font-weight:900;font-size:9px;transition:transform .16s}.fme-more[open]>summary::before{transform:rotate(90deg)}.fme-more[open]>summary{margin-bottom:10px}.fme-more>:not(summary)+*{margin-top:10px}
+.fme-goes{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--fme-line)}.fme-goes .fme-rule{display:flex;align-items:center;gap:7px;color:var(--fm-text-2,#475467);font-size:12.5px}
+.fme-sub{font-size:12px;font-weight:600;color:var(--fm-text-3,#667085)}.fme-icon-pick{display:flex;gap:8px;align-items:center}.fme-icon-pick .fme-btn i{font-size:15px}
+.fme-generic{display:contents}.fme .fmk-hint{color:var(--fm-text-3,#667085)}
+.fme-loading{display:grid;place-items:center;min-height:200px;height:100%}
 .fme[data-readonly] [data-edit-only]{display:none!important}
-.fme[data-readonly] textarea{min-height:0}
-.fme[data-readonly] input,.fme[data-readonly] textarea,.fme[data-readonly] select{border-color:transparent;background:transparent;color:#101828;opacity:1;-webkit-text-fill-color:#101828;resize:none;padding-left:0;appearance:none}
-.fme-play{position:fixed;inset:0;z-index:2147483320;display:grid;place-items:center;background:rgba(16,24,40,.45);padding:16px}
-.fme-play-shell{width:min(560px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:#fff;border-radius:16px;padding:14px 20px 20px;box-shadow:0 24px 60px rgba(16,24,40,.3)}
-.fme-play-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:850;color:#475467}
-.fm-flow-editor-modal{position:fixed;inset:0;z-index:2147483300;display:grid;place-items:center;background:rgba(16,24,40,.45);padding:16px}
-.fm-flow-editor-shell{width:min(1280px,100%);height:min(860px,calc(100dvh - 32px));display:flex;flex-direction:column;background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(16,24,40,.3);overflow:hidden}
-.fm-flow-editor-shell>.fme-mount{flex:1;min-height:0}
-.fme-style{background:#fff;border-bottom:1px solid #eaecf0;padding:12px;display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:16px;align-items:start}
-.fme-style[hidden]{display:none}
-.fme-style-form{display:flex;flex-direction:column;gap:10px;min-width:0}
-.fme-style-side{display:flex;flex-direction:column;gap:6px;min-width:0}
-.fme-badge{min-width:18px;height:18px;border-radius:999px;background:#fef0c7;color:#b54708;font-size:11px;font-weight:850;display:inline-grid;place-items:center;padding:0 5px}
-.fme-fit-dot{color:#dc6803;flex:none}
-.fme-generic{display:contents}
-@container (max-width:760px){
-  .fme-style{grid-template-columns:minmax(0,1fr)}
-  .fme-cols{flex-direction:column;min-width:0;gap:14px;padding:12px}
-  .fme-col,.fme-col.wide{width:100%}
-  .fme-wires{display:none}
-  .fme-top .fme-status{order:9;width:100%}
-}
-@media (max-width:560px){.fm-flow-editor-modal{padding:0}.fm-flow-editor-shell{height:100dvh;border-radius:0}}
+.fme[data-readonly] .fme-panel :is(input,textarea,select){border-color:transparent;background:transparent;opacity:1;-webkit-text-fill-color:currentColor;resize:none;padding-left:0;appearance:none}
+.fme-window{position:fixed;inset:0;z-index:2147483300;display:flex;background:var(--fm-bg,#f2f4f7);color:var(--fm-text,#101828)}.fme-window>div{flex:1;min-width:0;min-height:0;height:100%}
+.efr-pop,.fme-icons{z-index:2147483500!important}
+.fme-icons{border:0;border-radius:16px;padding:16px;width:min(560px,calc(100vw - 32px));max-height:80vh;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 24px 60px rgba(16,24,40,.3)}
+/* Less room: the page keeps it, and what is being changed comes up from below. */
+.fme.is-narrow .fme-panel{position:absolute;left:0;right:0;bottom:0;z-index:8;width:auto;max-height:min(74%,560px);border-radius:18px 18px 12px 12px;box-shadow:0 -12px 40px rgba(16,24,40,.22)}
+.fme.is-narrow .fme-canvas{padding:4px 4px 14px}.fme.is-narrow .fme-screen{padding:14px 14px 16px}
+@media (pointer:coarse){.fme-btn.icon{width:36px;height:36px}.fme-panel :is(input[type=text],input[type=number],textarea,select){font-size:16px}}
+@media (prefers-reduced-motion:reduce){.fme *,.fme-window{transition:none!important;animation:none!important}}
 `;
   function ensureStyles(){
     if (document.getElementById('fm-flow-editor-css')) return;
@@ -187,7 +150,7 @@
   function newFlow(kind = 'workflow'){ return kind === 'call' ? blankFlow(kind) : { ...blankFlow(kind), style: { id: NEW_FLOW_STYLE.id, params: { ...NEW_FLOW_STYLE.params } } }; }
   /** Fills what the contract defaults, so every field the editor draws has a value. */
   function normalize(value){
-    const flow = { ...blankFlow(), ...clone(value || {}) };
+    const flow = { ...blankFlow(), ...clone(value || {}), schema_version: 2 };
     flow.steps = Array.isArray(flow.steps) && flow.steps.length ? flow.steps : blankFlow().steps;
     flow.outcomes = Array.isArray(flow.outcomes) ? flow.outcomes : [];
     flow.entry = flow.entry && typeof flow.entry === 'object' ? flow.entry : {};
@@ -228,46 +191,6 @@
     }
   }
 
-  /** Every way out of a step, in the order the map draws them: [{ label, to: 'step:<id>' | 'outcome:<id>' | 'end' | 'buttons', back }] */
-  function exitsOf(step){
-    const exits = [];
-    for (const block of step.blocks) {
-      if (block.kind === 'choice') for (const option of block.options) exits.push({ label: option.label || option.id, to: option.to ? `step:${option.to}` : option.outcome ? `outcome:${option.outcome}` : 'next', block: block.id });
-      if (block.kind === 'outcome') exits.push({ label: L('ends', 'Ends'), to: block.outcome ? `outcome:${block.outcome}` : 'end', block: block.id });
-      if (block.kind === 'buttons') exits.push({ label: (block.buttons || []).map((button) => button.label || buttonName(button.kind)).join(' · '), to: 'buttons', block: block.id });
-    }
-    const next = step.next;
-    const then = (to) => (to ? `step:${to}` : 'end');
-    // Options with no destination follow `next`; draw that once, labeled by them.
-    const following = exits.filter((exit) => exit.to === 'next');
-    const rest = exits.filter((exit) => exit.to !== 'next');
-    const hasEnd = rest.some((exit) => exit.to.startsWith('outcome:') || exit.to === 'buttons');
-    if (next && typeof next === 'object') {
-      (next.branches || []).forEach((branch, index) => rest.push({ label: L('if_n', 'If {n}', { n: index + 1 }), to: then(branch.to), branch: index }));
-      rest.push({ label: L('otherwise', 'Otherwise'), to: then(next.otherwise), branch: 'otherwise' });
-    } else if (following.length || !hasEnd || next) {
-      rest.push({ label: following.length ? following.map((exit) => exit.label).join(', ') : L('then', 'Then'), to: then(next), then: true });
-    }
-    return rest;
-  }
-
-  /** Columns: steps by their shortest distance from the start; steps nothing reaches come last. */
-  function layout(flow){
-    const depth = new Map([[flow.start, 0]]), queue = [flow.start];
-    const ids = new Set(flow.steps.map((step) => step.id));
-    while (queue.length) {
-      const id = queue.shift(); const step = flow.steps.find((entry) => entry.id === id); if (!step) continue;
-      for (const exit of exitsOf(step)) {
-        const to = exit.to.startsWith('step:') ? exit.to.slice(5) : '';
-        if (to && ids.has(to) && !depth.has(to)) { depth.set(to, depth.get(id) + 1); queue.push(to); }
-      }
-    }
-    const columns = [];
-    for (const step of flow.steps) { if (!depth.has(step.id)) continue; (columns[depth.get(step.id)] ||= []).push(step); }
-    const unreached = flow.steps.filter((step) => !depth.has(step.id));
-    return { columns: columns.filter(Boolean), unreached, depth };
-  }
-
   /** Where an issue path points: the nearest field drawn with that path, or its step's card. */
   function issueList(error){
     const raw = error?.data?.details?.issues || error?.data?.issues || [];
@@ -288,233 +211,391 @@
 
   function mount(el, options = {}){
     ensureStyles();
-    const readOnly = !!options.readOnly;
-    let flowId = clean(options.flowId), version = 0, flow = null, saved = '', selected = '', settingsOpen = false;
-    let issues = [], banner = '', busy = false, alive = true, actions = [], flows = [], conflict = false;
-    let resizeObserver = null, frame = 0;
-    // The registries (block kinds with their fields, styles with their parameters), the shared kit, the widget catalog.
-    let K = null, kinds = [], styles = [], widgets = null, styleOpen = false, stylePreview = null, previewTimer = 0, serverFit = null;
+    const readOnly = !!options.readOnly, embedded = !!options.embedded, dis = readOnly ? 'disabled' : '';
+    // What is saved: a flow, or (a setup's draft that says so) the first change of a new one. A bare definition is its host's.
+    const keeps = () => !readOnly && (!!flowId || !options.definition || options.autosaveDraft === true);
+    let flowId = clean(options.flowId), version = 0, published = 0, flow = null, alive = true, EF = null, K = null;
+    let stepId = '', picked = '', moreOpen = false, aside = '', sheetOpen = false, view = readOnly ? 'map' : 'edit', narrow = false;
+    let issues = [], actions = [], flows = [], kinds = [], styles = [], widgets = null, serverFit = null, publishing = false;
+    let last = '', undone = [], redone = [], typing = { path: '', at: 0 };
+    let head = null, saver = null, map = null, player = null, drawTimer = 0, drawing = 0, watch = null, screenWatch = null, shown = null;
+    const listeners = new Set();
+    const tell = () => { listeners.forEach((fn) => fn()); drawHistory(); };
+
+    el.innerHTML = '<div class="fme"><div class="fme-loading"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div></div>';
+    const box = el.firstElementChild;
+    if (readOnly) box.dataset.readonly = '';
+    if (embedded) box.dataset.embedded = '';
+
     const kindInfo = (kind) => kinds.find((entry) => entry.kind === kind) || null;
     const nameOf = (kind) => blockName(kind, flow?.kind) || kindInfo(kind)?.title || kind;
     const iconOf = (block) => block.kind === 'action' ? ACTION_ICONS[block.automation] || BLOCK_ICONS.action : BLOCK_ICONS[block.kind] || K?.icon(block.kind) || 'fa-square';
-    /** Style-fit warnings: the server's from the last save while nothing changed since, otherwise worked out here the same way. */
-    const fitList = () => !K || !styles.length ? [] : serverFit && !dirty() ? serverFit : K.fit(flow, styles, kinds);
+    /** Where a block needs more than the style offers: the server's word from the last save, otherwise worked out here the same way. */
+    const fitList = () => !K || !styles.length ? [] : serverFit || K.fit(flow, styles, kinds);
     const fitAt = (path) => fitList().filter((issue) => issue.path === path);
-    const fitUnder = (prefix) => fitList().filter((issue) => issue.path.startsWith(`${prefix}.`));
-    el.innerHTML = '<div class="fme-loading"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div>';
-
-    const dirty = () => !!flow && JSON.stringify(flow) !== saved;
-    const changed = () => { serverFit = null; options.onChange?.(flow); updateStatus(); if (styleOpen) refreshStyleSoon(); };
-    let styleTimer = 0;
-    /** While the picker is open, an edit anywhere redraws its warnings and preview once typing pauses. */
-    const refreshStyleSoon = () => { clearTimeout(styleTimer); styleTimer = setTimeout(() => { if (alive && styleOpen && K) refreshStyle(); }, 350); };
     const stepIndex = (id) => flow.steps.findIndex((step) => step.id === id);
-    const outcomeOf = (id) => flow.outcomes.find((outcome) => outcome.id === id);
     const stepOf = (id) => flow.steps.find((step) => step.id === id);
-    const stepLabel = (id) => { const step = stepOf(id); return step ? (step.title || step.id) : id; };
+    const outcomeOf = (id) => flow.outcomes.find((outcome) => outcome.id === id);
     const issueAt = (path) => issues.filter((issue) => issue.path === path);
     const issuesUnder = (prefix) => issues.filter((issue) => issue.path === prefix || issue.path.startsWith(`${prefix}.`));
     const issueHtml = (path) => issueAt(path).map((issue) => `<span class="fme-issue" role="alert" data-issue="${esc(path)}">${esc(issue.message)}</span>`).join('');
-    const dis = readOnly ? 'disabled' : '';
+    const graph = () => root.FMWorkflowGraph.of(flow, { icon: (kind, block) => iconOf(block || { kind }), line: summaryLine });
+    const inPlayer = () => K && styles.length ? K.presentationOf(flow, styles) : { id: flow.style?.id, params: flow.style?.params || {} };
 
+    // ── Loading ──
+    const registries = (data) => { kinds = Array.isArray(data?.block_kinds) ? data.block_kinds : kinds; styles = Array.isArray(data?.styles) ? data.styles : styles; };
+    const readLatest = async () => {
+      try { return (await api(`/flows/${encodeURIComponent(flowId)}${readOnly ? '' : '?latest=1'}`)).flow; }
+      catch (error) { if (readOnly && error?.data?.error === 'flow_not_published') return (await api(`/flows/${encodeURIComponent(flowId)}?latest=1`)).flow; throw error; }
+    };
+    const adopt = (found) => { version = Number(found.latest_version || found.version || 0); published = Number(found.published_version || 0); };
     async function load(){
       try {
-        K = await ensureKit().catch(() => null);
-        const registries = (data) => { kinds = Array.isArray(data?.block_kinds) ? data.block_kinds : kinds; styles = Array.isArray(data?.styles) ? data.styles : styles; };
-        if (!readOnly) library().then((data) => { actions = Array.isArray(data?.actions) ? data.actions : []; flows = Array.isArray(data?.flows) ? data.flows : []; registries(data); if (flow && alive) render(); }).catch(() => {});
-        else api('/flows/library').then((data) => { registries(data); if (flow && alive) render(); }).catch(() => {});
-        if (flowId) {
-          let result;
-          try { result = await api(`/flows/${encodeURIComponent(flowId)}${readOnly ? '' : '?latest=1'}`); }
-          catch (error) { if (readOnly && error?.data?.error === 'flow_not_published') result = await api(`/flows/${encodeURIComponent(flowId)}?latest=1`); else throw error; }
-          flow = normalize(result.flow.definition); version = Number(result.flow.latest_version || result.flow.version || 0);
-        } else flow = normalize(options.definition || newFlow(options.kind));
-        saved = flowId ? JSON.stringify(flow) : '';
-        selected = readOnly ? '' : flow.start;
-        render();
+        const [frame, kit, , , data, found] = await Promise.all([ensureFrame(), ensureKit().catch(() => null), need('../doc-workflow/workflow-graph.js', 'FMWorkflowGraph'), need('../doc-workflow/workflow-map.js', 'FMWorkflowMap'),
+          (readOnly ? api('/flows/library') : library()).catch(() => null), flowId ? readLatest() : null, ensurePlayer().catch(() => null)]);
+        if (!alive) return;
+        EF = frame; K = kit; registries(data);
+        actions = Array.isArray(data?.actions) ? data.actions : []; flows = Array.isArray(data?.flows) ? data.flows : [];
+        if (found) adopt(found);
+        flow = normalize(found ? found.definition : options.definition || newFlow(options.kind));
+        last = JSON.stringify(flow);
+        stepId = stepOf(options.stepId) ? options.stepId : stepOf(flow.start) ? flow.start : flow.steps[0].id;
+        if (options.view && !readOnly) view = options.view;
+        saver = EF.saver({ after: 1500, save: store, onState: (id, error) => { if (id === 'error') showIssues(error, false); tell(); } });
+        build();
+        options.onReady?.();
       } catch (error) {
-        if (alive) el.innerHTML = `<p class="fme-issue" role="alert" style="padding:16px">${esc(error?.message || L('load_failed', 'This flow could not be loaded.'))}</p>`;
+        if (alive) box.innerHTML = `<p class="fme-issue" role="alert" style="padding:16px">${esc(error?.message || L('load_failed', 'This workflow could not be loaded.'))}</p>`;
       }
+    }
+
+    // ── Saving ──
+    async function store(publish = false){
+      if (!keeps() && !publish) return null;
+      // testDraft: a workflow in the person's test draft (the assistant's large view) saves unpublished, into that draft.
+      const sent = JSON.stringify(flow);
+      const body = { definition: JSON.parse(sent), publish: publish === true, ...(flowId ? { expected_version: version } : {}), ...(options.testDraft ? { test_draft: true } : {}) };
+      const made = !flowId, result = (await api(flowId ? `/flows/${encodeURIComponent(flowId)}` : '/flows', { method: flowId ? 'PUT' : 'POST', body })).flow;
+      flowId = result.id; adopt(result);
+      const again = issues.length > 0;
+      issues = [];
+      serverFit = sent === JSON.stringify(flow) && Array.isArray(result.fit) ? result.fit : null;
+      shared.at = 0;
+      if (made || publish) root.dispatchEvent(new CustomEvent('fm:flows:changed', { detail: { flow_id: flowId } }));
+      if (again && alive) { renderPanel(); renderStrip(); }
+      options.onSaved?.(result);
+      return result;
+    }
+    /** Saves what is waiting now. `publish` makes the newest version the one that plays. Resolves to the saved flow, or null. */
+    async function save({ publish = !options.testDraft && !options.autosaveDraft } = {}){
+      if (readOnly || !flow || publishing) return null;
+      if (!keeps()) return null;
+      publishing = publish; tell();
+      let result = null;
+      try {
+        await saver.flush();
+        if (saver.state === 'conflict') return null;
+        // The last word is this save's: what could not be saved before says why, beside what it is about.
+        result = await store(publish);
+        if (saver.dirty) await saver.settle(false);
+        if (publish) { EF.toast(L('published', 'Published'), true); options.onSave?.(result); root.FirstMateFlows?.reloadFlow?.(flowId); }
+      } catch (error) {
+        if (error?.status === 409) { saver.touch(); await saver.flush(); } else { showIssues(error, true); if (!issues.length) EF.toast(clean(error?.message) || L('save_failed', 'Not saved.'), false); }
+      } finally { publishing = false; tell(); }
+      return result;
+    }
+    const state = () => {
+      if (!flow || !saver) return { id: 'loading' };
+      if (readOnly) return { id: published ? 'published' : 'draft', version: published };
+      if (saver.state === 'error') return { id: 'error', text: issues.length ? L('fix_marked', 'Fix what is marked') : clean(saver.error?.message) };
+      if (saver.state !== 'saved' || !keeps()) return { id: saver.state };
+      return !flowId ? { id: 'draft' } : { id: published && published === version ? 'published' : 'draft', version: published };
+    };
+    const source = {
+      get name(){ return flow?.name || ''; },
+      ...(readOnly ? {} : { rename: async (name) => { flow.name = name; changed(); } }),
+      state, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+      retry: () => saver.retry(),
+      async settle(mine){
+        const found = await readLatest().catch((error) => { EF.toast(clean(error?.message), false); return null; });
+        if (!found) return;
+        adopt(found);
+        if (!mine) { take(found.definition); }
+        await saver.settle(mine);
+      }
+    };
+
+    // ── What changed, and taking it back ──
+    /** After every change. Words typed into one field in a row are one step to undo. */
+    function changed(path = ''){
+      const now = JSON.stringify(flow);
+      if (now === last) return;
+      const at = Date.now();
+      if (!(path && path === typing.path && at - typing.at < 1500)) { undone.push({ was: last, stepId }); if (undone.length > 100) undone.shift(); }
+      typing = { path, at }; redone = []; last = now; serverFit = null;
+      afterChange();
+    }
+    function afterChange(){
+      options.onChange?.(clone(flow));
+      if (keeps()) saver.touch(); else tell();
+      const mark = head?.element.querySelector('.efr-icon'); if (mark) { mark.className = `fas ${flow.icon || 'fa-diagram-project'} efr-icon`; }
+      renderStrip();
+      drawSoon();
+    }
+    function restore(json){
+      flow = normalize(JSON.parse(json)); last = json; typing = { path: '', at: 0 }; serverFit = null; issues = [];
+      if (!stepOf(stepId)) stepId = stepOf(flow.start) ? flow.start : flow.steps[0].id;
+      if (picked && !stepOf(stepId).blocks.some((block) => block.id === picked)) picked = '';
+      if (aside.startsWith('outcome:') && !outcomeOf(aside.slice(8))) aside = '';
+      map?.refresh(); renderPanel(); afterChange();
+    }
+    function step(from, to){ const entry = from.pop(); if (!entry) return; to.push({ was: last, stepId }); if (flow.steps && JSON.parse(entry.was).steps.some((row) => row.id === entry.stepId)) stepId = entry.stepId; restore(entry.was); }
+    const undo = () => step(undone, redone), redo = () => step(redone, undone);
+    /** Someone else's version (the assistant's, or a colleague's): one step to undo, and what it changed comes into view. */
+    function take(definition){
+      const next = normalize(definition), json = JSON.stringify(next);
+      if (json === last) return;
+      const before = JSON.parse(last), was = new Map(before.steps.map((row) => [row.id, row]));
+      const touched = next.steps.find((row) => JSON.stringify(row) !== JSON.stringify(was.get(row.id)));
+      const block = touched?.blocks.find((entry) => JSON.stringify(entry) !== JSON.stringify(was.get(touched.id)?.blocks?.find((old) => old.id === entry.id)));
+      undone.push({ was: last, stepId }); redone = [];
+      if (touched) { stepId = touched.id; picked = block?.id || ''; }
+      flow = next; last = json; typing = { path: '', at: 0 }; serverFit = null; issues = [];
+      if (!stepOf(stepId)) stepId = flow.steps[0].id;
+      map?.refresh(); if (touched) map?.select(touched.id);
+      renderPanel(); renderStrip(); drawSoon(0); tell();
     }
 
     // ── Drawing ──
-    function render(){
-      if (!alive || !flow) return;
-      const { columns, unreached } = layout(flow);
-      const scroll = el.querySelector('.fme-map'), keep = scroll ? [scroll.scrollLeft, scroll.scrollTop] : null;
-      const focus = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.path : '';
-      el.innerHTML = `<div class="fme" data-kind="${esc(flow.kind)}" ${readOnly ? 'data-readonly' : ''}>
-        <div class="fme-top">
-          <i class="fas ${esc(flow.icon || 'fa-diagram-project')} fme-icon" style="background:${esc(flow.color || '#2563eb')}" aria-hidden="true"></i>
-          <input class="fme-name" type="text" data-path="name" value="${esc(flow.name)}" aria-label="${esc(L('flow_name', 'Flow name'))}" ${dis}>
-          <div class="fme-seg" role="group" aria-label="${esc(L('kind', 'What it is'))}">
-            ${[['call', 'fa-phone', L('kind_call', 'Call script')], ['workflow', 'fa-list-check', L('kind_workflow', 'Workflow')]].map(([kind, icon, label]) => `<button type="button" data-kind-set="${kind}" aria-pressed="${flow.kind === kind}" ${dis}><i class="fas ${icon}" aria-hidden="true"></i>${esc(label)}</button>`).join('')}
-          </div>
-          <button type="button" class="fme-btn" data-settings aria-expanded="${settingsOpen}"><i class="fas fa-sliders" aria-hidden="true"></i>${esc(L('flow_settings', 'Settings'))}</button>
-          ${styles.length ? `<button type="button" class="fme-btn" data-style-open aria-expanded="${styleOpen}"><i class="fas fa-palette" aria-hidden="true"></i>${esc(L('style', 'Style'))}${fitList().length ? `<span class="fme-badge" title="${esc(L('fit_count', 'Blocks that do not fit a style this flow plays in'))}">${fitList().length}</span>` : ''}</button>` : ''}
-          <button type="button" class="fme-btn" data-play><i class="fas fa-play" aria-hidden="true"></i>${esc(L('play', 'Play'))}</button>
-          ${readOnly ? '' : `<span class="fme-status" data-status></span><button type="button" class="fme-btn primary" data-save ${busy ? 'disabled' : ''}><i class="fas fa-floppy-disk" aria-hidden="true"></i>${esc(busy ? L('saving', 'Saving…') : L('save', 'Save'))}</button>`}
-          ${options.onClose ? `<button type="button" class="fme-btn ghost icon" data-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}
-        </div>
-        <div data-banner></div>
-        <div class="fme-body">
-          <div class="fme-settings" ${settingsOpen ? '' : 'hidden'}>${settingsHtml()}</div>
-          ${styles.length ? `<div class="fme-style" data-style-panel ${styleOpen ? '' : 'hidden'}>${styleOpen ? styleHtml() : ''}</div>` : ''}
-          <div class="fme-map">
-            <svg class="fme-wires" aria-hidden="true"></svg>
-            <div class="fme-cols">
-              ${columns.map((steps, index) => `<div class="fme-col ${steps.some((step) => step.id === selected) ? 'wide' : ''}"><div class="fme-col-head">${esc(index === 0 ? L('col_start', 'Start') : L('col_n', 'Then {n}', { n: index }))}</div>${steps.map(stepCard).join('')}</div>`).join('')}
-              ${unreached.length ? `<div class="fme-col ${unreached.some((step) => step.id === selected) ? 'wide' : ''}"><div class="fme-col-head">${esc(L('col_unreached', 'Not reached yet'))}</div>${unreached.map(stepCard).join('')}</div>` : ''}
-              <div class="fme-col" data-outcomes><div class="fme-col-head">${esc(L('col_outcomes', 'Outcomes'))}</div>${flow.outcomes.map(outcomeCard).join('') || `<p class="fme-empty-col">${esc(L('no_outcomes', 'No outcomes. A run just ends.'))}</p>`}
-                <button type="button" class="fme-btn small" data-add-outcome data-edit-only><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('add_outcome', 'Add an outcome'))}</button></div>
-            </div>
-          </div>
-        </div>
-      </div>`;
-      const map = el.querySelector('.fme-map');
-      if (keep) { map.scrollLeft = keep[0]; map.scrollTop = keep[1]; }
-      if (focus) { const again = el.querySelector(`[data-path="${CSS.escape(focus)}"]`); again?.focus?.({ preventScroll: true }); }
-      placeIssues();
-      updateStatus();
-      wires();
-      if (styleOpen) showStylePreview();
-      resizeObserver?.disconnect();
-      if (root.ResizeObserver) { resizeObserver = new ResizeObserver(() => wires()); resizeObserver.observe(el.querySelector('.fme-cols')); }
+    const button = (id, icon, label, attrs = '') => `<button type="button" class="efr-btn is-icon" ${attrs} title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+    function build(){
+      box.innerHTML = `<div data-row></div><div data-banner></div><div class="fme-body"><div class="fme-stage"></div><aside class="fme-panel" hidden aria-label="${esc(L('settings_of', 'What is selected'))}"></aside></div>`;
+      const MODES = [...(readOnly ? [] : [{ id: 'edit', label: L('view_edit', 'Edit'), icon: 'fa-pen' }]), { id: 'map', label: L('view_map', 'Map'), icon: 'fa-diagram-project' }, { id: 'preview', label: L('view_preview', 'Preview'), icon: 'fa-play' }];
+      const own = !embedded && !options.testDraft && !readOnly;
+      head = EF.head({
+        source, icon: flow.icon || 'fa-diagram-project', start: options.frame?.start, title: options.frame?.title, onHead: options.frame?.onHead, untitled: L('new_flow', 'New workflow'), nameLabel: L('flow_name', 'Workflow name'),
+        actions: () => own ? [{ id: 'publish', label: publishing ? L('publishing', 'Publishing…') : L('publish', 'Publish'), icon: 'fa-upload', primary: true, busy: publishing, disabled: publishing || (!!published && published === version && !saver.dirty && saver.state === 'saved'), run: () => void save({ publish: true }) }] : [],
+        ...(readOnly ? {} : { menu: () => [{ label: L('flow_settings', 'Settings'), icon: 'fa-sliders', run: () => showAside('settings') }, ...(styles.length ? [{ label: L('style', 'Style'), icon: 'fa-palette', run: () => showAside('style') }] : [])] })
+      });
+      const row = options.toolbarHost || box.querySelector('[data-row]');
+      const bar = head.row(row, { modes: MODES, mode: () => view, onMode: (id) => setView(id),
+        tools: readOnly ? undefined : (host) => host.insertAdjacentHTML('beforeend', `${button('undo', 'fa-rotate-left', L('undo', 'Undo'), 'data-fme-undo')}${button('redo', 'fa-rotate-right', L('redo', 'Redo'), 'data-fme-redo')}`) });
+      bar.classList.add('fme-toolbar'); if (embedded) bar.dataset.embedded = '';
+      bar.addEventListener('click', (event) => { if (event.target.closest('[data-fme-undo]')) undo(); else if (event.target.closest('[data-fme-redo]')) redo(); });
+      const wide = () => { const now = box.clientWidth > 0 && box.clientWidth < 760; if (now === narrow) return; narrow = now; box.classList.toggle('is-narrow', narrow); sheetOpen = false; renderPanel({ still: true }); drawSoon(0); };
+      watch = root.ResizeObserver ? new ResizeObserver(wide) : null;
+      watch?.observe(box); wide();
+      showView();
+      renderPanel({ still: true });
+      drawHistory();
     }
-    /**
-     * Puts every issue the drawing did not already show next to the nearest thing its path names (a field, a block,
-     * a step or outcome card); what names nothing drawn goes in the banner at the top.
-     */
-    function placeIssues(){
-      const loose = [];
-      for (const issue of issues) {
-        if (el.querySelector(`[data-issue="${CSS.escape(issue.path)}"]`)) continue;
-        const parts = issue.path ? issue.path.split('.') : [];
-        let host = null;
-        for (let n = parts.length; n > 0 && !host; n -= 1) {
-          const prefix = parts.slice(0, n).join('.');
-          const field = el.querySelector(`[data-path="${CSS.escape(prefix)}"],[data-target="${CSS.escape(prefix)}"],[data-option-target="${CSS.escape(prefix)}"]`);
-          if (field) { host = field.closest('.fme-f') || field.parentElement; break; }
-          let match = prefix.match(/^steps\.(\d+)\.blocks\.(\d+)$/);
-          if (match) { host = el.querySelector(`[data-card="step:${CSS.escape(flow.steps[Number(match[1])]?.id || '')}"] [data-block-index="${match[2]}"]`); if (host) break; }
-          match = prefix.match(/^steps\.(\d+)$/);
-          if (match) { host = el.querySelector(`[data-card="step:${CSS.escape(flow.steps[Number(match[1])]?.id || '')}"] .fme-card-head`)?.parentElement || null; if (host) break; }
-          match = prefix.match(/^outcomes\.(\d+)$/);
-          if (match) { host = el.querySelector(`[data-outcome="${match[1]}"]`); if (host) break; }
-        }
-        const card = host?.closest?.('[data-card]');
-        // A closed card only shows its red mark; the issue goes in the banner too so it can be read.
-        if (!host || (card && card.getAttribute('aria-current') !== 'true')) { loose.push(issue); continue; }
-        const note = document.createElement('span');
-        note.className = 'fme-issue'; note.setAttribute('role', 'alert'); note.dataset.issue = issue.path; note.textContent = issue.message;
-        if (host.matches('.fme-card')) host.querySelector('.fme-card-head').after(note); else host.appendChild(note);
+    function drawHistory(){
+      const bar = (options.toolbarHost || box).querySelector?.('.fme-toolbar'); if (!bar) return;
+      const back = bar.querySelector('[data-fme-undo]'), forth = bar.querySelector('[data-fme-redo]');
+      if (back) back.disabled = !undone.length; if (forth) forth.disabled = !redone.length;
+    }
+
+    // ── The three views ──
+    function setView(id){
+      if (!alive || id === view) return;
+      view = id; aside = ''; sheetOpen = false;
+      showView(); renderPanel(); head?.drawModes?.();
+    }
+    function showView(){
+      const stage = box.querySelector('.fme-stage'), before = shown;
+      map?.destroy(); map = null; player?.destroy?.(); player = null; screenWatch?.disconnect(); drawing += 1;
+      const el_ = document.createElement('div');
+      el_.className = `fme-view is-${view}`; shown = el_;
+      stage.append(el_);
+      if (before) {
+        Object.assign(before.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+        const gone = () => before.remove();
+        if (calm() || !before.animate) gone(); else { before.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-in', fill: 'forwards' }).finished.then(gone, gone); el_.animate([{ opacity: 0, transform: 'scale(.988)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: EASE }); }
       }
-      const slot = el.querySelector('[data-banner]'); if (!slot) return;
-      if (!banner && !issues.length) { slot.innerHTML = ''; return; }
-      slot.innerHTML = `<div class="fme-banner" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${esc(banner || L('not_saved', 'Not saved. Fix what is marked.'))}${loose.length ? `<ul>${loose.map((issue) => `<li>${esc(issue.message)}</li>`).join('')}</ul>` : ''}</div>${conflict ? `<button type="button" class="fme-btn small" data-reload>${esc(L('reload', 'Reload'))}</button>` : ''}</div>`;
+      if (view === 'map') {
+        el_.classList.add('fme-map');
+        map = root.FMWorkflowMap.mount(el_, { graph, ...(readOnly ? {} : { change: (run) => { const made = run(); changed(); return made; } }), current: () => stepId,
+          open: (id) => { stepId = id; picked = ''; if (readOnly) { showAside('step'); return; } setView('edit'); }, openOutcome: (id) => showAside(`outcome:${id}`),
+          removed: (id) => { if (stepId === id) stepId = flow.steps[0].id; } });
+        return;
+      }
+      const wideOf = K ? K.sheetWidth(styles.find((entry) => entry.id === inPlayer().id), inPlayer().params) : 560;
+      el_.innerHTML = `<div class="fme-canvas"><div class="fme-paper" style="--fme-paper:${Math.min(Number(wideOf) || 560, 960)}px"></div></div>${view === 'edit' ? '<div class="fme-foot"><div class="fme-strip" role="tablist"></div></div>' : ''}`;
+      if (view === 'edit') {
+        const paper = el_.querySelector('.fme-paper');
+        el_.querySelector('.fme-canvas').addEventListener('click', (event) => pick(blockUnder(event.clientX, event.clientY), true));
+        screenWatch = root.ResizeObserver ? new ResizeObserver(() => drawMark(true)) : null; screenWatch?.observe(paper);
+        renderStrip(); drawSoon(0);
+      } else playAll();
+    }
+    function playAll(){
+      const paper = shown.querySelector('.fme-paper'), chosen = inPlayer();
+      paper.innerHTML = '<div class="fme-screen"><div data-play></div></div>';
+      player?.destroy?.();
+      player = root.FirstMateFlows?.preview?.(paper.querySelector('[data-play]'), clone(flow), { style: chosen.id, styleParams: chosen.params, editable: false, onClose: () => { if (alive && view === 'preview') playAll(); } });
+      if (!player) paper.querySelector('[data-play]').textContent = L('player_missing', 'The preview could not be loaded.');
+    }
+    const drawSoon = (after = 300) => { clearTimeout(drawTimer); if (view === 'edit' && shown) drawTimer = setTimeout(drawScreen, after); };
+    /** Draws the step again out of sight and swaps it in once it is there, so nothing flickers while somebody types. */
+    function drawScreen(){
+      const paper = shown?.querySelector('.fme-paper');
+      if (!alive || view !== 'edit' || !paper || !root.FirstMateFlows?.preview) return;
+      const mine = drawing += 1, chosen = inPlayer(), next = document.createElement('div');
+      next.className = 'fme-screen'; next.dataset.drawing = ''; next.inert = true;
+      next.innerHTML = '<div data-screen></div>';
+      paper.querySelectorAll('.fme-screen[data-drawing]').forEach((old) => old.remove());
+      paper.prepend(next);
+      if (K) paper.style.setProperty('--fme-paper', `${Math.min(Number(K.sheetWidth(styles.find((entry) => entry.id === chosen.id), chosen.params)) || 560, 960)}px`);
+      const at = next.firstElementChild, played = root.FirstMateFlows.preview(at, clone(flow), { style: chosen.id, styleParams: chosen.params, stepId, editable: false });
+      const began = Date.now(), current = () => paper.querySelector('.fme-screen:not([data-drawing])');
+      const wait = () => {
+        if (!alive || mine !== drawing || !next.isConnected) { played?.destroy?.(); next.remove(); return; }
+        const failed = at.querySelector(':scope>.fmf-err'), ready = !at.querySelector('.fmf-loading') && at.childElementCount;
+        if (!ready && Date.now() - began < 12000) { setTimeout(wait, 40); return; }
+        const old = current();
+        // A half-written block cannot be drawn: the picture before it stays, and the panel says what is missing.
+        if (failed && old && old.dataset.step === stepId) { played?.destroy?.(); next.remove(); return; }
+        const same = old?.dataset.step === stepId;
+        delete next.dataset.drawing; next.dataset.step = stepId; next._played = played;
+        if (old) { old._played?.destroy?.(); old.remove(); }
+        if (!same && !calm()) next.animate?.([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE });
+        drawMark(true);
+      };
+      setTimeout(wait, 30);
+    }
+    /** Where a block is on the page: what it drew, taken together (its box itself has no size). */
+    function rectOf(node){
+      const parts = [...node.children].map((child) => child.getBoundingClientRect()).filter((at) => at.width && at.height);
+      if (!parts.length) return null;
+      const left = Math.min(...parts.map((at) => at.left)), top = Math.min(...parts.map((at) => at.top));
+      return { left, top, width: Math.max(...parts.map((at) => at.right)) - left, height: Math.max(...parts.map((at) => at.bottom)) - top };
+    }
+    const drawn = () => [...(shown?.querySelectorAll('.fme-screen:not([data-drawing]) .fmf-b[data-block]') || [])];
+    function blockUnder(x, y){
+      const hits = drawn().map((node) => ({ id: node.dataset.block, at: rectOf(node) })).filter(({ at }) => at && x >= at.left - 6 && x <= at.left + at.width + 6 && y >= at.top - 6 && y <= at.top + at.height + 6);
+      return hits.sort((a, b) => a.at.width * a.at.height - b.at.width * b.at.height)[0]?.id || '';
+    }
+    function drawMark(still = false){
+      const paper = shown?.querySelector('.fme-paper'); if (!paper || view !== 'edit') return;
+      let mark = paper.querySelector('.fme-mark');
+      const node = picked && drawn().find((entry) => entry.dataset.block === picked), at = node && rectOf(node);
+      if (!at) { mark?.remove(); return; }
+      const base = paper.getBoundingClientRect(), fresh = !mark;
+      if (fresh) { mark = document.createElement('div'); mark.className = 'fme-mark'; paper.append(mark); }
+      if (still || fresh) mark.style.transition = 'none';
+      Object.assign(mark.style, { left: `${at.left - base.left - 6}px`, top: `${at.top - base.top - 6}px`, width: `${at.width + 12}px`, height: `${at.height + 12}px` });
+      if (still || fresh) { mark.getBoundingClientRect(); mark.style.transition = ''; }
+    }
+    /** Picks a block, on the page or in the list; '' is the step itself. */
+    function pick(id, fromPage = false){
+      picked = stepOf(stepId)?.blocks.some((block) => block.id === id) ? id : '';
+      aside = ''; moreOpen = false;
+      if (fromPage && narrow) sheetOpen = !!picked || !sheetOpen;
+      renderPanel(); drawMark();
+      if (picked) requestAnimationFrame(() => { inSight(); const panel = box.querySelector('.fme-panel-body'), block = panel?.querySelector('.fme-block[data-block-index]'); if (block) panel.scrollTo({ top: Math.max(0, block.offsetTop - panel.offsetTop - 12), behavior: calm() ? 'auto' : 'smooth' }); });
+    }
+    /** On a narrow screen the sheet covers the lower half: what is picked stays above it. */
+    function inSight(){
+      const canvas = shown?.querySelector('.fme-canvas'), panel = box.querySelector('.fme-panel'); if (!canvas) return;
+      const cover = narrow && sheetOpen && !panel.hidden ? panel.offsetHeight : 0;
+      canvas.style.paddingBottom = cover ? `${cover + 20}px` : '';
+      const mark = canvas.querySelector('.fme-mark'); if (!mark) return;
+      const at = mark.getBoundingClientRect(), room = canvas.getBoundingClientRect(), low = room.bottom - cover - 12;
+      const by = at.top < room.top + 8 ? at.top - room.top - 8 : at.bottom > low ? Math.min(at.bottom - low, at.top - room.top - 8) : 0;
+      if (by) canvas.scrollBy({ top: by, behavior: calm() ? 'auto' : 'smooth' });
+    }
+    function goTo(id){ if (!stepOf(id)) return; stepId = id; picked = ''; aside = ''; renderStrip(); renderPanel(); drawMark(); drawSoon(0); }
+
+    function renderStrip(){
+      const strip = shown?.querySelector('.fme-strip'); if (!strip) return;
+      const html = `${flow.steps.map((row, index) => `<button type="button" class="fme-tab" role="tab" data-go="${esc(row.id)}" aria-current="${row.id === stepId}" title="${esc(row.title || row.id)}"><b>${index + 1}</b><span>${esc(row.title || L('step_n', 'Step {n}', { n: index + 1 }))}</span>${issuesUnder(`steps.${index}`).length ? '<i class="fas fa-circle-exclamation bad" aria-hidden="true"></i>' : ''}</button>`).join('')}<button type="button" class="fme-tab is-add" data-step-add title="${esc(L('add_step', 'Step'))}" aria-label="${esc(L('add_step', 'Step'))}"><i class="fas fa-plus" aria-hidden="true"></i></button>`;
+      if (strip._html === html) return;
+      const keep = strip.scrollLeft; strip._html = html; strip.innerHTML = html; strip.scrollLeft = keep;
+      const now = strip.querySelector('[aria-current=true]');
+      if (now) { const left = now.offsetLeft - strip.offsetLeft; if (left < strip.scrollLeft || left + now.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollTo({ left: left - 40, behavior: calm() ? 'auto' : 'smooth' }); }
     }
 
-    function updateStatus(){
-      const status = el.querySelector('[data-status]'); if (!status) return;
-      const changedNow = dirty() || !flowId;
-      status.className = `fme-status ${changedNow ? 'dirty' : ''}`;
-      status.textContent = !flowId ? L('not_saved_yet', 'Not saved yet') : changedNow ? L('unsaved', 'Unsaved changes') : L('saved_version', 'Saved · version {n}', { n: version });
+    // ── The panel ──
+    /** What the panel is about: a step, what an outcome does, the workflow's settings, its style; '' is no panel. */
+    const subject = () => aside || (view === 'edit' && (!narrow || sheetOpen) ? 'step' : '');
+    function showAside(id){ aside = aside === id ? '' : id; if (narrow) sheetOpen = !!aside; renderPanel(); }
+    function closePanel(){ if (aside) aside = ''; sheetOpen = false; if (narrow) picked = ''; renderPanel(); drawMark(); if (narrow) shown?.querySelector('.fme-canvas')?.style.removeProperty('padding-bottom'); }
+    function renderPanel({ still = false } = {}){
+      const panel = box.querySelector('.fme-panel'); if (!panel || !flow) return;
+      const about = subject(), was = panel.dataset.about || '';
+      if (!about) {
+        if (panel.hidden || panel._going) return;
+        const gone = () => { panel._going = null; panel.hidden = true; panel.dataset.about = ''; panel.innerHTML = ''; };
+        if (still || calm() || !panel.animate) { gone(); return; }
+        panel._going = panel.animate(narrow ? [{ transform: 'none' }, { transform: 'translateY(105%)' }] : [{ width: `${panel.offsetWidth}px`, opacity: 1 }, { width: '0px', opacity: 0, marginLeft: '-12px' }], { duration: 200, easing: 'cubic-bezier(.4,0,.7,.4)', fill: 'forwards' });
+        panel._going.finished.then(() => { panel._going?.cancel(); gone(); }, () => {});
+        return;
+      }
+      if (panel._going) { panel._going.cancel(); panel._going = null; panel.hidden = true; }
+      const active = document.activeElement, focus = panel.contains(active) ? active.dataset.path : '', caret = focus && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+      const body = panel.querySelector('.fme-panel-body'), same = was === about && panel.dataset.step === stepId, scroll = same ? body?.scrollTop || 0 : 0;
+      moreOpen = same && !!panel.querySelector('.fme-more[open]');
+      const { title, html } = about === 'settings' ? { title: headTitle(L('flow_settings', 'Settings')), html: settingsHtml() } : about === 'style' ? { title: headTitle(L('style', 'Style')), html: K.styleFormHtml(flow, styles, kinds, { readOnly }).replace('data-style-id', 'data-style-id data-style-form') } : about.startsWith('outcome:') ? outcomePanel(about.slice(8)) : stepPanel();
+      panel.dataset.about = about; panel.dataset.step = stepId;
+      panel.innerHTML = `<div class="fme-panel-head">${title}${about !== 'step' || narrow || readOnly ? `<button type="button" class="fme-btn ghost icon" data-panel-close title="${esc(L('close', 'Close'))}" aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</div><div class="fme-panel-body" ${about === 'style' ? 'data-style-form' : ''}>${html}</div>`;
+      panel.querySelector('.fme-panel-body').scrollTop = scroll;
+      if (focus) { const again = panel.querySelector(`[data-path="${CSS.escape(focus)}"]`); again?.focus?.({ preventScroll: true }); if (caret && again?.setSelectionRange) try { again.setSelectionRange(...caret); } catch { /* a number has no caret */ } }
+      placeIssues();
+      if (panel.hidden) {
+        panel.hidden = false;
+        if (!still && !calm()) panel.animate?.(narrow ? [{ transform: 'translateY(105%)' }, { transform: 'none' }] : [{ width: '0px', opacity: 0, marginLeft: '-12px' }, { width: `${panel.offsetWidth}px`, opacity: 1, marginLeft: '0px' }], { duration: 260, easing: EASE });
+      } else if (was !== about && !still && !calm()) panel.lastElementChild.animate?.([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: EASE });
     }
-
-    function settingsHtml(){
-      const menu = flow.entry.new_menu || {};
-      return `<label class="fme-f"><span>${esc(L('description', 'Description'))}</span><textarea data-path="description" rows="2" ${dis}>${esc(flow.description)}</textarea>${issueHtml('description')}</label>
-        <div class="fme-f"><span>${esc(L('look', 'Icon and color'))}</span><div class="fme-row"><input type="text" data-path="icon" value="${esc(flow.icon)}" placeholder="fa-diagram-project" aria-label="${esc(L('icon', 'Icon'))}" ${dis}><input type="color" data-path="color" value="${esc(flow.color || '#2563eb')}" aria-label="${esc(L('color', 'Color'))}" ${dis}></div></div>
-        <div class="fme-f"><span>${esc(L('new_menu', 'New menu'))}</span>
-          <label class="fme-check"><input type="checkbox" data-path="entry.new_menu.enabled" data-type="bool" ${menu.enabled ? 'checked' : ''} ${dis}>${esc(L('in_new_menu', 'Show it in the New menu'))}</label>
-          <div class="fme-row"><label class="fme-f"><span>${esc(L('menu_label', 'Label'))}</span><input type="text" data-path="entry.new_menu.label" value="${esc(menu.label || '')}" placeholder="${esc(flow.name)}" ${dis}></label>
-          <label class="fme-f"><span>${esc(L('menu_icon', 'Icon'))}</span><input type="text" data-path="entry.new_menu.icon" value="${esc(menu.icon || '')}" placeholder="${esc(flow.icon)}" ${dis}></label>
-          <label class="fme-f" style="flex:0 0 80px"><span>${esc(L('menu_order', 'Order'))}</span><input type="number" data-path="entry.new_menu.sort_order" data-type="int" value="${esc(menu.sort_order ?? 0)}" ${dis}></label></div>
-          ${issueHtml('entry.new_menu')}</div>
-        <label class="fme-f"><span>${esc(L('starts_at', 'Starts at'))}</span><select data-path="start" ${dis}>${flow.steps.map((step) => `<option value="${esc(step.id)}" ${step.id === flow.start ? 'selected' : ''}>${esc(step.title || step.id)}</option>`).join('')}</select>${issueHtml('start')}</label>`;
-    }
-
-    /** The style picker: the flow's default style and its parameters, the warnings for it, and the step being edited in it. */
-    function styleHtml(){
-      const step = stepOf(selected) || stepOf(flow.start);
-      return `<div class="fme-style-form" data-style-form>${K.styleFormHtml(flow, styles, kinds, { readOnly })}</div>
-        <div class="fme-style-side"><span class="fme-sub">${esc(L('style_preview', 'Preview: {name}', { name: step?.title || step?.id || '' }))}</span><div class="fmk-preview" data-style-preview></div></div>`;
-    }
-    /** Mounts the preview of the step being edited in the chosen style (the player's preview: nothing is saved). */
-    function showStylePreview(){
-      clearTimeout(previewTimer);
-      previewTimer = setTimeout(() => {
-        const host = el.querySelector('[data-style-preview]');
-        stylePreview?.destroy?.(); stylePreview = null;
-        if (!host || !K || !alive) return;
-        stylePreview = K.stylePreview(host, flow, styles, (stepOf(selected) || stepOf(flow.start))?.id);
-      }, 120);
-    }
-    /** Redraws only the picker's warnings and the preview, keeping the field being typed in. */
-    function refreshStyle(){
-      const fits = el.querySelector('[data-style-fit]');
-      if (fits) { const holder = document.createElement('div'); holder.innerHTML = K.styleFormHtml(flow, styles, kinds, { readOnly }); fits.replaceWith(holder.querySelector('[data-style-fit]')); }
-      showStylePreview();
-    }
+    const headTitle = (text) => `<strong>${esc(text)}</strong>`;
 
     function summaryLine(block){
-      const icon = iconOf(block);
-      const text = block.kind === 'say' || block.kind === 'note' ? block.text
-        : block.kind === 'ask' ? `${block.label || block.key}${block.required ? ' *' : ''}`
-        : block.kind === 'choice' ? block.label || block.key
-        : block.kind === 'action' ? `${block.label || actionTitle(block.automation)}${block.preview ? `: ${block.preview}` : ''}`
-        : block.kind === 'contact' ? L('sum_contact', 'Finds or makes the contact')
-        : block.kind === 'project' ? (block.mode === 'create_project' ? L('sum_project', 'Makes the project') : block.mode === 'find' ? L('sum_find_project', 'Finds the project') : L('sum_lead', 'Makes the lead'))
-        : block.kind === 'outcome' ? L('sum_outcome', 'Ends: {name}', { name: outcomeOf(block.outcome)?.label || block.outcome })
-        : block.kind === 'buttons' ? L('sum_buttons', 'Buttons at the end')
-        : block.kind === 'widget' ? `${nameOf('widget')}: ${block.label || widgets?.find((entry) => entry.id === block.widget)?.title || block.widget || '…'}`
-        : block.kind === 'check' ? `${nameOf('check')}: ${block.label || block.check || '…'}`
-        : `${nameOf(block.kind)}${block.label || block.title ? `: ${block.label || block.title}` : ''}`;
-      // Templates read as pills ([first name]) here as in the script editor.
-      return `<li><i class="fas ${icon}" aria-hidden="true"></i><span>${text ? (K ? K.pills(text) : esc(text)) : '…'}</span></li>`;
+      return clean(block.kind === 'say' || block.kind === 'note' ? words(block.text)
+        : block.kind === 'action' ? block.label || actionTitle(block.automation)
+        : block.kind === 'outcome' ? outcomeOf(block.outcome)?.label
+        : block.kind === 'widget' ? block.label || widgets?.find((entry) => entry.id === block.widget)?.title
+        : block.kind === 'buttons' ? block.buttons.map((entry) => entry.label || buttonName(entry.kind)).join(', ')
+        : block.label) || nameOf(block.kind);
     }
-
-    function exitHtml(step, exit){
-      const id = exit.to.startsWith('step:') ? exit.to.slice(5) : '', outcomeId = exit.to.startsWith('outcome:') ? exit.to.slice(8) : '';
-      const outcome = outcomeId ? outcomeOf(outcomeId) : null;
-      const target = id ? `<button type="button" class="fme-exit-to" data-jump="${esc(id)}">${esc(stepOf(id) ? stepLabel(id) : L('missing_step', 'Missing step'))}</button>`
-        : outcomeId ? `<span class="fme-exit-to outcome" style="background:${esc(outcome?.color || '#d92d20')}">${esc(outcome?.label || L('missing_outcome', 'Missing outcome'))}</span>`
-        : exit.to === 'buttons' ? `<span class="fme-exit-to end"><i class="fas fa-hand-pointer" aria-hidden="true"></i></span>`
-        : `<span class="fme-exit-to end">${esc(L('end', 'End'))}</span>`;
-      return `<div class="fme-exit" data-exit-to="${esc(id ? `step:${id}` : outcomeId ? `outcome:${outcomeId}` : '')}" data-from="${esc(step.id)}"><span class="fme-exit-label">${esc(exit.label)}</span>${target}</div>`;
+    function stepPanel(){
+      const index = stepIndex(stepId), row = flow.steps[index];
+      const title = `<input class="fme-title" type="text" data-path="steps.${index}.title" value="${esc(row.title)}" placeholder="${esc(L('step_n', 'Step {n}', { n: index + 1 }))}" aria-label="${esc(L('step_title', 'Step name'))}" ${dis}><button type="button" class="fme-btn ghost icon bad" data-step-remove data-edit-only title="${esc(L('remove_step', 'Remove this step'))}" aria-label="${esc(L('remove_step', 'Remove this step'))}" ${flow.steps.length < 2 ? 'disabled' : ''}><i class="fas fa-trash-can" aria-hidden="true"></i></button>`;
+      const blocks = row.blocks.map((block, b) => block.id === picked ? blockEditor(row, index, block, b)
+        : `<button type="button" class="fme-line ${issuesUnder(`steps.${index}.blocks.${b}`).length ? 'has-error' : ''}" data-pick="${esc(block.id)}" title="${esc(nameOf(block.kind))}"><i class="fas ${iconOf(block)}" aria-hidden="true"></i><span class="t">${esc(summaryLine(block))}</span></button>`).join('');
+      return { title, html: `${blocks}<button type="button" class="fme-btn dash" data-block-add data-edit-only aria-haspopup="menu"><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('add_block', 'Add'))}</button>${goesHtml(row, index)}` };
     }
-
-    function stepCard(step){
-      const index = stepIndex(step.id), open = selected === step.id;
-      const errors = issuesUnder(`steps.${index}`);
-      return `<section class="fme-card ${errors.length ? 'has-error' : ''}" data-card="step:${esc(step.id)}" data-step="${esc(step.id)}" aria-current="${open}" ${open ? '' : `tabindex="0" role="button" aria-label="${esc(L('open_step', 'Open {name}', { name: step.title || step.id }))}"`}>
-        <div class="fme-card-head"><span class="fme-step-n">${index + 1}</span>
-          ${open && !readOnly ? `<input type="text" data-path="steps.${index}.title" value="${esc(step.title)}" placeholder="${esc(L('step_title', 'Step title'))}" aria-label="${esc(L('step_title', 'Step title'))}">` : `<strong>${esc(step.title || step.id)}</strong>`}
-          ${flow.start === step.id ? `<span class="fme-start">${esc(L('start', 'Start'))}</span>` : ''}
-          ${errors.length && !open ? `<i class="fas fa-circle-exclamation fme-err-dot" title="${esc(errors[0].message)}" aria-label="${esc(errors[0].message)}"></i>` : ''}
-          ${!errors.length && !open && fitUnder(`steps.${index}`).length ? `<i class="fas fa-triangle-exclamation fme-fit-dot" data-fit-dot title="${esc(fitUnder(`steps.${index}`)[0].message)}" aria-label="${esc(fitUnder(`steps.${index}`)[0].message)}"></i>` : ''}
-          ${open && !readOnly ? `<button type="button" class="fme-btn ghost icon" data-step-move="-1" title="${esc(L('move_up', 'Move up'))}" aria-label="${esc(L('move_up', 'Move up'))}" ${index === 0 ? 'disabled' : ''}><i class="fas fa-arrow-up"></i></button><button type="button" class="fme-btn ghost icon" data-step-move="1" title="${esc(L('move_down', 'Move down'))}" aria-label="${esc(L('move_down', 'Move down'))}" ${index === flow.steps.length - 1 ? 'disabled' : ''}><i class="fas fa-arrow-down"></i></button><button type="button" class="fme-btn ghost icon" data-step-remove title="${esc(L('remove_step', 'Remove step'))}" aria-label="${esc(L('remove_step', 'Remove step'))}" ${flow.steps.length < 2 ? 'disabled' : ''}><i class="fas fa-trash-can"></i></button><button type="button" class="fme-btn ghost icon" data-deselect title="${esc(L('collapse', 'Collapse'))}" aria-label="${esc(L('collapse', 'Collapse'))}"><i class="fas fa-compress"></i></button>` : ''}
-        </div>
-        ${issueHtml(`steps.${index}.id`)}${issueHtml(`steps.${index}.title`)}
-        ${open ? `<div class="fme-detail">${step.blocks.map((block, b) => blockEditor(step, index, block, b)).join('')}
-            ${paletteHtml(step)}
-            ${nextEditor(step, index)}
-            ${flow.start !== step.id ? `<button type="button" class="fme-btn small ghost" data-make-start data-edit-only style="align-self:flex-start"><i class="fas fa-flag" aria-hidden="true"></i>${esc(L('make_start', 'Start the flow here'))}</button>` : ''}
-          </div>`
-          : `<ul class="fme-sum">${step.blocks.map(summaryLine).join('') || `<li><i class="fas fa-ellipsis"></i><span>${esc(L('empty_step', 'Nothing on this step yet'))}</span></li>`}</ul>`}
-        <div class="fme-exits">${exitsOf(step).map((exit) => exitHtml(step, exit)).join('')}</div>
-      </section>`;
+    /** Where the step goes on to. An answer's way is set on the answer; making a new branch is the map's. */
+    function goesHtml(row, index){
+      const ways = graph().exits(row.id).filter((exit) => exit.kind === 'rule' || exit.kind === 'next');
+      const chosen = (exit) => exit.target?.step ? `step:${exit.target.step}` : '';
+      return `<div class="fme-goes"><div class="fme-row" style="align-items:center"><span class="fme-sub" style="flex:1">${esc(L('goes_to_label', 'After this step'))}</span><button type="button" class="fme-btn small ghost" data-branch data-edit-only><i class="fas fa-code-branch" aria-hidden="true"></i>${esc(L('branch', 'Branch'))}</button></div>
+        ${ways.map((exit) => `<label class="fme-f">${exit.kind === 'rule' ? `<span class="fme-rule"><i class="fas fa-code-branch" aria-hidden="true"></i>${esc(root.FMWorkflowMap.ruleWords(graph(), exit))}</span>` : exit.otherwise ? `<span class="fme-rule">${esc(L('otherwise', 'Otherwise'))}</span>` : ''}<select data-exit="${esc(exit.id)}" aria-label="${esc(L('goes_to', 'Goes to'))}" ${dis}>${targetOptions(chosen(exit))}</select></label>`).join('')}${issueHtml(`steps.${index}.next`)}</div>`;
     }
-
-    /**
-     * Add: every block kind the registry holds that this step's audience allows, grouped by family (a public flow is
-     * offered no data or action blocks). Before the registry has loaded, the kinds this editor has always offered.
-     */
-    function paletteHtml(step){
-      const button = (kind, info) => `<button type="button" class="fme-btn small" data-add-block="${esc(kind)}" ${info?.description ? `title="${esc(info.description)}"` : ''}><i class="fas ${BLOCK_ICONS[kind] || K?.icon(kind) || 'fa-square'}" aria-hidden="true"></i>${esc(nameOf(kind))}</button>`;
-      if (!K || !kinds.length) return `<div class="fme-add" data-edit-only><span class="fme-sub" style="width:100%">${esc(L('add_block', 'Add'))}</span>${BLOCK_KINDS.map((kind) => button(kind)).join('')}</div>`;
-      return `<div class="fme-add fmk-palette" data-edit-only data-palette><span class="fme-sub" style="width:100%">${esc(L('add_block', 'Add'))}</span>
-        ${K.palette(kinds, flow, step).map((group) => `<div class="fmk-family" data-family="${esc(group.family)}"><span>${esc(group.title)}</span>${group.kinds.map((info) => button(info.kind, info)).join('')}</div>`).join('')}</div>`;
+    function outcomePanel(id){
+      const o = flow.outcomes.findIndex((outcome) => outcome.id === id), outcome = flow.outcomes[o], at = `outcomes.${o}`;
+      if (!outcome) return { title: headTitle(''), html: '' };
+      return { title: `<input type="color" data-path="${at}.color" value="${esc(outcome.color)}" style="width:26px;min-height:26px;height:26px;padding:2px" aria-label="${esc(L('color', 'Color'))}" ${dis}><input class="fme-title" type="text" data-path="${at}.label" value="${esc(outcome.label)}" aria-label="${esc(L('outcome_label', 'Outcome'))}" style="margin:0" ${dis}>`,
+        html: `${issueHtml(`${at}.label`)}${outcome.effects.map((effect, e) => `<div class="fme-block inner" data-outcome="${o}"><div class="fme-row"><label class="fme-f"><span>${esc(L('does', 'Does'))}</span>${actionSelect(`${at}.effects.${e}.automation`, effect.automation)}</label><button type="button" class="fme-btn icon ghost bad" data-effect-remove="${e}" data-edit-only title="${esc(L('remove', 'Remove'))}" aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-trash-can" aria-hidden="true"></i></button></div>${effect.automation ? inputFields(`${at}.effects.${e}.input`, effect.automation, effect.input || {}) : ''}${issueHtml(`${at}.effects.${e}.automation`)}</div>`).join('')}
+          <button type="button" class="fme-btn dash" data-effect-add="${o}" data-edit-only><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('add_effect', 'Add what happens'))}</button>` };
+    }
+    function settingsHtml(){
+      const menu = flow.entry.new_menu || {};
+      return `<div class="fme-icon-pick"><button type="button" class="fme-btn icon" data-icon-pick title="${esc(L('icon', 'Icon'))}" aria-label="${esc(L('icon', 'Icon'))}" ${dis}><i class="fas ${esc(flow.icon || 'fa-diagram-project')}" aria-hidden="true"></i></button><input type="color" data-path="color" value="${esc(flow.color || '#2563eb')}" aria-label="${esc(L('color', 'Color'))}" ${dis}></div>${issueHtml('icon')}${issueHtml('color')}
+        <label class="fme-f"><span>${esc(L('description', 'Description'))}</span><textarea data-path="description" rows="2" ${dis}>${esc(flow.description)}</textarea>${issueHtml('description')}</label>
+        <label class="fme-f"><span>${esc(L('starts_at', 'Starts at'))}</span><select data-path="start" ${dis}>${flow.steps.map((row) => `<option value="${esc(row.id)}" ${row.id === flow.start ? 'selected' : ''}>${esc(row.title || row.id)}</option>`).join('')}</select>${issueHtml('start')}</label>
+        <label class="fme-check"><input type="checkbox" data-path="entry.new_menu.enabled" data-type="bool" ${menu.enabled ? 'checked' : ''} ${dis}>${esc(L('in_new_menu', 'In the New menu'))}</label>
+        ${menu.enabled ? `<div class="fme-row"><label class="fme-f"><span>${esc(L('menu_label', 'Label'))}</span><input type="text" data-path="entry.new_menu.label" value="${esc(menu.label || '')}" placeholder="${esc(flow.name)}" ${dis}></label><label class="fme-f" style="flex:0 0 80px"><span>${esc(L('menu_order', 'Order'))}</span><input type="number" data-path="entry.new_menu.sort_order" data-type="int" value="${esc(menu.sort_order ?? 0)}" ${dis}></label></div>` : ''}${issueHtml('entry.new_menu')}`;
+    }
+    /** The app's searchable icon list (the icon.picker widget), as everywhere else. */
+    function pickIcon(){
+      if (!root.FirstMateWidgets?.mount) return;
+      const dialog = document.createElement('dialog');
+      dialog.className = 'fme-icons'; dialog.innerHTML = '<div></div>';
+      document.body.append(dialog);
+      const widget = root.FirstMateWidgets.mount(dialog.firstElementChild, { id: 'icon.picker', version: '1', config: { prompt: L('icon', 'Icon'), value: flow.icon } }, { surface: 'dashboard', onSelect: (choice, detail) => { if (detail?.confirmed === false || !choice?.value) return; flow.icon = clean(choice.value); changed(); renderPanel(); dialog.close(); } });
+      dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+      dialog.addEventListener('close', () => { Promise.resolve(widget).then((mounted) => mounted?.destroy?.()).catch(() => {}); dialog.remove(); });
+      dialog.showModal();
+      if (!calm()) dialog.animate?.([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: EASE });
     }
 
     /** "Goes to" choices: a step, an outcome, or (for options) whatever comes after the step. */
@@ -524,24 +605,17 @@
         ${allowOutcomes ? `<optgroup label="${esc(L('outcomes', 'Outcomes'))}">${flow.outcomes.map((outcome) => `<option value="outcome:${esc(outcome.id)}" ${current === `outcome:${outcome.id}` ? 'selected' : ''}>${esc(outcome.label || outcome.id)}</option>`).join('')}<option value="new-outcome">${esc(L('new_outcome_option', '+ A new outcome'))}</option></optgroup>` : ''}`;
     }
 
-    function nextEditor(step, index){
-      const next = step.next, at = `steps.${index}.next`;
-      if (next && typeof next === 'object') {
-        return `<div class="fme-f"><span>${esc(L('after_step', 'After this step'))}</span>
-          ${(next.branches || []).map((branch, b) => `<div class="fme-block"><div class="fme-row"><label class="fme-f"><span>${esc(L('when_json', 'When (conditions)'))}</span><textarea class="code" rows="2" data-path="${at}.branches.${b}.when" data-type="json" ${dis}>${esc(JSON.stringify(branch.when ?? {}, null, 1))}</textarea>${issueHtml(`${at}.branches.${b}.when`)}</label></div>
-            <div class="fme-row"><label class="fme-f"><span>${esc(L('goes_to', 'Goes to'))}</span><select data-target="${at}.branches.${b}.to" ${dis}>${targetOptions(branch.to ? `step:${branch.to}` : '')}</select>${issueHtml(`${at}.branches.${b}.to`)}</label><button type="button" class="fme-btn icon ghost" data-branch-remove="${b}" data-edit-only aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-xmark"></i></button></div></div>`).join('')}
-          <label class="fme-f"><span>${esc(L('otherwise', 'Otherwise'))}</span><select data-target="${at}.otherwise" ${dis}>${targetOptions(next.otherwise ? `step:${next.otherwise}` : '')}</select>${issueHtml(`${at}.otherwise`)}</label>
-          <div class="fme-row" data-edit-only><button type="button" class="fme-btn small" data-branch-add><i class="fas fa-plus"></i>${esc(L('add_branch', 'Add a branch'))}</button><button type="button" class="fme-btn small ghost" data-branches-off>${esc(L('no_branches', 'No branches'))}</button></div></div>`;
-      }
-      return `<div class="fme-row"><label class="fme-f"><span>${esc(L('after_step', 'After this step'))}</span><select data-target="${at}" ${dis}>${targetOptions(next ? `step:${next}` : '')}</select>${issueHtml(at)}</label>
-        <button type="button" class="fme-btn small ghost" data-branches-on data-edit-only title="${esc(L('branches_hint', 'Go to different steps depending on the answers'))}"><i class="fas fa-code-branch"></i>${esc(L('branches', 'Branches'))}</button></div>`;
-    }
-
-    /** Words to insert, as in the script editor: [first name], [company name], the flow's answers ([roof_age]). Saved as {{templates}}. */
-    function templateChips(path){
-      if (readOnly) return '';
-      const words = K ? K.words([...allKeys(flow)]) : [...allKeys(flow)];
-      return `<div class="fme-chips" data-edit-only>${words.map((word) => `<button type="button" class="fme-chip" data-insert="[${esc(word)}]" data-into="${esc(path)}">[${esc(word)}]</button>`).join('')}</div>`;
+    /** Words to put in what is written: [first name], [company name], the answers so far. Saved as {{templates}}. */
+    const templateChips = (path) => readOnly ? '' : `<button type="button" class="fme-btn small ghost fme-insert" data-insert-into="${esc(path)}" data-edit-only aria-haspopup="menu"><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('insert_word', 'Insert'))}</button>`;
+    function insertMenu(anchor){
+      const list = [...new Set(K ? K.words([...allKeys(flow)]) : allKeys(flow))], path = anchor.dataset.insertInto;
+      EF.menu(anchor, list.map((word) => ({ label: word.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), icon: 'fa-user-tag', run: () => {
+        const field = box.querySelector(`[data-path="${CSS.escape(path)}"]`); if (!field) return;
+        const start = field.selectionStart ?? field.value.length, end = field.selectionEnd ?? field.value.length, put = `[${word}]`;
+        field.value = `${field.value.slice(0, start)}${put}${field.value.slice(end)}`;
+        field.focus({ preventScroll: true }); field.selectionStart = field.selectionEnd = start + put.length;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      } })));
     }
     const words = (value) => K ? K.friendly(value) : String(value ?? '');
 
@@ -559,7 +633,7 @@
       const props = schema?.properties && typeof schema.properties === 'object' ? schema.properties : null;
       const names = props ? Object.keys(props).filter((name) => !['recipients'].includes(name) || input[name] !== undefined) : Object.keys(input);
       for (const name of Object.keys(input)) if (!names.includes(name)) names.push(name);
-      if (!names.length) return `<p class="fme-sub" style="text-transform:none">${esc(L('no_input', 'Nothing to fill in.'))}</p>`;
+      if (!names.length) return `<p class="fme-sub">${esc(L('no_input', 'Nothing to fill in.'))}</p>`;
       return names.map((name) => {
         const prop = props?.[name] || {}, value = input[name], at = `${path}.${name}`;
         const title = prop.title || name, structured = (value && typeof value === 'object') || ['object', 'array'].includes(Array.isArray(prop.type) ? '' : prop.type);
@@ -579,16 +653,34 @@
         <button type="button" class="fme-btn small" data-option-add data-edit-only style="align-self:flex-start"><i class="fas fa-plus"></i>${esc(L('add_option', 'Add an option'))}</button>${issueHtml(at)}</div>`;
     }
 
+    /** What fills a contact's or a lead's name, phone, address: one of the questions, by its words. */
+    const FIELD_WORDS = { name: () => L('field_name', 'Name'), phone: () => L('field_phone', 'Phone'), email: () => L('field_email', 'Email'), address: () => L('field_address', 'Address'), title: () => L('field_title', 'Title') };
+    const answerList = () => graph().answers().filter((answer) => answer.key !== 'answers.');
     function fromEditor(at, block, fields){
-      const names = [...new Set([...fields, ...Object.keys(block.from || {})])];
-      return `<div class="fme-f"><span>${esc(L('takes_from', 'Takes'))}</span>${names.map((name) => `<div class="fme-row"><label class="fme-f"><span>${esc(name)}</span><input type="text" data-path="${at}.from.${name}" value="${esc(block.from?.[name] ?? '')}" placeholder="answers.${esc(name)}" ${dis}></label></div>`).join('')}</div>`;
+      const names = [...new Set([...fields, ...Object.keys(block.from || {})])], list = answerList();
+      return `<div class="fme-row">${names.map((name) => { const now = block.from?.[name] ?? '', known = list.some((answer) => answer.key === now); return `<label class="fme-f"><span>${esc(FIELD_WORDS[name]?.() || K?.fieldLabel(name) || name)}</span><select data-path="${at}.from.${name}" data-optional ${dis}><option value="">${esc(L('from_nothing', 'Not asked'))}</option>${list.map((answer) => `<option value="${esc(answer.key)}" ${answer.key === now ? 'selected' : ''}>${esc(answer.label)}</option>`).join('')}${now && !known ? `<option value="${esc(now)}" selected>${esc(plainWords(now))}</option>` : ''}</select></label>`; }).join('')}</div>`;
+    }
+    /** "contact.first_name" as a person reads it: "Contact: first name". */
+    const plainWords = (path) => { const [area, ...rest] = clean(path).replace(/^project\.cf\./, 'project.').split('.'); const said = (value) => value.replace(/_/g, ' '); return rest.length ? `${said(area).replace(/^./, (c) => c.toUpperCase())}: ${said(rest.join(' '))}` : said(area); };
+    /** Settings few people need, folded under one word; open when something in it needs an answer. */
+    const more = (html, paths = []) => `<details class="fme-more" ${paths.some((path) => issueAt(path).length) || moreOpen ? 'open' : ''}><summary>${esc(L('more', 'More'))}</summary><div class="fme-f" style="gap:10px">${html}</div></details>`;
+    /** "Only when": one rule in words over what was answered; a longer condition stays as it is written. */
+    function whenHtml(block, at){
+      const rule = block.when ? root.FMWorkflowGraph.ruleOfConditions(block.when) : null, list = answerList();
+      if (block.when && Object.keys(block.when).length && !rule) return `<label class="fme-f"><span>${esc(L('only_when', 'Only when'))}</span><textarea class="code" rows="2" data-path="${at}.when" data-type="json" ${dis}>${esc(JSON.stringify(block.when))}</textarea>${issueHtml(`${at}.when`)}</label>`;
+      const answer = list.find((entry) => entry.key === rule?.key), needs = rule && root.FMWorkflowGraph.needsValue(rule.op);
+      return `<div class="fme-f"><span>${esc(L('only_when', 'Only when'))}</span><div class="fme-row" data-when="${at}">
+        <select data-when-part="key" aria-label="${esc(L('question', 'Question'))}" ${dis}><option value="">${esc(L('always', 'Always'))}</option>${list.map((entry) => `<option value="${esc(entry.key)}" ${entry.key === rule?.key ? 'selected' : ''}>${esc(entry.label)}</option>`).join('')}${rule && !answer ? `<option value="${esc(rule.key)}" selected>${esc(plainWords(rule.key))}</option>` : ''}</select>
+        ${rule ? `<select data-when-part="op" aria-label="${esc(L('compare', 'Compare'))}" style="flex:1 1 110px;width:auto" ${dis}>${root.FMWorkflowGraph.OPS.map((op) => `<option value="${op}" ${op === rule.op ? 'selected' : ''}>${esc(root.FMWorkflowMap.opName(op))}</option>`).join('')}</select>` : ''}
+        ${needs ? answer?.options.length ? `<select data-when-part="value" aria-label="${esc(L('answer_kind', 'Answer'))}" style="flex:1 1 110px;width:auto" ${dis}>${answer.options.some((option) => option.value === rule.value) ? '' : `<option value="${esc(rule.value)}" selected>${esc(rule.value)}</option>`}${answer.options.map((option) => `<option value="${esc(option.value)}" ${option.value === rule.value ? 'selected' : ''}>${esc(option.label)}</option>`).join('')}</select>` : `<input type="text" data-when-part="value" value="${esc(rule.value)}" aria-label="${esc(L('answer_kind', 'Answer'))}" style="flex:1 1 110px;width:auto" ${dis}>` : ''}</div>${issueHtml(`${at}.when`)}</div>`;
     }
 
+    const keyField = (at, block) => `<label class="fme-f"><span>${esc(L('answer_key', 'Saved as'))}</span><input type="text" data-path="${at}.key" value="${esc(block.key)}" ${dis}>${issueHtml(`${at}.key`)}</label>`;
     function blockEditor(step, index, block, b){
       const at = `steps.${index}.blocks.${b}`;
       const errors = issuesUnder(at);
       const head = `<div class="fme-block-head"><i class="fas ${iconOf(block)} k" aria-hidden="true"></i><strong>${esc(nameOf(block.kind))}</strong>
-        <span data-edit-only style="display:contents"><button type="button" class="fme-btn ghost icon" data-block-move="-1" aria-label="${esc(L('move_up', 'Move up'))}" ${b === 0 ? 'disabled' : ''}><i class="fas fa-arrow-up"></i></button><button type="button" class="fme-btn ghost icon" data-block-move="1" aria-label="${esc(L('move_down', 'Move down'))}" ${b === step.blocks.length - 1 ? 'disabled' : ''}><i class="fas fa-arrow-down"></i></button><button type="button" class="fme-btn ghost icon" data-block-remove aria-label="${esc(L('remove_block', 'Remove'))}"><i class="fas fa-trash-can"></i></button></span></div>${issueHtml(`${at}.id`)}${K ? K.fitHtml(fitAt(`${at}.kind`)) : ''}${issueHtml(`${at}.kind`)}`;
+        <span data-edit-only style="display:contents"><button type="button" class="fme-btn ghost icon" data-block-move="-1" aria-label="${esc(L('move_up', 'Move up'))}" ${b === 0 ? 'disabled' : ''}><i class="fas fa-arrow-up"></i></button><button type="button" class="fme-btn ghost icon" data-block-move="1" aria-label="${esc(L('move_down', 'Move down'))}" ${b === step.blocks.length - 1 ? 'disabled' : ''}><i class="fas fa-arrow-down"></i></button><button type="button" class="fme-btn ghost icon" data-block-remove title="${esc(L('remove_block', 'Remove'))}" aria-label="${esc(L('remove_block', 'Remove'))}"><i class="fas fa-trash-can"></i></button></span></div>${issueHtml(`${at}.id`)}${K ? K.fitHtml(fitAt(`${at}.kind`)) : ''}${issueHtml(`${at}.kind`)}`;
       let body = '';
       switch (block.kind) {
         case 'say': case 'note':
@@ -598,32 +690,30 @@
           const custom = block.saves_to && !SAVES_TO.includes(block.saves_to);
           body = `<label class="fme-f"><span>${esc(L('question', 'Question'))}</span><input type="text" data-path="${at}.label" value="${esc(block.label)}" ${dis}>${issueHtml(`${at}.label`)}</label>
             <div class="fme-row"><label class="fme-f"><span>${esc(L('answer_kind', 'Answer'))}</span><select data-path="${at}.input" data-rerender ${dis}>${ASK_INPUTS.map((input) => `<option value="${input}" ${block.input === input ? 'selected' : ''}>${esc(inputName(input))}</option>`).join('')}</select></label>
-              <label class="fme-f"><span>${esc(L('answer_key', 'Saved as'))}</span><input type="text" data-path="${at}.key" value="${esc(block.key)}" ${dis}>${issueHtml(`${at}.key`)}</label></div>
+              <label class="fme-check" style="min-height:36px"><input type="checkbox" data-path="${at}.required" data-type="bool" ${block.required ? 'checked' : ''} ${dis}>${esc(L('required', 'Required'))}</label></div>
             ${['select', 'multi'].includes(block.input) ? optionsEditor(step, index, block, b, false) : ''}
-            ${['select', 'multi', 'yes_no'].includes(block.input) ? '' : `<label class="fme-f"><span>${esc(L('placeholder', 'Hint inside the box'))}</span><input type="text" data-path="${at}.placeholder" value="${esc(block.placeholder || '')}" ${dis}></label>`}
-            <div class="fme-row"><label class="fme-f"><span>${esc(L('saves_to', 'Also write it to'))}</span><select data-saves-to="${at}" ${dis}><option value="">${esc(L('saves_nowhere', 'Only keep it on the run'))}</option>${SAVES_TO.map((field) => `<option value="${field}" ${block.saves_to === field ? 'selected' : ''}>${esc(field)}</option>`).join('')}<option value="custom" ${custom ? 'selected' : ''}>${esc(L('saves_custom', 'A custom field…'))}</option></select></label>
-              ${custom ? `<label class="fme-f"><span>${esc(L('custom_field', 'Custom field'))}</span><input type="text" data-path="${at}.saves_to" value="${esc(block.saves_to)}" placeholder="project.cf.roof_age" ${dis}></label>` : ''}
-              <label class="fme-check"><input type="checkbox" data-path="${at}.required" data-type="bool" ${block.required ? 'checked' : ''} ${dis}>${esc(L('required', 'Required'))}</label></div>${issueHtml(`${at}.saves_to`)}`;
+            <label class="fme-f"><span>${esc(L('saves_to', 'Also write it to'))}</span><select data-saves-to="${at}" ${dis}><option value="">${esc(L('saves_nowhere', 'Nowhere else'))}</option>${SAVES_TO.map((field) => `<option value="${field}" ${block.saves_to === field ? 'selected' : ''}>${esc(plainWords(field))}</option>`).join('')}<option value="custom" ${custom ? 'selected' : ''}>${esc(L('saves_custom', 'A custom field…'))}</option></select>${issueHtml(`${at}.saves_to`)}</label>
+            ${custom ? `<label class="fme-f"><span>${esc(L('custom_field', 'Custom field'))}</span><input type="text" data-path="${at}.saves_to" value="${esc(block.saves_to)}" placeholder="project.cf.roof_age" ${dis}></label>` : ''}
+            ${more(`${['select', 'multi', 'yes_no'].includes(block.input) ? '' : `<label class="fme-f"><span>${esc(L('placeholder', 'Hint inside the box'))}</span><input type="text" data-path="${at}.placeholder" value="${esc(block.placeholder || '')}" ${dis}></label>`}${keyField(at, block)}`, [`${at}.key`])}`;
           break;
         }
         case 'choice':
-          body = `<div class="fme-row"><label class="fme-f"><span>${esc(L('question', 'Question'))}</span><input type="text" data-path="${at}.label" value="${esc(block.label)}" ${dis}></label><label class="fme-f" style="flex:0 1 130px"><span>${esc(L('answer_key', 'Saved as'))}</span><input type="text" data-path="${at}.key" value="${esc(block.key)}" ${dis}>${issueHtml(`${at}.key`)}</label></div>
+          body = `<label class="fme-f"><span>${esc(L('question', 'Question'))}</span><input type="text" data-path="${at}.label" value="${esc(block.label)}" ${dis}></label>
             ${optionsEditor(step, index, block, b, true)}
-            <label class="fme-check"><input type="checkbox" data-path="${at}.required" data-type="bool" ${block.required ? 'checked' : ''} ${dis}>${esc(L('required', 'Required'))}</label>`;
+            <label class="fme-check"><input type="checkbox" data-path="${at}.required" data-type="bool" ${block.required ? 'checked' : ''} ${dis}>${esc(L('required', 'Required'))}</label>${more(keyField(at, block), [`${at}.key`])}`;
           break;
         case 'contact':
           body = `<label class="fme-f"><span>${esc(L('contact_mode', 'The contact'))}</span><select data-path="${at}.mode" ${dis}>${[['find_or_create', L('find_or_create', 'Find it, or make it')], ['find', L('find', 'Find it')], ['create', L('create', 'Make a new one')]].map(([value, label]) => `<option value="${value}" ${block.mode === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>${fromEditor(at, block, ['name', 'phone', 'email', 'address'])}`;
           break;
         case 'project':
           body = `<label class="fme-f"><span>${esc(L('project_mode', 'The lead or project'))}</span><select data-path="${at}.mode" ${dis}>${[['create_lead', L('create_lead', 'Make a lead')], ['find_or_create_lead', L('find_or_create_lead', 'Find the lead, or make one')], ['create_project', L('create_project', 'Make a project')], ['find', L('find_project', 'Find the project')]].map(([value, label]) => `<option value="${value}" ${block.mode === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
-            ${fromEditor(at, block, ['address', 'title'])}<label class="fme-f"><span>${esc(L('template_id', 'Board or template (optional)'))}</span><input type="text" data-path="${at}.template_id" value="${esc(block.template_id || '')}" ${dis}></label>`;
+            ${fromEditor(at, block, ['address', 'title'])}${more(`<label class="fme-f"><span>${esc(L('template_id', 'Board or template'))}</span><input type="text" data-path="${at}.template_id" value="${esc(block.template_id || '')}" ${dis}></label>`)}`;
           break;
         case 'action':
           body = `<div class="fme-row"><label class="fme-f"><span>${esc(L('does', 'Does'))}</span>${actionSelect(`${at}.automation`, block.automation)}${issueHtml(`${at}.automation`)}</label><label class="fme-f"><span>${esc(L('action_label', 'Shown as'))}</span><input type="text" data-path="${at}.label" value="${esc(block.label)}" ${dis}></label></div>
             ${inputFields(`${at}.input`, block.automation, block.input || {})}
             <label class="fme-f"><span>${esc(L('preview_copy', 'What the person sees before it runs'))}</span><textarea rows="2" data-path="${at}.preview" data-words ${dis}>${esc(words(block.preview))}</textarea></label>
-            <label class="fme-f"><span>${esc(L('explainer', 'Small print'))}</span><input type="text" data-path="${at}.explainer" value="${esc(block.explainer)}" ${dis}></label>
-            <details><summary class="fme-sub" style="cursor:pointer">${esc(L('only_when', 'Only when (conditions)'))}</summary><textarea class="code" rows="2" data-path="${at}.when" data-type="json" ${dis}>${esc(block.when ? JSON.stringify(block.when) : '')}</textarea>${issueHtml(`${at}.when`)}</details>`;
+            ${more(`<label class="fme-f"><span>${esc(L('explainer', 'Small print'))}</span><input type="text" data-path="${at}.explainer" value="${esc(block.explainer)}" ${dis}></label>${whenHtml(block, at)}`, [`${at}.when`])}`;
           break;
         case 'outcome':
           body = `<label class="fme-f"><span>${esc(L('ends_with', 'Ends the run with'))}</span><select data-option-target="${at}" data-outcome-only ${dis}><option value="">${esc(L('pick_outcome', 'Pick an outcome'))}</option>${flow.outcomes.map((outcome) => `<option value="outcome:${esc(outcome.id)}" ${block.outcome === outcome.id ? 'selected' : ''}>${esc(outcome.label || outcome.id)}</option>`).join('')}<option value="new-outcome">${esc(L('new_outcome_option', '+ A new outcome'))}</option></select>${issueHtml(`${at}.outcome`)}</label>`;
@@ -639,7 +729,7 @@
           break;
         default: body = genericBody(block, at);
       }
-      return `<div class="fme-block ${errors.length ? 'has-error' : ''}" data-block-index="${b}" data-block-kind="${esc(block.kind)}">${head}${body}</div>`;
+      return `<div class="fme-block ${errors.length ? 'has-error' : ''}" data-step="${esc(step.id)}" data-block-index="${b}" data-block-kind="${esc(block.kind)}">${head}${body}</div>`;
     }
 
     /**
@@ -654,12 +744,12 @@
       if (block.kind === 'widget') html = widgetBody(block, at, info, opts);
       else if (Object.keys(props).length) html = K.formHtml(info.fields, block, at, { ...opts, skip: new Set(['description']) });
       else html = K.jsonPanelHtml(block, at, opts);
-      const more = !readOnly || block.when || block.each ? K.moreHtml(block, at, opts) : '';
+      const more = !readOnly || block.when || block.each ? K.moreHtml(block, at, { ...opts, whenHtml }) : '';
       return `<div class="fme-generic" data-generic>${info?.description ? `<p class="fmk-hint">${esc(info.description)}</p>` : ''}${html}${more}</div>`;
     }
     /** A platform widget: which one (the widget catalog), its own settings from its config schema, then the block's answer fields. */
     function widgetBody(block, at, info, opts){
-      if (!widgets) { widgets = []; K.widgetCatalog().then((list) => { widgets = list; if (alive) render(); }); }
+      if (!widgets) { widgets = []; K.widgetCatalog().then((list) => { widgets = list; if (alive) renderPanel(); }); }
       const list = widgets || [], chosen = list.find((entry) => entry.id === block.widget);
       const apps = {}; for (const entry of list) (apps[entry.app || 'other'] ||= []).push(entry);
       const picker = `<label class="fme-f"><span>${esc(K.fieldLabel('widget'))}</span><select data-path="${at}.widget" data-widget-pick ${dis}>${!block.widget ? `<option value="">${esc(L('pick_widget', 'Pick a widget'))}</option>` : ''}${block.widget && !chosen ? `<option value="${esc(block.widget)}" selected>${esc(block.widget)}</option>` : ''}
@@ -669,45 +759,43 @@
       return `${picker}${config}${K.formHtml(info?.fields || {}, block, at, { ...opts, skip: new Set(['description', 'widget', 'version', 'config']) })}`;
     }
 
-    function outcomeCard(outcome, o){
-      const at = `outcomes.${o}`, errors = issuesUnder(at), open = selected === `outcome:${outcome.id}`;
-      return `<section class="fme-card fme-outcome-card ${errors.length ? 'has-error' : ''}" data-card="outcome:${esc(outcome.id)}" data-outcome="${o}" aria-current="${open}" ${open ? '' : 'tabindex="0" role="button"'}>
-        <div class="fme-card-head" style="background:${esc(outcome.color)}"><i class="fas fa-flag-checkered" style="color:#fff" aria-hidden="true"></i><strong>${esc(outcome.label || outcome.id)}</strong>
-          ${open && !readOnly ? `<button type="button" class="fme-btn ghost icon" data-outcome-remove style="color:#fff" aria-label="${esc(L('remove_outcome', 'Remove outcome'))}"><i class="fas fa-trash-can"></i></button><button type="button" class="fme-btn ghost icon" data-deselect style="color:#fff" aria-label="${esc(L('collapse', 'Collapse'))}"><i class="fas fa-compress"></i></button>` : ''}</div>
-        ${issueHtml(`${at}.id`)}
-        ${open ? `<div class="fme-detail"><div class="fme-row"><label class="fme-f"><span>${esc(L('outcome_label', 'Outcome'))}</span><input type="text" data-path="${at}.label" value="${esc(outcome.label)}" ${dis}></label><input type="color" data-path="${at}.color" value="${esc(outcome.color)}" aria-label="${esc(L('color', 'Color'))}" ${dis}></div>
-            <span class="fme-sub">${esc(L('then_runs', 'Then'))}</span>
-            ${outcome.effects.map((effect, e) => `<div class="fme-block"><div class="fme-row"><label class="fme-f"><span>${esc(L('does', 'Does'))}</span>${actionSelect(`${at}.effects.${e}.automation`, effect.automation)}</label><button type="button" class="fme-btn icon ghost" data-effect-remove="${e}" data-edit-only aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-xmark"></i></button></div>${inputFields(`${at}.effects.${e}.input`, effect.automation, effect.input || {})}<label class="fme-f"><span>${esc(L('explainer', 'Small print'))}</span><input type="text" data-path="${at}.effects.${e}.explainer" value="${esc(effect.explainer || '')}" ${dis}></label>${issueHtml(`${at}.effects.${e}.automation`)}</div>`).join('') || `<p class="fme-sub" style="text-transform:none">${esc(L('no_effects', 'Nothing else happens.'))}</p>`}
-            <button type="button" class="fme-btn small" data-effect-add data-edit-only style="align-self:flex-start"><i class="fas fa-plus"></i>${esc(L('add_effect', 'Add what happens'))}</button></div>`
-          : `<ul class="fme-sum" style="padding-top:8px">${outcome.effects.map((effect) => `<li><i class="fas ${ACTION_ICONS[effect.automation] || 'fa-bolt'}" aria-hidden="true"></i><span>${esc(effect.explainer || actionTitle(effect.automation))}</span></li>`).join('') || `<li><i class="fas fa-minus"></i><span>${esc(L('no_effects', 'Nothing else happens.'))}</span></li>`}</ul>`}
-      </section>`;
-    }
 
-    /** The lines from each way out of a step to the card it leads to. Skipped when the map is stacked (narrow). */
-    function wires(){
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const svg = el.querySelector('.fme-wires'), cols = el.querySelector('.fme-cols');
-        if (!svg || !cols) return;
-        if (getComputedStyle(svg).display === 'none') { svg.innerHTML = ''; return; }
-        const base = cols.getBoundingClientRect();
-        svg.setAttribute('width', String(cols.scrollWidth)); svg.setAttribute('height', String(cols.scrollHeight));
-        const cards = new Map([...el.querySelectorAll('[data-card]')].map((card) => [card.dataset.card, card.getBoundingClientRect()]));
-        const paths = [];
-        for (const exit of el.querySelectorAll('.fme-exit[data-exit-to]')) {
-          const to = cards.get(exit.dataset.exitTo); if (!to) continue;
-          const from = exit.getBoundingClientRect();
-          const x1 = from.right - base.left, y1 = from.top + from.height / 2 - base.top;
-          const x2 = to.left - base.left, y2 = to.top + 20 - base.top;
-          const back = x2 <= x1;
-          const reach = back ? 60 : Math.max(24, (x2 - x1) / 2);
-          const d = back ? `M${x1},${y1} C${x1 + reach},${y1} ${x2 - reach},${y2 - 30} ${x2},${y2}` : `M${x1},${y1} C${x1 + reach},${y1} ${x2 - reach},${y2} ${x2},${y2}`;
-          const outcome = exit.dataset.exitTo.startsWith('outcome:') ? outcomeOf(exit.dataset.exitTo.slice(8)) : null;
-          paths.push(`<path d="${d}" class="${back ? 'back' : ''} ${outcome ? 'outcome' : ''}" ${outcome ? `style="stroke:${esc(outcome.color)}"` : ''} data-wire="${esc(exit.dataset.from)}>${esc(exit.dataset.exitTo)}"></path><circle cx="${x2}" cy="${y2}" r="3" fill="${outcome ? esc(outcome.color) : '#98a2b3'}"></circle>`);
+    // ── What the server said ──
+    /** Puts every issue not already beside its field next to the nearest thing its path names; the rest go in the banner. */
+    function placeIssues(){
+      const panel = box.querySelector('.fme-panel'), loose = [];
+      for (const issue of issues) {
+        if (panel.querySelector(`[data-issue="${CSS.escape(issue.path)}"]`)) continue;
+        const parts = issue.path ? issue.path.split('.') : [];
+        let host = null;
+        for (let n = parts.length; n > 0 && !host; n -= 1) {
+          const prefix = parts.slice(0, n).join('.'), field = panel.querySelector(`[data-path="${CSS.escape(prefix)}"],[data-option-target="${CSS.escape(prefix)}"]`);
+          if (field) { host = field.closest('.fme-f') || field.parentElement; break; }
+          const match = prefix.match(/^steps\.(\d+)\.blocks\.(\d+)$/), row = match && flow.steps[Number(match[1])];
+          if (row && row.id === stepId && panel.dataset.about === 'step') host = panel.querySelector(`[data-block-index="${match[2]}"]`) || panel.querySelector(`[data-pick="${CSS.escape(row.blocks[Number(match[2])]?.id || '')}"]`);
         }
-        svg.innerHTML = paths.join('');
-      });
+        // What is on another step is marked in the strip; what belongs to nothing drawn is said on top.
+        if (!host) { if (!/^steps\.\d+/.test(issue.path) || view !== 'edit') loose.push(issue); continue; }
+        const note = document.createElement('span');
+        note.className = 'fme-issue'; note.setAttribute('role', 'alert'); note.dataset.issue = issue.path; note.textContent = issue.message;
+        host.append(note);
+      }
+      const slot = box.querySelector('[data-banner]');
+      slot.innerHTML = loose.length ? `<div class="fme-banner" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${loose.map((issue) => esc(issue.message)).join('<br>')}</div></div>` : '';
     }
+    /** `go` (Publish) opens what the first issue names; while somebody is still working it is only marked. */
+    function showIssues(error, go){
+      issues = issueList(error);
+      if (go && issues.length) {
+        const first = issues.map((issue) => issue.path.match(/^(steps|outcomes)\.(\d+)(?:\.blocks\.(\d+))?/)).find(Boolean);
+        if (first?.[1] === 'steps') { if (view !== 'edit') setView('edit'); const row = flow.steps[Number(first[2])]; aside = ''; if (row) { if (row.id !== stepId) goTo(row.id); picked = row.blocks[Number(first[3])]?.id || ''; if (narrow) sheetOpen = true; } }
+        else if (first) aside = `outcome:${flow.outcomes[Number(first[2])]?.id}`;
+        else if (issues.some((issue) => /^(description|start|icon|color|entry)/.test(issue.path))) aside = 'settings';
+      }
+      renderPanel(); renderStrip(); drawMark();
+      if (go) requestAnimationFrame(() => box.querySelector('.fme-panel .fme-issue')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
+    }
+    function clearIssues(path){ if (!issues.length) return; const before = issues.length; issues = issues.filter((issue) => !(issue.path === path || issue.path.startsWith(`${path}.`))); if (before !== issues.length) box.querySelectorAll(`[data-issue="${CSS.escape(path)}"]`).forEach((node) => node.remove()); }
 
     // ── Editing ──
     function setPath(path, value){
@@ -730,7 +818,7 @@
       if (type === 'json' || type === 'json-block') { const raw = clean(field.value); if (!raw) return undefined; try { return JSON.parse(raw); } catch { return Symbol.for('invalid'); } }
       if (field.tagName === 'SELECT' && field.value === '' && /\.(auto|template_id|saves_to)$/.test(field.dataset.path)) return undefined;
       // A generated form leaves an emptied optional field out rather than saving "".
-      if (field.value === '' && field.closest('[data-generic]')) return undefined;
+      if (field.value === '' && (field.closest('[data-generic]') || field.hasAttribute('data-optional'))) return undefined;
       // [first name] words are saved as their templates ({{contact.first_name}}).
       if (field.hasAttribute('data-words')) return K ? K.templated(field.value, [...allKeys(flow)]) : field.value;
       return field.value;
@@ -744,19 +832,9 @@
       if (each) K?.tidyEach(getPath(each[1]));
     }
 
-    function addStep(after){
-      const taken = new Set(flow.steps.map((step) => step.id));
-      const step = { id: uniqueId('step', taken), title: L('new_step', 'New step'), blocks: [], next: null };
-      const index = after ? stepIndex(after) + 1 : flow.steps.length;
-      flow.steps.splice(index || flow.steps.length, 0, step);
-      return step;
-    }
-    function addOutcome(){
-      const taken = new Set(flow.outcomes.map((outcome) => outcome.id));
-      const outcome = { id: uniqueId('outcome', taken), label: L('new_outcome', 'New outcome'), color: OUTCOME_COLORS[flow.outcomes.length % OUTCOME_COLORS.length], effects: [] };
-      flow.outcomes.push(outcome);
-      return outcome;
-    }
+
+    const addStep = (after) => { const made = { id: uniqueId('step', new Set(flow.steps.map((row) => row.id))), title: L('new_step', 'New step'), blocks: [], next: null }; flow.steps.splice(stepIndex(after) + 1 || flow.steps.length, 0, made); return made; };
+    const addOutcome = () => outcomeOf(graph().addOutcome(L('new_outcome', 'New outcome')));
     /** A destination picked from a select; "+ A new step/outcome" makes one first. Returns { step } or { outcome } or {}. */
     function pickTarget(value, fromStep){
       if (value === 'new-step') { const step = addStep(fromStep); return { step: step.id }; }
@@ -765,28 +843,11 @@
       if (value.startsWith('outcome:')) return { outcome: value.slice(8) };
       return {};
     }
-    function removeStep(id){
-      if (flow.steps.length < 2) return;
-      flow.steps.splice(stepIndex(id), 1);
-      for (const step of flow.steps) {
-        if (step.next === id) step.next = null;
-        if (step.next && typeof step.next === 'object') { step.next.branches = step.next.branches.filter((branch) => branch.to !== id); if (step.next.otherwise === id) step.next.otherwise = null; }
-        for (const block of step.blocks) if (block.kind === 'choice') for (const option of block.options) if (option.to === id) delete option.to;
-      }
-      if (flow.start === id) flow.start = flow.steps[0].id;
-    }
-    function removeOutcome(index){
-      const [gone] = flow.outcomes.splice(index, 1);
-      for (const step of flow.steps) {
-        step.blocks = step.blocks.filter((block) => !(block.kind === 'outcome' && block.outcome === gone.id));
-        for (const block of step.blocks) if (block.kind === 'choice') for (const option of block.options) if (option.outcome === gone.id) delete option.outcome;
-      }
-    }
+
     const move = (list, index, by) => { const to = index + by; if (to < 0 || to >= list.length) return; const [item] = list.splice(index, 1); list.splice(to, 0, item); };
-    function clearIssues(path){ if (!issues.length) return; const before = issues.length; issues = issues.filter((issue) => !(issue.path === path || issue.path.startsWith(`${path}.`))); if (before !== issues.length) el.querySelectorAll(`[data-issue="${CSS.escape(path)}"]`).forEach((node) => node.remove()); }
 
     function onInput(event){
-      if (!readOnly && event.target.matches?.('[data-style-param][data-type="num"]') && K) { K.applyStyleField(flow, styles, event.target); refreshStyle(); return changed(); }
+      if (!readOnly && event.target.matches?.('[data-style-param][data-type="num"]') && K) { K.applyStyleField(flow, styles, event.target); return changed('style'); }
       const field = event.target.closest('[data-path]');
       if (!field || readOnly || field.matches('select') || field.type === 'checkbox') return;
       const path = field.dataset.path, value = readField(field);
@@ -795,43 +856,41 @@
       const before = getPath(path);
       writeField(path, value);
       // A text's or email's copy is also what the person sees, until the preview is written separately.
-      if (field.hasAttribute('data-copy')) { const blockPath = path.replace(/\.input\.[^.]+$/, ''); const block = getPath(blockPath); if (block?.kind === 'action' && (!block.preview || block.preview === before)) { block.preview = value; const preview = el.querySelector(`[data-path="${CSS.escape(`${blockPath}.preview`)}"]`); if (preview) preview.value = words(value); } }
+      if (field.hasAttribute('data-copy')) { const blockPath = path.replace(/\.input\.[^.]+$/, ''); const block = getPath(blockPath); if (block?.kind === 'action' && (!block.preview || block.preview === before)) { block.preview = value; const preview = box.querySelector(`[data-path="${CSS.escape(`${blockPath}.preview`)}"]`); if (preview) preview.value = words(value); } }
       clearIssues(path);
-      if (path === 'name' || path === 'color' || path === 'icon') { const icon = el.querySelector('.fme-icon'); if (icon) { icon.style.background = flow.color; icon.className = `fas ${flow.icon || 'fa-diagram-project'} fme-icon`; } }
-      if (/^outcomes\.\d+\.(label|color)$/.test(path) || /\.options\.\d+\.label$/.test(path)) { clearTimeout(onInput.timer); onInput.timer = setTimeout(() => { const card = el.querySelector('[aria-current="true"]'); if (card) refreshExits(); }, 250); }
-      changed();
+      changed(path);
+      if (/^outcomes\./.test(path)) map?.refresh();
     }
-    /** Redraws the exits and outcome heads of the open card without touching its inputs. */
-    function refreshExits(){
-      for (const card of el.querySelectorAll('[data-card^="step:"]')) { const step = stepOf(card.dataset.step); const exits = card.querySelector('.fme-exits'); if (step && exits) exits.innerHTML = exitsOf(step).map((exit) => exitHtml(step, exit)).join(''); }
-      for (const card of el.querySelectorAll('[data-outcome]')) { const outcome = flow.outcomes[Number(card.dataset.outcome)]; const head = card.querySelector('.fme-card-head'); if (outcome && head) { head.style.background = outcome.color; head.querySelector('strong').textContent = outcome.label || outcome.id; } }
-      wires();
-    }
-
     function onChange(event){
       const field = event.target;
       if (readOnly) return;
       if (K && field.closest?.('[data-style-form]')) {
         if (field.matches('[data-style-param][data-type="num"]')) return;
-        if (K.applyStyleField(flow, styles, field)) { render(); return changed(); }
+        if (K.applyStyleField(flow, styles, field)) { changed(); renderPanel(); return; }
       }
-      if (field.dataset.target) {
-        const picked = pickTarget(field.value, field.dataset.target.split('.')[1] && flow.steps[Number(field.dataset.target.split('.')[1])]?.id);
-        setPath(field.dataset.target, picked.step || null);
-        clearIssues(field.dataset.target); render(); return changed();
+      if (field.dataset.whenPart) {
+        const row = field.closest('[data-when]'), block = getPath(row.dataset.when), at = (part) => row.querySelector(`[data-when-part="${part}"]`)?.value;
+        const key = at('key'), answer = answerList().find((entry) => entry.key === key), fresh = field.dataset.whenPart === 'key';
+        if (!key) delete block.when; else block.when = root.FMWorkflowGraph.conditionsOf({ key, op: fresh ? answer?.options.length ? 'equals' : 'is_present' : at('op'), value: fresh ? answer?.options[0]?.value || '' : at('value') ?? answer?.options[0]?.value ?? '' });
+        clearIssues(`${row.dataset.when}.when`); moreOpen = true; changed(); renderPanel(); return;
+      }
+      if (field.dataset.exit) {
+        const made = pickTarget(field.value, stepId);
+        graph().connect(stepId, field.dataset.exit, made.step ? { step: made.step } : { end: true });
+        clearIssues(`steps.${stepIndex(stepId)}.next`); changed(); renderPanel(); return;
       }
       if (field.dataset.optionTarget) {
-        const at = field.dataset.optionTarget, stepId = flow.steps[Number(at.split('.')[1])]?.id;
-        const picked = pickTarget(field.value, stepId), option = getPath(at);
-        if (field.hasAttribute('data-outcome-only')) option.outcome = picked.outcome || '';
-        else { delete option.to; delete option.outcome; if (picked.step) option.to = picked.step; if (picked.outcome) option.outcome = picked.outcome; }
-        clearIssues(at); render(); return changed();
+        const at = field.dataset.optionTarget, from = flow.steps[Number(at.split('.')[1])]?.id;
+        const option = getPath(at), chosen = pickTarget(field.value, from);
+        if (field.hasAttribute('data-outcome-only')) option.outcome = chosen.outcome || '';
+        else { delete option.to; delete option.outcome; if (chosen.step) option.to = chosen.step; if (chosen.outcome) option.outcome = chosen.outcome; }
+        clearIssues(at); changed(); renderPanel(); return;
       }
       if (field.dataset.savesTo) {
         const block = getPath(field.dataset.savesTo);
         if (field.value === 'custom') block.saves_to = block.saves_to && !SAVES_TO.includes(block.saves_to) ? block.saves_to : `project.cf.${slug(block.key, 'answer')}`;
         else if (field.value) block.saves_to = field.value; else delete block.saves_to;
-        clearIssues(`${field.dataset.savesTo}.saves_to`); render(); return changed();
+        clearIssues(`${field.dataset.savesTo}.saves_to`); changed(); renderPanel(); return;
       }
       const path = field.dataset.path;
       if (!path) return;
@@ -855,172 +914,168 @@
         }
         if (path === 'entry.new_menu.enabled' && value && !flow.entry.new_menu.label) Object.assign(flow.entry.new_menu, { label: flow.name, icon: flow.entry.new_menu.icon || flow.icon, role_ids: flow.entry.new_menu.role_ids || [], sort_order: flow.entry.new_menu.sort_order || 0 });
         clearIssues(path);
-        if (field.matches('select') || path === 'entry.new_menu.enabled' || /\.color$/.test(path)) render();
-        return changed();
+        changed(); renderPanel(); return;
       }
+    }
+
+
+    /** The kinds that may go on this step, by family, as the frame's menu. */
+    function addMenu(anchor){
+      const row = stepOf(stepId), groups = K ? K.palette(kinds, flow, row) : [], known = groups.flatMap((group) => group.kinds.map((info) => info.kind));
+      const list = known.length ? groups : [{ kinds: BLOCK_KINDS.map((kind) => ({ kind })) }];
+      EF.menu(anchor, list.flatMap((group, at) => [...(at ? ['-'] : []), ...group.kinds.map((info) => ({ label: nameOf(info.kind), icon: BLOCK_ICONS[info.kind] || K?.icon(info.kind), run: () => addBlock(info.kind) }))]));
+    }
+    function addBlock(kind){
+      const row = stepOf(stepId), added = newBlock(kind, row, flow) || K?.newBlock(kindInfo(kind) || { kind, fields: {} }, row, flow) || { id: `${kind}_${row.blocks.length + 1}`, kind, label: '' };
+      if (added.kind === 'outcome' && !added.outcome) added.outcome = addOutcome().id;
+      const at = row.blocks.findIndex((block) => block.id === picked);
+      row.blocks.splice(at < 0 ? row.blocks.length : at + 1, 0, added);
+      changed(); pick(added.id);
+      if (root.matchMedia?.('(pointer:fine)').matches) requestAnimationFrame(() => box.querySelector('.fme-block :is(textarea,input[type=text])')?.focus({ preventScroll: true }));
     }
 
     function onClick(event){
       const target = event.target;
-      const chip = target.closest('[data-insert]');
-      if (chip) {
-        const field = el.querySelector(`[data-path="${CSS.escape(chip.dataset.into)}"]`); if (!field) return;
-        const start = field.selectionStart ?? field.value.length, end = field.selectionEnd ?? field.value.length;
-        field.value = `${field.value.slice(0, start)}${chip.dataset.insert}${field.value.slice(end)}`;
-        field.focus(); field.selectionStart = field.selectionEnd = start + chip.dataset.insert.length;
-        field.dispatchEvent(new Event('input', { bubbles: true }));
-        return;
-      }
-      const jump = target.closest('[data-jump]');
-      if (jump) { selected = jump.dataset.jump; render(); scrollToCard(`step:${selected}`); return; }
-      if (target.closest('[data-kind-set]')) { if (readOnly) return; flow.kind = target.closest('[data-kind-set]').dataset.kindSet; if (flow.kind === 'call' && flow.icon === 'fa-diagram-project') flow.icon = 'fa-phone-volume'; render(); return changed(); }
-      if (target.closest('[data-settings]')) { settingsOpen = !settingsOpen; render(); return; }
-      if (target.closest('[data-style-open]')) { styleOpen = !styleOpen; if (!styleOpen) { stylePreview?.destroy?.(); stylePreview = null; } render(); return; }
-      if (target.closest('[data-play]')) return play();
-      if (target.closest('[data-save]')) return save();
-      if (target.closest('[data-reload]')) { conflict = false; banner = ''; issues = []; el.innerHTML = '<div class="fme-loading"><i class="fas fa-circle-notch fa-spin"></i></div>'; return load(); }
-      if (target.closest('[data-close]')) return options.onClose?.();
-      if (target.closest('[data-add-outcome]')) { const outcome = addOutcome(); selected = `outcome:${outcome.id}`; render(); return changed(); }
-      if (target.closest('[data-deselect]')) { selected = ''; render(); return; }
-      const card = target.closest('[data-card]');
-      if (!card) return;
-      if (card.getAttribute('aria-current') !== 'true') { if (target.closest('input,select,textarea,button')) return; selected = card.dataset.card.startsWith('step:') ? card.dataset.step : card.dataset.card; render(); return; }
+      if (!flow || !box.contains(target)) return;
+      const at = target.closest('button'); if (!at || at.disabled) return;
+      if (at.dataset.go) { if (at.dataset.go === stepId && narrow) { sheetOpen = !sheetOpen; renderPanel(); } else goTo(at.dataset.go); return; }
+      if (at.hasAttribute('data-panel-close')) return closePanel();
+      if (at.dataset.pick) return pick(at.dataset.pick);
       if (readOnly) return;
-      const button = target.closest('button'); if (!button) return;
-      if (card.dataset.outcome !== undefined) {
-        const index = Number(card.dataset.outcome), outcome = flow.outcomes[index];
-        if (button.hasAttribute('data-outcome-remove')) { removeOutcome(index); selected = ''; }
-        else if (button.hasAttribute('data-effect-add')) outcome.effects.push({ automation: '', input: {}, explainer: '' });
-        else if (button.dataset.effectRemove !== undefined) outcome.effects.splice(Number(button.dataset.effectRemove), 1);
-        else return;
-        render(); return changed();
+      if (at.hasAttribute('data-step-add')) {
+        // A step after this one: this step goes to it, and it goes on to where this one went.
+        const made = graph().addStep(stepId, { title: L('new_step', 'New step'), exitId: 'next' }), id = typeof made === 'string' ? made : made?.id;
+        changed(); goTo(id); requestAnimationFrame(() => { const title = box.querySelector('.fme-title'); if (title && root.matchMedia?.('(pointer:fine)').matches) { title.focus(); title.select(); } }); return;
       }
-      const step = stepOf(card.dataset.step); if (!step) return;
-      const blockEl = button.closest('[data-block-index]'), b = blockEl ? Number(blockEl.dataset.blockIndex) : -1, block = step.blocks[b];
-      if (button.dataset.addBlock) { const kind = button.dataset.addBlock; const added = newBlock(kind, step, flow) || K?.newBlock(kindInfo(kind) || { kind, fields: {} }, step, flow) || { id: `${kind}_${step.blocks.length + 1}`, kind, label: '' }; if (added.kind === 'outcome' && !added.outcome) added.outcome = addOutcome().id; step.blocks.push(added); }
-      else if (button.dataset.stepMove) move(flow.steps, stepIndex(step.id), Number(button.dataset.stepMove));
-      else if (button.hasAttribute('data-step-remove')) { if (!root.confirm || root.confirm(L('remove_step_confirm', 'Remove the step "{name}"?', { name: step.title || step.id }))) { removeStep(step.id); selected = ''; } else return; }
-      else if (button.hasAttribute('data-make-start')) flow.start = step.id;
-      else if (button.dataset.blockMove) move(step.blocks, b, Number(button.dataset.blockMove));
-      else if (button.hasAttribute('data-block-remove')) step.blocks.splice(b, 1);
-      else if (button.hasAttribute('data-option-add')) { const ids = new Set(block.options.map((option) => option.id)); const n = block.options.length + 1; block.options.push({ id: uniqueId('option', ids), label: L('option_n', 'Option {n}', { n }) }); }
-      else if (button.dataset.optionRemove !== undefined) block.options.splice(Number(button.dataset.optionRemove), 1);
-      else if (button.hasAttribute('data-button-add')) block.buttons.push({ kind: 'close', label: '', target: '' });
-      else if (button.dataset.buttonRemove !== undefined) { const [gone] = block.buttons.splice(Number(button.dataset.buttonRemove), 1); if (block.auto === gone.kind && !block.buttons.some((entry) => entry.kind === gone.kind)) delete block.auto; }
-      else if (button.hasAttribute('data-branches-on')) step.next = { branches: [{ when: { match: 'all', rules: [] }, to: typeof step.next === 'string' ? step.next : flow.steps.find((entry) => entry.id !== step.id)?.id || step.id }], otherwise: typeof step.next === 'string' ? step.next : null };
-      else if (button.hasAttribute('data-branches-off')) step.next = step.next?.otherwise || null;
-      else if (button.hasAttribute('data-branch-add')) step.next.branches.push({ when: { match: 'all', rules: [] }, to: step.next.otherwise || step.id });
-      else if (button.dataset.branchRemove !== undefined) step.next.branches.splice(Number(button.dataset.branchRemove), 1);
+      if (at.hasAttribute('data-block-add')) return addMenu(at);
+      if (at.dataset.insertInto) return insertMenu(at);
+      if (at.hasAttribute('data-icon-pick')) return pickIcon();
+      if (at.hasAttribute('data-branch')) { const id = stepId; setView('map'); map?.select(id); return; }
+      if (at.hasAttribute('data-step-remove')) { graph().removeStep(stepId); if (!stepOf(stepId)) stepId = flow.steps[0].id; picked = ''; changed(); goTo(stepId); return; }
+      if (at.dataset.effectAdd !== undefined) { flow.outcomes[Number(at.dataset.effectAdd)].effects.push({ automation: '', input: {}, explainer: '' }); changed(); renderPanel(); return; }
+      if (at.dataset.effectRemove !== undefined) { flow.outcomes[Number(at.closest('[data-outcome]').dataset.outcome)].effects.splice(Number(at.dataset.effectRemove), 1); changed(); renderPanel(); return; }
+      const blockEl = at.closest('[data-block-index]'), row = blockEl && stepOf(blockEl.dataset.step), b = blockEl ? Number(blockEl.dataset.blockIndex) : -1, block = row?.blocks[b];
+      if (!block) return;
+      if (at.dataset.blockMove) move(row.blocks, b, Number(at.dataset.blockMove));
+      else if (at.hasAttribute('data-block-remove')) { row.blocks.splice(b, 1); picked = ''; }
+      else if (at.hasAttribute('data-option-add')) { const ids = new Set(block.options.map((option) => option.id)), n = block.options.length + 1; block.options.push({ id: uniqueId('option', ids), label: L('option_n', 'Option {n}', { n }) }); }
+      else if (at.dataset.optionRemove !== undefined) block.options.splice(Number(at.dataset.optionRemove), 1);
+      else if (at.hasAttribute('data-button-add')) block.buttons.push({ kind: 'close', label: '', target: '' });
+      else if (at.dataset.buttonRemove !== undefined) { const [gone] = block.buttons.splice(Number(at.dataset.buttonRemove), 1); if (block.auto === gone.kind && !block.buttons.some((entry) => entry.kind === gone.kind)) delete block.auto; }
       else return;
-      render(); changed();
+      issues = []; changed(); renderPanel(); drawMark();
     }
     function onKey(event){
-      const card = event.target.closest?.('[data-card]');
-      if (card && event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); card.click(); }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && !readOnly) { event.preventDefault(); save(); }
-    }
-    function scrollToCard(id){ requestAnimationFrame(() => el.querySelector(`[data-card="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })); }
-
-    function showIssues(error){
-      issues = issueList(error);
-      conflict = error?.status === 409;
-      banner = conflict ? L('conflict', 'Someone else saved this flow since you opened it. Reload it to see their version; your changes here are not saved.') : issues.length ? '' : clean(error?.message) || L('save_failed', 'Not saved.');
-      // Open the first step or outcome an issue names, so its message is next to the field.
-      if (issues.some((issue) => /^(description|start|icon|color|entry)/.test(issue.path))) settingsOpen = true;
-      const first = issues.map((issue) => issue.path.match(/^(steps|outcomes)\.(\d+)/)).find(Boolean);
-      if (first) selected = first[1] === 'steps' ? flow.steps[Number(first[2])]?.id || selected : `outcome:${flow.outcomes[Number(first[2])]?.id}`;
-      render();
-      requestAnimationFrame(() => (el.querySelector('.fme-card .fme-issue') || el.querySelector('.fme-banner'))?.scrollIntoView?.({ block: 'center', inline: 'nearest' }));
+      if (!flow || !alive || !box.isConnected || event.defaultPrevented) return;
+      const inside = box.contains(event.target) || event.target === document.body, writing = event.target.closest?.('input,textarea,select,[contenteditable=true]');
+      const meta = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
+      if (!inside) return;
+      if (meta && key === 's' && !readOnly) { event.preventDefault(); void saver.flush(); return; }
+      if (meta && !writing && !readOnly && (key === 'z' || key === 'y')) { event.preventDefault(); if (key === 'y' || event.shiftKey) redo(); else undo(); return; }
+      if (key === 'escape' && box.contains(event.target) && (aside || (narrow && sheetOpen) || picked)) { event.preventDefault(); event.stopPropagation(); if (aside || narrow) closePanel(); else pick(''); }
+      if ((key === 'delete' || key === 'backspace') && !writing && !readOnly && view === 'edit' && picked && event.target.matches('[data-pick],body,.fme-canvas')) { const row = stepOf(stepId); row.blocks = row.blocks.filter((block) => block.id !== picked); picked = ''; changed(); renderPanel(); drawMark(); }
     }
 
-    async function save(){
-      if (readOnly || busy) return null;
-      busy = true; issues = []; banner = ''; conflict = false; render();
-      let result = null;
-      try {
-        // testDraft: a workflow in the person's test draft (the assistant's large view) saves unpublished, into that draft.
-        const body = { definition: flow, ...(flowId ? { expected_version: version } : {}), ...(options.testDraft ? { test_draft: true } : {}) };
-        const response = flowId ? await api(`/flows/${encodeURIComponent(flowId)}`, { method: 'PUT', body }) : await api('/flows', { method: 'POST', body });
-        result = response.flow;
-        flowId = result.id; version = Number(result.latest_version || result.version || version + 1);
-        flow = normalize(result.definition); saved = JSON.stringify(flow);
-        serverFit = Array.isArray(result.fit) ? result.fit : null;
-        shared.at = 0;
-        root.dispatchEvent(new CustomEvent('fm:flows:changed', { detail: { flow_id: flowId } }));
-        toast(L('saved', 'Saved'));
-        busy = false; render();
-        options.onSave?.(result);
-      } catch (error) { busy = false; showIssues(error); }
-      return result;
-    }
-
-    function play(){
-      if (!root.FirstMateFlows?.preview) { toast(L('player_missing', 'The flow player is not loaded on this page.'), 'error'); return; }
-      const layer = document.createElement('div');
-      layer.className = 'fme-play';
-      layer.innerHTML = `<div class="fme-play-shell" role="dialog" aria-modal="true" aria-label="${esc(L('play', 'Play'))}"><div class="fme-play-top"><span>${esc(flow.name)}</span><button type="button" class="fme-btn ghost icon" data-play-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark"></i></button></div><div data-play-mount></div></div>`;
-      document.body.appendChild(layer);
-      const player = root.FirstMateFlows.preview(layer.querySelector('[data-play-mount]'), clone(flow), { onClose: () => close() });
-      const close = () => { player?.destroy?.(); layer.remove(); document.removeEventListener('keydown', escape, true); };
-      const escape = (event) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } };
-      layer.addEventListener('click', (event) => { if (event.target === layer || event.target.closest('[data-play-close]')) close(); });
-      document.addEventListener('keydown', escape, true);
-    }
-
-    el.addEventListener('input', onInput);
-    el.addEventListener('change', onChange);
-    el.addEventListener('click', onClick);
-    el.addEventListener('keydown', onKey);
-    load();
+    box.addEventListener('input', onInput);
+    box.addEventListener('change', onChange);
+    box.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKey);
+    const loaded = load();
     return {
+      loaded,
       get definition(){ return clone(flow); },
       get flowId(){ return flowId; },
-      dirty,
-      save,
+      get view(){ return view; },
+      get state(){ return state().id; },
+      setView,
+      undo, redo,
+      /** What is selected, for the assistant: the step, and the block on it (the same words the document editors use). */
+      selected(){
+        if (!flow) return {};
+        const row = stepOf(stepId), block = row?.blocks.find((entry) => entry.id === picked), outcome = aside.startsWith('outcome:') ? outcomeOf(aside.slice(8)) : null, short = (value) => clean(value).slice(0, 80);
+        return { page_id: stepId, page_title: short(row?.title), ...(outcome ? { selected_id: outcome.id, selected_kind: 'outcome', selected_name: short(outcome.label) } : block ? { selected_id: block.id, selected_kind: block.kind, selected_name: short(summaryLine(block)) } : {}) };
+      },
+      /** The newest saved version, when somebody else (the assistant) made it. */
+      async refresh(){ if (!flowId || !flow || saver?.dirty) return; const found = await readLatest().catch(() => null); if (!found || !alive || Number(found.latest_version) === version) return; adopt(found); take(found.definition); },
+      dirty: () => !!saver && keeps() && (saver.dirty || saver.state === 'saving'),
+      save, publish: () => save({ publish: true }),
+      flush: () => saver ? saver.flush() : Promise.resolve(),
       destroy(){
-        alive = false; resizeObserver?.disconnect(); cancelAnimationFrame(frame); clearTimeout(previewTimer); stylePreview?.destroy?.();
-        el.removeEventListener('input', onInput); el.removeEventListener('change', onChange); el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKey);
+        if (!alive) return Promise.resolve();
+        const rest = saver?.destroy();
+        alive = false; clearTimeout(drawTimer); watch?.disconnect(); screenWatch?.disconnect(); map?.destroy(); player?.destroy?.();
+        shown?.querySelectorAll('.fme-screen').forEach((screen) => screen._played?.destroy?.());
+        document.removeEventListener('keydown', onKey);
+        (options.toolbarHost || box).querySelector?.('.fme-toolbar')?.remove();
+        head?.destroy(); listeners.clear(); el.innerHTML = '';
+        return Promise.resolve(rest).then(() => { if (flowId && version !== published) root.dispatchEvent(new CustomEvent('fm:flows:changed', { detail: { flow_id: flowId } })); });
       }
     };
   }
 
-  /** The editor in its own window. Closing with unsaved changes asks first. */
-  function open(flowId, options = {}){
-    ensureStyles();
-    const modal = document.createElement('div');
-    modal.className = 'fm-flow-editor-modal';
-    modal.innerHTML = `<div class="fm-flow-editor-shell" role="dialog" aria-modal="true" aria-label="${esc(options.label || L('flow_editor', 'Flow'))}"><div class="fme-mount"></div></div>`;
-    document.body.appendChild(modal);
-    let editor = null;
-    const remove = () => { editor?.destroy?.(); modal.remove(); options.onClose?.(); };
-    const handle = root.Portal?.modals?.register?.(modal, { id: `flow-editor-${flowId || 'new'}`, closeOnBackdrop: false, onClose: remove });
-    const close = (force = false) => {
-      if (!force && editor?.dirty?.() && root.confirm && !root.confirm(L('discard', 'Close without saving your changes?'))) return;
-      if (handle?.close) handle.close('close'); else remove();
-    };
-    if (!handle) modal.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !event.defaultPrevented) close(); });
-    editor = mount(modal.querySelector('.fme-mount'), { ...options, flowId, onClose: () => close() });
-    return { close, modal, get editor(){ return editor; } };
+  // ── Where it opens ──────────────────────────────────────────────────────────
+
+  /** The editor in a page, with the shared assistant beside it where this kind of editor has one (`editor_kind`). */
+  function workspace(host, options = {}){
+    let editor = null, inner = null, closed = false;
+    const ready = ensureFrame().then((EF) => EF.workspace(host, {
+      orgId: orgId(), kind: 'staff_workflow', tab: options.tab, back: options.back, subject: { flow_id: clean(options.flowId) },
+      widget: { id: 'flow', label: () => editor?.definition?.name || L('flow_editor', 'Workflow'), mount(el, frame){ editor = mount(el, { ...options, frame }); return { refresh: () => editor.refresh(), destroy: () => editor.destroy() }; } },
+      context: () => ({ surface: 'flow_editor', flow_id: editor?.flowId || '', ...(editor?.selected() || {}) }),
+      onReply: () => editor?.refresh()
+    })).then((handle) => { inner = handle; if (closed) handle.close(); return handle; });
+    return { ready, get editor(){ return editor; }, async close(){ closed = true; await editor?.destroy(); inner?.close(); } };
   }
 
-  /** The kinds the script editor edits in its own lines; a flow with any other kind, or a branch by condition, opens in the map. */
-  const SCRIPT_KINDS = new Set(['say', 'note', 'ask', 'choice', 'action', 'contact', 'project', 'outcome', 'buttons']);
-  const scriptFits = (definition) => (definition?.steps || []).every((step) => !(step.next && typeof step.next === 'object') && (step.blocks || []).every((block) => SCRIPT_KINDS.has(block.kind)));
+  /** The workspace in a window over the page. What changed is saved before it goes. */
+  function open(flowId, options = {}){
+    ensureStyles();
+    const layer = document.createElement('div');
+    layer.className = 'fm-flow-editor-modal fme-window';
+    layer.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(options.label || L('flow_editor', 'Workflow'))}" style="padding:10px 14px 14px"></div>`;
+    document.body.append(layer);
+    if (!calm()) layer.animate?.([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
+    let gone = false, handle = null, space = null;
+    const remove = () => {
+      if (gone) return;
+      gone = true; document.removeEventListener('keydown', escape);
+      Promise.resolve(space.close()).finally(() => options.onClose?.());
+      const out = () => layer.remove();
+      if (calm() || !layer.animate) out(); else layer.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(14px)' }], { duration: 180, easing: 'ease-in', fill: 'forwards' }).finished.then(out, out);
+    };
+    /** What cannot be saved yet is not lost without a word. */
+    const close = async (force = false) => {
+      const editor = space.editor;
+      if (!force && editor?.dirty()) {
+        await editor.flush();
+        if (editor.dirty()) {
+          const EF = await ensureFrame(), anchor = layer.querySelector('[data-editor-back]') || layer.querySelector('.efr-state') || layer;
+          EF.menu(anchor, [{ label: L('keep_editing', 'Keep editing'), icon: 'fa-pen', run: () => {} }, { label: L('leave_unsaved', 'Leave without the last change'), icon: 'fa-right-from-bracket', run: () => void close(true) }]);
+          return;
+        }
+      }
+      if (handle?.close) handle.close('close'); else remove();
+    };
+    const escape = (event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); void close(); } };
+    space = workspace(layer.firstElementChild, { ...options, flowId, back: { label: L('close', 'Close'), run: () => void close() } });
+    handle = root.Portal?.modals?.register?.(layer, { id: `flow-editor-${flowId || 'new'}`, closeOnBackdrop: false, onClose: remove });
+    if (!handle) document.addEventListener('keydown', escape);
+    return { close, modal: layer, ready: space.ready, get editor(){ return space.editor; } };
+  }
+
   /**
-   * Opens the right editor on a flow (edit mode's "Edit flow"): the script editor when it can show every block, otherwise
-   * the map. Saving there redraws the flow wherever it is on the page (`FirstMateFlows.reloadFlow`), at its step.
+   * Opens the editor a flow has: a call compiled from a call script opens that script (its flow is only what plays), and
+   * every other flow opens here. Publishing redraws the flow wherever it is on the page, at its step.
    */
   async function edit(flowId, options = {}){
     let definition = null;
     try { definition = (await api(`/flows/${encodeURIComponent(flowId)}${options.readOnly ? '' : '?latest=1'}`)).flow?.definition || null; } catch { definition = null; }
-    const onSave = (saved) => { options.onSave?.(saved); root.FirstMateFlows?.reloadFlow?.(flowId); };
-    // The script editor waits until an editor opens (docs/architecture/lazy-apps.md); if it cannot load, the map.
-    const script = root.FirstMateFlowScriptEditor || await Promise.resolve(root.FirstMateEmbeddableApps?.need?.('FirstMateFlowScriptEditor')).catch(() => null);
-    if (script?.open && definition && scriptFits(definition)) return Object.assign(script.open(flowId, { ...options, onSave }), { which: 'script' });
-    return Object.assign(open(flowId, { ...options, onSave }), { which: 'map' });
+    const script = clean(definition?.metadata?.call_script_workflow);
+    if (script && !options.readOnly && root.FirstMateCallScripts?.open) return Object.assign(root.FirstMateCallScripts.open(script, options), { which: 'call_script' });
+    return Object.assign(open(flowId, options), { which: 'flow' });
   }
 
   // `blankFlow` is what New flow starts from (the CRM's button, edit mode): a workflow comes in the default presentation.
   // testDraft: mount({ testDraft: true }) saves into the person's test draft (the assistant's large view checks this).
-  root.FirstMateFlowEditor = { mount, open, edit, scriptFits, blankFlow: newFlow, library, ensureKit, testDraft: true };
+  root.FirstMateFlowEditor = { mount, workspace, open, edit, blankFlow: newFlow, library, ensureKit, testDraft: true };
 })();

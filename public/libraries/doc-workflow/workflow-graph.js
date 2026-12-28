@@ -199,6 +199,7 @@
       hasOutcomes: () => d.kind === 'flow' || hooks.outcomes === true,
       answers: d.answers,
       choices: (id) => d.choices(byId(id) || {}).map((choice) => ({ id: choice.id, label: choice.label, routed: choice.options().some(optionTarget) })),
+      optionLabel(stepId, exitId) { const [, at, option] = exitId.split(':'), choice = d.choices(byId(stepId) || {}).find((entry) => entry.id === at); return choice ? d.optionLabel(obj(choice.options()[option])) : ''; },
       /** The pages a run can be on, from the start. */
       reached() {
         const seen = new Set(), queue = [start()];

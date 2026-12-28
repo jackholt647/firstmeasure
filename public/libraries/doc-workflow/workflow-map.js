@@ -25,7 +25,7 @@
   const EASE = 'cubic-bezier(.2,.8,.25,1)', CARD = 236, GAP_X = 92, GAP_Y = 26, MIN = 0.3, MAX = 1.6;
 
   const css = `
-.fmwm{position:relative;width:100%;height:100%;min-height:0;overflow:hidden;touch-action:none;color:var(--fm-text,#101828);font-size:13px;outline:none;cursor:grab;user-select:none;-webkit-user-select:none;
+.fmwm{position:relative;width:100%;height:100%;min-height:0;overflow:hidden;overflow:clip;touch-action:none;color:var(--fm-text,#101828);font-size:13px;outline:none;cursor:grab;user-select:none;-webkit-user-select:none;
 background-image:radial-gradient(color-mix(in srgb,var(--fm-app-text,#475467) 17%,transparent) 1px,transparent 1px);background-size:22px 22px}
 .fmwm *{box-sizing:border-box}.fmwm.is-panning{cursor:grabbing}
 .fmwm-world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
@@ -290,10 +290,14 @@ input.fmwm-title:is(:hover,:focus){border-color:var(--fm-border,#d0d5dd)}.fmwm-m
 
     // ── Changing ──
     const change = (run) => { const made = options.change(run); draw(); return made; };
+    /** Its name is typed at once, except where that would bring a keyboard up over the map. */
+    const typeName = (id) => { if (root.matchMedia?.('(pointer:coarse)').matches) return; const title = cardOf(id)?.querySelector('[data-title]'); title?.focus({ preventScroll: true }); title?.select(); };
+    /** An answer's own words, also while its question decides nothing yet and so has no rows on the card. */
+    const optionLabel = (g, stepId, exitId) => g.optionLabel(stepId, exitId);
     function newPage(stepId, exitId, at) {
-      const id = change(() => { const g = graph(), made = stepId ? g.addStep(stepId, { exitId }) : g.addStep(''); if (at && !narrow()) g.move(made, at); return made; });
+      const id = change(() => { const g = graph(), answer = exitId?.startsWith('option:') ? optionLabel(g, stepId, exitId) : '', made = stepId ? g.addStep(stepId, { exitId, title: answer }) : g.addStep(''); if (at && !narrow()) g.move(made, at); return made; });
       select(id, { reveal: true });
-      const title = cardOf(id)?.querySelector('[data-title]'); title?.focus({ preventScroll: true }); title?.select();
+      typeName(id);
       return id;
     }
     function connect(stepId, exitId, target) {
@@ -317,7 +321,7 @@ input.fmwm-title:is(:hover,:focus){border-color:var(--fm-border,#d0d5dd)}.fmwm-m
           ...(exit.kind !== 'next' ? [{ label: L('remove_branch', 'Remove this branch'), icon: 'fa-trash-can', danger: true, run: () => change(() => graph().removeExit(stepId, exitId)) }] : [])])
       ]);
     }
-    function editName(id) { select(id, { reveal: true }); const title = cardOf(id)?.querySelector('[data-title]'); title?.focus({ preventScroll: true }); title?.select(); }
+    function editName(id) { select(id, { reveal: true }); typeName(id); }
     /** An answer's words, typed in its own row. */
     function renameExit(stepId, exitId) {
       const row = cardOf(stepId)?.querySelector(`[data-exit="${CSS.escape(exitId)}"]`), span = row?.querySelector('span');
@@ -332,7 +336,12 @@ input.fmwm-title:is(:hover,:focus){border-color:var(--fm-border,#d0d5dd)}.fmwm-m
     }
     function branchMenu(button) {
       const id = selected, g = graph(), choices = g.choices(id);
-      const more = (choiceId) => { const exit = change(() => graph().addBranch(id, choiceId)); select(id, { reveal: true }); const port = cardOf(id)?.querySelector(`[data-port="${CSS.escape(exit)}"]`); port?.focus({ preventScroll: true }); if (port) portMenu(port, id, exit); };
+      const more = (choiceId) => {
+        const exit = change(() => graph().addBranch(id, choiceId));
+        // A question that decided nothing until now: its first answer gets a page, and the others can be led elsewhere.
+        if (!graph().exits(id).some((entry) => entry.id === exit)) { newPage(id, exit); return; }
+        select(id, { reveal: true }); const port = cardOf(id)?.querySelector(`[data-port="${CSS.escape(exit)}"]`); port?.focus({ preventScroll: true }); if (port) portMenu(port, id, exit);
+      };
       EF.menu(button, [
         ...choices.map((choice) => ({ label: L('by_answer', 'By “{label}”', { label: choice.label || L('question', 'question') }), icon: 'fa-circle-dot', run: () => more(choice.id) })),
         { label: L('by_new_question', 'By a new question'), icon: 'fa-plus', run: () => more(undefined) },
@@ -523,5 +532,5 @@ input.fmwm-title:is(:hover,:focus){border-color:var(--fm-border,#d0d5dd)}.fmwm-m
     };
   }
 
-  root.FMWorkflowMap = { version: 1, mount };
+  root.FMWorkflowMap = { version: 1, mount, ruleWords, opName };
 })();

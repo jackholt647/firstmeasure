@@ -195,6 +195,15 @@
   /** The questions of a page whose answer decides where it goes. */
   const routesOf = (items) => items.map(obj).filter((item) => arr(item.options).some((option) => cleanText(obj(option).to) || cleanText(obj(option).outcome))).map((item) => ({ writes: item.writes, options: arr(item.options) }));
 
+  /** A stored workflow's pages in the order these answers lead through them. `seen(step)`: the pages this person plays. */
+  function workflowPath(workflow, scope, seen){
+    const entries = arr(workflow.steps).map(obj).filter((step) => cleanText(step.id)).map((step) => {
+      const passes = whenPasses(step.when, scope);
+      return { step, id: cleanText(step.id), next: step.next, passes, shown: passes && (!seen || seen(step)), routes: routesOf([...arr(step.sections).map(obj).flatMap((section) => arr(section.items)), ...arr(step.items)]) };
+    });
+    return pathOf(entries, workflow.start, scope).map((entry) => entry.step);
+  }
+
   // ------------------------------------------------------- options helpers
   function normalizeOption(option){
     if (option === null || option === undefined) return null;
@@ -4510,11 +4519,7 @@
       const sc = scope();
       const playing = playedFlow();
       if (playing) return playing.plan.steps(playing.flow, { audience, scope: sc }).map(playing.storedOf);
-      const entries = arr(workflow.steps).map(obj).filter((step) => cleanText(step.id)).map((step) => {
-        const passes = whenPasses(step.when, sc);
-        return { step, id: cleanText(step.id), next: step.next, passes, shown: passes && stepVisibleFor(step, audience, workflow), routes: routesOf([...arr(step.sections).map(obj).flatMap((section) => arr(section.items)), ...arr(step.items)]) };
-      });
-      return pathOf(entries, workflow.start, sc).map((entry) => entry.step);
+      return workflowPath(workflow, sc, (step) => stepVisibleFor(step, audience, workflow));
     }
 
     function stepItems(step){
@@ -6132,7 +6137,7 @@ button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-prim
      *  video:{url,caption?}|null, display:"inline"|"popup" }. */
     openMediaAttach,
     // exposed for hosts/tests
-    helpers: { evalExpr, whenPasses, resolveOptions, formatValue, stepVisibleFor, itemVisibleFor, normalizeScopeItem, scopeItemsTotal, normalizeContentBlock },
+    helpers: { evalExpr, whenPasses, path: workflowPath, resolveOptions, formatValue, stepVisibleFor, itemVisibleFor, normalizeScopeItem, scopeItemsTotal, normalizeContentBlock },
     /** Measurement structures: pure helpers the documents host and tests share. */
     structures: { fromDataset: structuresFromDataset, combine: combineStructures, label: structuresLabel, mergeReport: mergeReportStructures, rebase: rebaseMeasurements, pricesPerStructure, pricingMeasurements: structurePricingMeasurements, fieldsFromSchemas: structureFieldsFromSchemas, manualStructure, manualStructureError, tagScope: tagStructureScope }
   };

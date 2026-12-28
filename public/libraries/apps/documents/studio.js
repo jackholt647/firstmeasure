@@ -3055,7 +3055,7 @@
       const definition = await readScriptDraft(record);
       if (!definition || cleanText(state.workflow?.id) !== id) return;
       state.workflowDef = definition;
-      state.workflowEditorHandle?.setDefinition?.(definition);
+      state.workflowEditorHandle?.setDefinition?.(definition, { source: 'agent' });
       markWorkflowDirty();
       void saveScriptDraft();
     }
@@ -3178,7 +3178,6 @@
       host.innerHTML = `
         <div class="fmdx-data-head"><strong><i class="fas fa-code"></i>${(scriptsOnly ? esc(st('call_scripts_definition', ' Script definition')) : (globalThis.PlatformLanguage?.htmlText("documents","m_cb3ffee428ed81"," Workflow definition") ?? " Workflow definition"))}</strong></div>
         <div class="fmdx-data-body">
-          <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_2b7026aa5bda31","The shared visual editor owns page and element design. This JSON contains the same workflow contract, conditions, and the visual page documents.") ?? "The shared visual editor owns page and element design. This JSON contains the same workflow contract, conditions, and the visual page documents.")}</p>
           <textarea class="fmdx-wf-json" data-wf-definition-json spellcheck="false" style="min-height:420px">${String(esc(JSON.stringify(definition, null, 2)))}</textarea>
           <button type="button" class="fmdx-btn primary" data-wf-definition-apply><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_71b6a6dfb3851c"," Apply definition") ?? " Apply definition")}</button>
         </div>`;
@@ -3314,6 +3313,8 @@
           name: firstText(state.workflow?.name),
           itemKinds: workflowItemKinds(),
           itemKindsOnly: scriptsOnly,
+          outcomes: scriptsOnly,
+          toast: (message, ok) => showToast(toastTitle(), message, ok),
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),
           theme: arrayValue(state.catalog?.themes)[0]?.definition || null,
