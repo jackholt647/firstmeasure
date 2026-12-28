@@ -380,8 +380,7 @@
 
     // Websites and Portal: the web editor (apps/web-editor/app.js), loaded when one of them first opens. Websites are
     // their own switch (apps.web_editor) under Templates; Portal is the customer-portal site's pages.
-    // Desktop only, as the Web Editor tab was: the page editor needs a desktop.
-    const webSectionOn = (section) => runtime.device?.()?.type !== 'mobile' && capabilityEnabled('apps.web_editor') && (section === 'websites'
+    const webSectionOn = (section) => capabilityEnabled('apps.web_editor') && (section === 'websites'
       ? capabilityEnabled('web_editor.public_sites')
       : capabilityEnabled('web_editor.portal_pages') && capabilityEnabled('platform.customer_portal'));
 
@@ -408,6 +407,7 @@
         if (state.web !== web || state.destroyed) return;
         if (typeof app?.mount !== 'function') throw new Error('The website editor did not load.');
         web.host.innerHTML = '';
+        const start = state.webStart; state.webStart = '';
         web.handle = app.mount({
           ...context,
           root: web.host,
@@ -415,7 +415,7 @@
           roots: { main: web.host },
           // A page opens as the page workspace, with the same agentic player as a template or a theme.
           // A site's New page asks in New's workspace too (GP-707): false when it cannot open, so the dialog opens instead.
-          embed: { section, agentic: agenticPlayer, onNewPage: () => { if (state.maker) return true; void openMaker(section, { kind: 'page' }); return true; }, onView: (view) => shell?.toggleAttribute('data-web-editing', view === 'editor') }
+          embed: { section, start, agentic: agenticPlayer, onNewPage: () => { if (state.maker) return true; void openMaker(section, { kind: 'page' }); return true; }, onView: (view) => shell?.toggleAttribute('data-web-editing', view === 'editor') }
         });
       }).catch((error) => {
         if (state.web !== web) return;
@@ -487,6 +487,7 @@
           orgId: orgId(),
           branchId: cleanText(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId) || 'default',
           look: 'templates',
+          kinds: ['website_form'],
           initialFormId,
           branding: { primary: /^#[0-9a-f]{6}$/i.test(primary) ? primary : '' },
           showToast: (title, message, ok = true) => showToast(title, message, ok),
@@ -739,7 +740,7 @@
       while (palette.length < 6) palette.push([primary, secondary, '#E8E8E8', '#A0A0A0', '#666666', '#202124'][palette.length]);
       palette[0] = primary; palette[1] = secondary;
       state.brandKit = { primary, secondary, palette, font: firstText(typography.document_font_family, objectValue(style.proposal_defaults).font_family, style.proposal_font_family, 'Montserrat'), title_font:firstText(typography.display_font_family, typography.heading_font_family), logo_display:window.PlatformBrandKit.displayValue(brand.logo_display), logo:window.PlatformBrandKit.resolveLogo(orgId(), globalBrand, orgBrand, branch.branding, style.branding), branch, style, global: objectValue(objectValue(portal.global).data) };
-      if (!state.destroyed && state.tab === 'brand-kit') render();
+      if (!state.destroyed && stripTab(state.tab) === 'brand-kit') render();
     }
     function renderBrandKit(body){
       const kit = state.brandKit;
@@ -809,6 +810,16 @@
       return definition;
     }
 
+    // Themes are the lower half of Brand, and keep their own address.
+    const stripTab = (tab) => tab === 'themes' ? 'brand-kit' : tab;
+    function openTab(tab){
+      if (tab === state.tab) return;
+      if (tab === 'brand-kit') state.brandKit = null;
+      state.tab = tab;
+      writeStudioRoute(state.tab, {}, { source:'documents-studio-tab' });
+      render();
+    }
+
     // The studio header's buttons, bound once per drawn header; each reads the open section when clicked.
     function bindStudioHeader(header){
       if (!header) return;
@@ -816,12 +827,7 @@
         const target = event.target.closest('button');
         if (!target || !header.contains(target) || target.hasAttribute('data-collapsed')) return;
         if (target.dataset.tab != null || target.hasAttribute('data-studio-settings')) {
-          const tab = target.dataset.tab != null ? target.dataset.tab : 'settings';
-          if (tab === state.tab) return;
-          if (tab === 'brand-kit') state.brandKit = null;
-          state.tab = tab;
-          writeStudioRoute(state.tab, {}, { source:'documents-studio-tab' });
-          render();
+          openTab(target.dataset.tab != null ? target.dataset.tab : 'settings');
         } else if (target.hasAttribute('data-folder-menu')) {
           const folder = currentFolder();
           if (folder && folder.system !== true) { event.preventDefault(); event.stopPropagation(); openFolderActionsMenu(target, folder); }
@@ -830,13 +836,13 @@
       });
     }
 
-    // "New" makes what the open section holds. Branding and Settings hold no items, so there it asks what to make.
+    // "New" makes what the open section holds. Settings holds no items, so there it asks what to make.
     function openStudioNew(trigger){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       if (isFolderTab()) { const folder = currentFolder(); if (folder) openNewFolderItemModal(folder); return; }
-      if (state.tab === 'websites' || state.tab === 'portal' || state.tab === 'forms') { void openMaker(state.tab); return; }
+      if (state.tab === 'websites' || state.tab === 'forms') { void openMaker(state.tab); return; }
       if (state.tab === 'workflows' && canWorkflows()) { if (scriptsOnly) openNewWorkflowModal(); else void openMaker('workflows'); return; }
-      if (state.tab === 'themes' && capabilityEnabled('documents.theme_authoring')) { void openMaker('themes'); return; }
+      if (stripTab(state.tab) === 'brand-kit' && capabilityEnabled('documents.theme_authoring')) { void openMaker('themes'); return; }
       if (state.tab !== 'brand-kit' && state.tab !== 'settings') { void openMaker('templates'); return; }
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       openFloatingMenu(trigger, [
@@ -1054,15 +1060,17 @@
     function renderLists(){
       // A deleted/archived folder can leave a stale folder tab selected.
       if (isFolderTab() && Array.isArray(state.folders) && !currentFolder()) state.tab = 'templates';
+      // The customer portal is a card in Websites; its old address opens it there.
+      if (state.tab === 'portal') { state.tab = 'websites'; state.webStart = 'portal'; }
       const canAuthorWorkflows = canWorkflows();
       const canAuthorThemes = capabilityEnabled('documents.theme_authoring');
       if (state.tab === 'workflows' && !canAuthorWorkflows) state.tab = 'templates';
-      if (state.tab === 'themes' && !canAuthorThemes) state.tab = 'templates';
+      if (state.tab === 'themes' && !canAuthorThemes) state.tab = 'brand-kit';
       const canWebsites = webSectionOn('websites');
       const canPortal = webSectionOn('portal');
       const formsOn = formsSectionOn();
       const canForms = formsOn === true || (formsOn === null && state.tab === 'forms');
-      if ((state.tab === 'websites' && !canWebsites) || (state.tab === 'portal' && !canPortal) || (state.tab === 'forms' && !canForms)) state.tab = 'templates';
+      if ((state.tab === 'websites' && !canWebsites && !canPortal) || (state.tab === 'forms' && !canForms)) state.tab = 'templates';
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       // The shared app header (AppChrome.header, as My Projects, Feed, Feedback and Financials): the icon and title top
       // left, the studio's sections as the shared tab strip beside it (full width under the title on a phone), and the
@@ -1070,13 +1078,11 @@
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       const sections = [
         { id:'templates', title:lt('studio_tab_documents', 'Documents'), short:lt('studio_tab_documents_short', 'Docs'), icon:'fa-file-invoice' },
-        ...(canAuthorWorkflows ? [{ id:'workflows', title:lt('m_caa1a5770356df', 'Workflows').trim(), short:lt('studio_tab_workflows_short', 'Flows'), icon:'fa-list-check' }] : []),
-        ...(canAuthorThemes ? [{ id:'themes', title:lt('m_8c3b47976bfe5d', 'Themes').trim(), icon:'fa-palette' }] : []),
         ...folders.map((folder) => ({ id:`folder:${cleanText(folder.id)}`, title:firstText(folder.label, 'Folder'), icon:firstText(folder.icon, 'fa-folder') })),
-        ...(canWebsites ? [{ id:'websites', title:lt('studio_tab_websites', 'Websites'), short:lt('studio_tab_websites_short', 'Web'), icon:'fa-globe' }] : []),
+        ...(canWebsites || canPortal ? [{ id:'websites', title:lt('studio_tab_websites', 'Websites'), short:lt('studio_tab_websites_short', 'Web'), icon:'fa-globe' }] : []),
         ...(canForms ? [{ id:'forms', title:lt('studio_tab_forms', 'Forms'), icon:'fa-clipboard-list' }] : []),
-        ...(canPortal ? [{ id:'portal', title:lt('studio_tab_portal', 'Portal'), icon:'fa-id-badge' }] : []),
-        { id:'brand-kit', title:lt('studio_tab_branding', 'Branding'), short:lt('studio_tab_brand_short', 'Brand'), icon:'fa-swatchbook' }
+        ...(canAuthorWorkflows ? [{ id:'workflows', title:lt('m_caa1a5770356df', 'Workflows').trim(), short:lt('studio_tab_workflows_short', 'Flows'), icon:'fa-list-check' }] : []),
+        { id:'brand-kit', title:lt('studio_tab_brand', 'Brand'), icon:'fa-swatchbook' }
       ];
       const openFolder = currentFolder();
       // The tools are the same on every section, so the header never changes width when the section does: one "New"
@@ -1109,7 +1115,7 @@
       const previousTab = state.listsTab;
       state.listsTab = state.tab;
       if (shell && shell.dataset.signature === signature) {
-        shell.querySelectorAll('[data-app-header] [data-tab]').forEach((btn) => btn.setAttribute('aria-current', btn.dataset.tab === state.tab ? 'page' : 'false'));
+        shell.querySelectorAll('[data-app-header] [data-tab]').forEach((btn) => btn.setAttribute('aria-current', btn.dataset.tab === stripTab(state.tab) ? 'page' : 'false'));
         shell.querySelector('[data-studio-settings]')?.setAttribute('aria-pressed', String(state.tab === 'settings'));
         const folderTool = shell.querySelector('[data-folder-menu]');
         if (folderTool) {
@@ -1120,9 +1126,9 @@
         }
       } else {
         const header = chrome
-          ? chrome.header({ title, icon:'fa-pen-ruler', strip:chrome.tabStrip({ label:sectionsLabel, attribute:'data-tab', selected:state.tab, items:sections }), actions:tools })
+          ? chrome.header({ title, icon:'fa-pen-ruler', strip:chrome.tabStrip({ label:sectionsLabel, attribute:'data-tab', selected:stripTab(state.tab), items:sections }), actions:tools })
           // Without the platform chrome (a bare test page): the same parts, unstyled by the shared library.
-          : `<header data-app-header="shared"><div class="app-heading"><i class="fas fa-pen-ruler" aria-hidden="true"></i><div><h1>${esc(title)}</h1></div></div><div class="app-header-strip"><nav aria-label="${esc(sectionsLabel)}">${sections.map((item) => `<button type="button" data-tab="${esc(item.id)}" aria-current="${item.id === state.tab ? 'page' : 'false'}"><i class="fas ${esc(item.icon)}" aria-hidden="true"></i> ${esc(item.title)}</button>`).join('')}</nav></div><div class="app-header-tools">${tools}</div></header>`;
+          : `<header data-app-header="shared"><div class="app-heading"><i class="fas fa-pen-ruler" aria-hidden="true"></i><div><h1>${esc(title)}</h1></div></div><div class="app-header-strip"><nav aria-label="${esc(sectionsLabel)}">${sections.map((item) => `<button type="button" data-tab="${esc(item.id)}" aria-current="${item.id === stripTab(state.tab) ? 'page' : 'false'}"><i class="fas ${esc(item.icon)}" aria-hidden="true"></i> ${esc(item.title)}</button>`).join('')}</nav></div><div class="app-header-tools">${tools}</div></header>`;
         root.innerHTML = `
         <div class="fmdx-shell fmdx-studio" data-studio-lists>
           ${header}
@@ -1141,14 +1147,13 @@
         body.scrollTop = 0;
       }
       if (state.tab !== 'forms') destroyFormsSection();
-      if (state.tab === 'websites' || state.tab === 'portal') { renderWebSection(body, state.tab); return; }
+      if (state.tab === 'websites') { renderWebSection(body, state.tab); return; }
       destroyWebSection();
       if (state.tab === 'forms') {
         if (formsOn === true) renderFormsSection(body);
         else body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div></div>`;
         return;
       }
-      if (state.tab === 'brand-kit') { renderBrandKit(body); return; }
       if (state.tab === 'settings') { renderStudioSettings(body); return; }
       if (state.loading && state.templates === null) {
         body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_c867f3b4567afc","Loading studio") ?? "Loading studio")}</strong></div>`;
@@ -1166,8 +1171,24 @@
       if (isFolderTab()) renderFolderItemList(body);
       else if (state.tab === 'templates') renderTemplateList(body);
       else if (state.tab === 'workflows') renderWorkflowList(body);
-      else renderThemeList(body);
+      else renderBrand(body);
     }
+
+    /** Brand: the company's logo, colours and fonts on top, the themes its documents are drawn in below. */
+    function renderBrand(body){
+      let page = body.querySelector(':scope > [data-brand-page]');
+      if (!page) {
+        body.innerHTML = '<div class="fmdx-brand-page" data-brand-page><div data-brand-band></div><div data-brand-themes></div></div>';
+        page = body.firstElementChild;
+        state.brandDrawn = null;
+      }
+      if (!state.brandKit || state.brandDrawn !== state.brandKit) { state.brandDrawn = state.brandKit; renderBrandKit(page.querySelector('[data-brand-band]')); }
+      const themes = page.querySelector('[data-brand-themes]');
+      themes.hidden = !capabilityEnabled('documents.theme_authoring');
+      if (!themes.hidden) renderThemeList(themes);
+    }
+    /** Where the open section's cards are. */
+    const listHost = () => { const body = root.querySelector('[data-studio-body]'); return body?.querySelector(':scope > [data-brand-page] > [data-brand-themes]') || body; };
 
     // Settings (the gear, top right): the organization's document settings, a page like the sections'. Tags first.
     function renderStudioSettings(body){
@@ -1215,7 +1236,7 @@
     const filterOf = (kind) => state.filters[kind] ||= newFilter();
     const NO_TAG = '-';
     const isArchived = (row) => cleanText(row.status).toLowerCase() === 'archived';
-    const listKind = () => ({ templates: 'template', workflows: 'workflow', themes: 'theme' })[state.tab] || '';
+    const listKind = () => ({ templates: 'template', workflows: 'workflow', themes: 'theme', 'brand-kit': 'theme' })[state.tab] || '';
 
     /** A row's type in the organization's own types: { id, label, icon, at (its place in their order) }. A workflow has the type of the templates that start with it. */
     function typeOfRow(kind, row){
@@ -1318,7 +1339,7 @@
       if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
     }
     function redrawList(){
-      const body = root.querySelector('[data-studio-body]'), kind = listKind();
+      const body = listHost(), kind = listKind();
       if (kind && state.view === 'list' && body?.querySelector(':scope > [data-list]')?.dataset.list === kind) drawCardList(body, kind);
     }
 
@@ -1697,62 +1718,11 @@
       drawCardList(body, 'theme');
     }
 
-    // Shared floating kebab menu (theme cards, folder tabs, folder items) —
-    // positioned against the trigger, closed on outside pointerdown / Escape.
+    /** The frame's menu, opened from a card or a button. items: [{ icon, label, danger?, onSelect }] */
     let floatingMenu = null;
-    let floatingMenuTrigger = null;
-
-    function closeFloatingMenu(){
-      if (!floatingMenu) return;
-      floatingMenu.remove();
-      floatingMenu = null;
-      floatingMenuTrigger = null;
-      document.removeEventListener('pointerdown', closeFloatingMenuOutsidePointer, true);
-      document.removeEventListener('keydown', closeFloatingMenuOnEscape, true);
-    }
-
-    function closeFloatingMenuOutsidePointer(event){
-      if (floatingMenu?.contains(event.target) || floatingMenuTrigger?.contains(event.target)) return;
-      closeFloatingMenu();
-    }
-
-    function closeFloatingMenuOnEscape(event){
-      if (event.key === 'Escape') closeFloatingMenu();
-    }
-
-    /** items: [{ icon, label, danger?, onSelect }] */
+    function closeFloatingMenu(){ floatingMenu?.close(); floatingMenu = null; }
     function openFloatingMenu(trigger, items){
-      closeFloatingMenu();
-      const menu = document.createElement('div');
-      menu.className = 'fmdx-menu';
-      menu.setAttribute('role', 'menu');
-      menu.style.minWidth = '190px';
-      menu.innerHTML = arrayValue(items).map((item, index) => `
-        <button type="button" class="fmdx-menu-item" data-menu-index="${index}" ${item.danger ? 'style="color:#b42318"' : ''}>
-          <i class="fas ${esc(item.icon)}" ${item.danger ? 'style="color:#b42318"' : ''}></i><span>${esc(item.label)}</span>
-        </button>`).join('');
-      document.body.appendChild(menu);
-      floatingMenu = menu;
-      floatingMenuTrigger = trigger;
-      const rect = trigger.getBoundingClientRect();
-      const menuRect = menu.getBoundingClientRect();
-      const left = Math.max(8, Math.min(window.innerWidth - menuRect.width - 8, rect.right - menuRect.width));
-      const below = rect.bottom + 6;
-      const top = below + menuRect.height <= window.innerHeight - 8
-        ? below
-        : Math.max(8, rect.top - menuRect.height - 6);
-      menu.style.left = `${left}px`;
-      menu.style.top = `${top}px`;
-      menu.querySelectorAll('[data-menu-index]').forEach((btn) => btn.addEventListener('click', () => {
-        const item = arrayValue(items)[Number(btn.dataset.menuIndex)];
-        closeFloatingMenu();
-        item?.onSelect?.();
-      }));
-      setTimeout(() => {
-        document.addEventListener('pointerdown', closeFloatingMenuOutsidePointer, true);
-        document.addEventListener('keydown', closeFloatingMenuOnEscape, true);
-      }, 0);
-      menu.querySelector('[data-menu-index]')?.focus();
+      floatingMenu = EF.menu(trigger, arrayValue(items).map(({ icon, label, danger, onSelect }) => ({ icon, label, danger, run: onSelect })));
     }
 
     function openThemeActionsMenu(trigger, theme){

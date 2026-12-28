@@ -37,7 +37,7 @@ const FMDocEditor = require(path.join(publicRoot, 'libraries/doc-editor/firstmat
 const FMDocWidgets = require(path.join(publicRoot, 'libraries/doc-widgets/firstmate-doc-widgets.js'));
 
 test('Template Studio uses the shared app header with its sections as the shared tab strip', () => {
-  assert.match(documentStudio, /function renderLists\(\)[\s\S]*?chrome\.header\(\{ title, icon:'fa-pen-ruler', strip:chrome\.tabStrip\(\{ label:sectionsLabel, attribute:'data-tab', selected:state\.tab, items:sections \}\), actions:tools \}\)/);
+  assert.match(documentStudio, /function renderLists\(\)[\s\S]*?chrome\.header\(\{ title, icon:'fa-pen-ruler', strip:chrome\.tabStrip\(\{ label:sectionsLabel, attribute:'data-tab', selected:stripTab\(state\.tab\), items:sections \}\), actions:tools \}\)/);
   assert.match(documentStudio, /lt\('templates_app_title', 'Templates'\)/);
   assert.match(documentStudio, /id:'templates', title:lt\('studio_tab_documents', 'Documents'\)/);
   assert.match(documentStudio, /folders\.map\(\(folder\) => \(\{ id:`folder:\$\{cleanText\(folder\.id\)\}`/);
@@ -56,7 +56,7 @@ test('Template Studio header keeps one New and New Folder on every section and a
   assert.match(documentStudio, /tool\('data-studio-new', 'fa-plus', lt\('studio_new', 'New'\), \{ primary:true \}\)/);
   assert.match(documentStudio, /canCreateFolders\(\) \? tool\('data-new-folder', 'fa-folder-plus', lt\('studio_new_folder', 'New Folder'\)\)/);
   assert.doesNotMatch(documentStudio, /tool\('data-new-(template|workflow|theme|folder-item)'/);
-  assert.match(documentStudio, /function openStudioNew\(trigger\)[\s\S]*?state\.tab !== 'brand-kit'[\s\S]*?openFloatingMenu\(trigger/);
+  assert.match(documentStudio, /function openStudioNew\(trigger\)[\s\S]*?openMaker\('themes'\)[\s\S]*?openFloatingMenu\(trigger/);
   // A section change keeps the drawn header and slides the custom-folder tool rather than redrawing.
   assert.match(documentStudio, /shell\.dataset\.signature === signature[\s\S]*?toggleAttribute\('data-collapsed', !customFolderOpen\)/);
   assert.match(documentStudioCss, /button\.fmdx-studio-tool\[data-collapsed\]\{max-width:0;/);
@@ -72,7 +72,7 @@ test('Template Studio header keeps one New and New Folder on every section and a
   assert.match(documentStudio, /mountAssetTagField\(host\.querySelector\('\[data-wf-tags-field\]'\), orgId\(\), state\.workflow, 'workflows'\)/);
   assert.match(documentStudioCss, /button\.fmdx-studio-tool\.icon-only\{width:38px;min-width:38px;/);
   // Brand Kit is now Branding (new keys; the section id stays brand-kit).
-  assert.match(documentStudio, /\{ id:'brand-kit', title:lt\('studio_tab_branding', 'Branding'\)/);
+  assert.match(documentStudio, /\{ id:'brand-kit', title:lt\('studio_tab_brand', 'Brand'\)/);
   assert.doesNotMatch(documentStudio, /Brand Kit/);
   // The raw Document modules panel is gone.
   assert.doesNotMatch(documentStudio, /module-editor|data-document-modules|Document modules/);
