@@ -152,6 +152,8 @@
       conversation(orgId, projectId, conversationId){
         return request(projectPath(orgId, projectId, '/sms') + query({ conversation_id:conversationId }));
       },
+      /** What texting these numbers would do: opted out, no consent, and the line added to a first text (docs/architecture/sms-compliance.md). */
+      status(orgId, numbers){ return request(`organizations/${enc(orgId)}/sms/status${query({ phone_numbers:[].concat(numbers).join(',') })}`, { apiBase:messagingBase() }); },
       send(orgId, projectId, body){ return request(projectPath(orgId, projectId, '/sms/send'), { method:'POST', body:object(body) }); }
     },
     chat:{

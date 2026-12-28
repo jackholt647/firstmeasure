@@ -42,7 +42,7 @@
    "FirstMateFlowScriptEditor"
   ],
   "libraries/apps/comms/workspace.js": [
-   "FirstMateFlowEditor"
+   "FMWorkflowEditor"
   ],
   "libraries/platform-assistant/platform-assistant.js": [
    "FirstMateFlowEditor"
@@ -120,9 +120,6 @@
   "libraries/apps/canvassing/app.js": [
    "libraries/canvassing-api/canvassing-api.js"
   ],
-  "libraries/apps/comms/workspace.js": [
-   "libraries/doc-workflow/firstmate-workflow-editor.js"
-  ],
   "libraries/apps/crm/app.js": [
    "libraries/apps/automations/app.js"
   ],
@@ -196,6 +193,7 @@
   ]
  },
  "provides": {
+  "FMWorkflowEditor": "libraries/doc-workflow/firstmate-workflow-editor.js",
   "FirstMateAutomations": "libraries/apps/automations/app.js",
   "FirstMateEditorFrame": "libraries/editor-frame/editor-frame.js",
   "FirstMateFlowEditor": "libraries/flows/flow-editor.js",
@@ -376,6 +374,7 @@
   "libraries/financials-api/financials-api.js",
   "libraries/flows/flow-editor.js",
   "libraries/flows/flow-script-editor.js",
+  "libraries/flows/sms-agreement.js",
   "libraries/insights/firstmate-insights.js",
   "libraries/markup/firstmate-markup.js",
   "libraries/materials-api/materials-api.js",

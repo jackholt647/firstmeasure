@@ -174,7 +174,7 @@
     const key = `${here.tab}|${here.projectId}`;
     if (!force && state.loaded === key) return state;
     if (state.loading && !force) return state.loading;
-    state.loading = api.list(here.tab, here.projectId).then((result) => {
+    state.loading = api.list(here.tab, here.projectId).then(async (result) => {
       state.experiences = new Map(array(result.experiences).map((entry) => [entry.id, entry]));
       snapshots.set(snapshotKey(here.projectId), { experiences: state.experiences, at: Date.now() });
       Object.keys(overrides).forEach((key) => { delete overrides[key]; });
@@ -190,7 +190,7 @@
         // The project window redraws its tabs (project-request/app.js); nothing to redraw on the first load.
         if (!first || reveals.length) root.dispatchEvent?.(new CustomEvent('fm:guides:tabs-changed', { detail: { reveals } }));
       }
-      if (result.faqs?.tab) state.faqs.set(result.faqs.tab, result.faqs);
+      if (result.faqs?.tab) await keepFaqs(result.faqs.tab, result.faqs);
       else if (here.tab) state.faqs.set(here.tab, { tab: here.tab, questions: [] });
       state.loaded = key;
       root.dispatchEvent?.(new CustomEvent('fm:guides:updated', { detail: { tab: here.tab } }));
@@ -1871,19 +1871,52 @@
     @keyframes gxChip{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
     @media(prefers-reduced-motion:reduce){.gx-faq{animation:none;transition:none}}
   `;
+  /*
+   * A question may depend on what is open (GP-748): its `when` is the one condition contract over what the assistant is
+   * told is on the screen, flat (screenOf). Read by libraries/conditions/conditions.js, which the portal page has; a
+   * document without it loads it before the first set that needs it is shown.
+   */
+  const CONDITIONS_VERSION = '20261127-slots';
+  let conditionsLoading = null;
+  function conditionLibrary(){
+    if (root.FirstMateConditions) return Promise.resolve(root.FirstMateConditions);
+    return conditionsLoading ||= new Promise((resolve) => {
+      const tag = document.createElement('script');
+      tag.src = new URL(`../conditions/conditions.js?v=${CONDITIONS_VERSION}`, SCRIPT_SRC || `${location.origin}/libraries/guided-experiences/guided-experiences.js`).href;
+      tag.onload = () => resolve(root.FirstMateConditions || null);
+      tag.onerror = () => { conditionsLoading = null; tag.remove(); resolve(null); };
+      document.head.appendChild(tag);
+    });
+  }
+  async function keepFaqs(tab, entry){
+    if (array(entry.questions).some((question) => question.when !== undefined)) await conditionLibrary();
+    state.faqs.set(tab, entry);
+  }
+  /** What a question's `when` reads: the open app's own values (Portal.assistantContext's `detail`), beside where that is. */
+  function screenOf(context){
+    const { surface, app, tab, subtab, detail } = object(context);
+    return { ...object(detail), surface: clean(surface), app: clean(app), tab: clean(tab), subtab: clean(subtab || object(detail).subtab) };
+  }
+  /** How many questions are up at once at most (contracts.ts FAQS_SHOWN). */
+  const FAQS_SHOWN = 8;
   /** Loads one tab's questions (the tray's tab, which may differ from this frame's route). */
   const faqLoads = new Map();
   function loadFaqs(tab){
-    if (!faqLoads.has(tab)) faqLoads.set(tab, api.list(tab, where().projectId).then((result) => {
-      state.faqs.set(tab, result.faqs?.tab ? result.faqs : { tab, questions: [] });
+    if (!faqLoads.has(tab)) faqLoads.set(tab, api.list(tab, where().projectId).then(async (result) => {
+      await keepFaqs(tab, result.faqs?.tab ? result.faqs : { tab, questions: [] });
       for (const entry of array(result.experiences)) if (!state.experiences.has(entry.id)) state.experiences.set(entry.id, entry);
     }).catch(() => { faqLoads.delete(tab); }));
     return faqLoads.get(tab);
   }
-  /** The suggested questions for a project tab, without those this person cannot play. */
-  function faqs(tab){
+  /**
+   * The suggested questions for a tab, without those this person cannot play and those that do not fit what is open.
+   * `context` is the assistant's (getContext()); a question whose condition cannot be read is left out.
+   */
+  function faqs(tab, context = {}){
     const entry = state.faqs.get(clean(tab));
-    return entry ? array(entry.questions) : [];
+    if (!entry) return [];
+    const screen = screenOf(context);
+    return array(entry.questions).filter((question) => question.when === undefined || !!root.FirstMateConditions?.evaluate(question.when, screen)).slice(0, FAQS_SHOWN);
   }
   /**
    * The tab ids whose questions fit where an assistant is, most specific first (GP-513): a sub-tab or sub-view
@@ -1935,17 +1968,18 @@
     const strip = doc.createElement('div'); strip.className = 'gx-faqs'; strip.dataset.collapsed = 'true'; strip.setAttribute('role', 'list'); strip.setAttribute('aria-label', L('gx_ui_suggested', 'Suggested questions'));
     wrap.append(strip);
     composer.insertBefore(wrap, shell);
-    let shownTab = '', heard = null;
+    let shownTab = '', shownIds = '', heard = null;
     // The most specific tab (sub-tab, then app) the assistant is showing that has questions; those not read yet are
     // read, and drawn when they arrive.
     const tabNow = () => {
-      const tabs = faqTabs(object(assistant.getContext?.()), doc);
+      const context = object(assistant.getContext?.()), tabs = faqTabs(context, doc);
       for (const tab of tabs) {
         if (!state.faqs.has(tab)) { loadFaqs(tab).then(() => { if (state.faqs.has(tab)) render(); }); return tab; }
-        if (faqs(tab).length) return tab;
+        if (faqs(tab, context).length) return tab;
       }
       return tabs[0] || '';
     };
+    const questionsOf = (tab) => faqs(tab, object(assistant.getContext?.()));
     const tell = (tab, questions) => {
       const key = `${tab}|${questions.map((question) => question.id).join(',')}`;
       if (heard === key) return;
@@ -1957,11 +1991,11 @@
     const render = () => {
       const tab = tabNow();
       if (!state.faqs.has(tab) && !wrap.hidden && sameApp(tab, shownTab)) return;
-      const questions = faqs(tab);
+      const questions = questionsOf(tab), ids = questions.map((question) => question.id).join(',');
       tell(tab, questions);
-      if (!questions.length) { wrap.hidden = true; strip.innerHTML = ''; shownTab = tab; return; }
-      if (tab === shownTab && !wrap.hidden) return;
-      shownTab = tab;
+      if (!questions.length) { wrap.hidden = true; strip.innerHTML = ''; shownTab = tab; shownIds = ''; return; }
+      if (tab === shownTab && ids === shownIds && !wrap.hidden) return;
+      shownTab = tab; shownIds = ids;
       // A replay ("Show me the tutorial again") leads, so it is never behind "More".
       strip.innerHTML = [...questions].sort((a, b) => Number(b.action === 'play') - Number(a.action === 'play')).map((question, i) => `<button type="button" class="gx-faq" role="listitem" data-gx-faq="${esc(question.id)}" title="${esc(L(question.text))}" style="animation-delay:${i * 40}ms"${i >= VISIBLE ? ' hidden data-gx-extra' : ''}>${question.action === 'play' ? '<i class="fas fa-circle-play" aria-hidden="true"></i>' : '<i class="fas fa-sparkles" aria-hidden="true"></i>'}<span class="gx-faq-text">${H(question.text)}</span></button>`).join('')
         + (questions.length > VISIBLE ? `<button type="button" class="gx-faq-more" data-gx-more aria-expanded="false">${H('gx_ui_more_questions', 'More')}</button>` : '');
@@ -1991,7 +2025,8 @@
       answer(event.target.closest?.('[data-gx-faq]')?.dataset.gxFaq);
     });
     function answer(id){
-      const question = [...faqs(tabNow()), ...faqs(shownTab)].find((entry) => entry.id === id);
+      // Whatever is up can be answered, even if what is open changed since it was drawn.
+      const question = [tabNow(), shownTab].flatMap((tab) => array(state.faqs.get(tab)?.questions)).find((entry) => entry.id === id);
       if (!question) return false;
       const experience = question.experience && state.experiences.get(question.experience);
       root.FirstMateStatsig?.track?.('guided_faq', { question: question.id, tab: tabNow() });
@@ -2008,7 +2043,7 @@
     const names = ['fm:guides:updated', 'fm:route-state:updated', 'fm:assistant-context:updated', 'fm:project-window:placement', 'fm:project-tab:opened'];
     windows.forEach((win) => names.forEach((name) => win.addEventListener(name, onChange)));
     render();
-    return { render, answer, current: () => { const tab = tabNow(); return { tab, questions: faqs(tab) }; }, destroy(){ windows.forEach((win) => names.forEach((name) => win.removeEventListener(name, onChange))); wrap.remove(); } };
+    return { render, answer, current: () => { const tab = tabNow(); return { tab, questions: questionsOf(tab) }; }, destroy(){ windows.forEach((win) => names.forEach((name) => win.removeEventListener(name, onChange))); wrap.remove(); } };
   }
 
   // ── Revealing tabs (onboarding sequencing) ─────────────────────────────

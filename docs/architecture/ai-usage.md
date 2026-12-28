@@ -30,7 +30,7 @@ loses at most its last second of rows.
 - `src/openai/responses.ts` (`requestOpenAIResponse`), the shared OpenAI client. The agent runtime
   (`agents/runtime.ts`: the assistant and every other agent) and the server features (document and receipt extraction,
   photo descriptions, translation, pricebook generation, supplier price sheets, terminology, draft polish, lead email
-  extraction, live chat suggestions, the internal data agent) all call it.
+  extraction, the internal data agent) all call it.
 - Direct calls that record with `recordAiUsage` themselves: audio transcription (`audio-notes/transcription.ts`),
   structured audio (`audio-structure/processor.ts`, Chat Completions and Realtime), the weather summary
   (`weather/gemini.ts`), the measurement image edit (`firstmeasure/api.ts`), photo search embeddings

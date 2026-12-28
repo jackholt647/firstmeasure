@@ -1452,6 +1452,17 @@ function visitWorkflowFromTemplate(templateValue: JsonObject, eventValue: JsonOb
   };
 }
 
+/** A stage's text with no words of its own takes the business's on-my-way text (confirmation settings); still empty, nothing is texted. */
+async function withVisitWords(orgId: string, branchId: string, workflow: JsonObject | null): Promise<JsonObject | null> {
+  const wordless = (action: JsonObject) => { const notify = asObject(action.notify); return cleanText(notify.channel) === "sms" && !cleanText(notify.message); };
+  const steps = asArray(workflow?.steps).map(asObject);
+  if (!workflow || !steps.some((step) => [asObject(step.action), ...asArray(step.actions).map(asObject)].some(wordless))) return workflow;
+  const { readConfirmationSettings } = await import("../appointments/storage.js");
+  const message = cleanText(asObject((await readConfirmationSettings(orgId, branchId)).settings.messages).on_my_way_text);
+  const fill = (action: JsonObject) => wordless(action) ? { ...action, notify: { ...asObject(action.notify), message } } : action;
+  return { ...workflow, steps: steps.map((step) => ({ ...step, ...(step.action ? { action: fill(asObject(step.action)) } : {}), ...(step.actions ? { actions: asArray(step.actions).map((action) => fill(asObject(action))) } : {}) })) };
+}
+
 async function resolveVisitWorkflow(orgId: string, branchId: string, projectId: string, event: JsonObject): Promise<JsonObject | null> {
   const candidateIds = [
     cleanText(event.scope_template_id || event.scope_id),
@@ -1461,11 +1472,11 @@ async function resolveVisitWorkflow(orgId: string, branchId: string, projectId: 
     try {
       const template = (await readScopeTemplate(orgId, branchId, templateId));
       const workflow = visitWorkflowFromTemplate(template, event);
-      if (workflow) return workflow;
+      if (workflow) return await withVisitWords(orgId, branchId, workflow);
     } catch { /* a deleted historical template cannot configure a visit */ }
   }
   // No board has one: the platform's (config library visit_workflow, production and sales), chosen by the visit.
-  return platformVisitWorkflow(event, libraryEntries<LibraryVisitWorkflow>(VISIT_WORKFLOW_KIND), candidateIds);
+  return await withVisitWords(orgId, branchId, platformVisitWorkflow(event, libraryEntries<LibraryVisitWorkflow>(VISIT_WORKFLOW_KIND), candidateIds));
 }
 
 /**
@@ -1679,7 +1690,7 @@ async function crewVisitView(orgId: string, projectId: string, assigned: Awaited
 
 function visitMessage(template: unknown, project: JsonObject, actor: CrewActor, values: JsonObject = {}) {
   const contact = projectPrimaryContact(project);
-  return cleanText(template || "We are on our way to your appointment.")
+  return cleanText(template)
     .replaceAll("{{customer.name}}", contact.name || "there")
     .replaceAll("{{customer.phone}}", contact.phone || "")
     .replaceAll("{{project.address}}", projectAddress(project))
@@ -2170,7 +2181,9 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const notify = asObject(action.notify);
     const skipNotification = body.skip_notification === true || body.skipNotification === true;
     const etaMinutes = Math.max(5, Math.min(240, Math.round(Number(body.eta_minutes || body.etaMinutes || asObject(asObject(currentView.integrations).visit_context).estimated_eta_minutes || 20))));
-    if (cleanText(notify.channel) === "sms" && !skipNotification) {
+    if (cleanText(notify.channel) === "sms" && !skipNotification && !cleanText(notify.message)) {
+      notification = { requested: false, skipped: true, reason: "no_message", skipped_at: now, eta_minutes: etaMinutes };
+    } else if (cleanText(notify.channel) === "sms" && !skipNotification) {
       const text = visitMessage(notify.message, asObject(assigned.project), actor, { arrival_eta:`about ${etaMinutes} minutes` });
       try {
         const sent = await sendProjectSms(orgId, cleanText(projectDataValue.branch_id || "default") || "default", projectId, {
@@ -2188,7 +2201,9 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
           message_id: cleanText(asObject(sent).id || asObject(asObject(sent).message).id)
         };
       } catch (error) {
-        throw badRequest("visit_notification_failed", cleanText((error as Error)?.message || "The customer notification could not be sent."));
+        // Someone who opted out of texts does not hold up the visit.
+        if ((error as { code?: string })?.code === "sms_opted_out") notification = { requested: true, sent: false, skipped: true, reason: "sms_opted_out", skipped_at: now, eta_minutes: etaMinutes };
+        else throw badRequest("visit_notification_failed", cleanText((error as Error)?.message || "The customer notification could not be sent."));
       }
     } else if (cleanText(notify.channel) === "sms" && skipNotification) {
       notification = { requested: false, skipped: true, skipped_at: now, eta_minutes: etaMinutes };

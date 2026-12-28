@@ -594,6 +594,22 @@ the next set loads the app's last one stays, so nothing blinks. A state without
 a set falls back, so write one only where the questions differ. Payroll is the
 example ([Payroll app](payroll-app.md#the-assistant)).
 
+**Questions that depend on what is there (GP-748).** Two optional conditions on a question, both the one condition
+contract (`work/conditions.ts`):
+
+- `when` is what is **open on the screen**, decided in the page and looked at again on `fm:assistant-context:updated`
+  or a route change. Its fields are the open app's own values (`Portal.assistantContext`'s `detail`), flat, beside
+  `app`, `tab`, `subtab` and `surface`: `{ "conversation_channel": ["sms", "email"] }`, or `{ "conversation_id": "" }`
+  for nothing open. Any app can use it for what it tells the assistant; the same questions are never drawn again.
+- `eligibility` is what the organization **has and the person may do**, decided on the server like a step's:
+  `capabilities`, `permissions`, and a `when` over the chooser's facts or facts an app registers with
+  `registerGuidedFacts(name, read)` (`sources.ts`). `comms` gives `texts`, `calls`, `email`, `chat` and `calling`, each
+  `off`, `ready` or what is left to do (`setup`, `pending`, `attention`). Such facts are read only when a question on the
+  tab names them. The page never receives `eligibility`.
+
+An entry holds up to 40 questions; at most 8 may be without a `when`, and at most 8 show at once. Where a sub-tab's set
+has nothing that fits, its app's set is tried.
+
 ## Checklists: setup and tour
 
 Library entries `guided_experience/checklists.setup`, `checklists.punchlist_tutorial`, `checklists.tab_tutorial` and `guided_tab_faqs/project.checklists`:

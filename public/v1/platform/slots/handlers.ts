@@ -32,7 +32,7 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "money.settings", app: "project.money", description: "Open the project's financial settings.", bundle: "libraries/apps/money/project.js" },
   // communications.header.end and comms.conversation.header.end (libraries/apps/comms/kit.js, GP-745).
   { id: "comms.new_message", app: "portal.chat", description: "Start a new message or call: input { channel: email | sms | call }. Shown for the channels this person has.", bundle: "libraries/apps/comms/kit.js" },
-  { id: "comms.app_settings", app: "portal.chat", description: "Open Communications settings (phone setup, call scripts, app layout).", bundle: "libraries/apps/comms/kit.js" },
+  { id: "comms.app_settings", app: "portal.chat", description: "Open Communications settings (phone setup, call scripts, app layout).", bundle: "libraries/apps/chat/app.js" },
   { id: "comms.call_back", app: "portal.chat", description: "Call the person this conversation is with.", bundle: "libraries/apps/comms/kit.js" },
   { id: "comms.workflow", app: "portal.chat", description: "Change the open conversation: input { action: assign | unassign | resolve | reopen | snooze | unsnooze }.", bundle: "libraries/apps/comms/kit.js" },
   { id: "comms.open_project", app: "portal.chat", description: "Open the project this conversation is about.", bundle: "libraries/apps/comms/kit.js" },
@@ -46,6 +46,11 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "contacts.new", app: "portal.contacts", description: "Open a blank contact; it is created on its first save.", bundle: "libraries/apps/contacts/app.js" },
   // crm.view.header (libraries/apps/crm/app.js, GP-718).
   { id: "crm.new_contact", app: "portal.crm", description: "Open a blank contact (the contact window, as My Contacts' New contact); it is created on its first save and a view of contacts shows it.", bundle: "libraries/apps/crm/app.js" },
+  // comms.lists.toolbar (libraries/apps/comms/workspace.js, GP-749): they act on the call list on screen.
+  { id: "comms.list_start", app: "portal.chat", description: "Start calling the people in the call list on screen, in the chosen dialing mode (Next once one has been called, Pause while it dials by itself).", bundle: "libraries/apps/comms/workspace.js" },
+  { id: "comms.list_mode", app: "portal.chat", description: "Choose how a call list is dialed: one by one, automatically or several at once (shown when FirstMate calling is on and set up).", bundle: "libraries/apps/comms/workspace.js" },
+  { id: "comms.list_add_person", app: "portal.chat", description: "Add a person to the call list on screen.", bundle: "libraries/apps/comms/workspace.js" },
+  { id: "comms.list_edit", app: "portal.chat", description: "Change the call list's name, departments, people and rules, or delete it (shown to people who manage call lists).", bundle: "libraries/apps/comms/workspace.js" },
   // payroll.header.end (libraries/apps/payroll/app.js, GP-743).
   { id: "payroll.attention", app: "portal.payroll", description: "Open the list of what needs a person before people are paid; its badge is how many there are.", bundle: "libraries/apps/payroll/app.js" },
   { id: "payroll.export", app: "portal.payroll", description: "Export what Payroll shows: Gusto, QuickBooks, CSV, PDF and the organization's own reports.", bundle: "libraries/apps/payroll/app.js" },

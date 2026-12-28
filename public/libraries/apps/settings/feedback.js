@@ -806,7 +806,7 @@
           editor = `<div class="fb-grid2"><div class="fb-field"><label>${th('m_f2b1764fc05842', 'Headline')}</label><input type="text" data-fb-set="messages.portal_title" data-fb-input="portal_title" value="${esc(text(messageState.portal_title, 'How did we do?'))}">${tags('portal_title')}</div><div class="fb-field"><label>${th('m_f709f2734ba4ad', 'Button label')}</label><input type="text" data-fb-set="messages.portal_cta" value="${esc(text(messageState.portal_cta, 'Leave feedback'))}"></div></div>
             <div class="fb-field"><label>${th('m_dd88bd427da29a', 'Supporting message')}</label><textarea rows="3" data-fb-set="messages.portal_body" data-fb-input="portal_body">${esc(text(messageState.portal_body, 'Tell us how everything went — it only takes a few seconds.'))}</textarea>${tags('portal_body')}</div>`;
         } else if (on) {
-          editor = `<div class="fb-field"><label>${th('m_a16cfd85cfd122', 'Message')}</label><textarea rows="6" data-fb-set="messages.sms_text" data-fb-input="sms">${esc(messageState.sms_text)}</textarea>${tags('sms')}</div>`;
+          editor = `<div class="fb-field"><label>${th('m_a16cfd85cfd122', 'Message')}</label><textarea rows="6" data-fb-set="messages.sms_text" data-fb-input="sms" placeholder="${esc(t('text_unwritten', 'Write your text. Nothing is sent until you do.'))}">${esc(messageState.sms_text)}</textarea>${tags('sms')}</div>`;
         }
         body = `<div class="fb-channel-row"><b>${esc(sendBy[active])}</b>${toggle}</div>${editor}`;
       }
@@ -1147,8 +1147,8 @@
         </div>`;
         else screen = `<div class="fb-sms-thread">
           <div class="fb-sms-from">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_12629ab4bb91ce",`${v0} &middot; TEXT MESSAGE`,{v0}) ?? `${v0} &middot; TEXT MESSAGE`)(esc(theme.name.toUpperCase()))}</div>
-          <button type="button" class="fb-pv-open fb-sms-bubble" data-fb-pv-open>${previewMessageHtml(text(messages().sms_text), 'fb-sms-link')}</button>
-          <div class="fb-sms-time">${(globalThis.PlatformLanguage?.htmlText("settings","m_08395ff7aa8e3a","Delivered") ?? "Delivered")}</div>
+          <button type="button" class="fb-pv-open fb-sms-bubble" data-fb-pv-open>${text(messages().sms_text) ? previewMessageHtml(text(messages().sms_text), 'fb-sms-link') : esc(t('text_none', 'No text is written yet, so none is sent.'))}</button>
+          ${text(messages().sms_text) ? `<div class="fb-sms-time">${(globalThis.PlatformLanguage?.htmlText("settings","m_08395ff7aa8e3a","Delivered") ?? "Delivered")}</div>` : ''}
         </div>`;
       } else if (step === 'rating') {
         screen = `${brand}<div class="fb-pv-card">

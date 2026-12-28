@@ -7,6 +7,9 @@ import test from 'node:test';
 import { chromium } from 'playwright-core';
 
 const source = await readFile(new URL('../../libraries/flows/agentic-sms-widgets.js', import.meta.url), 'utf8');
+// What the server says goes to the carriers (messaging/registration_agreement.ts), as it stands for a business that also sends offers.
+const AGREEMENT = JSON.parse(await readFile(new URL('./fixtures/sms-agreement.json', import.meta.url), 'utf8'));
+const shared = await readFile(new URL('../../libraries/flows/sms-agreement.js', import.meta.url), 'utf8');
 const SHOTS = process.env.SMS_WIDGET_SHOTS || '';
 const status = () => ({
   on:true, simulated:true, state:'draft', registration_id:'reg_1',
@@ -15,7 +18,7 @@ const status = () => ({
   from_company:[], number:{ primary:null, additional:[], can_add:false },
   plan:{ current:null, plans:[{ id:'p1', name:'Texting', description:'For a small team.', highlights:['1,000 texts'], price:'$29.00', cents:2900 }, { id:'p2', name:'Texting Plus', description:'For a busy office.', highlights:['5,000 texts', 'Extra numbers'], price:'$79.00', cents:7900 }], can_manage:true, card_on_file:false },
   review:{ steps:[{ id:'business', label:'Business check', state:'todo' }, { id:'carriers', label:'Carrier review', state:'todo' }, { id:'number', label:'Number ready to text', state:'todo' }], trouble:null, submitted_at:'', code:{ needed:false } },
-  attestation:'I confirm customers agree before we text them.', agreed:false
+  agreement:structuredClone(AGREEMENT)
 });
 
 async function page(browser, width = 900, height = 900){
@@ -40,6 +43,7 @@ async function page(browser, width = 900, height = 900){
         if (path === '/available-numbers') return { numbers:[{ phone_number:'+15125550100', locality:'Austin', region:'TX' }, { phone_number:'+15125550101', locality:'Round Rock', region:'TX' }] };
         if (options.body?.brand?.ein) { window.setup.values.tax_id_last4 = options.body.brand.ein.slice(-4); done('business'); }
         if (path === '/select-number') { window.setup.number.primary = { number:options.body.phone_number, display:'', place:'Austin, TX', reserved:true }; done('number'); }
+        if (path === '/agreement') { if (options.body.hash !== window.setup.agreement.hash) throw new Error('The registration changed since this page showed it.'); window.setup.agreement.agreed = { user_id:'user_1', agreed_at:'2026-12-28T10:00:00Z' }; }
         if (path === '/submit-brand') window.setup.review.steps[0].state = 'done';
         if (path === '/submit-campaign') { window.setup.state = 'submitted'; window.setup.review.steps[1].state = 'pending'; window.setup.review.submitted_at = '2026-12-18T10:00:00Z'; }
         return { ok:true, profile:{ brand_status:'VERIFIED' } };
@@ -50,7 +54,7 @@ async function page(browser, width = 900, height = 900){
       window.handle = window.FirstMateAgenticSmsWidgets.sources.sms.mount(host, { orgId:'org_1', widget:{ id:`sms_${section}`, config:{ section } }, render, say:(message) => window.said.push(message), open:(id) => window.opened.push(id) });
     };
   }, status());
-  await view.addScriptTag({ content:source });
+  await view.addScriptTag({ content:shared }); await view.addScriptTag({ content:source });
   const shot = async (name) => { if (!SHOTS) return; await mkdir(SHOTS, { recursive:true }); await view.waitForTimeout(150); await view.screenshot({ path:`${SHOTS}/${name}-${width}.png`, fullPage:true }); };
   return { view, errors, shot };
 }
@@ -116,19 +120,33 @@ test('the agentic SMS setup widgets: answers, the tax ID, a number, and submitti
 
     await show(view, 'review'); await shot('review');
     assert.ok(await view.isDisabled('[data-do=submit]'));
-    // What the agreement speaks of is on the page: how customers agree, and the two pages.
-    assert.match(await view.innerText('[data-process]'), /Customers agree in person\./);
+    // GP-747: every word that goes to the carriers is on the page above the one checkbox that agrees to it.
+    const listed = await view.innerText('[data-sms-agreement]');
+    for (const item of AGREEMENT.items.filter((entry) => entry.kind !== 'link')) assert.ok(listed.includes(item.text), `${item.id} is shown`);
     assert.equal(await view.locator('[data-section=review] a[target=_blank]').count(), 2);
+    assert.equal(await view.locator('[data-section=review] input[type=checkbox]').count(), 1);
+    await view.check('[data-agree]');
+    // Something changed after the box was ticked (the agent saved it, or another window): it is read and ticked again.
+    await view.evaluate(() => { window.setup.agreement.hash = 'changed'; });
+    await view.click('[data-do=submit]');
+    await view.waitForFunction(() => /changed/.test(document.querySelector('.fmasms-error')?.textContent || ''));
+    assert.equal(await view.isChecked('[data-agree]'), false);
+    assert.equal((await view.evaluate(() => window.calls)).some(([name]) => /submit/.test(name)), false, 'nothing went out');
     await view.check('[data-agree]');
     await view.evaluate(() => { window.calls = []; });
     await view.click('[data-do=submit]');
     await view.waitForFunction(() => window.opened.includes('sms_status'));
-    assert.deepEqual((await view.evaluate(() => window.calls)).map(([name]) => name), ['PATCH ', 'POST /submit-brand', 'POST /refresh-status', 'POST /submit-campaign', 'comms.setup.start']);
+    assert.deepEqual((await view.evaluate(() => window.calls)).map(([name]) => name), ['POST /agreement', 'PATCH ', 'POST /submit-brand', 'POST /refresh-status', 'POST /submit-campaign', 'comms.setup.start']);
     await show(view, 'status'); await shot('status');
     assert.equal(await view.locator('[data-state=pending]').count(), 1);
     await show(view, 'contact');
     assert.equal(await view.locator('[data-do=save]').count(), 0, 'with the carriers nothing is changed');
 
+    // Turned down for good: a new registration is agreed to again, with its fee, before it is sent.
+    await view.evaluate(() => { window.setup.state = 'attention'; window.setup.review.steps[1].state = 'attention'; window.setup.review.trouble = { kind:'replace' }; });
+    await show(view, 'status'); await shot('status-replace');
+    assert.ok(await view.isDisabled('[data-do=replace]'));
+    assert.match(await view.innerText('.fmsa-agree'), /fee for a new registration/);
     // Turned down: one thing to do, said.
     await view.evaluate(() => { window.setup.state = 'attention'; window.setup.review.steps[1].state = 'attention'; window.setup.review.trouble = { kind:'appeal' }; });
     await show(view, 'status'); await shot('status-appeal');
@@ -150,6 +168,8 @@ test('the agentic SMS setup widgets: answers, the tax ID, a number, and submitti
     // A phone: nothing wider than the screen.
     const phone = await page(browser, 390, 800);
     for (const section of ['kind', 'business', 'brand', 'contact', 'address', 'program', 'consent', 'wording', 'number', 'plan', 'review', 'status']) {
+      // Ready to submit: everything that goes to the carriers is on the page.
+      if (section === 'review') await phone.view.evaluate(() => { for (const piece of window.setup.pieces) { piece.state = 'done'; piece.missing = []; } });
       await show(phone.view, section); await phone.shot(section);
       assert.ok(await phone.view.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${section} fits a phone`);
     }

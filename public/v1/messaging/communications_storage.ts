@@ -68,7 +68,7 @@ export function getCommunicationsDatabase(): SqlStore {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   if (database) throw new Error("Close communications storage before changing its directory.");
-  database = openSqlStore({ id: "communications", filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "communications", schemaVersion: 2, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -314,6 +314,20 @@ async function initializeSchema(db: SqlStore) {
     );
     CREATE INDEX IF NOT EXISTS communication_sms_consent_events_phone_idx
       ON communication_sms_consent_events(organization_id, phone_number, occurred_at DESC);
+
+    -- The opt-out line on the first text to a number (messaging/opt_out.ts): which message carries it, and whether it
+    -- has gone out. One row per business and number, so it is added once however many texts are sent at once.
+    CREATE TABLE IF NOT EXISTS communication_sms_first_notices (
+      organization_id TEXT NOT NULL,
+      phone_number TEXT NOT NULL,
+      message_id TEXT NOT NULL,
+      state TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (organization_id, phone_number)
+    );
+    CREATE INDEX IF NOT EXISTS communication_deliveries_recipient_idx
+      ON communication_deliveries(organization_id, recipient_address, created_at);
 
     CREATE TABLE IF NOT EXISTS communication_usage_events (
       id TEXT PRIMARY KEY,
@@ -564,6 +578,14 @@ export async function listInboxConversationRecords(organizationId: string, optio
   const outer = [`${channelSql} <> ''`];
   const channel = cleanText(options.channel);
   if (channel) { outer.push(`${channelSql} = ?`); params.push(channel); }
+  // The channels this person may read (comms/channels.ts): filtered here, so a page is never spent on rows they cannot see.
+  if (Array.isArray(options.channels)) {
+    const channels = options.channels.map(cleanText).filter(Boolean);
+    if (!channels.length) return [];
+    outer.push(`${channelSql} IN (${channels.map(() => "?").join(", ")})`);
+    params.push(...channels);
+    if (options.webchat_projects_only === true) outer.push(`(${channelSql} <> 'webchat' OR COALESCE(q.project_id, '') <> '')`);
+  }
   const status = cleanText(options.status);
   if (status) { outer.push(`${flow.status} = ?`); params.push(status); }
   const now = cleanText(options.now) || nowIso();
@@ -669,6 +691,11 @@ export async function readMessageRecord(organizationId: string, messageId: strin
   return messageFromRow(row);
 }
 
+export async function findMessageByIdempotencyKey(organizationId: string, idempotencyKey: string) {
+  const row = await getCommunicationsDatabase().prepare("SELECT * FROM communication_messages WHERE organization_id = ? AND idempotency_key = ?").get(organizationId, idempotencyKey);
+  return row ? messageFromRow(row) : null;
+}
+
 export async function listMessageRecords(organizationId: string, options: CommunicationsJson = {}) {
   const conditions = ["organization_id = ?"];
   const params: SQLInputValue[] = [organizationId];
@@ -707,6 +734,13 @@ export async function updateMessageRecord(organizationId: string, messageId: str
   return (await readMessageRecord(organizationId, messageId));
 
   }, organizationId));
+}
+
+/** The words of a text that has not gone out yet: only the opt-out line changes them (messaging/opt_out.ts). */
+export async function updateMessageText(organizationId: string, messageId: string, text: string, metadata: CommunicationsJson) {
+  await getCommunicationsDatabase().prepare("UPDATE communication_messages SET text_body = ?, metadata_json = ?, updated_at = ? WHERE organization_id = ? AND id = ?")
+    .run(text, json(metadata), nowIso(), organizationId, messageId);
+  return await readMessageRecord(organizationId, messageId);
 }
 
 export async function touchConversationForMessage(organizationId: string, conversationId: string, happenedAt: string) {
@@ -790,7 +824,9 @@ export async function updateDeliveryRecord(organizationId: string, deliveryId: s
       Object.prototype.hasOwnProperty.call(patch, "last_reconciled_at") ? cleanText(patch.last_reconciled_at) || null : cleanText(current.last_reconciled_at) || null,
       now, organizationId, deliveryId
     ));
-  return (await readDeliveryRecord(organizationId, deliveryId));
+  const saved = (await readDeliveryRecord(organizationId, deliveryId));
+  await settleFirstNotice(saved);
+  return saved;
 
   }, organizationId));
 }
@@ -1014,7 +1050,8 @@ export async function suppressPendingSmsDeliveries(organizationId: string, phone
     const cancelProviderSchedule = cleanText(delivery.status) === "scheduled" && Boolean(cleanText(delivery.provider_message_id));
     (await db.prepare(`UPDATE communication_deliveries SET status = ?, failed_at = ?, next_attempt_at = NULL,
       lease_owner = '', lease_until = NULL, error_json = ?, updated_at = ? WHERE id = ?`)
-      .run(cancelProviderSchedule ? "cancel_pending" : "failed", cancelProviderSchedule ? null : occurredAt, json({ code: "recipient_opted_out", message: "Recipient opted out before scheduled delivery." }), occurredAt, cleanText(delivery.id)));
+      .run(cancelProviderSchedule ? "cancel_pending" : "failed", cancelProviderSchedule ? null : occurredAt, json({ code: "sms_opted_out", message: "This person opted out of texts before it was sent." }), occurredAt, cleanText(delivery.id)));
+    await settleFirstNotice({ ...delivery, status: cancelProviderSchedule ? "cancel_pending" : "failed" });
   }
   return rows.map(deliveryFromRow);
 
@@ -1147,6 +1184,7 @@ export async function recoverExpiredSmsDeliveryLeases() {
             now,
             cleanText(delivery.id)
           ));
+        if (!wasCancelling) await settleFirstNotice({ ...delivery, status: "submission_unknown" });
       }
       return rows;
     }, organizationId));
@@ -1285,6 +1323,9 @@ export async function upsertSmsConsent(input: CommunicationsJson) {
   const phoneNumber = cleanText(input.phone_number);
   const evidence = asObject(input.evidence);
   const eventKey = cleanText(input.event_key || evidence.provider_event_id || `${cleanText(input.source)}:${cleanText(input.consent_id)}:${now}:${status}`);
+  // Someone who texted STOP (or whom the provider blocks for it) comes back only by texting START: Telnyx keeps
+  // blocking them until then, whatever a form or a person here records. The attempt still goes in the consent events.
+  const customerStopped = "(communication_sms_consents.status = 'opted_out' AND communication_sms_consents.source IN ('inbound_stop', 'telnyx_provider_block'))";
   return (await withCommunicationsTransaction(async () => {
     const eventId = `consent_event_${randomUUID().replace(/-/g, "")}`;
     const inserted = (await db.prepare(`INSERT INTO communication_sms_consent_events (
@@ -1300,13 +1341,14 @@ export async function upsertSmsConsent(input: CommunicationsJson) {
       status = excluded.status,
       consent_id = CASE WHEN excluded.consent_id <> '' THEN excluded.consent_id ELSE communication_sms_consents.consent_id END,
       contact_id = CASE WHEN excluded.contact_id <> '' THEN excluded.contact_id ELSE communication_sms_consents.contact_id END,
-      source = excluded.source,
-      evidence_json = excluded.evidence_json,
+      source = CASE WHEN ${customerStopped} AND excluded.status = 'opted_out' THEN communication_sms_consents.source ELSE excluded.source END,
+      evidence_json = CASE WHEN ${customerStopped} AND excluded.status = 'opted_out' THEN communication_sms_consents.evidence_json ELSE excluded.evidence_json END,
       opted_in_at = CASE WHEN excluded.status = 'opted_in' THEN excluded.updated_at ELSE communication_sms_consents.opted_in_at END,
-      opted_out_at = CASE WHEN excluded.status = 'opted_out' THEN excluded.updated_at ELSE communication_sms_consents.opted_out_at END,
+      opted_out_at = CASE WHEN excluded.status = 'opted_out' AND communication_sms_consents.status <> 'opted_out' THEN excluded.updated_at ELSE communication_sms_consents.opted_out_at END,
       updated_at = excluded.updated_at
-    WHERE excluded.updated_at > communication_sms_consents.updated_at
-      OR (excluded.updated_at = communication_sms_consents.updated_at AND excluded.status = 'opted_out' AND communication_sms_consents.status <> 'opted_out')`)
+    WHERE (excluded.updated_at > communication_sms_consents.updated_at
+      OR (excluded.updated_at = communication_sms_consents.updated_at AND excluded.status = 'opted_out' AND communication_sms_consents.status <> 'opted_out'))
+      AND NOT (${customerStopped} AND excluded.status = 'opted_in' AND excluded.source <> 'inbound_start')`)
       .run(
         organizationId, phoneNumber, status, cleanText(input.consent_id), cleanText(input.contact_id),
         cleanText(input.source), json(evidence), status === "opted_in" ? now : null, status === "opted_out" ? now : null, now, now
@@ -1336,6 +1378,70 @@ export async function readSmsConsent(organizationId: string, phoneNumber: string
   if (!row) return null;
   const value = asObject(row);
   return { ...value, evidence: parseJson(value.evidence_json) };
+}
+
+export async function readSmsConsentsFor(organizationId: string, phoneNumbers: string[]) {
+  const found = new Map<string, CommunicationsJson>();
+  for (let start = 0; start < phoneNumbers.length; start += 200) {
+    const chunk = phoneNumbers.slice(start, start + 200);
+    for (const row of await getCommunicationsDatabase().prepare(`SELECT * FROM communication_sms_consents WHERE organization_id = ? AND phone_number IN (${chunk.map(() => "?").join(", ")})`).all(organizationId, ...chunk)) {
+      const value = asObject(row);
+      found.set(cleanText(value.phone_number), { ...value, evidence: parseJson(value.evidence_json) });
+    }
+  }
+  return found;
+}
+
+// ---- The opt-out line on a first text. The rules are in messaging/opt_out.ts; these are its rows.
+
+/** `claimed`: in a message that has not gone out. `sending`: being handed to the provider. `sent`: it went out. */
+export type FirstNoticeState = "claimed" | "sending" | "sent";
+
+/**
+ * Who already has it, by number. A number with no row counts as `sent` when an earlier text to it went out: those were
+ * sent before the line existed, so the next text is not their first.
+ */
+export async function readFirstNotices(organizationId: string, phoneNumbers: string[]) {
+  const db = getCommunicationsDatabase(), found = new Map<string, { message_id: string; state: FirstNoticeState }>();
+  for (let start = 0; start < phoneNumbers.length; start += 200) {
+    const chunk = phoneNumbers.slice(start, start + 200), marks = (values: string[]) => values.map(() => "?").join(", ");
+    for (const row of (await db.prepare(`SELECT * FROM communication_sms_first_notices WHERE organization_id = ? AND phone_number IN (${marks(chunk)})`).all(organizationId, ...chunk)).map(asObject)) {
+      found.set(cleanText(row.phone_number), { message_id: cleanText(row.message_id), state: cleanText(row.state) as FirstNoticeState });
+    }
+    const rest = chunk.filter((phoneNumber) => !found.has(phoneNumber));
+    if (!rest.length) continue;
+    for (const row of (await db.prepare(`SELECT DISTINCT recipient_address FROM communication_deliveries WHERE organization_id = ? AND channel = 'sms'
+      AND recipient_address IN (${marks(rest)}) AND provider_message_id <> '' AND status IN ('queued', 'sent', 'delivered', 'delivery_unconfirmed')`).all(organizationId, ...rest)).map(asObject)) {
+      found.set(cleanText(row.recipient_address), { message_id: "", state: "sent" });
+    }
+  }
+  return found;
+}
+
+export async function writeFirstNotice(organizationId: string, phoneNumber: string, messageId: string, state: FirstNoticeState) {
+  const now = nowIso();
+  await getCommunicationsDatabase().prepare(`INSERT INTO communication_sms_first_notices (organization_id, phone_number, message_id, state, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(organization_id, phone_number) DO UPDATE SET message_id = excluded.message_id, state = excluded.state, updated_at = excluded.updated_at`)
+    .run(organizationId, phoneNumber, messageId, state, now, now);
+}
+
+/**
+ * Keeps the row true to what happened to the text that carries the line. Every delivery write passes here. Went out:
+ * `sent`. Never went out or did not arrive: the row goes, and the next text carries the line. Still waiting (a retry,
+ * a pause, an unknown outcome): `claimed`, so a text that goes out sooner takes the line over.
+ */
+async function settleFirstNotice(delivery: CommunicationsJson) {
+  if (cleanText(delivery.channel) !== "sms") return;
+  const status = cleanText(delivery.status), accepted = Boolean(cleanText(delivery.provider_message_id));
+  const at = [cleanText(delivery.organization_id), cleanText(delivery.recipient_address), cleanText(delivery.message_id)] as const;
+  const db = getCommunicationsDatabase(), where = "organization_id = ? AND phone_number = ? AND message_id = ?";
+  if (["failed", "cancel_pending", "cancelling", "cancel_failed"].includes(status)) {
+    await db.prepare(`DELETE FROM communication_sms_first_notices WHERE ${where}`).run(...at);
+    return;
+  }
+  const state: FirstNoticeState | "" = accepted || ["sent", "delivered", "delivery_unconfirmed"].includes(status) ? "sent"
+    : ["queued", "scheduled", "retry_pending", "group_pending", "submission_unknown"].includes(status) ? "claimed" : "";
+  if (state) await db.prepare(`UPDATE communication_sms_first_notices SET state = ?, updated_at = ? WHERE ${where} AND state <> ?`).run(state, nowIso(), ...at, state);
 }
 
 export async function listSmsConsents(organizationId: string, status = "", limitValue: unknown = 100): Promise<CommunicationsJson[]> {
@@ -1428,6 +1534,7 @@ export async function suspendOrganizationSmsDeliveries(organizationId: string, r
       (await db.prepare(`UPDATE communication_deliveries SET status = ?, failed_at = ?, next_attempt_at = NULL,
         lease_owner = '', lease_until = NULL, error_json = ?, updated_at = ? WHERE id = ?`)
         .run(cancelProviderSchedule ? "cancel_pending" : "failed", cancelProviderSchedule ? null : now, json({ code: reason, message }), now, cleanText(delivery.id)));
+      await settleFirstNotice({ ...delivery, status: cancelProviderSchedule ? "cancel_pending" : "failed" });
     }
     return rows;
   }, organizationId));

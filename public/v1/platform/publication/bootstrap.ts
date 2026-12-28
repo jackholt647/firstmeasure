@@ -72,6 +72,7 @@ import { registerCrewJobLayoutPublication } from "../overview/crew-job.js";
 import { registerVisitWorkflowPublication } from "../overview/visit-workflow.js";
 import { registerFlowRunPublication } from "../../flows/publication.js";
 import { registerListMessagingPublication } from "../../comms/list-messaging-publication.js";
+import { registerCommsAgentPublication } from "../../comms/agent-publication.js";
 
 import { assertExposureClassified } from "./exposure.js";
 import { listActions } from "./actions.js";
@@ -102,6 +103,7 @@ export function initializePublication() {
   registerGroupMmsPublication();
   registerConferencePublication();
   registerDomainActions();
+  registerCommsAgentPublication();
   registerPayrollPublication();
   registerAssigneeTrackingPublication();
   registerTodoPublication();

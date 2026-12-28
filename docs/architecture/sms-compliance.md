@@ -1,0 +1,76 @@
+# Texting compliance
+
+What FirstMate does so that a business's texts are allowed, and what Telnyx does. Built in GP-747 (part of GP-745).
+
+## Who does what
+
+| | Telnyx | FirstMate |
+|---|---|---|
+| STOP, START, HELP | Replies by itself, with the words we registered (`autoresp_configs`), when the keyword is the whole message | Recognises the same words, plus plain ones ("please stop texting me"), and keeps its own list |
+| A number that texted STOP | Blocks it for the whole messaging profile (error 40300) | Refuses every text to it before anything reaches Telnyx |
+| "Reply STOP to opt out." on a first text | Nothing: no Telnyx page says it adds any | Adds it, once per number and business |
+| What the business agreed to | Takes the registration as sent | Shows all of it, stores the agreement, refuses to submit without it |
+
+Read on 2026-12-28: [Advanced opt-in/out](https://developers.telnyx.com/docs/messaging/messages/advanced-opt-in-out),
+[opt-out keywords](https://support.telnyx.com/en/articles/1270091-sms-opt-out-keywords-and-stop-words),
+[10DLC keywords and confirmation messages](https://support.telnyx.com/en/articles/10645338-10dlc-keywords-and-confirmation-messages).
+Toll-free numbers also have a carrier-level opt-out; what happens in a group text is not documented.
+
+## Opting out
+
+`messaging/opt_out.ts` is the only place that decides it. The list is `communication_sms_consents`
+(status `opted_out`); calls have their own do-not-call list, because STOP is about texts only.
+
+- Every text goes through `sendCommunication`, then the delivery worker. Both ask `opt_out.ts`, in every delivery mode.
+  A refusal is always `sms_opted_out`; an automation skips the person and records that code as the reason. Never send a
+  text another way.
+- An inbound STOP also stops texts already waiting for that number. START, texted by the customer, is the only way back:
+  staff turning it on themselves gets `sms_start_required`.
+- Every conversation carries `sms_status` (`state`, `changed_at`, `source`, `first_text_notice`, `can_text`,
+  `opted_out_numbers`), and `GET /v1/messaging/organizations/:orgId/sms/status?phone_number=` answers the same for a
+  number nobody has texted yet. The inbound message carries `metadata.keyword`.
+
+## The first text
+
+The first text that goes out to a number ends with `FIRST_TEXT_NOTICE`, whoever or whatever sent it, unless it already
+says STOP. The claim is one row per business and number, written in the transaction that saves the message, so two texts
+at once, a retry and a group text add it once. The message's `text` is exactly what the customer received, and
+`metadata.appended_notice` is the part that was added. It counts towards the length: past 1600 characters the text is
+refused (`sms_text_too_long`), never cut. Numbers texted before this existed count as told.
+
+## No prewritten texts
+
+No default has words that go out in a business's name. An editor with nothing written says no text goes out, and
+nothing goes out until the business writes one. The assistant drafts a text only when asked.
+
+- A new default, template, flow or automation that texts a customer ships with an empty body. Placeholders in the editor
+  may show an example; they are never saved or sent. `tests/sms-own-words.test.ts` checks the shipped defaults.
+- `messaging/own_words.ts` resolves what a sender texts: what the business saved (saved empty means no text); otherwise
+  the old default, only for a business that was already texting it; otherwise nothing, recorded as `no_message`.
+- A document is texted with the message the person wrote when sending it. Without one only the email goes, and the send
+  answers `no_message` for that number.
+- The registration's example texts and the START, STOP and HELP replies stay, because the carriers require them: they are
+  shown and agreed to.
+
+## The agreement
+
+`messaging/registration_agreement.ts` writes the document of everything a registration sends that FirstMate filled in:
+what they text about, how customers agree, the consent wording, the example texts, the three replies, the first-text
+line, the two pages, and the carriers' yes and no questions. It has a version and a hash of all of it.
+
+- Both setups draw that document with `libraries/flows/sms-agreement.js`, above one checkbox. Never list the words again
+  in a setup's own code: what is not in the document was not agreed to.
+- `POST …/compliance-profiles/:id/agreement { hash, agreed: true }` stores the document itself, who agreed, when and from
+  where, on the registration and as an event. A hash that is not the current one is refused
+  (`sms_agreement_changed`), so nobody agrees to words they did not see.
+- `submit-brand` and `submit-campaign` are refused without it (`sms_agreement_required`), also when an answer changed
+  afterwards. A campaign that follows by itself after a business submitted before agreements existed still goes.
+- A field added to what is sent to the carriers is added to the document. Changing its shape or its wording is a new
+  `SMS_AGREEMENT_VERSION`.
+
+## Tests
+
+In `public/v1`: `tests/sms-opt-out.test.ts`, `tests/sms-own-words.test.ts`, `tests/sms-setup.test.ts`,
+`tests/messaging-api.test.ts`, `tests/telnyx-webhook-state.test.ts`, `tests/sms-setup-browser.test.mjs`,
+`tests/sms-registration-browser.test.mjs`, `tests/sms-agentic-widgets-browser.test.mjs`; at the root,
+`tests/sms-registration-review-browser.test.mjs`.
