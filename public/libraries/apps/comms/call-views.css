@@ -151,7 +151,7 @@ button.fmcv-row-main:not(:disabled):is(:hover,:focus-visible) .fmcv-go,.is-curre
 .fmcv-skeleton{display:flex;flex-direction:column;gap:14px;padding:16px;animation:fmcv-in .2s ease .12s both}
 .fmcv-skeleton i{height:34px;border-radius:10px;background:var(--cv-chip);animation:fmcv-breathe 1.3s ease-in-out infinite alternate}
 .fmcv-skeleton i:nth-child(2n){width:78%}
-.fmcv-scripts{font-size:16px;line-height:normal;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;overflow:auto}.fmcv-scripts>.fmdx-shell{flex:1;min-height:0}
+.fmcv-scripts{font-size:16px;line-height:normal;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;overflow:auto}.fmcv-scripts>.fmdx-shell{flex:1;min-height:0}.fmcm-scripts-settings{height:100%}.fmcm-scripts-settings.is-editing{height:calc(100% + 40px);margin:-20px -22px}@media(max-width:720px){.fmcm-scripts-settings.is-editing{height:calc(100% + 32px);margin:-16px}}.fmcm-scripts-settings:not(.is-editing) .fmdx-shell{background:transparent}
 
 /* Menus */
 .fmcv-menu{position:fixed;z-index:2147483000;display:flex;flex-direction:column;min-width:190px;max-width:calc(100vw - 16px);max-height:min(60vh,420px);padding:6px;border:1px solid var(--cv-line);border-radius:13px;background:var(--fm-elevated,#fff);color:var(--cv-text);box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));font-size:13.5px;overflow:auto;overscroll-behavior:contain;animation:fmcv-menu-in .16s var(--cv-ease)}

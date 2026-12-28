@@ -137,10 +137,18 @@
     if(phone?.status?.permissions)return canSupervise(phone.status);
     try{return sessionStorage.getItem(managerKey())==='1';}catch{return false;}
   }
+  /** False until the person's phone status has answered: an address may ask for Manager view before that. */
+  function managerSettled(){
+    if(!ui.voiceOn()||phone?.status?.permissions)return true;
+    try{return sessionStorage.getItem(managerKey())!==null;}catch{return false;}
+  }
+  let managerAsked=!managerSettled();
   function noteManager(){
     if(!phone?.status?.permissions)return;
-    const may=canManage();try{sessionStorage.setItem(managerKey(),may?'1':'0');}catch{}
+    const may=canManage(),asked=managerAsked;managerAsked=false;try{sessionStorage.setItem(managerKey(),may?'1':'0');}catch{}
     if(managerKnown!==may){managerKnown=may;window.dispatchEvent(new CustomEvent('fm:comms:manager-changed',{detail:{canManage:may}}));}
+    // An address that asked for Manager view before that was known opens the right view now.
+    const at=route();if(asked&&(at.centerMode==='manager'||at.communicationsView==='manager'))void Portal.navigation?.applyCurrent?.({source:'comms-manager',only:'communications',force:true});
   }
   managerKnown=canManage();
   window.addEventListener('fm:customer-calls:changed',noteManager);window.addEventListener('fm:app-flags:updated',noteManager);
@@ -696,8 +704,8 @@
     const lists={view:'lists',...(entry?{entry}:{})},calls={view:'inbox',inboxView:'calls'};
     if(view==='scripts')return {view:'scripts'};
     if(view==='history')return calls;
-    if(view==='center'||at.tab==='chat.center'||mode)return mode==='manager'&&canManage()?{view:'manager'}:mode==='personal'?calls:lists;
-    if(view==='manager')return canManage()?{view:'manager'}:lists;
+    if(view==='center'||at.tab==='chat.center'||mode)return mode==='manager'&&(canManage()||!managerSettled())?{view:'manager'}:mode==='personal'?calls:lists;
+    if(view==='manager')return canManage()||!managerSettled()?{view:'manager'}:lists;
     if(view==='lists'||entry||at.callQueue)return lists;
     return {view:'inbox'};
   }
