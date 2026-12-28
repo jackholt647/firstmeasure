@@ -26,8 +26,7 @@ for (const [what, id, files, surface] of [
       assert.equal(await seen(page, '#root h2'), false, 'the shell painted before mount is hidden');
     }
     await page.evaluate(([id, surface]) => { void window.FirstMateEmbeddableApps.mount(document.getElementById('root'), id, { surface, orgId:'org_1', project:{ id:'project_1' }, projectId:'project_1', active:true }); }, [id, surface]);
-    await page.waitForFunction(() => document.querySelector('.fm-styles-wait') && !document.querySelector('.fm-styles-wait').getAnimations().length);
-    assert.equal(await seen(page, '.fm-styles-wait'), true, 'loading');
+    await page.waitForFunction(() => document.querySelector('.fm-styles-wait')?.checkVisibility({ visibilityProperty:true, opacityProperty:true })); // loading
     assert.equal(await page.locator('#root').getAttribute('aria-busy'), 'true');
     assert.equal(await seen(page, '#root :is(h1,h2)'), false, 'nothing of the app shows without its styles');
     release('kit.css');
