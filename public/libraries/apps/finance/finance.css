@@ -80,3 +80,19 @@
 .fmf-history time{color:var(--fm-text-3,#667085);font-size:12px;white-space:nowrap}
 .fmf-screen{display:flex;overflow:hidden}
 .fmf-screen>.fms{flex:1;height:100%}
+
+/* ---- Money coming in: records-in.js ---- */
+.fmf-doc{display:flex;align-items:center;gap:4px;min-height:44px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px}
+.fmf-doc>:is(a,button:first-child){display:flex;flex:1;align-items:center;gap:10px;min-width:0;min-height:44px;padding:0 12px;border:0;border-radius:9px;background:none;color:var(--fm-text,#101828);font:inherit;font-weight:600;text-align:start;text-decoration:none;cursor:pointer;transition:background-color .14s ease}
+.fmf-doc>:is(a,button:first-child)>i{color:var(--fm-text-3,#667085)}
+.fmf-doc>:is(a,button:first-child)>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmf-doc>:is(a,button:first-child):hover{background:var(--fm-surface-2,#f9fafb)}
+.fmf-doc>.fms-icon-btn{margin-inline-end:4px}
+.fmf-doc :focus-visible,.fmf-doc>:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-2px}
+.fmf-notice{display:flex;align-items:baseline;gap:10px;color:var(--fm-warning,#b54708)}
+.fmf-notice.danger{color:var(--fm-danger,#b42318)}
+.fmf-notice>span{display:grid;gap:2px;min-width:0}
+.fmf-notice small{color:var(--fm-text-2,#344054);font-size:13px;overflow-wrap:anywhere}
+.fmf-answer{display:grid;gap:8px;justify-items:start}
+.fmf-answer>p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.fmf-answer>.note{color:var(--fm-danger,#b42318);font-weight:600}

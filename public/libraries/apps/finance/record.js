@@ -85,7 +85,7 @@
           const { currency } = record, open_ = num(record.open_cents);
           const top = `<div class="fmf-top" data-key="top"><div class="fmf-sum"><b class="fms-num">${esc(core.amount(record))}</b>${core.stateMark(record)}</div>
             ${markup.facts([open_ && open_ !== num(record.amount_cents) ? fact(t('col_open', 'Open'), money(open_, currency)) : '', fact(t('col_date', 'Date'), record.date ? dateLabel(record.date) : ''), fact(t('col_due', 'Due'), record.due_date ? dateLabel(record.due_date) : ''), fact(t('col_method', 'Method'), record.method ? core.methodWord(record.method) : ''), fact(t('col_category', 'Category'), record.category), fact(t('memo', 'Note'), record.memo),
-              record.project && !ctx.projectId ? fact(t('col_project', 'Project'), record.project.title, `data-open-project="${esc(record.project.id)}"`) : ''])}
+              record.project && !ctx.projectId ? fact(t('col_project', 'Project'), record.project.title, `data-open-project="${esc(record.project.id)}"`) : '', ...(full && part?.facts ? arr(part.facts(full, ctx, markup)) : [])])}
             ${record.quickbooks?.state === 'failed' ? `<div class="fmf-warn">${ui.icon('fa-triangle-exclamation')}<span>${esc(clean(record.quickbooks.message) || t('qb_failed', 'QuickBooks did not take it'))}</span></div>` : ''}</div>`;
           const own = full && part?.body ? part.body(full, ctx, markup) : '';
           const rest = full ? `${part?.lines === false ? '' : section('lines', t('lines', 'Items'), markup.lines(full.lines, currency))}${section('allocations', part?.allocationsTitle?.(record) || t('allocations', 'Payments'), markup.records(full.allocations, currency))}${section('links', t('links', 'Related'), markup.records(full.links, currency))}${section('files', t('files', 'Files'), markup.files(full.files))}${section('history', t('history', 'History'), markup.history(full.history), { folded:folded.history })}` : `<div data-key="wait">${ui.skeleton(4, { lead:false })}</div>`;
@@ -93,7 +93,7 @@
           const list = actions(), shown = [...list.filter((action) => action.primary), ...list.filter((action) => !action.primary)], first = shown.slice(0, 3), more = shown.slice(3);
           foot.hidden = !shown.length;
           ui.patch(foot, `${more.length ? ui.iconButton({ label:t('more', 'More'), icon:'fa-ellipsis', attrs:'data-more aria-haspopup="menu"' }) : ''}<span class="fms-gap"></span>${first.slice().reverse().map((action, at) => ui.button({ label:action.label, icon:action.icon, tone:at === first.length - 1 && action.primary ? 'primary' : clean(action.tone), attrs:`data-run="${esc(action.id)}"`, collapse:at < first.length - 1 })).join('')}`);
-          if (full && part?.mount && !extra) extra = part.mount(root, full, ctx) || {};
+          if (full && part?.mount && !extra) extra = part.mount(root, full, ctx, draw) || {};
         }
         const run = (id_, anchor) => { const full = detail() || { record }; return part.run(id_, full, ctx, anchor); };
         root.addEventListener('click', (event) => {
