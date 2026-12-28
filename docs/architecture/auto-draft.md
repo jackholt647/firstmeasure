@@ -212,6 +212,13 @@ editor's own stickers: four points on the wall's plane in `wallEdits.$surfaces` 
 from that roof. The model looks at the footage and the pictures and answers per numbered wall: material, and openings by distance from the wall's left
 corner seen from outside, height above the ground, width and height in feet. Code clamps, squares and places them. The model never gives coordinates.
 
+**Test properties.** `exterior_tests.ts` keeps copies of finished orders, two projects each. The test copy (`manifest.model_test.kind: "exterior"`) holds
+only pictures, height map and footage; the person's drawing is in a second project (`"exterior_answer"`). They are linked only in the note
+`house-<test copy>` (`facts.answer`), which attempts are never given. An attempt's reader refuses drawings, reports and measurements by name, and no
+attempt can be started on an answer. Both projects always have status `model_test`, so they are in no queue and are never sent or billed.
+The footage is listed in the test copy's manifest just as in a customer's order: `elevation_photos` and `exterior_reference_videos`.
+Make: `POST /admin/model-tests/exteriors`, upload the files, then `.../:id/finish`. Remove both, with the attempts: `.../:id/delete`.
+
 **Blind.** The person's own exterior and measurements of a test property are never given to a model. A roof copy is stripped of walls. The person's roof
 may only be the input when the user picks it, and is labelled as that.
 
