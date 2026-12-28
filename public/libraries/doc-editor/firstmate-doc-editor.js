@@ -12308,6 +12308,16 @@
         document.removeEventListener("pointerdown", onMenuOutside, true);
       }
     }
+    /** Escape closes the menu and nothing under it. From the window's capture: a window the editor is in closes on
+     *  Escape from the document's (portal/scripts/core.js, Portal.modals). */
+    function onMenuEscape(ev) {
+      if (ev.key !== "Escape" || !openMenus.length && !openMenu) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      const anchor = openMenuAnchor;
+      closeMenu();
+      if (anchor && anchor.focus) anchor.focus({ preventScroll: true });
+    }
+    root.addEventListener("keydown", onMenuEscape, true);
     function onMenuOutside(ev) {
       if (openMenus.length && !openMenus.some(function (menu) { return menu.contains(ev.target); })) closeMenu();
     }
@@ -17789,6 +17799,7 @@
       if (state.destroyed) return;
       docProjection.commitNow("destroy");
       state.destroyed = true;
+      root.removeEventListener("keydown", onMenuEscape, true);
       docProjection.reset();
       closeComponentCard();
       flushChange.cancel();

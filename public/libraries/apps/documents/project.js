@@ -1041,7 +1041,7 @@
             ${missing.length ? `<p class="fmdx-meas-note"><i class="fas fa-triangle-exclamation"></i>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("documents","m_5d86a0fb6c1652",` ${v0} measurement${v1} still needed`,{v0,v1}) ?? ` ${v0} measurement${v1} still needed`)(missing.length,missing.length === 1 ? '' : 's')}</p>` : ''}` : '')}
           ${String(chips.length
             ? `<div class="fmdx-stat-grid">${chips.map((chip) => `<span class="fmdx-stat"><i>${esc(chip.label)}</i><b>${esc(chip.value)}</b></span>`).join('')}</div>`
-            : (neededKeys.length ? '' : `<p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_ebfc9ac0d87754","No measurements yet. Load them from the project, or paste JSON.") ?? "No measurements yet. Load them from the project, or paste JSON.")}</p>`))}
+            : (neededKeys.length ? '' : `<p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","document_no_measurements","No measurements yet") ?? "No measurements yet")}</p>`))}
           <div class="fmdx-rich-actions">
             <button type="button" class="fmdx-btn ghost tiny" data-measure-reload ${String(hasProject ? '' : 'disabled title="This project has no stored measurements yet"')}><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_641beeb7a2ff91"," Load from project") ?? " Load from project")}</button>
             ${String(chips.length || neededKeys.length ? `<button type="button" class="fmdx-btn ghost tiny" data-measure-clear><i class="fas fa-xmark"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_687e1653230514"," Clear") ?? " Clear")}</button>` : '')}
@@ -1643,10 +1643,16 @@
           ...(doc.theme_ref ? { theme_ref: clone(doc.theme_ref) } : {}),
           ...(objectValue(doc.branding_ref).branding_id ? { branding_ref: clone(doc.branding_ref) } : {})
         });
+        let copy = objectValue(res.document || res.doc || res);
+        // What was changed on this document only is part of what is copied.
+        if (arrayValue(doc.overrides).length) {
+          const saved = await api().documents.patch(orgId(), copy.id, { overrides: clone(doc.overrides), expected_revision: copy.revision });
+          copy = objectValue(saved.document || saved.doc || saved);
+        }
         showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","m_2e37959a7fa632","Draft copy created.") ?? "Draft copy created."), true);
-        rememberStandaloneDoc(objectValue(res.document || res.doc || res));
+        rememberStandaloneDoc(copy);
         await loadDocs({ silent: true });
-        openEditor(objectValue(res.document || res.doc || res));
+        openEditor(copy);
       } catch (error) {
         showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), errorMessage(error, 'Could not duplicate the document.'), false);
       } finally {
@@ -4170,8 +4176,8 @@
       } };
       // Present and Send are the last step's own buttons while on the steps.
       if (kind === 'steps') return [preview];
-      // On a desktop the editor has Preview beside Doc and Visual.
-      return [{ ...preview, hidden: !isPhone() },
+      // Wide, the editor has Preview beside Doc and Visual (document-editor.js).
+      return [{ ...preview, hidden: !phoneWorkflow() },
         { id: 'present', label: dw('document_present', 'Present'), tip: dw('document_present_tip', 'Present this to the customer'), icon: 'fa-chalkboard-user', hidden: state.canPresent !== true, run: () => openPresentation() }, send];
     }
     /** What is used less, in the row's menu. */

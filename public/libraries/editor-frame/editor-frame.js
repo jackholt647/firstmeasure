@@ -91,6 +91,9 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
 .efr-head.is-compact{min-height:0;gap:2px;flex:1}.efr-head.is-compact .efr-name{min-width:40px;font-size:16px;font-weight:700;padding:4px 6px}
 .efr-head.is-compact :is(.efr-icon,.efr-word){display:none}.efr-head.is-compact .efr-chip{cursor:pointer;font-size:12px;font-weight:750;background:var(--fm-surface-3,#f2f4f7)}
 .efr-head.is-compact [data-state=draft] .efr-chip{background:color-mix(in srgb,#f79009 18%,transparent);color:color-mix(in srgb,#b54708 80%,var(--fm-text,#101828))}.efr-head.is-compact [data-state=published] .efr-chip{background:color-mix(in srgb,#12b76a 18%,transparent);color:color-mix(in srgb,#067647 80%,var(--fm-text,#101828))}.efr-head.is-compact .efr-dot{display:none}.efr-head.is-compact .efr-v{display:inline}.efr-v{display:none}
+.efr-head.is-compact .efr-note i{display:none}
+/* A narrow phone: a save that is well is its dot, so the name has the room. */
+@media (max-width:480px){.efr-head.is-compact .efr-state:is([data-state=saved],[data-state=saving],[data-state=unsaved]) .efr-chip{background:transparent;font-size:0;padding:0 7px;gap:0}.efr-head.is-compact .efr-state:is([data-state=saved],[data-state=saving],[data-state=unsaved]) .efr-dot{display:block}}
 .efr-title{flex:1;min-width:0;display:flex}.efr-titled>:not(.efr-title){display:none!important}
 .efr-pop{position:fixed;z-index:2147483000;box-sizing:border-box;min-width:180px;max-width:min(300px,calc(100vw - 24px));padding:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 32px rgba(16,24,40,.18);font-size:13px;opacity:0;transform:translateY(-6px) scale(.98);transform-origin:var(--efr-origin,top right);transition:opacity .16s ease,transform .2s ${EASE};pointer-events:none}
 .efr-pop.is-open{opacity:1;transform:none;pointer-events:auto}

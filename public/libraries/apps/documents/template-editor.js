@@ -922,9 +922,11 @@
       show(undefined);
       list.remove(); list = null;
       button.setAttribute('aria-expanded', 'false');
-      document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', close);
+      document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', escape, true);
       if (focus) button.focus({ preventScroll: true });
     }
+    /** From the window's capture: a window the editor is in closes on Escape from the document's (Portal.modals). */
+    const escape = (event) => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopImmediatePropagation(); close(true); };
     const outside = (event) => { if (!list.contains(event.target) && !button.contains(event.target)) close(); };
     function choose(id){
       clearTimeout(timer);
@@ -961,7 +963,7 @@
         list.innerHTML = `<div role="listbox" aria-label="${esc(lt('template_theme', 'Theme'))}"></div>${options.editTheme && s.can('documents.theme_authoring') ? `<button type="button" class="fmte-theme-edit">${esc(lt('template_theme_edit', 'Edit theme'))}</button>` : ''}`;
         document.body.append(list);
         button.setAttribute('aria-expanded', 'true');
-        document.addEventListener('pointerdown', outside, true); window.addEventListener('resize', close);
+        document.addEventListener('pointerdown', outside, true); window.addEventListener('resize', close); window.addEventListener('keydown', escape, true);
         shown = undefined;
         rows(); place();
         const box = list.querySelector('[role=listbox]'), rowAt = (event) => event.target.closest?.('[data-theme]');
@@ -978,8 +980,7 @@
         list.addEventListener('keydown', (event) => {
           const all = [...box.querySelectorAll('[data-theme]')], index = all.indexOf(document.activeElement);
           const next = { ArrowDown: index + 1, ArrowUp: index < 0 ? all.length - 1 : index - 1, Home: 0, End: all.length - 1 }[event.key];
-          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
-          else if (event.key === 'Tab') close();
+          if (event.key === 'Tab') close();
           else if ((event.key === 'Enter' || event.key === ' ') && index !== -1) { event.preventDefault(); choose(all[index].dataset.theme); }
           else if (next !== undefined) { event.preventDefault(); const row = all[Math.max(0, Math.min(all.length - 1, next))]; row?.focus(); if (row) later(row.dataset.theme); }
         });
