@@ -1,0 +1,96 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import sharp from "sharp";
+import { chromium } from "playwright-core";
+import { quadImage, quadPage, renderQuad } from "../firstmeasure/quad.js";
+import { resolveBrowserExecutablePath } from "../firstmeasure/pdf_runtime.js";
+
+test("quad rejects unknown or repeated selectors before reading storage", async () => {
+  for (const value of ["", "up", ["north", "west"]]) {
+    await assert.rejects(quadImage("test", value), { code: "invalid_quad_image" });
+  }
+});
+
+// At (0,0) ECEF X is up, Y is east and Z is north. Red square 10 m east.
+function fixture() {
+  const vertices: number[] = [];
+  for (const [h, y, r] of [[0,0,90], [1,10,2]] as const) {
+    for (const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]] as const) {
+      vertices.push(h,y+a*r,b*r);
+    }
+  }
+  const bytes = Buffer.from(new Float32Array(vertices).buffer);
+  return Buffer.from(JSON.stringify({
+    asset: {version:"2.0"}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0,translation:[6378137,0,0]}],
+    buffers:[{uri:"data:application/octet-stream;base64,"+bytes.toString("base64"),byteLength:bytes.length}],
+    bufferViews:[{buffer:0,byteLength:bytes.length}],
+    accessors:[0,1].map(i=>({bufferView:0,byteOffset:72*i,componentType:5126,count:6,type:"VEC3",min:[0,-90,-90],max:[1,90,90]})),
+    meshes:[{primitives:[0,1].map(i=>({attributes:{POSITION:i},material:i}))}],
+    materials:[[0,1,0,1],[1,0,0,1]].map(baseColorFactor=>({pbrMetallicRoughness:{baseColorFactor}}))
+  }));
+}
+
+test("quad renders the four camera positions and serves a matching individual image", async t => {
+  const executablePath = await resolveBrowserExecutablePath().catch(() => null);
+  if (!executablePath) return t.skip("Requires Chromium");
+  const manifest = {
+    anchor:{lat:0,lon:0,name:"test",radiusMeters:90},source:"test",generatedAt:"",
+    capture:{maxDepth:1,deepestLeafCount:1},
+    tiles:[{file:"test.glb",distanceMeters:0,bytes:0,depth:0,sourcePath:"",geometricError:0}]
+  };
+  const images = await renderQuad(manifest, async () => fixture());
+  assert.deepEqual(Object.keys(images).sort(), ["all","east","north","south","west"]);
+  const all = images.all!, single = images.north!;
+  const sheet = await sharp(all).removeAlpha().raw().toBuffer({resolveWithObject:true});
+  assert.deepEqual([sheet.info.width,sheet.info.height],[2560,1920]);
+  for (const [x,y] of [[440,466],[2120,466],[640,1567],[1920,1284]] as const) {
+    const i = (y*2560+x)*3;
+    assert.ok(sheet.data[i]! > 220 && sheet.data[i+1]! < 30, "east marker at "+[x,y]);
+  }
+  const crop = await sharp(all).extract({left:0,top:0,width:1280,height:960}).raw().toBuffer();
+  const north = await sharp(single).raw().toBuffer();
+  assert.equal(north.length, crop.length);
+  // JPEG chroma interpolation differs at the edge of a quadrant.
+  const delta = north.reduce((sum, value, i) => sum + Math.abs(value - crop[i]!), 0);
+  assert.ok(delta / crop.length < 0.1);
+  const browser = await chromium.launch({executablePath});
+  try {
+    const page = await browser.newPage();
+    await page.route("**/*",route => route.fulfill(route.request().url().endsWith("?image=all")
+      ? {body:all,contentType:"image/jpeg"} : {body:quadPage,contentType:"text/html"}));
+    await page.goto("https://quad.invalid/quad");
+    await page.locator("section").waitFor({timeout:4000});
+    assert.equal(await page.locator("nav a").count(),4);
+    await page.locator("nav a").nth(2).click();
+    assert.equal(new URL(page.url()).search,"?image=east");
+  } finally { await browser.close(); }
+});
+
+test("quad picker searches by address and opens a project by ID", async t => {
+  const { quadPicker } = await import("../firstmeasure/quad_picker.js");
+  const executablePath = await resolveBrowserExecutablePath().catch(() => null);
+  if (!executablePath) return t.skip("Requires Chromium");
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 740 } });
+    await page.route("**/*", route => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        const { search } = request.postDataJSON();
+        return route.fulfill({ json: { projects: [{ id: "sample", address: search || "Recent address" }], pagination: {total_pages:1} } });
+      }
+      if (request.url().includes("availability")) return route.fulfill({ json: {available:true} });
+      return route.fulfill({ contentType: "text/html", body: quadPicker });
+    });
+    await page.goto("https://quad.invalid/v1/firstmeasure/quad");
+    await page.getByText("View angles →").waitFor({ timeout: 4000 });
+    await page.getByLabel("Project address").fill("10 Main Street");
+    await page.getByRole("button", { name: "Search" }).click();
+    await page.getByText("10 Main Street").waitFor({ timeout: 4000 });
+    assert.equal(await page.locator("section a").getAttribute("href"), "/v1/firstmeasure/projects/sample/quad");
+    await page.locator("summary").click();
+    await page.getByLabel("Project ID").fill("sample-123");
+    await page.getByRole("button", { name: "Open" }).click();
+    assert.equal(new URL(page.url()).pathname, "/v1/firstmeasure/projects/sample-123/quad");
+  } finally { await browser.close(); }
+});

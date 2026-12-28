@@ -118,6 +118,8 @@ const entries: Record<string, RouteAccess> = {
   "POST /projects/:id/report-materials": any,
   "POST /projects/:id/editor/qa-thread-drafts": any,
   "POST /projects/:id/editor/presence": any,
+  "GET /quad": customer,
+  "GET /projects/:id/quad": customer,
   "GET /projects/:id/google-3d/manifest.json": any,
   "GET /projects/:id/google-3d/tiles/:name": any,
   "POST /projects/:id/google-3d/capture": any,

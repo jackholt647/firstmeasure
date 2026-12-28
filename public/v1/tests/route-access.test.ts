@@ -114,6 +114,30 @@ test("identity headers and body actors grant nothing", async () => {
   assert.equal((await inject("GET", "/v1/internal/users", { "x-fm-process-token": "guess", "x-fm-process-principal": "guess" })).statusCode, 401);
 });
 
+test("quad viewer and image requests require project read access", async () => {
+  const a = await customer("quadowner");
+  const b = await customer("quadother");
+  const id = await project(a.orgId, "3 Quad Way, Mobile, AL");
+  const quad = `/v1/firstmeasure/projects/${id}/quad`;
+  const picker = "/v1/firstmeasure/quad";
+  for (const path of [picker, quad, quad + "?availability=1", quad + "?image=all"]) {
+    assert.equal((await inject("GET", path, {})).statusCode, 401);
+  }
+  const ui = await inject("GET", picker, { cookie: a.cookie });
+  assert.equal(ui.statusCode, 200);
+  assert.match(ui.body, /Search by address/);
+  assert.equal(ui.headers["cache-control"], "private, no-store");
+  assert.deepEqual((await inject("GET", quad + "?availability=1", { cookie: a.cookie })).json(), { available: false });
+  const page = await inject("GET", quad, { cookie: a.cookie });
+  assert.equal(page.statusCode, 200);
+  assert.match(page.headers["content-type"], /text\/html/);
+  assert.equal((await inject("GET", quad + "?image=all", { cookie: a.cookie })).statusCode, 404);
+  assert.equal((await inject("GET", quad + "?image=bad", { cookie: a.cookie })).statusCode, 400);
+  for (const suffix of ["", "?availability=1", "?image=all", "?image=north"]) {
+    assert.equal((await inject("GET", quad + suffix, { cookie: b.cookie })).statusCode, 404);
+  }
+});
+
 test("a customer reaches only their own organization's projects", async () => {
   const a = await customer("alpha");
   const b = await customer("bravo");

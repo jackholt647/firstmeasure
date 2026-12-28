@@ -11,6 +11,8 @@ import { validateExteriorOrder, isCustomerExteriorId, fullExteriorOffered } from
 import { readMediaFile as readExteriorMediaFile } from "../platform/storage.js";
 
 import { installFullHouseAccess, authorizeFullHouseRequest, isFullHouseId, assertFullHouseNotDeliverable } from './full_house.js';
+import { quadPicker } from "./quad_picker.js";
+import { quadPage, quadImage } from "./quad.js";
 import { installFirstMeasureAccess, organizationScope } from './access.js';
 import { knownPrincipal, principalEmail, requestPrincipal } from '../platform/security/principal.js';
 
@@ -3374,6 +3376,22 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
   });
 
 
+
+  app.get("/quad", async (_request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    return reply.type("text/html; charset=utf-8").send(quadPicker);
+  });
+
+  app.get("/projects/:id/quad", async (request, reply) => {
+    const { image, availability } = request.query as { image?: unknown; availability?: string };
+    reply.header("Cache-Control", "private, no-store");
+    if (availability === "1" && image === undefined) {
+      return { available: await projectGoogle3dCaptureExists(getProjectId(request.params)) };
+    }
+    if (image === undefined) return reply.type("text/html; charset=utf-8").send(quadPage);
+    const jpeg = await quadImage(getProjectId(request.params), image);
+    return reply.type("image/jpeg").send(jpeg);
+  });
 
   app.get("/projects/:id/google-3d/manifest.json", async (request, reply) => {
 
