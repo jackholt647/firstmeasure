@@ -88,8 +88,7 @@ test('Template Studio lists leave room above the first row for a hovered tile (G
 });
 
 test('Doc Studio opens folder items in the editor mode matching their document type', () => {
-  assert.match(documentStudio, /const isVisualDocument = cleanText\(state\.folderItem\?\.item_type\) === 'visual_document'/);
-  assert.match(documentStudio, /mode: isVisualDocument \? 'visual' : 'doc'/);
+  assert.match(documentStudio, /visual \? \{ profile:'website', mode:'visual', modes:\['visual', 'preview'\] \}/);
 });
 
 test('Doc Studio never publishes a missing or stale folder snapshot', () => {
@@ -111,21 +110,6 @@ test('Doc Studio persists and restores an open document through portal navigatio
   assert.match(documentStudio, /backOrClose\?\.\([\s\S]*?\['studioDocument'\][\s\S]*?studioDocument:null/);
   assert.match(documentStudio, /registerHandler\?\.\(`documents-studio:[\s\S]*?immediate: true[\s\S]*?apply: applyStudioRoute/);
   assert.match(documentStudio, /async function applyStudioRoute\(route\)[\s\S]*?route\?\.studioDocument[\s\S]*?openFolderItemEditor\([\s\S]*?fromRoute:true/);
-  assert.match(documentStudio, /const existing = root\.querySelector\('\[data-studio-item-screen\]'\)[\s\S]*?syncFolderItemHeader\(item, meta\)[\s\S]*?return/);
-});
-
-test('Doc Studio injects its document identity into the optional platform topbar', () => {
-  assert.match(portalShell, /id="platformTopbarAppLeft" data-platform-topbar-left/);
-  assert.match(portalTopbar, /window\.Portal\.topbar = \{[\s\S]*?isVisible: isTopbarVisible[\s\S]*?mountLeft: mountTopbarLeft[\s\S]*?releaseLeft: releaseTopbarLeft/);
-  assert.match(portalTopbar, /fm:platform-topbar-visibility/);
-  assert.match(documentStudio, /function syncFolderItemHeaderHost\(\)[\s\S]*?topbar\.mountLeft\?\.\(folderItemTopbarOwner, header\)[\s\S]*?screen\.insertBefore\(header, main\)/);
-  assert.match(documentStyles, /platform-topbar-app-left \.fmdx-editor-top/);
-});
-
-test('document titles size to their text while type and save status follow', () => {
-  assert.match(documentStudio, /function sizeFolderItemTitle\(input\)[\s\S]*?measureText[\s\S]*?input\.style\.width/);
-  assert.match(documentStudio, /titleInput\?\.addEventListener\('input'[\s\S]*?sizeFolderItemTitle\(event\.target\)/);
-  assert.match(documentStyles, /fmdx-doc-title-input[^{]*\{[^}]*width:auto[^}]*field-sizing:content/);
 });
 
 test('blank documents start as a Letter word-processing surface', () => {
@@ -756,18 +740,15 @@ test('Doc mode exposes familiar searchable File through Help menus', () => {
 
 test('Studio document File actions operate on the current folder item', () => {
   assert.match(documentStudio, /function folderItemDocumentActions\(\)[\s\S]*?copy:[\s\S]*?share:[\s\S]*?email:[\s\S]*?download:[\s\S]*?rename:[\s\S]*?move:[\s\S]*?versions:[\s\S]*?trash:/);
-  assert.match(documentStudio, /documentActions: folderItemDocumentActions\(\)/);
+  assert.match(documentStudio, /const actions = folderItemDocumentActions\(\)[\s\S]*?documentActions:actions/);
   assert.match(documentSchemas, /patchFolderItemSchema[\s\S]*?folder_id: optionalIdSchema/);
   assert.match(documentStorage, /folder_id: Object\.prototype\.hasOwnProperty\.call\(patch, "folder_id"\)/);
 });
 
 test('document Agent commands open the local copilot and forward requested tasks', () => {
-  assert.doesNotMatch(documentStudio, /Use the Agent button in the app header/);
-  assert.match(documentStudio, /agent: \(\{ task \} = \{\}\) => \{[\s\S]*?openSidePanel\?\.\('agent'\)[\s\S]*?folderItemAgent\.send\?\.\(prompt\)/);
-  assert.match(documentStudio, /agentEnabled: capabilityEnabled\('documents\.agent'\)[\s\S]*?sidePanels: capabilityEnabled\('documents\.agent'\)[\s\S]*?mountFolderItemAgent/);
-  assert.match(documentStudio, /initialMessage: kickoff[\s\S]*?type\) !== 'document\.set_definition'[\s\S]*?setDocument/);
-  assert.match(documentAgent, /queuedMessages: \[\][\s\S]*?if \(kickoff\) state\.queuedMessages\.push\(kickoff\)[\s\S]*?send: sendMessage/);
-  assert.match(documentProject, /agent: \(\{ task \} = \{\}\) => \{[\s\S]*?setTrayTab\('agent'\)[\s\S]*?docAgent\?\.send\?\.\(task\)/);
+  assert.match(documentStudio, /agent: \(\{ task \} = \{\}\) => \{ state\.folderEditor\?\.workspace\?\.ask\(firstText\(task\)\); \}/);
+  assert.match(documentStudio, /kind:'folder_document', flowId:'folder_document_edit'[^\n]*subject:\{ item_id:id \}/);
+  assert.doesNotMatch(documentStudio, /FMDocAgentPanel/, 'the shared assistant is the only one');
 });
 
 test('document menus use live state and true cascading submenus', () => {
@@ -844,8 +825,6 @@ test('agent-created pages are reconciled to themed safe areas and canonical flow
   assert.match(documentEditor, /agent = !!\(setOptions && setOptions\.source === "agent"\)[\s\S]*?reconcileAgentDocument\(doc, agent\)/);
   assert.match(documentEditor, /generatedRegion[\s\S]*?docPageRegionChainId\(pageId, region\)[\s\S]*?isNew \|\| generatedRegion/);
   assert.match(documentEditor, /state\.doc = reconcileAgentDocument\(state\.doc, false\)/);
-  assert.match(documentStudio, /setDocument\?\.\(clone\(docModel\), \{ source: 'agent' \}\)/);
-  assert.match(documentProject, /setDocument\?\.\(clone\(docModel\), \{ source: 'agent' \}\)/);
 });
 
 test('every editor rerender and host remount preserves the scrolled canvas', () => {
@@ -860,7 +839,6 @@ test('every editor rerender and host remount preserves the scrolled canvas', () 
   assert.match(documentEditor, /prepareExplicitScroll: allowExplicitCanvasScroll/);
   assert.match(visualEditor, /function scrollNodeIntoView\(nodeId\)\{\s*editorHandle\?\.prepareExplicitScroll\?\.\(\)/);
   assert.match(webEditor, /function clearEd\(ed\)[\s\S]*?top: canvas\.scrollTop[\s\S]*?function restoreViewport\(ed\)/);
-  assert.match(documentProject, /function rememberDocumentViewport\(\)[\s\S]*?canvas\.scrollTop[\s\S]*?function restoreDocumentViewport\(\)/);
 });
 
 test('website root fills paint the full editor canvas without rebuilding site chrome on body edits', () => {

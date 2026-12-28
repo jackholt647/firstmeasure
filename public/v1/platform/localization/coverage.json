@@ -1,7 +1,7 @@
 {
-  "files": 495,
+  "files": 496,
   "namespaces": 139,
-  "messages": 21697,
+  "messages": 21630,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -445,6 +445,13 @@
       "edits": 2
     },
     {
+      "file": "public/libraries/apps/documents/document-editor.js",
+      "namespace": "documents",
+      "references": 1,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/documents/marketing.js",
       "namespace": "documents",
       "references": 1,
@@ -468,16 +475,16 @@
     {
       "file": "public/libraries/apps/documents/project.js",
       "namespace": "documents",
-      "references": 316,
-      "candidates": 101,
-      "edits": 62
+      "references": 261,
+      "candidates": 88,
+      "edits": 54
     },
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 180,
-      "candidates": 7,
-      "edits": 7
+      "references": 170,
+      "candidates": 5,
+      "edits": 5
     },
     {
       "file": "public/libraries/apps/documents/style-picker.js",
@@ -1399,7 +1406,7 @@
     {
       "file": "public/libraries/apps/web-editor/app.js",
       "namespace": "web-editor",
-      "references": 33,
+      "references": 195,
       "candidates": 0,
       "edits": 0
     },
@@ -1838,9 +1845,16 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/doc-editor/document-values.js",
+      "namespace": "doc-editor",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/doc-editor/firstmate-doc-editor.js",
       "namespace": "doc-editor",
-      "references": 472,
+      "references": 455,
       "candidates": 7,
       "edits": 4
     },
@@ -3359,7 +3373,7 @@
     {
       "file": "public/libraries/visual-editor/firstmate-visual-editor.js",
       "namespace": "visual-editor",
-      "references": 154,
+      "references": 152,
       "candidates": 3,
       "edits": 3
     },

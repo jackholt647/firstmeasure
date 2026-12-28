@@ -9,8 +9,8 @@
  * io, where the document lives: { orgId, id, kind ('document' | 'folder_document'), load() -> { record, template, answer },
  *   get() -> record, patch(body) -> record, resolve() -> answer, write(writes) -> { document, ...answer },
  *   catalog() -> the catalog, onRecord(record), onAnswer(answer) }. `template` is the definition the document's own
- *   changes (record.overrides) lie over; without one (a folder's document) the record's definition is the document and is
- *   saved whole. `answer` is the traced resolution (POST /documents/:id/resolve { trace: true }).
+ *   changes (record.overrides) lie over; without one (a folder's document) the record's definition is the document, is
+ *   saved whole and has no values of its own: it shows a realistic job's, as a template does. `answer` is the traced resolution (POST /documents/:id/resolve { trace: true }).
  *
  * What a save sends is what differs from what was last saved, whichever way it was changed (typing, dragging, a value,
  * undo): its data (`params`), its own layout and words (`overrides`, FMDocModel.diffDocument) and its theme. The template
@@ -87,6 +87,16 @@
         await saver.flush();
         const [record, answer] = await Promise.all([io.get(), io.resolve()]);
         if (!destroyed) adopt(record, answer);
+      },
+      /** What is saved now in place of what is on this page. */
+      async theirs(){
+        typed = []; await saver.settle(false);
+        const [record, answer] = await Promise.all([io.get(), io.resolve()]);
+        if (destroyed) return;
+        took(record); raw = definitionOf(s.record); params = copy(obj(s.record.params)); theme = themeOf(s.record);
+        if (editor) { quiet = true; try { editor.setDocument(documentOf(s.record), { source: 'agent' }); } finally { quiet = false; } baseline = editor.getDocument(); }
+        answered(answer);
+        s.emit('remote');
       },
       /** The answer alone, after something outside the document changed what it shows. */
       reread,
@@ -196,7 +206,7 @@
       let record;
       try { record = await io.patch(body); }
       catch (error) {
-        if (Number(error?.status) !== 409 || !s.template || tries >= 3) { tries = 0; throw error; }
+        if (Number(error?.status) !== 409 || tries >= 3) { tries = 0; throw error; }
         // Someone else saved first: theirs is taken in, and this page's changes go on top of it.
         tries += 1;
         adopt(await io.get(), null);
@@ -205,7 +215,7 @@
       tries = 0;
       took(record);
       baseline = mine.doc; params = copy(obj(mine.doc.data)); theme = themeIn(mine.doc);
-      if (s.template) raw = definitionOf(s.record);
+      raw = definitionOf(s.record);
       void reread();
       // Typed on while it was being saved.
       if (pending()) setTimeout(() => settle(), 0);
@@ -219,7 +229,8 @@
       if (s.template && JSON.stringify(obj(before.template_ref)) !== JSON.stringify(obj(s.record.template_ref))) { s.emit('template'); return; }
       raw = definitionOf(s.record);
       if (editor) {
-        const kept = new Set(M().withOverrideIds(arr(mine?.body.overrides)).map((op) => op.id)), doc = editor.getDocument(), known = new Set();
+        const own = !mine ? [] : s.template ? arr(mine.body.overrides) : M().diffDocument(baseline, mine.doc);
+        const kept = new Set(M().withOverrideIds(own).map((op) => op.id)), doc = editor.getDocument(), known = new Set();
         M().walkNodes(doc, (node) => known.add(node.id));
         const ops = M().withOverrideIds(M().diffDocument(was, raw, { skip: s.template ? ASIDE : [] })).filter((op) => !kept.has(op.id) && !(op.op === 'node.insert' && known.has(obj(op.node).id)));
         const next = M().applyOverrides(doc, ops).document;
@@ -277,7 +288,7 @@
           return { id: s.saver.state, text: s.error };
         },
         subscribe: (fn) => s.subscribe(fn),
-        settle: async (mine) => { if (!mine) { await s.saver.settle(false); await s.refresh(); } else await s.saver.settle(true); },
+        settle: (mine) => (mine ? s.saver.settle(true) : s.theirs()),
         retry: () => s.retry()
       },
       kind: s.kind, icon: options.icon || (folder ? 'fa-folder-open' : 'fa-file-lines'), start: options.start, title: options.title, onHead: options.onHead,
@@ -297,7 +308,8 @@
    * The document in the document editor's open layout. options: store; head(frame) -> headOf's options; designer (may
    * change this document's layout: everyone else its words and values); editPolicy; agent ({ ask(task) }); paramDefs();
    * details ({ title, render(body, tools) -> cleanup }: the document's data that shows nowhere on the page); media,
-   * upload, onDictate, documentActions, versionsApi, collab: the host's; mode, modes; onReady(editor), onHead, start, title.
+   * upload, onDictate, documentActions, versionsApi, collab: the host's; profile, mode, modes: what the editor opens as,
+   * for something that is not a document of pages; onReady(editor), onHead, start, title.
    */
   function mount(root, options){
     TE().styles();
@@ -318,6 +330,10 @@
     }
     const SOURCES = { customer: () => lt('document_from_customer', 'From the customer. Change it on their contact.'), project: () => lt('document_from_project', 'From the project. Change it there.'), org: () => lt('document_from_company', 'Your company’s. Change it in Settings.'), document: () => '' };
 
+    /** A document without a template has no values: what a template shows in their place. */
+    function samples(){
+      return TE().samplesFor({ orgId: s.orgId, templateId: s.io.id, paramRows: Object.entries(obj(obj(s.record.definition).params)).map(([key, def]) => ({ ...obj(def), key, extra: obj(def) })) }, widgets);
+    }
     function valuesFor(){
       return window.FMDocDocumentValues.createController({
         M: M(), answer: () => s.answer, params: () => obj(s.record.params), paramDefs: defs, label, typed: (path) => s.typed(path), typing: () => s.typing(),
@@ -342,29 +358,32 @@
       }
     };
 
-    function draw(){
+    async function draw(){
+      if (!s.template) { previews = samples(); try { await previews?.prefetch(s.record.definition, 5000); } catch (error) { console.warn('[document-editor] samples', error); } }
       if (destroyed) return;
       const open = window.FMVisualEditor?.mount || window.FMDocEditor?.mount;
       if (!open || !M() || !window.FMDocDocumentValues) { failed(lt('template_editor_library_missing', 'The document editor could not be loaded. Reload the page to try again.')); return; }
       host.innerHTML = '';
       const designer = options.designer === true, given = obj(options.head?.()), platform = arr(s.catalog?.widgets), mine = arr(widgets.list);
       header = headOf(s, { ...given, start: options.start, title: options.title, onHead: options.onHead, menu: () => [...(theme && editor?.toolsInMenu() ? [{ label: lt('template_theme', 'Theme'), icon: 'fa-palette', onClick: () => theme.open() }] : []), ...arr(given.menu?.())] });
-      previews = valuesFor();
+      if (s.template) previews = valuesFor();
       const chosen = options.mode && options.mode !== 'doc' && designer ? options.mode : 'doc';
+      const themes = arr(s.catalog?.themes), drawn = (id) => id && themes.find((entry) => first(entry.id, entry.theme_id) === id);
       const doc = s.document();
       editor = open(host, {
         ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId: s.orgId, upload: options.upload } } : {}),
         shell: header.shell({ tools: (element) => {
           const button = document.createElement('button');
           element.append(button);
-          theme = TE().themeMenu(s, { button, editor: () => editor, defaultLabel: lt('document_theme_default', 'Template default'), onList: options.onThemes });
+          theme = TE().themeMenu(s, { button, editor: () => editor, ...(s.template ? { defaultLabel: lt('document_theme_default', 'Template default') } : {}), onList: options.onThemes });
         } }),
         document: doc,
-        theme: s.answer?.theme || null, themeContext, themeChoice: true,
-        profile: designer ? 'designer' : 'document',
+        theme: s.answer?.theme || obj(drawn(themeOf(s.record)) || drawn(s.defaultThemeId) || themes[0]).definition || null,
+        ...(s.template ? { themeChoice: true } : { defaultThemeId: s.defaultThemeId }), themeContext,
+        profile: options.profile || (designer ? 'designer' : 'document'),
         mode: chosen,
         // A phone has no room for Preview (GP-686).
-        allowedModes: [...(designer ? ['doc', 'visual'] : ['doc']), ...(isPhone() ? [] : ['preview'])],
+        allowedModes: (options.modes || (designer ? ['doc', 'visual', 'preview'] : ['doc', 'preview'])).filter((name) => name !== 'preview' || !isPhone()),
         agentEnabled: !!options.agent && s.can('documents.agent'),
         editPolicy: { ...obj(options.editPolicy), features: {
           ...obj(obj(options.editPolicy).features),
@@ -373,7 +392,7 @@
         }, ...(designer ? {} : { base_profile: 'document', max_profile: 'document', unlock: { allowed: false } }) },
         catalog: { ...s.catalog, widgets: [...mine, ...platform] },
         capabilities: obj(s.catalog?.capabilities),
-        samplePreviews: previews,
+        ...(previews ? { samplePreviews: previews } : { resolveScope: TE().sampleScope() }),
         settingsTray: trayHost(designer),
         collaboration: { actor: TE().editorActor() },
         versionsApi: options.versionsApi || null,
@@ -385,7 +404,7 @@
       });
       close = s.open(editor, previews);
       theme?.draw();
-      typing = window.FMDocInlineEdit?.attachValues(host, {
+      if (s.template) typing = window.FMDocInlineEdit?.attachValues(host, {
         valueAt: previews.valueAt, elementOf: (value) => previews.elementOf(host, value),
         write: (write) => void s.write(write),
         label: (binding) => previews.label(binding.expr || binding.path, editor.getDocument()),
@@ -437,7 +456,7 @@
       widgets = s.orgId ? TE().widgetsFor(s.orgId) : { known: new Map(), list: [], organization: {}, ready: Promise.resolve() };
       await widgets.ready;
       if (destroyed) return;
-      try { draw(); } catch (error) { console.warn('The document editor could not open', error); failed(said(error, '')); }
+      try { await draw(); } catch (error) { console.warn('The document editor could not open', error); failed(said(error, '')); }
     }, () => { if (!destroyed) failed(s.failed); });
 
     return {
