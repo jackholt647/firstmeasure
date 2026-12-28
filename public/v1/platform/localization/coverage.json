@@ -1,7 +1,7 @@
 {
   "files": 494,
   "namespaces": 138,
-  "messages": 21586,
+  "messages": 21673,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -1399,7 +1399,7 @@
     {
       "file": "public/libraries/apps/web-editor/app.js",
       "namespace": "web-editor",
-      "references": 195,
+      "references": 54,
       "candidates": 0,
       "edits": 0
     },
@@ -3359,7 +3359,7 @@
     {
       "file": "public/libraries/visual-editor/firstmate-visual-editor.js",
       "namespace": "visual-editor",
-      "references": 152,
+      "references": 154,
       "candidates": 3,
       "edits": 3
     },

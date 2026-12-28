@@ -1054,8 +1054,8 @@
     const PORTAL_SAMPLE_WIDTH = 1180;
     const PORTAL_STYLE_CHOICES = [
       { key: 'corners', label: () => wt('pv_style_corners', 'Corners'), options: [['soft', () => wt('pv_corners_soft', 'Soft')], ['square', () => wt('pv_corners_square', 'Square')], ['round', () => wt('pv_corners_round', 'Round')]] },
-      { key: 'background', label: () => wt('pv_style_background', 'Background'), options: [['grey', () => wt('pv_bg_grey', 'Grey')], ['white', () => wt('pv_bg_white', 'White')], ['tinted', () => wt('pv_bg_tinted', 'Tinted')]] },
-      { key: 'bar', label: () => wt('pv_style_bar', 'Top bar'), options: [['line', () => wt('pv_bar_line', 'Colour line')], ['none', () => wt('pv_bar_none', 'Plain')], ['brand', () => wt('pv_bar_brand', 'Full colour')]] },
+      { key: 'background', label: () => wt('pv_style_background', 'Background'), options: [['grey', () => wt('pv_bg_grey', 'Gray')], ['white', () => wt('pv_bg_white', 'White')], ['tinted', () => wt('pv_bg_tinted', 'Tinted')]] },
+      { key: 'bar', label: () => wt('pv_style_bar', 'Top bar'), options: [['line', () => wt('pv_bar_line', 'Color line')], ['none', () => wt('pv_bar_none', 'Plain')], ['brand', () => wt('pv_bar_brand', 'Full color')]] },
       { key: 'tabs', label: () => wt('pv_style_tabs', 'Tabs'), options: [['underline', () => wt('pv_tabs_underline', 'Underline')], ['pills', () => wt('pv_tabs_pills', 'Pills')]] }
     ];
     // The settings each built-in page really has: switches over portal_defaults (platform/portal_settings.ts).
