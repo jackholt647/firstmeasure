@@ -163,8 +163,7 @@
    "libraries/apps/training/app.js"
   ],
   "libraries/apps/web-editor/app.js": [
-   "libraries/doc-agent/doc-agent.js",
-   "libraries/doc-editor/firstmate-doc-editor.js",
+   "libraries/editor-frame/editor-frame.js",
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
   "libraries/doc-editor/firstmate-doc-editor.js": [

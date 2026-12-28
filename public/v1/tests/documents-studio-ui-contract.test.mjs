@@ -85,7 +85,6 @@ test('Template Studio lists leave room above the first row for a hovered tile (G
   assert.match(documentStudioCss, /\.fmdx-studio>\[data-app-header\]\+\.fmdx-body\{margin-top:-8px;padding-top:8px\}/);
   assert.match(documentStudioCss, /\.fmdx-web-host>\.fmwe-shell\.fmwe-embedded>\.fmwe-body:first-child\{padding-top:8px\}/);
   assert.match(documentStudioCss, /\.fmdx-studio\[data-web-editing\]>\.fmdx-body\{margin-top:0\}/);
-  assert.match(webEditorCss, /\.fmwe-shell\.fmwe-embedded > \.fmwe-embed-bar \+ \.fmwe-body \{ margin-top: -8px; padding-top: 8px; \}/);
 });
 
 test('Doc Studio opens folder items in the editor mode matching their document type', () => {
@@ -860,7 +859,7 @@ test('every editor rerender and host remount preserves the scrolled canvas', () 
   assert.match(documentEditor, /function allowExplicitCanvasScroll\(\)[\s\S]*?pendingCanvasScrollRestore = null/);
   assert.match(documentEditor, /prepareExplicitScroll: allowExplicitCanvasScroll/);
   assert.match(visualEditor, /function scrollNodeIntoView\(nodeId\)\{\s*editorHandle\?\.prepareExplicitScroll\?\.\(\)/);
-  assert.match(webEditor, /function rememberEditorViewport\(\)[\s\S]*?canvas\.scrollTop[\s\S]*?function restoreEditorViewport\(\)/);
+  assert.match(webEditor, /function clearEd\(ed\)[\s\S]*?top: canvas\.scrollTop[\s\S]*?function restoreViewport\(ed\)/);
   assert.match(documentProject, /function rememberDocumentViewport\(\)[\s\S]*?canvas\.scrollTop[\s\S]*?function restoreDocumentViewport\(\)/);
 });
 
@@ -871,25 +870,24 @@ test('website root fills paint the full editor canvas without rebuilding site ch
 });
 
 test('website header and footer previews sit flush with the canvas edges', () => {
-  assert.match(webEditorCss, /\.fmwe-site-header-preview\s*\{\s*margin-top:\s*0;\s*\}/);
-  assert.match(webEditorCss, /\.fmwe-site-footer-preview\s*\{\s*margin-bottom:\s*0;\s*\}/);
-  assert.doesNotMatch(webEditorCss, /\.fmwe-site-(?:header|footer)-preview\s*\{[^}]*margin-(?:top|bottom):\s*36px/);
+  assert.match(webEditorCss, /\.fmde-canvas\.fmwe-site-chrome-previewing > \.fmde-stage \{ min-height: 0; padding-top: 0; padding-bottom: 0; gap: 0; \}/);
+  assert.doesNotMatch(webEditorCss, /\.fmwe-site-(?:header|footer)-(?:preview|shell)\s*\{[^}]*margin-(?:top|bottom)/);
 });
 
 test('website chrome files do not render or offer nested header and footer previews', () => {
-  assert.match(webEditor, /function isSiteChromePage\(page = state\.page\)[\s\S]*?role === 'header' \|\| role === 'footer'/);
+  assert.match(webEditor, /function isSiteChromePage\(page = state\.ed\?\.page\)/);
   assert.match(webEditor, /function siteChromePreviewSnapshot\(\)[\s\S]*?isPortalSite\(\) \|\| isSiteChromePage\(\)[\s\S]*?return \{\}/);
-  assert.match(webEditor, /function renderSiteChromePreview\(\)[\s\S]*?isPortalSite\(\) \|\| isSiteChromePage\(\) \|\| !window\.FMDocRenderer/);
-  assert.match(webEditor, /\.\.\.\(\(isPortalSite\(\) \|\| isSiteChromePage\(\)\) \? \{\} : \{[\s\S]*?getSiteChromePreview[\s\S]*?siteChromePreview/);
+  assert.match(webEditor, /function renderSiteChromePreview\(\)[\s\S]*?isPortalSite\(\)\) \{ renderPortalTop\(\); return; \}[\s\S]*?isSiteChromePage\(\) \|\| !window\.FMDocRenderer/);
+  assert.match(webEditor, /\.\.\.\(isPortalSite\(\) \|\| chromePage \? \{\} : \{ getSiteChromePreview[\s\S]*?siteChromePreview/);
 });
 
-test('selecting a website header or footer preview reveals its edit-in-new-tab control', () => {
-  assert.match(webEditor, /function siteChromeEditorUrl\(pageId\)[\s\S]*?navigation\.urlFor\(\{[\s\S]*?tab: 'documents_studio'[\s\S]*?studioSection: 'websites'[\s\S]*?webSite: state\.siteId[\s\S]*?webPage: cleanText\(pageId\)/);
-  assert.match(webEditor, /fmwe-site-chrome-shell[\s\S]*?tabindex', '0'[\s\S]*?target = '_blank'[\s\S]*?rel = 'noopener'[\s\S]*?Edit \$\{role\}/);
+// GP-752: it opens in the same place, like every other page of the site.
+test('selecting a website header or footer preview reveals the control that opens it', () => {
+  assert.match(webEditor, /fmwe-site-chrome-shell[\s\S]*?tabindex', '0'[\s\S]*?fmwe-site-chrome-edit[\s\S]*?'Edit header'[\s\S]*?openPage\(state\.ed, preview\.pageId\)/);
   assert.match(webEditor, /if \(role === 'header'\) canvas\.insertBefore\(shell, stage\);[\s\S]*?stage\.insertAdjacentElement\('afterend', shell\)/);
   assert.match(webEditorCss, /\.fmwe-site-header-shell \.fmwe-site-chrome-edit\s*\{[\s\S]*?top:\s*100%/);
   assert.match(webEditorCss, /\.fmwe-site-footer-shell \.fmwe-site-chrome-edit\s*\{[\s\S]*?bottom:\s*100%/);
-  assert.match(webEditorCss, /\.fmwe-site-chrome-shell:focus-within \.fmwe-site-chrome-edit\s*\{[\s\S]*?opacity:\s*1[\s\S]*?pointer-events:\s*auto/);
+  assert.match(webEditorCss, /\.fmwe-site-chrome-shell:is\(:hover, :focus-within\) \.fmwe-site-chrome-edit\s*\{[\s\S]*?opacity:\s*1[\s\S]*?pointer-events:\s*auto/);
 });
 
 test('website footer preview follows section height during live resizing', () => {

@@ -302,9 +302,9 @@
         versionedBundle('../portal-widgets/firstmate-portal-widgets.js', '20261101-prod-sync'),
         versionedBundle('../editor-frame/editor-frame.js', '20261228-gp746'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261228-gp746'),
-        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261228-gp746'),
+        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261228-gp752'),
         versionedBundle('settings/domains.js', '20261221-tiles'),
-        versionedBundle('web-editor/app.js', '20261221-agentic-page4')
+        versionedBundle('web-editor/app.js', '20261228-one-editor')
       ]
     },
     {

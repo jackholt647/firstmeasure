@@ -158,7 +158,7 @@ test("the workflow workspace uses the open layout with a closed panel and a plac
 // GP-726: the website page workspace matches the workflow workspace: palette on the right, a rail of icons only (its
 // words are tooltips), the header and footer behind one menu, and a tablet preview between phone and desktop.
 test("the website page workspace puts an icon-only palette on the right and previews a tablet", () => {
-  assert.match(webEditor, /\.\.\.\(state\.agentic \? \{ palette: 'right' \} : \{\}\),/);
+  assert.match(webEditor, /palette: EF\(\)\.palette\(kindOf\(\)\)/);
   assert.match(visualEditor, /\.fmde-shell-open \{ --fmwe-open-rail: 56px; \}/);
   assert.match(visualEditor, /\.fmde-shell-open \.fmde-body > \.fmwe-ch-rail \.fmwe-ch-railbtn span \{ display: none; \}/);
   assert.match(visualEditor, /data-ch-tab="\$\{esc\(tab\.id\)\}" title="\$\{esc\(tab\.label\)\}" aria-label="\$\{esc\(tab\.label\)\}"/);

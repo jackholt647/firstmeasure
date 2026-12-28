@@ -79,11 +79,10 @@ test('Doc Studio owns compact mode only while an editor is active', () => {
 
 test('Web Editor uses the shared sidebar mode instead of covering portal chrome', () => {
   assert.match(webEditor, /requestCompact\?\.\('web-editor\.page-editor'\)/);
-  assert.match(webEditor, /async function openEditor\(\)\{[\s\S]*?requestEditorSidebar\(\)/);
+  assert.match(webEditor, /function openEditor\(\)\{[\s\S]*?requestEditorSidebar\(\)/);
   assert.match(webEditor, /function gotoSites\(\)\{[\s\S]*?releaseEditorSidebar\(\)/);
   assert.match(webEditor, /function gotoSite\(siteId, options = \{\}\)\{[\s\S]*?releaseEditorSidebar\(\)/);
   assert.doesNotMatch(webEditor, /function destroyEditor\(\)\{\s*releaseEditorSidebar\(\)/);
-  assert.match(webEditor, /if \(!state\.active\) releaseEditorSidebar\(\)/);
-  assert.match(webEditorCss, /\.fmwe-editor\.fullscreen\s*\{\s*position:\s*absolute;/);
-  assert.doesNotMatch(webEditorCss, /\.fmwe-editor\.fullscreen\s*\{\s*position:\s*fixed;/);
+  assert.match(webEditor, /if \(!state\.active\) \{ releaseEditorSidebar\(\)/);
+  assert.match(webEditorCss, /\.fmwe-shell\.fmwe-work \{ position: absolute;/);
 });
