@@ -13,7 +13,8 @@ network or third-party runtime dependencies.
   and code marks. Parsing is bounded to 256 KiB and sixteen nested levels.
 - `render(text | content)` produces escaped semantic HTML in `.fm-markdown` and
   installs the shared scoped stylesheet. Raw HTML is displayed as text. Links
-  permit HTTP(S), mail, telephone and fragment destinations; there are no remote
+  permit HTTP(S), mail, telephone and fragment destinations and paths of the
+  same site (`/v1/...`); there are no remote
   image fetches or executable attributes. Attachments keep their own contracts.
 - `stringify(content)` produces the supported Markdown dialect. This is a
   bounded application dialect, not a claim of complete CommonMark support.

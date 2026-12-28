@@ -95,6 +95,12 @@ test("timesheets work without Payroll: approve shifts, read what the pay rules m
     await refresh("ben");
     assert.equal((await pay()).ben.owed_cents, 2_500, "the extra hour");
     assert.equal((await pay()).ben.earned_cents, 62_500, "the correction counts in the week it corrects");
+    // Hours taken back are kept as an adjustment for hours: what is owed and what was earned both go down by them.
+    const { reversePayrollLedgerEntry } = await import("../payroll/service.js"), { payrollEarnings } = await import("../payroll/earnings.js");
+    const extra = ((await payrollEarnings(ORG, [ben as any], {})).earnings[0] as any).entries.find((entry: any) => entry.amount_cents === 2_500);
+    await reversePayrollLedgerEntry(ORG, extra.id, { occurred_at: "2026-06-04T12:00:00.000Z" });
+    people = await pay();
+    assert.deepEqual([people.ben.owed_cents, people.ben.earned_cents], [0, 60_000]);
 
     // A rate nobody set is unresolved, never zero.
     await act("payroll.paySetup.save", { payee: { type: "organization_user", id: "ana" }, entries: [{ kind: "plan", plan_id: "hourly_staff", effective_from: "2026-01-01" }] });

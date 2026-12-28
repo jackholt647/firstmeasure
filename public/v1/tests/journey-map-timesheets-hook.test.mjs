@@ -60,11 +60,11 @@ test('the Map view loads the waiting viewer once it opens, and a view closed fir
   const apps = { need:async (name) => { asked.push(name); return viewer; } };
   const [extension] = load({ 'crew.location_tracking':true, 'apps.timesheets':true }, apps);
   const host = { innerHTML:'', querySelector(){ return null; } };
-  const handle = extension.views[0].mount(host, { orgId:'org', through:'2000-01-07', person:'u1', params:{ shiftId:'s1' } });
+  const handle = extension.views[0].mount(host, { orgId:'org', through:'2000-01-07', person:'u1', params:{ shiftId:'s1' }, shifts:[{ id:'s1', clocked_in_at:'2000-01-08T02:00:00Z', time_zone:'America/New_York' }] });
   assert.match(host.innerHTML, /role="status"/, 'says it is loading');
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(asked, ['FirstMateJourneyMap']);
-  assert.deepEqual(plain(mounted), [{ orgId:'org', shiftId:'s1', date:'2000-01-07', userId:'u1', canEditColors:true, canManage:true }]);
+  assert.deepEqual(plain(mounted), [{ orgId:'org', shiftId:'s1', date:'2000-01-07', userId:'u1', timeZone:'America/New_York', canEditColors:true, canManage:true }]);
   handle.destroy();
   assert.equal(mounted.at(-1), 'destroyed');
 

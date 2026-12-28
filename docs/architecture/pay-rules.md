@@ -480,7 +480,11 @@ it under `metadata.pay_schedule`), the clawback cap of a pay run, how a
 correction is handled, and the timezone a rule's periods are cut in. An entry
 posted with its own `schedule_id` keeps it. An entry posted by hand that names
 no schedule and resolves none is refused with a message saying so, except a
-commission or a reimbursement, which may wait unscheduled. A payee with no
+commission or a reimbursement, which may wait unscheduled. It goes on the
+schedule once one is chosen for its kind: when the choice is saved
+(`payroll.paySetup.save`, `payroll.payDefault.save`) or at the next earnings
+refresh (`scheduleOpenEarnings`). Only accrued entries on no schedule that no
+run has ever taken move, and only their schedule changes. A payee with no
 record at all (a name on a hand-posted entry) follows the organization and
 kind-of-assignee defaults.
 
@@ -882,7 +886,7 @@ and kept on each item: `metadata.paid_through` (`payroll` or `payables`),
 `payment_terms` and, for payables, `due_date`. The upcoming preview carries
 the same fields per payee.
 
-**Bills.** A payables item becomes a bill when the run is entered (marked run),
+**Bills.** A payables item becomes a bill when the run is submitted (marked `run`),
 or when it is marked paid in Payroll: a payable of kind `contractor_payroll`
 whose id is fixed by the run and the item
 (`payment_payable_payroll_<run>_<item>`), so making it again finds the same
@@ -910,7 +914,7 @@ fails after payables was paid, `payroll.bills.reconcile` finishes it; the
 Payroll app offers it when a bill shows `needs_settlement`.
 
 **What a run's actions do to bills.** Marking a run paid marks everyone paid
-with payroll paid and enters the bills; the run stays entered until every
+with payroll paid and makes the bills; the run stays submitted until every
 bill is paid (the Payroll app calls that "Bills open"). Reopening or voiding a
 run removes its unpaid bills; a run whose bill has any payment in payables
 cannot be reopened or voided (`payroll_bill_paid`): correct it on a later run.
@@ -941,7 +945,7 @@ reopened, and by `payroll.bills.reconcile`):
 - **Already in a pay run whose item is not paid:** the payment cannot be
   refused (payables has recorded it), so the run is held instead: the item
   carries `metadata.reimbursement_paid_in_payables`, and marking it or the
-  run entered or paid is refused (`payroll_reimbursement_paid_in_payables`)
+  run submitted or paid is refused (`payroll_reimbursement_paid_in_payables`)
   until the run is reopened. Reopening works the run out again without the
   entry, which is then voided as above. The Payroll app shows "Reopen:
   reimbursement paid" on that person.
@@ -1107,14 +1111,16 @@ would be divided, member by member;
   Someone who only approves sees the runs waiting for them.
 - Whether pay runs need approval is the organization's payroll setting
   (`payroll.settings.save`, `settings.approval_required` on `configuration`, on
-  unless turned off). With it off a pay run goes draft, entered, paid; the
-  server refuses to mark a run entered or paid while an approval someone asked
+  unless turned off). With it off a pay run goes draft, submitted, paid; the
+  server refuses to mark a run submitted or paid while an approval someone asked
   for is waiting or was rejected. With it on, named approvers approve and the
   run is made final first.
 - Payee lists are limited to the branches the viewer may see
   (`payroll/payee-scope.ts`, [branches](branches.md)); a branch filter shows
-  when the organization has several. Changing one person's pay needs a branch
-  the viewer manages. Known and left as it is: someone who may see every branch
+  when the organization has several. Changing one person's pay, or refreshing
+  earnings for people by name, needs a branch the viewer manages. A refresh
+  that names nobody works out everyone, and its answer leaves out whom the
+  viewer cannot see (`hidden_payee_count`). Known and left as it is: someone who may see every branch
   but manages only some can still draft, reopen and act on a whole pay run.
 
 ## Not built

@@ -180,6 +180,36 @@ test('payroll writes that name an earning, a run or a file keep to the branches 
       assert.deepEqual([(await paid(alice)).includes('nora'), (await paid(owner)).includes('nora')], [false, true]);
     });
 
+    await t.test('how one person is paid, read, resolved and worked out again: only for people of her branches', async () => {
+      const { schedule } = await setup(), of = (id: string, type = 'organization_user') => ({ type, id }), ref = (id: string) => `organization_user:${id}`;
+      for (const id of ['kevin', 'nora']) await owner.act('payroll.paySetup.save', { payee: of(id), entries: [{ kind: 'plan', plan_id: 'labor_by_commitment', effective_from: '2026-01-01' }], schedules: [{ effective_from: '2026-01-01', schedule_id: schedule.id }] });
+      const failure = async (work: Promise<any>) => work.then((result) => ['denied', 'error'].includes(result?.status) ? JSON.stringify(result) : '', (error) => `${error.code} ${error.message}`);
+      for (const name of ['pay_setup', 'pay_units']) {
+        assert.match(await failure(alice.read(name, ref('nora'))), /branch/, `${name} was let through`);
+        for (const [who, id] of [[alice, 'kevin'], [alice, 'alice'], [everywhere, 'nora'], [owner, 'nora']] as const) assert.equal((await who.read(name, ref(id))).status, 'ready', `${name} of ${id}`);
+      }
+      const listed = async (who: typeof alice) => (await who.read('pay_setups')).value.map((row: any) => row.payee.id);
+      assert.deepEqual([(await listed(alice)).includes('nora'), (await listed(alice)).includes('kevin'), (await listed(owner)).includes('nora')], [false, true, true]);
+      const denied = (action: string, input: Record<string, unknown>) => assert.rejects(alice.act(action, input), (error: any) => { assert.equal(error.code, 'branch_scope_denied', `${action}: ${error.message}`); return true; }, `${action} was let through`);
+      await denied('payroll.paySchedule.resolve', { payee: of('nora') });
+      assert.equal((await alice.act('payroll.paySchedule.resolve', { payee: of('kevin') })).schedule_id, schedule.id);
+      assert.equal((await everywhere.act('payroll.paySchedule.resolve', { payee: of('nora') })).schedule_id, schedule.id);
+      const before = await everything();
+      await denied('payroll.earnings.refresh', { payees: [of('nora')] });
+      await denied('payroll.earnings.refresh', { payees: [of('kevin'), of('nora')] });
+      assert.equal(await everything(), before);
+      const refreshed = async (who: typeof alice, input = {}) => { const result = await who.act('payroll.earnings.refresh', input); return [result.payees.map((row: any) => row.payee.id), result.hidden_payee_count]; };
+      assert.deepEqual(await refreshed(alice, { payees: [of('kevin')] }), [['kevin'], undefined]);
+      assert.deepEqual(await refreshed(everywhere, { payees: [of('nora')] }), [['nora'], undefined]);
+      // Everyone's is worked out as before; what comes back names only whom she sees.
+      const [hers, hidden] = await refreshed(alice), [all, none] = await refreshed(owner);
+      assert.deepEqual([hers.includes('nora'), hidden > 0, all.includes('nora'), none], [false, true, true, undefined]);
+      // With branches off there is nothing to keep apart.
+      const one = { ...alice.auth, capabilities: { ...alice.auth.capabilities, effectiveByKey: { ...alice.auth.capabilities!.effectiveByKey, 'platform.multiple_branches': false } } } as any;
+      assert.equal(((await readPublishedData(userPublicationContext(one), { provider: 'payroll', export: 'pay_setup', target: { ...target, id: ref('nora') } } as any)) as any).status, 'ready');
+      assert.ok((await invokeAction(userPublicationContext(one, { mode: 'command' }), { action: 'payroll.earnings.refresh', target }, { payees: [of('nora')] }, { idempotencyKey: `branch:${++key}` })).value);
+    });
+
     await t.test('a file made from a run holds, and shows, only the people of its reader', async () => {
       const { earn, chosen } = await setup(), run = (await owner.act('payroll.batch.create', chosen([await earn('kevin', 30000), await earn('nora', 20000)]))).batch;
       const input = { type: 'payroll_register', batch_id: run.id, format: 'csv' };

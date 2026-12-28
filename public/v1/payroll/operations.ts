@@ -1,5 +1,6 @@
 /** Shared orchestration for HTTP and publication consumers. Domain services own effects. */
 import type { PlatformAuthContext } from '../platform/auth.js';
+import { peopleWithApp } from '../workforce/access.js';
 import { hydratedWorkforceUser } from '../workforce/service.js';
 import { listDocuments } from '../platform/storage.js';
 import { getWorkforceDatabase, listAssignmentGroups } from '../workforce/storage.js';
@@ -12,6 +13,7 @@ import { upcomingPayroll, createPayrollBatch, patchPayrollBatchItem, applyPayrol
 import { assertBillsUnpaid, reimbursementEntriesPaidElsewhere, routesForSchedule, settleReimbursementsPaidInPayables, syncPayRunBills, withPaymentRoutes } from './payables.js';
 import { syncPaidPayrollReimbursements } from '../payments/reimbursements.js';
 import { refreshOrganizationEarnings } from './pay-refresh.js';
+import { payRunApprovalChanged } from './approval-notice.js';
 
 /** Upcoming pay dates, with how each payee would be paid (with payroll, or through payables and when due). A read. */
 export async function upcomingWithRoutes(orgId:string,options:JsonObject={}){
@@ -27,15 +29,25 @@ export async function payrollDashboard(orgId:string,options:JsonObject={},scope?
   const history=runs.map(run=>{const shown=scope?scopedBatch(run,scope):run;return {...shown,items:[],item_count:asArray(shown.items).length};});
   return {...await upcomingWithRoutes(orgId,options),history};
 }
-export async function payrollContractors(orgId:string){
-  const users:JsonObject[]=(await listDocuments(orgId,'users')).map(row=>({id:row.id,...asObject(row.data)})),connections=await listOrganizationConnections(orgId);
-  // Explicit payroll projection: no connection credentials or workforce private profile.
+const CANNOT_SIGN_IN=['disabled','deleted','removed','inactive'];
+// Explicit payroll projection: no connection credentials or workforce private profile.
+function contractorsView(rows:Awaited<ReturnType<typeof listDocuments>>,connections:Awaited<ReturnType<typeof listOrganizationConnections>>){
+  const users:JsonObject[]=rows.map(row=>({id:row.id,...asObject(row.data)}));
   return {users:users.filter(u=>!['disabled','deleted'].includes(cleanText(u.status))).map(u=>({id:cleanText(u.id),name:cleanText(u.name||u.email),worker_classification:cleanText(u.worker_classification||'employee'),payment_terms:asObject(u.payment_terms)})),connections:connections.map(c=>({id:cleanText(c.id),name:cleanText(c.name),status:cleanText(c.status),revision:c.revision,payment_terms:asObject(c.payment_terms)}))};
 }
+export async function payrollContractors(orgId:string){
+  return contractorsView(await listDocuments(orgId,'users'),await listOrganizationConnections(orgId));
+}
 export async function payrollDirectory(orgId:string){
-  const contractors=await payrollContractors(orgId);
-  const roles=await getWorkforceDatabase().prepare("SELECT id,name,status,application_ids_json FROM workforce_access_roles WHERE organization_id=? AND status='active' ORDER BY name,id").all(orgId);
-  return {...contractors,roles:roles.map(r=>({id:String(r.id),name:String(r.name),status:String(r.status),application_ids:JSON.parse(String(r.application_ids_json||'[]'))})),resource_groups:await listAssignmentGroups(orgId,true)};
+  const rows=await listDocuments(orgId,'users');
+  // Someone asked to approve a pay run signs in and opens it in Payroll; a person without an account can do neither, and carries no answer.
+  const approvers=rows.filter(row=>cleanText(asObject(row.data).identity_id||asObject(row.metadata).identity_id)&&!CANNOT_SIGN_IN.includes(cleanText(asObject(row.data).status))).map(row=>({id:cleanText(row.id),data:row.data}));
+  const [connections,roles,resource_groups,withPayroll]=await Promise.all([listOrganizationConnections(orgId),
+    getWorkforceDatabase().prepare("SELECT id,name,status,application_ids_json FROM workforce_access_roles WHERE organization_id=? AND status='active' ORDER BY name,id").all(orgId),
+    listAssignmentGroups(orgId,true),peopleWithApp(orgId,'portal.payroll',approvers)]);
+  const mayApprove=new Set(approvers.map(row=>row.id)),contractors=contractorsView(rows,connections);
+  return {...contractors,users:contractors.users.map(user=>mayApprove.has(user.id)?{...user,opens_payroll:withPayroll.has(user.id)}:user),
+    roles:roles.map(r=>({id:String(r.id),name:String(r.name),status:String(r.status),application_ids:JSON.parse(String(r.application_ids_json||'[]'))})),resource_groups};
 }
 export async function createPayrollRun(ctx:PlatformAuthContext,input:JsonObject){
   // A pay run pays what the rules say as of now, so work that out first. A rule that cannot be evaluated is reported, not a reason to block the run.
@@ -48,7 +60,7 @@ export async function createPayrollRun(ctx:PlatformAuthContext,input:JsonObject)
 }
 async function syncPayments(ctx:PlatformAuthContext,batch:JsonObject){
   await syncPaidPayrollReimbursements(ctx.orgId,batch,ctx);
-  // A bill item entered or paid here has its payable; one marked paid here has that payment recorded on it (payables.ts).
+  // A bill item submitted or paid here has its payable; one marked paid here has that payment recorded on it (payables.ts).
   const bills=await syncPayRunBills(ctx.orgId,batch,ctx);
   const now=await readPayrollBatch(ctx.orgId,cleanText(batch.id)),scope=payeeScope(ctx);
   // Someone who changed their own person in a shared run is answered with what reading the run shows them.
@@ -67,6 +79,7 @@ export async function actOnPayrollRun(ctx:PlatformAuthContext,batchId:string,inp
   const skip=current?await reimbursementEntriesPaidElsewhere(ctx.orgId,current):undefined;
   const batch=await applyPayrollBatchAction(ctx.orgId,batchId,{...input,approvers,actor:{user_id:ctx.userId,name:cleanText(asObject(ctx.user).name||asObject(ctx.user).email)}},routes,skip,mayPayIn(ctx,'reopen'));
   if(['reopen','void'].includes(cleanText(input.action)))await settleReimbursementsPaidInPayables(ctx.orgId);
+  await payRunApprovalChanged(ctx.orgId,batch as JsonObject);
   return syncPayments(ctx,batch);
 }
 
@@ -120,12 +133,13 @@ function approvalView(batch:JsonObject,userId:string,scheduleNames:Map<string,st
 export async function myPayRunApprovals(ctx:PlatformAuthContext){
   const [runs,schedules]=await Promise.all([listPayrollBatches(ctx.orgId,{limit:200}),listPayrollSchedules(ctx.orgId,true)]);
   const names=new Map(schedules.map(s=>[cleanText(s.id),cleanText(s.name)]));
-  const runsList=runs.filter(batch=>cleanText(asObject(batch.approval).status)==='pending'&&asArray(asObject(batch.approval).requested_approvers).map(asObject).some(a=>cleanText(a.user_id)===ctx.userId));
+  const runsList=runs.filter(batch=>cleanText(batch.status)!=='void'&&cleanText(asObject(batch.approval).status)==='pending'&&asArray(asObject(batch.approval).requested_approvers).map(asObject).some(a=>cleanText(a.user_id)===ctx.userId));
   return {approvals:runsList.map(batch=>approvalView(batch as JsonObject,ctx.userId,names)),count:runsList.length};
 }
 /** A named approver approves or rejects a pay run waiting for them. applyPayrollBatchAction refuses anyone not named. */
 export async function decideOnPayRun(ctx:PlatformAuthContext,batchId:string,input:{decision:'approve'|'reject';note?:string}){
   const batch=await applyPayrollBatchAction(ctx.orgId,batchId,{action:input.decision,note:cleanText(input.note),actor:{user_id:ctx.userId,name:cleanText(asObject(ctx.user).name||asObject(ctx.user).email)}});
+  await payRunApprovalChanged(ctx.orgId,batch as JsonObject);
   const schedules=await listPayrollSchedules(ctx.orgId,true);
   return approvalView(batch as JsonObject,ctx.userId,new Map(schedules.map(s=>[cleanText(s.id),cleanText(s.name)])));
 }

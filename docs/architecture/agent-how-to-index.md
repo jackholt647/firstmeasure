@@ -77,6 +77,9 @@ tools gets them and focused entry points with `platformTools: false` do not:
   the user's grants or the agent's restrictions hide, using the same discovery
   check as `platform_describe`) and `tools_of_another_agent` (a step that needs,
   say, the Automations Agent's template tools when the assistant is reading).
+  `operations` has, once each, the input of every data export and action the
+  steps name and this caller may use, so the first call after reading a recipe
+  is the work itself, not a search.
 
 Both require a current human user and rebuild the publication context from
 current membership, like the other platform tools.

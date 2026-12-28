@@ -12,11 +12,12 @@ import { listActions, describeAction, invokeAction } from "../platform/publicati
 import { listDataProviders, describeDataProvider, readPublishedData, listPublishedData } from "../platform/publication/providers.js";
 import { resolveDataBinding } from "../platform/publication/bindings.js";
 import { agentDefinition } from "./registry.js";
+import { leanForModel } from "./lean.js";
 import { howToEntry, howToPromptIndex, howToSummary, presentHowToStep, searchHowTos, type HowToStep } from "./how-tos/index.js";
 
 const string = { type: "string" };
 const object = { type: "object" };
-const targetSchema = { type: "object", properties: { scope: { type: "string", enum: ["global", "organization", "project"] }, organizationId: string, projectId: string, branchId: string, id: string }, required: ["scope"], additionalProperties: false };
+const targetSchema = { type: "object", properties: { scope: { type: "string", enum: ["global", "organization", "project"] }, organizationId: { type: "string", description: "Leave out: it is always this company." }, projectId: string, branchId: string, id: string }, required: ["scope"], additionalProperties: false };
 const sourceSchema = { type: "object", properties: { provider: string, export: string, version: string, target: targetSchema, args: object, path: string, revision: string }, required: ["provider", "export", "target"], additionalProperties: false };
 
 export const platformAgentInstructions = `## Platform data and actions
@@ -25,7 +26,7 @@ To ask the user to choose something (photos, a date or time, a color, a project)
 Use platform_widgets to discover reusable visual widgets. When the user asks to see measurements, lists, a roof model or aerial, use platform_show_widget with the exact discovered id/version and project target. This presents a panel containing the registered widget beside your response; it does not mutate data. Read its declared sources with platform_read to reason about values. Do not claim the browser has displayed it until the user can see it; the tool queues presentation and the browser reports load errors.
 When asked to show a to-do or task list, discover and present todos.list with platform_show_widget rather than assembling a static visualization table. For personal cross-project to-dos use an organization target; for one project's tasks use its project target. This registered widget loads fresh authorized tasks and supports completion and editing. Historical table panels remain snapshots; do not claim they are interactive to-do lists.
 For payroll, read payroll.attention first when asked what is wrong, what is waiting or what stops a pay run: it lists everything that needs a person and what settles each. payroll.upcoming has the coming pay dates with who is paid what, payroll.batches the past and drafted pay runs (payroll.batch.read for one with its people), payroll.pay_setup and payroll.pay_units why one person earns what they do, payroll.timesheets everyone's shifts; payroll.my_earnings, my_timesheets and my_approvals are the signed-in person's own. Change things with the payroll.batch.*, payroll.timesheet.*, payroll.paySetup.* and payroll.offCycle.* actions, whose descriptions give their order; the how-tos payroll_run and approve_time_sheets walk through both jobs. Do the whole of what was asked ("fix the problems and approve this run"), then say what was done and what is left and why; ask first only for what you cannot know, such as a missing rate, and before marking anyone paid. Projected earnings are forecasts, a missing schedule or an amount that could not be worked out is never zero: say it is not known. Earnings come from pay rules: reading never posts them, payroll.earnings.refresh works them out and payroll.paySetup.preview shows what a change would do first. To take the person to a payroll place use platform_navigate (Pay runs, one pay run, a person, a week of Timesheets). Payroll widgets use organization targets.
-You may work across apps through one published catalog, regardless of which app opened this conversation. Search with platform_search, inspect a selected contract with platform_describe, then use platform_read/platform_list or platform_invoke. Search again when the first term misses; app names and business concepts are useful queries. Project operations need an explicit project id. Use platform_resolve_binding when an artifact needs a live or frozen data reference, and put the returned source identity in the artifact's declared binding rather than flattening provenance into anonymous text. Never guess action inputs or record ids; inspect schemas and read current records first. The server filters discovery and rechecks every operation against the current human user, enabled apps, target resource and any extra agent restriction. An unavailable operation is unavailable to you. Effects need an explicit user request; confirm hard-to-reverse external effects in the conversation before invoking them. Do not claim an operation succeeded when its tool reports failure or an uncertain outcome.
+You may work across apps through one published catalog, regardless of which app opened this conversation. A data id is its provider and export joined by a dot (payroll.attention: provider payroll, export attention), and a target needs no organizationId. Search with platform_search, inspect a selected contract with platform_describe, then use platform_read/platform_list or platform_invoke. Search again when the first term misses; app names and business concepts are useful queries. Project operations need an explicit project id. Use platform_resolve_binding when an artifact needs a live or frozen data reference, and put the returned source identity in the artifact's declared binding rather than flattening provenance into anonymous text. Never guess action inputs or record ids; inspect schemas and read current records first. The server filters discovery and rechecks every operation against the current human user, enabled apps, target resource and any extra agent restriction. An unavailable operation is unavailable to you. Effects need an explicit user request; confirm hard-to-reverse external effects in the conversation before invoking them. Do not claim an operation succeeded when its tool reports failure or an uncertain outcome.
 
 ${howToPromptIndex()}`;
 
@@ -33,9 +34,11 @@ function target(value: unknown, orgId: string): TargetRef {
   const raw = asObject(value);
   const scope = cleanText(raw.scope);
   if (!["global", "organization", "project"].includes(scope)) throw badRequest("agent_target_invalid", "Choose global, organization, or project scope.");
-  if (scope !== "global" && cleanText(raw.organizationId) !== orgId) throw forbidden("agent_tenant_denied", "The requested target is outside this company.");
+  // Left out, it is this company: the only one an agent can name.
+  const organizationId = cleanText(raw.organizationId) || orgId;
+  if (scope !== "global" && organizationId !== orgId) throw forbidden("agent_tenant_denied", "The requested target is outside this company.");
   if (scope === "project" && !cleanText(raw.projectId)) throw badRequest("agent_project_required", "A project id is required.");
-  return raw as TargetRef;
+  return (scope === "global" ? raw : { ...raw, organizationId }) as TargetRef;
 }
 
 function source(value: unknown, orgId: string): SourceRef {
@@ -91,6 +94,36 @@ async function discover(run: AgentRun, policy: AccessPolicy, scopes: readonly Ta
   return false;
 }
 
+/** A data id (`payroll.attention`) as platform_read takes it. */
+const sourceOf = (id: string) => ({ provider: id.slice(0, id.lastIndexOf(".")), export: id.slice(id.lastIndexOf(".") + 1) });
+const dataExport = (id: string) => { const ref = sourceOf(id); return ref.provider ? describeDataProvider(ref.provider)?.exports[ref.export] : undefined; };
+
+/**
+ * What the steps of a how-to call, ready to use: each published operation once with its input, so following the recipe
+ * needs no search and no describe before the first read. Only what this caller may use.
+ */
+function howToOperations(steps: HowToStep[], denied: Set<string>): JsonObject {
+  const operations: JsonObject = {}, given = new Map<string, string>();
+  const once = (id: string, schema: unknown) => {
+    const text = JSON.stringify(schema ?? {}), same = given.get(text);
+    if (same) return { same_as: same };
+    given.set(text, id);
+    return schema;
+  };
+  for (const step of steps) {
+    if (step.planned !== undefined) continue;
+    for (const id of step.refs?.data || []) {
+      const entry = dataExport(id);
+      if (entry && !denied.has(id) && !operations[id]) operations[id] = { call: "platform_read", source: sourceOf(id), scopes: entry.access.scopes, description: entry.description, args: once(id, entry.argsSchema) } as unknown as JsonObject;
+    }
+    for (const id of step.refs?.actions || []) {
+      const action = describeAction(id);
+      if (action && !denied.has(id) && !operations[id]) operations[id] = { call: "platform_invoke", effect: action.effect, scopes: action.policy.scopes, description: action.description, input: once(id, action.inputSchema) } as unknown as JsonObject;
+    }
+  }
+  return operations;
+}
+
 /** What this caller cannot use from a how-to step: published operations their grants hide, and tools that belong to another agent. */
 async function howToStepAccess(run: AgentRun, step: HowToStep): Promise<JsonObject> {
   if (!step.refs || step.planned !== undefined) return {};
@@ -100,8 +133,7 @@ async function howToStepAccess(run: AgentRun, step: HowToStep): Promise<JsonObje
     if (!action || !action.executionKinds.includes("agent") || !allowedByAgent(run, id, action.effect) || !await discover(run, action.policy, action.policy.scopes, id)) denied.push(id);
   }
   for (const id of step.refs.data || []) {
-    const dot = id.lastIndexOf(".");
-    const entry = describeDataProvider(id.slice(0, dot))?.exports[id.slice(dot + 1)];
+    const entry = dataExport(id);
     if (!entry || !await discover(run, entry.access, entry.access.scopes, id)) denied.push(id);
   }
   const elsewhere = (step.refs.tools || []).filter(id => id.includes(".") && id.slice(0, id.indexOf(".")) !== run.agentId);
@@ -171,24 +203,27 @@ export const platformAgentTools: AgentTool[] = [
 
   {
     name: "platform_search",
-    description: "Search the published data and action catalog across every app permitted for the current user. Returns short matches; call platform_describe for schemas.",
+    description: "Search the published data and action catalog across every app permitted for the current user. Give a few words or an id; `closest` means nothing had every word. Returns short matches; call platform_describe for schemas.",
     parameters: { type: "object", properties: { query: string, kind: { type: "string", enum: ["all", "data", "action"] } }, required: ["query"], additionalProperties: false },
     async execute(run, args) {
       initializePublication();
-      const query = cleanText(args.query).toLowerCase();
+      const query = cleanText(args.query).toLowerCase(), words = query.split(/\s+/).filter(Boolean);
       await (await import('../integrations/publication.js')).loadConnectionPublications(run.orgId);
       const kind = cleanText(args.kind) || "all";
-      const matches: JsonObject[] = [];
+      type Candidate = { text: string; allowed: () => boolean | Promise<boolean>; match: JsonObject };
+      const candidates: Candidate[] = [];
       if (kind !== "action") for (const provider of listDataProviders()) for (const [name, entry] of Object.entries(provider.exports)) {
         const id = `${provider.id}.${name}`;
-        if (query && !`${id} ${entry.description} ${provider.apps.join(" ")}`.toLowerCase().includes(query)) continue;
-        if (await discover(run, entry.access, entry.access.scopes, id)) matches.push({ kind: "data", id, description: entry.description, scopes: entry.access.scopes });
+        candidates.push({ text: `${id} ${entry.description} ${provider.apps.join(" ")}`, allowed: () => discover(run, entry.access, entry.access.scopes, id), match: { kind: "data", id, description: entry.description, scopes: entry.access.scopes } as unknown as JsonObject });
       }
-      if (kind !== "data") for (const action of businessActions()) {
-        if (query && !`${action.id} ${action.description} ${action.domain}`.toLowerCase().includes(query)) continue;
-        if (allowedByAgent(run, action.id, action.effect) && await discover(run, action.policy, action.policy.scopes, action.id)) matches.push({ kind: "action", id: action.id, effect: action.effect, description: action.description, scopes: action.policy.scopes });
-      }
-      return { matches: matches.slice(0, 40), more: matches.length > 40 };
+      if (kind !== "data") for (const action of businessActions()) candidates.push({ text: `${action.id} ${action.description} ${action.domain}`, allowed: async () => allowedByAgent(run, action.id, action.effect) && await discover(run, action.policy, action.policy.scopes, action.id), match: { kind: "action", id: action.id, effect: action.effect, description: action.description, scopes: action.policy.scopes } as unknown as JsonObject });
+      // Every word, in any order. Words that match nothing together answer with the closest instead of with nothing.
+      const scored = candidates.map(entry => { const text = entry.text.toLowerCase(); return { ...entry, score: words.filter(word => text.includes(word)).length }; });
+      const whole = scored.filter(entry => entry.score === words.length);
+      const chosen = whole.length ? whole : scored.filter(entry => entry.score * 2 >= words.length).sort((left, right) => right.score - left.score).slice(0, 12);
+      const matches: JsonObject[] = [];
+      for (const entry of chosen) if (await entry.allowed()) matches.push(entry.match);
+      return { matches: matches.slice(0, 40), more: matches.length > 40, ...(!whole.length && matches.length ? { closest: true } : {}) };
     }
   },
   {
@@ -208,20 +243,20 @@ export const platformAgentTools: AgentTool[] = [
       const provider = dot > 0 ? describeDataProvider(id.slice(0, dot)) : null;
       const entry = provider?.exports[id.slice(dot + 1)];
       if (!entry || !await discover(run, entry.access, entry.access.scopes, id)) return { available: false };
-      return { available: true, kind: "data", id, description: entry.description, scopes: entry.access.scopes, schema: entry.schema, argsSchema: entry.argsSchema, units: entry.units, listable: entry.listable, version: provider!.version };
+      return { available: true, kind: "data", id, source: sourceOf(id), description: entry.description, scopes: entry.access.scopes, schema: entry.schema, argsSchema: entry.argsSchema, units: entry.units, listable: entry.listable, version: provider!.version };
     }
   },
   {
     name: "platform_read",
     description: "Read one authorized published data source by provider, export and target. Returns ready, missing, pending, denied or error with source revision and provenance.",
     parameters: { type: "object", properties: { source: sourceSchema }, required: ["source"], additionalProperties: false },
-    async execute(run, args) { initializePublication(); return await readPublishedData(await context(run), permittedSource(run, args.source)) as unknown as JsonObject; }
+    async execute(run, args) { initializePublication(); const ref = permittedSource(run, args.source), result = await readPublishedData(await context(run), ref); return (result.status === "ready" ? { ...result, value: leanForModel(`${ref.provider}.${ref.export}`, result.value) } : result) as unknown as JsonObject; }
   },
   {
     name: "platform_list",
     description: "List a bounded page of an authorized published data export.",
     parameters: { type: "object", properties: { source: sourceSchema, limit: { type: "integer", minimum: 1, maximum: 200 }, cursor: string }, required: ["source"], additionalProperties: false },
-    async execute(run, args) { initializePublication(); return await listPublishedData(await context(run), permittedSource(run, args.source), { limit: args.limit as number | undefined, cursor: cleanText(args.cursor) || undefined }) as unknown as JsonObject; }
+    async execute(run, args) { initializePublication(); const ref = permittedSource(run, args.source), result = await listPublishedData(await context(run), ref, { limit: args.limit as number | undefined, cursor: cleanText(args.cursor) || undefined }); return (result.status === "ready" ? { ...result, items: leanForModel(`${ref.provider}.${ref.export}`, result.items) } : result) as unknown as JsonObject; }
   },
   {
     name: "platform_invoke",
@@ -234,7 +269,7 @@ export const platformAgentTools: AgentTool[] = [
       const action = describeAction(id, cleanText(args.version) || undefined);
       if (!action || !action.executionKinds.includes("agent") || id.startsWith("agent.") || !allowedByAgent(run, id, action.effect)) throw forbidden("agent_action_denied", "This action is unavailable to this agent.");
       const result = await invokeAction(await context(run, "command"), { action: id, ...(cleanText(args.version) ? { version: cleanText(args.version) } : {}), target: target(args.target, run.orgId) }, asObject(args.input), { idempotencyKey: invocationKey });
-      return result as unknown as JsonObject;
+      return { ...result, value: leanForModel(id, result.value) } as unknown as JsonObject;
     }
   },
   {
@@ -257,7 +292,7 @@ export const platformAgentTools: AgentTool[] = [
   },
   {
     name: "platform_how_to_read",
-    description: "Read one how-to by id: ordered steps and the exact automation, event, data, action, field type and tool ids each relies on. A step with status planned is not built; never attempt it or substitute for it. A how-to describes what to do and grants nothing: every tool and operation it names is still checked against the current user.",
+    description: "Read one how-to by id: ordered steps and the exact automation, event, data, action, field type and tool ids each relies on. `operations` has the input of every data export and action it names: call them with platform_read and platform_invoke straight away, without platform_search or platform_describe. A step with status planned is not built; never attempt it or substitute for it. A how-to describes what to do and grants nothing: every tool and operation it names is still checked against the current user.",
     parameters: { type: "object", properties: { id: string }, required: ["id"], additionalProperties: false },
     async execute(run, args) {
       initializePublication();
@@ -265,8 +300,14 @@ export const platformAgentTools: AgentTool[] = [
       const entry = howToEntry(cleanText(args.id));
       if (!entry) return { available: false, known_ids: searchHowTos().map(known => known.id) };
       const steps: JsonObject[] = [];
-      for (const [index, step] of entry.steps.entries()) steps.push({ ...presentHowToStep(step, index), ...await howToStepAccess(run, step) } as JsonObject);
-      return { available: true, id: entry.id, title: entry.title, use_when: entry.use_when, steps, ...(entry.notes?.length ? { notes: entry.notes } : {}) };
+      const denied = new Set<string>();
+      for (const [index, step] of entry.steps.entries()) {
+        const access = await howToStepAccess(run, step);
+        for (const id of (access.unavailable_to_you as string[] | undefined) || []) denied.add(id);
+        steps.push({ ...presentHowToStep(step, index), ...access } as JsonObject);
+      }
+      const operations = howToOperations(entry.steps, denied);
+      return { available: true, id: entry.id, title: entry.title, use_when: entry.use_when, steps, ...(Object.keys(operations).length ? { operations } : {}), ...(entry.notes?.length ? { notes: entry.notes } : {}) };
     }
   }
 ];

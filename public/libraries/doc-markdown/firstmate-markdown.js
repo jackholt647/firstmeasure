@@ -6,7 +6,8 @@
   'use strict';
   const VERSION=1,MAX_DEPTH=16,MAX_LENGTH=262144;
   const escape=value=>String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-  const safeUrl=value=>{const url=String(value??'').trim();return /^(https?:\/\/|mailto:|tel:|#)[^\s\u0000-\u001f<>]*$/i.test(url)?url:'';};
+  // A path of this site (/v1/... a file an agent made) is a link too; //host and /\host are other sites and stay text.
+  const safeUrl=value=>{const url=String(value??'').trim();return /^(https?:\/\/|mailto:|tel:|#|\/(?![\/\\]))[^\s\u0000-\u001f<>]*$/i.test(url)?url:'';};
   function inline(source,marks={},depth=0){
     source=String(source??'');const runs=[];const add=(text,style=marks)=>{if(!text)return;const last=runs[runs.length-1];if(last&&JSON.stringify({...last,text:''})===JSON.stringify({...style,text:''}))last.text+=text;else runs.push({...style,text});};
     if(depth>=MAX_DEPTH)return [{...marks,text:source}];
@@ -15,7 +16,7 @@
       const code=/^(`+)([\s\S]*?)\1(?!`)/.exec(source.slice(i));
       if(code){add(code[2],{...marks,code:true});i+=code[0].length;continue;}
       // Links consume their destination atomically: emphasis never modifies URLs.
-      if(source[i]==='['){const match=/^\[((?:\\.|[^\]\\])*)\]\(<?([^\s<>]*(?:\([^\s<>]*\)[^\s<>]*)?)>?\)/.exec(source.slice(i));if(match){const url=safeUrl(match[2]);runs.push(...inline(match[1],url?{...marks,link:url}:marks,depth+1));i+=match[0].length;continue;}}
+      if(source[i]==='['){const match=/^\[((?:\\.|[^\]\\])*)\]\(\s*<?([^\s<>]*?(?:\([^\s<>]*\)[^\s<>]*?)?)>?\s*\)/.exec(source.slice(i));if(match){const url=safeUrl(match[2]);runs.push(...inline(match[1],url?{...marks,link:url}:marks,depth+1));i+=match[0].length;continue;}}
       if(source[i]==='<'){const match=/^<((?:https?:\/\/|mailto:)[^<>\s]+)>/.exec(source.slice(i));if(match&&safeUrl(match[1])){add(match[1],{...marks,link:match[1]});i+=match[0].length;continue;}}
       let formatted=false;
       for(const [delimiter,key,value]of [['**','weight',700],['__','weight',700],['~~','strike',true],['*','italic',true],['_','italic',true]]){

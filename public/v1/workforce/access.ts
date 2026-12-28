@@ -5,11 +5,11 @@ import { getWorkforceDatabase } from "./storage.js";
 import { companyCached } from "../platform/company-cache.js";
 import { resolveOrganizationStructure, type OrganizationStructure } from './organization-structure.js';
 import { resolveScopedAccessGrants, type ScopedAccessGrant } from './department-access.js';
-import { availableOfferedApps, effectiveCapabilities } from '../platform/capabilities.js';
+import { availableOfferedApps, capabilityAccessState, effectiveCapabilities, readPlatformRollout } from '../platform/capabilities.js';
 import { libraryData } from '../config-library/library.js';
 import type { AppWelcome } from '../config-library/kinds/app_welcome.js';
 import { placeholderWelcome } from '../platform/app-experience/offers.js';
-import { appDefinitions, canonicalAppId, organizationAppDefinitions, type AppDefinition, type AppSurface } from "../platform/app-experience/registry.js";
+import { appDefinition, appDefinitions, canonicalAppId, organizationAppDefinitions, type AppDefinition, type AppSurface } from "../platform/app-experience/registry.js";
 import { deviceTypeIds, isDeviceTypeId, type DeviceId } from "../platform/app-experience/devices.js";
 import { EXPERIENCE_SETTINGS_ID, HOME_APP_PARAM, experienceOptionDefinitions, projectWindowButtonOption } from "../platform/app-experience/experience-options.js";
 import { CREW_PERMISSION_KEYS, PAYROLL_PERMISSION_KEYS, SALES_PERMISSION_KEYS } from "./permission-keys.js";
@@ -1227,6 +1227,67 @@ function followVisibility(entitlements: EffectiveAppEntitlement[]): EffectiveApp
   });
 }
 
+/** The roles a person holds, those that grant them something in one department only, and both together: what decides their apps. */
+function personRoles(user: JsonObject, allRoles: AccessRole[], structure: OrganizationStructure) {
+  const scopedGrants = resolveScopedAccessGrants(user.scoped_access_assignments, allRoles, structure);
+  const rolesById = new Map(allRoles.filter((role) => role.status === "active").map((role) => [role.id, role]));
+  const assignment = assignedRoleIds(user);
+  const requested = [...new Set(assignment.explicit ? assignment.ids : [legacyRoleId(user)])];
+  const roles = requested.map((id) => rolesById.get(id)).filter((role): role is AccessRole => Boolean(role));
+  const scopedRoles = allRoles.filter((role) => scopedGrants.some((grant) => grant.role_id === role.id));
+  return { roles, unresolvedRoleIds: requested.filter((id) => !rolesById.has(id)), scopedGrants, appRoles: [...roles, ...scopedRoles.filter((role) => !roles.includes(role))] };
+}
+function departmentAppLayers(structure: OrganizationStructure, departmentIds: string[] = []): MembershipAppLayer[] {
+  return structure.catalog.departments.filter((department) => departmentIds.includes(department.id))
+    .map((department) => ({ source: "department_default", defaults: normalizeMembershipAppDefaults(department.app_defaults) }));
+}
+function groupAppLayers(rows: unknown[]): MembershipAppLayer[] {
+  return rows.flatMap((row): MembershipAppLayer[] => {
+    try { return [{ source: "group_default", defaults: normalizeMembershipAppDefaults(asObject(JSON.parse(String(asObject(row).attributes_json || "{}"))).app_defaults) }]; }
+    catch { return []; /* Invalid historical metadata conveys no defaults. */ }
+  });
+}
+
+/**
+ * Which of these people have an app, by the same layers as `resolveAccessProfile`. For a list of people: what belongs to
+ * the organization is read once, everyone's groups in one query, and people with the same roles, departments, groups and own settings are worked out once.
+ */
+export async function peopleWithApp(orgIdValue: string, appId: string, people: { id: string; data: unknown }[]): Promise<Set<string>> {
+  const app = appDefinition(appId), leader = app?.default_visible_with && appDefinition(app.default_visible_with.app);
+  if (!app || !people.length) return new Set();
+  const orgId = await ensureAccessDefaults(orgIdValue);
+  const [allRoles, structure, state, groupRows] = await Promise.all([
+    listAccessRoles(orgId, { include_archived: true }), resolveOrganizationStructure(orgId), capabilityAccessState(orgId),
+    companyCached(orgId, "every_member_group_attributes", "", () => getWorkforceDatabase().prepare(`SELECT m.user_id, g.attributes_json FROM resource_groups g JOIN resource_group_memberships m ON m.organization_id = g.organization_id AND m.group_id = g.id
+      WHERE g.organization_id = ? AND g.status = 'active' AND m.status = 'active' ORDER BY g.id`).all(orgId))
+  ]);
+  // Capabilities are the organization's, except that expanded access can be limited to some of its people.
+  const rollout = await readPlatformRollout(orgId), selected = rollout.mode === "selected" ? new Set(rollout.user_ids) : null;
+  const left = selected && people.find((person) => !selected.has(person.id)), without = left ? await capabilityAccessState(orgId, left.id) : state;
+  const members = new Map(structure.users.map((member) => [member.id, member]));
+  const groups = new Map<string, unknown[]>();
+  for (const row of groupRows) { const id = String(row.user_id); groups.set(id, [...(groups.get(id) || []), row]); }
+  const switches = (from: typeof state) => Object.fromEntries([...app.capabilities, ...(leader ? leader.capabilities : [])].map((key) => [key, from.capabilities.effectiveByKey[key]]));
+  const switchesOf = new Map([[state, switches(state)], [without, switches(without)]]);
+  const found = new Set<string>(), answers = new Map<string, boolean>();
+  for (const person of people) {
+    const user = unwrappedUserData({ ...asObject(person.data), id: person.id }), member = members.get(person.id);
+    const theirs = selected && !selected.has(person.id) ? without : state;
+    // An app still on offer opens its welcome, not the app.
+    if (theirs.offeredAppIds.some((id) => id === appId)) continue;
+    // Without expanded access nobody has roles: every person gets the app's default.
+    const expanded = theirs.capabilities.effectiveByKey["platform.expanded_access"] === true;
+    const roles = expanded ? personRoles(user, allRoles, structure).appRoles : [], departments = (expanded && member?.department_ids) || [], theirGroups = (expanded && member && groups.get(person.id)) || [];
+    const own = expanded && Object.keys(asObject(user.app_access_overrides)).length ? user.app_access_overrides : {};
+    const key = JSON.stringify([theirs === state, expanded, roles.map((role) => role.id), departments, theirGroups.map((row) => asObject(row).attributes_json), own]);
+    if (!answers.has(key)) answers.set(key, resolveAppEntitlements({ effectiveByKey: switchesOf.get(theirs)!, roles,
+      membership: [...departmentAppLayers(structure, departments), ...groupAppLayers(theirGroups)], overrides: normalizeAppDefaults(own)
+    }).find((entry) => entry.id === appId)?.allowed === true);
+    if (answers.get(key)) found.add(person.id);
+  }
+  return found;
+}
+
 /**
  * Resolve the complete access facade for an organization user.
  *
@@ -1243,15 +1304,7 @@ export async function resolveAccessProfile(
   const user = unwrappedUserData(userDataValue);
   const allRoles = (await listAccessRoles(orgId, { include_archived: true }));
   const organizationStructure = await resolveOrganizationStructure(orgId);
-  const scopedGrants = resolveScopedAccessGrants(user.scoped_access_assignments, allRoles, organizationStructure);
-  const scopedRoles = allRoles.filter(role => scopedGrants.some(grant => grant.role_id === role.id));
-  const activeRoles = allRoles.filter((role) => role.status === "active");
-  const rolesById = new Map(activeRoles.map((role) => [role.id, role]));
-  const assignment = assignedRoleIds(user);
-  const requestedRoleIds = assignment.explicit ? [...assignment.ids] : [legacyRoleId(user)];
-  const uniqueRequestedRoleIds = [...new Set(requestedRoleIds)];
-  const roles = uniqueRequestedRoleIds.map((id) => rolesById.get(id)).filter((role): role is AccessRole => Boolean(role));
-  const unresolvedRoleIds = uniqueRequestedRoleIds.filter((id) => !rolesById.has(id));
+  const { roles, unresolvedRoleIds, scopedGrants, appRoles } = personRoles(user, allRoles, organizationStructure);
   const globalPermissionOverrides = userPermissionOverrides(user);
 
   const effectivePermissions: PermissionMap = { ...unionRolePermissions(roles) };
@@ -1259,33 +1312,29 @@ export async function resolveAccessProfile(
 
   Object.assign(effectivePermissions, notificationAccessPermissions(effectivePermissions, user, roles), feedAccessPermissions(effectivePermissions));
   const member = organizationStructure.users.find(entry => entry.id === cleanText(user.id || user.user_id));
-  const membership: MembershipAppLayer[] = organizationStructure.catalog.departments
-    .filter(department => member?.department_ids.includes(department.id))
-    .map(department => ({ source: 'department_default', defaults: normalizeMembershipAppDefaults(department.app_defaults) }));
+  const membership = departmentAppLayers(organizationStructure, member?.department_ids);
   if (member) {
     const groups = await companyCached(orgId, "member_group_attributes", member.id, () => getWorkforceDatabase().prepare(`SELECT g.attributes_json FROM resource_groups g JOIN resource_group_memberships m ON m.organization_id = g.organization_id AND m.group_id = g.id WHERE g.organization_id = ? AND g.status = 'active' AND m.user_id = ? AND m.status = 'active' ORDER BY g.id`).all(orgId, member.id));
-    for (const row of groups) {
-      try { membership.push({ source: 'group_default', defaults: normalizeMembershipAppDefaults(asObject(JSON.parse(String(asObject(row).attributes_json || '{}'))).app_defaults) }); } catch { /* Invalid historical metadata conveys no defaults. */ }
-    }
+    membership.push(...groupAppLayers(groups));
   }
   const effectiveByKey = options.effectiveByKey || (await effectiveCapabilities(orgId, cleanText(user.id || user.user_id) || undefined)).effectiveByKey;
   const entitlements = resolveAppEntitlements({
     effectiveByKey,
     extraApps: options.extraApps || await organizationAppDefinitions(orgId, effectiveByKey),
     offeredAppIds: options.offeredAppIds || await availableOfferedApps(orgId, cleanText(user.id || user.user_id) || undefined),
-    roles: [...roles, ...scopedRoles.filter((role) => !roles.includes(role))],
+    roles: appRoles,
     membership,
     overrides: normalizeAppDefaults(user.app_access_overrides),
     permissions: effectivePermissions
   });
   const byId = Object.fromEntries(entitlements.map((entitlement) => [entitlement.id, entitlement]));
   const experienceOptions = resolveExperienceOptions({
-    roles: [...roles, ...scopedRoles.filter((role) => !roles.includes(role))],
+    roles: appRoles,
     membership,
     overrides: normalizeAppDefaults(user.app_access_overrides)
   });
   const homeApps = resolveHomeApps({
-    roles: [...roles, ...scopedRoles.filter((role) => !roles.includes(role))],
+    roles: appRoles,
     membership,
     overrides: normalizeAppDefaults(user.app_access_overrides),
     entitlements

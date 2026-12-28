@@ -974,10 +974,10 @@ export async function refreshOrganizationEarnings(orgId: string, options: PayRef
     try { results.push(await refreshPayeeEarnings(orgId, payee, { asOf: options.asOf, context: options.context })); }
     catch (error) { results.push({ payee, evaluated: 0, unchanged: 0, differences: [], posted: [], unresolved: [{ rule_id: "", reason: text((error as Error).message) || "Refresh failed." }] }); }
   }
-  const posted = results.flatMap((entry) => entry.posted);
-  const held = posted.filter((entry) => (entry.metadata as JsonObject | undefined)?.review_required === true);
   // One event per payee whose pay changed, so an automation can tell them or their manager.
-  const { publishPayrollWorkEvent } = await import("./service.js");
+  const { publishPayrollWorkEvent, scheduleOpenEarnings } = await import("./service.js");
+  // People paid by no rule have earnings too (a reimbursement), so this is not only for the payees refreshed above.
+  await scheduleOpenEarnings(orgId, options.payees?.length ? options.payees : undefined);
   for (const entry of results) if (entry.posted.length) await publishPayrollWorkEvent({
     organization_id: orgId, branch_id: "default", type: "payroll.earnings.changed",
     idempotency_key: `payroll.earnings.changed:${contentHash(entry.posted.map((row) => row.id))}`,
@@ -988,10 +988,14 @@ export async function refreshOrganizationEarnings(orgId: string, options: PayRef
     },
     context: {}
   }).catch(() => undefined);
-  // Held corrections are not owed until someone accepts them, so they are counted apart from what was posted.
+  return refreshSummary(results);
+}
+/** What a refresh did for these payees. Held corrections are not owed until someone accepts them, so they are counted apart from what was posted. */
+export function refreshSummary(results: PayRefreshResult[]) {
+  const posted = results.flatMap((entry) => entry.posted), held = posted.filter((entry) => (entry.metadata as JsonObject | undefined)?.review_required === true);
+  const cents = (rows: typeof posted) => rows.reduce((sum, entry) => sum + Number(entry.amount_cents || 0), 0);
   return {
-    payees: results, posted_count: posted.length - held.length, posted_cents: posted.reduce((sum, entry) => sum + Number(entry.amount_cents || 0), 0) - held.reduce((sum, entry) => sum + Number(entry.amount_cents || 0), 0),
-    held_count: held.length, held_cents: held.reduce((sum, entry) => sum + Number(entry.amount_cents || 0), 0),
+    payees: results, posted_count: posted.length - held.length, posted_cents: cents(posted) - cents(held), held_count: held.length, held_cents: cents(held),
     unresolved_count: results.reduce((sum, entry) => sum + entry.unresolved.length, 0)
   };
 }

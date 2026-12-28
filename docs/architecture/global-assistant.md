@@ -704,6 +704,13 @@ The shared platform tools include `platform_how_to_search` and
 business tasks; the shared prompt lists only their ids and titles. A how-to is
 not an instruction layer and grants nothing. See [agent how-to index](agent-how-to-index.md).
 
+## Lean answers
+
+A turn is slow for each step it takes and for each long answer it reads. So a target without an `organizationId` is this
+company's, `platform_search` finds every word in any order, reading a how-to brings the input of all it calls
+(`operations`), and `agents/lean.ts` leaves record keeping (repeated snapshots, source ids, empty text) out of the answers
+named there. The page and the API still get everything; a fact a person could ask about is never left out.
+
 ## Driving the screen
 
 `platform_navigate` takes the person somewhere, visibly: an app from the left column, a project, its tab or tray,

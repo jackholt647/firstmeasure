@@ -96,7 +96,9 @@
         available:({ all } = {}) => trackingShown(all),
         mount(host, data = {}){
           let shiftId = clean(data.params?.shiftId), date = lastDay(data), userId = clean(data.person), through = clean(data.through), known = Array.isArray(data.shifts) && data.shifts.length > 0;
-          const open = (d) => mountWhenReady(host, { orgId:clean(d.orgId), shiftId, date, userId, canEditColors:true, canManage:true });
+          // The day reads in the time zone the hours beside it are in, not the viewer's.
+          const zoneOf = (d) => { const list = Array.isArray(d.shifts) ? d.shifts : []; return clean((list.find((shift) => clean(shift?.id) === shiftId) || list.find((shift) => clean(shift?.time_zone)))?.time_zone); };
+          const open = (d) => mountWhenReady(host, { orgId:clean(d.orgId), shiftId, date, userId, timeZone:zoneOf(d), canEditColors:true, canManage:true });
           let handle = open(data);
           return {
             // Another shift, person or week opens there. The same ones leave the map as the person has it, whatever

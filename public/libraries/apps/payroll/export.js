@@ -246,7 +246,7 @@
     };
   }
 
-  const discard = (anchor) => ui.confirm(anchor, { title:t('discard_changes', 'Discard your changes?'), confirmLabel:t('discard', 'Discard'), tone:'danger' });
+  const discard = ui.discard;
 
   // ---- The list --------------------------------------------------------------------------------------------
 
@@ -307,7 +307,7 @@
       const it = run();
       if (!it || !can.runs || it.gone) return '';
       const files = ofRun().length ? ofRun().map(fromTemplate) : catalog().filter((entry) => entry.group === 'pay_run_file').map(fromCatalog);
-      const schedule = clean(arr(ctx.data.get('schedules')).find((entry) => entry.id === it.schedule_id)?.name);
+      const schedule = core.runName({ run_type:it.batch?.run_type, schedule:arr(ctx.data.get('schedules')).find((entry) => entry.id === it.schedule_id) });
       const drafted = !!it.batch;
       return `<section class="fmp-x-part" data-key="run" data-section="run-files">
         <header><h3>${esc(dateLabel(it.pay_date, { weekday:true }))}</h3>${schedule ? `<span class="fmp-muted">${esc(schedule)}</span>` : '<span></span>'}${drafted ? ui.status(core.runStatus(it.batch)) : ctx.can('runs.draft') ? ui.button({ label:t('draft_pay_run', 'Draft pay run'), icon:'fa-plus', tone:'primary', attrs:'data-export-draft' }) : ui.status(core.runStatus(null))}</header>

@@ -86,7 +86,8 @@
       .pp-comp .pp-btn{height:30px;font-size:12px}
       /* A compact button that opens the platform's own picker: the select lies over it, unseen, and keeps the keyboard and the phone's native list. */
       .pp-comp-pick{position:relative;flex:none}
-      .pp-comp-pick>select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;appearance:none;-webkit-appearance:none;font-size:16px}
+      .pp-comp-pick>select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;appearance:none;-webkit-appearance:none;font-size:12px}
+      @media (pointer:coarse){.pp-comp-pick>select{font-size:16px}}
       .pp-comp-pick:focus-within{outline:2px solid var(--pp-accent,#d93025);outline-offset:2px}
       .pp-comp-date{display:inline-flex;align-items:center;gap:6px}
       .pp-comp-date .pp-input{width:auto}
@@ -95,7 +96,7 @@
       .pp-comp-row.off .pp-comp-name,.pp-comp-row.off .pp-comp-params{text-decoration:line-through;color:var(--pp-faint,#98a2b3)}
       .pp-comp-name{font-weight:650;color:var(--pp-text,#101828);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pp-comp-params{color:var(--pp-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .pp-comp-edit{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+      .pp-comp-edit{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
       .pp-comp-edit label{display:grid;gap:3px;font-size:10.5px;font-weight:700;color:var(--pp-muted,#667085)}
       .pp-comp-edit .pp-input{width:120px}
       .pp-comp-seg{display:inline-flex;border:1px solid #d0d5dd;border-radius:8px;overflow:hidden}
@@ -163,9 +164,9 @@
     const layers = () => [...(who.mode === 'payee' ? arr(state.base?.layers).filter((layer) => layer?.source) : []), { source:null, entries:own().entries, schedules:own().schedules, distribution:own().distribution }];
 
     function originLabel(source){
-      if (!source) return who.mode === 'default' ? t('this_default', 'This default') : t('own', 'Own');
+      if (!source) return who.mode === 'default' ? t('comp_set_here', 'Set here') : t('only_them', 'Only them');
       const name = text(source.name, source.id);
-      return ({ organization:t('organization', 'Organization'), assignee_kind:name, worker_classification:name, role:`${t('role', 'Role')} ${name}`, group_type:`${t('group_type', 'Group type')} ${name}`, company_type:`${t('company_type', 'Company type')} ${name}` })[source.type] || name;
+      return ({ organization:t('comp_everyone', 'Everyone'), assignee_kind:name, worker_classification:name, role:`${name} ${t('comp_role', 'role')}`, group_type:`${name} ${t('comp_groups', 'groups')}`, company_type:`${name} ${t('comp_companies', 'companies')}` })[source.type] || name;
     }
 
     /* The rules in effect on the chosen day, each with the layer that first brought it, and what this entity's own layer does to it. */
@@ -345,11 +346,11 @@
       container.innerHTML = `<div class="pp pp-comp" data-comp="${who.mode}">
         ${warning}
         <div class="pp-comp-bar"><strong${tip(t('paid_by_tip', 'The pay rules in effect on the day chosen'))}>${esc(t('paid_by', 'Paid by'))}</strong>
-          ${who.mode === 'default' ? `<span data-comp-covers>${pill({ label:`${Number(state.base?.covers_count || 0)} ${t('covered', 'covered')}`, tone:'role', tooltip:arr(state.base?.covers).slice(0, 12).map((payee) => text(payee.name, payee.id)).join(', ') })}</span>` : ''}
+          ${who.mode === 'default' ? `<span data-comp-covers>${pill({ label:Number(state.base?.covers_count) === 1 ? t('comp_one_person', '1 person') : `${Number(state.base?.covers_count || 0)} ${t('comp_people', 'people')}`, tone:'role', tooltip:arr(state.base?.covers).slice(0, 12).map((payee) => text(payee.name, payee.id)).join(', ') })}</span>` : ''}
           ${who.mode === 'payee' ? `<a class="pp-comp-link" data-comp-why role="link" tabindex="0"${tip(t('why_tip', 'Opens Payroll on why they are paid what they are'))}>${esc(t('why_paid_link', 'Why'))}</a>${who.payee.type === 'resource_group' ? `<a class="pp-comp-link" data-comp-why="divided" role="link" tabindex="0"${tip(t('divided_tip', 'How what the group earned was divided among its members'))}>${esc(t('how_divided', 'How pay was divided'))}</a>` : ''}` : ''}
           <span class="grow"></span>
           <label class="pp-comp-date"${tip(t('from_tip', 'Changes made here start on this day. What was in effect before ends the day before.'))}>${esc(t('from', 'From'))}<input class="pp-input" type="date" data-comp-date value="${esc(state.date)}" ${disabled}></label>
-          ${readOnly ? '' : `${pickButton('data-comp-add-rule', t('add_rule', 'Add rule'), addable.map((rule) => `<option value="${esc(rule.id)}">${esc(text(rule.name, rule.id))}</option>`).join(''))}${pickButton('data-comp-add-plan', t('add_plan', 'Add plan'), addablePlans.map((plan) => `<option value="${esc(plan.id)}">${esc(text(plan.name, plan.id))}</option>`).join(''))}`}
+          ${readOnly ? '' : `${pickButton('data-comp-add-rule', t('comp_add_pay', 'Add pay'), addable.map((rule) => `<option value="${esc(rule.id)}">${esc(text(rule.name, rule.id))}</option>`).join(''))}${pickButton('data-comp-add-plan', t('add_plan', 'Add plan'), addablePlans.map((plan) => `<option value="${esc(plan.id)}">${esc(text(plan.name, plan.id))}</option>`).join(''))}`}
         </div>
         ${plans.length ? `<div class="pp-comp-bar" data-comp-plans>${plans.map((entry) => `<span class="pp-pill role" data-comp-plan="${esc(entry.plan_id)}"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(text(state.plans.find((plan) => plan.id === entry.plan_id)?.name, entry.plan_id))}${readOnly ? '' : ` <a data-comp-remove-plan role="button" tabindex="0" aria-label="${esc(t('remove', 'Remove'))}" style="cursor:pointer">×</a>`}</span>`).join('')}</div>` : ''}
         <div class="pp-comp-rows" data-comp-rules>${rows.map(ruleRow).join('') || `<div class="pp-comp-line"><span class="pp-comp-params">${esc(t('no_rules', 'No pay rules'))}</span></div>`}</div>

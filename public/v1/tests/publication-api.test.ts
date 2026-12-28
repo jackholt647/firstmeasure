@@ -74,6 +74,10 @@ test("publication API shares auth, CSRF, typed dataset actions and project isola
   assert.ok((todoFound as any).matches.some((item:any)=>item.id==="work.todos.create"));
   assert.ok((todoFound as any).matches.some((item:any)=>item.id==="work.todos.patch"));
   const restrictedRun={...agentRun,agentId:"assistant",settings:{data_scope:{projects:false}}};
+  // Words in any order; words nothing has together answer with the closest; no company id is needed.
+  const anyOrder=await agentTool("platform_search").execute(agentRun,{query:"todos work",kind:"action"});assert.equal((anyOrder as any).closest,undefined);assert.ok((anyOrder as any).matches.some((match:any)=>match.id==="work.todos"||match.id.startsWith("work.todos")));
+  const closest=await agentTool("platform_search").execute(agentRun,{query:"work.todos zebra"}) as any;assert.equal(closest.closest,true);assert.ok(closest.matches.length);
+  assert.deepEqual((await agentTool("platform_search").execute(agentRun,{query:"zebra"}) as any).matches,[]);
   const restrictedSearch=await agentTool("platform_search").execute(restrictedRun,{query:"todos",kind:"data"});
   assert.equal((restrictedSearch as any).matches.length,0);
   await assert.rejects(Promise.resolve().then(()=>agentTool("platform_read").execute(restrictedRun,{source:todoSource})),{code:"agent_data_denied"});

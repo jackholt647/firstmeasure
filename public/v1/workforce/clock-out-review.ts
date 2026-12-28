@@ -88,6 +88,9 @@ function lastOwnPunch(shift: JsonObject) {
     .reduce((latest, event) => Math.max(latest, parse(event.occurred_at) || 0), 0);
 }
 
+/** The longest shift a manager may type; past it, a day was mistyped. */
+export const LONGEST_SHIFT_SECONDS = 24 * 3600;
+
 export type StopEvidence = {
   result: "supports" | "contradicts" | "no_data";
   reason: string;
@@ -342,6 +345,7 @@ export async function decideClockOutReview(orgId: string, shiftId: string, input
     if (!Number.isFinite(endMs)) throw badRequest("clock_out_time_required", "Set the time the shift ended.");
     if (endMs <= parse(shift.clocked_in_at)) throw badRequest("time_shift_window_invalid", "Clock-out must be after clock-in.");
     if (endMs > Date.now()) throw badRequest("clock_out_in_future", "The shift cannot end in the future.");
+    if (cleanText(input.clocked_out_at) && endMs - parse(shift.clocked_in_at) > LONGEST_SHIFT_SECONDS * 1000) throw badRequest("time_shift_too_long", "A shift cannot be longer than 24 hours. Check the day.");
     const endAt = iso(endMs);
     const breakSeconds = breakSecondsWithin(shift.events, parse(shift.clocked_in_at), endMs);
     if (breakSeconds >= Math.floor((endMs - parse(shift.clocked_in_at)) / 1000)) throw badRequest("time_shift_break_invalid", "Break time must be shorter than the shift.");

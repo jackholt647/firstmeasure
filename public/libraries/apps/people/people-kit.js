@@ -214,9 +214,12 @@
       if (openLayer === handle) openLayer = null;
       if (options.restoreFocus !== false && previous?.isConnected && result !== 'outside') previous.focus?.();
       leave(panel);
+      // The second press of a double click belongs to the button that closed this, not to what stood behind it.
+      if (result !== 'outside' && result !== 'escape') { window.addEventListener('click', secondPress, true); setTimeout(() => window.removeEventListener('click', secondPress, true), 500); }
       options.onClose?.(result);
     };
     const onDown = (event) => { if (!panel.contains(event.target) && !anchor.contains(event.target)) close('outside'); };
+    const secondPress = (event) => { if (event.detail > 1) { event.preventDefault(); event.stopPropagation(); } };
     const onKey = (event) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close('escape'); }
       else options.onKey?.(event);
@@ -338,7 +341,7 @@
    * form(anchor, options) -> Promise<values | null>     a small anchored form (invite, new role)
    *   title, note (a line under the title), submitLabel, submitIcon, align, focus (the field to start in; the first otherwise)
    *   fields: [{ id, label, type:'text'|'email'|'select'|'photo', value, required, autocomplete, options:[{ value, label }], placeholder }]
-   *   choices: { id, label, items:[{ id, label, tooltip }], value:[ids], min }     toggle chips, several allowed
+   *   choices: { id, label, items:[{ id, label, tooltip, quiet }], value:[ids], min }     toggle chips, several allowed
    *   submit: async (values) => result   runs before closing; a thrown error is shown and the form stays open
    */
   function form(anchor, options = {}){
@@ -356,7 +359,7 @@
           : field.type === 'photo'
             ? `<label class="pp-field pp-field-photo"><span>${esc(field.label)}</span><span class="pp-photo-pick"><span class="pp-avatar" style="--pp-avatar:34px;--pp-hue:210" data-photo-preview><i class="fas fa-camera" aria-hidden="true"></i></span><span class="pp-btn pp-photo-button"><i class="fas fa-arrow-up-from-bracket" aria-hidden="true"></i><span data-photo-name>${esc(t('choose_photo', 'Choose photo'))}</span></span><input type="file" class="pp-photo-file" name="${esc(field.id)}" accept="image/png,image/jpeg,image/webp"></span></label>`
           : `<label class="pp-field"><span>${esc(field.label)}</span><input type="${esc(field.type || 'text')}" name="${esc(field.id)}" value="${esc(field.value || '')}" autocomplete="${esc(field.autocomplete || 'off')}" ${field.required ? 'required' : ''} spellcheck="false"></label>`).join('')}
-        ${choices ? `<div class="pp-field" role="group" aria-label="${esc(choices.label)}"><span>${esc(choices.label)}</span><div class="pp-choice-run">${choices.items.map((item) => `<button type="button" class="pp-choice" data-choice-id="${esc(item.id)}" aria-pressed="${chosen.has(item.id)}"${tip(item.tooltip)}>${esc(item.label)}</button>`).join('')}</div></div>` : ''}
+        ${choices ? `<div class="pp-field" role="group" aria-label="${esc(choices.label)}"><span>${esc(choices.label)}</span><div class="pp-choice-run">${choices.items.map((item) => `<button type="button" class="pp-choice${item.quiet ? ' quiet' : ''}" data-choice-id="${esc(item.id)}" aria-pressed="${chosen.has(item.id)}"${tip(item.tooltip)}>${esc(item.label)}</button>`).join('')}</div></div>` : ''}
         <div class="pp-form-foot"><span class="pp-form-error" role="alert"></span><button type="button" class="pp-btn quiet" data-form-cancel>${esc(t('cancel', 'Cancel'))}</button><button type="submit" class="pp-btn primary">${options.submitIcon ? `<i class="fas ${esc(options.submitIcon)}" aria-hidden="true"></i>` : ''}${esc(options.submitLabel || t('save', 'Save'))}</button></div>`;
       let done = false;
       const errorEl = panel.querySelector('.pp-form-error');
@@ -613,6 +616,7 @@
       .pp-choice-run{display:flex;flex-wrap:wrap;gap:5px}
       .pp-choice{height:26px;padding:0 10px;border:1px solid var(--pp-line-strong);border-radius:999px;background:var(--pp-panel);color:var(--pp-muted);font-size:12px;font-weight:650;cursor:pointer;transition:background .1s ease,border-color .1s ease,color .1s ease}
       .pp-choice:hover{color:var(--pp-text)}
+      .pp-choice.quiet:not([aria-pressed="true"]){border-style:dashed;font-weight:500}
       .pp-choice[aria-pressed="true"]{border-color:var(--pp-role-line);background:var(--pp-role-bg);color:var(--pp-role)}
       .pp-form-foot{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-top:2px}
       .pp-form-error{flex:1;min-width:0;color:var(--pp-danger);font-size:11.5px;font-weight:600}

@@ -87,6 +87,18 @@ readers already know, within the caller's branches. It works out no pay. A
 reader that fails is named in `unavailable`, never counted as nothing. The
 header's count, the flags on a run, a person's page and the assistant all read it.
 
+A named approver is told by `payroll/approval-notice.ts`, a source of the
+platform's attention feed (the top bar and the pinned line in the bell). It is
+read from the pay runs, so it goes when they decide or the run is reopened or
+voided. The feed has no push and no count on the bell. Someone whose apps do
+not include Payroll gets no link, which would open nothing, but what to ask for.
+The line never says an amount: it shows on every page, on shared screens.
+
+`payroll.directory` says beforehand who that would be: `users[].opens_payroll`
+is true or false for each person who can sign in, and absent for one who
+cannot, so cannot approve. It follows the same layers as the person's own
+access (`peopleWithApp` in `workforce/access.ts`), read once for everybody.
+
 ## Adding things
 
 - **A column.** Declare it in the screen's list for `core.columnsFor(name, …)`,
@@ -113,6 +125,9 @@ In `public/v1`: `tests/payroll-attention.test.ts`,
 `tests/payroll-back-pay-payments.test.ts`,
 `tests/payroll-held-corrections.test.ts`,
 `tests/payroll-off-cycle-reopen.test.ts`,
+`tests/payroll-open-earnings-schedule.test.ts`,
+`tests/payroll-approval-notice.test.ts`,
+`tests/payroll-approver-directory.test.ts`, `tests/payroll-branch-writes.test.ts`,
 `tests/config-library-collection-view.test.ts` and `npm run test:payroll`. In
 the browser: `tests/payroll-app-browser.test.mjs`,
 `tests/payroll-app-people-browser.test.mjs`,
