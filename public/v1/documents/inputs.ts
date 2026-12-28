@@ -133,6 +133,20 @@ export function touchedParamKeys(paths: string[]) {
 }
 
 // ---------------------------------------------------------------------------
+// What a document works out from the project's account (account.ts): the lines an invoice bills, its total and what
+// is due. They follow the charges, the payments and the tax, so they are never typed. A charge among them says where
+// its own line is (source_path) and is typed there.
+// ---------------------------------------------------------------------------
+
+const ACCOUNT_FIGURES = new Set(["billing", "amount_due_cents", "change_cents", "new_total_cents", "due_now_cents"]);
+
+registerDocumentInputRule({
+  id: "documents.account_figures",
+  matches: segments => ACCOUNT_FIGURES.has(String(segments[0])),
+  classify: () => "derived"
+});
+
+// ---------------------------------------------------------------------------
 // Line items (scope_items, line_items, option slots, proposal_options[n].items,
 // pricing_adjustments). The pricing engine (service.ts enrichScopeRow /
 // enrichConditionalRows) computes amount_cents and unit_price_cents; a line's
@@ -184,6 +198,12 @@ registerDocumentInputRule({
     if (!located) return false;
     const row = FMDocModel.getPath(params, located.row) as JsonObject | undefined;
     if (!row || typeof row !== "object") return false;
+    // An invoice names a charge from the first of these it has, with the words under it (account.ts invoiceFigures).
+    if (located.field === "label" || located.field === "detail") {
+      const name = ["display_name", "name"].find(key => String(row[key] ?? "").trim());
+      row[located.field === "detail" ? "description" : name || "description"] = value;
+      return true;
+    }
     const clearExplicit = () => { for (const key of ["amount", "total", "total_price", "totalPrice", "amount_cents"]) delete row[key]; };
     if (located.field === "quantity") {
       row.quantity = Math.max(0, Number(value) || 0);

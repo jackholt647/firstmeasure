@@ -198,8 +198,9 @@ function invoiceFigures(params: JsonObject, account: JsonObject) {
   const schedule = asArray(account.schedule).map(asObject);
   const bill = cleanText(params.bill);
   const billed = bill === "balance" ? schedule.filter((row) => cents(row.balance_cents) > 0) : schedule.filter((row) => row.id === bill);
+  // source_path: a charge on the page is the document's own line, typed over where it shows (documents/inputs.ts).
   const charges = asArray(params.line_items).map(asObject)
-    .map((line) => ({ label: cleanText(line.display_name || line.name || line.description) || "Charge", detail: cleanText(line.name || line.display_name) ? cleanText(line.description) : "", amount_cents: lineAmountCents(line) }))
+    .map((line, index) => ({ source_path: `params.line_items.${index}`, label: cleanText(line.display_name || line.name || line.description) || "Charge", detail: cleanText(line.name || line.display_name) ? cleanText(line.description) : "", amount_cents: lineAmountCents(line) }))
     .filter((line) => line.amount_cents > 0);
   const chargesCents = charges.reduce((total, line) => total + line.amount_cents, 0);
   // An invoice rendered for the Money app arrives with its amount already settled there. An amount this derived itself

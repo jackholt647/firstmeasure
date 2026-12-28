@@ -1229,6 +1229,100 @@
     });
   }
 
+  /** null, undefined and a missing key say the same thing in a document. */
+  function sameValue(a, b) {
+    if (a === b) return true;
+    if (a === null || a === undefined || b === null || b === undefined) return (a === null || a === undefined) && (b === null || b === undefined);
+    if (typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a)) return a.length === b.length && a.every((entry, at) => sameValue(entry, b[at]));
+    return Array.from(new Set(Object.keys(a).concat(Object.keys(b)))).every((key) => sameValue(a[key], b[key]));
+  }
+
+  /**
+   * The override ops that turn one version of a document into another: what a person changed on this document, whatever
+   * way they did it (typing, dragging, undo), so nothing that was put back is saved. Sets are per setting ("style.fill",
+   * "props.blocks"), so two people's edits to different things merge (overrideItemId). options.skip: document settings
+   * that are saved elsewhere. applyOverrides(before, diffDocument(before, after)).document equals after.
+   */
+  function diffDocument(before, after, options) {
+    const skip = new Set(["id", "pages", "root", "computed_values"].concat((options && options.skip) || []));
+    const work = deepClone(before);
+    const ops = [];
+    const put = (op) => { ops.push(deepClone(op)); applyOverride(work, op); };
+    /** One set per setting, two deep, except where a key is itself a path ("props.media" in a binding). */
+    const sets = (from, to, leave, set) => {
+      for (const key of new Set(Object.keys(from || {}).concat(Object.keys(to || {})))) {
+        if (leave.has(key) || sameValue(from[key], to[key])) continue;
+        const a = from[key], b = to[key], inside = isObject(a) && isObject(b) ? Array.from(new Set(Object.keys(a).concat(Object.keys(b)))) : null;
+        if (inside && inside.every((part) => /^[A-Za-z_][\w-]*$/.test(part))) {
+          for (const part of inside) if (!sameValue(a[part], b[part])) set(key + "." + part, b[part] === undefined ? null : b[part]);
+        } else set(key, b === undefined ? null : b);
+      }
+    };
+    const locate = () => {
+      const found = new Map();
+      const visit = (nodes, parentId, pageId) => (nodes || []).forEach((node, index) => { found.set(node.id, { node, parentId, pageId, index }); visit(node.children, node.id, pageId); });
+      if (work.root) visit([work.root], "", "");
+      for (const page of work.pages || []) visit(page.children, "", page.id);
+      return found;
+    };
+    sets(work, after, skip, (prop, value) => put({ op: "doc.set", prop, value }));
+
+    const kept = new Set();
+    walkNodes(after, (node) => { kept.add(node.id); });
+    let at = locate();
+    /** A new part without the parts of it that were there already: those are moved into it. */
+    const fresh = (node) => { const copy = deepClone(node); if (copy.children) copy.children = node.children.filter((child) => !at.has(child.id)).map(fresh); return copy; };
+    const place = (nodes, parentId, pageId) => (nodes || []).forEach((node, index) => {
+      const where = Object.assign(parentId ? { parent_id: parentId } : { page_id: pageId }, { index });
+      const known = at.get(node.id);
+      if (!known) { put(Object.assign({ op: "node.insert", node: fresh(node) }, where)); at = locate(); }
+      else {
+        if (known.parentId !== parentId || known.pageId !== pageId || known.index !== index) { put(Object.assign({ op: "node.move", node_id: node.id }, where)); at = locate(); }
+        const now = at.get(node.id);
+        if (now) sets(now.node, node, new Set(["id", "children"]), (prop, value) => put({ op: "node.set", node_id: node.id, prop, value }));
+      }
+      place(node.children, node.id, pageId);
+    });
+    /** What is gone, once nothing that stays is inside it. */
+    const clear = () => {
+      const holds = (node) => (node.children || []).some((child) => kept.has(child.id) || holds(child));
+      const gone = [];
+      const visit = (nodes) => (nodes || []).forEach((node) => { if (!kept.has(node.id) && !holds(node)) gone.push(node.id); else visit(node.children); });
+      if (work.root) visit(work.root.children);
+      for (const page of work.pages || []) visit(page.children);
+      for (const id of gone) put({ op: "node.remove", node_id: id });
+      if (gone.length) at = locate();
+    };
+    clear();
+    if (Array.isArray(after.pages)) {
+      const stays = new Set(after.pages.map((page) => page.id));
+      const leaving = (work.pages || []).filter((page) => !stays.has(page.id));
+      // A page leaves last when something on it moved to a page that stays.
+      const early = leaving.filter((page) => { let used = false; walkNodes({ kind: "document", pages: [page] }, (node) => { if (kept.has(node.id)) used = true; }); return !used; });
+      for (const page of early) put({ op: "page.remove", page_id: page.id });
+      after.pages.forEach((page, index) => {
+        const now = work.pages.findIndex((entry) => entry.id === page.id);
+        if (now === -1) put({ op: "page.insert", page: Object.assign({}, page, { children: [] }), index });
+        else {
+          if (now !== index) put({ op: "page.move", page_id: page.id, index });
+          sets(work.pages.find((entry) => entry.id === page.id), page, new Set(["id", "children"]), (prop, value) => put({ op: "page.set", page_id: page.id, prop, value }));
+        }
+      });
+      at = locate();
+      for (const page of after.pages) place(page.children, "", page.id);
+      for (const page of leaving) if (early.indexOf(page) === -1) put({ op: "page.remove", page_id: page.id });
+    } else if (after.root) {
+      sets(work.root || {}, after.root, new Set(["id", "children"]), (prop, value) => put({ op: "node.set", node_id: after.root.id, prop, value }));
+      place(after.root.children, after.root.id, "");
+    }
+    clear();
+    // Something no op says (two parts under one id): the pages as they are.
+    const whole = after.pages ? "pages" : "root";
+    if (!sameValue(work[whole], after[whole])) return ops.filter((op) => op.op === "doc.set").concat([{ op: "doc.set", prop: whole, value: deepClone(after[whole]) }]);
+    return ops;
+  }
+
   // ---------------------------------------------------------------------------
   // Expression engine
   //
@@ -3294,6 +3388,8 @@
     applyOverrides,
     overrideItemId,
     withOverrideIds,
+    diffDocument,
+    sameValue,
 
     parseExpression,
     evaluate,

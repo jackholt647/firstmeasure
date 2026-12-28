@@ -1008,8 +1008,12 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
       document,
       resolved_definition: resolved.resolved_definition,
       widget_data: resolved.widget_data,
+      widget_problems: asObject((resolved as JsonObject).widget_problems),
+      sources: resolved.sources,
       theme: resolved.theme,
-      theme_vars: resolved.theme_vars
+      theme_vars: resolved.theme_vars,
+      // As /resolve gives it: an editor shows the values it was worked out with.
+      scope: resolved.scope
     };
   });
 
