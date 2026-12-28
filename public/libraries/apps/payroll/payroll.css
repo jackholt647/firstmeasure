@@ -797,6 +797,7 @@ button.fmp-p-line-head:hover .fmp-p-line-name>b{color:var(--primary-readable,#d9
 .fmp-ask-steps{display:flex;gap:8px;margin-top:8px}
 .fmsp:is([data-panel="bills"],[data-panel="outside"]) .fmdg{--fmdg-pad:20px}
 .fmp-panel-title{font-size:15px;font-weight:700}
+@media(max-width:480px){.fmsp-head .fmp-btn.collapse>span{display:none}}
 
 /* ---- Needs attention (attention.js) ---- */
 .fmp-att-title{display:inline-flex;align-items:center;gap:9px;font-size:15px}

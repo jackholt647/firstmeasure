@@ -207,6 +207,7 @@
       if (closed) return;
       closed = true;
       document.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('click', onClick, true);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('resize', onMove);
       window.removeEventListener('scroll', onMove, true);
@@ -219,7 +220,12 @@
       options.onClose?.(result);
     };
     // A toast lies over whatever is open: closing it is not leaving the menu or form under it.
-    const onDown = (event) => { if (!panel.contains(event.target) && !anchor.contains(event.target) && !event.target.closest?.('.fm-toast')) close('outside'); };
+    const outside = (event) => !panel.contains(event.target) && !event.target.closest?.('.fm-toast');
+    const onDown = (event) => { if (outside(event) && !anchor.contains(event.target) && !options.keep?.()) close('outside'); };
+    // While it is kept (a form someone filled something in), a press on the page behind it does nothing there. A date
+    // picker or menu the form opened is drawn on its own, beside the page, and is pressed as always.
+    const page = (node) => { let top = node; while (top?.parentElement && top.parentElement !== document.body) top = top.parentElement; return top; };
+    const onClick = (event) => { if (event.isTrusted && outside(event) && page(event.target) === page(anchor) && options.keep?.()) { event.preventDefault(); event.stopPropagation(); } };
     const secondPress = (event) => { if (event.detail > 1) { event.preventDefault(); event.stopPropagation(); } };
     const onKey = (event) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close('escape'); }
@@ -227,6 +233,7 @@
     };
     const onMove = (event) => { if (anchor.isConnected && (!event?.target || !panel.contains(event.target))) place(panel, anchor, options.align); };
     document.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('click', onClick, true);
     // On the window: the portal listens on the document and would close the window under this one first.
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', onMove);
@@ -362,11 +369,12 @@
           : `<label class="pp-field"><span>${esc(field.label)}</span><input type="${esc(field.type || 'text')}" name="${esc(field.id)}" value="${esc(field.value || '')}" autocomplete="${esc(field.autocomplete || 'off')}" ${field.required ? 'required' : ''} spellcheck="false"></label>`).join('')}
         ${choices ? `<div class="pp-field" role="group" aria-label="${esc(choices.label)}"><span>${esc(choices.label)}</span><div class="pp-choice-run">${choices.items.map((item) => `<button type="button" class="pp-choice${item.quiet ? ' quiet' : ''}" data-choice-id="${esc(item.id)}" aria-pressed="${chosen.has(item.id)}"${tip(item.tooltip)}>${esc(item.label)}</button>`).join('')}</div></div>` : ''}
         <div class="pp-form-foot"><span class="pp-form-error" role="alert"></span><button type="button" class="pp-btn quiet" data-form-cancel>${esc(t('cancel', 'Cancel'))}</button><button type="submit" class="pp-btn primary">${options.submitIcon ? `<i class="fas ${esc(options.submitIcon)}" aria-hidden="true"></i>` : ''}${esc(options.submitLabel || t('save', 'Save'))}</button></div>`;
-      let done = false;
+      let done = false, filled = false;
       const errorEl = panel.querySelector('.pp-form-error');
       const submitButton = panel.querySelector('[type="submit"]');
       const handle = layer(anchor, panel, {
         align:options.align || 'end',
+        keep:() => filled,
         onClose(){ if (!done) resolve(null); },
         onKey(event){
           if (event.key !== 'Tab') return;
@@ -411,7 +419,7 @@
           errorEl.textContent = error?.message || t('save_failed', 'Could not save');
         }
       });
-      panel.addEventListener('input', () => { errorEl.textContent = ''; });
+      panel.addEventListener('input', () => { filled = true; errorEl.textContent = ''; });
       panel.addEventListener('change', (event) => {
         const file = event.target.matches?.('input[type="file"]') ? event.target.files?.[0] : null;
         const preview = file ? event.target.closest('.pp-photo-pick')?.querySelector('[data-photo-preview]') : null;

@@ -6,7 +6,7 @@
  *   open(ctx, payee, { tab, onClose })   the panel; `payee` needs only { type, id }
  *   mount(host, ctx)                     the same, filling a widget (params.payee_type, params.payee_id)
  *
- * `tab` is where to start: pay | setup, and the names older links use: paid_by, results, divided, ledger, projected,
+ * `tab` is where to start: pay | setup | change (how they are paid, open to be changed), and the names older links use: paid_by, results, divided, ledger, projected,
  * payments. Nothing is worked out here: an amount is a posted earning, what a rule returned or a payment, and what a
  * rule could not work out is a problem with its reason, never zero.
  */
@@ -94,7 +94,7 @@
 
   const SHOW = 6;                          // payments shown before "Show all"
   const GROUP_FROM = 4;                    // this many earnings of one rule on one pay date are one line that opens
-  const TABS = { paid_by:'setup', setup:'setup', results:'pay', ledger:'pay', divided:'pay', projected:'pay', payments:'pay', pay:'pay' };
+  const TABS = { paid_by:'setup', setup:'setup', change:'setup', results:'pay', ledger:'pay', divided:'pay', projected:'pay', payments:'pay', pay:'pay' };
 
   /** Draws it in `body`. `head(html)` shows who it is, where the holder has a place for that. */
   function draws(body, ctx, given, { tab = '', head = null } = {}){
@@ -457,13 +457,14 @@
     page.addEventListener('click', onClick);
     draw();
     load();
+    if (landing === 'change') editSetup();
     // What is wrong for them, each with its fix, is the attention list's own rows (attention.js).
     let problems = null;
     if (managed) core.view('attention').then((view) => { if (!dead) problems = view.rows(wrong, ctx, { payee, setup:() => editSetup() }); }, () => {});
     return {
       refresh:load,
       /** Another part of the same person, asked for by a link. */
-      show(next){ if (!clean(next)) return; editor?.close(); landing = clean(next); state.at = TABS[landing] || 'pay'; draw(); },
+      show(next){ if (!clean(next)) return; editor?.close(); landing = clean(next); state.at = TABS[landing] || 'pay'; draw(); if (landing === 'change') editSetup(); },
       context:() => ({ payee_type:payee.type, payee_id:payee.id, person:payeeName(who()), ...(state.report ? { owed:money(state.report.totals?.owed_cents, currency()) } : {}), problems:problemsOf().length, showing:state.at }),
       unsaved:() => !!editor?.dirty,
       letGo(){ if (editor) editor.dirty = false; },

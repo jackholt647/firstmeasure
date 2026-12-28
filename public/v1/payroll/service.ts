@@ -1,7 +1,7 @@
 import type { SqlStore } from "../platform/sql_store.js";
 
 import { badRequest, conflict } from "../platform/errors.js";
-import { payrollEligibleAt, payrollOccurrence, payrollOccurrences } from "./schedule.js";
+import { payrollEligibleAt, payrollOccurrence, payrollOccurrences, scheduleDayEnd } from "./schedule.js";
 import { owedCents } from "./earnings.js";
 import { payrollPayeeType, type PayrollLedgerEntryInput, type PayrollPayeeRef } from "./schemas.js";
 import { chosenClawbackCaps, resolvePaySchedule, type ResolvedPaySchedule } from "./pay-rules.js";
@@ -548,8 +548,9 @@ export async function createPayrollBatch(orgId: string, input: JsonObject, actor
     pay_date: cleanText(input.pay_date),
     period_start: cleanText(input.period_start || input.pay_date),
     period_end: cleanText(input.period_end || input.pay_date),
-    cutoff_at: `${cleanText(input.period_end || input.pay_date)}T23:59:59.999Z`
+    cutoff_at: scheduleDayEnd(schedule, cleanText(input.period_end || input.pay_date))
   } : scheduledOccurrence as JsonObject;
+  if (!cleanText(occurrence.cutoff_at)) throw badRequest("off_cycle_period_invalid", "Give the period as dates, for example 2026-10-31.");
   if (runType === "off_cycle" && cleanText(occurrence.period_end) < cleanText(occurrence.period_start)) {
     throw badRequest("off_cycle_period_invalid", "Off-cycle period_end must be on or after period_start.");
   }
@@ -629,7 +630,7 @@ async function rebuildDraftPayrollBatch(orgId: string, batch: JsonObject, routes
   const regularOccurrence = runType === "off_cycle" ? null : payrollOccurrence(schedule, cleanText(batch.pay_date));
   if (runType !== "off_cycle" && !regularOccurrence) throw badRequest("payroll_date_not_scheduled", "This date is no longer a pay day on its schedule.");
   const cutoffAt = runType === "off_cycle"
-    ? `${cleanText(batch.period_end)}T23:59:59.999Z`
+    ? scheduleDayEnd(schedule, cleanText(batch.period_end))
     : cleanText(regularOccurrence?.cutoff_at);
   return (await withPayrollTransaction(async (db) => {
     (await db.prepare("DELETE FROM payroll_allocations WHERE organization_id=? AND batch_id=?").run(orgId, cleanText(batch.id)));

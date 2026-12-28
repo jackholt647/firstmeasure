@@ -88,7 +88,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/people-kit.js",
-      "b56676c23c43db7abd6d9b3912a48d78e8efc0720388b3617b3e55e5884cbb88"
+      "ea007255081eb057c0cc3e3e72522f5d5cacb62929ba5fc0101fb7cec8e95dfa"
     ],
     [
       "libraries/apps/people/people-lists.js",

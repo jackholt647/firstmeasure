@@ -206,7 +206,7 @@
     function line({ key, title, sub = '', state = null, amount, negative = false, tone = '', more = null }){
       const open = !!more && opened.has(key);
       if (open) seen.add(key);
-      const second = [esc(sub), state?.label ? `<em class="${state.tone ? `mp-${esc(state.tone)}` : ''}">${esc(state.label)}</em>` : ''].filter(Boolean).join(' \u00b7 ');
+      const second = [esc(sub), state?.label ? `<em class="${state.tone ? `mp-${esc(state.tone)}` : ''}">${esc(state.label)}</em>` : ''].filter(Boolean).join('\u00a0\u00b7 ');
       const inside = `<span class="mp-name"><strong>${esc(title)}</strong>${second ? `<small>${second}</small>` : ''}</span><b class="${negative ? 'mp-bad' : tone ? `mp-${esc(tone)}` : ''}">${esc(amount)}</b>`;
       if (!more) return `<div class="mp-line" data-key="${esc(key)}"><div class="mp-row">${inside}</div></div>`;
       return `<div class="mp-line${open ? ' open' : ''}" data-key="${esc(key)}"><button type="button" class="mp-row" data-line="${esc(key)}" aria-expanded="${open}">${inside}<i class="fas fa-chevron-down" aria-hidden="true"></i></button><div class="mp-fold"${open ? '' : ' inert'}><div>${seen.has(key) ? more() : ''}</div></div></div>`;
@@ -248,7 +248,7 @@
         const why = clean(entry.kind) === 'clawback' && projectId ? t('clawback_reason', 'Taken back: the job no longer pays this') : whyOf(obj(entry.basis).details, entry.currency || currency);
         const title = shortDates(entry.description) || clean(entry.project_title) || kindLabel(entry.kind), day = dateLabel(entry.eligible_at);
         const details = Object.entries(obj(obj(entry.basis).details)).filter(([, value]) => ['number', 'string', 'boolean'].includes(typeof value));
-        return line({ key:`${prefix}:${entry.id}`, title, sub:[why, title.includes(day) ? '' : day].filter(Boolean).join(' \u00b7 '), state:state ? stateOf(entry) : null, amount:signed(cents, entry.currency || currency), negative:num(cents) < 0,
+        return line({ key:`${prefix}:${entry.id}`, title, sub:[why, title.includes(day) ? '' : day].filter(Boolean).join('\u00a0\u00b7 '), state:state ? stateOf(entry) : null, amount:signed(cents, entry.currency || currency), negative:num(cents) < 0,
           // Nothing more to say than the line does: it does not open.
           more:!details.length && (projectId || !clean(entry.project_title)) ? null : () => factsHtml([[t('kind', 'Kind'), kindLabel(entry.kind)], [t('project', 'Project'), projectId ? '' : clean(entry.project_title)], [t('earned', 'Earned'), day], ...details.map(([key, value]) => [plainKey(key), plainValue(key, value, entry.currency || currency)])]) });
       }
@@ -258,7 +258,7 @@
         for (const row of list) { const key = clean(row.entry.subgroup) === 'off_cycle' ? `outside:${row.entry.id}` : clean(row.entry.kind); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(row); }
         return [...groups].map(([key, rows]) => {
           rows.sort((a, b) => clean(b.entry.eligible_at).localeCompare(clean(a.entry.eligible_at)));
-          if (key.startsWith('outside:')) return line({ key:`${prefix}:${key}`, title:t('already_paid', 'Already paid'), sub:[kindLabel(rows[0].entry.kind), dateLabel(rows[0].entry.eligible_at)].join(' \u00b7 '), amount:signed(rows[0].cents, currency), negative:rows[0].cents < 0 });
+          if (key.startsWith('outside:')) return line({ key:`${prefix}:${key}`, title:t('already_paid', 'Already paid'), sub:[kindLabel(rows[0].entry.kind), dateLabel(rows[0].entry.eligible_at)].join('\u00a0\u00b7 '), amount:signed(rows[0].cents, currency), negative:rows[0].cents < 0 });
           if (rows.length < 4) return rows.map((row) => earning(row.entry, row.cents, prefix, false)).join('');
           return line({ key:`${prefix}:${key}`, title:kindLabel(key), sub:earningsCount(rows.length), amount:signed(rows.reduce((sum, row) => sum + row.cents, 0), currency), more:() => rows.slice(0, 200).map((row) => earning(row.entry, row.cents, prefix, false)).join('') });
         }).join('');
@@ -277,11 +277,11 @@
       const forecastLine = (row) => {
         const title = (projectId ? clean(row.description) : clean(row.project_title)) || shortDates(row.record_title) || shortDates(row.description) || kindLabel(row.kind), day = when(row);
         const share = clean(row.share_of?.payee_name), why = share ? t('share_of_group', 'Your share of what {name} earns', { name:share }) : whyOf(row.details, currency) || (title === clean(row.description) ? '' : shortDates(row.description));
-        return line({ key:`projected:${row.id}`, title, sub:[why, title.includes(day) ? '' : day].filter(Boolean).join(' \u00b7 '), amount:money(row.amount_cents, currency) });
+        return line({ key:`projected:${row.id}`, title, sub:[why, title.includes(day) ? '' : day].filter(Boolean).join('\u00a0\u00b7 '), amount:money(row.amount_cents, currency) });
       };
       // The same thing missing on every day of a salary is said once.
       const unresolvedOnce = [...forecastUnresolved.reduce((same, row) => { const key = [row.rule_id, clean(row.project_title), clean(row.reason)].join('|'); same.set(key, [...(same.get(key) || []), row]); return same; }, new Map()).values()];
-      const unresolvedLine = (rows, index) => line({ key:`projected-un:${index}`, title:clean(rows[0].project_title) || clean(rows[0].rule_name) || t('work', 'Work'), sub:[clean(rows[0].reason), rows.length > 1 ? earningsCount(rows.length) : rows[0].expected_on ? when(rows[0]) : ''].filter(Boolean).join(' \u00b7 '), amount:t('not_worked_out_short', 'Not worked out'), tone:'warn' });
+      const unresolvedLine = (rows, index) => line({ key:`projected-un:${index}`, title:clean(rows[0].project_title) || clean(rows[0].rule_name) || t('work', 'Work'), sub:[clean(rows[0].reason), rows.length > 1 ? earningsCount(rows.length) : rows[0].expected_on ? when(rows[0]) : ''].filter(Boolean).join('\u00a0\u00b7 '), amount:t('not_worked_out_short', 'Not worked out'), tone:'warn' });
       function forecastHtml(){
         const groups = new Map();
         for (const row of forecast) { const key = clean(row.rule_id) || clean(row.kind); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(row); }
@@ -294,7 +294,7 @@
       // -- Hours --
       const statusOf = (shift) => (clean(shift.status) === 'active' ? word(t('on_the_clock', 'On the clock')) : ({ approved:word(t('approved', 'Approved'), 'ok'), rejected:word(t('rejected', 'Rejected'), 'bad') })[clean(shift.approval_status)] || word(t('needs_approval', 'Needs approval'), 'warn'));
       const worked = shifts.reduce((sum, shift) => sum + (clean(shift.status) === 'closed' ? num(shift.worked_seconds) : 0), 0);
-      const hoursPart = shifts.length ? part('timesheets', projectId ? t('time_on_job', 'Time on this job') : t('hours', 'Hours'), shifts.map((shift) => line({ key:`shift:${shift.id}`, title:dateLabel(shift.clocked_in_at, { weekday:true }), sub:[`${timeLabel(shift.clocked_in_at)} \u2013 ${shift.clocked_out_at ? timeLabel(shift.clocked_out_at) : t('now', 'now')}`, projectId ? '' : clean(shift.project?.title)].filter(Boolean).join(' \u00b7 '), state:statusOf(shift), amount:clean(shift.status) === 'closed' ? hours(shift.worked_seconds) : '\u2014' })).join(''),
+      const hoursPart = shifts.length ? part('timesheets', projectId ? t('time_on_job', 'Time on this job') : t('hours', 'Hours'), shifts.map((shift) => line({ key:`shift:${shift.id}`, title:dateLabel(shift.clocked_in_at, { weekday:true }), sub:[`${timeLabel(shift.clocked_in_at)} \u2013 ${shift.clocked_out_at ? timeLabel(shift.clocked_out_at) : t('now', 'now')}`, projectId ? '' : clean(shift.project?.title)].filter(Boolean).join('\u00a0\u00b7 '), state:statusOf(shift), amount:clean(shift.status) === 'closed' ? hours(shift.worked_seconds) : '\u2014' })).join(''),
         { tooltip:projectId ? t('time_on_job_tip', 'Shifts you clocked on this job. Hourly pay is worked out by the week, so it is paid with your week\u2019s hours rather than shown per job.') : t('my_timesheets_tip', 'Your clocked shifts in the last two weeks and whether each was approved.'), sub:projectId ? '' : t('last_two_weeks', 'Last two weeks'), total:hours(worked) }) : '';
 
       // The first few of a long list, and the rest when asked for.
@@ -302,8 +302,8 @@
       const moreOf = (list, id) => (list.length > firstOf(list, id).length ? `<button type="button" class="mp-all" data-all="${esc(id)}">${esc(t('show_all_count', 'Show all {count}', { count:list.length }))}</button>` : '');
       // -- What was paid: in pay runs and outside them, one list, newest first --
       const paid = [
-        ...payments.filter((payment) => clean(payment.status) === 'paid').map((payment) => ({ at:clean(payment.pay_date), html:() => line({ key:`payment:${payment.id}`, title:dateLabel(payment.pay_date), sub:[runName(payment), withoutDay(shortDates(payment.payment_reference), dateLabel(payment.pay_date))].filter(Boolean).join(' \u00b7 '), amount:money(projectId ? payment.amount_cents : payment.net_cents, payment.currency || currency), more:arr(payment.allocations).length ? () => earningsHtml(allocated(payment).filter((row) => !projectId || clean(row.entry.project_id) === projectId), `payment:${payment.id}`) : null }) })),
-        ...(projectId ? [] : arr(report.off_cycle_payments)).map((payment) => ({ at:clean(payment.paid_on), html:() => line({ key:`outside:${payment.id}`, title:dateLabel(payment.paid_on), sub:[t('paid_outside', 'Paid outside a pay run'), kindLabel(payment.kind), withoutDay(shortDates(payment.reference), dateLabel(payment.paid_on))].filter(Boolean).join(' \u00b7 '), amount:money(payment.amount_cents, payment.currency || currency) }) }))
+        ...payments.filter((payment) => clean(payment.status) === 'paid').map((payment) => ({ at:clean(payment.pay_date), html:() => line({ key:`payment:${payment.id}`, title:dateLabel(payment.pay_date), sub:[runName(payment), withoutDay(shortDates(payment.payment_reference), dateLabel(payment.pay_date))].filter(Boolean).join('\u00a0\u00b7 '), amount:money(projectId ? payment.amount_cents : payment.net_cents, payment.currency || currency), more:arr(payment.allocations).length ? () => earningsHtml(allocated(payment).filter((row) => !projectId || clean(row.entry.project_id) === projectId), `payment:${payment.id}`) : null }) })),
+        ...(projectId ? [] : arr(report.off_cycle_payments)).map((payment) => ({ at:clean(payment.paid_on), html:() => line({ key:`outside:${payment.id}`, title:dateLabel(payment.paid_on), sub:[t('paid_outside', 'Paid outside a pay run'), kindLabel(payment.kind), withoutDay(shortDates(payment.reference), dateLabel(payment.paid_on))].filter(Boolean).join('\u00a0\u00b7 '), amount:money(payment.amount_cents, payment.currency || currency) }) }))
       ].sort((a, b) => b.at.localeCompare(a.at));
       const paidPart = paid.length ? part('payments', t('paid', 'Paid'), firstOf(paid, 'payments').map((row) => row.html()).join('') + moreOf(paid, 'payments'), { sub:result.truncated ? t('truncated', 'Showing your newest records.') : '' }) : '';
 
@@ -321,7 +321,7 @@
       const waiting = earned.filter((entry) => num(entry.remaining_cents) && !(commissions && isCommission(entry))).map((entry) => ({ entry, cents:num(entry.remaining_cents) }));
       const billed = (payment) => (clean(payment.paid_through) === 'payables' ? (payment.due_date ? t('billed_due', 'Billed, due {date}', { date:dateLabel(payment.due_date) }) : t('billed', 'Billed')) : clean(payment.status) === 'run' ? t('being_paid', 'Being paid') : t('in_a_pay_run', 'In a pay run'));
       const owedParts = [
-        ...open.map((payment) => part('owed', dateLabel(payment.pay_date, { weekday:true }), earningsHtml(allocated(payment), `run:${payment.id}`), { key:`run:${payment.id}`, sub:[billed(payment), runName(payment)].filter(Boolean).join(' \u00b7 '), total:signed(payment.net_cents, payment.currency || currency) })),
+        ...open.map((payment) => part('owed', dateLabel(payment.pay_date, { weekday:true }), earningsHtml(allocated(payment), `run:${payment.id}`), { key:`run:${payment.id}`, sub:[billed(payment), runName(payment)].filter(Boolean).join('\u00a0\u00b7 '), total:signed(payment.net_cents, payment.currency || currency) })),
         waiting.length ? part('owed', t('waiting_pay_run', 'Waiting for a pay run'), earningsHtml(waiting, 'waiting'), { key:'waiting', total:signed(waiting.reduce((sum, row) => sum + row.cents, 0), currency) }) : ''
       ];
       const unresolved = arr(result.unresolved);

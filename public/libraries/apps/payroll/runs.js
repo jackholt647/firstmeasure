@@ -427,8 +427,8 @@
       if (only) return kindLabel(line.kinds[0][0], data.get('vocabulary'));
       return [...line.kinds.map(([kind, cents]) => `${kindLabel(kind, data.get('vocabulary'))} ${moneyShort(cents, run.currency)}`),
         line.reimbursement ? `${t('reimbursed', 'Reimbursed')} ${moneyShort(line.reimbursement, run.currency)}` : '',
-        line.offCycle ? `${t('already_paid', 'Already paid')} \u2212${moneyShort(line.offCycle, run.currency)}` : '',
-        line.clawback ? `${t('taken_back', 'Taken back')} \u2212${moneyShort(line.clawback, run.currency)}` : ''].filter(Boolean).join(' \u00b7 ');
+        line.offCycle ? `${t('already_paid', 'Already paid')} \u2212\u2060${moneyShort(line.offCycle, run.currency)}` : '',
+        line.clawback ? `${t('taken_back', 'Taken back')} \u2212\u2060${moneyShort(line.clawback, run.currency)}` : ''].filter(Boolean).join(' \u00b7 ');
     }
     /** Why there is no pay run to show, and what to do about it. */
     function nothingHtml(){
@@ -632,7 +632,7 @@
     const stuckBills = () => arr(data.get('bills')).filter((bill) => bill.needs_settlement === true);
     function openBillsPanel(){
       gridPanel({ id:'bills', title:t('bills_waiting', 'Bills waiting to be paid'),
-        actions:() => (stuckBills().length && ctx.can('bills.reconcile') ? ui.button({ label:t('update_runs', 'Show payments in pay runs'), icon:'fa-rotate', attrs:'data-reconcile', tooltip:t('update_runs_tip', 'Payables paid these bills, and their pay runs do not show it yet. This marks them paid, once.') }) : ''),
+        actions:() => (stuckBills().length && ctx.can('bills.reconcile') ? ui.button({ label:t('update_runs', 'Show payments in pay runs'), icon:'fa-rotate', attrs:'data-reconcile', collapse:true, tooltip:t('update_runs_tip', 'Payables paid these bills, and their pay runs do not show it yet. This marks them paid, once.') }) : ''),
         options:() => ({ cardWidth:420, rows:[...stuckBills(), ...openBills()], empty:{ icon:'fa-circle-check', title:t('no_open_bills', 'Every bill is paid.') }, sort:{ id:'due', dir:'asc' }, columns:[
           { id:'payee', label:t('payee', 'Payee'), lead:true, value:(bill) => payeeName(bill.payee), render:(bill) => ui.person(bill.payee, { sub:[t('run_of', 'Pay run {date}', { date:near(bill.pay_date) }), core.termsLabel(bill.payment_terms)].join(' \u00b7 ') }) },
           { id:'due', label:t('due', 'Due'), inCard:true, min:110, value:(bill) => clean(bill.due_date), render:(bill, { card }) => bill.needs_settlement ? ui.status({ label:t('paid', 'Paid'), tone:'ok' }) : clean(bill.due_date) < today ? ui.status({ label:t('overdue_since', 'Overdue, {date}', { date:near(bill.due_date) }), tone:'danger' }) : `<span class="fmp-muted">${esc(card ? t('due_on', 'Due {date}', { date:near(bill.due_date) }) : near(bill.due_date))}</span>` },

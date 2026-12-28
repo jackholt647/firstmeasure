@@ -114,6 +114,16 @@ test('an off-cycle run keeps the earnings chosen for it', async (t) => {
       for (let round = 0; round < 2; round++) assert.deepEqual(people(await step(run, 'reopen')), [['kevin', 30000], ['sam', 5000]]);
     });
 
+    await t.test('the last day of its period ends where the schedule is, not in UTC', async () => {
+      const { step } = await setup();
+      const schedule = await store.createPayrollSchedule(org, { name: 'Chicago', timezone: 'America/Chicago', recurrence: { frequency: 'weekly', weekday: new Date(`${day(3)}T12:00:00Z`).getUTCDay() } } as any);
+      const post = (id: string, worked_at: string) => act('payroll.ledger.post', { entries: [{ payee: { type: 'organization_user', id }, schedule_id: schedule.id, kind: 'hourly', state: 'accrued', amount_cents: 1000, currency: 'USD', source_event_id: `chicago-${++source}`, worked_at, eligible_at: worked_at }] });
+      await post('kevin', `${day(0)}T04:30:00.000Z`); await post('sam', `${day(0)}T06:30:00.000Z`);
+      const { batch: run } = await act('payroll.batch.create', { schedule_id: schedule.id, pay_date: day(1), run_type: 'off_cycle', period_start: day(-6), period_end: day(-1), reason: 'Last week' });
+      assert.deepEqual(people(run), [['kevin', 1000]]);
+      assert.deepEqual(people(await step(run, 'reopen')), [['kevin', 1000]]);
+    });
+
     await t.test('a regular run still takes in everything due', async () => {
       const { schedule, earn, step } = await setup();
       await earn('kevin', 30000);

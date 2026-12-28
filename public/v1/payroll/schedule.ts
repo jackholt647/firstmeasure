@@ -66,6 +66,12 @@ function endOfDayIso(value: Date, timezone: string) {
   return zonedIso(value, 23, 59, 59, 999, timezone);
 }
 
+/** The last moment of a day where the schedule is, as a run's cut-off. */
+export function scheduleDayEnd(schedule: unknown, day: string) {
+  const date = parseDate(day);
+  return date ? endOfDayIso(date, timezoneFor(schedule)) : "";
+}
+
 function startOfDayIso(value: Date, timezone: string) {
   return zonedIso(value, 0, 0, 0, 0, timezone);
 }
