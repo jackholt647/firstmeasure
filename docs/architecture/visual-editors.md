@@ -149,6 +149,10 @@ conversation is an agentic flow about one record, and what they share is `v1/flo
 - **Blanks are never drawn**: `refuseDrawnBlanks` (`documents/text-edits.ts`) refuses underscores in new words. A value
   prints by itself, what only the document needs is asked when one is made, and a signature is an item.
 
+The same change has the same name in every editor's tool: one answer of a question is `add_choice`, `set_choice` or
+`remove_choice` in a form, a call script and a document workflow. A tool call with the wrong input is told where it is
+wrong and what is taken there (`agents/runtime.ts`, `inputProblem`), so the next one can be right.
+
 A new kind of editor needs: an entry with `agent.editor`, `registerEditorFlow`, tools that save through its service with
 `rememberEdit`, and `context` with its selection. Run `tests/editor-assistant.test.ts`, `tests/document-layout-parts.test.ts`,
 `tests/studio-records.test.ts`,
