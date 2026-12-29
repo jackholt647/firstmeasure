@@ -56,7 +56,8 @@ A type's `can` words are the actions of the same name (`record.<action>` below).
 mean one thing each: owed = `open_cents` of records in state due, partial or overdue.
 
 Someone who asks to be paid back for a receipt (`crew.reimbursements`) is decided on that receipt: `reimburse_approve`
-(on the next pay run, or now), `reimburse_ask` (say what is missing) and `reimburse_decline` (give a reason).
+(on the next pay run, or now), `reimburse_ask` (say what is missing) and `reimburse_decline` (give a reason). A person decides it: there is no
+published action, and the assistant shows the receipt instead.
 
 **Reads** (all `/v1/financials/organizations/:orgId/…`, access `view_financials`; branch scope applied on the server):
 

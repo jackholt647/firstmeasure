@@ -46,9 +46,10 @@
     'record.pay':{ all:[WRITE], operation:'payments.payable.pay' },
     'record.review':{ all:[WRITE], operation:'payments.receipt.apply' },
     'record.move':{ all:[WRITE], operation:'financials.record.move' },
-    'record.reimburse_approve':{ all:[WRITE], operation:'payments.reimbursement.decide' },
-    'record.reimburse_ask':{ all:[WRITE], operation:'payments.reimbursement.decide' },
-    'record.reimburse_decline':{ all:[WRITE], operation:'payments.reimbursement.decide' },
+    // Paying someone back is decided by a person: the assistant shows the receipt and has no action for it.
+    'record.reimburse_approve':{ all:[WRITE] },
+    'record.reimburse_ask':{ all:[WRITE] },
+    'record.reimburse_decline':{ all:[WRITE] },
     'record.refund':{ all:[GIVE_BACK], operation:'payments.payment.refund' },
     'record.credit':{ all:[GIVE_BACK], operation:'payments.credit.create' },
     'record.void':{ all:[WRITE], operation:'financials.record.void' },
