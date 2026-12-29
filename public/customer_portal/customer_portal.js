@@ -3154,7 +3154,9 @@
     ];
     const id = cleanText(record.id);
     const asking = state.financingAsking === id;
-    const waiting = record.state !== 'funded';
+    // The company's word shows it funded, but only the homeowner's or the lender's starts the charge they agreed to.
+    const agreed = cpwfObject(cpwfObject(financingPayload()?.autopay).authorization);
+    const waiting = record.state !== 'funded' || (cleanText(agreed.record_id) === id && cleanText(agreed.status) === 'waiting' && !cleanText(agreed.starts_at));
     const provider = cleanText(record.provider);
     return `
       <div class="cp-fin-loan" data-fin="loan:${escapeHtml(id)}">
