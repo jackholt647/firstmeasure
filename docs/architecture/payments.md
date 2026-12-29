@@ -326,6 +326,7 @@ published actions with the same rules are in `payments/receivables-publication.t
 | `GET /sales-tax` | `?from&through&branch_id` (this month) | `{ report: { from, through, rates: Rate[], totals, invoices } }` |
 | `GET /vendors` | `?q` | `{ vendors: [{ id, name, email, phone, roles }], count }` |
 | `POST /vendors` (`manage_project_billing`) | `{ name, email?, phone? }` | 201 `{ vendor, created }`; 200 with the one of that name |
+| `GET /cost-settings` | | `{ categories, receipts: { require_date, require_time } }`: what any cost is entered with |
 | `GET /bills` | `?q&state&vendor_id&project_id&due_from&due_through` | `{ bills: Bill[], count, open_cents }`, soonest due first; void only with `state=void` |
 | `POST /bills` (`manage_project_billing`) | `{ vendor: { id? , name? }, amount_cents, bill_number?, bill_date?, due_date?, category?, memo?, project_id?, expense_target_keys?, request_id? }` | 201 `{ bill, created }` |
 | `GET /bills/:id` | | `{ bill: Bill & { payments } }` |

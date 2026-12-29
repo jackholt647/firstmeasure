@@ -275,7 +275,7 @@
     async function readWaiting(){
       loading = true; trouble = ''; draw();
       try {
-        const api = window.PaymentsAPI.receipts, answer = await (ctx.projectId ? api.list(ctx.orgId, ctx.projectId) : api.listFor(ctx.orgId));
+        const api = window.PaymentsAPI.receipts, answer = await (ctx.projectId ? api.list(ctx.orgId, ctx.projectId) : api.listFor(ctx.orgId, { kind:'organization', id:ctx.orgId }));
         // Their projects' names are in the list this was opened from.
         const known = await ctx.data.once(queryName('records', { types:'receipt', states:'review', sort:'date', dir:'desc', project_id:ctx.projectId })).catch(() => null);
         for (const one of arr(obj(known).records)) if (one.project) projects.set(one.project.id, one.project.title);

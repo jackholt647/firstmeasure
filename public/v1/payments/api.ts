@@ -36,6 +36,7 @@ import {
   listProjectReceipts,
   patchSupplementalExpense,
   projectExpenseSummary,
+  readExpenseCategories,
   readReceipt,
   setExpenseActualOverride
 } from "./expenses.js";
@@ -45,6 +46,7 @@ import {
   createReceiptFromUpload,
   patchReceipt,
   readReceiptFile,
+  readReceiptSettings,
   receiptAuditView,
   receiptView,
   reextractReceipt,
@@ -343,6 +345,13 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     }, ctx);
     reply.code(result.created ? 201 : 200);
     return { ok: true, ...result, expense_summary: await projectExpenseSummary(orgId, projectId) };
+  });
+
+  // The categories a cost can have, and what a receipt needs before it is accepted (GP-761).
+  app.get("/organizations/:orgId/cost-settings", async (request) => {
+    const orgId = getParam(request.params, "orgId"), { branchId } = await requirePlatformAuth(request, { orgId, permission: "view_financials" });
+    const [categories, { require_date, require_time }] = await Promise.all([readExpenseCategories(orgId, branchId), readReceiptSettings(orgId, cleanText(branchId) || "default")]);
+    return { ok: true, categories, receipts: { require_date, require_time } };
   });
 
   app.get("/organizations/:orgId/receipts", async (request) => {
