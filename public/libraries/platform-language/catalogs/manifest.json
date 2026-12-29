@@ -145,7 +145,7 @@
     "referrals": "referrals.d093660bb005ba64.json",
     "sales": "sales.df3dec6ccc1a9c21.json",
     "scheduling": "scheduling.0b74efb1902378cf.json",
-    "settings": "settings.762e140b0d2780cc.json",
+    "settings": "settings.3aa14c9e26c83a88.json",
     "signatures": "signatures.2aa557c430ac213e.json",
     "smoke": "smoke.a63d2948402476c8.json",
     "stats": "stats.dbb04b9ddd1da6d1.json",
@@ -249,7 +249,7 @@
     "api-oauth": "api-oauth.112c526e16fc3a76.json",
     "editor-frame": "editor-frame.ccd99cb1a4d399a5.json",
     "message-editor": "message-editor.5a984afc850ba924.json",
-    "finance": "finance.0e56dcd21f44cbb1.json",
+    "finance": "finance.f0100f5f227ef1fb.json",
     "app-screens": "app-screens.e19ec5810ee97fce.json"
   }
 }

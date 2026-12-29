@@ -523,7 +523,7 @@
     document.head.append(tag);
   })).get(path));
   /** The payments API and the shared embed in this window (Forward's finishing page asks its parent for the outcome). */
-  const paymentsReady = async () => (await loadFile('../payments-api/payments-api.js?v=20261229-gp750i', () => !!root.PaymentsAPI?.merchantBoarding))
+  const paymentsReady = async () => (await loadFile('../payments-api/payments-api.js?v=20261229-gp750j', () => !!root.PaymentsAPI?.merchantBoarding))
     && (await loadFile('../payments-setup/payments-setup.js?v=20261229-gp768', () => !!root.FirstMatePaymentsSetup?.embed));
   const PAYMENTS_SUBMITTED = () => t('agentic_payments_said', 'I submitted the payments application');
   const paymentsSetupSource = {

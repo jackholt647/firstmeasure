@@ -28797,7 +28797,16 @@
     "bill_voided": "Bill voided",
     "expense_voided": "Expense voided",
     "receipt_voided": "Receipt voided",
-    "payments_and_credits": "Payments and credits"
+    "payments_and_credits": "Payments and credits",
+    "late_not_counted_tip": "Late money has no expected day, so it is not in the chart",
+    "late_not_counted": {
+      "message": "{amount} overdue, not counted",
+      "format": "icu"
+    },
+    "open_only": "Open only",
+    "edit_payment": "Edit payment",
+    "need_project_or_none": "Choose the project, or No project",
+    "download_failed": "The file could not be made"
   },
   "app-screens": {
     "search": "Search",
