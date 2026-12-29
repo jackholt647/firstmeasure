@@ -228,7 +228,7 @@
 
     const orgId = () => firstText(context.orgId, window.Portal?.cfg?.userOrgId, window.__APP?.userOrgId, window.__APP?.orgId);
     const api = () => window.WebsitesAPI;
-    const orgName = () => firstText(window.__APP?.orgName, window.Portal?.cfg?.orgName, 'Your Company');
+    const orgName = () => firstText(window.__APP?.orgName, window.__APP?.userCompany, window.Portal?.cfg?.orgName, window.Portal?.cfg?.userCompany, 'Your Company');
 
     function requestEditorSidebar(){
       if (state.active === false || state.sidebarCompactRelease) return;

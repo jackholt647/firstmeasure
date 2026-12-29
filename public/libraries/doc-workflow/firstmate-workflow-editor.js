@@ -583,6 +583,8 @@
     };
 
     const branched = () => !!global.FMWorkflowGraph && (!!definition.start || steps().some((step) => step.next !== undefined || graph().exits(firstText(step.id)).some((exit) => exit.kind === 'option')));
+    /** Where a new page goes: after the one named, else at the end, where its button is. */
+    const after = (id) => { const at = cleanText(id) ? steps().findIndex((step) => firstText(step.id) === cleanText(id)) : -1; return at < 0 ? steps().length - 1 : at; };
     /** A page after another in the strip comes after it in a run, too. */
     const insertPage = (step, index) => { delete step.next; if (branched() && steps()[index]) graph().insertStep(step, firstText(steps()[index].id)); else steps().splice(index + 1, 0, step); };
     // A workflow that already branches needs the graph for its page strip and its preview.
@@ -597,7 +599,7 @@
       select(id) { switchStep(id); },
       add(afterId) {
         syncCurrent();
-        const index = Math.max(-1, steps().findIndex((step) => firstText(step.id) === cleanText(afterId)));
+        const index = after(afterId);
         const number = steps().length + 1;
         const step = { id: model().generateId('page'), title: ((v0) => globalThis.PlatformLanguage?.text("doc-workflow","m_5cc367ea2b4774",`Page ${v0}`,{v0}) ?? `Page ${v0}`)(number), audience: ['internal'], sections: [] };
         step.design = blankPageDesign(step);
@@ -620,7 +622,7 @@
       },
       paste(afterId, copied) {
         if (!copied) return;
-        const index = Math.max(-1, steps().findIndex((step) => firstText(step.id) === cleanText(afterId)));
+        const index = after(afterId);
         const next = clone(copied);
         next.id = model().generateId('page');
         next.title = ((v0) => globalThis.PlatformLanguage?.text("doc-workflow","m_2ec49fdf16087c",`${v0} copy`,{v0}) ?? `${v0} copy`)(firstText(next.title, 'Page'));

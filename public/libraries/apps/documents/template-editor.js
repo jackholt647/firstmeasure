@@ -191,7 +191,7 @@
       base_profile: PROFILE_OPTIONS.includes(cleanText(p.base_profile)) ? cleanText(p.base_profile) : 'document',
       max_profile: PROFILE_OPTIONS.includes(cleanText(p.max_profile)) ? cleanText(p.max_profile) : 'designer',
       features: {
-        page_manage: features.page_manage === true,
+        page_manage: features.page_manage !== false,
         widget_insert: arrayValue(features.widget_insert).map(cleanText).filter(Boolean)
       },
       unlock: {
@@ -732,7 +732,7 @@
     return window.FMDocSamplePreviews.createController({
       M: window.FMDocModel, previews: window.FMDocWidgetPreviews, remember: s.templateId,
       ownTitle: lt('tray_own_payments', 'This template’s payments'),
-      org: { id: s.orgId, name: firstText(widgets.organization.name, window.__APP?.orgName, window.Portal?.cfg?.orgName, 'Your Company'), logo_url: cleanText(widgets.organization.logo_url), color: firstText(objectValue(branding.colors).primary, branding.primary) },
+      org: { id: s.orgId, name: firstText(widgets.organization.name, window.__APP?.orgName, window.__APP?.userCompany, window.Portal?.cfg?.orgName, 'Your Company'), logo_url: cleanText(widgets.organization.logo_url), color: firstText(objectValue(branding.colors).primary, branding.primary) },
       params: () => defsFromSchemaRows(s.paramRows),
       financing: () => objectValue(widgets.organization.financing),
       ...(s.marketing ? { exact: () => ({ org: s.marketing.org, params: { ...s.marketing.params, ...pictureDefaults(s) } }) } : {}),
@@ -1105,7 +1105,7 @@
         allowedModes: isPhone() ? (designer ? ['doc', 'visual'] : ['doc']) : designer ? ['doc', 'visual', 'preview'] : ['doc', 'preview'],
         // The menu's agent items go to the agent beside the document; without one there are none.
         agentEnabled: !!options.agent && s.can('documents.agent'),
-        editPolicy: { features: {
+        editPolicy: { authoring: true, features: {
           widget_insert: [...platform, ...mine].map((widget) => firstText(widget.id, widget.widget_id)).filter(Boolean),
           ...(s.can('documents.advanced_definition_editing') ? {} : { bind_edit: false })
         } },

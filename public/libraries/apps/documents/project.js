@@ -835,7 +835,7 @@
   // ---------------------------------------------------------- param fields
   function paramFieldHtml(key, def = {}, value, context = {}){
     const type = cleanText(def.type).toLowerCase() || 'string';
-    const label = firstText(def.label, key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
+    const label = firstText(def.label, prettyKeyLabel(key));
     const req = def.required ? '<i class="req">*</i>' : '';
     const attrs = `data-param-key="${esc(key)}" data-param-type="${esc(type)}"`;
     const head = `<span>${esc(label)}${req}</span>`;
@@ -962,7 +962,7 @@
   }
 
   function prettyKeyLabel(key){
-    return cleanText(key).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return cleanText(key).replace(/_cents$/, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   function measurementSummaryChips(value){

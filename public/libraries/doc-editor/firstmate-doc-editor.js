@@ -1879,8 +1879,9 @@
     }
 
     function computePolicy() {
-      const docPol = (state.doc && state.doc.edit_policy) || {};
       const optPol = opts.editPolicy || {};
+      // A template's rules are about the documents made from it, never about whoever is editing the template.
+      const docPol = (!optPol.authoring && state.doc && state.doc.edit_policy) || {};
       const features = {};
       const keys = {};
       for (const k of Object.keys(docPol.features || {})) keys[k] = true;

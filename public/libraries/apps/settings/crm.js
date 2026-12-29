@@ -322,7 +322,8 @@
       mountCompletionMethod(host.querySelector('.crm-settings'));
       bindSubTabs();
       host.querySelectorAll('[data-title-mode]').forEach((button) => button.addEventListener('click', () => { config.title_mode = button.dataset.titleMode; renderProjects(); }));
-      root.FirstMatePriorityFields.mountOwnerEditor(host.querySelector('[data-priority-editor]'),{orgId,branchId,config}).then(editor=>{if(editor && host.querySelector('[data-priority-editor]'))host.querySelector('[data-priority-editor]').priorityEditor=editor;}).catch(error=>{const node=host.querySelector('[data-priority-editor]');if(node)node.textContent=error.message||'Priority fields could not be loaded.';});
+      // The Settings code is already on the page, so its bundles are never fetched: this one is asked for here.
+      Promise.resolve(root.FirstMatePriorityFields || root.FirstMateEmbeddableApps?.ensureFiles?.(['/libraries/priority-fields/priority-fields.js'])).then(()=>root.FirstMatePriorityFields.mountOwnerEditor(host.querySelector('[data-priority-editor]'),{orgId,branchId,config})).then(editor=>{if(editor && host.querySelector('[data-priority-editor]'))host.querySelector('[data-priority-editor]').priorityEditor=editor;}).catch(error=>{const node=host.querySelector('[data-priority-editor]');if(node)node.textContent=error.message||'Priority fields could not be loaded.';});
       host.querySelector('#crmSaveProjectConfig')?.addEventListener('click', saveProjectConfig);
     }
     /* How work orders are confirmed before they are paid (docs/architecture/closeout.md): the organization's choice,

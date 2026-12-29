@@ -1660,15 +1660,18 @@
   display:grid;
   gap:7px;
   padding:9px;
-  border:1px solid #d0d5dd;
+  border:1px solid var(--fm-border-strong,#d0d5dd);
   border-radius:8px;
-  background:#fff;
-  color:#475467;
+  background:var(--fm-surface,#fff);
+  color:var(--fm-text-2,#475467);
   box-shadow:0 5px 14px rgba(16,24,40,.12);
   font:600 10px/1.35 Montserrat,Inter,ui-sans-serif,sans-serif;
 }
+/* Beside its button where the tools are only icons; the column itself never grows. */
+.fmwe-device-tools.is-tight:has(> .fmwe-device-calibration:not([hidden])) { overflow:visible; }
+.fmwe-device-tools.is-tight .fmwe-device-calibration { position:absolute;left:calc(100% + 8px);bottom:0;width:168px; }
 .fmwe-device-calibration[hidden] { display:none; }
-.fmwe-device-calibration label { display:flex;align-items:center;justify-content:space-between;gap:6px;color:#344054;font-weight:800; }
+.fmwe-device-calibration label { display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--fm-text-2,#344054);font-weight:800; }
 .fmwe-device-calibration input { width:100%;accent-color:var(--fmwe-primary); }
 .fmwe-device-calibration button { border:0;background:transparent;color:var(--fmwe-primary);font:800 10px Montserrat,Inter,sans-serif;cursor:pointer; }
 .fmwe-ch-under {
@@ -2212,7 +2215,7 @@
 
     // ---------------------------------------------------------- adapters
     const orgId = () => firstText(chromeOpts.orgId, global.Portal?.cfg?.userOrgId, global.__APP?.userOrgId, global.__APP?.orgId);
-    const orgName = () => firstText(chromeOpts.orgName, global.__APP?.orgName, global.Portal?.cfg?.orgName, 'Your Company');
+    const orgName = () => firstText(chromeOpts.orgName, global.__APP?.orgName, global.__APP?.userCompany, global.Portal?.cfg?.orgName, global.Portal?.cfg?.userCompany, 'Your Company');
     const orgBranding = () => {
       const provided = objectValue(objectValue(chromeOpts.brand).branding);
       return Object.keys(provided).length ? provided : defaultBranding();
@@ -2343,6 +2346,7 @@
           if (res && res.ok === false) { toast((globalThis.PlatformLanguage?.text("visual-editor","m_06ab2bd77022b4","Could not add a page here.") ?? "Could not add a page here."), false); return; }
           state.fmveActivePageId = page.id;
           renderPagesStrip();
+          requestAnimationFrame(() => this.select(page.id));
         },
         rename(id, title){
           if (!editorReady()) return;
@@ -3049,7 +3053,7 @@
        on the same side, when the palette opens over the canvas, and wherever the editor is too narrow for both. Opening
        one closes the other, so the page always keeps its room. A left palette on a wide editor leaves room for both. */
     /** The notes stand at the bottom of the canvas, where a phone's panels stand: there, one at a time too. */
-    function notesShareRoom(){ return state.notesOpen && !!stage?.querySelector('.fmde-root.fmde-open-small'); }
+    function notesShareRoom(){ return state.notesOpen && !!stage?.querySelector('.fmde-root.fmde-open-mid'); }
     function setNotes(open){
       state.notesOpen = open;
       root.querySelector('[data-ch-notes-drawer]')?.classList.toggle('hidden', !open);
@@ -3986,21 +3990,16 @@
         <div class="fmwe-ch-head"><strong>${(globalThis.PlatformLanguage?.htmlText("visual-editor","branding_title","Branding") ?? "Branding")}</strong></div>
         <p class="fmwe-micro-label">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_177f1dc4fdc914","Company logo") ?? "Company logo")}</p>
         <div class="fmwe-ch-brandlogo" data-ch-brand-logo>${String(logoHtml)}</div>
-        <p class="fmwe-micro-label">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_606bb067eca1c7","Brand colors") ?? "Brand colors")}</p>
+        <p class="fmwe-micro-label" title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_b61b8ea89f39ff","Click a swatch to color the selected element — with nothing selected it copies the hex.") ?? "Click a swatch to color the selected element — with nothing selected it copies the hex.")}">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_606bb067eca1c7","Brand colors") ?? "Brand colors")}</p>
         <div class="fmwe-ch-swatches">
           ${String(swatches.map((entry) => `
             <button type="button" class="fmwe-ch-swatch" data-ch-brand-swatch="${esc(entry.hex)}" title="${esc(entry.label)} · ${esc(entry.hex)}" style="background:${esc(entry.hex)}"></button>`).join(''))}
         </div>
-        <p class="fmwe-ch-quiet">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_b61b8ea89f39ff","Click a swatch to color the selected element — with nothing selected it copies the hex.") ?? "Click a swatch to color the selected element — with nothing selected it copies the hex.")}</p>
-        <p class="fmwe-micro-label">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_c0838c60ccd34f","Alternate logos ") ?? "Alternate logos ")}<span class="count">${String(mediaItems.length)}</span></p>
-        <div data-ch-brand-media-grid>
-          ${String(mediaItems.length
-            ? `<div class="fmwe-ch-altlogos">${mediaItems.map((item) => `
-                <button type="button" class="alt" data-ch-brand-media="${esc(firstText(item.media_id, item.id))}" title="${esc(firstText(item.label, 'Branding image'))}">
-                  <img src="${esc(firstText(item.thumb, item.src))}" alt="${esc(firstText(item.label, 'Branding image'))}" draggable="false">
-                </button>`).join('')}</div>`
-            : `<p class="fmwe-ch-quiet">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_2408ba9ce6062b","Upload alternate logo versions under Settings → Company and they appear here.") ?? "Upload alternate logo versions under Settings → Company and they appear here.")}</p>`)}
-        </div>`;
+        ${mediaItems.length ? `<p class="fmwe-micro-label">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_c0838c60ccd34f","Alternate logos ") ?? "Alternate logos ")}<span class="count">${String(mediaItems.length)}</span></p>
+        <div data-ch-brand-media-grid><div class="fmwe-ch-altlogos">${mediaItems.map((item) => `
+          <button type="button" class="alt" data-ch-brand-media="${esc(firstText(item.media_id, item.id))}" title="${esc(firstText(item.label, 'Branding image'))}">
+            <img src="${esc(firstText(item.thumb, item.src))}" alt="${esc(firstText(item.label, 'Branding image'))}" draggable="false">
+          </button>`).join('')}</div></div>` : ''}`;
       body.querySelectorAll('[data-ch-brand-swatch]').forEach((el) => el.addEventListener('click', () => applyBrandColor(el.dataset.chBrandSwatch)));
       body.querySelectorAll('[data-ch-brand-media]').forEach((el) => {
         const item = mediaItems.find((entry) => firstText(entry.media_id, entry.id) === el.dataset.chBrandMedia);
@@ -5567,9 +5566,8 @@
           <button type="button" class="fmwe-device-tool" data-device-fit title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_8829c3be8f32be","Fit full device") ?? "Fit full device")}"><i class="fas fa-expand"></i><span>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_4b866bd1497eb4","Fit device") ?? "Fit device")}</span></button>
           <button type="button" class="fmwe-device-tool" data-device-calibrate title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_c3d1e6af0b83a6","Calibrate physical size") ?? "Calibrate physical size")}"><i class="fas fa-ruler-horizontal"></i><span>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_deee5f8bdf8738","Actual size") ?? "Actual size")}</span></button>
           <div class="fmwe-device-calibration" data-device-calibration hidden>
-            <label><span>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_58d87bdfc7ae2a","Screen calibration") ?? "Screen calibration")}</span><output data-device-calibration-output>100%</output></label>
+            <label title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_70675272c920dc","At 100% zoom, adjust until the frame matches the selected phone held against this display.") ?? "At 100% zoom, adjust until the frame matches the selected phone held against this display.")}"><span>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_58d87bdfc7ae2a","Screen calibration") ?? "Screen calibration")}</span><output data-device-calibration-output>100%</output></label>
             <input type="range" min="60" max="180" step="1" value="100" data-device-calibration-range aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_59e5dfc107e498","Physical size calibration") ?? "Physical size calibration")}">
-            <span>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_70675272c920dc","At 100% zoom, adjust until the frame matches the selected phone held against this display.") ?? "At 100% zoom, adjust until the frame matches the selected phone held against this display.")}</span>
             <button type="button" data-device-calibration-reset>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_40fcb9427ac9a3","Reset calibration") ?? "Reset calibration")}</button>
           </div>
           <div class="fmwe-device-readout" data-device-readout></div>
