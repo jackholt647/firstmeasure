@@ -12,7 +12,7 @@ import { readMediaFile as readExteriorMediaFile } from "../platform/storage.js";
 
 import { installFullHouseAccess, authorizeFullHouseRequest, isFullHouseId, assertFullHouseNotDeliverable } from './full_house.js';
 import { quadPicker } from "./quad_picker.js";
-import { quadPage, quadImage } from "./quad.js";
+import { quadBuildingImage, quadBuildingsPage, quadPage, quadImage, quadPins } from "./quad.js";
 import { installFirstMeasureAccess, organizationScope } from './access.js';
 import { knownPrincipal, principalEmail, requestPrincipal } from '../platform/security/principal.js';
 
@@ -3384,13 +3384,15 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
   });
 
   app.get("/projects/:id/quad", async (request, reply) => {
-    const { image, availability } = request.query as { image?: unknown; availability?: string };
+    const { image, availability, building } = request.query as { image?: unknown; availability?: string; building?: unknown };
     reply.header("Cache-Control", "private, no-store");
     if (availability === "1" && image === undefined) {
       return { available: await projectGoogle3dCaptureExists(getProjectId(request.params)) };
     }
-    if (image === undefined) return reply.type("text/html; charset=utf-8").send(quadPage);
-    const jpeg = await quadImage(getProjectId(request.params), image);
+    // With several pins each building has a quad view of its own: the middle of the property may be a field.
+    const pins = image === undefined || building !== undefined ? quadPins(await readManifest(getProjectId(request.params)).catch(() => null)) : [];
+    if (image === undefined) return reply.type("text/html; charset=utf-8").send(pins.length > 1 ? quadBuildingsPage(pins.length) : quadPage);
+    const jpeg = building === undefined ? await quadImage(getProjectId(request.params), image) : await quadBuildingImage(getProjectId(request.params), pins, building, image);
     return reply.type("image/jpeg").send(jpeg);
   });
 

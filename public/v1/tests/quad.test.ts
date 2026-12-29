@@ -2,13 +2,42 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { chromium } from "playwright-core";
-import { quadImage, quadPage, renderPlaces, renderQuad } from "../firstmeasure/quad.js";
+import { quadBuildingImage, quadBuildingsPage, quadImage, quadPage, quadPins, renderPlaces, renderQuad } from "../firstmeasure/quad.js";
 import { resolveBrowserExecutablePath } from "../firstmeasure/pdf_runtime.js";
 
 test("quad rejects unknown or repeated selectors before reading storage", async () => {
   for (const value of ["", "up", ["north", "west"]]) {
     await assert.rejects(quadImage("test", value), { code: "invalid_quad_image" });
   }
+});
+
+test("each building of a project with several pins can be asked for, and only those", async () => {
+  const pins = quadPins({ pins: [{ lat: 1, lng: 2 }, { lat: "x" }] });
+  assert.deepEqual(pins[0], { lat: 1, lon: 2 }); assert.deepEqual(quadPins(null), []);
+  for (const n of ["0", "2", "3", "1.5", ["1"], undefined]) await assert.rejects(quadBuildingImage("test", pins, n, "north"), { code: "invalid_quad_building" });
+  await assert.rejects(quadBuildingImage("test", pins, "1", "all"), { code: "invalid_quad_image" });
+});
+test("the page of several buildings starts on the first and shows the one that is picked", async t => {
+  const executablePath = await resolveBrowserExecutablePath().catch(() => null);
+  if (!executablePath) return t.skip("Requires Chromium");
+  const browser = await chromium.launch({ executablePath }), asked: string[] = [], dot = await sharp({ create: { width: 8, height: 6, channels: 3, background: "#f00" } }).jpeg().toBuffer();
+  try {
+    const page = await browser.newPage();
+    await page.route("**/*", route => {
+      const { search, searchParams } = new URL(route.request().url());
+      if (!searchParams.has("image")) return route.fulfill({ body: quadBuildingsPage(3), contentType: "text/html" });
+      asked.push(search);
+      return searchParams.get("building") === "3" ? route.fulfill({ status: 404, body: "{}" }) : route.fulfill({ body: dot, contentType: "image/jpeg" });
+    });
+    await page.goto("https://quad.invalid/quad");
+    await page.locator("section").waitFor({ timeout: 4000 });
+    assert.deepEqual([...asked].sort(), ["east", "north", "south", "west"].map(s => `?image=${s}&building=1`));
+    await page.getByRole("button", { name: "Building 3" }).click();
+    await page.getByText("does not reach this building").waitFor({ timeout: 4000 });
+    await page.getByRole("button", { name: "Middle of the property" }).click();
+    await page.locator("section").waitFor({ timeout: 4000 });
+    assert.ok(asked.includes("?image=north"));
+  } finally { await browser.close(); }
 });
 
 // At (0,0) ECEF X is up, Y is east and Z is north. A real tile stores ECEF (x, y, z) as glTF (x, z, -y). Red square 10 m east.

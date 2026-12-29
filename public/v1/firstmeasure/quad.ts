@@ -44,6 +44,20 @@ export async function quadsAt(projectId: string, places: Place[]) {
   }
   return job;
 }
+/** Where the project's pins are. One pin, or none, is the usual page: the middle of the property is the house. */
+export function quadPins(manifest: unknown): Place[] {
+  const pins = (manifest as { pins?: unknown })?.pins;
+  return (Array.isArray(pins) ? pins : []).map(p => ({ lat: Number(p?.lat ?? NaN), lon: Number(p?.lng ?? NaN) }));
+}
+/** One side of one pinned building, numbered from 1. The page asks for the four sides at once, and they share one render. */
+export async function quadBuildingImage(projectId: string, pins: Place[], building: unknown, image: unknown) {
+  if (typeof image !== "string" || !angles.some(a => a.name === image)) throw badRequest("invalid_quad_image", "Choose north, south, east or west.");
+  const n = typeof building === "string" && /^[1-9]\d{0,2}$/.test(building) ? Number(building) : 0, place = pins[n - 1];
+  if (!place || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)) throw badRequest("invalid_quad_building", "This project has no such building.");
+  const [images] = await quadsAt(projectId, [place]);
+  if (!images) throw notFound("quad_unavailable", "The Google 3D capture does not reach this building.");
+  return images[image]!;
+}
 const pendingPlaces = new Map<string, Promise<Array<Record<string, Buffer> | null>>>();
 
 export async function renderQuad(manifest: Google3dManifest, read: (file: string) => Promise<Buffer>) {
@@ -218,4 +232,54 @@ async function load(){
   }catch{statusText.innerHTML='Unable to load the views. <a href="">Try again</a>'}
 }
 load();
+</script></html>`;
+
+/** The page of a project with several pins: each building by itself, the first one to begin with, and the middle of the property last. */
+export const quadBuildingsPage = (count: number) => `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quad view · FirstMeasure</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1013;color:#fff;font:16px system-ui;height:100vh;height:100dvh;display:flex;flex-direction:column}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px}
+nav a{color:#adede5;text-decoration:none;margin-right:10px}
+button{padding:7px 13px;border:1px solid #3b4a50;border-radius:8px;background:#172126;color:#fff;font:inherit;font-size:14px;cursor:pointer}
+button[aria-pressed=true]{background:#adede5;border-color:#adede5;color:#0b1013;font-weight:600}
+main{flex:1;min-height:0;display:grid;place-items:center}
+section{grid-area:1/1;height:100%;max-width:100%;aspect-ratio:4/3;display:grid;grid-template:1fr 1fr/1fr 1fr;gap:2px}
+section a{position:relative;min-width:0;min-height:0;cursor:zoom-in}
+section img{width:100%;height:100%;object-fit:contain;display:block}
+section span{position:absolute;left:8px;top:8px;padding:3px 9px;background:#081317cc;border-radius:5px;font-size:13px;font-weight:600;color:#fff}
+section a:is(:hover,:focus-visible){outline:3px solid #8aefdf;outline-offset:-4px}
+p{grid-area:1/1;text-align:center;padding:1rem}
+[hidden]{display:none!important}
+</style>
+<nav aria-label="Buildings"><a href="/v1/firstmeasure/quad">← Projects</a>${Array.from({ length: count }, (_, i) => `<button type="button" data-building="${i + 1}">Building ${i + 1}</button>`).join("")}<button type="button" data-building="">Middle of the property</button></nav>
+<main><p role="status"></p><section hidden>${angles.map(a => `<a data-side="${a.name}" target="_blank"><img alt="Seen from the ${a.name}"><span>${a.name[0]!.toUpperCase() + a.name.slice(1)}</span></a>`).join("")}</section></main>
+<script>
+const words=document.querySelector('p'), grid=document.querySelector('section'), buttons=[...document.querySelectorAll('button')], made=new Map();
+let asked=0;
+async function fetchSides(building){
+  return Object.fromEntries(await Promise.all([...grid.children].map(async a=>{
+    const side=a.dataset.side, response=await fetch('?image='+side+(building?'&building='+building:''));
+    if(response.status===404) throw new Error(building?'The Google 3D capture does not reach this building, or there is none for this property.':'No Google 3D capture is available for this property.');
+    if(!response.ok||!response.headers.get('content-type')?.startsWith('image/jpeg')) throw new Error('Unable to load the views. Press the button to try again.');
+    return [side,URL.createObjectURL(await response.blob())];
+  })));
+}
+async function show(building){
+  const turn=++asked;
+  buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.building===building)));
+  words.hidden=false; grid.hidden=true; words.textContent='Loading four views…';
+  try{
+    if(!made.has(building)){const job=fetchSides(building);made.set(building,job);job.catch(()=>made.delete(building))}
+    const sides=await made.get(building);
+    if(turn!==asked) return;
+    for(const a of grid.children){a.href=sides[a.dataset.side];a.firstChild.src=a.href}
+    words.hidden=true; grid.hidden=false;
+  }catch(error){if(turn===asked) words.textContent=error.message}
+}
+buttons.forEach(b=>b.onclick=()=>show(b.dataset.building));
+const first=new URLSearchParams(location.search).get('show');
+show(buttons.some(b=>b.dataset.building===first)?first:'1');
 </script></html>`;
