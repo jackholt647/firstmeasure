@@ -1,5 +1,5 @@
 import type { FinancingOffer } from "../config-library/kinds/financing_offer.js";
-import { financingOfferPath, financingOffers, financingPlacementCopy, fillCompany, isFinancingPlacement, verifyFinancingProjectRef } from "./service.js";
+import { financingConsentText, financingOfferPath, financingOffers, financingPlacementCopy, fillCompany, isFinancingPlacement, verifyFinancingProjectRef } from "./service.js";
 
 /**
  * The FirstMate financing page (docs/architecture/financing.md): the company's name and logo, the active offers with
@@ -78,12 +78,13 @@ export function renderFinancingPage(orgId: string, company: FinancingPageCompany
   const name = String(company.name || "").trim();
   const from = isFinancingPlacement(query.from) ? String(query.from) : "";
   const ref = verifyFinancingProjectRef(orgId, query.ref) ? String(query.ref) : "";
-  const consent = ref ? financingConsentText(name) : "";
+  // Shown word for word as it is kept with the record.
+  const [asked, note] = ref ? financingConsentText(name).split("\n") : [];
   const accent = color(company.accent, "#1f5f99");
   const logo = logoSrc(company.logoUrl);
   const providers = [...new Set(offers.map((offer) => offer.provider.split(" ")[0]!))];
   // Without a project there is nobody to tell the company about, so nothing to agree to.
-  const consent = ref && copy.page.consent ? `<label class="agree"><input type="checkbox" name="tell" value="1" autocomplete="off"><span><b>${esc(fillCompany(copy.page.consent, name))}</b>${copy.page.consent_note ? `<small>${esc(fillCompany(copy.page.consent_note, name))}</small>` : ""}</span></label>` : "";
+  const consent = asked ? `<label class="agree"><input type="checkbox" name="tell" value="1" autocomplete="off"><span><b>${esc(asked)}</b>${note ? `<small>${esc(note)}</small>` : ""}</span></label>` : "";
   const cards = offers.map((offer) => `<section class="offer" style="--pc:${financingButtonColor(offer.color)}">
 <div><div class="provider">${providerMark(offer)}</div>
 <p class="product">${esc(offer.product)}</p>
