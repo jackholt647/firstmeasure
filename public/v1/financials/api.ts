@@ -3,14 +3,12 @@ import { z, ZodError } from "zod";
 
 import { requirePlatformAuth } from "../platform/auth.js";
 import { PlatformError } from "../platform/errors.js";
-import { resolveOrganizationTimezone } from "../platform/timezone.js";
 import { registerCompanySettings } from "./company_settings.js";
 import { jobsCsv, recordsCsv } from "./csv.js";
 import {
   attentionArgs, cashFlowArgs, jobsArgs, readAttentionList, readCashFlow, readJobs, readRecordDetail, readRecords, readSummary, readViews, recordDetailArgs, recordsArgs, summaryArgs, viewsArgs
 } from "./reads.js";
 import { registerReports } from "./reports.js";
-import { cashSettingsSchema, readCashSettings, saveCashSettings } from "./settings.js";
 import { dayIn, text } from "./values.js";
 
 /** A file holds the whole list, not a page of it. */
@@ -63,10 +61,4 @@ export const registerFinancialsApi: FastifyPluginAsync = async (app) => {
     return sendFile(reply, `jobs-${today}`, jobsCsv(items));
   });
   app.get("/organizations/:orgId/cash-flow", async (request) => ({ ok: true, ...await readCashFlow(await reader(request), cashFlowArgs.parse(request.query ?? {})) }));
-
-  app.get("/organizations/:orgId/settings", async (request) => ({ ok: true, settings: await readCashSettings((await reader(request)).orgId) }));
-  app.patch("/organizations/:orgId/settings", async (request) => {
-    const { orgId } = await requirePlatformAuth(request, { orgId: param(request, "orgId"), csrf: true, permission: "manage_company_settings" });
-    return { ok: true, settings: await saveCashSettings(orgId, cashSettingsSchema.parse(request.body ?? {}), dayIn(new Date().toISOString(), await resolveOrganizationTimezone(orgId, "default"))) };
-  });
 };

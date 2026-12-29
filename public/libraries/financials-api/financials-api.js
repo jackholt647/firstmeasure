@@ -90,10 +90,7 @@
     reportUrl(orgId, kind, format, options = {}){ return `${baseUrl()}/${orgPath(orgId, `/reports/${enc(kind)}`)}${queryString({ ...options, format })}`; },
     /** The company's money settings ({ invoices, retainage, categories, receipts, record_payment }); a save sends only what changed and answers with all of them. */
     settings(orgId, options = {}){ return request(`${orgPath(orgId, '/company-settings')}${queryString(options)}`); },
-    saveSettings(orgId, changes, options = {}){ return write(`${orgPath(orgId, '/company-settings')}${queryString(options)}`, changes); },
-    /** What the bank had on a day and how long a payment takes to clear: { opening_balance_cents, opening_balance_on, clearing_hours }. */
-    cashSettings(orgId){ return request(orgPath(orgId, '/settings')); },
-    saveCashSettings(orgId, changes){ return write(orgPath(orgId, '/settings'), changes); }
+    saveSettings(orgId, changes, options = {}){ return write(`${orgPath(orgId, '/company-settings')}${queryString(options)}`, changes); }
   };
 
   configure({ baseUrl:APP.financialsApiBase || '' });

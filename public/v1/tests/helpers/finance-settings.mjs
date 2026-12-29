@@ -8,9 +8,8 @@ export function serve(d, { on = true, remindersOn = false, qb = true } = {}){
   const state = { settings:settings(), reminders:{ ...reminders(), enabled:remindersOn }, cash:{ opening_balance_cents:2451900, opening_balance_on:'2026-12-01', clearing_hours:48 }, retainage:{ ok:true, project_id:'prj_maple', retainage_percent:10, items:[], held_cents:0, released_cents:0 } };
   d.state = state;
   Object.assign(d.answers, {
-    'GET financials:company-settings':() => ({ ok:true, settings:state.settings }),
-    'PATCH financials:company-settings':({ body }) => { for (const [key, part] of Object.entries(body)) state.settings[key] = key === 'categories' ? part.map((one) => ({ hidden:false, built_in:!one.id.startsWith('custom_'), ...one })) : key === 'record_payment' ? { required:{ ...state.settings.record_payment.required, ...part.required } } : { ...state.settings[key], ...part }; return { ok:true, settings:state.settings }; },
-    'GET financials:settings':() => ({ ok:true, settings:state.cash }), 'PATCH financials:settings':({ body }) => ({ ok:true, settings:Object.assign(state.cash, body) }),
+    'GET financials:company-settings':() => ({ ok:true, settings:{ ...state.settings, cash:state.cash } }),
+    'PATCH financials:company-settings':({ body }) => { for (const [key, part] of Object.entries(body)) if (key === 'cash') Object.assign(state.cash, part); else state.settings[key] = key === 'categories' ? part.map((one) => ({ hidden:false, built_in:!one.id.startsWith('custom_'), ...one })) : key === 'record_payment' ? { required:{ ...state.settings.record_payment.required, ...part.required } } : { ...state.settings[key], ...part }; return { ok:true, settings:{ ...state.settings, cash:state.cash } }; },
     'GET payments:reminders':() => ({ ok:true, reminders:state.reminders }), 'PUT payments:reminders':({ body }) => ({ ok:true, reminders:Object.assign(state.reminders, body) }),
     'GET payments:projects/prj_maple/retainage':() => state.retainage, 'PUT payments:projects/prj_maple/retainage':({ body }) => Object.assign(state.retainage, body),
     'GET payments:merchant-config':{ ok:true, merchant_config:{ provider:'forward', forward:on ? { application_id:'app_1', account_id:'acc_1', boarding_status:'APPROVED', processing_enabled:true, processing_plan_id:'plan_1', display:{ bank_name:'Chase', bank_last4:'4821' } } : {} } },

@@ -40,9 +40,9 @@ test('a change saves itself, one part at a time, and says so', () => withBrowser
     await section(page, 'record').locator('[data-need="check|payer"]').click();
     await called(data, 'PATCH financials:company-settings', { record_payment:{ required:{ check:['check_number', 'payer'] } } });
     await field(page, 'cash.opening_balance_cents').fill('30,000.50');
-    await called(data, 'PATCH financials:settings', { opening_balance_cents:3000050 });
+    await called(data, 'PATCH financials:company-settings', { cash:{ opening_balance_cents:3000050 } });
     await field(page, 'cash.clearing_hours').fill('3');
-    await called(data, 'PATCH financials:settings', { clearing_hours:72 });
+    await called(data, 'PATCH financials:company-settings', { cash:{ clearing_hours:72 } });
     await page.waitForTimeout(400);
     assert.equal(await page.locator('.fmf-said.failed').count(), 0);
     assert.deepEqual(errors, []);

@@ -16,7 +16,6 @@
   // ---- What is read --------------------------------------------------------------------------------------------
 
   core.defineResource('set_company', async ({ orgId, args }) => (await api().settings(orgId, args)).settings);
-  core.defineResource('set_cash', async ({ orgId }) => (await api().cashSettings(orgId)).settings);
   core.defineResource('set_reminders', async ({ orgId }) => (await pay().request(orgPath(orgId, '/reminders'))).reminders);
   core.defineResource('set_retainage', ({ orgId, args }) => pay().request(orgPath(orgId, `/projects/${encodeURIComponent(args.project_id)}/retainage`)));
   core.defineResource('set_online', async ({ orgId }) => {
@@ -57,7 +56,7 @@
   function mount(host, ctx){
     const data = ctx.data, orgId = ctx.orgId, project = clean(ctx.scope.project_id), branch = clean(ctx.scope.branch_id || window.__APP?.userBranchId);
     const companyName = core.queryName('set_company', { branch_id:branch });
-    const names = { company:companyName, cash:'set_cash', reminders:'set_reminders', online:'set_online', quickbooks:'set_quickbooks', filing:'set_filing', retainage:core.queryName('set_retainage', { project_id:project }) };
+    const names = { company:companyName, reminders:'set_reminders', online:'set_online', quickbooks:'set_quickbooks', filing:'set_filing', retainage:core.queryName('set_retainage', { project_id:project }) };
     let dead = false, removed = null, undoTimer = 0;
     const read = (source) => data.get(names[source]);
 
@@ -81,7 +80,7 @@
     }
     const SAVES = {
       // What is in the bank is in the figures and the chart behind this window.
-      cash:(changes) => api().saveCashSettings(orgId, changes).then((answer) => { data.put(names.cash, () => answer.settings); window.dispatchEvent(new Event('fm:payments:updated')); }),
+      cash:(changes) => company({ cash:changes }).then(() => { window.dispatchEvent(new Event('fm:payments:updated')); }),
       reminders:(changes) => pay().request(orgPath(orgId, '/reminders'), { method:'PUT', body:changes }).then((answer) => data.put(names.reminders, () => answer.reminders)),
       retainage:async (changes) => {
         if ('project' in changes) await pay().request(orgPath(orgId, `/projects/${encodeURIComponent(project)}/retainage`), { method:'PUT', body:{ retainage_percent:changes.project } }).then((answer) => data.put(names.retainage, () => answer));
@@ -180,7 +179,7 @@
         const { recordKinds:kinds, recordFields:fields } = intake();
         return `<ul class="fmf-needs">${kinds.map((kind) => { const list = arr(value('record', kind.id, obj(now.required)[kind.id])); return `<li data-key="${esc(kind.id)}"><span>${ui.icon(kind.icon)}${esc(kind.label)}</span><div role="group" aria-label="${esc(kind.label)}">${fields.filter((entry) => !entry.kinds || entry.kinds.includes(kind.id)).map((entry) => `<button type="button" class="fms-chip" data-need="${esc(kind.id)}|${esc(entry.id)}" aria-pressed="${list.includes(entry.id)}">${esc(entry.label)}</button>`).join('')}</div></li>`; }).join('')}</ul>`;
       } },
-      cash:{ title:() => t('cash_ahead', 'Cash ahead'), source:'cash', html(now){
+      cash:{ title:() => t('cash_ahead', 'Cash ahead'), source:'company', html({ cash:now }){
         const known = now.opening_balance_cents !== null && now.opening_balance_cents !== undefined;
         return `<div class="fms-row">${control('cash', 'opening_balance_cents', known ? (now.opening_balance_cents / 100).toFixed(2) : '', { label:t('bank_balance', 'Bank balance'), kind:'money', attrs:`${decimal} placeholder="${esc(t('not_set', 'Not set'))}"` })}
           ${control('cash', 'opening_balance_on', now.opening_balance_on, { label:t('balance_as_of', 'On'), type:'date', kind:'date' })}
