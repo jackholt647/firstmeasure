@@ -255,6 +255,8 @@
     dom.canvas.addEventListener('pointerup', (event) => {
       const from = down; down = null;
       if (editor.tookClick && editor.tookClick()) return;
+      // host.takes: a value the host edits where it was tapped is not a question about its item.
+      if (host.takes && host.takes(event)) return;
       if (!from || state.mode === 'preview' || Math.hypot(event.clientX - from.x, event.clientY - from.y) > 5) return;
       if (event.target.closest && event.target.closest('.fmde-handle,.fmde-doc-object-chrome button,.fmde-popover,.fmde-menu,.fmde-doc-add-page,.fmde-object-layout')) return;
       const behind = editor.itemBehind(event.clientX, event.clientY), found = behind ? subjectOf(dom.stage.querySelector(`[data-node-id="${behind.replace(/"/g, '\\"')}"]`)) : subjectAt(event.clientX, event.clientY);
@@ -369,7 +371,8 @@
 
     /** Which situation and how many lines: only what the person looks at here changes. */
     function samplePart(node, about, after) {
-      if (about.samples.length < 2 && !about.controls.length) return null;
+      // A document with its own values has no sample to choose.
+      if (samples.real || (about.samples.length < 2 && !about.controls.length)) return null;
       const chosen = samples.choice(node.id), part = block(heading(t('tray_preview', 'Preview'), 'fa-eye', t('tray_preview_note', 'Only changes what you see here. Real documents show the job’s own information.')));
       part.classList.add('fmde-tray-sample');
       const choose = (next) => { samples.setChoice(node.id, next); if (after) after(); };
@@ -714,20 +717,20 @@
       for (const name of arr(obj(about.full).sections)) {
         if (name === 'data') {
           const parts = Object.entries(about.inputs).map(([key, input]) => {
-            const value = obj(sample.inputs)[key], rows = input.type === 'rows' ? samples.sampleRows(node, def, sample, key) : [], source = obj(obj(node.props).inputs)[key] || input.source;
+            const value = samples.real ? undefined : obj(sample.inputs)[key], rows = input.type === 'rows' ? samples.sampleRows(node, def, sample, key) : [], source = obj(obj(node.props).inputs)[key] || input.source;
             const fields = Object.keys(obj(input.fields)).filter((field) => rows.some((row) => row && row[field] !== undefined && row[field] !== '' && row[field] !== 0));
             const columns = fields.map((field) => ({ key: field, label: columnWords(field), type: input.fields[field], num: /money|number/.test(input.fields[field]) }));
             return el('div', { class: 'fmde-full-source' }, explained(editor.fieldRow(input.label, sourcePicker(node, key, input, redraw)), `${sourceWords(source)} ${input.description || ''}`),
-              input.type === 'rows' ? table(columns, rows.slice(0, 8)) : value === undefined ? null : editor.fieldRow(t('full_sample', 'In this sample'), el('span', { class: 'fmde-full-value', text: cell(value, input.type, key) })),
+              input.type === 'rows' ? samples.real ? null : table(columns, rows.slice(0, 8)) : value === undefined ? null : editor.fieldRow(t('full_sample', 'In this sample'), el('span', { class: 'fmde-full-value', text: cell(value, input.type, key) })),
               rows.length > 8 ? note(fill(t('full_more_rows', 'and {count} more'), { count: rows.length - 8 })) : null);
           });
-          out.push(card(t('full_data', 'What it reads'), t('full_data_note', 'The rows are this sample’s. A real document shows its own.'), ...parts));
+          out.push(card(t('full_data', 'What it reads'), samples.real ? '' : t('full_data_note', 'The rows are this sample’s. A real document shows its own.'), ...parts));
         }
         if (name === 'price_book_lines' && host.priceBookLines) out.push(priceBookCard());
         if (name === 'settings') out.push(card(t('full_settings', 'Settings'), '', fieldRows(node, about, about.fields, redraw)));
         if (name === 'outputs' && Object.keys(about.outputs).length) {
           const given = samples.outputs(node, editor.plainConfig(node, obj(obj(node.props).config)));
-          out.push(card(t('full_outputs', 'What it gives the rest of the document'), t('full_outputs_note', 'Other parts can use these.'), table([{ key: 'label', label: t('full_value', 'Value') }, { key: 'sample', label: t('full_sample', 'In this sample') }],
+          out.push(card(t('full_outputs', 'What it gives the rest of the document'), t('full_outputs_note', 'Other parts can use these.'), table([{ key: 'label', label: t('full_value', 'Value') }, { key: 'sample', label: samples.real ? t('full_here', 'In this document') : t('full_sample', 'In this sample') }],
             Object.entries(about.outputs).map(([key, output]) => ({ label: output.label, sample: Array.isArray(given[key]) ? fill(t('full_rows', '{count} rows'), { count: given[key].length }) : cell(given[key], output.type, key) })))));
         }
       }

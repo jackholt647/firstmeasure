@@ -286,6 +286,8 @@
     }
 
     return {
+      /** The document's own values, not a sample's. */
+      real: true,
       tokens, configFor, scope, show, finished, drawing, definition, refOf, isCustom, label, valueAt, elementOf,
       bindsToText: root.FMDocSamplePreviews ? root.FMDocSamplePreviews.bindsToText : (doc) => doc,
       outputs: (node) => obj(obj(drawnOf(node)).outputs),
