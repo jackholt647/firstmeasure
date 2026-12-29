@@ -1,7 +1,7 @@
 {
   "files": 516,
   "namespaces": 137,
-  "messages": 23004,
+  "messages": 23005,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -510,7 +510,7 @@
     {
       "file": "public/libraries/apps/documents/program-panel.js",
       "namespace": "documents",
-      "references": 76,
+      "references": 75,
       "candidates": 3,
       "edits": 1
     },
@@ -524,9 +524,9 @@
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 157,
+      "references": 156,
       "candidates": 1,
-      "edits": 1
+      "edits": 3
     },
     {
       "file": "public/libraries/apps/documents/style-picker.js",
@@ -2078,7 +2078,7 @@
     {
       "file": "public/libraries/doc-workflow/firstmate-workflow-editor.js",
       "namespace": "doc-workflow",
-      "references": 111,
+      "references": 66,
       "candidates": 0,
       "edits": 0
     },
