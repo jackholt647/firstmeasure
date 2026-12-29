@@ -1,10 +1,10 @@
 {
   "kind": "collection_view",
   "id": "finance.in.to_invoice",
-  "revision": 1,
-  "sha256": "d8c61a86ea2346b45833813364c36e86e3a765fdb57f81b7378835fb4a9f0f7c",
+  "revision": 2,
+  "sha256": "356ac87627c67c0c6c67529a05a1ee2403bbd5fcab8b9e1ace1af8076b967417",
   "title": "To invoice",
-  "updated_at": "2026-12-29T01:55:59.180Z",
+  "updated_at": "2026-12-29T05:01:47.267Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "title": "To invoice",
@@ -41,14 +41,7 @@
     },
     "filters": {
       "direction": "in",
-      "types": [
-        "scheduled"
-      ],
-      "states": [
-        "upcoming",
-        "ready",
-        "overdue"
-      ]
+      "stage": "to_invoice"
     }
   }
 }

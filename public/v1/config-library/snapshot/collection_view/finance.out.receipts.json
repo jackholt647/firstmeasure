@@ -1,13 +1,13 @@
 {
   "kind": "collection_view",
   "id": "finance.out.receipts",
-  "revision": 1,
-  "sha256": "dbce87fc3f6ad93da1a22453213506c1f24cec7b41f2d8fb8cd62b8c51318323",
-  "title": "Receipts",
-  "updated_at": "2026-12-29T01:56:05.872Z",
+  "revision": 2,
+  "sha256": "1787069518938c9a1ceb239645c4738f9f4bf05892e3636d8d765ffd7eb1cf83",
+  "title": "To review",
+  "updated_at": "2026-12-29T05:01:49.551Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
-    "title": "Receipts",
+    "title": "To review",
     "collection": "finance.out",
     "icon": "fa-receipt",
     "order": 30,
@@ -56,6 +56,10 @@
       "direction": "out",
       "types": [
         "receipt"
+      ],
+      "states": [
+        "reading",
+        "review"
       ]
     }
   }
