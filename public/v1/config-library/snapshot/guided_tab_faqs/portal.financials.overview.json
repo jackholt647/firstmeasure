@@ -1,0 +1,38 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.financials.overview",
+  "revision": 1,
+  "sha256": "96f2f9db1d97e43d756115ee60e04beab41e239155f4075b88abb35101ee16c2",
+  "title": "Questions on portal.financials.overview",
+  "updated_at": "2026-12-29T01:56:13.773Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.financials.overview",
+    "questions": [
+      {
+        "id": "finance.need",
+        "text": {
+          "key": "gx_faq_fin_need",
+          "text": "What needs me in Financials today?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.month",
+        "text": {
+          "key": "gx_faq_fin_month",
+          "text": "How did we do this month?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.cash",
+        "text": {
+          "key": "gx_faq_fin_cash",
+          "text": "Will we have enough cash next month?"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

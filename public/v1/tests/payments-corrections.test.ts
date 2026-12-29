@@ -12,7 +12,7 @@ test("a draft invoice can be rewritten, an issued one only in its due date and n
   const client = sessionClient(), { orgId } = await registerOwner(client);
   await signedProject(client, orgId, "p_edit", { deposit: 1000, final: 4000 });
   const deposit = await owed(client, orgId, "p_edit", "Deposit");
-  const { invoice } = await client.request("POST", `${base(orgId)}/projects/p_edit/invoices`, { line_items: [{ type: "payment", obligation_id: deposit.id, description: "Deposit", amount_cents: 1 }, { type: "manual", description: "Vent", amount_cents: 5_000 }], notes: "First", retainage_percent: 10 });
+  const { invoice } = await client.request("POST", `${base(orgId)}/projects/p_edit/invoices`, { line_items: [{ type: "payment", obligation_id: deposit.id }, { type: "manual", description: "Vent", amount_cents: 5_000 }], notes: "First", retainage_percent: 10 });
   assert.deepEqual([invoice.total_cents, invoice.retained_cents], [105_000, 10_500]);
 
   const noted = (await client.request("PATCH", `${base(orgId)}/invoices/${invoice.id}`, { notes: "Second", due_date: "2031-02-03" })).invoice;

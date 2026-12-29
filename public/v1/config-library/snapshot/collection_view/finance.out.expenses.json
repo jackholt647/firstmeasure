@@ -1,0 +1,60 @@
+{
+  "kind": "collection_view",
+  "id": "finance.out.expenses",
+  "revision": 1,
+  "sha256": "b97d9ec90e5a786ffc8e5d4aec96fcc4490e0456cc927c287005c4990782da14",
+  "title": "Expenses",
+  "updated_at": "2026-12-29T01:56:05.077Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "Expenses",
+    "collection": "finance.out",
+    "icon": "fa-arrow-up",
+    "order": 40,
+    "group": "month",
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "project",
+        "priority": 1
+      },
+      {
+        "id": "date",
+        "priority": 1
+      },
+      {
+        "id": "category",
+        "priority": 1
+      },
+      {
+        "id": "state",
+        "priority": 2
+      },
+      {
+        "id": "files",
+        "priority": 4
+      },
+      {
+        "id": "quickbooks",
+        "priority": 4
+      },
+      {
+        "id": "amount",
+        "priority": 0
+      }
+    ],
+    "sort": {
+      "id": "date",
+      "dir": "desc"
+    },
+    "filters": {
+      "direction": "out",
+      "types": [
+        "expense"
+      ]
+    }
+  }
+}

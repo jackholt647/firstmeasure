@@ -1,0 +1,38 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "project.money.receipts",
+  "revision": 1,
+  "sha256": "37de9100061c04c5331048708d9bd885b1e299d0248276ebda115e655d744b0d",
+  "title": "Questions on project.money.receipts",
+  "updated_at": "2026-12-29T01:56:14.509Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "project.money.receipts",
+    "questions": [
+      {
+        "id": "finance.receipts_review",
+        "text": {
+          "key": "gx_faq_fin_receipts_review",
+          "text": "Sort the receipts that are waiting"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.job_costs",
+        "text": {
+          "key": "gx_faq_fin_job_costs",
+          "text": "Is this job over its budget?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.receipt_add",
+        "text": {
+          "key": "gx_faq_fin_receipt_add",
+          "text": "Add a receipt"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

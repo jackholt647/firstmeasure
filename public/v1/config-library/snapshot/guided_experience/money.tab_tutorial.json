@@ -1,20 +1,20 @@
 {
   "kind": "guided_experience",
   "id": "money.tab_tutorial",
-  "revision": 1,
-  "sha256": "652ecdc7d89e305b5cc688cfe4dfc128d5a10f3b16477b3f2e6032b8b84f9a41",
-  "title": "Finance tour",
-  "updated_at": "2026-11-19T18:26:59.771Z",
+  "revision": 3,
+  "sha256": "4a3c0dbda9cee9fe57f32e9e69bf9ad3aae312f473ddb622bd98540f3b23f015",
+  "title": "Financials tour",
+  "updated_at": "2026-12-29T01:56:14.847Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "money.tab_tutorial",
-    "version": 1,
+    "version": 2,
     "kind": "overlay",
     "scope": "person",
     "salt": "2026-11",
     "title": {
       "key": "gx_fnt_title",
-      "text": "Finance tour"
+      "text": "Financials tour"
     },
     "tab": "project.money",
     "eligibility": {
@@ -44,11 +44,11 @@
         "id": "intro",
         "title": {
           "key": "gx_fnt_intro_title",
-          "text": "Welcome to Finance"
+          "text": "Welcome to Financials"
         },
         "body": {
-          "key": "gx_fnt_intro_body",
-          "text": "Everything this project earns and spends lives here. Here's a quick look around."
+          "key": "gx_fnt_intro_body2",
+          "text": "Everything this project earns and costs, on one page. Here's a quick look."
         },
         "targets": [],
         "placement": "center",
@@ -56,52 +56,51 @@
         "wait_ms": 1500
       },
       {
-        "id": "totals",
+        "id": "profit",
         "title": {
-          "key": "gx_fnt_totals_title",
-          "text": "The totals"
+          "key": "gx_fnt_profit_title",
+          "text": "What you make"
         },
         "body": {
-          "key": "gx_fnt_totals_body",
-          "text": "What the project is worth, what has been collected and what is still owed, kept up to date as payments come in."
+          "key": "gx_fnt_profit_body",
+          "text": "Profit, what is collected, and what each cost was planned at and came to. Click a line to see what is in it."
         },
         "targets": [
-          ".mn-metrics"
+          ".fmf-rail"
         ],
         "placement": "auto",
         "advance": "next",
         "wait_ms": 1500
       },
       {
-        "id": "ledger",
+        "id": "list",
         "title": {
-          "key": "gx_fnt_ledger_title",
-          "text": "The ledger"
+          "key": "gx_fnt_list_title",
+          "text": "Every payment and cost"
         },
         "body": {
-          "key": "gx_fnt_ledger_body",
-          "text": "Every payment, expense and invoice for this project, in one list you can search and filter."
+          "key": "gx_fnt_list_body",
+          "text": "Invoices and payments in, bills, expenses and receipts out. Open one to send it, pay it or fix it."
         },
         "targets": [
-          ".mn-ledger"
+          ".fmf-list"
         ],
         "placement": "auto",
         "advance": "next",
         "wait_ms": 1500
       },
       {
-        "id": "actions",
+        "id": "new",
         "title": {
-          "key": "gx_fnt_actions_title",
+          "key": "gx_fnt_new_title",
           "text": "Add to it"
         },
         "body": {
-          "key": "gx_fnt_actions_body",
-          "text": "Take a payment, upload receipts, send an invoice or make a report from here."
+          "key": "gx_fnt_new_body",
+          "text": "Take a payment, send an invoice, enter a bill or photograph a receipt."
         },
         "targets": [
-          "[data-money-open-modal=add_menu]",
-          ".mn-tools"
+          "[data-finance-act=new]"
         ],
         "placement": "auto",
         "advance": "next",
@@ -114,25 +113,11 @@
           "text": "Set up payments"
         },
         "body": {
-          "key": "gx_fnt_payments_body",
-          "text": "Set up your payment account once to take card and bank payments here. Skip it for now and Setup stays on Take a payment."
+          "key": "gx_fnt_payments_body2",
+          "text": "Set it up once to take card and bank payments. Skip it for now and it waits for you under New, Payment."
         },
-        "targets": [],
-        "cases": [
-          {
-            "targets": [
-              ".mn-add-menu.mn-has-setup"
-            ],
-            "body": {
-              "key": "gx_fnt_payments_phone_body",
-              "text": "Set up your payment account once to take card and bank payments here. Skip it for now and the warning stays on +."
-            }
-          },
-          {
-            "targets": [
-              "[data-money-take-payment].mn-has-setup"
-            ]
-          }
+        "targets": [
+          "[data-finance-act=new][data-payments=off]"
         ],
         "placement": "auto",
         "advance": "next",

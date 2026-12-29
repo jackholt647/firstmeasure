@@ -73,7 +73,7 @@
     function close(reason = 'close'){
       if (closed) return;
       closed = true;
-      host.removeEventListener('keydown', onKey); doc.removeEventListener('keydown', onPageKey, true);
+      host.removeEventListener('keydown', onKey); doc.removeEventListener('keydown', onPageKey, true); view.removeEventListener('keydown', claim, true);
       observer?.disconnect();
       if (open.get(host) === panel) open.delete(host);
       if (reason !== 'replaced') host.classList.remove('fmsp-open');
@@ -86,18 +86,26 @@
       if (reason !== 'replaced' && reason !== 'host') [focusBack.el, focusBack.row].find((known) => known?.isConnected)?.focus({ preventScroll:true });
       options.onClose?.(reason);
     }
-    function onKey(event){
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+    /** Whether this press is the panel's: nothing over it is open and the focus is in its area, or nowhere. */
+    function mine(event){
+      if (event.key !== 'Escape' || event.defaultPrevented) return false;
       // A menu, form or window opened over the panel takes Escape first; so does whatever holds the focus elsewhere.
       // (The page also keeps closed menus marked as dialogs: only one that is drawn counts.)
-      if ([...doc.querySelectorAll('.pp-layer, .r-overlay.open, [aria-modal="true"]')].some((over) => !over.contains(el) && over.getClientRects().length && doc.defaultView.getComputedStyle(over).visibility !== 'hidden')) return;
-      if (doc.activeElement && doc.activeElement !== doc.body && !host.contains(doc.activeElement)) return;
+      if ([...doc.querySelectorAll('.pp-layer, .r-overlay.open, [aria-modal="true"]')].some((over) => !over.contains(el) && over.getClientRects().length && doc.defaultView.getComputedStyle(over).visibility !== 'hidden')) return false;
+      if (doc.activeElement && doc.activeElement !== doc.body && !host.contains(doc.activeElement)) return false;
+      return true;
+    }
+    function onKey(event){
+      if (!mine(event)) return;
       // This press is spent: what is open beside the area (the assistant) stays.
       event.preventDefault(); event.stopPropagation(); ask('escape');
     }
     // With nothing focused the key goes to the page, whose own listeners would act first.
     const onPageKey = (event) => { if (event.target === doc.body) onKey(event); };
     host.addEventListener('keydown', onKey); doc.addEventListener('keydown', onPageKey, true);
+    // The window the area is in closes on Escape too, and hears it first: it leaves this one to the panel (Portal.modals).
+    const claim = (event) => { if (mine(event)) event.fmEscapeTaken = true; };
+    const view = doc.defaultView; view.addEventListener('keydown', claim, true);
     el.querySelector('[data-sp-close]').addEventListener('click', () => ask('close'));
 
     // Narrow: dragging the header down puts the panel away.

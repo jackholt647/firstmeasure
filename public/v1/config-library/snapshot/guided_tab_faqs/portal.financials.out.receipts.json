@@ -1,0 +1,38 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.financials.out.receipts",
+  "revision": 1,
+  "sha256": "aa9ea746cb15982018325e82dce948e860e748476efbe9dd5969c5ab7734f2c9",
+  "title": "Questions on portal.financials.out.receipts",
+  "updated_at": "2026-12-29T01:56:13.429Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.financials.out.receipts",
+    "questions": [
+      {
+        "id": "finance.receipts_review",
+        "text": {
+          "key": "gx_faq_fin_receipts_review",
+          "text": "Sort the receipts that are waiting"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.receipts_job",
+        "text": {
+          "key": "gx_faq_fin_receipts_job",
+          "text": "Which receipts have no job?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.receipt_add",
+        "text": {
+          "key": "gx_faq_fin_receipt_add",
+          "text": "Add a receipt"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

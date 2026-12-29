@@ -1,35 +1,35 @@
 {
   "kind": "guided_tab_faqs",
   "id": "project.money",
-  "revision": 1,
-  "sha256": "3df693eb9a4ba1a0a3e25afa733320bfb2ce902b4dde9538d66fb45970adc321",
+  "revision": 2,
+  "sha256": "560840dd7c37ec0e709d36c48ffa8ec8ffeb4599cb857c430f61365b5dcbb04c",
   "title": "Questions on project.money",
-  "updated_at": "2026-11-19T18:27:00.122Z",
+  "updated_at": "2026-12-29T01:56:14.157Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "tab": "project.money",
     "questions": [
       {
-        "id": "money.take_payment",
+        "id": "finance.job_profit",
         "text": {
-          "key": "gx_faq_money_take_payment",
-          "text": "How do I take a payment?"
+          "key": "gx_faq_fin_job_profit",
+          "text": "How is this job doing?"
         },
         "action": "ask"
       },
       {
-        "id": "money.invoice",
+        "id": "finance.job_invoice",
         "text": {
-          "key": "gx_faq_money_invoice",
-          "text": "How do I send the customer an invoice?"
+          "key": "gx_faq_fin_job_invoice",
+          "text": "Invoice what is due on this job"
         },
         "action": "ask"
       },
       {
-        "id": "money.receipts",
+        "id": "finance.job_payment",
         "text": {
-          "key": "gx_faq_money_receipts",
-          "text": "How do I add an expense or a receipt?"
+          "key": "gx_faq_fin_job_payment",
+          "text": "The customer paid me. Record it"
         },
         "action": "ask"
       },
