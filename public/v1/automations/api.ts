@@ -37,6 +37,7 @@ export async function registerAutomationsApi(app: FastifyInstance) {
     const ctx = await requirePlatformAuth(request, { orgId: text(params(request).orgId), permission: PERMISSION });
     const q = query(request);
     const filter: Record<string, unknown> = Object.fromEntries(["group", "stage", "topic", "missing", "text", "source", "template_id"].map((key) => [key, text(q[key])]).filter(([, value]) => value));
+    if (text(q.messages) === "1") filter.messages = true;
     if (["1", "true", "yes"].includes(text(q.include_inactive).toLowerCase())) filter.include_inactive = true;
     return { ok: true, ...(await (await inventory()).readAutomationInventory(ctx.orgId, text(q.branch_id) || "default", filter)) };
   });

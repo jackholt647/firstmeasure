@@ -274,25 +274,26 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   }));
 
   // -------------------------------------------------------------------------
-  // Thumbnails (documents/thumbnails.ts): the picture of a theme, template, workflow or folder document, for whoever may
-  // see it in its list; a template's unpublished draft (?draft=1) only for those who may edit templates. Asked for by
+  // Thumbnails (documents/thumbnails.ts): the picture of a theme, template, folder document or presentation, for whoever may
+  // see it in its list; an unpublished draft (?draft=1) of a template or presentation only for those who may edit it. Asked for by
   // the key the list gave (?v=), a picture never changes, so the browser keeps it. This route never draws.
   // -------------------------------------------------------------------------
 
   app.get("/organizations/:orgId/thumbnails/:kind/:id", async (request, reply) => {
     const orgId = getParam(request.params, "orgId"), id = getParam(request.params, "id");
     const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
-    const { mayEditThumbnail, readThumbnail, THUMBNAIL_KINDS, versionOfItem } = await import("./thumbnails.js");
+    const { hasDraftThumbnail, mayEditThumbnail, readThumbnail, THUMBNAIL_KINDS, versionOfItem } = await import("./thumbnails.js");
     const missing = () => notFound("document_thumbnail_not_found", "There is no picture of this yet.");
     const kind = THUMBNAIL_KINDS.find((entry) => entry === getParam(request.params, "kind"));
     if (!kind) throw missing();
-    const query = asObject(request.query), draft = kind === "template" && cleanText(query.draft) === "1";
+    const query = asObject(request.query), draft = hasDraftThumbnail(kind) && cleanText(query.draft) === "1";
+    if (draft && !await mayEditThumbnail(ctx, kind)) throw missing();
     if (kind === "template") {
       // An older version's picture (`<id>-version-<n>`) is seen by whoever sees the item.
       const row = await readDocumentTemplate(orgId, versionOfItem(id).id);
       const shown = canAccessDepartmentResource(ctx, row, "view_projects") && hasResourcePermission(ctx, "view_projects", row)
         && documentTypeEnabled(await documentCapabilityState(orgId), row.document_type);
-      if (!shown || (draft && !await mayEditThumbnail(ctx, kind))) throw missing();
+      if (!shown) throw missing();
     }
     const picture = await readThumbnail(orgId, kind, id, draft);
     if (!picture) throw missing();
@@ -591,7 +592,8 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
     await ensureDefaultDocumentAssets(orgId);
     const query = asObject(request.query);
-    const { workflowLibrary } = await import("./workflows/library.js");
+    const { workflowLibrary, callScriptStarts } = await import("./workflows/library.js");
+    if (cleanText(query.starts) === "1") return { ok: true, starts: callScriptStarts() };
     return { ok: true, workflows: await workflowLibrary(ctx, { archived: cleanText(query.archived) === "1", departmentId: cleanText(query.department_id) }) };
   });
 

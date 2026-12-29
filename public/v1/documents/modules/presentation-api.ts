@@ -4,9 +4,12 @@ import { requirePlatformAuth } from "../../platform/auth.js";
 import { userPublicationContext } from "../../platform/publication/context.js";
 import * as presentations from "./presentation-service.js";
 import * as editing from "./presentation-editing.js";
+import * as library from "./presentation-library.js";
+import { presentationCompany } from "./presentation-picture.js";
 
 const object = z.record(z.unknown());
 const revision = z.number().int().positive();
+const presentationName = z.string().trim().min(1).max(200);
 const params = (request: FastifyRequest) => request.params as Record<string, string>;
 const change = z.object({ input: z.string().min(1).max(80), value: z.unknown() }).strict();
 /** One change at a time is the normal call; a short batch applies atomically. */
@@ -20,20 +23,45 @@ const privateResponse = (reply: FastifyReply) => { void reply.header("Cache-Cont
 
 /** Mounted by the document-module plugin, under /v1/document-modules. */
 export function registerPresentationRoutes(app: FastifyInstance) {
-  async function context(request: FastifyRequest, manage = false) {
-    const auth = await requirePlatformAuth(request, { orgId: params(request).orgId!, permission: manage ? "manage_company_settings" : "view_projects", csrf: !["GET", "HEAD"].includes(request.method), capability: manage ? "documents.templates_studio" : "platform.documents" });
+  async function context(request: FastifyRequest) {
+    const auth = await requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "view_projects", csrf: !["GET", "HEAD"].includes(request.method), capability: "platform.documents" });
     return userPublicationContext(auth, { executionKind: "module" });
   }
-  app.get("/organizations/:orgId/presentation-modules", async request => ({ modules: await presentations.listPresentationModules(await context(request)) }));
+  /** Whoever may change presentations: the tab's New and menus, and the editor. */
+  const editor = async (request: FastifyRequest) => await requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "manage_company_settings", csrf: request.method !== "GET", capability: "documents.templates_studio" });
+  // Templates' Presentations tab (presentation-library.ts). `status=archived` lists the ones put away instead.
+  app.get("/organizations/:orgId/presentation-modules", async request => {
+    const query = z.object({ status: z.enum(["active", "archived"]).optional() }).parse(request.query);
+    const auth = await requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "view_projects", csrf: false, capability: "platform.documents" });
+    return { modules: await library.presentationCards(auth, { archived: query.status === "archived" }) };
+  });
+  // A whole definition, or a new one for the editor: from one of FirstMate's decks, else blank.
   app.post("/organizations/:orgId/presentation-modules", async (request, reply) => {
-    const body = z.object({ moduleId: z.string().max(200).optional(), definition: object }).strict().parse(request.body);
-    return reply.code(201).send({ module: await presentations.publishPresentation(await context(request, true), body.definition, body.moduleId) });
+    const auth = await editor(request);
+    const body = z.union([z.object({ moduleId: z.string().max(200).optional(), definition: object }).strict(), z.object({ deck_id: z.string().trim().min(1).max(200).optional(), name: presentationName.optional() }).strict()]).parse(request.body ?? {});
+    return reply.code(201).send({ module: "definition" in body ? await presentations.publishPresentation(userPublicationContext(auth, { executionKind: "module" }), body.definition, body.moduleId) : await library.createOrganizationPresentation(auth, body) });
+  });
+  app.get("/organizations/:orgId/presentation-decks", async request => ({ decks: await library.presentationDecks(await editor(request)) }));
+  app.patch("/organizations/:orgId/presentation-modules/:moduleId", async request => {
+    const auth = await editor(request), id = params(request).moduleId!;
+    const body = z.object({ name: presentationName.optional(), status: z.enum(["active", "archived"]).optional() }).strict().refine(value => value.name || value.status, "Give a name or a status.").parse(request.body);
+    let module = body.name ? await library.renamePresentation(auth, id, body.name) : null;
+    if (body.status) module = await library.archivePresentation(auth, id, body.status === "archived");
+    return { module };
+  });
+  app.post("/organizations/:orgId/presentation-modules/:moduleId/duplicate", async (request, reply) => {
+    const auth = await editor(request), body = z.object({ name: presentationName.optional() }).strict().parse(request.body ?? {});
+    return reply.code(201).send({ module: await library.duplicatePresentation(auth, params(request).moduleId!, body) });
   });
   // The presentation editor (presentation-editing.ts): the draft it saves as you type, and publishing it.
-  const editor = async (request: FastifyRequest) => await requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "manage_company_settings", csrf: request.method !== "GET", capability: "documents.templates_studio" });
-  app.get("/organizations/:orgId/presentation-modules/:moduleId/editing", async request => ({ presentation: await editing.requirePresentationEditing(await editor(request), params(request).moduleId!) }));
+  // `company`: what its slides are filled with while nobody's proposal is open.
+  app.get("/organizations/:orgId/presentation-modules/:moduleId/editing", async request => {
+    const auth = await editor(request);
+    const [presentation, { org, customer, theme, theme_vars }] = await Promise.all([editing.requirePresentationEditing(auth, params(request).moduleId!), presentationCompany(auth.orgId, "interactive")]);
+    return { presentation, company: { org, customer, theme, theme_vars } };
+  });
   app.put("/organizations/:orgId/presentation-modules/:moduleId/draft", async request => {
-    const body = z.object({ layout: object.optional(), name: z.string().trim().min(1).max(200).optional(), expected_revision: revision.optional() }).strict().parse(request.body);
+    const body = z.object({ layout: object.optional(), name: presentationName.optional(), expected_revision: revision.optional() }).strict().parse(request.body);
     return { presentation: await editing.savePresentationDraft(await editor(request), params(request).moduleId!, body) };
   });
   app.delete("/organizations/:orgId/presentation-modules/:moduleId/draft", async request => ({ presentation: await editing.discardPresentationDraft(await editor(request), params(request).moduleId!) }));

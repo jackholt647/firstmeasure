@@ -145,6 +145,22 @@ registerWorkflowItemKind("generate_document", { schema: baseItemSchema });
 registerWorkflowItemKind("signature", { schema: baseItemSchema });
 registerWorkflowItemKind("payment", { schema: baseItemSchema });
 
+// What is on a page to read or look at (GP-746, libraries/doc-workflow/workflow-lines.js): it writes nothing. Lengths are
+// the flow blocks' they play as; a line still being written may be empty.
+const wordsSchema = baseItemSchema.extend({ text: z.string().max(4000).optional(), heading: z.string().max(300).optional(), image: z.string().trim().max(2000).optional() }).passthrough();
+registerWorkflowItemKind("say", { schema: wordsSchema });
+// For whoever plays the page, never the customer (schemas.ts keeps it off a page the customer fills in).
+registerWorkflowItemKind("note", { schema: wordsSchema });
+registerWorkflowItemKind("heading", { schema: wordsSchema });
+registerWorkflowItemKind("image", { schema: baseItemSchema.extend({ url: z.string().trim().max(2000).optional(), media_id: z.string().trim().max(200).optional(), alt: z.string().trim().max(300).optional() }).passthrough() });
+registerWorkflowItemKind("divider", { schema: baseItemSchema });
+// A platform widget with its settings (flows/blocks/widget.ts); it writes only when what is picked in it is kept.
+registerWorkflowItemKind("widget", { schema: baseItemSchema.extend({
+  widget: z.string().trim().min(1).max(120).regex(/^[a-z0-9_.-]+$/i, "A widget is named by its id, such as project.summary."), version: z.string().trim().max(20).default("1"), config: z.record(z.unknown()).default({})
+}).passthrough() });
+// A call script's own: any block of a flow as it is, such as an action that sends a text. No document plays one.
+registerWorkflowItemKind("block", { surface: "call_script", schema: baseItemSchema.extend({ block: z.object({ kind: z.string().trim().min(1).max(60) }).passthrough() }).passthrough() });
+
 /** Importing this module registers every built-in kind. */
 export function registerBuiltinWorkflowItemKinds() {
   // Registration happens at module load; the export makes the dependency

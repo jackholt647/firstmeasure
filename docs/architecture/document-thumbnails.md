@@ -1,7 +1,8 @@
 # Document thumbnails
 
 Every list in Template Studio shows the thing itself: themes, document templates and the items in folders such as
-Marketing are one near-square card, with a picture on top and the name and details under it. A workflow has no picture: it is a short
+Marketing are one near-square card, with a picture on top and the name and details under it; a presentation is a wider
+one, as a slide is. A workflow has no picture: it is a short
 icon tile (below, "Workflows are icons"). The New
 document picker shows the same template pictures. One module does all of it, `public/v1/documents/thumbnails.ts`: add a
 kind to `KINDS` there, never another store, queue, route or card.
@@ -13,6 +14,7 @@ kind to `KINDS` there, never another store, queue, route or card.
 | `theme` | One page design of the sample proposal in the theme as it is being edited (`themePagePictures`). |
 | `template` | A page (the first unless another is chosen), drawn by the PDF's renderer in the template's own theme with the company's branding and the widgets' samples ([document widgets](document-widgets.md)). An unpublished draft has a picture of its own. |
 | `item` | A page of a folder's `document` or `visual_document`. An uploaded photo is its own picture, read at thumbnail size; another file is a sheet with its type on it. Neither is stored here. |
+| `presentation` | The first slide of a presentation, with the company in it. An unpublished draft has a picture of its own. One of FirstMate's decks is pictured before anyone has made one from it: the item `library-deck-<deck id>`. |
 
 Marketing is a system folder: its items are media, files, documents and visual documents. There are no email, text or
 social templates in the studio. A new item type with a definition is drawn by adding it to the `item` kind.
@@ -71,7 +73,7 @@ Raise a kind's number in `DRAWING` when its renderer or its sample changes in a 
 ## Reading one
 
 List rows carry `thumbnail { key, fit, pending }` (`fit` is `page` or `screen`; `key` is empty until it is drawn) and,
-for those who may edit templates, `draft_thumbnail`. `GET /organizations/:orgId/thumbnails/:kind/:id?v=<key>` returns
+for those who may edit templates and presentations, `draft_thumbnail`. `GET /organizations/:orgId/thumbnails/:kind/:id?v=<key>` returns
 the stored picture to whoever may see the item in its list, with `draft=1` only for those who may edit it; it never
 draws. A picture never changes under its key, so browsers keep it. In the browser use `DocumentsAPI.thumbnails.paint`,
 which shows a blank sheet until there is a picture and swaps a new one in once it has loaded.

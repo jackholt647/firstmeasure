@@ -31,20 +31,25 @@
     ['{{contact.phone}}', 'phone'], ['{{contact.email}}', 'email'], ['{{user.first_name}}', 'your name'], ['{{organization.name}}', 'company name']];
   const TOKEN_WORDS = new Map(TOKENS);
   const PATH = /\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g;
-  const wordOf = (path) => TOKEN_WORDS.get(`{{${path}}}`) || (path.startsWith('answers.') ? path.slice(8) : path);
+  const wordOf = (path, names) => names?.get(path) || TOKEN_WORDS.get(`{{${path}}}`) || (path.startsWith('answers.') ? path.slice(8) : path);
+  /** A path nobody named, as words: customer.company_name → company name. What is worked out is never shown as a formula. */
+  const saidOf = (path) => /^[A-Za-z0-9_.-]+$/.test(path) ? path.split('.').filter((part) => !/^\d+$/.test(part)).pop().replace(/_/g, ' ') : L('worked_out', 'worked out');
   /** Templates as words: {{contact.first_name}} → [first name], {{answers.roof_age}} → [roof_age], {{project.address}} → [project.address]. */
-  const friendly = (value) => String(value ?? '').replace(PATH, (_m, path) => `[${wordOf(path)}]`);
+  const friendly = (value, names) => String(value ?? '').replace(PATH, (_m, path) => `[${wordOf(path, names)}]`);
   /** Words back to templates: the known words, answer keys, and any [a.b] path. Other [brackets] stay as typed. */
-  function templated(value, keys = []){
-    let out = TOKENS.reduce((text, [template, word]) => text.split(`[${word}]`).join(template), String(value ?? ''));
+  function templated(value, keys = [], names = null){
+    // `names`: what a host may fill in, by its path, in place of a flow's own words.
+    const known = names ? [...names].map(([path, word]) => [`{{${path}}}`, word]) : TOKENS, plain = (text) => text.toLowerCase();
+    let out = String(value ?? '').replace(/\[([^[\]{}]{1,60})\]/g, (all, said) => known.find(([, word]) => plain(word) === plain(said))?.[0] || all);
     for (const key of keys) if (key) out = out.split(`[${key}]`).join(`{{answers.${key}}}`);
     return out.replace(/\[([a-z][a-z0-9_]*(?:\.[A-Za-z0-9_-]+)+)\]/g, '{{$1}}');
   }
   /** A text as HTML with every template as a pill that cannot be typed into (`cls`: the editor's pill class). */
-  const pills = (value, cls = 'fmk-tok') => esc(value).replace(PATH, (_m, path) => {
-    const answer = path.startsWith('answers.');
-    return `<span class="${cls}${answer ? ' ans' : ''}" contenteditable="false" data-tpl="${esc(`{{${path}}}`)}">${esc(answer ? wordOf(path).replace(/_/g, ' ') : wordOf(path))}</span>`;
-  });
+  const pills = (value, cls = 'fmk-tok', names = null) => String(value ?? '').split(/(\{\{[^{}]+\}\})/).map((part) => {
+    const path = part.match(/^\{\{\s*([^{}]+?)\s*\}\}$/)?.[1]; if (!path) return esc(part);
+    const answer = /^(answers|params|outputs)\./.test(path), word = wordOf(path, names);
+    return `<span class="${cls}${answer ? ' ans' : ''}" contenteditable="false" data-tpl="${esc(`{{${path}}}`)}">${esc(names?.has(path) || TOKEN_WORDS.has(`{{${path}}}`) ? word : saidOf(path))}</span>`;
+  }).join('');
   /** What a person may insert: the known words, then the flow's answer keys. */
   const words = (keys = []) => [...TOKENS.map(([, word]) => word), ...keys.filter(Boolean)];
 
@@ -171,7 +176,7 @@
 
   // ── Style fit (mirrors v1/flows/fit.ts) ──────────────────────────────────
   /** What each surface plays when nothing else says (v1/flows/styles.ts `SURFACE_DEFAULT_STYLE`). */
-  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel' };
+  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'stage', preview: 'panel', page: 'panel' };
   const flatBlocks = (blocks, at) => array(blocks).flatMap((block, index) => [{ block, path: `${at}.${index}` }, ...flatBlocks(block.blocks, `${at}.${index}.blocks`)]);
   /** The styles a flow is checked against: its own style and the defaults of the surfaces it may play on (a call script: the call too). */
   function fitStyleIds(flow){

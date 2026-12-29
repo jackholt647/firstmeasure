@@ -138,6 +138,17 @@ function stepOf(definition: FlowDefinition, id: string) {
  * action's hides its button. A block with `each` checks its `when` per row, with the row (`withViews`).
  */
 const shown = (block: FlowBlock, context: JsonObject) => (block.kind === "action" && block.run !== "button") || block.when === undefined || Boolean(block.each) || evaluateConditions(block.when, context);
+/** The answers of the step itself a condition reads: they change while the step is on screen. */
+const readsOwn = (when: unknown, keys: Set<string>): boolean => Array.isArray(when) ? when.some((entry) => readsOwn(entry, keys))
+  : Boolean(when) && typeof when === "object" && Object.entries(when as JsonObject).some(([name, value]) => (["field", "path"].includes(name) && keys.has(text(value).replace(/^answers\./, "").split(".")[0]!) && text(value).startsWith("answers.")) || (name.startsWith("answers.") && keys.has(name.slice(8).split(".")[0]!)) || readsOwn(value, keys));
+const ownKeys = (step: FlowStep) => new Set(collectingBlocks(step).map((block) => block.key));
+/** A condition with everything but the step's own answers already worked out, for the page to finish as they are given. */
+function liveWhen(when: unknown, keys: Set<string>, context: JsonObject): JsonObject {
+  const group = object(when), rules = Array.isArray(group.rules) ? group.rules : Array.isArray(group.conditions) ? group.conditions : null;
+  if (rules) return { match: text(group.match) || "all", rules: rules.map((rule) => liveWhen(rule, keys, context)) } as JsonObject;
+  if (readsOwn(when, keys)) return group;
+  return { field: "-", operator: evaluateConditions(when, context) ? "is_missing" : "is_present" };
+}
 const skipped = (step: FlowStep, context: JsonObject) => step.when !== undefined && !evaluateConditions(step.when, context);
 
 type Next = { to: string | null; outcome: string | null };
@@ -169,17 +180,22 @@ function land(definition: FlowDefinition, next: Next, context: JsonObject): Next
 
 export type FlowBlockView = JsonObject & { id: string; kind: string };
 /** The step drawn for the player: text filled from the run, hidden blocks left out, an action's automation and input never sent. */
-function stepView(step: FlowStep, context: JsonObject): { id: string; title: string; subtitle?: string; blocks: FlowBlockView[]; agent?: { say: string[] } } {
-  const view = (block: FlowBlock): FlowBlockView => {
+function stepView(step: FlowStep, context: JsonObject, live = false): { id: string; title: string; subtitle?: string; blocks: FlowBlockView[]; agent?: { say: string[] } } {
+  // `live`: a line that waits for an answer on this same step goes along with its rule (`live_when`), and the page shows
+  // it the moment the answer is given. What is read later goes by the answers as they stand.
+  const keys = live ? ownKeys(step) : new Set<string>(), waits = (block: FlowBlock) => keys.size > 0 && block.each === undefined && !(block.kind === "action" && block.run !== "button") && block.when !== undefined && readsOwn(block.when, keys);
+  const kept = (block: FlowBlock) => waits(block) || shown(block, context);
+  const view = (block: FlowBlock): FlowBlockView => waits(block) ? { ...drawn(block), live_when: liveWhen(block.when, keys, context) } as FlowBlockView : drawn(block);
+  const drawn = (block: FlowBlock): FlowBlockView => {
     if (block.kind === "say") return { ...block, text: fill(block.text, context), ...(block.heading ? { heading: fill(block.heading, context) } : {}) };
     if (block.kind === "note") return { ...block, text: fill(block.text, context) };
-    if (block.kind === "group") return { ...block, blocks: (block.blocks as FlowBlock[]).filter((inner) => shown(inner, context)).map(view) };
+    if (block.kind === "group") return { ...block, blocks: (block.blocks as FlowBlock[]).filter(kept).map(view) };
     return filled(block, context);
   };
   const status = step.status && (step.status.when === undefined || evaluateConditions(step.status.when, context)) ? fill(step.status.text, context) : "";
   return { id: step.id, title: fill(step.title, context), ...(step.subtitle ? { subtitle: fill(step.subtitle, context) } : {}), ...(step.icon ? { icon: step.icon } : {}),
     ...(status ? { status } : {}), ...(step.hide_next ? { hide_next: true } : {}),
-    blocks: step.blocks.filter((block) => shown(block, context)).map(view), ...(step.agent ? { agent: { say: step.agent.say.map((line) => fill(line, context)) } } : {}) };
+    blocks: step.blocks.filter(kept).map(view), ...(step.agent ? { agent: { say: step.agent.say.map((line) => fill(line, context)) } } : {}) };
 }
 /**
  * What the player gets of a block: an action's input and automation never; a button action's button, whether it is
@@ -264,6 +280,30 @@ function knownSteps(definition: FlowDefinition, path: string[], from: string, co
   return ids;
 }
 
+/**
+ * The steps on either side of the one a run is on, as they read (flows.md, "Layouts"): `trail`, the ones it came through,
+ * and `ahead`, the ones it goes on to while there is one way on. A style that shows the steps as cards draws them; words
+ * and questions only, nothing is read for them (a widget or a check there is named, not filled).
+ */
+function cardsAround(definition: FlowDefinition, run: Pick<FlowRun, "path" | "step_id">, context: JsonObject) {
+  const known = knownSteps(definition, run.path, run.step_id, context), at = run.path.length, view = (id: string, live = false) => stepView(stepOf(definition, id), context, live);
+  const ahead: ReturnType<typeof stepView>[] = [];
+  // Past a question that decides the way, what comes next is not known until it is answered.
+  for (let index = at; index < known.length - 1 && ahead.length < 24 && !undecided(stepOf(definition, known[index]!), context); index++) ahead.push(view(known[index + 1]!, true));
+  const ends = (id: string) => !undecided(stepOf(definition, id), context) && !land(definition, resolveNext(stepOf(definition, id), context), context).to;
+  return { trail: known.slice(0, at).slice(-30).map((id) => view(id)), ahead, last: ends(run.step_id), last_ahead: ends(ahead.at(-1)?.id || run.step_id) };
+}
+/** One long page shows every step it knows live, so theirs are read as the step a run is on is. */
+async function liveAhead(auth: PlatformAuthContext, loaded: Loaded, around: ReturnType<typeof cardsAround>, context: JsonObject) {
+  const style = loaded.definition.style;
+  if (style?.id !== "stage" || object(style.params).layout !== "long") return around;
+  return { ...around, ahead: await Promise.all(around.ahead.map((step) => withViews(auth, loaded, step, stepOf(loaded.definition, step.id), context))) };
+}
+/** Whether a step still waits for the answer that says where it goes. */
+function undecided(step: FlowStep, context: JsonObject) {
+  return stepBlocks(step).some(({ block }) => block.kind === "choice" && shown(block, context) && block.options.some((option) => option.to || option.outcome) && !text(object(context.answers)[block.key]));
+}
+
 export async function runView(auth: PlatformAuthContext, loaded: Loaded) {
   const outline = await outlineOf(auth, loaded);
   const count = (status: string) => outline.filter((entry) => entry.status === status).length;
@@ -277,8 +317,9 @@ export async function runView(auth: PlatformAuthContext, loaded: Loaded) {
       forward: run.forward, schema_version: run.schema_version, ...(run.test ? { test: true } : {}) },
     flow: { id: run.flow_id, name: definition.name, kind: definition.kind, icon: definition.icon, color: definition.color, audience: definition.audience, style: definition.style || null,
       ...(definition.resume === false ? { resume: false } : {}) },
-    step: await withViews(auth, loaded, stepView(current, context), current, context),
+    step: await withViews(auth, loaded, stepView(current, context, true), current, context),
     outline,
+    ...await liveAhead(auth, loaded, cardsAround(definition, run, context), context),
     can_back: run.status === "open" && run.path.length > 0,
     can_forward: run.status === "open" && run.forward.length > 0,
     contact: loaded.contact.id ? { id: loaded.contact.id, name: text(loaded.contact.name) } : null,
@@ -525,9 +566,10 @@ export async function advanceRun(auth: PlatformAuthContext, runId: string, input
  * keyed by row, and each row's value is coerced on its own.
  */
 function takeAnswers(auth: PlatformAuthContext, loaded: Loaded, step: FlowStep, given: JsonObject) {
-  const visible = contextOf(auth, loaded);
+  const visible = contextOf(auth, loaded), own = ownKeys(step);
   for (const block of collectingBlocks(step)) {
-    if (!shown(block, visible)) continue;
+    // A question this step's own answers took away takes its answer with it.
+    if (!shown(block, visible)) { if (readsOwn(block.when, own)) delete loaded.run.answers[block.key]; continue; }
     const kind = blockKind(block.kind);
     let value: unknown;
     if (block.each) {
@@ -833,7 +875,7 @@ export function previewStep(definitionValue: unknown, input: { step_id?: string;
     run: { kind: definition.kind }, user: { first_name: text(user.first_name) || text(user.name).split(" ")[0] || "you", name: text(user.name) },
     organization: { name: text(organization.name || organization.company_name) || "your company" } };
   const step = stepOf(definition, text(input.step_id) || land(definition, { to: definition.start, outcome: null }, context).to || definition.start);
-  return { step: stepView(step, context), next: land(definition, resolveNext(step, context), context), style: definition.style || null };
+  return { step: stepView(step, context, true), next: land(definition, resolveNext(step, context), context), style: definition.style || null, ...cardsAround(definition, { path: [], step_id: step.id }, context) };
 }
 
 /**

@@ -5,8 +5,16 @@ import { asArray, asObject, cleanText, type JsonObject } from "../../agents/util
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { badRequest } from "../../platform/errors.js";
 import { patchDocumentWorkflow, publishDocumentWorkflow, readDocumentWorkflow } from "../storage.js";
+import { callOnlyProblem } from "./lines.js";
 import { workflowDefinitionSchema } from "./schemas.js";
 
+/** What only shows up when it is played is checked before the new version is made. */
+async function assertPlayable(workflow: JsonObject, definition: JsonObject) {
+  const scripts = await import("../../comms/calls/script-workflows.js");
+  if (scripts.isCallScript(workflow)) return scripts.assertCallScriptPlays({ id: cleanText(workflow.id), name: workflow.name, description: workflow.description }, definition);
+  const problem = callOnlyProblem(definition);
+  if (problem) throw badRequest("workflow_invalid", `It is not ready to publish: ${problem}`);
+}
 /** Publishes the definition given, or the draft, as the next version; a call script's calls play it from then on. */
 export async function publishWorkflow(ctx: PlatformAuthContext, id: string, input: JsonObject = {}) {
   let body = input;
@@ -17,6 +25,7 @@ export async function publishWorkflow(ctx: PlatformAuthContext, id: string, inpu
     if (!parsed.success) throw badRequest("workflow_invalid", `It is not ready to publish: ${parsed.error.issues.slice(0, 6).map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}`);
     body = { ...input, definition, expected_version: Number(workflow.current_version || 0) };
   }
+  await assertPlayable(await readDocumentWorkflow(ctx.orgId, id) as JsonObject, asObject(body.definition));
   let workflow = await publishDocumentWorkflow(ctx.orgId, id, body, ctx);
   // What was being edited is now the published version (GP-706: a call script's draft).
   if (asObject(workflow).draft) workflow = await patchDocumentWorkflow(ctx.orgId, id, { draft: null }, ctx);

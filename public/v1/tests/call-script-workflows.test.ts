@@ -174,8 +174,10 @@ test("the call script agent names a new script and writes its pages as a draft, 
   assert.deepEqual([written.ok, written.pages, written.lines], [true, 1, 3]);
 
   const draft = (await store.readDocumentWorkflow(orgId, id) as Json).draft;
-  // Kept as the pages the editor draws: the words and the questions on each page's design.
-  const items = draft.definition.steps[0].sections[0].items;
+  // Kept as the page's lines: the words and the questions, one list.
+  assert.equal("design" in draft.definition.steps[0], false);
+  const [said, ...items] = draft.definition.steps[0].sections[0].items;
+  assert.deepEqual([said.kind, said.text], ["say", "Hi, this is Sam from Acme Roofing."]);
   assert.deepEqual([items[0].kind, items[0].presentation?.multiline, items[0].writes, items[0].required], ["text", true, "params.what_can_we_help_you_with", true]);
   assert.deepEqual(items[1].options.map(({ value, label }: Json) => ({ value, label })), [{ value: "morning", label: "Morning" }, { value: "afternoon", label: "Afternoon" }]);
   assert.equal(Number((await store.readDocumentWorkflow(orgId, id) as Json).current_version), 1, "nothing is published by the agent");
@@ -192,6 +194,43 @@ test("the call script agent names a new script and writes its pages as a draft, 
   const after = await tool("call_script_read").execute(inWorkspace, {}) as Json;
   assert.deepEqual(after.pages[0].lines.map((line: Json) => line.say || line.ask), ["Hi, this is Sam from Acme Roofing.", "What happened to the roof?", "Best time for a visit?"]);
   assert.deepEqual([after.outcomes, after.pages[0].goes[1].to], [["Booked"], 'ends as "Booked"']);
+
+  // What else a script holds (GP-746): notes, pictures, widgets and things it does by itself, each on a rule of its own.
+  const [hello, what, best] = after.pages[0].lines.map((line: Json) => line.id), change = (changes: Json[]) => tool("call_script_change").execute(inWorkspace, { changes }) as Promise<Json>;
+  const more = await change([
+    { op: "add", after: hello, lines: [{ note: "Sound friendly." }, { picture: "https://example.com/roof.png", alt: "Roof parts", width: "half" }, { ask: "Best email?", answer: "email", saves_to: "contact.email", width: "half" }] },
+    { op: "add", after: best, do: "work.createTodo.v1", input: { title: "Call {{contact.first_name}} back" }, label: "To-do: call back", when: "params.best_time_for_a_visit == 'morning'" },
+    { op: "set_layout", layout: "focus" }
+  ]);
+  assert.equal(more.ok, true, JSON.stringify(more));
+  const full = await tool("call_script_read").execute(inWorkspace, { actions: true }) as Json, now = full.pages[0].lines as Json[];
+  assert.deepEqual(now.map((line) => line.say ?? line.note ?? line.picture ?? line.ask ?? line.do), ["Hi, this is Sam from Acme Roofing.", "Sound friendly.", "https://example.com/roof.png", "Best email?", "What happened to the roof?", "Best time for a visit?", "work.createTodo.v1"]);
+  assert.deepEqual([full.layout, now[3]!.answer, now[3]!.saves_to, now[3]!.width, now[6]!.when, now[6]!.input], ["focus", "email", "contact.email", "half", "params.best_time_for_a_visit == 'morning'", { title: "Call {{contact.first_name}} back" }]);
+  assert.ok(full.actions.some((action: Json) => action.do === "communications.sendSms.v1" && action.input_schema));
+  assert.match(await agent.callScriptContext(ctx, id), /one question at a time.*note "Sound friendly\.".*does work\.createTodo\.v1/s);
+  assert.match(JSON.stringify(await change([{ op: "add", page: full.pages[0].id, do: "nope.v1" }])), /is not something a script can do.*work\.createTodo\.v1/s);
+  assert.match(JSON.stringify(await change([{ op: "add", page: full.pages[0].id, do: "communications.sendSms.v1", input: {} }])), /needs input\.text/);
+  assert.match(JSON.stringify(await change([{ op: "set", id: what, values: { when: "params.a and params.b" } }])), /not a rule a call can follow/);
+  // How its answers look: cards, each with an icon and a sentence.
+  const cards = await change([{ op: "set", id: best, values: { display: "cards", options: [{ label: "Morning", icon: "fa-sun", description: "8 to 12" }, "Afternoon"] } }]);
+  assert.equal(cards.ok, true, JSON.stringify(cards));
+  const looked = (await tool("call_script_read").execute(inWorkspace, {}) as Json).pages[0].lines.find((line: Json) => line.id === best);
+  assert.deepEqual([looked.display, looked.options], ["cards", [{ label: "Morning", icon: "fa-sun", description: "8 to 12" }, "Afternoon"]]);
+  const reset = await change([{ op: "set", id: now[3]!.id, values: { answer: "text" } }, { op: "set", id: now[6]!.id, values: { input: { title: "Ring back" } } }]);
+  assert.equal(reset.ok, true, JSON.stringify(reset));
+  const items2 = (await store.readDocumentWorkflow(orgId, id) as Json).draft.definition.steps[0].sections[0].items as Json[];
+  assert.deepEqual(["input" in items2[3]!, items2[3]!.width, items2[6]!.block.input], [false, "half", { title: "Ring back" }]);
+
+  // Published, calls play every line; a script no call could play is refused before anything is published.
+  const published = await tool("call_script_publish").execute(inWorkspace, {}) as Json;
+  assert.deepEqual([published.ok, published.version], [true, 2], JSON.stringify(published));
+  const flows = await import("../flows/service.js"), played = await flows.readFlow(orgId, id) as Json;
+  assert.deepEqual(played.definition.steps[0].blocks.map((block: Json) => block.kind), ["say", "note", "say", "ask", "ask", "choice", "action"]);
+  assert.deepEqual([played.definition.style.id, played.definition.style.params.layout, played.definition.steps[0].blocks[6].when.rules[0]], ["stage", "focus", { field: "answers.best_time_for_a_visit", operator: "equals", value: "morning" }]);
+  const { publishWorkflow } = await import("../documents/workflows/publish.js"), good = (await store.readDocumentWorkflowVersion(orgId, id, 2) as Json).definition, bad = JSON.parse(JSON.stringify(good));
+  bad.steps[0].sections[0].items[6].block.automation = "";
+  await assert.rejects(publishWorkflow(ctx, id, { definition: bad, expected_version: 2 }), /not ready to publish\. Page 1 "Greeting", "To-do: call back"/);
+  assert.equal(Number((await store.readDocumentWorkflow(orgId, id) as Json).current_version), 2, "nothing was published");
 });
 
 test("the documents gate knows a call script list or catalog request by its full route url (GP-705)", async () => {

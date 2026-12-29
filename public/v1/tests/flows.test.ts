@@ -116,6 +116,15 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   const preview = flows.previewStep(newLeadFlow({ contact: "text", no_answer: [], questions: [] }), { step_id: "replied", answers: { replied: "not_yet" } });
   assert.deepEqual(preview.next, { to: "call_back", outcome: null });
 
+  // A line that waits for an answer on its own step goes to the page with its rule, everything else already worked out (GP-746).
+  const waits = flows.previewStep({ schema_version: 2, name: "Waits", kind: "call", start: "one", steps: [{ id: "one", title: "One", blocks: [
+    { id: "leak", kind: "ask", key: "leak", label: "Is it leaking?", input: "yes_no" },
+    { id: "sorry", kind: "say", text: "I am sorry.", width: "half", when: { match: "all", rules: [{ field: "answers.leak", operator: "equals", value: true }, { field: "contact.name", operator: "is_present" }] } },
+    { id: "never", kind: "say", text: "Never.", when: { field: "answers.elsewhere", operator: "equals", value: "x" } }] }] }, {});
+  assert.deepEqual(waits.step.blocks.map((block) => block.id), ["leak", "sorry"], "a rule over another step's answer is decided on the server");
+  assert.deepEqual(waits.step.blocks[1]!.live_when, { match: "all", rules: [{ field: "answers.leak", operator: "equals", value: true }, { field: "-", operator: "is_missing" }] });
+  assert.equal(waits.step.blocks[1]!.width, "half");
+
   // ── Phase 0: schema 2, the block registry, the flow@1 decoder, styles, runs v2 ──
   const { decodeFlow, storedFlowVersion } = await import("../flows/decode/index.js");
   const { describeBlockKinds } = await import("../flows/blocks/index.js");
@@ -151,7 +160,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   // Each kind carries its own fields as JSON Schema, for the editor's generated settings form; the envelope's identity,
   // `when`, `each` and `fills` are the editor's own, and a group's blocks are a plain list (not the whole registry).
   const fieldsOf = (kind: string) => describeBlockKinds().find((entry) => entry.kind === kind)!.fields as { properties: Record<string, Record<string, unknown>>; required?: string[] };
-  assert.deepEqual(Object.keys(fieldsOf("widget").properties), ["label", "description", "place", "widget", "version", "config", "key", "required", "partial"]);
+  assert.deepEqual(Object.keys(fieldsOf("widget").properties), ["label", "description", "width", "place", "widget", "version", "config", "key", "required", "partial"]);
   assert.deepEqual(fieldsOf("check").required, ["check"]);
   assert.equal(fieldsOf("check").properties.read!.default, "project-closeout.checks");
   assert.deepEqual(fieldsOf("ask").properties.input!.enum, ["text", "paragraph", "number", "money", "percent", "select", "multi", "yes_no", "date", "phone", "email", "address"]);
@@ -182,7 +191,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
 
   // Styles: the flow's style plays only on a surface it offers; overrides per surface; parameters checked.
   const styles = flowStyles();
-  assert.deepEqual(styles.map((style) => style.id).sort(), ["agentic_workspace", "booking_dialog", "call_script", "document_stepper", "event_editor", "modal", "panel", "public_page", "rail", "setup_agentic", "setup_sheet"]);
+  assert.deepEqual(styles.map((style) => style.id).sort(), ["agentic_workspace", "booking_dialog", "call_script", "document_stepper", "event_editor", "modal", "panel", "public_page", "rail", "setup_agentic", "setup_sheet", "stage"]);
   assert.equal(resolvePresentation("modal", [{ id: "rail", params: { preset: "closeout" } }]).style, "rail", "the rail plays in its own window");
   assert.equal(resolvePresentation("panel", [{ id: "rail" }]).style, "panel", "the rail does not play inline");
   assert.deepEqual(resolvePresentation("modal", [{ id: "rail" }]).params, { preset: "closeout", markers: "preset", step_list: "preset", status: "preset", frame: "preset", head: "preset", eyebrow: "preset", footer: "preset", foot_note: "preset", size: "preset", navigation: "preset" },

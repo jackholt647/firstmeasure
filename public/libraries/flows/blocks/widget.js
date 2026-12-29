@@ -22,6 +22,7 @@
   };
   const url = (file) => new URL(`../../platform-widgets/${file}?v=${VERSION}`, here).href;
   let catalog = null;
+  const clean = (value) => String(value ?? '').trim();
   /** The runtime, the widget's definition (from a fresh catalog when the page cached an older one) and its renderer. */
   async function ensureWidget(id, version){
     if (!window.FirstMateWidgets) await loadScript(url('runtime.js'));
@@ -36,6 +37,8 @@
     return W;
   }
 
+  /** A platform widget's name in the catalog. */
+  const titleOf = (id) => (catalog ||= fetch(url('catalog.json'), { credentials: 'same-origin' }).then((response) => response.json()).catch(() => [])).then((list) => (Array.isArray(list) ? list : []).find((row) => row.id === id)?.title || '');
   F.registerBlock('widget', {
     css: `.fmf-widget{display:flex;flex-direction:column;gap:6px;min-width:0}
 .fmf-widget>.fmf-label{font-weight:800;font-size:13px;color:#344054}
@@ -50,7 +53,12 @@
       // A widget draws itself fresh (it cannot be handed a selection back), so its answer starts empty on every draw.
       let selection, handle = null, alive = true;
       const missing = (text) => { host.innerHTML = `<p class="fmf-widget-missing">${esc(text)}</p>`; };
-      if (ctx.preview) missing(L('widget_preview', `${block.title || ref.id} shows here for the run's project.`));
+      if (ctx.preview) {
+        // An editor's preview has no project to read: it says which widget stands here, by its name in the catalog.
+        const words = (name) => missing(L('widget_preview', '{widget} shows here for the run\'s project.', { widget: name }).replace('{widget}', name));
+        words(clean(block.label) || clean(ref.id).split('.').pop().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()));
+        titleOf(ref.id).then((title) => { if (alive && title) words(title); });
+      }
       else if (!project) missing(L('widget_no_project', 'This needs the run\'s project.'));
       else {
         const draw = (W) => {

@@ -86,16 +86,23 @@ test("taking a page out joins what led to it to where it went", () => {
   assert.deepEqual(other.steps.map((step: Json) => [step.id, "next" in step]), [["a", false], ["c", false]]);
 });
 
-test("a page's design and its sections stay the same thing", () => {
+test("a branch made on a page that was drawn is kept in one place: the page becomes its lines", () => {
   const config: Json = { kind: "select", label: "Kind", writes: "params.kind", options: [{ value: "x", label: "X" }, { value: "y", label: "Y" }] };
   const definition: Json = { schema_version: 1, name: "W", steps: [
     { id: "a", title: "A", sections: [{ id: "s", items: [{ ...pick("params.kind", config.options) }] }], design: { kind: "view", root: { type: "frame", children: [{ type: "frame", children: [{ type: "widget", name: "Kind", props: { widget: "doc.workflow_field@1", config } }] }] } } }, page("b"), page("c")] };
   const graph = Graph.of(definition), exit = graph.addBranch("a", "0");
   assert.equal(exit, "option:0:0", "a question that decided nothing starts with its first answer");
   graph.connect("a", exit, { step: "c" });
-  assert.equal(config.options[0]!.to ?? definition.steps[0].design.root.children[0].children[0].props.config.options[0].to, "c");
+  assert.equal("design" in definition.steps[0], false);
   assert.equal(definition.steps[0].sections[0].items[0].options[0].to, "c");
   assert.deepEqual(played(definition, { kind: "x" }), ["a", "c"]);
+});
+
+test("the map lists what is on a page: words, notes, pictures, widgets and what a call script does", () => {
+  const definition = three();
+  definition.steps[0].items = [{ kind: "say", text: "Hi {{contact.first_name}}" }, { kind: "note", text: "Smile" }, { kind: "image", url: "/x.png" }, { kind: "divider" }, { kind: "widget", widget: "project.summary", label: "The job" }, { kind: "block", block: { kind: "action", automation: "work.createTodo.v1", label: "To-do" } }, { kind: "text", label: "Name", writes: "params.name" }];
+  assert.deepEqual(Graph.of(definition).steps()[0].lines.map((line: Json) => [line.icon, line.text]), [["fa-comment", "Hi [first name]"], ["fa-note-sticky", "Smile"], ["fa-image", "Picture"], ["fa-puzzle-piece", "The job"], ["fa-circle-question", "To-do"], ["fa-circle-question", "Name"]]);
+  valid(definition);
 });
 
 test("a staff workflow is changed by the same map", () => {

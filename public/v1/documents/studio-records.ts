@@ -279,20 +279,25 @@ function folderItems(kind: "folder_document" | "marketing_piece"): Adapter {
 }
 
 const presentations: Adapter = (() => {
-  const editing = () => import("./modules/presentation-editing.js");
-  const read = async (ctx: PlatformAuthContext, id: string): Promise<StudioRecord> => { const open = await (await editing()).requirePresentationEditing(ctx, id); return { kind: "presentation", id: open.id, name: open.name, status: "active", tags: [], has_draft: open.has_draft, updated_at: "" }; };
+  const editing = () => import("./modules/presentation-editing.js"), library = () => import("./modules/presentation-library.js");
+  const read = async (ctx: PlatformAuthContext, id: string): Promise<StudioRecord> => {
+    const service = await editing(), open = await service.requirePresentationEditing(ctx, id), { module } = await service.loadPresentation(ctx.orgId, open.id);
+    return { kind: "presentation", id: open.id, name: open.name, status: statusOf(module), tags: tagsOf(module), has_draft: open.has_draft, updated_at: "" };
+  };
   return {
-    changes: ["rename", "discard_draft"],
+    changes: ["rename", "duplicate", "archive", "restore", "discard_draft"],
     access: async (ctx) => (await editing()).requirePresentationEditor(ctx),
     async list(ctx, { archived }) {
-      if (archived) return [];
       const { userPublicationContext } = await import("../platform/publication/context.js"), { listPresentationModules } = await import("./modules/presentation-service.js");
-      return (await listPresentationModules(userPublicationContext(ctx, { executionKind: "module" }))).map((row) => asObject(row)).map((row) => ({ kind: "presentation" as const, id: cleanText(row.id), name: cleanText(row.name), status: "active" as const, tags: tagsOf(row), has_draft: row.has_draft === true, updated_at: cleanText(row.updated_at) }));
+      return (await listPresentationModules(userPublicationContext(ctx, { executionKind: "module" }), { archived })).map((row) => asObject(row)).map((row) => ({ kind: "presentation" as const, id: cleanText(row.id), name: cleanText(row.name), status: statusOf(row), tags: tagsOf(row), has_draft: row.has_draft === true, updated_at: cleanText(row.updated_at) }));
     },
     read,
     async change(ctx, id, change, input) {
-      const service = await editing();
-      if (change === "rename") await service.savePresentationDraft(ctx, id, { name: needs(input.name, "the new name") }); else await service.discardPresentationDraft(ctx, id);
+      const service = await library();
+      if (change === "duplicate") return read(ctx, cleanText((await service.duplicatePresentation(ctx, id, { name: cleanText(input.name) || undefined })).id));
+      if (change === "rename") await service.renamePresentation(ctx, id, needs(input.name, "the new name"));
+      else if (change === "discard_draft") await (await editing()).discardPresentationDraft(ctx, id);
+      else await service.archivePresentation(ctx, id, change === "archive");
       return read(ctx, id);
     }
   };

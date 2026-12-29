@@ -129,6 +129,7 @@
   // both give the same flow for every stored definition. A change here is a change there, and a new decoder version.
   const KIND_TO_BLOCK = { text: 'ask', currency: 'ask', number: 'ask', percent: 'ask', select: 'ask', multi_select: 'ask', boolean: 'ask', date: 'ask',
     choice_group: 'choice', generate_document: 'action', piece_picker: 'piece_select', media_picker: 'media',
+    say: 'say', heading: 'say', image: 'say', divider: 'say', block: 'say', note: 'note', widget: 'widget',
     measurements: 'measurements', piece_select: 'piece_select', line_items_review: 'line_items_review', line_item_editor: 'line_item_editor',
     content_blocks: 'content_blocks', payment_schedule: 'payment_schedule', review: 'review', signature: 'signature', payment: 'payment' };
   const ASK_INPUT = { text: 'text', currency: 'money', number: 'number', percent: 'percent', select: 'select', multi_select: 'multi', boolean: 'yes_no', date: 'date' };
@@ -161,16 +162,30 @@
       if (!block.options_from) block.options_from = 'doc.options';
     } else if (kind === 'action') {
       Object.assign(block, { via: 'action', action: 'documents.generate', target: 'project', input: clone(obj(item.config)) });
+    } else if (kind === 'say') {
+      const image = cleanText(storedKind === 'image' ? item.url : item.image).slice(0, 2000), heading = cleanText(storedKind === 'heading' ? item.text : item.heading).slice(0, 300);
+      Object.assign(block, { text: storedKind === 'say' ? cleanText(item.text).slice(0, 4000) : '', ...(heading ? { heading } : {}), ...(image ? { image } : {}) });
+    } else if (kind === 'note') {
+      block.text = cleanText(item.text).slice(0, 4000);
     } else if (kind !== 'review') {
+      if (kind === 'widget') Object.assign(block, { widget: cleanText(item.widget), version: cleanText(item.version) || '1', config: clone(obj(item.config)) });
       if (key) block.key = key;
       if (item.required === true) block.required = true;
     }
     block.doc = clone(item);
     return block;
   }
+  /** How a page's lines are read (doc-workflow/workflow-lines.js, loaded beside this; in node, required). */
+  const pageLines = () => root.FMWorkflowLines || (typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('../doc-workflow/workflow-lines.js') : null);
+  /** A page that was only drawn, its words kept nowhere else, as its lines; every other page as it is stored. */
+  function readStep(step){
+    const items = [...arr(step.items), ...arr(step.sections).flatMap((section) => arr(obj(section).items))];
+    const lines = !items.length && !cleanText(step.kind) && step.design ? pageLines() : null;
+    return lines && lines.isDrawn(step) ? lines.page(step) : step;
+  }
   function decode(storedDefinition, options = {}){
     const definition = obj(storedDefinition);
-    const list = arr(definition.steps).map(obj).filter((step) => cleanText(step.id));
+    const list = arr(definition.steps).map(obj).filter((step) => cleanText(step.id)).map(readStep);
     const contract = obj(definition.contract);
     const audiences = clone(obj(definition.audiences));
     const decodedSteps = list.map((step, index) => {

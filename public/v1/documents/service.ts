@@ -3479,6 +3479,29 @@ async function workflowSourcesFor(orgId: string, documentValue: JsonObject, defi
   return await resolveSourcesFor(ctx, [definition]);
 }
 
+/**
+ * What the words in a workflow's lines name about the customer, the company and the project ({{customer.name}}), and
+ * nothing else, so the page can say them: whoever plays it holds at most the project. The customer's own page never gets
+ * a note's values (notes are the team's).
+ */
+export async function workflowSaidWith(orgId: string, document: JsonObject, definition: JsonObject, audience: "internal" | "customer"): Promise<JsonObject> {
+  const shown = asArray(definition.steps).map(asObject)
+    .flatMap((step) => [...asArray(step.items), ...asArray(step.sections).flatMap((section) => asArray(asObject(section).items))]).map(asObject)
+    .filter((item) => ["say", "heading", ...(audience === "internal" ? ["note"] : [])].includes(cleanText(item.kind)))
+    .map((item) => `${cleanText(item.heading)} ${cleanText(item.text)}`).join(" ");
+  const paths = new Set((shown.match(/\{\{[^}]*\}\}/g) || []).flatMap((gap) => gap.match(/\b(?:customer|org|project)(?:\.[A-Za-z_]\w*)+/g) || []));
+  if (!paths.size) return definition;
+  const entities = await documentScopeEntities(orgId, document, asObject(document.params)), said: JsonObject = {};
+  for (const path of paths) {
+    const keys = path.split("."), value = keys.reduce<unknown>((at, key) => asObject(at)[key], entities);
+    if (typeof value !== "string" && typeof value !== "number") continue;
+    let at = said;
+    for (const key of keys.slice(0, -1)) at = (at[key] ??= {}) as JsonObject;
+    at[keys[keys.length - 1]!] = value;
+  }
+  return { ...definition, said_with: said };
+}
+
 /** Internal workflow view: pinned definition + navigation state + contract. */
 export async function documentWorkflowDetail(orgId: string, documentId: string) {
   const document = await readDocumentInstance(orgId, documentId);
@@ -3495,7 +3518,7 @@ export async function documentWorkflowDetail(orgId: string, documentId: string) 
   return {
     document,
     workflow_ref: { workflow_id: cleanText(ref.workflow_id), version: Number(ref.version || 0) || null },
-    definition,
+    definition: await workflowSaidWith(orgId, document, definition, "internal").catch(() => definition),
     state: normalizedWorkflowState(document),
     contract: asObject(definition.contract),
     sources
@@ -3652,7 +3675,7 @@ export async function publicDocumentWorkflowDefinition(publicToken: string) {
     orgId: found.orgId,
     document,
     workflow_ref: { workflow_id: cleanText(ref.workflow_id), version: Number(ref.version || 0) || null },
-    definition: filtered,
+    definition: await workflowSaidWith(found.orgId, document, filtered, "customer").catch(() => filtered),
     state: publicState,
     flows_documents: await isAppFlagEnabled(found.orgId, "platform", "flows_documents").catch(() => false),
     contract: asObject(definition.contract),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { validateConditions } from "../../work/conditions.js";
 import { workflowItemKind, registerBuiltinWorkflowItemKinds, WORKFLOW_WRITE_PATH_PATTERN } from "./kinds.js";
 
 registerBuiltinWorkflowItemKinds();
@@ -18,6 +19,16 @@ registerBuiltinWorkflowItemKinds();
 
 const jsonObject = z.object({}).passthrough();
 
+/**
+ * The one condition contract, for a call script: a rule its map cannot say as one expression (`when`), kept as it is. A
+ * document's pages and lines are shown by `when` alone.
+ */
+const conditions = z.unknown().superRefine((value, ctx) => {
+  for (const issue of validateConditions(value, "conditions")) ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue });
+}).optional();
+/** How the pages are shown (libraries/flows/stage.js); without one, a call script's `cards` and a document's `pages`. */
+export const WORKFLOW_LAYOUTS = ["cards", "pages", "long", "focus"] as const;
+
 export const workflowAudienceSchema = z.enum(["internal", "customer", "field"]);
 
 export const workflowItemEnvelopeSchema = z.object({
@@ -25,6 +36,9 @@ export const workflowItemEnvelopeSchema = z.object({
   writes: z.string().trim().optional(),
   label: z.string().trim().max(300).optional(),
   when: z.string().trim().optional(),
+  conditions,
+  /** Lines that follow each other share a row where there is room. */
+  width: z.enum(["half", "third"]).optional(),
   required: z.boolean().optional()
 }).passthrough();
 
@@ -46,7 +60,7 @@ export const workflowSectionSchema = z.object({
 export const WORKFLOW_FINISH = "$finish";
 const pageId = z.string().trim().min(1).max(120);
 export const workflowNextSchema = z.union([z.null(), pageId, z.object({
-  branches: z.array(z.object({ when: z.string().trim().max(2000), to: pageId }).strict()).max(20),
+  branches: z.array(z.object({ when: z.string().trim().max(2000), to: pageId, conditions }).strict()).max(20),
   otherwise: z.union([z.null(), pageId]).optional()
 }).strict()]);
 /** How a call script's call ends (flows/contracts.ts outcomeSchema, which its compiled flow is checked against). */
@@ -57,6 +71,7 @@ export const workflowStepSchema = z.object({
   title: z.string().trim().max(300).optional(),
   kind: z.string().trim().optional(),
   when: z.string().trim().optional(),
+  conditions,
   audience: z.array(workflowAudienceSchema).optional(),
   items: z.array(workflowItemEnvelopeSchema).optional(),
   sections: z.array(workflowSectionSchema).optional(),
@@ -106,6 +121,7 @@ export const workflowDefinitionSchema = z.object({
   /** The page it starts on; without one, the first. */
   start: pageId.optional(),
   outcomes: z.array(workflowOutcomeSchema).max(40).optional(),
+  layout: z.enum(WORKFLOW_LAYOUTS).optional(),
   audiences: jsonObject.optional()
 }).passthrough().superRefine((definition, ctx) => {
   checkRoutes(definition, ctx);
@@ -140,6 +156,11 @@ export const workflowDefinitionSchema = z.object({
         for (const issue of parsed.error.issues.slice(0, 5)) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...itemPath, ...issue.path], message: issue.message });
         }
+      }
+      // The whole page is sent to the customer, so what is the company's own cannot be on it.
+      if (step.audience?.includes("customer") && ["note", "widget"].includes(kind.id)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...itemPath, "kind"], message: `${kind.id === "note" ? "A note" : "A widget"} is for your team only, and the customer fills in the page "${step.title || step.id}": put it on a page of your own.` });
+        return;
       }
       const writes = String(item.writes || "").trim();
       const writeCheck = kind.validate_write(writes);

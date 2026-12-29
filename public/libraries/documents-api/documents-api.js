@@ -244,6 +244,8 @@
     list(orgId, filters = {}){ return request(`/organizations/${enc(orgId)}/workflows${query(filters)}`); },
     /** Document workflows, call scripts and staff workflows together: [{ id, name, kind: 'document'|'call_script'|'staff', status, tags, current_version, updated_at, has_draft, icon, flow }]. */
     async library(orgId, { archived = false, ...filters } = {}){ return (await request(`/organizations/${enc(orgId)}/workflows/library${query({ ...filters, ...(archived ? { archived: '1' } : {}) })}`)).workflows || []; },
+    /** The ready-made call scripts to start one from: [{ id, name, description, definition }]. */
+    async starts(orgId){ return (await request(`/organizations/${enc(orgId)}/workflows/library${query({ starts: '1' })}`)).starts || []; },
     create(orgId, workflow = {}){ return request(`/organizations/${enc(orgId)}/workflows`, { method: 'POST', body: workflow }); },
     get(orgId, workflowId){ return request(`/organizations/${enc(orgId)}/workflows/${enc(workflowId)}`); },
     patch(orgId, workflowId, patch = {}){ return request(`/organizations/${enc(orgId)}/workflows/${enc(workflowId)}`, { method: 'PATCH', body: patch }); },
@@ -367,7 +369,20 @@
     workflow(token){ return request(`/public/${enc(token)}/workflow`, { credentials: 'omit' }); }
   };
 
-  // The pictures of themes, templates and folder documents (documents/thumbnails.ts). A list gives each row
+  // Presentations (documents/modules/presentation-api.ts), under the document modules' own address.
+  const decksAt = (orgId, rest) => `${baseUrl().replace(/\/documents$/, '/document-modules')}/organizations/${enc(orgId)}/${rest}`;
+  const presentations = {
+    /** The organization's presentations as cards: name, slides, first slide's picture, the proposals that show each. */
+    async list(orgId, options = {}){ const { modules } = await request(decksAt(orgId, `presentation-modules${query({ status: options.status })}`)); return { presentations: modules || [] }; },
+    /** FirstMate's own, to start one from. */
+    decks(orgId){ return request(decksAt(orgId, 'presentation-decks')); },
+    async create(orgId, body = {}){ return { presentation: (await request(decksAt(orgId, 'presentation-modules'), { method: 'POST', body })).module }; },
+    async duplicate(orgId, id, body = {}){ return { presentation: (await request(decksAt(orgId, `presentation-modules/${enc(id)}/duplicate`), { method: 'POST', body })).module }; },
+    /** `{ name, status: 'active' | 'archived' }` */
+    async patch(orgId, id, patch){ return { presentation: (await request(decksAt(orgId, `presentation-modules/${enc(id)}`), { method: 'PATCH', body: patch })).module }; }
+  };
+
+  // The pictures of themes, templates, folder documents and presentations (documents/thumbnails.ts). A list gives each row
   // its `thumbnail` ({ key, fit, pending }); every surface that shows one draws it here, so they look and behave alike.
   const seen = new Set();
   /** A long list asks for the pictures near the screen only, so what is opened from it does not wait behind them. */
@@ -387,7 +402,7 @@
     near.observe(el);
   };
   const thumbnails = {
-    /** A picture's address: with the key its list gave, the browser keeps it. `draft`: a template's unpublished draft. */
+    /** A picture's address: with the key its list gave, the browser keeps it. `draft`: an unpublished draft's. */
     url(orgId, kind, id, key = '', draft = false){ return url(`/organizations/${enc(orgId)}/thumbnails/${enc(kind)}/${enc(id)}${query({ v: key, draft: draft ? 1 : '' })}`); },
     /** A row's picture: its draft's once there is one, else the published one. */
     of(row){
@@ -402,6 +417,7 @@
       const picture = thumbnails.of(row);
       el.classList.add('fmdx-thumb');
       el.classList.toggle('screen', picture?.fit === 'screen');
+      el.classList.toggle('slide', kind === 'presentation');
       el.classList.toggle('pending', !!picture && !picture.key && picture.pending === true);
       const key = picture?.key || '';
       if (!key || el.dataset.key === key) return;
@@ -500,6 +516,7 @@
     revisions,
     collab,
     ingestion,
+    presentations,
     thumbnails,
     filing,
     marketing,

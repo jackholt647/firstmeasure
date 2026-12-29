@@ -21,6 +21,7 @@
   const STYLE_ID = 'fm-presentation-editor-host-styles';
   const CSS = `
 .fmpeh{position:fixed;inset:0;z-index:2147483210;display:flex;flex-direction:column;background:var(--fm-bg,#f4f6f8);color:var(--fm-text,#101828);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding-top:var(--fm-window-safe-top,env(safe-area-inset-top,0px));animation:fmpeh-in .28s cubic-bezier(.2,.8,.25,1) both}
+.fmpeh.is-inline{position:absolute;z-index:5;padding-top:0}
 .fmpeh.is-leaving{animation:fmpeh-out .18s ease both;pointer-events:none}
 .fmpeh-body{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .fmpeh .fmaf-pane{overflow:clip}
@@ -48,8 +49,9 @@
   let active = null;
 
   /**
-   * options: { orgId, moduleId, container?, request?, scope?, sampleState?, priceSample?, agent? (false: without the
-   * assistant), backLabel?, onSaved?(presentation) }
+   * options: { orgId, moduleId, container? (drawn inside it instead of over the page), request?, scope? (what the slides
+   * are filled with that the host knows: `{ customer }`), agent? (false: without the assistant), thread? (the conversation it goes
+   * on in), tab? (the portal tab it is on), backLabel?, onSaved?(presentation) }
    * `request(path, method, body)` replaces the default API client (tests, other hosts).
    */
   function open(options) {
@@ -64,7 +66,7 @@
     const at = (path = '') => `/presentation-modules/${encodeURIComponent(moduleId)}/${path}`;
     const call = async (path, method, body) => obj(obj(await request(at(path), method, body)).presentation);
     const overlay = document.createElement('div');
-    overlay.className = 'fmpeh';
+    overlay.className = opts.container ? 'fmpeh is-inline' : 'fmpeh';
     overlay.setAttribute('data-fm-presentation-editor', moduleId);
     overlay.innerHTML = '<div class="fmpeh-body"></div>';
     (opts.container || document.body).appendChild(overlay);
@@ -85,6 +87,10 @@
     let settleDone;
     const done = new Promise((resolve) => { settleDone = resolve; });
     const listeners = new Set();
+    // What the slides are filled with: the company and "your customer" (the server's `company`, as in the card's picture),
+    // what the host knows better (`scope`: this customer), and sample prices.
+    const branding = obj(global.__APP?.orgBranding || global.Portal?.cfg?.branding), sample = global.FMRoofingPresentation;
+    let company = {};
     const tell = () => { listeners.forEach((fn) => fn()); };
 
     // ---------------------------------------------------------------- saving
@@ -164,9 +170,9 @@
       editor = global.FMPresentationEditor.mount(place.el, {
         document: baseline ? JSON.parse(baseline) : clone(open.layout),
         shell: (extra) => head.shell(extra), palette: EF().palette('presentation'),
-        themeContext: opts.themeContext || { branding: obj(global.__APP?.orgBranding || global.Portal?.cfg?.branding) },
+        ...(company.theme ? { theme: company.theme } : {}), themeContext: opts.themeContext || { branding, ...(company.theme_vars ? { overrides: company.theme_vars } : {}) },
         media: opts.media || (global.PlatformAPI?.media?.fileUrl ? { url: (ref, variant) => { const media = typeof ref === 'string' ? { media_id: ref } : obj(ref); return media.url || (text(media.media_id || media.id) ? global.PlatformAPI.media.fileUrl(orgId, text(media.media_id || media.id), variant || media.variant || 'original') : ''); } } : undefined),
-        scope: opts.scope, sampleState: opts.sampleState, priceSample: opts.priceSample,
+        scope: { org: company.org, customer: company.customer, ...obj(opts.scope) }, ...(sample ? { sampleState: sample.priceSample(sample.sampleState()), priceSample: sample.priceSample } : {}),
         chrome: { orgId },
         agent: place.frame.agent,
         onChange: (doc) => settle(doc)
@@ -199,7 +205,9 @@
 
     active = { done, close };
     global.addEventListener('beforeunload', beforeUnload);
-    const ready = Promise.resolve().then(() => call('editing')).then((found) => {
+    const ready = Promise.resolve().then(() => request(at('editing'))).then((answer) => {
+      const found = obj(obj(answer).presentation);
+      company = obj(obj(answer).company);
       if (!Array.isArray(obj(found.layout).pages)) throw new Error(lt('present_not_slides', 'This presentation is not made of slides.'));
       open = found; tell(); mount();
       unfollow = global.PlatformRealtime?.subscribe?.(orgId, `documents.presentation.${moduleId}`, (message) => {
@@ -210,7 +218,7 @@
     }).catch((error) => { broken = error; failure(); });
     async function openWorkspace() {
       const opened = await EF().workspace(host, {
-        orgId, kind: 'presentation', flowId: 'presentation_edit', agent: opts.agent !== false, subject: { presentation_id: moduleId }, ready,
+        orgId, kind: 'presentation', flowId: 'presentation_edit', agent: opts.agent !== false, tab: text(opts.tab), ...(text(opts.thread) ? { thread: text(opts.thread) } : {}), subject: { presentation_id: moduleId }, ready,
         back: { label: text(opts.backLabel) || lt('present_close', 'Close'), run: () => void close() },
         widget: { id: 'presentation', label: () => lt('present_widget', 'Presentation'),
           mount(el, frame) {

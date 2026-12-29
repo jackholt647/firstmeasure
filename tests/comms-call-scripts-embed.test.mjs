@@ -27,6 +27,6 @@ test('the script workspace is one header row: the open layout with the name and 
   const studio = read('documents/studio.js');
   const open = studio.slice(studio.indexOf('async function openScriptWorkspace'));
   assert.match(open, /EF\.workspace\(root\.querySelector\('\[data-script-workspace\]'\)/);
-  assert.match(open, /state\.workflowHead = EF\.head\(/);
-  assert.match(open, /shell: state\.workflowHead\.shell\(/);
+  // The one workflow editor draws that row itself, from the script's own source (GP-746).
+  assert.match(studio, /window\.FMWorkflowEditor\.mount\(canvas, \{[\s\S]{0,900}head: \{\s+source: workflowSource\(\)/);
 });

@@ -7,6 +7,9 @@ workflows list and editor showing only call scripts; Templates › Workflows sho
 Nothing on the Call scripts page calls them workflows. A change to the workflow list or editor
 changes both pages, because both run the same code (`apps/documents/studio.js`).
 
+A script plays as cards in one scroll unless it says otherwise (`layout`; [layouts](flows.md#layouts)): the line to
+say, what to ask, forks that open the card an answer leads to, and every card behind it a touch away.
+
 ## Where things are
 
 - **Record.** A document workflow asset (`documents/storage.ts`, `docwfl_…`) with
@@ -41,7 +44,8 @@ changes both pages, because both run the same code (`apps/documents/studio.js`).
 - **Default call scripts (GP-705).** A config library `document_workflow` entry with
   `purpose: "call_script"` (and `seeding: "on_request"`, the only seeding a call script may have)
   is a default call script: `wfl_call_new_lead` (New lead call) and `wfl_call_customer_welcome`
-  (Customer welcome call). Nothing copies one into every organization; a sandbox configuration
+  (Customer welcome call). Nothing copies one into every organization. Templates › Workflows › New and an empty list of scripts
+  offer them (`GET …/workflows/library?starts=1`, `callScriptStarts`): starting from one makes the organization's own copy; a sandbox configuration
   asks for them with the setup step `sandbox.communications.seedCallScripts` (`ids` to pick some),
   which runs `ensureLibraryCallScripts` (`documents/library-copies.ts`): a missing copy is made
   and published as the owner (so its call flow is compiled), an untouched one follows the
@@ -60,8 +64,8 @@ changes both pages, because both run the same code (`apps/documents/studio.js`).
   lines), `call_script_rename` (clears `untitled`, recompiles the call flow's name) and `call_script_write` (replaces the
   pages). Naming the script by hand in the editor also clears `untitled`.
 - **Draft.** What is being edited is the workflow's `draft` until it is published: the editor saves `{ definition }` a
-  moment after each change and before each message to the agent; `call_script_write` saves `{ pages }`, which the editor
-  lays out with `FMWorkflowEditor.stepFromLines` and saves as the definition. Publishing clears it. The agent never
+  moment after each change and before each message to the agent; the agent's changes are
+  saved as `{ definition }` too (a draft from before GP-746 may hold `{ pages }`, which the editor reads). Publishing clears it. The agent never
   publishes: calls play a script only after the person presses Publish.
 
 Tests: `tests/call-script-workflows.test.ts`.

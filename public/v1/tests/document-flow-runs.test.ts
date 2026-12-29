@@ -44,7 +44,7 @@ const WORKFLOW = {
     steps: [
       { id: "order", title: "Order", audience: ["internal"], items: [{ kind: "text", writes: "params.po_number", label: "PO number" },
         { kind: "generate_document", writes: "outputs.copy", label: "Office copy", config: { document_type: "purchase_order", template_id: "tpl_purchase_order_default", title: "Office copy", copy_params: false, workflow_id: "" } }] },
-      { id: "terms", title: "Terms", audience: ["internal"], sections: [{ id: "terms", items: [{ kind: "text", writes: "params.terms", presentation: { multiline: true } }] }] },
+      { id: "terms", title: "Terms", audience: ["internal"], sections: [{ id: "terms", items: [{ kind: "say", text: "{{org.name}} will meet you at {{project.address}}." }, { kind: "note", text: "Called {{project.title}}." }, { kind: "text", writes: "params.terms", presentation: { multiline: true } }] }] },
       { id: "sign", title: "Sign", audience: ["internal"], items: [{ kind: "signature", writes: "outputs.sig_customer", required: true }] }
     ],
     audiences: { internal: {} }
@@ -130,7 +130,13 @@ test("with the switch on, the document's run mirrors its workflow state in the s
   assert.equal(run.deliverable.workflow_id, "wfl_purchase_order");
   assert.deepEqual((await listRunEvents(orgId, runId)).map((event) => [event.type, event.step_id]), [["started", ""], ["left", "order"], ["entered", "terms"]]);
   // The document reads its run back with its state; the same run moves on and finishes with the last step.
-  assert.equal((await client.request("GET", `${documentPath}/workflow`)).state.run_id, runId);
+  const opened = await client.request("GET", `${documentPath}/workflow`);
+  assert.equal(opened.state.run_id, runId);
+  // What its words name comes with it, and nothing else; the customer's page never gets what only a note names (GP-746).
+  assert.deepEqual(opened.workflow.said_with, { org: { name: "Ridgeline Roofing" }, project: { address: "68 Northfield Rd", title: "Whitfield roof" } });
+  const { workflowSaidWith } = await import("../documents/service.js");
+  const { said_with: _own, ...plain } = opened.workflow;
+  assert.deepEqual((await workflowSaidWith(orgId, { project_id: projectId }, plain, "customer")).said_with, { org: { name: "Ridgeline Roofing" }, project: { address: "68 Northfield Rd" } });
   // generate_document made the same document as with the switch off: the same kind of record at the same output.
   const copy = first.document.outputs.copy;
   assert.ok(offCopy?.document_id && copy?.document_id, "a copy is made either way");

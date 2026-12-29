@@ -30,6 +30,9 @@
  *     footer: Element?  the host's footer (a guided setup sheet's; flows phase 2, "Host footer"): the bar's controls
  *       (Previous, the note, the deliverables, Next/finish) are drawn there instead, with their own listeners; it is
  *       emptied on destroy
+ *   workflow.layout: 'pages' (default: this stepper) | 'cards' | 'long' | 'focus': the steps on the stage the other
+ *     workflows play on (libraries/flows/stage.js, loaded when a workflow asks for it; docs/architecture/flows.md,
+ *     "Layouts"). The same items, writes, preview, footer options and handle; only how the steps are laid out differs.
  *   A workflow of one step has no step list (GP-104): the step is the whole page beside its preview.
  *     services:{ pricebook, pieceCatalog, generateScopeItems, media }, scope:{...extra}, theme,
  *     document:{ id, type }?  the document this fills; announced with `fm:doc-workflow:opened` (guided experiences)
@@ -156,6 +159,7 @@
     return true;
   }
   function itemVisibleFor(item, audience){
+    if (audience === 'customer' && cleanText(item.kind) === 'note') return false; // written for whoever plays it
     const list = arr(item.audience).map(cleanText).filter(Boolean);
     if (!list.length) return true; // inherits the step's audience
     return list.includes(audience);
@@ -439,7 +443,7 @@
   // stepper's own selection does (tests/document-workflow-decoder.test.ts), so what anyone sees is the same either
   // way. With the switch off nothing here runs and nothing extra is loaded.
   const SCRIPT_SRC = (() => { try { return document.currentScript?.src || ''; } catch (e) { return ''; } })();
-  const PLAN_REV = '20261128-flows-documents';
+  const PLAN_REV = '20261229-gp746';
   let planLoading = null;
   function flowsDocumentsOn(opts){
     if (opts.flows === true) return true;
@@ -541,6 +545,11 @@
   });
 
   registerKind('boolean', (el, ctx) => {
+    if (ctx.stage) {
+      const words = [{ value: 'yes', label: L('yes', 'Yes') }, { value: 'no', label: L('no', 'No') }];
+      const handle = renderWays(el, ctx, words, { chosen: () => ctx.value() === true ? ['yes'] : ctx.value() === false ? ['no'] : [], pick: (value) => ctx.write(value === 'yes') });
+      return { ...handle, validate: () => (ctx.item.required && ctx.value() !== true && ctx.value() !== false ? 'Choose an option.' : null) };
+    }
     el.innerHTML = `
       <label class="fmdw-toggle-row">
         <span class="fmdw-toggle ${ctx.value() === true ? 'on' : ''}" data-fmdw-toggle role="switch" aria-checked="${ctx.value() === true}" tabindex="${ctx.readonly ? -1 : 0}"><i></i></span>
@@ -565,13 +574,18 @@
     return { validate: () => (ctx.item.required && ctx.value() !== true && ctx.value() !== false ? 'Choose an option.' : null) };
   });
 
+  /** One answer of a few. An answer that need not be given can be taken back by pressing it again. */
+  const oneWay = (el, ctx, options) => renderWays(el, ctx, options, { chosen: () => [cleanText(ctx.value())], pick: (value, on) => { if (on) ctx.write(value); else if (!ctx.item.required) ctx.write(null); } });
   registerKind('select', (el, ctx) => {
     const options = ctx.options();
     const presentation = obj(ctx.item.presentation);
-    if (['cards', 'tiles', 'buttons'].includes(cleanText(presentation.style))) {
+    if (['cards', 'tiles', 'buttons', ...(ctx.stage ? [] : ['list'])].includes(cleanText(presentation.style))) {
+      if (ctx.stage && cleanText(presentation.style) === 'buttons' && plainOptions(options, ctx.services)) return oneWay(el, ctx, options);
       renderChoiceCards(el, ctx, options, false);
       return { validate: () => requiredError(ctx) };
     }
+    const look = cleanText(presentation.style);
+    if (ctx.stage && options.length && (look === 'list' || (look !== 'dropdown' && plainOptions(options, ctx.services)))) return oneWay(el, ctx, options);
     const current = cleanText(ctx.value());
     const control = fieldShell(el, ctx, `
       <select data-fmdw-control ${ctx.readonly ? 'disabled' : ''}>
@@ -584,9 +598,13 @@
 
   registerKind('multi_select', (el, ctx) => {
     const options = ctx.options();
-    if (['cards', 'tiles', 'buttons'].includes(cleanText(obj(ctx.item.presentation).style))) {
+    if (['cards', 'tiles', 'buttons', ...(ctx.stage ? [] : ['list'])].includes(cleanText(obj(ctx.item.presentation).style))) {
       renderChoiceCards(el, ctx, options, true);
       return { validate: () => requiredError(ctx) };
+    }
+    if (ctx.stage && options.length && (cleanText(obj(ctx.item.presentation).style) === 'list' || plainOptions(options, ctx.services))) {
+      const held = () => arr(ctx.value()).map(cleanText);
+      return renderWays(el, ctx, options, { multi: true, chosen: held, pick: (value, on) => ctx.write(on ? [...held(), value] : held().filter((entry) => entry !== value)) });
     }
     const selected = arr(ctx.value()).map(cleanText);
     el.innerHTML = `
@@ -608,6 +626,98 @@
     }));
     return { validate: () => requiredError(ctx) };
   });
+
+  // ---------------------------------------------------------- lines that are only shown
+  // Words, a heading, a picture, a rule, a note for whoever plays it, a widget (workflow-lines.js `SHOWN`): they write
+  // nothing and hold nobody up.
+  const SHOWN_KINDS = ['say', 'note', 'heading', 'image', 'divider', 'widget', 'block'];
+  const isShownKind = (kind) => SHOWN_KINDS.includes(cleanText(kind));
+  const pictureOf = (item, services) => optionImageUrl({ image: firstText(item.url, item.image), media_id: cleanText(item.media_id) }, services);
+  const headingHtml = (text) => `<h4 class="fmdw-h">${esc(text)}</h4>`;
+  const pictureHtml = (url, alt) => `<img class="fmdw-img" src="${esc(url)}" alt="${esc(alt || '')}" loading="lazy">`;
+  /** A shown line as it reads; '' when there is nothing to show. */
+  function shownHtml(item, services){
+    const kind = cleanText(item.kind), text = cleanText(item.text);
+    if (kind === 'heading') return text ? headingHtml(text) : '';
+    if (kind === 'divider') return '<hr class="fmdw-hr">';
+    if (kind === 'note') return text ? `<p class="fmdw-note"><i class="fas fa-circle-info" aria-hidden="true"></i><span>${esc(item.text)}</span></p>` : '';
+    if (kind === 'image') { const url = pictureOf(item, services); return url ? pictureHtml(url, firstText(item.alt, item.label)) : ''; }
+    if (kind === 'say') { const url = cleanText(item.image); return `${cleanText(item.heading) ? headingHtml(item.heading) : ''}${url ? pictureHtml(url, item.alt) : ''}${text ? `<p class="fmdw-say">${esc(item.text)}</p>` : ''}`; }
+    return '';
+  }
+  for (const kind of ['say', 'note', 'heading', 'image', 'divider']) registerKind(kind, (el, ctx) => {
+    // Its words say the values they name ({{contact.first_name}}), and say them again when an answer changes one.
+    const filled = (words) => { const text = String(words ?? ''); return text.includes('{{') ? String(evalExpr(text, ctx.scope()) ?? '') : words; };
+    let drawn = null;
+    const say = () => { const html = shownHtml({ ...ctx.item, text: filled(ctx.item.text), heading: filled(ctx.item.heading) }, ctx.services); if (html === drawn) return; drawn = html; el.innerHTML = html; el.hidden = !el.childElementCount; };
+    say();
+    return { say };
+  });
+  // A call script's own block (an action, a check) has nothing to show in a document.
+  registerKind('block', (el) => { el.hidden = true; return {}; });
+
+  /** A file beside this one, loaded once when something needs it. */
+  const besides = new Map();
+  function loadBeside(path, there){
+    if (there()) return Promise.resolve(true);
+    if (!besides.has(path)) besides.set(path, new Promise((resolve) => {
+      const tag = document.createElement('script');
+      let src = `/libraries/${path.replace(/^(\.\.|\.)\//, (match) => match === './' ? 'doc-workflow/' : '')}`;
+      try { if (SCRIPT_SRC) { const at = new URL(path, SCRIPT_SRC); at.search = new URL(SCRIPT_SRC).search; src = at.href; } } catch (e) { /* the default path */ }
+      tag.src = src; tag.async = true;
+      tag.onload = () => resolve(there()); tag.onerror = () => { besides.delete(path); resolve(false); };
+      document.head.appendChild(tag);
+    }));
+    return besides.get(path);
+  }
+  /** A platform widget, drawn by the flow player's own `widget` block so there is one way to mount one. */
+  registerKind('widget', (el, ctx) => {
+    let alive = true, handle = null;
+    const id = cleanText(ctx.item.widget);
+    if (!id) { el.hidden = true; return {}; }
+    const missing = () => {
+      // A customer is never told about something that is not there for them.
+      if (ctx.audience === 'customer') { el.hidden = true; return; }
+      el.innerHTML = `<div class="fmdw-field">${cleanText(ctx.item.label) ? `<span class="fmdw-field-label">${esc(ctx.item.label)}</span>` : ''}<p class="fmdw-hint">${esc(L('widget_unavailable', 'This widget is not available here.'))}</p></div>`;
+    };
+    const project = obj(ctx.scope().project), config = obj(ctx.item.config);
+    if (typeof ctx.services.mountWidget === 'function') {
+      try { handle = ctx.services.mountWidget(el, { id, version: firstText(ctx.item.version, '1'), config }); } catch (e) { missing(); }
+    } else if (ctx.audience === 'customer') missing();
+    else loadBeside('../flows/flow-player.js', () => !!root.FirstMateFlows).then((ready) => {
+      if (!ready) throw new Error('no player');
+      return root.FirstMateFlows.prepareStep({ blocks: [{ kind: 'widget' }] });
+    }).then(() => {
+      if (!alive) return;
+      const flows = root.FirstMateFlows, renderer = flows.blockRenderer('widget');
+      if (!renderer) return missing();
+      handle = renderer.mount(el, { block: { id: firstText(ctx.item.id, 'widget'), kind: 'widget', label: cleanText(ctx.item.label), widget: id, version: firstText(ctx.item.version, '1'), config }, esc, L: flows.util.L,
+        orgId: firstText(obj(root.__APP).userOrgId, obj(root.__APP).orgId), context: { project: { id: firstText(project.id, project.project_id) } }, preview: ctx.sample === true, change(){} });
+    }).catch(() => { if (alive) missing(); });
+    return { destroy(){ alive = false; try { handle?.destroy?.(); } catch (e) {} } };
+  });
+
+  // ---------------------------------------------------------- answers as buttons
+  /** On the stage a few answers are buttons, not a drop-down: how many still read at a glance. */
+  const WAYS_MOST = 6;
+  const plainOptions = (options, services) => options.length > 0 && options.length <= WAYS_MOST && options.every((opt) => !opt.description && !optionImageUrl(opt, services) && (opt.price_cents === null || opt.price_cents === undefined));
+  /** `pick(value, on)` is told what was pressed; the buttons follow what the question now holds (`chosen()`). */
+  function renderWays(el, ctx, options, { multi = false, chosen, pick }){
+    el.innerHTML = `
+      <div class="fmdw-field">
+        <span class="fmdw-field-label">${esc(itemLabel(ctx.item))}${ctx.item.required ? '<i class="fmdw-req">*</i>' : ''}</span>
+        ${ctx.item.description ? `<span class="fmdw-field-desc">${esc(ctx.item.description)}</span>` : ''}
+        <div class="fmdw-ways"${cleanText(obj(ctx.item.presentation).style) === 'list' ? ' data-look="list"' : ''} role="${multi ? 'group' : 'radiogroup'}" aria-label="${esc(itemLabel(ctx.item))}">
+          ${options.map((opt) => `<button type="button" class="fms-way" data-fmdw-way="${esc(opt.value)}" ${multi ? '' : 'role="radio"'} ${ctx.readonly ? 'disabled' : ''}>${opt.icon ? `<i class="fas ${esc(opt.icon)}" aria-hidden="true"></i>` : ''}<span>${esc(opt.label)}${opt.description ? `<small>${esc(opt.description)}</small>` : ''}</span></button>`).join('')}
+        </div>
+        <span class="fmdw-field-error" data-fmdw-error hidden></span>
+      </div>`;
+    const buttons = [...el.querySelectorAll('[data-fmdw-way]')];
+    const paint = () => { const on = chosen(); buttons.forEach((button) => { const picked = on.includes(button.dataset.fmdwWay); button.setAttribute('aria-pressed', String(picked)); if (!multi) button.setAttribute('aria-checked', String(picked)); }); };
+    buttons.forEach((button) => button.addEventListener('click', () => { pick(button.dataset.fmdwWay, button.getAttribute('aria-pressed') !== 'true'); paint(); if (!multi) ctx.picked?.(); }));
+    paint();
+    return { validate: () => requiredError(ctx) };
+  }
 
   // ------------------------------------------------------------ choice cards
   function optionImageUrl(opt, services){
@@ -4200,8 +4310,11 @@
     let total = null;
     let schedule = [];
     let dueWord = 'deposit';
-    arr(workflow.steps).forEach((step) => {
-      arr(obj(step).items).forEach((item) => {
+    // The questions of a page wherever it keeps them; a workflow that forks is reviewed along the way it took.
+    const asked = (step) => { const inside = arr(obj(step).sections).flatMap((section) => arr(obj(section).items)); return inside.length ? inside : arr(obj(step).items); };
+    const forks = arr(workflow.steps).some((step) => obj(step).next !== undefined || routesOf(asked(step)).length > 0);
+    (forks ? workflowPath(workflow, ctx.scope()) : arr(workflow.steps)).forEach((step) => {
+      asked(step).forEach((item) => {
         const kind = cleanText(obj(item).kind);
         if (kind === 'review') return;
         const writes = cleanText(obj(item).writes);
@@ -4466,7 +4579,9 @@
     ensureStyles();
 
     const opts = obj(options);
-    const workflow = obj(opts.workflow);
+    let workflow = obj(opts.workflow);
+    // Laid out as the stepper (`pages`) unless the workflow says; on the stage for the others.
+    const layout = ['cards', 'long', 'focus'].includes(cleanText(workflow.layout)) ? cleanText(workflow.layout) : 'pages';
     const requestedAudience = cleanText(opts.audience);
     const audience = ['customer', 'field'].includes(requestedAudience) ? requestedAudience : 'internal';
     const contract = obj(opts.contract && Object.keys(obj(opts.contract)).length ? opts.contract : workflow.contract);
@@ -4475,7 +4590,9 @@
     const pinnedPreview = !!preview && preview.pinned === true;
     const collapsiblePreview = pinnedPreview && preview.collapsible === true;
     const hostTitle = typeof opts.onStepTitle === 'function';
-    const extraScope = obj(opts.scope);
+    // What its words name about the customer, the company and the project comes with the workflow; a host's own values win.
+    const extraScope = { ...obj(obj(opts.workflow).said_with) };
+    for (const [key, value] of Object.entries(obj(opts.scope))) extraScope[key] = Object.keys(obj(extraScope[key])).length && value && typeof value === 'object' ? { ...extraScope[key], ...value } : value;
     const theme = firstText(opts.theme, obj(obj(workflow.audiences)[audience]).theme);
     const showWorkflowTitle = opts.showWorkflowTitle !== false;
     const ownFooter = opts.footer === false;
@@ -4493,7 +4610,10 @@
       previewHandle: null,
       previewStale: false,
       // A collapsible preview: the person's choice (true open, false folded), or null for the step's default.
-      previewOpen: null
+      previewOpen: null,
+      // The stage (`stage` below): on once its files are there; `ask` is the question a `focus` step stands on.
+      stage: false,
+      ask: 0
     };
 
     function scope(){
@@ -4551,7 +4671,7 @@
     // or Back — always enters the step, even when it is complete.
     function stepAutoSkips(step, sc){
       if (obj(step).auto_skip_when_complete !== true) return false;
-      const items = stepItems(step).filter((item) => !['review', 'signature', 'payment'].includes(cleanText(item.kind)));
+      const items = stepItems(step).filter((item) => !['review', 'signature', 'payment'].includes(cleanText(item.kind)) && !isShownKind(item.kind));
       if (!items.length) return false;
       return items.every((item) => itemAnswered(item, sc));
     }
@@ -4598,7 +4718,7 @@
       // An answer that shows or hides questions on this step (`when`) redraws it where it stands (GP-104: sales tax
       // switched off hides its percentage).
       if (stepShape() !== shape) redrawInPlace();
-      else updateRail();
+      else { st.itemHandles.forEach((entry) => entry.handle?.say?.()); updateRail(); }
       return true;
     }
 
@@ -4616,15 +4736,17 @@
     /** Which questions the current step shows: a write that changes it redraws the step. */
     function stepShape(){
       const steps = visibleSteps();
+      if (st.stage && layout === 'long') return stage.live(steps).map((entry) => `${cleanText(entry.id)}>${shapeOf(entry)}`).join('||');
       const step = steps.find((entry) => cleanText(entry.id) === st.currentId);
-      if (!step) return '';
-      return stepSections(step).map((section) => `${cleanText(section.id)}:${arr(section.items).map((item) => firstText(item.id, item.writes, item.kind)).join(',')}`).join('|');
+      return step ? shapeOf(step) : '';
     }
+    const shapeOf = (step) => stepSections(step).map((section) => `${cleanText(section.id)}:${arr(section.items).map((item) => firstText(item.id, item.writes, item.kind)).join(',')}`).join('|');
 
     /** The deliverables are ready once the workflow stands on its last step (or has finished every one before it). */
     function deliverablesReady(){
       const steps = visibleSteps();
       if (steps.length <= 1) return true;
+      if (st.stage && layout === 'long') return stage.whole(steps);
       const last = cleanText(steps[steps.length - 1].id);
       return cleanText(st.currentId) === last || steps.slice(0, -1).every((step) => st.completed.has(cleanText(step.id)));
     }
@@ -4710,6 +4832,7 @@
       const index = currentIndex(steps);
       const lockedFrom = firstLockedIndex(steps);
       st.currentId = cleanText(obj(steps[index]).id);
+      if (st.stage) { stage.around(steps); return; }
       // One step needs no list of steps (GP-104).
       el.root.classList.toggle('single-step', steps.length <= 1);
       el.railSub.textContent = steps.length ? `Step ${index + 1} of ${steps.length}` : 'No steps';
@@ -4734,7 +4857,8 @@
     }
 
     function renderStep(options = {}){
-      if (st.destroyed) return;
+      if (st.destroyed || st.waiting) return;
+      if (stage) { stage.draw(obj(options)); if (st.stage) return; }
       const inPlace = obj(options).inPlace === true;
       const scrollTop = inPlace ? el.items.scrollTop : 0;
       const steps = visibleSteps();
@@ -4766,6 +4890,16 @@
       if (!items.length) {
         el.items.innerHTML = `<div class="fmdw-empty"><i class="fas fa-circle-info"></i><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_8a8fecd55b2bdc","Nothing to answer on this step.") ?? "Nothing to answer on this step.")}</span></div>`;
       }
+      mountSections(step, sections, items, el.items, el.stepHead.querySelector('[data-fmdw-step-actions]'), { inPlace });
+      drawFooter(steps, step, index >= steps.length - 1, index === 0);
+      updateRail();
+      if (collapsiblePreview) applyPreviewLayout();
+      // Scroll the pane back to the top on step change; a step redrawn in place stays where it was.
+      try { el.items.scrollTop = scrollTop; } catch (e) {}
+    }
+
+    /** Draws a step's sections and their items into `into`, and keeps their handles. */
+    function mountSections(step, sections, items, into, stepActions, { inPlace = false } = {}){
       const renderItem = (item, parent, section) => {
         const holder = document.createElement('div');
         // A hint shown as an info tooltip beside the label rather than as text under it
@@ -4785,6 +4919,8 @@
           holder.setAttribute('aria-disabled', 'true');
           holder.setAttribute('data-disabled-reason', firstText(item.disabled_reason, 'This feature is disabled for this organization.'));
         }
+        if (['half', 'third'].includes(cleanText(item.width))) holder.dataset.width = cleanText(item.width);
+        if (isShownKind(item.kind)) holder.classList.add('fmdw-item-shown');
         parent.appendChild(holder);
         const renderer = kindRegistry.get(cleanText(item.kind));
         const readonly = item.disabled === true || opts.readonly === true || !allowedWrite(cleanText(item.writes) || 'params._');
@@ -4798,7 +4934,11 @@
           services,
           hasPreview: !!preview,
           // A step made of one item may put its actions beside the step title.
-          stepActions: items.length === 1 ? el.stepHead.querySelector('[data-fmdw-step-actions]') : null,
+          stepActions: items.length === 1 ? stepActions : null,
+          // On the stage: a few answers are buttons, and picking the only thing asked moves on.
+          stage: st.stage,
+          picked: () => stage?.picked(step, item),
+          sample: opts.sample === true,
           scope,
           value: () => getPath(scope(), cleanText(item.writes)),
           write: (value) => writePath(cleanText(item.writes), value),
@@ -4812,7 +4952,7 @@
         };
         if (!renderer) {
           holder.innerHTML = `<div class="fmdw-card"><p class="fmdw-hint"><i class="fas fa-puzzle-piece"></i>${((v0) => globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2060888166e53b",` This question type ("${v0}") is not supported in this view.`,{v0}) ?? ` This question type ("${v0}") is not supported in this view.`)(esc(item.kind))}</p></div>`;
-          st.itemHandles.push({ item, el: holder, handle: {} });
+          st.itemHandles.push({ item, el: holder, handle: {}, step: cleanText(step.id) });
           return;
         }
         let handle = {};
@@ -4822,7 +4962,7 @@
           holder.innerHTML = `<div class="fmdw-card"><p class="fmdw-hint"><i class="fas fa-triangle-exclamation"></i>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_63c83caf528f7c"," This question could not be displayed.") ?? " This question could not be displayed.")}</p></div>`;
         }
         if (tipText) addItemTip(holder, tipText);
-        st.itemHandles.push({ item, el: holder, ctx, handle });
+        st.itemHandles.push({ item, el: holder, ctx, handle, step: cleanText(step.id) });
       };
       sections.forEach((section) => {
         const sectionEl = document.createElement('section');
@@ -4834,13 +4974,17 @@
         sectionEl.style.setProperty('--fmdw-enter-ms', `${Math.max(0, Number(transition.duration_ms || 220))}ms`);
         const background = firstText(obj(section.style).background);
         if (background) sectionEl.style.background = background;
-        if (cleanText(section.title)) sectionEl.innerHTML = `<h3>${esc(section.title)}</h3>${cleanText(section.description) ? `<p>${esc(section.description)}</p>` : ''}`;
-        const body = document.createElement('div'); body.className = `fmdw-section-items${columns ? ` fmdw-cols-${columns}` : ''}`; sectionEl.appendChild(body); el.items.appendChild(sectionEl);
+        if (cleanText(section.title) && cleanText(section.title).toLowerCase() !== cleanText(step.title).toLowerCase()) sectionEl.innerHTML = `<h3>${esc(section.title)}</h3>${cleanText(section.description) ? `<p>${esc(section.description)}</p>` : ''}`;
+        const body = document.createElement('div'); body.className = `fmdw-section-items${columns ? ` fmdw-cols-${columns}` : ''}`; sectionEl.appendChild(body); into.appendChild(sectionEl);
+        // Lines that say how wide they are share rows by that; the ones that do not have a row of their own (GP-746).
+        if (!columns && arr(section.items).some((item) => ['half', 'third'].includes(cleanText(item.width)))) body.classList.add('fmdw-lines');
         arr(section.items).forEach((item) => renderItem(item, body, section));
       });
-      // Footer
-      const isLast = index >= steps.length - 1;
-      el.back.hidden = index === 0 && typeof opts.onBackFromFirst !== 'function';
+    }
+
+    /** The bar's buttons as this step has them. */
+    function drawFooter(steps, step, isLast, isFirst){
+      el.back.hidden = isFirst && typeof opts.onBackFromFirst !== 'function';
       el.cont.hidden = false;
       el.cont.innerHTML = isLast
         ? `${esc(firstText(obj(opts.labels).finish, 'Submit'))} <i class="fas fa-check"></i>`
@@ -4863,10 +5007,6 @@
           }).catch(() => {});
         }
       }
-      updateRail();
-      if (collapsiblePreview) applyPreviewLayout();
-      // Scroll the pane back to the top on step change; a step redrawn in place stays where it was.
-      try { el.items.scrollTop = scrollTop; } catch (e) {}
     }
 
     /** The step a collapsible preview opens on: one with a `review` item, else the last. */
@@ -4876,9 +5016,10 @@
       return !steps.some((other) => stepItems(other).some((item) => cleanText(item.kind) === 'review')) && step === steps[steps.length - 1];
     }
 
-    function validateCurrentStep(){
+    function validateCurrentStep(only){
       let firstError = null;
       st.itemHandles.forEach((entry) => {
+        if (only && !only(entry)) return;
         let message = null;
         try { message = obj(entry.item).disabled !== true && entry.handle?.validate ? entry.handle.validate() : null; } catch (e) { message = null; }
         if (!message && entry.ctx && obj(entry.item).required && obj(entry.item).disabled !== true && isEmptyValue(entry.ctx.value())) {
@@ -4894,7 +5035,8 @@
         if (message && !firstError) firstError = entry;
       });
       if (firstError) {
-        try { firstError.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        if (st.stage) stage.reveal(firstError);
+        else try { firstError.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
         el.footNote.textContent = (globalThis.PlatformLanguage?.text("doc-workflow","m_252c511fd2c95b","Fill in the highlighted fields to continue.") ?? "Fill in the highlighted fields to continue.");
       } else {
         el.footNote.textContent = '';
@@ -4904,6 +5046,7 @@
 
     function goNext(){
       st.itemHandles.forEach((entry) => { try { entry.handle?.commit?.(); } catch (e) { /* the item keeps its own value */ } });
+      if (st.stage && stage.next()) return;
       if (!validateCurrentStep()) return;
       let steps = visibleSteps();
       const index = currentIndex(steps);
@@ -4929,6 +5072,7 @@
       renderStep();
     }
     function goBack(){
+      if (st.stage && stage.back()) return;
       const steps = visibleSteps();
       const index = currentIndex(steps);
       if (index <= 0) { if (index === 0 && typeof opts.onBackFromFirst === 'function') opts.onBackFromFirst(); return; }
@@ -4947,6 +5091,266 @@
       emitStepState();
       renderStep();
     }
+
+
+    // --------------------------------------------------------------- stage
+    // The other layouts (docs/architecture/flows.md, "Layouts"): the steps as cards on the shared stage
+    // (libraries/flows/stage.js). `cards`: the step a person is on is live, the ones behind it read back with what was
+    // answered and take them back when pressed, the ones ahead show what is coming. `long`: every step up to the next
+    // open fork is live on one sheet. `focus`: one question at a time. The items, the writes and the footer's own buttons
+    // are the stepper's: only where they stand is different.
+    const WIDE_KINDS = ['measurements', 'line_items_review', 'line_item_editor', 'review', 'piece_select', 'piece_picker', 'payment_schedule', 'content_blocks', 'signature', 'payment', 'widget'];
+    const stage = layout === 'pages' ? null : (() => {
+      const long = layout === 'long', focus = layout === 'focus';
+      const cards = new Map(); // step id → { el, shape } of the live ones
+      const reads = new Map(); // step id → { el, html } of the ones that only read
+      let deck = null, foot = null, groups = [], shownId = '', fromEnd = false, moved = false;
+      const idOf = (step) => cleanText(obj(step).id);
+      const titleOf = (step) => firstText(step.title, prettyKey(step.id));
+      const big = (kind) => WIDE_KINDS.includes(cleanText(kind)) || cleanText(kind) === 'choice_group';
+      /** A step's only question asked in the words of its title: they are said once. */
+      const says = (step, item) => { const asked = answers(step); return asked.length === 1 && firstText(item.id, item.writes) === firstText(asked[0].id, asked[0].writes) && itemLabel(item).toLowerCase() === titleOf(step).toLowerCase(); };
+      const answers = (step) => stepItems(step).filter((item) => !isShownKind(item.kind));
+      const fine = () => !!root.matchMedia?.('(hover:hover) and (pointer:fine)').matches;
+      const calm = () => !!root.matchMedia?.('(prefers-reduced-motion:reduce)').matches;
+
+      /** Whether a step still waits for the answer that says where it goes: what comes after it is not known yet. */
+      function undecided(step){
+        if (st.completed.has(idOf(step))) return false;
+        return routesOf(stepItems(step)).some((route) => isEmptyValue(getPath(scope(), cleanText(route.writes))));
+      }
+      /** The steps that are certain from here on: up to and with the next open fork. */
+      function known(steps, from){
+        const list = [];
+        for (let i = from; i < steps.length; i += 1) { list.push(steps[i]); if (undecided(steps[i])) break; }
+        return list;
+      }
+      const live = (steps) => long ? known(steps, 0) : steps.filter((step) => idOf(step) === st.currentId);
+      /** Whether everything there is to fill in is on the sheet. */
+      const whole = (steps) => { const list = known(steps, 0); return list.length === steps.length && !undecided(list[list.length - 1] || {}); };
+
+      // A step as it reads: its words, its questions, and what was answered.
+      function readHtml(step, done){
+        const sc = scope(), lines = stepItems(step).map((item) => {
+          const kind = cleanText(item.kind);
+          if (kind === 'widget') return cleanText(item.label) ? `<div class="fms-q"><b>${esc(item.label)}</b></div>` : '';
+          if (isShownKind(kind)) return shownHtml(item, services);
+          // A review repeats the answers: before and after it is on, it needs no more than its step's title.
+          if (kind === 'review' || !cleanText(item.writes)) return '';
+          const value = getPath(sc, cleanText(item.writes)), empty = isEmptyValue(value), options = ['select', 'multi_select', 'choice_group'].includes(kind) ? resolveOptions(item, sc, services) : kind === 'boolean' ? [{ value: 'yes', label: L('yes', 'Yes') }, { value: 'no', label: L('no', 'No') }] : [];
+          const label = itemLabel(item), same = says(step, item);
+          if (options.length && plainOptions(options, services)) {
+            const held = kind === 'boolean' ? [value === true ? 'yes' : value === false ? 'no' : ''] : (Array.isArray(value) ? value : [value]).map((entry) => cleanText(obj(entry).value ?? entry));
+            if (done && !held.some(Boolean)) return '';
+            return `<div class="fms-q">${same ? '' : `<b>${esc(label)}</b>`}<span class="fms-ways">${options.filter((opt) => !done || kind !== 'multi_select' || held.includes(opt.value)).map((opt) => `<span class="fms-way" data-chosen="${held.includes(opt.value)}">${esc(opt.label)}</span>`).join('')}</span></div>`;
+          }
+          if (empty) return done || !label || (same && big(kind)) ? '' : `<div class="fms-q">${same ? '' : `<b>${esc(label)}</b>`}${big(kind) ? '' : '<i></i>'}</div>`;
+          const named = options.length ? (Array.isArray(value) ? value : [value]).map((entry) => { const raw = cleanText(obj(entry).value ?? entry); return options.find((opt) => opt.value === raw)?.label || prettyKey(raw); }).join(', ') : kind === 'percent' ? `${formatValue(item, value)}%` : formatValue(item, value);
+          return label || named ? `<div class="fms-q">${label && !same ? `<b>${esc(label)}</b>` : ''}<span>${esc(named)}</span></div>` : '';
+        }).filter(Boolean).join('');
+        const title = titleOf(step);
+        return `${title ? `<h3 class="fms-title">${esc(title)}</h3>` : ''}${lines ? `<div class="fms-lines">${lines}</div>` : ''}`;
+      }
+      function readCard(step, done){
+        const html = readHtml(step, done);
+        let entry = reads.get(idOf(step));
+        if (!entry || entry.html !== html) { const node = document.createElement('div'); node.innerHTML = html; entry = { el: node, html }; reads.set(idOf(step), entry); }
+        return entry.el;
+      }
+      function liveCard(step, options){
+        const id = idOf(step), node = document.createElement('div'), sections = stepSections(step), items = sections.flatMap((section) => arr(section.items));
+        node.className = `fmdw-card-step${items.some((item) => big(item.kind)) ? ' fmdw-card-wide' : ''}${items.some((item) => !isShownKind(item.kind) && says(step, item)) ? ' fmdw-card-same' : ''}`; node.dataset.fmdwCard = id;
+        const about = cleanText(step.description);
+        node.innerHTML = `<div class="fmdw-card-head"><h3 class="fms-title">${esc(titleOf(step))}</h3><div class="fmdw-step-actions" data-fmdw-step-actions></div>${reopenPreviewHtml}</div>${about ? `<p class="fmdw-card-about">${esc(about)}</p>` : ''}<div class="fmdw-card-items" data-fmdw-card-items></div>`;
+        const into = node.querySelector('[data-fmdw-card-items]');
+        mountSections(step, sections, items, into, node.querySelector('[data-fmdw-step-actions]'), { inPlace: true, ...options });
+        if (long) node.addEventListener('focusin', () => stand(id));
+        return node;
+      }
+      /** On one long page a person stands on the step they are filling in. */
+      function stand(id){ if (st.currentId === id) return; st.currentId = id; shownId = id; emitStepState(); }
+
+      function drop(id){
+        const gone = st.itemHandles.filter((entry) => entry.step === id);
+        gone.forEach((entry) => { try { entry.handle?.destroy?.(); } catch (e) {} });
+        st.itemHandles = st.itemHandles.filter((entry) => entry.step !== id);
+        cards.delete(id);
+      }
+      /** The live cards of these steps: one already there stays, unless it asks something else now or is to be drawn again. */
+      function mountLive(steps, again){
+        const wanted = live(steps), ids = new Set(wanted.map(idOf));
+        for (const id of [...cards.keys()]) if (!ids.has(id)) drop(id);
+        for (const step of wanted) {
+          const id = idOf(step), shape = shapeOf(step), entry = cards.get(id);
+          if (entry && !again && entry.shape === shape) continue;
+          if (entry) drop(id);
+          cards.set(id, { shape, el: liveCard(step) });
+        }
+      }
+      function place(steps, options = {}){
+        const index = currentIndex(steps), on = long ? known(steps, 0) : null;
+        const locked = firstLockedIndex(steps);
+        const list = (long ? on : [...steps.slice(0, index), ...known(steps, index)]).map((step, i) => {
+          const id = idOf(step), entry = cards.get(id), done = st.completed.has(id) || (!long && i < index);
+          if (entry) return { id, title: titleOf(step), state: id === st.currentId ? 'now' : done ? 'done' : 'next', el: entry.el, n: i + 1 };
+          return { id, title: titleOf(step), state: done ? 'done' : 'next', el: readCard(step, done), n: i + 1, pick: i < index || i < locked || i === index + 1 };
+        });
+        for (const id of [...reads.keys()]) if (!list.some((card) => card.id === id && !cards.has(id))) reads.delete(id);
+        deck.set(list, { now: st.currentId, still: options.still === true, from: fromEnd ? 'end' : '' });
+        return list;
+      }
+      function footer(steps){
+        const index = currentIndex(steps), last = long ? whole(steps) : index >= steps.length - 1 && !undecided(steps[index]);
+        drawFooter(steps, steps[index], last && (!focus || st.ask >= groups.length - 1), long || (index === 0 && (!focus || st.ask === 0)));
+        if (!ownFooter && !hostFooter) dock(steps);
+      }
+      /** Where the bar's buttons stand: on the card, or under everything while an open preview takes half a small screen. */
+      function dock(steps = visibleSteps()){
+        if (ownFooter || hostFooter || !deck) return;
+        const under = pinnedPreview && el.root.classList.contains('narrow') && !el.root.classList.contains('preview-folded'), buttons = [el.back, el.footNote, el.previewToggle, el.deliver, el.cont];
+        el.root.classList.toggle('fmdw-foot-under', under);
+        const bar = el.root.querySelector('.fmdw-foot');
+        if (under) { foot?.remove(); for (const node of buttons) if (node && node.parentNode !== bar) bar.append(node); }
+        else {
+          foot ||= Object.assign(document.createElement('div'), { className: 'fms-foot fmdw-stage-foot' });
+          // The bar's own buttons stand on the card a person is on (at the end of the sheet on one long page).
+          for (const node of buttons) if (node && node.parentNode !== foot) foot.append(node);
+          const at = cards.get(long ? idOf(known(steps, 0).slice(-1)[0]) : st.currentId)?.el;
+          if (at && foot.parentNode !== at) at.append(foot);
+        }
+      }
+
+      // One question at a time: what is shown before a question comes with it.
+      function group(){
+        groups = [];
+        let current = [];
+        const entries = st.itemHandles.filter((entry) => entry.step === st.currentId && !entry.el.hidden);
+        for (const entry of entries) { current.push(entry); if (!isShownKind(entry.item.kind)) { groups.push(current); current = []; } }
+        if (current.length) groups.push(current);
+        st.ask = Math.min(fromEnd ? Math.max(0, groups.length - 1) : st.ask, Math.max(0, groups.length - 1));
+        paintGroup();
+      }
+      function paintGroup(){
+        groups.forEach((entries, index) => entries.forEach((entry) => entry.el.toggleAttribute('data-later', index !== st.ask)));
+        const body = cards.get(st.currentId)?.el;
+        body?.querySelectorAll('.fmdw-section').forEach((section) => section.toggleAttribute('data-later', !section.querySelector('.fmdw-item:not([data-later]):not([hidden])')));
+        // The card is as wide as the question on it.
+        body?.classList.toggle('fmdw-card-wide', (groups[st.ask] || []).some((entry) => big(entry.item.kind)));
+      }
+      function turn(way){
+        st.ask += way; paintGroup(); el.footNote.textContent = ''; footer(visibleSteps()); bar();
+        const body = cards.get(st.currentId)?.el;
+        if (!calm()) body?.querySelector('[data-fmdw-card-items]')?.animate?.([{ opacity: 0, transform: `translateX(${way * 34}px)` }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        deck.go(st.currentId, { still: true }); type();
+      }
+      /** The bar on top fills as the questions of a step are answered, not only when the step is done. */
+      function bar(){
+        if (!focus) return;
+        const on = deck.root.querySelector('.fms-bar i[data-on]:last-of-type') || [...deck.root.querySelectorAll('.fms-bar i[data-on]')].pop();
+        deck.root.querySelectorAll('.fms-bar i').forEach((node) => node.style.removeProperty('background'));
+        if (on && groups.length > 1) { const part = Math.round((st.ask + 1) / groups.length * 100); on.style.background = `linear-gradient(to right,var(--primary) ${part}%,var(--fm-border,#e4e7ec) ${part}%)`; }
+      }
+      function type(){
+        if (!moved || !fine()) return;
+        const near = (focus ? groups[st.ask] || [] : st.itemHandles.filter((entry) => entry.step === st.currentId)).find((entry) => !isShownKind(entry.item.kind));
+        // Only a first question that is typed into takes the cursor: one asked with buttons is not skipped over.
+        if (near && !WIDE_KINDS.includes(cleanText(near.item.kind))) near.el.querySelector('.fmdw-field :is(input:not([type=checkbox],[type=radio],[type=file]),textarea):not([disabled])')?.focus({ preventScroll: true });
+      }
+
+      /** One long page has the review under the questions it repeats: it follows them, a moment after each answer. */
+      let checking = 0;
+      function recheck(){
+        clearTimeout(checking);
+        checking = setTimeout(() => {
+          if (st.destroyed || !deck) return;
+          const steps = visibleSteps(), due = live(steps).filter((step) => stepItems(step).some((item) => cleanText(item.kind) === 'review') && !cards.get(idOf(step))?.el.contains(container.ownerDocument.activeElement));
+          if (!due.length) return;
+          due.forEach((step) => drop(idOf(step)));
+          mountLive(steps, false); place(steps, { still: true }); footer(steps);
+        }, 350);
+      }
+
+      return {
+        live, whole, dock,
+        draw(options){
+          if (!root.FirstMateStage) return;
+          const steps = visibleSteps(), index = currentIndex(steps);
+          el.root.classList.toggle('fmdw-stage', steps.length > 0);
+          el.root.classList.toggle('single-step', steps.length > 0);
+          st.stage = steps.length > 0;
+          if (!st.stage) { deck?.destroy(); deck = null; cards.clear(); shownId = ''; return; }
+          st.currentId = idOf(steps[index]);
+          if (!deck) { el.items.innerHTML = ''; deck = root.FirstMateStage.deck(el.items, { layout, kind: 'workflow', count: () => long ? 0 : steps.length, onPick: (id) => {
+            const now = visibleSteps(), at = now.findIndex((step) => idOf(step) === id), here = currentIndex(now);
+            moved = true;
+            if (at === here + 1 && !st.completed.has(id)) goNext(); else goTo(id);
+          } }); }
+          const inPlace = options.inPlace === true, changed = shownId !== st.currentId;
+          if (changed && !inPlace && !fromEnd) st.ask = 0;
+          el.footNote.textContent = '';
+          // A redraw where it stands keeps every other card; anything else draws the live ones again from the answers.
+          if (inPlace && long) mountLive(steps, false); else mountLive(steps, true);
+          if (focus) group();
+          footer(steps);
+          if (hostTitle) { try { opts.onStepTitle({ id: st.currentId, title: titleOf(steps[index]), index, count: steps.length }); } catch (e) { /* host bar */ } }
+          if (collapsiblePreview && !inPlace && !long && isReviewStep(steps[index], steps)) st.previewOpen = null;
+          place(steps, { still: !changed || !moved });
+          bar();
+          if (collapsiblePreview) applyPreviewLayout();
+          if (changed && !inPlace) type();
+          shownId = st.currentId; fromEnd = false; moved = true;
+        },
+        /** An answer changed: what the other cards read, and what is ahead, follows. */
+        around(steps){ if (deck && steps.length) { place(steps, { still: true }); footer(steps); bar(); if (long) recheck(); } },
+        /** Next, where the layout moves within what is on screen; false leaves it to the stepper. */
+        next(){
+          const steps = visibleSteps();
+          moved = true;
+          if (focus && st.ask < groups.length - 1) {
+            const here = new Set(groups[st.ask]);
+            if (validateCurrentStep((entry) => here.has(entry))) turn(1);
+            return true;
+          }
+          if (!long) return false;
+          if (!validateCurrentStep()) return true;
+          const list = known(steps, 0);
+          list.forEach((step) => st.completed.add(idOf(step)));
+          const now = visibleSteps(), at = now.findIndex((step) => !st.completed.has(idOf(step)));
+          if (at < 0) {
+            emitStepState();
+            updateRail();
+            try { opts.onComplete?.({ params: clone(st.params), outputs: clone(st.outputs) }); } catch (e) { console.warn('FMDocWorkflow onComplete failed', e); }
+            return true;
+          }
+          st.currentId = idOf(now[at]); emitStepState(); this.draw({ inPlace: true });
+          return true;
+        },
+        back(){
+          moved = true;
+          // One long page has nothing before it but what the host has.
+          if (long) { opts.onBackFromFirst?.(); return true; }
+          if (focus && st.ask > 0) { turn(-1); return true; }
+          fromEnd = focus && currentIndex(visibleSteps()) > 0;
+          return false;
+        },
+        /** A question whose answer is one press: it moves on by itself when it is the only thing asked. */
+        picked(step, item){
+          const id = idOf(step), value = cleanText(item.writes);
+          if (long || opts.readonly === true || isEmptyValue(getPath(scope(), value))) return;
+          const asked = answers(step), sole = asked.length === 1 && routesOf([item]).length > 0;
+          const alone = focus && st.ask < groups.length - 1;
+          if (!sole && !alone) return;
+          const ask = st.ask;
+          setTimeout(() => { if (!st.destroyed && st.currentId === id && st.ask === ask && !isEmptyValue(getPath(scope(), value))) goNext(); }, 240);
+        },
+        reveal(entry){
+          if (focus) { const at = groups.findIndex((list) => list.includes(entry)); if (at >= 0 && at !== st.ask) { st.ask = at; paintGroup(); footer(visibleSteps()); bar(); } }
+          deck?.reveal(entry.el);
+          if (fine()) entry.el.querySelector('input,textarea,select,button')?.focus({ preventScroll: true });
+        },
+        destroy(){ clearTimeout(checking); deck?.destroy(); deck = null; }
+      };
+    })();
 
     el.back?.addEventListener('click', goBack);
     el.cont?.addEventListener('click', goNext);
@@ -5175,6 +5579,7 @@
     function previewFolded(){
       if (!collapsiblePreview || !el.root.classList.contains('narrow')) return false;
       if (st.previewOpen !== null) return !st.previewOpen;
+      if (st.stage && layout === 'long') return true;
       const steps = visibleSteps();
       const step = steps[currentIndex(steps)];
       return !step || !isReviewStep(step, steps);
@@ -5207,6 +5612,7 @@
       // Coming back into view: the document may have changed while hidden.
       if (visible && !wasVisible) { if (st.lastResolved) renderPreview(st.lastResolved); else refreshPreview(); }
       else if (visible && !(st.previewZoom > 0)) applyPreviewZoom();
+      if (st.stage) stage.dock();
     }
     el.previewToggle?.addEventListener('click', () => {
       previewPref.hidden = previewPref.hidden !== true;
@@ -5227,7 +5633,7 @@
       applyPreviewLayout();
     });
     // The step head is redrawn on every step, so its reopen button is caught here.
-    el.stepHead.addEventListener('click', (event) => {
+    (stage ? el.root : el.stepHead).addEventListener('click', (event) => {
       if (!event.target.closest('[data-fmdw-preview-reopen]')) return;
       previewPref.hidden = false;
       savePreviewPref();
@@ -5269,7 +5675,23 @@
     }
 
     // ----------------------------------------------------------------- boot
-    renderStep();
+    // The stage's files, and the reading of a page that was drawn freely, come when a workflow needs them; everything
+    // else is drawn at once, as ever. Without them the steps still play, as pages.
+    const waits = [
+      ...(stage && !root.FirstMateStage ? [loadBeside('../flows/stage.js', () => !!root.FirstMateStage)] : []),
+      ...(arr(workflow.steps).some((step) => cleanText(obj(obj(step).design).kind) === 'view') && !root.FMWorkflowLines ? [loadBeside('./workflow-lines.js', () => !!root.FMWorkflowLines)] : [])
+    ];
+    const boot = () => {
+      st.waiting = false;
+      if (root.FMWorkflowLines) { workflow = obj(root.FMWorkflowLines.playable(workflow)); played = null; }
+      st.stage = !!stage && !!root.FirstMateStage;
+      renderStep();
+    };
+    if (waits.length) {
+      st.waiting = true;
+      el.items.innerHTML = '<div class="fmdw-empty fmdw-loading"><i class="fas fa-circle-notch fa-spin"></i></div>';
+      Promise.all(waits).then(() => { if (!st.destroyed) { boot(); applyPreviewLayout(); } });
+    } else boot();
     applyPreviewLayout();
     if (preview) refreshPreview();
     // Announce the opened workflow in its own frame, with the document the host says it fills (`document: { id, type }`),
@@ -5288,6 +5710,7 @@
         if (st.localFrame) cancelAnimationFrame(st.localFrame);
         try { layoutObserver?.disconnect(); } catch (e) {}
         destroyItemHandles();
+        stage?.destroy();
         dropPendingPreview();
         try { st.previewHandle?.destroy?.(); } catch (e) {}
         container.innerHTML = '';
@@ -5344,8 +5767,8 @@
   const CSS = `
 /* FMDocWorkflow runtime (self-injected). Visual language mirrors
    documents.css / customer_portal.css: neutral grays, --primary accents. */
-.fmdw{--fmdw-primary:var(--cp-primary,var(--fm-primary,var(--primary,#2563EB)));--fmdw-on-primary:var(--cp-on-primary,var(--fmdx-on-primary,#fff));--fmdw-primary-text:var(--cp-primary,var(--primary-readable,var(--fmdw-primary)));--fmdw-ink:var(--fm-text,#111827);--fmdw-muted:var(--fm-text-3,#667085);--fmdw-line:var(--fm-border,#e4e7ec);--fmdw-bg:var(--fm-surface-2,#f8fafc);--fmdw-card:var(--fm-surface,#fff);
-  display:flex;align-items:stretch;width:100%;max-width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--fmdw-bg);color:var(--fmdw-ink);font-family:inherit}
+.fmdw,.fmdw-vars{--fmdw-primary:var(--cp-primary,var(--fm-primary,var(--primary,#2563EB)));--fmdw-on-primary:var(--cp-on-primary,var(--fmdx-on-primary,#fff));--fmdw-primary-text:var(--cp-primary,var(--primary-readable,var(--fmdw-primary)));--fmdw-ink:var(--fm-text,#111827);--fmdw-muted:var(--fm-text-3,#667085);--fmdw-line:var(--fm-border,#e4e7ec);--fmdw-bg:var(--fm-surface-2,#f8fafc);--fmdw-card:var(--fm-surface,#fff)}
+.fmdw{display:flex;align-items:stretch;width:100%;max-width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--fmdw-bg);color:var(--fmdw-ink);font-family:inherit}
 .fmdw,.fmdw *,.fmdw *::before,.fmdw *::after{box-sizing:border-box}
 /* rail */
 .fmdw-rail{flex:none;width:230px;min-width:0;border-right:1px solid var(--fmdw-line);background:var(--fm-surface,#fff);display:flex;flex-direction:column;overflow:auto}
@@ -6111,7 +6534,88 @@ button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-prim
 /* one step (GP-104): no step list; stacked, the questions and the preview share the height */
 .fmdw.single-step .fmdw-rail{display:none}
 .fmdw.single-step.preview-pinned.narrow{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
-.fmdw.single-step.preview-pinned.narrow.preview-folded{grid-template-rows:minmax(0,1fr) auto}`;
+.fmdw.single-step.preview-pinned.narrow.preview-folded{grid-template-rows:minmax(0,1fr) auto}
+/* lines that are only shown */
+.fms:not([data-layout=focus]) .fmdw-card-same .fmdw-item>.fmdw-field>.fmdw-field-label,.fms[data-layout=focus] .fmdw-card-same>.fmdw-card-head>.fms-title{display:none}
+.fmdw-say{margin:0;font-size:14px;font-weight:600;line-height:1.55;color:var(--fm-text-2,#344054);white-space:pre-wrap;overflow-wrap:anywhere}
+.fmdw-h{margin:0;font-size:15.5px;font-weight:900;line-height:1.35;color:var(--fmdw-ink);overflow-wrap:anywhere}
+.fmdw-h+.fmdw-say,.fmdw-img+.fmdw-say{margin-top:6px}
+.fmdw-img{display:block;max-width:100%;max-height:360px;border-radius:12px;object-fit:cover}
+.fmdw-h+.fmdw-img{margin-top:9px}
+.fmdw-hr{height:1px;border:0;margin:2px 0;background:var(--fmdw-line)}
+.fmdw-note{margin:0;display:flex;gap:9px;align-items:flex-start;padding:10px 13px;border-radius:12px;background:var(--fm-surface-2,#f8fafc);font-size:12.5px;font-weight:700;line-height:1.5;color:var(--fmdw-muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.fmdw-note>i{margin-top:3px;color:var(--fm-text-4,#98a2b3)}
+.fmdw-section-items>.fmdw-item-shown{grid-column:1/-1}
+.fmdw-section-items>[hidden]{display:none}
+/* lines that say how wide they are */
+.fmdw-section-items.fmdw-lines{grid-template-columns:repeat(6,minmax(0,1fr))}
+.fmdw-section-items.fmdw-lines>.fmdw-item{grid-column:1/-1}
+.fmdw-section-items.fmdw-lines>.fmdw-item[data-width=half]{grid-column:span 3}
+.fmdw-section-items.fmdw-lines>.fmdw-item[data-width=third]{grid-column:span 2}
+.fmdw-loading{min-height:160px;display:grid;place-items:center}
+/* the stage: the steps as cards (flows/stage.js); the questions on them are the stepper's, set like the stage's own */
+.fmdw.fmdw-stage .fmdw-step-head,.fmdw.fmdw-stage:not(.fmdw-foot-under) .fmdw-foot{display:none}
+.fmdw.fmdw-stage .fmdw-main .fmdw-items,.fmdw.fmdw-stage.compact-rail .fmdw-main .fmdw-items{display:block;padding:0;overflow:hidden}
+.fmdw-stage .fms{--primary:var(--fmdw-primary);--on-primary:var(--fmdw-on-primary);--fms-ground:var(--fmdw-bg);font-family:inherit}
+.fmdw-stage .fms[data-layout=focus]{--fms-ground:var(--fm-surface,#fff)}
+.fms-card:has(>.fms-body>.fmdw-card-wide){--fms-card:980px}
+.fms[data-layout=long]:has(>.fms-view>.fms-track>.fms-card>.fms-body>.fmdw-card-wide) .fms-card{--fms-card:920px}
+.fmdw-card-head{display:flex;align-items:flex-start;gap:12px;margin:0 0 14px}
+.fmdw-card-head>.fms-title{flex:1;min-width:0;margin:0}
+.fmdw-card-about{margin:-6px 0 16px;font-size:14.5px;font-weight:600;line-height:1.5;color:var(--fmdw-muted);white-space:pre-wrap}
+.fmdw-card-items{display:flex;flex-direction:column;gap:20px;min-width:0}
+.fmdw-stage .fms-card .fmdw-section{border:0;border-radius:0;background:none;padding:0;box-shadow:none;gap:12px}
+.fmdw-stage .fms-card .fmdw-section>h3{font-size:16.5px;font-weight:850;line-height:1.35}
+.fmdw-stage .fms-card .fmdw-section>p{margin:-5px 0 0;font-size:13.5px;font-weight:600}
+.fmdw-stage .fms-card .fmdw-section-items:not(.fmdw-lines,.fmdw-cols-2,.fmdw-cols-3){grid-template-columns:minmax(0,1fr)}
+.fmdw-stage .fms-card .fmdw-section-items{gap:18px 14px}
+.fms-card .fms-lines .fmdw-say,.fmdw-stage .fmdw-say{font-size:16px;font-weight:500}
+.fmdw-stage .fmdw-h{font-size:16.5px;font-weight:850}
+.fmdw-stage .fmdw-note{font-size:13.5px;font-weight:600}
+.fmdw-card-step .fmdw-item>.fmdw-field{gap:8px}
+.fmdw-card-step .fmdw-item>.fmdw-field>.fmdw-field-label{font-size:14px;font-weight:800;line-height:1.35;text-transform:none;letter-spacing:0;color:var(--fm-text-2,#344054)}
+.fmdw-card-step .fmdw-item>.fmdw-field>.fmdw-field-desc{margin-top:-3px;font-size:13.5px;font-weight:600}
+.fmdw-card-step .fmdw-item>.fmdw-field>:is(input,select,textarea),.fmdw-card-step .fmdw-item>.fmdw-field>:is(.fmdw-money,.fmdw-percent)>input{max-width:none;min-height:46px;padding:10px 13px;border-width:1.5px;border-radius:12px;font-size:15px;font-weight:600}
+.fmdw-card-step .fmdw-item>.fmdw-field>.fmdw-money>input{padding-left:28px}
+.fmdw-card-step .fmdw-item>.fmdw-field>.fmdw-percent>input{padding-right:32px}
+.fmdw-card-step .fmdw-item>.fmdw-field>:is(.fmdw-money,.fmdw-percent){max-width:none}
+.fmdw-card-step .fmdw-item:not([data-width])>.fmdw-field>:is(.fmdw-money,.fmdw-percent,input[type=number],input[type=date]){max-width:280px}
+.fmdw-card-step .fmdw-item>.fmdw-field>.fmdw-field-error{font-size:13px;font-weight:700}
+.fmdw-card-step .fmdw-req{margin-left:4px}
+.fmdw-ways{display:flex;flex-wrap:wrap;gap:9px}
+.fmdw-item.invalid .fms-way{border-color:var(--fm-danger,#e5484d)}
+.fms-way[disabled]{opacity:.55;cursor:default}
+.fmdw-card-step .fmdw-choice-card{border-width:1.5px;border-radius:14px}
+.fmdw-stage-foot .fmdw-btn{min-height:44px;padding:0 18px;border-width:1.5px;border-radius:12px;font-size:14.5px;font-weight:800}
+.fmdw-stage-foot [data-fmdw-back]{border-color:transparent;background:transparent;padding:0 12px 0 6px}
+.fmdw-stage-foot [data-fmdw-continue]{margin-left:auto}
+.fmdw-stage-foot .fmdw-foot-deliver:not(:empty)+[data-fmdw-continue]{margin-left:0}
+.fmdw-stage-foot .fmdw-foot-deliver:empty{display:none}
+.fmdw-stage-foot .fmdw-foot-note{flex:1 1 100%;order:-1;font-size:13.5px;font-weight:750;line-height:1.4}
+.fmdw-stage-foot .fmdw-foot-note:empty{display:none}
+.fmdw.fmdw-stage :is(.fms-way,.fms-return,.fmdw-stage-foot .fmdw-btn):focus-visible{outline:3px solid color-mix(in srgb,var(--fmdw-primary) 34%,transparent);outline-offset:2px}
+.fms[data-layout=focus] .fmdw-card-head>.fms-title{margin:0}
+.fms[data-layout=focus] .fmdw-say{font-size:23px;line-height:1.42;font-weight:650;color:var(--fmdw-ink)}
+.fms[data-layout=focus] .fmdw-item>.fmdw-field{gap:13px}
+.fms[data-layout=focus] .fmdw-item>.fmdw-field>.fmdw-field-label{font-size:21px;font-weight:800;color:var(--fmdw-ink)}
+.fms[data-layout=focus] .fmdw-item>.fmdw-field>.fmdw-field-desc{margin-top:-7px;font-size:15px}
+.fms[data-layout=focus] .fmdw-item>.fmdw-field>:is(input,select,textarea),.fms[data-layout=focus] .fmdw-item .fms-way{min-height:52px;font-size:16px}
+.fmdw.fmdw-host-title .fms[data-layout=focus] .fmdw-card-head:not(:has(>.fmdw-step-actions:not(:empty))){display:none}
+@container fms (max-width:640px){
+  .fms[data-layout=cards] .fmdw-card-head>.fms-title{padding-left:36px}
+  .fmdw-stage .fmdw-section-items.fmdw-lines>.fmdw-item[data-width]{grid-column:1/-1}
+  .fmdw-stage .fms-card .fmdw-section-items:is(.fmdw-cols-2,.fmdw-cols-3){grid-template-columns:minmax(0,1fr)}
+  .fmdw-stage-foot [data-fmdw-continue]{flex:1 1 auto}
+  .fmdw-stage-foot .fmdw-foot-deliver{flex:1 1 100%;margin:0;order:-1}
+  .fms[data-layout=focus] .fmdw-say{font-size:20px}
+  .fms[data-layout=focus] .fmdw-item>.fmdw-field>.fmdw-field-label{font-size:19px}
+}
+@media(max-width:760px){
+  .fmdw-section-items.fmdw-lines{grid-template-columns:minmax(0,1fr)}
+  .fmdw-section-items.fmdw-lines>.fmdw-item[data-width]{grid-column:1/-1}
+  .fmdw.fmdw-stage.preview-pinned.narrow.fmdw-steps-bottom,.fmdw.fmdw-stage.preview-pinned.narrow{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.35fr) minmax(0,1fr)}
+  .fmdw.fmdw-stage.preview-pinned.narrow.fmdw-steps-bottom.preview-folded,.fmdw.fmdw-stage.preview-pinned.narrow.preview-folded{grid-template-rows:minmax(0,1fr) auto}
+}`;
 
   function ensureStyles(){
     bindTipTaps();

@@ -192,6 +192,19 @@ test("pages, forms and messages; deleting for good needs the person's own words"
   assert.match(JSON.stringify(await use("message_write", { subject: "Hello" }, editor)), /Only an email/);
 });
 
+test("a presentation is named, copied, put away and back", async () => {
+  const { createOrganizationPresentation } = await import("../documents/modules/presentation-library.js");
+  const { id } = await createOrganizationPresentation(ctx as any, { deck_id: "roofing_options", name: "Roof options" }) as Json;
+  const renamed = await change("presentation", id, "rename", { name: "Roof choices" });
+  assert.deepEqual([renamed.name, renamed.has_draft], ["Roof choices", false], "a new name is there at once");
+  const copy = await change("presentation", id, "duplicate");
+  assert.equal(copy.name, "Roof choices (copy)");
+  assert.equal((await change("presentation", id, "archive")).status, "archived");
+  assert.ok(!(await list("presentation")).some((row) => row.id === id) && (await list("presentation", { archived: true })).some((row) => row.id === id));
+  assert.equal((await change("presentation", id, "restore")).status, "active");
+  await assert.rejects(invoke("studio.records.change", { kind: "presentation", id, change: "archive" }, stranger()));
+});
+
 test("nobody changes with these what they could not change by hand", async () => {
   const { STUDIO_RECORD_KINDS } = await import("../documents/studio-records.js");
   for (const kind of STUDIO_RECORD_KINDS) await assert.rejects(invoke("studio.records.list", { kind, project_id: "p" }, stranger()), (error: Json) => error.statusCode === 403 || error.statusCode === 401, kind);

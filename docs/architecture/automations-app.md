@@ -90,7 +90,9 @@ generated English as one.
 `{ ok, entries, counts, facets, generated_at }` (and `errors: [{ source, message }]` when a source could not be
 read; the others are still listed), readable with `manage_company_settings`. Query filters: `group` (a
 group id or kind), `stage` (a stage id), `topic`, `missing` (`title`, `description` or `any`), `source`,
-`template_id`, `text`, and `include_inactive=1`.
+`template_id`, `text`, `include_inactive=1`, and `messages=1`: only the entries that send a text or an email, each such
+action with its `message` (`channel`, `subject`, `text`, values said in words), for Templates › Messages. No other list
+read carries the words.
 `counts` is `{ total, by_source, by_group (by group kind), by_group_id, by_topic, missing_title,
 missing_description, enabled, inactive }` over the filtered entries (`inactive` counts every inactive entry,
 listed or not). `facets` is for a filter bar: `{ groups: [{ id, kind, label, count, stages: [{ id, title,

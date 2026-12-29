@@ -236,6 +236,14 @@ test("the inventory finds every source, assigns stable unique refs, words every 
   assert.ok(refA!.length > 6 && refB!.length > 6 && refA !== refB, "colliding refs get longer");
   assert.equal(refC!.length, 6, "others keep four characters");
 
+  // Templates › Messages reads the texts and emails themselves, values said in words; every other read has none.
+  assert.ok(entries.every((entry) => entry.actions.every((action: any) => !action.message)));
+  const sending = (await owner.request("GET", `${base}?messages=1`)).entries as any[];
+  assert.ok(sending.length && sending.length < entries.length && sending.every((entry) => entry.actions.some((action: any) => action.message)), "only what sends one");
+  const messages = sending.flatMap((entry) => entry.actions.map((action: any) => action.message).filter(Boolean));
+  assert.ok(messages.some((message) => message.channel === "email" && message.subject === "Your quote") && messages.some((message) => message.channel === "sms" && message.text));
+  assert.doesNotMatch(JSON.stringify(messages), /\{\{/);
+
   // Filters and detail.
   const missing = await owner.request("GET", `${base}?missing=description&group=pipeline`);
   assert.ok(missing.entries.length && missing.entries.every((entry: any) => entry.missing.includes("description") && entry.group.kind === "pipeline"));

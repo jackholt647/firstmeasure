@@ -6847,22 +6847,13 @@
       smsText.value = String(messages.sms_text || ''); emailSubject.value = String(messages.email_subject || ''); emailBody.value = String(messages.email_body || '');
       Promise.resolve(window.FirstMateMessageEditor || window.FirstMateEmbeddableApps?.need('FirstMateMessageEditor')).then((library) => {
         if (!smsText.isConnected) return;
-        const portal = host.querySelector('#csApptConfirmPortal'), links = { confirm:`${location.origin}/v1/appointments/public/0123456789abcdef0123456789abcdef/app`, portal:`${location.origin}/p/0123456789abcdef` };
-        const words = (key, fallback) => window.PlatformLanguage?.text?.('message-editor', key, fallback) ?? fallback, visit = words('sample_visit', 'Roof inspection, Tuesday at 9:00 AM');
-        // A message without its link gets it at the end (appointments/service.ts): that is shown, and counted.
-        const added = (channel, body) => [!body.includes(links.confirm) && (channel === 'sms' ? links.confirm : `Confirm here: ${links.confirm}`), portal?.checked && !body.includes(links.portal) && `${channel === 'sms' ? 'Your project portal:' : 'You can see everything about your project here:'} ${links.portal}`].filter(Boolean).join(channel === 'sms' ? '\n' : '\n\n');
+        const portal = host.querySelector('#csApptConfirmPortal');
         const message = library.mount(host.querySelector('#csApptConfirmMessage'), {
-          tail:added,
-          channels:['sms', 'email'], fields:{ sms:{ body:smsText }, email:{ subject:emailSubject, body:emailBody } }, max:{ subject:998, body:20000 },
-          key:'appointment_confirmation', label:words('confirmation', 'Appointment confirmation'),
-          variables:['customer_first_name', 'customer_name', 'company_name', { key:'appointment_summary', sample:visit }, { key:'appointment_list', sample:visit }, { key:'confirm_link', sample:links.confirm }, { key:'portal_link', sample:() => portal?.checked ? links.portal : '' }]
+          ...library.places.confirmation({ portal:() => portal?.checked === true }),
+          channels:['sms', 'email'], fields:{ sms:{ body:smsText }, email:{ subject:emailSubject, body:emailBody } }
         });
         portal?.addEventListener('change', () => message.refresh());
-        const who = words('sample_technician', 'Jordan Lee'), arrival = words('sample_arrival', '9:30 AM');
-        library.mount(host.querySelector('#csApptOnMyWayMessage'), {
-          key:'appointment_on_my_way', channels:['sms'], fields:{ body:onMyWay }, max:{ body:20000 }, label:window.PlatformLanguage?.text?.('settings', 'on_my_way_text', '“I’m on my way” text') ?? '“I’m on my way” text',
-          variables:[{ key:'customer.name', as:'customer_name' }, { key:'technician.name', label:words('v_technician', 'Who is coming'), sample:who }, { key:'project.address', label:words('v_address', 'Address'), sample:'12 Oak Street' }, { key:'arrival.eta', label:words('v_arrival', 'Arrival time'), sample:arrival }]
-        });
+        library.mount(host.querySelector('#csApptOnMyWayMessage'), { ...library.places.onMyWay(), channels:['sms'], fields:{ body:onMyWay } });
       }).catch(() => showToast(window.PlatformLanguage?.text?.('message-editor', 'load_failed', 'The message could not be opened. Try again.') ?? 'The message could not be opened. Try again.', '', false));
 
       const syncModeRows = () => {

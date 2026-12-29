@@ -152,7 +152,9 @@ test("a decoder change never goes unnoticed: the decoded corpus is pinned by has
 });
 
 test("the write rule lives with the block kinds; the workflow kinds delegate to it", () => {
-  assert.deepEqual(listWorkflowItemKinds().map((kind) => kind.id).sort(), Object.keys(DOCUMENT_ITEM_WRITES).sort());
+  // `block` is a call script's own; no document offers it (GP-746).
+  assert.deepEqual([...listWorkflowItemKinds(), ...listWorkflowItemKinds("call_script")].map((kind) => kind.id).sort(), Object.keys(DOCUMENT_ITEM_WRITES).sort());
+  assert.deepEqual(listWorkflowItemKinds("call_script").map((kind) => kind.id), ["block"]);
   for (const [kind, target] of Object.entries(DOCUMENT_ITEM_WRITES)) {
     assert.equal(workflowItemKind(kind)!.writes, target, kind);
     for (const path of ["params.a", "outputs.b", "", "nope"]) assert.deepEqual(workflowItemKind(kind)!.validate_write(path), validateDocumentWrite(kind, path), `${kind} ${path}`);

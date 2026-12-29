@@ -77,7 +77,7 @@ html[data-fm-theme="dark"] .fmwm [data-node] input[data-title]:not(:hover,:focus
     const rule = exit.rule;
     if (!rule) return typeof exit.when === 'string' && exit.when ? exit.when.replace(/^\{\{\s*|\s*\}\}$/g, '') : L('several_rules', 'Several rules');
     const answer = graph.answers().find((entry) => entry.key === rule.key), option = answer?.options.find((entry) => entry.value === rule.value);
-    return `${answer?.label || rule.key.split('.').pop().replace(/_/g, ' ')} ${opName(rule.op)}${root.FMWorkflowGraph.needsValue(rule.op) ? ` ${option?.label || rule.value}` : ''}`;
+    return `${answer?.label || rule.key.split('.').pop().replace(/_/g, ' ')} ${opName(rule.op)}${root.FMWorkflowGraph.needsValue(rule.op) ? ` ${option?.label || (/^true$/i.test(rule.value) ? L('yes', 'Yes') : /^false$/i.test(rule.value) ? L('no', 'No') : rule.value)}` : ''}`;
   }
 
   /** Where each card goes: by how far it is from the start, in the order the branches leave, pages nothing reaches last. */

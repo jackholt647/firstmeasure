@@ -47,6 +47,9 @@
   "libraries/apps/comms/workspace.js": [
    "FMWorkflowEditor"
   ],
+  "libraries/apps/documents/studio.js": [
+   "FMPresentationEditorHost"
+  ],
   "libraries/platform-assistant/platform-assistant.js": [
    "FirstMateFlowEditor"
   ],
@@ -199,6 +202,7 @@
    "libraries/doc-editor/sample-previews.js"
   ],
   "libraries/doc-editor/firstmate-doc-editor.js": [
+   "libraries/editor-frame/editor-frame.js",
    "libraries/doc-editor/widget-tray.js",
    "libraries/doc-fields/variable-blocks.js",
    "libraries/doc-fields/doc-fields.js"
@@ -215,8 +219,8 @@
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
   "libraries/doc-workflow/firstmate-workflow-editor.js": [
-   "libraries/editor-frame/editor-frame.js",
-   "libraries/visual-editor/firstmate-visual-editor.js"
+   "libraries/flows/flow-editor.js",
+   "libraries/editor-frame/editor-frame.js"
   ],
   "libraries/flows/flow-editor.js": [
    "libraries/editor-frame/editor-frame.js"
@@ -230,6 +234,7 @@
   ]
  },
  "provides": {
+  "FMPresentationEditorHost": "libraries/apps/documents/presentation-editor.js",
   "FMWorkflowEditor": "libraries/doc-workflow/firstmate-workflow-editor.js",
   "FirstMateAutomations": "libraries/apps/automations/app.js",
   "FirstMateEditorFrame": "libraries/editor-frame/editor-frame.js",

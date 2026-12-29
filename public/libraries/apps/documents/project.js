@@ -6060,13 +6060,11 @@
     /** Open the workflow's presentation in the visual editor; saving publishes a new version for new proposals. */
     async function editPresentation(moduleId){
       if (!moduleId || !window.FMPresentationEditorHost) return;
-      const branding = objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding);
-      const sample = window.FMRoofingPresentation;
+      const customer = cleanText(objectValue(project().customer).name);
       try {
         const result = objectValue(await window.FMPresentationEditorHost.open({
           orgId: orgId(), moduleId,
-          scope: { org: { name: firstText(branding.name, window.__APP?.orgName, window.Portal?.cfg?.orgName), logo_url: firstText(branding.logo_url, branding.logoUrl, objectValue(branding.logo).url) }, customer: { name: firstText(objectValue(project().customer).name, 'your customer') } },
-          ...(sample ? { sampleState: sample.priceSample(sample.sampleState()), priceSample: sample.priceSample } : {})
+          ...(customer ? { scope: { customer: { name: customer } } } : {})
         }));
         if (result.saved) showToast('Presentation', 'Saved. New proposals use this version.', true);
       } catch (error) { showToast('Presentation', errorMessage(error, 'The presentation editor could not be opened.'), false); }

@@ -1,5 +1,5 @@
 // Thumbnails of what the Template Studio lists (docs/architecture/document-thumbnails.md): document themes, document
-// templates and the designed documents in folders such as Marketing. One store, one queue, one route; a kind only
+// templates, the designed documents in folders such as Marketing and presentations. One store, one queue, one route; a kind only
 // says what its picture is drawn from and how (KINDS below). A workflow has an icon instead (workflows/icon.ts).
 //
 // One row per item in `document_thumbnails`, id `<kind>_<item id>`: what the assistant chose to show (`choice`), how
@@ -11,7 +11,7 @@
 // `key` names one picture: it is in the picture's address, so a browser keeps a picture until there is another.
 
 import { createHash } from "node:crypto";
-import { asObject, cleanText, type JsonObject } from "../agents/util.js";
+import { asArray, asObject, cleanText, type JsonObject } from "../agents/util.js";
 import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import { publishRealtimeEvent } from "../platform/realtime.js";
@@ -26,12 +26,17 @@ import { builtinPreviews, sampledWidgetData, sampleParams } from "./widgets/samp
 
 const COLLECTION = "document_thumbnails";
 /** Raise a kind's number when its pictures should all be drawn again (the renderer or the sample job changed). */
-const DRAWING: Record<ThumbnailKind, number> = { theme: 1, template: 2, item: 2 };
+const DRAWING: Record<ThumbnailKind, number> = { theme: 1, template: 2, item: 2, presentation: 1 };
 /** Open lists follow this topic: `{ kind, id, draft, thumbnail }` of a picture that was drawn. */
 export const THUMBNAILS_TOPIC = "documents.thumbnails";
 
-export const THUMBNAIL_KINDS = ["theme", "template", "item"] as const;
+export const THUMBNAIL_KINDS = ["theme", "template", "item", "presentation"] as const;
 export type ThumbnailKind = typeof THUMBNAIL_KINDS[number];
+/** Kinds whose unpublished draft has a picture of its own. */
+export const hasDraftThumbnail = (kind: ThumbnailKind) => kind === "template" || kind === "presentation";
+/** One of FirstMate's decks (`presentation_deck`), drawn for the company as a presentation is: an item beside the organization's own. */
+const LIBRARY_DECK = "library-deck-";
+export const libraryDeckItem = (deckId: string) => `${LIBRARY_DECK}${deckId}`;
 /** What a thumbnail shows: a theme's page design, a template's or document's page. */
 export type ThumbnailChoice = { design?: string; page?: number };
 /** `page` is a sheet of paper, shown whole; `screen` fills the card from its top. `key` is empty until it is drawn. */
@@ -139,6 +144,32 @@ const KINDS: Record<ThumbnailKind, Kind> = {
       const { listDocumentFolders } = await import("./storage.js");
       return (await Promise.all((await listDocumentFolders(orgId)).map((folder) => listDocumentFolderItems(orgId, cleanText(folder.id))))).flat();
     }
+  },
+  // A presentation module's first slide (modules/presentation-library.ts), with the company in it and nobody's estimate.
+  presentation: {
+    fit: "page",
+    rowStamp: (row, draft) => draft ? filled(asObject(row.draft).layout) ? asObject(row.draft).saved_at : null : cleanText(row.version) || null,
+    async read(orgId, id, draft, choice) {
+      let row: JsonObject, layout: JsonObject;
+      if (id.startsWith(LIBRARY_DECK)) {
+        const deck = (await import("../config-library/library.js")).libraryEntry<JsonObject>("presentation_deck", id.slice(LIBRARY_DECK.length));
+        if (!deck || draft) return null;
+        row = { version: deck.sha256 }; layout = asObject(deck.data.layout);
+      } else {
+        const { module, published } = await (await import("./modules/presentation-editing.js")).loadPresentation(orgId, id);
+        row = module; layout = asObject(draft ? asObject(module.draft).layout : published.renderer);
+      }
+      const stamp = KINDS.presentation.rowStamp(row, draft), pages = asArray(layout.pages);
+      const slide = pages[Math.max(1, Math.round(Number(choice.page) || 1)) - 1] || pages[0];
+      return stamp && slide ? { stamp, content: async () => {
+        const drawn = await (await import("./modules/presentation-picture.js")).presentationPagesInput(orgId, { ...layout, pages: [slide] });
+        return { depends: [drawn.input.resolved_definition, drawn.input.theme, drawn.input.themeContext], draw: () => pageOf(drawn, cleanText(row.name), 1) };
+      } } : null;
+    },
+    rows: async (orgId) => {
+      const { MODULES, records } = await import("./modules/storage.js");
+      return (await records(orgId, MODULES)).filter((module) => module.kind === "presentation" && module.status !== "archived");
+    }
   }
 };
 
@@ -177,7 +208,7 @@ async function patchRow(orgId: string, kind: ThumbnailKind, id: string, patch: J
 const view = (kind: ThumbnailKind, row: JsonObject, draft: boolean, pending: boolean): Thumbnail => ({ key: cleanText(row[`${part(draft)}key`]), fit: KINDS[kind].fit, pending });
 
 /**
- * List rows with `thumbnail` (and, with `drafts`, `draft_thumbnail` for a template with an unpublished draft). What is
+ * List rows with `thumbnail` (and, with `drafts`, `draft_thumbnail` for a template or presentation with an unpublished draft). What is
  * missing or out of date is queued and announced when it is drawn; meanwhile the last picture stays.
  */
 export async function withThumbnails<T extends JsonObject>(orgId: string, kind: ThumbnailKind, rows: T[], options: { drafts?: boolean } = {}): Promise<Array<T & { thumbnail: Thumbnail | null; draft_thumbnail?: Thumbnail }>> {
@@ -194,7 +225,7 @@ export async function withThumbnails<T extends JsonObject>(orgId: string, kind: 
     return view(kind, saved, draft, stale && enqueue(orgId, kind, id, draft));
   };
   return rows.map((row) => {
-    const draft = options.drafts && kind === "template" ? one(row, true) : null;
+    const draft = options.drafts && hasDraftThumbnail(kind) ? one(row, true) : null;
     return { ...row, thumbnail: one(row, false), ...(draft ? { draft_thumbnail: draft } : {}) };
   });
 }
@@ -279,7 +310,7 @@ function later(name: string, waitMs: number, work: () => void) {
 }
 /** Something was saved: its pictures are drawn again once the changes pause (a color being dragged saves many times). */
 export function scheduleThumbnail(orgId: string, kind: ThumbnailKind, id: string, waitMs = 1500) {
-  if (on()) later(`${orgId}:${kind}:${id}`, waitMs, () => { for (const draft of kind === "template" ? [true, false] : [false]) enqueue(orgId, kind, id, draft, true); });
+  if (on()) later(`${orgId}:${kind}:${id}`, waitMs, () => { for (const draft of hasDraftThumbnail(kind) ? [true, false] : [false]) enqueue(orgId, kind, id, draft, true); });
 }
 /** A theme was published or the brand changed: the pictures there already are catch up. A list never opened draws nothing. */
 export function scheduleOrganizationThumbnails(orgId: string, waitMs = 3000) {
@@ -321,7 +352,7 @@ export async function drawTemplateVersion(orgId: string, id: string, version: nu
 
 // ---- choosing what one shows --------------------------------------------------------------------------------------
 
-const CHOOSE_CAPABILITY: Record<ThumbnailKind, string> = { theme: DOCUMENT_CAPABILITIES.themeAuthoring, template: DOCUMENT_CAPABILITIES.studio, item: DOCUMENT_CAPABILITIES.studio };
+const CHOOSE_CAPABILITY: Record<ThumbnailKind, string> = { theme: DOCUMENT_CAPABILITIES.themeAuthoring, template: DOCUMENT_CAPABILITIES.studio, item: DOCUMENT_CAPABILITIES.studio, presentation: DOCUMENT_CAPABILITIES.studio };
 /** Whether someone may see this kind's unpublished work and choose its pictures: the same as editing it. */
 export const mayEditThumbnail = async (ctx: PlatformAuthContext, kind: ThumbnailKind) => hasPermission(ctx, "manage_company_settings") && await can(ctx, CHOOSE_CAPABILITY[kind]).catch(() => false);
 
@@ -333,9 +364,9 @@ export async function setThumbnail(ctx: PlatformAuthContext, kind: ThumbnailKind
   const row = await readRow(ctx.orgId, kind, id), before = asObject(row.choice) as ThumbnailChoice;
   const choice: ThumbnailChoice = { ...before };
   if (kind === "theme" && change.design && (DESIGN_NAMES as readonly string[]).includes(change.design)) choice.design = change.design;
-  if ((kind === "template" || kind === "item") && Number(change.page) >= 1) choice.page = Math.round(Number(change.page));
+  if (kind !== "theme" && Number(change.page) >= 1) choice.page = Math.round(Number(change.page));
   if (change.redraw || JSON.stringify(choice) !== JSON.stringify(before)) await patchRow(ctx.orgId, kind, id, { choice, take: (Number(row.take) || 0) + (change.redraw ? 1 : 0) });
-  const drafted = kind === "template" ? await drawNow(ctx.orgId, kind, id, true) : false;
+  const drafted = hasDraftThumbnail(kind) ? await drawNow(ctx.orgId, kind, id, true) : false;
   return { ...choice, drawn: await drawNow(ctx.orgId, kind, id, false) || drafted };
 }
 

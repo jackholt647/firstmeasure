@@ -76,6 +76,20 @@ test("the workflow agent reads and writes the open workflow as its draft, only i
   assert.deepEqual(await tool("workflow_rename").execute(inWorkspace, { name: "Roof proposal with signing" }), { ok: true, name: "Roof proposal with signing" });
   assert.equal((await store.readDocumentWorkflow(orgId, id) as Json).name, "Roof proposal with signing");
 
+  // Words, a picture and how it is shown are changed the same way (GP-746); what only a call can do is refused.
+  const change = (changes: Json[]) => tool("workflow_change").execute(inWorkspace, { changes }) as Promise<Json>, page1 = (await tool("workflow_read").execute(inWorkspace, {}) as Json).pages[0];
+  const added = await change([{ op: "add", before: page1.sections[0].lines[0].id, lines: [{ say: "Walk the roof first.", heading: "Before you start" }, { picture: "https://example.com/roof.png", width: "half" }] }, { op: "set_layout", layout: "long" }]);
+  assert.equal(added.ok, true, JSON.stringify(added));
+  const now = await tool("workflow_read").execute(inWorkspace, { detail: "full" }) as Json;
+  assert.deepEqual([now.layout, now.pages[0].sections[0].lines.map(({ id: _id, ...line }: Json) => line)], ["long", [{ say: "Walk the roof first.", heading: "Before you start" }, { picture: "https://example.com/roof.png", width: "half" }, { kind: "text", writes: "params.scope", label: "What does the job cover?" }]]);
+  assert.equal(now.definition.steps[0].sections[0].items[0].kind, "say");
+  assert.match(await flow.workflowContext(ctx, id), /as one long page.*heading "Before you start" over "Walk the roof first\."/s);
+  assert.match(JSON.stringify(await change([{ op: "add", page: page1.id, do: "work.createTodo.v1", input: { title: "x" } }])), /Only a call script/);
+  assert.match(JSON.stringify((await change([{ op: "add", page: "st_sign", note: "Ours" }, { op: "set_page", page: "st_sign", values: { audience: ["customer"] } }])).errors), /for your team only/);
+  const doing = { ...now.definition, steps: [{ id: "a", title: "First", items: [{ kind: "block", block: { kind: "action", automation: "work.createTodo.v1" } }] }] };
+  assert.match(JSON.stringify((await tool("workflow_write").execute(inWorkspace, { definition: JSON.stringify(doing) }) as Json).errors), /only a call script can/);
+  await assert.rejects((await import("../documents/workflows/publish.js")).publishWorkflow(ctx, id, { definition: doing, expected_version: 1 }), /only a call script can/);
+
   // A call script is not a document workflow: it has its own workspace.
   const script = await store.createDocumentWorkflow(orgId, { purpose: "call_script", name: "First call", definition }, ctx) as Json;
   await assert.rejects(flow.readWorkflowForEditing(orgId, String(script.id)));

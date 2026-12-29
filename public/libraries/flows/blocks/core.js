@@ -30,7 +30,13 @@
     }
   });
 
-  const fieldCss = `.fmf-field{display:flex;flex-direction:column;gap:6px}
+  /** What an answer shows besides its words (its icon, a line under it, its picture): only the styles that have room draw it. */
+  const more = (option) => option.icon || option.description || option.image;
+  const inner = (option, esc) => !more(option) ? esc(option.label) : `${option.image ? `<img class="fmf-option-x" src="${esc(option.image)}" alt="" loading="lazy">` : option.icon ? `<i class="fas ${esc(option.icon)} fmf-option-x" aria-hidden="true"></i>` : ''}<span class="fmf-option-l">${esc(option.label)}${option.description ? `<small class="fmf-option-x">${esc(option.description)}</small>` : ''}</span>`;
+  const about = (block, esc) => block.description ? `<span class="fmf-about">${esc(block.description)}</span>` : '';
+  const look = (block) => ['cards', 'list'].includes(block.display) ? ` data-look="${block.display}"` : '';
+  const fieldCss = `.fmf-option-x,.fmf-about{display:none}
+.fmf-field{display:flex;flex-direction:column;gap:6px}
 .fmf-field>label,.fmf-field>.fmf-label{font-weight:800;font-size:13px;color:#344054}
 .fmf-field input,.fmf-field textarea,.fmf-field select{font:inherit;font-size:14px;border:1px solid #d0d5dd;border-radius:10px;padding:9px 11px;color:#101828;background:#fff;outline:none;min-width:0}
 .fmf-field textarea{min-height:76px;resize:vertical}
@@ -48,11 +54,13 @@
       const id = `fmf_${block.key}_${Math.random().toString(36).slice(2, 7)}`;
       const options = block.input === 'yes_no' ? [{ id: 'yes', label: L('yes', 'Yes') }, { id: 'no', label: L('no', 'No') }] : (block.options || []);
       const pick = block.input === 'select' || block.input === 'multi' || block.input === 'yes_no';
-      if (pick) {
+      const drop = block.input === 'select' && block.display === 'dropdown';
+      if (drop) el.innerHTML = `<div class="fmf-field" data-block="${esc(block.id)}"><label for="${id}">${esc(block.label)}${block.required ? ' <span aria-hidden="true" style="color:#b42318">*</span>' : ''}</label>${about(block, esc)}<select id="${id}" data-key="${esc(block.key)}"><option value="">${esc(block.placeholder || L('choose', 'Choose…'))}</option>${options.map((option) => `<option value="${esc(option.id)}" ${value === option.id ? 'selected' : ''}>${esc(option.label)}</option>`).join('')}</select></div>`;
+      else if (pick) {
         const picked = (option) => block.input === 'multi' ? Array.isArray(value) && value.includes(option.id) : block.input === 'yes_no' ? (value === true ? 'yes' : value === false ? 'no' : '') === option.id : value === option.id;
-        el.innerHTML = `<div class="fmf-field" data-block="${esc(block.id)}"><span class="fmf-label">${esc(block.label)}</span><div class="fmf-options">${options.map((option) => `<button type="button" class="fmf-option" data-key="${esc(block.key)}" data-value="${esc(option.id)}" data-multi="${block.input === 'multi'}" aria-pressed="${picked(option)}">${esc(option.label)}</button>`).join('')}</div></div>`;
+        el.innerHTML = `<div class="fmf-field" data-block="${esc(block.id)}"><span class="fmf-label">${esc(block.label)}</span>${about(block, esc)}<div class="fmf-options"${look(block)}>${options.map((option) => `<button type="button" class="fmf-option" data-key="${esc(block.key)}" data-value="${esc(option.id)}" data-multi="${block.input === 'multi'}" aria-pressed="${picked(option)}">${inner(option, esc)}</button>`).join('')}</div></div>`;
       } else {
-        const label = `<label for="${id}">${esc(block.label)}${block.required ? ' <span aria-hidden="true" style="color:#b42318">*</span>' : ''}</label>`;
+        const label = `<label for="${id}">${esc(block.label)}${block.required ? ' <span aria-hidden="true" style="color:#b42318">*</span>' : ''}</label>${about(block, esc)}`;
         const attrs = `id="${id}" data-key="${esc(block.key)}" data-input="${esc(block.input)}" placeholder="${esc(block.placeholder || '')}"`;
         if (block.input === 'paragraph' || block.input === 'address') el.innerHTML = `<div class="fmf-field" data-block="${esc(block.id)}">${label}<textarea ${attrs} rows="${block.input === 'address' ? 2 : 3}">${esc(value ?? '')}</textarea></div>`;
         else {
@@ -69,9 +77,13 @@
         ctx.change();
       };
       const onKey = (event) => { if (event.key === 'Enter' && event.target.matches('input')) { event.preventDefault(); ctx.advance(); } };
+      // As it is typed, not when the field is left: leaving it is often the press on Next, and redrawing the footer then loses that press.
+      const onPick = () => ctx.change();
       el.addEventListener('click', onClick);
       el.addEventListener('keydown', onKey);
+      el.addEventListener('input', onPick);
       const read = () => {
+        if (drop) return el.querySelector('select').value || undefined;
         if (pick) {
           const on = [...el.querySelectorAll('.fmf-option[aria-pressed="true"]')].map((button) => button.dataset.value);
           if (block.input === 'multi') return on;
@@ -82,7 +94,7 @@
       };
       return {
         valid: () => !block.required || read() !== undefined, hint: () => '', summary: () => { const v = read(); return Array.isArray(v) ? v.join(', ') : v === undefined ? '' : String(v); },
-        value: read, destroy(){ el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKey); }
+        value: read, destroy(){ el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKey); el.removeEventListener('input', onPick); }
       };
     }
   });
@@ -136,8 +148,8 @@
       const tiles = block.display === 'tiles';
       el.innerHTML = tiles
         ? `<div class="fmf-tiles" data-block="${esc(block.id)}">${block.label ? `<span class="fmf-label">${esc(block.label)}</span>` : ''}<div class="gxs-choices" role="radiogroup" style="--gxs-n:${block.options.length}">${block.options.map((option) => `<button type="button" class="gxs-choice fmf-option" role="radio" data-key="${esc(block.key)}" data-value="${esc(option.id)}" aria-pressed="${value === option.id}" aria-checked="${value === option.id}">${option.icon ? `<span class="gxs-choice-icon"><i class="fas ${esc(option.icon)}" aria-hidden="true"></i></span>` : ''}<span class="gxs-choice-text"><strong>${esc(option.label)}</strong>${option.description ? `<small>${esc(option.description)}</small>` : ''}</span><span class="gxs-choice-tick" aria-hidden="true"><i class="fas fa-check"></i></span></button>`).join('')}</div></div>`
-        : `<div class="fmf-field fmf-choice" data-block="${esc(block.id)}"><span class="fmf-label">${esc(block.label)}</span>
-          <div class="fmf-options" role="radiogroup">${block.options.map((option) => `<button type="button" class="fmf-option" role="radio" data-key="${esc(block.key)}" data-value="${esc(option.id)}" aria-pressed="${value === option.id}" aria-checked="${value === option.id}">${esc(option.label)}</button>`).join('')}</div></div>`;
+        : `<div class="fmf-field fmf-choice" data-block="${esc(block.id)}"><span class="fmf-label">${esc(block.label)}</span>${about(block, esc)}
+          <div class="fmf-options"${look(block)} role="radiogroup">${block.options.map((option) => `<button type="button" class="fmf-option" role="radio" data-key="${esc(block.key)}" data-value="${esc(option.id)}" aria-pressed="${value === option.id}" aria-checked="${value === option.id}">${inner(option, esc)}</button>`).join('')}</div></div>`;
       const onClick = (event) => {
         const option = event.target.closest('.fmf-option');
         if (!option || !el.contains(option)) return;

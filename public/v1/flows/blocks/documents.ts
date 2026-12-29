@@ -16,13 +16,16 @@ import { envelope, id, registerBlockKind, type AnyBlock, type Audience, type Blo
  */
 export type DocumentWriteTarget = "params" | "outputs" | "any" | "none";
 
-/** The 21 stored workflow item kinds and the contract side each may write. */
+/** The stored workflow item kinds and the contract side each may write. The last line is what is only shown (GP-746). */
 export const DOCUMENT_ITEM_WRITES: Record<string, DocumentWriteTarget> = {
   text: "any", currency: "any", number: "any", percent: "any", select: "any", multi_select: "any", boolean: "any", date: "any",
   measurements: "params", media_picker: "any", piece_picker: "params", piece_select: "params", line_items_review: "params",
   choice_group: "outputs", content_blocks: "params", line_item_editor: "params", payment_schedule: "params",
-  review: "none", generate_document: "outputs", signature: "outputs", payment: "outputs"
+  review: "none", generate_document: "outputs", signature: "outputs", payment: "outputs",
+  say: "none", note: "none", heading: "none", image: "none", divider: "none", widget: "any", block: "none"
 };
+/** Kinds that may write and need not: a widget is shown whether or not somebody picks something in it. */
+const WRITES_IF_ASKED = new Set(["widget"]);
 
 /** `writes` paths address the document contract: params.* or outputs.* */
 export const DOCUMENT_WRITE_PATH = /^(params|outputs)\.[A-Za-z0-9_]+(?:[.[][^\s]*)?$/;
@@ -31,7 +34,7 @@ export const DOCUMENT_WRITE_PATH = /^(params|outputs)\.[A-Za-z0-9_]+(?:[.[][^\s]
 export function validateDocumentWrite(kind: string, path: string, target: DocumentWriteTarget = DOCUMENT_ITEM_WRITES[kind] || "any"): { ok: boolean; reason?: string } {
   const cleaned = String(path || "").trim();
   if (target === "none") return cleaned ? { ok: false, reason: `'${kind}' items do not write the contract; remove writes.` } : { ok: true };
-  if (!cleaned) return { ok: false, reason: `'${kind}' items require a writes path.` };
+  if (!cleaned) return WRITES_IF_ASKED.has(kind) ? { ok: true } : { ok: false, reason: `'${kind}' items require a writes path.` };
   if (!DOCUMENT_WRITE_PATH.test(cleaned)) return { ok: false, reason: `writes must be a params.* or outputs.* path (got '${cleaned}').` };
   if (target === "params" && !cleaned.startsWith("params.")) return { ok: false, reason: `'${kind}' items may only write params.* paths.` };
   if (target === "outputs" && !cleaned.startsWith("outputs.")) return { ok: false, reason: `'${kind}' items may only write outputs.* paths.` };
@@ -72,6 +75,8 @@ export const DOCUMENT_BLOCK_KINDS = KINDS.map((entry) => entry.kind);
 export const DOCUMENT_KIND_TO_BLOCK: Record<string, string> = {
   text: "ask", currency: "ask", number: "ask", percent: "ask", select: "ask", multi_select: "ask", boolean: "ask", date: "ask",
   choice_group: "choice", generate_document: "action", piece_picker: "piece_select", media_picker: "media",
+  // What is only shown. A line across the page says nothing, and neither does a call script's block, which no document plays.
+  say: "say", heading: "say", image: "say", divider: "say", block: "say", note: "note", widget: "widget",
   ...Object.fromEntries(KINDS.filter((entry) => entry.stored === entry.kind).map((entry) => [entry.kind, entry.kind]))
 };
 /** The `ask` input a stored primitive kind is. */
