@@ -1936,7 +1936,8 @@
     "calls_outcome_callback": "Call back",
     "calls_outcome_wrong_number": "Wrong number",
     "calls_outcome_do_not_call": "Do not call",
-    "calls_outcome_failed": "Didn’t connect"
+    "calls_outcome_failed": "Didn’t connect",
+    "kit_they_agreed": "They agreed"
   },
   "contacts": {
     "m_bdd2018a2c9640": {

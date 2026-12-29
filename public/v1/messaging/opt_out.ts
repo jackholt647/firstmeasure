@@ -46,9 +46,17 @@ export function inboundSmsKeyword(textValue: unknown, autoresponseType: unknown 
   return START_KEYWORDS.has(said) ? "START" : HELP_KEYWORDS.has(said) ? "HELP" : "";
 }
 
-/** Records what an inbound STOP or START means and stops what was waiting to go to that number. */
+/** Records what an inbound text means for texting that number: STOP, START, or a first text, which may be answered. */
 export async function applyInboundKeyword(input: { organization_id: string; phone_number: string; keyword: SmsKeyword; text: unknown; event_id: string; occurred_at: string; provider: string }) {
   const { organization_id, phone_number, keyword, event_id, occurred_at, provider } = input;
+  // Someone who texts the business first agreed to be answered. What is already recorded about a number is left alone.
+  if (!keyword) {
+    if (phone_number && !(await readSmsConsent(organization_id, phone_number))) await upsertSmsConsent({
+      organization_id, phone_number, status: "opted_in", source: "inbound_message", consent_id: `${provider}_${event_id}`, occurred_at,
+      evidence: { provider_event_id: event_id, text: clean(input.text).slice(0, 200), purposes: ["customer_care"] }
+    });
+    return;
+  }
   if (keyword !== "STOP" && keyword !== "START") return;
   const evidence = { provider_event_id: event_id, keyword, text: clean(input.text).slice(0, 200) };
   if (keyword === "START") {

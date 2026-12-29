@@ -49,7 +49,7 @@ export function conversation(id, channel, { name = '', address = '', messages = 
 function createServer({ conversations = [], calls = [], contacts = [], upcoming = [], chat = null, views = VIEWS } = {}){
   const holds = [];
   const server = {
-    conversations, calls, contacts, upcoming, chat, sent:[],
+    conversations, calls, contacts, upcoming, chat, sent:[], unagreed:new Set(),
     /** Holds the next request `METHOD path` that matches; answer it with release() (as the server would), or fail(message). */
     hold(match){
       let settle;
@@ -105,7 +105,11 @@ function createServer({ conversations = [], calls = [], contacts = [], upcoming 
     if (head === 'upcoming') return { ok:true, messages:server.upcoming };
     if (head === 'settings') return { ok:true, settings:{} };
     if (head === 'search') return { ok:true, results:[] };
-    if (head === 'sms' && id === 'status') return { ok:true, sms_status:{ state:'ok' } };
+    if (head === 'sms' && id === 'status') {
+      const numbers = (query.get('phone_numbers') || '').split(','), missing = numbers.filter((number) => server.unagreed.has(number));
+      return { ok:true, sms_status:{ state:missing.length ? 'no_consent' : 'ok' }, numbers:numbers.map((number) => ({ phone_number:number, sms_status:{ state:server.unagreed.has(number) ? 'no_consent' : 'ok' } })) };
+    }
+    if (head === 'sms' && id === 'consents') { server.unagreed.delete(body.phone_number); server.conversations.forEach((item) => { if (item.metadata?.remote_address === body.phone_number) item.sms_status = { state:'ok' }; }); return { ok:true, consent:{ status:'opted_in' } }; }
     return { ok:true };
   };
   server.route = async (route) => {

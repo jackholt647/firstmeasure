@@ -174,8 +174,8 @@ a.ck-file:hover{border-color:var(--ck-line-2);background:var(--ck-hover)}
 .ck-mail-at button{pointer-events:auto}
 .ck-mail-fold,.ck-fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .22s var(--ck-ease)}
 .ck-mail-fold>div,.ck-fold>div{min-height:0;overflow:hidden;visibility:hidden;transition:visibility 0s .22s}
-.ck-mail.open>.ck-mail-fold,.is-email>.ck-new-fields>.ck-fold,.has-cc .ck-fold .ck-fold{grid-template-rows:1fr}
-.ck-mail.open>.ck-mail-fold>div,.is-email>.ck-new-fields>.ck-fold>div,.has-cc .ck-fold .ck-fold>div{visibility:visible;transition:visibility 0s}
+.ck-mail.open>.ck-mail-fold,.is-email>.ck-new-fields>.ck-fold,.has-cc .ck-fold .ck-fold,.is-unagreed>.ck-fold[data-consent]{grid-template-rows:1fr}
+.ck-mail.open>.ck-mail-fold>div,.is-email>.ck-new-fields>.ck-fold>div,.has-cc .ck-fold .ck-fold>div,.is-unagreed>.ck-fold[data-consent]>div{visibility:visible;transition:visibility 0s}
 .ck-mail-body{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:820px;padding:0 0 16px 40px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 .ck[data-size=small] .ck-mail-body{padding-left:0}
 .ck-rich{white-space:normal}
@@ -192,8 +192,9 @@ a.ck-file:hover{border-color:var(--ck-line-2);background:var(--ck-hover)}
 .ck-solo-setup{margin:auto 12px}
 .ck-closed{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:6px 12px;border-radius:12px;background:var(--ck-soft);color:var(--ck-text-2);font-size:13px;font-weight:600}
 .ck-closed>i{color:var(--ck-muted)}
-.ck-closed[data-state=opted_out],.ck-closed[data-state=no_consent]{background:var(--ck-danger-soft);color:var(--ck-danger)}
-.ck-closed[data-state=opted_out]>i,.ck-closed[data-state=no_consent]>i{color:inherit}
+.ck-closed[data-state=opted_out]{background:var(--ck-danger-soft);color:var(--ck-danger)}
+.ck-fold[data-consent] .ck-closed{margin:10px 12px 0}
+.ck-closed[data-state=opted_out]>i{color:inherit}
 .ck-composer{position:relative;display:flex;flex-direction:column;border:1px solid var(--ck-line-2);border-radius:14px;background:var(--ck-surface);transition:border-color .14s,box-shadow .14s,background .14s}
 .ck-composer:focus-within{border-color:color-mix(in srgb,var(--ck-brand) 55%,var(--ck-line-2));box-shadow:0 0 0 3px color-mix(in srgb,var(--ck-brand) 10%,transparent)}
 .ck-composer.is-note{background:var(--ck-warning-soft)}

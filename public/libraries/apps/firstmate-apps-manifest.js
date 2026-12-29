@@ -415,7 +415,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../comms-api/comms-api.js', '20261228-gp745'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('comms/communications-ui.js', '20261228-gp745'), versionedBundle('comms/phone-tray.js', '20261221-gp694'), versionedBundle('comms/calling-runtime.js', '20261228-gp745'), versionedBundle('comms/phone-modal.js', '20261207-gp583'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('comms/workspace.js', '20261228-gp745'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261228-gp745')]
+      bundles: [versionedBundle('../comms-api/comms-api.js', '20261228-gp745b'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('comms/communications-ui.js', '20261228-gp745'), versionedBundle('comms/phone-tray.js', '20261221-gp694'), versionedBundle('comms/calling-runtime.js', '20261228-gp745'), versionedBundle('comms/phone-modal.js', '20261207-gp583'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('comms/workspace.js', '20261228-gp745'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261228-gp745')]
     },
     {
       id: 'project.measurements',
@@ -645,7 +645,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'chat',
       bundles: [
-        versionedBundle('../comms-api/comms-api.js', '20261228-gp745'),
+        versionedBundle('../comms-api/comms-api.js', '20261228-gp745b'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('comms/communications-ui.js', '20261228-gp745'),

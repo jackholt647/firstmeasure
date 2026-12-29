@@ -719,7 +719,7 @@ export async function simulateInboundCommunication(organizationId: string, input
   if (cleanText(input.conversation_id)) (await readConversationRecord(organizationId, cleanText(input.conversation_id)));
   const content = asObject(input.content);
   const keyword = channel === "sms" ? inboundSmsKeyword(content.text) : "";
-  if (keyword) await applyInboundKeyword({ organization_id: organizationId, phone_number: fromAddress, keyword, text: content.text, event_id: randomUUID(), occurred_at: new Date().toISOString(), provider: "simulation" });
+  if (channel === "sms") await applyInboundKeyword({ organization_id: organizationId, phone_number: fromAddress, keyword, text: content.text, event_id: randomUUID(), occurred_at: new Date().toISOString(), provider: "simulation" });
   const created = (await createMessageRecord({
     organization_id: organizationId,
     branch_id: cleanText(ctx?.branchId || "default") || "default",

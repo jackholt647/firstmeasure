@@ -143,6 +143,25 @@ test("a group text carries the line when anyone in it has not been told, and goe
   assert.deepEqual(row.sms_status.opted_out_numbers, [also]);
 });
 
+test("a customer who texts first may be answered; HELP, a STOP before it, and what is on record are left alone", async () => {
+  const first = phone(), asked = phone(), stopped = phone(), care = ["customer_care"];
+  const purposes = async (number: string) => (await owner.status(number)).numbers[0].sms_purposes;
+  assert.equal((await owner.status(first)).sms_status.state, "no_consent");
+  await owner.inbound(first, "Hi, can you look at a leak?");
+  assert.equal((await owner.status(first)).sms_status.state, "ok");
+  assert.deepEqual(await purposes(first), care, "to be answered, not for marketing");
+
+  await owner.inbound(asked, "HELP");
+  assert.equal((await owner.status(asked)).sms_status.state, "no_consent");
+
+  await owner.inbound(stopped, "STOP");
+  await owner.inbound(stopped, "Actually, one question");
+  assert.equal((await owner.status(stopped)).sms_status.state, "opted_out", "only START brings them back");
+  await owner.inbound(first, "STOP");
+  await owner.inbound(first, "Thanks");
+  assert.equal((await owner.status(first)).sms_status.state, "opted_out");
+});
+
 test("STOP refuses every way of texting, shows, and only START undoes it", async () => {
   const to = phone(), projectId = await project(to, "casey@example.test"), store = await import("../messaging/communications_storage.js");
   const { sendProjectSms, simulateProjectInbound } = await import("../comms/service.js");
