@@ -978,9 +978,10 @@ export async function recurringMoneySummary(orgId: string, projectId: string) {
       revenue_to_date_cents: collected,
       expenses_to_date_cents: paidExpenses,
       projected_expenses_cents: expenseTotal,
-      profit_to_date_cents: collected - paidExpenses,
+      // Without a cost there is no profit to tell.
+      profit_to_date_cents: seriesPayables.length ? collected - paidExpenses : null,
       total_contract_value_cents: finite ? plannedRevenue : null,
-      forecast_profit_cents: finite ? plannedRevenue - plannedExpense : null
+      forecast_profit_cents: finite && expenses.enabled === true ? plannedRevenue - plannedExpense : null
     };
   });
   return { series: seriesSummary, past_instances: relatedOccurrences.filter((item) => cleanText(item.starts_at) < nowIso()).length, total_instances: relatedOccurrences.length, next_occurrence: next, billed_to_date_cents: billedToDate, revenue_to_date_cents: revenueToDate, expenses_to_date_cents: expenseToDate, profit_to_date_cents: revenueToDate - expenseToDate };

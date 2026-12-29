@@ -128,6 +128,8 @@ export async function reconcileObligationRecognition(orgId: string, projectId: s
     let amountCents = cents(obligation.amount_cents);
     if (expression) {
       if (!summary) summary = await projectMoneySummary(orgId, projectId);
+      // Costs nobody entered are not zero: the amount waits until they are known.
+      if (["expenses_to_date_cents", "actual_expenses_cents", "projected_expenses_cents", "forecast_expenses_cents"].some((key) => expression.includes(key) && summary![key] === null)) continue;
       amountCents = resolveObligationExpression(expression, summary, obligation);
       if (amountCents <= 0) continue;
     }

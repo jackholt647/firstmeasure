@@ -336,6 +336,36 @@ export type EnsureScheduleInput = {
 };
 
 /**
+ * What a schedule leaves behind when its source is signed again. An amount on an invoice the customer has stays with it:
+ * its cents are returned, to be taken off the new schedule. The others are void, and what was paid on them is free to pay
+ * the new ones. One with a credit on it stays as well, since the credit names it.
+ */
+async function settleReplacedAmounts(orgId: string, projectId: string, scheduleIds: Set<string>) {
+  if (!scheduleIds.size) return 0;
+  const [obligations, invoices, allocations] = await Promise.all([
+    listProjectObligations(orgId, projectId, { skipFlag: true }),
+    listDocuments(orgId, PAYMENT_INVOICE_COLLECTION).then((docs) => docs.map(documentView)),
+    listDocuments(orgId, PAYMENT_ALLOCATION_COLLECTION).then((docs) => docs.map(documentView))
+  ]);
+  const billed = new Set(invoices.filter((invoice) => cleanText(invoice.status) !== "void").flatMap((invoice) => asArray(invoice.obligation_ids).map(cleanText)));
+  let kept = 0;
+  for (const obligation of obligations.filter((item) => scheduleIds.has(cleanText(item.schedule_id)) && cleanText(item.status) !== "void")) {
+    const id = cleanText(obligation.id), amount = Math.round(Number(obligation.amount_cents || 0));
+    const paid = allocations.filter((row) => cleanText(row.obligation_id) === id && !["void", "reversed"].includes(cleanText(row.status).toLowerCase()));
+    const credited = Math.round(Number(obligation.allocated_cents || 0)) > paid.reduce((sum, row) => sum + Math.round(Number(row.amount_cents || 0)), 0);
+    if (billed.has(id) || credited) { kept += amount; continue; }
+    for (const row of paid) {
+      await upsertDocument(orgId, PAYMENT_ALLOCATION_COLLECTION, {
+        id: cleanText(row.id), data: { ...row, status: "reversed", updated_at: nowIso() },
+        metadata: { kind: "payment_allocation", payment_id: cleanText(row.payment_id), obligation_id: id, project_id: projectId }
+      }, { replace: true });
+    }
+    await saveObligation(orgId, { ...obligation, allocated_cents: 0, status: "void", metadata: { ...asObject(obligation.metadata), replaced_by_new_signature: true } });
+  }
+  return kept;
+}
+
+/**
  * Source-agnostic receivables minting. Everything that turns "signed terms"
  * into payment schedules + obligations funnels through here: legacy proposal
  * snapshots, document-engine proposals, and change orders. Idempotent per
@@ -354,12 +384,14 @@ export async function ensureReceivablesFromSchedule(orgId: string, input: Ensure
   const sourceKey = cleanText(input.source.event_key) || `${sourceType}_signed:${sourceId}:${snapshotId}`;
   const scheduleDocs = (await listDocuments(orgId, PAYMENT_SCHEDULE_COLLECTION)).map(documentView);
   const now = nowIso();
+  const replaced = new Set<string>();
   if (mode === "replace") {
     for (const schedule of scheduleDocs) {
       const source = asObject(schedule.source);
       const sameSource = cleanText(source.id) === sourceId;
       const sameSnapshot = cleanText(source.snapshot_id) === snapshotId;
       if (!sameSource || sameSnapshot || ["superseded", "void", "archived"].includes(cleanText(schedule.status))) continue;
+      replaced.add(cleanText(schedule.id));
       await upsertDocument(orgId, PAYMENT_SCHEDULE_COLLECTION, {
         id: cleanText(schedule.id),
         data: {
@@ -416,7 +448,12 @@ export async function ensureReceivablesFromSchedule(orgId: string, input: Ensure
   }, { replace: true });
 
   const obligations = [];
-  for (const [index, item] of items.entries()) {
+  let invoiced = await settleReplacedAmounts(orgId, projectId, replaced);
+  for (const [index, asked] of items.entries()) {
+    // What the customer was invoiced before signing again counts toward the new schedule, from its first amount on.
+    const already = Math.min(invoiced, asked.amount_cents), item = { ...asked, amount_cents: asked.amount_cents - already };
+    invoiced -= already;
+    if (already && !item.amount_cents) continue;
     const obligationId = `payment_obligation_${stableSourceId(`${sourceId}_${snapshotId}_${index + 1}`)}`;
     const obligationData = {
       schema_version: PAYMENT_SCHEMA_VERSION,

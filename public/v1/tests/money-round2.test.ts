@@ -352,6 +352,38 @@ test("receipt-backed reimbursement requests move from Crew submission through of
   assert.equal(noReimbursement.reimbursement_request.amount_cents, 0);
 });
 
+test("a schedule signed again keeps what was invoiced, frees what was paid and is owed once", async () => {
+  const client = createSessionClient();
+  const { orgId } = await registerOrg(client);
+  const { ensureReceivablesFromSchedule, listProjectObligations, projectMoneySummary } = await import("../payments/storage.js");
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(orgId, { "money.invoices": true });
+  const item = (label: string, amount_cents: number, more = {}) => ({ label, amount_cents, payment_kind: "progress", due_rule: "date", due_at: "2026-07-01T00:00:00.000Z", grace_days: 1, recognition: { node_id: "", hook: "onCompleted" }, amount_expression: "", metadata: {}, ...more });
+  const sign = (projectId: string, snapshot: string, items: ReturnType<typeof item>[]) => ensureReceivablesFromSchedule(orgId, { project_id: projectId, title: "Contract", source: { type: "document", id: `doc_${projectId}`, snapshot_id: snapshot }, items });
+  const owed = async (projectId: string) => { const summary = await projectMoneySummary(orgId, projectId); return [summary.project_total_cents, summary.total_collected_cents]; };
+  const open = async (projectId: string) => (await listProjectObligations(orgId, projectId)).filter((row) => row.status !== "void").reduce((sum, row) => sum + Number(row.amount_cents) - Number(row.allocated_cents), 0);
+
+  // Paid, never invoiced: the payment counts on the new schedule.
+  await createProject(client, orgId, "resigned_paid");
+  await sign("resigned_paid", "one", [item("Deposit", 300000), item("Final", 700000)]);
+  await client.request("POST", `/v1/payments/organizations/${orgId}/payments`, { project_id: "resigned_paid", amount_cents: 300000, method: { type: "cash" }, status: "settled" });
+  await sign("resigned_paid", "two", [item("Deposit", 400000), item("Final", 800000)]);
+  assert.deepEqual(await owed("resigned_paid"), [1200000, 300000]);
+  assert.equal(await open("resigned_paid"), 900000);
+
+  // Invoiced and paid: the invoice stands, and the rest of the new schedule is what is left.
+  await createProject(client, orgId, "resigned_billed");
+  const first = await sign("resigned_billed", "one", [item("Deposit", 300000), item("Final", 700000)]);
+  await client.request("POST", `/v1/payments/organizations/${orgId}/projects/resigned_billed/invoices`, { obligation_ids: [String(first.obligations[0]!.id)] });
+  await client.request("POST", `/v1/payments/organizations/${orgId}/payments`, { project_id: "resigned_billed", amount_cents: 300000, method: { type: "cash" }, status: "settled" });
+  await sign("resigned_billed", "two", [item("Deposit", 400000), item("Final", 800000)]);
+  assert.deepEqual(await owed("resigned_billed"), [1200000, 300000]);
+  assert.equal(await open("resigned_billed"), 900000);
+  // Signed again without a change, nothing moves.
+  await sign("resigned_billed", "two", [item("Deposit", 400000), item("Final", 800000)]);
+  assert.equal(await open("resigned_billed"), 900000);
+});
+
 test("report documents generate from the seeded job cost template with live money widget data", async () => {
   const client = createSessionClient();
   const { orgId } = await registerOrg(client);
