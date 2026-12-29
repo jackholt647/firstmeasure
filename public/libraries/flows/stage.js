@@ -26,7 +26,7 @@
 .fms *{box-sizing:border-box}
 .fms-view{flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:transparent transparent;outline:none}
 .fms-view:hover{scrollbar-color:var(--fm-border-strong,#d0d5dd) transparent}
-.fms[data-layout=cards] .fms-view{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fms-fade-top,0px),#000 calc(100% - 56px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fms-fade-top,0px),#000 calc(100% - 56px),transparent 100%)}
+.fms[data-layout=cards] .fms-view{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fms-fade-top,0px),#000 calc(100% - var(--fms-fade-end,56px)),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fms-fade-top,0px),#000 calc(100% - var(--fms-fade-end,56px)),transparent 100%)}
 .fms-track{display:flex;flex-direction:column;align-items:center;padding:28px 24px 0 64px;min-width:0}
 .fms-end{flex:none;width:1px}
 .fms-card{position:relative;width:min(var(--fms-card),100%);flex:none;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:18px;box-shadow:0 1px 3px rgba(16,24,40,.05);padding:22px var(--fms-in) 20px;transition:opacity .35s ease,box-shadow .3s ease,border-color .3s ease;scroll-margin:96px}
@@ -167,7 +167,11 @@
       const rest = list.length > 1 ? node.offsetTop - restOf(node) : 28, need = Math.max(56, view.clientHeight - rest - node.offsetHeight);
       const value = `${Math.round(need)}px`; if (end.style.height !== value) end.style.height = value;
     }
-    function fade(){ const value = view.scrollTop > 6 ? '64px' : '0px'; if (box._fade !== value) { box._fade = value; box.style.setProperty('--fms-fade-top', value); } }
+    function fade(){ const value = view.scrollTop > 6 ? '64px' : '0px'; if (box._fade !== value) { box._fade = value; box.style.setProperty('--fms-fade-top', value); }
+      // The card a run is on ends just inside the view: its buttons are there, so nothing fades over them.
+      const node = layout === 'cards' && cardOf(now), foot = node ? node.offsetTop + node.offsetHeight - view.scrollTop : 0, end_ = node && foot > view.clientHeight - 62 && foot <= view.clientHeight + 4 ? '0px' : '56px';
+      if (box._fadeEnd !== end_) { box._fadeEnd = end_; box.style.setProperty('--fms-fade-end', end_); }
+    }
     /** Whether the card a run is on has been scrolled away from. */
     function away(){
       if (!back || layout === 'pages' || layout === 'focus') return;

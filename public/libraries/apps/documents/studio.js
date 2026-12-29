@@ -1415,7 +1415,7 @@
       const types = new Map();
       for (const row of listRows(kind)) { const type = typeOfRow(kind, row); types.set(type.id, { ...type, count: (types.get(type.id)?.count || 0) + 1 }); }
       // A workflow is a document's, a call script or a staff workflow, whether or not there is one yet.
-      if (kind === 'workflow' && !scriptsOnly && state.workflowKinds) for (const own of ['call_script', 'staff']) { const type = typeOfRow(kind, { kind: own }); if (!types.has(type.id)) types.set(type.id, { ...type, count: 0 }); }
+      if (kind === 'workflow' && !scriptsOnly) for (const own of ['call_script', 'staff']) { const type = typeOfRow(kind, { kind: own }); if (!types.has(type.id)) types.set(type.id, { ...type, count: 0 }); }
       return [...types.values()].sort((a, b) => a.at - b.at);
     }
     const otherType = () => themeText('list_other', 'Other');
