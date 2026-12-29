@@ -149,4 +149,13 @@ test("a text that shrinks to its box says its box must grow too, and something n
   assert.match(String(sizes[0].not_seen_yet), /box/);
   assert.equal(sizes[1].not_seen_yet, undefined);
   assert.equal(asObject(all(doc).find((node) => node.id === created[0])!.frame).x, 21);
+  // And the next picture says so when it does not show.
+  const { drawDocumentPages } = await import("../documents/editing-assistant.js"), { drawnProblems, resized } = await import("../documents/text-look.js");
+  const run = { scratch: {} } as Parameters<typeof resized>[0];
+  asObject(asArray(asObject(all(doc).find((node) => node.id === "headline")!.props).blocks)[0]).runs = [{ text: "A headline with far more words than a box of this size has room for, whatever is done" }];
+  resized(run, sizes);
+  const drawn = await drawDocumentPages({ resolved_definition: doc, theme: {}, themeContext: {}, widgetData: {}, scope: {} } as any, FMDocModel.documentPaper(doc, {}), "x", {});
+  assert.match(asArray(asObject(drawnProblems(run, drawn)).to_fix).join(" "), /headline looks no bigger than before/);
+  assert.equal(asObject(drawnProblems(run, drawn)).ok, false, "a change nobody can see is not done");
+  assert.doesNotMatch(asArray(asObject(drawnProblems(run, drawn)).to_fix).join(" "), /phone looks/);
 });

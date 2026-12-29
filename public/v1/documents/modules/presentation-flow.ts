@@ -10,6 +10,7 @@ import { noteChange, noteDone, registerEditorFlow, registerEditorRestore, rememb
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { forbidden } from "../../platform/errors.js";
 import { pageFacts } from "../document-facts.js";
+import { drawnProblems, resized } from "../text-look.js";
 import { applyLayoutChanges, drawDocumentPages, LAYOUT_OPS, layoutChanges, outline, stylesInUse } from "../editing-assistant.js";
 import { editText } from "../marketing/assistant.js";
 import { publicCompany } from "../marketing/public-data.js";
@@ -131,7 +132,7 @@ async function draw(run: AgentRun, open: Pick<PresentationForEditing, "layout" |
   const resolved = FMDocModel.resolveBindings(FMDocModel.deepClone(open.layout), scope) as JsonObject;
   const drawn = await drawDocumentPages({ resolved_definition: resolved, theme: theme.theme, themeContext: { overrides: theme.theme_vars } as JsonObject, widgetData: {}, scope: { params: {}, outputs: {} } as JsonObject },
     FMDocModel.paperDimensions(resolved) as Parameters<typeof drawDocumentPages>[1], open.name, { pages: chosen.map((page) => page.number) });
-  return { shown: chosen.map((page) => page.id), model_images: drawn.images.map((entry) => entry.image) };
+  return { shown: chosen.map((page) => page.id), ...drawnProblems(run, drawn), model_images: drawn.images.map((entry) => entry.image) };
 }
 
 // ── The agent's tools, in the workspace only ─────────────────────────────────
@@ -193,7 +194,7 @@ A slide has a fixed size and its elements are placed on it: put new text with in
     const touched = [...edits.map((edit) => cleanText(edit.node_id)), ...changes.flatMap((change) => [change.node_id, change.before, change.after, change.inside, ...asArray(change.node_ids)].map(cleanText))].filter(Boolean);
     const slides = [...new Set(touched.map((id) => pagesOf(open.layout).some((page) => cleanText(page.id) === id) ? id : pageOf(open.layout, id)).filter(Boolean))];
     const { created, sizes } = changes.length ? await applyLayoutChanges(run.orgId, layout, changes) : { created: [], sizes: [] };
-    return saved(run, ctx, open, layout, slides, "Edited a presentation.", { ...(created.length ? { new_ids: created } : {}), ...(sizes.length ? { text_sizes: sizes } : {}) });
+    return saved(run, ctx, open, layout, slides, "Edited a presentation.", { ...(created.length ? { new_ids: created } : {}), ...resized(run, sizes) });
   }),
   tool("presentation_slides", `Add, copy, move, remove or set up slides, all in one call, in order. changes, each with do:
 - copy { slide, after?, name? }: how a new slide is made when the others have a look of their own (a band, a logo, a background): copy the one closest to it and change its words with presentation_edit. Its id is in new_slides.

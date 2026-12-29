@@ -13,6 +13,7 @@ import { hasPermission, requireCapability, type PlatformAuthContext } from "../p
 import { badRequest, forbidden } from "../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
 import { pageFacts } from "./document-facts.js";
+import { drawnProblems, resized } from "./text-look.js";
 import { applyLayoutChanges, applyTextEdits, documentPageImages, LAYOUT_OPS, layoutChanges, outline, stylesInUse } from "./editing-assistant.js";
 import { pieceOf } from "./marketing/pieces.js";
 import { FMDocModel } from "./schemas.js";
@@ -96,7 +97,7 @@ async function pictures(run: AgentRun, item: JsonObject, definition: JsonObject,
   const document: JsonObject = { document_type: "generic", status: "draft", title: cleanText(item.name), ...(Object.keys(asObject(definition.params)).length ? { params: sampleParams(definition) } : {}), ...(Object.keys(asObject(definition.theme_ref)).length ? { theme_ref: definition.theme_ref } : {}) };
   const drawn = await documentPageImages(run.orgId, document, pages.length ? pages : [1, 2, 3, 4], definition, (data, resolved) => sampledWidgetData(run.orgId, definition, resolved, data));
   if (!drawn.images.length) return toolError(drawn.error || "The document has no pages to show.");
-  return { pages: drawn.pageCount, shown: drawn.images.map((entry) => entry.page), ...(drawn.layoutProblems.length ? { to_fix: drawn.layoutProblems } : {}), model_images: drawn.images.map((entry) => entry.image) };
+  return { pages: drawn.pageCount, shown: drawn.images.map((entry) => entry.page), ...drawnProblems(run, drawn), model_images: drawn.images.map((entry) => entry.image) };
 }
 
 function tool(name: string, description: string, properties: JsonObject, required: string[], write: boolean, execute: (run: AgentRun, args: JsonObject) => Promise<JsonObject>): AgentTool {
@@ -144,7 +145,7 @@ ${LAYOUT_OPS}`, { document: documentProp, changes: layoutChanges, theme: { type:
     }
     const { created, sizes } = changes.length ? await applyLayoutChanges(run.orgId, definition, changes) : { created: [] as string[], sizes: [] as JsonObject[] };
     const saved = await save(run, cleanText(item.id), stored, definition, revision, "Changed a document's layout.");
-    return { ...saved, ...(created.length ? { new_ids: created } : {}), ...(sizes.length ? { text_sizes: sizes } : {}), ...await pictures(run, item, definition).catch(() => ({})) };
+    return { ...saved, ...(created.length ? { new_ids: created } : {}), ...resized(run, sizes), ...await pictures(run, item, definition).catch(() => ({})) };
   }),
   tool("folder_document_create", "Start a new, blank document in a folder of Templates (then fill it with folder_document_layout and look at it). For something printed to advertise use marketing_make or marketing_new_design; for documents made for jobs a template (document_template_create).", { name: { type: "string" }, folder: { type: "string", description: "The folder's name or id (folder_documents_list)." } }, ["name", "folder"], true, async (run, args) => {
     const wanted = cleanText(args.folder).toLowerCase(), folder = (await listDocumentFolders(run.orgId)).find((entry) => cleanText(entry.id).toLowerCase() === wanted || cleanText(entry.label).toLowerCase() === wanted);

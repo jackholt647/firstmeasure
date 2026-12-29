@@ -20,6 +20,7 @@ import { can, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { DOCUMENT_CAPABILITIES, documentCapabilityEnabled, documentCapabilityState, requireDocumentTypeEnabled } from "./capability_policy.js";
 import { generateTemplateFromExamples } from "./agent/template_from_examples.js";
+import { drawnProblems, resized } from "./text-look.js";
 import { applyLayoutChanges, applyTextEdits, documentPageImages, fullDefinition, LAYOUT_OPS, layoutChanges, outline, stylesInUse } from "./editing-assistant.js";
 import { ensureDefaultDocumentAssets } from "./library-copies.js";
 import { FMDocModel } from "./schemas.js";
@@ -168,7 +169,7 @@ export const documentTemplateEditingTools: AgentTool[] = [
     const sample: JsonObject = { document_type: cleanText(template.document_type) || "generic", status: "draft", title: cleanText(template.name), params: sampleParams(definition), theme_ref: { theme_id: themeId } };
     const rendered = await documentPageImages(run.orgId, sample, wanted.length ? wanted : [1, 2, 3, 4], definition, (data, resolved) => sampledWidgetData(run.orgId, definition, resolved, data));
     if (!rendered.images.length) return toolError(rendered.error || "The template has no pages to show.");
-    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), ...(rendered.layoutProblems.length ? { to_fix: rendered.layoutProblems } : {}), model_images: rendered.images.map((entry) => entry.image) };
+    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), ...drawnProblems(run, rendered), model_images: rendered.images.map((entry) => entry.image) };
   }),
   tool("document_template_edit_text", "Change a document template's wording. Each edit names a text node (document_template_read) and either find/replace (keeps everything else in it) or text (the whole new text; paragraphs separated by blank lines, the node's style kept). Keep the {{bindings}} in the text: they are where each job's own details go.", {
     template: templateProp,
@@ -188,7 +189,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
     const changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
     const { created, sizes } = await applyLayoutChanges(run.orgId, definition, changes);
-    return { ...(await saveTemplateEdit(run, templateId, definition, revision, "Changed a document template's layout.")), ...(created.length ? { new_ids: created } : {}), ...(sizes.length ? { text_sizes: sizes } : {}), look: "Now look at the pages you changed with document_template_view and fix anything that looks off before you reply." };
+    return { ...(await saveTemplateEdit(run, templateId, definition, revision, "Changed a document template's layout.")), ...(created.length ? { new_ids: created } : {}), ...resized(run, sizes), look: "Now look at the pages you changed with document_template_view and fix anything that looks off before you reply." };
   }),
   tool("document_template_themes", "List the themes (document styles) a template can be drawn in: the company default, which new documents follow when no theme is chosen for the template, and each theme; with the one this template has now.", { template: templateProp }, [], false, async (run, args) => {
     const { definition, default_theme_id: standard } = await readTemplateForEditing(run.orgId, await templateArg(run, args));

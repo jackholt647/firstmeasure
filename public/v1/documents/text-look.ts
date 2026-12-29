@@ -1,6 +1,7 @@
 // How big a text is drawn now, and giving a whole text another look, as choosing it in the editor and picking a size
 // does. A size sits on the words themselves, on the text, in its named style or in the theme, in that order: a change
 // that only wrote the text's own font would do nothing to words with a size, and "bigger" needs the size it has now.
+import type { AgentRun } from "../agents/types.js";
 import { asArray, asObject, cleanText, type JsonObject } from "../agents/util.js";
 import { FMDocModel } from "./schemas.js";
 
@@ -62,11 +63,22 @@ export function withLook(node: JsonObject, doc: JsonObject, theme: JsonObject, c
   return { font: { ...asObject(asObject(node.style).font), ...look }, blocks: rewritten ? blocks : null, was_pt: was.largest, now_pt: by ? Number(look.size_pt) : was.largest };
 }
 
-/** The texts made bigger that do not look it, because they are drawn smaller to fit their box: what to put right, in words. */
-export function notBigger(sizes: JsonObject[], shrunk: Record<string, number> = {}) {
-  return sizes.flatMap((size) => {
-    const now = Number(size.now_pt), was = Number(size.was_pt), drawn = Math.round(now * (shrunk[cleanText(size.node_id)] ?? 1) * 10) / 10;
-    if (now <= was || drawn > was * 1.1) return [];
-    return [`${cleanText(size.node_id)} looks no bigger than before: it is drawn at ${drawn} points, not ${now}, because that is what fits its box. Make its box wider and higher where there is room, or break or shorten a long word; when it already fills the width there is, tell them that instead of saying it is bigger.`];
+/** Keeps what a layout change did to text sizes for the turn, so the next picture can say whether it shows. */
+export function resized(run: AgentRun, sizes: JsonObject[]) {
+  const kept = asObject(run.scratch.textSizes);
+  for (const size of sizes) { const id = cleanText(size.node_id); kept[id] = { ...size, was_pt: asObject(kept[id]).was_pt ?? size.was_pt }; }
+  run.scratch.textSizes = kept;
+  return sizes.length ? { text_sizes: sizes } : {};
+}
+
+/** What a picture shows wrong, in words: what runs over or into something else, and texts made bigger that do not look it. */
+export function drawnProblems(run: AgentRun, drawn: { layoutProblems: string[]; shrunk: Record<string, number> }) {
+  const same = Object.values(asObject(run.scratch.textSizes)).map(asObject).flatMap((size) => {
+    const now = Number(size.now_pt), was = Number(size.was_pt), seen = Math.round(now * (drawn.shrunk[cleanText(size.node_id)] ?? 1) * 10) / 10;
+    if (now <= was || seen > was * 1.1) return [];
+    return [`${cleanText(size.node_id)} looks no bigger than before: it is drawn at ${seen} points, not ${now}, because that is what fits its box. Make its box wider and higher where there is room, or break or shorten a long word; when it already fills the width there is, tell them that instead of saying it is bigger.`];
   });
+  const found = [...same, ...drawn.layoutProblems];
+  // Saved, but what they asked for cannot be seen: that is not done yet, and never answered as if it were.
+  return found.length ? { ...(same.length ? { ok: false, saved: true, not_done_yet: "The size was changed and nobody can see it." } : {}), to_fix: found } : {};
 }

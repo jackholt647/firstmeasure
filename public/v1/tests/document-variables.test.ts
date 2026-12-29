@@ -150,7 +150,7 @@ test("text and variables change places and the formatting stays", () => {
 test("the assistant finds, reads, puts in, changes and turns into words, on the draft only", async () => {
   const drafts = await import("../documents/template-drafts.js"), { documentTemplateEditingTools: tools } = await import("../documents/template-assistant.js");
   const [template] = await drafts.findTemplates(ctx.orgId, "invoice"), id = String(template!.id);
-  const run = async (name: string, args: Record<string, unknown>): Promise<any> => await (tools.find((tool) => tool.name === name) as any).execute({ ctx, orgId: ctx.orgId, renders: [], pending_renders: [], changeLog: [] }, { template: id, ...args });
+  const run = async (name: string, args: Record<string, unknown>): Promise<any> => await (tools.find((tool) => tool.name === name) as any).execute({ ctx, orgId: ctx.orgId, scratch: {}, renders: [], pending_renders: [], changeLog: [] }, { template: id, ...args });
   const definition = structuredClone((await drafts.readTemplateForEditing(ctx.orgId, id)).definition) as any;
   definition.pages[0].children.push({ id: "var_test", type: "text", frame: { x: 40, y: 40, w: 300, h: 40 }, props: { blocks: [{ type: "p", runs: [{ text: "Dear " }, { text: "John", bold: true }, { text: ", hello" }] }] } });
   await drafts.saveTemplateDraft(ctx, id, definition);

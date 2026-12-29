@@ -26,7 +26,7 @@ import { FMDocModel } from "./schemas.js";
 import { applyDocumentInput, documentInputKind, touchedParamKeys, tracedBindings } from "./inputs.js";
 import { editDocumentAsSent, patchDocumentInstance, requireDocumentDepartmentAccess, resolveDocumentInstance, resolveInstanceTheme, templateDefinitionFor } from "./service.js";
 import { agentDocumentWrite, announceDocumentWork, undoAgentTurn } from "./agent-turn.js";
-import { withLook } from "./text-look.js";
+import { drawnProblems, resized, withLook } from "./text-look.js";
 import { find, fullDefinition, paragraphBlocks, replaceInBlocks, type Found } from "./text-edits.js";
 export { applyTextEdits, find, fullDefinition, paragraphBlocks, replaceInBlocks } from "./text-edits.js";
 import { PAGED_PART_OPS_GUIDE, PART_OPS, PART_OPS_GUIDE, partChangeProps, partOps } from "./layout-parts.js";
@@ -714,7 +714,7 @@ export const documentEditingTools: AgentTool[] = [
     const wanted = asArray(args.pages).map(Number).filter((page) => page >= 1).slice(0, 4);
     const rendered = await documentPageImages(ctx.orgId, document, wanted.length ? wanted : [1, 2, 3, 4]);
     if (!rendered.images.length) return toolError(rendered.error || "The document has no pages to show.");
-    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), ...(rendered.layoutProblems.length ? { to_fix: rendered.layoutProblems } : {}), model_images: rendered.images.map((entry) => entry.image) };
+    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), ...drawnProblems(run, rendered), model_images: rendered.images.map((entry) => entry.image) };
   }),
   tool("document_set_values", "Change the document's own data (paths from document_read inputs, or a line's path from lines plus .quantity, .unit_price_cents, .amount_cents, .name, .display_name, .description or .unit): a line's quantity, price or name, a measurement, any other input, shown on the page or not. Text is typed as it reads (\"$1,250.00\", \"12\"). A typed amount is stored as the line's unit price; totals are never typed: they follow the lines.", {
     document_id: documentId,
@@ -790,7 +790,7 @@ ${LAYOUT_OPS}`, {
     const kept = asArray(document.overrides).map(asObject).filter((op) => !(cleanText(op.op) === "node.set" && setsBlocks.has(cleanText(op.node_id)) && cleanText(op.prop).startsWith("props.blocks")));
     const touched = [...new Set([...created, ...ops.map((op) => cleanText(op.node_id)).filter(Boolean)])];
     const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { overrides: [...kept, ...ops.map((op) => ({ ...op, source: "agent" }))], expected_revision: Number(document.revision || 0) || undefined }, ctx), { nodes: touched });
-    return { ...saved(run, written, "Changed the document's layout."), ...(created.length ? { new_ids: created } : {}), ...(sizes.length ? { text_sizes: sizes } : {}), look: "Now look at the pages you changed with document_view and fix anything that looks off before you reply." };
+    return { ...saved(run, written, "Changed the document's layout."), ...(created.length ? { new_ids: created } : {}), ...resized(run, sizes), look: "Now look at the pages you changed with document_view and fix anything that looks off before you reply." };
   }),
   tool("document_photos", "The project's photos (media_id, caption, description, date) and the photos the document shows. look: up to 4 media ids to see the photos themselves (to choose which to put where).", {
     document_id: documentId,
