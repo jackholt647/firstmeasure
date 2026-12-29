@@ -98,6 +98,8 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
 | Customer payment (settled) | **Payment**. |
 | Payment failed, returned or voided | The payment is **voided** there. |
 | Refund | **RefundReceipt**: from the refunds account, on the sales item, with its reason. FirstMate counts a refunded amount as owed again; QuickBooks leaves the invoice paid and counts the refund as less income. Paid again, it is a payment not applied to anything there (a credit). |
+| Credit or write-off | **CreditMemo**. Once applied, one **Payment** of 0.00 joins it to the invoices it was used on, so their balance there drops by it. |
+| Credit or write-off voided | That payment is **voided**, then the credit memo is **deleted** (QuickBooks cannot void one). |
 | Processor payout (arrived) | **Deposit**. |
 | Estimate document (proposal, change order), accepted or sent | **Estimate**, `TxnStatus` Pending, Accepted, Rejected (declined) or Closed (expired). |
 | Material order or ledger order | **PurchaseOrder** to the supplier's **Vendor**. |
@@ -113,13 +115,23 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
   - Number: our invoice number. Dates: issue date and due date.
   - One line per invoice line on the sales item, then tax as set.
   - Also "bill to" (the customer's name and address; without it QuickBooks prints only the job's name), the customer's email, the invoice notes as the customer memo, and its location or class.
-  - With tax as a line, a QuickBooks total that differs from ours is flagged on the record.
+  - Retainage held back is a line below zero, on `items.retainage` when one is chosen and otherwise the sales item, so
+    the balance there is what we say is due. The invoice that releases it bills it.
+  - With tax as a line, a QuickBooks total that differs from what we say is due is flagged on the record.
 - **Payment.**
   - Applied to the invoices its allocations belong to. An invoice not yet in QuickBooks makes the payment wait.
   - The part applied to no invoice stays on the customer as a credit. That covers a deposit taken before invoicing,
     or a payment for an invoice older than the start date.
   - Deposited to the deposit account, with a payment method matched by name and the check number or last four
     digits.
+- **Credit memo** (`credit`; its uses are `credit_use`).
+  - Goes with the invoices switch (`send.invoices`). A credit not used yet goes as an open credit memo and is joined to
+    its invoice once applied; one used only on invoices older than the start date does not go.
+  - On the sales item, or `items.writeOffs` for a write-off when one is chosen. With tax as a line, the part of it that
+    was the invoice's tax goes on the tax item.
+  - Where a company has "automatically apply credits" on, QuickBooks may have used the memo on another invoice before
+    ours is joined to it. The record then says so; nothing else is changed there.
+  - Records lists the credit only: its uses are part of it, and a refused one shows on the credit.
 - **Deposit.**
   - One line per payment in the payout (each must be in QuickBooks first), into the bank account.
   - Processing fees as a negative line to the fees account.
@@ -160,6 +172,8 @@ cost record whose project has no customer is refused on the record ("no customer
   - Only supplier bills go: a connection that is a supplier, or a manual payee. People, groups, outside companies
     that are not suppliers (subcontractors), and the `labor`, `reimbursement` and payroll kinds stay here.
   - A payable made from a receipt is skipped, because the receipt goes.
+  - A bill's own fields go as its `TxnDate` (bill date), `DueDate`, `DocNumber` (the vendor's number, 21 characters at
+    most) and `PrivateNote` (memo). One entered with a vendor always goes to that vendor.
   - The bill links its purchase order when the payable's targets name exactly one material list with one.
 - **Payments on payables** (`payment_disbursements`).
   - Each settled one is a bill payment on the payable's bill, once the bill is in QuickBooks. One recorded here from
@@ -295,7 +309,7 @@ and CSRF on writes:
 | `POST /authorize` | Sign in again. |
 | `GET` / `POST /reference` | Read or refresh the company's lists. |
 | `POST /sync` | Send now. |
-| `GET /records`, `POST /records/:kind/:id/retry` | Links and retries. |
+| `GET /records`, `POST /records/:kind/:id/retry` | Links and retries. The published `quickbooks.records.retry` also finds a record by its id alone. |
 | `GET /customers`, `GET /customers/choices` | Customers on both sides, a page at a time; what a row can be matched with. |
 | `POST /matches`, `POST /customers/unmatch` | Match pairs a person confirmed; undo one. |
 | `POST /customers/contacts`, `POST /customers/send` | Add contacts from QuickBooks customers; send contacts to QuickBooks now. |

@@ -111,7 +111,7 @@ export async function readOrganizationDocumentTypes(orgId: string, departments: 
   catch (error) { if (!(error instanceof PlatformError && error.statusCode === 404)) throw error; }
   if (Array.isArray(stored.types)) return { types: normalizeDocumentTypes(stored.types), assignments: normalizeAssignments(stored.assignments), customized: true };
   // The receipt is produced by payments, never started from New document.
-  const types = listDocumentTypes().filter(kind => kind.id !== "payment_receipt")
+  const types = listDocumentTypes().filter(kind => !["payment_receipt", "customer_statement"].includes(kind.id))
     .map(kind => ({ id: kind.id, label: kind.id === "generic" ? "Other" : kind.label, color: "", icon: kind.icon, kind: kind.id, archived: false,
       department_ids: departments.filter(department => DEPARTMENT_KINDS.some(([name, kinds]) => name.test(department.label) && kinds.includes(kind.id))).map(department => department.id) }));
   return { types, assignments: {}, customized: false };

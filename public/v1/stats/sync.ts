@@ -25,7 +25,8 @@ import {
 import {
   PAYMENT_OBLIGATION_COLLECTION,
   PAYMENT_PAYABLE_COLLECTION,
-  PAYMENT_TRANSACTION_COLLECTION
+  PAYMENT_TRANSACTION_COLLECTION,
+  refundCounts
 } from "../payments/storage.js";
 import { projectLifecycleFacts } from "../work/service.js";
 import { getWorkDatabase, planFromRow } from "../work/storage.js";
@@ -166,7 +167,7 @@ function projectMoneyFacts(projectId: string, groups: MoneyGroups) {
   const contract = obligations.reduce((sum, item) => sum + Math.max(0, cents(item.amount_cents)), 0);
   const allocated = obligations.reduce((sum, item) => sum + Math.max(0, cents(item.allocated_cents)), 0);
   const refunds = payments
-    .filter((payment) => cleanText(payment.direction) === "outbound" && cleanText(payment.kind) === "customer_refund")
+    .filter(refundCounts)
     .reduce((sum, payment) => sum + Math.max(0, cents(payment.amount_cents)), 0);
   const collected = payments
     .filter((payment) => cleanText(payment.direction) === "inbound"

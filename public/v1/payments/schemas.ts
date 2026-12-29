@@ -253,6 +253,8 @@ export const createInvoiceSchema = jsonObjectSchema.extend({
   tax_percent: z.number().min(0).max(100).optional(),
   // "charges": tax only the custom items, as an invoice document does (GP-104); "all" (default): the whole subtotal.
   tax_base: z.enum(["all", "charges"]).optional(),
+  // The part held back until released (retainage.ts); left out, the project's own percent.
+  retainage_percent: z.number().min(0).max(99).optional(),
   issue_date: z.string().trim().max(40).optional(),
   due_date: z.string().trim().max(40).optional(),
   render_paid_in_full: z.boolean().optional(),

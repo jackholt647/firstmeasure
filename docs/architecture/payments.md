@@ -222,6 +222,140 @@ idempotency key (backoff), and never retries a write without a key.
   mirrored from webhooks.
 - A payment recorded by hand is reversed on our books only.
 
+## Credits and write-offs
+
+`payments/credits.ts`, collection `payment_credits`. Both lower what a customer owes; neither is ever money received.
+
+- A **credit** is given on an invoice, or on a project and applied later. A **write-off** is always on an invoice;
+  without an amount it takes everything still owed and closes the invoice.
+- An invoice must be issued, and cannot be credited below zero. Tax is not worked out again: a credit takes its share
+  of the invoice's tax off the sales tax report and QuickBooks.
+- What is applied is kept on the amounts the invoice bills (`obligation.credits[creditId]`) and counted in
+  `allocated_cents`, so everything that reads what is still open is right. **Money received is `allocated_cents` less
+  `credited_cents`** (`obligationPaidCents`): never read `allocated_cents` as cash.
+- Voiding a credit gives the amount back to the invoice, which is owed again. Voiding the invoice voids what
+  was given on it and frees a project's credit for another invoice.
+- The ledger records it against `sales_allowances` or `bad_debt`, never cash. Permission: `refund_payments`.
+
+## Retainage
+
+`payments/retainage.ts`. The percent is `project.money_settings.retainage_percent` (none by default); an invoice can
+be made with its own `retainage_percent`.
+
+- It is held on the lines before tax; the tax is due in full. A payment already partly paid, or held back itself,
+  holds nothing.
+- Issuing the invoice moves the held part off the amounts it bills onto one obligation
+  `payment_obligation_retainage_<invoice>` with no due date and `due_rule: "retainage"`. Nothing that reads what is due
+  counts it, it never offers itself for invoicing, and the project's total stays what was agreed.
+- `total_cents` stays the full amount; `retained_cents` is what is held; `balance_due_cents` is what is due now. An
+  invoice is paid when what is due now is paid. The customer's document and its PDF print the line.
+- **Release** makes and issues one ordinary invoice for what is held. Voiding it holds the amount again; the first
+  invoice cannot be voided while its release stands.
+
+## Statements
+
+`payments/statements.ts`, for one project or one contact (every project they are the customer of or were billed for).
+
+- **Closing balance = what was charged − payments + refunds − credits.** A charge is an issued invoice, on its issue
+  date and without its retainage, or an amount due that is on no invoice. Voided invoices and failed or voided
+  payments are not on it.
+- The opening balance is the same sum before `from`; without `from` it starts at zero and shows everything.
+- Aging is by due date as of `through`. `unapplied_cents` is money or credit not used on anything yet: aging adds up to
+  the closing balance plus it.
+- The PDF is the document template `tpl_customer_statement_default` through the shared document PDF path; the document
+  type is hidden from every picker.
+
+## Reminders
+
+`payments/reminders.ts`. The automatic ones are the organization rule `platform_payment_reminders` (automation
+`payments.sendInvoiceReminders.v1`), so they are in Settings › Automations. **Off until switched on.** Days, hour and
+wording are the config library entry `automation_rule_default/platform_payment_reminders`.
+
+- A step is sent from `send_hour` in the organization's time on its day, at most two days late. When several are due
+  only the latest goes. A step whose day was on or before the day the invoice was issued never goes.
+- Once per invoice, step and due date; a failed email is tried at most three times.
+- Never for an invoice that is paid, void, not issued, disputed or on hold, nor to someone who opted out of email; not
+  on a day the invoice was already emailed.
+- **Remind now** checks the same, says what happened to each invoice, and uses the wording of the step nearest to
+  today unless given its own.
+- Marking an invoice due without `due_at` makes it due today: pass `due_at` to keep a later date, or nothing is left to
+  remind about before it.
+
+## Sales tax
+
+`payments/sales_tax.ts`, by rate over a period. The invoiced side counts invoices by issue date. The received side
+counts the tax inside each payment, in proportion to what the invoice asks for, so an invoice paid in parts adds up to
+its tax exactly; a credit's part is `credited_tax_cents`. Released retainage is not counted as sales a second time.
+
+## Vendor bills
+
+`payments/bills.ts` over the payables that were already there (`payment_payables`), and payments on them
+(`payment_disbursements`). There is no second store: every payable is a bill, and `made_by` says which came from
+`payroll` or a `reimbursement` (those are changed where they were made).
+
+- Vendors are the supplier directory (organization connections that Materials uses).
+- After the first payment the amount and vendor are locked; everything else stays editable. Taking the payment back
+  unlocks them. A bill with a payment on it cannot be voided.
+- A payment is a record of money sent some other way: FirstMate does not pay vendors.
+- Up to 10 files of 10 MB (PDF or photos), served only to people who may see the bill.
+
+## Routes
+
+Under `/v1/payments/organizations/:orgId`; every answer has `ok: true`, amounts are whole cents and days are
+`YYYY-MM-DD`. Reading takes `view_financials`; writes take the permission named, and CSRF. A record in a branch the
+person has no part in answers 404. The routes are in `payments/receivables_api.ts` and `payments/bills_api.ts`; the
+published actions with the same rules are in `payments/receivables-publication.ts`.
+
+`request_id` is any id the page makes per attempt: a repeat with the same one answers with what the first made.
+
+| Route | Request | Answer |
+| --- | --- | --- |
+| `GET /credits` | `?project_id&invoice_id&status=open,applied,void` | `{ credits: Credit[], count }` |
+| `POST /credits` (`refund_payments`) | `{ kind?: "credit"\|"writeoff", invoice_id? , project_id?, amount_cents?, reason?, request_id? }` | 201 `{ credit, invoice?, created }`; 200 on a repeat |
+| `POST /credits/:id/apply` (`refund_payments`) | `{ invoice_id, amount_cents? }` | `{ credit, invoice }` |
+| `POST /credits/:id/void` (`refund_payments`) | `{ reason? }` | `{ credit, invoices }` |
+| `GET /projects/:projectId/retainage` | | `Retainage` |
+| `PUT /projects/:projectId/retainage` (`manage_project_billing`) | `{ retainage_percent }` (0 is none) | `Retainage` |
+| `POST /projects/:projectId/retainage/release` (`manage_project_billing`) | `{ invoice_ids?, due_date?, notes? }` | 201 `{ invoice, retainage: Retainage }` |
+| `GET /statements` | `?project_id` or `?contact_id`, `&from&through` | `{ statement: Statement }` |
+| `GET /statements/pdf` | the same | the PDF |
+| `POST /statements/email` (`manage_project_billing`) | the same, `recipient?, subject?, message?, request_id?` | `{ sent, recipient, statement }` |
+| `GET /reminders` | | `{ reminders: { enabled, send_hour, steps: Step[], customized } }` |
+| `PUT /reminders` (`manage_company_settings`) | `{ enabled?, send_hour?, steps? }` (steps replaces all) | the same |
+| `POST /invoices/remind` (`manage_project_billing`) | `{ invoice_ids (50 at most), subject?, message?, request_id? }` | `{ sent, results: [{ invoice_id, invoice_number, sent, recipient, reason, message }] }` |
+| `GET /sales-tax` | `?from&through&branch_id` (this month) | `{ report: { from, through, rates: Rate[], totals, invoices } }` |
+| `GET /vendors` | `?q` | `{ vendors: [{ id, name, email, phone, roles }], count }` |
+| `POST /vendors` (`manage_project_billing`) | `{ name, email?, phone? }` | 201 `{ vendor, created }`; 200 with the one of that name |
+| `GET /bills` | `?q&state&vendor_id&project_id&due_from&due_through` | `{ bills: Bill[], count, open_cents }`, soonest due first; void only with `state=void` |
+| `POST /bills` (`manage_project_billing`) | `{ vendor: { id? , name? }, amount_cents, bill_number?, bill_date?, due_date?, category?, memo?, project_id?, expense_target_keys?, request_id? }` | 201 `{ bill, created }` |
+| `GET /bills/:id` | | `{ bill: Bill & { payments } }` |
+| `PATCH /bills/:id` (`manage_project_billing`) | any of the fields above | `{ bill }` |
+| `POST /bills/:id/void` (`manage_project_billing`) | | `{ bill }` |
+| `POST /bills/:id/payments` (`manage_project_billing`) | `{ amount_cents?, paid_date?, method?, reference?, notes?, request_id? }` (all that is open) | 201 `{ bill, payment_id, created }` |
+| `POST /bills/:id/payments/:paymentId/void` (`manage_project_billing`) | `{ reason? }` | `{ bill }` |
+| `POST /bills/:id/attachments` (`manage_project_billing`) | `{ file_name, content_type, data_base64 }` | 201 `{ file, bill }` |
+| `GET` / `DELETE /bills/:id/attachments/:mediaId` | | the file / `{ bill }` |
+
+- **Credit**: `id, kind, project_id, invoice_id, amount_cents, applied_cents, status` (`open`, `applied`, `void`),
+  `reason, applications: [{ invoice_id, obligation_id, amount_cents, applied_at }], created_at`.
+- **Invoice** gains `credited_cents`, `retained_cents`, `retainage_percent`.
+- **Retainage**: `project_id, retainage_percent, held_cents, released_cents, items: [{ obligation_id, invoice_id,
+  invoice_number, amount_cents, open_cents, state` (`held`, `released`, `paid`)`, release_invoice_id,
+  release_invoice_number }]`.
+- **Statement**: `target, customer, projects, from, through, opening_balance_cents, lines: [{ date, type` (`invoice`,
+  `payment_due`, `payment`, `refund`, `credit`, `writeoff`)`, id, label, detail, project_id, charge_cents, credit_cents,
+  balance_cents }], totals: { charged_cents, paid_cents, refunded_cents, credited_cents }, closing_balance_cents,
+  unapplied_cents, retained_cents, aging: { current, days_1_30, days_31_60, days_61_90, days_over_90 }, open_items`.
+- **Step**: `id, offset_days` (before the due date is negative)`, subject, message`; the words may use `{company}`, `{customer}`,
+  `{invoice}`, `{amount}`, `{due_date}`, `{days_past_due}`. At most 12.
+- **Reasons** a reminder was not sent: `paid`, `void`, `not_issued`, `disputed`, `on_hold`, `no_email`, `opted_out`,
+  `already_sent`, `not_found`, `failed`.
+- **Rate**: `tax_percent, invoice_count, sales_cents, taxable_cents, tax_cents, credited_tax_cents, net_tax_cents,
+  received_cents, received_tax_cents`; each row of `invoices` has the same amounts for one invoice.
+- **Bill**: `id, revision, vendor: { id, name }, bill_number, bill_date, due_date, category, memo, project_id, branch_id,
+  amount_cents, paid_cents, open_cents, state` (`open`, `partial`, `overdue`, `paid`, `void`)`, attachments, made_by`;
+  its `payments: [{ id, paid_date, amount_cents, method, reference, notes, voided, covers_bills }]`.
+
 ## Settings › Money: Payments, Payouts, Disputes (GP-76)
 
 Money's sub-tabs are Payments, Payouts, Disputes, Accounts and Manage. Payments
@@ -334,7 +468,8 @@ re-read the account from Forward and keep `processing_enabled`,
 ## Tests
 
 `npm run test:payments` (includes `tests/payments-forward-checkout.test.ts`,
-which drives the real Forward adapter against a fake Forward API) and
+which drives the real Forward adapter against a fake Forward API, and with
+`CHROME_PATH` the statement PDF) and
 `scripts/forward-checkout-ui-e2e.mjs` (the real UI against Forward's sandbox).
 
 ## Not built

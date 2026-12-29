@@ -47,7 +47,7 @@ export function invoiceChargesObligationId(documentId: string) {
   return `payment_obligation_${stableId(documentId)}`;
 }
 
-type AccountRow = { id: string; label: string; kind: string; amount_cents: number; paid_cents: number; balance_cents: number; due_rule: string; due_at: string; status: string; due_text: string };
+type AccountRow = { id: string; label: string; kind: string; amount_cents: number; paid_cents: number; credited_cents: number; balance_cents: number; retained: boolean; due_rule: string; due_at: string; status: string; due_text: string };
 
 function dueText(row: Omit<AccountRow, "due_text">) {
   if (cleanText(row.status) === "paid") return "Paid";
@@ -107,7 +107,7 @@ export async function agreementTotalCents(orgId: string, document: JsonObject) {
 export async function projectAccount(orgId: string, projectId: string, options: AccountOptions = {}): Promise<JsonObject> {
   const empty: JsonObject = {
     has_contract: false, contract_title: "", contract_document_id: "", contract_cents: 0, change_orders_cents: 0,
-    total_cents: 0, paid_cents: 0, balance_cents: 0, schedule: [], bill_options: []
+    total_cents: 0, paid_cents: 0, credited_cents: 0, balance_cents: 0, schedule: [], bill_options: []
   };
   if (!projectId) return empty;
   const payments = await import("../payments/storage.js");
@@ -129,10 +129,13 @@ export async function projectAccount(orgId: string, projectId: string, options: 
     .sort((a, b) => (cleanText(a.due_at) || "9999").localeCompare(cleanText(b.due_at) || "9999") || cleanText(a.created_at).localeCompare(cleanText(b.created_at)) || Number(a.sequence || 0) - Number(b.sequence || 0))
     .map((item): AccountRow => {
       const amount = cents(item.amount_cents);
-      const paid = Math.min(amount, cents(item.allocated_cents));
+      const settled = Math.min(amount, cents(item.allocated_cents));
+      // A credit or a write-off lowers what is owed; it is not a payment.
+      const credited = Math.min(settled, cents(item.credited_cents));
       const row = {
         id: cleanText(item.id), label: cleanText(item.label || "Payment"), kind: cleanText(item.kind),
-        amount_cents: amount, paid_cents: paid, balance_cents: amount - paid,
+        amount_cents: amount, paid_cents: settled - credited, credited_cents: credited, balance_cents: amount - settled,
+        retained: !!cleanText(asObject(item.metadata).retainage_of),
         due_rule: cleanText(item.due_rule), due_at: cleanText(item.due_at), status: cleanText(item.status)
       };
       return { ...row, due_text: dueText(row) };
@@ -143,12 +146,13 @@ export async function projectAccount(orgId: string, projectId: string, options: 
     const total = await agreementTotalCents(orgId, agreement);
     return { ...empty, has_contract: true, contract_title: cleanText(agreement.title), contract_document_id: cleanText(agreement.id), contract_cents: total, total_cents: total, balance_cents: total };
   }
-  const sum = (list: AccountRow[], key: "amount_cents" | "paid_cents") => list.reduce((total, row) => total + row[key], 0);
+  const sum = (list: AccountRow[], key: "amount_cents" | "paid_cents" | "credited_cents" | "balance_cents") => list.reduce((total, row) => total + row[key], 0);
   const total = sum(rows, "amount_cents");
   const paid = sum(rows, "paid_cents");
   const changeOrders = sum(rows.filter((row) => row.kind === "change_order"), "amount_cents");
   const base = schedules.find((schedule) => cleanText(schedule.schedule_mode) !== "append" && cleanText(asObject(schedule.source).type) !== "invoice") || schedules[0] || {};
-  const open = rows.filter((row) => row.balance_cents > 0);
+  // Retainage is billed by releasing it (payments/retainage.ts).
+  const open = rows.filter((row) => row.balance_cents > 0 && !row.retained);
   return {
     has_contract: true,
     contract_title: cleanText(picked ? picked.agreement.title : base.title),
@@ -157,13 +161,14 @@ export async function projectAccount(orgId: string, projectId: string, options: 
     change_orders_cents: changeOrders,
     total_cents: total,
     paid_cents: paid,
-    balance_cents: total - paid,
+    credited_cents: sum(rows, "credited_cents"),
+    balance_cents: sum(rows, "balance_cents"),
     schedule: rows,
     // What an invoice can bill: each open payment, everything that is open, or a payment already paid (an invoice that
     // reads paid in full, GP-104). Billing none of them bills only its own charges (GP-157).
     bill_options: [
       ...open.map((row) => ({ value: row.id, label: row.label, description: row.due_text, price_cents: row.balance_cents })),
-      ...(open.length > 1 ? [{ value: "balance", label: "Remaining balance", description: `All ${open.length} open payments`, price_cents: total - paid }] : []),
+      ...(open.length > 1 ? [{ value: "balance", label: "Remaining balance", description: `All ${open.length} open payments`, price_cents: sum(open, "balance_cents") }] : []),
       ...rows.filter((row) => row.balance_cents <= 0 && row.amount_cents > 0).map((row) => ({ value: row.id, label: row.label, description: "Paid", price_cents: row.amount_cents }))
     ]
   };
@@ -197,14 +202,15 @@ async function changeOrderFigures(orgId: string, document: JsonObject, params: J
 function invoiceFigures(params: JsonObject, account: JsonObject) {
   const schedule = asArray(account.schedule).map(asObject);
   const bill = cleanText(params.bill);
-  const billed = bill === "balance" ? schedule.filter((row) => cents(row.balance_cents) > 0) : schedule.filter((row) => row.id === bill);
+  const billed = bill === "balance" ? schedule.filter((row) => cents(row.balance_cents) > 0 && row.retained !== true) : schedule.filter((row) => row.id === bill);
   const charges = asArray(params.line_items).map(asObject)
     .map((line) => ({ label: cleanText(line.display_name || line.name || line.description) || "Charge", detail: cleanText(line.name || line.display_name) ? cleanText(line.description) : "", amount_cents: lineAmountCents(line) }))
     .filter((line) => line.amount_cents > 0);
   const chargesCents = charges.reduce((total, line) => total + line.amount_cents, 0);
   // An invoice rendered for the Money app arrives with its amount already settled there. An amount this derived itself
   // (it wrote billing.lines beside it) is not settled: an invoice that bills only its charges recomputes it (GP-157).
-  const explicit = !bill && !Array.isArray(asObject(params.billing).lines) && params.amount_due_cents !== undefined && params.amount_due_cents !== null && params.amount_due_cents !== "";
+  const settledByMoney = !bill && params.settled_by === "payments";
+  const explicit = settledByMoney || !bill && !Array.isArray(asObject(params.billing).lines) && params.amount_due_cents !== undefined && params.amount_due_cents !== null && params.amount_due_cents !== "";
   // Sales tax (GP-104): on the other charges, unless switched off; one the Money app settled is shown as it was.
   const settledTax = explicit && params.tax_cents !== undefined && params.tax_cents !== null && params.tax_cents !== "";
   const tax = settledTax ? cents(params.tax_cents) : (params.tax_enabled === false ? 0 : Math.round(chargesCents * (Number(params.tax_percent) || 0) / 100));
@@ -219,6 +225,13 @@ function invoiceFigures(params: JsonObject, account: JsonObject) {
   ];
   const billedTotal = lines.reduce((total, line) => total + line.amount_cents, 0);
   const due = billedTotal - paidRows.reduce((total, row) => total + cents(row.amount_cents), 0);
+  // Between an invoice's total and what it asks for (payments/retainage.ts, credits.ts): held back, credited, already paid.
+  if (settledByMoney && params.render_paid_in_full !== true) {
+    const retained = cents(params.retained_cents), credited = cents(params.credited_cents), paid = cents(params.amount_paid_cents);
+    if (retained > 0) lines.push({ label: `Retainage held (${Number(params.retainage_percent) || 0}%)`, detail: "Due when released", amount_cents: -retained });
+    if (credited > 0) lines.push({ label: "Credit", detail: "", amount_cents: -credited });
+    if (paid > 0) lines.push({ label: "Paid", detail: "", amount_cents: -paid });
+  }
   const explicitObligations = asArray(asObject(params.billing).obligation_ids).map(cleanText).filter(Boolean);
   // Paid in full (GP-104) only changes how the invoice reads: nothing is owed on it and it says so.
   const paidInFull = params.render_paid_in_full === true;
