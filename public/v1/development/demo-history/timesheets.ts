@@ -6,7 +6,7 @@
  * by their own pay setup (roofing-people.ts: the `hourly_staff` plan and their `hourly_time_clock` rate). Nobody else
  * clocks: the other groups have no hours. Nothing here is piece rate, commission or a subcontractor's pay.
  *
- * What, for six full weeks before the current one and the current week up to yesterday:
+ * What, for six full weeks before the current one and the current week up to yesterday (up to today in the evening):
  * - a shift each working day (US holidays off, a day off now and then) on the job the group had that day, clocked in
  *   around 7:00 at the house with where the phone was, a lunch break, clocked out mid-afternoon (earlier on Fridays),
  *   so most weeks are a little over 40 hours and some a little under;
@@ -150,11 +150,11 @@ export function planDemoTimesheets(input: TimesheetPlanInput): TimesheetPlan {
   if (!people.length) return { shifts: [], runs: [], weeks };
   // The group's jobs, by the local days they cover; a job whose project was not written is left out.
   const jobs = input.plans.filter((plan) => exists(plan.key)).flatMap((plan) => plan.work.flatMap((work) => work.assignee.kind === 'crew' || work.assignee.kind === 'tech'
-    ? [{ plan, crew: work.assignee.kind === 'crew' ? work.assignee.index : null, start: +new Date(work.start_at), end: +new Date(work.end_at) }] : []));
+    ? [{ plan, crew: work.assignee.kind === 'crew' ? work.assignee.index : null, start: +new Date(work.start_at), from: localDate(+new Date(work.start_at), zone), through: localDate(+new Date(work.end_at), zone) }] : []));
   const jobOn = (crew: number | null, date: string) => {
     const mine = jobs.filter((job) => job.crew === crew);
     const noon = zonedTime(date, 12, 0, zone);
-    return mine.find((job) => localDate(job.start, zone) <= date && localDate(job.end, zone) >= date)?.plan
+    return mine.find((job) => job.from <= date && job.through >= date)?.plan
       // No job that day: the group's nearest one (a punch list, a tarp, the trailer to the dump).
       || mine.slice().sort((a, b) => Math.abs(a.start - noon) - Math.abs(b.start - noon) || a.plan.key.localeCompare(b.plan.key))[0]?.plan;
   };
@@ -176,7 +176,8 @@ export function planDemoTimesheets(input: TimesheetPlanInput): TimesheetPlan {
   mark(2, pick(storm, 2), 'claim_kept');
   mark(fourth(0), pick(latest, 1), 'far');
   mark(2, pick(latest, 3), 'no_break');
-  mark(fourth(1), pick(rainWeek, 3), 'forgot_out_evening');
+  // Not on the rained-out day, which a week with holidays (Thanksgiving) would otherwise pick: that shift has no lunch.
+  mark(fourth(1), [3, 1, 0].map((index) => pick(rainWeek, index)).find((date) => date !== rainDay), 'forgot_out_evening');
   mark(2, pick(rainWeek, 0), 'no_location');
   mark(0, pick(fixWeek, 1), 'no_lunch_punched');
   mark(2, pick(fixWeek, 0), 'late_in_fixed_after_pay');
@@ -188,6 +189,8 @@ export function planDemoTimesheets(input: TimesheetPlanInput): TimesheetPlan {
   const shifts: PlannedShift[] = [];
   const dates: string[] = [];
   for (let date = weeks[0]!; date < today; date = addDays(date, 1)) dates.push(date);
+  // In the evening today's work is over too, so the current week is not empty on a Monday.
+  if (now >= zonedTime(today, 18, 30, zone)) dates.push(today);
   for (const [index, member] of people.entries()) {
     for (const date of dates) {
       const weekday = weekdayOf(date);
@@ -204,16 +207,18 @@ export function planDemoTimesheets(input: TimesheetPlanInput): TimesheetPlan {
       const plan = jobOn(member.crew, date);
       const site = projectPoint(plan);
       const at = (h: number, m: number) => zonedTime(date, h, m, zone);
+      // Each group has its own mornings and afternoons.
+      const day = member.crew ? `${date}:${member.crew}` : date;
       const near = (salt: string): Partial<PlannedPunch> => ({ ...offset(site, 8 + draw(`${key}:${salt}:m`, 70), draw(`${key}:${salt}:b`, 360)), accuracy: 5 + draw(`${key}:${salt}:a`, 20), location: 'captured' });
       const stormWeek = mondayOf(date) === storm;
       // The group arrives together, give or take a few minutes each.
-      const start = at(6, 52) + (draw(`${date}:in`, 14) + draw(`${key}:in`, 9) - 3) * MIN;
-      const lunch = at(11, 45) + (draw(`${date}:lunch`, 30) + draw(`${key}:lunch`, 4)) * MIN;
+      const start = at(6, 52) + (draw(`${day}:in`, 14) + draw(`${key}:in`, 9) - 3) * MIN;
+      const lunch = at(11, 45) + (draw(`${day}:lunch`, 30) + draw(`${key}:lunch`, 4)) * MIN;
       const lunchMinutes = 25 + draw(`${key}:break`, 3) * 5;
       let end = saturday ? at(12, 35) + draw(`${key}:out`, 20) * MIN
-        : stormWeek ? at(17, 5) + (draw(`${date}:out`, 55) + draw(`${key}:out`, 8)) * MIN
-          : weekday === 5 ? at(14, 45) + (draw(`${date}:out`, 45) + draw(`${key}:out`, 8)) * MIN
-            : at(15, 30) + (draw(`${date}:out`, 50) + draw(`${key}:out`, 8)) * MIN;
+        : stormWeek ? at(17, 5) + (draw(`${day}:out`, 55) + draw(`${key}:out`, 8)) * MIN
+          : weekday === 5 ? at(14, 45) + (draw(`${day}:out`, 45) + draw(`${key}:out`, 8)) * MIN
+            : at(15, 30) + (draw(`${day}:out`, 50) + draw(`${key}:out`, 8)) * MIN;
       const shift: PlannedShift = { key, userId: member.userId, date, week: mondayOf(date), projectKey: plan?.key || '', punches: [], steps: [], review: 'approved', tags: [] };
       const withBreak = (out: number, inAt = start) => [
         { action: 'clock_in' as const, at: inAt, ...near('in') },
@@ -396,6 +401,8 @@ export type TimesheetWriteInput = {
   plans: ProjectPlan[];
   company: { crews: { memberIds: string[] }[]; serviceTech?: string; officeManagerId?: string; gmId?: string; ownerId: string };
   projectId: (key: string) => string;
+  /** Whose hours to write; without it the one group `timesheetPeople` names. Everyone here is paid by the first one's hourly schedule. */
+  people?: TimesheetPerson[];
   step: <T>(name: string, run: () => Promise<T>) => Promise<T | undefined>;
 };
 
@@ -407,7 +414,7 @@ export async function writeDemoTimesheets(input: TimesheetWriteInput) {
   const org = ctx.orgId;
   const storage = await import('../../platform/storage.js');
   const clock = await import('../../workforce/crew_storage.js');
-  const people = timesheetPeople(input.company);
+  const people = input.people?.length ? input.people : timesheetPeople(input.company);
   // Only the jobs that were written (a test writes a few), and only once per key.
   const keys = [...new Set(input.plans.filter((plan) => plan.work.length).map((plan) => plan.key))];
   const written = new Set<string>();
