@@ -662,12 +662,12 @@
     mount(host, ctx, params, controls){
       return reading(host, controls, async () => {
         const detail = await fin().record(ctx.orgId, params.record_id || params.record.id), { record } = detail, credit = core.typeOf(record) === 'credit', project = clean(obj(record.project).id);
-        const [found, invoices, obligations] = await Promise.all([fin().records(ctx.orgId, { project_id:project, types:credit ? 'invoice' : 'invoice,scheduled', states:credit ? OWED : `${OWED},ready,upcoming`, sort:'due', dir:'asc', limit:100 }), credit ? {} : pay().invoices.list(ctx.orgId, project), credit ? {} : pay().projects.obligations(ctx.orgId, project)]);
+        const found = await fin().records(ctx.orgId, { project_id:project, types:credit ? 'invoice' : 'invoice,scheduled', states:credit ? OWED : `${OWED},ready,upcoming`, sort:'due', dir:'asc', limit:100 });
         const rows = arr(found.records), now = new Map(arr(detail.allocations).map((one) => [clean(one.record_id), num(one.amount_cents)]));
         // What it pays already is listed too, although that may be paid by now.
         for (const id of now.keys()) if (['invoice', 'scheduled'].includes(core.typeOf(id)) && !rows.some((row) => row.id === id)) rows.push(obj((await fin().record(ctx.orgId, id)).record));
-        return { record, credit, rows, now:credit ? new Map() : now, billed:new Map(arr(invoices.invoices).map((one) => [`invoice:${one.id}`, arr(one.obligation_ids).map(clean)])), obligations:arr(obligations.obligations) };
-      }, ({ record, credit, rows, now, billed, obligations }) => {
+        return { record, credit, rows, now:credit ? new Map() : now };
+      }, ({ record, credit, rows, now }) => {
         const { currency } = record, whole = credit ? num(record.open_cents) || num(record.amount_cents) : num(record.amount_cents);
         if (!rows.length) { host.innerHTML = ui.state({ icon:'fa-circle-check', title:t('nothing_open', 'Nothing is open') }); controls.submit({ hidden:true }); return {}; }
         host.innerHTML = `<div class="fmi-share" role="group">${rows.map((row) => `<label data-share="${esc(row.id)}"><span><b>${esc(core.recordTitle(row))}</b><small>${esc([t('open_amount', '{amount} open', { amount:money(num(row.open_cents) || (row.state === 'paid' ? 0 : num(row.amount_cents)), row.currency) }), row.due_date ? dateLabel(row.due_date) : ''].filter(Boolean).join(' \u00b7 '))}</small></span><input class="fms-input fms-num" type="text" inputmode="decimal" placeholder="0.00" value="${now.has(row.id) ? (now.get(row.id) / 100).toFixed(2) : ''}" aria-label="${esc(core.recordTitle(row))}"></label>`).join('')}</div>
@@ -691,7 +691,7 @@
             if (credit && !used.length) { say(host, t('amount_needed', 'Enter the amount')); return false; }
             return attempt(host, async () => {
               if (credit) for (const one of used) { await pay().credits.apply(ctx.orgId, stored(record), { invoice_id:stored(one.row), amount_cents:one.cents }); inputs.get(one.row.id).value = ''; }
-              else await pay().payments.reallocate(ctx.orgId, stored(record), { allocations:used.flatMap(({ row, cents }) => spread(cents, core.typeOf(row) === 'invoice' ? billed.get(row.id) || [] : [stored(row)], obligations)) });
+              else await pay().payments.reallocate(ctx.orgId, stored(record), { allocations:used.map(({ row, cents }) => ({ [core.typeOf(row) === 'invoice' ? 'invoice_id' : 'obligation_id']:stored(row), amount_cents:cents })) });
               core.toast(t('applied_toast', 'Applied'));
               return { open:record.id };
             });
@@ -701,18 +701,6 @@
       });
     }
   });
-  /** An invoice's share over the scheduled payments it bills: what is open on each first, then what this payment had paid before. */
-  function spread(cents, ids, obligations){
-    const parts = new Map();
-    let left = cents;
-    const own = obligations.filter((one) => ids.includes(clean(one.id)));
-    for (const roomOf of [(one) => num(one.amount_cents) - num(one.allocated_cents), (one) => num(one.allocated_cents)]) for (const one of own) {
-      const take = Math.min(left, Math.max(0, roomOf(one)));
-      if (take) { parts.set(one.id, (parts.get(one.id) || 0) + take); left -= take; }
-    }
-    if (left > 0) throw new Error(t('cannot_apply', 'This invoice cannot take that amount'));
-    return [...parts].map(([obligation_id, amount_cents]) => ({ obligation_id, amount_cents }));
-  }
 
   // ---- Statement -------------------------------------------------------------------------------------------
 

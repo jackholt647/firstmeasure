@@ -53,9 +53,9 @@ test('someone who may only look, or not refund, is not offered it', async () => 
   assert.deepEqual(await buttons(viewer.page), []);
   assert.deepEqual(viewer.errors, []);
   await viewer.close();
-  const office = await openMoneyIn(browser, { who:'office', route:{ financeView:'in', financeRecord:'payment:pay_1' } });
-  await panel(office.page).locator('[data-run="apply"]').waitFor();
-  assert.deepEqual(await buttons(office.page), ['apply']);
+  const office = await openMoneyIn(browser, { who:'office', route:{ financeView:'in', financeRecord:'payment:pay_3' } });
+  await panel(office.page).locator('[data-run="clear"]').waitFor();
+  assert.deepEqual(await buttons(office.page), ['clear'], 'no Void: that gives money back');
   assert.deepEqual(office.errors, []);
   await office.close();
 });
@@ -296,7 +296,7 @@ run('a payment is put on other invoices, no more than each has open', { route:{ 
   assert.equal(await panel(page).locator('[data-share="scheduled:sch_maple_2"] input').inputValue(), '500.00', 'takes what is left');
   await submit(page).click();
   const call = data.calls.find((one) => one.body?.allocations) || await called(data, 'POST payments:payments/pay_2/reallocate');
-  assert.deepEqual(call.body.allocations, [{ obligation_id:'obl_maple_1', amount_cents:200000 }, { obligation_id:'sch_maple_2', amount_cents:50000 }]);
+  assert.deepEqual(call.body.allocations, [{ invoice_id:'inv_1042', amount_cents:200000 }, { obligation_id:'sch_maple_2', amount_cents:50000 }]);
 });
 
 run('a statement is of a customer or a project, and shows its lines before it is sent', { route:{ financeNew:'statement' } }, async (page, data) => {

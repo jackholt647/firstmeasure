@@ -114,6 +114,7 @@
 
   // ---- Payment, refund, credit -----------------------------------------------------------------------------
 
+  // Undoing a payment or a credit is for whoever may give money back.
   core.definePart('payment', {
     icon:'fa-arrow-down',
     allocationsTitle:() => t('applied_to', 'Applied to'),
@@ -122,7 +123,7 @@
       { id:'refund', label:t('refund', 'Refund'), icon:'fa-rotate-left' },
       { id:'apply', label:t('apply', 'Apply'), icon:'fa-arrow-right-arrow-left' },
       { id:'unclear', label:t('mark_not_cleared', 'Mark not cleared'), icon:'fa-xmark' },
-      { id:'void', label:t('void', 'Void'), icon:'fa-ban', tone:'danger' }
+      ctx.can('record.refund') && { id:'void', label:t('void', 'Void'), icon:'fa-ban', tone:'danger' }
     ]),
     facts:({ record }, _ctx, markup) => [markup.fact(t('check_number', 'Check number'), record.method === 'check' ? clean(record.number) : '')],
     body:({ record }, ctx) => (['failed', 'void'].includes(record.state) ? '' : documentRow(t('type_receipt', 'Receipt'), { icon:'fa-receipt', href:api().payments.receiptPdfUrl(ctx.orgId, stored(record)) })),
@@ -142,7 +143,7 @@
     allocationsTitle:() => t('applied_to', 'Applied to'),
     actions:(record, ctx) => need(ctx, record, [
       { id:'apply', label:t('apply', 'Apply'), icon:'fa-arrow-right-arrow-left', primary:record.state === 'open' },
-      { id:'void', label:t('void', 'Void'), icon:'fa-ban', tone:'danger' }
+      ctx.can('record.refund') && { id:'void', label:t('void', 'Void'), icon:'fa-ban', tone:'danger' }
     ]),
     run(action, { record }, ctx, anchor){
       if (action === 'void') return ask(ctx, anchor, t('void_credit_ask', 'Void this credit? The invoice owes it again.'), t('void', 'Void'), () => api().credits.voidCredit(ctx.orgId, stored(record)), t('credit_voided', 'Credit voided'));
