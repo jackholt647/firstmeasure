@@ -53,7 +53,7 @@ const READS: Record<string, Read> = {
     schema: attentionSchema, args: reads.attentionArgs, scopes: ["organization", "project"], read: (auth, args) => reads.readAttentionList(auth, args)
   },
   jobs: {
-    description: "What each project makes: contract, collected, owed, to invoice, cost, profit and margin, with totals over every match. `result` loss finds the ones losing money, unknown the ones with no cost entered; `state` open or closed; `sort` profit, margin, owed, collected, cost, contract, start or name. A cost or profit that is null is not known, never zero.",
+    description: "What each project makes: contract, collected, owed, to invoice, cost, profit and margin, with totals over every match. `result` loss finds the ones losing money, unknown the ones with no cost entered; `state` open, or closed (closed out, or over with everything paid); `sort` profit, margin, owed, collected, cost, contract, start or name. A cost or profit that is null is not known, never zero.",
     schema: jobsSchema, args: reads.jobsArgs, scopes: ["organization"], read: (auth, args) => reads.readJobs(auth, args)
   },
   cash_flow: {
