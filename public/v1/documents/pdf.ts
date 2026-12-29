@@ -229,6 +229,9 @@ export async function renderDocumentPageImages(input: {
           const faint = getComputedStyle(node).visibility === "hidden" || Number(getComputedStyle(node).opacity) < 0.5;
           return { node, said: (node.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40), lines: faint ? [] : Array.from(range.getClientRects()).filter((line) => line.width > 2 && line.height > 2) };
         }).filter((text) => text.said && text.lines.length);
+        // Words touching the page's own edge: a chart or a table put a little too far over.
+        const edge = sheet.getBoundingClientRect(), near = edge.width * 0.012;
+        for (const text of texts) if (text.lines.some((line) => line.right > edge.right - near || line.left < edge.left + near)) found.push(`"${text.said}" is at the very edge of the page.`);
         texts.forEach((one, at) => texts.slice(at + 1).forEach((other) => {
           if (one.node.contains(other.node) || other.node.contains(one.node)) return;
           const over = one.lines.some((a) => other.lines.some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 && Math.min(a.bottom - a.height * 0.2, b.bottom - b.height * 0.2) - Math.max(a.top + a.height * 0.2, b.top + b.height * 0.2) > 1));
