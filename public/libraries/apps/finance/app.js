@@ -159,8 +159,11 @@
   const NO_FIND = Object.fromEntries(Object.values(FIND).map((key) => [key, null]));
   /* Links made before GP-750, by other apps, notifications and pins: read once, and the address says the new words. */
   const OLD_VIEWS = { projects:['jobs'], cashflow:['overview'], payouts:['in', 'payouts'], invoices:['in'], receipts:['out', 'receipts'], disputes:['in', 'disputes'] };
+  /* A list named without its place is in the one that has it. */
+  const LIST_VIEWS = { to_pay:'out', receipts:'out', expenses:'out', open:'in', overdue:'in', to_invoice:'in', financing:'in', payments:'in', payouts:'in', credits:'in', disputes:'in' };
   function modern(route){
     const next = { ...route }, old = OLD_VIEWS[clean(route.financialView)];
+    if (!clean(route.financeView) && !old && LIST_VIEWS[clean(route.financeList)]) next.financeView = LIST_VIEWS[clean(route.financeList)];
     if (old) { next.financeView = old[0]; next.financeList = clean(route.financeList) || old[1] || ''; }
     if (!clean(next.financeRecord)) { if (clean(route.invoice)) next.financeRecord = `invoice:${clean(route.invoice)}`; else if (clean(route.receipt)) next.financeRecord = `receipt:${clean(route.receipt)}`; }
     const form = { take_payment:'payment', new_invoice:'invoice', new_expense:'expense' }[clean(route.moneyView)];
@@ -327,7 +330,11 @@
     if (!root) return { destroy(){} };
     if (!allows('view', context)) { root.innerHTML = LOCKED(); return { ctx:{ setScope(){} }, refresh(){}, setActive(){}, serialize:() => ({}), context:() => ({}), destroy(){ root.replaceChildren(); } }; }
     const place = VIEWS[view] || { screen:view };
-    return core.mountView(place.screen, root, context, { params:{ widget:true, ...place.params, ...params }, scope:{ ...(clean(params.project_id) ? { project_id:clean(params.project_id) } : {}), ...(clean(params.branch_id) ? { branch_id:clean(params.branch_id) } : {}) } });
+    // On a dashboard it is a tile: as tall as its row, or as a few of its rows where the page has no height of its own.
+    const tile = clean(params.tile) || (context.surface === 'dashboard' ? view : '');
+    const screen = core.mountView(place.screen, root, context, { params:{ widget:true, ...place.params, ...params, ...(tile ? { tile } : {}) }, scope:{ ...(clean(params.project_id) ? { project_id:clean(params.project_id) } : {}), ...(clean(params.branch_id) ? { branch_id:clean(params.branch_id) } : {}) } });
+    if (tile) screen.root.classList.add('in-tile');
+    return screen;
   }
 
   runtime.registerApp({

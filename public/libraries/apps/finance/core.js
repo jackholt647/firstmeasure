@@ -162,7 +162,7 @@
     return { tone, label:word() };
   }
   /** The state, and a bell on what the customer was reminded of: its words say when. */
-  const stateMark = (record) => { const on = clean(record.reminded_on); return ui.status(stateOf(record)) + (on ? `<i class="fas fa-bell fmf-reminded${on === today() ? ' now' : ''}"${S.tip(on === today() ? t('reminded_today', 'Reminded today') : t('reminded_on', 'Reminded {date}', { date:S.dateNear(on) }))}></i>` : ''); };
+  const stateMark = (record) => { const on = clean(record.reminded_on), state = ui.status(stateOf(record)); return !on ? state : `<span class="fmf-state">${state}<i class="fas fa-bell fmf-reminded${on === today() ? ' now' : ''}"${S.tip(on === today() ? t('reminded_today', 'Reminded today') : t('reminded_on', 'Reminded {date}', { date:S.dateNear(on) }))}></i></span>`; };
   const METHODS = {
     card:() => t('method_card', 'Card'), ach:() => t('method_ach', 'Bank transfer'), bank:() => t('method_ach', 'Bank transfer'), check:() => t('method_check', 'Check'), cash:() => t('method_cash', 'Cash'),
     financing:() => t('method_financing', 'Financing'), wire:() => t('method_wire', 'Wire'), other:() => t('method_other', 'Other')
@@ -176,6 +176,9 @@
   /** The line under the name: what it is, when the name says who it is with. */
   const recordUnder = (record) => { const party = partyName(record), title = recordTitle(record); return !party ? '' : title === party ? [typeWord(typeOf(record)), clean(record.number)].filter(Boolean).join(' ') : title; };
   const amount = (record, cents = record.amount_cents) => (TYPES[typeOf(record)]?.unpriced ? '' : S.money(cents, record.currency));
+  /** What a record comes to: what is still open of an invoice, a scheduled payment or a bill, the whole of everything else. */
+  const LEADS = new Set(['invoice', 'scheduled', 'bill']);
+  const leads = (record) => (LEADS.has(typeOf(record)) && num(record.open_cents) ? num(record.open_cents) : num(record.amount_cents));
   /** A record's mark in a list: its icon, on its state's colour only when the state asks for something. */
   const recordMark = (record) => { const { tone } = stateOf(record); return ui.mark(TYPES[typeOf(record)]?.icon || 'fa-circle', ['danger', 'warn'].includes(tone) ? tone : 'neutral'); };
 
@@ -220,6 +223,12 @@
 
   /** On, and known to be: `feature` says yes until the flags are read, which is wrong for what most companies do not have. */
   const turnedOn = (key) => obj(obj((window.Portal?.capabilities || window.PlatformAPI?.capabilities)?.current?.()).effective_by_key)[key] === true;
+  /* A dashboard tile with no room for a panel: what is pressed there opens in Financials, or in its project. */
+  const small = (ctx) => !!ctx.params.tile && (ctx.area().clientWidth < 420 || ctx.area().clientHeight < 340) && !!window.Portal?.navigation?.navigate;
+  function elsewhere(ctx, { record = '', form = '' }){
+    const project = clean(ctx.scope.project_id), out = record ? TYPES[typeOf(record)]?.file === 'out' : FORM_FILES[form] === 'forms-out.js';
+    window.Portal.navigation.navigate({ ...(project ? { project, projectTab:'money' } : { tab:'financials', financeView:out ? 'out' : 'in' }), financeList:null, financeRecord:record || null, financeNew:form || null }, { source:'financials' });
+  }
   /** Whether this person may do it, and the record's state allows it. */
   const canDo = (ctx, id, record) => !!ACTIONS[`record.${id}`] && ctx.can(`record.${id}`) && arr(record?.can).includes(id);
 
@@ -234,9 +243,9 @@
      */
     context:(ctx) => ({
       get projectId(){ return clean(ctx.scope.project_id); },
-      openRecord(id, params = {}){ if (ctx.routed) ctx.go({ record:id, params }); else void showRecord(ctx, id, params); },
+      openRecord(id, params = {}){ if (ctx.routed) ctx.go({ record:id, params }); else if (small(ctx)) elsewhere(ctx, { record:id }); else void showRecord(ctx, id, params); },
       // `pressed`: someone asked for it just now, not a page that was opened again. The receipt form's camera opens on that.
-      openNew(id, given = {}){ const params = { ...given, pressed:true }; if (ctx.routed) ctx.go({ form:id, params }); else void showForm(ctx, id, params); },
+      openNew(id, given = {}){ const params = { ...given, pressed:true }; if (ctx.routed) ctx.go({ form:id, params }); else if (small(ctx)) elsewhere(ctx, { form:id, record:clean(given.record_id || obj(given.record).id) }); else void showForm(ctx, id, params); },
       /** Runs one of a record's actions from a row or the panel. `detail` is optional: a row has only the record. */
       async act(id, record, anchor, detail = null){
         const part = await partOf(typeOf(record));
@@ -275,7 +284,7 @@
 
   Object.assign(core, S, { choicesOf, choiceStrip,
     t:core.t, store:core.store, perform:core.perform, REV,
-    ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, turnedOn, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
+    ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, turnedOn, partyName, recordTitle, recordUnder, recordName, recordMark, amount, leads, canDo,
     definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, operate, changed, today, create:undefined
   });
   window.FirstMateFinance = core;

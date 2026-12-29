@@ -1,6 +1,6 @@
 /* A panel inside an app (side-panel.js). */
 .fmsp-host{position:relative;overflow:hidden}
-.fmsp{position:absolute;z-index:30;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:min(var(--fmsp-w,460px),100%);background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border-left:1px solid var(--fm-border,#e4e7ec);box-shadow:-18px 0 40px rgba(16,24,40,.08);transform:translateX(calc(100% + 24px));transition:transform .3s cubic-bezier(.22,.8,.24,1),width .28s cubic-bezier(.22,.8,.24,1),box-shadow .3s ease;outline:none}
+.fmsp{position:absolute;z-index:30;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:min(var(--fmsp-w,460px),100%);background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border-left:1px solid var(--fm-border,#e4e7ec);box-shadow:-18px 0 40px rgba(16,24,40,.08);transform:translateX(calc(100% + 24px));transition:transform .3s cubic-bezier(.22,.8,.24,1),translate .3s cubic-bezier(.22,.8,.24,1),width .28s cubic-bezier(.22,.8,.24,1),box-shadow .3s ease;outline:none}
 .fmsp *{box-sizing:border-box}
 .fmsp.in{transform:none}
 .fmsp.closing{pointer-events:none;transition-duration:.22s;transition-timing-function:cubic-bezier(.4,0,.8,.4)}

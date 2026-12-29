@@ -20,6 +20,14 @@
     ['last_year', () => t('period_last_year', 'Last year')]
   ];
   const DATES = /^(\d{4}-\d\d-\d\d)?\.\.(\d{4}-\d\d-\d\d)?$/;
+  /** A period as an address may say it: its id, a month (2026-11), or one or two days however they are joined. '' for anything else. */
+  function periodId(value){
+    const said = clean(value).toLowerCase().replace(/^this_/, '');
+    if (!said || PERIODS.some(([id]) => id === said) || DATES.test(said)) return said === '..' ? '' : said;
+    const days = said.match(/\d{4}-\d\d-\d\d/g), month = /^(\d{4})-(\d\d)$/.exec(said);
+    if (month) return `${said}-01..${dayKey(new Date(Number(month[1]), Number(month[2]), 0))}`;
+    return days ? `${days[0]}..${days.at(-1)}` : '';
+  }
   /** What a period is called: its name, or the days chosen. */
   const periodWord = (id) => { const own = DATES.exec(clean(id)); return own ? [own[1] ? dateNear(own[1]) : '', own[2] ? dateNear(own[2]) : ''].join(' \u2013 ').trim() : (PERIODS.find(([one]) => one === id) || PERIODS[0])[1](); };
   /** Asks for the first and the last day; answers `from..through`, or null. */
@@ -57,7 +65,7 @@
     // Where it was left, until the page is loaded again; what the address names comes first.
     const keptAt = `${collection}|${project}`, before = ctx.params.widget ? {} : obj(left.get(keptAt)), asks = ['list', 'q', 'period', 'sort'].some((key) => clean(ctx.params[key])), from = asks ? ctx.params : before;
     const sortFrom = (value) => { const [id, dir] = clean(value).split('.'); return id && ['asc', 'desc'].includes(dir) ? { id, dir } : null; };
-    const place = { list:clean(from.list), q:clean(from.q), period:clean(from.period), sort:sortFrom(from.sort), pages:1 };
+    const place = { list:clean(from.list), q:clean(from.q), period:periodId(from.period), sort:sortFrom(from.sort), pages:1 };
     const findNow = () => ({ q:place.q, period:place.period, sort:place.sort ? `${place.sort.id}.${place.sort.dir}` : '' });
     /** The address and the memory say what is looked for. */
     function keep(replace = true){
@@ -107,21 +115,23 @@
       const under = (record, card) => (!mine(record) ? plain(record) : core.recordTitle(record) !== typed(record) ? typed(record) : card && record.method ? core.methodWord(record.method) : '');
       // An item has no columns to say it: when it is due while something is open on it, else the day it was.
       const dayOf = (record) => (record.due_date && (num(record.open_cents) || !record.date) ? t('due_on', 'Due {date}', { date:dateNear(record.due_date) }) : record.date ? dateNear(record.date) : '');
+      // As wide as the longest of its buttons is: words are never cut, nor drawn past the edge.
+      const actWidth = Math.max(110, ...arr(kept?.records).map(quickOf).filter(Boolean).map((id) => Math.ceil(QUICK_WORDS[id][1]({ type:'scheduled' }).length * 7.6) + 56));
       const cardState = (record) => `<small class="fmf-card-state">${core.stateMark(record)}</small>`;
       return [
-        { id:'name', lead:true, sortable:true, min:190, label:collection === 'finance.out' ? t('col_who_out', 'Vendor') : both || !arr(obj(choice()).columns).some((column) => column.id === 'project') ? t('col_what', 'What') : t('col_who', 'Customer'), value:named,
+        { id:'name', lead:true, sortable:true, min:both ? 236 : 190, label:collection === 'finance.out' ? t('col_who_out', 'Vendor') : both || !arr(obj(choice()).columns).some((column) => column.id === 'project') ? t('col_what', 'What') : t('col_who', 'Customer'), value:named,
           render:(record, { card }) => ui.name(named(record), esc([card ? dayOf(record) : '', under(record, card), card && company ? clean(obj(record.project).title) : ''].filter(Boolean).join(' \u00b7 ')), core.recordMark(record)) },
-        ...(company ? [{ id:'project', label:t('col_project', 'Project'), hideEmpty:true, value:(record) => clean(obj(record.project).title) }] : []),
+        ...(company ? [{ id:'project', label:t('col_project', 'Project'), hideEmpty:true, min:176, value:(record) => clean(obj(record.project).title) }] : []),
         { id:'date', label:t('col_date', 'Date'), sortable:true, min:84, width:'92px', value:(record) => clean(record.date), render:(record) => esc(record.date ? dateNear(record.date) : '') },
         { id:'due', label:t('col_due', 'Due'), sortable:true, hideEmpty:true, min:84, width:'92px', value:(record) => clean(record.due_date), render:(record) => (record.due_date ? `<span class="${record.state === 'overdue' ? 'fms-neg' : ''}">${esc(dateNear(record.due_date))}</span>` : '') },
-        { id:'method', label:t('col_method', 'Method'), hideEmpty:true, min:104, value:(record) => clean(record.method), render:(record) => esc(record.method ? core.methodWord(record.method) : '') },
-        { id:'category', label:t('col_category', 'Category'), hideEmpty:true, value:(record) => clean(record.category) },
+        { id:'method', label:t('col_method', 'Method'), hideEmpty:true, min:104, width:'118px', value:(record) => clean(record.method), render:(record) => esc(record.method ? core.methodWord(record.method) : '') },
+        { id:'category', label:t('col_category', 'Category'), hideEmpty:true, min:110, width:'136px', value:(record) => clean(record.category) },
         { id:'state', label:t('col_state', 'Status'), min:120, width:'132px', inCard:!priced && !!arr(obj(choice()).columns).length, value:(record) => clean(record.state), render:(record) => core.stateMark(record) },
         { id:'files', label:'', hideEmpty:true, min:40, width:'40px', cls:'fmf-c-mark', value:(record) => num(record.files), render:(record) => (num(record.files) ? `<i class="fas fa-paperclip fmf-dim" aria-hidden="true"${core.tip(t('files_count', 'Files: {count}', { count:record.files }))}></i>` : '') },
         { id:'quickbooks', label:'', hideEmpty:true, min:44, width:'44px', cls:'fmf-c-mark', value:(record) => clean(obj(record.quickbooks).state), render:(record) => quickbooksMark(record) },
         { id:'open', label:t('col_open', 'Open'), type:'money', sortable:true, hideEmpty:true, main:owing, value:(record) => num(record.open_cents), render:(record, { card }) => `${num(record.open_cents) ? esc(money(record.open_cents, record.currency)) : ''}${card ? cardState(record) : ''}`, ...(one && totals.open_cents ? { total:() => esc(money(totals.open_cents, currency)) } : {}) },
         { id:'amount', label:t('col_amount', 'Amount'), type:'money', sortable:true, main:!owing, value:(record) => num(record.amount_cents), render:(record, { card }) => `${esc(shown(record, record.amount_cents))}${card ? cardState(record) : ''}`, ...(one && !both && totals.amount_cents ? { total:() => esc(money(totals.amount_cents, currency)) } : {}) },
-        { id:'act', label:'', min:140, width:'140px', cls:'fmf-c-act', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](record), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
+        { id:'act', label:'', min:actWidth, width:`${actWidth}px`, cls:'fmf-c-act', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](record), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
       ];
     }
     /** The one thing a record waits for, as the server says it, when this person may do it. */
@@ -135,9 +145,10 @@
 
     function drawTools(){
       const all = choices(), now = choice(), counts = obj(obj(kept).view_counts), bulk = obj(BULK[obj(now).action]);
+      tools.classList.toggle('tight', searching || !!place.period);
       const strip = core.choiceStrip(all, now, (view) => (view.id === 'all' ? 0 : num(counts[view.key])));
       ui.patch(tools, `${strip}<span class="fms-gap"></span>
-        ${bulk.action && ctx.can(bulk.action) && num(kept?.count) ? ui.button({ label:bulk.label(), icon:bulk.icon, attrs:'data-bulk', collapse:true }) : ''}
+        ${bulk.action && ctx.can(bulk.action) && num(kept?.count) ? ui.button({ label:bulk.label(), icon:bulk.icon, attrs:'data-bulk' }) : ''}
         <div class="fmf-find${searching ? ' open' : ''}">${ui.search({ value:place.q, label:t('search', 'Search') })}${ui.iconButton({ label:t('search', 'Search'), icon:'fa-magnifying-glass', attrs:'data-find' })}</div>
         ${place.period ? ui.button({ label:periodWord(place.period), icon:'fa-calendar', attrs:'data-period data-chosen aria-haspopup="menu"' }) : ui.iconButton({ label:t('period', 'Period'), icon:'fa-calendar', attrs:'data-period aria-haspopup="menu"' })}`);
     }
@@ -160,7 +171,7 @@
       if (rowsHost.querySelector(':scope > .fms-state')) rowsHost.replaceChildren();
       const rows = loading ? [] : arr(kept?.records), byMonth = obj(view).group === 'month' && sortNow().id === 'date';
       const next = {
-        label:clean(obj(view).title) || t('records', 'Records'), rows, loading, rowId:(record) => record.id, rowLabel:(record) => `${[core.recordName(record), core.amount(record), core.stateOf(record).label].filter(Boolean).join(', ')}`,
+        label:clean(obj(view).title) || t('records', 'Records'), rows, loading, rowId:(record) => record.id, rowLabel:(record) => `${[core.recordName(record), core.amount(record, arr(obj(view).columns).some((column) => column.id === 'open') ? core.leads(record) : record.amount_cents), core.stateOf(record).label].filter(Boolean).join(', ')}`,
         columns:[...core.columnsFor(columns(), view), ...(arr(obj(view).columns).length ? columns().filter((column) => column.id === 'act') : [])],
         sort:sortNow(), presorted:true, onSort(sort){ place.sort = sort; place.pages = 1; keep(); draw(); }, selected, onOpen:(record) => ctx.openRecord(record.id, { record }),
         rowClass:(record) => (['void', 'refunded', 'lost'].includes(record.state) ? 'fmf-gone' : ''), cardWidth:560,
@@ -204,7 +215,7 @@
       typing = setTimeout(() => { place.q = clean(event.target.value); place.pages = 1; keep(); draw(); }, 220);
     }
     function onFocusOut(event){ if (event.target.matches?.('[data-search]') && !clean(event.target.value)) { searching = false; drawTools(); } }
-    function onKey(event){ if (event.key === 'Escape' && event.target.matches?.('[data-search]')) { event.preventDefault(); event.stopPropagation(); event.target.value = ''; clearTimeout(typing); place.q = ''; event.target.blur(); keep(); draw(); } }
+    function onKey(event){ if (event.key === 'Escape' && event.target.matches?.('[data-search]')) { event.preventDefault(); event.stopPropagation(); event.target.value = ''; clearTimeout(typing); place.q = ''; event.target.blur(); keep(); draw(); tools.querySelector('[data-find]')?.focus({ preventScroll:true }); } }
     // Near the end the next page is read: one step at a time, and only while there is one.
     function onScroll(){
       if (!kept?.next_cursor || !asked || data.loading(asked)) return;
@@ -221,10 +232,10 @@
       show(target){
         const list = clean(target?.list);
         if (target && 'record' in target && clean(target.record) !== selected) { selected = clean(target.record); grid?.update({ selected }); }
-        const find = obj(target?.find), now = findNow(), other = target?.find && ['q', 'period', 'sort'].some((key) => clean(find[key]) !== now[key]);
+        const find = { ...obj(target?.find), period:periodId(obj(target?.find).period) }, now = findNow(), other = target?.find && ['q', 'period', 'sort'].some((key) => clean(find[key]) !== now[key]);
         // First shown at an address that names nothing: it stays as it was left.
         const bare = !shown && !list && !['q', 'period', 'sort'].some((key) => clean(find[key]));
-        if (target && 'list' in target && !bare && (list !== place.list || other)) { Object.assign(place, { list, sort:null, pages:1, ...(target.find ? { q:clean(find.q), period:clean(find.period), sort:sortFrom(find.sort) } : {}) }); searching = !!place.q; draw(); }
+        if (target && 'list' in target && !bare && (list !== place.list || other)) { Object.assign(place, { list, sort:null, pages:1, ...(target.find ? { q:clean(find.q), period:find.period, sort:sortFrom(find.sort) } : {}) }); searching = !!place.q; draw(); }
         shown = true;
       },
       setActive(value){ watch.pause(!value); },
@@ -240,6 +251,6 @@
     };
   }
 
-  core.periods = PERIODS; Object.assign(core, { periodDays, periodWord, askDates });
+  core.periods = PERIODS; Object.assign(core, { periodId, periodDays, periodWord, askDates });
   core.defineView('list', { mount });
 })();

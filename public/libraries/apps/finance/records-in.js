@@ -123,7 +123,7 @@
   /** The project a payment was for, chosen at the button. */
   async function move(ctx, anchor, record){
     await core.load('fields.js');
-    const project = await core.fields.pick(anchor, { label:t('col_project', 'Project'), search:core.fields.SEARCHES.project(ctx) });
+    const project = await core.fields.pick(anchor, { label:t('col_project', 'Project'), search:core.fields.otherProject(ctx, record) });
     if (!project || project.id === clean(obj(record.project).id)) return;
     await write(ctx, () => window.FinancialsAPI.movePayment(ctx.orgId, stored(record), project.id), t('moved_to', 'Moved to {project}', { project:project.name }));
   }
@@ -136,7 +136,7 @@
       { id:'clear', label:t('mark_cleared', 'Mark cleared'), icon:'fa-check' },
       { id:'refund', label:t('refund', 'Refund'), icon:'fa-rotate-left' },
       { id:'apply', label:t('apply', 'Apply'), icon:'fa-arrow-right-arrow-left', primary:num(record.unapplied_cents) > 0 },
-      { id:'move', label:t('move', 'Move'), icon:'fa-arrow-right-arrow-left' },
+      { id:'move', label:t('move', 'Move'), icon:'fa-folder-open' },
       { id:'unclear', label:t('mark_not_cleared', 'Mark not cleared'), icon:'fa-xmark' },
       ctx.can('record.refund') && arr(record.can).includes('bounce') && { id:'bounce', needs:'void', label:bounced(record), icon:'fa-building-columns', tone:'danger' },
       ctx.can('record.refund') && { id:'void', label:t('void', 'Void'), icon:'fa-ban', tone:'danger' }

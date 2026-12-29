@@ -18,7 +18,7 @@ test('expected profit and profit to date are two figures with two names, one sho
   const { page, errors, close } = await openApp(browser, { app:'project' });
   await rail(page).locator('.fmf-profit-sum').waitFor();
   assert.match(await sum(page), /\$10,360\.00\s*39% margin/);
-  assert.match(await words(rail(page).locator('[data-key="costs"]').first()), /^Expected costs \$16,480\.00 Materials \$4,862 \/ \$9,120/);
+  assert.match(await words(rail(page).locator('[data-key="costs"]').first()), /^Expected costs \$16,480\.00 Materials \$4,862\.00 \/ \$9,120\.00/);
   assert.match(await words(rail(page).locator('[data-key="contract"]').first()), /Contract \$26,840\.00 Collected \$2,500\.00 Owed Overdue \$8,420\.00 To invoice \$15,920\.00$/, 'no retainage or credits where there are none');
 
   await rail(page).locator('[data-side="expected"]').focus();

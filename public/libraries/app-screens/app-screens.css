@@ -198,7 +198,8 @@ textarea.fms-input{height:auto;min-height:66px;padding:9px 11px;line-height:1.4;
   .fms-app .app-header-tools,.fms-header-actions,.fms-header-actions app-slot{gap:6px}
 }
 @container fmsapp (max-width:385px){.fms-app .app-header-tools>.app-tabs button{padding-inline:4px}}
-@container fmsapp (max-width:355px){.fms-app .app-header-tools>.app-tabs{padding-inline:2px}.fms-app .app-header-tools>.app-tabs button{padding-inline:3px;font-size:11.5px}}
+@container fmsapp (max-width:355px){.fms-app>div>[data-app-header="shared"]{padding-inline:8px!important}.fms-app .app-header-tools,.fms-header-actions,.fms-header-actions app-slot{gap:4px}
+  .fms-app .app-header-tools>.app-tabs{padding-inline:1px}.fms-app .app-header-tools>.app-tabs button{padding-inline:3px;font-size:11px;letter-spacing:-.1px}}
 @container fms (max-width:520px){.fms>*{--fms-pad:14px}}
 @media (pointer:coarse){
   .fms-btn,.fms-icon-btn,.fms-search{height:38px}

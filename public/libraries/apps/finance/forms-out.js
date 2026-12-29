@@ -97,7 +97,8 @@
     const forget = () => { while (read.length) void O.calls.discardReceipt(ctx, read.pop()).catch(() => {}); };
 
     if (!saved && arr(params.files).length) sheet.field('files').add(params.files);
-    if (!saved && !coarse()) sheet.focus('amount');
+    // The panel takes the focus once this has been put in it.
+    if (!saved && !coarse()) setTimeout(() => { if (!gone && !body.contains(document.activeElement)) sheet.focus('amount'); });
     return {
       async submit(){
         if (!sheet.check({ amount:t('need_amount', 'Enter the amount'), vendor:t('need_vendor', 'Enter who it is from'), ...(bill ? {} : { date:t('need_date', 'Enter the date') }) })) return false;
