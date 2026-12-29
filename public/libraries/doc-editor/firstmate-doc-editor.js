@@ -5468,12 +5468,12 @@
       };
       const onUp = function (ev) {
         if (ev.pointerType !== "touch" || touch.synthetic || !touch.points.has(ev.pointerId)) return;
+        // Where the fingers were last is where the page stays: a move still waiting for its frame is not lost.
+        if (touch.frame) { cancelAnimationFrame(touch.frame); applyTouchPinch(); }
         touch.points.delete(ev.pointerId);
         if (touch.pinch || touch.ghost) {
           ev.stopImmediatePropagation();
           if (touch.pinch && touch.points.size < 2) {
-            if (touch.frame) { cancelAnimationFrame(touch.frame); touch.frame = 0; }
-            applyTouchPinch();
             touch.pinch = null;
             dom.root.classList.remove("fmde-touch-pinching");
             touch.ghost = touch.points.size > 0;

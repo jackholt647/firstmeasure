@@ -22,6 +22,8 @@ async function open(browser){
  });
  await page.goto('http://editor.test/libraries/doc-editor/dev-editor.html');
  await page.waitForFunction(()=>window.editor&&document.querySelector('.fmde-stage .fmdoc-page'));
+ // The page is fitted once more when the rails have their width.
+ for(let last=0,same=0;same<4;){const now=await page.evaluate(()=>editor.zoom());same=now===last?same+1:0;last=now;await page.waitForTimeout(100);}
  const cdp=await context.newCDPSession(page);
  const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y],id)=>({x,y,id,radiusX:2,radiusY:2,force:1}))});
  const gesture=async(from,to,{hold=0,steps=10}={})=>{
