@@ -208,8 +208,11 @@ export function openSqlStore(options: {
 
 export async function ensureSqlColumn(db: SqlStore, table: string, column: string, declaration: string) {
   if (!/^[a-z_][a-z0-9_]*$/.test(table) || !/^[a-z_][a-z0-9_]*$/.test(column)) throw new Error("Invalid SQL migration identifier.");
-  if (db.isPostgres) await db.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${declaration}`);
-  else if (!(await db.prepare(`PRAGMA table_info(${table})`).all()).some(row => row.name === column)) {
+  if (db.isPostgres) {
+    // Asked first: ALTER TABLE locks the whole table even when the column is there, and every process start asks.
+    if (await db.prepare("SELECT 1 AS found FROM pg_attribute WHERE attrelid = to_regclass(?) AND attname = ? AND NOT attisdropped").get(table, column)) return;
+    await db.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${declaration}`);
+  } else if (!(await db.prepare(`PRAGMA table_info(${table})`).all()).some(row => row.name === column)) {
     await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${declaration}`);
   }
 }

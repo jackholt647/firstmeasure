@@ -5,7 +5,7 @@ import { isAppFlagEnabled } from "../platform/app_flags.js";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import {
-  attachBillFile, BILL_ATTACHMENT_MAX_BYTES, billAttachmentSchema, billProject, createBill, createBillSchema, createVendor, createVendorSchema, listBills, listVendors, payBill,
+  attachBillFile, BILL_ATTACHMENT_MAX_BYTES, billAttachmentSchema, billProject, createBill, createBillSchema, createVendor, createVendorSchema, findVendors, listBills, payBill,
   payBillSchema, readBill, readBillAttachment, removeBillAttachment, takeBackBillPayment, updateBill, updateBillSchema, voidBill
 } from "./bills.js";
 import { attachExpenseFile, createExpense, createExpenseSchema, readExpense, readExpenseAttachment, removeExpenseAttachment, updateExpense, updateExpenseSchema, voidExpense } from "./expense_records.js";
@@ -39,7 +39,7 @@ export function registerBillsApi(app: FastifyInstance) {
   }
 
   app.get(`${org}/vendors`, async (request) => {
-    const ctx = await person(request, "view_financials"), vendors = await listVendors(ctx.orgId, text((request.query as Record<string, unknown>)?.q));
+    const ctx = await person(request, "view_financials"), vendors = await findVendors(ctx.orgId, text((request.query as Record<string, unknown>)?.q), (branchId) => seesBranch(ctx, branchId));
     return { ok: true, vendors, count: vendors.length };
   });
   app.post(`${org}/vendors`, async (request, reply) => {

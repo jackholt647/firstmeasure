@@ -158,17 +158,21 @@ export async function runInvoiceReminders(orgId: string, value: unknown, now = n
 export async function remindInvoices(orgId: string, input: z.infer<typeof remindInvoicesSchema>, ctx: PlatformAuthContext, manages: (branchId: unknown) => boolean, baseUrl: string) {
   const [{ steps }, { today }, organization, disputed] = await Promise.all([readReminderSettings(orgId), organizationCalendar(orgId), readOrganization(orgId).catch(() => ({})), disputedInvoices(orgId)]);
   const company = text(object(organization).name) || "Company", results: ReminderResult[] = [];
-  for (const invoiceId of new Set(input.invoice_ids)) {
+  const remind = async (invoiceId: string): Promise<ReminderResult> => {
     const invoice = await readInvoice(orgId, invoiceId).catch(() => null);
-    if (!invoice || !manages(invoice.branch_id)) { results.push(outcome({ id: invoiceId }, "not_found")); continue; }
+    if (!invoice || !manages(invoice.branch_id)) return outcome({ id: invoiceId }, "not_found");
     const requestId = text(input.request_id);
-    if (requestId && list(invoice.email_deliveries).map(object).some((row) => row.sent === true && text(object(row.reminder).request_id) === requestId)) { results.push(outcome(invoice, "already_sent", { recipient: recipientOf(invoice) })); continue; }
+    if (requestId && list(invoice.email_deliveries).map(object).some((row) => row.sent === true && text(object(row.reminder).request_id) === requestId)) return outcome(invoice, "already_sent", { recipient: recipientOf(invoice) });
     const reason = await blocked(orgId, invoice, disputed);
-    if (reason) { results.push(outcome(invoice, reason)); continue; }
+    if (reason) return outcome(invoice, reason);
     const late = daysBetween(day(invoice.due_date) || today, today);
     const nearest = [...steps].sort((a, b) => Math.abs(a.offset_days - late) - Math.abs(b.offset_days - late))[0];
     const subject = text(input.subject) || nearest?.subject || "Invoice {invoice} from {company}", message = text(input.message) || nearest?.message || "Invoice {invoice} for {amount} is due.";
-    results.push(await send(orgId, invoice, { subject: fill(subject, invoice, company, today), message: fill(message, invoice, company, today) }, { reminder: { step_id: "now", request_id: requestId } }, ctx, baseUrl));
-  }
+    return send(orgId, invoice, { subject: fill(subject, invoice, company, today), message: fill(message, invoice, company, today) }, { reminder: { step_id: "now", request_id: requestId } }, ctx, baseUrl);
+  };
+  // Three at a time: each has a PDF made for it. Answered in the order they were asked for.
+  const ids = [...new Set(input.invoice_ids)];
+  let next = 0;
+  await Promise.all([1, 2, 3].map(async () => { while (next < ids.length) { const at = next++; results[at] = await remind(ids[at]!); } }));
   return { sent: results.filter((row) => row.sent).length, results };
 }

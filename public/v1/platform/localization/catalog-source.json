@@ -18866,7 +18866,8 @@
     "offline_message_needs_connection": "Not sent. Replies and attachments need a connection.",
     "offline_send_needs_connection": "Sending needs a connection. Your message is still here; send it when you are back online.",
     "offline_older_messages_not_on_device": "Older messages are not saved on this device.",
-    "offline_project_messages_not_on_device": "This project's messages are not saved on this device. Connect to the internet to see them."
+    "offline_project_messages_not_on_device": "This project's messages are not saved on this device. Connect to the internet to see them.",
+    "server_no_answer": "FirstMate did not answer. Try again in a moment."
   },
   "account-switcher": {
     "m_b5e633539db02a": "Choose an account",

@@ -575,6 +575,8 @@
     child.addEventListener('fm:project-schedule:changed',relayUp('fm:calendar:refresh'));
     child.document.addEventListener('pointerdown',()=>{active=record;record.background=false;record.controller?.focus();publishRoute(record);scheduleAttention();},true);
     child.addEventListener('fm:route-state:updated',event=>mirrorRouteFromWindow(record,event.detail));
+    // Back inside the window (also how a panel closes there) changes its address without that event.
+    child.addEventListener('popstate',()=>mirrorRouteFromWindow(record,{route:child.Portal?.navigation?.read?.() || {},changedKeys:PROJECT_SCOPED_ROUTE_KEYS}));
     const openedTab=record.options.tab || '';
     Promise.resolve(record.project ? api.openProject(record.project,{...record.options,fromRoute:false}) : api.open(null,record.options)).then(result=>{
       applyRouteParams(record,record.routeParams);record.routeMirrorReady=true;
