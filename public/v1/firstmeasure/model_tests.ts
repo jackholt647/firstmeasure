@@ -24,6 +24,7 @@ import { conflict, FirstMeasureError } from "./errors.js";
 import { ensureProjectGoogle3dCapture } from "./google3d.js";
 import { acquireFirstMeasureLock } from "./locks.js";
 import { dropKeptFiles, fetchFailed, forgetData, inTurn, keptFor, openCopy, startingData, type Gather, type Needs, type Start } from "./model_test_data.js";
+import { closeUp } from "./closeups.js";
 import { quadImage, quadsAt } from "./quad.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
@@ -327,7 +328,7 @@ export async function keepStills(projectId: string, body: Json) {
 const appleFor = async () => { const apple = await readAppleKeyStore().catch(() => null); return apple ? { key: apple.key, tile_version: apple.tile_version } : null; };
 /** Makes parts of the starting data in a process of its own, in turn with the other computing. It serves everybody who waits for it, so stopping one attempt does not stop it. */
 const gatherer = (projectId: string, manifest: unknown, bench: Bench, pipeline: Pipeline): Gather => (need, files, keep, lack) => bench(1, async () => {
-  await pipeline.gatherStart!(need, { functions: { read: strictReader(projectId), quad: () => quadFor(projectId, { fresh: true }), quadPlaces: (places: Json[]) => quadPlaces(projectId, places), stills: () => stillsOf(projectId), keep, lack }, data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: await appleFor(), modules: modules(), start: { files } } }, { limitMs: 6 * 60_000 });
+  await pipeline.gatherStart!(need, { functions: { read: strictReader(projectId), quad: () => quadFor(projectId, { fresh: true }), quadPlaces: (places: Json[]) => quadPlaces(projectId, places), closeUp: (place: Parameters<typeof closeUp>[0]) => closeUp(place), stills: () => stillsOf(projectId), keep, lack }, data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: await appleFor(), modules: modules(), start: { files } } }, { limitMs: 6 * 60_000 });
 });
 // Only an explicit paid fetch may call the companion. A use-only request can
 // read the saved part but must never turn a cache miss into a provider call.
