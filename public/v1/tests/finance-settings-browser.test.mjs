@@ -105,7 +105,10 @@ test('expense categories: a name, hidden, added, removed and put back', () => wi
   assert.deepEqual(await names(), ['Labor', 'Materials', 'Dump fees', 'Reimbursement', 'Other', 'Crane rental']);
   await list.locator('[data-category="custom_crane_rental"] input').fill('');
   await list.locator('[data-category="custom_crane_rental"] input').blur();
-  await list.getByText('Give it a name').waitFor();
+  await list.locator('[data-category="custom_crane_rental"]').getByText('Give it a name').waitFor();
+  await list.locator('[data-category="custom_crane_rental"] input').fill('materials');
+  await list.locator('[data-category="custom_crane_rental"] input').blur();
+  await list.locator('[data-category="custom_crane_rental"]').getByText('There is one with that name').waitFor();
   await list.locator('[data-category="custom_crane_rental"] input').fill('Cranes');
   await called(data, 'PATCH financials:company-settings', { categories:[...['labor|Labor', 'material_order|Materials', 'custom_dump_fees|Dump fees', 'reimbursement|Reimbursement', 'other|Other', 'custom_crane_rental|Cranes'].map((one) => one.split('|')).map(([id, label]) => ({ id, label, ...(['reimbursement', 'other'].includes(id) ? { hidden:true } : {}) }))] });
   assert.deepEqual(data.state.settings.categories.map((one) => [one.id, one.label, one.hidden]), [['labor', 'Labor', false], ['material_order', 'Materials', false], ['custom_dump_fees', 'Dump fees', false], ['reimbursement', 'Reimbursement', true], ['other', 'Other', true], ['custom_crane_rental', 'Cranes', false]]);

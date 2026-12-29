@@ -28796,7 +28796,8 @@
     "payment_returned": "Marked as returned",
     "bill_voided": "Bill voided",
     "expense_voided": "Expense voided",
-    "receipt_voided": "Receipt voided"
+    "receipt_voided": "Receipt voided",
+    "payments_and_credits": "Payments and credits"
   },
   "app-screens": {
     "search": "Search",

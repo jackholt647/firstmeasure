@@ -113,7 +113,7 @@
         <div class="fmf-chart-area" data-key="area">
           ${hasBalance ? `<svg class="fmf-chart-svg" data-key="svg-${drawnAs}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wash" d="${area}"/><path class="sure" d="${path(sure)}"/><path class="next" d="${path(next)}"/></svg>` : ''}
           ${todayX === null ? '' : `<span class="fmf-chart-today${todayX > 88 ? ' end' : ''}" data-key="today" style="left:${pct(todayX)}"><b>${esc(t('today', 'Today'))}</b></span>`}
-          <div class="fmf-chart-cols" data-key="cols" role="group" aria-label="${esc(t('cash', 'Cash'))}" style="grid-template-columns:repeat(${count},minmax(0,1fr))">${list.map((point, index) => `<button type="button" data-point="${index}" data-key="${place.grain}-${esc(point.from)}" tabindex="${index === focused ? 0 : -1}" aria-label="${esc(spoken(point))}"${moves(point) ? '' : ' class="still"'}>${bar('in', point.in_cents, point.in_expected_cents)}${bar('out', point.out_cents, point.out_expected_cents)}</button>`).join('')}</div>
+          <div class="fmf-chart-cols" data-key="cols" role="group" aria-label="${esc(t('cash', 'Cash'))}" style="grid-template-columns:repeat(${count},minmax(0,1fr))">${list.map((point, index) => `<button type="button" data-point="${index}" data-key="${place.grain}-${esc(point.from)}" tabindex="${index === focused ? 0 : -1}" aria-label="${esc(spoken(point))}"${moves(point) ? ` aria-pressed="${isOpen(point)}"${isOpen(point) ? ' class="chosen"' : ''}` : ' class="still"'}>${bar('in', point.in_cents, point.in_expected_cents)}${bar('out', point.out_cents, point.out_expected_cents)}</button>`).join('')}</div>
           <span class="fmf-chart-dot" data-key="dot" data-dot hidden></span>
           ${hasBalance ? `<span class="fmf-chart-end${last < 0 ? ' fms-neg' : ''}${y(last) < 7 ? ' under' : ''}" data-key="end" style="top:${pct(y(last))}">${esc(axis(last, least))}</span>` : ''}
           ${hasBalance && dips && low !== count - 1 ? `<span class="fmf-chart-low" data-key="low" style="left:${pct((low + 1) / count * 100)};top:${pct(y(num(list[low].balance_cents)))}"><b>${esc(axis(num(list[low].balance_cents), least))}</b></span>` : ''}
@@ -121,6 +121,8 @@
       </div>
       <div class="fmf-chart-days" data-key="days" aria-hidden="true" style="grid-template-columns:repeat(${count},minmax(0,1fr))">${list.map((point, index) => `<span data-key="${place.grain}-${esc(point.from)}"${index === at ? ' class="now"' : ''}>${(index - Math.max(0, at)) % every ? '' : `<b>${esc(place.grain === 'month' ? new Intl.DateTimeFormat(core.locale(), { month:'short' }).format(new Date(`${point.from}T12:00:00`)) : dateLabel(point.from, { year:false }))}</b>`}</span>`).join('')}</div>`;
     }
+    /** Its movements are in the panel. */
+    const isOpen = (point) => core.record?.shown(ctx) === `screen:cash:${point.from}:${point.through}`;
     const moves = (point) => num(point.in_cents) || num(point.in_expected_cents) || num(point.out_cents) || num(point.out_expected_cents);
     /** A point's figures, only the ones it has. */
     const figures = (point) => [
@@ -169,7 +171,7 @@
       const at = points()[index];
       if (!at || !moves(at)) return;
       point(-1);
-      void openItems(ctx, { from:at.from, through:at.through, label:pointLabel(at) });
+      void openItems(ctx, at);
     }
 
     function onClick(event){
@@ -180,7 +182,11 @@
       else if (move) { const by = Number(move.dataset.move); place.moved = by ? place.moved + by : 0; ask(); }
       else if (target.closest('[data-act="retry"]')) { body.replaceChildren(); void data.reload([asked]); }
     }
-    const onOver = (event) => { if (event.pointerType === 'touch') return; const column = event.target.closest?.('[data-point]'); point(column ? Number(column.dataset.point) : -1); };
+    // The panel makes the chart narrower: another week comes under a mouse that has not moved, and says nothing until it does.
+    let pressed = '';
+    const spot = (event) => `${Math.round(event.clientX)}|${Math.round(event.clientY)}`, onDown = (event) => { pressed = spot(event); };
+    const onMove = (event) => { if (pressed && pressed !== spot(event)) { pressed = ''; onOver(event); } };
+    const onOver = (event) => { if (event.pointerType === 'touch' || pressed === spot(event)) return; const column = event.target.closest?.('[data-point]'); point(column ? Number(column.dataset.point) : -1); };
     const onLeave = () => point(-1);
     const onFocus = (event) => { if (event.target.matches?.('[data-point]:focus-visible')) point(Number(event.target.dataset.point)); };
     function onKey(event){
@@ -194,23 +200,30 @@
       next.tabIndex = 0; next.focus(); point(to);
     }
     host.addEventListener('click', onClick); host.addEventListener('keydown', onKey); host.addEventListener('focusin', onFocus);
-    body.addEventListener('pointerover', onOver); body.addEventListener('pointerleave', onLeave); body.addEventListener('focusout', onLeave);
+    body.addEventListener('pointerover', onOver); body.addEventListener('pointerdown', onDown); body.addEventListener('pointermove', onMove);
+    const area = ctx.area();
+    area?.addEventListener('fmf:panel-opened', draw); area?.addEventListener('fmf:panel-closed', draw); body.addEventListener('pointerleave', onLeave); body.addEventListener('focusout', onLeave);
     draw();
     return {
       setActive(value){ watch.pause(!value); if (!value) point(-1); },
       refresh:() => data.reload([asked]),
       serialize:() => ({ grain:place.grain }),
       context:() => ({ cash:{ grain:place.grain, ...span(place.grain, place.moved), balance_today_cents:kept?.balance_today_cents ?? null } }),
-      destroy(){ dead = true; watch.stop(); observer.disconnect(); host.removeEventListener('click', onClick); host.removeEventListener('keydown', onKey); host.removeEventListener('focusin', onFocus); body.removeEventListener('pointerover', onOver); body.removeEventListener('pointerleave', onLeave); body.removeEventListener('focusout', onLeave); }
+      destroy(){ dead = true; watch.stop(); observer.disconnect(); host.removeEventListener('click', onClick); host.removeEventListener('keydown', onKey); host.removeEventListener('focusin', onFocus); body.removeEventListener('pointerover', onOver); body.removeEventListener('pointerdown', onDown); body.removeEventListener('pointermove', onMove); area?.removeEventListener('fmf:panel-opened', draw); area?.removeEventListener('fmf:panel-closed', draw); body.removeEventListener('pointerleave', onLeave); body.removeEventListener('focusout', onLeave); }
     };
   }
 
   // ---- The records behind a point ----------------------------------------------------------------------------
 
-  /** The panel of what moved in some days; pressing the same ones again closes it. */
-  async function openItems(ctx, { from, through, label }){
+  /**
+   * The panel of what moved in some days; pressing the same ones again closes it. It has an address like a record's
+   * (`cash:<from>:<through>`), so Back from a record opened in it comes back to it.
+   */
+  async function openItems(ctx, { from, through }, { named = false } = {}){
     await core.load('record.js');
-    return core.record.openScreen(ctx, 'cash_items', { key:`cash:${from}:${through}`, label:label || t('cash', 'Cash'), icon:'fa-right-left', params:{ from, through } });
+    const id = `cash:${from}:${through}`, label = pointLabel({ from, through });
+    if (ctx.routed && !named) { ctx.go({ record:core.record.shown(ctx) === `screen:${id}` ? '' : id }); return null; }
+    return core.record.openScreen(ctx, 'cash_items', { key:id, label, icon:'fa-right-left', params:{ from, through }, record:id });
   }
 
   function mountItems(host, ctx){

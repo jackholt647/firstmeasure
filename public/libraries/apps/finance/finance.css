@@ -1,7 +1,7 @@
 /* Financials (GP-750): what app-screens.css does not already say. Tokens only; one block per file. */
 
 /* ---- The two sizes (app.js) ---- */
-.fmf-app .fms-gap{flex:1}
+:is(.fmf-app,.fms-finance) .fms-gap{flex:1}
 .fms-app>.fmf-project{position:relative;flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/320px minmax(0,1fr);overflow:hidden}
 .fmf-project>.fmf-rail{min-width:0;min-height:0;border-right:1px solid var(--fm-border,#eef0f3)}
 .fmf-project>.fmf-list{min-width:0;min-height:0}
@@ -39,6 +39,9 @@
 /* The strip gives way to one menu of the same choices. */
 @container fms (max-width:900px){.fmf-choices:not(.few){display:none}.fms-btn.fmf-choice-menu:not(.few){display:inline-flex;flex:0 1 auto}}
 @container fms (max-width:480px){.fmf-choices.few{display:none}.fms-btn.fmf-choice-menu.few{display:inline-flex;flex:0 1 auto}}
+/* The button for the whole list keeps its words while they fit beside the rest of the row. */
+@container fms (max-width:520px){.fmf-list-tools .tight>[data-bulk]{width:34px;padding:0;gap:0} .tight>[data-bulk]>span{display:none}}
+@container fms (max-width:374px){.fmf-list-tools [data-bulk]{width:34px;padding:0;gap:0} .fmf-list-tools [data-bulk]>span{display:none}}
 @container fms (max-width:520px){.fmf-find.open{flex:1}.fmf-find.open>.fms-search{flex:1;width:auto}}
 
 /* ---- The panel (record.js) ---- */
@@ -49,10 +52,11 @@
 .fms-in-panel>[data-body]{display:grid;gap:24px;align-content:start;padding:4px 20px 24px}
 .fmf-top{display:grid;gap:16px}
 .fmf-own{display:grid;gap:24px}
-.fmf-sum{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fmf-sum{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+.fmf-state{display:inline-flex;align-items:center;white-space:nowrap}
 .fmf-sum>b{font-size:30px;font-weight:700;line-height:1.15}
 .fmf-facts{display:grid;gap:9px;margin:0}
-.fmf-fact{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:baseline}
+.fmf-fact{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:start}
 .fmf-fact>dt{color:var(--fm-text-3,#667085)}
 .fmf-fact>dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .fmf-link{padding:0;border:0;background:none;color:var(--primary-readable,#d93025);font:inherit;font-weight:600;text-align:start;cursor:pointer}
@@ -120,7 +124,7 @@
 .fmf-figures{flex:none;display:flex;gap:12px clamp(28px,4.4cqw,72px);padding:12px var(--fms-pad) 20px;border-bottom:1px solid var(--fm-border,#eef0f3)}
 .fmf-figures .fms-figure>b{font-size:25px;letter-spacing:-.3px;font-variant-numeric:normal;transition:color .2s ease}
 .fmf-figures .fms-figure>span{font-size:12.5px}
-.fmf-figures .fms-figure[data-unset]>b{font-size:15px;line-height:31px;letter-spacing:0;text-decoration:underline;text-decoration-color:var(--fm-border-strong,#d0d5dd);text-underline-offset:4px}
+.fmf-figures .fms-figure[data-unset]>b{--box:31px;font-size:15px;line-height:var(--box);letter-spacing:0;text-decoration:underline;text-decoration-color:var(--fm-border-strong,#d0d5dd);text-underline-offset:4px}
 .fmf-figures .fms-wait{width:104px;height:20px;margin:6px 0}
 .fmf-figures button.fms-figure:hover>b{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px}
 .fmf-figures-failed,.fmf-att-missing{display:flex;align-items:center;gap:9px;min-height:44px;color:var(--fm-text-2,#344054);font-weight:600}
@@ -149,8 +153,12 @@
   .fmf-over{display:block;overflow:auto;overscroll-behavior:contain}
   .fmf-over:has(>.fmf-start:not([hidden])){display:flex}
   .fmf-figures{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:14px 12px;padding-bottom:16px}
-  .fmf-figures .fms-figure{width:100%}
+  /* A long name takes a second line; the figures stand on one line all the same. */
+  .fmf-figures>span{display:grid}
+  .fmf-figures .fms-figure{width:100%;align-content:end}
+  .fmf-figures .fms-figure>span{white-space:normal}
   .fmf-figures .fms-figure>b{font-size:19px}
+  .fmf-figures .fms-figure[data-unset]>b{--box:24px;font-size:14px}
   .fmf-figures .fms-wait{width:76px;height:15px}
   .fmf-over-body,.fmf-over-body.clear{grid-template:1fr auto/minmax(0,1fr);transition:grid-template-rows .3s var(--fms-ease)}
   .fmf-over-body.clear{grid-template-rows:0fr auto}
@@ -162,7 +170,7 @@
   .fmf-over-body.clear>.fmf-over-right{border-top-color:transparent}
 }
 @container fms (max-width:560px){.fmf-figures{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))} .fmf-figures>span:last-child:nth-child(3n+2){grid-column:span 2} .fmf-figures>span:last-child:nth-child(3n+1){grid-column:1/-1}}
-@container fms (max-width:340px){.fmf-figures .fms-figure>b{font-size:17px}}
+@container fms (max-width:340px){.fmf-figures .fms-figure>b{font-size:17px} .fmf-figures .fms-figure[data-unset]>b{--box:21px;font-size:13px}}
 
 /* ---- Needs attention (attention.js) ---- */
 .fmf-att-head{flex:none;display:flex;align-items:center;gap:8px;min-height:52px;padding:8px var(--fms-pad) 0}
@@ -191,7 +199,9 @@ button.fmf-att-open:focus-visible{outline:2px solid var(--primary-readable,#d930
 .fmf-att-clear>i{color:var(--fm-success,#067647);font-size:28px}
 @media (pointer:coarse){.fmf-att-row>.fms-btn{height:38px}}
 @container fms (max-width:420px){.fmf-att-row>.fms-btn{min-width:88px;padding:0 6px}.fmf-att-row,.fmf-att-open{gap:9px}}
-@container fms (max-width:330px){.fmf-att-open .fms-mark{display:none}}
+/* Beside the assistant and an open record: the amount goes under the name, which keeps the room. */
+@container fms (max-width:380px){.fmf-att-open{flex-direction:column;align-items:stretch;justify-content:center;gap:1px;padding-block:7px}.fmf-att-open>.fms-name{flex:none}.fmf-att-open>b{margin-inline-start:42px;font-size:12.5px}}
+@container fms (max-width:330px){.fmf-att-open .fms-mark{display:none}.fmf-att-open>b{margin-inline-start:0}}
 
 /* ---- The cash chart (chart.js) ----
    In and out are told apart by colour, side and name; the pair is checked for colour blindness on both surfaces. */
@@ -222,7 +232,8 @@ button.fmf-att-open:focus-visible{outline:2px solid var(--primary-readable,#d930
 .fmf-chart-cols>button{position:relative;min-width:0;padding:0;border:0;background:none;cursor:pointer}
 .fmf-chart-cols>button.still{cursor:default}
 .fmf-chart-cols>button::before{content:"";position:absolute;inset:0 1px;border-radius:6px;background:var(--fm-hover,rgba(16,24,40,.05));opacity:0;transition:opacity .14s ease}
-.fmf-chart-cols>button.on::before{opacity:1}
+.fmf-chart-cols>button:is(.on,.chosen)::before{opacity:1}
+.fmf-chart-cols>button.chosen::before{background:color-mix(in srgb,var(--primary-readable,#d93025) 11%,transparent);box-shadow:inset 0 -2px var(--primary-readable,#d93025)}
 .fmf-chart-cols>button:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-1px;border-radius:6px}
 .fmf-chart-cols i{position:absolute;left:50%;width:min(24px,62%);min-height:2px;translate:-50% 0;transition:height .3s var(--fms-ease),top .3s var(--fms-ease),bottom .3s var(--fms-ease);animation:fmf-grow .4s var(--fms-ease) both}
 .fmf-chart-cols i.in{background:var(--in);transform-origin:bottom}
@@ -393,10 +404,11 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmi-held.due{min-height:38px;border-top:1px solid var(--fm-border,#eef0f3);color:inherit;font-weight:600}
 .fmi-goes{display:flex;align-items:center;gap:8px;color:var(--fm-text-3,#667085)}
 .fmi-terms{display:grid}
-.fmi-term{display:grid;grid-template-columns:minmax(0,1fr) 108px 34px;gap:8px;padding:12px 0;border-top:1px solid var(--fm-border,#eef0f3)}
+.fmi-term{display:grid;grid-template-columns:minmax(0,1fr) 122px 34px;gap:8px;padding:12px 0;border-top:1px solid var(--fm-border,#eef0f3)}
 .fmi-schedule>.fmi-terms:first-child>.fmi-term:first-child{border-top:0}
 .fmi-term.in{animation:fms-enter .2s var(--fms-ease,ease) both}
-.fmi-term>.fms-num{text-align:end}
+:is(.fmi-term,.fmi-line)>.fmo-amount>.fms-input{width:100%;padding-inline-start:20px;text-align:end}
+:is(.fmi-term,.fmi-line)>.fmo-amount>span{left:9px}
 .fmi-term>[data-off-term]{grid-column:3;grid-row:1}
 .fmi-term>span{display:flex;align-items:center;gap:10px;grid-column:1/-1;grid-row:2}
 .fmi-term>span>input{width:min(160px,100%)}
@@ -407,9 +419,8 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmi-terms-foot>span.bad{color:var(--fm-danger,#b42318)}
 .fmi-lines{display:grid;gap:8px}
 .fmi-lines:empty{display:none}
-.fmi-line{display:grid;grid-template-columns:minmax(0,1fr) 108px 34px;gap:8px;align-items:center;animation:fms-enter .2s ease both}
-.fmi-line>.fms-num{text-align:end}
-.fmi-line.bad>[data-cents]{border-color:var(--fm-danger,#b42318)}
+.fmi-line{display:grid;grid-template-columns:minmax(0,1fr) 122px 34px;gap:8px;align-items:center;animation:fms-enter .2s ease both}
+.fmi-line.bad [data-cents]{border-color:var(--fm-danger,#b42318)}
 .fmi-percent{position:relative;width:84px;opacity:0;visibility:hidden;transform:translateX(8px);transition:opacity .18s ease,transform .2s var(--fms-ease,ease),visibility 0s .2s}
 .fmi-percent.on{opacity:1;visibility:visible;transform:none;transition:opacity .18s ease,transform .2s var(--fms-ease,ease),visibility 0s}
 .fmi-percent>.fms-input{padding-inline-end:28px;text-align:end}
@@ -421,7 +432,8 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmf-form .fms-panel-foot>[data-save]{margin-inline-end:auto}
 .fmi-total>span{flex:1;color:var(--fm-text-3,#667085);font-weight:600}
 .fmi-total>b{font-size:18px;font-weight:700;transition:opacity .15s ease}
-.fmi-total>b.wait{opacity:.45}
+.fmi-total>b.wait{animation:fmdg-pulse .7s ease-in-out infinite alternate;opacity:.4}
+.fmi-total>b.wait:empty{width:92px;height:18px;border-radius:6px;background:var(--fm-surface-3,#f2f4f7);opacity:1}
 .fmi-total.bad>b{color:var(--fm-danger,#b42318)}
 @container fmspanel (min-width:760px){
   .fms-form:has(>.fmi-rest>.fmi-invoice){padding-bottom:0}
@@ -433,22 +445,14 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
   .fmi-side .fmo-more{padding:0}
   .fmi-paper{min-height:320px;max-height:min(76vh,860px);padding:20px}
 }
-/* Three buttons under a record on a phone: the words of the least likely ones leave, their icons stay. */
-@container fmspanel (max-width:440px){
-  .fms-panel-foot:has(>.fms-btn~.fms-btn~.fms-btn)>.fms-btn.collapse:not(.collapse~.collapse){width:44px;padding:0;gap:0}
-  .fms-panel-foot:has(>.fms-btn~.fms-btn~.fms-btn)>.fms-btn.collapse:not(.collapse~.collapse)>span{display:none}
-}
-@container fmspanel (max-width:380px){
-  .fms-panel-foot:has(>.fms-btn~.fms-btn~.fms-btn)>.fms-btn.collapse{width:44px;padding:0;gap:0}
-  .fms-panel-foot:has(>.fms-btn~.fms-btn~.fms-btn)>.fms-btn.collapse>span{display:none}
-}
 /* What a payment pays */
 .fmi-share>label{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 0}
 .fmi-share>label+label{border-top:1px solid var(--fm-border,#eef0f3)}
 .fmi-share>label>span{display:grid;flex:1;min-width:0}
 .fmi-share b{font-weight:600;overflow-wrap:anywhere}
 .fmi-share small{color:var(--fm-text-3,#667085);font-size:12px}
-.fmi-share .fms-input{flex:none;width:118px;text-align:end}
+.fmi-share .fmo-amount{flex:none;width:126px}
+.fmi-share .fms-input{width:100%;text-align:end}
 /* A statement */
 .fmi-pad{padding:3px 0}
 /* What unfolds lines up with the fields above it, with room for the ring around a field. */
@@ -478,8 +482,8 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmi-kept a{display:flex;flex:1;align-items:center;gap:8px;min-width:0;color:inherit;font-weight:600;text-decoration:none}
 .fmi-kept a>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmi-kept a:hover{text-decoration:underline}
-@media (pointer:coarse){.fmi-line{grid-template-columns:minmax(0,1fr) 108px 38px}.fmi-intake .fmpi-field :is(input,select){height:44px;font-size:16px}.fmi-intake .fmpi-primary{height:38px}}
-@media (prefers-reduced-motion:reduce){:is(.fmi-way.in,.fmi-problem,.fmi-line){animation:none}:is(.fmi-percent,.fmi-percent.on,.fmi-total>b){transition:none}}
+@media (pointer:coarse){.fmi-line{grid-template-columns:minmax(0,1fr) 122px 38px}.fmi-intake .fmpi-field :is(input,select){height:44px;font-size:16px}.fmi-intake .fmpi-primary{height:38px}}
+@media (prefers-reduced-motion:reduce){:is(.fmi-way.in,.fmi-problem,.fmi-line){animation:none}:is(.fmi-percent,.fmi-percent.on,.fmi-total>b){transition:none}.fmi-total>b.wait{animation:none}}
 
 /* ---- records-out.js, forms-out.js, picture.js: bills, expenses and receipts ---- */
 /* The picture. */
@@ -683,6 +687,8 @@ div.fmf-profit-row{padding:0}
 .fmf-report-top{display:grid;gap:18px;padding:6px var(--fms-pad) 16px}
 .fmf-report-top:empty{display:none}
 .fmf-report-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:14px 18px}
+.fmf-report-figures>.fms-figure{align-content:end}
+.fmf-report-figures>.fms-figure>span{white-space:normal}
 .fmf-bars{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .fmf-bars>li{display:grid;grid-template-columns:minmax(76px,26%) minmax(0,1fr) 78px;gap:12px;align-items:center}
 .fmf-bars span{overflow:hidden;color:var(--fm-text-2,#344054);text-overflow:ellipsis;white-space:nowrap}
@@ -747,7 +753,9 @@ div.fmf-profit-row{padding:0}
 .fmf-step-body .pp-select>select.pp-input{height:38px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font-size:14px}
 @media (pointer:coarse){.fmf-step-body .pp-select>select.pp-input{height:44px;font-size:16px}}
 .fmf-categories{display:grid;gap:8px}
-.fmf-categories>li{display:flex;align-items:center;gap:6px;max-width:380px}
+.fmf-categories>li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:380px}
+.fmf-categories>li>.fms-input{flex:1;width:0}
+.fmf-categories>li>.fmf-set-error{flex:1 0 100%}
 .fmf-categories>li.hidden>.fms-input{color:var(--fm-text-4,#98a2b3)}
 .fmf-undo{color:var(--fm-text-2,#344054)}
 .fmf-needs{display:grid;gap:10px}
@@ -777,3 +785,7 @@ div.fmf-profit-row{padding:0}
 @container fmsapp (max-width:860px){.fmf-rail.starting{border-bottom:0}}
 /* The card fields are Forward's page in a frame, drawn for a light one. In the dark its light and dark change places, hues stay. */
 html[data-fm-theme=dark] .fmi-intake .fmpi-provider-element iframe{color-scheme:light;filter:invert(.92) hue-rotate(180deg);mix-blend-mode:screen}
+
+/* ---- A dashboard tile (dashboard.js, platform widgets): a list is as tall as its row, else a few rows that scroll ---- */
+.fmd:not(.is-fill) .fmd-tile:not(.is-shared) .in-tile:is(.fms-view-list,.fms-view-jobs,.fms-view-attention){max-height:440px}
+.fmd.is-stack:not(.is-fill) .fmd-tile.is-part .in-tile:is(.fms-view-list,.fms-view-jobs,.fms-view-attention){max-height:244px}

@@ -117,8 +117,9 @@
       if (chip) { toggle(chip.dataset.cost); return; }
       const more = event.target.closest('[data-more-costs]');
       if (!more) return;
-      const all = options(), lists = all.filter((one) => one.list), rest = all.filter((one) => !one.list);
-      const item = (one) => ({ id:one.key, label:one.label, ...(one.list ? { icon:'fa-list-ul' } : {}), hint:one.list && one.cents ? money(one.cents) : '', checked:chosen.includes(one.key) });
+      // What is a chip already is not said twice. One is chosen, unless a receipt can be for several things.
+      const all = options().filter((one) => ![...slot.querySelectorAll('[data-cost]')].some((chip) => chip.dataset.cost === one.key)), lists = all.filter((one) => one.list), rest = all.filter((one) => !one.list);
+      const item = (one) => ({ id:one.key, label:one.label, ...(one.list ? { icon:'fa-list-ul' } : {}), hint:one.list && one.cents ? money(one.cents) : '', ...(many ? { checked:false } : {}) });
       ui.menu(more, { align:'start', label, ...(all.length > 9 ? { search:t('search', 'Search') } : {}), items:[...lists.map(item), ...(lists.length && rest.length ? [{ separator:true }] : []), ...rest.map(item)],
         onSelect(one, { setChecked }){ extra = [...extra, one.id]; toggle(one.id); all.forEach((entry) => setChecked(entry.key, chosen.includes(entry.key))); } });
     });
@@ -191,7 +192,7 @@
   const voidAction = { id:'void', label:t('void_it', 'Void'), icon:'fa-ban', tone:'danger' };
   /** The project a cost belongs to, chosen at the button. */
   async function move(ctx, anchor, record, none = ''){
-    const project = await core.fields.pick(anchor, { label:t('col_project', 'Project'), search:core.fields.SEARCHES.project(ctx), none });
+    const project = await core.fields.pick(anchor, { label:t('col_project', 'Project'), search:core.fields.otherProject(ctx, record), none });
     if (!project || (!project.id && !project.nothing) || project.id === clean(obj(record.project).id)) return null;
     const type = core.typeOf(record), id = stored(record);
     return write(ctx, () => (type === 'receipt' ? calls.place(ctx, id, project.id) : calls.update(ctx, type, id, { project_id:project.id })), project.id ? t('moved_to', 'Moved to {project}', { project:project.name }) : t('moved', 'Moved'));

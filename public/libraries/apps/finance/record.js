@@ -53,6 +53,7 @@
     const area = ctx.area(), entry = { key, quiet:false, panel:null };
     entry.panel = ctx.panel({ ...options, onClose(reason){ options.onClose?.(reason, entry); if (open.get(area) === entry) open.delete(area); area.dispatchEvent(new CustomEvent('fmf:panel-closed', { detail:{ reason } })); } });
     open.set(area, entry);
+    area.dispatchEvent(new CustomEvent('fmf:panel-opened', { detail:{ key } }));
     return entry;
   }
   /*
@@ -62,16 +63,23 @@
    */
   const forms = new Set();
   window.addEventListener('beforeunload', (event) => { if ([...forms].some((entry) => entry.panel?.isOpen?.() && entry.unsaved())) event.preventDefault(); });
-  function guard(area, goOn, stay = null){
-    const now = open.get(area);
+  function guard(area, goOn, stay = null){ return asks(open.get(area), goOn, stay); }
+  function asks(now, goOn, stay = null, at = null){
     if (!now?.unsaved || !now.panel?.isOpen()) return false;
     if (now.asking || now.busy()) { stay?.(); return true; }
     if (!now.unsaved()) return false;
     now.asking = true;
-    void ui.discard(now.panel.el.querySelector('[data-sp-close]')).then((yes) => { now.asking = false; if (yes) { now.letGo(); goOn(); } else stay?.(); });
+    void ui.discard(at || now.panel.el.querySelector('[data-sp-close]')).then((yes) => { now.asking = false; if (yes) { now.letGo(); goOn(); } else stay?.(); });
     return true;
   }
-  const keyOf = ({ record = '', form = '' }) => (form ? `form:${form}:${record}` : record ? `record:${record}` : '');
+  // The project window a form is in is closed: it waits for the same answer, asked at the window's own X (project-request/app.js).
+  window.addEventListener('fm:project:closing', (event) => {
+    const entry = [...forms].find((one) => one.project && one.panel?.isOpen?.());
+    if (entry && asks(entry, () => { entry.quiet = true; event.detail.goOn(); }, null, [...document.querySelectorAll('[data-window-action="close"]')].find((button) => button.getClientRects().length))) event.preventDefault();
+  });
+  /** Some days of the cash chart are a place in the address, as a record is, and a screen in the panel. */
+  const DAYS = /^cash:(\d{4}-\d\d-\d\d):(\d{4}-\d\d-\d\d)$/;
+  const keyOf = ({ record = '', form = '' }) => (form ? `form:${form}:${record}` : DAYS.test(record) ? `screen:${record}` : record ? `record:${record}` : '');
 
   /** Closed by the person: the route says so too, or, without one, the record a form came from is shown again. */
   function left(ctx, reason, entry, { form = '', record = '' }){
@@ -114,22 +122,33 @@
             extra = extra || part.mount(root, full || { record }, ctx, draw);
             extra.update(full || { record }); drawFoot(); return;
           }
-          const { currency } = record, open_ = num(record.open_cents), shows = (id) => !arr(part?.hides).includes(id);
-          const top = `<div class="fmf-top" data-key="top"><div class="fmf-sum">${core.TYPES[type]?.unpriced ? '' : `<b class="fms-num">${esc(core.amount(record))}</b>`}${core.stateMark(record)}</div>
-            ${markup.facts([open_ && open_ !== num(record.amount_cents) ? fact(t('col_open', 'Open'), money(open_, currency)) : '', fact(t('col_date', 'Date'), record.date && shows('date') ? dateLabel(record.date) : ''), fact(t('col_due', 'Due'), record.due_date ? dateLabel(record.due_date) : ''), fact(t('col_method', 'Method'), record.method ? core.methodWord(record.method) : ''), fact(t('col_category', 'Category'), record.category), fact(t('memo', 'Note'), record.memo),
+          // What is still open comes first; the whole of it is said below. Paid, void or untouched, the two are one.
+          const { currency } = record, cents = core.leads(record), shows = (id) => !arr(part?.hides).includes(id);
+          const top = `<div class="fmf-top" data-key="top"><div class="fmf-sum">${core.TYPES[type]?.unpriced ? '' : `<b class="fms-num">${esc(core.amount(record, cents))}</b>`}${core.stateMark(record)}</div>
+            ${markup.facts([cents !== num(record.amount_cents) ? fact(t('total', 'Total'), money(record.amount_cents, currency)) : '', fact(t('col_date', 'Date'), record.date && shows('date') ? dateLabel(record.date) : ''), fact(t('col_due', 'Due'), record.due_date ? dateLabel(record.due_date) : ''), fact(t('col_method', 'Method'), record.method ? core.methodWord(record.method) : ''), fact(t('col_category', 'Category'), record.category), fact(t('memo', 'Note'), record.memo),
               record.project && !ctx.projectId ? fact(t('col_project', 'Project'), record.project.title, `data-open-project="${esc(record.project.id)}"`) : '', ...(full && part?.facts ? arr(part.facts(full, ctx, markup)) : [])])}
             ${record.quickbooks?.state === 'failed' ? `<div class="fmf-warn">${ui.icon('fa-triangle-exclamation')}<span>${esc(clean(record.quickbooks.message) || t('qb_failed', 'QuickBooks did not take it'))}</span></div>` : ''}</div>`;
           const own = full && part?.body ? part.body(full, ctx, markup) : '';
-          const rest = full ? `${part?.lines === false ? '' : section('lines', t('lines', 'Items'), markup.lines(full.lines, currency))}${!shows('allocations') ? '' : section('allocations', part?.allocationsTitle?.(record) || t('allocations', 'Payments'), markup.records(full.allocations, currency))}${section('links', t('links', 'Related'), markup.records(full.links, currency))}${shows('files') ? section('files', t('files', 'Files'), markup.files(full.files)) : ''}${section('history', t('history', 'History'), markup.history(full.history, currency), { folded:folded.history })}` : `<div data-key="wait">${ui.skeleton(4, { lead:false })}</div>`;
+          const rest = full ? `${part?.lines === false ? '' : section('lines', t('lines', 'Items'), markup.lines(full.lines, currency))}${!shows('allocations') ? '' : section('allocations', part?.allocationsTitle?.(record) || (arr(full.allocations).some((one) => core.typeOf(clean(one.record_id || one.id)) === 'credit') ? t('payments_and_credits', 'Payments and credits') : t('allocations', 'Payments')), markup.records(full.allocations, currency))}${section('links', t('links', 'Related'), markup.records(full.links, currency))}${shows('files') ? section('files', t('files', 'Files'), markup.files(full.files)) : ''}${section('history', t('history', 'History'), markup.history(full.history, currency), { folded:folded.history })}` : `<div data-key="wait">${ui.skeleton(4, { lead:false })}</div>`;
           ui.patch(main, `${top}${own ? `<div data-key="own" class="fmf-own">${own}</div>` : ''}${rest}`);
           drawFoot();
           if (full && part?.mount && !extra) extra = part.mount(root, full, ctx, draw) || {};
           else if (full) extra?.update?.(full);
         }
+        /* The likely actions with their words, as many as there is room for, at most three; the others are under ⋯. */
+        let room = 3, fitted = '';
+        const parted = () => { const list = actions(), all = [...list.filter((action) => action.primary), ...list.filter((action) => !action.primary)], first = all.filter((action) => !action.more).slice(0, room); return { first, more:all.filter((action) => !first.includes(action)) }; };
         function drawFoot(){
-          const list = actions(), shown = [...list.filter((action) => action.primary), ...list.filter((action) => !action.primary)], first = shown.filter((action) => !action.more).slice(0, 3), more = shown.filter((action) => !first.includes(action));
-          foot.hidden = !shown.length;
-          ui.patch(foot, `${more.length ? ui.iconButton({ label:t('more', 'More'), icon:'fa-ellipsis', attrs:'data-more aria-haspopup="menu"' }) : ''}<span class="fms-gap"></span>${first.slice().reverse().map((action, at) => ui.button({ label:action.label, icon:action.icon, tone:at === first.length - 1 && action.primary ? 'primary' : clean(action.tone), attrs:`data-run="${esc(action.id)}"`, collapse:at < first.length - 1 })).join('')}`);
+          paintFoot();
+          const key = `${foot.clientWidth}|${actions().map((action) => action.label).join('|')}`;
+          if (key === fitted || !foot.clientWidth) return;
+          fitted = key; room = 3; paintFoot();
+          while (room > 1 && foot.firstElementChild.getBoundingClientRect().left < foot.getBoundingClientRect().left + 8) { room -= 1; paintFoot(); }
+        }
+        function paintFoot(){
+          const { first, more } = parted();
+          foot.hidden = !first.length && !more.length;
+          ui.patch(foot, `${more.length ? ui.iconButton({ label:t('more', 'More'), icon:'fa-ellipsis', attrs:'data-more aria-haspopup="menu"' }) : ''}<span class="fms-gap"></span>${first.slice().reverse().map((action, at) => ui.button({ label:action.label, icon:action.icon, tone:at === first.length - 1 && action.primary ? 'primary' : clean(action.tone), attrs:`data-run="${esc(action.id)}"` })).join('')}`);
         }
         const run = (id_, anchor) => { entry.button = anchor.closest('button'); const full = detail() || { record }; return part.run(id_, full, ctx, anchor); };
         root.addEventListener('click', (event) => {
@@ -143,18 +162,25 @@
           const act = at.closest('[data-run]');
           if (act) { void run(act.dataset.run, act); return; }
           const more = at.closest('[data-more]');
-          if (more) { const list = actions(), shown = [...list.filter((action) => action.primary), ...list.filter((action) => !action.primary)], first = shown.filter((action) => !action.more).slice(0, 3), rest = shown.filter((action) => !first.includes(action)); ui.menu(more, { align:'start', items:rest.map((action) => ({ label:action.label, icon:action.icon, tone:action.tone === 'danger' ? 'danger' : '', onSelect:() => run(action.id, more) })) }); return; }
+          if (more) { ui.menu(more, { align:'start', items:parted().more.map((action) => ({ label:action.label, icon:action.icon, tone:action.tone === 'danger' ? 'danger' : '', onSelect:() => run(action.id, more) })) }); return; }
           if (at.closest('[data-act="retry"]')) void ctx.data.reload([name]);
         });
         draw();
         void core.partOf(type).then((loaded) => { part = loaded; draw(); }, () => core.toast(t('part_failed', 'Some of this could not be loaded'), t('part_failed_note', 'Reload the page to try again.'), false));
         watch = ctx.data.watch([name], draw);
-        return { refresh:draw, destroy(){ gone = true; watch?.stop(); extra?.destroy?.(); } };
+        const sized = new ResizeObserver(() => { if (!gone && !foot.hidden && !fitted.startsWith(`${foot.clientWidth}|`)) drawFoot(); });
+        sized.observe(root);
+        return { refresh:draw, destroy(){ gone = true; sized.disconnect(); watch?.stop(); extra?.destroy?.(); } };
       }
     });
     return entry.panel;
   }
 
+  /** A form's header: what it is, and who or which job it is about, unless the form says that itself (`about:false`). */
+  function formHead(form, given, title, record = null){
+    const says = typeof form.about === 'function' ? form.about(given) : form.about !== false, names = record && says ? [...new Set([core.recordName(record), clean(obj(record.project).title)])].filter(Boolean).join(' \u00b7 ') : '';
+    return `<div class="fmf-head">${ui.mark(form.icon)}<span><strong>${esc(title)}</strong>${names ? `<small>${esc(names)}</small>` : ''}</span></div>`;
+  }
   function openForm(ctx, id, params = {}){
     const record = clean(params.record_id || obj(params.record).id), key = `form:${id}:${record}`, area = ctx.area(), now = open.get(area);
     if (now?.key === key && now.panel?.isOpen()) return Promise.resolve(now.panel);
@@ -169,10 +195,10 @@
     const form = await core.formOf(id);
     if (!wanted()) return null; // Something else was opened, or this was closed, before its file came.
     if (!form) { console.warn('[finance] no form', id); return null; }
-    let handle = null, sending = false, done = false;
+    let handle = null, sending = false, done = false, title = clean(form.title(params)), about = obj(params.record).id ? params.record : null;
     const given = { ...params, ...(ctx.projectId ? { project_id:ctx.projectId } : {}), ...(record ? { record_id:record } : {}) };
     const entry = openPanel(ctx, key, {
-      id:`finance-${id}`, label:clean(form.title(given)), width:num(typeof form.width === 'function' ? form.width(given, area) : form.width) || 480, header:`<div class="fmf-head">${ui.mark(form.icon)}<span><strong>${esc(form.title(given))}</strong></span></div>`,
+      id:`finance-${id}`, label:clean(form.title(given)), width:num(typeof form.width === 'function' ? form.width(given, area) : form.width) || 480, header:formHead(form, given, title, about),
       canClose(_reason, panel){ if (done) return true; if (sending || handle?.busy?.()) return false; if (!handle?.dirty?.()) return true; void ui.discard(panel.el.querySelector('[data-sp-close]')).then((yes) => { if (yes) { done = true; panel.close('close'); } }); return false; },
       onClose:(reason, mine) => { forms.delete(mine); left(ctx, reason, mine, { form:id, record }); },
       mount(body, panel){
@@ -185,7 +211,7 @@
           panel,
           /** The button's words follow what is typed ("Pay $240.00"); `on` false while it cannot be sent. */
           submit({ label, on = true, hidden = false } = {}){ if (label) { submit.querySelector('span').textContent = label; submit.setAttribute('aria-label', label); } submit.disabled = !on; root.querySelector('[data-foot]').hidden = hidden; },
-          title(text){ panel.header(`<div class="fmf-head">${ui.mark(form.icon)}<span><strong>${esc(text)}</strong></span></div>`, text); },
+          title(text){ title = clean(text); panel.header(formHead(form, given, title, about), title); },
           close(){ done = true; panel.close('close'); },
           /** What `submit` answers, for something that finished without the button (a card charged in Forward's own form). */
           finish
@@ -208,24 +234,27 @@
         submit.addEventListener('click', () => void send());
         root.addEventListener('keydown', (event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } });
         handle = form.mount(root.querySelector('[data-form]'), ctx, given, controls) || {};
+        // Opened at its address there is only the record's id: its name comes with the record.
+        if (record && !about) void ctx.data.once(core.queryName('record', { id:record })).then((detail) => { if (panel.isOpen() && detail?.record) { about = detail.record; controls.title(title); } }, () => {});
         return { destroy:() => handle?.destroy?.() };
       }
     });
-    Object.assign(entry, { unsaved:() => !done && !!handle?.dirty?.(), busy:() => sending || !!handle?.busy?.(), letGo(){ done = true; } });
+    Object.assign(entry, { project:ctx.projectId, unsaved:() => !done && !!handle?.dirty?.(), busy:() => sending || !!handle?.busy?.(), letGo(){ done = true; } });
     forms.add(entry);
     return entry.panel;
   }
 
   /** A whole screen in the panel: Needs attention, Export. Pressing its button again closes it. `key` tells two of one screen apart. */
-  function openScreen(ctx, id, { key:own = id, label, icon = '', width = 480, params = {} } = {}){
-    const key = `screen:${own}`, now = open.get(ctx.area()), more = { key:own, label, icon, width, params };
+  function openScreen(ctx, id, { key:own = id, label, icon = '', width = 480, params = {}, record = '' } = {}){
+    const key = `screen:${own}`, now = open.get(ctx.area()), more = { key:own, label, icon, width, params, record };
     if (guard(ctx.area(), () => openScreen(ctx, id, more))) return null;
     coming.delete(ctx.area());
     if (now?.key === key) { now.panel.close('close'); return null; }
-    if (ctx.routed && now) ctx.go({ record:'', form:'' }, { replace:true, quiet:true });
+    if (ctx.routed && now && !record) ctx.go({ record:'', form:'' }, { replace:true, quiet:true });
     let handle = null;
     return openPanel(ctx, key, {
       id:`finance-${id}`, label, width, header:`<div class="fmf-head">${ui.mark(icon)}<span><strong>${esc(label)}</strong></span></div>`,
+      onClose:(reason, mine) => { if (record && ctx.routed) left(ctx, reason, mine, { record }); },
       mount(body){ body.classList.add('fmf-screen'); handle = ctx.child(id, body, { ...params, panel:true }); return { refresh:() => handle.refresh(), destroy:() => handle.destroy() }; }
     }).panel;
   }
@@ -235,9 +264,11 @@
     const now = open.get(ctx.area()), key = keyOf({ record, form });
     if (coming.has(ctx.area()) && coming.get(ctx.area()).key !== key) coming.delete(ctx.area());
     // Something the route does not name (Needs attention, Export) is closed by whoever opened it, or replaced.
-    if ((now?.key || '') === key || (!key && now.key.startsWith('screen:'))) return;
+    if ((now?.key || '') === key || (!key && now.key.startsWith('screen:') && !DAYS.test(now.key.slice(7)))) return;
     if (!key) { now.quiet = true; now.panel.close('close'); return; }
-    if (form) void openForm(ctx, form, { ...params, record_id:record }); else void openRecord(ctx, record, params);
+    const days = !form && DAYS.exec(record);
+    if (days) void core.load('chart.js').then(() => core.openCash(ctx, { from:days[1], through:days[2] }, { named:true }));
+    else if (form) void openForm(ctx, form, { ...params, record_id:record }); else void openRecord(ctx, record, params);
   }
 
   /** The project a record belongs to, at its money. */

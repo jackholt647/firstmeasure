@@ -1128,7 +1128,7 @@
       financeView:{ default:'overview', values:['overview','in','out','jobs'], history:'push', about:'the part of Financials: overview, in is Money in, out is Money out, jobs is profit per project' },
       financeList:{ history:'push', about:'the list in it: open, overdue, to_invoice, financing, payments, payouts, disputes or all in Money in; to_pay, receipts, expenses or all in Money out' },
       financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:financeForms, about:'a form to fill in. payment, invoice, statement, bill, expense and receipt make a new record; the others are about the record in financeRecord' },
-      financeFind:{ history:'replace', about:'words the list is searched for' }, financePeriod:{ history:'replace', about:'the days the list covers: a period by its id, or two dates' }, financeSort:{ history:'replace', about:'the order of the list, when it is not its own' },
+      financeFind:{ history:'replace', about:'words the list is searched for' }, financePeriod:{ history:'replace', about:'the days the list covers: month, last_month, quarter, year, last_year, or two dates as 2026-11-01..2026-11-30' }, financeSort:{ history:'replace', about:'the order of the list, when it is not its own' },
       financialView:{ history:'replace' }, invoice:{ history:'replace' }, receipt:{ history:'replace' }
     },
     docs: { document:{ history:'push' }, documentView:{ default:'tiles', values:['tiles','list'], history:'replace' }, documentFolder:{ history:'push' } },

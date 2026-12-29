@@ -60,7 +60,8 @@
       known.set(name, entry);
       entry.field = make(slot, () => { touched = true; error(name); problem(); onChange?.(name, entry.field.get()); });
     }
-    const onClick = (event) => { const button = event.target.closest('[data-fold]'); if (button) fold(button, button.getAttribute('aria-expanded') !== 'true'); };
+    // A sheet inside another one's (what comes under a chosen project) hears the press first: it folds once.
+    const onClick = (event) => { const button = event.target.closest('[data-fold]'); if (!button || event.fmoFolded) return; event.fmoFolded = true; fold(button, button.getAttribute('aria-expanded') !== 'true'); };
     host.addEventListener('click', onClick);
     // What the form was opened with (the assistant's `values`) goes in by the field's own name, once.
     const given = host.closest('.fmf-form')?.fmfGiven || {};
@@ -263,6 +264,11 @@
     vendor:(ctx) => kept('vendor', ctx, async (words) => arr(obj(await window.PaymentsAPI.request(`/organizations/${encodeURIComponent(ctx.orgId)}/vendors${words ? `?q=${encodeURIComponent(words)}` : ''}`)).vendors).slice(0, 8).map((one) => ({ id:clean(one.id), name:clean(one.name), under:clean(one.email) }))),
     person:(ctx) => { let people = null; return async (words) => { people = people || arr(obj(await platform().users.list(ctx.orgId)).users).map((one) => ({ id:clean(one.id), name:clean(one.name) || clean(one.email), under:clean(one.name) ? clean(one.email) : '' })).filter((one) => one.id && one.name); return people.filter((one) => `${one.name} ${one.under}`.toLowerCase().includes(words.toLowerCase())).slice(0, 8); }; }
   };
+  /** Every project but the one a record is on already: where it can be moved to. */
+  function otherProject(ctx, record){
+    const now = clean(obj(obj(record).project).id), all = SEARCHES.project(ctx), other = (rows) => arr(rows).filter((one) => one.id !== now);
+    return Object.assign(async (words) => other(await all(words)), { last:() => other(all.last?.()) });
+  }
   /** A project from the record or the server, as a picker holds it. */
   const projectValue = (project) => ({ id:clean(obj(project).id), name:clean(obj(project).title) || clean(obj(project).name), under:clean(obj(project).address) });
   const project = (ctx, options = {}) => picker({ label:t('col_project', 'Project'), icon:'fa-house', search:SEARCHES.project(ctx), ...options });
@@ -270,6 +276,10 @@
   const vendor = (ctx, options = {}) => picker({ label:t('col_who_out', 'Vendor'), icon:'fa-store', free:true, search:SEARCHES.vendor(ctx), ...options });
   const person = (ctx, options = {}) => picker({ label:t('person', 'Person'), icon:'fa-user', search:SEARCHES.person(ctx), ...options });
 
+  /** An amount among others in a row (an item, a payment of a schedule): a box, read with `core.centsOf`. */
+  const moneyBox = (attrs, cents, currency = 'USD') => `<div class="fmo-amount"><span aria-hidden="true">${esc(symbolOf(currency))}</span><input class="fms-input fms-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${num(cents) ? esc(typed(cents)) : ''}" data-money ${attrs}></div>`;
+  // Such a box says what was understood once it is left, as an amount by itself does.
+  document.addEventListener('focusout', ({ target }) => { if (!target.matches?.('[data-money]')) return; const read = core.centsOf(target.value); if (read !== null) target.value = typed(read); });
   /** The same search at a button: resolves with what was chosen, or null. `none` offers no choice as one. */
   function pick(anchor, { search, label, none = '' }){
     return new Promise((resolve) => {
@@ -362,5 +372,5 @@
   /** One write, once: the same id is sent again when the first try failed on the way. */
   const requestId = () => (window.crypto?.randomUUID ? crypto.randomUUID() : `r${Date.now()}${Math.random().toString(16).slice(2)}`);
 
-  core.fields = { sheet, folded, text, note, email, date, amount, choice, method, select, picker, project, contact, vendor, person, projectValue, SEARCHES, pick, files, ticks, receive, choose, requestId };
+  core.fields = { sheet, folded, text, note, email, date, amount, choice, method, select, picker, project, contact, vendor, person, projectValue, otherProject, SEARCHES, pick, files, ticks, receive, choose, requestId, moneyBox, typed };
 })();

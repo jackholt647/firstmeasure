@@ -293,9 +293,8 @@
     const p = new Set(arr(provides)), hosts = arr(decl?.hosts);
     // A kind that lists hosts draws only with what those hosts give it (beyond scope): only their pickers offer it.
     if (hosts.length && !hosts.includes(text(host))) return false;
-    // One that lists hosts and takes nothing but the organization is about the whole company: those hosts offer it.
-    const takes = arr(decl?.takes).filter((s) => s !== ALWAYS);
-    return (takes.length || !hosts.length ? takes.some((s) => p.has(s)) : true) && arr(decl?.needs).every((s) => p.has(s));
+    // Those offer it whether or not they give what it can take: what is about the whole company belongs there without.
+    return (hosts.length > 0 || arr(decl?.takes).some((s) => s !== ALWAYS && p.has(s))) && arr(decl?.needs).every((s) => p.has(s));
   }
 
   const pool = (() => {

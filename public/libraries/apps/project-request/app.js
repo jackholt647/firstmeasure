@@ -12896,6 +12896,8 @@ window.PlatformCommerce.onReady(async function(){
 
   function close(options = {}){
     if (orderSubmissionPending && !options.submissionGate) return false;
+    // Something typed in a tab and not saved asks first, and goes on with the closing itself once it may (finance/record.js).
+    if (!options.asked && !window.dispatchEvent(new CustomEvent('fm:project:closing', { cancelable:true, detail:{ goOn:() => close({ ...options, asked:true }) } }))) return false;
     if (!options.agentResolved && projectTrays?.requestClose?.(()=>close({...options,agentResolved:true})) === false) return false;
     ++projectTrayOpenGeneration;
     closeProjectIdentityPopover();

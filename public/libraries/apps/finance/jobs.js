@@ -9,13 +9,19 @@
   const core = window.FirstMateFinance;
   if (!core) return;
   const { t, clean, obj, arr, num, esc, ui, money, minus, dateNear } = core;
+  const periodOf = (value) => (core.periodId ? core.periodId(value) : clean(value));
   /** Without entries the screen still has its two lists. */
   const PLAIN = [{ id:'open', get title(){ return t('jobs_open', 'Open'); }, filters:{ state:'open' } }, { id:'all', get title(){ return t('jobs_all', 'All'); }, filters:{} }];
 
   function mount(host, ctx){
-    const place = { list:clean(ctx.params.list), q:clean(ctx.params.q), period:clean(ctx.params.period), sort:null, pages:1 };
+    const place = { list:clean(ctx.params.list), q:clean(ctx.params.q), period:periodOf(ctx.params.period), sort:null, pages:1 };
     host.innerHTML = '<div class="fms-tools fmf-jobs-tools" data-tools></div><div class="fms-scroll" data-rows></div>';
     const tools = host.querySelector('[data-tools]'), rowsHost = host.querySelector('[data-rows]'), data = ctx.data;
+    /** The address says what is looked for, as Money in's does. */
+    const sortFrom = (value) => { const [id, dir] = clean(value).split('.'); return id && ['asc', 'desc'].includes(dir) ? { id, dir } : null; };
+    const findNow = () => ({ q:place.q, period:place.period, sort:place.sort ? `${place.sort.id}.${place.sort.dir}` : '' });
+    const keep = (replace = true) => { if (ctx.routed && !ctx.params.widget) ctx.go({ list:place.list, find:findNow() }, { replace, quiet:true }); };
+    place.sort = sortFrom(ctx.params.sort);
     let grid = null, kept = null, keptFor = '', searching = !!place.q, typing = 0, asked = '', dead = false;
     const watch = data.watch(['views'], draw);
     /** The lists are config library entries, `finance.jobs.<id>`: which jobs, in what order. */
@@ -62,11 +68,10 @@
     }
 
     function drawTools(){
-      const period = arr(core.periods).find(([id]) => id === place.period);
       tools.classList.toggle('searching', searching);
       ui.patch(tools, `${data.loading('views') ? '' : core.choiceStrip(choices(), view(), () => 0, { few:true })}<span class="fms-gap"></span>
         <div class="fmf-find${searching ? ' open' : ''}">${ui.search({ value:place.q, label:t('search', 'Search') })}${ui.iconButton({ label:t('search', 'Search'), icon:'fa-magnifying-glass', attrs:'data-find' })}</div>
-        ${ui.iconButton({ label:place.period && period ? period[1]() : t('period', 'Period'), icon:'fa-calendar', attrs:'data-period aria-haspopup="menu"', pressed:!!place.period })}`);
+        ${place.period && core.periodWord ? ui.button({ label:core.periodWord(place.period), icon:'fa-calendar', attrs:'data-period data-chosen aria-haspopup="menu"' }) : ui.iconButton({ label:t('period', 'Period'), icon:'fa-calendar', attrs:'data-period aria-haspopup="menu"' })}`);
     }
     function draw(){
       if (dead) return;
@@ -86,42 +91,47 @@
       const narrowed = !!(place.q || place.period), of = obj(view().filters);
       const next = {
         label:t('jobs', 'Jobs'), rows, loading, presorted:true, cardWidth:560, columns:core.columnsFor(columns(), view()), rowId:(job) => clean(obj(job.project).id), rowLabel:(job) => clean(obj(job.project).title), totalLabel:t('total', 'Total'),
-        sort:sortNow(), onSort(sort){ place.sort = sort; place.pages = 1; draw(); }, onOpen:(job) => void core.load('record.js').then(() => core.openProject(job.project.id)),
+        sort:sortNow(), onSort(sort){ place.sort = sort; place.pages = 1; keep(); draw(); }, onOpen:(job) => void core.load('record.js').then(() => core.openProject(job.project.id)),
         empty:{ icon:narrowed ? 'fa-magnifying-glass' : 'fa-house-chimney', title:narrowed ? t('nothing_found', 'Nothing found') : of.result === 'loss' ? t('no_losing_jobs', 'No jobs are losing money') : of.state === 'closed' ? t('no_finished_jobs', 'No finished jobs') : t('no_jobs', 'No jobs yet') }
       };
       if (grid) grid.update(next); else grid = window.FirstMateDataGrid.create(rowsHost, next);
     }
 
-    function choose(id){ if (id === view().id) return; place.list = id === choices()[0].id ? '' : id; place.sort = null; place.pages = 1; if (ctx.routed) ctx.go({ list:place.list }); draw(); rowsHost.scrollTop = 0; }
+    function choose(id){ if (id === view().id) return; place.list = id === choices()[0].id ? '' : id; place.sort = null; place.pages = 1; keep(false); draw(); rowsHost.scrollTop = 0; }
     const periods = () => core.load('list.js');
     function onClick(event){
       const at = event.target, status = at.closest('[data-choice]'), period = at.closest('[data-period]');
       const menu = at.closest('[data-choice-menu]');
       if (menu) { ui.menu(menu, { items:choices().map((one) => ({ label:clean(one.title), icon:clean(one.icon), chosen:one.id === view().id, onSelect:() => choose(one.id) })) }); return; }
       if (status) { choose(status.dataset.choice); return; }
-      if (period) { void periods().then(() => { if (!dead) ui.menu(period, { align:'end', items:core.periods.map(([id, word]) => ({ label:word(), chosen:id === place.period, onSelect(){ place.period = id; place.pages = 1; draw(); } })) }); }); return; }
+      if (period) { void periods().then(() => { if (!dead) ui.menu(period, { align:'end', items:core.periods.map(([id, word]) => ({ label:word(), chosen:id === place.period, onSelect(){ place.period = id; place.pages = 1; keep(); draw(); } })) }); }); return; }
       if (at.closest('[data-find]')) { searching = true; drawTools(); tools.querySelector('[data-search]').focus(); return; }
       if (at.closest('[data-act="retry"]')) { rowsHost.replaceChildren(); void data.reload(['views', asked]); }
     }
     function onInput(event){
       if (!event.target.matches('[data-search]')) return;
       clearTimeout(typing);
-      typing = setTimeout(() => { place.q = clean(event.target.value); place.pages = 1; draw(); }, 220);
+      typing = setTimeout(() => { place.q = clean(event.target.value); place.pages = 1; keep(); draw(); }, 220);
     }
     function onFocusOut(event){ if (event.target.matches?.('[data-search]') && !clean(event.target.value)) { searching = false; drawTools(); } }
     function onKey(event){
       const next = event.target.closest?.('[data-choice]') && { ArrowRight:1, ArrowLeft:-1 }[event.key];
       if (next) { event.preventDefault(); const all = choices(), at = all.findIndex((one) => one.id === view().id); choose(all[(at + next + all.length) % all.length].id); tools.querySelector(`[data-choice="${view().id}"]`)?.focus(); return; }
-      if (event.key === 'Escape' && event.target.matches?.('[data-search]')) { event.preventDefault(); event.stopPropagation(); event.target.value = ''; clearTimeout(typing); place.q = ''; event.target.blur(); draw(); }
+      if (event.key === 'Escape' && event.target.matches?.('[data-search]')) { event.preventDefault(); event.stopPropagation(); event.target.value = ''; clearTimeout(typing); place.q = ''; event.target.blur(); keep(); draw(); tools.querySelector('[data-find]')?.focus({ preventScroll:true }); }
     }
     // Near the end the next page is read, one at a time.
     function onScroll(){ if (kept?.next_cursor && asked && !data.loading(asked) && rowsHost.scrollHeight - rowsHost.scrollTop - rowsHost.clientHeight < 600) { place.pages += 1; draw(); } }
     host.addEventListener('click', onClick); host.addEventListener('input', onInput); host.addEventListener('focusout', onFocusOut); host.addEventListener('keydown', onKey);
     rowsHost.addEventListener('scroll', onScroll, { passive:true });
-    if (place.period && !core.periodDays) void periods().then(draw);
+    const readPeriod = () => { if (place.period && !core.periodDays) void periods().then(() => { place.period = core.periodId(place.period); draw(); }); };
+    readPeriod();
     draw();
     return {
-      show(target){ if (target && 'list' in target && clean(target.list) !== place.list) { place.list = clean(target.list); place.sort = null; place.pages = 1; draw(); } },
+      show(target){
+        const find = target?.find, next = { list:target && 'list' in target ? clean(target.list) : place.list, ...(find ? { q:clean(find.q), period:periodOf(find.period), sort:sortFrom(find.sort) } : {}) };
+        if (next.list === place.list && (!find || ['q', 'period', 'sort'].every((key) => clean(obj({ ...find, period:next.period })[key]) === findNow()[key]))) return;
+        Object.assign(place, { pages:1, ...(next.list === place.list ? {} : { sort:null }) }, next); searching = !!place.q; draw(); readPeriod();
+      },
       setActive:(value) => watch.pause(!value),
       refresh:() => data.reload(),
       serialize:() => ({ list:place.list, q:place.q, period:place.period }),
