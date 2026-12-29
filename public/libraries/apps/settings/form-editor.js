@@ -30,6 +30,8 @@
   const calm = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const uid = (prefix) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
   const slug = (value, fallback) => clean(value).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^([0-9])/, 'q_$1').slice(0, 40) || fallback;
+  /** A stored field key as a person reads it: roof_size_sqft is "Roof size sqft". */
+  const inWords = (key) => clean(key).split('.').pop().replace(/[_-]+/g, ' ').replace(/^./, (char) => char.toUpperCase());
   const getPath = (target, path) => path.split('.').reduce((value, key) => value == null ? undefined : value[key], target);
   function setPath(target, path, value){
     const keys = path.split('.'), last = keys.pop();
@@ -63,7 +65,7 @@
 .ffe-chip.is-lifted{position:relative;z-index:2;box-shadow:0 6px 16px rgba(16,24,40,.22);background:var(--fm-surface,#fff);color:var(--fm-text,#101828)}
 .ffe-chip.is-add{width:30px;padding:0;justify-content:center}
 .ffe-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;outline:none;padding:6px 22px 56px;scrollbar-width:thin}.ffe-scroll[hidden]{display:none}
-.ffe-page{position:relative;margin:0 auto;width:100%;max-width:var(--ffe-width,100%);transition:max-width .28s ${EASE}}
+.ffe-page{position:relative;color-scheme:light;margin:0 auto;width:100%;max-width:var(--ffe-width,100%);transition:max-width .28s ${EASE}}
 .ffe-page>[hidden]{display:none!important}.ffe-over{position:absolute;inset:0;pointer-events:none;z-index:2;user-select:none}.ffe[data-drag] .ffe-over>:not(.ffe-drop){opacity:0}
 .ffe-box{position:absolute;border-radius:9px;transition:opacity .14s}.ffe-box[hidden]{display:block;opacity:0;visibility:hidden}
 .ffe-box.is-hover{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--primary-readable,#1570ef) 42%,transparent)}
@@ -983,7 +985,7 @@
             + (QUESTIONS.includes(item.kind) ? field(T('fe_type', 'Answer type'), `<select class="ffe-sel" data-kind="${esc(id)}">${optionList(QUESTIONS.map((kind) => [kind, meta(kind).label]), item.kind)}</select>`) : '')
             + (plain ? '' : toggle(`${path}.required`, T('fe_required', 'Required')))
             + showWhen(`${path}.visible_when`, id)
-            + (item.param && !plain && item.kind !== 'appointment' ? group('answer', 'fa-database', T('fe_saves', 'Where the answer goes'), item.maps_to || item.param, field(T('fe_project_field', 'Project field'), input(`${path}.maps_to`)) + field(T('fe_answer_key', 'Answer key'), input(`${path}.param`, 'data-param'))) : '') };
+            + (item.param && !plain && item.kind !== 'appointment' ? group('answer', 'fa-database', T('fe_saves', 'Where the answer goes'), inWords(item.maps_to), field(T('fe_project_field', 'Project field'), input(`${path}.maps_to`)) + field(T('fe_answer_key', 'Answer key'), input(`${path}.param`, 'data-param'))) : '') };
       },
       step(id){
         const at = stepOf(id);
