@@ -99,6 +99,8 @@ test('back closes Preview and a dialog, goes back a step, and leaves the documen
     assert.equal(await tab.evaluate(()=>history.length),before+5);
 
     await back(tab,4);
+    await tab.waitForFunction(()=>!document.querySelector('.fmdx-modal-back:not([inert])'));
+    await tab.waitForSelector('.fmdx-modal-back',{state:'detached'});
     assert.equal(await tab.locator('.fmdx-modal-back').count(),0,'back closes the dialog');
     assert.equal(await tab.locator('.fmdx-preview-overlay').count(),1,'Preview is still open');
     await back(tab,3);

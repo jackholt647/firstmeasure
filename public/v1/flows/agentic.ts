@@ -375,7 +375,8 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
       // Reopened after someone wrote in it, while the agent is not mid-answer and has the last word.
       const last = messages.at(-1);
       if (subject.reopen && !untouched && cleanText(existing.status) !== "working" && cleanText(last?.role) === "assistant") {
-        if (sourceOf(last) === AGENTIC_REOPEN_SOURCE) await database.prepare("DELETE FROM agent_messages WHERE id=?").run(cleanText(last!.id));
+        // Every one of them at the end: opened in two places at once, it was said twice.
+        for (let at = messages.length - 1; at >= 0 && sourceOf(messages[at]) === AGENTIC_REOPEN_SOURCE; at -= 1) await database.prepare("DELETE FROM agent_messages WHERE id=?").run(cleanText(messages[at]!.id));
         // The question asked again is the last one the flow said itself (a repeat of a repeat repeats the original).
         const said = messages.filter((message) => sourceOf(message) !== AGENTIC_REOPEN_SOURCE).at(-1);
         question = cleanText(said?.role) === "assistant" ? { content: said!.content, data: asObject(safeJson(said!.data_json)) } : null;

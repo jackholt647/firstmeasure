@@ -41,14 +41,14 @@
   }
 
   const css = `
-    .fmdc{position:relative;box-sizing:border-box;height:100%;min-height:0;display:flex;flex-direction:column;color:#101828}
-    .fmdc-engine{position:absolute;inset:0;z-index:40;background:#fff;overflow:hidden}
+    .fmdc{position:relative;box-sizing:border-box;height:100%;min-height:0;display:flex;flex-direction:column;color:var(--fm-text,#101828)}
+    .fmdc-engine{position:absolute;inset:0;z-index:40;background:var(--fm-surface,#fff);overflow:hidden}
     .fmdc-engine[hidden]{display:none}
     .fmdc *{box-sizing:border-box}
     .fmdc-gallery{position:relative;flex:1;min-height:0}
-    .fmdc-state{margin:18px;border:1px dashed #d0d5dd;border-radius:13px;background:#fff;padding:44px 20px;text-align:center;color:#667085;font-size:13px;font-weight:700}
-    .fmdc-state i{display:block;font-size:28px;margin-bottom:10px;color:#98a2b3}
-    .fmdc-btn{display:inline-flex;align-items:center;gap:7px;margin-top:12px;min-height:36px;padding:7px 13px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit;font-size:12px;font-weight:900;cursor:pointer}
+    .fmdc-state{margin:18px;border:1px dashed var(--fm-border-strong,#d0d5dd);border-radius:13px;background:var(--fm-surface,#fff);padding:44px 20px;text-align:center;color:var(--fm-text-3,#667085);font-size:13px;font-weight:700}
+    .fmdc-state i{display:block;font-size:28px;margin-bottom:10px;color:var(--fm-text-4,#98a2b3)}
+    .fmdc-btn{display:inline-flex;align-items:center;gap:7px;margin-top:12px;min-height:36px;padding:7px 13px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:12px;font-weight:900;cursor:pointer}
   `;
 
   const COPY = {
@@ -71,7 +71,7 @@
     { id:'completion_certificate_generate', draft:true, label:() => T('docs_new_completion_certificate', 'Completion certificate') }
   ];
   // The agentic flow player (libraries/flows/agentic.js), at least the version with onProjectPicked.
-  const FLOWS_VERSION = '20261204-gp512';
+  const FLOWS_VERSION = '20261229-gp746b';
   function loadFlowPlayer(){
     if (window.FirstMateAgenticFlow?.open) return Promise.resolve(true);
     return new Promise((resolve) => {

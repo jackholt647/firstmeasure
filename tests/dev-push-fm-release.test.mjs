@@ -29,7 +29,7 @@ function release(releases, id, server) {
 // journal: what the primary logs after the Nth SIGHUP ('complete' or 'failed'); restartCode: what `systemctl restart` exits with.
 // standby: the role has the standby copy of the API on its own port; each service then answers for the release it was
 // last restarted onto (not for `current`), and `notReady` lists releases a service never becomes ready on.
-async function fakeHost({ newServer = SUPERVISOR, journal = ['complete'], children = true, restartCode = 0, standby = false, notReady = {} } = {}) {
+async function fakeHost({ newServer = SUPERVISOR, journal = ['complete'], children = true, restartCode = 0, standby = false, notReady = {}, runs = 'dist/src/server.js' } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fm500-release-'));
   const root = path.join(tmp, 'opt');
   const releases = path.join(root, 'releases');
@@ -53,10 +53,12 @@ async function fakeHost({ newServer = SUPERVISOR, journal = ['complete'], childr
   fs.mkdirSync(path.join(proc, '77/task/77'), { recursive: true });
   fs.symlinkSync(path.join(releases, A, 'public/v1'), path.join(proc, '77/cwd'));
   fs.writeFileSync(path.join(proc, '77/task/77/children'), children ? '78 79 ' : '');
+  fs.writeFileSync(path.join(proc, '77/cmdline'), ['/usr/bin/node', '--experimental-sqlite', runs, ''].join('\0'));
   fs.writeFileSync(path.join(proc, '77/environ'), ['FIRSTMEASURE_DATA_ENVIRONMENT=development', `V1_PORT=${server.address().port}`, `RELEASE_ID=${A}`].join('\0'));
   fs.mkdirSync(path.join(proc, '88/task/88'), { recursive: true });
   fs.symlinkSync(path.join(releases, A, 'public/v1'), path.join(proc, '88/cwd'));
   fs.writeFileSync(path.join(proc, '88/task/88/children'), '89 ');
+  fs.writeFileSync(path.join(proc, '88/cmdline'), ['/usr/bin/node', '--experimental-sqlite', runs, ''].join('\0'));
   fs.writeFileSync(path.join(proc, '88/environ'), ['FIRSTMEASURE_DATA_ENVIRONMENT=development', `V1_PORT=${second.address().port}`, `RELEASE_ID=${A}`].join('\0'));
   const config = path.join(tmp, 'role.json');
   fs.writeFileSync(config, JSON.stringify({ role: 'web', releases_root: releases, services: [SERVICE], reload: ['php8.3-fpm.service'], readiness: 'http', ...(standby ? { standby: { service: STANDBY } } : {}) }));
@@ -148,6 +150,13 @@ test('a release that changes the primary (server.js) restarts as before', async 
 
 test('a process that is not a cluster primary restarts', async () => {
   const host = await fakeHost({ children: false });
+  const { status, out } = await host.run('activate', 'platform', B, '--expect', A);
+  assert.equal(status, 0, out);
+  assert.deepEqual(host.calls(), [`restart ${SERVICE}`, 'reload php8.3-fpm.service']);
+});
+
+test('the background worker restarts even while it has a child process of its own', async () => {
+  const host = await fakeHost({ runs: 'dist/src/firstmeasure_worker.js' });
   const { status, out } = await host.run('activate', 'platform', B, '--expect', A);
   assert.equal(status, 0, out);
   assert.deepEqual(host.calls(), [`restart ${SERVICE}`, 'reload php8.3-fpm.service']);

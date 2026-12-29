@@ -789,7 +789,7 @@
     // "New" makes what the open section holds. Settings holds no items, so there it asks what to make.
     function openStudioNew(trigger){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
-      if (isFolderTab()) { const folder = currentFolder(); if (folder) openNewFolderItemModal(folder); return; }
+      if (isFolderTab()) { const folder = currentFolder(); if (folder) void openMaker(`folder:${folder.id}`); return; }
       if (state.tab === 'websites' || state.tab === 'forms') { void openMaker(state.tab); return; }
       if (state.tab === 'workflows' && canWorkflows()) { if (scriptsOnly) openNewWorkflowModal(); else void openMaker('workflows'); return; }
       if (stripTab(state.tab) === 'brand-kit' && capabilityEnabled('documents.theme_authoring')) { void openMaker('themes'); return; }
@@ -799,7 +799,7 @@
         { icon:'fa-file-invoice', label:lt('studio_new_document', 'Document'), onSelect:() => void openMaker('templates') },
         ...(canWorkflows() ? [{ icon:'fa-list-check', label:lt('studio_new_workflow', 'Workflow'), onSelect:() => void openMaker('workflows') }] : []),
         ...(capabilityEnabled('documents.theme_authoring') ? [{ icon:'fa-palette', label:lt('studio_new_theme', 'Theme'), onSelect:() => void openMaker('themes') }] : []),
-        ...folders.map((folder) => ({ icon:firstText(folder.icon, 'fa-folder'), label:firstText(folder.label, 'Folder'), onSelect:() => openNewFolderItemModal(folder) })),
+        ...folders.map((folder) => ({ icon:firstText(folder.icon, 'fa-folder'), label:firstText(folder.label, 'Folder'), onSelect:() => void openMaker(`folder:${folder.id}`) })),
         ...(canCreateFolders() ? [{ icon:'fa-folder-plus', label:lt('studio_new_folder', 'New Folder'), onSelect:() => openNewFolderModal() }] : [])
       ]);
     }
@@ -819,7 +819,32 @@
       else if (section === 'forms') state.forms?.handle?.create?.();
       else if (section === 'workflows') openNewWorkflowModal();
       else if (section === 'themes') openNewThemeModal();
+      else if (folderOf(section)) openNewFolderItemModal(folderOf(section));
       else openNewTemplateModal();
+    }
+    /** The folder a section `folder:<id>` is (Marketing is one). */
+    const folderOf = (section) => arrayValue(state.folders).find((folder) => section === `folder:${folder.id}`) || null;
+    /** What a folder holds: Marketing's designs, a blank document or canvas, and what is uploaded into it. */
+    async function folderMakeOptions(folder){
+      const blank = (kind, label, icon) => ({ id: kind, label, icon, make: async (name) => {
+        const definition = kind === 'visual_document' ? (blankViewDefinition() || blankDefinition('generic')) : blankDefinition('generic');
+        if (kind !== 'visual_document') await applyFontToBlankDocument(definition);
+        const res = await api().folders.items.create(orgId(), folder.id, { item_type: kind, name: firstText(name, label), definition });
+        invalidateFolderItems(folder.id);
+        return (thread) => { state.carryThread = thread; openFolderItemEditor(objectValue(res.item || res), folder); };
+      } });
+      const upload = (kind, label, icon, accept) => ({ id: kind, label, icon, make: async () => { pickFolderFiles(accept, (files) => uploadFolderItemFiles(folder, files, kind)); return null; } });
+      const designs = cleanText(folder.id) === MARKETING_FOLDER_ID ? arrayValue(objectValue(await api().marketing.designs(orgId()).catch(() => null)).designs) : [];
+      const module = designs.length ? await marketingModule() : null;
+      return [
+        ...designs.map((design) => ({ id: cleanText(design.id), label: firstText(design.name, 'Design'), picture: design,
+          // What a design asks is its own window (marketing.js), over the list.
+          make: async () => { void module.openMaker({ orgId: orgId(), design, onDone: (item) => { invalidateFolderItems(folder.id); openFolderItemEditor(item, folder); } }); return null; } })),
+        blank('document', makeText('studio_make_blank_document', 'Blank document'), 'fa-file-lines'),
+        blank('visual_document', makeText('studio_make_blank_canvas', 'Blank canvas'), 'fa-object-group'),
+        upload('media', makeText('studio_make_upload_media', 'Upload photos or videos'), 'fa-image', 'image/*,video/*'),
+        upload('file', makeText('studio_make_upload_files', 'Upload files'), 'fa-file-arrow-up', '')
+      ];
     }
     /** What the section makes: { id, label, note?, icon?, html?, make(name) -> Promise<() => void> } (the opener of its editor). */
     async function makeOptions(section, { kind = '' } = {}){
@@ -874,6 +899,7 @@
         });
         return [workflow(null), ...await flowStarts(), ...sources.map(workflow)];
       }
+      if (folderOf(section)) return folderMakeOptions(folderOf(section));
       await loadCatalog();
       const types = arrayValue(state.catalog?.types).length
         ? state.catalog.types
@@ -948,7 +974,7 @@
       if (state.maker !== token || state.destroyed) return;
       if (!player || !options.length) { fallback(); return; }
       const titles = { templates: makeText('studio_make_document', 'New document'), workflows: makeText('m_71fab9f4454614', 'New workflow').trim(), themes: makeText('m_015bb33b569839', 'New theme').trim(), websites: makeText('studio_make_website', 'New website'), forms: makeText('studio_make_form', 'New form'), portal: makeText('studio_make_portal_page', 'New portal page') };
-      const title = kind === 'page' && section === 'websites' ? makeText('studio_make_page', 'New page') : titles[section] || titles.templates;
+      const title = kind === 'page' && section === 'websites' ? makeText('studio_make_page', 'New page') : titles[section] || (folderOf(section) ? makeText('studio_make_in', 'New in {folder}', { folder: firstText(folderOf(section).label, 'Folder') }) : titles.templates);
       // Over the section: its list stays as it is under the workspace, so the way back finds it unchanged.
       const lists = root.querySelector(':scope > [data-studio-lists]');
       lists?.style.setProperty('display', 'none');
@@ -1004,9 +1030,10 @@
               token.ctx = ctx;
               el.classList.add('fmdx-make');
               el.innerHTML = `<div class="fmdx-pick-grid fmdx-make-grid${section === 'themes' ? ' is-themes' : ''}">${options.map((option) => option.html || `<button type="button" class="fmdx-pick-card" data-make-option="${esc(option.id)}">
-                  <span class="fmdx-pick-icon"><i class="fas ${esc(firstText(option.icon, 'fa-file'))}" aria-hidden="true"></i></span>
+                  ${option.picture ? '<span class="fmdx-thumb" data-make-picture></span>' : `<span class="fmdx-pick-icon"><i class="fas ${esc(firstText(option.icon, 'fa-file'))}" aria-hidden="true"></i></span>`}
                   <strong>${esc(option.label)}</strong>${option.note ? `<small>${esc(option.note)}</small>` : ''}
                 </button>`).join('')}</div>${section === 'templates' ? `<div class="fmdx-make-also">${canCreateFolders() ? `<button type="button" class="fmdx-make-more" data-make-folder><i class="fas fa-folder-plus" aria-hidden="true"></i>${esc(makeText('studio_new_folder', 'New Folder'))}</button>` : ''}<button type="button" class="fmdx-make-more" data-make-more><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(makeText('studio_make_more', 'Upload examples or more options'))}</button></div>` : ''}`;
+              for (const card of el.querySelectorAll('[data-make-option]:has([data-make-picture])')) api().thumbnails.paint(card.querySelector('[data-make-picture]'), orgId(), 'template', options.find((option) => option.id === card.dataset.makeOption).picture);
               el.addEventListener('click', (event) => {
                 const card = event.target.closest('[data-make-option]');
                 if (card && el.contains(card)) { void make(options.find((option) => option.id === card.dataset.makeOption), ''); return; }
@@ -1109,7 +1136,7 @@
         root.innerHTML = `
         <div class="fmdx-shell fmdx-studio" data-studio-lists>
           ${header}
-          <div class="fmdx-body" data-studio-body></div>
+          <div class="fmdx-body fmdx-studio-enter" data-studio-body></div>
         </div>`;
         shell = root.querySelector(':scope > [data-studio-lists]');
         shell.dataset.signature = signature;
@@ -1913,7 +1940,7 @@
     function renderFolderItems(body, items, folder){
       if (!items.length) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas ${String(esc(firstText(folder.icon, 'fa-folder')))}"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_2da7c8038631f3","Nothing here yet") ?? "Nothing here yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_e1d2bb78d22ce9","Upload media or files, or design a document — everything in this folder stays organized in one place.") ?? "Upload media or files, or design a document — everything in this folder stays organized in one place.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_5fe01108f83039"," New") ?? " New")}</button></div>`;
-        body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewFolderItemModal(folder));
+        body.querySelector('[data-empty-new]')?.addEventListener('click', () => void openMaker(`folder:${folder.id}`));
         return;
       }
       body.innerHTML = cardGridHtml('item', items);
@@ -2038,6 +2065,7 @@
           ...objectValue(rootNode.props),
           flow: { direction: 'column', gap: 0, padding: [0, 0, 0, 0], align: 'stretch', wrap: false }
         };
+        rootNode.style = { ...objectValue(rootNode.style), fill: { type: 'solid', color: '#ffffff' } };
         rootNode.children = arrayValue(rootNode.children);
         doc.root = rootNode;
         doc.settings = { ...objectValue(doc.settings), paper: { size: { w_pt: 720 } } };
@@ -2099,27 +2127,22 @@
       const body = modal.el.querySelector('[data-nfi-body]');
       function renderChooser(){
         body.innerHTML = `
-          <p class="fmdx-data-hint" style="margin-top:0">${((v0) => globalThis.PlatformLanguage?.htmlText("documents","m_8c389572b3287f",`Add to “${v0}”.`,{v0}) ?? `Add to “${v0}”.`)(esc(firstText(folder.label, 'this folder')))}</p>
           <div class="fmdx-pick-grid">
             <button type="button" class="fmdx-pick-card" data-nfi-kind="media">
               <span class="fmdx-pick-icon"><i class="fas fa-image"></i></span>
               <strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_1e937a69c1930d","Media upload") ?? "Media upload")}</strong>
-              <small>${(globalThis.PlatformLanguage?.htmlText("documents","m_f2720b2e2418c7","Photos & videos, stored with thumbnails") ?? "Photos & videos, stored with thumbnails")}</small>
             </button>
             <button type="button" class="fmdx-pick-card" data-nfi-kind="file">
               <span class="fmdx-pick-icon"><i class="fas fa-file-arrow-up"></i></span>
               <strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ac237ff655738b","Document upload") ?? "Document upload")}</strong>
-              <small>${(globalThis.PlatformLanguage?.htmlText("documents","m_9098a26abe330f","PDFs & files, stored as-is") ?? "PDFs & files, stored as-is")}</small>
             </button>
             <button type="button" class="fmdx-pick-card" data-nfi-kind="document">
               <span class="fmdx-pick-icon"><i class="fas fa-file-lines"></i></span>
               <strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_9c9b98b1f4e8c9","Document") ?? "Document")}</strong>
-              <small>${(globalThis.PlatformLanguage?.htmlText("documents","m_cae6c3227293b0","Page-based, opens in the document editor") ?? "Page-based, opens in the document editor")}</small>
             </button>
             <button type="button" class="fmdx-pick-card" data-nfi-kind="visual_document">
               <span class="fmdx-pick-icon"><i class="fas fa-object-group"></i></span>
               <strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_61a718221ec5f8","Visual document") ?? "Visual document")}</strong>
-              <small>${(globalThis.PlatformLanguage?.htmlText("documents","m_24c9fe24d3a98f","Free-flowing canvas, opens in the visual editor") ?? "Free-flowing canvas, opens in the visual editor")}</small>
             </button>
           </div>`;
         body.querySelectorAll('[data-nfi-kind]').forEach((btn) => btn.addEventListener('click', () => {
@@ -2278,10 +2301,13 @@
       const id = cleanText(state.folderItem.id), visual = cleanText(state.folderItem.item_type) === 'visual_document';
       const token = state.folderEditor = { store:DE.store(folderItemIo()), editor:null, workspace:null };
       const { store } = token, open = () => state.folderEditor === token && !state.destroyed;
+      // Made in New's workspace: its conversation goes on here.
+      const thread = cleanText(state.carryThread);
+      state.carryThread = '';
       const folder = arrayValue(state.folders).find((entry) => cleanText(entry.id) === cleanText(state.folderItem.folder_id));
       const text = (key, fallback) => globalThis.PlatformLanguage?.text('documents', key, fallback) ?? fallback;
       token.workspace = await EF.workspace(host, {
-        orgId:orgId(), tab:embedded ? '' : 'documents_studio', kind:'folder_document', flowId:'folder_document_edit', agent:capabilityEnabled('documents.agent'), subject:{ item_id:id }, ready:store.ready,
+        orgId:orgId(), tab:embedded ? '' : 'documents_studio', kind:'folder_document', flowId:'folder_document_edit', agent:capabilityEnabled('documents.agent'), subject:{ item_id:id }, ready:store.ready, ...(thread ? { thread } : {}),
         back:{ label:firstText(folder?.label, text('m_9a8ae4bb33e74e', 'Back to folder')), run:() => void store.flush().finally(() => { if (open()) void closeFolderItemEditor(); }) },
         widget:{ id:'document', label:() => text('document_widget', 'Document'), mount(el, frame){
           const actions = folderItemDocumentActions();
