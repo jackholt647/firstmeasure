@@ -294,7 +294,9 @@
         [t('note', 'Note'), clean(outside.note)], [t('recorded_by', 'Recorded by'), clean(outside.recorded_by_name)]
       ]) + (outside.status === 'waiting' && ctx.can('offcycle.remove') ? `<div class="fmp-p-fold-acts">${ui.button({ label:t('remove', 'Remove'), icon:'fa-trash', tone:'danger', attrs:`data-remove="${esc(id)}"`, tooltip:t('remove_tip', 'Remove a payment recorded by mistake. Only possible before a pay run takes it off.') })}</div>` : '') });
       if (!rows.length && !add) return '';
-      return `<section class="fmp-p-part" data-key="payments" data-part="payments"><header><b>${esc(t('paid', 'Paid'))}</b>${add}<small></small>${rows.length ? `<span class="fmp-num">${esc(money(obj(state.report?.totals).paid_cents, currency()))}</span>` : ''}</header>${shown.map((row) => (row.run ? runLine(row) : outsideLine(row))).join('') || `<div class="fmp-p-none">${esc(t('nothing_paid_yet', 'Nothing paid yet'))}</div>`}${rows.length > shown.length ? `<button type="button" class="fmp-btn quiet fmp-p-more" data-all>${esc(t('show_all_count', 'Show all {count}', { count:rows.length }))}</button>` : ''}</section>`;
+      // A total says which days it is of: the year of the newest payment.
+      const year = clean(rows[0]?.at).slice(0, 4), inYear = sum(rows.filter((row) => row.at.startsWith(year)), (row) => (row.run ? row.run.net_cents : row.outside.amount_cents));
+      return `<section class="fmp-p-part" data-key="payments" data-part="payments"><header><b>${esc(t('paid', 'Paid'))}</b>${add}<small></small>${rows.length ? `<span class="fmp-num"><small>${esc(year)}</small>${esc(money(inYear, currency()))}</span>` : ''}</header>${shown.map((row) => (row.run ? runLine(row) : outsideLine(row))).join('') || `<div class="fmp-p-none">${esc(t('nothing_paid_yet', 'Nothing paid yet'))}</div>`}${rows.length > shown.length ? `<button type="button" class="fmp-btn quiet fmp-p-more" data-all>${esc(t('show_all_count', 'Show all {count}', { count:rows.length }))}</button>` : ''}</section>`;
     }
     /** Earnings that were taken back before anyone was paid them. */
     function takenBackHtml(){

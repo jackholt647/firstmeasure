@@ -107,7 +107,8 @@ export function fixtures(){
   const directory = { users:[{ id:'owner', name:'Olive Owner' }, { id:'maria', name:'Maria Chen' }, ...[ana, ben, carla, dev].map(({ id, name, worker_type }) => ({ id, name, worker_classification:worker_type }))], connections:[{ id:'summit', name:summit.name }], resource_groups:[], roles:[] };
   const structure = { feature_enabled:true, multiple:true, my_branch_id:'default', my_region_ids:[], branches:[{ id:'default', name:'', status:'active' }, { id:'north', name:'North yard', status:'active' }], regions:[], access:{ see:'all', restricted:false, visible_branch_ids:['default', 'north'] } };
   const saved = [{ id:'art1', report_type:'gusto_employees', created_at:at(-5, 9), metadata:{ report_label:'Gusto: employees', coverage_label:'Weekly hourly', format:'csv' } }];
-  return { dashboard, batches, schedules:[weekly, monthly], approvalRequired:true, attention, ledger, offCycle, timesheets, earnings, projectedMine, projectedAll, rules, setup, catalog, vocabulary, directory, structure, saved, bills:[], templates:{ templates:[] }, views:[], hoursPay:{} };
+  const peoplePay = [{ payee:ana, earned:[['2026-12-06', 124200], ['2026-12-13', 124500], ['2026-11-22', 80000]], paid:[['2026-12-04', 124200], ['2026-11-27', 80000]] }, { payee:{ type:'organization_user', id:'gil', name:'Gil Ortega', worker_type:'employee' }, earned:[['2026-11-15', 60000]], paid:[['2026-11-20', 60000]] }];
+  return { peoplePay, dashboard, batches, schedules:[weekly, monthly], approvalRequired:true, attention, ledger, offCycle, timesheets, earnings, projectedMine, projectedAll, rules, setup, catalog, vocabulary, directory, structure, saved, bills:[], templates:{ templates:[] }, views:[], hoursPay:{} };
 }
 
 const FLAGS = { 'apps.payroll':true, 'payroll.pay_runs':true, 'payroll.self_service_earnings':true, 'crew.time_clock':true };
@@ -145,6 +146,8 @@ function standIn({ who, data, flags, route }){
     pay_rules:() => data.rules, pay_rule_vocabulary:() => data.vocabulary, pay_setup:() => data.setup, pay_units:() => [], pay_plans:() => [], pay_split_rules:() => [], pay_rule_sources:() => [], bills:() => data.bills, export_templates:() => data.templates,
     records:() => data.ledger, projected_earnings:(ref) => (ref.target.id ? (own(ref.target.id).id === 'ana' ? data.projectedMine : { total_cents:0, earnings:[], unresolved:[] }) : data.projectedAll),
     configuration:() => ({ schedules:data.schedules, schedule_choices:[], settings:{ approval_required:data.approvalRequired, revision:1 } }), timesheet_pay:() => ({ people:Object.values(data.hoursPay) }),
+    // What was earned and paid between two days (payroll/people-pay.ts): two payments and what they were for, by day.
+    people_pay:(ref) => { const { from, through } = ref.args, inside = (at) => at >= from && at <= through, people = data.peoplePay.map((row) => ({ payee:row.payee, currency:'USD', earned_cents:row.earned.filter(([at]) => inside(at)).reduce((all, [, cents]) => all + cents, 0), paid_cents:row.paid.filter(([at]) => inside(at)).reduce((all, [, cents]) => all + cents, 0) })).filter((row) => row.earned_cents || row.paid_cents); return { people, totals:[], count:people.length, from, through }; },
     pay_default:() => ({ subject:{ type:'organization', id:'org' }, entries:[], schedules:[{ id:'c1', earning_kind:'*', schedule_id:'weekly', effective_from:'2026-01-01' }], revision:2 })
   };
   const inDays = (row, from, through) => (!from || row.clocked_in_at.slice(0, 10) >= from) && (!through || row.clocked_in_at.slice(0, 10) <= through);
