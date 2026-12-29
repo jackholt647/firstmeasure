@@ -26,6 +26,11 @@ const workflowShapeSchema = z.object({
   contract: z.object({ params: z.record(jsonObject).default({}), outputs: z.record(jsonObject).default({}) }).strict(),
   /** Steps and their items: their structure is the workflow schema's (documents/workflows/schemas.ts). */
   steps: z.array(jsonObject).min(1).max(60),
+  /** How its pages are shown, the page it starts on, how a call can end, and its icon: checked by the same schema. */
+  layout: z.string().optional(),
+  start: z.string().optional(),
+  outcomes: z.array(jsonObject).max(40).optional(),
+  icon: z.string().optional(),
   audiences: jsonObject.optional(),
   completion: jsonObject.optional()
 }).strict();
