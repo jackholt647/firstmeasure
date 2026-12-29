@@ -129,6 +129,20 @@ Company: `tab=financials`, `financeView` (`overview` `in` `out` `jobs`), `financ
 `financeNew`. Links other apps still make are read once and rewritten: `financialView`, `invoice`, `receipt`,
 `moneyView=take_payment|new_invoice|…`.
 
+## Reports and settings
+
+- `GET reports/:kind?from&through&project_id&branch_id&contact_id&format=json|csv|pdf` (`financials/reports.ts`), kind
+  `profit`, `invoices`, `payments`, `costs`, `tax`, `statement` → `{ report: { figures, bars, columns, rows, total } }`.
+  A value of null is not known. The page, the CSV and the PDF (documents library `tpl_money_report_table`, saved
+  nowhere) are one answer. Costs come from `projectCosts`: a bill, its receipt and its list are one purchase, so a
+  report never adds up papers. A row with `record_id` or `project_id` opens it.
+- `GET`/`PATCH company-settings?branch_id` (`financials/company_settings.ts`): invoices (numbers, tax, terms, note),
+  retainage, expense categories, receipts, what a recorded payment needs. They stay where they were, in the branch
+  modules `payment_settings` and `money_settings`; a branch without its own reads the default branch's. The cash
+  chart's settings are `GET`/`PATCH settings`, payment reminders `payments/…/reminders`.
+- Invoice numbers: with a next number set, every new invoice takes it and the next one waits
+  (`payments/invoice_numbers.ts`); without one a number is made from the date.
+
 ## Permissions
 
 `view_financials` reads. `manage_project_billing` writes. `refund_payments` refunds, credits and write-offs.

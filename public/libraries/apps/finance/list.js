@@ -107,7 +107,8 @@
     }
     const BULK = {
       remind_all:{ action:'remind.all', icon:'fa-bell', label:() => t('remind_all', 'Remind all'), form:'remind' },
-      invoice_all:{ action:'invoice.all', icon:'fa-file-invoice-dollar', label:() => t('invoice_all', 'Invoice all'), form:'invoice_many' }
+      invoice_all:{ action:'invoice.all', icon:'fa-file-invoice-dollar', label:() => t('invoice_all', 'Invoice all'), form:'invoice_many' },
+      accept_all:{ action:'accept.all', icon:'fa-check-double', label:() => t('accept_all', 'Accept all'), form:'receipt_many' }
     };
 
     function draw(){

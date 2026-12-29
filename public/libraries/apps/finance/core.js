@@ -34,6 +34,7 @@
     'new.expense':{ all:[WRITE], operation:'payments.expense.create' },
     'new.receipt':{ all:[WRITE], operation:'payments.receipt.upload' },
     'new.statement':{ all:[WRITE], operation:'financials.statement.send' },
+    'retainage.release':{ all:[WRITE], operation:'payments.retainage.release' },
     // On a record
     'record.edit':{ all:[WRITE], operation:'financials.record.update' },
     'record.send':{ all:[WRITE], operation:'payments.invoice.send' },
@@ -176,7 +177,9 @@
    * A record type's part (records-in.js, records-out.js): what its panel says and what can be done with it.
    *   { icon, title(record), actions(record, ctx): [{ id, label, icon, tone, primary }], body(detail, ctx, markup): html,
    *     facts?(detail, ctx, markup): [markup.fact(…)], more label-and-value lines beside the date and method,
-   *     run(actionId, detail, ctx, anchor), mount?(host, detail, ctx, redraw): { destroy } }
+   *     run(actionId, detail, ctx, anchor), mount?(host, detail, ctx, redraw): { update?(detail), destroy } }
+   *   An action's `needs` is the word in the record's `can` when it is not its id. `hides`: ['files'] leaves a shared
+   *   section out; an action with `more` is always under ⋯; `whole` leaves them all out: the part draws the panel itself and keeps it with `update`.
    * A form (forms-in.js, forms-out.js):
    *   { title(params), icon, action, submitLabel(params), width, mount(body, ctx, params, panel): { submit(): result|null, dirty(), destroy() } }
    */
