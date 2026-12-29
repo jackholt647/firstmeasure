@@ -17,7 +17,7 @@ const logoSrc = (value: unknown) => {
 const initials = (name: string) => name.split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join("") || "?";
 const assetUrl = (asset: string | undefined) => asset ? `/v1/config-library/assets/${asset.replace(/^asset:/, "")}` : "";
 
-export const FINANCING_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https: data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+export const FINANCING_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 const luminance = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((value) => value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) as [number, number, number];
@@ -34,14 +34,15 @@ const providerMark = (offer: Pick<FinancingOffer, "logo" | "provider">) => offer
   ? `<img src="${esc(assetUrl(offer.logo))}" alt="${esc(offer.provider)}">`
   : `<span class="name">${esc(offer.provider)}</span>`;
 
-const STYLE = `:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#1d2433;--muted:#5d6676;--line:#e3e6eb;--accent:#1f5f99}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+// The same face as the customer portal this page is opened from.
+const FACES = [["Regular", 400], ["SemiBold", 600], ["Bold", 700]].map(([file, weight]) => `@font-face{font-family:Montserrat;src:url(/fonts/Montserrat-${file}.ttf) format("truetype");font-weight:${weight};font-display:swap}`).join("");
+const STYLE = `${FACES}:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#1d2433;--muted:#5d6676;--line:#e3e6eb;--accent:#1f5f99}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Montserrat,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 .wrap{max-width:860px;margin:0 auto;padding:0 20px}
 .top{background:var(--card);border-bottom:1px solid var(--line)}.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-top:14px;padding-bottom:14px}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}.logo{display:block;height:40px;width:auto;max-width:180px;object-fit:contain}
 .mark{flex:0 0 40px;width:40px;height:40px;border-radius:10px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
-.brand strong{display:block;font-size:16px;line-height:1.3}.brand div span{display:block;color:var(--muted);font-size:13px}
-.with{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:600}.with b{color:var(--ink)}
+.brand strong{display:block;font-size:16px;line-height:1.3}
 .hero{padding:36px 0 18px}h1{margin:0 0 10px;font-size:clamp(26px,4vw,34px);line-height:1.15;letter-spacing:-.01em}.hero p{margin:0;max-width:640px;color:var(--muted);font-size:17px}
 .offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px;padding:12px 0 8px}
 .offer{display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:0;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.06)}
@@ -82,7 +83,6 @@ export function renderFinancingPage(orgId: string, company: FinancingPageCompany
   const [asked, note] = ref ? financingConsentText(name).split("\n") : [];
   const accent = color(company.accent, "#1f5f99");
   const logo = logoSrc(company.logoUrl);
-  const providers = [...new Set(offers.map((offer) => offer.provider.split(" ")[0]!))];
   // Without a project there is nobody to tell the company about, so nothing to agree to.
   const consent = asked ? `<label class="agree"><input type="checkbox" name="tell" value="1" autocomplete="off"><span><b>${esc(asked)}</b>${note ? `<small>${esc(note)}</small>` : ""}</span></label>` : "";
   const cards = offers.map((offer) => `<section class="offer" style="--pc:${financingButtonColor(offer.color)}">
@@ -100,8 +100,7 @@ ${offer.facts.length ? `<ul class="facts">${offer.facts.map((fact) => `<li>${esc
 <html lang="en"><head>${HEAD}<meta name="referrer" content="same-origin"><title>${esc(title)}${name ? ` · ${esc(name)}` : ""}</title>
 <style>${STYLE}:root{--accent:${accent}}</style>
 </head><body>
-<header class="top"><div class="wrap"><div class="brand">${logo ? `<img class="logo" src="${esc(logo)}" alt="">` : `<span class="mark" aria-hidden="true">${esc(initials(name))}</span>`}<div><strong>${esc(name || "Financing")}</strong><span>${esc(title)}</span></div></div>
-<div class="with">Options from <b>${esc(providers.join(" & "))}</b></div></div></header>
+<header class="top"><div class="wrap"><div class="brand">${logo ? `<img class="logo" src="${esc(logo)}" alt="">` : `<span class="mark" aria-hidden="true">${esc(initials(name))}</span>`}<strong>${esc(name || "Financing")}</strong></div></div></header>
 <main class="wrap">
 <div class="hero"><h1>${esc(title)}</h1>${copy.page.intro ? `<p>${esc(fillCompany(copy.page.intro, name))}</p>` : ""}</div>
 <form method="post"><button type="submit" formmethod="dialog" hidden></button><input type="hidden" name="placement" value="${esc(from)}"><input type="hidden" name="p" value="${esc(ref)}">
