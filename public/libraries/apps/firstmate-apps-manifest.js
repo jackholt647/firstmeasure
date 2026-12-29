@@ -303,7 +303,7 @@
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746i'),
         versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261229-gp746k'),
         versionedBundle('settings/domains.js', '20261229-gp746h'),
-        versionedBundle('web-editor/app.js', '20261229-gp746i')
+        versionedBundle('web-editor/app.js', '20261229-gp746l')
       ]
     },
     {

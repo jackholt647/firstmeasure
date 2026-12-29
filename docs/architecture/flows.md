@@ -464,6 +464,7 @@ agent: {
   ensure: (SetupStepId | "project")[],  // setup steps it needs answered: asked as widgets while unanswered; "project" (GP-342): below
   next?: { flow, label? },      // the agentic flow it chains into, in the same workspace
   subject: "document" | "project" | "form" | "none"   // one conversation per document, per project, per website form (GP-584), or for the organization (GP-331)
+                                                   // "person" with a message_key is one conversation per person and message (GP-746)
 }
 Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the agent is told about the step, and its widgets
   replies?: [{ label, say?: [], open?: WidgetId, next?: true }], composer_placeholder?, done?: [],

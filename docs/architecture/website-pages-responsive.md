@@ -12,6 +12,8 @@ the editor, its device previews, the customer portal and the published site alik
   stays readable, and text that needs more lines moves what is below it (`relaxViewFrame`), so nothing is cut off.
 - **Design width and wider.** The authored layout; only text its box would cut off grows.
 
+At every width a form is as tall as its fields: what is below it moves down, and it is never cut off or scrolled inside.
+
 Rules:
 
 - This is drawing only. It is laid over the authored inline styles and taken off again at the next width; it is never

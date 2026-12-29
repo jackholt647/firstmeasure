@@ -165,6 +165,12 @@ test('the portal’s look is in the tray and saves as it changes', async () => {
     await page.locator('[data-page-tray] [role=radio]', { hasText: 'Round' }).click();
     await until(page, () => JSON.stringify(window.__server.sites.site_2.settings).includes('round'));
     assert.equal(await page.locator('[data-tray-input="slug"]').count(), 0, 'a portal page has no address of its own');
+    // Tinted is the company's own colour under the page as well, not a stand-in blue.
+    await page.evaluate(() => { document.documentElement.style.setProperty('--primary', '#d93025'); delete (window.Portal?.cfg || {}).branding; delete (window.__APP || {}).orgBranding; });
+    await page.locator('[data-page-tray] [role=radio]', { hasText: 'Tinted' }).click();
+    await until(page, () => JSON.stringify(window.__server.sites.site_2.settings).includes('tinted') && getComputedStyle(document.querySelector('.fmdoc-page')).backgroundColor.startsWith('color('));
+    await page.waitForTimeout(400);
+    await until(page, () => { const m = getComputedStyle(document.querySelector('.fmdoc-page')).backgroundColor.match(/[\d.]+/g).map(Number); return m[0] > m[2]; });
     await shot('portal');
   });
 });
