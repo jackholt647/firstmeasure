@@ -178,10 +178,24 @@ Tried on 4 properties with 2 to 5 pins, one attempt of each way, Opus 5.6 at low
 
 Apart is the usual way because each building is squared up by itself: in one drawing a building that stands at an angle to the house was drawn straight.
 
-**Footage.** The customer's numbers on videos can be wrong (Owasso has two the wrong way round), so with several buildings Sonnet looks once at three stills of each video next to
-the pinned buildings (about $0.02, kept with the starting data until the software changes). A video then goes only with the building it shows; an unclear one goes with all.
+**Pictures of its own.** The property's height map has to hold every pin, so it can be coarse (Owasso: 0.5 m per pixel), and its photos and quad view are centred on the property.
+The part `near` of the starting data (`closer.mjs.php`) therefore gives each group of close buildings, grouped as above, its own middle:
 
-**On the attempt.** `buildings: { pins, list: [{ n, pins, found, drawn, facets, area_sf, covered }], other_sf, outside, footage }`. Drawn means a quarter of its measured outline is covered. The
+- *Heights*, only when the property's own are coarser than 0.15 m: first the close-ups stored with the order (`structure-N-*.tif`, status "ready", and only when they show the whole building),
+  else `closeUp` (about $0.08, once per property). They are laid on the property's ground by the coordinates in the files. The building is drawn on that finer grid and the roof is put back
+  on the property's (`comeCloser`). Without any, the coarse map stays in use and the page says so.
+- *Google's photo* around that building, when the property's does not reach it or is coarser than 0.08 m per pixel (about $0.002 by itself).
+- *A quad view* aimed at that building (`quadsAt` in `quad.ts`), from the property's one 3D capture. A place that the capture does not reach gets none.
+
+An exterior stands on the property's own grid, so it gets the photos and the quad view, but its ground is still graded on the property's height map. "All in one drawing", Fix and Ask use the
+pictures of the whole property. Listing photos go along with every question of every building. A pin outside the property's height map is still not drawn, and is reported.
+
+**Which structures.** With several buildings Sonnet at low effort looks once (`lookAtStructures`) at the marked picture from above, each building closer, two sides of its quad view, three stills of each
+video, and the listing photos. It says what each building is, whether two pins are one building, which building each video and listing photo shows (the customer's numbers can be wrong: Owasso has two
+the wrong way round), and which roofed buildings have no pin. The pins alone decide what is drawn: two pins it calls one building share a drawing when they stand within 6 m, further apart that is only
+reported, and buildings without a pin are only reported. A video goes only with the building it shows; an unclear one goes with all. Kept with the starting data until the software changes.
+
+**On the attempt.** `buildings: { pins, list: [{ n, pins, found, drawn, facets, area_sf, covered, what, pictures }], other_sf, outside, footage, same, listing, others }`. `pictures` says what that building really got: metres per pixel of heights and photo, where the heights came from and their date, and whether it had a quad view of its own. Drawn means a quarter of its measured outline is covered. The
 card shows it, and "Roof covered" counts only buildings the map has.
 
 **Exteriors.** `wallParts` finds the buildings on the input roof and their pins. With several, a wall's name starts with the building's number (`2B3`), the ground is graded for each building as if it
@@ -361,6 +375,15 @@ only pictures, height map and footage; the person's drawing is in a second proje
 `house-<test copy>` (`facts.answer`), which attempts are never given. An attempt's reader refuses drawings, reports and measurements by name, and no
 attempt can be started on an answer. Both projects always have status `model_test`, so they are in no queue and are never sent or billed.
 The footage is listed in the test copy's manifest just as in a customer's order: `elevation_photos` and `exterior_reference_videos`.
+A test copy may also hold the close-ups an order has of single buildings (`structure-<pin>-dsm/rgb/mask.tif`, 0.1 m) with their `structure-supplemental-status.json`.
+Use only pins listed there as `ready`: an order can hold files that show a neighbour instead, and `finish` refuses those. `imagery_date`, `imagery_quality`,
+`meters_per_pixel` and `pins_inside` are added by hand when a copy is made.
+
+**New close-ups.** `closeUp({ latitude, longitude, radius_meters })` in `closeups.ts` gets the height map, photo, building map (one 0.1 m grid) and Google picture of one
+place, up to 100 m around it. It saves nothing and never throws: `{ missing }` says why there is none, with `retry` when Google was only busy. Heights that turn out to be
+of another place are refused. About $0.077 a call at list price ($0.097 when the picture has to come from Map Tiles).
+`photo_only: true` gets Google's picture alone, for a building whose heights are there already: about $0.002 ($0.022 from Map Tiles).
+
 Make: `POST /admin/model-tests/exteriors`, upload the files, then `.../:id/finish`. Remove both, with the attempts: `.../:id/delete`.
 
 **Blind.** The person's own exterior and measurements of a test property are never given to a model. A roof copy is stripped of walls. The person's roof

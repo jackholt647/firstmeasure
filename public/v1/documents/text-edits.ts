@@ -24,8 +24,10 @@ export function replaceInBlocks(blocks: JsonObject[], findText: string, replace:
  * Blanks drawn with underscores are a form to print and fill in by hand. What a job knows prints by itself, and what it
  * does not is asked once, so an assistant's new words never draw them unless the person wants lines to write on.
  */
+/** "[your name]", "[company]": a gap left for somebody to notice, where a value prints by itself. */
+export const BRACKET_GAP = /\[\s*(your|the|customer|client|homeowner|caller|company|business|name|first name|last name|rep|agent|address|date|time|amount|phone|number|insert)\b[^\]"]{0,40}\]/i;
 export function refuseDrawnBlanks(text: unknown, byHand = false) {
-  if (!byHand && /_{4,}/.test(String(text ?? ""))) throw new Error("Never draw blanks with underscores. What FirstMate knows (names, the address, dates, amounts) is a filled-in value: find its {{...}} with document_template_variables_find. What only this document needs is asked when one is made: add it with document_template_set_data and print {{params.<key>}}. A signature is the item doc.signature (document_widget_place). Only when the person asked for lines to write on by hand: by_hand true. Nothing was saved.");
+  if (!byHand && (/_{4,}/.test(String(text ?? "")) || BRACKET_GAP.test(String(text ?? "")))) throw new Error("Never leave blanks: no underscores, no [words in brackets]. What FirstMate knows (names, the address, dates, amounts) is a filled-in value: find its {{...}} with document_template_variables_find. What only this document needs is asked when one is made: add it with document_template_set_data and print {{params.<key>}}. A signature is the item doc.signature (document_widget_place). Only when the person asked for lines to write on by hand: by_hand true. Nothing was saved.");
 }
 
 const PARAGRAPH_LOOK = ["style", "level", "style_ref", "list_style", "indent", "line_height", "space_before_pt", "space_after_pt", "first_line_indent_pt", "direction"];

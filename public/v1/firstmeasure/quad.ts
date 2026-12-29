@@ -28,7 +28,32 @@ export async function quadImage(projectId: string, image: unknown) {
   return (await job)[image]!;
 }
 
+type Place = { lat: number; lon: number };
+/** The four sides of each place instead of the middle of the property, from the same capture. A place that the capture does not reach comes back as null. */
+export async function quadsAt(projectId: string, places: Place[]) {
+  const key = `${projectId}@${JSON.stringify(places)}`; let job = pendingPlaces.get(key);
+  if (!job) {
+    if (pending.size + pendingPlaces.size >= 2) throw new FirstMeasureError("quad_busy", 503, "Please retry shortly.");
+    job = readProjectGoogle3dManifest(projectId).then(async manifest => {
+      // Further out there are only coarse pieces of the 3D picture, which look like a building but are not one to measure.
+      const { lat, lon, radiusMeters } = manifest.anchor, near = places.map(p => Math.hypot((p.lat - lat) * 110950, (p.lon - lon) * 111320 * Math.cos(lat * Math.PI / 180)) + 15 <= radiusMeters);
+      const some = places.filter((_, i) => near[i]), made = some.length ? await renderPlaces(manifest, async file => (await readProjectGoogle3dTile(projectId, file)).content, some) : [];
+      return near.map(yes => yes ? made.shift() ?? null : null);
+    }).finally(() => pendingPlaces.delete(key));
+    pendingPlaces.set(key, job);
+  }
+  return job;
+}
+const pendingPlaces = new Map<string, Promise<Array<Record<string, Buffer> | null>>>();
+
 export async function renderQuad(manifest: Google3dManifest, read: (file: string) => Promise<Buffer>) {
+  const [images] = await renderPlaces(manifest, read);
+  if (!images) throw notFound("quad_unavailable", "No surface at the project center.");
+  return images;
+}
+
+/** places: what to aim at. Left out: the middle of the property, with the sheet of all four. */
+export async function renderPlaces(manifest: Google3dManifest, read: (file: string) => Promise<Buffer>, places?: Place[]): Promise<Array<Record<string, Buffer> | null>> {
   const { lat, lon } = manifest.anchor;
   if (!manifest.tiles.length) throw notFound("quad_unavailable", "Empty Google 3D capture.");
   const libs = path.join(path.dirname(createRequire(import.meta.url).resolve("three")), "../examples/js");
@@ -36,7 +61,7 @@ export async function renderQuad(manifest: Google3dManifest, read: (file: string
     executablePath: await resolveBrowserExecutablePath(),
     args: ["--enable-unsafe-swiftshader", "--disable-dev-shm-usage"]
   });
-  const timer = setTimeout(() => void browser.close(), 45000);
+  const timer = setTimeout(() => void browser.close(), 45000 + 10000 * (places?.length ?? 0));
   try {
     const page = await browser.newPage({ serviceWorkers: "block" });
     // Offline origin. No user URLs, Google credentials or portal cookies reach Chromium.
@@ -60,7 +85,7 @@ export async function renderQuad(manifest: Google3dManifest, read: (file: string
     for (const file of ["../../build/three.min.js", "loaders/DRACOLoader.js", "loaders/GLTFLoader.js"]) {
       await page.addScriptTag({ path: path.join(libs, file) });
     }
-    const data = await page.evaluate(async ({ lat, lon, origin, count, views }) => {
+    const data = await page.evaluate(async ({ lat, lon, origin, count, views, targets }) => {
       const T = (window as any).THREE;
       const scene = new T.Scene();
       const phi = lat * Math.PI / 180, lambda = lon * Math.PI / 180;
@@ -97,9 +122,6 @@ export async function renderQuad(manifest: Google3dManifest, read: (file: string
       draco.dispose();
       scene.updateMatrixWorld(true);
       // The anchor is at ellipsoid height zero. Aim at the actual roof surface.
-      const ray = new T.Raycaster(new T.Vector3(0, 12000, 0), new T.Vector3(0, -1, 0));
-      const hit = ray.intersectObject(root, true)[0];
-      if (!hit) return null;
       const w = 1280, h = 960, cols = 2;
       const renderer = new T.WebGLRenderer({ antialias: true });
       renderer.outputEncoding = T.sRGBEncoding;
@@ -109,12 +131,18 @@ export async function renderQuad(manifest: Google3dManifest, read: (file: string
       sheet.height = h * cols;
       const ctx = sheet.getContext("2d")!;
       const camera = new T.OrthographicCamera(-32, 32, 24, -24, 1, 400);
-      const images: Record<string, string> = {};
       const side = document.createElement("canvas");
       side.width = w;
       side.height = h;
+      return (targets ?? [null]).map(target => {
+      const aim = target ? new T.Vector3(target.x, target.y, target.z).applyMatrix4(root.matrix) : new T.Vector3();
+      const ray = new T.Raycaster(new T.Vector3(aim.x, 12000, aim.z), new T.Vector3(0, -1, 0));
+      const hit = ray.intersectObject(root, true)[0];
+      if (!hit) return null;
+      const images: Record<string, string> = {};
+      ctx.clearRect(0, 0, sheet.width, sheet.height);
       views.forEach(({ x, z, name }, i) => {
-        camera.position.set(x * 100, hit.point.y + 100, z * 100);
+        camera.position.set(aim.x + x * 100, hit.point.y + 100, aim.z + z * 100);
         camera.lookAt(hit.point);
         renderer.render(scene, camera);
         ctx.save();
@@ -135,13 +163,13 @@ export async function renderQuad(manifest: Google3dManifest, read: (file: string
         side.getContext("2d")!.drawImage(sheet, i % cols * w, Math.floor(i / cols) * h, w, h, 0, 0, w, h);
         images[name] = side.toDataURL("image/jpeg", 0.94);
       });
-      images.all = sheet.toDataURL("image/jpeg", 0.94);
+      if (!target) images.all = sheet.toDataURL("image/jpeg", 0.94);
       return images;
-    }, { lat, lon, origin: geodeticToECEF(lat, lon), count: manifest.tiles.length, views: angles });
-    if (!data) throw notFound("quad_unavailable", "No surface at the project center.");
-    return Object.fromEntries(Object.entries(data).map(([key, url]) =>
+      });
+    }, { lat, lon, origin: geodeticToECEF(lat, lon), count: manifest.tiles.length, views: angles, targets: places?.map(p => geodeticToECEF(p.lat, p.lon)) ?? null });
+    return data.map(images => images && Object.fromEntries(Object.entries(images).map(([key, url]) =>
       [key, Buffer.from(url.split(",")[1]!, "base64")]
-    ));
+    )));
   } catch (error) {
     if (error instanceof FirstMeasureError) throw error;
     throw new FirstMeasureError("quad_render_failed", 502, "Could not render the Google 3D capture.");
