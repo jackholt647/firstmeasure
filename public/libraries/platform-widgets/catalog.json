@@ -1404,7 +1404,7 @@
     "id": "financials.list",
     "version": "1",
     "title": "Money in or out",
-    "description": "A list of money records: invoices, amounts to invoice, payments, payouts, bills, expenses and receipts, each with its next step (remind, pay, review). direction is in or out; list picks the view: in has open, overdue, to_invoice, payments, payouts, credits, disputes, all; out has to_pay, receipts, expenses, all; for a project the views are all, in, out. q searches.",
+    "description": "A list of money records: invoices, amounts to invoice, payments, payouts, bills, expenses and receipts, each with its next step (remind, pay, review). direction is in or out; list picks the view: in has open, overdue, to_invoice, financing (customers' loans and how far each got), payments, payouts, credits, disputes, all; out has to_pay, receipts, expenses, all; for a project the views are all, in, out. q searches.",
     "app": "financials",
     "surfaces": [
       "assistant",

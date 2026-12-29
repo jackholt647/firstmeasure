@@ -9,6 +9,7 @@ import { cashOn, readCash, type CashUnknown } from "./cashflow.js";
 import { answerJobs } from "./jobs.js";
 import type { USED } from "./query.js";
 import { quickBooksConnected } from "./quickbooks.js";
+import { moneyRows } from "./records.js";
 import { seesCompany, visibleMoney } from "./scope.js";
 import { readCashSettings } from "./settings.js";
 import { addDays, cents, object, text } from "./values.js";
@@ -49,5 +50,8 @@ export const publicFigures = ({ tax_collected_cents: _tax, remaining_cents: _rem
 
 export async function projectSummary(orgId: string, money: ProjectMoney, today: string) {
   const [used, settings] = await Promise.all([readUsed(orgId, [money], today, money.project!.id), readCashSettings(orgId)]);
-  return { today, figures: publicFigures(projectFigures(money, today)), used, currency: "USD", settings };
+  return { today, figures: publicFigures(projectFigures(money, today)), used, currency: "USD", settings, ...(used.financing ? { financing: loansOf(money, today) } : {}) };
 }
+/** Where the customer's loans stand, newest first, beside what is owed. One put away is not in it. */
+const loansOf = (money: ProjectMoney, today: string) => moneyRows(money, today).filter(({ record }) => record.type === "financing" && record.state !== "void").sort((a, b) => b.record.date.localeCompare(a.record.date))
+  .map(({ record }) => ({ id: record.id, title: record.title, state: record.state, date: record.date }));

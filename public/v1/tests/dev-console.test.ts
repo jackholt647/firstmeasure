@@ -7,7 +7,7 @@ import path from 'node:path';
 test('the dev console answers the development tools audience with its sections and the live layer, and nobody else',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'dev-console-'));
  Object.assign(process.env,Object.fromEntries(['PLATFORM','PRICEBOOK','SIGNUP_SANDBOX','MESSAGING','CHANNELS','CALLS'].map(key=>[key+'_STORAGE_ROOT',path.join(root,key.toLowerCase())])));
- Object.assign(process.env,{FIRSTMATE_ENV:'test',NODE_ENV:'test',FIRSTMEASURE_DATA_ENVIRONMENT:'development',PLATFORM_HEARTBEAT_DISABLED:'1',EMAIL_OUTBOUND_DISABLED:'1',PLATFORM_SESSION_SECRET:'dev-console-test-secret',FIRSTMEASURE_LIVE_ASSETS_DIR:path.join(root,'live'),FIRSTMEASURE_DEV_PUSH_STATUS:path.join(root,'dev-push','status.json')});
+ Object.assign(process.env,{CONFIG_LIBRARY_SOURCE:'store',FIRSTMATE_ENV:'test',NODE_ENV:'test',FIRSTMEASURE_DATA_ENVIRONMENT:'development',PLATFORM_HEARTBEAT_DISABLED:'1',EMAIL_OUTBOUND_DISABLED:'1',PLATFORM_SESSION_SECRET:'dev-console-test-secret',FIRSTMEASURE_LIVE_ASSETS_DIR:path.join(root,'live'),FIRSTMEASURE_DEV_PUSH_STATUS:path.join(root,'dev-push','status.json')});
  const signup=await import('../signup-sandbox/service.js');await signup.ensureSeedData();
  const {authContext:ctx}=await signup.createTestInstance('swf_instant_full_org');
  const {default:Fastify}=await import('fastify');const app=Fastify();
@@ -19,7 +19,7 @@ test('the dev console answers the development tools audience with its sections a
   assert.equal((await app.inject({method:'GET',url:'/v1/signup-sandbox/development/console'})).statusCode,401);
   const answer=await app.inject({method:'GET',url:'/v1/signup-sandbox/development/console',headers:{cookie}});
   assert.equal(answer.statusCode,200,answer.body);
-  assert.deepEqual(answer.json().sections,{setup:true,test_run:true,synthetic_data:true,synthetic_leads:true,software_layers:true,guided:true,live:true});
+  assert.deepEqual(answer.json().sections,{setup:true,test_run:true,synthetic_data:true,synthetic_leads:true,software_layers:true,financing:true,guided:true,live:true});
   assert.equal(answer.json().organization.sandbox,true);
   // The live layer as the receiver's manifest has it: each file with the checkout that put it there.
   const {mkdir}=await import('node:fs/promises');await mkdir(path.join(root,'live'),{recursive:true});
@@ -147,12 +147,33 @@ test('the dev console answers the development tools audience with its sections a
   const {catalogConditionErrors}=await import('../guided-experiences/library-checks.js');
   assert.deepEqual(catalogConditionErrors({variants:[{when:{match:'any',rules:[{field:'organization.industry_sets',operator:'contains',value:'roofing_exterior'},{field:'organization.company_type',operator:'in',value:['roofing_contractor','other','roofer']}]}}],eligibility:{when:{'organization.services':['gutters','gutterz']}}}).length,3);
   assert.deepEqual(catalogConditionErrors({when:{field:'organization.industry_sets',operator:'contains',value:'roofing_exteriors'}}),[]);
+  // Financing (GP-767): the active offers, projects to try them on, and how far the chosen project's loans got.
+  const financing=(project='')=>app.inject({method:'GET',url:`/v1/signup-sandbox/development/console/financing${project?`?project_id=${project}`:''}`,headers:{cookie}});
+  const platform=await import('../platform/storage.js'),{financingOffers}=await import('../financing/service.js'),{openFinancing}=await import('../financing/records.js');
+  await platform.upsertDocument(ctx.orgId,'projects',{id:'fin_dev',data:{title:'Loan project'}});
+  const {saveLibraryEntry}=await import('../platform/capability-library.js'),{TEST_LIBRARY_AUTHOR}=await import('./helpers/config-library.js');
+  await saveLibraryEntry('financing_offer','lender_personal',{active:true,order:10,provider:'Lender Co',product:'Personal loan',headline:'A loan.',body:'',facts:[],cta:'Continue',tracking_url:'https://lender.example.test/c/1/2/3',tracking_params:{subId2:'placement'},disclosure:'Not a lender.',placement_disclosure:'Not a lender.'},TEST_LIBRARY_AUTHOR);
+  const offer=financingOffers()[0]!;
+  let loans=(await financing('fin_dev')).json();
+  assert.deepEqual(loans.offers.map((o:any)=>o.id),financingOffers().map(o=>o.id));
+  assert.ok(loans.offers.every((o:any)=>Object.keys(o).sort().join()==='id,product,provider'),'never an offer\'s own link');
+  assert.ok(loans.projects.some((p:any)=>p.id==='fin_dev'&&p.title==='Loan project'),JSON.stringify(loans.projects));
+  assert.deepEqual(loans.records,[],'reading records nothing');
+  await openFinancing(ctx.orgId,{project_id:'fin_dev',branch_id:'',offer,placement:'portal',consent:'Yes'} as any);
+  loans=(await financing('fin_dev')).json();
+  assert.deepEqual(loans.records.map((r:any)=>[r.offer_id,r.state]),[[offer.id,'opened']]);
+  assert.deepEqual((await financing()).json().records,[],'no project chosen, no loans');
+  const {saveCapabilityValues}=await import('../platform/capabilities.js');
+  await saveCapabilityValues(ctx.orgId,{'financing.offers':false});
+  assert.equal((await financing('fin_dev')).statusCode,404,'off with the flag');
+  assert.equal((await app.inject({method:'GET',url:'/v1/signup-sandbox/development/console',headers:{cookie}})).json().sections.financing,false);
   // An ordinary organization's owner is not the audience.
   const storage=await import('../platform/storage.js');
   const devConsole=await import('../development/console.js');
   const real=await storage.createOrganization({name:'Not a sandbox'});
   await assert.rejects(devConsole.devConsoleAccess({...ctx,orgId:String(real.id)}),/development tools audience/);
   await assert.rejects(devConsole.devConsoleLive({...ctx,orgId:String(real.id)}),/development tools audience/);
+  await assert.rejects((await import('../development/financing.js')).devFinancing({...ctx,orgId:String(real.id)},''),/development tools audience/);
   await assert.rejects(devConsole.devConsoleSetup({...ctx,orgId:String(real.id)}),/development tools audience/);
   await assert.rejects(devConsole.devConsoleSetupTest({...ctx,orgId:String(real.id)},'company.type','start'),/development tools audience/);
   await assert.rejects(devConsole.devConsoleSetupDrivers({...ctx,orgId:String(real.id)},''),/development tools audience/);

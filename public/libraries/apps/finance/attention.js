@@ -14,12 +14,14 @@
   /* What each `act` is called, and where a kind's items all are when they can be settled together. */
   const ACTS = {
     remind:() => t('remind', 'Remind'), pay:() => t('pay', 'Pay'), invoice:() => t('invoice', 'Invoice'), review:() => t('review', 'Review'), move:() => t('assign', 'Assign'),
-    respond:() => t('respond', 'Respond'), apply:() => t('match', 'Match'), record_payment:() => t('add_payment', 'Add payment'), reimburse_approve:() => t('approve', 'Approve'), quickbooks_retry:() => t('send_again', 'Send again')
+    respond:() => t('respond', 'Respond'), apply:() => t('match', 'Match'), record_payment:() => t('add_payment', 'Add payment'), reimburse_approve:() => t('approve', 'Approve'), quickbooks_retry:() => t('send_again', 'Send again'), send:() => t('send_invoice', 'Send invoice'), funded:() => t('mark_funded', 'Mark funded')
   };
   const KINDS = {
     dispute:{ icon:'fa-scale-balanced', tone:'danger', title:() => t('attention_dispute', 'Disputes') },
     payment_failed:{ icon:'fa-circle-exclamation', tone:'danger', title:() => t('attention_payment_failed', 'Failed payments') },
     overdue:{ icon:'fa-file-invoice-dollar', tone:'danger', title:() => t('state_overdue', 'Overdue'), all:{ needs:'remind.all', label:() => t('remind_all', 'Remind all'), form:'remind', filters:{ direction:'in', types:'invoice', states:'overdue' } } },
+    financing_funded:{ icon:'fa-hand-holding-dollar', tone:'warn', title:() => t('attention_financing_funded', 'Loans that came through') },
+    financing_check:{ icon:'fa-hand-holding-dollar', tone:'warn', title:() => t('attention_financing_check', 'Loans to check') },
     bill_due:{ icon:'fa-file-lines', tone:'warn', title:() => t('attention_bill_due', 'Bills to pay') },
     ready_to_invoice:{ icon:'fa-calendar-day', tone:'warn', title:() => t('state_ready', 'Ready to invoice'), all:{ needs:'invoice.all', label:() => t('invoice_all', 'Invoice all'), form:'invoice_many', filters:{ direction:'in', types:'scheduled', states:'ready,overdue' } } },
     receipt_review:{ icon:'fa-receipt', tone:'warn', title:() => t('attention_receipt_review', 'Receipts to review') },
