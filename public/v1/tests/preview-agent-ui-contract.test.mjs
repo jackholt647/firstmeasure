@@ -15,14 +15,16 @@ test("shared preview keeps only the Agent side panel available", () => {
   assert.match(docEditor, /const addPreviewAgentGroup = function \(\)/);
   assert.match(docEditor, /Edit with Agent while previewing/);
   assert.match(docEditor, /openDocumentAgent\(""\)/);
-  assert.doesNotMatch(workflowEditor, /fmve-kind-workflow \.fmde-mode-preview \.fmde-inspector\{display:none!important\}/);
 });
 
-test("document and workflow hosts continue to supply the shared Agent panel", () => {
-  assert.match(templateEditor, /id:\s*['"]agent['"]/);
-  assert.match(templateEditor, /sidePanels:/);
-  assert.match(documentStudio, /mountWorkflowAgent/);
-  assert.match(workflowEditor, /sidePanels:\s*\[flowPanel, \.\.\.suppliedPanels\]/);
+// GP-758: neither has an agent panel of its own: the shared assistant is beside them, from the editor frame, and what it
+// saved comes into the open editor.
+test("document and workflow hosts have the shared assistant beside them", () => {
+  assert.match(documentStudio, /EF\.workspace\(host, \{[\s\S]{0,400}?flowId: TEMPLATE_FLOW, agent: capabilityEnabled\('documents\.agent'\)/);
+  assert.match(documentStudio, /EF\.workspace\([\s\S]{0,400}?kind: scriptOpen\(\) \? 'call_script' : 'workflow'[^\n]*agent: capabilityEnabled\('/);
+  assert.match(templateEditor, /editor\.setDocument\(clone\(s\.definition\), \{ source: 'agent' \}\)/);
+  assert.match(workflowEditor, /editor\?\.take\(read\(\)\)/);
+  for (const source of [documentStudio, templateEditor, workflowEditor]) assert.doesNotMatch(source, /mountWorkflowAgent|mountDocumentAgent/);
 });
 
 // GP-752: no agent of its own: the shared assistant is beside the page, and what it saved arrives as one change to undo.
@@ -37,5 +39,5 @@ test("document Agent accepts website view definitions", () => {
   assert.match(agentDefinition, /\["workflow", "template", "document", "website"\]\.includes\(value\)/);
   assert.match(agentDefinition, /const WEBSITE_GUIDE/);
   assert.match(agentDefinition, /currentMode === "website" \? WEBSITE_GUIDE/);
-  assert.match(agentDefinition, /current === "template" \|\| current === "document" \|\| current === "website"/);
+  assert.match(agentDefinition, /current === "website"\) return run\.ctx && hasPermission\(run\.ctx, "manage_websites"\)/);
 });
