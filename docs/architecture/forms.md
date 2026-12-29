@@ -23,7 +23,8 @@ Code: [`public/v1/forms`](../../public/v1/forms/README.md) (API),
 `public/libraries/forms-embed` (public renderer), `public/libraries/forms-api`
 (authenticated client), `public/libraries/platform-widgets/forms-widgets.js`
 (the preview and submissions widgets), `public/libraries/apps/settings/forms.js`
-(library and editor, in Templates › Forms since GP-728; CRM settings shows it too).
+(the list and starting points, in Templates › Forms since GP-728; CRM settings shows it too),
+`public/libraries/apps/settings/form-editor.js` (the editor, GP-754).
 
 ## Model
 
@@ -254,49 +255,47 @@ not Settings. Templates mounts the library with `look: 'templates'`: the forms, 
 Templates' icon tiles (as its Workflows) with a "…" menu (Edit, embed code, Duplicate, Delete; Archive or Restore for
 a flow), and Templates' New opens its New workspace (`studio_new`) offering the library's starting points
 (`makeOptions()`; without the agent, `create()` shows them in a dialog). The starting-point grid is the page only
-while there is nothing yet. A form's builder opens in Templates' editor space (`ctx.workspace`), as a template does;
-call scripts and staff workflows open the flow editor's window. The section shows to those with
+while there is nothing yet. A form's editor opens in Templates' editor space (`ctx.workspace`), as a template does.
+The list has website forms only (GP-754); workflows and call scripts are Templates › Workflows'. The mount's handle gives
+the page its rows (`rows()`), search (`query(text)`) and "Shown" (`shown()`, for `AppSlots.shown`). The section shows to those with
 `manage_company_settings` while `platform.website_embed_import` and a `lead_forms.*` switch are on (the old Settings
 gate); old Settings links (`sub=forms`, a `form:<id>` in them too) open it. CRM settings keeps its own tab, where the
-builder uses `FirstMateSettingsFullScreen`.
+editor uses `FirstMateSettingsFullScreen`.
 
-**The form builder** (GP-584, GP-599) is the agentic flow `flow_template/form_build`
-(config library; [flows](flows.md), "Agentic flows"), about one form (agent
-`subject: "form"`, `form_id`: one conversation per form, shared by the company,
-for those with `manage_company_settings`). It opens in Templates' editor space (`ctx.workspace`), or **full
-screen** where the host gives none (`FirstMateSettingsFullScreen.open`, in `apps/settings/forms.js`: CRM settings), over the
-host's title and tabs, laid out as the docked assistant
-beside an app (GP-599, Jack): the agent on the left on the page's background,
-with Forms (back) and the flow's pill ("Form builder") over it, and the form in
-a card on the right whose top row is the form's name, its save state and status,
-the widget tabs and Publish (`FirstMateAgenticFlow.open` with `card`, `back`,
-`bar`, `tabs`, `onShow`). This conversation is the page's assistant while the
-builder is open: the top bar's assistant button opens and closes it, docked or
-tray (`PlatformAssistant.dock.host` with `tray: true`, [assistant dock](assistant-dock.md)),
-so there is never a second agent beside it. The form's widgets are the flow's
-host widgets, drawn by `forms.js`: `preview` (the form alone, wide), `build`,
-`style`, `pricing` and `settings` (each panel beside the preview where both fit;
-one preview instance moves into the widget shown) and `submissions`; all of
-them are tabs from the start (Pricing only where the company prices forms or the
-form has a price). On a phone the tabs are a row under the name and Publish, and
-a tab draws its widget in the conversation. `forms/form-flow.ts` gives the agent the form every
-turn, its opening line (an empty form asks what it is for; a started one says
-what it does) and the answers to tap. The agent changes the saved draft with
-the forms tools; the builder saves before each turn and reads the form again
-after each reply. Without the assistant (or the flow), the same widgets are tabs
-in a card of their own, with Forms, the name, the save state and Publish above them.
+**The form editor** (GP-754, `FirstMateFormEditor.open`) edits a form on the form itself; there is no Build and no
+separate preview. Around it is the frame every visual editor has ([visual editors](visual-editors.md);
+`EF.workspace` and `EF.head`, kind `form`, flow `flow_template/form_build`, one conversation per form), and without
+the assistant it stands alone.
 
-Build holds every block, including the form-level wording (introduction,
-buttons, the thank-you screen). Style holds only look: colors, font, header,
-corners, flow. Settings holds staff entry, what happens on submission and, once
-published, the embed code and share link (not for a staff-only form). The draft
-autosaves.
+- **The canvas is the public runtime.** The embed is asked to draw the draft for editing (`edit` in
+  `FirstMateForms.render`): the page shown, every block of it whatever its conditions, with sample answers on the
+  thank-you page. It plays the form the way the company's visitors get it (`plays_as_flows` in
+  `GET /v1/forms/organizations/:orgId/context`), as a flow decoded in the browser by the generated
+  `libraries/flows/form-as-flow.js` (the server's own decoder; rebuild with `scripts/build-browser-conditions.ts`) or
+  with the embed's own renderer. The editing hooks do nothing on a visitor's page. The form keeps its own colors in dark mode.
+- **One tray** holds the settings of what was clicked. What is shown is a **place**: `form` (look, steps, the team's
+  entry, tracking), `intro`, `step:<id>`, `item:<id>`, `buttons`, `done` (the thank-you page, who is told, the
+  confirmation email), `prices`, `embed`, `issues`. `show(place)`, the assistant's `agentic_flow_show` with
+  `set.place`, and `about()` (what the assistant is told is chosen) all use it. A block kind's settings are one entry
+  in `KINDS`; a new kind adds its entry, never a mode.
+- **Logic is where it belongs**: "Show when" on the step, block or price it is about, with the rules' one editor
+  (`rules()`), and a mark on the block that jumps to it. Prices are edited on the thank-you page, where visitors read them.
+- **"+"** between blocks offers the server's block catalog (`context.blocks`) and the words missing on that page. Blocks
+  are dragged, also onto another step; steps are the strip above the form; words are typed where they stand (on a phone,
+  in the tray).
+- **Modes** are Edit, Try it (the same runtime on the draft through the preview routes, nothing sent) and Submissions.
+  Widths, undo and Settings are the head's tools; the code for a website, pausing, duplicating and deleting its menu.
+- **Saving**: every change is a draft save (`EF.saver`), one undo step per change and one for all an assistant's reply
+  changed. Opening a form writes nothing. Publishing shows what is left to finish, each item leading to its place.
+
+The agent gets the form every turn from `forms/form-flow.ts` and changes it with the forms tools; the editor saves
+before each turn and reads the form again after each reply.
 
 The **form preview widget** is the real public embed running the unsaved draft
 through authenticated preview routes (`/v1/forms/organizations/:orgId/preview/*`).
 Submitting in the preview prices the answers and creates nothing.
 
-Run `tests/forms-api.test.ts` ("The form builder") for changes here.
+Run `npm run test:forms`, `npm run test:forms:browser` and `npm run test:forms:flows:browser` for changes here.
 
 ## Widgets and the assistant
 
@@ -308,7 +307,7 @@ catalog, authorized against the `forms.catalog` publication export):
 - `forms.submissions` — views, starts, completion, the step funnel, how each
   question is answered, average estimates, bookings and recent submissions.
 
-The editor mounts these same renderers for its preview and its Submissions tab.
+The editor's Submissions is this same renderer.
 
 There is no separate forms agent. `forms/assistant.ts` gives the shared
 FirstMate assistant forms tools (`forms_list`, `forms_building_blocks`,
@@ -318,9 +317,9 @@ changed from any conversation; the assistant places the preview or submissions
 widget beside the chat. `forms_save` validates a complete definition and saves
 the draft; only `forms_publish` changes what visitors see.
 
-The builder's conversation is that same assistant in the agentic flow
-`form_build` (above); there `forms_show` places nothing, since the form's own
-widgets are beside it (`agentic_flow_show`). The older private conversation
+The editor's conversation is that same assistant in the agentic flow
+`form_build` (above); there `forms_show` places nothing, since the form is
+beside it (`agentic_flow_show`). The older private conversation
 whose subject is `form:<id>` (`POST /v1/forms/organizations/:orgId/forms/:formId/conversation`)
 is kept for conversations already in it; the settings editor no longer opens it.
 

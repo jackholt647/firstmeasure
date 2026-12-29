@@ -2,6 +2,7 @@ import { nextTestPhone, enableExpandedPlatformFixture, closePlatformFixtureStore
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
@@ -19,7 +20,7 @@ const LIBRARIES = fileURLToPath(new URL("../../libraries/", import.meta.url));
 // FORMS_TEST_FLOWS=1 (tests/forms-browser-flows.test.ts): the same visits with forms played as flows (platform.flows_forms).
 const FLOWS = process.env.FORMS_TEST_FLOWS === "1";
 const FLAGS = {
-  platform: { lead_import: true, website_embed_import: true, scheduling: true, documents: true, ...(FLOWS ? { flows_forms: true } : {}) },
+  platform: { lead_import: true, website_embed_import: true, scheduling: true, documents: true, flows_forms: FLOWS },
   lead_forms: { contact_form: true, appointment_form: true, instant_estimate: true }
 };
 const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json" };
@@ -52,6 +53,8 @@ async function registerOrg() {
   assert.equal(response.statusCode < 400, true, response.body);
   const orgId = response.json().organization.id as string;
   await enableExpandedPlatformFixture(orgId);
+  // The fixture turns every feature on; which runtime plays a form is what this suite is run for.
+  await (await import("../platform/capabilities.js")).saveCapabilityValues(orgId, { "platform.flows_forms": FLOWS });
   const cookies = cookiesFrom(response);
   const header = cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
   const csrf = decodeURIComponent(cookies.find((cookie) => cookie.name.endsWith("_csrf"))?.value || "");
@@ -94,15 +97,18 @@ async function newContext(viewport = { width: 1280, height: 900 }): Promise<Brow
       .fm-settings-subtab.active{background:#fff;color:#101828;box-shadow:0 1px 4px rgba(16,24,40,.13)}
     </style>${process.env.FORMS_SCREENSHOT_DIR ? '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">' : ""}</head><body><div id="host"></div>
     <script>window.__APP={formsApiBase:"${origin}/v1/forms"};window.toasts=[];</script>
-    <script src="/libraries/forms-api/forms-api.js"></script><script src="/libraries/platform-widgets/forms-widgets.js"></script><script src="/libraries/apps/settings/forms.js"></script></body></html>` }));
+    <script src="/libraries/forms-api/forms-api.js"></script><script src="/libraries/platform-widgets/forms-widgets.js"></script><script src="/libraries/editor-frame/editor-frame.js"></script><script src="/libraries/apps/settings/form-editor.js"></script><script src="/libraries/apps/settings/forms.js"></script></body></html>` }));
   return context;
 }
 
 before(async () => {
   if (skip) return;
   storageRoot = await mkdtemp(path.join(os.tmpdir(), "firstmate-forms-browser-"));
+  // Signed-in writes are only taken from FirstMate's own pages, and here those are the test server's.
+  const port = await new Promise<number>((resolve) => { const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address() as AddressInfo; probe.close(() => resolve(port)); }); });
   Object.assign(process.env, {
     NODE_ENV: "test",
+    CORS_ALLOWED_ORIGINS: `http://127.0.0.1:${port}`,
     PLATFORM_HEARTBEAT_DISABLED: "1",
     PLATFORM_STORAGE_ROOT: path.join(storageRoot, "platform"),
     CRM_STORAGE_ROOT: path.join(storageRoot, "crm"),
@@ -124,7 +130,7 @@ before(async () => {
   }) as typeof globalThis.fetch;
   const { buildApp } = await import("../src/app.js");
   app = await buildApp();
-  origin = (await app.listen({ port: 0, host: "127.0.0.1" })).replace(/\/$/, "");
+  origin = (await app.listen({ port, host: "127.0.0.1" })).replace(/\/$/, "");
   browser = await chromium.launch({ executablePath: CHROME, headless: true });
 });
 
@@ -144,9 +150,12 @@ test("A visitor completes an estimate form: validation, conditional flow, and a 
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    const served = page.waitForResponse((response) => response.url().includes(encodeURIComponent(form.public_key)) && /json/.test(response.headers()["content-type"] || ""));
     await page.goto(`${origin}/t/embed?k=${form.public_key}`);
     await page.getByRole("heading", { name: "Get an instant estimate" }).waitFor();
-    assert.equal(await page.evaluate("!!window.FirstMatePublicPage"), FLOWS, FLOWS ? "the flow player plays the form" : "the embed's own renderer plays the form");
+    // The embed loads the player's field helpers either way; what it plays is what the server sent.
+    const sent = await (await served).json();
+    assert.equal(Boolean((sent.form || sent).flow), FLOWS, FLOWS ? "the flow player plays the form" : "the embed's own renderer plays the form");
     // Host page styles must not leak into the form.
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('script[data-form]').previousElementSibling.shadowRoot.querySelector('h2')).color"), "rgb(17, 24, 39)");
     await shot(page, "embed-estimate-step1");
@@ -236,174 +245,202 @@ test("A visitor books an appointment on a phone and the roofing form degrades gr
   } finally { await context.close(); }
 });
 
-test("An administrator builds, previews, publishes and shares a form in the editor", { skip }, async () => {
-  const org = await registerOrg();
-  const context = await newContext({ width: 1440, height: 950 });
-  try {
-    await context.addCookies(org.cookies.map((cookie) => ({ ...cookie, url: origin })));
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(`${origin}/t/settings`);
-    // Passed as source text: the TypeScript loader's function-name helper does not exist in the page.
-    await page.evaluate(`window.FirstMateFormsSettings.mount(document.getElementById("host"), {
-      orgId: ${JSON.stringify(org.orgId)},
-      branding: { primary: "#0f766e", logo: "" },
-      showToast: function (title, body, ok) { window.toasts.push({ title: title, body: body, ok: ok }); },
-      confirm: function () { return Promise.resolve(true); },
-      onNavigate: function (formId) { window.routedForm = formId; }
-    }); undefined`);
+/** The settings page's list and editor, with what a host gives them. */
+async function openSettings(org: Awaited<ReturnType<typeof registerOrg>>, extra = "", viewport = { width: 1440, height: 950 }) {
+  const context = await newContext(viewport);
+  await context.addCookies(org.cookies.map((cookie) => ({ ...cookie, url: origin })));
+  const page = await context.newPage(), errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(`${origin}/t/settings`);
+  // Passed as source text: the TypeScript loader's function-name helper does not exist in the page.
+  await page.evaluate(`window.forms = window.FirstMateFormsSettings.mount(document.getElementById("host"), {
+    orgId: ${JSON.stringify(org.orgId)},
+    branding: { primary: "#0f766e", logo: "" },
+    showToast: function (title, body, ok) { window.toasts.push({ title: title, body: body, ok: ok }); },
+    confirm: function () { return Promise.resolve(true); },
+    onNavigate: function (formId) { window.routedForm = formId; }${extra}
+  }); undefined`);
+  // The form being edited, and the tray beside it.
+  const form = page.locator(".ffe [data-form]"), tray = page.locator(".ffe-tray");
+  const add = async (kind: string) => { await form.page().locator(".ffe-gap.is-last .ffe-plus").click(); await tray.getByRole("button", { name: kind, exact: true }).click(); };
+  const saved = () => page.locator(".efr-state:is([data-state=draft],[data-state=saved],[data-state=published])").waitFor();
+  return { context, page, errors, form, tray, add, saved };
+}
 
+test("A form is built on the form itself: words, a condition, a price, order, undo, and publishing", { skip }, async () => {
+  const org = await registerOrg();
+  const { context, page, errors, form, tray, add, saved } = await openSettings(org);
+  try {
     await page.getByRole("heading", { name: "Create your first form" }).waitFor();
     await shot(page, "editor-empty-library");
     await page.getByRole("button", { name: /^Instant estimate/ }).click();
-    await page.getByLabel("Form name").waitFor();
-    assert.match(await page.evaluate("window.routedForm"), /^form_/);
-    const preview = page.locator("[data-preview]");
-    await preview.getByRole("heading", { name: "Get an instant estimate" }).waitFor();
-    assert.equal(await page.evaluate("document.querySelector('[data-preview] [data-form]').shadowRoot.querySelector('.ff').style.getPropertyValue('--ff-primary')"), "#0f766e", "company colors reach the preview");
-    assert.ok(await page.evaluate("!!(document.querySelector('[data-save]').compareDocumentPosition(document.querySelector('[data-status]')) & Node.DOCUMENT_POSITION_FOLLOWING)"), "the save status sits before the status pill");
+    await form.getByRole("heading", { name: "Get an instant estimate" }).waitFor();
+    assert.match(await page.evaluate("window.routedForm") as string, /^form_/);
+    const style = (property: string) => form.locator(".ff").evaluate((el, name) => (el as HTMLElement).style.getPropertyValue(name), property);
+    const { brand } = await org.call("GET", `/v1/forms/organizations/${org.orgId}/context`);
+    assert.equal(await style("--ff-primary"), brand.primary, "the form is drawn in the company's color, as a visitor gets it");
+    assert.deepEqual((await page.locator("[data-editor-mode]").allInnerTexts()).map((text) => text.trim()), ["Edit", "Try it", "Submissions"]);
+    const formId = await page.evaluate("window.routedForm") as string;
+    const stored = async () => (await org.call("GET", `/v1/forms/organizations/${org.orgId}/forms/${formId}`)).form;
+    const untouched = (await stored()).revision;
 
-    // Wording lives in Build as blocks; edits show up in the live preview and autosave.
-    assert.deepEqual(await page.getByRole("tab").allInnerTexts().then((tabs) => tabs.map((tab) => tab.trim())), ["Build", "Style", "Pricing", "Settings", "Submissions"]);
-    await page.getByRole("button", { name: /Introduction/ }).click();
-    await page.getByLabel("Headline", { exact: true }).fill("Fence estimate in 30 seconds");
-    await preview.getByRole("heading", { name: "Fence estimate in 30 seconds" }).waitFor();
-    await page.getByText("All changes saved").waitFor();
+    // Words are typed where they stand.
+    await form.locator(".ff-head h2").click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("Fence estimate in 30 seconds");
+    assert.equal(await tray.getByLabel("Title").inputValue(), "Fence estimate in 30 seconds", "the tray shows the same words");
+    await page.keyboard.press("Enter");
+    await saved();
+    await page.waitForTimeout(1200);
+    const after = await stored();
+    assert.equal(after.definition.presentation.headline, "Fence estimate in 30 seconds");
+    assert.ok(after.revision > untouched);
 
-    // Style: colors are always visible; changing one gives the form its own palette, and it can be reverted.
-    await page.getByRole("tab", { name: "Style" }).click();
-    const ffStyle = (property: string) => page.evaluate(`document.querySelector('[data-preview] [data-form]').shadowRoot.querySelector('.ff').style.getPropertyValue('${property}')`);
-    assert.equal(await page.getByRole("button", { name: "Revert to company colors" }).count(), 0);
-    await page.locator("[data-path='presentation.style.primary_color'][data-hex]").fill("#7c3aed");
-    await page.locator("[data-path='presentation.style.primary_color'][data-hex]").press("Tab");
-    await page.getByRole("button", { name: "Revert to company colors" }).waitFor();
-    assert.equal(await ffStyle("--ff-primary"), "#7c3aed");
-    await page.locator("[data-path='presentation.style.header']").selectOption("band");
-    assert.equal(await page.evaluate("document.querySelector('[data-preview] [data-form]').shadowRoot.querySelector('.ff').dataset.header"), "band");
-    await shot(page, "editor-style");
-    await page.getByRole("button", { name: "Revert to company colors" }).click();
-    assert.equal(await ffStyle("--ff-primary"), "#0f766e");
-    await page.getByText("All changes saved").waitFor();
+    // "+" adds a block; its condition and its price live with it.
+    await add("Yes / no");
+    await page.keyboard.type("Is there a locked gate?");
+    assert.ok(await form.getByText("Is there a locked gate?").isVisible());
+    await add("Short answer");
+    await page.keyboard.type("Gate code");
+    await tray.getByRole("button", { name: /Show when/ }).click();
+    await tray.getByRole("button", { name: "Add a rule" }).click();
+    await form.getByText("Gate code").waitFor();
+    assert.match(await tray.locator(".ffe-group", { hasText: "Show when" }).locator(".ffe-ghead").innerText(), /Is there a locked gate\?/);
+    await shot(page, "editor-condition");
 
-    // Build: add a conditional question and see it in the preview.
-    await page.getByRole("tab", { name: "Build" }).click();
-    await page.locator("[data-step-card]").first().getByRole("button", { name: "Add block" }).click();
-    await page.getByRole("button", { name: "Yes / no" }).click();
-    await page.getByLabel("Question", { exact: true }).fill("Is there a locked gate?");
-    await preview.getByText("Is there a locked gate?").waitFor();
-    await page.locator("[data-step-card]").first().getByRole("button", { name: "Add block" }).click();
-    await page.getByRole("button", { name: "Short answer" }).click();
-    await page.getByLabel("Question", { exact: true }).fill("Gate code");
-    await page.locator(".fms-block.open select[data-cond-field=param]").selectOption({ label: "When: Is there a locked gate?" });
-    await page.getByText("All changes saved").waitFor();
-    assert.equal(await preview.getByText("Gate code").count(), 0, "hidden until its condition matches");
-    await preview.getByText("Yes", { exact: true }).click();
-    await preview.getByText("Gate code").waitFor();
-    await shot(page, "editor-build");
+    // A block is dragged by itself, also over words that are marked; the keys take it back.
+    const ids = () => form.locator("[data-item]").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.item));
+    const order = await ids(), last = form.locator("[data-item]").last(), first = form.locator("[data-item]").first();
+    await last.scrollIntoViewIfNeeded();
+    const from = (await last.boundingBox())!, to = (await form.locator("[data-item]").nth(order.length - 2).boundingBox())!;
+    assert.ok(first);
+    await page.mouse.move(from.x + 30, from.y + 16);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 34, from.y + 2, { steps: 3 });
+    await page.mouse.move(to.x + 30, to.y - 4, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForFunction((before) => document.querySelector(".ffe [data-form]")!.shadowRoot!.querySelectorAll("[data-item]").length === before.length && (document.querySelector(".ffe [data-form]")!.shadowRoot!.querySelector("[data-item]:last-of-type") as HTMLElement)?.dataset.item !== before.at(-1), order);
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(300);
+    assert.deepEqual(await ids(), order, "undo puts it back");
 
-    // Pricing: change a rate, then run the draft in the preview without creating a lead.
-    await page.getByRole("tab", { name: "Pricing" }).click();
-    await page.locator("[data-path='calculation.pricing.options.0.low_rate']").fill("10");
-    await shot(page, "editor-pricing");
-    await preview.getByLabel("Approximate size").fill("100");
-    await preview.getByLabel("Gate code").fill("1234");
-    await preview.getByText("As soon as possible").click();
-    await preview.getByRole("button", { name: "Next" }).click();
-    await preview.getByLabel("Full name").fill("Preview Person");
-    await preview.getByLabel("Email").fill("preview@example.test");
-    await preview.getByText("I agree to be contacted about my estimate.").click();
-    await preview.getByRole("button", { name: "See my estimate" }).click();
-    await preview.getByText("Preview — nothing was submitted").waitFor();
-    assert.match(await preview.locator(".ff-option").first().innerText(), /\$1,000/);
+    // Colors: the first change gives the form its own; the company's come back with one press.
+    await page.keyboard.press("Escape");
+    await tray.getByLabel("Accent").fill("#7c3aed");
+    await page.waitForTimeout(200);
+    assert.equal(await style("--ff-primary"), "#7c3aed");
+    await tray.getByRole("button", { name: "Company colors" }).click();
+    await page.waitForTimeout(200);
+    assert.equal(await style("--ff-primary"), brand.primary);
+
+    // The price is on the thank-you page, where visitors read it.
+    await page.locator(".ffe-chip", { hasText: "Thank you" }).click();
+    await form.locator(".ff-option b").first().click();
+    await tray.locator('[data-group="price:0"] .ffe-ghead').click();
+    await tray.locator('[data-path="calculation.pricing.options.0.low_rate"]').fill("10");
+    await shot(page, "editor-price");
+
+    // Trying it out is the same draft and sends nothing.
+    await page.locator('[data-editor-mode="try"]').click();
+    const live = page.locator(".ffe [data-live]");
+    await live.getByLabel("Approximate size").fill("100");
+    await live.getByText("As soon as possible").click();
+    assert.equal(await live.getByText("Gate code").count(), 0, "hidden until its condition matches");
+    await live.getByRole("button", { name: "Next" }).click();
+    await live.getByLabel("Full name").fill("Preview Person");
+    await live.getByLabel("Email").fill("preview@example.test");
+    await live.getByText("I agree to be contacted about my estimate.").click();
+    await live.getByRole("button", { name: "See my estimate" }).click();
+    await live.locator(".ff-option").first().waitFor();
+    assert.match(await live.locator(".ff-option").first().innerText(), /\$1,000/);
     assert.equal((await org.call("GET", `/v1/platform/organizations/${org.orgId}/projects`)).documents.length, 0);
 
-    // Publish, then Settings offers the embed code and link.
+    // Publish, then the code to put it on a website.
+    await page.locator('[data-editor-mode="edit"]').click();
     await page.getByRole("button", { name: "Publish", exact: true }).click();
-    await page.getByRole("heading", { name: "Embed on any website" }).waitFor();
-    await page.locator("[data-status] .fms-pill").getByText("Live").waitFor();
-    const snippet = await page.locator("[data-copy-source=embed]").inputValue();
-    const key = /data-form="([^"]+)"/.exec(snippet)?.[1] || "";
+    const snippet = await tray.locator('[data-copy="code"]').inputValue(), key = /data-form="([^"]+)"/.exec(snippet)?.[1] || "";
     assert.ok(key, snippet);
-    await shot(page, "editor-settings");
-    assert.equal(await page.getByRole("tab", { name: "Settings" }).getAttribute("class").then((value) => /active/.test(value || "")), true);
-    assert.equal(await page.getByRole("button", { name: "Published" }).isDisabled(), true);
-
-    // The published form is what a visitor gets; the hosted link works too.
+    await page.locator(".efr-state[data-state=published]").waitFor();
     const visitor = await context.newPage();
     await visitor.goto(`${origin}/libraries/forms-embed/form.html?k=${encodeURIComponent(key)}`);
     await visitor.getByRole("heading", { name: "Fence estimate in 30 seconds" }).waitFor();
+    assert.equal(await visitor.evaluate(`(function () { var all = [document], n = 0; document.querySelectorAll("*").forEach(function (el) { if (el.shadowRoot) all.push(el.shadowRoot); }); all.forEach(function (root) { n += root.querySelectorAll("[contenteditable],[data-word]").length; }); return n; })()`), 0, "nothing of the editor reaches a visitor");
     await visitor.close();
 
-    // Submissions is the same widget the assistant can show in a conversation.
-    await page.getByRole("tab", { name: "Submissions" }).click();
-    await page.getByText("times the form was opened").waitFor();
-    await page.getByText("Publish and share the form to start collecting responses.").waitFor({ state: "detached" }).catch(() => undefined);
+    await page.locator('[data-editor-mode="submissions"]').click();
+    await page.getByText("No submissions yet").waitFor();
     await shot(page, "editor-submissions");
-
-    // Back to the library: the form is listed as live.
-    await page.getByRole("button", { name: "Forms" }).click();
+    await page.locator("[data-editor-back]").click();
     await page.locator(".fms-row").getByText("Live").waitFor();
-    await shot(page, "editor-library");
     assert.deepEqual(errors, []);
     assert.deepEqual(await page.evaluate("window.toasts.filter(function (toast) { return !toast.ok; })"), []);
   } finally { await context.close(); }
 });
 
-test("The AI tab is the shared assistant in a conversation about the form, and the editor follows what it saves", { skip }, async () => {
+test("What the assistant saves appears in the open editor as one step back, and hand edits go on top of it", { skip }, async () => {
   const org = await registerOrg();
   const { saveCapabilityValues } = await import("../platform/capabilities.js");
   await saveCapabilityValues(org.orgId, { "apps.assistant": true });
-  const form = (await org.call("POST", `/v1/forms/organizations/${org.orgId}/forms`, { template: "contact", name: "Assistant form" })).form;
-  const context = await newContext({ width: 1440, height: 950 });
+  const record = (await org.call("POST", `/v1/forms/organizations/${org.orgId}/forms`, { template: "contact", name: "Assistant form" })).form;
+  const { context, page, errors, form, tray, saved } = await openSettings(org);
   try {
-    await context.addCookies(org.cookies.map((cookie) => ({ ...cookie, url: origin })));
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(`${origin}/t/settings`);
-    // The assistant renderer itself is the portal's shared one; this stands in for it and records how the editor mounts it.
-    await page.evaluate(`window.PlatformAssistant = { mountSurface: function (container, options) {
-      window.ai = options;
-      container.innerHTML = '<div data-shared-assistant>Shared assistant</div>';
-      return { ready: options.loadContext().then(function (loaded) { window.aiThread = loaded.main_thread; }), destroy: function () { window.aiDestroyed = true; } };
-    } };
-    window.FirstMateFormsSettings.mount(document.getElementById("host"), {
-      orgId: ${JSON.stringify(org.orgId)},
-      initialFormId: ${JSON.stringify(form.id)},
-      branding: { primary: "#0f766e", logo: "" },
-      showToast: function () {},
-      confirm: function () { return Promise.resolve(true); }
-    }); undefined`);
-    const preview = page.locator("[data-preview]");
-    await preview.getByRole("heading", { name: "Tell us how we can help" }).waitFor();
-    assert.deepEqual(await page.getByRole("tab").allInnerTexts().then((tabs) => tabs.map((tab) => tab.trim())), ["AI", "Build", "Style", "Pricing", "Settings", "Submissions"]);
-    assert.match((await page.getByRole("tab", { name: "AI" }).getAttribute("class")) || "", /active/, "a form opens on the AI tab");
-    await page.locator("[data-shared-assistant]").waitFor();
-    await page.waitForFunction("window.aiThread && window.aiThread.subject_id");
-    assert.equal(await page.evaluate("window.aiThread.subject_id"), `form:${form.id}`);
-    assert.equal(await page.evaluate("window.aiThread.agent_id"), "assistant");
-    assert.deepEqual(await page.evaluate("window.ai.getContext()"), { surface: "forms", formId: form.id, formName: "Assistant form" });
-    await shot(page, "editor-ai");
+    // The shared assistant's own player is the portal's; this stands in for it and keeps how the editor mounts it.
+    await page.route("**/flows/form_build", (route) => route.fulfill({ json: { flow: { definition: { kind: "agentic" } } } }));
+    await page.evaluate(`window.PlatformAssistant = { workspace: function () {} };
+      window.FirstMateAgenticFlow = { open: function (host, options) {
+        window.ai = options;
+        var pane = document.createElement("div"); pane.style.cssText = "height:100%;display:flex;flex-direction:column"; host.append(pane);
+        window.shown = options.widgets[options.open].mount(pane, {});
+        return { element: host, close: function () { window.shown.destroy(); }, setHeadHeight: function () {}, setChatHidden: function () {}, say: function () {} };
+      } }; window.forms.open(${JSON.stringify(record.id)}); undefined`);
+    await form.getByRole("heading", { name: "Tell us how we can help" }).waitFor();
+    assert.deepEqual(await page.evaluate("[window.ai.flowId, window.ai.subject, window.ai.open]"), ["form_build", { form_id: record.id }, "preview"]);
+    await form.locator(".ff-label").first().click();
+    const about = await page.evaluate("window.ai.getContext()") as any;
+    assert.equal(about.form_id, record.id);
+    assert.ok(about.selected_id && about.selected_kind && about.selected_name, "the assistant is told what is chosen");
 
-    // An assistant turn saves the draft through the forms tools; when it finishes, the editor and preview follow.
-    const current = (await org.call("GET", `/v1/forms/organizations/${org.orgId}/forms/${form.id}`)).form;
+    const url = `/v1/forms/organizations/${org.orgId}/forms/${record.id}`, current = (await org.call("GET", url)).form;
     current.definition.presentation.headline = "Built by the assistant";
-    await page.evaluate("window.ai.onState({ pending: true })");
-    await org.call("PATCH", `/v1/forms/organizations/${org.orgId}/forms/${form.id}`, { definition: current.definition, name: "Renamed by the assistant" });
-    await page.evaluate("window.ai.onState({ pending: false })");
-    await preview.getByRole("heading", { name: "Built by the assistant" }).waitFor();
+    current.definition.presentation.subheadline = "In one go";
+    await org.call("PATCH", url, { definition: current.definition, name: "Renamed by the assistant" });
+    await page.evaluate("window.ai.onReply(); undefined");
+    await form.getByRole("heading", { name: "Built by the assistant" }).waitFor();
     assert.equal(await page.getByLabel("Form name").inputValue(), "Renamed by the assistant");
-    await page.getByRole("tab", { name: "Build" }).click();
-    await page.getByRole("button", { name: /Introduction/ }).getByText("Built by the assistant").waitFor();
-    assert.equal(await page.evaluate("window.aiDestroyed"), true, "leaving the tab releases the assistant surface");
+    await page.locator('[data-tool="undo"]').click();
+    await form.getByRole("heading", { name: "Tell us how we can help" }).waitFor();
+    await page.locator('[data-tool="redo"]').click();
+    await form.getByRole("heading", { name: "Built by the assistant" }).waitFor();
 
-    // Manual edits made afterwards save on top of the assistant's version rather than overwriting it.
-    await page.getByRole("button", { name: /Introduction/ }).click();
-    await page.getByLabel("Opening line").fill("Edited by hand");
-    await page.getByText("All changes saved").waitFor();
-    const saved = (await org.call("GET", `/v1/forms/organizations/${org.orgId}/forms/${form.id}`)).form;
-    assert.deepEqual([saved.definition.presentation.headline, saved.definition.presentation.subheadline], ["Built by the assistant", "Edited by hand"]);
+    // It can show a place, and what is edited by hand afterwards keeps what it wrote.
+    await page.evaluate(`window.shown.refresh({ set: { place: "intro" } }); undefined`).catch(() => undefined);
+    await form.locator(".ff-head h2").click();
+    await tray.getByLabel("Text").fill("Edited by hand");
+    await page.waitForTimeout(1500);
+    await saved();
+    const kept = (await org.call("GET", url)).form.definition.presentation;
+    assert.deepEqual([kept.headline, kept.subheadline], ["Built by the assistant", "Edited by hand"]);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test("On a phone what was tapped stays in sight above its settings, and its words are typed there", { skip }, async () => {
+  const org = await registerOrg();
+  const record = (await org.call("POST", `/v1/forms/organizations/${org.orgId}/forms`, { template: "contact" })).form;
+  const { context, page, errors, form, tray } = await openSettings(org, `, initialFormId: ${JSON.stringify(record.id)}`, { width: 390, height: 844 });
+  try {
+    await form.locator("[data-item]").first().waitFor();
+    assert.equal(await page.locator(".ffe").getAttribute("data-tray"), "closed", "the form is what opens");
+    const item = form.locator("[data-item]").last();
+    await item.click({ position: { x: 30, y: 16 } });
+    await page.locator('.ffe[data-tray="open"]').waitFor();
+    await page.waitForTimeout(700);
+    const block = (await item.boundingBox())!, sheet = (await tray.boundingBox())!;
+    assert.ok(block.y >= 0 && block.y < sheet.y - 20, `the block shows above the sheet (${Math.round(block.y)} / ${Math.round(sheet.y)})`);
+    assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "nothing is wider than the phone");
+    await shot(page, "editor-phone");
+    await page.locator('[data-act="tray-close"]').click();
+    await page.locator('.ffe[data-tray="closed"]').waitFor();
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
@@ -449,39 +486,28 @@ test("Staff entry: the New menu's form opens in a modal, saves a lead and offers
   }
 });
 
-test("Staff entry in the editor: a call-in form shows in the New menu, staff only, with its label and roles", { skip }, async () => {
+test("A form the team fills in: the New menu, its name and roles are in the form's settings, and it has no code for a website", { skip }, async () => {
   const org = await registerOrg();
-  const form = await publishedForm(org, "call_in_lead");
-  const context = await newContext({ width: 1440, height: 950 });
+  const record = await publishedForm(org, "call_in_lead");
+  const { context, page, errors, form, tray } = await openSettings(org, `, initialFormId: ${JSON.stringify(record.id)}, roles: [{ id: "inside_sales", label: "Inside Sales" }, { id: "setter", label: "Setter" }]`);
   try {
-    await context.addCookies(org.cookies.map((cookie) => ({ ...cookie, url: origin })));
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(`${origin}/t/settings`);
-    await page.evaluate(`window.PlatformAssistant = { mountSurface: function (container) { return { ready: Promise.resolve(), destroy: function () {} }; } };
-    window.FirstMateFormsSettings.mount(document.getElementById("host"), {
-      orgId: ${JSON.stringify(org.orgId)},
-      initialFormId: ${JSON.stringify(form.id)},
-      roles: [{ id: "inside_sales", label: "Inside Sales" }, { id: "setter", label: "Setter" }],
-      branding: { primary: "#0f766e", logo: "" },
-      showToast: function () {},
-      confirm: function () { return Promise.resolve(true); }
-    }); undefined`);
-    await page.getByRole("tab", { name: "Settings" }).click();
-    const section = page.locator(".fms-section").filter({ has: page.getByRole("heading", { name: "Staff entry" }) });
-    await section.waitFor();
-    assert.equal(await section.getByLabel("Show in the New menu").isChecked(), true);
-    assert.equal(await section.getByLabel("Staff only (not on your website)").isChecked(), true);
-    assert.equal(await page.getByRole("heading", { name: "Embed on any website" }).count(), 0, "a staff-only form offers no embed code");
-    await section.getByLabel("Setter").check();
-    await section.getByLabel("Staff only (not on your website)").uncheck();
-    await page.getByRole("heading", { name: "Embed on any website" }).waitFor();
+    await form.locator("[data-item]").first().waitFor();
+    const team = tray.locator('[data-group="team"]');
+    await team.locator(".ffe-ghead").click();
+    assert.equal(await team.getByLabel("In the New menu").isChecked(), true);
+    assert.equal(await team.getByLabel("Not on the website").isChecked(), true);
+    const menu = async () => { await page.locator(".efr-btn.is-more").click(); const text = await page.locator(".efr-pop").innerText(); await page.keyboard.press("Escape"); return text; };
+    assert.doesNotMatch(await menu(), /Add to website/, "a form for the team only has no code");
+    await team.getByRole("button", { name: "Setter" }).click();
+    await team.getByLabel("Not on the website").uncheck();
+    assert.match(await menu(), /Add to website/);
+    await page.waitForTimeout(1500);
+    const { staff } = (await org.call("GET", `/v1/forms/organizations/${org.orgId}/forms/${record.id}`)).form.definition.settings;
+    assert.equal(staff.only, false);
+    assert.ok(staff.role_ids.includes("setter"));
     await shot(page, "staff-entry-editor");
     assert.deepEqual(errors, []);
-  } finally {
-    await context.close();
-  }
+  } finally { await context.close(); }
 });
 
 test("Staff entry in the portal's New menu: offered forms appear after Project and open the form", { skip }, async () => {

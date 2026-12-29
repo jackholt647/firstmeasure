@@ -47,7 +47,7 @@ export const FORM_BLOCKS = {
   date: { label: "Date", icon: "fa-calendar-day", writes: true, group: "Questions" },
   appointment: { label: "Appointment picker", icon: "fa-calendar-check", writes: true, group: "Smart blocks", capability: "appointment_form" },
   property_measurement: { label: "Property measurement", icon: "fa-ruler-combined", writes: true, group: "Smart blocks", capability: "instant_estimate" },
-  consent: { label: "Consent checkbox", icon: "fa-shield-halved", writes: true, group: "Lead" },
+  consent: { label: "Consent checkbox", icon: "fa-shield-alt", writes: true, group: "Lead" },
   content: { label: "Text / image", icon: "fa-paragraph", writes: false, group: "Layout" }
 } as const;
 export type FormBlockKind = keyof typeof FORM_BLOCKS;
@@ -214,10 +214,12 @@ export const formDefinitionSchema = formDraftSchema.superRefine((definition, ctx
   const stepIds = new Set<string>();
   const itemIds = new Set<string>();
   const params = new Map<string, FormBlockKind>();
+  /** What a person calls an answer: its question's words. */
+  const asked = (param: string) => definition.steps.flatMap((step) => step.items).find((item) => item.param === param)?.label || param;
   // Conditions may only look backwards, so the visitor's browser and the server always agree on what is shown.
   const earlier = (conditions: FormCondition[], path: Array<string | number>) => {
     for (const condition of conditions) {
-      if (!params.has(condition.param.split(".")[0]!)) ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: `Its "show when" rule depends on '${condition.param}', which is not asked earlier in the form.` });
+      if (!params.has(condition.param.split(".")[0]!)) ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: `"Show when" asks about "${asked(condition.param.split(".")[0]!)}", which is not asked earlier in the form.` });
     }
   };
   definition.steps.forEach((step, stepIndex) => {

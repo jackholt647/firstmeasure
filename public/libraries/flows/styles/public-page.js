@@ -165,16 +165,21 @@
    * Plays a public flow into `wrap` (the embed's `.ff` element in its shadow root). `transport` is the embed's:
    * availability, measure, submit and activity, against the form's public routes (or the staff routes). Returns the
    * same controller the embed returns.
+   *
+   * `preview` and `edit` are the form editor's (apps/settings/form-editor.js); a visitor's page never passes them. With
+   * `edit` ({ painted(wrap), measurement(item) }) every step and block is drawn whatever its conditions say, nothing is
+   * measured or focused, and `draw(flow, { step, result })` shows one page of a draft, or its thank-you page.
    */
   function play(options){
     const Blocks = root.FirstMatePublicBlocks;
     const Conditions = root.FirstMateConditions;
     const { wrap, mount, transport } = options;
-    const flow = options.flow;
+    let flow = options.flow;
     const emit = options.emit || (() => {});
     const track = options.track || (() => {});
-    const preview = false;
-    const presentation = presentationOf(flow.style?.params);
+    const preview = options.preview === true;
+    const edit = preview && options.edit || null;
+    let presentation = presentationOf(flow.style?.params);
     // The frame's CSS and the blocks', in the shadow root the embed made.
     const sheet = wrap.getRootNode()?.querySelector?.('style');
     if (sheet) sheet.textContent = FRAME_CSS + Blocks.css;
@@ -189,7 +194,7 @@
     let suggestions = [];
     const closeSuggestions = () => { for (const entry of suggestions) entry.destroy(); suggestions = []; };
 
-    const stepById = new Map(flow.steps.map((step) => [step.id, step]));
+    let stepById = new Map(flow.steps.map((step) => [step.id, step]));
     const allBlocks = () => flow.steps.flatMap((step) => step.blocks || []);
     const itemOf = new Map();
     const item = (block) => { if (!itemOf.has(block)) itemOf.set(block, Blocks.item(block)); return itemOf.get(block); };
@@ -207,6 +212,7 @@
      * and an answer only counts while its block is shown. A step with nothing shown is skipped.
      */
     function shown(){
+      if (edit) return flow.steps.map((step) => ({ step, items: step.blocks || [] }));
       const answers = {};
       for (const block of allBlocks()) if (block.kind === 'property_measurement' && block.key && state.answers[block.key] !== undefined) answers[block.key] = state.answers[block.key];
       const steps = [];
@@ -236,7 +242,8 @@
       const param = entry.address_param || allBlocks().find((block) => block.kind === 'ask' && block.input === 'address')?.key;
       return clean(param ? state.answers[param] : '');
     };
-    const view = () => ({ answers: state.answers, errors: state.errors, measurements: state.measurements, addressFor });
+    const view = () => edit ? { answers: {}, errors: {}, measurements: Object.fromEntries(allBlocks().filter((block) => block.kind === 'property_measurement').map((block) => [block.id, edit.measurement(block.id)])), addressFor: (entry) => edit.measurement(entry.id).address }
+      : { answers: state.answers, errors: state.errors, measurements: state.measurements, addressFor };
 
     function applyTheme(){
       const style = presentation.style || {};
@@ -264,7 +271,7 @@
     }
     const onScreen = (block) => wrap.querySelector(`[data-item="${CSS.escape(block.id)}"]`);
     const measuring = (step) => visibleItems(step).some((block) => block.kind === 'property_measurement' && addressFor(item(block)) && (!state.measurements[block.id] || state.measurements[block.id].loading || state.measurements[block.id].address !== addressFor(item(block))));
-    const waiting = () => (paged() ? [visibleSteps()[state.step]] : visibleSteps()).some((step) => step && measuring(step));
+    const waiting = () => !edit && (paged() ? [visibleSteps()[state.step]] : visibleSteps()).some((step) => step && measuring(step));
     function refreshMeasurement(block){
       const el = onScreen(block);
       if (!el) return;
@@ -310,6 +317,7 @@
           ${last && presentation.fine_print ? `<div class="ff-fine">${esc(presentation.fine_print)}</div>` : ''}
         </form>`;
       bind(steps);
+      if (edit) { edit.painted(wrap); return; }
       for (const step of isPaged ? [steps[state.step]] : steps) track('step', step.id);
       if (focusTitle) wrap.querySelector('[data-step-title]')?.focus({ preventScroll: true });
     }
@@ -374,7 +382,7 @@
         } else if (kind === 'appointment') {
           mountPicker(block, el.querySelector('[data-picker]'));
         } else if (kind === 'property_measurement') {
-          measure(block);
+          if (!edit) measure(block);
         } else {
           const input = el.querySelector('[data-value]');
           if (kind === 'address' && input) {
@@ -557,7 +565,7 @@
       // to a strip inside the website's own box.
       const before = wrap.getBoundingClientRect().height;
       wrap.innerHTML = `<div class="ff-done" role="status"${before > 0 ? ` style="--ff-done-min:${Math.round(Math.min(before, 600))}px"` : ''}>
-        ${result.preview ? '<span class="ff-preview-tag">Preview \u2014 nothing was submitted</span>' : ''}
+        ${result.preview && !edit ? '<span class="ff-preview-tag">Preview \u2014 nothing was submitted</span>' : ''}
         <div class="ff-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
         <h2 tabindex="-1">${esc(success.title || 'Thanks \u2014 we got it')}</h2>
         ${appointment ? `<div class="ff-when"><span class="ff-when-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="ff-when-text"><small>${booked ? 'Your appointment' : 'Requested time'}</small><strong>${esc(appointment.label)}</strong>${booked ? '' : '<span>We will confirm this time with you shortly.</span>'}</span></div>` : ''}
@@ -570,15 +578,41 @@
         ${cta ? `<a class="ff-btn primary ff-cta" href="${esc(cta.cta_url)}" target="_top" rel="noopener">${esc(cta.cta_label)}</a>` : ''}
         ${estimate?.disclaimer ? `<p class="ff-note">${esc(estimate.disclaimer)}</p>` : ''}
       </div>`;
+      if (edit) { edit.painted(wrap); return; }
       wrap.querySelector('h2')?.focus({ preventScroll: true });
+    }
+    /** Another draft of the flow, in the same place. */
+    function use(next){
+      flow = next;
+      presentation = presentationOf(flow.style?.params);
+      stepById = new Map(flow.steps.map((step) => [step.id, step]));
+      itemOf.clear();
+      applyTheme();
     }
 
     applyTheme();
-    paint();
+    if (!edit) paint();
     return {
       mount,
       flow: () => flow,
-      update(){},
+      /** Preview: swap in an edited draft, keeping the visitor's place and answers. */
+      update(next){
+        if (!preview || !next) return;
+        const stepId = visibleSteps()[state.step]?.id;
+        use(next);
+        Object.assign(state, { errors: {}, result: null });
+        const index = visibleSteps().findIndex((step) => step.id === stepId);
+        if (index >= 0) state.step = index;
+        paint();
+      },
+      /** Edit: this draft, at this step, or its thank-you page with `result`. */
+      draw(next, { step = '', result = null } = {}){
+        if (!edit) return;
+        use(next);
+        state.result = result;
+        state.step = Math.max(0, flow.steps.findIndex((entry) => entry.id === step));
+        paint();
+      },
       goToStep(stepId){
         const hadResult = !!state.result;
         state.result = null;

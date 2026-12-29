@@ -171,13 +171,13 @@ test('CRM settings › Automations is the Automations app, and the CRM automatio
   try {
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
 
-    // ---- CRM settings opens on Forms and Workflows: the same surface as Settings › Forms and Workflows ----
+    // ---- CRM settings opens on Forms: the company's website forms, as Templates › Forms has them ----
     await page.locator('.crm-settings-btn').first().click();
     await page.waitForSelector('.fm-settings-modal [data-settings-modal-tab]', { timeout: 20000 });
-    assert.deepEqual(await page.$$eval('.fm-settings-modal [data-settings-modal-tab]', (tabs) => tabs.map((tab) => tab.dataset.settingsModalTab)), ['forms', 'general', 'automations'], 'Forms and Workflows replaces Flows, first');
+    assert.deepEqual(await page.$$eval('.fm-settings-modal [data-settings-modal-tab]', (tabs) => tabs.map((tab) => tab.dataset.settingsModalTab)), ['forms', 'general', 'automations'], 'Forms is first');
     assert.equal(await page.locator('.fm-settings-modal [data-settings-modal-tab="forms"]').getAttribute('aria-selected'), 'true', 'and is where CRM settings opens');
     await page.waitForSelector('.fm-settings-modal .crm-forms-settings .fms-root', { timeout: 20000 });
-    assert.equal(await page.locator('.fm-settings-modal .crm-forms-settings[data-fms-space]').count(), 1, 'the builder fills this tab, not the page under the window');
+    assert.equal(await page.locator('.fm-settings-modal-body[data-fms-space] .crm-forms-settings').count(), 1, 'the editor fills the window under its tabs, not the page under the window');
     await shot(page, 'crm-settings-forms');
     await page.locator('.fm-settings-modal [data-settings-modal-close]').click();
     await page.waitForSelector('.fm-settings-modal', { state: 'detached' });
