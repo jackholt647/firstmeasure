@@ -301,7 +301,7 @@
         versionedBundle('../portal-widgets/firstmate-portal-widgets.js', '20261101-prod-sync'),
         versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746m'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746m'),
-        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261229-gp746k'),
+        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261229-gp746n'),
         versionedBundle('settings/domains.js', '20261229-gp746h'),
         versionedBundle('web-editor/app.js', '20261229-gp746l')
       ]
