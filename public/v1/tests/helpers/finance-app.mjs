@@ -62,19 +62,36 @@ export function fixtures(){
     view('finance.project', 'in', 'In', 20, { direction:'in' }, all([column('date', 3), column('due', 4)])),
     view('finance.project', 'out', 'Out', 30, { direction:'out' }, all([column('date', 3), column('category', 4)]))
   ];
-  const company = { owed_cents:1820000, overdue_cents:1502000, to_pay_cents:698200, to_pay_overdue_cents:486200, cash_cents:2451900, cash_projected_cents:3870000, cash_projected_on:day(30), profit_cents:1938000, collected_cents:970000, spent_cents:722890 };
+  const company = { owed_cents:1820000, overdue_cents:1502000, to_pay_cents:698200, to_pay_overdue_cents:486200, cash_cents:2451900, cash_projected_cents:3870000, cash_projected_on:day(30), profit_cents:1945000, collected_cents:970000, spent_cents:722890 };
   const projectFigures = { contract_cents:2684000, collected_cents:250000, owed_cents:842000, overdue_cents:842000, invoiced_cents:1092000, to_invoice_cents:1592000, retained_cents:0, credited_cents:0, cost_cents:1648000, cost_to_date_cents:504650, profit_cents:1036000, profit_to_date_cents:-254650, margin:0.386, next_due:{ record_id:'scheduled:sch_maple_2', title:'Work start', due_date:day(4), amount_cents:842000 },
     costs:[{ key:'materials', label:'Materials', planned_cents:912000, actual_cents:486200 }, { key:'labor', label:'Labor', planned_cents:640000, actual_cents:0 }, { key:'commission', label:'Commission', planned_cents:78000, actual_cents:0 }, { key:'other', label:'Other', planned_cents:18000, actual_cents:18450 }] };
   const used = { payouts:true, disputes:true, bills:true, receipts:true, recurring:false, retainage:false, credits:true, quickbooks:true, autopay:true, tax:false, payments_ready:true };
   const waits = (kind, record_id, title, amount_cents, more = {}) => ({ id:`${kind}:${record_id}`, kind, title, count:1, amount_cents, record_id, project:records.find((one) => one.id === record_id)?.project || null, party:records.find((one) => one.id === record_id)?.party || null, due_date:records.find((one) => one.id === record_id)?.due_date || '', act:'', ...more });
   const attention = [
     waits('dispute', 'dispute:dsp_1', 'Card dispute', 600000, { act:'respond' }), waits('overdue', 'invoice:inv_1042', 'Deposit', 842000, { act:'remind' }), waits('overdue', 'invoice:inv_1046', 'Phase 1', 660000, { act:'remind' }),
-    waits('bill_due', 'bill:bill_1', 'Shingles and underlayment', 486200, { act:'pay' }), waits('quickbooks', 'bill:bill_1', 'QuickBooks has no vendor named ABC Supply.', 486200, { act:'quickbooks_retry' }),
+    waits('bill_due', 'bill:bill_1', 'Shingles and underlayment', 486200, { act:'pay' }), waits('quickbooks', 'bill:bill_1', 'Shingles and underlayment', 486200, { reason:'QuickBooks has no vendor named ABC Supply.', act:'quickbooks_retry' }),
     waits('ready_to_invoice', 'scheduled:sch_maple_2', 'Work start', 842000, { act:'invoice' }), waits('receipt_review', 'receipt:rct_1', 'The Home Depot', 23180, { act:'review' }), waits('receipt_no_project', 'receipt:rct_2', 'Shell', 4120, { act:'move' })
   ];
-  const job = (project, state, contract, collected, owed, cost) => ({ project:copy(project), state, window:{ from:day(-40), through:day(20) }, contract_cents:contract, collected_cents:collected, owed_cents:owed, cost_cents:cost, profit_cents:cost === null ? null : contract - cost, margin:cost === null ? null : (contract - cost) / contract });
+  const job = (project, state, contract, collected, owed, cost) => ({ project:copy(project), state, id:project.id, window:{ start:day(-40), end:day(20), scheduled:true }, contract_cents:contract, collected_cents:collected, owed_cents:owed, cost_cents:cost, cost_known:cost !== null, profit_cents:cost === null ? null : contract - cost, margin:cost === null ? null : (contract - cost) / contract });
   const jobs = [job(maple, 'open', 2684000, 250000, 842000, 1648000), job(oak, 'open', 3480000, 570000, 660000, 2571000), job(elm, 'open', 636000, 105000, 318000, null)];
-  return { records, views, company, projectFigures, used, attention, jobs, settings:{ opening_balance_cents:2451900 }, currency:'USD', details:{}, calls:[], answers:{}, refuse:{}, slow:0 };
+  const moves = (record_id, direction, amount_cents, offset, title, more = {}) => ({ id:`${record_id || title}:${offset}`, record_id, direction, title, party:records.find((one) => one.id === record_id)?.party || null, project:records.find((one) => one.id === record_id)?.project || null, date:day(offset), amount_cents, expected:offset >= 0, late:false, ...more });
+  const cash = [
+    ...[-160, -128, -97, -66].flatMap((offset, at) => [moves('', 'in', 540000 + at * 90000, offset, 'Payment'), moves('', 'out', 410000 + at * 35000, offset + 9, 'Payroll')]),
+    moves('payment:pay_2', 'in', 250000, -40, 'Inspection and repair'), moves('', 'out', 186000, -33, 'Payroll'), moves('payment:pay_1', 'in', 600000, -20, 'Phase 1'), moves('', 'out', 194000, -19, 'Payroll'), moves('refund:ref_1', 'out', 30000, -12, 'Refund'), moves('expense:exp_2', 'out', 6240, -9, 'Permit'), moves('', 'out', 201000, -5, 'Payroll'), moves('expense:exp_1', 'out', 18450, -3, 'Dump fee'),
+    moves('invoice:inv_1042', 'in', 842000, 0, 'Deposit', { late:true }), moves('invoice:inv_1046', 'in', 660000, 0, 'Phase 1', { late:true }), moves('bill:bill_1', 'out', 486200, 0, 'Shingles and underlayment', { late:true }), moves('payment:pay_3', 'in', 120000, 1, 'Payment'), moves('scheduled:sch_maple_2', 'in', 842000, 4, 'Work start'), moves('bill:bill_2', 'out', 212000, 9, 'Crane, two days'), moves('', 'out', 205000, 9, 'Payroll'), moves('', 'out', 640000, 23, 'Payroll'), moves('invoice:inv_1048', 'in', 318000, 24, 'Final payment'), moves('scheduled:sch_elm_2', 'in', 318000, 38, 'Completion'), moves('', 'out', 205000, 51, 'Payroll')
+  ];
+  // The bank has today what the company's figures say.
+  const cashStart = company.cash_cents - cash.filter((one) => !one.expected).reduce((total, one) => total + (one.direction === 'in' ? 1 : -1) * one.amount_cents, 0);
+  return { cash, cashStart, records, views, company, projectFigures, used, attention, jobs, settings:{ opening_balance_cents:2451900 }, currency:'USD', details:{}, calls:[], answers:{}, refuse:{}, slow:0 };
+}
+
+/* What moved the bank balance, a day at a time: before today it cleared, from today on it is expected. */
+function cashFlow(data, { from, through, today, grain, items }){
+  const days = Math.round((Date.parse(through) - Date.parse(from)) / 86400000) + 1, plus = (date, count) => new Date(Date.parse(date) + count * 86400000).toISOString().slice(0, 10), nextMonth = (date) => new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 1)).toISOString().slice(0, 10);
+  const moved = data.cash.filter((one) => one.date <= through), sum = (list, side, expected) => list.filter((one) => one.direction === side && one.expected === expected).reduce((total, one) => total + one.amount_cents, 0);
+  const balance = (until, only = () => true) => data.cashStart + moved.filter((one) => one.date <= until && only(one)).reduce((total, one) => total + (one.direction === 'in' ? 1 : -1) * one.amount_cents, 0), points = [];
+  for (let at = from; at <= through;) { const next = grain === 'month' ? nextMonth(at) : plus(at, grain === 'week' ? 7 : 1), last = plus(next, -1), own = moved.filter((one) => one.date >= at && one.date < next); points.push({ from:at, through:last, in_cents:sum(own, 'in', false), in_expected_cents:sum(own, 'in', true), out_cents:sum(own, 'out', false), out_expected_cents:sum(own, 'out', true), balance_cents:data.cashStart === null ? null : balance(last) }); at = next; }
+  return { ok:true, currency:data.currency, today, days, opening_cents:data.cashStart === null ? null : balance(plus(from, -1)), balance_today_cents:data.cashStart === null ? null : balance(today, (one) => !one.expected), points, ...(items ? { items:moved.filter((one) => one.date >= from) } : {}) };
 }
 
 /** What the server says to a read, from the records above. */
@@ -99,8 +116,15 @@ export function answerRead(data, path, query){
   }
   if (path === 'summary') return { ok:true, figures:query.project_id ? data.projectFigures : data.company, used:data.used, currency:data.currency, settings:data.settings };
   if (path === 'attention') { const items = data.attention.filter((item) => !query.project_id || item.project?.id === query.project_id), counts = {}; for (const item of items) counts[item.kind] = (counts[item.kind] || 0) + 1; return { ok:true, total:items.length, counts, items, unavailable:[] }; }
-  if (path === 'jobs') return { ok:true, items:data.jobs, next_cursor:null, count:data.jobs.length, totals:{ contract_cents:6800000, collected_cents:925000, owed_cents:1820000, cost_cents:4219000, profit_cents:1945000 } };
-  if (path === 'cash-flow') { const points = Array.from({ length:91 }, (_, at) => { const inflow = at === 34 ? 842000 : at === 54 ? 318000 : at % 13 === 0 ? 210000 : 0, outflow = at === 39 ? 212000 : at % 11 === 0 ? 130000 : 0; return { date:day(at - 30), inflow_cents:inflow, outflow_cents:outflow, projected:at > 30 }; }); let balance = 2100000; return { ok:true, currency:'USD', today:day(0), points:points.map((point) => ({ ...point, balance_cents:balance += point.inflow_cents - point.outflow_cents })) }; }
+  if (path === 'jobs') {
+    const words = String(query.q || '').toLowerCase(), of = (job) => (query.sort === 'name' ? job.project.title : query.sort === 'margin' ? job.margin : query.sort === 'start' ? job.window.start : job[`${query.sort || 'profit'}_cents`]);
+    const found = data.jobs.filter((job) => (!query.state || job.state === query.state) && (!words || JSON.stringify(job.project).toLowerCase().includes(words)) && (!query.from || job.window.end >= query.from) && (!query.through || job.window.start <= query.through));
+    // What is not known is last, whichever way it is sorted.
+    found.sort((a, b) => { const left = of(a), right = of(b); if (left === null || right === null) return (left === null) - (right === null); return (left < right ? -1 : left > right ? 1 : 0) * (query.dir === 'asc' ? 1 : -1); });
+    const at = Number(query.cursor || 0), limit = Number(query.limit || 100), sum = (key) => found.reduce((total, job) => total + (job[key] || 0), 0);
+    return { ok:true, items:found.slice(at, at + limit), next_cursor:at + limit < found.length ? String(at + limit) : null, count:found.length, currency:data.currency, totals:{ ...Object.fromEntries(['contract_cents', 'collected_cents', 'owed_cents', 'cost_cents', 'profit_cents'].map((key) => [key, sum(key)])), cost_unknown:found.filter((job) => job.cost_cents === null).length } };
+  }
+  if (path === 'cash-flow') return cashFlow(data, query);
   return null;
 }
 
