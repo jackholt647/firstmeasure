@@ -76,7 +76,10 @@ published action, and the assistant shows the receipt instead.
   kinds: `overdue` `ready_to_invoice` `receipt_review` `receipt_no_project` `bill_due` `dispute` `payment_failed`
   `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
 - `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin }], next_cursor, count, totals }`
-- `GET cash-flow?…` (exists): the chart's series.
+- `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_cents, balance_today_cents,
+  points: [{ from, through, in_cents, in_expected_cents, out_cents, out_expected_cents, balance_cents }] }`: 7-day steps from
+  `from`, or calendar months. Balances are null when not known, and the chart draws none. `items=1` adds the movements of
+  those days, `items: [{ id, kind, record_id, direction, title, party, project, date, amount_cents, expected, late }]`: what a bar opens.
 
 **One calculation.** `financials/figures.ts` is the only place that works out owed, collected, cost and profit. The
 project summary, Jobs, Overview, `payments.project.summary`, the project overview tile, Stats and the profit chart all
@@ -98,6 +101,7 @@ of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.proj
 | `records-out.js` | parts for bill, expense, receipt | `core.definePart` |
 | `forms-in.js`, `forms-out.js` | the forms, as panels | `core.defineForm` |
 | `overview.js`, `jobs.js`, `profit.js`, `attention.js`, `export.js`, `settings.js` | the other screens | `core.defineView` |
+| `chart.js` | the cash chart (`cash`) and the records behind a bar (`cash_items`) | `core.defineView` |
 | `dashboard.js` | dashboard kinds | the same screens |
 | `finance.css` | the look; classes `fmf-`; tokens only | |
 
@@ -111,6 +115,9 @@ button, two more beside it as room allows, the rest under ⋯.
 
 `core.defineForm(id, form)`: `{ title, icon, needs, mount(body, ctx, params): { submit(), dirty(), destroy() }, submitLabel }`.
 A form is the same panel; opened with `ctx.openNew(id, params)`.
+
+**Branch.** One chooser in the company header (`branchPicker` in `app.js`) sets `branch_id` in the scope of every screen and
+is kept per organization in the browser. A company with one branch has none.
 
 ## Routes
 

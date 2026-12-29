@@ -163,9 +163,9 @@
     return entry.panel;
   }
 
-  /** A whole screen in the panel: Needs attention, Export. Pressing its button again closes it. */
-  function openScreen(ctx, id, { label, icon = '', width = 480, params = {} } = {}){
-    const key = `screen:${id}`, now = open.get(ctx.area());
+  /** A whole screen in the panel: Needs attention, Export. Pressing its button again closes it. `key` tells two of one screen apart. */
+  function openScreen(ctx, id, { key:own = id, label, icon = '', width = 480, params = {} } = {}){
+    const key = `screen:${own}`, now = open.get(ctx.area());
     if (now?.key === key) { now.panel.close('close'); return null; }
     if (ctx.routed && now) ctx.go({ record:'', form:'' }, { replace:true, quiet:true });
     let handle = null;
