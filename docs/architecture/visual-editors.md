@@ -131,6 +131,10 @@ conversation is an agentic flow about one record, and what they share is `v1/flo
   menu (rename, tags, copy, archive, default, an earlier version) is `studio.records.*` for every kind
   (`documents/studio-records.ts`). What can be put on a page (tables that add themselves up, shapes, boxes, buttons, QR
   codes, charts, page numbers, widgets) is one list of layout changes for every surface (`documents/layout-parts.ts`).
+- **What is said is what is seen**: sizes change against what a text has now (`style` with `scale`; the size may sit on the
+  words, the text, a named style or the theme: `documents/text-look.ts`), and every picture comes with `to_fix`: what runs
+  past its edge, texts that run into each other, and a size change that does not show because the text shrinks to its box.
+  A tool that changes text sizes returns `...resized(run, sizes)`, one that draws returns `...drawnProblems(run, drawn)`.
 - Publishing, sending and charging stay the person's own words or button.
 
 A new kind of editor needs: an entry with `agent.editor`, `registerEditorFlow`, tools that save through its service with
