@@ -73,7 +73,7 @@ test('Doc Studio owns compact mode only while an editor is active', () => {
   assert.match(documentStudio, /function closeTemplateEditor\(\)[\s\S]*?releaseEditorSidebar\(\)/);
   assert.match(documentStudio, /function closeWorkflowEditor\(\)[\s\S]*?releaseEditorSidebar\(\)/);
   assert.match(documentStudio, /function closeThemeEditor\(\)[\s\S]*?releaseEditorSidebar\(\)/);
-  assert.match(documentStudio, /if \(!state\.active\) releaseEditorSidebar\(\)/);
+  assert.match(documentStudio, /if \(!state\.active\) \{[^}]*releaseEditorSidebar\(\)/);
   assert.match(documentStudio, /destroy\(\)\{[\s\S]*?releaseEditorSidebar\(\)/);
 });
 

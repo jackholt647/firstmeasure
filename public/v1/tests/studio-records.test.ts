@@ -174,6 +174,7 @@ test("pages, forms and messages; deleting for good needs the person's own words"
   assert.equal((await change("form", form.id, "duplicate", { name: "Spring estimate" })).name, "Spring estimate");
 
   const saved = await use("message_template_save", { name: "Running late", channel: "sms", text: "Hi {{first_name}}, we are running 15 minutes late." }, agentRun("x"));
+  assert.equal(saved.ok, true, JSON.stringify(saved));
   assert.match(JSON.stringify(await use("message_template_save", { template: "Running late", text: "Hi {{pet_name}}" }, agentRun("x"))), /Nothing fills \{\{pet_name\}\}/);
   assert.equal(saved.ok, true, JSON.stringify(saved));
   await use("message_template_save", { template: "running late", text: "Hi {{first_name}}, about 20 minutes late, sorry." }, agentRun("x"));

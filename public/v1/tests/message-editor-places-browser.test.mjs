@@ -37,7 +37,7 @@ async function place(run) {
   await page.close();
 }
 const last = async (page, count) => { await page.waitForFunction((n) => window.saved.length >= n, count); return page.evaluate(() => window.saved.at(-1)); };
-const write = async (page, field, words) => { await page.locator(`.fmme [data-field=${field}]`).click(); await page.keyboard.press('Control+End'); await page.keyboard.type(words); };
+const write = async (page, field, words, at = '') => { await page.locator(`${at} .fmme [data-field=${field}]`).click(); await page.keyboard.press('Control+End'); await page.keyboard.type(words); };
 const shown = (page) => page.locator('.fmme [data-field=body]').waitFor();
 
 for (const channel of ['sms', 'email']) test(`a message template (${channel})`, () => place(async (page) => {
@@ -75,21 +75,24 @@ test('a feedback request: text, email and portal card', () => place(async (page)
 }));
 
 test('the appointment confirmation: text and email in one editor', () => place(async (page) => {
-  const messages = { sms_text: BODY, email_subject: SUBJECT, email_body: `${BODY}e` };
+  const messages = { sms_text: BODY, on_my_way_text: 'We are on our way and will be with you soon, {{customer.name}}. ', email_subject: SUBJECT, email_body: `${BODY}e` };
   await page.evaluate(async ([source, messages]) => {
     document.querySelector('#host').innerHTML = '<div id="csApptConfirmSection"></div>';
     window.PlatformAPI.appointments = { settings: async () => ({ settings: { messages } }), saveSettings: async (org, branch, payload) => { window.saved.push(payload); return { settings: payload }; } };
     const escapeHtml = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
     await new Function('escapeHtml', 'accessRoleOptions', 'showToast', `${source}\nreturn renderAppointmentConfirmations;`)(escapeHtml, async () => [], () => {})(document.querySelector('#host'), 'org', 'default');
   }, [CONFIRMATIONS, messages]);
-  await shown(page);
+  await page.locator('#csApptConfirmMessage [data-field=body]').waitFor();
   const save = () => page.click('#csApptConfirmSave');
   await page.check('#csApptConfirmEnabled'); await save();
   assert.deepEqual((await last(page, 1)).messages, messages);
   // A text without its link gets it when it is sent, so it is shown.
-  assert.match(await page.locator('[data-me-tail]').innerText(), /\/v1\/appointments\/public\//);
-  await page.click('[data-me-tool=channel-email]'); await write(page, 'body', 'x'); await save();
+  assert.match(await page.locator('#csApptConfirmMessage [data-me-tail]').innerText(), /\/v1\/appointments\/public\//);
+  await page.click('#csApptConfirmMessage [data-me-tool=channel-email]'); await write(page, 'body', 'x', '#csApptConfirmMessage'); await save();
   assert.deepEqual((await last(page, 2)).messages, { ...messages, email_body: `${BODY}ex` });
+  // The text sent when whoever goes says they are on their way is written the same way, beside it.
+  await write(page, 'body', 'y', '#csApptOnMyWayMessage'); await save();
+  assert.equal((await last(page, 3)).messages.on_my_way_text, `${messages.on_my_way_text}y`);
 }));
 
 for (const channel of ['sms', 'email']) test(`a blast (${channel}): what is written is what is sent`, () => place(async (page) => {

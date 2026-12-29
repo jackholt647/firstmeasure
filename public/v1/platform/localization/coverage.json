@@ -1,5 +1,5 @@
 {
-  "files": 506,
+  "files": 505,
   "namespaces": 139,
   "messages": 22724,
   "migration": [
@@ -1848,13 +1848,6 @@
       "file": "public/libraries/dev-console/tracker-client.js",
       "namespace": "dev-console",
       "references": 0,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
-      "file": "public/libraries/doc-agent/doc-agent.js",
-      "namespace": "doc-agent",
-      "references": 5,
       "candidates": 0,
       "edits": 0
     },

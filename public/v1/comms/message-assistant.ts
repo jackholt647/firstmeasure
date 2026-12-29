@@ -27,6 +27,8 @@ function openMessage(run: AgentRun): OpenMessage | null {
 const inWorkspace = (run: AgentRun) => cleanText(run.scratch.threadSubjectId || run.subjectId).startsWith(SUBJECT);
 /** The values a wording uses ({{first_name}}), each once. */
 export const messageValues = (text: string) => [...new Set([...text.matchAll(/\{\{\s*([^{}\r\n]+?)\s*\}\}/g)].map((match) => match[1]!))];
+/** The values the senders of message templates fill (libraries/communications-templates, variableCatalog). */
+const TEMPLATE_VALUES = ["first_name", "customer_name", "company_name", "project_name", "phone", "sender_name", "appointment_time"];
 /** Values this message's sender cannot fill would arrive as {{words}}: refused, naming the ones there are. */
 export function unknownValues(text: string, allowed: string[]) {
   const known = new Set(allowed.map((value) => value.toLowerCase()));
@@ -130,8 +132,8 @@ export const messageTools: AgentTool[] = [
     if (!["sms", "email"].includes(channel)) return toolError("Say whether it is a text (sms) or an email.");
     if (!text) return toolError("Give its text.");
     if (channel === "sms" && text.length > 1600) return toolError(`A text holds 1600 characters; this is ${text.length}.`);
-    // The values templates of this company already use are the ones their senders fill.
-    const known = [...new Set((await listCommsTemplates(ctx.orgId, branch(ctx))).map(asObject).flatMap((row) => [...asArray(row.variables).map(cleanText), ...messageValues(`${String(row.subject)}\n${String(row.body)}`)]))], subject = args.subject === undefined ? String(was?.subject ?? "") : String(args.subject).trim(), unknown = unknownValues(`${subject}\n${text}`, known);
+    // What the senders of a template always fill, and whatever this company's templates already use.
+    const known = [...new Set([...TEMPLATE_VALUES, ...(await listCommsTemplates(ctx.orgId, branch(ctx))).map(asObject).flatMap((row) => [...asArray(row.variables).map(cleanText), ...messageValues(`${String(row.subject)}\n${String(row.body)}`)])])], subject = args.subject === undefined ? String(was?.subject ?? "") : String(args.subject).trim(), unknown = unknownValues(`${subject}\n${text}`, known);
     if (unknown.length) return toolError(`Nothing fills ${unknown.map((value) => `{{${value}}}`).join(", ")}. Values templates use: ${known.map((value) => `{{${value}}}`).join(", ")}.`);
     const values: JsonObject = { ...(cleanText(args.name) ? { name: cleanText(args.name).slice(0, 120) } : {}), channel, ...(args.category !== undefined ? { category: cleanText(args.category).slice(0, 80) } : {}), subject: channel === "email" ? subject.slice(0, 998) : "", body: text, variables: messageValues(`${subject}\n${text}`).filter((value) => /^[a-z][a-z0-9_]*$/.test(value)) };
     const saved = asObject(was ? await updateCommsTemplate(ctx.orgId, branch(ctx), cleanText(was.id), values) : await createCommsTemplate(ctx.orgId, branch(ctx), values));

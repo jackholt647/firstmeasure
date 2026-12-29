@@ -107,7 +107,9 @@ test('the agent, the floating document, the toolbar, the one menu and the templa
     // Every menu the document menubar has, behind one button.
     await page.locator('.fmde-open-menu-btn').click();
     const names = await page.locator('.fmde-open-menu-list .fmde-menu-label').allInnerTexts();
-    for (const name of ['File', 'Edit', 'View', 'Insert', 'Format', 'Tools', 'Help', 'Publish']) assert.ok(names.some((entry) => entry.trim() === name), `${name} is in the menu: ${names}`);
+    for (const name of ['File', 'Edit', 'View', 'Insert', 'Format', 'Tools', 'Help']) assert.ok(names.some((entry) => entry.trim() === name), `${name} is in the menu: ${names}`);
+    // Publish shows its name in the row, so the menu does not say it twice.
+    assert.ok(!names.some((entry) => entry.trim() === 'Publish'), 'a button named in the row is not in the menu');
     await page.locator('.fmde-open-menu-list .fmde-menu-item', { hasText: 'Insert' }).first().hover();
     await page.waitForTimeout(350);
     assert.ok(await page.locator('.fmde-menu').count() >= 2, 'a menu opens beside it');

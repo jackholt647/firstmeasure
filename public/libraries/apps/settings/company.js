@@ -7053,9 +7053,9 @@
           variables:['customer_first_name', 'customer_name', 'company_name', { key:'appointment_summary', sample:visit }, { key:'appointment_list', sample:visit }, { key:'confirm_link', sample:links.confirm }, { key:'portal_link', sample:() => portal?.checked ? links.portal : '' }]
         });
         portal?.addEventListener('change', () => message.refresh());
-        const who = words('sample_technician', 'Sam Rivera'), arrival = words('sample_arrival', '9:30 AM');
+        const who = words('sample_technician', 'Jordan Lee'), arrival = words('sample_arrival', '9:30 AM');
         library.mount(host.querySelector('#csApptOnMyWayMessage'), {
-          channels:['sms'], fields:{ sms:{ body:onMyWay } }, max:{ body:20000 }, label:window.PlatformLanguage?.text?.('settings', 'on_my_way_text', '“I’m on my way” text') ?? '“I’m on my way” text',
+          channels:['sms'], fields:{ body:onMyWay }, max:{ body:20000 }, label:window.PlatformLanguage?.text?.('settings', 'on_my_way_text', '“I’m on my way” text') ?? '“I’m on my way” text',
           variables:[{ key:'customer.name', as:'customer_name' }, { key:'technician.name', label:words('v_technician', 'Who is coming'), sample:who }, { key:'project.address', label:words('v_address', 'Address'), sample:'12 Oak Street' }, { key:'arrival.eta', label:words('v_arrival', 'Arrival time'), sample:arrival }]
         });
       }).catch(() => showToast(window.PlatformLanguage?.text?.('message-editor', 'load_failed', 'The message could not be opened. Try again.') ?? 'The message could not be opened. Try again.', '', false));
