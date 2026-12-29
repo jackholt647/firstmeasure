@@ -454,22 +454,23 @@
     mount(host, ctx, params, controls){
       const batch = fields().requestId();
       return reading(host, controls, async () => {
-        const [records, candidates] = await Promise.all([allRecords(ctx, { ...(params.filters || { types:'scheduled', states:TO_BILL }), sort:'due', dir:'asc' }), pay().invoices.batchCandidates(ctx.orgId)]);
+        const [records, candidates] = await Promise.all([allRecords(ctx, { ...(params.filters || { stage:'to_invoice' }), sort:'due', dir:'asc' }), pay().invoices.batchCandidates(ctx.orgId)]);
         return { records, online:candidates.online_payments === true, email:new Map(arr(candidates.projects).map((one) => [clean(one.project_id), clean(obj(one.customer).email)])) };
       }, ({ records, email, online }) => many(host, ctx, controls, {
         rows:records.map((record) => { const row = rowOf(record), to = email.get(clean(obj(record.project).id)) || ''; return { ...row, to, later:record.state === 'upcoming', off:to ? '' : t('no_email', 'No email address') }; }),
         empty:t('nothing_to_invoice', 'Nothing to invoice'), icon:'fa-circle-check', extra:messageField(),
         label:(count, sum) => t('invoice_count', 'Send {count} \u00b7 {sum}', { count, sum }),
         async run(rows, tell, message){
-          // One invoice for each project, whatever of it is ticked.
-          const projects = new Map();
-          for (const row of rows) { const id = clean(obj(row.record.project).id); projects.set(id, [...(projects.get(id) || []), row]); }
+          // One invoice for each project, whatever of it is ticked. A draft is one already: it is sent as it is.
+          const projects = new Map(), drafts = rows.filter((row) => core.typeOf(row.record) === 'invoice'), sentTo = (row) => [t('invoice_sent', 'Invoice sent'), row.to].join(' \u00b7 '), failed = (row, error) => tell(row.id, false, clean(error?.message) || t('not_sent', 'Not sent'));
+          await abreast(drafts, async (row) => { await emailInvoice(ctx, row.record, { recipient:row.to, message, link:online }); tell(row.id, true, sentTo(row)); }, failed);
+          for (const row of rows) if (!drafts.includes(row)) { const id = clean(obj(row.record.project).id); projects.set(id, [...(projects.get(id) || []), row]); }
           await abreast([...projects], async ([project, own]) => {
             // The batch names what is billed too, so ticking something else later is another invoice, and a retry the same one.
             const { item } = await pay().invoices.batchItem(ctx.orgId, batchId(batch, own), { project_id:project, obligation_ids:own.map((row) => stored(row.id)), send:true, recipient:own[0].to, include_portal_link:online, message });
-            const failed = obj(obj(item).email_error).message;
-            own.forEach((row) => tell(row.id, !failed, failed ? clean(failed) : [t('invoice_sent', 'Invoice sent'), own[0].to].join(' \u00b7 ')));
-          }, ([, own], error) => own.forEach((row) => tell(row.id, false, clean(error?.message) || t('not_sent', 'Not sent'))));
+            const problem = obj(obj(item).email_error).message;
+            own.forEach((row) => tell(row.id, !problem, problem ? clean(problem) : sentTo(row)));
+          }, ([, own], error) => own.forEach((row) => failed(row, error)));
         }
       }));
     }
