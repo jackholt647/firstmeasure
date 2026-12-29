@@ -60,7 +60,7 @@
     versionedBundle('../crew-api/crew-api.js', '20261207-timeclock-edge-cases'),
     versionedBundle('../field-visit/field-visit.js', '20261228-gp745'),
     versionedBundle('../doc-model/firstmate-doc-model.js', '20261228-gp751'),
-    versionedBundle('../payment-intake/payment-intake.js', '20261229-gp764c'),
+    versionedBundle('../payment-intake/payment-intake.js', '20261229-gp764d'),
     // Same version string as crewBundles so the runtime's URL dedupe keeps a
     // single load; the field checkout resolves provider tokenization here.
     versionedBundle('../payments-api/payments-api.js', financeRev),

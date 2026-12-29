@@ -232,3 +232,18 @@ test("an unsigned request and an event for no organization store nothing", async
   assert.deepEqual(stranger.json(), { ok: true, ignored: true, reason: "organization_unresolved" });
   assert.deepEqual(await forward.drainForwardWebhookInbox(), { processed: 0, failed: 0, dropped: 0 });
 });
+
+test("a refused payment is never money to match, whichever notice comes first", async () => {
+  const notice = (accountId: string, id: string, name: string, status: string) => forward.normalizeForwardEvent({ type: `v2.payment.${name}`, data: { id, account_id: accountId, amount: 1_025_429, currency: "usd", status } });
+  for (const order of [["created", "failed"], ["failed", "created"]]) {
+    const { orgId, accountId } = await register();
+    for (const step of order) await forward.ingestForwardEvent(orgId, `msg_refused_${step}_${orgId}`, `v2.payment.${step}`, notice(accountId, `pay_refused_${orgId}`, step, step === "failed" ? "failed" : "processing"));
+    assert.deepEqual(await payments(orgId), [], order.join(", then "));
+    // One already waiting to be matched goes when the bank says no; one that was taken stays.
+    await forward.ingestForwardEvent(orgId, `msg_waiting_${orgId}`, "v2.payment.created", notice(accountId, `pay_waiting_${orgId}`, "created", "pending"));
+    await forward.ingestForwardEvent(orgId, `msg_taken_${orgId}`, "v2.payment.captured", notice(accountId, `pay_taken_${orgId}`, "captured", "captured"));
+    assert.equal((await payments(orgId)).length, 2);
+    await forward.ingestForwardEvent(orgId, `msg_waiting_no_${orgId}`, "v2.payment.failed", notice(accountId, `pay_waiting_${orgId}`, "failed", "failed"));
+    assert.deepEqual((await payments(orgId)).map((row: any) => row.provider_status), ["captured"]);
+  }
+});
