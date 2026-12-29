@@ -20,7 +20,7 @@ const TOURS = [
   { id: "photos.tab_tutorial", tab: "project.photos", capability: "platform.project_photos", sources: ["libraries/apps/photos/project.js", "libraries/apps/photos/feed.js"] },
   { id: "customer_portal.tab_tutorial", tab: "project.customer_portal", capability: "platform.customer_portal", sources: ["libraries/apps/customer-portal/project.js"] },
   { id: "docs.tab_tutorial", tab: "project.docs", capability: "platform.documents", sources: ["libraries/apps/docs/project.js", "libraries/apps/photos/feed.js"] },
-  { id: "money.tab_tutorial", tab: "project.money", capability: "platform.money", sources: ["libraries/apps/money/project.js"] }
+  { id: "money.tab_tutorial", tab: "project.money", capability: "platform.money", sources: ["libraries/apps/finance/app.js", "libraries/apps/finance/list.js", "libraries/apps/finance/profit.js"] }
 ];
 /** A step's selectors: its targets, or its cases' targets. */
 const selectorsOf = (step: any): string[] => [...(step.targets ?? []), ...(step.cases ?? []).flatMap((entry: any) => entry.targets)];
@@ -91,14 +91,14 @@ test("each tab tour registers, validates, and words every step with a gx_ key", 
   assert.deepEqual(photoSearch.targets, ["#rPhotoFeedMount .pf-search"]);
   assert.match(photoSearch.body.text, /what's in a photo/);
   assert.match(photoSearch.body.text, /AI-powered/);
-  // Finance (GP-40): the totals, the ledger and its actions, then payment setup: a step only for someone who may set
-  // payments up, pointing only at what the tab draws while they are not set up, whose button starts the Money setup.
+  // Financials (GP-750): what the job makes, its list, New, then payment setup: a step only for someone who may set
+  // payments up, on New only while they are not set up, whose button starts the payments setup.
   const money = experience("money.tab_tutorial")!.steps as any[];
-  assert.deepEqual(money.map((step) => step.id), ["intro", "totals", "ledger", "actions", "payments", "outro"]);
+  assert.deepEqual(money.map((step) => step.id), ["intro", "profit", "list", "new", "payments", "outro"]);
   const payments = money.find((step) => step.id === "payments");
   assert.deepEqual(payments.action, { setup: "platform.money", label: { key: "gx_fnt_payments_action", text: "Set up payments" } });
   assert.deepEqual(payments.eligibility.permissions, ["manage_company_settings"], "only for those who may set payments up");
-  assert.deepEqual(selectorsOf(payments), [".mn-add-menu.mn-has-setup", "[data-money-take-payment].mn-has-setup"], "the + button's warning on a phone, Take a payment's Setup on a computer");
+  assert.deepEqual(selectorsOf(payments), ["[data-finance-act=new][data-payments=off]"], "New, while payments are not set up");
   assert.deepEqual((experience("materials.tab_tutorial")!.steps as any[]).at(-1).targets, [AGENT_BUTTON], "the Operations tour ends on the agent button too");
   assert.equal(experience("reports.tab_tutorial"), null, "no Reports tour for now");
   assert.equal(tabFaqs("project.measurements")!.questions.some((question) => question.action === "play"), false, "and no replay question for it");

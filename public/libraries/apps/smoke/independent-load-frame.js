@@ -686,39 +686,15 @@
   }
 
   function setupMoneySmokeApiCase(){
-    if (!['project.money', 'portal.receipts'].includes(realAppId)) return;
-    const materialTargets = [
-      { target_key:'scope_resource_list:smoke_shingles', source_type:'scope_resource_list', source_id:'smoke_shingles', title:(globalThis.PlatformLanguage?.text("smoke","m_3d5c2fb4a7881f","Shingle materials") ?? "Shingle materials"), resource_type:'material', color:'#d93025', projected_cents:950000, actual_override_cents:null },
-      { target_key:'scope_resource_list:smoke_dry_in', source_type:'scope_resource_list', source_id:'smoke_dry_in', title:(globalThis.PlatformLanguage?.text("smoke","m_506a5ed1cbd0b4","Dry-in materials") ?? "Dry-in materials"), resource_type:'material', color:'#2563eb', projected_cents:500000, actual_override_cents:null }
-    ];
-    const laborTarget = { target_key:'scope_resource_list:smoke_labor', source_type:'scope_resource_list', source_id:'smoke_labor', title:(globalThis.PlatformLanguage?.text("smoke","m_107b29d920f3c1","Installation labor") ?? "Installation labor"), resource_type:'labor', color:'#7c3aed', projected_cents:300000, actual_override_cents:null, details:{ hourly_cents:90000, salary_cents:50000, piece_rate_cents:160000, details:[] } };
-    const equipmentTarget = { target_key:'scope_resource_list:smoke_equipment', source_type:'scope_resource_list', source_id:'smoke_equipment', title:(globalThis.PlatformLanguage?.text("smoke","m_4527f0b7a74638","Roofing equipment") ?? "Roofing equipment"), resource_type:'equipment', color:'#0f766e', projected_cents:100000, actual_override_cents:120000 };
-    const receipt = { id:'receipt_smoke_1', project_id:'project_smoke_1', revision:3, title:(globalThis.PlatformLanguage?.text("smoke","m_2acc3856f7ff6e","ABC Supply invoice") ?? "ABC Supply invoice"), status:'applied', total_cents:1500000, currency:'USD', purchase_date:'2026-07-10', purchase_time:'14:15:00', uploaded_at:'2026-07-10T21:18:00Z', uploaded_by:{ user_id:'user_smoke', name:'Smoke Tester', email:'smoke@example.com' }, file:{ file_name:'abc-supply.pdf', content_type:'application/pdf', size_bytes:184000 }, attributed_target_keys:materialTargets.map((target) => target.target_key), suggested_target_keys:materialTargets.map((target) => target.target_key), extraction:{ vendor_name:'ABC Supply', line_items:[{ description:(globalThis.PlatformLanguage?.text("smoke","m_e7bc0e59713cd7","Roofing package") ?? "Roofing package"), total_cents:1500000 }], warnings:[] } };
-    const groups = [
-      { id:'expense_group_materials', grouped:true, target_keys:materialTargets.map((target) => target.target_key), title:(globalThis.PlatformLanguage?.text("smoke","m_8dc8d1dbf4ad8b","2 linked expense lists") ?? "2 linked expense lists"), targets:materialTargets, receipts:[receipt], receipt_ids:[receipt.id], projected_cents:1450000, actual_cents:1500000, current_cents:1500000, variance_cents:50000, actual_source:'receipts' },
-      { id:'expense_group_labor', grouped:false, target_keys:[laborTarget.target_key], title:laborTarget.title, targets:[laborTarget], receipts:[], receipt_ids:[], projected_cents:300000, actual_cents:null, current_cents:300000, variance_cents:null, actual_source:'projection' },
-      { id:'expense_group_equipment', grouped:false, target_keys:[equipmentTarget.target_key], title:equipmentTarget.title, targets:[equipmentTarget], receipts:[], receipt_ids:[], projected_cents:100000, actual_cents:120000, current_cents:120000, variance_cents:20000, actual_source:'manual_override' }
-    ];
-    const expenseSummary = {
-      project_id:'project_smoke_1', currency:'USD', targets:[...materialTargets,laborTarget,equipmentTarget], groups, receipts:[receipt],
-      totals:{ projected_cents:1850000, actual_cents:1620000, current_cents:1920000, variance_cents:70000, actual_group_count:2, projected_group_count:1, receipt_count:1 },
-      by_resource:{ material:{ projected_cents:1450000, current_cents:1500000 }, labor:{ projected_cents:300000, current_cents:300000 }, equipment:{ projected_cents:100000, current_cents:120000 }, shared:{ projected_cents:0, current_cents:0 } }
-    };
-    const summary = {
-      project:{ id:'project_smoke_1', title:(globalThis.PlatformLanguage?.text("smoke","m_a7b2a04437d2b1","Smoke Test Project") ?? "Smoke Test Project"), address:'123 Example St' }, project_total_cents:2500000, total_collected_cents:500000, total_remaining_cents:2000000,
-      projected_revenue_cents:2500000, revenue_to_date_cents:500000, projected_expenses_cents:1850000, expenses_to_date_cents:200000, actual_expenses_cents:1620000, forecast_expenses_cents:1920000, expense_variance_cents:70000,
-      projected_profit_cents:650000, profit_to_date_cents:300000, forecast_profit_cents:580000, materials:{ projected_cents:1450000, paid_cents:200000 }, labor:{ projected_cents:300000, paid_cents:0 }, equipment:{ projected_cents:100000, paid_cents:0 }, expense_summary:expenseSummary,
-      schedules:[{ id:'schedule_smoke', title:(globalThis.PlatformLanguage?.text("smoke","m_466b8581b66d28","Signed proposal") ?? "Signed proposal"), status:'active', total_cents:2500000 }],
-      obligations:[{ id:'obligation_deposit', schedule_id:'schedule_smoke', label:(globalThis.PlatformLanguage?.text("smoke","m_894309a0cbf8a4","Deposit") ?? "Deposit"), amount_cents:500000, allocated_cents:500000, status:'paid', due_at:'2026-07-01' },{ id:'obligation_final', schedule_id:'schedule_smoke', label:(globalThis.PlatformLanguage?.text("smoke","m_eb3b751277fbeb","Final payment") ?? "Final payment"), amount_cents:2000000, allocated_cents:0, status:'scheduled', due_at:'2026-07-25' }],
-      payments:[{ id:'payment_smoke', amount_cents:500000, status:'settled', method:{ label:(globalThis.PlatformLanguage?.text("smoke","m_cc74e4e6c905ec","Check") ?? "Check") }, created_at:'2026-07-01T17:00:00Z', allocations:[] }], payables:[]
-    };
-    window.PaymentsAPI = {
-      projects:{ summary:() => Promise.resolve({ summary }), expenses:() => Promise.resolve({ expense_summary:expenseSummary }) },
-      ledger:{ list:() => Promise.resolve({ ledger:[] }) }, events:{ list:() => Promise.resolve({ events:[] }) },
-      expenses:{ create:() => Promise.resolve({ expense_summary:expenseSummary }), update:() => Promise.resolve({ expense_summary:expenseSummary }), setActual:() => Promise.resolve({ expense_summary:expenseSummary }) },
-      receipts:{ list:() => Promise.resolve({ receipts:[receipt] }), listFor:() => Promise.resolve({ receipts:[receipt] }), upload:() => Promise.resolve({ receipt, expense_summary:expenseSummary }), get:() => Promise.resolve({ receipt }), update:() => Promise.resolve({ receipt }), apply:() => Promise.resolve({ receipt, expense_summary:expenseSummary }), extract:() => Promise.resolve({ receipt, expense_summary:expenseSummary }), remove:() => Promise.resolve({ receipt:{...receipt,status:'void'}, expense_summary:expenseSummary }), fileUrl:() => '#' },
-      payments:{ create:() => Promise.resolve({ payment:{ id:'payment_new', amount_cents:10000 } }), get:() => Promise.resolve({}), refund:() => Promise.resolve({}), reallocate:() => Promise.resolve({}) },
-      intents:{ create:() => Promise.resolve({}) }, payables:{ list:() => Promise.resolve({ payables:[] }), create:() => Promise.resolve({}), remove:() => Promise.resolve({}) }, disbursements:{ create:() => Promise.resolve({}) }
+    if (!['project.money', 'portal.financials'].includes(realAppId)) return;
+    const project = { id:'project_smoke_1', title:'123 Example St', address:'123 Example St' };
+    const record = { id:'invoice:smoke', type:'invoice', direction:'in', title:'Deposit', number:'1001', party:{ name:'Example Customer' }, project, date:'2026-07-01', due_date:'2026-07-25', days_late:0, state:'due', amount_cents:500000, open_cents:500000, currency:'USD', method:'', category:'', memo:'', files:0, quickbooks:null, can:[] };
+    const figures = { contract_cents:2500000, collected_cents:0, owed_cents:500000, overdue_cents:0, invoiced_cents:500000, to_invoice_cents:2000000, cost_cents:1850000, cost_to_date_cents:200000, profit_cents:650000, profit_to_date_cents:-200000, margin:0.26, costs:[] };
+    window.FinancialsAPI = {
+      records:() => Promise.resolve({ records:[record], next_cursor:null, count:1, totals:{ amount_cents:500000, open_cents:500000 }, counts:{}, view_counts:{} }),
+      record:() => Promise.resolve({ record, lines:[], allocations:[], history:[], files:[], links:[] }),
+      summary:() => Promise.resolve({ figures, used:{}, currency:'USD', settings:{} }), attention:() => Promise.resolve({ total:0, counts:{}, items:[], unavailable:[] }),
+      jobs:() => Promise.resolve({ items:[], next_cursor:null, count:0, totals:{} }), cashFlow:() => Promise.resolve({ points:[] }), csvUrl:() => '#'
     };
   }
 

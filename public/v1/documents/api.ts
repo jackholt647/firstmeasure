@@ -784,7 +784,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
     const departments = (ctx.organizationStructure?.catalog.departments || []).map(({ id, label }) => ({ id, label }));
-    return { ok: true, ...await readOrganizationDocumentTypes(orgId, departments), kinds: listDocumentTypes().filter((kind) => kind.id !== "payment_receipt").map((kind) => ({ id: kind.id, label: kind.id === "generic" ? "Plain document" : kind.label, icon: kind.icon })) };
+    return { ok: true, ...await readOrganizationDocumentTypes(orgId, departments), kinds: listDocumentTypes().filter((kind) => !["payment_receipt", "customer_statement"].includes(kind.id)).map((kind) => ({ id: kind.id, label: kind.id === "generic" ? "Plain document" : kind.label, icon: kind.icon })) };
   });
   app.put("/organizations/:orgId/document-types", async (request) => {
     const orgId = getParam(request.params, "orgId");

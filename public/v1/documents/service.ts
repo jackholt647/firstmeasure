@@ -27,7 +27,7 @@ import { withSigningLock, withDocumentWorkLock, packageForSnapshot, packagesForD
 import { withDocumentChange } from "./versions/context.js";
 import { documentStylePins, newestOf, pinBranding, pinThemeRef, readBrandingVersion } from "./style-pins.js";
 import { assertSigningEditable, validateSigningIssue, issueSigningPackage, revokeSigningPackages, publicSigningAccess, internalSigningAccess, presentedSigningAccess, acceptSigning, signingPdf, signingStatus } from "./signing/service.js";
-import { listProjectObligations, listProjectPayments } from "../payments/storage.js";
+import { listProjectObligations, listProjectPayments, obligationCreditedCents, obligationPaidCents } from "../payments/storage.js";
 import { normalizeScheduleRows, resolveScheduleItems } from "../payments/schedule_terms.js";
 import { moneyCents, scopeItemPriceResult, scopeItemSelected } from "../proposals/scope.js";
 import { sendOrganizationTransactionalEmail } from "../email/organization_outbound.js";
@@ -3362,12 +3362,14 @@ export async function publicDocumentPaymentSummary(orgId: string, documentValue:
   const inbound = obligations.filter((item) => cleanText(item.direction || "inbound") !== "outbound");
   if (!inbound.length) return null;
   const totalCents = inbound.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.amount_cents || 0))), 0);
-  const paidCents = inbound.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.allocated_cents || 0))), 0);
+  const paidCents = inbound.reduce((sum, item) => sum + obligationPaidCents(item), 0);
+  const creditedCents = inbound.reduce((sum, item) => sum + obligationCreditedCents(item), 0);
   return {
     currency: "USD",
     total_cents: totalCents,
     paid_cents: paidCents,
-    due_cents: Math.max(0, totalCents - paidCents),
+    ...(creditedCents ? { credited_cents: creditedCents } : {}),
+    due_cents: Math.max(0, totalCents - paidCents - creditedCents),
     obligations: inbound.map((item) => ({
       id: cleanText(item.id),
       label: cleanText(item.label || "Payment"),

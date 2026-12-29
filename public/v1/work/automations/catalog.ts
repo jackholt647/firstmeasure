@@ -88,6 +88,16 @@ export const ACTION_CATALOG: Record<string, ActionCatalogEntry> = {
     max_days: numeric("At most (days)", "Only projects that finished at most this many days ago.", { minimum: 1, maximum: 120 })
   }) },
 
+  "payments.sendInvoiceReminders.v1": { title: "Remind customers about unpaid invoices", category: "communication", input_schema: schema({
+    send_hour: numeric("Earliest hour", "The hour of the day, 0 to 23, from which reminders go out, in the organization's time.", { minimum: 0, maximum: 23 }),
+    steps: { type: "array", title: "Reminders", description: "One email per invoice and step. Never sent for an invoice that is paid, void, disputed or on hold.", maxItems: 12, items: { type: "object", additionalProperties: false, required: ["id", "offset_days", "subject", "message"], properties: {
+      id: { type: "string", title: "Id", description: "Stays the same when the wording changes, so nobody is reminded twice." },
+      offset_days: { type: "integer", minimum: -60, maximum: 365, title: "Days from the due date", description: "-3 is three days before it is due, 0 the day it is due, 7 a week after." },
+      subject: { type: "string", title: "Subject", description: "{company}, {customer}, {invoice}, {amount}, {due_date} and {days_past_due} are filled in." },
+      message: { type: "string", title: "Message", description: "Takes the same placeholders." }
+    } } }
+  }, ["steps"]) },
+
   "work.createTodo.v1": { title: "Create a to-do", category: "tasks", input_schema: schema({
     title: template("Title", "What needs doing."),
     message: longText("Details", "Description shown on the to-do."),

@@ -2443,7 +2443,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/proposals-api/proposals-api.js?v=<?= portalAssetVersion('../libraries/proposals-api/proposals-api.js') ?>"></script>
   <script src="../libraries/materials-api/materials-api.js?v=<?= portalAssetVersion('../libraries/materials-api/materials-api.js') ?>"></script>
   <script src="../libraries/payments-api/payments-api.js?v=<?= portalAssetVersion('../libraries/payments-api/payments-api.js') ?>"></script>
-  <script src="../libraries/payments-widgets/payments-widgets.js?v=<?= portalAssetVersion('../libraries/payments-widgets/payments-widgets.js') ?>"></script>
   <?php if ($platformAssistantAssets): ?>
   <script src="../libraries/assistant-api/assistant-api.js?v=<?= portalAssetVersion('../libraries/assistant-api/assistant-api.js') ?>"></script>
   <?php endif; ?>
@@ -2512,6 +2511,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/platform-widgets/runtime.js?v=<?= portalAssetVersion('../libraries/platform-widgets/runtime.js') ?>"></script>
   <script src="../libraries/platform-widgets/todo-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/todo-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/payroll-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/payroll-widgets.js') ?>"></script>
+  <script src="../libraries/platform-widgets/finance-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/finance-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/project-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/project-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/picker-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/picker-widgets.js') ?>"></script>
   <script src="../libraries/appointment-booking/widgets.js?v=<?= portalAssetVersion('../libraries/appointment-booking/widgets.js') ?>"></script>
@@ -2636,7 +2636,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/photos/feed.js?v=<?= portalAssetVersion('../libraries/apps/photos/feed.js') ?>"></script>
   <script src="../libraries/camera-capture/camera-capture.js?v=<?= portalAssetVersion('../libraries/camera-capture/camera-capture.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
-  <script src="../libraries/apps/receipts/app.js?v=<?= portalAssetVersion('../libraries/apps/receipts/app.js') ?>"></script>
   <?php endif; ?>
   <script src="../libraries/apps/photos/project.js?v=<?= portalAssetVersion('../libraries/apps/photos/project.js') ?>"></script>
   <script src="../libraries/apps/docs/project.js?v=<?= portalAssetVersion('../libraries/apps/docs/project.js') ?>"></script>
@@ -2650,7 +2649,9 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/documents/document-editor.js?v=<?= portalAssetVersion('../libraries/apps/documents/document-editor.js') ?>"></script>
   <script src="../libraries/apps/documents/project.js?v=<?= portalAssetVersion('../libraries/apps/documents/project.js') ?>"></script>
   <?php endif; ?>
-  <script src="../libraries/apps/money/project.js?v=<?= portalAssetVersion('../libraries/apps/money/project.js') ?>"></script>
+  <script src="../libraries/app-screens/app-screens.js?v=<?= portalAssetVersion('../libraries/app-screens/app-screens.js') ?>"></script>
+  <script src="../libraries/apps/finance/core.js?v=<?= portalAssetVersion('../libraries/apps/finance/core.js') ?>"></script>
+  <script src="../libraries/apps/finance/app.js?v=<?= portalAssetVersion('../libraries/apps/finance/app.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
   <script src="../libraries/apps/checklists/app.js?v=<?= portalAssetVersion('../libraries/apps/checklists/app.js') ?>"></script>
   <?php endif; ?>
@@ -2663,8 +2664,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/availability/firstmate-availability-editor.js?v=<?= portalAssetVersion('../libraries/availability/firstmate-availability-editor.js') ?>"></script>
   <script src="../libraries/apps/scheduling/app.js?v=<?= portalAssetVersion('../libraries/apps/scheduling/app.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
-  <script src="../libraries/apps/financials/app.js?v=<?= portalAssetVersion('../libraries/apps/financials/app.js') ?>"></script>
-  <script src="../libraries/apps/invoices/app.js?v=<?= portalAssetVersion('../libraries/apps/invoices/app.js') ?>"></script>
   <script src="../libraries/apps/stats/app.js?v=<?= portalAssetVersion('../libraries/apps/stats/app.js') ?>"></script>
   <script src="../libraries/apps/payroll/my-pay.js?v=<?= portalAssetVersion('../libraries/apps/payroll/my-pay.js') ?>"></script>
   <script src="../libraries/apps/payroll/core.js?v=<?= portalAssetVersion('../libraries/apps/payroll/core.js') ?>"></script>

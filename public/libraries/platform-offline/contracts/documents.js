@@ -39,7 +39,7 @@
   const documentUrl = (ctx, id) => `${base(ctx)}/documents/${enc(id)}`;
 
   /** Types whose numbers and amounts the server works out when the document is made. */
-  const SERVER_MADE_TYPES = new Set(['invoice', 'change_order', 'completion_certificate', 'payment_receipt']);
+  const SERVER_MADE_TYPES = new Set(['invoice', 'change_order', 'completion_certificate', 'payment_receipt', 'customer_statement']);
   /** Statuses a document can no longer be edited in (documents app, READ_ONLY_STATUSES). */
   const EDITABLE_STATUSES = new Set(['', 'draft']);
   /** What a patch may carry to be kept on the device. Anything else (a new template, a status, a project) needs the server. */

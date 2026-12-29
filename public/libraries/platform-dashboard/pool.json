@@ -73,6 +73,11 @@
       "files": [
         "libraries/apps/payroll/dashboard.js"
       ]
+    },
+    "finance": {
+      "files": [
+        "libraries/apps/finance/dashboard.js"
+      ]
     }
   },
   "kinds": {
@@ -433,6 +438,80 @@
         "project": "options.project_id"
       },
       "about": "A platform widget (platform_widgets) whose catalog entry lists the dashboard surface and a target this dashboard can give (targets); the entry's scopeConfig fills config from the dashboard's scope (a one-day period as date). Options: widget (\"id@version\"), config (its own values win), project_id?."
+    },
+    "finance_owed": {
+      "family": "finance",
+      "group": "money",
+      "title": "Owed to us",
+      "takes": [
+        "organization",
+        "branch"
+      ],
+      "needs": [],
+      "own": {},
+      "about": "Invoices customers still owe on, latest first, with a reminder on each. For people who see financials."
+    },
+    "finance_to_pay": {
+      "family": "finance",
+      "group": "money",
+      "title": "Bills to pay",
+      "takes": [
+        "organization",
+        "branch"
+      ],
+      "needs": [],
+      "own": {},
+      "about": "Vendor bills to pay, with what is late and Pay on each. For people who see financials."
+    },
+    "finance_attention": {
+      "family": "finance",
+      "group": "money",
+      "title": "Financials needs attention",
+      "takes": [
+        "organization",
+        "branch"
+      ],
+      "needs": [],
+      "own": {},
+      "about": "What has to be settled about money: overdue invoices, work ready to invoice, receipts to review, bills due, failed payments, disputes, QuickBooks problems. For people who see financials."
+    },
+    "finance_cash": {
+      "family": "finance",
+      "group": "money",
+      "title": "Cash ahead",
+      "takes": [
+        "organization",
+        "branch"
+      ],
+      "needs": [],
+      "own": {},
+      "about": "Money in, money out and the bank balance by week, past and expected. For people who see financials."
+    },
+    "finance_jobs": {
+      "family": "finance",
+      "group": "money",
+      "title": "Profit by job",
+      "takes": [
+        "organization",
+        "branch"
+      ],
+      "needs": [],
+      "own": {},
+      "about": "Each job with its contract, what was collected, its cost and its profit. For people who see financials."
+    },
+    "finance_project": {
+      "family": "finance",
+      "group": "money",
+      "title": "This job's profit",
+      "takes": [
+        "organization",
+        "project"
+      ],
+      "needs": [
+        "project"
+      ],
+      "own": {},
+      "about": "What one project makes: contract, collected, owed, costs and profit. For people who see financials."
     }
   }
 }

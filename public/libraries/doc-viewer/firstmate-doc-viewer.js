@@ -1,7 +1,7 @@
 /* public/libraries/doc-viewer/firstmate-doc-viewer.js
  * The company document viewer (GP-69): one modal that shows any document as it reads, with what can be done with it
  * in a column on the right. The company Documents app (apps/documents/company.js) opens every document in it and the
- * Invoices app (apps/invoices/app.js) opens every invoice in it, adding the invoice's own actions to the column.
+ * Financials app (apps/finance) opens every invoice in it, adding the invoice's own actions to the column.
  *
  * It is the project Documents viewer, not a second one: it mounts the document engine (apps/documents/project.js,
  * `project.documents`) for the document's project inside the modal and uses its embed API. The page is drawn by the

@@ -573,7 +573,7 @@
     }
     if (target.type === 'receipt') {
       if (target.project_id && nav?.navigate) return void nav.navigate({ project:target.project_id, projectTab:'money', receipt:target.id }, { source:'journey-map', ownedKeys:['project', 'projectTab', 'receipt'] });
-      return void nav?.push?.({ tab:'receipts', receipt:target.id }, { source:'journey-map', ownedKeys:['receipt'] });
+      return void nav?.push?.({ tab:'financials', financeView:'out', financeRecord:`receipt:${target.id}` }, { source:'journey-map', ownedKeys:['financeView', 'financeRecord'] });
     }
   }
   const browserZone = () => { try { return clean(Intl.DateTimeFormat().resolvedOptions().timeZone); } catch (_) { return ''; } };

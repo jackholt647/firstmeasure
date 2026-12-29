@@ -7,7 +7,8 @@ import {
   createPayment,
   ensureReceivablesForSignedProposal,
   listProjectObligations,
-  listProjectPayments
+  listProjectPayments,
+  obligationPaidCents
 } from "../payments/storage.js";
 import { renderInvoiceDocumentPdf } from "../payments/invoices.js";
 import {
@@ -1673,8 +1674,9 @@ async function proposalPaymentSummary(orgId: string, snapshot: JsonObject) {
     ? Math.max(0, Math.round(Number(customerPayment.amount_cents || customerPayment.deposit_paid_cents || customerPayment.deposit_amount_cents || 0)))
     : 0;
   const depositAmountCents = Math.max(expectedDepositCents, Math.round(Number(deposit.amount_cents || 0)));
-  const paidCents = Math.max(0, Math.round(Number(deposit.allocated_cents || 0)), customerPaidCents);
-  const openCents = Math.max(0, depositAmountCents - paidCents);
+  const paidCents = Math.max(0, obligationPaidCents(deposit), customerPaidCents);
+  // The deposit's own record says what is open on it: a credit or a part held back is not owed now.
+  const openCents = cleanText(deposit.id) ? Math.max(0, Math.round(Number(deposit.amount_cents || 0)) - Math.round(Number(deposit.allocated_cents || 0))) : Math.max(0, depositAmountCents - paidCents);
   const payments = projectId
     ? await listProjectPayments(orgId, projectId, { skipFlag: true })
       .catch(() => listProjectPayments(orgId, projectId, { skipFlag: true }))

@@ -2,7 +2,7 @@
 // of its slots (photos.gallery.toolbar, photos.gallery.dock). The real feed.js draws the gallery with each consumer's
 // real options: once without AppSlots (the template's own row, the fallback) and once with the slot library and the
 // slots' defaults (the row adopted into the slot). Consumers whose CSS reaches into the gallery (Docs, Documents,
-// contact docs; receipts) bring that CSS, copied from their file.
+// contact docs) bring that CSS, copied from their file.
 import assert from 'node:assert/strict';
 import { declarationsForClient } from '../../platform/slots/registry.ts';
 import { between, compareShots, canonical, fixture, fixtureContext, keep, libraries, once, outFolder, read, settle, WIDTHS } from './slots-migration.mjs';
@@ -14,12 +14,10 @@ export const itemIds = (page, slotId) => page.evaluate((id) => { const slot = do
 const svg = (hue) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="45"><rect width="60" height="45" fill="hsl(${hue},28%,62%)"/></svg>`)}`;
 export const files = once(async () => {
   const docs = await read('libraries/apps/docs/project.js');
-  const receipts = await read('libraries/apps/receipts/app.js');
   const cssOf = (source, from) => between(source, from, '`);').slice(from.length);
   return {
     feed: await read('libraries/apps/photos/feed.js'),
     docsCss: cssOf(docs, "util.injectCSS?.('project_docs_tab', `"),
-    receiptsCss: cssOf(receipts, "injectCSS('receipt-browser-css', `"),
     defaults: Object.fromEntries((await Promise.all(GALLERY_SLOTS.map(async (id) => [id, (await fixture(id).catch(() => null))?.items]))).filter(([, items]) => items))
   };
 });
@@ -38,8 +36,6 @@ export const CONSUMERS = {
   contact: { wrap: '<div class="fm-contact-right"><div data-mount></div></div>', options: `({ photos, calls }) => ({ project:{ id:'contact:c1', title:'Dana Reyes', photos }, photos, title:'', uploadLabel:'Upload', mobileGrid:'dense', enableProjectLinks:false, projectLinkEnabled:false, deleteEnabled:false, routeScope:'contact', onUpload:() => calls.push('upload') })` },
   // docs/project.js mountFileGallery: a contact's Docs pane (C15).
   contact_docs: { docs: true, wrap: '<div class="fm-docs-wrap shared-media"><div class="fm-docs-gallery" data-mount></div></div>', options: `({ photos, calls }) => ({ ...${docOptions}, uploadLabel:'Upload', initialDensity:'comfortable', selectionEnabled:false, onUpload:() => calls.push('upload') })` },
-  // receipts/app.js mountBrowser: a project's receipts.
-  receipts: { receipts: true, wrap: '<div class="rb-browser" data-mount></div>', options: `({ photos, projects }) => ({ project: projects[0], projects, title:'', icon:'fa-receipt', itemNoun:'receipt', searchPlaceholder:'Search receipts, projects, uploaders, or dates', enableProjectLinks:false, projectLinkEnabled:false, includeReceipts:true, selectionEnabled:false })` },
   // docs/project.js mountDocumentGallery: the company Documents app.
   documents: { docs: true, wrap: '<div class="fm-docs-wrap shared-media"><div class="fm-docs-gallery" data-mount></div></div>', options: `({ photos, calls, state }) => ({ ...${docOptions}, project:{ id:'documents', title:'Documents', photos }, title:'Documents', uploadLabel:'', initialDensity:'comfortable', includeReceipts:true, selectionEnabled:false,
     toolbarActions:[{ id:'shown', label:'Shown', icon:'fa-sliders', tooltip:'Choose documents shown', showLabel:true, active:!!state.filtered, onClick:() => calls.push('shown') }] })` },
@@ -61,11 +57,11 @@ export const CONSUMERS = {
 
 /** The real gallery of `consumer` at `width`, without (`slots: false`) or with the slot library and the defaults. */
 export async function mountGallery({ consumer, width, slots, state = {}, overlays = {}, after = null }){
-  const { feed, docsCss, receiptsCss, defaults } = await files();
+  const { feed, docsCss, defaults } = await files();
   const spec = CONSUMERS[consumer];
   const size = WIDTHS[width];
   const hostStyle = `#host{position:relative;box-sizing:border-box;height:${size.mobile ? 780 : 860}px;padding:${size.mobile ? '0 12px' : '16px 22px'};width:${size.panelWidth ? `${size.panelWidth}px` : '100%'}}#host>*,[data-mount]{height:100%;min-height:0}`;
-  const css = `html,body{margin:0;background:#f7f8fb;font-family:Inter,system-ui,sans-serif}${hostStyle}${spec.docs ? docsCss : ''}${spec.receipts ? receiptsCss : ''}`;
+  const css = `html,body{margin:0;background:#f7f8fb;font-family:Inter,system-ui,sans-serif}${hostStyle}${spec.docs ? docsCss : ''}`;
   const { context, page, errors } = await fixtureContext(width, `<div id="host">${spec.wrap}</div>`, css);
   await page.evaluate(({ phone, docs }) => {
     const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

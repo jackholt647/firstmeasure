@@ -17,7 +17,6 @@ const viewerJs = read('doc-viewer/firstmate-doc-viewer.js');
 const companyJs = read('apps/documents/company.js');
 const feedJs = read('apps/photos/feed.js');
 const docsTabJs = read('apps/docs/project.js');
-const invoicesJs = read('apps/invoices/app.js');
 
 const DOCS = [
   { id: 'doc_proposal_1', title: 'Roof proposal', document_type: 'proposal', status: 'sent', project_id: 'project_1', params: { amount_cents: 1250000 }, updated_at: '2026-11-18T10:00:00Z', created_at: '2026-11-17T10:00:00Z', project: { id: 'project_1', title: 'Bluewater roof', address: '12 Bluewater Lane' } },
@@ -102,7 +101,7 @@ async function setup(page, { invoices = false, receipts = RECEIPTS } = {}) {
   }, { docs: DOCS, invoice: INVOICE, receipts });
   await page.addScriptTag({ content: viewerJs });
   if (!invoices) for (const content of [feedJs, docsTabJs]) await page.addScriptTag({ content });
-  await page.addScriptTag({ content: invoices ? invoicesJs : companyJs });
+  await page.addScriptTag({ content: companyJs });
 }
 
 const calls = (page, name) => page.evaluate((wanted) => window.__calls.filter((entry) => entry.name === wanted).map((entry) => entry.args), name);
@@ -226,10 +225,10 @@ test('the company document viewer and the apps that open documents in it', async
     await page.click(tile('receipt:rcpt_1'));
     assert.deepEqual(await calls(page, 'openMediaViewer'), [[['receipt:rcpt_1'], 0]]);
 
-    // An invoice opens in the Invoices app.
+    // An invoice opens in Financials.
     await page.click(tile('engine:doc_invoice_inv_1'));
     const last = (await page.evaluate(() => window.__routes)).at(-1);
-    assert.deepEqual(last.patch, { tab: 'invoices', invoice: 'inv_1' });
+    assert.deepEqual(last.patch, { tab: 'financials', financeView: 'in', financeRecord: 'invoice:inv_1' });
     assert.equal(await page.$('[data-fm-doc-viewer]'), null);
 
     // A refresh that changed nothing leaves the gallery as it was.
@@ -238,30 +237,6 @@ test('the company document viewer and the apps that open documents in it', async
     await page.waitForTimeout(100);
     assert.equal(await page.$eval('.fm-docs-gallery', (node) => node.dataset.kept), '1');
     assert.deepEqual(errors, []);
-    await page.close();
-  });
-
-  await t.test('the Invoices app opens an invoice as a document, with the invoice actions in the column', async () => {
-    const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
-    await setup(page, { invoices: true });
-    await page.evaluate(() => window.__mounted = window.__apps['portal.invoices'].mount({ root: document.getElementById('root'), orgId: 'org_1' }));
-    await page.waitForSelector('tr[data-invoice]');
-    await page.click('tr[data-invoice="inv_1"]');
-    await page.waitForSelector('[data-fm-doc-viewer] [data-test-page]');
-    assert.deepEqual(await calls(page, 'invoiceDocument'), [['inv_1']]);
-    assert.deepEqual(await calls(page, 'mountViewer'), [['doc_invoice_inv_1']]);
-    const buttons = await page.$$eval('[data-fmdv-action]', (nodes) => nodes.map((node) => node.dataset.fmdvAction));
-    assert.deepEqual(buttons, ['send', 'payment', 'pdf', 'hold', 'void', 'project'], 'the invoice is sent, paid and voided as an invoice, not as a document');
-    assert.equal(await page.$eval('[data-fmdv-title]', (node) => node.textContent), 'INV-1001 · $5,000');
-    assert.match(await page.$eval('.fmdv-facts', (node) => node.textContent), /Balance due\$5,000[\s\S]*CustomerPat Owner/);
-
-    // An invoice action's dialog opens above the viewer, which stays open beneath it.
-    await page.click('[data-fmdv-action="payment"]');
-    await page.waitForSelector('.inv-shade');
-    const z = await page.evaluate(() => [getComputedStyle(document.querySelector('.inv-shade')).zIndex, getComputedStyle(document.querySelector('.fmdv-shade')).zIndex].map(Number));
-    assert.ok(z[0] > z[1], 'the invoice dialog is above the viewer');
-    await page.click('.inv-shade [data-inv-close]');
-    assert.ok(await page.$('[data-fm-doc-viewer]'));
     await page.close();
   });
 });

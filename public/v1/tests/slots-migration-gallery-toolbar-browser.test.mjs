@@ -30,7 +30,7 @@ test('Gallery toolbar: the slot draws the same markup and pixels as the template
 test('Gallery toolbar: items per consumer; an overlay adds, hides and relabels; clicks reach the gallery and the host once', async () => {
   const expected = {
     trash: ['search', 'density', 'tags'], user: ['search', 'density', 'tags'], contact: ['search', 'density', 'tags', 'upload'],
-    contact_docs: ['search', 'density', 'tags', 'upload'], receipts: ['search', 'density', 'tags'], documents: ['search', 'density', 'tags', 'shown'],
+    contact_docs: ['search', 'density', 'tags', 'upload'], documents: ['search', 'density', 'tags', 'shown'],
     project_docs: ['search', 'density', 'tags', 'shown', 'new_document', 'upload'], project_photos: ['search', 'density', 'tags', 'upload'], channel_files: ['search', 'density', 'tags']
   };
   for (const [consumer, ids] of Object.entries(expected)) {

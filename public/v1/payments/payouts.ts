@@ -7,6 +7,8 @@ import {
   upsertDocument,
   type JsonObject
 } from "../platform/storage.js";
+import { addDays, dayIn } from "../financials/values.js";
+import { resolveOrganizationTimezone } from "../platform/timezone.js";
 import {
   PAYMENT_TRANSACTION_COLLECTION,
   patchPaymentProviderFields,
@@ -225,11 +227,12 @@ export async function financeSummary(orgId: string) {
   ]);
   const payouts = payoutDocs.map(documentView);
   const disputes = disputeDocs.map(documentView);
-  const cutoff = Date.now() - 30 * 86_400_000;
-  const within30d = (value: unknown) => {
-    const parsed = Date.parse(cleanText(value));
-    return Number.isFinite(parsed) && parsed >= cutoff;
-  };
+  const timeZone = await resolveOrganizationTimezone(orgId, "default"), through = dayIn(nowIso(), timeZone), from = addDays(through, -29);
+  // The payouts that reached the bank in these 30 days, what they cost and what customers paid in them: one set of payouts, by the day each arrived.
+  const arrived = payouts.filter((payout) => {
+    const day = cleanText(payout.status).toLowerCase() === "completed" ? dayIn(payout.arrived_at || payout.updated_at, timeZone) : "";
+    return day >= from && day <= through;
+  }), arrivedIds = new Set(arrived.map((payout) => cleanText(payout.id)));
 
   const providerBacked = transactions
     .filter((payment) => cleanText(payment.direction) === "inbound")
@@ -245,17 +248,15 @@ export async function financeSummary(orgId: string) {
   const inTransit = payouts
     .filter(payoutIsOpen)
     .reduce((sum, payout) => sum + Math.max(0, cents(payout.amount_cents)), 0);
-  const paidOut30d = payouts
-    .filter((payout) => cleanText(payout.status).toLowerCase() === "completed" && within30d(payout.arrived_at || payout.updated_at))
-    .reduce((sum, payout) => sum + Math.max(0, cents(payout.amount_cents)), 0);
-  const recent = providerBacked.filter((payment) => within30d(payment.received_at || payment.created_at));
-  const fees30d = recent.reduce((sum, payment) => sum + Math.max(0, cents(payment.fee_cents)), 0);
-  const gross30d = recent.reduce((sum, payment) => sum + Math.max(0, cents(payment.amount_cents)), 0);
+  const paidOut30d = arrived.reduce((sum, payout) => sum + Math.max(0, cents(payout.amount_cents)), 0);
+  const fees30d = arrived.reduce((sum, payout) => sum + Math.max(0, cents(payout.fee_cents)), 0);
+  const gross30d = providerBacked.filter((payment) => arrivedIds.has(cleanText(payment.payout_id))).reduce((sum, payment) => sum + Math.max(0, cents(payment.amount_cents)), 0);
   const nextExpected = payouts
     .filter(payoutIsOpen)
     .sort((a, b) => cleanText(a.expected_arrival_at || "9999").localeCompare(cleanText(b.expected_arrival_at || "9999")))[0];
 
   return {
+    period: { from, through },
     balance_pending_cents: balancePending,
     in_transit_cents: inTransit,
     paid_out_30d_cents: paidOut30d,

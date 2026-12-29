@@ -136,26 +136,19 @@ test('nested settings views have one reusable bubble-tab primitive', () => {
   }
 });
 
-test('Money owns Payments, Payouts, Disputes, Accounts and Manage as canonical nested settings views (GP-76)', () => {
+test('Money owns Payments, Accounts and Manage as canonical nested settings views', () => {
   const label = (text) => `label:\\(globalThis\\.PlatformLanguage\\?\\.text\\("settings","m_[0-9a-f]+","${text}"\\) \\?\\? "${text}"\\)`;
   assert.match(company, /async function renderMoneySettings\(options = \{\}\)/);
   assert.doesNotMatch(company.match(/const settingsSections = \[([\s\S]*?)\n    \];/)?.[1] || '', /id:'payments'/);
   assert.match(company, /FirstMateSettingsPages\?\.subTabs\?\.\(\{/);
-  // Accounts and Manage embed Forward; Payouts and Disputes are the shared payments widgets, never a hosted iframe.
+  // Accounts and Manage embed Forward; payouts and disputes are lists in Financials (GP-750).
   assert.match(company, new RegExp(`HOSTED_MONEY_SETTINGS_VIEWS = Object\\.freeze\\(\\{\\s*accounts:\\{ ${label('Accounts')}, path:'/settings' \\}`));
   assert.doesNotMatch(company.match(/HOSTED_MONEY_SETTINGS_VIEWS = Object\.freeze\(\{([\s\S]*?)\n    \}\);/)?.[1] || '', /disputes:|payouts:/);
-  assert.match(company, /const MONEY_WIDGET_VIEWS = \['payouts', 'disputes'\]/);
-  assert.match(company, /MONEY_SETTINGS_VIEWS = \['payments', \.\.\.MONEY_WIDGET_VIEWS, \.\.\.Object\.keys\(HOSTED_MONEY_SETTINGS_VIEWS\)\]/);
+  assert.match(company, /MONEY_SETTINGS_VIEWS = \['payments', \.\.\.Object\.keys\(HOSTED_MONEY_SETTINGS_VIEWS\)\]/);
   assert.match(company, /moneyViewAvailable\(route\.settingsView\) \? route\.settingsView : 'payments'/);
-  assert.match(company, /widgets\.mountDisputes\(pane, /);
-  assert.match(company, /widgets\.mountPayouts\(pane, /);
-  assert.match(company, /data-money-view-pane="payouts" data-settings-autosave="off" hidden/);
-  assert.match(company, /data-money-view-pane="disputes" data-settings-autosave="off" hidden/);
   assert.match(company, /FirstMateSettingsPages\.bindSubTabs\(paneMoney, 'money'/);
-  // Payments: grouped rows with tips; the sales tax rate sits on the toggle's row.
-  assert.match(company, /data-mpay-section="invoices"/);
-  assert.match(company, /class="mpay-num" id="paymentDefaultTaxPercent"/);
-  assert.doesNotMatch(company, /When disabled, sales tax controls are completely hidden/);
+  // Everything else money has to set is the screen Financials' gear opens.
+  assert.match(company, /FirstMateFinance\?\.mountView\('settings', /);
   assert.match(company, /targetPath:viewConfig\.path/);
   assert.match(company, /viewLabel = viewConfig\.label/);
   assert.match(company, /title:`Loading \$\{viewLabel\}…`/);
@@ -383,9 +376,8 @@ test('GP-118: a hosted Money view left before its sign-in link arrives draws not
   assert.match(setView, /__moneyPortalFrameCleanup\?\.\(\);\s*viewPane\.__moneyRenderToken = \(viewPane\.__moneyRenderToken \|\| 0\) \+ 1;/);
 });
 
-test('GP-117: Payments uses the full width in two columns; unfinished setup is one button; the portal is a dev menu', () => {
-  assert.match(company, /<div class="mpay-columns"><div data-payment-defaults><\/div><div data-merchant-processing data-settings-autosave="off"><\/div><\/div>/);
-  assert.match(company, /\.mpay-columns\{display:grid;grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,380px\),1fr\)\)/);
+test('GP-117: Payments uses the full width; unfinished setup is one button; the portal is a dev menu', () => {
+  assert.match(company, /<div class="mpay-page" data-settings-autosave="off"><div data-merchant-processing><\/div><div data-finance-settings><\/div><\/div>/);
   assert.doesNotMatch(company, /money-payments-view:has\(#csPaneMoney\.active\)\{[^}]*max-width:\d+px/);
   const processing = company.slice(company.indexOf('async function renderMerchantProcessing('), company.indexOf('async function renderDocumentSettings('));
   assert.ok(processing.length > 1000);

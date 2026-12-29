@@ -5,6 +5,7 @@ import { registerCommsSetupPublication } from '../../comms/setup.js';
 import { registerSmsSetupPublication } from '../../comms/sms-setup.js';
 import { registerPaymentsSetupPublication } from '../../payments/setup.js';
 import { registerInvoiceBatchPublication } from '../../payments/invoice-batch-publication.js';
+import { registerReceivablesPublication } from '../../payments/receivables-publication.js';
 import { registerReceiptPublication } from '../../payments/receipt-publication.js';
 import { registerCompanyProfilePublication } from '../../company-profile/publication.js';
 import { registerAutomationsSetupPublication } from '../../scopes/flow-setup.js';
@@ -28,6 +29,8 @@ import { registerSupervisionPublication } from '../../comms/calls/supervision-pu
 import { registerCallAnalysisPublication } from '../../comms/calls/analysis-publication.js';
 import { registerCallPublication } from '../../comms/calls/publication.js';
 import { registerPayrollPublication } from '../../payroll/publication.js';
+import { registerFinancialsPublication } from '../../financials/publication.js';
+import { registerFinancialsActions } from '../../financials/actions.js';
 import { registerAssigneeTrackingPublication } from "../../assignee-tracking/publication.js";
 import { registerTodoPublication } from "../../work/publication.js";
 import { registerDepartmentPublication } from '../../workforce/department-publication.js';
@@ -106,6 +109,8 @@ export function initializePublication() {
   registerDomainActions();
   registerCommsAgentPublication();
   registerPayrollPublication();
+  registerFinancialsPublication();
+  registerFinancialsActions();
   registerAssigneeTrackingPublication();
   registerTodoPublication();
   registerDepartmentPublication();
@@ -141,6 +146,7 @@ export function initializePublication() {
   registerSmsSetupPublication();
   registerPaymentsSetupPublication();
   registerInvoiceBatchPublication();
+  registerReceivablesPublication();
   registerReceiptPublication();
   registerCompanyProfilePublication();
   registerAutomationsSetupPublication();

@@ -88,7 +88,7 @@ test("a role's view of a tab is listed inside that app, so no switch has two pro
         assert.equal(main, undefined, `${app.id} is a view of ${main?.id} and is listed inside it`);
       }
     }
-    assert.ok(find(model, "portal.crew_receipts") && find(model, "portal.receipts"), "portal apps are never folded");
+    assert.ok(find(model, "portal.crew_receipts") && find(model, "portal.financials"), "portal apps are never folded");
   }
   for (const id of ["project.materials", "project.checklists"]) assert.equal(find(await configurationApps(offered), id).state, "offered");
 });

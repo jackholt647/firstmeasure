@@ -232,6 +232,25 @@ registerDocumentType("payment_receipt", {
   seeded_templates: ["tpl_payment_receipt_default"]
 });
 
+// Written by the payments app for a project or a contact (payments/statements.ts), never started by hand.
+registerDocumentType("customer_statement", {
+  label: "Customer Statement",
+  icon: "fa-file-lines",
+  param_schema: {
+    project: { type: "entity", entity: "project" },
+    customer: { type: "entity", entity: "contact" },
+    period: { type: "string" },
+    through: { type: "date" },
+    closing_balance_cents: { type: "currency" },
+    lines: { type: "list", items: { type: "object" } },
+    aging: { type: "object" },
+    retained_cents: { type: "currency" }
+  },
+  output_schema: {},
+  default_theme_id: "thm_margin",
+  seeded_templates: ["tpl_customer_statement_default"]
+});
+
 // One purchase order per supplier on an order, written by the Materials order
 // window (materials/ordering.ts) or started in Documents; both run the
 // template's workflow (wfl_purchase_order, config library) and go to the

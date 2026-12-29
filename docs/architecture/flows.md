@@ -734,12 +734,10 @@ worries, let's do the invoice instead." and switches, keeping everything said so
   items still to finish).
 
 **Generate Invoice** (GP-390), `flow_template/invoice_generate` (config library), about the project (`ensure: ["project"]`):
-opened from Finances › Generate invoice (`money/project.js`, over the page; the GP-104 dialog stays for a company with the
-assistant off), the Invoices tab's New invoice (`apps/invoices/app.js`: pick the project, and the flow opens over the tab
-about it, with no project window, GP-531; with the assistant off it opens the project's Finances dialog), Documents › New ›
-Invoice (full screen in the tab, as the proposal builder), a switch, or the global assistant. It always makes the
-**Finances invoice** (`payments/invoices.ts`), as Finances' dialog does. Closing it is final: the Finances route
-`moneyView=new_invoice` that opened it is cleared on close and never opens it again while it is open (GP-531).
+opened from Financials' New › Invoice, company or project (`apps/finance`, [Financials](financials-app.md); the short form
+stays for a company with the assistant off), Documents › New › Invoice (full screen in the tab, as the proposal builder), a
+switch, or the global assistant. It always makes the invoice record (`payments/invoices.ts`), as the short form does.
+Closing it is final: the address (`financeNew=invoice`) is cleared on close and never opens it again (GP-531).
 
 - **The draft** is kept on the server per project (platform collection `invoice_flow_drafts`, `documents/invoice-assistant.ts`):
   `POST /v1/payments/organizations/:orgId/projects/:projectId/invoices/draft { flow: true, params?, fresh?, made? }`

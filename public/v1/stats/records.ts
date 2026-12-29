@@ -13,7 +13,10 @@ import { contactStore } from "../contacts/store.js";
 import { readSourceCatalog, withPaths } from "../crm/sources.js";
 import { crmViewStore } from "../crm/views.js";
 import { getCommunicationsDatabase } from "../messaging/communications_storage.js";
-import { deriveObligationStatus, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_PAYABLE_COLLECTION, PAYMENT_TRANSACTION_COLLECTION } from "../payments/storage.js";
+import { deriveObligationStatus, obligationPaidCents, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_TRANSACTION_COLLECTION } from "../payments/storage.js";
+import { spending } from "../financials/cashflow.js";
+import { companyMoney } from "../financials/facts.js";
+import { dayIn } from "../financials/values.js";
 import { getPayrollDatabase } from "../payroll/storage.js";
 import { listDocumentFields, listDocuments, listMedia, type JsonObject } from "../platform/storage.js";
 import { eventAssignedUserIds, eventResources } from "../scheduling/event-model.js";
@@ -252,25 +255,26 @@ function paymentRecords(transactions: JsonObject[], directory: Directory): Stats
 function invoiceRecords(obligations: JsonObject[], directory: Directory, now: Date): StatsRecord[] {
   return obligations.filter((item) => text(item.direction || "inbound") !== "outbound").map((item) => {
     const amount = Math.max(0, cents(item.amount_cents));
-    const paid = Math.max(0, cents(item.allocated_cents));
+    const settled = Math.max(0, cents(item.allocated_cents));
     const status = (() => { try { return text(deriveObligationStatus(item, now)); } catch { return text(item.status); } })();
     return {
       record_id: text(item.id), project_id: text(item.project_id), branch_id: text(item.branch_id), label: text(item.label), type: text(item.kind), status,
-      amount_cents: amount, quantity: status === "void" ? 0 : Math.max(0, amount - paid), ...contact(directory, object(item.contact_ref).id, object(item.contact_ref).name),
-      occurred_at: text(item.created_at), second_at: text(item.due_at), attrs: { paid_cents: paid }
+      amount_cents: amount, quantity: status === "void" ? 0 : Math.max(0, amount - settled), ...contact(directory, object(item.contact_ref).id, object(item.contact_ref).name),
+      occurred_at: text(item.created_at), second_at: text(item.due_at), attrs: { paid_cents: obligationPaidCents(item) }
     };
   });
 }
 
-function expenseRecords(payables: JsonObject[], directory: Directory): StatsRecord[] {
-  return payables.filter((item) => text(item.status) !== "void").map((item) => {
-    const payee = object(item.payee_ref || item.vendor_ref || item.crew_ref);
-    const amount = Math.max(0, cents(item.amount_cents));
-    const paid = Math.max(0, cents(item.paid_cents));
+/** Every cost once, on the day the money left: the list behind the cash chart (financials/cashflow.ts), with the bills still to pay. */
+async function expenseRecords(orgId: string, directory: Directory, now: Date): Promise<StatsRecord[]> {
+  const facts = await companyMoney(orgId), noon = (day: string) => day ? `${day}T12:00:00.000Z` : "";
+  return (await spending(orgId, [...facts.projects, facts.loose], dayIn(now.toISOString(), facts.timeZone), facts.timeZone)).map(({ money, ...item }) => {
+    const bill = object(item.record_id.startsWith("bill:") ? money?.payables.find((entry) => `bill:${text(entry.id)}` === item.record_id) : null), payee = object(bill.payee_ref || bill.vendor_ref || bill.crew_ref);
+    const amount = -item.amount_cents, paid = item.actual ? amount : 0;
     return {
-      record_id: text(item.id), project_id: text(item.project_id), branch_id: text(item.branch_id), type: text(item.kind), status: text(item.status),
-      ...subject(directory, payee.kind || (item.vendor_ref ? "company" : ""), payee.id, payee.name),
-      amount_cents: amount, quantity: Math.max(0, amount - paid), occurred_at: text(item.created_at), second_at: text(item.due_at), attrs: { paid_cents: paid }
+      record_id: item.id, project_id: item.project?.id || "", branch_id: text(bill.branch_id) || money?.project?.branch_id || "", type: item.kind === "payroll" ? "payroll" : item.category_key, status: item.actual ? "paid" : item.overdue ? "overdue" : "open",
+      label: item.party || item.label, ...subject(directory, payee.kind || (bill.vendor_ref ? "company" : ""), payee.id, payee.name),
+      amount_cents: amount, quantity: amount - paid, occurred_at: noon(item.date), second_at: noon(item.due_date), attrs: { paid_cents: paid }
     };
   });
 }
@@ -482,7 +486,7 @@ export async function refreshOrganizationRecords(orgId: string, options: { asser
     assignment: async () => assignmentRecords(events, work.nodes.filter((node) => Number(node.actionable) === 1 || Number(node.show_in_todo_list) === 1), labor, directory),
     payment: async () => paymentRecords(await docs(orgId, PAYMENT_TRANSACTION_COLLECTION), directory),
     invoice: async () => invoiceRecords(await docs(orgId, PAYMENT_OBLIGATION_COLLECTION), directory, now),
-    expense: async () => expenseRecords(await docs(orgId, PAYMENT_PAYABLE_COLLECTION), directory),
+    expense: () => expenseRecords(orgId, directory, now),
     document: async () => documentRecords(await docs(orgId, "documents"), await docs(orgId, "proposals")),
     material: async () => materialRecords(await docs(orgId, "material_lists"), await docs(orgId, "material_orders"), directory),
     time_entry: () => timeRecords(orgId, directory),
