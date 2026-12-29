@@ -328,7 +328,9 @@ test('a new workflow is made on its first change; only looking has nothing to ed
   await page.waitForSelector('#side .fmwm-card');
   assert.equal(await page.locator('#side [data-editor-action=publish], #side [data-editor-mode=edit], #side [data-map=add]').count(), 0);
   await page.locator('#side [data-node="greet"]').click();
-  await page.waitForSelector('#side .fme-panel [data-pick], #side .fme-panel textarea');
+  await page.waitForSelector('#side .fme-panel [data-pick]');
+  const greet = (await latest('new_lead_call')).definition.steps.find((entry) => entry.id === 'greet');
+  assert.equal(await page.locator('#side .fme-panel [data-pick]').count(), greet.blocks.length, 'every line of the step is there to read');
   assert.equal(await page.locator('#side .fme-panel :is(textarea,input,select):not([disabled])').count(), 0, 'nothing in it can be typed in');
   await shot(page, '06-read-only');
 }));
