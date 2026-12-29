@@ -22,6 +22,7 @@
   };
   const url = (file) => new URL(`../../platform-widgets/${file}?v=${VERSION}`, here).href;
   let catalog = null;
+  const clean = (value) => String(value ?? '').trim();
   /** The runtime, the widget's definition (from a fresh catalog when the page cached an older one) and its renderer. */
   async function ensureWidget(id, version){
     if (!window.FirstMateWidgets) await loadScript(url('runtime.js'));
