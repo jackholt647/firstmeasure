@@ -960,9 +960,13 @@
   doc?.addEventListener('pointerdown', (event) => {
     if (openPopoverState && event.target instanceof Element && !openPopoverState.panel.contains(event.target) && !openPopoverState.button.contains(event.target)) closePopover(false);
   }, true);
-  doc?.addEventListener('keydown', (event) => {
-    if (openPopoverState && event.key === 'Escape') { event.preventDefault(); closePopover(true); }
-  });
+  // Escape closes the open menu or popover and nothing behind it: heard on the window, before the modal stack (which
+  // listens on the document, capturing) closes the project window or dialog the slot is in.
+  root.addEventListener?.('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || (!openMenuState && !openPopoverState)) return;
+    event.preventDefault(); event.stopPropagation();
+    if (openMenuState) closeMenu(true); else closePopover(true);
+  }, true);
 
   // ---- menus: Enter, Space, ArrowDown open; arrows, Home, End, type-ahead move; Escape closes to the button --------
   let openMenuState = null;
@@ -1090,8 +1094,7 @@
       const items = [...openMenuState.popup.querySelectorAll('[role=menuitem]')];
       const at = items.indexOf(doc.activeElement);
       const go = (index) => { event.preventDefault(); items[(index + items.length) % items.length]?.focus(); };
-      if (event.key === 'Escape') { event.preventDefault(); closeMenu(true); }
-      else if (event.key === 'ArrowDown') go(at + 1);
+      if (event.key === 'ArrowDown') go(at + 1);
       else if (event.key === 'ArrowUp') go(at - 1);
       else if (event.key === 'Home') go(0);
       else if (event.key === 'End') go(items.length - 1);
