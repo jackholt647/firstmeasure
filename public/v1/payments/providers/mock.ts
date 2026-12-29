@@ -422,6 +422,7 @@ function mockPaymentMethod(raw: JsonObject): ProviderPaymentMethod {
 export function createMockAdapter(orgId: string): PaymentProviderAdapter {
   return {
     provider: MOCK_PROVIDER,
+    async canCharge() { return true; },
     async createPaymentIntent(input: CreatePaymentIntentInput) {
       const { intent, created } = await withMockState(orgId, (state) => {
         const remembered = rememberedId(state, input.idempotency_key, "payment_intent");

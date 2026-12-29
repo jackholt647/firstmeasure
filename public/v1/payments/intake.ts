@@ -12,13 +12,13 @@ import {
 } from "../platform/storage.js";
 import { env } from "../src/config/env.js";
 import { getInvoicePaymentSettings } from "./invoices.js";
-import { getMerchantConfig } from "./merchant_config.js";
+import { getMerchantConfig, upsertMerchantConfig } from "./merchant_config.js";
 import { PROVIDER_WEBHOOK_CTX } from "./payouts.js";
-import { createForwardAdapter, FORWARD_PROVIDER, ForwardApiError, forwardIdempotencyKey } from "./providers/forward.js";
+import { chargingIsOff, createForwardAdapter, FORWARD_PROVIDER, ForwardApiError, forwardIdempotencyKey } from "./providers/forward.js";
 import { createMockAdapter } from "./providers/mock.js";
 import type { PaymentProviderAdapter } from "./providers/index.js";
 import type { ProviderOrderDetails, ProviderPayment } from "./providers/types.js";
-import { paymentsReadiness, requirePaymentsReady, type PaymentsReadiness } from "./readiness.js";
+import { PaymentsNotReadyError, paymentsReadiness, requirePaymentsReady, type PaymentsReadiness } from "./readiness.js";
 import { createPayment, PAYMENT_TRANSACTION_COLLECTION } from "./storage.js";
 
 /**
@@ -557,7 +557,13 @@ export async function prepareCheckout(orgId: string, input: PrepareCheckoutInput
       ...(cleanText(checkout.project_id) ? { project_id: cleanText(checkout.project_id) } : {})
     },
     idempotency_key: forwardIdempotencyKey("fm-pi", checkoutId)
-  }).catch((error) => { throw providerFailure(error, "The payment could not be started."); });
+  }).catch(async (error) => {
+    if (!chargingIsOff(error)) throw providerFailure(error, "The payment could not be started.");
+    // The account says it can charge and Forward refuses: say so everywhere until it can (boarding_sync.ts asks again).
+    const config = await getMerchantConfig(orgId).catch(() => null);
+    if (config && !config.forward.shared_account) await upsertMerchantConfig(orgId, { forward: { processing_enabled: false } }, { skipFlag: true });
+    throw new PaymentsNotReadyError(await paymentsReadiness(orgId));
+  });
   checkout = await saveCheckout(orgId, {
     ...checkout,
     provider_intent_id: intent.id,

@@ -301,6 +301,8 @@ export type ListOptions = {
 export interface PaymentProviderAdapter {
   readonly provider: string;
   createPaymentIntent(input: CreatePaymentIntentInput): Promise<ProviderPaymentIntent>;
+  /** Whether the processor opens a payment for this account at all (asked with one nobody pays). */
+  canCharge(): Promise<boolean>;
   getPaymentIntent(intentId: string): Promise<ProviderPaymentIntent>;
   /** Finds intents by our reference id (reconciles a charge whose response was lost). */
   searchPaymentIntents(input: { reference_id: string }): Promise<ProviderPaymentIntent[]>;

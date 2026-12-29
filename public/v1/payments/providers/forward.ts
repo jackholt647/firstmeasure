@@ -51,6 +51,14 @@ export const FORWARD_PROVIDER = "forward";
 /** Forward partner id for FirstMate (constant across environments per docs). */
 export const FORWARD_PARTNER_ID = "part_3HpmN6yqGUD2C8GvrVx0XBiAXpz";
 
+/**
+ * Forward refuses to open a payment for an account it has not switched on at its gateway, whatever the account's own
+ * `processing_enabled` says: in the sandbox (2026-12-29) a newly approved account said true and refused for hours.
+ */
+export function chargingIsOff(error: unknown) {
+  return error instanceof ForwardApiError && error.status === 400 && /processing is disabled/i.test(error.message);
+}
+
 export class ForwardApiError extends Error {
   readonly status: number;
   readonly body: JsonObject;
@@ -534,6 +542,16 @@ export function createForwardAdapter(options: ForwardClientOptions = {}): Paymen
         ...(orderDetails ? { order_details: orderDetails } : {})
       };
       return mapPaymentIntent(unwrap(await call("POST", "/payment_intents", { body, idempotencyKey: input.idempotency_key }), "payment_intent"));
+    },
+    async canCharge() {
+      const id = `charge_check_${Date.now().toString(36)}${randomBytes(4).toString("hex")}`;
+      try {
+        await call("POST", "/payment_intents", { body: { amount: 100, currency: "USD", reference_id: id, payment_method_types: ["card"], description: "FirstMate check: can this account charge?" }, idempotencyKey: id });
+        return true;
+      } catch (error) {
+        if (chargingIsOff(error)) return false;
+        throw error;
+      }
     },
     async getPaymentIntent(intentId) {
       return mapPaymentIntent(unwrap(await call("GET", `/payment_intents/${encodeURIComponent(intentId)}`), "payment_intent"));

@@ -1,7 +1,18 @@
 import { getMerchantConfigForOps, maybeNotifyMerchantApproved, upsertMerchantConfig } from "./merchant_config.js";
 import { syncPayoutBank } from "./payout_bank.js";
+import { createForwardAdapter, forwardConfigured } from "./providers/forward.js";
 import { getBoardingProvider } from "./providers/index.js";
 import type { ProviderAccount, ProviderApplication } from "./providers/types.js";
+
+/**
+ * Whether the company can really charge. The account's own flag comes on at approval, before the processor's gateway
+ * takes payments, so the first time it says so a payment is tried (opened, never paid). Without an answer the flag is taken as it is.
+ */
+export async function processingIsOn(account: ProviderAccount, known: boolean) {
+  if (!account.processing_enabled || known) return account.processing_enabled;
+  if (!forwardConfigured() || !account.id.startsWith("acct_")) return true;
+  return createForwardAdapter({ accountId: account.id }).canCharge().catch(() => true);
+}
 
 type JsonObject = Record<string, unknown>;
 const cleanText = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
@@ -38,13 +49,14 @@ export async function syncBoardingFromProvider(orgId: string, applicationId = ""
         accountId = account.id;
         seen = account;
         patch.account_id = account.id;
-        patch.processing_enabled = account.processing_enabled;
+        patch.processing_enabled = await processingIsOn(account, false);
         patch.payouts_enabled = account.payouts_enabled;
       }
     } else if (!config.forward.processing_enabled || !config.forward.payouts_enabled || config.forward.payout_bank.state !== "linked") {
       const account = seen = await boarding.getAccount(accountId).catch(() => null);
       if (account) {
-        if (account.processing_enabled !== config.forward.processing_enabled) patch.processing_enabled = account.processing_enabled;
+        const processing = await processingIsOn(account, config.forward.processing_enabled);
+        if (processing !== config.forward.processing_enabled) patch.processing_enabled = processing;
         if (account.payouts_enabled !== config.forward.payouts_enabled) patch.payouts_enabled = account.payouts_enabled;
       }
     }
