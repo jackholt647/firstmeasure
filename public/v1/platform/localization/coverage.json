@@ -503,7 +503,7 @@
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 162,
+      "references": 157,
       "candidates": 1,
       "edits": 1
     },

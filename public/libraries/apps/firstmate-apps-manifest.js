@@ -47,7 +47,7 @@
     versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-    versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746'),
+    versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746b'),
     versionedBundle('photos/feed.js', '20261207-gp583'),
     versionedBundle('../markup/firstmate-markup.js', '20261207-gp583'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
@@ -64,8 +64,8 @@
     // single load; the field checkout resolves provider tokenization here.
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261228-gp743d'),
-    versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746'),
-    versionedBundle('../doc-workflow/firstmate-doc-workflow.js', '20261229-gp746'),
+    versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746b'),
+    versionedBundle('../doc-workflow/firstmate-doc-workflow.js', '20261229-gp746b'),
     versionedBundle('signatures/project.js', '20261019-forward-cert')
   ];
   // The phone bar shows the tab's title, so the crew pages' own eyebrow and title are hidden there (the date or
@@ -129,7 +129,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261221-gp700b'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261229-gp746')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261221-gp700b'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261229-gp746b')]
     },
     {
       id: 'portal.contacts',
@@ -218,25 +218,25 @@
       // generator moves into the workflow runtime at legacy teardown.
       dependencies: ['pricebook.bridge', 'project.proposal'],
       bundles: [
-        versionedBundle('../documents-api/documents-api.js', '20261229-gp746'),
+        versionedBundle('../documents-api/documents-api.js', '20261229-gp746b'),
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261228-gp751'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261228-gp743d'),
-        versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746'),
-        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746'),
+        versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746b'),
+        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746b'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746b'),
         versionedBundle('../doc-widgets/widget-previews.js', '20261219-variables'),
-        versionedBundle('../doc-editor/sample-previews.js', '20261229-gp746'),
+        versionedBundle('../doc-editor/sample-previews.js', '20261229-gp746b'),
         versionedBundle('../doc-editor/document-values.js', '20261228-gp751'),
         versionedBundle('../doc-editor/widget-tray.js', '20261228-gp751'),
         versionedBundle('../doc-fields/variable-blocks.js', '20261219-variables'),
-        versionedBundle('../doc-fields/doc-fields.js', '20261229-gp746'),
+        versionedBundle('../doc-fields/doc-fields.js', '20261229-gp746b'),
         versionedBundle('../doc-inline-edit/doc-inline-edit.js', '20261228-gp751'),
         versionedBundle('photos/feed.js', '20261207-gp583'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
-        versionedBundle('documents/template-editor.js', '20261229-gp746'),
-        versionedBundle('documents/document-editor.js', '20261229-gp746'),
-        versionedBundle('documents/project.js', '20261228-gp751')
+        versionedBundle('documents/template-editor.js', '20261229-gp746b'),
+        versionedBundle('documents/document-editor.js', '20261229-gp746b'),
+        versionedBundle('documents/project.js', '20261229-gp746b')
       ]
     },
     {
@@ -260,26 +260,26 @@
         webDomains: { values:['domains'], history:'push' }
       },
       bundles: [
-        versionedBundle('../documents-api/documents-api.js', '20261229-gp746'),
+        versionedBundle('../documents-api/documents-api.js', '20261229-gp746b'),
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261228-gp751'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261228-gp743d'),
-        versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746'),
-        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746'),
+        versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746b'),
+        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746b'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746b'),
         versionedBundle('../doc-widgets/widget-previews.js', '20261219-variables'),
-        versionedBundle('../doc-editor/sample-previews.js', '20261229-gp746'),
+        versionedBundle('../doc-editor/sample-previews.js', '20261229-gp746b'),
         versionedBundle('../doc-editor/document-values.js', '20261228-gp751'),
         versionedBundle('../doc-editor/widget-tray.js', '20261228-gp751'),
         versionedBundle('../doc-fields/variable-blocks.js', '20261219-variables'),
-        versionedBundle('../doc-fields/doc-fields.js', '20261229-gp746'),
+        versionedBundle('../doc-fields/doc-fields.js', '20261229-gp746b'),
         versionedBundle('../doc-inline-edit/doc-inline-edit.js', '20261228-gp751'),
         versionedBundle('photos/feed.js', '20261207-gp583'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'),
-        versionedBundle('documents/template-editor.js', '20261229-gp746'),
-        versionedBundle('documents/document-editor.js', '20261229-gp746'),
-        versionedBundle('documents/studio.js', '20261229-gp746')
+        versionedBundle('documents/template-editor.js', '20261229-gp746b'),
+        versionedBundle('documents/document-editor.js', '20261229-gp746b'),
+        versionedBundle('documents/studio.js', '20261229-gp746b')
       ]
     },
     {
@@ -295,14 +295,14 @@
         versionedBundle('../domains-api/domains-api.js', '20261116-fm516'),
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261228-gp751'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261228-gp743d'),
-        versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746'),
+        versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746b'),
         versionedBundle('../web-widgets/firstmate-web-widgets.js', '20260728-web-editor-v1'),
         versionedBundle('../portal-widgets/firstmate-portal-widgets.js', '20261101-prod-sync'),
-        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746'),
-        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746'),
-        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261229-gp746'),
+        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746b'),
+        versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746b'),
+        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261229-gp746b'),
         versionedBundle('settings/domains.js', '20261221-tiles'),
-        versionedBundle('web-editor/app.js', '20261229-gp746')
+        versionedBundle('web-editor/app.js', '20261229-gp746b')
       ]
     },
     {
@@ -404,7 +404,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../comms-api/comms-api.js', '20261228-gp745b'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('comms/communications-ui.js', '20261228-gp745'), versionedBundle('comms/phone-tray.js', '20261221-gp694'), versionedBundle('comms/calling-runtime.js', '20261228-gp745'), versionedBundle('comms/phone-modal.js', '20261229-gp746'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('comms/workspace.js', '20261229-gp746'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261228-gp745')]
+      bundles: [versionedBundle('../comms-api/comms-api.js', '20261228-gp745b'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('comms/communications-ui.js', '20261228-gp745'), versionedBundle('comms/phone-tray.js', '20261221-gp694'), versionedBundle('comms/calling-runtime.js', '20261228-gp745'), versionedBundle('comms/phone-modal.js', '20261229-gp746b'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('comms/workspace.js', '20261229-gp746b'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261228-gp745')]
     },
     {
       id: 'project.measurements',
@@ -533,10 +533,10 @@
         { id: 'reports', get label(){ return globalThis.PlatformTerminology?.get?.('reports.reports', 'Reports') || (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_reports","Reports") ?? "Reports"); }, icon: 'fa-file-lines', route: { documentsKind: 'report' } }
       ],
       bundles: [
-        versionedBundle('../documents-api/documents-api.js', '20261229-gp746'),
+        versionedBundle('../documents-api/documents-api.js', '20261229-gp746b'),
         versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261227-gp744b'),
-        versionedBundle('documents/company.js', '20261204-gp512-new')
+        versionedBundle('documents/company.js', '20261229-gp746b')
       ]
     },
     {
@@ -611,9 +611,9 @@
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('comms/communications-ui.js', '20261228-gp745'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
-        versionedBundle('comms/phone-tray.js', '20261221-gp694'), versionedBundle('comms/calling-runtime.js', '20261228-gp745'), versionedBundle('comms/phone-modal.js', '20261229-gp746'),
+        versionedBundle('comms/phone-tray.js', '20261221-gp694'), versionedBundle('comms/calling-runtime.js', '20261228-gp745'), versionedBundle('comms/phone-modal.js', '20261229-gp746b'),
         versionedBundle('comms/call-tray.js', '20261228-gp745'),
-        versionedBundle('comms/workspace.js', '20261229-gp746'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'),
+        versionedBundle('comms/workspace.js', '20261229-gp746b'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'),
         versionedBundle('chat/app.js', '20261228-gp745')
       ]
     },
@@ -635,7 +635,7 @@
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746'),
+        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746b'),
         versionedBundle('photos/feed.js', '20261207-gp583'),
     versionedBundle('../markup/firstmate-markup.js', '20261207-gp583'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
@@ -657,7 +657,7 @@
       order: 45,
       placement: 'more',
       fullBleed: true,
-      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746')]
+      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746b')]
     },
     {
       id: 'portal.canvassing',
@@ -701,7 +701,7 @@
       params: { feedbackView: { default:'responses', values:['responses','delivery','workflow'], history:'push' } },
       placement: 'more',
       order: 56,
-      bundles: [versionedBundle('../insights/firstmate-insights.js', '20260901-insights-v1'), versionedBundle('settings/feedback.js', '20261229-gp746'), versionedBundle('feedback/app.js', '20261222-gp727-assistant-open')]
+      bundles: [versionedBundle('../insights/firstmate-insights.js', '20260901-insights-v1'), versionedBundle('settings/feedback.js', '20261229-gp746b'), versionedBundle('feedback/app.js', '20261222-gp727-assistant-open')]
     },
     {
       // The price book full screen. Its home is Settings > Pricebook; the apps
@@ -1234,7 +1234,7 @@
   apps.forEach((app) => {
     app.bundles = [versionedBundle('../app-runtime/app-chrome.js', '20261228-gp745'), ...(app.bundles || [])];
     // Slots (docs/architecture/slots.md): the condition contract, resolveSlot and AppSlots load before app bundles.
-    app.bundles = [versionedBundle('../conditions/conditions.js', '20261127-slots'), versionedBundle('../app-runtime/slot-resolve.js', '20261127-slots'), versionedBundle('../app-runtime/app-slots.js', '20261228-gp745'), ...(app.bundles || [])];
+    app.bundles = [versionedBundle('../conditions/conditions.js', '20261127-slots'), versionedBundle('../app-runtime/slot-resolve.js', '20261127-slots'), versionedBundle('../app-runtime/app-slots.js', '20261229-gp746b'), ...(app.bundles || [])];
     app.bundles = [versionedBundle('../date-time-picker/date-time-picker.js', '20260930-scheduling-qa-v2'), ...(app.bundles || [])];
     const capability = appCapabilities[app.id];
     if (capability) app.access = { ...(app.access || {}), capability, ...(alsoShownBy[app.id] ? { capability_any: alsoShownBy[app.id] } : {}) };
