@@ -11,6 +11,7 @@ import { asArray, asObject, cleanText, errorMessage, parseJsonValue, toolError, 
 import { applyPageEdits, PAGE_CHANGE_PROPS, pageRoutes, readPages, type LineSource, type PageLine } from "../../documents/workflows/page-edits.js";
 import { definitionProblems, pageChangesGuide, pagesFacts, routeText, saveWorkflowDraft } from "../../documents/workflows/workflow-flow.js";
 import { noteDone, registerEditorFlow, summarized, takeSummary, type EditorRecord } from "../../flows/editor-assistant.js";
+import { BRACKET_GAP } from "../../documents/text-edits.js";
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { badRequest, forbidden, notFound } from "../../platform/errors.js";
 import { INPUTS, isCallScript, pageLines, requireCallScriptEditor, type Line } from "./script-workflows.js";
@@ -18,6 +19,8 @@ import { INPUTS, isCallScript, pageLines, requireCallScriptEditor, type Line } f
 export const CALL_SCRIPT_EDIT_FLOW_ID = "call_script_edit";
 /** The workspace's conversation: `agentic-flow:call_script_edit:<call script id>`. */
 export const CALL_SCRIPT_EDIT_SUBJECT = `agentic-flow:${CALL_SCRIPT_EDIT_FLOW_ID}:`;
+
+const GAPS = "Nothing was saved. Never leave a [gap in brackets] to fill in: write {{contact.first_name}} (who is called), {{user.first_name}} (whoever is calling), {{organization.name}} (the company) or {{project.title}}, which are read out filled in, or words that need none.";
 
 /** What the agent writes for a question, and the workflow item kind each is (studio.js CALL_SCRIPT_KINDS). */
 const ASKS: Record<string, { kind: string; multiline?: boolean }> = {
@@ -137,7 +140,7 @@ export async function callScriptRecord(ctx: PlatformAuthContext, id: string): Pr
 Its pages, each with its lines (id, then what is said or asked):
 ${outline.slice(0, 14_000) || "(none yet)"}${asArray(definition.outcomes).length ? `\nHow a call can end: ${asArray(definition.outcomes).map((outcome) => cleanText(asObject(outcome).label)).join(", ")}.` : ""}
 
-You are beside this script in its editor. A call script is what the person on a call reads out and asks, page by page, top to bottom: words to say, and questions whose answers are written down. Change it with call_script_change, naming pages and lines by the ids above; write a new or empty one with call_script_write, and name it with call_script_rename. Every change shows in the editor at once and is kept until it is published; calls play it only after that (the Publish button, or call_script_publish when they ask you to). Write the words as the caller would say them, short and natural, with the company's name where it fits.`
+You are beside this script in its editor. A call script is what the person on a call reads out and asks, page by page, top to bottom: words to say, and questions whose answers are written down. Change it with call_script_change, naming pages and lines by the ids above; write a new or empty one with call_script_write, and name it with call_script_rename. Every change shows in the editor at once and is kept until it is published; calls play it only after that (the Publish button, or call_script_publish when they ask you to). Write the words as the caller would say them, short and natural. What FirstMate knows is written as its value and read out filled in: {{contact.first_name}} and {{contact.last_name}} (who is called), {{user.first_name}} (whoever is calling), {{organization.name}} (the company), {{project.title}}; never a [gap in brackets].`
   };
 }
 export const callScriptContext = async (ctx: PlatformAuthContext, id: string) => (await callScriptRecord(ctx, id))?.context || "";
@@ -221,14 +224,16 @@ ${pageChangesGuide(`lines: [{ say: "..." } or { ask: "...", answer: "select", op
 A question's values are ask, answer (${Object.keys(ASKS).join(", ")}), options and required.`, { changes: { type: "array", items: { type: "object", properties: PAGE_CHANGE_PROPS, required: ["op"], additionalProperties: true } } }, ["changes"], true, async (run, args, ctx, id) => {
     const { workflow, definition: before } = await readCallScriptForEditing(ctx.orgId, id), changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
+    if (BRACKET_GAP.test(JSON.stringify(changes))) return toolError(GAPS);
     if (!asArray(before.steps).length) return toolError("The script is empty: write it with call_script_write.");
     const { definition, created } = applyPageEdits(before, changes, scriptLine(before), { outcomes: true }), errors = definitionProblems(definition);
     if (errors.length) return { ok: false, errors };
     return { ...await saveWorkflowDraft(run, ctx, workflow, before, definition, "Changed the script."), ...(created.length ? { new_ids: created } : {}) };
   }),
   tool("call_script_write", "Write a new or empty call script, or replace all of one with these pages (to change a part of one use call_script_change). Calls play it after it is published.", {
-    pages: { type: "string", description: `The pages as a JSON array: [{ "title": "Greeting", "lines": [{ "say": "Hi, this is ... from ..." }, { "ask": "What can we help you with?", "answer": "paragraph" }, { "ask": "Best time for a visit?", "answer": "select", "options": ["Morning", "Afternoon"], "required": true }] }]. answer is one of ${Object.keys(ASKS).join(", ")}; select and multi need options.` }
+    pages: { type: "string", description: `The pages as a JSON array: [{ "title": "Greeting", "lines": [{ "say": "Hi {{contact.first_name}}, this is {{user.first_name}} with {{organization.name}}." }, { "ask": "What can we help you with?", "answer": "paragraph" }, { "ask": "Best time for a visit?", "answer": "select", "options": ["Morning", "Afternoon"], "required": true }] }]. answer is one of ${Object.keys(ASKS).join(", ")}; select and multi need options.` }
   }, ["pages"], true, async (run, args, ctx, id) => {
+    if (BRACKET_GAP.test(JSON.stringify(args.pages ?? ""))) return toolError(GAPS);
     const pages = scriptPagesFromAgent(parseJsonValue(args.pages, "pages")), { workflow, definition: before } = await readCallScriptForEditing(ctx.orgId, id), definition = scriptDefinition(cleanText(workflow.name), pages, before), errors = definitionProblems(definition);
     if (errors.length) return { ok: false, errors };
     return { ...await saveWorkflowDraft(run, ctx, workflow, before, definition, "Changed the script."), lines: pages.reduce((sum, page) => sum + page.lines.length, 0) };

@@ -280,7 +280,7 @@
         versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'),
         versionedBundle('documents/template-editor.js', '20261229-gp746b'),
         versionedBundle('documents/document-editor.js', '20261229-gp746b'),
-        versionedBundle('documents/studio.js', '20261229-gp746c')
+        versionedBundle('documents/studio.js', '20261229-gp746e')
       ]
     },
     {
@@ -303,7 +303,7 @@
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746c'),
         versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261229-gp746b'),
         versionedBundle('settings/domains.js', '20261221-tiles'),
-        versionedBundle('web-editor/app.js', '20261229-gp746c')
+        versionedBundle('web-editor/app.js', '20261229-gp746e')
       ]
     },
     {

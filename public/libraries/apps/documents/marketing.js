@@ -614,7 +614,7 @@ export function openPiece(root, options) {
   }, (error) => { broken = error; if (!gone && place) failure(error); });
   async function openWorkspace() {
     const opened = await EF.workspace(root.firstElementChild, {
-      orgId, tab: 'documents_studio', kind: 'marketing_piece', flowId: 'marketing_piece_edit', agent: options.agent !== false, subject: { piece_id: itemId }, ready,
+      orgId, tab: 'documents_studio', kind: 'marketing_piece', flowId: 'marketing_piece_edit', agent: options.agent !== false, subject: { piece_id: itemId }, ready, thread: text(options.thread),
       back: { label: lt('mkt_title', 'Marketing'), run: back },
       widget: { id: 'piece', label: () => lt('mkt_piece', 'This piece'),
         mount(el, frame) {
