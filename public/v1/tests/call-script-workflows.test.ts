@@ -168,6 +168,10 @@ test("the call script agent names a new script and writes its pages as a draft, 
   assert.match(JSON.stringify(await tool("call_script_read").execute(elsewhere, {})), /Say which call script/, "anywhere else it is told which script");
   assert.notEqual(tool("call_script_write").gate!({ ...elsewhere, settings: { allow_actions: false } }), true);
   assert.equal(tool("call_script_write").gate!(inWorkspace), true);
+  // A call written wrong is told what is taken there, so the next one can be right.
+  const { inputProblem } = await import("../agents/runtime.js");
+  assert.match(inputProblem(tool("call_script_change"), { changes: [{ op: "add_answer", id: "x" }] }), /changes\.0\.op must be equal to one of the allowed values: add_page, .*add_choice/);
+  assert.equal(inputProblem(tool("call_script_change"), { changes: [{ op: "add_choice", id: "x", label: "Later" }] }), "");
 
   assert.deepEqual(await tool("call_script_rename").execute(inWorkspace, { name: "New lead first call" }), { ok: true, name: "New lead first call" });
   const named = await store.readDocumentWorkflow(orgId, id) as Json;

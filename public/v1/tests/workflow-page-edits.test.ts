@@ -74,6 +74,23 @@ test("a page is skipped by a rule, and an answer ends a call", () => {
   assert.equal(lines(edit(renamed, [{ op: "outcome", outcome: "We do not do that", remove: true }], { outcomes: true }).definition, "ask")[0]!.options[1].outcome, undefined);
 });
 
+test("one answer of a question is added, changed or removed by itself, as in the form editor, and may lead somewhere at once", () => {
+  const before = start(), type = lines(before, "ask")[0]!.id;
+  // As the assistant writes it: the new page first, its question named by its page, then the answer that leads there.
+  const { definition } = edit(before, [
+    { op: "add_page", page: "slate_page", title: "Slate", before: "sign", lines: [{ kind: "select", label: "Slate or synthetic?", options: ["Slate", "Synthetic"] }] },
+    { op: "add_choice", id: type, label: "Slate", icon: "fa-house", choice: "Shingle", to: "slate_page" },
+    { op: "route", id: "slate_page", option: "Synthetic", outcome: "Not a fit" },
+    { op: "set_choice", id: type, choice: "Metal", label: "Standing seam" }
+  ], { outcomes: true });
+  assert.deepEqual(lines(definition, "ask")[0]!.options, [{ value: "shingle", label: "Shingle" }, { value: "slate", label: "Slate", icon: "fa-house", to: "slate_page" }, { value: "metal", label: "Standing seam" }]);
+  assert.equal(lines(definition, "slate_page")[0]!.options[1].outcome, definition.outcomes[0].id);
+  assert.deepEqual(lines(edit(definition, [{ op: "remove_choice", id: type, choice: "Slate" }]).definition, "ask")[0]!.options.map((option: Json) => option.label), ["Shingle", "Standing seam"]);
+  assert.throws(() => edit(before, [{ op: "add_choice", id: type, label: "metal" }]), /already one of its answers/);
+  assert.throws(() => edit(before, [{ op: "add_choice", id: "sign", label: "Later" }]), /asks none with answers/);
+  assert.throws(() => edit(before, [{ op: "remove_choice", id: type, choice: "Tile" }]), /name one of its answers: Shingle, Metal/);
+});
+
 test("what is only shown is written, changed and moved like any line, side by side when asked", () => {
   const before = start(), [type] = lines(before, "ask");
   const { definition, created } = edit(before, [

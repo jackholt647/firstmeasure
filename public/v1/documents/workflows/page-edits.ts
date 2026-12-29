@@ -127,7 +127,8 @@ export function shownLine(value: JsonObject, options: { script?: boolean } = {})
 // ---- Changes -----------------------------------------------------------------------------------------------------------
 
 export const PAGE_CHANGE_PROPS: JsonObject = {
-  op: { type: "string", enum: ["add_page", "set_page", "remove_page", "move_page", "add", "set", "remove", "move", "route", "outcome", "set_layout"] },
+  op: { type: "string", enum: ["add_page", "set_page", "remove_page", "move_page", "add", "set", "remove", "move", "route", "outcome", "add_choice", "set_choice", "remove_choice", "set_layout"] },
+  choice: { type: "string", description: "One of the question's answers." }, icon: { type: "string" }, description: { type: "string" },
   option: { type: "string", description: "route: the answer it is about." }, to: { type: "string", description: "route: a page id, next or end." }, when: { type: "string", description: "Only when this fits." }, outcome: { type: "string", description: "How the call ends." }, label: { type: "string" },
   page: { type: "string", description: "A page's id." }, id: { type: "string", description: "A line's id." },
   before: { type: "string" }, after: { type: "string" }, layout: { type: "string", enum: [...WORKFLOW_LAYOUTS] },
@@ -191,6 +192,27 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
     const to = cleanText(change.to);
     if (!to) fail("say where it goes: a page id, next or end.");
     return /^(next|following)$/i.test(to) ? {} : /^(end|finish|\$finish)$/i.test(to) ? { end: true } : { step: cleanText(pageBy(to).id) };
+  };
+  /** Where a question keeps its answers, and each of them as an object. */
+  const answersIn = (item: Line) => { const home = item.kind === "block" ? asObject(item.block) : item; return { home, answers: asArray(home.options).map((option) => typeof option === "string" ? { label: option } as JsonObject : { ...asObject(option) }) }; };
+  /** The question a change is about: its id, or its page's when that asks one question with answers to pick (a page made in the same call has no line ids yet). */
+  const questionBy = (change: JsonObject) => {
+    const named = cleanText(change.id) || cleanText(change.page), step = steps().find((entry) => cleanText(entry.id) === named);
+    if (!step) return lineBy(named);
+    const asked = open(step).flatMap((section) => section.items).filter((item) => answersIn(item).answers.length);
+    return asked.length === 1 ? lineBy(asked[0]!.id) : fail(`name the question by its id: "${named}" is a page${asked.length ? ` with ${asked.length} of them` : " that asks none with answers to pick"}.`);
+  };
+  /** Which of its answers is meant, by its words or its key. */
+  const answerAt = (answers: JsonObject[], said: unknown) => {
+    const wanted = cleanText(said).toLowerCase(), index = answers.findIndex((answer) => [answer.label, answer.value, answer.id].some((value) => cleanText(value).toLowerCase() === wanted));
+    return wanted && index >= 0 ? index : fail(`name one of its answers: ${answers.map((answer) => cleanText(answer.label || answer.value)).join(", ")}.`);
+  };
+  /** Where one answer of a question goes. */
+  const lead = (step: JsonObject, item: Line, index: number, to: RouteTarget) => {
+    const id = cleanText(step.id);
+    if (!isScript && to.step && graph().loops(id, to.step)) fail("that page comes earlier: a document is filled in once, forward.");
+    const choice = graph().choices(id).find((entry) => entry.item === item) || fail("only a question with one answer picked from a list decides where to go.");
+    graph().connect(id, `option:${choice.id}:${index}`, to);
   };
   const newLine = (value: JsonObject): Line => {
     const { when, width, ...said } = value, item = place({ ...lineFrom(said) }, { ...(when === undefined ? {} : { when }), ...(width === undefined ? {} : { width }) }, isScript);
@@ -276,14 +298,12 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
       steps().splice(steps().indexOf(step), 1);
       steps().splice(steps().indexOf(beside) + (change.after ? 1 : 0), 0, step);
     } else if (op === "route") {
-      const at = cleanText(change.id) ? lineBy(change.id) : null, step = at?.step || pageBy(change.page), id = cleanText(step.id), to = target(change);
-      if (!isScript && to.step && graph().loops(id, to.step)) fail("that page comes earlier: a document is filled in once, forward.");
+      const at = cleanText(change.id) || cleanText(change.option) ? questionBy(change) : null, step = at?.step || pageBy(change.page), id = cleanText(step.id), to = target(change);
+      if (!at && !isScript && to.step && graph().loops(id, to.step)) fail("that page comes earlier: a document is filled in once, forward.");
       if (at) {
-        const choice = graph().choices(id).find((entry) => entry.item === at.item) || fail("only a question with one answer picked from a list decides where to go.");
-        const answers = asArray(at.item!.kind === "block" ? asObject(at.item!.block).options : at.item!.options).map((option) => typeof option === "string" ? { label: option } as JsonObject : asObject(option));
-        const wanted = cleanText(change.option).toLowerCase(), option = answers.findIndex((answer) => [answer.label, answer.value, answer.id].some((value) => cleanText(value).toLowerCase() === wanted));
-        if (!wanted || option < 0) fail(`name one of its answers as option: ${answers.map((answer) => cleanText(answer.label || answer.value)).join(", ")}.`);
-        graph().connect(id, `option:${choice.id}:${option}`, to);
+        const { answers } = at.item ? answersIn(at.item) : { answers: [] };
+        if (!answers.length) fail("only a question with one answer picked from a list decides where to go.");
+        lead(step, at.item!, answerAt(answers, change.option), to);
       } else if (cleanText(change.when)) {
         const when = `{{ ${plainRule(change.when)} }}`, same = graph().exits(id).find((exit) => exit.kind === "rule" && whenOf({ when: exit.when, conditions: exit.conditions }).replace(/\s/g, "") === plainRule(when).replace(/\s/g, ""));
         if (to.outcome) fail("a rule goes to a page or the end: give an answer the outcome instead.");
@@ -294,6 +314,23 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
         if (to.outcome) fail("an answer ends the call with an outcome: name the question's id and its option.");
         graph().connect(id, "next", to);
       }
+    } else if (op === "add_choice" || op === "set_choice" || op === "remove_choice") {
+      const { step, item } = questionBy(change);
+      if (!item || !(asArray(answersIn(item).home.options).length || ["select", "multi_select", "choice_group"].includes(cleanText(item.kind)))) fail("only a question with answers to pick from has them.");
+      const { home, answers } = answersIn(item!), key = home === item ? "value" : "id", said = pick(change, ["label", "description", "icon"]);
+      let index = cleanText(change.choice) || op !== "add_choice" ? answerAt(answers, change.choice) : answers.length - 1;
+      if (op === "add_choice") {
+        const label = cleanText(change.label) || fail("say the answer's words as label."), taken = new Set(answers.map((answer) => cleanText(answer.value || answer.id))), base = slug(label) || "option";
+        if (answers.some((answer) => cleanText(answer.label).toLowerCase() === label.toLowerCase())) fail(`"${label}" is already one of its answers.`);
+        let value = base;
+        for (let n = 2; taken.has(value); n++) value = `${base}_${n}`;
+        answers.splice(++index, 0, { [key]: value, ...said, label });
+      } else if (op === "remove_choice") {
+        if (answers.length < 2) fail("a question keeps at least one answer: remove the question instead.");
+        answers.splice(index, 1);
+      } else answers[index] = { ...answers[index], ...said };
+      home.options = answers;
+      if (op !== "remove_choice" && (cleanText(change.to) || cleanText(change.outcome))) lead(step, item!, index, target(change));
     } else if (op === "outcome") {
       if (!isScript) fail("only a call script ends with an outcome.");
       const known = outcomeBy(cleanText(change.outcome)), label = cleanText(change.label).slice(0, 80);
