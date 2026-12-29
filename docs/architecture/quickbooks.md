@@ -29,6 +29,7 @@ no employees, time or payroll.
   account context.
 - **Reconnect.** Reconnecting to a *different* company is refused before any token is kept: the organization's
   records would go into the wrong books. To switch companies, disconnect first.
+- **Days.** Every date sent, and the day sending starts from, is the organization's own day (`days.ts`), as Financials shows it.
 - **Disconnect.** Disconnecting revokes the tokens and stops sending. What is already in QuickBooks stays. Links are
   kept unless `forget` is passed, so a reconnect to the same company does not send everything twice.
 - **Sample company.** On development hosts (`QUICKBOOKS_SAMPLES=1` elsewhere) a **sample company** stands in for

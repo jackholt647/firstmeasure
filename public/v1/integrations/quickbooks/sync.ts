@@ -10,6 +10,7 @@ import { db, list, read, save, now } from "../storage.js";
 import type { Obj } from "../contracts.js";
 import { QuickBooksError, requestIdFor, type QboClient, type QboEntity } from "./client.js";
 import { CAPABILITY, QUICKBOOKS_KIND, clientFor, effectiveSettings, publicAccount, requireAccount, saveAccount, type QuickBooksSettings } from "./connection.js";
+import { day, inOrganizationDays } from "./days.js";
 import { refreshReference, setupProblems, waitingChoices } from "./setup.js";
 
 // Keeping one organization's records and its QuickBooks company in step (docs/architecture/quickbooks.md).
@@ -43,7 +44,6 @@ const object = (value: unknown): Obj => value && typeof value === "object" && !A
 const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const dollars = (cents: unknown) => Math.round(Number(cents || 0)) / 100;
 const cents = (amount: unknown) => Math.round(Number(amount || 0) * 100);
-const day = (value: unknown) => text(value).slice(0, 10);
 const digits = (value: unknown) => text(value).replace(/\D/g, "").slice(-10);
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
 export function view(doc: unknown): Obj {
@@ -1281,7 +1281,7 @@ export async function syncAccount(org: string, key: string) {
     const account = await read(org, QUICKBOOKS_KIND, key);
     if (!account || account.status === "disconnected" || !account.enabled) return null;
     try {
-      return await runPass(org, account);
+      return await inOrganizationDays(org, () => runPass(org, account));
     } catch (error) {
       const latest = (await read(org, QUICKBOOKS_KIND, key)) || account, failures = Number(latest.failures || 0) + 1;
       const reconnect = error instanceof QuickBooksError && error.reconnect;

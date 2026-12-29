@@ -132,7 +132,7 @@ export function costDay(value: unknown, label: string) {
 export async function categoryOf(orgId: string, branchId: string, value: unknown) {
   const wanted = text(value);
   if (!wanted) return "other";
-  const known = (await readExpenseCategories(orgId, branchId)).find((row) => row.id === wanted);
+  const known = (await readExpenseCategories(orgId, branchId)).find((row) => row.id === wanted || row.label.toLowerCase() === wanted.toLowerCase());
   if (!known || ["reimbursement"].includes(known.id)) throw badRequest("bill_category_unknown", "Choose one of your expense categories.");
   return known.id;
 }
@@ -215,10 +215,10 @@ export async function payBill(orgId: string, billId: string, input: z.infer<type
     if (open <= 0) throw badRequest("bill_paid", "This bill is already paid.");
     const amountCents = input.amount_cents ?? open;
     if (amountCents > open) throw badRequest("bill_payment_exceeds_open", "This is more than what is still owed on the bill.", { open_cents: open });
-    const paidDate = costDay(input.paid_date, "payment date"), method = text(input.method);
+    const paidDate = costDay(input.paid_date, "payment date") || (await organizationCalendar(orgId)).today, method = text(input.method);
     const { disbursement } = await createDisbursement(orgId, {
       ...(paymentId ? { id: paymentId } : {}), project_id: text(payable.project_id), branch_id: text(payable.branch_id), kind: "bill_payment", payable_ids: [billId], amount_cents: amountCents,
-      ...(paidDate ? { paid_at: midnight(paidDate) } : {}), method: { ...(method ? { type: method, label: method } : {}), ...(text(input.reference) ? { reference: text(input.reference) } : {}) }, notes: text(input.notes)
+      paid_at: midnight(paidDate), method: { ...(method ? { type: method, label: method } : {}), ...(text(input.reference) ? { reference: text(input.reference) } : {}) }, notes: text(input.notes)
     }, ctx);
     return { bill: await readBill(orgId, billId), payment_id: text(disbursement.id), created: true };
   });
