@@ -28,6 +28,25 @@ test("a change from outside is one step, and earlier steps stay undoable", async
   });
 });
 
+test("all the assistant saves for one request is one step; the next request, or what the person did between, is another", async () => {
+  await open(await libraryTemplate("tpl_change_order_default"), async (page) => {
+    const saves = (words: string, turn: string) => page.evaluate(({ words, turn }) => {
+      const editor = (window as any).handle.editor, next = editor.getDocument(); let last: any = null;
+      ((window as any).FirstMateEditorFrame ||= {}).turn = () => turn;
+      (window as any).FMDocModel.walkNodes(next, (node: any) => { if (node.type === "text" && node.props?.blocks?.length && !/header|footer/.test(node.id)) last = node.props.blocks.at(-1); });
+      last.runs = [{ text: words }]; editor.setDocument(next, { source: "agent" });
+    }, { words, turn });
+    const first = await doc(page);
+    await saves("A heading", "turn:1"); await saves("A heading and its words", "turn:1"); const done = await doc(page);
+    await call(page, "undo"); assert.equal(await doc(page), first, "both saves go back at once");
+    await call(page, "redo"); assert.equal(await doc(page), done, "and come again at once");
+    await saves("Something else", "turn:2"); await call(page, "undo"); assert.equal(await doc(page), done, "another request is another step");
+    await page.evaluate(() => { const editor = (window as any).handle.editor; editor.apply({ type: "doc.set", prop: "metadata.note", value: "mine" }); });
+    const mine = await doc(page);
+    await saves("Written after", "turn:1"); await call(page, "undo"); assert.equal(await doc(page), mine, "what the person did stays");
+  });
+});
+
 test("the same document again is not a step", async () => {
   await open(await libraryTemplate("tpl_change_order_default"), async (page) => {
     await page.evaluate(() => { const editor = (window as any).handle.editor; editor.setDocument(editor.getDocument(), { source: "agent" }); });

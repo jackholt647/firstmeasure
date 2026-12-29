@@ -101,7 +101,10 @@ id as `kind`; the values in code are only what is used until the entry is read.
 
 An editor that is told of a change made elsewhere calls
 `handle.setDocument(doc, { source: 'agent' })`. It is one step: undo takes it
-back whole, and what the person did before it can still be undone. The first
+back whole, and what the person did before it can still be undone. An assistant
+saves several times for one request, and that is one step too: `EF.turn()` names
+the request being worked on, and every editor's history joins changes of the
+same one. The first
 thing that changed is scrolled to if none of it is on screen, and what changed
 glows once. `quiet: true` leaves out the showing. Without `source: 'agent'` the
 document is another one, and its history starts again.
