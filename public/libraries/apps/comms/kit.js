@@ -548,7 +548,9 @@
     function route(push){ options.onRoute?.({ view:s.view === 'inbox' ? '' : s.view, channel:s.channel, conversation:s.active?.id || (s.compose ? 'new' : ''), conversationChannel:s.active?.channel || '' }, { push:!!push }); changed(); }
 
     // ---- reading the list
-    const listKey = () => `${s.view}|${s.channel}|${project()}`;
+    // The view read with, too: until the views have loaded that is every open one, whichever was asked for, and a late
+    // answer to that read is not this view's list.
+    const listKey = () => `${s.view}|${view().id}|${s.channel}|${project()}`;
     function params(extra){
       const now = view();
       return { limit:50, project_id:project(), channel:channel(), status:clean(now.status), owner:clean(now.owner), snoozed:now.snoozed ? 'true' : '', needs_reply:now.needs_reply ? 'true' : '', missed:now.missed ? 'true' : '', ...extra };
