@@ -1,0 +1,48 @@
+{
+  "kind": "collection_view",
+  "id": "finance.in.credits",
+  "revision": 1,
+  "sha256": "2010ad320619d4b84795df3a26e2dcf1da1ab1a6934205afc0c19dcfea78705b",
+  "title": "Credits",
+  "updated_at": "2026-12-29T01:55:55.037Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "Credits",
+    "collection": "finance.in",
+    "icon": "fa-tag",
+    "order": 70,
+    "used": "credits",
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "project",
+        "priority": 1
+      },
+      {
+        "id": "date",
+        "priority": 1
+      },
+      {
+        "id": "state",
+        "priority": 1
+      },
+      {
+        "id": "amount",
+        "priority": 0
+      }
+    ],
+    "sort": {
+      "id": "date",
+      "dir": "desc"
+    },
+    "filters": {
+      "direction": "in",
+      "types": [
+        "credit"
+      ]
+    }
+  }
+}

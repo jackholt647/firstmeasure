@@ -1,0 +1,69 @@
+{
+  "kind": "collection_view",
+  "id": "finance.out.to_pay",
+  "revision": 1,
+  "sha256": "97af90390a1d546ebf13cff7f2a09b20a6501c9875217deb039f92001d13d6f9",
+  "title": "To pay",
+  "updated_at": "2026-12-29T01:56:06.926Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "To pay",
+    "collection": "finance.out",
+    "icon": "fa-hourglass-half",
+    "order": 10,
+    "used": "bills",
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "project",
+        "priority": 2
+      },
+      {
+        "id": "date",
+        "priority": 3
+      },
+      {
+        "id": "due",
+        "priority": 1
+      },
+      {
+        "id": "category",
+        "priority": 3
+      },
+      {
+        "id": "state",
+        "priority": 1
+      },
+      {
+        "id": "files",
+        "priority": 4
+      },
+      {
+        "id": "quickbooks",
+        "priority": 4
+      },
+      {
+        "id": "open",
+        "priority": 0
+      }
+    ],
+    "sort": {
+      "id": "due",
+      "dir": "asc"
+    },
+    "filters": {
+      "direction": "out",
+      "types": [
+        "bill"
+      ],
+      "states": [
+        "open",
+        "partial",
+        "overdue"
+      ]
+    }
+  }
+}

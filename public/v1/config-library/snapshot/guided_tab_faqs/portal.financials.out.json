@@ -1,0 +1,38 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.financials.out",
+  "revision": 1,
+  "sha256": "a12d9d3ef10b8fd11f860aa4b295047edd5996fd8d599bc99b3f52c5c9ed3db3",
+  "title": "Questions on portal.financials.out",
+  "updated_at": "2026-12-29T01:56:13.040Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.financials.out",
+    "questions": [
+      {
+        "id": "finance.bill_add",
+        "text": {
+          "key": "gx_faq_fin_bill_add",
+          "text": "Add a bill"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.due_week",
+        "text": {
+          "key": "gx_faq_fin_due_week",
+          "text": "What do we have to pay this week?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.spent",
+        "text": {
+          "key": "gx_faq_fin_spent",
+          "text": "What did we spend on materials this month?"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

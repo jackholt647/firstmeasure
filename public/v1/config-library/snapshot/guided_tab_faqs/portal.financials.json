@@ -1,0 +1,38 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.financials",
+  "revision": 2,
+  "sha256": "cb386d974e7bd3b1a033a282a2edb61a59fae28f0e25ed605e857f3d0c8128eb",
+  "title": "Questions on portal.financials",
+  "updated_at": "2026-12-29T01:56:12.636Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.financials",
+    "questions": [
+      {
+        "id": "finance.need",
+        "text": {
+          "key": "gx_faq_fin_need",
+          "text": "What needs me in Financials today?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.month",
+        "text": {
+          "key": "gx_faq_fin_month",
+          "text": "How did we do this month?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.owed",
+        "text": {
+          "key": "gx_faq_fin_owed",
+          "text": "Who owes us money?"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

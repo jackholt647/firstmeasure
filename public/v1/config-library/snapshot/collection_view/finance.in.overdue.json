@@ -1,0 +1,56 @@
+{
+  "kind": "collection_view",
+  "id": "finance.in.overdue",
+  "revision": 1,
+  "sha256": "9727748092697e931530016f9bc02e622abc95a961e8754f03b90ae930613f3d",
+  "title": "Overdue",
+  "updated_at": "2026-12-29T01:55:56.920Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "Overdue",
+    "collection": "finance.in",
+    "icon": "fa-clock",
+    "order": 20,
+    "action": "remind_all",
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "project",
+        "priority": 2
+      },
+      {
+        "id": "due",
+        "priority": 1
+      },
+      {
+        "id": "state",
+        "priority": 1
+      },
+      {
+        "id": "quickbooks",
+        "priority": 4
+      },
+      {
+        "id": "open",
+        "priority": 0
+      }
+    ],
+    "sort": {
+      "id": "due",
+      "dir": "asc"
+    },
+    "filters": {
+      "direction": "in",
+      "types": [
+        "invoice",
+        "scheduled"
+      ],
+      "states": [
+        "overdue"
+      ]
+    }
+  }
+}

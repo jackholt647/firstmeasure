@@ -1,0 +1,60 @@
+{
+  "kind": "collection_view",
+  "id": "finance.jobs.loss",
+  "revision": 1,
+  "sha256": "933c784d755dd9937d480fb4f023d09316c95e05d6f31a60b42d7b714766e1f9",
+  "title": "Losing money",
+  "updated_at": "2026-12-29T01:56:01.836Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "Losing money",
+    "collection": "finance.jobs",
+    "icon": "fa-arrow-trend-down",
+    "order": 30,
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "start",
+        "priority": 7
+      },
+      {
+        "id": "state",
+        "priority": 3
+      },
+      {
+        "id": "contract",
+        "priority": 3
+      },
+      {
+        "id": "collected",
+        "priority": 2
+      },
+      {
+        "id": "owed",
+        "priority": 1
+      },
+      {
+        "id": "cost",
+        "priority": 4
+      },
+      {
+        "id": "profit",
+        "priority": 0
+      },
+      {
+        "id": "margin",
+        "priority": 2
+      }
+    ],
+    "sort": {
+      "id": "profit",
+      "dir": "asc"
+    },
+    "filters": {
+      "result": "loss"
+    }
+  }
+}

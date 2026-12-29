@@ -1,0 +1,38 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.financials.in.to_invoice",
+  "revision": 1,
+  "sha256": "5bb06616659d7b3c5fa09cf01e69530e8acd866b9f5783f6e56456846eae500a",
+  "title": "Questions on portal.financials.in.to_invoice",
+  "updated_at": "2026-12-29T01:56:11.901Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.financials.in.to_invoice",
+    "questions": [
+      {
+        "id": "finance.invoice_all",
+        "text": {
+          "key": "gx_faq_fin_invoice_all",
+          "text": "Invoice everything that is ready"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.to_bill_why",
+        "text": {
+          "key": "gx_faq_fin_to_bill_why",
+          "text": "Why is this ready to invoice?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.make",
+        "text": {
+          "key": "gx_faq_fin_make",
+          "text": "Make a new invoice"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}
