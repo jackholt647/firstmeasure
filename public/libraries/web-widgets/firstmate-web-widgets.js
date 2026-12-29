@@ -185,9 +185,16 @@
       leadFormPlaceholder(el, ctx, "Pick a form in the widget settings");
       return;
     }
+    // The editor's Preview shows the page as visitors see it: the form itself, only not to be filled in there.
+    if (ctx.showing && ctx.data && ctx.data.form_key && ctx.data.available !== false) {
+      return renderLeadFormInteractive(el, ctx);
+    }
     const available = !ctx.data || ctx.data.available !== false;
     leadFormPlaceholder(el, ctx, available ? "Form loads here on the live site" : "Publish this form to show it here");
   }
+
+  /** How tall each form stood last, so a page drawn again keeps its place while the form comes in. */
+  const FORM_HEIGHTS = new Map();
 
   function renderLeadFormInteractive(el, ctx) {
     const formId = cleanText(ctx.config && ctx.config.form_id);
@@ -199,11 +206,25 @@
     clearEl(el);
     const mount = h("div", "fm-webw-lead-mount");
     el.appendChild(mount);
-    let cancelled = false;
+    let cancelled = false, sizes = null;
+    // As tall as its questions: the page makes the room (relaxViewFrame), again whenever a step is taller.
+    mount.setAttribute("data-fmdoc-grows", "");
+    // In the editor nobody fills it in, and looking at it there is not a visit.
+    const looking = ctx.authoring === true || ctx.showing === true;
+    mount.inert = looking;
+    if (FORM_HEIGHTS.has(formKey)) mount.style.minHeight = FORM_HEIGHTS.get(formKey) + "px";
+    const grew = function () { const form = mount.shadowRoot && mount.shadowRoot.querySelector(".ff"); if (form && form.offsetHeight) FORM_HEIGHTS.set(formKey, form.offsetHeight); mount.style.minHeight = ""; if (!cancelled && mount.isConnected) mount.dispatchEvent(new CustomEvent("fmdoc:grew", { bubbles: true, composed: true })); };
     ensureFormsEmbed()
       .then(function (lib) {
         if (cancelled || !mount.isConnected) return;
-        return lib.render({ key: formKey, target: mount, baseUrl: formsBaseUrl() }).ready;
+        return lib.render({ key: formKey, target: mount, baseUrl: formsBaseUrl(), quiet: looking }).ready;
+      })
+      .then(function () {
+        grew();
+        const form = mount.shadowRoot && mount.shadowRoot.querySelector(".ff");
+        if (cancelled || typeof ResizeObserver === "undefined" || !form) return;
+        sizes = new ResizeObserver(grew);
+        sizes.observe(form);
       })
       .catch(function () {
         if (cancelled) return;
@@ -212,6 +233,7 @@
     return {
       destroy: function () {
         cancelled = true;
+        if (sizes) sizes.disconnect();
       }
     };
   }

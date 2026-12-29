@@ -3049,11 +3049,13 @@
       return state.workflowDef;
     }
 
+    /** A panel's heading, as the settings tray draws its own (doc-editor/widget-tray.js). */
+    const trayHead = (icon, title) => `<div class="fmde-tray-head"><span class="fmde-tray-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><strong class="fmde-tray-title">${esc(title)}</strong></div>`;
     function renderWorkflowDefinitionPanel(host){
       if (!host) return;
       const definition = objectValue(currentWorkflowDefinition());
       host.innerHTML = `
-        <div class="fmdx-data-head"><strong><i class="fas fa-code"></i>${(scriptOpen() ? esc(st('call_scripts_definition', ' Script definition')) : (globalThis.PlatformLanguage?.htmlText("documents","m_cb3ffee428ed81"," Workflow definition") ?? " Workflow definition"))}</strong></div>
+        ${trayHead('fa-code', scriptOpen() ? st('call_scripts_definition', ' Script definition').trim() : (globalThis.PlatformLanguage?.text("documents","m_cb3ffee428ed81"," Workflow definition") ?? " Workflow definition").trim())}
         <div class="fmdx-data-body">
           <textarea class="fmdx-wf-json" data-wf-definition-json spellcheck="false" style="min-height:420px">${String(esc(JSON.stringify(definition, null, 2)))}</textarea>
           <button type="button" class="fmdx-btn primary" data-wf-definition-apply><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_71b6a6dfb3851c"," Apply definition") ?? " Apply definition")}</button>
@@ -3178,7 +3180,6 @@
           busy: state.workflowPublishing === true, disabled: state.workflowPublishing === true || !state.workflowDirty && Number(state.workflow?.current_version || 0) > 0, run: () => void publishWorkflow() }],
         menu: () => [
           { label: globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup", icon: 'fa-sliders', onClick: panel('setup') },
-          { label: globalThis.PlatformLanguage?.text("doc-workflow","m_6c20fde3fabebb","Flow") ?? "Flow", icon: 'fa-diagram-project', onClick: panel('flow') },
           { label: globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior", icon: 'fa-database', onClick: panel('program') },
           ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ label: globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition", icon: 'fa-code', onClick: panel('definition') }] : [])
         ]
@@ -3208,13 +3209,13 @@
             .map((item) => { const path = cleanText(item.writes); return { label: firstText(item.label, path), expr: scriptOpen() ? `answers.${path.replace(/^(params|outputs)\./, '').replace(/[.[\]]+/g, '__')}` : path }; })) }),
           collaboration: { actor: editorActor() },
           sidePanels: [
-            { id: 'setup', label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), render: (host) => {
-              host.innerHTML = `<div class="fmdx-data-head"><strong><i class="fas fa-sliders"></i> ${esc(scriptOpen() ? st('call_scripts_setup_title', 'Script setup') : globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}</strong></div><div class="fmdx-data-body"><div data-wf-icon-field></div><div data-wf-tags-field></div></div>`;
+            { id: 'setup', alone: true, label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), render: (host) => {
+              host.innerHTML = `${trayHead('fa-sliders', scriptOpen() ? st('call_scripts_setup_title', 'Script setup') : globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}<div class="fmdx-data-body"><div data-wf-icon-field></div><div data-wf-tags-field></div></div>`;
               mountWorkflowIconField(host.querySelector('[data-wf-icon-field]'));
               TE.mountAssetTagField(host.querySelector('[data-wf-tags-field]'), orgId(), state.workflow, 'workflows');
             } },
-            ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ id: 'definition', label: (globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition"), render: renderWorkflowDefinitionPanel }] : []),
-            { id: 'program', label: (globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior"), render: async host => {
+            ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ id: 'definition', alone: true, label: (globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition"), render: renderWorkflowDefinitionPanel }] : []),
+            { id: 'program', alone: true, label: (globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior"), render: async host => {
               const { mountProgramPanel } = await import('/libraries/apps/documents/program-panel.js');
               if (!host.isConnected) return;
               await mountProgramPanel(host, { organizationId: orgId(), getProgram: () => currentWorkflowDefinition().program, onChange(program) {

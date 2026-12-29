@@ -4,16 +4,17 @@ function surface(host) {
   host.classList.add('fm-program-surface');
   if(document.getElementById('fm-program-style'))return;
   const style=document.createElement('style');style.id='fm-program-style';style.textContent=`
-  .fm-program-surface{font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:#243247;background:#fff;box-sizing:border-box}
+  .fm-program-surface{font:14px/1.5 var(--fm-font,Montserrat,system-ui,sans-serif);color:var(--fm-text-2,#344054);background:var(--fm-surface,#fff);box-sizing:border-box}
   .fm-program-surface *{box-sizing:border-box}.fm-program-surface::backdrop{background:rgba(15,23,42,.48)}
-  .fm-program-surface h2{font-size:23px;letter-spacing:-.5px;margin:0 0 18px}.fm-program-surface h3{font-size:18px}
-  .fm-program-surface p,.fm-program-surface small{color:#627086}.fm-program-surface label{font-weight:550}
-  .fm-program-surface input:not([type=checkbox]),.fm-program-surface textarea,.fm-program-surface select{font:inherit;color:inherit;border:1px solid #cdd5df;border-radius:7px;padding:8px;background:#fff;max-width:100%}
-  .fm-program-surface textarea{font:12px/1.6 ui-monospace,Consolas,monospace;resize:vertical;margin-top:6px}.fm-program-surface input:focus,.fm-program-surface textarea:focus,.fm-program-surface select:focus{outline:2px solid #80a8e5;outline-offset:1px}
-  .fm-program-surface button{font:600 12px/1.4 system-ui,sans-serif;border:1px solid #cdd5df;border-radius:7px;padding:9px 13px;background:#f8fafc;color:#334155;cursor:pointer}
-  .fm-program-surface button:hover{background:#eaf0f8}.fm-program-surface button:disabled{opacity:.45;cursor:default}.fm-program-surface button[data-save],.fm-program-surface button[data-apply],.fm-program-surface button[type=submit]{background:#235c9d;color:white;border-color:#235c9d}
-  .fm-program-surface details{border:1px solid #e3e8ef;border-radius:8px;padding:12px;margin:8px 0}.fm-program-surface summary{cursor:pointer;font-weight:600}.fm-program-surface pre{white-space:pre-wrap;overflow:auto;background:#f5f7fb;padding:12px;border-radius:7px}
-  .fm-program-surface [role=status]:not(:empty){background:#f0f5fb;border-radius:7px;padding:10px 12px}.fm-program-surface [data-catalog]>label{display:block;margin:10px 0}
+  .fm-program-surface h2{font-size:20px;margin:0 0 16px}.fm-program-surface h3{font-size:17px}
+  .fm-program-surface p,.fm-program-surface small{color:var(--fm-text-3,#667085)}.fm-program-surface label{font-weight:600}
+  .fm-program-surface input:not([type=checkbox]),.fm-program-surface textarea,.fm-program-surface select{font:inherit;color:inherit;border:1px solid var(--fm-border,#d0d5dd);border-radius:10px;padding:8px 10px;background:var(--fm-surface,#fff);max-width:100%}
+  .fm-program-surface textarea{font:12px/1.6 ui-monospace,Consolas,monospace;resize:vertical;margin-top:6px}.fm-program-surface input:focus,.fm-program-surface textarea:focus,.fm-program-surface select:focus{outline:2px solid var(--primary-readable,#1570ef);outline-offset:1px}
+  .fm-program-surface input[type=checkbox]{accent-color:var(--primary,#1570ef);margin-right:6px}
+  .fm-program-surface button{font:600 12.5px/1.4 inherit;font-family:inherit;border:1px solid var(--fm-border,#d0d5dd);border-radius:10px;padding:8px 13px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);cursor:pointer}
+  .fm-program-surface button:hover{background:var(--fm-hover,#f2f4f7)}.fm-program-surface button:disabled{opacity:.45;cursor:default}.fm-program-surface button[data-save],.fm-program-surface button[data-apply],.fm-program-surface button[type=submit]{background:var(--primary,#1570ef);color:var(--on-primary,#fff);border-color:transparent}
+  .fm-program-surface details{border-top:1px solid var(--fm-border,#e4e7ec);padding:12px 0 0}.fm-program-surface summary{cursor:pointer;font-weight:600}.fm-program-surface pre{white-space:pre-wrap;overflow:auto;background:var(--fm-surface-3,#f2f4f7);padding:12px;border-radius:10px}
+  .fm-program-surface [role=status]:not(:empty){background:var(--fm-surface-3,#f2f4f7);border-radius:10px;padding:10px 12px}.fm-program-surface [data-catalog]>label{display:block;margin:10px 0}
   .fm-program-surface [data-preview]{overflow:auto}.fm-program-surface [data-preview]:empty{display:none}
   `;document.head.append(style);
 }
@@ -59,8 +60,7 @@ export async function mountProgramPanel(host, options) {
   const defaults = { enabled: false, inputSchema: { type:'object', properties:{} }, outputSchema: { type:'object', properties:{} }, exports:{}, bindings:{}, source:'return { outputs: { ...inputs } };' };
   program = { ...defaults, ...program };
   program.deliverables ||= [];
-  host.innerHTML = `<section style="padding:16px;display:grid;gap:14px;font-size:12px">
-    <strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior")}</strong><p style="margin:0">${(globalThis.PlatformLanguage?.htmlText("documents","m_d64eb158b8a6c9","Connect published data, calculate values, and expose results. The visual builder continues to control the layout.") ?? "Connect published data, calculate values, and expose results. The visual builder continues to control the layout.")}</p>
+  host.innerHTML = `<div class="fmde-tray-head"><span class="fmde-tray-icon"><i class="fas fa-database" aria-hidden="true"></i></span><strong class="fmde-tray-title">${(globalThis.PlatformLanguage?.htmlText("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior")}</strong></div><section style="padding:16px;display:grid;gap:14px;font-size:12.5px">
     <label><input type="checkbox" data-enabled ${program.enabled ? 'checked' : ''}>${(globalThis.PlatformLanguage?.htmlText("documents","m_56a03fdd7a6c37"," Enable custom behavior") ?? " Enable custom behavior")}</label>
     <label>${(globalThis.PlatformLanguage?.htmlText("documents","m_516efe41a0d392","JavaScript") ?? "JavaScript")}<textarea data-source rows="12" spellcheck="false" style="width:100%;font-family:monospace"></textarea></label>
     <small>Use inputs, state, api.data.read(name), and api.actions.invoke(name, values). Return { outputs, privateState?, view? }. api.mode distinguishes evaluation from an explicit command.</small>

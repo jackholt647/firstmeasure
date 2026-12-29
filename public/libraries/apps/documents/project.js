@@ -4156,6 +4156,9 @@
       return value;
     };
     const docLocked = () => isReadOnlyStatus(state.doc?.status);
+    /** In the editor Escape is the editor's (let go of an item, end a crop, close a panel); it never closes the project window under it. */
+    const keepEscape = (event) => { if (event.key === 'Escape' && state.view === 'editor' && !state.destroyed && docViewKind() === 'editor' && state.screen?.host?.checkVisibility?.()) event.fmEscapeTaken = true; };
+    window.addEventListener('keydown', keepEscape, true);
     const docViewKind = () => (state.docView === 'workflow' ? 'steps' : docLocked() ? 'locked' : 'editor');
     const ownFrame = () => embedded && embed.focus === false;
     /** The conversation beside it: not in a host's own frame, nor under a phone's steps, which end in their own buttons. */
@@ -6774,6 +6777,7 @@
       destroy(){
         state.destroyed = true;
         if (state.documentFlowSaves) window.removeEventListener('fm:agentic-document:saved', state.documentFlowSaves);
+        window.removeEventListener('keydown', keepEscape, true);
         flushWorkflowWrites();
         try { state.previewCleanup?.(); } catch (e) {}
         modalWatchers.delete(syncBack);
