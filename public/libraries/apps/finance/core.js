@@ -53,6 +53,7 @@
     'record.reimburse_approve':{ all:[WRITE] },
     'record.reimburse_ask':{ all:[WRITE] },
     'record.reimburse_decline':{ all:[WRITE] },
+    'record.reimburse_paid':{ all:[WRITE] },
     'record.refund':{ all:[GIVE_BACK], operation:'payments.payment.refund' },
     'record.credit':{ all:[GIVE_BACK], operation:'payments.credit.create' },
     'record.void':{ all:[WRITE], operation:['payments.invoice.void', 'payments.bill.void', 'payments.expense.void', 'payments.payment.void', 'payments.credit.void'] },

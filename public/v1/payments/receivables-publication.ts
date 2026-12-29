@@ -19,13 +19,13 @@ import { applyPayment, applyPaymentSchema, readScheduled, recordPayment, recordP
 import { applyCredit, createCredit, listCredits, readCredit, voidCredit } from "./credits.js";
 import { createExpense, createExpenseSchema, readExpense, updateExpense, updateExpenseSchema, voidExpense } from "./expense_records.js";
 import { disputeResponseSchema, saveDisputeResponse } from "./disputes.js";
-import { readInvoice, sendInvoice } from "./invoices.js";
+import { readInvoice, sendInvoice, setInvoiceProductionHold } from "./invoices.js";
 import { applyCreditSchema, billsQuery, createCreditSchema, creditsQuery, emailStatementSchema, releaseRetainageSchema, requireBranch, requireInvoicing, requireProject, retainageSchema, salesTaxQuery, seesBranch, statementSchema, voidCreditSchema } from "./receivables_access.js";
 import { readReminderSettings, reminderSettingsSchema, remindInvoices, remindInvoicesSchema, saveReminderSettings } from "./reminders.js";
 import { projectRetainage, releaseRetainage, setProjectRetainage } from "./retainage.js";
 import { salesTaxReport } from "./sales_tax.js";
 import { customerStatement, emailStatement } from "./statements.js";
-import { emailInvoiceSchema } from "./schemas.js";
+import { emailInvoiceSchema, invoiceProductionHoldSchema } from "./schemas.js";
 import { readPayment } from "./storage.js";
 
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none" }) as JsonSchema;
@@ -78,6 +78,9 @@ export function registerReceivablesPublication() {
       if (!recipient) throw badRequest("invoice_email_required", "A customer email address is required.");
       return sendInvoice(auth.orgId, invoice_id, { ...input, recipient, include_portal_link: true }, auth, env.publicBaseUrl);
     } });
+  publish({ id: "invoice.hold", effect: "write", permission: "manage_project_billing", input: z.object({ invoice_id: id, enabled: invoiceProductionHoldSchema.shape.enabled, note: invoiceProductionHoldSchema.shape.note }).strict(),
+    description: "Holds a job's production until an invoice is paid (enabled true, with a note for the crew), or lets it go on (enabled false).",
+    run: async (auth, { invoice_id, ...input }) => { requireBranch(auth, (await readInvoice(auth.orgId, invoice_id)).branch_id, "manage"); return { invoice: await setInvoiceProductionHold(auth.orgId, invoice_id, input, auth) }; } });
   publish({ id: "dispute.respond", effect: "write", permission: "manage_company_settings", bills: true, input: disputeResponseSchema.extend({ dispute_id: id }).strict(),
     description: "Writes the company's answer to a card dispute. action save keeps a draft, submit hands it to FirstMate to file with the bank, reopen takes it back to change it. decision accept gives the money up: submit only what the person has read and agreed to.",
     run: async (auth, { dispute_id, ...input }) => saveDisputeResponse(auth.orgId, dispute_id, input, auth) });
