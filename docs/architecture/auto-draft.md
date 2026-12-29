@@ -361,6 +361,14 @@ only pictures, height map and footage; the person's drawing is in a second proje
 `house-<test copy>` (`facts.answer`), which attempts are never given. An attempt's reader refuses drawings, reports and measurements by name, and no
 attempt can be started on an answer. Both projects always have status `model_test`, so they are in no queue and are never sent or billed.
 The footage is listed in the test copy's manifest just as in a customer's order: `elevation_photos` and `exterior_reference_videos`.
+A test copy may also hold the close-ups an order has of single buildings (`structure-<pin>-dsm/rgb/mask.tif`, 0.1 m) with their `structure-supplemental-status.json`.
+Use only pins listed there as `ready`: an order can hold files that show a neighbour instead, and `finish` refuses those. `imagery_date`, `imagery_quality`,
+`meters_per_pixel` and `pins_inside` are added by hand when a copy is made.
+
+**New close-ups.** `closeUp({ latitude, longitude, radius_meters })` in `closeups.ts` gets the height map, photo, building map (one 0.1 m grid) and Google picture of one
+place, up to 100 m around it. It saves nothing and never throws: `{ missing }` says why there is none, with `retry` when Google was only busy. Heights that turn out to be
+of another place are refused. About $0.077 a call at list price ($0.097 when the picture has to come from Map Tiles).
+
 Make: `POST /admin/model-tests/exteriors`, upload the files, then `.../:id/finish`. Remove both, with the attempts: `.../:id/delete`.
 
 **Blind.** The person's own exterior and measurements of a test property are never given to a model. A roof copy is stripped of walls. The person's roof
