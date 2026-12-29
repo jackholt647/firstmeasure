@@ -1,0 +1,213 @@
+/* public/libraries/apps/finance/records-in.js
+ *
+ * The parts of money coming in (docs/architecture/financials-app.md): invoice, scheduled, payment, refund, credit,
+ * payout and dispute. A part says what can be done with its record, the likely next thing first, and only what the
+ * panel (record.js) does not already say. Something to fill in is a form (forms-in.js); something small is settled at
+ * its button.
+ */
+(function(){
+  'use strict';
+  const core = window.FirstMateFinance;
+  if (!core) return;
+  const { t, clean, obj, arr, num, esc, ui, money, dateLabel, storedId:stored } = core;
+  const api = () => window.PaymentsAPI;
+
+  // What the payments API knows about a record beyond what every record has. Read again with the rest after a write.
+  core.defineResource('invoice', ({ orgId, args }) => api().invoices.get(orgId, args.id));
+  core.defineResource('payout', ({ orgId, args }) => api().payouts.get(orgId, args.id));
+  core.defineResource('dispute', ({ orgId, args }) => api().disputes.get(orgId, args.id));
+  const sourceName = (record) => core.queryName(core.typeOf(record), { id:stored(record) });
+  /** Keeps a part's own read fresh while its panel is open. */
+  const follow = (_root, detail, ctx, redraw) => { const watch = ctx.data.watch([sourceName(detail.record)], redraw); return { destroy:() => watch.stop() }; };
+
+  const need = (ctx, record, list) => list.filter((action) => action && ctx.canDo(action.id, record));
+  /** One write at the button it was pressed on. */
+  const write = (ctx, work, done) => ctx.perform(async () => { await work(); return true; }, { root:null, done });
+  async function ask(ctx, anchor, title, confirmLabel, work, done){
+    if (await ui.confirm(anchor, { title, confirmLabel, tone:'danger' })) await write(ctx, work, done);
+  }
+
+  /** The document a record is: a press opens it, the arrow saves it. */
+  const documentRow = (label, { icon = 'fa-file-pdf', open = 'document', href = '' } = {}) => `<div class="fmf-doc" data-key="document">
+    ${href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${ui.icon(icon)}<span>${esc(label)}</span></a>` : `<button type="button" data-run="${open}">${ui.icon(icon)}<span>${esc(label)}</span></button>`}
+    ${href ? '' : ui.iconButton({ label:t('download', 'Download'), icon:'fa-arrow-down-to-line fa-download', attrs:'data-run="download"' })}</div>`;
+  const notice = (icon, title, note = '', tone = 'warn') => `<div class="fmf-notice ${tone}" data-key="notice">${ui.icon(icon)}<span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span></div>`;
+
+  function save(href, name){
+    const link = document.createElement('a');
+    link.href = href; link.download = name; link.rel = 'noopener';
+    document.body.appendChild(link); link.click(); link.remove();
+  }
+
+  /** The invoice as its customer reads it. Where the viewer cannot open, its PDF does. */
+  async function openDocument(ctx, record){
+    const id = stored(record), pdf = api().invoices.pdfUrl(ctx.orgId, id);
+    try { if (!window.FMDocViewer) await core.library('doc-viewer/firstmate-doc-viewer.js'); } catch (_) { /* the PDF below */ }
+    if (!window.FMDocViewer?.open) { window.open(pdf, '_blank', 'noopener'); return; }
+    const state = core.stateOf(record);
+    const viewer = window.FMDocViewer.open({
+      orgId:ctx.orgId, title:core.recordTitle(record), subtitle:core.partyName(record), icon:'fa-file-invoice-dollar', status:{ key:record.state, label:state.label },
+      // Written from the invoice, so it is changed there and not here.
+      documentActions:{ edit:false, send:false, pdf:false, project:false, void:false },
+      actions:[{ id:'pdf', label:t('download', 'Download'), icon:'fa-download', href:pdf }],
+      load:async () => ({ document:obj((await api().invoices.document(ctx.orgId, id)).document) })
+    });
+    return viewer;
+  }
+
+  /** Taking money is one button, whichever ways this person and this record allow; the form shows those. */
+  const takePayment = (ctx, record, primary) => (ctx.canDo('charge', record) ? { id:'charge', label:t('take_payment', 'Take payment'), icon:'fa-credit-card', primary }
+    : { id:'record_payment', label:t('record_payment', 'Record payment'), icon:'fa-money-check-dollar', primary });
+
+  // ---- Invoice ---------------------------------------------------------------------------------------------
+
+  core.definePart('invoice', {
+    icon:'fa-file-invoice-dollar',
+    actions(record, ctx){
+      const late = record.state === 'overdue';
+      return need(ctx, record, [
+        { id:'send', label:t('send', 'Send'), icon:'fa-paper-plane', primary:record.state === 'draft' },
+        { id:'remind', label:t('remind', 'Remind'), icon:'fa-bell', primary:late },
+        takePayment(ctx, record, !late && record.state !== 'draft'),
+        { id:'edit', label:t('edit', 'Edit'), icon:'fa-pen' },
+        { id:'credit', label:t('credit_or_write_off', 'Credit or write off'), icon:'fa-tag' },
+        { id:'hold', label:t('hold_production', 'Hold production'), icon:'fa-hand' },
+        { id:'unhold', label:t('release_production', 'Release production'), icon:'fa-play' },
+        { id:'void', label:t('void', 'Void'), icon:'fa-ban', tone:'danger' }
+      ]);
+    },
+    body(detail, ctx){
+      const { record } = detail, hold = obj(obj(obj(ctx.data.get(sourceName(record))).invoice).production_hold);
+      return `${hold.enabled === true && !['paid', 'void'].includes(record.state) ? notice('fa-hand', t('on_hold', 'Production is on hold'), hold.note) : ''}${ctx.canDo('download', record) ? documentRow([t('type_invoice', 'Invoice'), clean(record.number)].filter(Boolean).join(' ')) : ''}`;
+    },
+    mount:follow,
+    async run(action, { record }, ctx, anchor){
+      const id = stored(record);
+      if (action === 'document') return openDocument(ctx, record);
+      if (action === 'download') return save(api().invoices.pdfUrl(ctx.orgId, id), `${clean(record.number) || 'invoice'}.pdf`);
+      if (action === 'void') return ask(ctx, anchor, t('void_invoice_ask', 'Void this invoice?'), t('void', 'Void'), () => api().invoices.voidInvoice(ctx.orgId, id, {}), t('invoice_voided', 'Invoice voided'));
+      if (action === 'unhold') return write(ctx, () => api().invoices.setProductionHold(ctx.orgId, id, { enabled:false }), t('production_released', 'Production released'));
+      if (action === 'hold') {
+        const held = await ui.form(anchor, { title:t('hold_production_until_paid', 'Hold production until it is paid'), submitLabel:t('hold', 'Hold'), fields:[{ id:'note', label:t('memo', 'Note') }],
+          submit:(values) => api().invoices.setProductionHold(ctx.orgId, id, { enabled:true, ...(values.note ? { note:values.note } : {}) }) });
+        if (held) core.changed();
+        return;
+      }
+      const form = { edit:'invoice', charge:'payment', record_payment:'payment' }[action] || action;
+      ctx.openNew(form, { record_id:record.id, record });
+    }
+  });
+
+  // ---- Scheduled payment -----------------------------------------------------------------------------------
+
+  core.definePart('scheduled', {
+    icon:'fa-calendar-day',
+    actions:(record, ctx) => need(ctx, record, [
+      { id:'invoice', label:t('invoice_it', 'Invoice'), icon:'fa-file-invoice-dollar', primary:true },
+      takePayment(ctx, record, !ctx.canDo('invoice', record)),
+      { id:'edit', label:t('payment_schedule', 'Payment schedule'), icon:'fa-calendar-days' }
+    ]),
+    run(action, { record }, ctx){
+      ctx.openNew({ edit:'schedule', charge:'payment', record_payment:'payment' }[action] || action, { record_id:record.id, record });
+    }
+  });
+
+  // ---- Payment, refund, credit -----------------------------------------------------------------------------
+
+  // Undoing a payment or a credit is for whoever may give money back.
+  core.definePart('payment', {
+    icon:'fa-arrow-down',
+    allocationsTitle:() => t('applied_to', 'Applied to'),
+    actions:(record, ctx) => need(ctx, record, [
+      { id:'clear', label:t('mark_cleared', 'Mark cleared'), icon:'fa-check', primary:true },
+      { id:'refund', label:t('refund', 'Refund'), icon:'fa-rotate-left' },
+      { id:'apply', label:t('apply', 'Apply'), icon:'fa-arrow-right-arrow-left' },
+      { id:'unclear', label:t('mark_not_cleared', 'Mark not cleared'), icon:'fa-xmark' },
+      ctx.can('record.refund') && { id:'void', label:t('void', 'Void'), icon:'fa-ban', tone:'danger' }
+    ]),
+    facts:({ record }, _ctx, markup) => [markup.fact(t('check_number', 'Check number'), record.method === 'check' ? clean(record.number) : '')],
+    body:({ record }, ctx) => (['failed', 'void'].includes(record.state) ? '' : documentRow(t('type_receipt', 'Receipt'), { icon:'fa-receipt', href:api().payments.receiptPdfUrl(ctx.orgId, stored(record)) })),
+    async run(action, { record }, ctx, anchor){
+      const id = stored(record);
+      if (action === 'clear') return write(ctx, () => api().payments.clear(ctx.orgId, id, {}), t('payment_cleared', 'Marked cleared'));
+      if (action === 'unclear') return write(ctx, () => api().payments.unclear(ctx.orgId, id), t('payment_uncleared', 'Marked not cleared'));
+      if (action === 'void') return ask(ctx, anchor, t('void_payment_ask', 'Void this payment? What it paid is owed again.'), t('void', 'Void'), () => api().payments.voidPayment(ctx.orgId, id), t('payment_voided', 'Payment voided'));
+      ctx.openNew(action, { record_id:record.id, record });
+    }
+  });
+
+  core.definePart('refund', { icon:'fa-rotate-left', allocationsTitle:() => t('refund_of', 'Refund of'), actions:() => [], run(){} });
+
+  core.definePart('credit', {
+    icon:'fa-tag',
+    allocationsTitle:() => t('applied_to', 'Applied to'),
+    actions:(record, ctx) => need(ctx, record, [
+      { id:'apply', label:t('apply', 'Apply'), icon:'fa-arrow-right-arrow-left', primary:record.state === 'open' },
+      ctx.can('record.refund') && { id:'void', label:t('void', 'Void'), icon:'fa-ban', tone:'danger' }
+    ]),
+    run(action, { record }, ctx, anchor){
+      if (action === 'void') return ask(ctx, anchor, t('void_credit_ask', 'Void this credit? The invoice owes it again.'), t('void', 'Void'), () => api().credits.voidCredit(ctx.orgId, stored(record)), t('credit_voided', 'Credit voided'));
+      ctx.openNew(action, { record_id:record.id, record });
+    }
+  });
+
+  // ---- Payout ----------------------------------------------------------------------------------------------
+
+  const payoutOf = (detail, ctx) => ({ ...obj(obj(ctx.data.get(sourceName(detail.record))).payout), ...obj(detail.payout) });
+  core.definePart('payout', {
+    icon:'fa-building-columns',
+    lines:false,
+    title:(record) => clean(record.title) || t('type_payout', 'Payout'),
+    allocationsTitle:() => t('payments_in_it', 'Payments in it'),
+    actions:() => [],
+    facts(detail, ctx, markup){
+      const own = payoutOf(detail, ctx), { currency } = detail.record, expected = clean(own.expected_on || own.expected_arrival_at).slice(0, 10);
+      return [
+        own.gross_cents !== undefined ? markup.fact(t('payments_total', 'Payments'), money(own.gross_cents, currency)) : '',
+        clean(own.fee_cents) ? markup.fact(t('fees', 'Fees'), num(own.fee_cents) ? core.minus(own.fee_cents, currency) : money(0, currency)) : '',
+        markup.fact(t('bank', 'Bank'), clean(own.bank)),
+        detail.record.state === 'on_the_way' && expected ? markup.fact(t('expected', 'Expected'), dateLabel(expected)) : ''
+      ];
+    },
+    /** Whether the bank got what its payments come to, when the server has checked. */
+    body(detail, ctx){
+      const own = payoutOf(detail, ctx);
+      if (own.matches === true) return ui.status({ label:t('payout_matches', 'Matches its payments'), tone:'ok' });
+      return own.matches === false ? notice('fa-triangle-exclamation', num(own.difference_cents) ? t('payout_off', 'Off by {amount}', { amount:money(Math.abs(num(own.difference_cents)), detail.record.currency) }) : t('payout_not_matched', 'Does not match its payments')) : '';
+    },
+    mount:follow,
+    run(){}
+  });
+
+  // ---- Dispute ---------------------------------------------------------------------------------------------
+
+  const ANSWER = {
+    draft:() => ({ label:t('answer_draft', 'Not sent'), tone:'warn' }), submitted:() => ({ label:t('answer_submitted', 'Being filed'), tone:'info', tooltip:t('answer_submitted_tip', 'FirstMate files your answer with the bank. You can change it until then.') }),
+    returned:() => ({ label:t('answer_returned', 'Sent back'), tone:'danger' }), filed:() => ({ label:t('answer_filed', 'Filed with the bank'), tone:'ok' })
+  };
+  const disputeOf = (detail, ctx) => ({ ...obj(obj(ctx.data.get(sourceName(detail.record))).dispute), ...obj(detail.dispute) });
+  core.definePart('dispute', {
+    icon:'fa-scale-balanced',
+    lines:false,
+    title:(record) => clean(record.title) || t('type_dispute', 'Dispute'),
+    allocationsTitle:() => t('disputed_payment', 'Disputed payment'),
+    actions:(record, ctx) => need(ctx, record, [{ id:'respond', label:record.state === 'needs_response' ? t('respond', 'Respond') : t('change_answer', 'Change answer'), icon:'fa-reply', primary:record.state === 'needs_response' }]),
+    facts(detail, ctx, markup){
+      const own = disputeOf(detail, ctx);
+      return [
+        markup.fact(t('reason', 'Reason'), clean(own.reason).replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase())),
+        markup.fact(t('method_card', 'Card'), clean(own.card_last4) ? `\u2022\u2022\u2022\u2022 ${own.card_last4}` : '')
+      ];
+    },
+    body(detail, ctx, markup){
+      const { record } = detail, response = obj(disputeOf(detail, ctx).response), state = ANSWER[clean(response.status)]?.();
+      if (!state) return '';
+      const files = arr(response.attachments).map((file) => ({ id:file.media_id, name:clean(file.file_name) || clean(file.label), content_type:'', url:api().disputes.evidenceUrl(ctx.orgId, stored(record), file.media_id) }));
+      return markup.section('answer', t('your_answer', 'Your answer'), `<div class="fmf-answer">${ui.status(state)}
+        ${clean(response.staff_note) ? `<p class="note">${esc(response.staff_note)}</p>` : ''}
+        <p>${esc(response.decision === 'accept' ? t('accepted_it', 'Accepted') : clean(response.summary) || t('contested_it', 'Contested'))}</p>${markup.files(files)}</div>`);
+    },
+    mount:follow,
+    run(action, { record }, ctx){ ctx.openNew('respond', { record_id:record.id, record }); }
+  });
+})();

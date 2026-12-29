@@ -45,6 +45,11 @@
     'record.apply':{ all:[WRITE], operation:'payments.payment.reallocate' },
     'record.pay':{ all:[WRITE], operation:'payments.payable.pay' },
     'record.review':{ all:[WRITE], operation:'payments.receipt.apply' },
+    'record.take_back':{ all:[WRITE], operation:'payments.payable.payment.void' },
+    'record.reimburse_approve':{ all:[WRITE], operation:'payments.reimbursement.act' },
+    'record.reimburse_ask':{ all:[WRITE], operation:'payments.reimbursement.act' },
+    'record.reimburse_decline':{ all:[WRITE], operation:'payments.reimbursement.act' },
+    'record.reimburse_paid':{ all:[WRITE], operation:'payments.reimbursement.act' },
     'record.move':{ all:[WRITE], operation:'financials.record.move' },
     // Paying someone back is decided by a person: the assistant shows the receipt and has no action for it.
     'record.reimburse_approve':{ all:[WRITE] },
@@ -54,10 +59,14 @@
     'record.credit':{ all:[GIVE_BACK], operation:'payments.credit.create' },
     'record.void':{ all:[WRITE], operation:'financials.record.void' },
     'record.respond':{ all:[COMPANY, PROCESSING], operation:'payments.dispute.respond' },
+    'record.hold':{ all:[WRITE], operation:'payments.invoice.hold' },
+    'record.unhold':{ all:[WRITE], operation:'payments.invoice.hold' },
+    'record.unclear':{ all:[WRITE], operation:'payments.payment.clear' },
     'record.quickbooks_retry':{ all:[COMPANY, QUICKBOOKS], operation:'quickbooks.sync.retry' },
     'record.download':{ all:[READ], operation:'financials.record.document' },
     'remind.all':{ all:[WRITE], operation:'payments.invoice.remind' },
-    'invoice.all':{ all:[WRITE], operation:'payments.invoice.create' }
+    'invoice.all':{ all:[WRITE], operation:'payments.invoice.create' },
+    'accept.all':{ all:[WRITE], operation:'payments.receipt.apply' }
   };
   const flagHolds = Object.fromEntries([PROCESSING, QUICKBOOKS].map((key) => [key, () => feature(key.slice(5))]));
 
@@ -119,9 +128,12 @@
     dispute:{ icon:'fa-scale-balanced', file:'in', word:() => t('type_dispute', 'Dispute') },
     bill:{ icon:'fa-file-lines', file:'out', word:() => t('type_bill', 'Bill') },
     expense:{ icon:'fa-arrow-up', file:'out', word:() => t('type_expense', 'Expense') },
-    receipt:{ icon:'fa-receipt', file:'out', word:() => t('type_receipt', 'Receipt') }
+    // Beside its fields the picture is as large as there is room for (record.js).
+    receipt:{ icon:'fa-receipt', file:'out', wide:860, word:() => t('type_receipt', 'Receipt') }
   };
   const typeOf = (record) => clean(obj(record).type) || clean(typeof record === 'string' ? record : obj(record).id).split(':')[0];
+  /** 'invoice:inv_1' is inv_1 to the payments API. */
+  const storedId = (record) => clean(typeof record === 'string' ? record : obj(record).id).replace(/^[a-z]+:/, '');
   const typeWord = (type) => TYPES[type]?.word() || '';
 
   /* A state's word and colour. Colour means one thing: green is settled, amber needs doing soon, red is wrong or late,
@@ -162,17 +174,25 @@
   // ---- Parts and forms -------------------------------------------------------------------------------------
   /*
    * A record type's part (records-in.js, records-out.js): what its panel says and what can be done with it.
-   *   { icon, title(record), actions(record, ctx): [{ id, label, icon, tone, primary }], body(detail, ctx): html,
-   *     run(actionId, detail, ctx, anchor), mount?(host, detail, ctx): { destroy } }
+   *   { icon, title(record), actions(record, ctx): [{ id, label, icon, tone, primary }], body(detail, ctx, markup): html,
+   *     facts?(detail, ctx, markup): [markup.fact(…)], more label-and-value lines beside the date and method,
+   *     run(actionId, detail, ctx, anchor), mount?(host, detail, ctx, redraw): { destroy } }
    * A form (forms-in.js, forms-out.js):
    *   { title(params), icon, action, submitLabel(params), width, mount(body, ctx, params, panel): { submit(): result|null, dirty(), destroy() } }
    */
   const parts = new Map(), forms = new Map();
   const definePart = (type, part) => parts.set(type, part);
   const defineForm = (id, form) => forms.set(id, form);
-  const FORM_FILES = { invoice:'forms-in.js', payment:'forms-in.js', schedule:'forms-in.js', credit:'forms-in.js', refund:'forms-in.js', statement:'forms-in.js', remind:'forms-in.js', invoice_many:'forms-in.js', bill:'forms-out.js', expense:'forms-out.js', receipt:'forms-out.js', pay_bill:'forms-out.js' };
-  async function partOf(type){ if (!parts.has(type)) await core.load(TYPES[type]?.file === 'out' ? 'records-out.js' : 'records-in.js'); return parts.get(type) || null; }
-  async function formOf(id){ if (!forms.has(id) && FORM_FILES[id]) await core.load(FORM_FILES[id]); return forms.get(id) || null; }
+  /** A read only some parts and forms need: `read({ orgId, args })`, watched and asked by name like the others. */
+  const defineResource = (name, read) => { RESOURCES[name] = read; };
+  /** A shared library one form needs, loaded when it is first opened: core.library('payment-intake/payment-intake.js'). */
+  const library = (path) => core.loadFile(new URL(`../../${path}`, SRC).href);
+  const FORM_FILES = { invoice:'forms-in.js', payment:'forms-in.js', schedule:'forms-in.js', credit:'forms-in.js', refund:'forms-in.js', statement:'forms-in.js', send:'forms-in.js', apply:'forms-in.js', respond:'forms-in.js', remind:'forms-in.js', invoice_many:'forms-in.js', bill:'forms-out.js', expense:'forms-out.js', receipt:'forms-out.js', receipt_many:'forms-out.js', pay_bill:'forms-out.js' };
+  /* What a file stands on, asked for with it: they meet when something is mounted, so the order they arrive in is free. */
+  const WITH = { 'records-out.js':['fields.js', 'picture.js'], 'forms-in.js':['fields.js'], 'forms-out.js':['fields.js', 'picture.js', 'records-out.js'] };
+  const loadWith = (file) => Promise.all([...(WITH[file] || []), file].map((one) => core.load(one)));
+  async function partOf(type){ if (!parts.has(type)) await loadWith(TYPES[type]?.file === 'out' ? 'records-out.js' : 'records-in.js'); return parts.get(type) || null; }
+  async function formOf(id){ if (!forms.has(id) && FORM_FILES[id]) await loadWith(FORM_FILES[id]); return forms.get(id) || null; }
 
   /** The choices a collection has, in order, without those the company does not use. */
   function choicesOf(views, collection, used){
@@ -202,7 +222,8 @@
     context:(ctx) => ({
       get projectId(){ return clean(ctx.scope.project_id); },
       openRecord(id, params = {}){ if (ctx.routed) ctx.go({ record:id, params }); else void showRecord(ctx, id, params); },
-      openNew(id, params = {}){ if (ctx.routed) ctx.go({ form:id, params }); else void showForm(ctx, id, params); },
+      // `pressed`: someone asked for it just now, not a page that was opened again. The receipt form's camera opens on that.
+      openNew(id, given = {}){ const params = { ...given, pressed:true }; if (ctx.routed) ctx.go({ form:id, params }); else void showForm(ctx, id, params); },
       /** Runs one of a record's actions from a row or the panel. `detail` is optional: a row has only the record. */
       async act(id, record, anchor, detail = null){
         const part = await partOf(typeOf(record));
@@ -221,8 +242,8 @@
 
   Object.assign(core, S, { choicesOf, choiceStrip,
     t:core.t, store:core.store, perform:core.perform, REV,
-    ACTIONS, TYPES, STATES, queryName, typeOf, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
-    definePart, defineForm, partOf, formOf, showRecord, showForm, changed, create:undefined
+    ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
+    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, changed, create:undefined
   });
   window.FirstMateFinance = core;
 })();
