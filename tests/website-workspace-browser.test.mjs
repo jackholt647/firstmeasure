@@ -179,3 +179,25 @@ test('on a phone a page opens with its row, its sections and its tray', async ()
     await shot('phone');
   });
 });
+
+test('something added keeps its size at every width, however tall a section has grown, and never lands on what is there', async () => {
+  for (const viewport of [{ width: 1500, height: 900 }, { width: 390, height: 844 }]) await withSite({ viewport }, async (page, { open, shot }) => {
+    await open('site_1', 'pg_home');
+    // The first section has grown, as one does around a long form.
+    const hero = await page.evaluate(() => window.__server.definitions.pg_home.root.children[0].id);
+    await page.addStyleTag({ content: `.fmde-stage [data-node-id="${hero}"]{min-height:1100px!important}` });
+    for (let n = 1; n <= 3; n += 1) {
+      const tile = page.locator('[data-ch-widget-item][title="Lead form"]').first();
+      const sheet = page.locator('.fmde-insp-closable [aria-label="Close"]').first();
+      if (viewport.width < 900 && await sheet.isVisible()) await sheet.click();
+      if (!await tile.isVisible()) await page.locator('[data-ch-tab="widgets"]').first().click();
+      await tile.click();
+      await until(page, (count) => JSON.stringify(window.__server.definitions.pg_home).split('"web.lead_form@').length - 1 >= count, n);
+    }
+    const forms = await page.evaluate(() => { const out = [], walk = (node, top) => { if (String(node.props?.widget).startsWith('web.lead_form')) out.push({ w: node.frame.w, section: top }); (node.children || []).forEach((child) => walk(child, top || child.id)); }; walk(window.__server.definitions.pg_home.root, ''); return out; });
+    assert.equal(new Set(forms.map((form) => form.w)).size, 1, `one size at ${viewport.width}: ${JSON.stringify(forms)}`);
+    assert.ok(forms[0].w >= 300, `readable on a desktop: ${forms[0].w}`);
+    assert.equal(new Set(forms.map((form) => form.section)).size, 3, 'a full section is left as it was');
+    await shot(`added-${viewport.width}`);
+  });
+});

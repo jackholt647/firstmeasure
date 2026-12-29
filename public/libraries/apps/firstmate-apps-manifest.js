@@ -237,7 +237,7 @@
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('documents/template-editor.js', '20261229-gp746i'),
         versionedBundle('documents/document-editor.js', '20261229-gp746b'),
-        versionedBundle('documents/project.js', '20261229-gp746j')
+        versionedBundle('documents/project.js', '20261229-gp746k')
       ]
     },
     {
@@ -280,7 +280,7 @@
         versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'),
         versionedBundle('documents/template-editor.js', '20261229-gp746i'),
         versionedBundle('documents/document-editor.js', '20261229-gp746b'),
-        versionedBundle('documents/studio.js', '20261229-gp746h')
+        versionedBundle('documents/studio.js', '20261229-gp746k')
       ]
     },
     {
@@ -301,7 +301,7 @@
         versionedBundle('../portal-widgets/firstmate-portal-widgets.js', '20261101-prod-sync'),
         versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746j'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746i'),
-        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261229-gp746i'),
+        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261229-gp746k'),
         versionedBundle('settings/domains.js', '20261229-gp746h'),
         versionedBundle('web-editor/app.js', '20261229-gp746i')
       ]
