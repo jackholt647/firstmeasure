@@ -1626,7 +1626,7 @@
       .fma-page-hi{margin-top:auto;padding:0 8px 14px;text-align:center;font-size:28px;line-height:1.25;font-weight:700;letter-spacing:-.02em;color:var(--fm-text,#101828);animation:fmaRise .4s cubic-bezier(.2,.8,.25,1) both;}
       .fma-page-starters{display:grid;grid-template-rows:0fr;margin-bottom:-7px;opacity:0;visibility:hidden;transition:grid-template-rows .3s cubic-bezier(.2,.8,.25,1),margin-bottom .3s cubic-bezier(.2,.8,.25,1),opacity .18s ease,visibility 0s .3s;}
       .fma-page-starters>.fma-actions{min-height:0;overflow:hidden;max-width:none;justify-content:center;gap:8px;margin:0;padding:0 2px;}
-      .fma-page .fma-drawer[data-fma-opener-shown] .fma-page-starters{grid-template-rows:1fr;margin-bottom:0;opacity:1;visibility:visible;transition-delay:0s;}
+      .fma-page .fma-drawer[data-fma-opener-shown] .fma-page-starters[data-ready]{grid-template-rows:1fr;margin-bottom:0;opacity:1;visibility:visible;transition-delay:0s;}
       .fma-page .fma-drawer[data-fma-opener-shown] .fma-page-starters>.fma-actions{padding-block:9px 3px;}
       /* What is shown comes in from its own side and leaves the same way. */
       .fma-page .fma-ws>.fma-ws-content{transition:opacity .28s ease .08s,transform var(--fma-page-ease);}
@@ -1650,7 +1650,7 @@
       .fma-page .fma-large-dialog[data-window-narrow=true] .fma-drawer.fma-in-large .fma-msgs{padding:12px 14px;}
       .fma-page>.fma-page-scrim{position:absolute;inset:0;z-index:3;background:rgba(15,23,42,.18);opacity:0;visibility:hidden;transition:opacity .24s ease,visibility 0s .24s;}
       .fma-page[data-sidebar=true]>.fma-page-scrim{opacity:1;visibility:visible;transition-delay:0s;}
-      .fma-page>.fma-sidebar{display:flex;position:absolute;inset:0 auto 0 0;z-index:4;width:min(84%,320px);visibility:hidden;transform:translateX(-102%);transition:transform .3s cubic-bezier(.2,.8,.25,1),visibility 0s .3s;background:var(--fm-surface,#fff);border-right:1px solid var(--fm-border,#e4e7ec);}
+      .fma-page>.fma-sidebar{display:flex;position:absolute;inset:0 auto 0 0;z-index:4;width:min(84%,320px);visibility:hidden;transform:translateX(-102%);transition:transform .3s cubic-bezier(.2,.8,.25,1),visibility 0s .3s;background:var(--fm-surface,#fff);border-right:1px solid var(--fm-border,#e4e7ec);color:var(--fm-text,#101828);}
       .fma-page[data-sidebar=true]>.fma-sidebar{transform:none;visibility:visible;transition-delay:0s;box-shadow:12px 0 28px #10182824;}
       .fma-page-tabs{display:flex;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:none;}
       .fma-page-tabs::-webkit-scrollbar{display:none;}
@@ -1966,7 +1966,7 @@
     });
     state.built = true;
     syncLayout();
-    if (surface.page) { buildLarge(); patchOpenerReplies(); }
+    if (surface.page) { buildLarge(); patchOpenerReplies(); setTimeout(patchOpenerReplies, 4100); }
   }
 
   // ── Layout: dashboard split ──────────────────────────────────────────────
@@ -2313,6 +2313,8 @@
   // The tab's suggested questions (guided_tab_faqs, FirstMateGuides.attachAssistant): docked beside an app or inside a
   // window's tab, the greeting offers those (GP-513), asked first, a tour replay last; without any, the fixed ones.
   const OPENER_MAX = 4;
+  // A page's own questions may still be on their way: nothing is offered until then, instead of others that change under the finger.
+  const pageStartersBy = Date.now() + 4000;
   function dockedBesideApp(){ return !!surface.page || dockedInWindow() || !!els?.drawer?.classList?.contains('fma-docked'); }
   function openerQuestions(){
     const fromTab = dockedBesideApp() ? array(tabQuestions?.current?.()?.questions) : [];
@@ -2321,6 +2323,7 @@
       return [...fromTab].sort((a, b) => Number(a.action === 'play') - Number(b.action === 'play')).slice(0, OPENER_MAX)
         .map((question) => ({ label: text(question.text), faq: clean(question.id), play: question.action === 'play' })).filter((entry) => entry.label);
     }
+    if (surface.page && Date.now() < pageStartersBy) return [];
     return (projectSurface() ? ['What needs attention in this project?', 'Review this project’s scope, progress and blockers.', 'Summarize recent project activity and suggest next steps.'] : OPENER_QUESTIONS).map((label) => ({ label }));
   }
   function openerRepliesHtml(){
@@ -2332,7 +2335,7 @@
   function patchOpenerReplies(){
     if (els?.starters) {
       const html = openerRepliesHtml();
-      if (els.starters.dataset.fmaShown !== html) { els.starters.firstElementChild.innerHTML = html; els.starters.dataset.fmaShown = html; }
+      if (els.starters.dataset.fmaShown !== html) { els.starters.firstElementChild.innerHTML = html; els.starters.dataset.fmaShown = html; els.starters.toggleAttribute('data-ready', !!html); }
       return;
     }
     const replies = els?.msgs?.querySelector('.fma-opener-replies');

@@ -749,6 +749,10 @@ workflow, gets most of the page. Each of the two keeps the width the person drag
 `newConversation()` (false while a reply is being written: mount another surface, the reply finishes in its own
 conversation), `toggleConversations()` and `focusInput()`. `tests/assistant-page-browser.test.mjs`.
 
+What it says there is `assistant/page-view.ts`. The widgets the person may be shown are in its prompt (`widgetMenu` in
+`agents/platform_tools.ts`, read from the catalog and filtered by access each turn), so it shows the real one at once: a
+new widget with the `assistant` surface is offered by itself. Never list widgets there by hand.
+
 ## Suggested replies on every question (GP-553)
 
 Every agent's conversation with a person can offer answers to tap. The runtime (`agents/runtime.ts`) gives each thread turn with a signed-in person the shared `suggest_replies` tool and its rule (`agents/reply-options.ts`), whatever the agent's own tools, `platformTools` or `allowTool` say: when a reply asks the person to choose between a few answers, the agent calls it with 2 to 4 of them. It pushes the one `reply_options` render (GP-310) that agentic flows (`agentic_flow_reply_options`) and canned answers push with `replyOptions`, and the chat draws it as chips above the composer. Turns whose reply is posted as plain text (team channels, a personal agent's scheduled run) pass `suggestedReplies: false`. Run `tests/suggested-replies.test.ts` for changes here.
