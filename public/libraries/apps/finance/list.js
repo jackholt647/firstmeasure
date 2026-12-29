@@ -45,10 +45,9 @@
 
   /** What an outgoing amount looks like where both directions are listed: with a minus, never in red. */
   const signed = (record, cents) => (record.direction === 'out' && cents ? core.minus(cents, record.currency) : money(cents, record.currency));
-  const QUICK = ['remind', 'invoice', 'review', 'pay', 'respond', 'quickbooks_retry', 'send'];
   const QUICK_WORDS = {
     remind:['fa-bell', () => t('remind', 'Remind')], invoice:['fa-file-invoice-dollar', () => t('invoice', 'Invoice')], review:['fa-check', () => t('review', 'Review')], pay:['fa-money-check-dollar', () => t('record_payment', 'Record payment')],
-    respond:['fa-reply', () => t('respond', 'Respond')], quickbooks_retry:['fa-rotate', () => t('send_again', 'Send again')], send:['fa-paper-plane', () => t('send', 'Send')]
+    apply:['fa-arrow-right-arrow-left', () => t('apply', 'Apply')], respond:['fa-reply', () => t('respond', 'Respond')], quickbooks_retry:['fa-rotate', () => t('send_again', 'Send again')], send:['fa-paper-plane', () => t('send', 'Send')]
   };
 
   const left = new Map();
@@ -100,10 +99,12 @@
       const mine = (record) => both && record.direction !== 'out';
       const named = (record) => (mine(record) ? core.recordTitle(record) : core.recordName(record));
       const under = (record) => (!mine(record) ? core.recordUnder(record) : core.recordTitle(record) !== typed(record) ? typed(record) : record.method ? core.methodWord(record.method) : '');
+      // An item has no columns to say it: when it is due while something is open on it, else the day it was.
+      const dayOf = (record) => (record.due_date && (num(record.open_cents) || !record.date) ? t('due_on', 'Due {date}', { date:dateNear(record.due_date) }) : record.date ? dateNear(record.date) : '');
       const cardState = (record) => `<small class="fmf-card-state">${core.stateMark(record)}</small>`;
       return [
-        { id:'name', lead:true, sortable:true, min:190, label:collection === 'finance.out' ? t('col_who_out', 'Vendor') : both ? t('col_what', 'What') : t('col_who', 'Customer'), value:named,
-          render:(record, { card }) => ui.name(named(record), esc([under(record), card && company ? clean(obj(record.project).title) : ''].filter(Boolean).join(' \u00b7 ')), core.recordMark(record)) },
+        { id:'name', lead:true, sortable:true, min:190, label:collection === 'finance.out' ? t('col_who_out', 'Vendor') : both || !arr(obj(choice()).columns).some((column) => column.id === 'project') ? t('col_what', 'What') : t('col_who', 'Customer'), value:named,
+          render:(record, { card }) => ui.name(named(record), esc([card ? dayOf(record) : '', under(record), card && company ? clean(obj(record.project).title) : ''].filter(Boolean).join(' \u00b7 ')), core.recordMark(record)) },
         ...(company ? [{ id:'project', label:t('col_project', 'Project'), hideEmpty:true, value:(record) => clean(obj(record.project).title) }] : []),
         { id:'date', label:t('col_date', 'Date'), sortable:true, min:84, width:'92px', value:(record) => clean(record.date), render:(record) => esc(record.date ? dateNear(record.date) : '') },
         { id:'due', label:t('col_due', 'Due'), sortable:true, hideEmpty:true, min:84, width:'92px', value:(record) => clean(record.due_date), render:(record) => (record.due_date ? `<span class="${record.state === 'overdue' ? 'fms-neg' : ''}">${esc(dateNear(record.due_date))}</span>` : '') },
@@ -117,7 +118,8 @@
         { id:'act', label:'', min:116, width:'116px', cls:'fmf-c-act', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
       ];
     }
-    const quickOf = (record) => QUICK.find((id) => ctx.canDo(id, record)) || '';
+    /** The one thing a record waits for, as the server says it, when this person may do it. */
+    const quickOf = (record) => (QUICK_WORDS[record.next] && ctx.canDo(record.next, record) ? record.next : '');
     function quickbooksMark(record){
       const sync = record.quickbooks;
       if (!sync) return '';
@@ -157,12 +159,18 @@
         sort:sortNow(), presorted:true, onSort(sort){ place.sort = sort; place.pages = 1; keep(); draw(); }, selected, onOpen:(record) => ctx.openRecord(record.id, { record }),
         rowClass:(record) => (['void', 'refunded', 'lost'].includes(record.state) ? 'fmf-gone' : ''), cardWidth:560,
         groups:byMonth ? [...new Set(rows.map((record) => clean(record.date).slice(0, 7)))].map((month) => ({ id:month, label:month ? monthLabel(`${month}-15`) : t('no_date', 'No date') })) : null, groupOf:byMonth ? (record) => clean(record.date).slice(0, 7) : null,
-        empty:{ icon:place.q || place.period ? 'fa-magnifying-glass' : 'fa-check', title:place.q || place.period ? t('nothing_found', 'Nothing found') : t('nothing_here', 'Nothing here') }
+        totalLabel:t('total', 'Total'),
+        empty:{ icon:place.q || place.period ? 'fa-magnifying-glass' : 'fa-check', title:place.q || place.period ? t('nothing_found', 'Nothing found') : t('nothing_here', 'Nothing here'), action:place.q || place.period ? '' : startHtml() }
       };
       if (grid) grid.update(next); else grid = window.FirstMateDataGrid.create(rowsHost, next);
       ctx.changed();
     }
 
+    /** What puts the first record on a list that has none. */
+    function startHtml(){
+      const id = collection === 'finance.out' ? 'receipt' : 'invoice';
+      return ctx.can(`new.${id}`) ? ui.button({ label:id === 'receipt' ? t('start_receipt', 'Add a receipt') : t('start_invoice', 'Send an invoice'), icon:id === 'receipt' ? 'fa-receipt' : 'fa-file-invoice-dollar', attrs:`data-start-with="${id}"` }) : '';
+    }
     function choose(id){ if (id === obj(choice()).id) return; Object.assign(place, { list:id, sort:null, pages:1 }); keep(false); draw(); rowsHost.scrollTop = 0; }
     function onClick(event){
       const at = event.target;
@@ -178,6 +186,8 @@
       }
       if (at.closest('[data-find]')) { searching = true; drawTools(); tools.querySelector('[data-search]').focus(); return; }
       if (at.closest('[data-bulk]')) { ctx.openNew(BULK[choice().action].form, { filters:obj(choice().filters) }); return; }
+      const first = at.closest('[data-start-with]');
+      if (first) { ctx.openNew(first.dataset.startWith); return; }
       const quick = at.closest('[data-row-act]');
       if (quick) { const record = arr(kept?.records).find((one) => one.id === quick.closest('[data-dg-row]')?.dataset.dgRow); if (record) void ctx.act(quick.dataset.rowAct, record, quick); return; }
       if (at.closest('[data-act="retry"]')) { rowsHost.replaceChildren(); void data.reload(['views', summaryName, ...(asked ? [asked] : [])]); }

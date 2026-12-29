@@ -48,7 +48,7 @@
     'record.pay':{ all:[WRITE], operation:'payments.bill.pay' },
     'record.review':{ all:[WRITE], operation:['receipts.receipt.update', 'receipts.receipt.categorize'] },
     'record.take_back':{ all:[WRITE], operation:'payments.bill.payment.undo' },
-    'record.move':{ all:[WRITE], operation:['receipts.receipt.assignProject', 'payments.expense.update', 'payments.bill.update'] },
+    'record.move':{ all:[WRITE], operation:['receipts.receipt.assignProject', 'payments.expense.update', 'payments.bill.update', 'payments.payment.move'] },
     // Paying someone back is decided by a person: the assistant shows the receipt and has no action for it.
     'record.reimburse_approve':{ all:[WRITE] },
     'record.reimburse_ask':{ all:[WRITE] },
@@ -60,7 +60,7 @@
     'record.respond':{ all:[COMPANY, PROCESSING], operation:'payments.dispute.respond' },
     'record.hold':{ all:[WRITE], operation:'payments.invoice.hold' },
     'record.unhold':{ all:[WRITE], operation:'payments.invoice.hold' },
-    'record.unclear':{ all:[WRITE], operation:'payments.payment.clear' },
+    'record.unclear':{ all:[WRITE], operation:'payments.payment.unclear' },
     'record.quickbooks_retry':{ all:[COMPANY, QUICKBOOKS], operation:'quickbooks.records.retry' },
     'record.download':{ all:[READ] },
     'remind.all':{ all:[WRITE], operation:'payments.invoices.remind' },
@@ -153,7 +153,8 @@
     if (obj(record).state === 'overdue' && late) return { tone, label:late === 1 ? t('late_one', '1 day late') : t('late_days', '{count} days late', { count:late }) };
     return { tone, label:word() };
   }
-  const stateMark = (record) => ui.status(stateOf(record));
+  /** The state, and a bell on what the customer was reminded of: its words say when. */
+  const stateMark = (record) => { const on = clean(record.reminded_on); return ui.status(stateOf(record)) + (on ? `<i class="fas fa-bell fmf-reminded${on === today() ? ' now' : ''}"${S.tip(on === today() ? t('reminded_today', 'Reminded today') : t('reminded_on', 'Reminded {date}', { date:S.dateNear(on) }))}></i>` : ''); };
   const METHODS = {
     card:() => t('method_card', 'Card'), ach:() => t('method_ach', 'Bank transfer'), bank:() => t('method_ach', 'Bank transfer'), check:() => t('method_check', 'Check'), cash:() => t('method_cash', 'Cash'),
     financing:() => t('method_financing', 'Financing'), wire:() => t('method_wire', 'Wire'), other:() => t('method_other', 'Other')

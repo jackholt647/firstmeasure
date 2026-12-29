@@ -18,6 +18,8 @@
  * - An invoice is overdue the day after its due date. A schedule amount has its own days of grace first.
  *
  * MONEY OUT
+ * - A list with things on it and no price anywhere is `unpriced`: the profit stands, but it is said beside it and there is
+ *   no margin.
  * - A cost is counted once however many papers describe it. A material list, its bill and its receipt are one purchase:
  *   the larger of the bills and the receipts filed on the list counts, not their sum. A receipt from a different
  *   supplier than the bills names is another purchase and is added. A bill and a receipt filed on no list are one
@@ -197,19 +199,23 @@ export function billBalance(bill: JsonObject, timeZone: string, today: string) {
 // ── What a job costs ─────────────────────────────────────────────────────────
 
 export type CostRow = { key: string; label: string; planned_cents: number; actual_cents: number | null; expected_cents: number };
+/** A kind of cost whose list has things on it and no price anywhere: what the job costs is then more than the figure says. */
+export type Unpriced = { key: string; label: string };
 /** `movements`: each cost on the day it was recorded. `spent`: the part of them that is money already gone without a bill to pay, on that day. */
-export type ProjectCosts = { rows: CostRow[]; expected_cents: number | null; to_date_cents: number | null; known: boolean; movements: Movement[]; spent: Movement[] };
+export type ProjectCosts = { unpriced: Unpriced[]; rows: CostRow[]; expected_cents: number | null; to_date_cents: number | null; known: boolean; movements: Movement[]; spent: Movement[] };
 
 const KIND_LABELS: Record<string, string> = { material: "Materials", labor: "Labor", equipment: "Equipment", commission: "Commission", other: "Other" };
 const KIND_OF: Record<string, string> = {
-  material: "material", materials: "material", material_order: "material", supplier: "material", labor: "labor", crew: "labor", payroll: "labor", subcontractor: "labor", contractor: "labor",
+  material: "material", materials: "material", material_order: "material", supplier: "material", labor: "labor", crew: "labor", payroll: "labor", subcontractor: "labor", subcontractors: "labor", contractor: "labor",
   equipment: "equipment", rental: "equipment", commission: "commission"
 };
 const CATEGORY = "expense_category:";
-/** The cost row a category, a bill's kind or a list's type belongs to; an organization's own category is its own row. */
+const NO_ROW = new Set(["other", "reimbursement"]);
+/** The cost row a category, a bill's kind or a list's type belongs to; a category that is none of the kinds a job is planned in (permits, one the organization made) is its own row. */
 export function costKind(value: unknown, money: Pick<ProjectMoney, "categories">) {
   const id = text(value).toLowerCase(), own = money.categories.find((category) => category.id === text(value) && !category.built_in);
-  return own ? own.id : KIND_OF[id] || "other";
+  if (own) return own.id;
+  return KIND_OF[id] || (!NO_ROW.has(id) && money.categories.some((category) => category.id === id) ? id : "other");
 }
 export function costLabel(kind: string, money: Pick<ProjectMoney, "categories">) {
   const named = { material: "material_order", labor: "labor", other: "other" }[kind] ?? kind;
@@ -232,7 +238,8 @@ const differs = (a: string, b: string) => !!text(a) && !!text(b) && words(a)[0] 
 
 /** `record_id`: the bill, receipt or expense in the record list (records.ts); "" for a list, which is none. */
 type Paper = { record_id: string; type: "bill" | "receipt"; vendor: string; label: string; cents: number; day: string; kind: string; lists: string[]; own_money?: boolean };
-type Line = { key: string; record_id: string; label: string; kind: string; planned: number; typed: number | null; paid: number; day: string };
+/** `items`: how many things are on the list, priced or not. */
+type Line = { key: string; record_id: string; label: string; kind: string; items: number; planned: number; typed: number | null; paid: number; day: string };
 
 const CLEAR_KINDS = new Set(["material", "labor", "equipment"]);
 /** Where a bill or receipt counts: the lists it was filed on that are of its own kind, and what kind that is. `own` is "" when it does not say. */
@@ -277,11 +284,11 @@ function costLines(money: ProjectMoney): Line[] {
     ...money.lists.filter((list) => text(list.status) !== "archived").map((list): Line => {
       const key = `scope_resource_list:${text(list.id)}`, kind = ["labor", "equipment"].includes(text(list.resource_type).toLowerCase()) ? text(list.resource_type).toLowerCase() : "material";
       const ordered = sum(money.orders.filter((order) => text(order.material_list_id) === text(list.id) && !/cancel|void/.test(text(order.status))), (order) => cents(order.paid_cents));
-      return { key, record_id: "", label: text(list.title), kind, planned: cents(list.planned_cents), typed: typed.get(key) ?? null, paid: kind === "labor" ? 0 : Math.max(cents(list.paid_cents), ordered), day: day(list) };
+      return { key, record_id: "", label: text(list.title), kind, items: Number(list.items) || 0, planned: cents(list.planned_cents), typed: typed.get(key) ?? null, paid: kind === "labor" ? 0 : Math.max(cents(list.paid_cents), ordered), day: day(list) };
     }),
     ...money.expenses.filter((expense) => !["archived", "void"].includes(text(expense.status)) && !listExpenses(money).has(expenseKey(expense))).map((expense): Line => {
       const key = expenseKey(expense);
-      return { key, record_id: `expense:${text(expense.id)}`, label: text(object(expense.vendor).name) || text(expense.title), kind: costKind(expense.category || expense.resource_type, money), planned: cents(expense.projected_cents), typed: typed.has(key) ? typed.get(key)! : expense.actual_override_cents == null ? null : cents(expense.actual_override_cents), paid: 0, day: day(expense) };
+      return { key, record_id: `expense:${text(expense.id)}`, label: text(object(expense.vendor).name) || text(expense.title), kind: costKind(expense.category || expense.resource_type, money), items: 0, planned: cents(expense.projected_cents), typed: typed.has(key) ? typed.get(key)! : expense.actual_override_cents == null ? null : cents(expense.actual_override_cents), paid: 0, day: day(expense) };
     })
   ];
 }
@@ -301,6 +308,7 @@ export function projectCosts(money: ProjectMoney): ProjectCosts {
   return remember(money, "costs", () => {
     const closed = money.project?.open === false, lines = costLines(money), papers = costPapers(money), movements: Movement[] = [], spent: Movement[] = [];
     const rows = new Map<string, { planned: number; recorded: number; known: boolean; loose: number; still: number; typed: number }>();
+    const priceless = new Set<string>();
     const row = (kind: string) => { let found = rows.get(kind); if (!found) rows.set(kind, found = { planned: 0, recorded: 0, known: false, loose: 0, still: 0, typed: 0 }); return found; };
     const record = (kind: string, amount: number, day: string, record_id = "") => { row(kind).known = true; movements.push({ day, cents: amount, kind, record_id }); };
 
@@ -323,6 +331,7 @@ export function projectCosts(money: ProjectMoney): ProjectCosts {
       const recorded = sum(counted, (item) => item.cents), known = counted.length > 0;
       if (counted !== found.counted && recorded > found.bills) gone = counted.map((item) => ({ ...item, cents: Math.round(item.cents * (recorded - found.bills) / recorded) }));
       for (const item of gone) spent.push({ day: item.day, cents: item.cents, kind: (listed[0] || filed[0])!.kind, record_id: item.record_id, label: item.label });
+      if (!planned && !known) for (const line of listed) if (line.items) priceless.add(line.kind);
       const still = typed.length || (closed && known) ? 0 : Math.max(0, planned - recorded);
       // A purchase across kinds of list is split as they were planned, so the kinds add up to the whole.
       const kinds = [...new Set(listed.map((line) => line.kind))];
@@ -367,6 +376,7 @@ export function projectCosts(money: ProjectMoney): ProjectCosts {
     costRows.sort((a, b) => rank(a.key) - rank(b.key) || a.label.localeCompare(b.label));
     return {
       rows: costRows, known, movements, spent,
+      unpriced: [...priceless].filter((kind) => { const facts = rows.get(kind); return !facts || (!facts.planned && !facts.known); }).sort((a, b) => rank(a) - rank(b)).map((key) => ({ key, label: costLabel(key, money) })),
       expected_cents: known ? sum(costRows, (item) => item.expected_cents) : null,
       to_date_cents: recorded ? sum(costRows, (item) => item.actual_cents || 0) : null
     };
@@ -384,7 +394,9 @@ export type ProjectFigures = {
   tax_collected_cents: number;
   /** Everything the customer has still to pay, asked for or not: owed, drafts, amounts to invoice and retainage. */
   remaining_cents: number;
-  /** Expected profit as a part of revenue: 0.324 is 32.4 %. */
+  /** Kinds of cost with work listed and no price: cost is too low and profit too high by them. */
+  unpriced: Unpriced[];
+  /** Expected profit as a part of revenue: 0.324 is 32.4 %. Null too while something is not priced: it would only look certain. */
   margin: number | null;
   costs: CostRow[];
   next_due: { date: string; amount_cents: number; title: string; number: string; record_id: string } | null;
@@ -408,13 +420,13 @@ export function projectFigures(money: ProjectMoney, today: string): ProjectFigur
     return {
       contract_cents, collected_cents: collected,
       owed_cents: sum(owed, (item) => item.open_cents), overdue_cents: sum(owed.filter((item) => item.state === "overdue"), (item) => item.open_cents),
-      invoiced_cents: sum(given, (item) => item.amount_cents), draft_cents: sum(invoices.filter((item) => item.state === "draft"), (item) => item.open_cents), to_invoice_cents: sum(scheduled.filter((item) => !isRetainage(item.obligation)), (item) => item.open_cents),
+      invoiced_cents: sum(given, (item) => item.amount_cents), draft_cents: sum(invoices.filter((item) => item.state === "draft"), (item) => item.open_cents), to_invoice_cents: sum([...scheduled.filter((item) => !isRetainage(item.obligation)), ...invoices.filter((item) => item.state === "draft")], (item) => item.open_cents),
       retained_cents: sum(scheduled.filter((item) => isRetainage(item.obligation)), (item) => item.open_cents), credited_cents: credited, tax_cents: tax, tax_collected_cents: taxCollected,
       remaining_cents: sum([...invoices, ...scheduled], (item) => item.open_cents),
       to_pay_cents: sum(bills, (item) => item.open_cents), to_pay_overdue_cents: sum(bills.filter((item) => item.state === "overdue"), (item) => item.open_cents),
       cost_cents: costs.expected_cents, cost_to_date_cents: costs.to_date_cents, cost_known: costs.known,
       profit_cents: profit, profit_to_date_cents: costs.to_date_cents == null ? null : collected - taxCollected - costs.to_date_cents,
-      margin: profit == null || revenue <= 0 ? null : Math.round(profit / revenue * 1000) / 1000,
+      unpriced: costs.unpriced, margin: profit == null || revenue <= 0 || costs.unpriced.length ? null : Math.round(profit / revenue * 1000) / 1000,
       costs: costs.rows, next_due: coming[0] || null
     };
   });

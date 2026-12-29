@@ -6,6 +6,7 @@
  * Signs: what lowers a list is negative (a refund, a credit, a supplier's credit note). `amount_cents` null is an amount
  * nobody knows yet. An empty `title` is a record with nothing of its own to say: its type and number name it.
  */
+import { wasCharged } from "../payments/corrections.js";
 import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import { remember, type ProjectMoney } from "./facts.js";
@@ -16,7 +17,7 @@ import type { QuickBooksMark, QuickBooksPart } from "./quickbooks.js";
 import { RECORD_SORTS, RECORD_STATES, RECORD_TYPES, type RecordFilters, type RecordsQuery, type RecordState, type RecordType } from "./query.js";
 import { array, cents, dayIn, daysBetween, object, objects, sum, text, texts } from "./values.js";
 
-export type RecordAction = "edit" | "send" | "remind" | "invoice" | "record_payment" | "charge" | "clear" | "apply" | "pay" | "review" | "move" | "refund" | "credit" | "void" | "respond" | "quickbooks_retry" | "download" | "reimburse_approve" | "reimburse_ask" | "reimburse_decline";
+export type RecordAction = "edit" | "send" | "remind" | "invoice" | "record_payment" | "charge" | "clear" | "unclear" | "bounce" | "apply" | "pay" | "review" | "move" | "refund" | "credit" | "void" | "respond" | "quickbooks_retry" | "download" | "reimburse_approve" | "reimburse_ask" | "reimburse_decline";
 export type FinanceRecord = {
   id: string; type: RecordType; direction: "in" | "out";
   /** Tells apart what one type covers: `writeoff` (credit), `retainage` (scheduled), `unmatched` (payment), `payroll` (bill), `supplier_credit` (receipt). */
@@ -27,7 +28,11 @@ export type FinanceRecord = {
   payout_id?: string; invoice_ids?: string[]; parent_id?: string;
   /** Money of a payment on no invoice or scheduled payment yet; what of a credit is not used yet. */
   unapplied_cents?: number; fee_cents?: number; retained_cents?: number; credited_cents?: number;
+  /** The last day the customer was reminded of an invoice with something still open. */
+  reminded_on?: string;
   quickbooks: QuickBooksMark; can: RecordAction[];
+  /** The one of `can` it waits for now, which a row offers as its button; "" when it waits for nothing. */
+  next: RecordAction | "";
 };
 /** A row and what the reads need beside it. `repeats`: its amount is on other rows too, so a total leaves it out. */
 export type Row = { record: FinanceRecord; item: JsonObject; money: ProjectMoney; books: QuickBooksPart | null; repeats: boolean };
@@ -37,13 +42,21 @@ export type Row = { record: FinanceRecord; item: JsonObject; money: ProjectMoney
 export function methodWord(value: unknown) {
   const method = object(value), type = text(method.type || method.kind || (typeof value === "string" ? value : "")).toLowerCase();
   if (!type) return "";
+  if (type === "manual") return "other";
   if (/financ|loan/.test(type)) return "financing";
   if (/card/.test(type)) return "card";
   if (/wire/.test(type)) return "wire";
   if (/ach|bank|echeck|e-check|transfer/.test(type)) return "ach";
   return /check|cheque/.test(type) ? "check" : /cash/.test(type) ? "cash" : type;
 }
-const methodDetail = (value: unknown) => { const method = object(value), label = text(method.label || method.detail); return label.toLowerCase() === text(method.type).toLowerCase() ? "" : label; };
+const METHOD_ONLY = /^(e-?check|check|cheque|cash|(credit |debit )?card|bank|bank (transfer|account)|transfer|ach|wire( transfer)?|other|manual|payment)$/i;
+/** What tells it from others paid the same way: a check's number ("#1044"), the card ("Visa ending in 1111"). */
+function methodDetail(value: unknown) {
+  const method = object(value), label = text(method.label || method.detail), reference = text(method.check_number || method.reference), own = METHOD_ONLY.test(label) || label.toLowerCase() === text(method.type).toLowerCase() ? "" : label;
+  if (methodWord(method) !== "check") return own || reference;
+  const number = reference || /#\s*(\S+)/.exec(label)?.[1] || "";
+  return number ? `#${number.replace(/^#\s*/, "")}` : own;
+}
 const fileCount = (item: JsonObject) => array(item.attachments).length;
 
 // ── One project's rows ───────────────────────────────────────────────────────
@@ -65,19 +78,20 @@ export function moneyRows(money: ProjectMoney, today: string): Row[] {
       const record: FinanceRecord = {
         id: `${type}:${text(item.id)}`, type, direction: outward ? "out" : "in", kind: "", title: "", number: "", party: outward ? null : customer, project: place, branch_id: text(item.branch_id) || project?.branch_id || "default",
         date: at(item.created_at), due_date: "", days_late: 0, open_cents: 0, currency: text(item.currency).toUpperCase() || "USD", method: methodWord(item.method), method_detail: methodDetail(item.method), category: "", category_key: "",
-        memo: text(item.notes), files: fileCount(item), quickbooks: null, can: [], ...facts
+        memo: text(item.notes), files: fileCount(item), quickbooks: null, can: [], next: "", ...facts
       };
       rows.push({ record, item, money, books: more.books ?? null, repeats: more.repeats === true });
     };
-    const cost = (kind: string) => ({ category_key: kind, category: costLabel(kind, money) });
+    // Which of the job's costs it is part of, and the category it was given itself: a subcontractor's bill is labor.
+    const cost = (value: unknown, kind = costKind(value, money)) => ({ category_key: kind, category: money.categories.find((category) => category.id === text(value).toLowerCase())?.label || costLabel(kind, money) });
 
     const { invoices, scheduled } = receivables(money, today);
     for (const { invoice, state, amount_cents, open_cents, paid_cents, credited_cents, retained_cents, due_date, days_late } of invoices) {
-      const id = text(invoice.id), issued = at(invoice.issue_date || invoice.created_at), published = !!text(invoice.portal_published_at);
+      const id = text(invoice.id), issued = at(invoice.issue_date || invoice.created_at), published = !!text(invoice.portal_published_at), reminded_on = open_cents > 0 && text(invoice.reminded_at) ? at(invoice.reminded_at) : "";
       const can: RecordAction[] = state === "void" ? ["download"] : state === "draft" ? ["send", "edit", "record_payment", "download", "void"] : state === "paid" ? ["send", "download"]
         : ["remind", "send", "record_payment", "charge", ...(published ? ["credit"] as const : []), "edit", "download", ...(paid_cents || credited_cents ? [] : ["void"] as const)];
       add("invoice", invoice, {
-        number: text(invoice.invoice_number), title: text(invoice.title), party: person(invoice.customer), date: issued, due_date, days_late, state, amount_cents, open_cents, can,
+        number: text(invoice.invoice_number), title: text(invoice.title), party: person(invoice.customer), date: issued, due_date, days_late, state, amount_cents, open_cents, can, next: state === "draft" ? "send" : reminded_on !== today && (state === "overdue" || (open_cents > 0 && !!due_date && due_date <= today)) ? "remind" : "", ...(reminded_on ? { reminded_on } : {}),
         ...(retained_cents ? { retained_cents } : {}), ...(credited_cents ? { credited_cents } : {})
       }, { books: { links: [`invoice:${id}`], sends: "invoices", date: issued, goes: state !== "void" && text(invoice.status || "draft") !== "draft" } });
     }
@@ -85,16 +99,18 @@ export function moneyRows(money: ProjectMoney, today: string): Row[] {
       const billable = ["proposal", "document"].includes(text(object(obligation.source).type)) && open_cents > 0;
       add("scheduled", obligation, {
         kind: isRetainage(obligation) ? "retainage" : "", title: text(obligation.label || obligation.title), party: person(obligation.contact_ref), due_date, days_late, state, amount_cents, open_cents, memo: text(obligation.notes || obligation.description), method: "", method_detail: "",
-        can: [...(billable ? ["invoice"] as const : []), ...(open_cents ? ["record_payment", "charge"] as const : []), "edit"]
+        can: [...(billable ? ["invoice"] as const : []), ...(open_cents ? ["record_payment", "charge"] as const : []), "edit"], next: billable ? "invoice" : ""
       });
     }
 
     const back = refundedCents(money), disputes = new Map(money.disputes.map((dispute) => [text(dispute.transaction_id), dispute])), applied = appliedByPayment(money);
+    const paidWith = new Map(money.payments.map((payment) => [text(payment.id), payment.method]));
     for (const payment of money.payments) {
       const id = text(payment.id), status = text(payment.status), amount = cents(payment.amount_cents), date = paymentDay(payment, timeZone), meta = object(payment.metadata);
       if (isRefund(payment)) {
-        const parent = refundOf(payment), counts = refundCounts(payment);
+        const parent = refundOf(payment), counts = refundCounts(payment), method = methodWord(payment.method) ? payment.method : paidWith.get(parent);
         add("refund", payment, {
+          method: methodWord(method), method_detail: methodDetail(method), memo: text(payment.notes) || text(meta.refund_reason),
           party: person(payment.contact_ref), date, amount_cents: -amount, state: text(meta.provider_refund_status) === "pending" ? "pending" : counts ? "done" : "failed", ...(parent ? { parent_id: `payment:${parent}` } : {}), can: []
         }, { books: { links: [`refund:${id}`], sends: "refunds", date, goes: counts } });
         continue;
@@ -104,18 +120,21 @@ export function moneyRows(money: ProjectMoney, today: string): Row[] {
       const state: RecordState = ["voided", "void"].includes(status) ? "void" : ["failed", "returned", "canceled", "cancelled"].includes(status) ? "failed" : !received ? "pending"
         : refunded >= amount ? "refunded" : refunded ? "part_refunded" : text(payment.cleared_at) ? "cleared" : "received";
       const outside = text(meta.quickbooks_payment_id), dispute = disputes.get(id);
-      const can: RecordAction[] = unmatched ? ["apply", "void"] : state === "received" ? ["clear", "apply", "refund", "move", "download", "void"] : state === "cleared" ? ["apply", "refund", "move", "download"]
-        : state === "part_refunded" ? ["refund", "download"] : state === "refunded" ? ["download"] : [];
+      // The processor says itself what cleared or came back, and QuickBooks keeps what was entered there.
+      const imported = text(meta.source) === "quickbooks", byHand = !wasCharged(payment) && !imported, banked = byHand && ["check", "ach", "wire"].includes(methodWord(payment.method));
+      const can: RecordAction[] = unmatched ? ["apply", ...(byHand ? ["void"] as const : [])] : state === "received" || state === "cleared" ? [
+        "apply", "refund", "download", ...(banked && state === "received" ? ["clear"] as const : []), ...(byHand && state === "cleared" ? ["unclear"] as const : []), ...(imported || dispute ? [] : ["move"] as const), ...(banked ? ["bounce"] as const : []), ...(byHand ? ["void"] as const : [])
+      ] : state === "part_refunded" ? ["refund", "download"] : state === "refunded" ? ["download"] : [];
       add("payment", payment, {
-        kind: unmatched ? "unmatched" : dispute ? "disputed" : "", party: person(object(payment.contact_ref).id || object(payment.contact_ref).name ? payment.contact_ref : { id: payment.customer_id }), date, amount_cents: amount, state, can,
+        kind: unmatched ? "unmatched" : dispute ? "disputed" : "", party: person(object(payment.contact_ref).id || object(payment.contact_ref).name ? payment.contact_ref : { id: payment.customer_id }), date, amount_cents: amount, state, can, next: unmatched ? "apply" : "",
         ...(text(payment.payout_id) ? { payout_id: `payout:${text(payment.payout_id)}` } : {}), ...(cents(payment.fee_cents) ? { fee_cents: cents(payment.fee_cents) } : {}), ...(unapplied ? { unapplied_cents: unapplied } : {}),
         invoice_ids: invoicesPaid(money, id), memo: text(payment.failure_reason) || text(payment.notes)
-      }, { books: text(meta.source) === "quickbooks" ? { links: [`payment_in:${outside}`], sends: "payments", date, goes: false } : { links: [`payment:${id}`], sends: "payments", date, goes: received && text(payment.kind) === "customer_payment" } });
+      }, { books: imported ? { links: [`payment_in:${outside}`], sends: "payments", date, goes: false } : { links: [`payment:${id}`], sends: "payments", date, goes: received && text(payment.kind) === "customer_payment" } });
     }
     for (const credit of money.credits) {
       const amount = cents(credit.amount_cents), used = cents(credit.applied_cents), state: RecordState = text(credit.status) === "void" ? "void" : used >= amount ? "applied" : "open", invoice = text(credit.invoice_id);
       add("credit", credit, {
-        kind: text(credit.kind) === "writeoff" ? "writeoff" : "", party: person(credit.contact_ref), amount_cents: -amount, state, memo: text(credit.reason), ...(state === "open" ? { unapplied_cents: amount - used } : {}),
+        ...(text(credit.kind) === "writeoff" ? { kind: "writeoff", title: "Write-off" } : {}), party: person(credit.contact_ref), amount_cents: -amount, state, memo: text(credit.reason), ...(state === "open" ? { unapplied_cents: amount - used } : {}),
         ...(invoice ? { invoice_ids: [`invoice:${invoice}`] } : {}), can: state === "open" ? ["apply", "void"] : state === "applied" ? ["void"] : []
       });
     }
@@ -124,13 +143,13 @@ export function moneyRows(money: ProjectMoney, today: string): Row[] {
       const state: RecordState = DISPUTE_LOST.has(status) ? "lost" : DISPUTE_WON.has(status) ? "won" : ANSWERED.has(answer) ? "open" : "needs_response", due = state === "needs_response" ? at(dispute.respond_by) : "";
       add("dispute", dispute, {
         date: at(dispute.opened_at || dispute.created_at), due_date: at(dispute.respond_by), days_late: due ? Math.max(0, daysBetween(due, today)) : 0, amount_cents: cents(dispute.amount_cents), state, memo: text(dispute.reason), method: "card", files: array(object(dispute.response).attachments).length,
-        ...(text(dispute.transaction_id) ? { parent_id: `payment:${text(dispute.transaction_id)}` } : {}), can: state === "needs_response" ? ["respond"] : []
+        ...(text(dispute.transaction_id) ? { parent_id: `payment:${text(dispute.transaction_id)}` } : {}), ...(state === "needs_response" ? { can: ["respond"], next: "respond" } : {})
       });
     }
     // Payouts are the company's: a project's facts only hold the ones its payments went out with.
     if (!project) for (const payout of money.payouts) {
       const status = text(payout.status).toLowerCase(), state: RecordState = PAYOUT_ARRIVED.has(status) ? "arrived" : PAYOUT_FAILED.has(status) ? "failed" : "on_the_way", date = at(payout.arrived_at || payout.expected_arrival_at || payout.created_at);
-      add("payout", payout, { party: null, date, due_date: date, amount_cents: cents(payout.amount_cents), state, fee_cents: cents(payout.fee_cents) }, { books: { links: [`deposit:${text(payout.id)}`], sends: "deposits", date, goes: state === "arrived" } });
+      add("payout", payout, { party: null, date, amount_cents: cents(payout.amount_cents), state, fee_cents: cents(payout.fee_cents) }, { books: { links: [`deposit:${text(payout.id)}`], sends: "deposits", date, goes: state === "arrived" } });
     }
 
     for (const bill of money.payables) {
@@ -138,32 +157,34 @@ export function moneyRows(money: ProjectMoney, today: string): Row[] {
       const name = billVendor(bill), id = text(vendor.id) || (text(payee.kind) === "organization_connection" ? text(payee.id) : ""), own = OWN_BILLS.has(kind) || text(object(bill.source).type) === "receipt" || PEOPLE.has(text(payee.kind));
       add("bill", bill, {
         kind: /payroll/.test(kind) ? "payroll" : kind === "reimbursement" ? "reimbursement" : "", title: text(bill.title) || (name ? "" : text(bill.memo || bill.notes)), memo: text(bill.memo || bill.notes), number: text(bill.bill_number || object(bill.metadata).document_number), party: name ? { name, ...(id ? { vendor_id: id } : {}) } : null,
-        date, due_date, days_late, state, amount_cents, open_cents, ...cost(costKind(bill.category || kind, money)),
-        can: state === "void" || state === "paid" ? [] : /payroll/.test(kind) ? ["pay"] : ["pay", "edit", ...(paid_cents ? [] : ["move", "void"] as const)]
+        date, due_date, days_late, state, amount_cents, open_cents, ...cost(bill.category || kind),
+        can: state === "void" || state === "paid" ? [] : /payroll/.test(kind) ? ["pay"] : ["pay", "edit", ...(paid_cents ? [] : ["move", "void"] as const)], next: state === "void" || state === "paid" ? "" : "pay"
       }, { books: own ? null : { links: [`bill:${text(bill.id)}`], sends: "bills", date, goes: !!name && state !== "void" } });
     }
     const counted = money.receipts.filter((receipt) => text(receipt.status) === "applied" && !receipt.credit), typed = new Map(money.overrides.filter((override) => override.active !== false && override.actual_cents != null).map((override) => [text(override.target_key), cents(override.actual_cents)]));
     for (const expense of money.expenses) {
       const key = `supplemental_expense:${text(expense.id)}`, filed = counted.filter((receipt) => texts(receipt.target_keys).includes(key)), actual = typed.get(key) ?? (expense.actual_override_cents == null ? null : cents(expense.actual_override_cents));
       const gone = ["void", "archived"].includes(text(expense.status)), paid = filed.length > 0 || actual != null, amount = filed.length ? sum(filed, (receipt) => cents(receipt.total_cents)) : actual ?? cents(expense.projected_cents), date = at(expense.spent_at || expense.created_at);
-      add("expense", expense, { title: text(expense.title), party: vendorOf(expense.vendor), date, state: gone ? "void" : paid ? "paid" : "planned", amount_cents: amount, files: fileCount(expense) + filed.length, ...cost(costKind(expense.category || expense.resource_type, money)), can: gone ? [] : ["edit", "move", "void"] },
+      add("expense", expense, { title: text(expense.title), party: vendorOf(expense.vendor), date, state: gone ? "void" : paid ? "paid" : "planned", amount_cents: amount, files: fileCount(expense) + filed.length, ...cost(expense.category || expense.resource_type), can: gone ? [] : ["edit", "move", "void"] },
         { repeats: filed.length > 0, books: { links: [`expense:${text(expense.id)}`], sends: "expenses", date, goes: !gone && actual != null && !filed.length } });
     }
     for (const paid of money.disbursements) if (isDirectSpend(paid)) {
-      add("expense", paid, { kind: "payment_out", title: text(paid.notes), memo: "", date: at(paid.paid_at || paid.created_at), state: "paid", amount_cents: cents(paid.amount_cents), ...cost(costKind(paid.kind, money)) });
+      add("expense", paid, { kind: "payment_out", title: text(paid.notes), memo: "", date: at(paid.paid_at || paid.created_at), state: "paid", amount_cents: cents(paid.amount_cents), ...cost(paid.kind) });
     }
     for (const receipt of money.receipts) {
       const id = text(receipt.id), status = text(receipt.status), total = cents(receipt.total_cents), credit = receipt.credit === true, state: RecordState = status === "void" ? "void" : status === "applied" ? "applied" : status === "processing" ? "reading" : "review", date = receiptDay(receipt, timeZone);
       const place = texts(receipt.target_keys).length ? receiptPlace(receipt, money) : null, list = objects(receipt.snapshots).find((snapshot) => place?.lists.includes(text(snapshot.target_key))), files = Object.keys(object(receipt.file)).length ? 1 : 0;
       add("receipt", receipt, {
-        kind: credit ? "supplier_credit" : "", title: text(receipt.title), number: text(receipt.number), party: text(receipt.vendor_name) ? { name: text(receipt.vendor_name) } : null, date, state, amount_cents: total ? (credit ? -total : total) : null, files, memo: "",
-        ...(place ? { category_key: place.kind, category: text(list?.title) || costLabel(place.kind, money) } : {}), currency: text(receipt.currency) || "USD",
-        can: state === "void" ? [] : [...(state === "reading" ? [] : ["review"] as const), "move", ...(files ? ["download"] as const : []), "void"]
+        kind: credit ? "supplier_credit" : "", title: receiptTitle(receipt), number: text(receipt.number), party: text(receipt.vendor_name) ? { name: text(receipt.vendor_name) } : null, date, state, amount_cents: total ? (credit ? -total : total) : null, files, memo: "",
+        ...(place ? { ...cost(texts(receipt.target_keys).find((key) => key.startsWith("expense_category:"))?.slice(17), place.kind), ...(text(list?.title) ? { category: text(list?.title) } : {}) } : {}), currency: text(receipt.currency) || "USD",
+        can: state === "void" ? [] : [...(state === "reading" ? [] : ["review"] as const), "move", ...(files ? ["download"] as const : []), "void"], next: state === "review" ? "review" : ""
       }, { books: { links: [`receipt:${id}`, `bill:${id}`], sends: "bills", date, goes: state === "applied" && total > 0 && !credit && text(receipt.currency) === "USD" && texts(receipt.target_keys).length > 0 } });
     }
     return rows;
   });
 }
+/** What a receipt says it is. One named after its vendor ("Ace Hardware Receipt") says nothing its vendor does not. */
+const receiptTitle = (receipt: JsonObject) => { const title = text(receipt.title), vendor = text(receipt.vendor_name).toLowerCase(); return vendor && [vendor, `${vendor} receipt`].includes(title.toLowerCase()) ? "" : title; };
 const vendorOf = (value: unknown) => { const vendor = object(value), name = text(vendor.name); return name ? { name, ...(text(vendor.id) ? { vendor_id: text(vendor.id) } : {}) } : null; };
 export const liveAllocations = (money: ProjectMoney) => money.allocations.filter((allocation) => !["reversed", "void"].includes(text(allocation.status)));
 /** What of each payment is on an amount owed now. A refund takes it off again under its own id, so it counts with its payment. */
@@ -202,6 +223,7 @@ function matcher(filters: RecordFilters) {
   return (row: Row) => {
     const { record } = row, day = record[by];
     return (!filters.direction || record.direction === filters.direction)
+      && (filters.stage !== "to_invoice" || (record.type === "scheduled" ? ["upcoming", "ready", "overdue"].includes(record.state) : record.type === "invoice" && record.state === "draft"))
       && (!filters.from || (!!day && day >= filters.from)) && (!filters.through || (!!day && day <= filters.through))
       && (!party || [record.party?.contact_id, record.party?.vendor_id, record.party?.name].some((value) => text(value).toLowerCase() === party))
       && (!category || record.category_key.toLowerCase() === category || record.category.toLowerCase() === category) && (!method || record.method === method)
@@ -278,5 +300,5 @@ export const waitsToBePaidBack = (row: Row) => row.record.type === "receipt" && 
 /** The record as it is sent: its QuickBooks mark and what that adds, and deciding on paying someone back for who may (`reimburses`). */
 export function publicRecord(row: Row, mark: QuickBooksMark, reimburses: boolean): FinanceRecord {
   const can: RecordAction[] = [...(reimburses && waitsToBePaidBack(row) ? ["reimburse_approve", "reimburse_ask", "reimburse_decline"] as const : []), ...row.record.can, ...(mark?.state === "failed" ? ["quickbooks_retry"] as const : [])];
-  return { ...row.record, quickbooks: mark, can };
+  return { ...row.record, quickbooks: mark, can, next: row.record.next || (mark?.state === "failed" ? "quickbooks_retry" : "") };
 }

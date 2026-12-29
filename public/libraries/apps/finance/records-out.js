@@ -236,7 +236,7 @@
       const { record } = detail;
       if (id === 'pay') return ctx.openNew('pay_bill', { record_id:record.id, record });
       if (id === 'edit') return ctx.openNew('bill', { record_id:record.id, record });
-      if (id === 'void') return ask(ctx, anchor, t('void_bill', 'Void this bill?'), t('void_it', 'Void'), () => calls.discard(ctx, 'bill', stored(record)), t('state_void', 'Void'));
+      if (id === 'void') return ask(ctx, anchor, t('void_bill', 'Void this bill?'), t('void_it', 'Void'), () => calls.discard(ctx, 'bill', stored(record)), t('bill_voided', 'Bill voided'));
       if (id === 'quickbooks_retry') return write(ctx, () => calls.quickbooks(ctx, record), t('sent_again', 'Sent again'));
       return null;
     }
@@ -257,7 +257,7 @@
       const { record } = detail;
       if (id === 'edit') return ctx.openNew('expense', { record_id:record.id, record });
       if (id === 'move') return move(ctx, anchor, record, record.project ? t('no_project', 'No project') : '');
-      if (id === 'void') return ask(ctx, anchor, t('void_expense', 'Void this expense?'), t('void_it', 'Void'), () => calls.discard(ctx, 'expense', stored(record)), t('state_void', 'Void'));
+      if (id === 'void') return ask(ctx, anchor, t('void_expense', 'Void this expense?'), t('void_it', 'Void'), () => calls.discard(ctx, 'expense', stored(record)), t('expense_voided', 'Expense voided'));
       if (id === 'quickbooks_retry') return write(ctx, () => calls.quickbooks(ctx, record), t('sent_again', 'Sent again'));
       return null;
     }
@@ -484,7 +484,7 @@
       if (id === 'review') return panel ? panel.accept(anchor) : ctx.openRecord(record.id, { record });
       if (id === 'download') { const link = document.createElement('a'); link.href = api().receipts.fileUrl(ctx.orgId, key); link.download = clean(obj(detail.files?.[0]).name); link.click(); return true; }
       if (id === 'read_again') return ctx.perform(async () => { await calls.readAgain(ctx, key); return true; }, { root:anchor.closest('.fms-in-panel'), done:t('read_done', 'Read again') });
-      if (id === 'void') { const done = await ask(ctx, anchor, t('void_receipt', 'Void this receipt?'), t('void_it', 'Void'), () => calls.discardReceipt(ctx, key), t('state_void', 'Void')); if (done && record.state === 'review') panel?.onward(); return done; }
+      if (id === 'void') { const done = await ask(ctx, anchor, t('void_receipt', 'Void this receipt?'), t('void_it', 'Void'), () => calls.discardReceipt(ctx, key), t('receipt_voided', 'Receipt voided')); if (done && record.state === 'review') panel?.onward(); return done; }
       if (id === 'move') return move(ctx, anchor, record, t('no_project', 'No project'));
       if (id === 'quickbooks_retry') return write(ctx, () => calls.quickbooks(ctx, record), t('sent_again', 'Sent again'));
       const act = (body, done) => write(ctx, () => calls.reimburse(ctx, key, body), done);

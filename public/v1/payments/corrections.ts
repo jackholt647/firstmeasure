@@ -2,14 +2,14 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { badRequest, notFound } from "../platform/errors.js";
+import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { listDocuments, readDocument, type JsonObject } from "../platform/storage.js";
 import { readDocumentInstance } from "../documents/storage.js";
 import { createInvoice, prepareInvoiceDocument, readInvoice } from "./invoices.js";
 import { cents, changeObligation, changeRecord, day, list, object, openCents, text, view, withProjectMoneyLock } from "./project_money.js";
 import { isRetainage } from "./retainage.js";
 import { createInvoiceSchema } from "./schemas.js";
-import { createPayment, deriveObligationStatus, dueMoment, failRecordedPayment, PAYMENT_ALLOCATION_COLLECTION, PAYMENT_INVOICE_COLLECTION, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_TRANSACTION_COLLECTION, readPayment, reallocatePayment, recordPaymentEvent } from "./storage.js";
+import { createPayment, deriveObligationStatus, dueMoment, failRecordedPayment, listProjectObligations, patchProjectFinancialRefs, PAYMENT_ALLOCATION_COLLECTION, PAYMENT_INVOICE_COLLECTION, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_TRANSACTION_COLLECTION, readPayment, reallocatePayment, recordLedger, recordPaymentEvent } from "./storage.js";
 
 /**
  * Putting right what is already on record (docs/architecture/payments.md, "Recording and correcting"): an invoice, a
@@ -23,6 +23,8 @@ export const recordPaymentSchema = z.object({
   received_date: z.string().trim().max(40).optional(), notes: z.string().trim().max(1000).optional(), invoice_ids: z.array(id).max(20).optional(), obligation_ids: z.array(id).max(20).optional(), request_id: id.optional()
 }).strict();
 export const applyPaymentSchema = z.object({ allocations: z.array(z.object({ obligation_id: id.optional(), invoice_id: id.optional(), amount_cents: z.number().int().min(1).max(1_000_000_000) }).strict()).max(20) }).strict();
+
+export const movePaymentSchema = z.object({ project_id: id }).strict();
 
 const obligationIds = (invoice: JsonObject) => list(invoice.obligation_ids).map(text).filter(Boolean);
 const invoicesOf = async (orgId: string, projectId: string) => (await listDocuments(orgId, PAYMENT_INVOICE_COLLECTION)).map(view).filter((invoice) => text(invoice.project_id) === projectId && text(invoice.status) !== "void");
@@ -174,19 +176,71 @@ async function refreshInvoices(orgId: string, projectId: string, obligations: st
   return result;
 }
 
-/** Takes a payment recorded by mistake off the books: what it paid is owed again. One the processor took is refunded instead. */
+const contactOf = (project: JsonObject) => object(list(project.contacts).map(object).find((row) => row.primary === true) || list(project.contacts)[0]);
+/** Charged by the processor, which knows it by this payment. The others were recorded by hand, or came from QuickBooks. */
+export const wasCharged = (payment: JsonObject) => { const processor = object(payment.processor); return !!text(payment.provider || processor.provider || processor.provider_intent_id || processor.provider_payment_id); };
+
+/**
+ * Puts a payment on the project it was for. What it paid on the old one is owed again there; on the new one it pays what
+ * is due next, as a payment recorded there would, and the rest stays unapplied. No money moves.
+ */
+export async function movePayment(orgId: string, paymentId: string, input: z.infer<typeof movePaymentSchema>, ctx: PlatformAuthContext) {
+  const to = input.project_id, from = text((await readPayment(orgId, paymentId)).project_id);
+  if (from === to) return { ...(await paidBy(orgId, paymentId)), moved: false };
+  const target = await readDocument(orgId, "projects", to).catch(() => null), project = object(object(target).data);
+  if (!target || text(project.merged_into) || text(project.deleted_at)) throw notFound("project_not_found", "Project was not found.");
+  const [first, second] = [from, to].sort() as [string, string];
+  // Both projects' money changes. Always the same one first, so two moves never wait for each other.
+  return withProjectMoneyLock(orgId, first, () => withProjectMoneyLock(orgId, second, async () => {
+    const payment = await readPayment(orgId, paymentId);
+    if (text(payment.project_id) !== from) throw conflict("record_changed", "This changed while it was being saved. Try again.");
+    if (text(payment.direction) !== "inbound" || text(payment.kind) !== "customer_payment" || text(payment.status) !== "settled" || cents(payment.refunded_cents) > 0) throw badRequest("payment_not_movable", "Only a received payment that was not refunded can be moved.");
+    if (text(object(payment.metadata).source) === "quickbooks") throw badRequest("payment_from_quickbooks", "This payment was entered in QuickBooks. Change it there.");
+    if ((await listDocuments(orgId, "payment_disputes")).map(view).some((dispute) => text(dispute.transaction_id) === paymentId)) throw badRequest("payment_disputed", "The customer disputed this payment, so it stays where it is.");
+    const before = (await allocationsOf(orgId, paymentId)).map((row) => text(row.obligation_id)), amount = cents(payment.amount_cents), contact = contactOf(project);
+    const old = from ? object(object(await readDocument(orgId, "projects", from).catch(() => null)).data) : {};
+    await reallocatePayment(orgId, paymentId, { allocations: [] }, ctx);
+    const { after } = await changeRecord(orgId, PAYMENT_TRANSACTION_COLLECTION, paymentId, (next) => ({ kind: "payment_transaction", project_id: to, direction: "inbound", payment_kind: text(next.kind), status: text(next.status) }), (current) => ({
+      ...current, project_id: to, branch_id: text(project.branch_id) || "default", updated_by_user_id: ctx.userId,
+      // Recorded by hand, its customer was the old project's. A charge says itself who paid.
+      ...(wasCharged(current) || !text(contact.contact_id || contact.id) ? {} : { contact_ref: { id: text(contact.contact_id || contact.id), name: text(contact.name) } })
+    }));
+    const receivable = [{ account: "accounts_receivable", debit_cents: amount, credit_cents: 0 }, { account: "cash", debit_cents: 0, credit_cents: amount }];
+    await recordLedger(orgId, payment, "payment.moved", receivable);
+    await recordLedger(orgId, after, "payment.moved", receivable.map((line) => ({ ...line, debit_cents: line.credit_cents, credit_cents: line.debit_cents })));
+    let left = amount;
+    const allocations = (await listProjectObligations(orgId, to, { skipFlag: true })).filter((obligation) => text(obligation.direction) === "inbound" && !["paid", "void"].includes(deriveObligationStatus(obligation))).flatMap((obligation) => {
+      const part = Math.min(left, openCents(obligation));
+      left -= part;
+      return part > 0 ? [{ obligation_id: text(obligation.id), amount_cents: part }] : [];
+    });
+    if (allocations.length) await reallocatePayment(orgId, paymentId, { allocations }, ctx);
+    await recordPaymentEvent(orgId, "payment.moved", { project_id: to, payment_id: paymentId, amount_cents: amount, from_project_id: from, from_project: text(old.title || old.address) }, ctx);
+    await Promise.all([from, to].map((projectId) => patchProjectFinancialRefs(orgId, projectId)));
+    if (from) await refreshInvoices(orgId, from, before);
+    await refreshInvoices(orgId, to, allocations.map((row) => row.obligation_id));
+    return { ...(await paidBy(orgId, paymentId)), moved: true };
+  }));
+}
+
+/** The reason that says the bank sent it back: a bounced check, a returned transfer. */
+export const RETURNED_BY_BANK = "returned";
+/**
+ * Takes a payment recorded by hand off the books: what it paid is owed again. The reason `returned` says the bank sent it
+ * back, which its history and the customer's keep apart from one entered by mistake. One the processor took is refunded instead.
+ */
 export async function voidRecordedPayment(orgId: string, paymentId: string, input: { reason?: string }, ctx: PlatformAuthContext) {
   const projectId = text((await readPayment(orgId, paymentId)).project_id);
   return withProjectMoneyLock(orgId, projectId, async () => {
-    const payment = await readPayment(orgId, paymentId), processor = object(payment.processor);
-    if (text(payment.status) === "voided") return { payment, invoices: [] as JsonObject[] };
+    const payment = await readPayment(orgId, paymentId), returned = text(input.reason).toLowerCase() === RETURNED_BY_BANK, reason = returned ? "Returned by the bank" : text(input.reason);
+    if (["voided", "returned"].includes(text(payment.status))) return { payment, invoices: [] as JsonObject[] };
     if (text(payment.direction) !== "inbound" || text(payment.kind) === "customer_refund") throw badRequest("payment_not_voidable", "Only a payment from a customer can be voided.");
-    if (text(payment.provider || processor.provider) || text(processor.provider_intent_id || processor.provider_payment_id)) throw badRequest("payment_processor_charge", "This payment was charged. Refund it instead.");
+    if (wasCharged(payment)) throw badRequest("payment_processor_charge", "This payment was charged. Refund it instead.");
     if (text(object(payment.metadata).source) === "quickbooks") throw badRequest("payment_from_quickbooks", "This payment was entered in QuickBooks. Void it there.");
     if (cents(payment.refunded_cents) > 0) throw badRequest("payment_refunded", "Part of this payment was refunded.");
     const paid = (await allocationsOf(orgId, paymentId)).map((row) => text(row.obligation_id));
-    const saved = await failRecordedPayment(orgId, paymentId, { status: "voided", reason: text(input.reason), quiet: true });
-    await recordPaymentEvent(orgId, "payment.voided", { project_id: projectId, payment_id: paymentId, reason: text(input.reason), amount_cents: cents(payment.amount_cents) }, ctx);
+    const saved = await failRecordedPayment(orgId, paymentId, { status: returned ? "returned" : "voided", reason, quiet: !returned });
+    await recordPaymentEvent(orgId, returned ? "payment.returned" : "payment.voided", { project_id: projectId, payment_id: paymentId, reason: returned ? "" : reason, amount_cents: cents(payment.amount_cents) }, ctx);
     return { payment: saved, invoices: await refreshInvoices(orgId, projectId, paid) };
   });
 }

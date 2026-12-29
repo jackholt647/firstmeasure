@@ -3,11 +3,13 @@ import { z, ZodError } from "zod";
 
 import { requirePlatformAuth } from "../platform/auth.js";
 import { PlatformError } from "../platform/errors.js";
+import { movePaymentSchema } from "../payments/corrections.js";
 import { registerCompanySettings } from "./company_settings.js";
 import { jobsCsv, recordsCsv } from "./csv.js";
 import {
   attentionArgs, cashFlowArgs, jobsArgs, readAttentionList, readCashFlow, readJobs, readRecordDetail, readRecords, readSummary, readViews, recordDetailArgs, recordsArgs, summaryArgs, viewsArgs
 } from "./reads.js";
+import { movePaymentAs } from "./moves.js";
 import { registerReports } from "./reports.js";
 import { dayIn, text } from "./values.js";
 
@@ -41,7 +43,7 @@ export const registerFinancialsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/", async () => ({
     ok: true, api: "financials",
-    endpoints: Object.fromEntries(["records", "records/:recordId", "views", "summary", "attention", "jobs", "cash-flow", "reports/:kind", "company-settings", "settings"].map((name) => [name, `/organizations/:orgId/${name}`]))
+    endpoints: Object.fromEntries(["records", "records/:recordId", "views", "summary", "attention", "jobs", "cash-flow", "reports/:kind", "company-settings", "settings", "payments/:paymentId/move"].map((name) => [name, `/organizations/:orgId/${name}`]))
   }));
 
   app.get("/organizations/:orgId/records", async (request, reply) => {
@@ -61,4 +63,8 @@ export const registerFinancialsApi: FastifyPluginAsync = async (app) => {
     return sendFile(reply, `jobs-${today}`, jobsCsv(items));
   });
   app.get("/organizations/:orgId/cash-flow", async (request) => ({ ok: true, ...await readCashFlow(await reader(request), cashFlowArgs.parse(request.query ?? {})) }));
+  app.post("/organizations/:orgId/payments/:paymentId/move", async (request) => {
+    const auth = await requirePlatformAuth(request, { orgId: param(request, "orgId"), csrf: true, permission: "manage_project_billing" });
+    return { ok: true, ...await movePaymentAs(auth, param(request, "paymentId"), movePaymentSchema.parse(request.body ?? {})) };
+  });
 };

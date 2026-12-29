@@ -18,7 +18,7 @@ test("each kind lists its records with the action that settles them, worst first
   assert.deepEqual(unavailable, []);
   assert.deepEqual(pairs(items), [
     ["dispute", "dispute:dispute_needs", "respond"], ["payment_failed", "payment:pay_failed", "view"], ["overdue", "invoice:inv_1004", "remind"], ["overdue", "scheduled:ob_cedar_late", "invoice"], ["production_hold", "invoice:inv_1002", "record_payment"],
-    ["bill_due", "bill:bill_2201", "pay"], ["bill_due", "bill:bill_3301", "pay"], ["reimbursement", "receipt:rec_payback", "reimburse_approve"], ["ready_to_invoice", "scheduled:ob_ready", "invoice"], ["payment_unmatched", "payment:pay_unmatched", "apply"],
+    ["bill_due", "bill:bill_2201", "pay"], ["bill_due", "bill:bill_3301", "pay"], ["reimbursement", "receipt:rec_payback", "reimburse_approve"], ["ready_to_invoice", "scheduled:ob_ready", "invoice"], ["invoice_draft", "invoice:inv_1003", "send"], ["payment_unmatched", "payment:pay_unmatched", "apply"],
     ["receipt_review", "receipt:rec_ready", "review"], ["receipt_no_project", "receipt:rec_unread", "move"], ["quickbooks", "payment:pay_received", "quickbooks_retry"]
   ]);
   assert.equal(total, items.length);
@@ -35,7 +35,7 @@ test("what an item says is what its record offers", async () => {
 test("a project shows its own and nothing of the company's", async () => {
   const { items } = await waiting({ project_id: "fin_maple" });
   assert.deepEqual([...new Set(items.map((item) => item.project?.id))], ["fin_maple"]);
-  assert.deepEqual(items.map((item) => item.kind), ["production_hold", "reimbursement", "ready_to_invoice", "receipt_review", "quickbooks"]);
+  assert.deepEqual(items.map((item) => item.kind), ["production_hold", "reimbursement", "ready_to_invoice", "invoice_draft", "receipt_review", "quickbooks"]);
 });
 
 test("someone who does not decide on paying back sees that receipt as one to review, once", async () => {
@@ -63,11 +63,17 @@ test("an invoice whose customer was just reminded leaves the list for three days
   await sent({ reminder: { id: "manual" }, attempted_at: "2026-07-14T15:00:00.000Z", sent: true });
   assert.deepEqual([await late("2026-07-14"), await late("2026-07-16"), await late("2026-07-17")], [false, false, true]);
   assert.ok((await reads.readRecords(money.owner, { today, states: ["overdue"] })).records.some((record) => record.id === "invoice:inv_1004"));
+  const reminded = async (day: string) => { const record = (await reads.readRecords(money.owner, { today: day, states: ["overdue"] })).records.find((item) => item.id === "invoice:inv_1004")!; return [record.reminded_on, record.next]; };
+  assert.deepEqual([await reminded("2026-07-14"), await reminded("2026-07-15")], [["2026-07-14", ""], ["2026-07-14", "remind"]], "its row says when, and does not ask for a second one the same day");
   await sent({ reminder: { id: "manual" }, attempted_at: "2026-07-14T15:00:00.000Z", sent: false });
   assert.equal(await late(today), true, "a reminder that did not go out");
   await sent({ attempted_at: "2026-07-14T15:00:00.000Z", sent: true });
   assert.equal(await late(today), true, "the invoice itself, sent again");
   await sent({});
+});
+
+test("an invoice written today is not a draft somebody forgot", async () => {
+  assert.ok(!(await waiting({ today: "2026-07-10" })).items.some((item) => item.kind === "invoice_draft"));
 });
 
 test("a dispute that was answered waits on the bank, not on us", async () => {

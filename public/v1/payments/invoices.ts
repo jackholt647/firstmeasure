@@ -601,6 +601,9 @@ async function dueDateWhenIssued(orgId: string, invoice: JsonObject, today: stri
   return own && !fromTerms ? own : dueDateFromTerms(today, dueDays);
 }
 
+/** What an invoice adds to the schedule, as the customer's list of payments names it. */
+const supplementalLabel = (total: number, tax: number) => !tax ? "Added items" : tax >= total ? "Sales tax" : "Added items and tax";
+
 export async function markInvoiceDue(orgId: string, invoiceId: string, input: JsonObject, ctx: PlatformAuthContext): Promise<JsonObject> {
   const invoice = await readInvoice(orgId, invoiceId);
   if (cleanText(invoice.status) === "paid") throw badRequest("invoice_already_paid", "Paid invoices cannot be marked due.");
@@ -619,7 +622,7 @@ export async function markInvoiceDue(orgId: string, invoiceId: string, input: Js
       branch_id: cleanText(invoice.branch_id),
       contact_ref: asObject(invoice.customer),
       source: { type: "proposal", id: cleanText(asObject(invoice.proposal_ref).id), snapshot_id: cleanText(asObject(invoice.proposal_ref).snapshot_id) },
-      label: `${cleanText(invoice.invoice_number || "Invoice")} custom items and tax`,
+      label: supplementalLabel(supplementalReceivableCents, Math.max(0, Math.round(Number(invoice.tax_cents || 0)))),
       amount_cents: supplementalReceivableCents,
       due_at: dueAt
     }, ctx);

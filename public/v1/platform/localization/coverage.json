@@ -1,7 +1,7 @@
 {
   "files": 516,
   "namespaces": 137,
-  "messages": 22494,
+  "messages": 22540,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
