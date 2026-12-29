@@ -1955,7 +1955,7 @@
     });
     listen(document, 'keydown', (event) => {
       // In its own window Escape is the page's, but for the full screen form, which takes it itself (buildLarge).
-      if (event.key === 'Escape' && state.open && !large?.win && (!embedded || els.drawer.contains(event.target) || (surface.page && large?.root.contains(event.target)))) {
+      if (event.key === 'Escape' && state.open && !large?.win && (!embedded || els.drawer.contains(event.target) || (surface.page && !event.defaultPrevented && large?.root.checkVisibility?.() !== false && (state.sidebarOpen || large?.root.contains(event.target))))) {
         if (state.sidebarOpen) { state.sidebarOpen = false; syncSidebar(); }
         else if (!embedded) close();
       }
