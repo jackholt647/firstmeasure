@@ -2,7 +2,6 @@
  "about": "Browser files the portal page does not load at start (docs/architecture/lazy-apps.md). \"lazy\", \"routed\" and \"start\" are kept by hand; \"needs\", \"provides\" and \"files\" are written by `node tools/lazy-apps/report.mjs --write`.",
  "lazy": [
   "libraries/stats-api/stats-api.js",
-  "libraries/doc-agent/doc-agent.js",
   "libraries/training-api/training-api.js",
   "libraries/flows/flow-editor.js",
   "libraries/canvassing-api/canvassing-api.js",
@@ -34,7 +33,8 @@
   "libraries/apps/web-editor/app.js",
   "libraries/apps/canvassing/app.js",
   "libraries/apps/automations/app.js",
-  "libraries/apps/settings/form-editor.js"
+  "libraries/apps/settings/form-editor.js",
+  "libraries/doc-agent/doc-agent.js"
  ],
  "routed": {
   "libraries/platform-widgets/theme-widgets.js": [

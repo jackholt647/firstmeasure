@@ -6,7 +6,6 @@
   "../libraries/agents-api/agents-api.js",
   "../libraries/agent-chat/agent-chat.js",
   "../libraries/insights/firstmate-insights.js",
-  "../libraries/doc-agent/doc-agent.js",
   "../libraries/crew-api/crew-api.js",
   "../libraries/sales-api/sales-api.js",
   "../libraries/training-api/training-api.js",

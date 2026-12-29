@@ -265,41 +265,43 @@
     style.textContent = `
       .fmaf-overlay{position:fixed;inset:0;z-index:2147483540;display:flex;padding:16px;box-sizing:border-box;background:rgba(15,23,42,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .22s ease}
       .fmaf-overlay.is-open{opacity:1}.fmaf-overlay.is-closing{opacity:0}
-      .fmaf{position:relative;flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;color:#1d2939;font-size:13px;overflow:hidden}
+      .fmaf{position:relative;flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--af-surface,#fff);color:var(--af-text,#1d2939);font-size:13px;overflow:hidden}
       .fmaf-overlay>.fmaf{border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32);transform:translateY(10px) scale(.98);transition:transform .32s cubic-bezier(.2,.8,.25,1)}
       .fmaf-overlay.is-open>.fmaf{transform:none}
       .fmaf-overlay.is-compact{padding:32px;align-items:center;justify-content:center;transition-duration:.12s}
       .fmaf-overlay.is-compact>.fmaf{flex:0 1 1240px;height:min(820px,100%);transform:translateY(4px);transition-duration:.14s}
       .fmaf-overlay.is-compact.is-open>.fmaf{transform:none}
+      /* An editor's workspace follows the colour scheme; a setup's widgets draw their own light surfaces, so it stays light. */
+      .fmaf:is(.is-canvas,.is-panefirst){--af-surface:var(--fm-surface,#fff);--af-surface-2:var(--fm-surface-2,#f8fafc);--af-surface-3:var(--fm-surface-3,#f2f4f7);--af-text:var(--fm-text,#101828);--af-text-2:var(--fm-text-2,#344054);--af-text-3:var(--fm-text-3,#667085);--af-text-4:var(--fm-text-4,#98a2b3);--af-border:var(--fm-border,#e4e7ec);--af-border-strong:var(--fm-border-strong,#d0d5dd);}
       .fmaf.is-host{width:100%;height:100%;box-sizing:border-box}
       .fmaf.is-headless>.fmaf-head{display:none}
       .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
-      .fmaf-action{color:#667085}
+      .fmaf-action{color:var(--af-text-3,#667085)}
       .fmaf-edit-agent{color:#7a5af8}.fmaf-edit-agent[hidden]{display:none}
-      .fmaf-editor{position:absolute;top:0;right:0;bottom:0;width:min(1180px,90%);z-index:5;display:flex;flex-direction:column;background:#fff;box-shadow:-24px 0 60px rgba(15,23,42,.18);border-left:1px solid #eaecf0}
-      .fmaf-editor-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #eaecf0}
+      .fmaf-editor{position:absolute;top:0;right:0;bottom:0;width:min(1180px,90%);z-index:5;display:flex;flex-direction:column;background:var(--af-surface,#fff);box-shadow:-24px 0 60px rgba(15,23,42,.18);border-left:1px solid var(--af-border,#eaecf0)}
+      .fmaf-editor-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--af-border,#eaecf0)}
       .fmaf-editor-body{flex:1;min-height:0;overflow:auto}
       .fmaf-choices{display:grid;gap:8px;max-width:520px;margin:8px auto 0}
-      .fmaf-choices-q{margin:0 0 6px;font-size:15px;font-weight:650;color:#101828}
-      .fmaf-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:10px 16px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;font:inherit;font-size:14px;font-weight:600;color:#101828;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+      .fmaf-choices-q{margin:0 0 6px;font-size:15px;font-weight:650;color:var(--af-text,#101828)}
+      .fmaf-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:10px 16px;border:1px solid var(--af-border,#e4e7ec);border-radius:12px;background:var(--af-surface,#fff);font:inherit;font-size:14px;font-weight:600;color:var(--af-text,#101828);text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
       .fmaf-choice:hover{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.04)}
-      .fmaf-choice i{color:#98a2b3;font-size:12px}
-      .fmaf-choices-note{margin:6px 0 0;color:#98a2b3;font-size:12.5px;text-align:center}
+      .fmaf-choice i{color:var(--af-text-4,#98a2b3);font-size:12px}
+      .fmaf-choices-note{margin:6px 0 0;color:var(--af-text-4,#98a2b3);font-size:12.5px;text-align:center}
       .fmaf-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px;flex:none}
       .fmaf-titles{min-width:0;flex:1}
-      .fmaf-titles h2{margin:0;font-size:17px;font-weight:700;color:#101828;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .fmaf-tool{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:#475467;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;flex:none}
+      .fmaf-titles h2{margin:0;font-size:17px;font-weight:700;color:var(--af-text,#101828);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .fmaf-tool{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:var(--af-text-2,#475467);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;flex:none}
       .fmaf-tool:hover{background:rgba(15,23,42,.06)}
-      .fmaf-close{width:34px;justify-content:center;padding:0;font-size:17px;color:#667085}
-      .fmaf-chips{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:#f2f4f7;min-width:0;max-width:60%;overflow-x:auto;scrollbar-width:none}
+      .fmaf-close{width:34px;justify-content:center;padding:0;font-size:17px;color:var(--af-text-3,#667085)}
+      .fmaf-chips{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--af-surface-3,#f2f4f7);min-width:0;max-width:60%;overflow-x:auto;scrollbar-width:none}
       .fmaf-chips::-webkit-scrollbar{display:none}
       .fmaf-chips:empty,.fmaf-break{display:none}
       /* One tab is not a choice: no tab strip for a lone widget that is already showing. */
       .fmaf:not(.is-phone) .fmaf-chips:has(>.fmaf-chip:only-child[aria-selected="true"]){display:none}
       @media(max-width:900px){.fmaf-break{display:block}}
-      .fmaf-chip{display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+      .fmaf-chip{display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--af-text-3,#667085);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
       .fmaf-chip i{font-size:11px}
-      .fmaf-chip[aria-selected="true"]{background:#fff;color:#101828;box-shadow:0 1px 2px rgba(16,24,40,.12)}
+      .fmaf-chip[aria-selected="true"]{background:var(--af-surface,#fff);color:var(--af-text,#101828);box-shadow:0 1px 2px rgba(16,24,40,.12)}
       .fmaf-chip.is-new{animation:fmaf-chip-in .34s cubic-bezier(.2,.8,.25,1) both}
       @keyframes fmaf-chip-in{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
       .fmaf-body{flex:1;min-height:0;display:flex}
@@ -311,14 +313,14 @@
       .fmaf-pane[hidden]{display:none}
       .fmaf-pane.is-entering{animation:fmaf-pane-in .34s cubic-bezier(.2,.8,.25,1) both}
       @keyframes fmaf-pane-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
-      .fmaf-state{padding:60px 20px;text-align:center;color:#667085}
+      .fmaf-state{padding:60px 20px;text-align:center;color:var(--af-text-3,#667085)}
       /* Between widgets while the agent answers (GP-357): the assistant's own typing dots, centred, after a moment so a fast reply never flickers. */
       .fmaf-loading{display:flex;align-items:center;justify-content:center}
       .fmaf-loading>.fma-msg.fma-typing{align-self:center;border-radius:12px;opacity:0;animation:fmaf-loading-in .24s ease .35s forwards}
       @keyframes fmaf-loading-in{to{opacity:1}}
-      .fmaf-ws .fma-ws-agent{background:#fff;padding:6px 0 0 32px}
+      .fmaf-ws .fma-ws-agent{background:var(--af-surface,#fff);padding:6px 0 0 32px}
       .fmaf-ws[data-side=right] .fma-ws-agent{padding:6px 32px 0 0}
-      .fmaf-agent-off{padding:24px;color:#667085}
+      .fmaf-agent-off{padding:24px;color:var(--af-text-3,#667085)}
       .fma-ws[data-content=empty] .fmaf-agent-off{text-align:center}
       .fmaf-ws .fma-ws-compose{padding:0 14px 22px 46px}
       .fmaf-ws[data-side=right] .fma-ws-compose{padding:0 46px 22px 14px}
@@ -332,7 +334,7 @@
       .fmaf-ws .fma-msg[data-fmaf-rb]{position:relative}
       .fmaf-rb{position:absolute;top:0;left:100%;width:32px;height:28px;padding:0 0 0 6px;border:0;background:none;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s ease;white-space:normal}
       .fma-msg.user>.fmaf-rb{left:auto;right:100%;padding:0 6px 0 0}
-      .fmaf-rb>span{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#fff;color:#475467;font-size:11px;box-shadow:0 0 0 1px #d0d5dd,0 1px 2px rgba(16,24,40,.08)}
+      .fmaf-rb>span{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--af-surface,#fff);color:var(--af-text-2,#475467);font-size:11px;box-shadow:0 0 0 1px #d0d5dd,0 1px 2px rgba(16,24,40,.08)}
       .fmaf-rb:hover>span,.fmaf-rb:focus-visible>span{color:#b42318;box-shadow:0 0 0 1px #fda29b,0 1px 2px rgba(16,24,40,.08)}
       .fmaf-rb.is-busy>span>i{animation:fa-spin 1s linear infinite}
       @media(hover:hover){.fma-msg:hover>.fmaf-rb{opacity:1;pointer-events:auto}}
@@ -345,23 +347,23 @@
       .fmaf-ws[data-side=right] .fmaf-replies-slot{padding:0 46px 8px 14px}
       .fmaf-replies-slot:empty{display:none}
       .fmaf-replies-slot>.fma-replies{max-width:none;margin:0}
-      .fmaf.is-phone .fmaf-replies-slot,.fmaf.is-phone .fmaf-ws[data-side=right] .fmaf-replies-slot{position:relative;z-index:6;padding:6px 10px 0;background:#fff}
+      .fmaf.is-phone .fmaf-replies-slot,.fmaf.is-phone .fmaf-ws[data-side=right] .fmaf-replies-slot{position:relative;z-index:6;padding:6px 10px 0;background:var(--af-surface,#fff)}
       @media(prefers-reduced-motion:reduce){.fmaf-pane.is-entering,.fmaf-chip.is-new{animation:none}.fmaf-loading>.fma-msg.fma-typing{animation-duration:0s}}
       /* A phone: one side at a time, the Agent toggle switches; the widgets move to their own row under the title. */
       @media(max-width:900px){.fmaf-overlay{padding:0}.fmaf-overlay>.fmaf{border-radius:0}.fmaf-head{flex-wrap:wrap;row-gap:8px;padding:14px 14px 6px 18px}.fmaf-break{order:4;flex-basis:100%;height:0}.fmaf-chips{order:5;max-width:100%}.fmaf-pane,.fmaf-ws[data-side=right] .fmaf-pane{padding:8px 12px 32px}.fmaf-ws .fma-ws-agent,.fmaf-ws[data-side=right] .fma-ws-agent{padding:0 8px}.fmaf-ws .fma-ws-compose,.fmaf-ws[data-side=right] .fma-ws-compose{padding:8px 12px 14px}}
       @media(min-width:901px){.fmaf-agent-toggle{display:none}}
       .fmaf-back,.fmaf-toggle{display:none}
       /* A phone (GP-366): one chat. A back arrow and the title; the widgets are in the conversation; one pane grows over it. */
-      .fmaf.is-phone .fmaf-head{flex-wrap:nowrap;gap:4px;padding:8px 10px 6px 6px;border-bottom:1px solid #f2f4f7}
+      .fmaf.is-phone .fmaf-head{flex-wrap:nowrap;gap:4px;padding:8px 10px 6px 6px;border-bottom:1px solid var(--af-border,#f2f4f7)}
       .fmaf.is-phone :is(.fmaf-mark,.fmaf-chips,.fmaf-break,.fmaf-agent-toggle,.fmaf-close){display:none!important}
-      .fmaf.is-phone .fmaf-back{display:inline-flex;width:38px;height:38px;justify-content:center;padding:0;font-size:17px;color:#344054;border-radius:10px}
+      .fmaf.is-phone .fmaf-back{display:inline-flex;width:38px;height:38px;justify-content:center;padding:0;font-size:17px;color:var(--af-text-2,#344054);border-radius:10px}
       .fmaf.is-phone .fmaf-titles h2{font-size:16px}
       .fmaf.is-phone :is(.fmaf-action,.fmaf-edit-agent){width:36px;justify-content:center;padding:0}.fmaf.is-phone .fmaf-action-label{display:none}.fmaf.is-phone .fmaf-edit-agent{font-size:0}.fmaf.is-phone .fmaf-edit-agent i{font-size:15px}
-      .fmaf.is-phone .fmaf-toggle:not([hidden]){display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:#f2f4f7;flex:none}
-      .fmaf-toggle button{display:grid;place-items:center;width:36px;height:30px;border:0;border-radius:8px;background:transparent;color:#667085;font-size:14px;cursor:pointer;transition:background .18s,color .18s}
-      .fmaf-toggle button[aria-selected=true]{background:#fff;color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 1px 2px rgba(16,24,40,.12)}
+      .fmaf.is-phone .fmaf-toggle:not([hidden]){display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:var(--af-surface-3,#f2f4f7);flex:none}
+      .fmaf-toggle button{display:grid;place-items:center;width:36px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--af-text-3,#667085);font-size:14px;cursor:pointer;transition:background .18s,color .18s}
+      .fmaf-toggle button[aria-selected=true]{background:var(--af-surface,#fff);color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 1px 2px rgba(16,24,40,.12)}
       .fmaf.is-phone .fmaf-ws .fma-ws-agent,.fmaf.is-phone .fmaf-ws[data-side=right] .fma-ws-agent{padding:0 4px}
-      .fmaf.is-phone .fmaf-ws .fma-ws-compose,.fmaf.is-phone .fmaf-ws[data-side=right] .fma-ws-compose{position:relative;z-index:6;padding:6px 10px calc(8px + var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px)));background:#fff}
+      .fmaf.is-phone .fmaf-ws .fma-ws-compose,.fmaf.is-phone .fmaf-ws[data-side=right] .fma-ws-compose{position:relative;z-index:6;padding:6px 10px calc(8px + var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px)));background:var(--af-surface,#fff)}
       .fmaf.is-phone .fma-ws-chat{position:relative}
       /* One column on a phone (GP-671): the scrollbar on the right as everywhere else, not the left an agent on the left keeps
          beside a desktop's other side (GP-345), and the bubbles back on their usual sides. */
@@ -370,7 +372,7 @@
       .fmaf.is-phone .fmaf-ws.fma-ws .fma-msgs>.fma-msg.user{align-self:flex-end}
       /* The pane (Jack): a viewer over the conversation that grows down from the header, leaving the latest exchange (the
          mini chat, --fmaf-mini) and the message box under it; back to the chat it shrinks away. */
-      .fmaf.is-phone .fmaf-content{position:absolute;left:0;right:0;top:0;bottom:auto;z-index:5;height:0;overflow:hidden;background:#fff;box-shadow:0 10px 18px -14px rgba(16,24,40,.45);visibility:hidden;pointer-events:none;transition:height .42s cubic-bezier(.16,1,.3,1),visibility 0s linear .42s}
+      .fmaf.is-phone .fmaf-content{position:absolute;left:0;right:0;top:0;bottom:auto;z-index:5;height:0;overflow:hidden;background:var(--af-surface,#fff);box-shadow:0 10px 18px -14px rgba(16,24,40,.45);visibility:hidden;pointer-events:none;transition:height .42s cubic-bezier(.16,1,.3,1),visibility 0s linear .42s}
       .fmaf.is-phone[data-view=pane] .fmaf-content{height:calc(100% - var(--fmaf-compose-h,64px) - var(--fmaf-mini,120px));visibility:visible;pointer-events:auto;transition:height .42s cubic-bezier(.16,1,.3,1)}
       .fmaf.is-phone .fmaf-pane{padding:4px 0 12px}
       /* Opened to work on the pane: it has the whole height until the person writes to the agent (paneFirst). */
@@ -388,10 +390,10 @@
       .fmaf.is-phone[data-view=pane] .fma-msg-changes{display:none}
       .fmaf.is-phone[data-view=pane] .fmaf-replies-slot>.fma-replies{gap:6px}
       .fmaf.is-phone[data-view=pane] .fmaf-replies-slot .fma-action{padding:6px 11px;font-size:13px;min-height:0}
-      .fmaf-confirm{position:absolute;top:64px;right:12px;z-index:9;width:min(300px,calc(100% - 20px));padding:14px;border-radius:14px;background:#fff;box-shadow:0 16px 40px rgba(16,24,40,.22),0 0 0 1px rgba(16,24,40,.06);animation:fmaf-pane-in .22s cubic-bezier(.2,.8,.25,1) both}
-      .fmaf-confirm p{margin:0 0 12px;font-size:14px;line-height:1.4;color:#101828}
+      .fmaf-confirm{position:absolute;top:64px;right:12px;z-index:9;width:min(300px,calc(100% - 20px));padding:14px;border-radius:14px;background:var(--af-surface,#fff);box-shadow:0 16px 40px rgba(16,24,40,.22),0 0 0 1px rgba(16,24,40,.06);animation:fmaf-pane-in .22s cubic-bezier(.2,.8,.25,1) both}
+      .fmaf-confirm p{margin:0 0 12px;font-size:14px;line-height:1.4;color:var(--af-text,#101828)}
       .fmaf-confirm div{display:flex;justify-content:flex-end;gap:8px}
-      .fmaf-confirm button{height:36px;padding:0 14px;border:0;border-radius:9px;font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;background:#f2f4f7;color:#344054}
+      .fmaf-confirm button{height:36px;padding:0 14px;border:0;border-radius:9px;font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;background:var(--af-surface-3,#f2f4f7);color:var(--af-text-2,#344054)}
       .fmaf-confirm button[data-fmaf-confirm-go]{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .fmaf-head{position:relative}
       /* A widget's own buttons (ctx.paneAction) in the header while it is shown, before the widget tabs (GP-383). */
@@ -423,7 +425,7 @@
       /* A widget drawn in the conversation: the newest card of it is the widget itself, the width of the chat. */
       .fmaf:is(.is-phone,.is-inchat) .fma-wcard:has(>.fmaf-slot.is-live){width:100%;padding:0;border:0;background:transparent;box-shadow:none;cursor:auto;align-self:stretch}
       .fmaf-slot.is-live>.fmaf-slot-card{display:none}
-      .fmaf-live{display:block;min-width:0;padding:12px;border:1px solid #e4e7ec;border-radius:16px;background:#fff;box-sizing:border-box;animation:fmaf-pane-in .34s cubic-bezier(.2,.8,.25,1) both}
+      .fmaf-live{display:block;min-width:0;padding:12px;border:1px solid var(--af-border,#e4e7ec);border-radius:16px;background:var(--af-surface,#fff);box-sizing:border-box;animation:fmaf-pane-in .34s cubic-bezier(.2,.8,.25,1) both}
       /* Shown once (GP-397): a widget moved to a newer card does not come in again. */
       .fmaf-live.is-shown{animation:none}
       .fmaf:is(.is-phone,.is-inchat) .fmaf-live>.fmaf-state{display:block;padding:18px 8px}

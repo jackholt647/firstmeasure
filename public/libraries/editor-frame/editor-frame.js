@@ -92,6 +92,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
 .efr-head.is-compact :is(.efr-icon,.efr-word){display:none}.efr-head.is-compact .efr-chip{cursor:pointer;font-size:12px;font-weight:750;background:var(--fm-surface-3,#f2f4f7)}
 .efr-head.is-compact [data-state=draft] .efr-chip{background:color-mix(in srgb,#f79009 18%,transparent);color:color-mix(in srgb,#b54708 80%,var(--fm-text,#101828))}.efr-head.is-compact [data-state=published] .efr-chip{background:color-mix(in srgb,#12b76a 18%,transparent);color:color-mix(in srgb,#067647 80%,var(--fm-text,#101828))}.efr-head.is-compact .efr-dot{display:none}.efr-head.is-compact .efr-v{display:inline}.efr-v{display:none}
 .efr-head.is-compact .efr-note i{display:none}
+.efr-head.is-compact [data-efr-settle]{display:none}
 /* A narrow phone: a save that is well is its dot, so the name has the room. */
 @media (max-width:480px){.efr-head.is-compact .efr-state:is([data-state=saved],[data-state=saving],[data-state=unsaved]) .efr-chip{background:transparent;font-size:0;padding:0 7px;gap:0}.efr-head.is-compact .efr-state:is([data-state=saved],[data-state=saving],[data-state=unsaved]) .efr-dot{display:block}}
 .efr-title{flex:1;min-width:0;display:flex}.efr-titled>:not(.efr-title){display:none!important}
@@ -254,7 +255,12 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
         button.lastElementChild.textContent = action.label;
       });
     }
-    chip.addEventListener('click', () => { if (compact || chip.offsetWidth < 40) menu(chip, words(source.state?.()).long); });
+    chip.addEventListener('click', () => {
+      // A phone's row has no room for the two answers beside the name: they are the word's own menu.
+      const asks = [...settle.querySelectorAll('[data-efr]')];
+      if (compact && asks.length) menu(chip, asks.map((button) => ({ label: button.textContent, run: () => button.click() })));
+      else if (compact || chip.offsetWidth < 40) menu(chip, words(source.state?.()).long);
+    });
     settle.addEventListener('click', (event) => {
       const what = event.target.closest('[data-efr]')?.dataset.efr;
       if (what === 'retry') void source.retry(); else if (what) void source.settle(what === 'mine');
@@ -267,10 +273,11 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
       catch (error) { name.value = text(source.name); toast(text(error?.message) || lt('rename_failed', 'Could not rename it.'), false); }
       draw();
     });
-    /** The menu every editor has: the same buttons by name, then the host's own. */
+    /** The menu every editor has: the host's own, then the buttons that show no name at this width. */
+    const named = (id) => !!trail.querySelector(`[data-editor-action="${id}"]>span`)?.offsetWidth;
     const menuItems = () => {
       const own = (options.menu?.() || []).map((item) => item === '-' ? '-' : { ...item, onClick: item.onClick || item.run });
-      return [...own, ...actions().map((action) => ({ label: action.label, icon: action.icon, disabled: action.disabled === true, onClick: () => action.run?.() }))];
+      return [...own, ...actions().filter((action) => !named(action.id)).map((action) => ({ label: action.label, icon: action.icon, disabled: action.disabled === true, onClick: () => action.run?.() }))];
     };
     function watchHeight(bar) {
       if (!options.onHead || !root.ResizeObserver) return;
@@ -518,6 +525,8 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
           onReply: () => options.onReply?.(),
           onClose: () => { if (!closed) back(); }
         });
+        // A narrow place in a wide window (a widget, a split view): the page first, the agent one press away.
+        if (!isPhone() && host.clientWidth && host.clientWidth < 760) flow.setChatHidden(true);
         releaseDock = root.PlatformAssistant?.dock?.host?.(flow.element, { tray: true, isOpen: () => !flow.chatHidden, toggle: () => flow.setChatHidden(!flow.chatHidden) }) || null;
         if (text(options.brief)) Promise.resolve(options.ready).then(() => { if (!closed) flow.say(text(options.brief)); }, () => {});
         return handle;

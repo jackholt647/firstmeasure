@@ -14,7 +14,6 @@ const documentEditor = await readFile(path.join(publicRoot, 'libraries/doc-edito
 const documentEditorCss = await readFile(path.join(publicRoot, 'libraries/doc-editor/doc-editor.css'), 'utf8');
 const documentWidgets = await readFile(path.join(publicRoot, 'libraries/doc-widgets/firstmate-doc-widgets.js'), 'utf8');
 const visualEditor = await readFile(path.join(publicRoot, 'libraries/visual-editor/firstmate-visual-editor.js'), 'utf8');
-const documentAgent = await readFile(path.join(publicRoot, 'libraries/doc-agent/doc-agent.js'), 'utf8');
 const documentProject = await readFile(path.join(publicRoot, 'libraries/apps/documents/project.js'), 'utf8');
 const documentRenderer = await readFile(path.join(publicRoot, 'libraries/doc-renderer/firstmate-doc-renderer.js'), 'utf8');
 const themeWidgets = await readFile(path.join(publicRoot, 'libraries/platform-widgets/theme-widgets.js'), 'utf8');

@@ -2457,7 +2457,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/doc-markdown/firstmate-markdown.js?v=<?= portalAssetVersion('../libraries/doc-markdown/firstmate-markdown.js') ?>"></script>
   <script src="../libraries/agent-chat/agent-chat.js?v=<?= portalAssetVersion('../libraries/agent-chat/agent-chat.js') ?>"></script>
   <script src="../libraries/insights/firstmate-insights.js?v=<?= portalAssetVersion('../libraries/insights/firstmate-insights.js') ?>"></script>
-  <script src="../libraries/doc-agent/doc-agent.js?v=<?= portalAssetVersion('../libraries/doc-agent/doc-agent.js') ?>"></script>
   <script src="../libraries/crew-api/crew-api.js?v=<?= portalAssetVersion('../libraries/crew-api/crew-api.js') ?>"></script>
   <!-- The New button as the person's time clock (GP-565); initNewMenu below hands it the button. -->
   <script src="../libraries/time-clock-button/time-clock-button.js?v=<?= portalAssetVersion('../libraries/time-clock-button/time-clock-button.js') ?>"></script>
