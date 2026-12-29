@@ -73,10 +73,11 @@ a bypass.
 ## The message
 
 Merge fields are the four both writers fill (`renderBroadcast`): `{{first_name}}`,
-`{{last_name}}`, `{{name}}`, `{{company_name}}`; any other field stops the send. A text
-shows its characters and segments (GSM-7 160/153 a part, else 70/67, the engine's
-`estimatedSmsSegments`) and a phone bubble for a real recipient (step through them with the
-arrows). An email shows the subject, the body and the unsubscribe footer: every email of a
+`{{last_name}}`, `{{name}}`, `{{company_name}}`; any other field stops the send. It is written
+in the shared [message editor](message-editor.md), which shows it as it arrives for a real
+recipient (choose another in its row of icons), with a text's characters and parts (GSM-7
+160/153 a part, else 70/67, the engine's `estimatedSmsSegments`) and an email's subject, body,
+links, buttons, pictures and unsubscribe footer: every email of a
 run ends with the footer line (language key `bl_email_footer`) and its
 `/v1/comms/email-preferences/:org/:token` link, as the list-actions program decided; there
 is still no `List-Unsubscribe` header (see [list actions](list-actions.md), "Marketing-email

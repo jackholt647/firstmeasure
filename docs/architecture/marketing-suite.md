@@ -62,14 +62,21 @@ Marketing has no themes. Every design is drawn with FirstMate's own copy of the 
 colors come from the company's brand; an organization's edited themes are never used and Template Studio shows no
 theme button for a marketing design.
 
-## The setup window
+## The setup window, and Setup in the editor
 
-Every design opens it (`openMaker`): the live preview on the left; on the right only what the design declares, in
-plain words: whom it is about (a project or people), Style as a small picture of each look, each option with choices
+A new piece starts in a window (`openMaker`): the live preview on the left; on the right only what the design declares,
+in plain words: whom it is about (a project or people), Style as a small picture of each look, each option with choices
 as a picture of each choice, words options as a box, and its photos. A choice redraws the preview and the pictures and
-saves nothing (`POST marketing/preview` with `tiles`). Create makes the piece in the chosen look and opens it in the
-editor, whose Setup button opens the same window for the piece. A real home's photo asks for the owner's permission
-before Create.
+saves nothing (`POST marketing/preview` with `tiles`). Create makes the piece in the chosen look and opens it.
+
+A piece is edited in the shared editor frame (`openPiece`, [visual editors](visual-editors.md), kind `marketing_piece`):
+its own words and layout on the canvas, saved as they change, Download as the main button, the assistant beside it.
+Its settings, **Setup**, are the editor's tray. The window and the tray draw the same controls (`mountChoices`); never
+write them twice. In the tray each choice is saved as it is made (`PATCH marketing/pieces/:id`), and nothing is saved
+while it still needs an answer: a real home's photo waits for the owner's permission, and a new look asks before it
+replaces what was changed by hand. A choice, and a change the assistant made, is one undo step. For that the choices
+travel in the open document as `metadata.piece_setup`; they are taken out before every save, and an undo sends the
+earlier choices and then the earlier page.
 
 ## Looks are checked when saved
 
@@ -130,6 +137,10 @@ below `min_dpi` at its printed size is a warning, never a refusal.
 Text that must stay in its box uses `props.auto_fit`: `true` shrinks to fit the box, `"line"` keeps one line.
 
 ## The assistant
+
+Beside an open piece the assistant is the flow `marketing_piece_edit` (config library, `flow_template`; its conversation
+is about that one piece, `piece-flow.ts`), for those who may change it. It is told which item is selected and the words on
+it. It uses the same tools as everywhere else, and what it changes comes into view in the editor.
 
 `marketing_*` tools (`assistant.ts`): list, find a job and its photos, make (in a look, with answers), view, change
 (including the look, with `replace_edits` only on the person's word), edit, print, and start a new design.

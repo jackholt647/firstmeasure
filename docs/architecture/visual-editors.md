@@ -15,6 +15,15 @@ An editor is three parts, and a new thing to edit adds only the third.
 Not visual editors: dashboards, automations, checklists, training lessons,
 App Studio, purchase orders and the invoice entry form.
 
+## Where they are
+
+Templates has six tabs: Documents, Marketing (and an organization's own folders),
+Websites (the website and the customer portal, a card each), Forms (website
+forms), Workflows (document workflows, call scripts, staff workflows) and Brand
+(logo, colours and fonts on top, themes below). `studioSection=portal` and
+`themes` still open the right place. Call scripts are in Communications too: the
+same script in the same editor.
+
 ## A template and one document differ only in their source
 
 In a template a value is a variable; in a document it is the real value, and
@@ -23,6 +32,32 @@ typing over it changes that document and everything worked out from it
 tray, same tools. Someone without design access edits words and values in a
 document; with it, its layout too, and the head's note says "This document
 only".
+
+### One document
+
+`libraries/apps/documents/document-editor.js` (`FirstMateDocumentEditor`) is
+the source of every single document: a project's document or change order
+(`kind: 'document'`) and a folder's (`folder_document`).
+
+- `store(io)` holds what is open. A document with a template keeps its data
+  (`params`), its own changes to the template (`overrides`, worked out by
+  `FMDocModel.diffDocument` between what was last saved and what is on the
+  page) and its theme, and a save sends only what differs. A folder's document
+  has no template: its definition is saved whole and its values show a sample
+  job, as a template does.
+- Values are put on the page by `doc-editor/document-values.js` and typed by
+  `FMDocInlineEdit.attachValues`; what can be typed is the server's answer
+  (`kind: input`), never the editor's guess.
+- Someone else's save is taken in and what is unsaved here goes on top of it;
+  only after three tries does the head ask whose to keep.
+- `mount(root, { store, designer, ... })` is the template's own canvas and tray.
+  `designer: false` leaves words, values, theme and Preview.
+- `headOf(store)` is the same head over a view that is not the editor.
+
+A project's document (`documents/project.js`) is one `EF.workspace` around
+three views: its steps, the editor ("Edit manually"; back returns to the step)
+and the locked view of one that was signed. The steps stay mounted behind the
+editor. Never add a second head, save or assistant to one of them.
 
 ## The frame
 
@@ -70,7 +105,48 @@ thing that changed is scrolled to if none of it is on screen, and what changed
 glows once. `quiet: true` leaves out the showing. Without `source: 'agent'` the
 document is another one, and its history starts again.
 
+## The assistant in every editor
+
+Whatever a person can do in an editor by hand, the shared assistant can do in the open one. There is one of it: each kind's
+conversation is an agentic flow about one record, and what they share is `v1/flows/editor-assistant.ts`.
+
+- **Opening line and suggested replies are data**: `agent.editor` in the kind's `flow_template` entry
+  (`template_edit`, `document_view`, `folder_document_edit`, `marketing_piece_edit`, `presentation_edit`, `theme_edit`,
+  `web_page_edit`, `form_build`, `workflow_edit`, `call_script_edit`, `message_edit`). `opening`, `reopen` and
+  `suggestions: [{ say, when }]`; `when` is the one condition contract (`work/conditions.ts`) over the record's **facts**, so
+  a proposal without a warranty is offered one and a page with a contact form is not. The first three that fit are shown,
+  never one just said, and they are worked out again after every reply. Never add suggestions in code.
+- **Facts** say what is in the record now. Everything made of pages has `text` (all its words, lower case), `words`,
+  `widgets`, `pages`, `sections`, `photos`, `empty_photos`, `tables`, `buttons`, `hidden`, `page_numbers`
+  (`documents/document-facts.ts`); each kind adds its own (`type`, `portal`, `slides`, `notes`, `designs`, `channel` ...)
+  where it calls `registerEditorFlow(flowId, idKey, read)`. A message is not stored anywhere yet, so it comes with the turn
+  (`registerTurnEditorFlow`).
+- **The rules** (`EDITOR_RULES`) are written once: the smallest change that does it, "this" is what is selected, never make
+  up what only the person knows, one sentence about what changed. A kind's entry adds only what is true of that kind.
+- **What is selected** comes from the editor: its `showing()` gives `selected_id`, `selected_kind`, `selected_name`
+  (`FirstMateTemplateEditor.selectionOf`), and marked words or a table cell, through `context` in `EF.workspace`.
+- **Undo**: a tool that saves calls `rememberEdit` (and the kind registers `registerEditorRestore`), so the reply offers
+  Undo, and then Redo. It is refused when someone changed the record since.
+- **One service**: a tool saves through the function the editor's own route calls. What is done to a whole record from a
+  menu (rename, tags, copy, archive, default, an earlier version) is `studio.records.*` for every kind
+  (`documents/studio-records.ts`). What can be put on a page (tables that add themselves up, shapes, boxes, buttons, QR
+  codes, charts, page numbers, widgets) is one list of layout changes for every surface (`documents/layout-parts.ts`).
+- **What is said is what is seen**: sizes change against what a text has now (`style` with `scale`; the size may sit on the
+  words, the text, a named style or the theme: `documents/text-look.ts`), and every picture comes with `to_fix`: what runs
+  past its edge, texts that run into each other, and a size change that does not show because the text shrinks to its box.
+  A tool that changes text sizes returns `...resized(run, sizes)`, one that draws returns `...drawnProblems(run, drawn)`.
+- Publishing, sending and charging stay the person's own words or button.
+
+A new kind of editor needs: an entry with `agent.editor`, `registerEditorFlow`, tools that save through its service with
+`rememberEdit`, and `context` with its selection. Run `tests/editor-assistant.test.ts`, `tests/document-layout-parts.test.ts`,
+`tests/studio-records.test.ts`,
+`tests/workflow-page-edits.test.ts`, `tests/document-viewer-flow.test.ts`, `tests/presentation-edit-flow.test.ts`,
+`tests/workflow-edit-flow.test.ts`, `tests/website-page-assistant.test.ts` and `tests/message-editor-browser.test.mjs`.
+
 ## Look
+
+In the open layout the canvas has no bar under it: pages, "Add section" and full
+screen float over its corner (`.fmwe-ch-bottom`).
 
 Chrome uses the `--fm-*` tokens ([colour scheme](color-scheme.md)). Inside a
 document `--fm-text` is the document's ink, so an editor's own words use
@@ -80,5 +156,6 @@ No subtitles, hints or paragraphs on screen: an icon, a word, and a tooltip.
 No box in a box. The canvas gets the room.
 
 Run `tests/editor-frame-browser.test.mjs`, `tests/template-workspace-browser.test.mjs`,
+`tests/website-workspace-browser.test.mjs` (websites and the customer portal),
 and in `public/v1` `tests/document-editor-outside-change-browser.test.ts` and
 `tests/config-library-editor-kind.test.ts` for changes here.

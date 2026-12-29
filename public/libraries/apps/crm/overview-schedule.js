@@ -158,7 +158,7 @@
 /* The composer: a dialog over the page (fast: it is there in the first frame) */
 .crm-sch-dlg-back{position:fixed;inset:0;z-index:2147483420;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:rgba(15,23,42,.38);opacity:0;transition:opacity .12s ease-out}
 .crm-sch-dlg-back.is-open{opacity:1}
-.crm-sch-dlg{--c:var(--primary-readable,#d93025);position:relative;display:flex;flex-direction:column;width:min(620px,100%);max-height:min(860px,100%);box-sizing:border-box;border-radius:16px;background:var(--fm-surface,#fff);box-shadow:0 32px 90px rgba(15,23,42,.28),0 2px 8px rgba(15,23,42,.08);color:var(--crm-soft,#344054);font-size:13.5px;transform:translateY(6px) scale(.99);transition:transform .14s ease-out;container:crm-sch-dlg/inline-size}
+.crm-sch-dlg{--c:var(--primary-readable,#d93025);--crm-soft:var(--fm-text-2,#344054);--crm-muted:var(--fm-text-3,#667085);--crm-faint:var(--fm-text-4,#98a2b3);--crm-line:var(--fm-border,#eaecf0);--crm-line-strong:var(--fm-border-strong,#d0d5dd);--crm-hover:var(--fm-hover,#f2f4f7);position:relative;display:flex;flex-direction:column;width:min(620px,100%);max-height:min(860px,100%);box-sizing:border-box;border-radius:16px;background:var(--fm-surface,#fff);box-shadow:0 32px 90px rgba(15,23,42,.28),0 2px 8px rgba(15,23,42,.08);color:var(--crm-soft,#344054);font-size:13.5px;transform:translateY(6px) scale(.99);transition:transform .14s ease-out;container:crm-sch-dlg/inline-size}
 .crm-sch-dlg-back.is-open>.crm-sch-dlg{transform:none}
 .crm-sch-dlg.is-wide{width:min(720px,100%)}
 .crm-sch-dlg *{box-sizing:border-box}
@@ -176,23 +176,12 @@
 .crm-sch-field{display:flex;flex-direction:column;gap:7px;min-width:0;margin:0;padding:0;border:0}
 .crm-sch-field>span,.crm-sch-field>legend{padding:0;font-size:13px;font-weight:700;color:var(--fm-text,#101828)}
 .crm-sch-field>span small,.crm-sch-field>legend small{font-weight:600;color:var(--crm-muted,#667085)}
-.crm-sch-input,.crm-sch-dlg select,.crm-sch-dlg textarea{width:100%;min-height:42px;padding:9px 12px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:14px;line-height:1.45}
+.crm-sch-input,.crm-sch-dlg select{width:100%;min-height:42px;padding:9px 12px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:14px;line-height:1.45}
 .crm-sch-dlg select{appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,#667085 50%),linear-gradient(135deg,#667085 50%,transparent 50%);background-position:calc(100% - 17px) 18px,calc(100% - 12px) 18px;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
-.crm-sch-dlg textarea{display:block;resize:vertical;min-height:120px}
-.crm-sch-dlg textarea.is-long{min-height:220px}
-.crm-sch-input:focus,.crm-sch-dlg select:focus,.crm-sch-dlg textarea:focus{outline:none;border-color:var(--primary-readable,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-readable,#d93025) 14%,transparent)}
+.crm-sch-input:focus,.crm-sch-dlg select:focus{outline:none;border-color:var(--primary-readable,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-readable,#d93025) 14%,transparent)}
 .crm-sch-input:disabled{background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);cursor:not-allowed}
 
 /* A message box with its tools under it (merge fields, length) */
-.crm-sch-msg{border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;background:var(--fm-surface,#fff);overflow:hidden}
-.crm-sch-msg:focus-within{border-color:var(--primary-readable,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-readable,#d93025) 14%,transparent)}
-.crm-sch-msg textarea{border:0;border-radius:0;box-shadow:none!important;padding:12px 14px;font-size:14.5px}
-.crm-sch-msg-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 10px;border-top:1px solid var(--crm-line,#eaecf0);background:var(--fm-surface-2,#f9fafb)}
-.crm-sch-msg-tools>small{margin-left:auto;color:var(--crm-muted,#667085);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.crm-sch-msg-tools>small.is-over{color:#b42318}
-.crm-sch-tag{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--crm-line,#eaecf0);border-radius:999px;background:var(--fm-surface,#fff);color:var(--crm-soft,#344054);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
-.crm-sch-tag i{font-size:10px;color:var(--crm-faint,#98a2b3)}
-.crm-sch-tag:hover,.crm-sch-tag:focus-visible{border-color:var(--primary-readable,#d93025);color:var(--primary-readable,#d93025);outline:none}
 .crm-sch-hint{margin:0;display:flex;gap:8px;align-items:flex-start;color:var(--crm-muted,#667085);font-size:12.5px;line-height:1.45}
 .crm-sch-hint i{margin-top:2px;color:var(--crm-faint,#98a2b3)}
 
@@ -629,17 +618,12 @@
       return fromDayKey(key) + 9 * 3_600_000;
     }
     const UNITS = { daily: ['ov_sch_r_days', 'days'], weekly: ['ov_sch_r_weeks', 'weeks'], monthly: ['ov_sch_r_months', 'months'], yearly: ['ov_sch_r_years', 'years'] };
-    /** A text's length in segments: 160 characters (153 when split), or 70 (67) once it has a character outside GSM-7. */
-    function segments(value){
-      const gsm = /^[\n\r -_a-z£¥èéùìòÇØøÅåΔΦΓΛΩΠΨΣΘΞÆæßÉ¡ÄÖÑÜ§¿äöñüà^{}\\[~\]|€]*$/i.test(value);
-      const n = [...value].length, one = gsm ? 160 : 70, part = gsm ? 153 : 67;
-      return { n, one, count: n <= one ? (n ? 1 : 0) : Math.ceil(n / part) };
-    }
     let dialog = null;
     function closeDialog(){
       if (!dialog) return;
       const current = dialog; dialog = null;
       document.removeEventListener('keydown', current.onKey);
+      current.message?.destroy();
       try { current.handle?.unregister?.(); } catch (_) {}
       window.FirstMateDateTimePicker?.close?.();
       current.back.classList.remove('is-open');
@@ -663,8 +647,6 @@
       requestAnimationFrame(() => back.classList.add('is-open'));
       return back.firstElementChild;
     }
-    const tags = () => [['first_name', L('ov_sch2_tag_first', 'First name')], ['name', L('ov_sch2_tag_name', 'Full name')], ['company_name', L('ov_sch2_tag_company', 'Company')]]
-      .map(([key, label]) => `<button type="button" class="crm-sch-tag" data-sch-tag="${key}"><i class="fas fa-plus" aria-hidden="true"></i>${esc(label)}</button>`).join('');
     function fieldsHtml(action, input, setup){
       if (action === 'text') {
         const list = arr(setup?.senders);
@@ -673,15 +655,10 @@
           ? `<label class="crm-sch-field"><span>${esc(L('ov_sch_from', 'From'))}</span><select name="sender">${list.map((s) => `<option value="${esc(s.id)}" ${s.id === input.sender_identity_id ? 'selected' : ''}>${esc(s.label === s.address ? s.address : `${s.label} · ${s.address}`)}</option>`).join('')}</select></label>`
           : `<input type="hidden" name="sender" value="${esc(list[0].id)}">`;
         return `${from}
-          <label class="crm-sch-field"><span>${esc(L('ov_sch_message', 'Message'))}${list.length === 1 ? ` <small>· ${esc(L('ov_sch2_from_line', 'from {line}', { line: list[0].address }))}</small>` : ''}</span>
-            <div class="crm-sch-msg"><textarea name="template" rows="5" maxlength="1600" placeholder="${esc(L('ov_sch2_text_ph', 'Hi {{first_name}}, …'))}">${esc(input.template || '')}</textarea>
-            <div class="crm-sch-msg-tools">${tags()}<small data-sch-count></small></div></div></label>
+          <div class="crm-sch-field"><span>${esc(L('ov_sch_message', 'Message'))}${list.length === 1 ? ` <small>· ${esc(L('ov_sch2_from_line', 'from {line}', { line: list[0].address }))}</small>` : ''}</span><input type="hidden" name="template"><div data-sch-message></div></div>
           <p class="crm-sch-hint"><span>${esc(L('ov_sch_text_rules', 'Goes only to people who agreed to marketing texts, during your sending hours.'))}</span></p>`;
       }
-      if (action === 'email') return `<label class="crm-sch-field"><span>${esc(L('ov_sch_subject', 'Subject'))}</span><input class="crm-sch-input" type="text" name="subject" maxlength="300" value="${esc(input.subject || '')}"></label>
-          <label class="crm-sch-field"><span>${esc(L('ov_sch_message', 'Message'))}</span>
-            <div class="crm-sch-msg"><textarea class="is-long" name="body" rows="9" maxlength="20000" placeholder="${esc(L('ov_sch2_email_ph', 'Hi {{first_name}},'))}">${esc(input.body || '')}</textarea>
-            <div class="crm-sch-msg-tools">${tags()}<small data-sch-count></small></div></div></label>
+      if (action === 'email') return `<div class="crm-sch-field"><input type="hidden" name="subject"><input type="hidden" name="body"><div data-sch-message></div></div>
           <p class="crm-sch-hint"><span>${esc(L('ov_sch2_email_rules', 'Each person gets their own email with a link to stop marketing email. People who used it are skipped.'))}</span></p>`;
       if (action === 'todo') {
         const me = `user:${state.userId}`, who = text(input.who);
@@ -693,19 +670,19 @@
       }
       if (action === 'post') {
         const chosen = arr(input.channels).map((key) => String(key).toLowerCase());
-        return `<label class="crm-sch-field"><span>${esc(L('ov_sch_post_text', 'The post'))}</span>
-            <div class="crm-sch-msg"><textarea name="post" rows="6" maxlength="5000" placeholder="${esc(L('ov_sch2_post_ph', 'What would you like to share?'))}">${esc(input.text || '')}</textarea>
-            <div class="crm-sch-msg-tools"><small data-sch-count></small></div></div></label>
+        return `<div class="crm-sch-field"><input type="hidden" name="post"><div data-sch-message></div></div>
           <fieldset class="crm-sch-field"><legend>${esc(L('ov_sch2_post_where', 'Where'))}</legend><div class="crm-sch-nets">${NETWORKS.map(([key, name, file]) => `<label class="crm-sch-net${key === 'x' ? ' is-x' : ''}"><input type="checkbox" name="channel" value="${key}" ${chosen.includes(key) ? 'checked' : ''}><span><img alt="" src="/libraries/service-icons/${file}">${esc(name)}</span></label>`).join('')}</div></fieldset>
           <p class="crm-sch-hint"><span>${esc(L('ov_sch2_post_rules', 'At its time FirstMate posts to your connected networks and gives you a to-do to share it to the rest.'))}</span></p>`;
       }
       return '';
     }
-    function readInput(action, form){
-      if (action === 'text') return form.sender ? { sender_identity_id: form.sender.value, template: text(form.template.value) } : null;
-      if (action === 'email') return { subject: text(form.subject.value), body: text(form.body.value) };
+    /** An untouched message goes back exactly as it was stored. */
+    function readInput(action, form, stored = {}){
+      const words = (value, was) => value === String(was ?? '') ? value : text(value);
+      if (action === 'text') return form.sender ? { sender_identity_id: form.sender.value, template: words(form.template.value, stored.template) } : null;
+      if (action === 'email') return { subject: words(form.subject.value, stored.subject), body: words(form.body.value, stored.body) };
       if (action === 'todo') return { title: text(form.title.value), who: text(form.querySelector('[name=who]:checked')?.value) };
-      if (action === 'post') return { text: text(form.post.value), channels: [...form.querySelectorAll('[name=channel]:checked')].map((box) => box.value) };
+      if (action === 'post') return { text: words(form.post.value, stored.text), channels: [...form.querySelectorAll('[name=channel]:checked')].map((box) => box.value) };
       return {};
     }
 
@@ -746,19 +723,23 @@
       const form = el.querySelector('form');
       const errorBox = (message) => { const box = el.querySelector('.crm-sch-error'); box.textContent = message; box.hidden = !message; };
       el.querySelector('[data-sch-cancel]').addEventListener('click', () => closeDialog());
-      const message = form.template || form.body || form.post || null;
-      // Merge fields go in where the cursor is.
-      el.querySelectorAll('[data-sch-tag]').forEach((button) => button.addEventListener('click', () => {
-        if (!message) return;
-        const token = `{{${button.dataset.schTag}}}`, from = message.selectionStart ?? message.value.length, to = message.selectionEnd ?? from;
-        message.setRangeText(token, from, to, 'end'); message.focus(); sync();
-      }));
+      // The words are in the form's hidden inputs, exactly as stored; the message editor shows them and writes what changes.
+      const place = el.querySelector('[data-sch-message]'), mine = dialog;
+      if (place) {
+        const fields = action === 'email' ? { subject: form.subject, body: form.body } : { body: form.template || form.post };
+        if (action === 'email') fields.subject.value = String(input.subject ?? '');
+        fields.body.value = String((action === 'text' ? input.template : action === 'email' ? input.body : input.text) ?? '');
+        Promise.resolve(window.FirstMateMessageEditor || window.FirstMateEmbeddableApps?.need('FirstMateMessageEditor')).then((library) => {
+          if (dialog !== mine) return;
+          mine.message = library.mount(place, {
+            channels: [{ text: 'sms', email: 'email', post: 'post' }[action]], fields, variables: action === 'post' ? [] : ['first_name', 'name', { key: 'company_name', as: 'customer_company' }],
+            max: { subject: 300, body: { text: 1600, email: 20000, post: 5000 }[action] }, label: text(type.title),
+            footer: action === 'email' ? `${esc(L('bl_email_footer', 'To stop getting marketing email from us, use this link:'))} <u>${esc(L('bl_unsubscribe_link', 'unsubscribe link'))}</u>` : ''
+          });
+          if (!fields.body.value) mine.message.focus(action === 'email' ? 'subject' : 'body');
+        }).catch(() => errorBox(L('ov_sch_message_failed', 'The message could not be opened. Try again.')));
+      }
       function sync(){
-        const count = el.querySelector('[data-sch-count]');
-        if (count && message) {
-          if (action === 'text') { const s = segments(message.value); count.textContent = s.count > 1 ? L('ov_sch2_count_parts', '{n} characters · {parts} texts', { n: s.n, parts: s.count }) : L('ov_sch2_count', '{n} / {max}', { n: s.n, max: s.one }); count.classList.toggle('is-over', s.n > 1600); }
-          else { const n = [...message.value].length, max = Number(message.maxLength) || 0; count.textContent = L('ov_sch2_count', '{n} / {max}', { n: n.toLocaleString(), max: max.toLocaleString() }); count.classList.toggle('is-over', n > max); }
-        }
         const freq = form.querySelector('[name=repeat]:checked')?.value || '';
         const every = el.querySelector('[data-sch-every]');
         every.hidden = !freq;
@@ -772,14 +753,14 @@
       form.addEventListener('input', sync);
       form.addEventListener('change', sync);
       sync();
-      form.querySelector('.crm-sch-dlg-body :is(textarea, input.crm-sch-input):not([disabled])')?.focus({ preventScroll: true });
+      form.querySelector('.crm-sch-dlg-body input.crm-sch-input:not([disabled]):not([type=datetime-local])')?.focus({ preventScroll: true });
       form.addEventListener('submit', async (event) => {
         event.preventDefault(); errorBox('');
-        const raw = readInput(action, form);
+        const raw = readInput(action, form, input);
         const values = action === 'post' && stored.post ? { post: { ...stored.post, text: raw.text, channels: raw.channels, accounts: Object.fromEntries(Object.entries(obj(stored.post.accounts)).filter(([key]) => raw.channels.includes(key))) } }
           : action === 'post' ? { post: { text: raw.text, title: '', channels: raw.channels, media_ids: [] } } : raw;
         if (!values) return errorBox(L('ov_sch_cannot', 'This action cannot be scheduled by you.'));
-        if (Object.entries(raw).some(([key, value]) => ['template', 'subject', 'body', 'title', 'text'].includes(key) && !value)) return errorBox(L('ov_sch_fill', 'Fill in what this action needs.'));
+        if (Object.entries(raw).some(([key, value]) => ['template', 'subject', 'body', 'title', 'text'].includes(key) && !text(value))) return errorBox(L('ov_sch_fill', 'Fill in what this action needs.'));
         if (action === 'post' && !raw.channels.length) return errorBox(L('ov_sch2_post_pick', 'Choose at least one place to post.'));
         const name = text(form.label.value) || text(type.title);
         const instant = new Date(form.when.value);

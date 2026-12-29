@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test, { after, before } from "node:test";
+
+// GP-755: a presentation is edited as a draft that is published when asked (documents/modules/presentation-editing.ts),
+// and it and a marketing piece are each an agentic workspace of their own (documents/modules/presentation-flow.ts,
+// documents/marketing/piece-flow.ts), as templates and workflows are.
+
+type Json = Record<string, any>;
+let storageRoot = "", ctx: Json, orgId = "";
+before(async () => {
+  storageRoot = await mkdtemp(path.join(os.tmpdir(), "presentation-edit-flow-"));
+  Object.assign(process.env, { NODE_ENV: "test", PLATFORM_STORAGE_ROOT: storageRoot, PRICEBOOK_STORAGE_ROOT: path.join(storageRoot, "pricebook"), PLATFORM_HEARTBEAT_DISABLED: "1", SIGNUP_SANDBOX_STORAGE_ROOT: path.join(storageRoot, "sandbox") });
+  const signup = await import("../signup-sandbox/service.js");
+  await signup.ensureSeedData();
+  const { authContext } = await signup.createTestInstance("swf_instant_full_org");
+  await (await import("../platform/capabilities.js")).saveCapabilityValues(authContext.orgId, { "platform.documents": true, "documents.templates_studio": true, "documents.marketing_suite": true });
+  await (await import("../platform/app-experience/activation.js")).startOfferedApp(authContext, "project.docs");
+  ctx = await (await import("../platform/auth.js")).buildAuthContext(authContext.sessionId, authContext.session) as any;
+  orgId = ctx.orgId;
+});
+after(async () => {
+  (await import("../config-library/library.js")).resetLibraryForTests();
+  await (await import("./helpers/platform-fixture.js")).closePlatformFixtureStores().catch(() => undefined);
+  await rm(storageRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
+});
+
+const words = (id: string, text: string) => ({ id, type: "text", name: id, frame: { x: 40, y: 40, w: 300, h: 40, layout: "absolute" }, props: { blocks: [{ id: `${id}_b`, type: "paragraph", runs: [{ text }] }] } });
+const part = (id: string, role: string) => ({ ...words(id, role), props: { ...words(id, role).props, part: { assembly: "asm_1", role } } });
+async function publishDeck(id: string) {
+  const { FMDocModel } = await import("../documents/schemas.js") as Json, { scopePresentationDefinition } = await import("../documents/modules/presentation-service.js");
+  const { storeModuleVersion } = await import("../documents/modules/service.js");
+  const layout = FMDocModel.createDocument({ kind: "document" });
+  layout.settings.paper = { size: "slide" };
+  layout.assemblies = { asm_1: { type: "choice_selection", name: "Shingles", config: {}, required: ["title"] } };
+  layout.pages = [
+    { ...FMDocModel.createPage("custom", { name: "Welcome" }), id: "one", children: [words("hello", "Hello there")], steps: [{ id: "s1", name: "", auto: false, actions: [{ node: "hello", effect: "fade_in" }] }] },
+    { ...FMDocModel.createPage("custom", { name: "Choices" }), id: "two", children: [part("title", "title"), part("note", "note")] }
+  ];
+  await storeModuleVersion(orgId, scopePresentationDefinition({ name: "Roof deck", layout }), id);
+}
+
+test("a presentation's changes are a draft until they are published", async () => {
+  const editing = await import("../documents/modules/presentation-editing.js"), { getRecord, MODULES, VERSIONS, records } = await import("../documents/modules/storage.js");
+  await publishDeck("deck_a");
+  const first = await editing.requirePresentationEditing(ctx as any, "deck_a");
+  assert.deepEqual([first.name, first.has_draft, (first.layout.pages as Json[]).length], ["Roof deck", false, 2]);
+
+  const layout = structuredClone(first.layout) as Json;
+  layout.pages[0].name = "Hi";
+  const drafted = await editing.savePresentationDraft(ctx as any, "deck_a", { layout, name: "Roof deck 2", expected_revision: first.revision });
+  assert.deepEqual([drafted.has_draft, drafted.name, drafted.version], [true, "Roof deck 2", first.version], "nothing is published by saving");
+  assert.equal((await records(orgId, VERSIONS)).filter((entry) => entry.moduleId === "deck_a").length, 1);
+  await assert.rejects(editing.savePresentationDraft(ctx as any, "deck_a", { layout, expected_revision: first.revision }), (error: Json) => error.statusCode === 409);
+  await assert.rejects(editing.savePresentationDraft(ctx as any, "deck_a", { layout: { ...layout, pages: [] } }), /at least one slide/);
+
+  // Lists do not carry it.
+  const { listPresentationModules } = await import("../documents/modules/presentation-service.js"), { userPublicationContext } = await import("../platform/publication/context.js");
+  const row = (await listPresentationModules(userPublicationContext(ctx as any, { executionKind: "module" }))).find((entry) => entry.id === "deck_a")!;
+  assert.deepEqual([row.has_draft, row.draft], [true, undefined]);
+
+  const published = await editing.publishPresentationDraft(ctx as any, "deck_a", { expected_revision: drafted.revision });
+  assert.equal(published.has_draft, false);
+  assert.notEqual(published.version, first.version);
+  assert.equal(published.name, "Roof deck 2");
+  assert.equal((await getRecord(orgId, MODULES, "deck_a")).draft, undefined);
+
+  await editing.savePresentationDraft(ctx as any, "deck_a", { name: "Something else" });
+  const back = await editing.discardPresentationDraft(ctx as any, "deck_a");
+  assert.deepEqual([back.has_draft, back.name, back.version], [false, "Roof deck 2", published.version]);
+  // Edited and edited back: there is nothing new to publish.
+  await editing.savePresentationDraft(ctx as any, "deck_a", { layout: structuredClone(back.layout) as any });
+  assert.deepEqual(await editing.publishPresentationDraft(ctx as any, "deck_a").then((entry) => [entry.has_draft, entry.version]), [false, published.version]);
+
+  await assert.rejects(editing.requirePresentationEditing({ ...ctx, permissions: {}, role: "member", roles: [] } as any, "deck_a"), (error: Json) => error.statusCode === 403);
+  await assert.rejects(editing.requirePresentationEditing(ctx as any, "deck_none"), (error: Json) => error.statusCode === 404);
+});
+
+test("a newer library deck does not replace changes somebody has started", async () => {
+  const service = await import("../documents/modules/presentation-service.js"), editing = await import("../documents/modules/presentation-editing.js"), { libraryData } = await import("../config-library/library.js");
+  const data = libraryData("presentation_deck", "roofing_options") as any, deck = { id: "roofing_options_t", revision: 1, sha256: "a", data };
+  const { moduleId } = await service.ensurePresentationPreset(orgId, deck);
+  await editing.savePresentationDraft(ctx as any, moduleId, { name: "Ours" });
+  assert.equal((await service.ensurePresentationPreset(orgId, { ...deck, sha256: "b", data: { ...data, name: "Newer" } })).published, false);
+  assert.equal((await editing.readPresentationForEditing(orgId, moduleId)).name, "Ours");
+  await editing.discardPresentationDraft(ctx as any, moduleId);
+  assert.equal((await service.ensurePresentationPreset(orgId, { ...deck, sha256: "b", data: { ...data, name: "Newer" } })).published, true);
+});
+
+test("the assistant changes the open presentation, only in its workspace", async () => {
+  const flow = await import("../documents/modules/presentation-flow.js"), editing = await import("../documents/modules/presentation-editing.js");
+  const { agenticSubject, agenticAbout, agenticOpeningLines } = await import("../flows/agentic.js"), { agentSchema } = await import("../flows/contracts.js") as Json;
+  await publishDeck("deck_b");
+  assert.equal(agentSchema.shape.subject.safeParse("presentation").success, true);
+  const about = { agent: { subject: "presentation", widgets: [], ensure: [], opening: [] } } as any;
+  assert.equal(agenticSubject(about, "presentation_edit", { presentation_id: "deck_b" }), `${flow.PRESENTATION_EDIT_SUBJECT}deck_b`);
+  assert.deepEqual(agenticAbout(about, "deck_b"), { presentation_id: "deck_b" });
+  assert.match(String((await agenticOpeningLines(ctx as any, "presentation_edit", { presentation_id: "deck_b" } as any, [{ content: "data" }] as any) as Json[])[0]!.content), /This is Roof deck\./);
+  assert.match((await flow.presentationRecord(ctx as any, "deck_b"))!.context, /"Roof deck", 2 slide.*1\. Welcome \(one\); 2\. Choices \(two\)/s);
+
+  const run = (subject: string) => ({ ctx, orgId, subjectId: subject, scratch: { threadSubjectId: subject }, settings: {}, changeLog: [], renders: [], actions: [] }) as any;
+  const here = run(`${flow.PRESENTATION_EDIT_SUBJECT}deck_b`), use = (name: string, args: Json = {}) => flow.presentationEditTools.find((entry) => entry.name === name)!.execute(here, args) as Promise<Json>;
+  assert.notEqual(flow.presentationEditTools[0]!.gate!(run("thread_dock")), true);
+  assert.equal(flow.presentationEditTools[0]!.gate!(here), true);
+  const now = async () => (await editing.readPresentationForEditing(orgId, "deck_b")).layout as Json;
+
+  const read = await use("presentation_read");
+  assert.deepEqual(read.order.map((entry: Json) => entry.name), ["Welcome", "Choices"]);
+  assert.match(JSON.stringify(read.slides[0]), /Hello there/);
+
+  assert.equal((await use("presentation_edit", { text: [{ node_id: "hello", find: "there", replace: "friend" }] })).ok, true);
+  assert.equal((await now()).pages[0].children[0].props.blocks[0].runs[0].text, "Hello friend");
+  // A piece its widget needs stays; the whole widget may go.
+  assert.match(JSON.stringify(await use("presentation_edit", { layout: [{ op: "remove", node_id: "title" }] })), /cannot be removed alone/);
+  assert.match(JSON.stringify(await use("presentation_edit", { layout: [{ op: "remove_page", page_id: "two" }] })), /presentation_slides/);
+
+  const copied = await use("presentation_slides", { changes: [{ do: "copy", slide: "one", name: "Again" }, { do: "copy", slide: "two" }, { do: "add", name: "Warranty", background: "#101828" }] });
+  assert.equal(copied.new_slides.length, 3);
+  const pages = (await now()).pages as Json[];
+  assert.deepEqual(pages.map((page) => page.name), ["Welcome", "Again", "Choices", "Choices copy", "Warranty"]);
+  assert.equal(pages[1]!.steps[0].actions[0].node, pages[1]!.children[0].id, "its steps follow its own elements");
+  assert.notEqual(pages[1]!.children[0].id, "hello");
+  assert.notEqual(pages[3]!.children[0].props.part.assembly, "asm_1", "its widget is its own");
+  assert.equal(Object.keys((await now()).assemblies).length, 2);
+
+  await use("presentation_slides", { changes: [{ do: "move", slide: "two", first: true }, { do: "set", slide: "one", transition: "push", direction: "left", steps: [{ actions: [{ node: "hello", effect: "rise" }] }] }] });
+  assert.equal((await now()).pages[0].id, "two");
+  assert.equal((await now()).pages[1].transition.type, "push");
+  assert.match(JSON.stringify(await use("presentation_slides", { changes: [{ do: "set", slide: "one", steps: [{ actions: [{ node: "title", effect: "rise" }] }] }] })), /not on this slide/);
+  // An element that goes takes its step with it; a slide's widget goes with the slide.
+  await use("presentation_edit", { layout: [{ op: "remove", node_id: "hello" }] });
+  assert.deepEqual((await now()).pages[1].steps, []);
+  await use("presentation_slides", { changes: [{ do: "remove", slide: "two" }] });
+  assert.equal(Object.keys((await now()).assemblies).length, 1);
+
+  assert.equal((await use("presentation_publish")).published, true);
+  assert.equal((await editing.readPresentationForEditing(orgId, "deck_b")).has_draft, false);
+});
+
+test("a marketing piece's conversation is about that piece, for those who may change it", async () => {
+  const flow = await import("../documents/marketing/piece-flow.js"), { createPiece, listDesigns } = await import("../documents/marketing/pieces.js");
+  const { agenticSubject, agenticAbout, agenticOpeningLines } = await import("../flows/agentic.js"), { agentSchema } = await import("../flows/contracts.js") as Json;
+  const { createDocumentTemplate } = await import("../documents/storage.js");
+  const definition = { schema_version: 1, theme_ref: { theme_id: "thm_clean" }, metadata: { document_type: "marketing", marketing: { made_from: "company", product: "Flyer" } }, params: {}, settings: { paper: { size: { w_pt: 432, h_pt: 288 } } }, pages: [{ id: "front", name: "front", children: [words("headline", "A new roof")] }] };
+  await createDocumentTemplate(orgId, { name: "Flyer: A new roof", document_type: "marketing", definition }, ctx as any);
+  const design = (await listDesigns(orgId)).map((row) => row.design).find((entry) => entry.name === "Flyer: A new roof");
+  assert.ok(design);
+  const item = await createPiece(ctx as any, design!.id, { name: "Our flyer" }) as Json, id = String(item.id);
+  assert.equal(agentSchema.shape.subject.safeParse("marketing_piece").success, true);
+  const about = { agent: { subject: "marketing_piece", widgets: [], ensure: [], opening: [] } } as any;
+  assert.equal(agenticSubject(about, "marketing_piece_edit", { piece_id: id }), `agentic-flow:marketing_piece_edit:${id}`);
+  assert.deepEqual(agenticAbout(about, id), { piece_id: id });
+  const [line] = await agenticOpeningLines(ctx as any, "marketing_piece_edit", { piece_id: id } as any, [{ content: "data" }] as any) as Json[];
+  assert.match(String(line!.content), /^This is Our flyer\./);
+  // What it offers is the entry's, over what the piece is.
+  const { editorIdeas } = await import("../flows/editor-assistant.js"), record = (await flow.pieceRecord(ctx as any, id))!;
+  assert.deepEqual(editorIdeas({ opening: [], editor: { suggestions: [{ say: "Is this {product} ready to print?" }, { say: "Add someone else", when: { all: [{ field: "made_from", operator: "equals", value: "user" }] } }] } } as any, record), ["Is this flyer ready to print?"]);
+  assert.match((await flow.pieceRecord(ctx as any, id))!.context, /"Our flyer".*for the company/s);
+  await assert.rejects(flow.requirePieceEditing({ ...ctx, permissions: {}, role: "member", roles: [] } as any, id), (error: Json) => error.statusCode === 403);
+  await assert.rejects(flow.requirePieceEditing(ctx as any, "nothing_here"));
+});

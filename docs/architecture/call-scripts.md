@@ -2,7 +2,8 @@
 
 Decided 2026-12-21: a call script is a **workflow**: the same versioned record, list and editor as
 Templates › Workflows, marked as a call script. Communications › Call scripts is Templates'
-workflows list and editor showing only call scripts; Templates › Workflows never shows one.
+workflows list and editor showing only call scripts; Templates › Workflows shows them too, with their kind on the card
+(GP-753, [one editor](flows.md#one-editor)), and the same script is the same editor from either.
 Nothing on the Call scripts page calls them workflows. A change to the workflow list or editor
 changes both pages, because both run the same code (`apps/documents/studio.js`).
 
@@ -10,8 +11,7 @@ changes both pages, because both run the same code (`apps/documents/studio.js`).
 
 - **Record.** A document workflow asset (`documents/storage.ts`, `docwfl_…`) with
   `purpose: "call_script"`, set when it is made and never changed. `listDocumentWorkflows` lists
-  document workflows unless asked for `purpose: "call_script"`, so every existing list (Templates,
-  the catalog, library copies, notifications, the assistant's workflow tools) leaves call scripts out.
+  document workflows unless asked for `purpose: "call_script"`, so every existing list (the catalog, library copies, notifications, the assistant's workflow tools) leaves call scripts out.
 - **Routes.** The ordinary workflow routes (`/v1/documents/organizations/:orgId/workflows…`, with
   `?purpose=call_script` on the list). A call script belongs to Communications, not the Documents
   app: the documents plugin's gate lets its routes (and `catalog?purpose=call_script`, which the
@@ -29,14 +29,15 @@ changes both pages, because both run the same code (`apps/documents/studio.js`).
   order, text elements `say` lines and fields `ask` blocks, read top to bottom; the last page ends
   the script. Kinds a call cannot ask (signature, payment, media…) are left out. Archiving a call
   script archives its flow; restoring it restores it. The flow is output: edit the call script.
-- **No outcomes yet.** A workflow has no branches or outcomes, so a compiled script runs its pages
-  in order and the person picks the call's outcome at wrap-up. When the workflow editor gains
-  branching and outcomes, the compiler maps them to the flow's `next` and `outcomes`.
+- **Branches and outcomes.** A script may branch (GP-753): an answer that goes somewhere compiles to a `choice` block's
+  `to` or `outcome`, a rule about one answer to a branch of the step's `next`, the script's outcomes to the flow's. A
+  rule about anything else is left out of the call, which goes on as it would without it. A script that says none of
+  this plays its pages in order and the person picks the outcome at wrap-up.
 - **Older scripts.** A `call` flow that no call script compiled (made in the flow editor before
-  this) becomes a call script the first time someone who may edit them opens Call scripts
-  (`convertFlowScripts`, using `FMWorkflowEditor.stepFromLines` to lay out its lines): same id when
+  this) becomes a call script the first time someone who may edit them opens Call scripts, or opens it from Templates
+  (`FMWorkflowEditor.convertCallFlow`, its branches and outcomes included): same id when
   the id is already a valid workflow id, so lists and rules naming it keep working; otherwise the
-  old flow is archived.
+  old flow is archived. One with a rule a workflow page cannot say stays a flow and opens in the flow editor.
 - **Default call scripts (GP-705).** A config library `document_workflow` entry with
   `purpose: "call_script"` (and `seeding: "on_request"`, the only seeding a call script may have)
   is a default call script: `wfl_call_new_lead` (New lead call) and `wfl_call_customer_welcome`

@@ -49,13 +49,6 @@
     { id:'custom', label:(globalThis.PlatformLanguage?.text("settings","m_cb6d9694bc5c14","Custom link") ?? "Custom link"), icon:'fas fa-star', hint:'https://…' }
   ];
 
-  const MERGE_TAGS = [
-    { tag:'{{customer_first_name}}', label:(globalThis.PlatformLanguage?.text("settings","m_ed956bd0cbfa79","First name") ?? "First name") },
-    { tag:'{{customer_name}}', label:(globalThis.PlatformLanguage?.text("settings","m_38ccbd6c134964","Full name") ?? "Full name") },
-    { tag:'{{company_name}}', label:(globalThis.PlatformLanguage?.text("settings","m_500872d3c049f6","Company") ?? "Company") },
-    { tag:'{{project_title}}', label:(globalThis.PlatformLanguage?.text("settings","m_aaebd7ccba0b30","Project") ?? "Project") },
-    { tag:'{{link}}', label:(globalThis.PlatformLanguage?.text("settings","m_59c139649e7fda","Feedback link") ?? "Feedback link") }
-  ];
 
   function injectCss(){
     if (document.getElementById('fmFeedbackSettingsCss')) return;
@@ -91,9 +84,7 @@
       .fb-field label{display:block;font-size:10px;font-weight:950;letter-spacing:.06em;text-transform:uppercase;color:#667085;margin-bottom:6px}
       .fb-field input[type=text], .fb-field input[type=url], .fb-field textarea{width:100%;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:10px 12px;color:#344054;font:700 12.5px/1.5 inherit;outline:0;resize:vertical}
       .fb-field input:focus, .fb-field textarea:focus{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.09)}
-      .fb-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
-      .fb-tag{appearance:none;border:1px solid rgba(var(--primary-rgb,217,48,37),.28);border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.05);padding:4px 9px;color:var(--primary-readable,var(--primary,#d93025));font:850 10px/1.2 inherit;cursor:pointer}
-      .fb-tag:hover{background:rgba(var(--primary-rgb,217,48,37),.11)}
+      .fb-message{margin-top:16px}
       .fb-pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
       .fb-pill{appearance:none;display:inline-flex;align-items:center;gap:8px;border:1.5px solid #e4e7ec;border-radius:11px;background:#fff;padding:10px 14px;color:#475467;font:850 12px/1 inherit;cursor:pointer;transition:border-color .13s ease,box-shadow .13s ease}
       .fb-pill i{font-size:12px}
@@ -401,6 +392,7 @@
     controllers.set(host, {
       destroy(){
         destroyed = true;
+        written?.editor?.destroy();
         document.removeEventListener('click', onTip, true);
         previewSizer?.disconnect?.();
         root.removeEventListener('resize', sizePreview);
@@ -536,13 +528,15 @@
       if (bar) bar.classList.toggle('show', isDirty());
     }
 
+    const SAMPLE_PROJECT = 'the roof replacement';
     function mergeSample(template){
       const theme = brandTheme();
+      const name = text(sampleOf().name);
       return String(template ?? '')
-        .replace(/\{\{\s*customer_first_name\s*\}\}/g, 'Sarah')
-        .replace(/\{\{\s*customer_name\s*\}\}/g, 'Sarah Mitchell')
+        .replace(/\{\{\s*customer_first_name\s*\}\}/g, () => name.split(/\s+/)[0])
+        .replace(/\{\{\s*customer_name\s*\}\}/g, () => name)
         .replace(/\{\{\s*company_name\s*\}\}/g, theme.name)
-        .replace(/\{\{\s*project_title\s*\}\}/g, 'the roof replacement')
+        .replace(/\{\{\s*project_title\s*\}\}/g, SAMPLE_PROJECT)
         .replace(/\{\{\s*link\s*\}\}/g, previewPublicLink());
     }
 
@@ -575,6 +569,7 @@
         return;
       }
       const scale = Number(survey().scale) || 5;
+      if (written) written.back = written.editor?.hold() || null;
       rootEl.innerHTML = `${chrome()}
         ${state.tab === 'responses' ? `<div class="fb-resp-wrap">${responsesView(scale)}</div>` : `
         <div class="fb-layout">
@@ -786,7 +781,6 @@
       };
       const icons = { sms:'fa-message', email:'fa-envelope', portal:'fa-window-maximize' };
       const active = CHANNELS.includes(state.previewTab) ? state.previewTab : channelOrder()[0];
-      const tags = (target) => `<div class="fb-tags">${MERGE_TAGS.map((entry) => `<button class="fb-tag" type="button" data-fb-tag="${esc(entry.tag)}" data-fb-tag-target="${target}">${esc(entry.label)}</button>`).join('')}</div>`;
       const tab = (key) => {
         const locked = !channelAvailable(key), on = channelOn(key);
         return `<button type="button" data-fb-message-tab="${key}" aria-pressed="${key === active}" class="${locked ? 'locked' : on ? 'is-on' : 'is-off'}"${locked ? ` data-fm-tooltip="${esc(unavailable[key])}" title="${esc(unavailable[key])}"` : ''}><i class="fas ${locked ? 'fa-lock' : icons[key]}" aria-hidden="true"></i><span>${esc(channelLabel(key))}</span>${locked ? '' : `<span class="fb-tab-dot" aria-label="${esc(on ? t('feedback_channel_on', 'On') : t('feedback_channel_off', 'Off'))}"></span>`}</button>`;
@@ -798,17 +792,7 @@
       } else {
         const on = channelOn(active);
         const toggle = segmented('data-fb-channel-set', on ? 'on' : 'off', [{ id:'off', label:t('feedback_channel_off', 'Off') }, { id:'on', label:t('feedback_channel_on', 'On') }], 'fb-onoff');
-        let editor = '';
-        if (on && active === 'email') {
-          editor = `<div class="fb-field"><label>${th('m_bfb9f300f17496', 'Subject')}</label><input type="text" data-fb-set="messages.email_subject" data-fb-input="email_subject" value="${esc(messageState.email_subject)}"></div>
-            <div class="fb-field"><label>${th('m_63ea7578d93f41', 'Email body')}</label><textarea rows="7" data-fb-set="messages.email_body" data-fb-input="email_body">${esc(messageState.email_body)}</textarea>${tags('email_body')}</div>`;
-        } else if (on && active === 'portal') {
-          editor = `<div class="fb-grid2"><div class="fb-field"><label>${th('m_f2b1764fc05842', 'Headline')}</label><input type="text" data-fb-set="messages.portal_title" data-fb-input="portal_title" value="${esc(text(messageState.portal_title, 'How did we do?'))}">${tags('portal_title')}</div><div class="fb-field"><label>${th('m_f709f2734ba4ad', 'Button label')}</label><input type="text" data-fb-set="messages.portal_cta" value="${esc(text(messageState.portal_cta, 'Leave feedback'))}"></div></div>
-            <div class="fb-field"><label>${th('m_dd88bd427da29a', 'Supporting message')}</label><textarea rows="3" data-fb-set="messages.portal_body" data-fb-input="portal_body">${esc(text(messageState.portal_body, 'Tell us how everything went — it only takes a few seconds.'))}</textarea>${tags('portal_body')}</div>`;
-        } else if (on) {
-          editor = `<div class="fb-field"><label>${th('m_a16cfd85cfd122', 'Message')}</label><textarea rows="6" data-fb-set="messages.sms_text" data-fb-input="sms" placeholder="${esc(t('text_unwritten', 'Write your text. Nothing is sent until you do.'))}">${esc(messageState.sms_text)}</textarea>${tags('sms')}</div>`;
-        }
-        body = `<div class="fb-channel-row"><b>${esc(sendBy[active])}</b>${toggle}</div>${editor}`;
+        body = `<div class="fb-channel-row"><b>${esc(sendBy[active])}</b>${toggle}</div>${on ? '<div data-fb-message></div>' : ''}`;
       }
       return `<div class="fb-card wide fb-messages">
         <div class="fb-card-head"><strong><i class="fas fa-message"></i>${esc(t('feedback_messages_question', 'What should each message say?'))}</strong></div>
@@ -817,7 +801,44 @@
       </div>`;
     }
 
+    // The message being written (libraries/message-editor). It is kept while the settings are drawn again, as every save
+    // does, so the person writes on. The stored words are in its inputs, exactly, and change only when the person does.
+    const MESSAGE_FIELDS = {
+      sms: { body:['sms_text', 'sms'] },
+      email: { subject:['email_subject', 'email_subject'], body:['email_body', 'email_body'] },
+      portal: { title:['portal_title', 'portal_title', 'How did we do?'], body:['portal_body', 'portal_body', 'Tell us how everything went — it only takes a few seconds.'], button:['portal_cta', 'portal_cta', 'Leave feedback'] }
+    };
+    let written = null, sampled = null;
+    const sampleOf = () => sampled || { id:'', name:'Sarah Mitchell', email:'sarah@example.com', phone:'(555) 010-0142' };
+    function putMessage(){
+      const slot = rootEl.querySelector('[data-fb-message]');
+      if (!slot) return;
+      const channel = state.previewTab, fields = MESSAGE_FIELDS[channel], stored = (key, fallback) => { const words = String(messages()[key] ?? ''); return fallback && !words.trim() ? fallback : words; };
+      if (written?.channel === channel && written.of === state.messageTurn) { slot.replaceWith(written.el); written.back?.(); written.back = null; return; }
+      written?.editor?.destroy();
+      const mine = { channel, of:state.messageTurn, el:document.createElement('div'), editor:null, back:null }, host = document.createElement('div'), inputs = {};
+      written = mine;
+      mine.el.className = 'fb-message';
+      for (const [name, [key, id, fallback]] of Object.entries(fields)) {
+        const input = inputs[name] = document.createElement('input');
+        input.type = 'hidden'; input.dataset.fbInput = id; input.value = stored(key, fallback);
+        input.addEventListener('input', () => { setDeep('messages', key, input.value); showPreview({ step:'message' }); });
+        mine.el.append(input);
+      }
+      host.dataset.settingsAutosave = 'off';
+      mine.el.append(host); slot.replaceWith(mine.el);
+      Promise.resolve(root.FirstMateMessageEditor || root.FirstMateEmbeddableApps?.need('FirstMateMessageEditor')).then((library) => {
+        if (written !== mine || destroyed) return;
+        mine.editor = library.mount(host, {
+          channels:[channel], fields:inputs, look:brandTheme(), label:t('feedback_request', 'Feedback request'), sample:sampleOf(), onSample:(who) => { sampled = who; renderPreview(); },
+          variables:['customer_first_name', 'customer_name', 'company_name', { key:'project_title', sample:SAMPLE_PROJECT }, { key:'link', sample:previewPublicLink }]
+        });
+        renderPreview();
+      }).catch(() => toast(t('feedback_message_failed', 'The message could not be opened. Try again.'), '', false));
+    }
+
     function bindDelivery(){
+      putMessage();
       rootEl.querySelectorAll('[data-fb-message-tab]').forEach((button) => button.addEventListener('click', () => {
         state.previewTab = button.dataset.fbMessageTab; state.previewChosen = true;
         state.previewStep = 'message';
@@ -1125,7 +1146,7 @@
         if (state.previewTab === 'email') screen = `<div class="fb-email">
           <div class="fb-email-bar"><i class="fas fa-circle"></i><i class="fas fa-circle"></i><i class="fas fa-circle"></i></div>
           <div class="fb-email-head"><b>${esc(mergeSample(text(messages().email_subject)))}</b><span>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_685b5b9075b04a",`${v1} &lt;notifications@firstmatemail.com&gt; &nbsp; to Sarah`,{v1}) ?? `${v1} &lt;notifications@firstmatemail.com&gt; &nbsp; to Sarah`)(esc(theme.name))}</span></div>
-          <button type="button" class="fb-pv-open fb-email-body" data-fb-pv-open>${previewMessageHtml(text(messages().email_body), 'fb-email-link')}</button>
+          <button type="button" class="fb-pv-open fb-email-body" data-fb-pv-open>${root.FirstMateMessageEditor ? root.FirstMateMessageEditor.bodyHtml(mergeSample(messages().email_body), theme).replace(/ href="[^"]*"/g, '') : previewMessageHtml(text(messages().email_body), 'fb-email-link')}</button>
         </div>`;
         // The customer portal as the customer sees it on a phone (customer_portal.js feedbackCard and Next Steps): the
         // project, the request as a Next Steps item, and the feedback card below it on the summary. Either one opens
@@ -1290,7 +1311,7 @@
         if (state.tab === button.dataset.fbTab) return;
         const leavingEditor = !!state.settings && state.tab !== 'responses' && button.dataset.fbTab === 'responses';
         if (leavingEditor && isDirty() && !root.confirm((globalThis.PlatformLanguage?.text("settings","m_a821f72dd01473","Leave without saving your feedback changes?") ?? "Leave without saving your feedback changes?"))) return;
-        if (leavingEditor && isDirty()) state.settings = JSON.parse(state.saved);
+        if (leavingEditor && isDirty()) { state.settings = JSON.parse(state.saved); state.messageTurn = {}; }
         state.tab = button.dataset.fbTab;
         state.previewStep = state.tab === 'workflow' ? 'rating' : 'message';
         options.onViewChange?.(state.tab);
@@ -1410,23 +1431,10 @@
       bindDestField('data-fb-dest-label', 'label');
       bindDestField('data-fb-dest-url', 'url');
 
-      rootEl.querySelectorAll('[data-fb-tag]').forEach((button) => button.addEventListener('click', () => {
-        const target = button.dataset.fbTagTarget;
-        const input = rootEl.querySelector(`[data-fb-input="${target}"]`);
-        if (!input) return;
-        const tag = button.dataset.fbTag;
-        const start = Number(input.selectionStart ?? input.value.length);
-        const end = Number(input.selectionEnd ?? input.value.length);
-        input.value = `${input.value.slice(0, start)}${tag}${input.value.slice(end)}`;
-        input.dispatchEvent(new Event('input'));
-        input.focus();
-        const caret = start + tag.length;
-        try { input.setSelectionRange(caret, caret); } catch (error) { /* inputs without selection support */ }
-      }));
-
       rootEl.querySelector('[data-fb-save]')?.addEventListener('click', save);
       rootEl.querySelector('[data-fb-discard]')?.addEventListener('click', () => {
         state.settings = JSON.parse(state.saved);
+        state.messageTurn = {};
         state.previewRating = 0;
         state.previewStep = state.tab === 'workflow' ? 'rating' : 'message';
         render();
@@ -1436,15 +1444,19 @@
     async function save(){
       if (state.saving || !isDirty()) return;
       state.saving = true;
+      const sent = JSON.stringify(state.settings);
       const button = rootEl.querySelector('[data-fb-save]');
       if (button) { button.disabled = true; button.textContent = (globalThis.PlatformLanguage?.text("settings","m_ea600c018fb36c","Saving…") ?? "Saving…"); }
       try {
         const result = await api(settingsPath, { method:'PUT', body:{ ...state.settings, expected_revision: state.revision || undefined } });
+        // What the person changed while it was saving stays, and is saved next.
+        const since = JSON.stringify(state.settings) === sent ? null : state.settings;
         state.settings = object(result?.settings);
         if (result?.available_channels) state.available = { sms:true, email:true, portal:true, ...object(result.available_channels) };
         if (result?.timing_rules) state.timingRules = object(result.timing_rules);
         state.revision = Number(result?.revision || 0);
         state.saved = JSON.stringify(state.settings);
+        if (since) { state.settings = since; setTimeout(save); }
         toast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_bbc21684980ea4","Your feedback system is up to date.") ?? "Your feedback system is up to date."), true);
         render();
       } catch (error) {

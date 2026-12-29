@@ -124,8 +124,20 @@
   // Forms are public flows (flows-build-plan.md, phase 3): when the server sends a form's `flow` (platform.flows_forms),
   // the public page style plays it (libraries/flows/styles/public-page.js) with the public blocks' renderers. They draw
   // and send exactly what this file does; if they cannot load, this file's own renderer plays the form as before.
-  const FLOW_REV = '20261208-gp632b';
+  const FLOW_REV = '20261228-gp754';
   const flowScripts = ['../conditions/conditions.js', '../flows/blocks/public.js', '../flows/styles/public-page.js'];
+  // The editor plays a draft: the server's own form-as-flow decoder, in the browser. Never loaded for a visitor.
+  let decoderLoading = null;
+  function ensureDecoder(){
+    if (root.FirstMateFormAsFlow) return Promise.resolve(true);
+    return decoderLoading ||= new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = `${siblingUrl('../flows/form-as-flow.js')}?v=${FLOW_REV}`;
+      script.onload = () => resolve(!!root.FirstMateFormAsFlow);
+      script.onerror = () => { decoderLoading = null; script.remove(); resolve(false); };
+      document.head.append(script);
+    });
+  }
   let flowLoading = null;
   function ensureFlowPlayer(){
     if (root.FirstMatePublicPage && root.FirstMatePublicBlocks && root.FirstMateConditions) return Promise.resolve(true);
@@ -308,10 +320,17 @@
     try { input.setSelectionRange(position, position); } catch {}
   }
 
+  /**
+   * `definition` previews a draft; `asFlow` plays it with the flow player (as visitors get it where forms play as
+   * flows). `edit` ({ painted(wrap), measurement(itemId) }) is the form editor's: every step and block is drawn whatever
+   * its conditions say, nothing is measured or focused, and `draw(definition, name, { step, result })` shows one page of
+   * the draft, or its thank-you page. Without a definition both are ignored, so a visitor's form never has them.
+   */
   function render(options = {}){
     const script = options.script || null;
     const key = clean(options.key || script?.dataset?.form);
     const preview = !!options.definition;
+    const edit = preview && options.edit || null;
     if (!key && !preview) throw new Error('FirstMateForms.render needs a form key.');
     const mount = options.target instanceof Element ? options.target
       : (clean(options.target) && document.querySelector(clean(options.target))) || (() => {
@@ -342,6 +361,7 @@
      * answer only counts while its block is shown. A stale answer to a hidden block changes nothing.
      */
     function shown(){
+      if (edit) return state.form.steps.map((step) => ({ step, items: step.items }));
       const answers = {};
       for (const item of allItems()) if (item.kind === 'property_measurement' && item.param && state.answers[item.param] !== undefined) answers[item.param] = state.answers[item.param];
       const steps = [];
@@ -361,6 +381,7 @@
     const visibleItems = (step) => shown().find((entry) => entry.step === step)?.items || [];
     const paged = () => state.form.presentation.layout !== 'page';
     const addressFor = (item) => {
+      if (edit) return edit.measurement(item.id).address;
       const param = item.address_param || allItems().find((entry) => entry.kind === 'address')?.param;
       return clean(param ? state.answers[param] : '');
     };
@@ -444,7 +465,7 @@
         return `<div class="ff-item" data-item="${esc(item.id)}">${label(item)}${help(item)}<div class="fm-availability" data-picker="${esc(item.id)}"><div class="ff-state">Loading available times\u2026</div></div>${picked ? `<div class="ff-picked">Selected: ${esc(picked)}</div>` : ''}${errorLine(item)}</div>`;
       },
       property_measurement(item){
-        const measured = state.measurements[item.id];
+        const measured = edit ? edit.measurement(item.id) : state.measurements[item.id];
         const address = addressFor(item);
         if (!address) return `<div class="ff-item" data-item="${esc(item.id)}"><div class="ff-note">Enter the property address first.</div></div>`;
         if (!measured || measured.address !== address || measured.loading) {
@@ -514,7 +535,7 @@
     const onScreen = (item) => wrap.querySelector(`[data-item="${CSS.escape(item.id)}"]`);
     const measuring = (step) => visibleItems(step).some((item) => item.kind === 'property_measurement' && addressFor(item) && (!state.measurements[item.id] || state.measurements[item.id].loading || state.measurements[item.id].address !== addressFor(item)));
 
-    const waiting = () => (paged() ? [visibleSteps()[state.step]] : visibleSteps()).some((step) => step && measuring(step));
+    const waiting = () => !edit && (paged() ? [visibleSteps()[state.step]] : visibleSteps()).some((step) => step && measuring(step));
     /** Redraws one measurement block in place and keeps the submit button in step with it. */
     function refreshMeasurement(item){
       const el = onScreen(item);
@@ -562,6 +583,7 @@
           ${last && presentation.fine_print ? `<div class="ff-fine">${esc(presentation.fine_print)}</div>` : ''}
         </form>`;
       bind(steps);
+      if (edit) { edit.painted(wrap); return; }
       for (const step of isPaged ? [steps[state.step]] : steps) track('step', step.id);
       if (focusTitle) wrap.querySelector('[data-step-title]')?.focus({ preventScroll: true });
     }
@@ -620,7 +642,7 @@
         } else if (item.kind === 'appointment') {
           mountPicker(item, el.querySelector('[data-picker]'));
         } else if (item.kind === 'property_measurement') {
-          measure(item);
+          if (!edit) measure(item);
         } else {
           const input = el.querySelector('[data-value]');
           if (input && item.kind === 'address' && shared()?.placesAutocomplete && (state.form.maps_key || root.google?.maps)) {
@@ -777,7 +799,7 @@
       const appointment = isObject(result.appointment) ? result.appointment : null;
       const cta = clean(success.cta_label) && /^https:\/\//i.test(clean(success.cta_url)) ? success : null;
       wrap.innerHTML = `<div class="ff-done" role="status">
-        ${result.preview ? '<span class="ff-preview-tag">Preview \u2014 nothing was submitted</span>' : ''}
+        ${result.preview && !edit ? '<span class="ff-preview-tag">Preview \u2014 nothing was submitted</span>' : ''}
         <div class="ff-check" aria-hidden="true">\u2713</div>
         <h2 tabindex="-1">${esc(success.title || 'Thanks \u2014 we got it')}</h2>
         ${appointment ? `<div class="ff-when">${esc(appointment.status === 'booked' ? appointment.label : `Requested: ${appointment.label}`)}</div>${appointment.status === 'booked' ? '' : '<p class="ff-sub">We will confirm this time with you shortly.</p>'}` : ''}
@@ -789,8 +811,9 @@
         ${success.body ? `<p>${esc(success.body)}</p>` : ''}
         ${cta ? `<a class="ff-btn primary ff-cta" href="${esc(cta.cta_url)}" target="_top" rel="noopener">${esc(cta.cta_label)}</a>` : ''}
         ${estimate?.disclaimer ? `<p class="ff-note">${esc(estimate.disclaimer)}</p>` : ''}
-        ${result.preview ? '<button type="button" class="ff-btn ghost" data-restart style="justify-self:start">Start over</button>' : ''}
+        ${result.preview && !edit ? '<button type="button" class="ff-btn ghost" data-restart style="justify-self:start">Start over</button>' : ''}
       </div>`;
+      if (edit) { edit.painted(wrap); return; }
       wrap.querySelector('[data-restart]')?.addEventListener('click', () => controller.reset());
       wrap.querySelector('h2')?.focus({ preventScroll: true });
     }
@@ -833,8 +856,35 @@
       destroy(){ destroyed = true; closePicker(); for (const handle of suggesters.splice(0)) handle.destroy(); shadow.innerHTML = ''; }
     };
 
-    if (preview) {
-      start({ name: options.name || '', presentation: options.definition.presentation, steps: options.definition.steps });
+    /** This file's own renderer on a draft. */
+    function startPreview(){
+      const definition = options.definition;
+      if (!edit) { start({ name: options.name || '', presentation: definition.presentation, steps: definition.steps }); return; }
+      controller.draw = (next, name, { step = '', result = null } = {}) => {
+        state.form = { name: name || '', presentation: next.presentation, steps: next.steps };
+        state.result = result;
+        state.step = Math.max(0, next.steps.findIndex((entry) => entry.id === step));
+        applyTheme();
+        paint();
+      };
+    }
+    /** The flow player on a draft, read as the server would read it once published. */
+    async function startFlowPreview(){
+      if (!(await ensureFlowPlayer()) || !(await ensureDecoder())) return false;
+      if (destroyed) return true;
+      const flowOf = (definition, name) => root.FirstMateFormAsFlow.view(definition, name);
+      const player = root.FirstMatePublicPage.play({ flow: flowOf(options.definition, options.name), wrap, mount, transport, emit, track, preview: true, edit });
+      Object.assign(controller, { goToStep: player.goToStep, reset: player.reset, flow: player.flow,
+        update(definition, name){ options.definition = definition; player.update(flowOf(definition, name)); },
+        draw: (definition, name, at) => player.draw(flowOf(definition, name), at),
+        destroy(){ destroyed = true; player.destroy(); shadow.innerHTML = ''; } });
+      return true;
+    }
+
+    if (preview && options.asFlow) {
+      controller.ready = startFlowPreview().then((played) => { if (!played) startPreview(); return controller; });
+    } else if (preview) {
+      startPreview();
       controller.ready = Promise.resolve(controller);
     } else {
       controller.ready = transport.load().then(async (form) => {

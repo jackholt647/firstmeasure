@@ -33,6 +33,7 @@
   const SCRIPT_SRC = document.currentScript?.src || '';
   const FLOW_ID = 'blast', WIDGET = 'blast', DRAFT_RENDER = 'blast_draft';
   const FLOWS_VERSION = '20261215-bl1';  // fast open, preload and onError (docs/architecture/flows.md, "Fast open")
+  const MESSAGE_VERSION = '20261228-gp758';
   const SCHEDULE_TYPES = { sms: 'marketing_text', email: 'marketing_email' };
   const MERGE_FIELDS = ['first_name', 'last_name', 'name', 'company_name'];
   const SMS_MAX = 1600, SUBJECT_MAX = 300, EMAIL_MAX = 20000, CHUNK = 500;
@@ -54,18 +55,7 @@
 
   // ---- Pure parts (exported as `model` for tests) ----------------------------------------------------------------
   /** What one recipient gets: the merge fields filled; any other {{field}} is left as typed (and refused before a send). */
-  const renderMerge = (template, recipient) => String(template ?? '').replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (all, name) => MERGE_FIELDS.includes(name) ? text(obj(recipient)[name]) : all);
   const unknownMergeFields = (...templates) => [...new Set(templates.flatMap((t) => [...String(t ?? '').matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)].map((m) => m[1].trim())).filter((name) => !MERGE_FIELDS.includes(name)))];
-  // A carrier's count (the broadcast engine's estimatedSmsSegments): GSM-7 160 / 153 per part, else UCS-2 70 / 67.
-  const GSM = new Set('@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà'), GSM_EXT = new Set('^{}\\[~]|€\f');
-  function smsCount(value){
-    const s = String(value ?? '');
-    if (!s.length) return { characters: 0, segments: 0, unicode: false, perSegment: 160 };
-    let septets = 0, unicode = false;
-    for (const ch of s) { if (GSM_EXT.has(ch)) septets += 2; else if (GSM.has(ch)) septets++; else { unicode = true; break; } }
-    if (unicode) return { characters: [...s].length, segments: Math.max(1, Math.ceil(s.length / (s.length > 70 ? 67 : 70))), unicode: true, perSegment: s.length > 70 ? 67 : 70 };
-    return { characters: [...s].length, segments: Math.max(1, Math.ceil(septets / (septets > 160 ? 153 : 160))), unicode: false, perSegment: septets > 160 ? 153 : 160 };
-  }
   /** The selection as subjects: `subjects`, or `project_ids` / `contact_ids`; one per project or contact, in order. */
   function subjectsOf(selection){
     const sel = obj(selection), out = [], seen = new Set();
@@ -112,7 +102,7 @@
     if (!body) return L('need_message', 'Write the message.');
     if (state.channel === 'sms' && body.length > SMS_MAX) return L('too_long', 'A text can be at most {n} characters.', { n: count(SMS_MAX) });
     const unknown = unknownMergeFields(body, subject);
-    if (unknown.length) return L('bad_fields', 'These fields do not exist: {fields}. Use the buttons under the message.', { fields: unknown.map((f) => `{{${f}}}`).join(', ') });
+    if (unknown.length) return L('bad_values', 'Nothing fills in {values}. Remove it from the message.', { values: unknown.map((f) => `“${f.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}”`).join(', ') });
     if (state.when.mode === 'later') { const at = Date.parse(state.when.at); if (!Number.isFinite(at) || at <= Date.now() + 60000) return L('need_time', 'Choose a time in the future.'); }
     if (state.channel === 'sms' && !text(state.senderId)) return L('need_line', 'Choose the line to text from.');
     return '';
@@ -209,28 +199,8 @@
 .fmbl-list .is-out{opacity:.62}
 .fmbl-why{font-size:11.5px;color:var(--bl-muted-c);flex:none;padding:2px 8px;border-radius:999px;background:var(--bl-soft-c);white-space:nowrap}
 .fmbl-field{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--bl-muted-c)}
-.fmbl input[type=text],.fmbl input[type=datetime-local],.fmbl textarea,.fmbl select{font:inherit;font-size:14px;color:var(--bl-text-c);background:var(--bl-surface-c);border:1px solid var(--bl-line-c);border-radius:8px;padding:8px 10px;width:100%}
-.fmbl textarea{resize:vertical;min-height:96px;line-height:1.45}
-.fmbl input:focus,.fmbl textarea:focus,.fmbl select:focus{outline:2px solid color-mix(in srgb,var(--bl-accent-c) 35%,transparent);border-color:var(--bl-accent-c)}
-.fmbl-chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:12px;color:var(--bl-muted-c)}
-.fmbl-chip{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border:1px solid var(--bl-line-c);border-radius:999px;font-size:12px;background:var(--bl-surface-c);color:var(--bl-text-c)}
-.fmbl-chip:hover,.fmbl-chip:focus-visible{border-color:var(--bl-accent-c);outline:none}
-.fmbl-meter{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--bl-muted-c)}
-.fmbl-meter.is-warn{color:#b54708}
-.fmbl-preview{display:flex;flex-direction:column;gap:8px}
-.fmbl-preview-head{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--bl-muted-c)}
-.fmbl-preview-head .fmbl-grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fmbl-phone{align-self:center;width:min(300px,100%);border-radius:26px;border:1px solid var(--bl-line-c);background:var(--bl-soft-c);padding:14px 12px 16px;display:flex;flex-direction:column;gap:6px}
-.fmbl-phone-to{text-align:center;font-size:11.5px;color:var(--bl-muted-c)}
-.fmbl-bubble{align-self:flex-end;max-width:86%;background:var(--bl-accent-c);color:#fff;padding:8px 12px;border-radius:18px 18px 4px 18px;font-size:14px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
-.fmbl-bubble.is-empty{background:var(--bl-line-c);color:var(--bl-muted-c)}
-.fmbl-mail{border:1px solid var(--bl-line-c);border-radius:10px;overflow:hidden;font-size:13.5px}
-.fmbl-mail-head{padding:8px 12px;background:var(--bl-soft-c);border-bottom:1px solid var(--bl-line-c);display:flex;flex-direction:column;gap:2px}
-.fmbl-mail-head span{font-size:12px;color:var(--bl-muted-c)}
-.fmbl-mail-head b{font-size:14px}
-.fmbl-mail-body{padding:12px;white-space:pre-wrap;line-height:1.5;overflow-wrap:anywhere}
-.fmbl-mail-foot{padding:10px 12px;border-top:1px dashed var(--bl-line-c);font-size:12px;color:var(--bl-muted-c)}
-.fmbl-mail-foot u{color:var(--bl-accent-c)}
+.fmbl input[type=datetime-local],.fmbl select{font:inherit;font-size:14px;color:var(--bl-text-c);background:var(--bl-surface-c);border:1px solid var(--bl-line-c);border-radius:8px;padding:8px 10px;width:100%}
+.fmbl input:focus,.fmbl select:focus{outline:2px solid color-mix(in srgb,var(--bl-accent-c) 35%,transparent);border-color:var(--bl-accent-c)}
 .fmbl-when{display:flex;flex-wrap:wrap;gap:8px}
 .fmbl-seg{all:unset;cursor:pointer;flex:1;min-width:120px;display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--bl-line-c);border-radius:10px;font-size:13.5px;font-weight:600}
 .fmbl-seg[aria-pressed="true"]{border-color:var(--bl-accent-c);background:color-mix(in srgb,var(--bl-accent-c) 8%,var(--bl-surface-c));color:var(--bl-accent-c)}
@@ -339,38 +309,14 @@
           : `<li data-bl-row="${esc(row.key)}"><label><input type="checkbox" data-bl-tick="${esc(row.key)}" ${state.unticked.has(row.key) ? '' : 'checked'} ${canEdit ? '' : 'disabled'}><div class="fmbl-who"><b>${esc(row.name || L('no_name', 'No name'))}</b><span>${esc(row.address)}</span></div></label></li>`).join('')}</ul>` : ''}
       </section>`;
     }
-    function chipsHtml(){
-      return `<div class="fmbl-chips" role="group" aria-label="${esc(L('insert', 'Insert a field'))}"><span>${esc(L('insert', 'Insert a field'))}</span>${MERGE_FIELDS.map((f) => `<button type="button" class="fmbl-chip" data-bl-field="${f}">${esc(fieldLabel[f]())}</button>`).join('')}</div>`;
-    }
-    function meterHtml(){
-      if (!isSms) return '';
-      const rendered = renderMerge(state.message.body, sample()), c = smsCount(rendered);
-      return `<div class="fmbl-meter ${c.segments > 1 || c.characters > SMS_MAX ? 'is-warn' : ''}" data-bl-meter aria-live="polite"><span>${esc(L('chars', '{n} characters', { n: count(c.characters) }))}${c.unicode ? ` · ${esc(L('unicode', 'emoji or special characters: {n} a part', { n: c.perSegment }))}` : ''}</span><span>${esc(c.segments === 1 ? L('one_segment', '1 segment') : L('segments', '{n} segments', { n: count(c.segments) }))}</span></div>`;
-    }
-    function previewHtml(){
-      const row = previewRow(), r = sample(), list = included();
-      const head = `<div class="fmbl-preview-head"><i class="fas fa-eye" aria-hidden="true"></i><span class="fmbl-grow">${esc(row ? L('preview_for', 'Preview for {name}', { name: row.name || row.address }) : L('preview_sample', 'Preview'))}</span>${list.length > 1 ? `<button type="button" class="fmbl-btn is-small" data-bl-prev aria-label="${esc(L('prev', 'Previous person'))}"><i class="fas fa-chevron-left" aria-hidden="true"></i></button><button type="button" class="fmbl-btn is-small" data-bl-next aria-label="${esc(L('next', 'Next person'))}"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>` : ''}</div>`;
-      if (isSms) {
-        const body = renderMerge(state.message.body, r);
-        return `<div class="fmbl-preview" data-bl-preview>${head}<div class="fmbl-phone"><div class="fmbl-phone-to">${esc(row ? row.address : '')}</div><div class="fmbl-bubble ${body ? '' : 'is-empty'}" data-bl-bubble>${esc(body || L('bubble_empty', 'Your text shows here'))}</div></div></div>`;
-      }
-      return `<div class="fmbl-preview" data-bl-preview>${head}<div class="fmbl-mail"><div class="fmbl-mail-head"><span>${esc(L('to', 'To'))}: ${esc(row ? row.address : '')}</span><b data-bl-mail-subject>${esc(renderMerge(state.message.subject, r) || L('subject_empty', '(no subject)'))}</b></div>
-        <div class="fmbl-mail-body" data-bl-mail-body>${esc(renderMerge(state.message.body, r) || L('body_empty', 'Your email shows here'))}</div>
-        <div class="fmbl-mail-foot" data-bl-footer>${esc(L('email_footer', 'To stop getting marketing email from us, use this link:'))} <u>${esc(L('unsubscribe_link', 'unsubscribe link'))}</u></div></div>
-        <p class="fmbl-note">${esc(L('email_rules', 'Each person gets their own email. The unsubscribe line is always added, and people who used it are left out.'))}</p></div>`;
-    }
     function whatHtml(){
       const locked = state.phase !== 'compose';
       const sender = isSms && state.senders.length > 1 ? `<label class="fmbl-field">${esc(L('from', 'From'))}<select data-bl-sender ${locked ? 'disabled' : ''}>${state.senders.map((s) => `<option value="${esc(s.id)}" ${s.id === state.senderId ? 'selected' : ''}>${esc(s.label === s.address ? s.address : `${s.label} · ${s.address}`)}</option>`).join('')}</select></label>` : '';
       return `<section class="fmbl-card" data-bl-what aria-labelledby="fmblWhat">
         <div class="fmbl-card-head"><h3 id="fmblWhat">${esc(isSms ? L('the_text', 'The text') : L('the_email', 'The email'))}</h3></div>
         ${sender}
-        ${isSms ? '' : `<label class="fmbl-field">${esc(L('subject', 'Subject'))}<input type="text" data-bl-subject maxlength="${SUBJECT_MAX}" value="${esc(state.message.subject)}" ${locked ? 'disabled' : ''}></label>`}
-        <label class="fmbl-field">${esc(L('message', 'Message'))}<textarea data-bl-body rows="${isSms ? 4 : 7}" maxlength="${isSms ? SMS_MAX : EMAIL_MAX}" placeholder="${esc(isSms ? L('sms_ph', 'Hi {{first_name}}, …') : L('email_ph', 'Hi {{first_name}},'))}" ${locked ? 'disabled' : ''}>${esc(state.message.body)}</textarea></label>
-        ${locked ? '' : chipsHtml()}
-        ${meterHtml()}
+        <div data-bl-message></div>
         ${state.note ? `<p class="fmbl-note" data-bl-note><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(state.note)}</p>` : ''}
-        ${previewHtml()}
       </section>`;
     }
     function whenHtml(){
@@ -421,27 +367,40 @@
     function draw(){
       if (state.destroyed) return;
       if (state.loading) return;
-      const active = document.activeElement && el.contains(document.activeElement) ? (document.activeElement.matches('[data-bl-body]') ? '[data-bl-body]' : document.activeElement.matches('[data-bl-subject]') ? '[data-bl-subject]' : '') : '';
-      const caret = active ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+      const back = message?.hold();
       el.innerHTML = `${whoHtml()}${whatHtml()}${state.phase === 'done' ? '' : whenHtml()}${footHtml()}`;
-      if (active) { const field = el.querySelector(active); if (field) { field.focus({ preventScroll: true }); try { field.setSelectionRange(caret[0], caret[1]); } catch (_) {} } }
-    }
-    /** Only the parts that follow the message, so typing never loses the caret. */
-    function redrawLive(){
-      const meter = el.querySelector('[data-bl-meter]'); if (meter) meter.outerHTML = meterHtml();
-      const preview = el.querySelector('[data-bl-preview]'); if (preview) preview.outerHTML = previewHtml();
+      el.querySelector('[data-bl-message]').replaceWith(messageBox);
+      message?.setDisabled(state.phase !== 'compose');
+      showPeople();
+      back?.();
     }
 
+    // ---- The message: the one message editor (libraries/message-editor), kept while the form around it is drawn again ----
+    const messageBox = document.createElement('div');
+    messageBox.dataset.blMessage = '';
+    let message = null, shown = '';
+    /** The people who get it are whose names it can be read with. */
+    function showPeople(){
+      const list = included(), key = list.map((row) => row.key).join(' ');
+      if (!message || key === shown) return;
+      shown = key;
+      message.setSamples(list.map((row) => ({ id: row.key, name: row.name, address: row.address, values: Object.fromEntries(MERGE_FIELDS.map((f) => [f, text(row[f])])) })));
+    }
+    needMessage().then((library) => {
+      if (state.destroyed) return;
+      message = library.mount(messageBox, {
+        assistant: false, // the assistant fills a blast with its own tools (comms/blasts)
+        channels: [channel], value: { ...state.message }, variables: MERGE_FIELDS.map((key) => key === 'company_name' ? { key, as: 'customer_company' } : key), max: { subject: SUBJECT_MAX, body: isSms ? SMS_MAX : EMAIL_MAX }, pictures: true,
+        label: isSms ? L('the_text', 'The text') : L('the_email', 'The email'), samples: [],
+        footer: isSms ? '' : `${esc(L('email_footer', 'To stop getting marketing email from us, use this link:'))} <u>${esc(L('unsubscribe_link', 'unsubscribe link'))}</u>`,
+        onChange: (value) => { Object.assign(state.message, value); state.error = ''; el.querySelector('[data-bl-error]')?.remove(); }
+      });
+      shown = '';
+      message.setDisabled(state.phase !== 'compose');
+      showPeople();
+    }).catch((error) => { messageBox.innerHTML = `<p class="fmbl-error" role="alert">${esc(text(error?.message))}</p>`; });
+
     // ---- Editing ----
-    let lastField = null;
-    el.addEventListener('focusin', (event) => { if (event.target.matches('[data-bl-body],[data-bl-subject]')) lastField = event.target; });
-    el.addEventListener('input', (event) => {
-      const t = event.target;
-      if (t.matches('[data-bl-body]')) state.message.body = t.value;
-      else if (t.matches('[data-bl-subject]')) state.message.subject = t.value;
-      else return;
-      state.error = ''; el.querySelector('[data-bl-error]')?.remove(); redrawLive();
-    });
     el.addEventListener('change', (event) => {
       const t = event.target;
       if (t.matches('[data-bl-tick]')) { if (t.checked) state.unticked.delete(t.dataset.blTick); else state.unticked.add(t.dataset.blTick); state.previewAt = 0; draw(); return; }
@@ -450,16 +409,8 @@
     });
     el.addEventListener('click', (event) => {
       const b = event.target.closest('button'); if (!b || !el.contains(b)) return;
-      if (b.dataset.blField) {
-        const field = lastField?.isConnected ? lastField : el.querySelector('[data-bl-body]'); if (!field) return;
-        const token = `{{${b.dataset.blField}}}`, at = field.selectionStart ?? field.value.length, end = field.selectionEnd ?? at;
-        field.value = field.value.slice(0, at) + token + field.value.slice(end);
-        if (field.matches('[data-bl-subject]')) state.message.subject = field.value; else state.message.body = field.value;
-        field.focus(); field.selectionStart = field.selectionEnd = at + token.length; redrawLive(); return;
-      }
       if (b.hasAttribute('data-bl-list')) { state.listOpen = !state.listOpen; draw(); return; }
       if (b.hasAttribute('data-bl-out-toggle')) { state.outOpen = !state.outOpen; draw(); return; }
-      if (b.hasAttribute('data-bl-prev') || b.hasAttribute('data-bl-next')) { const n = included().length; state.previewAt = (state.previewAt + (b.hasAttribute('data-bl-next') ? 1 : -1) + n) % n; redrawLive(); return; }
       if (b.dataset.blMode && state.canSchedule) { state.when.mode = b.dataset.blMode === 'later' ? 'later' : 'now'; state.error = ''; draw(); if (state.when.mode === 'later') el.querySelector('[data-bl-at]')?.focus(); return; }
       if (b.hasAttribute('data-bl-send')) { askToSend(); return; }
       if (b.hasAttribute('data-bl-back')) { state.phase = 'compose'; state.sendError = ''; draw(); return; }
@@ -521,10 +472,10 @@
       applyDraft(draft, note){
         if (state.phase !== 'compose') return false;
         const d = obj(draft);
-        if ('body' in d) state.message.body = text(d.body);
-        if (!isSms && 'subject' in d) state.message.subject = text(d.subject);
+        const next = { ...('body' in d ? { body: text(d.body) } : {}), ...(!isSms && 'subject' in d ? { subject: text(d.subject) } : {}) };
+        if (!message) Object.assign(state.message, next);
         state.note = text(note); state.error = '';
-        draw(); return true;
+        draw(); message?.apply(next); return true;
       },
       /** What the agent is told each turn (ui_context scalars, at most 200 characters each). */
       context(){
@@ -556,6 +507,14 @@
     }));
     return loading.get(path);
   }
+  /** The message editor, through the apps runtime; on a page without it, by its two files. */
+  let messageLoad = null;
+  const needMessage = () => messageLoad ||= (async () => {
+    if (!root.FirstMateMessageEditor) await root.FirstMateEmbeddableApps?.need('FirstMateMessageEditor');
+    const format = 'message-editor/message-format.js';
+    if (!root.FirstMateMessageEditor) { await need(format, () => loading.has(format), MESSAGE_VERSION); await need('message-editor/message-editor.js', () => !!root.FirstMateMessageEditor, MESSAGE_VERSION); }
+    return root.FirstMateMessageEditor;
+  })().catch((error) => { messageLoad = null; throw error; });
   const needPlayer = () => need('flows/agentic.js', () => !!root.FirstMateAgenticFlow?.open, FLOWS_VERSION).then(() => root.FirstMateAgenticFlow);
   const isNarrow = (el) => (el?.getBoundingClientRect?.().width || root.innerWidth) < 720;
   /** Gets a blast ready to open at once (the player and the flow); a menu calls it when Text or Email becomes likely. */
@@ -717,6 +676,6 @@
 
   root.FirstMateBlast = Object.freeze({
     open, mount, check, preload,
-    model: Object.freeze({ renderMerge, unknownMergeFields, smsCount, subjectsOf, mergeRecipients, chosen, exclusions, problemOf, progressOf, launch, MERGE_FIELDS })
+    model: Object.freeze({ unknownMergeFields, subjectsOf, mergeRecipients, chosen, exclusions, problemOf, progressOf, launch, MERGE_FIELDS })
   });
 })();

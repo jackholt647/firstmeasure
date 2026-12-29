@@ -681,6 +681,8 @@ export async function patchDocumentFolderItem(orgId: string, itemId: string, pat
       current_revision: Number(current.revision || 0)
     });
   }
+  const folderId = cleanText(patch.folder_id) || cleanText(current.folder_id);
+  if (folderId !== cleanText(current.folder_id)) await readDocumentFolder(orgId, folderId);
   const sourceRevision = Number(current.revision || 0);
   await upsertDocument(orgId, DOCUMENT_FOLDER_ITEM_VERSION_COLLECTION, {
     id: `${itemId}_r${sourceRevision}`,
@@ -689,6 +691,7 @@ export async function patchDocumentFolderItem(orgId: string, itemId: string, pat
   }, { replace: true });
   const data: JsonObject = {
     ...current,
+    folder_id: folderId,
     name: Object.prototype.hasOwnProperty.call(patch, "name") ? cleanText(patch.name) || cleanText(current.name) : current.name,
     tags: Object.prototype.hasOwnProperty.call(patch, "tags") ? documentTags(patch.tags) : current.tags,
     media_ref: Object.prototype.hasOwnProperty.call(patch, "media_ref") ? asObject(patch.media_ref) : current.media_ref,

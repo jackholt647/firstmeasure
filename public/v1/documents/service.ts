@@ -32,6 +32,7 @@ import { normalizeScheduleRows, resolveScheduleItems } from "../payments/schedul
 import { moneyCents, scopeItemPriceResult, scopeItemSelected } from "../proposals/scope.js";
 import { sendOrganizationTransactionalEmail } from "../email/organization_outbound.js";
 import { sendProjectSms } from "../comms/service.js";
+import { hasRoutes, passingStops } from "./workflows/routes.js";
 import { hasTextedBefore } from "../messaging/own_words.js";
 import { DOCUMENT_SCHEMA_VERSION, DOCUMENT_SNAPSHOT_SCHEMA_VERSION, FMDocModel, type DocumentStatus } from "./schemas.js";
 import {
@@ -1366,7 +1367,7 @@ export async function issueDocumentFromAutomation(orgId: string, input: {
  * saved, such as the invoice draft) takes the theme's newest. A pinned version that is missing here would be lost
  * data; the newest is drawn rather than no theme at all.
  */
-async function resolveInstanceTheme(orgId: string, documentValue: JsonObject) {
+export async function resolveInstanceTheme(orgId: string, documentValue: JsonObject) {
   const typeDef = typeDefinitionFor(cleanText(documentValue.document_type));
   const themeRef = asObject(documentValue.theme_ref);
   const themeId = cleanText(themeRef.theme_id) || cleanText(typeDef.default_theme_id) || "thm_margin";
@@ -3434,7 +3435,7 @@ export function filterWorkflowForAudience(definition: JsonObject, audience: "int
     const allowed = declared.length ? declared : ["internal"];
     return allowed.includes(audience);
   });
-  return { ...definition, steps, audiences: { [audience]: audienceConfig } };
+  return { ...definition, steps: passingStops(definition, steps), audiences: { [audience]: audienceConfig } };
 }
 
 async function workflowSourcesFor(orgId: string, documentValue: JsonObject, definition: JsonObject) {
@@ -3507,7 +3508,8 @@ async function updateDocumentWorkflowStateLocked(orgId: string, documentId: stri
     requireStep(completeStep);
     if (!completed.includes(completeStep)) completed.push(completeStep);
     const nextIndex = stepIds.indexOf(completeStep) + 1;
-    if (nextIndex > 0 && nextIndex < stepIds.length) currentStep = stepIds[nextIndex] || currentStep;
+    // Where a branching workflow goes next is the stepper's to say (it sends `current_step`).
+    if (!hasRoutes(definition) && nextIndex > 0 && nextIndex < stepIds.length) currentStep = stepIds[nextIndex] || currentStep;
   }
   const explicitCurrent = cleanText(input.current_step);
   if (explicitCurrent) {

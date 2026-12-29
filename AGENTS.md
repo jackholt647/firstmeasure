@@ -339,7 +339,17 @@ adding such an editor. There is one frame (`libraries/editor-frame`), one canvas
 source per record; a template and a single document differ only in their source. Never write another editor header, save
 status, retry, assistant pane or "AI" button. What an editor is (icon, conversation, palette) is config library data
 (`editor_kind`). Run `tests/editor-frame-browser.test.mjs`, `tests/template-workspace-browser.test.mjs` and, in
-`public/v1`, `tests/document-editor-outside-change-browser.test.ts` for changes here.
+`public/v1`, `tests/document-editor-outside-change-browser.test.ts` and `tests/document-editor-one-document-browser.test.ts`
+for changes here.
+
+## Writing a text or an email
+
+Read [message editor](docs/architecture/message-editor.md) before changing how a message template, a feedback request, an
+appointment confirmation, a blast or a scheduled message is written, or adding a place that writes one. There is one
+editor (`libraries/message-editor`), which shows the message as it arrives. What is stored is plain text with `{{key}}`
+values, and a message nobody touched is saved back byte for byte. Never add a message textarea, merge buttons, a
+character meter or a preview beside it. Run `tests/message-editor-browser.test.mjs` and, in `public/v1`,
+`tests/message-editor-places-browser.test.mjs` and `tests/message-email.test.ts` for changes here.
 
 ## Editing document templates
 

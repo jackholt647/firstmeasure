@@ -41,16 +41,13 @@
       .fmcos-save,.fmcos-btn{border:1px solid #d0d5dd;background:#fff;color:#344054;border-radius:9px;padding:9px 14px;font:inherit;font-size:12px;font-weight:900;cursor:pointer}
       .fmcos-save{justify-self:end;background:var(--primary-readable,var(--primary,#d93025));border-color:var(--primary-readable,var(--primary,#d93025));color:#fff}.fmcos-save:disabled,.fmcos-btn:disabled{opacity:.55;cursor:default}
       .fmcos-btn.danger{color:#b42318;border-color:#fecdca}.fmcos-inbox{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:#344054;background:#f8fafc;border:1px dashed #d0d5dd;border-radius:9px;padding:8px 12px;overflow-wrap:anywhere}
-      .fmcos-template-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.fmcos-template-head h3{margin:0;font-size:16px}.fmcos-template-head p{margin:5px 0 0;color:#667085;font-size:12px}
+      .fmcos-template-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.fmcos-template-head h3{margin:0;font-size:16px}
       .fmcos-template-workspace{display:grid;grid-template-columns:300px minmax(420px,1fr);gap:14px;min-height:520px}.fmcos-template-list{background:#fff;border:1px solid #e4e7ec;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
       .fmcos-template-filter{padding:12px;border-bottom:1px solid #e4e7ec}.fmcos-template-items{display:grid;gap:3px;padding:7px;overflow:auto}
       .fmcos-template-item{border:1px solid transparent;background:transparent;border-radius:9px;padding:10px;text-align:left;display:grid;gap:4px;cursor:pointer;color:#344054}
       .fmcos-template-item:hover{background:#f8fafc}.fmcos-template-item.active{border-color:rgba(var(--primary-rgb,217 48 37),.3);background:rgba(var(--primary-rgb,217 48 37),.055)}
       .fmcos-template-item strong{font-size:12px}.fmcos-template-meta{display:flex;gap:6px;align-items:center;color:#667085;font-size:10px;font-weight:800}.fmcos-template-meta span{padding:2px 5px;border-radius:999px;background:#f2f4f7}
       .fmcos-template-editor{background:#fff;border:1px solid #e4e7ec;border-radius:12px;padding:18px;display:grid;gap:14px;align-content:start}.fmcos-template-fields{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}.fmcos-field{display:grid;gap:5px}
-      .fmcos-template-editor textarea{min-height:150px;line-height:1.55}.fmcos-variable-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.fmcos-variable-bar>span{font-size:10px;font-weight:900;color:#667085;text-transform:uppercase;letter-spacing:.04em}
-      .fmcos-preview{background:#f8fafc;border:1px solid #e4e7ec;border-radius:11px;padding:14px;display:grid;gap:7px}.fmcos-preview-label{font-size:10px;font-weight:900;color:#667085;text-transform:uppercase;letter-spacing:.04em}
-      .fmcos-preview-bubble{justify-self:start;max-width:min(560px,90%);border-radius:14px 14px 14px 4px;background:#e9eef6;color:#172033;padding:10px 13px;font-size:12.5px;line-height:1.5;white-space:pre-wrap}
       .fmcos-template-actions{display:flex;justify-content:space-between;gap:8px}.fmcos-template-actions>div{display:flex;gap:8px}
       .fmcos-empty{padding:30px;text-align:center;color:#98a2b3;font-size:12px;font-weight:750}
       @media(max-width:1180px){.fmcos-grid{grid-template-columns:repeat(2,minmax(280px,1fr))}}@media(max-width:820px){.fmcos{padding:14px}.fmcos-grid{grid-template-columns:1fr}.fmcos-card.wide{grid-column:auto}.fmcos-template-workspace{grid-template-columns:1fr}.fmcos-template-list{max-height:250px}.fmcos-template-fields{grid-template-columns:1fr}}
@@ -204,7 +201,7 @@
     if (controller.draft && (!selected || clean(controller.draft.id) === clean(selected.id))) selected = controller.draft;
     if (!selected && templates.length) { selected = templates[0]; controller.selectedId = clean(selected.id); }
     const content = controller.el.querySelector('[data-co-content]');
-    content.innerHTML = `<div class="fmcos-template-head"><div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_3cc8ac595c76f1","Message templates") ?? "Message templates")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_8d85ab7a35841d","Create reusable SMS and email drafts. Variables resolve when a teammate selects a template.") ?? "Create reusable SMS and email drafts. Variables resolve when a teammate selects a template.")}</p></div><button class="fmcos-btn" data-template-new><i class="fa-solid fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_fc61a22aa7a62e"," New template") ?? " New template")}</button></div>
+    content.innerHTML = `<div class="fmcos-template-head"><div><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_3cc8ac595c76f1","Message templates") ?? "Message templates")}</h3></div><button class="fmcos-btn" data-template-new><i class="fa-solid fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_fc61a22aa7a62e"," New template") ?? " New template")}</button></div>
       <div class="fmcos-template-workspace">
         <aside class="fmcos-template-list"><div class="fmcos-template-filter"><select data-template-filter><option value="">${(globalThis.PlatformLanguage?.htmlText("settings","m_90d8f15c2db3ca","All channels") ?? "All channels")}</option><option value="sms">${(globalThis.PlatformLanguage?.htmlText("settings","m_e1dd22c36fbc9b","SMS") ?? "SMS")}</option><option value="email">${(globalThis.PlatformLanguage?.htmlText("settings","m_5d2b9327181e33","Email") ?? "Email")}</option></select></div><div class="fmcos-template-items" data-template-items></div></aside>
         <section class="fmcos-template-editor" data-template-editor></section>
@@ -219,6 +216,7 @@
         renderTemplates(controller);
       }));
     };
+    controller.drawList = drawList;
     filter.addEventListener('change', drawList);
     drawList();
     content.querySelector('[data-template-new]').addEventListener('click', () => {
@@ -242,38 +240,33 @@
       <label class="fmcos-field"><span class="fmcos-label">${(globalThis.PlatformLanguage?.htmlText("settings","m_ed28d6fb9ea58c","Channel") ?? "Channel")}</span><select data-template-channel><option value="sms" ${String(template.channel === 'sms' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_e1dd22c36fbc9b","SMS") ?? "SMS")}</option><option value="email" ${String(template.channel === 'email' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_5d2b9327181e33","Email") ?? "Email")}</option></select></label>
       <label class="fmcos-field"><span class="fmcos-label">${(globalThis.PlatformLanguage?.htmlText("settings","m_c478c1907a4d4f","Category") ?? "Category")}</span><input type="text" data-template-category value="${String(esc(template.category || ''))}" maxlength="80"></label>
     </div>
-    <label class="fmcos-field" data-template-subject-wrap ${String(template.channel === 'email' ? '' : 'hidden')}><span class="fmcos-label">${(globalThis.PlatformLanguage?.htmlText("settings","m_eb218e4bd1f2dd","Email subject") ?? "Email subject")}</span><input type="text" data-template-subject value="${String(esc(template.subject || ''))}" maxlength="998"></label>
-    <label class="fmcos-field"><span class="fmcos-label">${(globalThis.PlatformLanguage?.htmlText("settings","m_a16cfd85cfd122","Message") ?? "Message")}</span><textarea data-template-body maxlength="100000">${String(esc(template.body))}</textarea></label>
-    <div class="fmcos-variable-bar"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_55e76df1f0d41a","Insert variable") ?? "Insert variable")}</span>${String(variables.map((item) => `<button class="fmcos-chip" type="button" data-template-variable="${esc(item.key)}" title="${esc(item.example || '')}">{{${esc(item.key)}}}</button>`).join(''))}</div>
-    <div class="fmcos-preview"><span class="fmcos-preview-label">${(globalThis.PlatformLanguage?.htmlText("settings","m_4cde618f7445e1","Example preview") ?? "Example preview")}</span><div class="fmcos-preview-bubble" data-template-preview></div><div class="fmcos-hint" data-template-missing></div></div>
+    <div class="fmcos-message"><input type="hidden" data-template-subject><input type="hidden" data-template-body><div data-template-message data-settings-autosave="off"></div></div>
     <div class="fmcos-row"><span class="fmcos-label">${(globalThis.PlatformLanguage?.htmlText("settings","m_9f4aefdd323d29","Available to teammates") ?? "Available to teammates")}</span>${String(toggle('template_active', template.active !== false))}</div>
     <div class="fmcos-template-actions"><div>${String(template.id ? `<button class="fmcos-btn danger" data-template-delete>${(globalThis.PlatformLanguage?.htmlText("settings","m_4fc60207629a44","Delete") ?? "Delete")}</button>` : '')}</div><div><button class="fmcos-save" data-template-save>${String(template.id ? 'Save template' : 'Create template')}</button></div></div>`;
-    const body = editor.querySelector('[data-template-body]');
-    const updatePreview = () => {
+    // What is stored stays in the two inputs, exactly; the message editor shows it and writes what the person changes.
+    const subject = editor.querySelector('[data-template-subject]'), body = editor.querySelector('[data-template-body]');
+    subject.value = template.subject || ''; body.value = template.body || '';
+    const channel = editor.querySelector('[data-template-channel]');
+    let message = null;
+    Promise.resolve(window.FirstMateMessageEditor || window.FirstMateEmbeddableApps?.need('FirstMateMessageEditor')).then((library) => {
+      const host = editor.querySelector('[data-template-message]');
+      if (!host || !body.isConnected) return;
       const examples = Object.fromEntries(variables.map((item) => [item.key, item.example]));
-      const result = renderer?.render?.(body.value, examples) || { text:body.value, missing:[] };
-      editor.querySelector('[data-template-preview]').textContent = result.text || 'Your preview will appear here.';
-      editor.querySelector('[data-template-missing]').textContent = result.missing?.length ? `No example is defined for: ${result.missing.join(', ')}` : '';
-    };
-    body.addEventListener('input', updatePreview);
-    editor.querySelector('[data-template-channel]').addEventListener('change', (event) => {
-      editor.querySelector('[data-template-subject-wrap]').hidden = event.target.value !== 'email';
-    });
-    editor.querySelectorAll('[data-template-variable]').forEach((button) => button.addEventListener('click', () => {
-      const token = `{{${button.dataset.templateVariable}}}`;
-      const start = body.selectionStart ?? body.value.length;
-      body.setRangeText(token, start, body.selectionEnd ?? start, 'end');
-      body.focus();
-      updatePreview();
-    }));
-    updatePreview();
+      message = library.mount(host, {
+        channels:['sms', 'email'], channel:channel.value, switcher:false, fields:{ sms:{ body }, email:{ subject, body } }, max:{ subject:998, body:100000 }, pictures:false,
+        label:clean(template.name), subject:{ template_id:clean(template.id) },
+        variables:variables.map((item) => ['project_name', 'sender_name', 'appointment_time'].includes(item.key) ? { key:item.key, sample:examples[item.key] } : item.key)
+      });
+      message.setChannel(channel.value);
+    }).catch(() => controller.options.showToast?.((globalThis.PlatformLanguage?.text("message-editor","load_failed","The message could not be opened. Try again.") ?? "The message could not be opened. Try again."), (globalThis.PlatformLanguage?.text("settings","m_7e784f9b5540ab","error") ?? "error")));
+    channel.addEventListener('change', () => message?.setChannel(channel.value));
     editor.querySelector('[data-template-save]').addEventListener('click', async (event) => {
       const button = event.currentTarget;
       const payload = {
         name:clean(editor.querySelector('[data-template-name]').value),
         channel:editor.querySelector('[data-template-channel]').value,
         category:clean(editor.querySelector('[data-template-category]').value),
-        subject:clean(editor.querySelector('[data-template-subject]').value),
+        subject:subject.value === (template.subject || '') ? subject.value : clean(subject.value),
         body:body.value,
         variables:renderer?.extractVariables?.(body.value) || [],
         active:editor.querySelector('[data-co-set="template_active"]').checked
@@ -287,7 +280,8 @@
         if (index >= 0) controller.templates[index] = saved; else controller.templates.push(saved);
         controller.selectedId = clean(saved.id); controller.draft = null;
         controller.options.showToast?.((globalThis.PlatformLanguage?.text("settings","m_e39eca5619dfd7","Message template saved") ?? "Message template saved"));
-        renderTemplates(controller);
+        // Saving runs while the person writes: the message they are in stays as it is.
+        if (template.id) { template = saved; button.disabled = false; controller.drawList?.(); if (body.value !== payload.body) button.click(); } else renderTemplates(controller);
       } catch (error) { controller.options.showToast?.(error?.message || 'Could not save this template', (globalThis.PlatformLanguage?.text("settings","m_7e784f9b5540ab","error") ?? "error")); button.disabled = false; }
     });
     editor.querySelector('[data-template-delete]')?.addEventListener('click', async (event) => {

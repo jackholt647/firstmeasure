@@ -14,7 +14,6 @@ const documentEditor = await readFile(path.join(publicRoot, 'libraries/doc-edito
 const documentEditorCss = await readFile(path.join(publicRoot, 'libraries/doc-editor/doc-editor.css'), 'utf8');
 const documentWidgets = await readFile(path.join(publicRoot, 'libraries/doc-widgets/firstmate-doc-widgets.js'), 'utf8');
 const visualEditor = await readFile(path.join(publicRoot, 'libraries/visual-editor/firstmate-visual-editor.js'), 'utf8');
-const documentAgent = await readFile(path.join(publicRoot, 'libraries/doc-agent/doc-agent.js'), 'utf8');
 const documentProject = await readFile(path.join(publicRoot, 'libraries/apps/documents/project.js'), 'utf8');
 const documentRenderer = await readFile(path.join(publicRoot, 'libraries/doc-renderer/firstmate-doc-renderer.js'), 'utf8');
 const themeWidgets = await readFile(path.join(publicRoot, 'libraries/platform-widgets/theme-widgets.js'), 'utf8');
@@ -37,7 +36,7 @@ const FMDocEditor = require(path.join(publicRoot, 'libraries/doc-editor/firstmat
 const FMDocWidgets = require(path.join(publicRoot, 'libraries/doc-widgets/firstmate-doc-widgets.js'));
 
 test('Template Studio uses the shared app header with its sections as the shared tab strip', () => {
-  assert.match(documentStudio, /function renderLists\(\)[\s\S]*?chrome\.header\(\{ title, icon:'fa-pen-ruler', strip:chrome\.tabStrip\(\{ label:sectionsLabel, attribute:'data-tab', selected:state\.tab, items:sections \}\), actions:tools \}\)/);
+  assert.match(documentStudio, /function renderLists\(\)[\s\S]*?chrome\.header\(\{ title, icon:'fa-pen-ruler', strip:chrome\.tabStrip\(\{ label:sectionsLabel, attribute:'data-tab', selected:stripTab\(state\.tab\), items:sections \}\), actions:tools \}\)/);
   assert.match(documentStudio, /lt\('templates_app_title', 'Templates'\)/);
   assert.match(documentStudio, /id:'templates', title:lt\('studio_tab_documents', 'Documents'\)/);
   assert.match(documentStudio, /folders\.map\(\(folder\) => \(\{ id:`folder:\$\{cleanText\(folder\.id\)\}`/);
@@ -56,7 +55,7 @@ test('Template Studio header keeps one New and New Folder on every section and a
   assert.match(documentStudio, /tool\('data-studio-new', 'fa-plus', lt\('studio_new', 'New'\), \{ primary:true \}\)/);
   assert.match(documentStudio, /canCreateFolders\(\) \? tool\('data-new-folder', 'fa-folder-plus', lt\('studio_new_folder', 'New Folder'\)\)/);
   assert.doesNotMatch(documentStudio, /tool\('data-new-(template|workflow|theme|folder-item)'/);
-  assert.match(documentStudio, /function openStudioNew\(trigger\)[\s\S]*?state\.tab !== 'brand-kit'[\s\S]*?openFloatingMenu\(trigger/);
+  assert.match(documentStudio, /function openStudioNew\(trigger\)[\s\S]*?openMaker\('themes'\)[\s\S]*?openFloatingMenu\(trigger/);
   // A section change keeps the drawn header and slides the custom-folder tool rather than redrawing.
   assert.match(documentStudio, /shell\.dataset\.signature === signature[\s\S]*?toggleAttribute\('data-collapsed', !customFolderOpen\)/);
   assert.match(documentStudioCss, /button\.fmdx-studio-tool\[data-collapsed\]\{max-width:0;/);
@@ -72,7 +71,7 @@ test('Template Studio header keeps one New and New Folder on every section and a
   assert.match(documentStudio, /mountAssetTagField\(host\.querySelector\('\[data-wf-tags-field\]'\), orgId\(\), state\.workflow, 'workflows'\)/);
   assert.match(documentStudioCss, /button\.fmdx-studio-tool\.icon-only\{width:38px;min-width:38px;/);
   // Brand Kit is now Branding (new keys; the section id stays brand-kit).
-  assert.match(documentStudio, /\{ id:'brand-kit', title:lt\('studio_tab_branding', 'Branding'\)/);
+  assert.match(documentStudio, /\{ id:'brand-kit', title:lt\('studio_tab_brand', 'Brand'\)/);
   assert.doesNotMatch(documentStudio, /Brand Kit/);
   // The raw Document modules panel is gone.
   assert.doesNotMatch(documentStudio, /module-editor|data-document-modules|Document modules/);
@@ -85,12 +84,10 @@ test('Template Studio lists leave room above the first row for a hovered tile (G
   assert.match(documentStudioCss, /\.fmdx-studio>\[data-app-header\]\+\.fmdx-body\{margin-top:-8px;padding-top:8px\}/);
   assert.match(documentStudioCss, /\.fmdx-web-host>\.fmwe-shell\.fmwe-embedded>\.fmwe-body:first-child\{padding-top:8px\}/);
   assert.match(documentStudioCss, /\.fmdx-studio\[data-web-editing\]>\.fmdx-body\{margin-top:0\}/);
-  assert.match(webEditorCss, /\.fmwe-shell\.fmwe-embedded > \.fmwe-embed-bar \+ \.fmwe-body \{ margin-top: -8px; padding-top: 8px; \}/);
 });
 
 test('Doc Studio opens folder items in the editor mode matching their document type', () => {
-  assert.match(documentStudio, /const isVisualDocument = cleanText\(state\.folderItem\?\.item_type\) === 'visual_document'/);
-  assert.match(documentStudio, /mode: isVisualDocument \? 'visual' : 'doc'/);
+  assert.match(documentStudio, /visual \? \{ profile:'website', mode:'visual', modes:\['visual', 'preview'\] \}/);
 });
 
 test('Doc Studio never publishes a missing or stale folder snapshot', () => {
@@ -112,21 +109,6 @@ test('Doc Studio persists and restores an open document through portal navigatio
   assert.match(documentStudio, /backOrClose\?\.\([\s\S]*?\['studioDocument'\][\s\S]*?studioDocument:null/);
   assert.match(documentStudio, /registerHandler\?\.\(`documents-studio:[\s\S]*?immediate: true[\s\S]*?apply: applyStudioRoute/);
   assert.match(documentStudio, /async function applyStudioRoute\(route\)[\s\S]*?route\?\.studioDocument[\s\S]*?openFolderItemEditor\([\s\S]*?fromRoute:true/);
-  assert.match(documentStudio, /const existing = root\.querySelector\('\[data-studio-item-screen\]'\)[\s\S]*?syncFolderItemHeader\(item, meta\)[\s\S]*?return/);
-});
-
-test('Doc Studio injects its document identity into the optional platform topbar', () => {
-  assert.match(portalShell, /id="platformTopbarAppLeft" data-platform-topbar-left/);
-  assert.match(portalTopbar, /window\.Portal\.topbar = \{[\s\S]*?isVisible: isTopbarVisible[\s\S]*?mountLeft: mountTopbarLeft[\s\S]*?releaseLeft: releaseTopbarLeft/);
-  assert.match(portalTopbar, /fm:platform-topbar-visibility/);
-  assert.match(documentStudio, /function syncFolderItemHeaderHost\(\)[\s\S]*?topbar\.mountLeft\?\.\(folderItemTopbarOwner, header\)[\s\S]*?screen\.insertBefore\(header, main\)/);
-  assert.match(documentStyles, /platform-topbar-app-left \.fmdx-editor-top/);
-});
-
-test('document titles size to their text while type and save status follow', () => {
-  assert.match(documentStudio, /function sizeFolderItemTitle\(input\)[\s\S]*?measureText[\s\S]*?input\.style\.width/);
-  assert.match(documentStudio, /titleInput\?\.addEventListener\('input'[\s\S]*?sizeFolderItemTitle\(event\.target\)/);
-  assert.match(documentStyles, /fmdx-doc-title-input[^{]*\{[^}]*width:auto[^}]*field-sizing:content/);
 });
 
 test('blank documents start as a Letter word-processing surface', () => {
@@ -757,18 +739,15 @@ test('Doc mode exposes familiar searchable File through Help menus', () => {
 
 test('Studio document File actions operate on the current folder item', () => {
   assert.match(documentStudio, /function folderItemDocumentActions\(\)[\s\S]*?copy:[\s\S]*?share:[\s\S]*?email:[\s\S]*?download:[\s\S]*?rename:[\s\S]*?move:[\s\S]*?versions:[\s\S]*?trash:/);
-  assert.match(documentStudio, /documentActions: folderItemDocumentActions\(\)/);
+  assert.match(documentStudio, /const actions = folderItemDocumentActions\(\)[\s\S]*?documentActions:actions/);
   assert.match(documentSchemas, /patchFolderItemSchema[\s\S]*?folder_id: optionalIdSchema/);
   assert.match(documentStorage, /folder_id: Object\.prototype\.hasOwnProperty\.call\(patch, "folder_id"\)/);
 });
 
 test('document Agent commands open the local copilot and forward requested tasks', () => {
-  assert.doesNotMatch(documentStudio, /Use the Agent button in the app header/);
-  assert.match(documentStudio, /agent: \(\{ task \} = \{\}\) => \{[\s\S]*?openSidePanel\?\.\('agent'\)[\s\S]*?folderItemAgent\.send\?\.\(prompt\)/);
-  assert.match(documentStudio, /agentEnabled: capabilityEnabled\('documents\.agent'\)[\s\S]*?sidePanels: capabilityEnabled\('documents\.agent'\)[\s\S]*?mountFolderItemAgent/);
-  assert.match(documentStudio, /initialMessage: kickoff[\s\S]*?type\) !== 'document\.set_definition'[\s\S]*?setDocument/);
-  assert.match(documentAgent, /queuedMessages: \[\][\s\S]*?if \(kickoff\) state\.queuedMessages\.push\(kickoff\)[\s\S]*?send: sendMessage/);
-  assert.match(documentProject, /agent: \(\{ task \} = \{\}\) => \{[\s\S]*?setTrayTab\('agent'\)[\s\S]*?docAgent\?\.send\?\.\(task\)/);
+  assert.match(documentStudio, /agent: \(\{ task \} = \{\}\) => \{ state\.folderEditor\?\.workspace\?\.ask\(firstText\(task\)\); \}/);
+  assert.match(documentStudio, /kind:'folder_document', flowId:'folder_document_edit'[^\n]*subject:\{ item_id:id \}/);
+  assert.doesNotMatch(documentStudio, /FMDocAgentPanel/, 'the shared assistant is the only one');
 });
 
 test('document menus use live state and true cascading submenus', () => {
@@ -845,8 +824,6 @@ test('agent-created pages are reconciled to themed safe areas and canonical flow
   assert.match(documentEditor, /agent = !!\(setOptions && setOptions\.source === "agent"\)[\s\S]*?reconcileAgentDocument\(doc, agent\)/);
   assert.match(documentEditor, /generatedRegion[\s\S]*?docPageRegionChainId\(pageId, region\)[\s\S]*?isNew \|\| generatedRegion/);
   assert.match(documentEditor, /state\.doc = reconcileAgentDocument\(state\.doc, false\)/);
-  assert.match(documentStudio, /setDocument\?\.\(clone\(docModel\), \{ source: 'agent' \}\)/);
-  assert.match(documentProject, /setDocument\?\.\(clone\(docModel\), \{ source: 'agent' \}\)/);
 });
 
 test('every editor rerender and host remount preserves the scrolled canvas', () => {
@@ -860,8 +837,7 @@ test('every editor rerender and host remount preserves the scrolled canvas', () 
   assert.match(documentEditor, /function allowExplicitCanvasScroll\(\)[\s\S]*?pendingCanvasScrollRestore = null/);
   assert.match(documentEditor, /prepareExplicitScroll: allowExplicitCanvasScroll/);
   assert.match(visualEditor, /function scrollNodeIntoView\(nodeId\)\{\s*editorHandle\?\.prepareExplicitScroll\?\.\(\)/);
-  assert.match(webEditor, /function rememberEditorViewport\(\)[\s\S]*?canvas\.scrollTop[\s\S]*?function restoreEditorViewport\(\)/);
-  assert.match(documentProject, /function rememberDocumentViewport\(\)[\s\S]*?canvas\.scrollTop[\s\S]*?function restoreDocumentViewport\(\)/);
+  assert.match(webEditor, /function clearEd\(ed\)[\s\S]*?top: canvas\.scrollTop[\s\S]*?function restoreViewport\(ed\)/);
 });
 
 test('website root fills paint the full editor canvas without rebuilding site chrome on body edits', () => {
@@ -871,25 +847,24 @@ test('website root fills paint the full editor canvas without rebuilding site ch
 });
 
 test('website header and footer previews sit flush with the canvas edges', () => {
-  assert.match(webEditorCss, /\.fmwe-site-header-preview\s*\{\s*margin-top:\s*0;\s*\}/);
-  assert.match(webEditorCss, /\.fmwe-site-footer-preview\s*\{\s*margin-bottom:\s*0;\s*\}/);
-  assert.doesNotMatch(webEditorCss, /\.fmwe-site-(?:header|footer)-preview\s*\{[^}]*margin-(?:top|bottom):\s*36px/);
+  assert.match(webEditorCss, /\.fmde-canvas\.fmwe-site-chrome-previewing > \.fmde-stage \{ min-height: 0; padding-top: 0; padding-bottom: 0; gap: 0; \}/);
+  assert.doesNotMatch(webEditorCss, /\.fmwe-site-(?:header|footer)-(?:preview|shell)\s*\{[^}]*margin-(?:top|bottom)/);
 });
 
 test('website chrome files do not render or offer nested header and footer previews', () => {
-  assert.match(webEditor, /function isSiteChromePage\(page = state\.page\)[\s\S]*?role === 'header' \|\| role === 'footer'/);
+  assert.match(webEditor, /function isSiteChromePage\(page = state\.ed\?\.page\)/);
   assert.match(webEditor, /function siteChromePreviewSnapshot\(\)[\s\S]*?isPortalSite\(\) \|\| isSiteChromePage\(\)[\s\S]*?return \{\}/);
-  assert.match(webEditor, /function renderSiteChromePreview\(\)[\s\S]*?isPortalSite\(\) \|\| isSiteChromePage\(\) \|\| !window\.FMDocRenderer/);
-  assert.match(webEditor, /\.\.\.\(\(isPortalSite\(\) \|\| isSiteChromePage\(\)\) \? \{\} : \{[\s\S]*?getSiteChromePreview[\s\S]*?siteChromePreview/);
+  assert.match(webEditor, /function renderSiteChromePreview\(\)[\s\S]*?isPortalSite\(\)\) \{ renderPortalTop\(\); return; \}[\s\S]*?isSiteChromePage\(\) \|\| !window\.FMDocRenderer/);
+  assert.match(webEditor, /\.\.\.\(isPortalSite\(\) \|\| chromePage \? \{\} : \{ getSiteChromePreview[\s\S]*?siteChromePreview/);
 });
 
-test('selecting a website header or footer preview reveals its edit-in-new-tab control', () => {
-  assert.match(webEditor, /function siteChromeEditorUrl\(pageId\)[\s\S]*?navigation\.urlFor\(\{[\s\S]*?tab: 'documents_studio'[\s\S]*?studioSection: 'websites'[\s\S]*?webSite: state\.siteId[\s\S]*?webPage: cleanText\(pageId\)/);
-  assert.match(webEditor, /fmwe-site-chrome-shell[\s\S]*?tabindex', '0'[\s\S]*?target = '_blank'[\s\S]*?rel = 'noopener'[\s\S]*?Edit \$\{role\}/);
+// GP-752: it opens in the same place, like every other page of the site.
+test('selecting a website header or footer preview reveals the control that opens it', () => {
+  assert.match(webEditor, /fmwe-site-chrome-shell[\s\S]*?tabindex', '0'[\s\S]*?fmwe-site-chrome-edit[\s\S]*?'Edit header'[\s\S]*?openPage\(state\.ed, preview\.pageId\)/);
   assert.match(webEditor, /if \(role === 'header'\) canvas\.insertBefore\(shell, stage\);[\s\S]*?stage\.insertAdjacentElement\('afterend', shell\)/);
   assert.match(webEditorCss, /\.fmwe-site-header-shell \.fmwe-site-chrome-edit\s*\{[\s\S]*?top:\s*100%/);
   assert.match(webEditorCss, /\.fmwe-site-footer-shell \.fmwe-site-chrome-edit\s*\{[\s\S]*?bottom:\s*100%/);
-  assert.match(webEditorCss, /\.fmwe-site-chrome-shell:focus-within \.fmwe-site-chrome-edit\s*\{[\s\S]*?opacity:\s*1[\s\S]*?pointer-events:\s*auto/);
+  assert.match(webEditorCss, /\.fmwe-site-chrome-shell:is\(:hover, :focus-within\) \.fmwe-site-chrome-edit\s*\{[\s\S]*?opacity:\s*1[\s\S]*?pointer-events:\s*auto/);
 });
 
 test('website footer preview follows section height during live resizing', () => {
@@ -1144,32 +1119,6 @@ test('shortcut reference uses responsive multi-column layouts', () => {
   assert.match(documentEditor, /min-width:1180px[\s\S]*?fmde-shortcut-list\{grid-template-columns:repeat\(3/);
 });
 
-test('Brand Kit loads with an absent presentation style module', async () => {
-  const start = documentStudio.indexOf('async function loadBrandKit(){');
-  const end = documentStudio.indexOf('    function renderBrandKit(body){', start);
-  assert.ok(start >= 0 && end > start);
-  const source = documentStudio.slice(start, end);
-  const state = { brandKit: null, destroyed: true, tab: 'brand-kit' };
-  const kit = await runInNewContext(`(async () => { ${source}; await loadBrandKit(); return state.brandKit; })()`, {
-    window: { PlatformBrandKit:{displayValue:()=>({}),resolveLogo:()=>''}, PlatformAPI: {
-      orgs: { portalState: async () => ({ global: null, organization: null }) },
-      branches: { get: async () => null },
-      branchModules: { get: async () => null }
-    } },
-    orgId: () => 'org',
-    brandBranchId: () => 'default',
-    objectValue: (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {},
-    arrayValue: (value) => Array.isArray(value) ? value : [],
-    firstText: (...values) => values.find((value) => typeof value === 'string' && value.trim()) || '',
-    brandHex: (value, fallback) => /^#[0-9a-f]{6}$/i.test(value || '') ? value.toUpperCase() : fallback,
-    state,
-    render: () => {}
-  });
-  assert.equal(kit.font, 'Montserrat');
-  assert.equal(kit.primary, '#D93025');
-  assert.equal(kit.palette.length, 6);
-});
-
 test('editor actions inherit organization branding with accessible contrast', () => {
   assert.match(documentStudioCss, /--fmdx-primary:var\(--primary,var\(--fm-primary,#d93025\)\)/);
   assert.match(documentStudioCss, /\.fmdx-studio \.app-header-tools>button\.fmdx-studio-tool\.primary\{background:var\(--fmdx-primary,#d93025\);border-color:var\(--fmdx-primary,#d93025\);color:var\(--fmdx-on-primary,#fff\)\}/);
@@ -1197,11 +1146,11 @@ test('a theme opens as the agentic theme workspace with the theme widgets, the s
   assert.match(documentStudio, /const THEME_FLOW = 'theme_edit'/);
   assert.match(documentStudio, /W\.mountEditor\(body, \{ orgId: orgId\(\), themeId, bar: false \}\)/);
   assert.doesNotMatch(documentStudio, /FirstMateThemeEditor|theme-editor\.js|FMDocAgentPanel\.create\(host, \{[\s\S]{0,200}mode: 'theme'/);
-  // The widgets: one page at a time with a design switcher, settings in data-driven groups that open and close.
+  // The widgets: one sample page at a time, what is on it opens its own setting (theme-editor-browser.test.ts).
   assert.match(themeWidgets, /attachRenderer\('documents\.theme_editor'[\s\S]*?attachRenderer\('documents\.theme_preview'[\s\S]*?attachRenderer\('documents\.theme_settings'/);
   assert.match(themeWidgets, /const GROUPS = \[[\s\S]*?id: 'designs'[\s\S]*?id: 'layout'[\s\S]*?id: 'colors'[\s\S]*?id: 'fonts'[\s\S]*?id: 'text'/);
-  assert.match(themeWidgets, /\.ftw-gbody\{display:grid;grid-template-rows:0fr;transition:grid-template-rows/);
-  assert.match(themeWidgets, /data-ftw-design[\s\S]*?enter-from-right/);
+  assert.match(themeWidgets, /id: 'text'[\s\S]*?id: 'table'/);
+  assert.match(themeWidgets, /data-ftw-page[\s\S]*?enter-from-right/);
   assert.match(themeWidgets, /PlatformRealtime\.subscribe\(orgId, `documents\.theme\.\$\{themeId\}`/);
   // Layout follows the available space, not the screen.
   assert.match(themeWidgets, /container:ftw-editor\/inline-size/);

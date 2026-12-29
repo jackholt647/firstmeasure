@@ -221,8 +221,27 @@ export async function renderDocumentPageImages(input: {
           if (cut > 2) found.push(`"${said}" does not fit its column (${Math.round(cut * 0.75)} points too wide).`);
         }
       }
+      // Words drawn over other words: by the lines themselves, a little inside their height so close-set lines do not count.
+      for (const sheet of Array.from(document.querySelectorAll(".fmdoc-page"))) {
+        const texts = Array.from(sheet.querySelectorAll('[data-node-type="text"]')).slice(0, 300).map((node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const faint = getComputedStyle(node).visibility === "hidden" || Number(getComputedStyle(node).opacity) < 0.5;
+          return { node, said: (node.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40), lines: faint ? [] : Array.from(range.getClientRects()).filter((line) => line.width > 2 && line.height > 2) };
+        }).filter((text) => text.said && text.lines.length);
+        // Words touching the page's own edge: a chart or a table put a little too far over.
+        const edge = sheet.getBoundingClientRect(), near = edge.width * 0.012;
+        for (const text of texts) if (text.lines.some((line) => line.right > edge.right - near || line.left < edge.left + near)) found.push(`"${text.said}" is at the very edge of the page.`);
+        texts.forEach((one, at) => texts.slice(at + 1).forEach((other) => {
+          if (one.node.contains(other.node) || other.node.contains(one.node)) return;
+          const over = one.lines.some((a) => other.lines.some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 && Math.min(a.bottom - a.height * 0.2, b.bottom - b.height * 0.2) - Math.max(a.top + a.height * 0.2, b.top + b.height * 0.2) > 1));
+          if (over) found.push(`"${one.said}" and "${other.said}" run into each other.`);
+        }));
+      }
       return [...new Set(found)].slice(0, 6);
     }).catch(() => [] as string[]);
+    // Texts drawn smaller than their size says, to fit their box (the renderer's fitTexts), and by how much.
+    const shrunk = await page.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll("[data-fmdoc-fit]")).map((box) => [box.getAttribute("data-node-id") || "", Number((box.querySelector(":scope > .fmdoc-block") as HTMLElement | null)?.style.zoom) || 1]).filter((entry) => Number(entry[1]) < 1))).catch(() => ({})) as Record<string, number>;
     const images: Array<{ page: number; image: string }> = [];
     for (const number of [...new Set(wanted)]) {
       const bytes = await pages.nth(number - 1).screenshot({ type: "jpeg", quality: Math.min(95, Math.max(40, Number(input.quality) || 80)) });
@@ -230,7 +249,7 @@ export async function renderDocumentPageImages(input: {
     }
     // After the pictures: an inspection may scroll the page.
     const inspected = input.inspect ? await page.evaluate(`(${input.inspect.script})(${JSON.stringify(input.inspect.arg)})`).then((found) => (Array.isArray(found) ? found.map(String) : [])) : [];
-    return { pageCount, images, error, layoutProblems, inspected };
+    return { pageCount, images, error, layoutProblems, shrunk, inspected };
     } finally {
       await page.close().catch(() => undefined);
     }

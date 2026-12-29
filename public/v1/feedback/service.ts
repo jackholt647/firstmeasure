@@ -5,6 +5,7 @@
 // sets can chain further automations off every step.
 
 import { sendOrganizationTransactionalEmail } from "../email/organization_outbound.js";
+import { messageEmail, messageValues } from "../email/message-html.js";
 import { normalizeAddress, sendCommunication } from "../messaging/communications_service.js";
 import { sendCommunicationSchema } from "../messaging/schemas.js";
 import { badRequest, notFound } from "../platform/errors.js";
@@ -258,12 +259,14 @@ export async function sendFeedbackRequest(orgId: string, requestId: string, opti
   }
 
   if (useEmail) {
+    const message = messageEmail(mergeFields(cleanText(messages.email_body), messageValues(vars)), { name: branding.company_name, logo: branding.logo, primary: branding.colors.primary });
     const emailResult = await sendOrganizationTransactionalEmail({
       organizationId: orgId,
       branchId,
       to: contact.email,
       subject: mergeFields(cleanText(messages.email_subject), vars),
-      textBody: mergeFields(cleanText(messages.email_body), vars),
+      textBody: message.text,
+      htmlBody: message.html,
       purpose: "customer_care",
       projectId: cleanText(project.id),
       tags: ["feedback_request"],
@@ -325,7 +328,7 @@ export async function feedbackMessagePreview(orgId: string, projectId: string, b
     channels: ["sms", "email", "portal"].filter((key) => available[key as "sms"] && (key === "portal" ? channels.portal === true : channels[key] !== false)),
     sms: mergeFields(cleanText(messages.sms_text), vars),
     email_subject: mergeFields(cleanText(messages.email_subject), vars),
-    email_body: mergeFields(cleanText(messages.email_body), vars)
+    email_body: messageEmail(mergeFields(cleanText(messages.email_body), messageValues(vars))).text
   };
 }
 

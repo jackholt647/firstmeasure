@@ -30,6 +30,8 @@
 
   const CSS = `
 .fmde-tray-on .fmde-insp-tabs,.fmde-tray-on .fmde-insp-panels,.fmde-tray-on .fmde-insp-inspect{display:none!important}
+/* A phone's settings lie over the page: what is drawn on the page stays under them. */
+@media(max-width:900px){.fmde-shell-open:not(.fmde-insp-collapsed) .fmde-canvas{isolation:isolate}}
 .fmde-tray{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;color:var(--fmde-text,#1d2939);font-size:13px}
 .fmde-tray-head{display:flex;align-items:center;gap:10px;flex:0 0 auto;padding:12px 10px 12px 16px;border-bottom:1px solid var(--fmde-border-soft,#eaecf0)}
 .fmde-tray-icon{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;background:var(--fmde-accent-soft);color:var(--fmde-accent);font-size:13px}
@@ -255,6 +257,8 @@
     dom.canvas.addEventListener('pointerup', (event) => {
       const from = down; down = null;
       if (editor.tookClick && editor.tookClick()) return;
+      // host.takes: a value the host edits where it was tapped is not a question about its item.
+      if (host.takes && host.takes(event)) return;
       if (!from || state.mode === 'preview' || Math.hypot(event.clientX - from.x, event.clientY - from.y) > 5) return;
       if (event.target.closest && event.target.closest('.fmde-handle,.fmde-doc-object-chrome button,.fmde-popover,.fmde-menu,.fmde-doc-add-page,.fmde-object-layout')) return;
       const behind = editor.itemBehind(event.clientX, event.clientY), found = behind ? subjectOf(dom.stage.querySelector(`[data-node-id="${behind.replace(/"/g, '\\"')}"]`)) : subjectAt(event.clientX, event.clientY);
@@ -266,6 +270,8 @@
 
     const isOpen = () => !state.inspectorCollapsed;
     function show(next) {
+      // host.words: whoever only changes the words and values of a document has no settings of its items.
+      if (host.words && next.kind !== 'template') return;
       const before = subject;
       subject = next;
       if (next.kind === 'node' && state.mode !== 'preview' && !state.textEditing) editor.select(next.id);
@@ -367,7 +373,8 @@
 
     /** Which situation and how many lines: only what the person looks at here changes. */
     function samplePart(node, about, after) {
-      if (about.samples.length < 2 && !about.controls.length) return null;
+      // A document with its own values has no sample to choose.
+      if (samples.real || (about.samples.length < 2 && !about.controls.length)) return null;
       const chosen = samples.choice(node.id), part = block(heading(t('tray_preview', 'Preview'), 'fa-eye', t('tray_preview_note', 'Only changes what you see here. Real documents show the job’s own information.')));
       part.classList.add('fmde-tray-sample');
       const choose = (next) => { samples.setChoice(node.id, next); if (after) after(); };
@@ -712,20 +719,20 @@
       for (const name of arr(obj(about.full).sections)) {
         if (name === 'data') {
           const parts = Object.entries(about.inputs).map(([key, input]) => {
-            const value = obj(sample.inputs)[key], rows = input.type === 'rows' ? samples.sampleRows(node, def, sample, key) : [], source = obj(obj(node.props).inputs)[key] || input.source;
+            const value = samples.real ? undefined : obj(sample.inputs)[key], rows = input.type === 'rows' ? samples.sampleRows(node, def, sample, key) : [], source = obj(obj(node.props).inputs)[key] || input.source;
             const fields = Object.keys(obj(input.fields)).filter((field) => rows.some((row) => row && row[field] !== undefined && row[field] !== '' && row[field] !== 0));
             const columns = fields.map((field) => ({ key: field, label: columnWords(field), type: input.fields[field], num: /money|number/.test(input.fields[field]) }));
             return el('div', { class: 'fmde-full-source' }, explained(editor.fieldRow(input.label, sourcePicker(node, key, input, redraw)), `${sourceWords(source)} ${input.description || ''}`),
-              input.type === 'rows' ? table(columns, rows.slice(0, 8)) : value === undefined ? null : editor.fieldRow(t('full_sample', 'In this sample'), el('span', { class: 'fmde-full-value', text: cell(value, input.type, key) })),
+              input.type === 'rows' ? samples.real ? null : table(columns, rows.slice(0, 8)) : value === undefined ? null : editor.fieldRow(t('full_sample', 'In this sample'), el('span', { class: 'fmde-full-value', text: cell(value, input.type, key) })),
               rows.length > 8 ? note(fill(t('full_more_rows', 'and {count} more'), { count: rows.length - 8 })) : null);
           });
-          out.push(card(t('full_data', 'What it reads'), t('full_data_note', 'The rows are this sample’s. A real document shows its own.'), ...parts));
+          out.push(card(t('full_data', 'What it reads'), samples.real ? '' : t('full_data_note', 'The rows are this sample’s. A real document shows its own.'), ...parts));
         }
         if (name === 'price_book_lines' && host.priceBookLines) out.push(priceBookCard());
         if (name === 'settings') out.push(card(t('full_settings', 'Settings'), '', fieldRows(node, about, about.fields, redraw)));
         if (name === 'outputs' && Object.keys(about.outputs).length) {
           const given = samples.outputs(node, editor.plainConfig(node, obj(obj(node.props).config)));
-          out.push(card(t('full_outputs', 'What it gives the rest of the document'), t('full_outputs_note', 'Other parts can use these.'), table([{ key: 'label', label: t('full_value', 'Value') }, { key: 'sample', label: t('full_sample', 'In this sample') }],
+          out.push(card(t('full_outputs', 'What it gives the rest of the document'), t('full_outputs_note', 'Other parts can use these.'), table([{ key: 'label', label: t('full_value', 'Value') }, { key: 'sample', label: samples.real ? t('full_here', 'In this document') : t('full_sample', 'In this sample') }],
             Object.entries(about.outputs).map(([key, output]) => ({ label: output.label, sample: Array.isArray(given[key]) ? fill(t('full_rows', '{count} rows'), { count: given[key].length }) : cell(given[key], output.type, key) })))));
         }
       }

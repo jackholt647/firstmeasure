@@ -2419,7 +2419,7 @@
     /**
      * CRM settings (GP-617): the shared settings window (AppChrome.settingsModal) over the view, as every app's gear
      * opens its settings; closing it leaves the CRM as it was. Tabs: General (funnel, routing, rules, cancellation
-     * windows), Automations and Forms and Workflows. Its content sits in a `.crm` layer of its own, which takes the CRM's events,
+     * windows), Automations and Forms. Its content sits in a `.crm` layer of its own, which takes the CRM's events,
      * popovers and tips the way the CRM itself does.
      */
     let settingsWindow = null;
@@ -2431,15 +2431,18 @@
       const chrome = window.AppChrome;
       if (typeof chrome?.settingsModal !== 'function') { toast(L('settings_missing', 'CRM settings could not be opened.'), false); return; }
       closeDrawer(false); setRailOpen(false); closePop();
-      // Forms and Workflows is the window's first tab and where it opens; a link to the old Flows tab lands there too.
+      // Forms is the window's first tab and where it opens; a link to the old Flows tab lands there too.
       const asked = state.settingsTab === 'flows' ? 'forms' : state.settingsTab;
       const selected = ['forms', 'automations', 'general'].includes(asked) ? asked : 'forms';
       const modal = chrome.settingsModal({
         id: 'crm-settings', title: L('crm_settings', 'CRM settings'), selected,
-        tabs: [{ id: 'forms', icon: 'fa-clipboard-list', title: L('settings_forms_workflows', 'Forms and Workflows') }, { id: 'general', icon: 'fa-sliders', title: L('settings_general', 'General') }, { id: 'automations', icon: 'fa-bolt', title: L('settings_automations', 'Automations') }],
+        tabs: [{ id: 'forms', icon: 'fa-clipboard-list', title: L('settings_forms', 'Forms') }, { id: 'general', icon: 'fa-sliders', title: L('settings_general', 'General') }, { id: 'automations', icon: 'fa-bolt', title: L('settings_automations', 'Automations') }],
         render: (body, id) => {
           closePop();
           state.settingsTab = id;
+          // A form's editor covers all of the window under its tabs.
+          body.toggleAttribute('data-fms-space', id === 'forms');
+          body.classList.remove('fm-settings-fullscreen');
           const root = document.createElement('div');
           root.className = 'crm crm-settings-window';
           root.addEventListener('click', onTip, true);
@@ -2451,7 +2454,7 @@
           if (settingsWindow) settingsWindow.layer = root;
           content.classList.toggle('crm-fill', id === 'automations' || id === 'forms');
           if (id === 'automations') renderAutomations(content);
-          else if (id === 'forms') renderFormsSettings(content);
+          else if (id === 'forms') return renderFormsSettings(content);
           else renderGeneralSettings(content);
         },
         // Escape closes an open tip or popover first; the window closes on the next one.
@@ -2500,24 +2503,23 @@
       });
     }
     /**
-     * CRM settings › Forms and Workflows: the same surface as Settings › Forms and Workflows (settings/forms.js,
-     * FirstMateFormsSettings), mounted here with what the CRM knows. Its builder fills this tab's space
-     * (`data-fms-space`), not the page under the window.
+     * CRM settings › Forms: the organization's website forms, as Templates › Forms has them (settings/forms.js,
+     * FirstMateFormsSettings), mounted here with what the CRM knows. Its editor fills this tab's space
+     * (`data-fms-space`, on the window's body), not the page under the window.
      */
     async function renderFormsSettings(content){
       content.classList.add('crm-forms-settings');
-      content.dataset.fmsSpace = '';
       if (!window.FirstMateFormsSettings?.mount) {
         try { await window.FirstMateEmbeddableApps?.need?.('FirstMateFormsSettings'); } catch (_) {}
       }
-      if (!content.isConnected) return;
-      if (!window.FirstMateFormsSettings?.mount) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('forms_missing', 'Forms and Workflows could not be loaded.'))}</h3></div>`; return; }
+      if (!content.isConnected) return null;
+      if (!window.FirstMateFormsSettings?.mount) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('forms_not_loaded', 'Forms could not be loaded.'))}</h3></div>`; return null; }
       const css = getComputedStyle(document.documentElement);
       const primary = text(css.getPropertyValue('--primary-readable')) || text(css.getPropertyValue('--primary'));
       const panel = document.createElement('div');
       panel.className = 'crm-forms-panel';
       content.replaceChildren(panel);
-      window.FirstMateFormsSettings.mount(panel, {
+      return window.FirstMateFormsSettings.mount(panel, {
         orgId, branchId: text(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId) || 'default',
         branding: { primary: /^#[0-9a-f]{6}$/i.test(primary) ? primary : '' },
         showToast: (title, body, ok = true) => toast([title, body].filter(Boolean).join(' '), ok !== false),

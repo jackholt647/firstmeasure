@@ -241,7 +241,9 @@ export async function formsContext(auth: PlatformAuthContext) {
     measurement_sources: listMeasurementSources(),
     appointment_types: presets.map(({ configuration: _configuration, ...preset }) => preset),
     fonts: FORM_FONTS,
-    brand: await companyBrand(auth.orgId, branchOf(auth))
+    brand: await companyBrand(auth.orgId, branchOf(auth)),
+    // Which of the two public runtimes this organization's visitors get: the editor draws the form with the same one.
+    plays_as_flows: await formsPlayAsFlows(auth.orgId)
   };
 }
 
@@ -337,7 +339,7 @@ function describeIssues(error: import("zod").ZodError, definition: unknown) {
     const step = root === "steps" && typeof stepIndex === "number" ? obj(steps[stepIndex]) : {};
     const item = typeof itemIndex === "number" && Array.isArray(step.items) ? obj(step.items[itemIndex]) : {};
     const where = str(item.label) || str(item.heading) || str(step.title) || (root === "calculation" ? "Pricing" : "");
-    return { step_id: str(step.id), item_id: str(item.id), message: where ? `${where}: ${issue.message}` : issue.message };
+    return { step_id: str(step.id), item_id: str(item.id), field: str(issue.path.at(-1)), message: where ? `${where}: ${issue.message}` : issue.message };
   });
 }
 

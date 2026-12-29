@@ -280,6 +280,9 @@
     const purpose = scriptsOnly ? { purpose: 'call_script' } : {};
     const st = (key, fallback) => globalThis.PlatformLanguage?.text('documents', key, fallback) ?? fallback;
     const toastTitle = () => scriptsOnly ? st('call_scripts_title', 'Call scripts') : (globalThis.PlatformLanguage?.text("documents","templates_app_title","Templates") ?? "Templates");
+    const isScript = (row) => scriptsOnly || cleanText(row?.kind) === 'call_script' || cleanText(row?.purpose) === 'call_script';
+    /** What is open is a call script: always in Communications, and in Templates when that is what was picked (GP-753). */
+    const scriptOpen = () => isScript(state.workflow);
     let embedVersion = 0;
 
     const state = {
@@ -297,15 +300,8 @@
       folders: null,
       folderItems: {},               // folderId -> items array (definition omitted)
       folderItem: null,              // item open in the folder-item editor
-      folderItemDef: null,
-      folderItemDirty: false,
-      folderItemSaving: false,
-      folderItemQueued: false,
-      folderItemSaveTimer: 0,
       folderItemOpenToken: 0,
-      folderItemHeader: null,
-      itemEditorHandle: null,
-      folderItemAgent: null,
+      folderEditor: null,            // its editor: { store, editor, workspace }
       pendingFolderItemAgentTask: null,
       // workflow editor
       workflow: null,
@@ -332,7 +328,6 @@
       versions: null,                // the open version history (version-history.js)
       // template editor
       template: null,
-      pendingAgentBrief: null,       // "Describe it" kickoff from the New modals
       maker: null,                   // New's workspace (openMaker, GP-707): what to make, beside the agent
       carryThread: '',               // the conversation New's workspace hands to the editor it opens (GP-707)
       templateEditor: null,          // the open template workspace (renderTemplateEditor): its flow, store and editor
@@ -343,7 +338,6 @@
 
     const orgId = () => firstText(context.orgId, window.Portal?.cfg?.userOrgId, window.__APP?.userOrgId, window.__APP?.orgId);
     const api = () => window.DocumentsAPI;
-    const folderItemTopbarOwner = `documents.studio.folder-item.${context.instanceId || 'main'}`;
 
     /** Workflows are offered: Documents' workflow authoring, or always among call scripts (the server checks who edits). */
     function canWorkflows(){ return scriptsOnly || capabilityEnabled('documents.workflow_authoring'); }
@@ -380,8 +374,7 @@
 
     // Websites and Portal: the web editor (apps/web-editor/app.js), loaded when one of them first opens. Websites are
     // their own switch (apps.web_editor) under Templates; Portal is the customer-portal site's pages.
-    // Desktop only, as the Web Editor tab was: the page editor needs a desktop.
-    const webSectionOn = (section) => runtime.device?.()?.type !== 'mobile' && capabilityEnabled('apps.web_editor') && (section === 'websites'
+    const webSectionOn = (section) => capabilityEnabled('apps.web_editor') && (section === 'websites'
       ? capabilityEnabled('web_editor.public_sites')
       : capabilityEnabled('web_editor.portal_pages') && capabilityEnabled('platform.customer_portal'));
 
@@ -408,6 +401,7 @@
         if (state.web !== web || state.destroyed) return;
         if (typeof app?.mount !== 'function') throw new Error('The website editor did not load.');
         web.host.innerHTML = '';
+        const start = state.webStart; state.webStart = '';
         web.handle = app.mount({
           ...context,
           root: web.host,
@@ -415,7 +409,7 @@
           roots: { main: web.host },
           // A page opens as the page workspace, with the same agentic player as a template or a theme.
           // A site's New page asks in New's workspace too (GP-707): false when it cannot open, so the dialog opens instead.
-          embed: { section, agentic: agenticPlayer, onNewPage: () => { if (state.maker) return true; void openMaker(section, { kind: 'page' }); return true; }, onView: (view) => shell?.toggleAttribute('data-web-editing', view === 'editor') }
+          embed: { section, start, agentic: agenticPlayer, onNewPage: () => { if (state.maker) return true; void openMaker(section, { kind: 'page' }); return true; }, onView: (view) => shell?.toggleAttribute('data-web-editing', view === 'editor') }
         });
       }).catch((error) => {
         if (state.web !== web) return;
@@ -487,6 +481,7 @@
           orgId: orgId(),
           branchId: cleanText(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId) || 'default',
           look: 'templates',
+          kinds: ['website_form'],
           initialFormId,
           branding: { primary: /^#[0-9a-f]{6}$/i.test(primary) ? primary : '' },
           showToast: (title, message, ok = true) => showToast(title, message, ok),
@@ -598,7 +593,7 @@
         const [tplRes, themeRes, workflowRes, folders, filed, docSettings] = await Promise.all([
           api().templates.list(orgId()),
           api().themes.list(orgId()).catch((error) => { themeLoadError = error; return null; }),
-          api().workflows.list(orgId()).catch(() => ({ workflows: [] })),
+          Promise.all([api().workflows.list(orgId()).catch(() => ({ workflows: [] })), otherWorkflows()]).then(([mine, others]) => ({ ...objectValue(mine), workflows: [...arrayValue(mine.workflows || mine.items), ...others] })),
           loadCompleteFolderList(),
           Promise.resolve(api().documents?.types?.(orgId())).catch(() => null),
           Promise.resolve(api().documents?.settings?.(orgId())).catch(() => null),
@@ -636,6 +631,13 @@
         render();
         refreshVersions();
       }
+    }
+
+    /** The call scripts and staff workflows Workflows lists beside the documents' (GP-753, DocumentsAPI.workflows.library). */
+    async function otherWorkflows(archived = false){
+      if (typeof api().workflows.library !== 'function') return [];
+      const rows = arrayValue(await api().workflows.library(orgId(), { archived }).catch(() => []));
+      return rows.map(objectValue).filter((row) => cleanText(row.kind) !== 'document' && (!archived || isArchived(row)));
     }
 
     /** Call scripts only: the organization's call scripts, and whether this person may edit them. */
@@ -697,6 +699,7 @@
       if (state.view === 'make' || state.view === 'form') return;
       if (state.view === 'template') { renderTemplateEditor(); return; }
       if (state.view === 'workflow') { renderWorkflowEditor(); return; }
+      if (state.view === 'flow') return;
       if (state.view === 'theme') { renderThemeEditor(); return; }
       if (state.view === 'folder_item') { renderFolderItemEditor(); return; }
       renderLists();
@@ -714,92 +717,18 @@
       return capabilityEnabled('documents.custom_folders');
     }
 
-    const BRAND_FONTS = ['Montserrat', 'Inter', 'Roboto', 'Open Sans', 'Lato', 'Poppins', 'Source Sans 3', 'Arial'];
     const brandBranchId = () => firstText(context.branchId, window.Portal?.cfg?.userBranchId, window.__APP?.userBranchId, 'default');
-    const brandHex = (value, fallback) => /^#[0-9a-f]{6}$/i.test(cleanText(value)) ? cleanText(value).toUpperCase() : fallback;
-    async function loadBrandKit(){
-      const platform = window.PlatformAPI;
-      if (!platform?.branches?.get || !platform?.branchModules?.get) throw new Error('Company branding service is unavailable.');
-      const [portal, branchRes, styleRes] = await Promise.all([
-        platform.orgs.portalState(orgId()),
-        platform.branches.get(orgId(), brandBranchId()),
-        platform.branchModules.get(orgId(), brandBranchId(), 'presentation_style')
-      ]);
-      const globalBrand = objectValue(objectValue(objectValue(portal.global).data).branding);
-      const orgBrand = objectValue(objectValue(objectValue(portal.organization).data).branding);
-      const branchResponse = objectValue(branchRes);
-      const branch = objectValue(objectValue(branchResponse.document).data || branchResponse.data);
-      const style = objectValue(objectValue(styleRes).data);
-      const brand = { ...globalBrand, ...orgBrand, ...objectValue(branch.branding), ...objectValue(style.branding) };
-      const colors = { ...objectValue(globalBrand.colors), ...objectValue(orgBrand.colors), ...objectValue(objectValue(branch.branding).colors), ...objectValue(objectValue(style.branding).colors) };
-      const typography = { ...objectValue(globalBrand.typography), ...objectValue(orgBrand.typography), ...objectValue(objectValue(branch.branding).typography), ...objectValue(objectValue(style.branding).typography) };
-      const primary = brandHex(colors.primary || colors.accent, '#D93025');
-      const secondary = brandHex(colors.secondary, '#202124');
-      const palette = arrayValue(colors.palette).slice(0, 6).map((color, index) => brandHex(color, index ? secondary : primary));
-      while (palette.length < 6) palette.push([primary, secondary, '#E8E8E8', '#A0A0A0', '#666666', '#202124'][palette.length]);
-      palette[0] = primary; palette[1] = secondary;
-      state.brandKit = { primary, secondary, palette, font: firstText(typography.document_font_family, objectValue(style.proposal_defaults).font_family, style.proposal_font_family, 'Montserrat'), title_font:firstText(typography.display_font_family, typography.heading_font_family), logo_display:window.PlatformBrandKit.displayValue(brand.logo_display), logo:window.PlatformBrandKit.resolveLogo(orgId(), globalBrand, orgBrand, branch.branding, style.branding), branch, style, global: objectValue(objectValue(portal.global).data) };
-      if (!state.destroyed && state.tab === 'brand-kit') render();
-    }
-    function renderBrandKit(body){
-      const kit = state.brandKit;
-      if (!kit) {
-        body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","branding_loading","Loading branding") ?? "Loading branding")}</strong></div>`;
-        loadBrandKit().catch((error) => { body.innerHTML = `<div class="fmdx-state"><strong>${(globalThis.PlatformLanguage?.htmlText("documents","branding_load_failed","Could not load branding") ?? "Could not load branding")}</strong><span>${esc(errorMessage(error))}</span><button class="fmdx-btn" data-brand-retry>${(globalThis.PlatformLanguage?.htmlText("documents","m_48a9cdd2af44f4","Retry") ?? "Retry")}</button></div>`; body.querySelector('[data-brand-retry]')?.addEventListener('click', () => renderBrandKit(body)); });
-        return;
-      }
-      const shared=window.PlatformBrandKit;
-      body.innerHTML = `<div class="fmdx-brand-kit"><header class="fmdx-brand-head"><h2>${globalThis.PlatformLanguage?.htmlText("documents","branding_title","Branding") ?? "Branding"}</h2></header>${shared.markup({prefix:'ds',advancedLogos:true,extendedPalette:true})}</div>`;
-      const brandingTitle=globalThis.PlatformLanguage?.text("documents","branding_title","Branding") ?? "Branding";
-      const fail=(error)=>showToast(brandingTitle,errorMessage(error,globalThis.PlatformLanguage?.text("documents","branding_save_failed","Could not save branding.") ?? "Could not save branding."),false);
-      const scheduleSave=()=>{
-        clearTimeout(kit.saveTimer);
-        kit.saveTimer=window.setTimeout(()=>{
-          const snapshot={palette:[...kit.palette],font:kit.font,title_font:kit.title_font || '',logo_display:{...kit.logo_display}};
-          kit.saveQueue=(kit.saveQueue || Promise.resolve()).catch(()=>{}).then(async()=>{
-            // Read at save time to preserve unrelated company edits and logo changes.
-            const branchResult=await window.PlatformAPI.branches.get(orgId(),brandBranchId());
-            const branch=objectValue(branchResult?.document?.data || branchResult?.data);
-            const styleResult=await window.PlatformAPI.branchModules.get(orgId(),brandBranchId(),'presentation_style');
-            const style=objectValue(styleResult?.data);
-            const colors={primary:snapshot.palette[0],secondary:snapshot.palette[1],accent:snapshot.palette[0],palette:snapshot.palette};
-            const typography={document_font_family:snapshot.font,body_font_family:snapshot.font,display_font_family:snapshot.title_font,heading_font_family:snapshot.title_font};
-            const merge=(data)=>({...data,branding:{...objectValue(data.branding),colors:{...objectValue(data.branding?.colors),...colors},typography:{...objectValue(data.branding?.typography),...typography},logo_display:snapshot.logo_display}});
-            kit.branch=merge(branch);kit.style=merge(style);
-            await window.PlatformAPI.branches.save(orgId(),brandBranchId(),kit.branch,{source:'doc_studio_brand_kit'});
-            await window.PlatformAPI.branchModules.save(orgId(),brandBranchId(),'presentation_style',kit.style,{kind:'branch_presentation_style',source:'doc_studio_brand_kit'});
-            showToast(brandingTitle,'Changes saved automatically.');
-          }).catch(fail);
-        },400);
-      };
-      let editor;
-      let logos=[];
-      const renderLogos=()=>shared.renderAlternates(body,'ds',logos,{orgId:orgId(),primary:kit.logo,onSelect:selectLogo,onError:fail});
-      async function selectLogo(logo){
-        kit.saveQueue=(kit.saveQueue || Promise.resolve()).catch(()=>{}).then(()=>shared.saveLogo(orgId(),brandBranchId(),logo.src,logo.media_id));
-        await kit.saveQueue;
-        kit.logo=logo.src;editor.refresh();renderLogos();
-        showToast(brandingTitle,'Primary logo saved automatically.');
-      }
-      async function loadLogos(){
-        try { const result=await window.PlatformAPI.brandingMedia.list(orgId(),{imageOnly:true});logos=arrayValue(result?.media);renderLogos(); }
-        catch(error){const list=body.querySelector('#dsAlternateLogoList');if(list)list.textContent='Could not load logos.';fail(error);}
-      }
-      editor=shared.bind(body,{prefix:'ds',value:kit,onChange:scheduleSave,onError:fail,
-        onGeneratePalette:async()=>shared.extractPalette(kit.logo),
-        onLogoUpload:async(file)=>{
-          try {const result=await window.PlatformAPI.brandingMedia.upload(orgId(),file,{slot:'logo',purpose:'logo'});const logo=window.PlatformAPI.brandingMedia.imageRef(orgId(),result.media);if(!logo.media_id)throw new Error('Logo upload returned no media ID.');await selectLogo(logo);await loadLogos();}catch(error){fail(error);}
-        },
-        onAlternateUpload:async(files)=>{
-          try {for(const file of files)await window.PlatformAPI.brandingMedia.upload(orgId(),file,{slot:'alternate_logo',purpose:'alternate_logo',metadata:{label:file.name}});await loadLogos();showToast(brandingTitle,'Logos saved automatically.');}catch(error){fail(error);}
-        }
-      });
-      loadLogos();
+    let brandBand = null;
+    /** The brand band (logo, colors, fonts) on top of the Brand page: libraries/brand-kit, the same one Settings has. */
+    function renderBrandKit(host){
+      const was = brandBand;
+      brandBand = state.brandKit = state.brandDrawn = window.PlatformBrandKit.mount(host, { orgId: orgId(), branchId: brandBranchId(), prefix: 'ds' });
+      was?.destroy();
     }
 
     async function applyFontToBlankDocument(definition){
-      const styleResult = state.brandKit?.style ? null : await window.PlatformAPI.branchModules.get(orgId(), brandBranchId(), 'presentation_style').catch(() => null);
-      const style = state.brandKit?.style || objectValue(objectValue(styleResult).data);
+      const styleResult = await window.PlatformAPI.branchModules.get(orgId(), brandBranchId(), 'presentation_style').catch(() => null);
+      const style = objectValue(objectValue(styleResult).data);
       const font = firstText(objectValue(objectValue(style.branding).typography).document_font_family, objectValue(style.proposal_defaults).font_family, style.proposal_font_family, 'Montserrat');
       const titleFont=firstText(style.branding?.typography?.display_font_family,style.branding?.typography?.heading_font_family,font);
       const styles = objectValue(definition.styles);
@@ -809,6 +738,16 @@
       return definition;
     }
 
+    // Themes are the lower half of Brand, and keep their own address.
+    const stripTab = (tab) => tab === 'themes' ? 'brand-kit' : tab;
+    function openTab(tab){
+      if (tab === state.tab) return;
+      if (tab === 'brand-kit') state.brandKit = null;
+      state.tab = tab;
+      writeStudioRoute(state.tab, {}, { source:'documents-studio-tab' });
+      render();
+    }
+
     // The studio header's buttons, bound once per drawn header; each reads the open section when clicked.
     function bindStudioHeader(header){
       if (!header) return;
@@ -816,12 +755,7 @@
         const target = event.target.closest('button');
         if (!target || !header.contains(target) || target.hasAttribute('data-collapsed')) return;
         if (target.dataset.tab != null || target.hasAttribute('data-studio-settings')) {
-          const tab = target.dataset.tab != null ? target.dataset.tab : 'settings';
-          if (tab === state.tab) return;
-          if (tab === 'brand-kit') state.brandKit = null;
-          state.tab = tab;
-          writeStudioRoute(state.tab, {}, { source:'documents-studio-tab' });
-          render();
+          openTab(target.dataset.tab != null ? target.dataset.tab : 'settings');
         } else if (target.hasAttribute('data-folder-menu')) {
           const folder = currentFolder();
           if (folder && folder.system !== true) { event.preventDefault(); event.stopPropagation(); openFolderActionsMenu(target, folder); }
@@ -830,13 +764,13 @@
       });
     }
 
-    // "New" makes what the open section holds. Branding and Settings hold no items, so there it asks what to make.
+    // "New" makes what the open section holds. Settings holds no items, so there it asks what to make.
     function openStudioNew(trigger){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       if (isFolderTab()) { const folder = currentFolder(); if (folder) openNewFolderItemModal(folder); return; }
-      if (state.tab === 'websites' || state.tab === 'portal' || state.tab === 'forms') { void openMaker(state.tab); return; }
+      if (state.tab === 'websites' || state.tab === 'forms') { void openMaker(state.tab); return; }
       if (state.tab === 'workflows' && canWorkflows()) { if (scriptsOnly) openNewWorkflowModal(); else void openMaker('workflows'); return; }
-      if (state.tab === 'themes' && capabilityEnabled('documents.theme_authoring')) { void openMaker('themes'); return; }
+      if (stripTab(state.tab) === 'brand-kit' && capabilityEnabled('documents.theme_authoring')) { void openMaker('themes'); return; }
       if (state.tab !== 'brand-kit' && state.tab !== 'settings') { void openMaker('templates'); return; }
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       openFloatingMenu(trigger, [
@@ -851,7 +785,7 @@
     // New opens the agentic workspace `studio_new` (config flow_template/studio_new) over the section, with no editor yet:
     // the agent asks what to make and the picker beside it (the host widget `make`) lists what this section makes (the
     // kinds of document, themes or workflows to start from, a website, the portal's page templates). A tap, or the agent
-    // (agentic_flow_show { widget: 'make', set: { make, name } }), makes it, and its editor opens in the same place: the
+    // (agentic_flow_show { widget: 'make', set: { make, name } }), makes it (what it made itself opens with set.open), and its editor opens in the same place: the
     // template and theme workspaces go on in the same conversation (`thread`); workflows, websites and portal pages open
     // their own editors. Without the agent (or the flow) New opens the dialogs as before. Call scripts never come here.
     const MAKE_FLOW = 'studio_new';
@@ -900,7 +834,7 @@
         return [...sources.map(theme), theme(null)];
       }
       if (section === 'workflows') {
-        const sources = arrayValue(state.workflows).filter((workflow) => cleanText(workflow.status).toLowerCase() !== 'archived');
+        const sources = arrayValue(state.workflows).filter((workflow) => cleanText(workflow.status).toLowerCase() !== 'archived' && !cleanText(workflow.kind).match(/^(call_script|staff)$/));
         const workflow = (source) => ({
           id: source ? cleanText(source.id) : 'blank',
           label: source ? firstText(source.name, 'Workflow') : makeText('m_2416f559649d73', 'Blank workflow'),
@@ -915,7 +849,7 @@
             return () => { void openWorkflowEditor({ ...made, definition: made.definition || definition }); };
           }
         });
-        return [workflow(null), ...sources.map(workflow)];
+        return [workflow(null), ...await flowStarts(), ...sources.map(workflow)];
       }
       await loadCatalog();
       const types = arrayValue(state.catalog?.types).length
@@ -936,6 +870,27 @@
           }
         };
       }).filter((option) => option.id);
+    }
+    /** A call script or a staff workflow to start from, for whoever may edit them (GP-753). */
+    async function flowStarts(){
+      const editor = window.FirstMateFlowEditor || await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlowEditor')).catch(() => null) || window.FirstMateFlowEditor;
+      const library = objectValue(await Promise.resolve(editor?.library?.()).catch(() => null));
+      if (library.can_edit !== true) return [];
+      const scratch = makeText('studio_make_blank_note', 'Start from scratch');
+      const staff = (id, label, icon, note, definition) => ({ id, label, icon, note, make: async (name) => {
+        const made = await createFlow({ ...definition(), name: firstText(name, label) });
+        return (thread) => { state.carryThread = thread; void openStaffWorkflow(made.id); };
+      } });
+      return [
+        { id: 'call_script', label: themeText('workflow_kind_call', 'Call script'), icon: 'fa-headset', note: scratch, make: async (name) => {
+          const named = firstText(name, st('call_scripts_untitled', 'Untitled script')), definition = blankWorkflowDefinition(named);
+          const res = await api().workflows.create(orgId(), { purpose: 'call_script', name: named, ...(cleanText(name) ? {} : { metadata: { untitled: true } }), definition });
+          const made = objectValue(res.workflow || res);
+          return () => { void openWorkflowEditor({ ...made, purpose: 'call_script', definition: made.definition || definition }); };
+        } },
+        staff('staff_workflow', themeText('workflow_kind_staff', 'Staff workflow'), 'fa-diagram-project', scratch, () => editor.blankFlow('workflow')),
+        ...arrayValue(library.templates).filter((template) => cleanText(objectValue(template.definition).kind) === 'workflow').map((template) => staff(`flow:${template.id}`, firstText(template.title, 'Workflow'), firstText(objectValue(template.definition).icon, 'fa-diagram-project'), themeText('workflow_kind_staff', 'Staff workflow'), () => clone(template.definition)))
+      ];
     }
     /** The option the agent named (set.make): its id or name, else the one whose name holds it. */
     function makeOptionNamed(options, value){
@@ -1005,6 +960,11 @@
       }
       const fromAgent = (render) => {
         const set = objectValue(render?.set);
+        // A template it made itself (from paperwork that was attached, document_template_create): opened here, going on in the same conversation.
+        if (section === 'templates' && cleanText(set.open)) {
+          void make({ id: cleanText(set.open), make: async () => (thread) => { state.carryThread = thread; void openTemplateEditor({ id: cleanText(set.open), name: cleanText(set.name) }); } }, set.name);
+          return;
+        }
         const option = makeOptionNamed(options, set.make);
         if (option) void make(option, set.name);
       };
@@ -1054,15 +1014,17 @@
     function renderLists(){
       // A deleted/archived folder can leave a stale folder tab selected.
       if (isFolderTab() && Array.isArray(state.folders) && !currentFolder()) state.tab = 'templates';
+      // The customer portal is a card in Websites; its old address opens it there.
+      if (state.tab === 'portal') { state.tab = 'websites'; state.webStart = 'portal'; }
       const canAuthorWorkflows = canWorkflows();
       const canAuthorThemes = capabilityEnabled('documents.theme_authoring');
       if (state.tab === 'workflows' && !canAuthorWorkflows) state.tab = 'templates';
-      if (state.tab === 'themes' && !canAuthorThemes) state.tab = 'templates';
+      if (state.tab === 'themes' && !canAuthorThemes) state.tab = 'brand-kit';
       const canWebsites = webSectionOn('websites');
       const canPortal = webSectionOn('portal');
       const formsOn = formsSectionOn();
       const canForms = formsOn === true || (formsOn === null && state.tab === 'forms');
-      if ((state.tab === 'websites' && !canWebsites) || (state.tab === 'portal' && !canPortal) || (state.tab === 'forms' && !canForms)) state.tab = 'templates';
+      if ((state.tab === 'websites' && !canWebsites && !canPortal) || (state.tab === 'forms' && !canForms)) state.tab = 'templates';
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       // The shared app header (AppChrome.header, as My Projects, Feed, Feedback and Financials): the icon and title top
       // left, the studio's sections as the shared tab strip beside it (full width under the title on a phone), and the
@@ -1070,13 +1032,11 @@
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       const sections = [
         { id:'templates', title:lt('studio_tab_documents', 'Documents'), short:lt('studio_tab_documents_short', 'Docs'), icon:'fa-file-invoice' },
-        ...(canAuthorWorkflows ? [{ id:'workflows', title:lt('m_caa1a5770356df', 'Workflows').trim(), short:lt('studio_tab_workflows_short', 'Flows'), icon:'fa-list-check' }] : []),
-        ...(canAuthorThemes ? [{ id:'themes', title:lt('m_8c3b47976bfe5d', 'Themes').trim(), icon:'fa-palette' }] : []),
         ...folders.map((folder) => ({ id:`folder:${cleanText(folder.id)}`, title:firstText(folder.label, 'Folder'), icon:firstText(folder.icon, 'fa-folder') })),
-        ...(canWebsites ? [{ id:'websites', title:lt('studio_tab_websites', 'Websites'), short:lt('studio_tab_websites_short', 'Web'), icon:'fa-globe' }] : []),
+        ...(canWebsites || canPortal ? [{ id:'websites', title:lt('studio_tab_websites', 'Websites'), short:lt('studio_tab_websites_short', 'Web'), icon:'fa-globe' }] : []),
         ...(canForms ? [{ id:'forms', title:lt('studio_tab_forms', 'Forms'), icon:'fa-clipboard-list' }] : []),
-        ...(canPortal ? [{ id:'portal', title:lt('studio_tab_portal', 'Portal'), icon:'fa-id-badge' }] : []),
-        { id:'brand-kit', title:lt('studio_tab_branding', 'Branding'), short:lt('studio_tab_brand_short', 'Brand'), icon:'fa-swatchbook' }
+        ...(canAuthorWorkflows ? [{ id:'workflows', title:lt('m_caa1a5770356df', 'Workflows').trim(), short:lt('studio_tab_workflows_short', 'Flows'), icon:'fa-list-check' }] : []),
+        { id:'brand-kit', title:lt('studio_tab_brand', 'Brand'), icon:'fa-swatchbook' }
       ];
       const openFolder = currentFolder();
       // The tools are the same on every section, so the header never changes width when the section does: one "New"
@@ -1109,7 +1069,7 @@
       const previousTab = state.listsTab;
       state.listsTab = state.tab;
       if (shell && shell.dataset.signature === signature) {
-        shell.querySelectorAll('[data-app-header] [data-tab]').forEach((btn) => btn.setAttribute('aria-current', btn.dataset.tab === state.tab ? 'page' : 'false'));
+        shell.querySelectorAll('[data-app-header] [data-tab]').forEach((btn) => btn.setAttribute('aria-current', btn.dataset.tab === stripTab(state.tab) ? 'page' : 'false'));
         shell.querySelector('[data-studio-settings]')?.setAttribute('aria-pressed', String(state.tab === 'settings'));
         const folderTool = shell.querySelector('[data-folder-menu]');
         if (folderTool) {
@@ -1120,9 +1080,9 @@
         }
       } else {
         const header = chrome
-          ? chrome.header({ title, icon:'fa-pen-ruler', strip:chrome.tabStrip({ label:sectionsLabel, attribute:'data-tab', selected:state.tab, items:sections }), actions:tools })
+          ? chrome.header({ title, icon:'fa-pen-ruler', strip:chrome.tabStrip({ label:sectionsLabel, attribute:'data-tab', selected:stripTab(state.tab), items:sections }), actions:tools })
           // Without the platform chrome (a bare test page): the same parts, unstyled by the shared library.
-          : `<header data-app-header="shared"><div class="app-heading"><i class="fas fa-pen-ruler" aria-hidden="true"></i><div><h1>${esc(title)}</h1></div></div><div class="app-header-strip"><nav aria-label="${esc(sectionsLabel)}">${sections.map((item) => `<button type="button" data-tab="${esc(item.id)}" aria-current="${item.id === state.tab ? 'page' : 'false'}"><i class="fas ${esc(item.icon)}" aria-hidden="true"></i> ${esc(item.title)}</button>`).join('')}</nav></div><div class="app-header-tools">${tools}</div></header>`;
+          : `<header data-app-header="shared"><div class="app-heading"><i class="fas fa-pen-ruler" aria-hidden="true"></i><div><h1>${esc(title)}</h1></div></div><div class="app-header-strip"><nav aria-label="${esc(sectionsLabel)}">${sections.map((item) => `<button type="button" data-tab="${esc(item.id)}" aria-current="${item.id === stripTab(state.tab) ? 'page' : 'false'}"><i class="fas ${esc(item.icon)}" aria-hidden="true"></i> ${esc(item.title)}</button>`).join('')}</nav></div><div class="app-header-tools">${tools}</div></header>`;
         root.innerHTML = `
         <div class="fmdx-shell fmdx-studio" data-studio-lists>
           ${header}
@@ -1141,14 +1101,13 @@
         body.scrollTop = 0;
       }
       if (state.tab !== 'forms') destroyFormsSection();
-      if (state.tab === 'websites' || state.tab === 'portal') { renderWebSection(body, state.tab); return; }
+      if (state.tab === 'websites') { renderWebSection(body, state.tab); return; }
       destroyWebSection();
       if (state.tab === 'forms') {
         if (formsOn === true) renderFormsSection(body);
         else body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div></div>`;
         return;
       }
-      if (state.tab === 'brand-kit') { renderBrandKit(body); return; }
       if (state.tab === 'settings') { renderStudioSettings(body); return; }
       if (state.loading && state.templates === null) {
         body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_c867f3b4567afc","Loading studio") ?? "Loading studio")}</strong></div>`;
@@ -1166,8 +1125,24 @@
       if (isFolderTab()) renderFolderItemList(body);
       else if (state.tab === 'templates') renderTemplateList(body);
       else if (state.tab === 'workflows') renderWorkflowList(body);
-      else renderThemeList(body);
+      else renderBrand(body);
     }
+
+    /** Brand: the company's logo, colours and fonts on top, the themes its documents are drawn in below. */
+    function renderBrand(body){
+      let page = body.querySelector(':scope > [data-brand-page]');
+      if (!page) {
+        body.innerHTML = '<div class="fmdx-brand-page" data-brand-page><div data-brand-band></div><div data-brand-themes></div></div>';
+        page = body.firstElementChild;
+        state.brandDrawn = null;
+      }
+      if (!state.brandKit || state.brandDrawn !== state.brandKit) { state.brandDrawn = state.brandKit; renderBrandKit(page.querySelector('[data-brand-band]')); }
+      const themes = page.querySelector('[data-brand-themes]');
+      themes.hidden = !capabilityEnabled('documents.theme_authoring');
+      if (!themes.hidden) renderThemeList(themes);
+    }
+    /** Where the open section's cards are. */
+    const listHost = () => { const body = root.querySelector('[data-studio-body]'); return body?.querySelector(':scope > [data-brand-page] > [data-brand-themes]') || body; };
 
     // Settings (the gear, top right): the organization's document settings, a page like the sections'. Tags first.
     function renderStudioSettings(body){
@@ -1199,7 +1174,7 @@
     function renderTemplateList(body){
       if (!arrayValue(state.templates).some(listed) && !filterOf('template').archived) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas fa-file-circle-plus"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_01b6cbbf151638","No templates yet") ?? "No templates yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_620050b9f2a4e1","Create your first document template — proposals, contracts, invoices — and every project can issue from it.") ?? "Create your first document template — proposals, contracts, invoices — and every project can issue from it.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc61a22aa7a62e"," New template") ?? " New template")}</button></div>`;
-        body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewTemplateModal());
+        body.querySelector('[data-empty-new]')?.addEventListener('click', () => void openMaker('templates'));
         return;
       }
       drawCardList(body, 'template');
@@ -1215,10 +1190,12 @@
     const filterOf = (kind) => state.filters[kind] ||= newFilter();
     const NO_TAG = '-';
     const isArchived = (row) => cleanText(row.status).toLowerCase() === 'archived';
-    const listKind = () => ({ templates: 'template', workflows: 'workflow', themes: 'theme' })[state.tab] || '';
+    const listKind = () => ({ templates: 'template', workflows: 'workflow', themes: 'theme', 'brand-kit': 'theme' })[state.tab] || '';
 
     /** A row's type in the organization's own types: { id, label, icon, at (its place in their order) }. A workflow has the type of the templates that start with it. */
     function typeOfRow(kind, row){
+      const own = kind === 'workflow' && { call_script: ['workflow_kind_call', 'Call script', 'fa-headset', 1000], staff: ['workflow_kind_staff', 'Staff workflow', 'fa-diagram-project', 1010] }[cleanText(row.kind)];
+      if (own) return { id: `kind:${row.kind}`, label: themeText(own[0], own[1]), icon: own[2], at: own[3] };
       const template = kind === 'template' ? row : kind === 'workflow'
         ? arrayValue(state.templates).find((entry) => cleanText(objectValue(entry.metadata).default_workflow_id) === cleanText(row.id)) : null;
       if (!template) return { id: '', label: '', icon: 'fa-file', at: 999 };
@@ -1318,7 +1295,7 @@
       if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
     }
     function redrawList(){
-      const body = root.querySelector('[data-studio-body]'), kind = listKind();
+      const body = listHost(), kind = listKind();
       if (kind && state.view === 'list' && body?.querySelector(':scope > [data-list]')?.dataset.list === kind) drawCardList(body, kind);
     }
 
@@ -1380,10 +1357,14 @@
     }
     async function loadArchived(kind){
       const tab = FILTERED[kind], result = await api()[tab].list(orgId(), { status: 'archived' }).catch(() => null);
-      if (result) filterOf(kind).archivedRows = arrayValue(result[tab]).map(objectValue);
+      if (result) filterOf(kind).archivedRows = [...arrayValue(result[tab]).map(objectValue), ...(kind === 'workflow' && !scriptsOnly ? await otherWorkflows(true) : [])];
     }
     async function restoreArchived(kind, row){
-      try { await api()[FILTERED[kind]].patch(orgId(), row.id, { status: 'active' }); await loadLists(); }
+      try {
+        if (isFlow(row)) await flowsApi(`/flows/${encodeURIComponent(row.id)}/archive`, { method: 'POST', body: { archived: false } });
+        else await api()[FILTERED[kind]].patch(orgId(), row.id, { status: 'active' });
+        await loadLists();
+      }
       catch (error) { showToast(studioTitle(), errorMessage(error, 'Could not restore it.'), false); }
     }
 
@@ -1498,7 +1479,7 @@
     const CARDS = {
       theme: { rows: () => state.themes, open: (row) => openThemeEditor(row), menu: (trigger, row) => openThemeActionsMenu(trigger, row) },
       template: { rows: () => state.templates, open: (row) => openTemplateEditor(row), menu: (trigger, row) => openTemplateActionsMenu(trigger, row) },
-      workflow: { rows: () => state.workflows, open: (row) => openWorkflowEditor(row), menu: (trigger, row) => openWorkflowActionsMenu(trigger, row) },
+      workflow: { rows: () => state.workflows, open: (row) => openWorkflow(row), menu: (trigger, row) => openWorkflowActionsMenu(trigger, row) },
       item: { rows: () => state.folderItems[cleanText(currentFolder()?.id)], open: (row) => openFolderItem(row, currentFolder()), menu: (trigger, row) => openFolderItemActionsMenu(trigger, row, currentFolder()) }
     };
     const cardRow = (kind, id) => [...arrayValue(CARDS[kind]?.rows()), ...arrayValue(objectValue(state.filters[kind]).archivedRows)].find((row) => cleanText(row.id) === id);
@@ -1516,7 +1497,7 @@
           </button>
           ${kind === 'template' ? button('pin', 'fa-thumbtack', themeText('card_pin', 'Pin for everyone')) : ''}
           <button type="button" class="fmdx-icon-btn" data-card-menu title="${esc(themeText('card_actions', 'Actions'))}" aria-label="${((v1) => globalThis.PlatformLanguage?.htmlText("documents","m_4ced6981451d49",`Actions for ${v1}`,{v1}) ?? `Actions for ${v1}`)(esc(firstText(row.name, 'item')))}"><i class="fas fa-ellipsis"></i></button>
-          ${kind === 'item' ? '' : button('versions', 'fa-clock-rotate-left', themeText('card_versions', 'Earlier versions'))}
+          ${kind === 'item' || (kind === 'workflow' && isFlow(row)) ? '' : button('versions', 'fa-clock-rotate-left', themeText('card_versions', 'Earlier versions'))}
         </div>`;
     }
     const cardGridHtml = (kind, rows) => `<div class="${gridClass(kind)}">${rows.map((row) => cardHtml(kind, row)).join('')}</div>`;
@@ -1691,68 +1672,17 @@
       const themes = arrayValue(state.themes).filter((t) => cleanText(t.status).toLowerCase() !== 'archived');
       if (!themes.length) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas fa-palette"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_879da400b922a1","No themes yet") ?? "No themes yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_ff2de1607328d0","Themes carry your colors, fonts, and page chrome — one theme restyles every document type together.") ?? "Themes carry your colors, fonts, and page chrome — one theme restyles every document type together.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_015bb33b569839"," New theme") ?? " New theme")}</button></div>`;
-        body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewThemeModal());
+        body.querySelector('[data-empty-new]')?.addEventListener('click', () => void openMaker('themes'));
         return;
       }
       drawCardList(body, 'theme');
     }
 
-    // Shared floating kebab menu (theme cards, folder tabs, folder items) —
-    // positioned against the trigger, closed on outside pointerdown / Escape.
+    /** The frame's menu, opened from a card or a button. items: [{ icon, label, danger?, onSelect }] */
     let floatingMenu = null;
-    let floatingMenuTrigger = null;
-
-    function closeFloatingMenu(){
-      if (!floatingMenu) return;
-      floatingMenu.remove();
-      floatingMenu = null;
-      floatingMenuTrigger = null;
-      document.removeEventListener('pointerdown', closeFloatingMenuOutsidePointer, true);
-      document.removeEventListener('keydown', closeFloatingMenuOnEscape, true);
-    }
-
-    function closeFloatingMenuOutsidePointer(event){
-      if (floatingMenu?.contains(event.target) || floatingMenuTrigger?.contains(event.target)) return;
-      closeFloatingMenu();
-    }
-
-    function closeFloatingMenuOnEscape(event){
-      if (event.key === 'Escape') closeFloatingMenu();
-    }
-
-    /** items: [{ icon, label, danger?, onSelect }] */
+    function closeFloatingMenu(){ floatingMenu?.close(); floatingMenu = null; }
     function openFloatingMenu(trigger, items){
-      closeFloatingMenu();
-      const menu = document.createElement('div');
-      menu.className = 'fmdx-menu';
-      menu.setAttribute('role', 'menu');
-      menu.style.minWidth = '190px';
-      menu.innerHTML = arrayValue(items).map((item, index) => `
-        <button type="button" class="fmdx-menu-item" data-menu-index="${index}" ${item.danger ? 'style="color:#b42318"' : ''}>
-          <i class="fas ${esc(item.icon)}" ${item.danger ? 'style="color:#b42318"' : ''}></i><span>${esc(item.label)}</span>
-        </button>`).join('');
-      document.body.appendChild(menu);
-      floatingMenu = menu;
-      floatingMenuTrigger = trigger;
-      const rect = trigger.getBoundingClientRect();
-      const menuRect = menu.getBoundingClientRect();
-      const left = Math.max(8, Math.min(window.innerWidth - menuRect.width - 8, rect.right - menuRect.width));
-      const below = rect.bottom + 6;
-      const top = below + menuRect.height <= window.innerHeight - 8
-        ? below
-        : Math.max(8, rect.top - menuRect.height - 6);
-      menu.style.left = `${left}px`;
-      menu.style.top = `${top}px`;
-      menu.querySelectorAll('[data-menu-index]').forEach((btn) => btn.addEventListener('click', () => {
-        const item = arrayValue(items)[Number(btn.dataset.menuIndex)];
-        closeFloatingMenu();
-        item?.onSelect?.();
-      }));
-      setTimeout(() => {
-        document.addEventListener('pointerdown', closeFloatingMenuOutsidePointer, true);
-        document.addEventListener('keydown', closeFloatingMenuOnEscape, true);
-      }, 0);
-      menu.querySelector('[data-menu-index]')?.focus();
+      floatingMenu = EF.menu(trigger, arrayValue(items).map(({ icon, label, danger, onSelect }) => ({ icon, label, danger, run: onSelect })));
     }
 
     function openThemeActionsMenu(trigger, theme){
@@ -1911,15 +1841,37 @@
 
     /** Marketing (marketing.js): what was made or uploaded, then the designs to make something from. */
     async function renderMarketing(body, items, folder){
-      state.marketing?.destroy(); state.marketing = null;
-      body.innerHTML = '<div data-mine></div><div data-designs></div>';
+      state.marketing?.destroy(); state.marketing = null; state.listTools?.destroy(); state.listTools = null;
+      const filter = state.marketingFilter ||= { query:'', hiddenTypes:new Set() };
+      body.innerHTML = `<div class="fmdx-list fmkt-list"><div class="fmdx-list-tools" data-list-tools></div><div data-mine hidden></div><div data-designs></div>
+        <div class="fmdx-state" data-list-none hidden><strong>${esc(themeText('list_none', 'Nothing matches'))}</strong><button type="button" class="fmdx-btn" data-list-reset>${esc(themeText('list_show_all', 'Show everything'))}</button></div></div>`;
       const mine = body.querySelector('[data-mine]'), designs = body.querySelector('[data-designs]');
-      if (items.length) { mine.innerHTML = `<h2 class="fmkt-h">${esc(themeText('mkt_yours', 'Yours'))}</h2>${cardGridHtml('item', items)}`; wireCards(body); }
+      // One search and one Shown menu over what was made and what can be made: a piece goes by its product, an upload has none.
+      const productOf = (row) => cleanText(row.product || objectValue(row.piece).product);
+      const shows = (row) => !filter.hiddenTypes.has(productOf(row)) && filter.query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => `${cleanText(row.name)} ${productOf(row)}`.toLowerCase().includes(word));
+      const rows = () => [...items, ...arrayValue(state.marketing?.rows)];
+      const empty = () => { body.querySelector('[data-list-none]').hidden = !rows().length || rows().some(shows); };
+      const drawMine = () => { for (const card of mine.querySelectorAll('[data-card]')) card.hidden = !shows(items.find((item) => cleanText(item.id) === card.dataset.cardId) || {}); mine.hidden = !items.some(shows); };
+      const redraw = () => { drawMine(); state.marketing?.draw(); empty(); };
+      const types = () => { const found = new Map(); for (const row of rows()) { const id = productOf(row); found.set(id, (found.get(id) || 0) + 1); } return [...found].map(([id, count]) => ({ id, label:id || otherType(), icon:id ? 'fa-bullhorn' : 'fa-file', count, on:!filter.hiddenTypes.has(id) })).sort((a, b) => !a.id - !b.id || a.label.localeCompare(b.label)); };
+      const mountTools = () => {
+        const host = body.querySelector('[data-list-tools]'), slots = window.AppSlots;
+        if (!slots?.ready || !rows().length) return;
+        listController = {
+          state(){ const all = types(), on = all.filter((type) => type.on); return { label:themeText('list_shown', 'Shown: {what}', { what:on.length === all.length ? themeText('list_everything', 'Everything') : !on.length ? themeText('list_nothing', 'Nothing') : on.length <= 2 ? on.map((type) => type.label).join(', ') : themeText('list_types_of', '{n} of {total} types', { n:on.length, total:all.length }) }), pressed:on.length < all.length }; },
+          query:() => filter.query, search(value){ filter.query = value; redraw(); },
+          shown:(panel) => slots.shown(panel, { title:themeText('list_shown_title', 'Shown in this list'), sections:() => [{ id:'types', label:themeText('list_types', 'Types'), icon:'fa-layer-group', options:types() }],
+            set(section, ids, on){ for (const id of ids) filter.hiddenTypes[on ? 'delete' : 'add'](id); state.listTools?.refresh(); redraw(); } })
+        };
+        slots.ready.then(() => { if (!state.destroyed && host.isConnected && slots.has('documents.studio.list')) state.listTools = slots.mount(host, 'documents.studio.list', { context:{ studio:{ section:'marketing' } } }); });
+      };
+      body.querySelector('[data-list-reset]').addEventListener('click', () => { filter.query = ''; filter.hiddenTypes.clear(); state.listTools?.refresh(); redraw(); });
+      if (items.length) { mine.innerHTML = `<h2 class="fmkt-h">${esc(themeText('mkt_yours', 'Yours'))}</h2>${cardGridHtml('item', items)}`; wireCards(mine); drawMine(); }
       else designs.innerHTML = '<div class="fmdx-state"><div class="fmdx-spinner"></div></div>';
       try {
         const { mountDesigns } = await marketingModule();
         if (!designs.isConnected) return;
-        const mounted = await mountDesigns(designs, { orgId:orgId(), menu:openFloatingMenu,
+        const mounted = await mountDesigns(designs, { orgId:orgId(), menu:openFloatingMenu, shows, drawn:() => empty(),
           openPiece:(item) => { invalidateFolderItems(folder.id); openFolderItemEditor(item, folder); },
           editDesign:(design) => openTemplateEditor({ id:design.id, name:design.name, document_type:'marketing' }),
           copyDesign:async (design) => {
@@ -1930,6 +1882,7 @@
           } });
         if (!designs.isConnected) { mounted.destroy(); return; }
         state.marketing = mounted;
+        empty(); mountTools();
         if (!mounted.count && !items.length) renderFolderItems(body, items, folder);
       } catch (error) { console.warn('[documents] marketing', error); if (designs.isConnected && !items.length) renderFolderItems(body, items, folder); }
     }
@@ -2194,16 +2147,16 @@
     }
 
     // ------------------------------------------- folder item editor (autosave)
+    /** Takes it off the screen; resolves when what it had is saved. */
     function destroyFolderItemEditor(){
       state.pieceView?.destroy(); state.pieceView = null;
-      clearTimeout(state.folderItemSaveTimer);
-      try { state.folderItemAgent?.destroy?.(); } catch (e) {}
-      state.folderItemAgent = null;
-      state.pendingFolderItemAgentTask = null;
-      try { state.itemEditorHandle?.destroy?.(); } catch (e) {}
-      state.itemEditorHandle = null;
-      window.Portal?.topbar?.releaseLeft?.(folderItemTopbarOwner);
-      state.folderItemHeader = null;
+      const token = state.folderEditor;
+      state.folderEditor = null;
+      if (!token) return Promise.resolve();
+      const last = token.store.flush().catch(() => {});
+      token.workspace?.close();
+      token.editor?.destroy(); token.editor = null;
+      return last.finally(() => token.store.destroy());
     }
 
     function downloadDocumentData(documentDef, format, name){
@@ -2226,24 +2179,16 @@
       state.view = 'folder_item';
       requestEditorSidebar();
       state.folderItem = { ...objectValue(item), folder_id:folderId, id:itemId };
-      state.folderItemDef = null;
-      state.folderItemDirty = false;
-      state.folderItemSaving = false;
-      state.folderItemQueued = false;
       if (folderId) state.tab = `folder:${folderId}`;
       if (!options.fromRoute) {
         writeStudioRoute(state.tab, { studioSection:'folder', studioFolder:folderId, studioDocument:itemId }, { source:'documents-studio-document-open' });
       }
-      renderFolderItemEditor();
-      await loadCatalog();
-      if (state.destroyed || openToken !== state.folderItemOpenToken) return;
+      root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-template-workspace" data-studio-item-screen><div class="fmdx-state" style="margin:auto;border:0;background:transparent"><div class="fmdx-spinner"></div></div></div></div>`;
       try {
         const res = await api().folders.items.get(orgId(), folderId, itemId);
         const full = objectValue(res.item || res);
+        if (openToken !== state.folderItemOpenToken) return;
         state.folderItem = { ...full, folder_id:firstText(full.folder_id, folderId), id:firstText(full.id, itemId) };
-        state.folderItemDef = Object.keys(objectValue(full.definition)).length
-          ? clone(full.definition)
-          : (cleanText(full.item_type) === 'visual_document' ? (blankViewDefinition() || blankDefinition('generic')) : blankDefinition('generic'));
       } catch (error) {
         if (openToken !== state.folderItemOpenToken) return;
         showToast(toastTitle(), errorMessage(error, 'Could not open the item.'), false);
@@ -2254,18 +2199,13 @@
       if (state.folderItem.piece) {
         const { openPiece } = await marketingModule();
         if (state.destroyed || openToken !== state.folderItemOpenToken) return;
-        state.folderItemHeader?.remove(); window.Portal?.topbar?.releaseLeft?.(folderItemTopbarOwner); state.folderItemHeader = null;
-        state.pieceView = openPiece(root, { orgId:orgId(), itemId:state.folderItem.id, back:() => closeFolderItemEditor(), changed:() => invalidateFolderItems(folderId) });
+        state.pieceView = openPiece(root, { orgId:orgId(), itemId:state.folderItem.id, agent:capabilityEnabled('documents.agent'), back:() => closeFolderItemEditor(), changed:() => invalidateFolderItems(folderId) });
         return;
       }
-      renderFolderItemEditor();
-      mountFolderItemCanvas();
+      void renderFolderItemEditor();
     }
 
     async function closeFolderItemEditor(options = {}){
-      // Flush a pending autosave so nothing typed in the last second is lost.
-      clearTimeout(state.folderItemSaveTimer);
-      if (state.folderItemDirty && !state.folderItemSaving) await saveFolderItem();
       if (!options.fromRoute) {
         const folderId = firstText(state.folderItem?.folder_id, cleanText(state.tab).replace(/^folder:/, ''));
         const result = window.Portal?.navigation?.backOrClose?.(
@@ -2276,102 +2216,92 @@
         if (result?.backed) return;
       }
       state.folderItemOpenToken += 1;
-      destroyFolderItemEditor();
+      const saved = destroyFolderItemEditor(), left = state.folderItem?.folder_id;
       state.view = 'list';
       releaseEditorSidebar();
-      if (state.folderItem?.folder_id) invalidateFolderItems(state.folderItem.folder_id);
       state.folderItem = null;
-      state.folderItemDef = null;
-      render();
+      // The list shows what was just saved.
+      await saved;
+      if (left) invalidateFolderItems(left);
+      if (state.view === 'list') render();
     }
 
-    function renderFolderItemEditor(){
-      if (state.view !== 'folder_item') return;
-      const item = state.folderItem || {};
-      const meta = ITEM_TYPE_META[cleanText(item.item_type)] || ITEM_TYPE_META.document;
-      const existing = root.querySelector('[data-studio-item-screen]');
-      if (existing) {
-        syncFolderItemHeader(item, meta);
-        syncFolderItemHeaderHost();
-        return;
-      }
-      root.innerHTML = `
-        <div class="fmdx-shell">
-          <div class="fmdx-studio-editor" data-studio-item-screen>
-            <header class="fmdx-editor-top">
-              <button type="button" class="fmdx-icon-btn" data-item-back title="${(globalThis.PlatformLanguage?.htmlText("documents","m_9a8ae4bb33e74e","Back to folder") ?? "Back to folder")}"><i class="fas fa-arrow-left"></i></button>
-              <input class="fmdx-doc-title-input" data-item-name value="${String(esc(firstText(item.name, 'Untitled')))}" spellcheck="false">${arrayValue(state.folders).find((folder) => cleanText(folder.id) === cleanText(item.folder_id))?.system === true ? '' : '<button type="button" class="fmdx-btn" data-item-tags><i class="fas fa-tags"></i> Tags</button>'}
-              <span class="fmdx-chip plain"><i class="fas ${String(esc(meta.icon))}" style="font-size:9px"></i> ${String(esc(meta.label))}</span>
-              <span class="fmdx-save-state" data-item-save-state>${(globalThis.PlatformLanguage?.htmlText("documents","m_8942ebbfe02463","Saves automatically") ?? "Saves automatically")}</span>
-            </header>
-            <div class="fmdx-editor-main">
-              <div class="fmdx-editor-canvas" data-item-canvas>
-                <div class="fmdx-state" style="margin:20px"><div class="fmdx-spinner"></div><strong>${((v3) => globalThis.PlatformLanguage?.htmlText("documents","m_b9453f8651aeec",`Opening ${v3}`,{v3}) ?? `Opening ${v3}`)(esc(meta.label.toLowerCase()))}</strong></div>
-              </div>
-            </div>
-          </div>
-        </div>`;
-      state.folderItemHeader = root.querySelector('[data-studio-item-screen] > .fmdx-editor-top');
-      state.folderItemHeader?.querySelector('[data-item-back]')?.addEventListener('click', () => closeFolderItemEditor());
-      state.folderItemHeader?.querySelector('[data-item-tags]')?.addEventListener('click', async () => {
-        try { const { openTagManager } = await import(documentModuleUrl('./tag-manager.js')); await openTagManager(orgId(), { tags:arrayValue(state.folderItem.tags), save:async tags => { const result = await api().folders.items.patch(orgId(),state.folderItem.folder_id,state.folderItem.id,{ tags, expected_revision:state.folderItem.revision }); state.folderItem.tags=tags; if(result?.item?.revision) state.folderItem.revision=result.item.revision; } }); } catch(error) { showToast('Document tags',errorMessage(error),false); }
+    /** Where the open item lives, for the editor every document has (document-editor.js). It has no template and no data
+     *  of its own: the definition is the document, shown with sample values. */
+    function folderItemIo(){
+      const { id, folder_id:folderId } = state.folderItem;
+      const recordOf = (res) => {
+        const item = { ...state.folderItem, ...objectValue(res?.item || res) };
+        const blank = () => (cleanText(item.item_type) === 'visual_document' && blankViewDefinition()) || blankDefinition('generic');
+        const definition = Object.keys(objectValue(item.definition)).length ? item.definition : blank();
+        return { ...item, title:firstText(item.name), definition, theme_ref:definition.theme_ref || null };
+      };
+      const mine = () => cleanText(state.folderItem?.id) === cleanText(id);
+      return {
+        orgId:orgId(), id, kind:'folder_document',
+        catalog: async () => { await loadCatalog(); return state.catalog; },
+        load: async () => ({ record:recordOf(state.folderItem), template:null, answer:{} }),
+        get: () => api().folders.items.get(orgId(), state.folderItem?.folder_id || folderId, id).then(recordOf),
+        patch: ({ title, ...body }) => api().folders.items.patch(orgId(), mine() ? state.folderItem.folder_id : folderId, id, { ...body, ...(title === undefined ? {} : { name:title }) }).then(recordOf),
+        resolve: async () => ({}),
+        onRecord(record){ if (mine()) state.folderItem = { ...state.folderItem, ...record, name:record.title }; }
+      };
+    }
+
+    async function renderFolderItemEditor(){
+      const host = root.querySelector('[data-studio-item-screen]'), DE = window.FirstMateDocumentEditor;
+      if (state.view !== 'folder_item' || !host || state.folderEditor) return;
+      if (!DE) { host.innerHTML = `<div class="fmdx-state" style="margin:auto"><i class="fas fa-triangle-exclamation"></i><strong>${esc(globalThis.PlatformLanguage?.text('documents', 'template_editor_library_missing', 'The document editor could not be loaded. Reload the page to try again.') ?? 'The document editor could not be loaded. Reload the page to try again.')}</strong></div>`; return; }
+      const id = cleanText(state.folderItem.id), visual = cleanText(state.folderItem.item_type) === 'visual_document';
+      const token = state.folderEditor = { store:DE.store(folderItemIo()), editor:null, workspace:null };
+      const { store } = token, open = () => state.folderEditor === token && !state.destroyed;
+      const folder = arrayValue(state.folders).find((entry) => cleanText(entry.id) === cleanText(state.folderItem.folder_id));
+      const text = (key, fallback) => globalThis.PlatformLanguage?.text('documents', key, fallback) ?? fallback;
+      token.workspace = await EF.workspace(host, {
+        orgId:orgId(), tab:embedded ? '' : 'documents_studio', kind:'folder_document', flowId:'folder_document_edit', agent:capabilityEnabled('documents.agent'), subject:{ item_id:id }, ready:store.ready,
+        back:{ label:firstText(folder?.label, text('m_9a8ae4bb33e74e', 'Back to folder')), run:() => void store.flush().finally(() => { if (open()) void closeFolderItemEditor(); }) },
+        widget:{ id:'document', label:() => text('document_widget', 'Document'), mount(el, frame){
+          const actions = folderItemDocumentActions();
+          token.editor = DE.mount(el, {
+            store, ...frame, designer:visual || capabilityEnabled('documents.designer_profile'),
+            // A page that grows with what is on it is laid out by eye; it has no words view.
+            ...(visual ? { profile:'website', mode:'visual', modes:['visual', 'preview'] } : {}),
+            head:() => ({
+              actions:() => [{ id:'download', label:text('m_4944e59816b60a', 'Download PDF'), icon:'fa-download', primary:true, run:() => actions.download() }],
+              menu:() => [
+                ...(folder?.system === true ? [] : [{ label:text('m_562d2cd3a48b8f', 'Tags'), icon:'fa-tags', run:() => void editFolderItemTags() }]),
+                { label:text('m_3fe33cd11f8a29', 'History'), icon:'fa-clock-rotate-left', run:() => void actions.versions() },
+                { label:text('document_duplicate', 'Duplicate'), icon:'fa-copy', run:() => void actions.copy() }
+              ]
+            }),
+            documentActions:actions,
+            upload:{ ownerType:'document_folder_item', ownerId:id, collection:'documents' },
+            onDictate:() => transcribeDocumentDictation(orgId(), state.folderItem?.name),
+            media:{
+              pick:() => pickDocumentMedia({ organizationId:orgId(), ownerType:'document_folder_item', ownerId:id }),
+              url:(mediaRef, variant) => mediaRefUrl(mediaRef, variant)
+            }
+          });
+          return { refresh:(set) => token.editor?.focus({ node:cleanText(set?.node) }), destroy(){ token.editor?.destroy(); token.editor = null; } };
+        } },
+        context:() => token.editor?.showing(),
+        // The assistant reads the document as it is saved, and its change is shown when it answers.
+        onTurn:(phase) => { if (phase === 'sent') void store.flush(); },
+        onReply:() => { if (open()) void store.refresh().catch((error) => console.warn('The document could not be read again', error)); },
+        redraw:() => void store.flush().finally(() => { if (open()) void destroyFolderItemEditor().then(() => renderFolderItemEditor()); })
       });
-      const titleInput = state.folderItemHeader?.querySelector('[data-item-name]');
-      titleInput?.addEventListener('input', (event) => {
-        sizeFolderItemTitle(event.target);
-        if (state.folderItem) state.folderItem.name = event.target.value;
-      });
-      titleInput?.addEventListener('change', async (event) => {
-        const name = cleanText(event.target.value) || 'Untitled';
-        event.target.value = name;
-        sizeFolderItemTitle(event.target);
-        try {
-          await api().folders.items.patch(orgId(), state.folderItem.folder_id, state.folderItem.id, { name });
-          state.folderItem = { ...state.folderItem, name };
-          invalidateFolderItems(state.folderItem.folder_id);
-        } catch (error) {
-          showToast(toastTitle(), errorMessage(error, 'Could not rename the item.'), false);
-        }
-      });
-      syncFolderItemHeader(item, meta);
-      syncFolderItemHeaderHost();
+      if (!open()) token.workspace.close();
     }
 
-    function sizeFolderItemTitle(input){
-      if (!input) return;
-      const canvas = sizeFolderItemTitle.canvas || (sizeFolderItemTitle.canvas = document.createElement('canvas'));
-      const measure = canvas.getContext('2d');
-      const style = window.getComputedStyle(input);
-      if (measure) measure.font = style.font;
-      const textWidth = measure ? measure.measureText(input.value || input.placeholder || (globalThis.PlatformLanguage?.text("documents","m_05017f54f07448","Untitled") ?? "Untitled")).width : String(input.value || '').length * 8;
-      const maxWidth = Math.min(340, Math.max(150, window.innerWidth * .38));
-      input.style.width = `${Math.max(44, Math.min(maxWidth, Math.ceil(textWidth + 22)))}px`;
-    }
-
-    function syncFolderItemHeader(item = state.folderItem || {}, meta = ITEM_TYPE_META[cleanText(state.folderItem?.item_type)] || ITEM_TYPE_META.document){
-      const header = state.folderItemHeader;
-      if (!header) return;
-      const input = header.querySelector('[data-item-name]');
-      const name = firstText(item.name, 'Untitled');
-      if (input && document.activeElement !== input) input.value = name;
-      sizeFolderItemTitle(input);
-      const chip = header.querySelector('.fmdx-chip.plain');
-      if (chip) chip.innerHTML = `<i class="fas ${esc(meta.icon)}" style="font-size:9px"></i> ${esc(meta.label)}`;
-    }
-
-    function syncFolderItemHeaderHost(){
-      const header = state.folderItemHeader;
-      const screen = root.querySelector('[data-studio-item-screen]');
-      const main = screen?.querySelector('.fmdx-editor-main');
-      if (!header || !screen || !main) return;
-      const topbar = window.Portal?.topbar;
-      const injected = state.active !== false && topbar?.isVisible?.() && topbar.mountLeft?.(folderItemTopbarOwner, header);
-      header.classList.toggle('platform-topbar-injected', !!injected);
-      if (!injected) {
-        topbar?.releaseLeft?.(folderItemTopbarOwner);
-        if (header.parentElement !== screen) screen.insertBefore(header, main);
-      }
-      sizeFolderItemTitle(header.querySelector('[data-item-name]'));
+    async function editFolderItemTags(){
+      try {
+        const { openTagManager } = await import(documentModuleUrl('./tag-manager.js')), store = state.folderEditor?.store, item = state.folderItem;
+        await openTagManager(orgId(), { tags:arrayValue(item.tags), save:async (tags) => {
+          await store?.flush();
+          await api().folders.items.patch(orgId(), item.folder_id, item.id, { tags, expected_revision:state.folderItem?.revision });
+          await store?.refresh();
+        } });
+      } catch (error) { showToast(toastTitle(), errorMessage(error), false); }
     }
 
     function folderItemDocumentActions(){
@@ -2380,7 +2310,7 @@
         new: async () => { const folder = currentFolder(); await closeFolderItemEditor({ fromRoute:true }); if (!folder) return; writeStudioRoute(`folder:${folder.id}`, { studioSection:'folder', studioFolder:folder.id, studioDocument:null }, { replace:true, source:'documents-studio-document-new' }); requestAnimationFrame(() => openNewFolderItemModal(folder)); },
         open: () => closeFolderItemEditor(),
         copy: async () => {
-          const definition = clone(state.itemEditorHandle?.getDocument?.() || state.folderItemDef);
+          const definition = clone(state.folderEditor?.editor?.editor?.getDocument() || state.folderItem.definition);
           const res = await api().folders.items.create(orgId(), state.folderItem.folder_id, { item_type: state.folderItem.item_type, name: `${firstText(state.folderItem.name, 'Document')} (copy)`, definition });
           const item = objectValue(res.item || res);
           invalidateFolderItems(state.folderItem.folder_id);
@@ -2393,8 +2323,8 @@
           else { await navigator.clipboard?.writeText?.(data.url); showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_83b3cddc831f9d","Document link copied.") ?? "Document link copied."), true); }
         },
         email: () => { window.location.href = `mailto:?subject=${encodeURIComponent(firstText(state.folderItem?.name, 'Document'))}&body=${encodeURIComponent(currentUrl())}`; },
-        download: async ({ format = 'pdf', document: documentDef } = {}) => { await saveFolderItem(); if (format === 'pdf') downloadFolderItem(state.folderItem); else downloadDocumentData(documentDef || state.folderItemDef, format, state.folderItem?.name); },
-        rename: () => { const input = state.folderItemHeader?.querySelector('[data-item-name]'); input?.focus(); input?.select(); },
+        download: async ({ format = 'pdf', document: documentDef } = {}) => { await state.folderEditor?.store.flush(); if (format === 'pdf') downloadFolderItem(state.folderItem); else downloadDocumentData(documentDef || state.folderItem.definition, format, state.folderItem?.name); },
+        rename: () => { const input = root.querySelector('[data-studio-item-screen] .efr-name'); input?.focus(); input?.select(); },
         move: () => {
           const choices = arrayValue(state.folders).filter((folder) => cleanText(folder.id) !== cleanText(state.folderItem?.folder_id));
           const modal = openModal(`<h2><i class="fas fa-folder-tree"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f560ff2bcfdb50"," Move document") ?? " Move document")}</h2><label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_9636a74fb73e2d","Destination folder") ?? "Destination folder")}</span><select data-move-folder>${String(choices.map((folder) => `<option value="${esc(folder.id)}">${esc(folder.label)}</option>`).join(''))}</select></label><div class="fmdx-modal-actions"><button type="button" class="fmdx-btn" data-move-cancel>${(globalThis.PlatformLanguage?.htmlText("documents","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="fmdx-btn primary" data-move-save ${String(choices.length ? '' : 'disabled')}>${(globalThis.PlatformLanguage?.htmlText("documents","m_552d55b4b2e140","Move") ?? "Move")}</button></div>`);
@@ -2402,9 +2332,10 @@
           modal.el.querySelector('[data-move-save]')?.addEventListener('click', async () => {
             const folderId = cleanText(modal.el.querySelector('[data-move-folder]')?.value);
             if (!folderId) return;
-            await saveFolderItem();
+            await state.folderEditor?.store.flush();
             const res = await api().folders.items.patch(orgId(), state.folderItem.folder_id, state.folderItem.id, { folder_id: folderId });
-            state.folderItem = { ...state.folderItem, ...objectValue(res.item || res), folder_id: folderId };
+            state.folderItem = { ...state.folderItem, folder_id: folderId };
+            await state.folderEditor?.store.refresh();
             invalidateFolderItems(folderId); modal.close(); showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_a6b49c975dfdae","Document moved.") ?? "Document moved."), true);
           });
         },
@@ -2419,166 +2350,8 @@
           host.innerHTML = `<div class="fmdx-menu-note">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("documents","m_3a1a837e75bcde",`Current revision ${v0} · saved ${v1}`,{v0,v1}) ?? `Current revision ${v0} · saved ${v1}`)(Number(item.revision || 1),esc(item.updated_at ? timeAgo(item.updated_at) : 'just now'))}</div>${String(versions.length ? versions.map((version) => `<div class="fmdx-list-row"><div><strong>${((v0) => globalThis.PlatformLanguage?.htmlText("documents","m_b485bf55fda42c",`Revision ${v0}`,{v0}) ?? `Revision ${v0}`)(Number(version.source_revision || 0))}</strong><small>${esc(version.captured_at ? timeAgo(version.captured_at) : '')} · ${esc(firstText(version.updated_by_user_id, 'Autosave'))}</small></div></div>`).join('') : `<div class="fmdx-state" style="margin:0"><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_c2ca11a09530eb","No earlier versions yet") ?? "No earlier versions yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_7b5b72178f4987","Earlier revisions appear here after the document is saved.") ?? "Earlier revisions appear here after the document is saved.")}</span></div>`)}`;
         },
         trash: async () => { await archiveFolderItem(state.folderItem); await closeFolderItemEditor({ fromRoute:true }); },
-        agent: ({ task } = {}) => {
-          state.pendingFolderItemAgentTask = firstText(task) || null;
-          state.itemEditorHandle?.openSidePanel?.('agent');
-          if (state.folderItemAgent && state.pendingFolderItemAgentTask) {
-            const prompt = state.pendingFolderItemAgentTask;
-            state.pendingFolderItemAgentTask = null;
-            state.folderItemAgent.send?.(prompt);
-          }
-        }
+        agent: ({ task } = {}) => { state.folderEditor?.workspace?.ask(firstText(task)); }
       };
-    }
-
-    function mountFolderItemAgent(host){
-      try { state.folderItemAgent?.destroy?.(); } catch (e) {}
-      state.folderItemAgent = null;
-      if (!window.FMDocAgentPanel?.create) {
-        host.innerHTML = `<div class="fmdx-state" style="margin:14px"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_b81cd219469c9b","The document copilot library is not loaded.") ?? "The document copilot library is not loaded.")}</span></div>`;
-        return;
-      }
-      const kickoff = firstText(state.pendingFolderItemAgentTask);
-      state.pendingFolderItemAgentTask = null;
-      state.folderItemAgent = window.FMDocAgentPanel.create(host, {
-        orgId: orgId(),
-        subjectId: firstText(state.folderItem?.id),
-        title: (globalThis.PlatformLanguage?.text("documents","m_ec99d1d510fb3c","Document copilot") ?? "Document copilot"),
-        initialMessage: kickoff,
-        placeholder: (globalThis.PlatformLanguage?.text("documents","m_a6794f2378bc40","Describe the change…") ?? "Describe the change…"),
-        welcome: 'Tell me what should change on this document — wording, layout, sections — and I’ll edit it in real time.',
-        suggestions: [
-          'Rewrite the introduction to be warmer',
-          'Add a page with our workmanship warranty',
-          'Make the totals section more prominent'
-        ],
-        getInput: () => ({
-          mode: 'document',
-          subject: {
-            id: firstText(state.folderItem?.id),
-            name: firstText(state.folderItem?.name),
-            status: 'draft',
-            document_type: cleanText(state.folderItem?.item_type) || 'document'
-          },
-          definition: objectValue(state.itemEditorHandle?.getDocument?.() || state.folderItemDef)
-        }),
-        onAction: (action) => {
-          if (cleanText(objectValue(action).type) !== 'document.set_definition') return;
-          const docModel = clone(objectValue(objectValue(action).document));
-          if (!arrayValue(docModel.pages).length && !docModel.root) return;
-          state.itemEditorHandle?.setDocument?.(clone(docModel), { source: 'agent' });
-          state.folderItemDef = clone(state.itemEditorHandle?.getDocument?.() || docModel);
-          state.folderItemDirty = true;
-          setItemSaveState('Unsaved changes', 'dirty');
-          scheduleFolderItemAutosave();
-        }
-      });
-    }
-
-    function setItemSaveState(text, cls){
-      const el = state.folderItemHeader?.querySelector('[data-item-save-state]') || root.querySelector('[data-item-save-state]');
-      if (!el) return;
-      el.className = `fmdx-save-state ${cls || ''}`;
-      el.textContent = text || '';
-    }
-
-    function mountFolderItemCanvas(){
-      const canvas = root.querySelector('[data-item-canvas]');
-      if (!canvas || !state.folderItemDef) return;
-      if (!window.FMDocEditor?.mount) {
-        canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-pen-ruler"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_d08399aef41777","Editor unavailable") ?? "Editor unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_a501de9d8db031","The document editor library is not loaded for this session.") ?? "The document editor library is not loaded for this session.")}</span></div>`;
-        return;
-      }
-      canvas.innerHTML = '';
-      // Visual documents use the web editor's "website" profile; if this
-      // session ships an older doc-editor library, fall back to designer
-      // rather than fail to mount (same guard as the web editor).
-      const isVisualDocument = cleanText(state.folderItem?.item_type) === 'visual_document';
-      let profile = isVisualDocument ? 'website' : 'designer';
-      if (profile === 'website' && typeof window.FMDocEditor.registerProfile !== 'function') {
-        profile = 'designer';
-        console.warn('Templates: FMDocEditor "website" profile unavailable — falling back to "designer".');
-      }
-      try {
-        // Shared visual-editor chrome (global FMVisualEditor): identical
-        // Canva-style rail/panels as the Web Editor, document-flavored
-        // defaults. Falls back to the bare doc editor on older loaders.
-        const mountEditor = window.FMVisualEditor?.mount || window.FMDocEditor.mount;
-        const chromeOpts = window.FMVisualEditor?.mount ? { chrome: {
-          contentKind: 'document',
-          orgId: orgId(),
-          upload: { ownerType: 'document_folder_item', ownerId: firstText(state.folderItem?.id, 'item'), collection: 'documents' }
-        } } : {};
-        state.itemEditorHandle = mountEditor(canvas, {
-          ...chromeOpts,
-          document: clone(state.folderItemDef),
-          theme: arrayValue(state.catalog?.themes)[0]?.definition || null,
-          themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding) },
-          profile,
-          // Folder documents are word-processing documents, so open them in
-          // Doc mode. Visual documents keep the free-form media canvas.
-          mode: isVisualDocument ? 'visual' : 'doc',
-          agentEnabled: capabilityEnabled('documents.agent'),
-          catalog: state.catalog,
-          capabilities: objectValue(state.catalog?.capabilities),
-          resolveScope: TE.sampleScope(),
-          collaboration: { actor: editorActor() },
-          documentActions: folderItemDocumentActions(),
-          sidePanels: capabilityEnabled('documents.agent')
-            ? [{ id: 'agent', label: (globalThis.PlatformLanguage?.text("documents","m_b8071e017821d8","Agent") ?? "Agent"), render: (host) => mountFolderItemAgent(host) }]
-            : [],
-          onDictate: () => transcribeDocumentDictation(orgId(), state.folderItem?.name),
-          media: {
-            pick(){
-              return pickDocumentMedia({ organizationId: orgId(), ownerType: 'document_folder_item', ownerId: firstText(state.folderItem?.id, 'item') });
-            },
-            url(mediaRef, variant){ return mediaRefUrl(mediaRef, variant); }
-          },
-          onChange: (doc) => {
-            state.folderItemDef = doc;
-            state.folderItemDirty = true;
-            setItemSaveState('Unsaved changes', 'dirty');
-            scheduleFolderItemAutosave();
-          }
-        });
-      } catch (error) {
-        console.warn('FMDocEditor mount failed', error);
-        canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_61445ee660b4e6","Editor failed to start") ?? "Editor failed to start")}</strong><span>${String(esc(errorMessage(error, '')))}</span></div>`;
-      }
-    }
-
-    function scheduleFolderItemAutosave(){
-      clearTimeout(state.folderItemSaveTimer);
-      state.folderItemSaveTimer = setTimeout(() => saveFolderItem(), 800);
-    }
-
-    async function saveFolderItem(){
-      if (!state.folderItem?.id) return;
-      if (state.folderItemSaving) { state.folderItemQueued = true; return; }
-      state.folderItemSaving = true;
-      setItemSaveState('Saving…', 'saving');
-      try {
-        const definition = clone(state.itemEditorHandle?.getDocument?.() || state.folderItemDef);
-        const res = await api().folders.items.patch(orgId(), state.folderItem.folder_id, state.folderItem.id, {
-          definition,
-          expected_revision: Number(state.folderItem.revision || 0) || undefined
-        });
-        const updated = objectValue(res.item || res);
-        if (updated.id) state.folderItem = { ...state.folderItem, ...updated };
-        state.folderItemDirty = false;
-        setItemSaveState('Saved', 'saved');
-      } catch (error) {
-        if (Number(error?.status) === 409) {
-          setItemSaveState('Conflict — reopen to continue', 'error');
-          showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_8fb661900ff3cb","Someone else saved this item. Go back and reopen it to continue.") ?? "Someone else saved this item. Go back and reopen it to continue."), false);
-        } else {
-          setItemSaveState('Save failed — retrying on next change', 'error');
-          showToast(toastTitle(), errorMessage(error, 'Could not save the item.'), false);
-        }
-      } finally {
-        state.folderItemSaving = false;
-        if (state.folderItemQueued) { state.folderItemQueued = false; scheduleFolderItemAutosave(); }
-      }
     }
 
     // -------------------------------------------------------- new template
@@ -2603,7 +2376,6 @@
             }).join(''))}
           </div>
           <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_c4b7cbfdc9b700","Template name") ?? "Template name")}</span><input type="text" data-nt-name placeholder="${(globalThis.PlatformLanguage?.htmlText("documents","m_a3fa22cfb77342","e.g. Roofing Proposal") ?? "e.g. Roofing Proposal")}" value="${String(selectedType ? esc(`${typeLabel(selectedType, types)} Template`) : '')}"></label>
-          ${String(capabilityEnabled('documents.agent') ? `<label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_716c0be5c7a7c1","Describe it to the design copilot (optional)") ?? "Describe it to the design copilot (optional)")}</span><textarea data-nt-brief rows="3" placeholder="${(globalThis.PlatformLanguage?.htmlText("documents","m_a7231e6357e05e","Describe the pages and content you want the agent to build") ?? "Describe the pages and content you want the agent to build")}"></textarea></label>` : '')}
           ${String(capabilityEnabled('documents.agent') && capabilityEnabled('documents.ingestion') ? `<label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_037e435ae78813","Or upload examples (optional — PDFs or photos of your current documents)") ?? "Or upload examples (optional — PDFs or photos of your current documents)")}</span><input type="file" data-nt-files multiple accept="application/pdf,image/jpeg,image/png,image/webp"></label>` : '')}
           <label style="display:${String(capabilityEnabled('documents.agent') && capabilityEnabled('documents.ingestion') ? 'flex' : 'none')};align-items:flex-start;gap:8px;margin:2px 0 8px;font-size:12.5px;color:#344054;cursor:pointer">
             <input type="checkbox" data-nt-upload-intake style="margin-top:2px">
@@ -2620,7 +2392,6 @@
           const originalHtml = button.innerHTML;
           try {
             const name = firstText(body.querySelector('[data-nt-name]')?.value, `${typeLabel(selectedType, types)} Template`);
-            const brief = firstText(body.querySelector('[data-nt-brief]')?.value);
             const exampleFiles = [...(body.querySelector('[data-nt-files]')?.files || [])];
             const uploadIntake = body.querySelector('[data-nt-upload-intake]')?.checked === true;
             if (uploadIntake) {
@@ -2699,7 +2470,6 @@
               const res = await api().templates.fromExamples(orgId(), {
                 name,
                 document_type: selectedType,
-                ...(brief ? { notes: brief } : {}),
                 files
               });
               const template = objectValue(res.template);
@@ -2717,7 +2487,6 @@
             definition.metadata = { ...objectValue(definition.metadata), document_type: selectedType };
             const res = await api().templates.create(orgId(), { name, document_type: selectedType, definition });
             const template = objectValue(res.template || res);
-            state.pendingAgentBrief = brief || null;
             modal.close();
             await loadLists();
             openTemplateEditor({ ...template, definition: template.definition || definition });
@@ -2806,14 +2575,11 @@
         leaving = true;
         void (embedded ? leaveEmbedded() : store.flush().finally(() => { if (state.templateEditor === token) closeTemplateEditor(); })).finally(() => { leaving = false; });
       };
-      // "Describe it" in New: told to the workspace's agent.
-      const brief = firstText(state.pendingAgentBrief);
-      state.pendingAgentBrief = null;
       // Made in New's workspace (GP-707): its conversation goes on here.
       const thread = cleanText(state.carryThread);
       state.carryThread = '';
       token.workspace = await EF.workspace(host, {
-        orgId: orgId(), tab: embedded ? '' : 'documents_studio', kind: store.template?.document_type === 'marketing' ? 'marketing_design' : 'document_template', flowId: TEMPLATE_FLOW, agent: capabilityEnabled('documents.agent'), subject: { template_id: templateId }, thread, brief, ready: store.ready,
+        orgId: orgId(), tab: embedded ? '' : 'documents_studio', kind: store.template?.document_type === 'marketing' ? 'marketing_design' : 'document_template', flowId: TEMPLATE_FLOW, agent: capabilityEnabled('documents.agent'), subject: { template_id: templateId }, thread, ready: store.ready,
         back: { label: backLabel, run: back },
         widget: { id: 'template', label: () => globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template',
           mount(el, frame){
@@ -2851,7 +2617,7 @@
       }
       if (!arrayValue(state.workflows).length && !filterOf('workflow').archived) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas fa-list-check"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_a5f2d1a7c197e8","No workflows yet") ?? "No workflows yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_010acc914dcb68","Workflows are the guided steppers reps and customers walk through — they fill the same params and outputs the document renders.") ?? "Workflows are the guided steppers reps and customers walk through — they fill the same params and outputs the document renders.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(scriptsOnly ? esc(st('call_scripts_new_title', ' New call script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow"))}</button></div>`;
-        body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewWorkflowModal());
+        body.querySelector('[data-empty-new]')?.addEventListener('click', () => { if (scriptsOnly) openNewWorkflowModal(); else void openMaker('workflows'); });
         return;
       }
       drawCardList(body, 'workflow');
@@ -2860,8 +2626,8 @@
     function openWorkflowActionsMenu(trigger, workflow){
       if (isArchived(workflow)) { openFloatingMenu(trigger, [restoreItem('workflow', workflow)]); return; }
       openFloatingMenu(trigger, [
-        { icon: 'fa-pen', label: (globalThis.PlatformLanguage?.text("documents","m_5b9378df7220c1","Edit") ?? "Edit"), onSelect: () => openWorkflowEditor(workflow) },
-        ...versionsItem(trigger, 'workflow', workflow),
+        { icon: 'fa-pen', label: (globalThis.PlatformLanguage?.text("documents","m_5b9378df7220c1","Edit") ?? "Edit"), onSelect: () => openWorkflow(workflow) },
+        ...(isFlow(workflow) ? [] : versionsItem(trigger, 'workflow', workflow)),
         { icon: 'fa-copy', label: (globalThis.PlatformLanguage?.text("documents","m_24fc1d3519ef6a","Duplicate") ?? "Duplicate"), onSelect: () => duplicateWorkflow(workflow) },
         { icon: 'fa-box-archive', label: (globalThis.PlatformLanguage?.text("documents","m_5546a92389e386","Archive") ?? "Archive"), danger: true, onSelect: () => archiveWorkflow(workflow) }
       ]);
@@ -2886,11 +2652,24 @@
       };
     }
 
+    /** Kept as a flow (a staff workflow): the flows routes duplicate and archive it. */
+    const isFlow = (row) => row?.flow === true || cleanText(row?.kind) === 'staff';
+    const flowsApi = async (path, options) => { const flows = window.FirstMateFlows || await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlows')).catch(() => null) || window.FirstMateFlows; return flows.api(path, options); };
+    /** Makes a staff workflow: not published until somebody does. */
+    const createFlow = async (definition) => objectValue((await flowsApi('/flows', { method: 'POST', body: { definition, publish: false } })).flow);
     async function duplicateWorkflow(workflow, button){
       if (button) button.disabled = true;
       try {
+        const copy = `${firstText(workflow.name, 'Workflow')} (copy)`;
+        if (isFlow(workflow)) {
+          const found = objectValue((await flowsApi(`/flows/${encodeURIComponent(workflow.id)}?latest=1`)).flow);
+          await createFlow({ ...objectValue(found.definition), name: copy, entry: {} });
+          showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_93bd678bd4a810","Workflow duplicated.") ?? "Workflow duplicated."), true);
+          await loadLists();
+          return;
+        }
         const definition = (await workflowDefinition(workflow)) || blankWorkflowDefinition(workflow.name);
-        await api().workflows.create(orgId(), { ...purpose, name: `${firstText(workflow.name, 'Workflow')} (copy)`, tags:arrayValue(workflow.tags), definition });
+        await api().workflows.create(orgId(), { ...(isScript(workflow) ? { purpose: 'call_script' } : purpose), name: `${firstText(workflow.name, 'Workflow')} (copy)`, tags:arrayValue(workflow.tags), definition });
         showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_93bd678bd4a810","Workflow duplicated.") ?? "Workflow duplicated."), true);
         await loadLists();
       } catch (error) {
@@ -2901,12 +2680,14 @@
     }
 
     async function archiveWorkflow(workflow){
-      const prompt = scriptsOnly ? st('call_scripts_archive', 'Archive "{name}"? Calls keep the version they started on.').replace('{name}', firstText(workflow.name, 'this script'))
+      const prompt = isScript(workflow) ? st('call_scripts_archive', 'Archive "{name}"? Calls keep the version they started on.').replace('{name}', firstText(workflow.name, 'this script'))
+        : isFlow(workflow) ? themeText('workflow_archive_staff', 'Archive "{name}"?', { name: firstText(workflow.name, 'Workflow') })
         : `Archive "${firstText(workflow.name, 'this workflow')}"? Documents keep the version they were issued with.`;
       const confirmed = window.Portal?.ui?.confirm ? await window.Portal.ui.confirm(prompt) : window.confirm(prompt);
       if (!confirmed) return;
       try {
-        await api().workflows.archive(orgId(), workflow.id);
+        if (isFlow(workflow)) await flowsApi(`/flows/${encodeURIComponent(workflow.id)}/archive`, { method: 'POST', body: { archived: true } });
+        else await api().workflows.archive(orgId(), workflow.id);
         showToast(toastTitle(), (globalThis.PlatformLanguage?.text("documents","m_f7c07108755d43","Workflow archived.") ?? "Workflow archived."), true);
         await loadLists();
       } catch (error) {
@@ -2936,20 +2717,24 @@
 
     function openNewWorkflowModal(){
       if (scriptsOnly) { void createCallScript(); return; }
-      const sources = arrayValue(state.workflows).filter((w) => cleanText(w.status).toLowerCase() !== 'archived');
-      let sourceId = '';
+      const sources = arrayValue(state.workflows).filter((w) => cleanText(w.status).toLowerCase() !== 'archived' && !isFlow(w) && !isScript(w));
+      let sourceId = '', starts = [];
+      // A call script or a staff workflow, as New's own window offers them.
+      if (!scriptsOnly) void flowStarts().then((found) => { starts = found; if (found.length && body.isConnected) renderBody(); }).catch(() => null);
       const modal = openModal(`<h2><i class="fas fa-list-check"></i>${(scriptsOnly ? esc(st('call_scripts_new_title', ' New call script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow"))}</h2><div data-wf-body></div>`, { className: 'narrow' });
       const body = modal.el.querySelector('[data-wf-body]');
       function renderBody(){
+        const typed = ['name', 'brief'].map((field) => body.querySelector(`[data-wf-${field}]`)?.value || '');
         body.innerHTML = `
           <p class="fmdx-section-label">${(globalThis.PlatformLanguage?.htmlText("documents","m_1ceddb8b63f512","Start from") ?? "Start from")}</p>
           <div class="fmdx-filter-chips" style="margin-bottom:14px">
             <button type="button" class="fmdx-filter-chip ${String(sourceId ? '' : 'active')}" data-wf-source="">${(scriptsOnly ? esc(st('call_scripts_blank', 'Blank script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_2416f559649d73","Blank workflow") ?? "Blank workflow"))}</button>
+            ${starts.map((start) => `<button type="button" class="fmdx-filter-chip ${sourceId === start.id ? 'active' : ''}" data-wf-source="${esc(start.id)}">${esc(start.label)}</button>`).join('')}
             ${String(sources.map((workflow) => `<button type="button" class="fmdx-filter-chip ${sourceId === cleanText(workflow.id) ? 'active' : ''}" data-wf-source="${esc(workflow.id)}">${esc(firstText(workflow.name, 'Workflow'))}</button>`).join(''))}
           </div>
           <label class="fmdx-field"><span>${(scriptsOnly ? esc(st('call_scripts_name', 'Script name')) : (globalThis.PlatformLanguage?.htmlText("documents","m_ae07d3959ed6a0","Workflow name") ?? "Workflow name"))}</span><input type="text" data-wf-name placeholder="${(scriptsOnly ? esc(st('call_scripts_name_example', 'e.g. First call')) : (globalThis.PlatformLanguage?.htmlText("documents","m_72a0e216fbae38","e.g. HVAC Start-Work Signature") ?? "e.g. HVAC Start-Work Signature"))}" value="${String(esc(sourceId ? `${firstText(sources.find((w) => cleanText(w.id) === sourceId)?.name, 'Workflow')} (copy)` : ''))}"></label>
-          <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_552be4c8c79e7c","Describe it to the copilot (optional)") ?? "Describe it to the copilot (optional)")}</span><textarea data-wf-brief rows="3" placeholder="${(scriptsOnly ? esc(st('call_scripts_brief_example', 'e.g. Greet the caller, ask what they need and when they are free, then book a visit')) : (globalThis.PlatformLanguage?.htmlText("documents","m_cf3ea4c7e55f21","e.g. Field rep measures the roof, picks line items, customer reviews, signs, and pays a 25% deposit — the agent builds the steps and you refine together") ?? "e.g. Field rep measures the roof, picks line items, customer reviews, signs, and pays a 25% deposit — the agent builds the steps and you refine together"))}"></textarea></label>
           <div class="fmdx-modal-foot"><button type="button" class="fmdx-btn primary" data-wf-create><i class="fas fa-plus"></i>${(scriptsOnly ? esc(st('call_scripts_create', ' Create script')) : (globalThis.PlatformLanguage?.htmlText("documents","m_b784be7d40f6fd"," Create workflow") ?? " Create workflow"))}</button></div>`;
+        ['name', 'brief'].forEach((field, at) => { body.querySelector(`[data-wf-${field}]`).value = typed[at]; });
         body.querySelectorAll('[data-wf-source]').forEach((btn) => btn.addEventListener('click', () => {
           sourceId = btn.dataset.wfSource || '';
           renderBody();
@@ -2958,13 +2743,14 @@
           const button = event.currentTarget;
           button.disabled = true;
           try {
+            const start = starts.find((entry) => entry.id === sourceId);
+            if (start) { const opener = await start.make(cleanText(body.querySelector('[data-wf-name]')?.value)); modal.close(); await loadLists(); opener?.(); return; }
             const source = sources.find((w) => cleanText(w.id) === sourceId) || null;
             const name = firstText(body.querySelector('[data-wf-name]')?.value, source ? `${firstText(source.name, 'Workflow')} (copy)` : 'New Workflow');
             const definition = source ? ((await workflowDefinition(source)) || blankWorkflowDefinition(name)) : blankWorkflowDefinition(name);
             definition.name = name;
             const res = await api().workflows.create(orgId(), { ...purpose, name, tags:arrayValue(source?.tags), definition });
             const workflow = objectValue(res.workflow || res);
-            state.pendingAgentBrief = firstText(body.querySelector('[data-wf-brief]')?.value) || null;
             modal.close();
             await loadLists();
             openWorkflowEditor({ ...workflow, definition: workflow.definition || definition });
@@ -2993,7 +2779,6 @@
       if (state.destroyed || state.view !== 'workflow') return;
       if (draft) state.workflowDirty = true;
       renderWorkflowEditor(true);
-      sayWorkspaceBrief();
     }
 
     // ── A workflow's or call script's draft (GP-706, GP-709) ─────────────────
@@ -3052,7 +2837,7 @@
         get name(){ return firstText(state.workflow?.name); },
         async rename(name){
           // A call script named by hand is no longer new: its agent stops asking for a name (GP-706).
-          const res = await api().workflows.patch(orgId(), state.workflow.id, { name, ...(scriptsOnly ? { metadata: { untitled: false } } : {}) });
+          const res = await api().workflows.patch(orgId(), state.workflow.id, { name, ...(scriptOpen() ? { metadata: { untitled: false } } : {}) });
           const updated = objectValue(res?.workflow || res);
           state.workflow = { ...state.workflow, name, ...(updated.revision ? { revision: updated.revision, metadata: updated.metadata } : {}) };
           if (state.workflowDef) state.workflowDef.name = name;
@@ -3085,7 +2870,7 @@
       const definition = await readScriptDraft(record);
       if (!definition || cleanText(state.workflow?.id) !== id) return;
       state.workflowDef = definition;
-      state.workflowEditorHandle?.setDefinition?.(definition);
+      state.workflowEditorHandle?.setDefinition?.(definition, { source: 'agent' });
       markWorkflowDirty();
       void saveScriptDraft();
     }
@@ -3097,14 +2882,6 @@
     // beside template_edit. Without the agent it is the editor alone.
     const CALL_SCRIPT_FLOW = 'call_script_edit';
     const WORKFLOW_FLOW = 'workflow_edit';
-    /** "Describe it" in New workflow: said to the workspace's agent once the workflow is open in it. */
-    function sayWorkspaceBrief(){
-      const token = state.scriptWorkspace;
-      const brief = firstText(state.pendingAgentBrief);
-      if (!brief || !token || typeof token !== 'object' || !token.workspace?.flow || !state.workflowDef) return;
-      state.pendingAgentBrief = null;
-      try { token.workspace.flow.say(brief); } catch (error) { console.warn('[workflows] the description was not told to the agent', error); }
-    }
     function closeScriptWorkspace(){
       const token = state.scriptWorkspace;
       state.scriptWorkspace = null;
@@ -3117,12 +2894,12 @@
       const token = { workflowId: cleanText(state.workflow?.id) };
       state.scriptWorkspace = token;
       root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-script-workspace" data-script-workspace></div></div>`;
-      const id = scriptsOnly ? 'script' : 'workflow';
+      const id = scriptOpen() ? 'script' : 'workflow';
       token.workspace = await EF.workspace(root.querySelector('[data-script-workspace]'), {
-        orgId: orgId(), tab: scriptsOnly ? '' : 'documents_studio', kind: scriptsOnly ? 'call_script' : 'workflow', flowId: scriptsOnly ? CALL_SCRIPT_FLOW : WORKFLOW_FLOW, agent: capabilityEnabled('documents.agent'),
-        subject: scriptsOnly ? { call_script_id: token.workflowId } : { workflow_id: token.workflowId }, chatWidth: 28,
+        orgId: orgId(), tab: scriptsOnly ? '' : 'documents_studio', kind: scriptOpen() ? 'call_script' : 'workflow', flowId: scriptOpen() ? CALL_SCRIPT_FLOW : WORKFLOW_FLOW, agent: capabilityEnabled('documents.agent'),
+        subject: scriptOpen() ? { call_script_id: token.workflowId } : { workflow_id: token.workflowId }, chatWidth: 28,
         back: { label: scriptsOnly ? st('call_scripts_title', 'Call scripts') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_back', 'Workflows') ?? 'Workflows'), run: () => { if (state.scriptWorkspace === token) closeWorkflowEditor(); } },
-        widget: { id, label: () => scriptsOnly ? st('call_scripts_script_tab', 'Script') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_tab', 'Workflow') ?? 'Workflow'),
+        widget: { id, label: () => scriptOpen() ? st('call_scripts_script_tab', 'Script') : (globalThis.PlatformLanguage?.text('documents', 'workflow_editor_tab', 'Workflow') ?? 'Workflow'),
           mount(el, frame){
             state.scriptWidgetEl = el;
             token.frame = frame;
@@ -3132,13 +2909,13 @@
               destroy(){ if (state.scriptWidgetEl === el) { destroyWorkflowEditorHandle(); state.scriptWidgetEl = null; } }
             };
           } },
+        context: () => ({ surface: scriptOpen() ? 'call_script_editor' : 'workflow_editor', workflow_id: token.workflowId, ...objectValue(state.workflowEditorHandle?.selected?.()) }),
         // The agent reads the draft: what is on screen is saved before it answers, and what it changed comes back after.
         onTurn: (phase) => { if (phase === 'sent') void saveScriptDraft(); },
         onReply: () => { void reloadScriptDraft(); },
         redraw: () => void saveScriptDraft().finally(() => { if (state.scriptWorkspace === token) { closeScriptWorkspace(); renderWorkflowEditor(true); } })
       });
       if (state.scriptWorkspace !== token) { token.workspace.close(); return; }
-      sayWorkspaceBrief();
     }
 
     function destroyWorkflowEditorHandle(){
@@ -3154,6 +2931,7 @@
       destroyWorkflowEditorHandle();
       state.view = 'list';
       if (scriptsOnly) embed.onEditing?.(false);
+      if (cleanText(embed.scriptId)) return;
       releaseEditorSidebar();
       state.tab = 'workflows';
       state.workflow = null;
@@ -3167,7 +2945,7 @@
     const CALL_SCRIPT_KINDS = new Set(['text', 'number', 'currency', 'percent', 'date', 'select', 'multi_select', 'boolean', 'choice_group']);
     function workflowItemKinds(){
       const kinds = allWorkflowItemKinds();
-      return scriptsOnly ? kinds.filter((kind) => CALL_SCRIPT_KINDS.has(kind.id)) : kinds;
+      return scriptOpen() ? kinds.filter((kind) => CALL_SCRIPT_KINDS.has(kind.id)) : kinds;
     }
     function allWorkflowItemKinds(){
       const kinds = arrayValue(state.catalog?.itemKinds)
@@ -3206,9 +2984,8 @@
       if (!host) return;
       const definition = objectValue(currentWorkflowDefinition());
       host.innerHTML = `
-        <div class="fmdx-data-head"><strong><i class="fas fa-code"></i>${(scriptsOnly ? esc(st('call_scripts_definition', ' Script definition')) : (globalThis.PlatformLanguage?.htmlText("documents","m_cb3ffee428ed81"," Workflow definition") ?? " Workflow definition"))}</strong></div>
+        <div class="fmdx-data-head"><strong><i class="fas fa-code"></i>${(scriptOpen() ? esc(st('call_scripts_definition', ' Script definition')) : (globalThis.PlatformLanguage?.htmlText("documents","m_cb3ffee428ed81"," Workflow definition") ?? " Workflow definition"))}</strong></div>
         <div class="fmdx-data-body">
-          <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_2b7026aa5bda31","The shared visual editor owns page and element design. This JSON contains the same workflow contract, conditions, and the visual page documents.") ?? "The shared visual editor owns page and element design. This JSON contains the same workflow contract, conditions, and the visual page documents.")}</p>
           <textarea class="fmdx-wf-json" data-wf-definition-json spellcheck="false" style="min-height:420px">${String(esc(JSON.stringify(definition, null, 2)))}</textarea>
           <button type="button" class="fmdx-btn primary" data-wf-definition-apply><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_71b6a6dfb3851c"," Apply definition") ?? " Apply definition")}</button>
         </div>`;
@@ -3300,12 +3077,12 @@
         state.workflow = { ...state.workflow, ...updated, current_version: Number(updated.current_version || (Number(state.workflow.current_version || 0) + 1)) };
         state.workflowDef = definition;
         state.workflowDirty = false;
-        showToast(toastTitle(), (scriptsOnly ? st('call_scripts_published', 'Published as v{v0}. New calls play it.').replace('{v0}', String(state.workflow.current_version)) : ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version)), true);
+        showToast(toastTitle(), (scriptOpen() ? st('call_scripts_published', 'Published as v{v0}. New calls play it.').replace('{v0}', String(state.workflow.current_version)) : ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version)), true);
       } catch (error) {
         const issues = arrayValue(objectValue(error?.body || error?.data).issues || error?.issues);
         const detail = issues.length
           ? issues.slice(0, 3).map((issue) => `${arrayValue(objectValue(issue).path).join('.')}: ${cleanText(objectValue(issue).message)}`).join(' · ')
-          : errorMessage(error, `Could not publish the ${scriptsOnly ? 'script' : 'workflow'}.`);
+          : errorMessage(error, `Could not publish the ${scriptOpen() ? 'script' : 'workflow'}.`);
         showToast(toastTitle(), detail, false);
       } finally {
         state.workflowPublishing = false;
@@ -3326,8 +3103,8 @@
       const frame = objectValue(objectValue(state.scriptWorkspace).frame);
       const panel = (id) => () => { state.workflowEditorHandle?.openSidePanel?.(id); };
       state.workflowHead = EF.head({
-        source: workflowSource(), icon: scriptsOnly ? 'fa-headset' : 'fa-diagram-project', start: frame.start, title: frame.title, onHead: frame.onHead,
-        untitled: scriptsOnly ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow',
+        source: workflowSource(), icon: scriptOpen() ? 'fa-headset' : 'fa-diagram-project', start: frame.start, title: frame.title, onHead: frame.onHead,
+        untitled: scriptOpen() ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow',
         actions: () => [{ id: 'publish', label: globalThis.PlatformLanguage?.text('documents', 'template_editor_menu_publish', 'Publish') ?? 'Publish', icon: 'fa-rocket', primary: true,
           busy: state.workflowPublishing === true, disabled: state.workflowPublishing === true || !state.workflowDirty && Number(state.workflow?.current_version || 0) > 0, run: () => void publishWorkflow() }],
         menu: () => [
@@ -3343,7 +3120,9 @@
           definition: clone(state.workflowDef),
           name: firstText(state.workflow?.name),
           itemKinds: workflowItemKinds(),
-          itemKindsOnly: scriptsOnly,
+          itemKindsOnly: scriptOpen(),
+          outcomes: scriptOpen(),
+          toast: (message, ok) => showToast(toastTitle(), message, ok),
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),
           theme: arrayValue(state.catalog?.themes)[0]?.definition || null,
@@ -3356,7 +3135,7 @@
           collaboration: { actor: editorActor() },
           sidePanels: [
             { id: 'setup', label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), render: (host) => {
-              host.innerHTML = `<div class="fmdx-data-head"><strong><i class="fas fa-sliders"></i> ${esc(scriptsOnly ? st('call_scripts_setup_title', 'Script setup') : globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}</strong></div><div class="fmdx-data-body"><div data-wf-icon-field></div><div data-wf-tags-field></div></div>`;
+              host.innerHTML = `<div class="fmdx-data-head"><strong><i class="fas fa-sliders"></i> ${esc(scriptOpen() ? st('call_scripts_setup_title', 'Script setup') : globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}</strong></div><div class="fmdx-data-body"><div data-wf-icon-field></div><div data-wf-tags-field></div></div>`;
               mountWorkflowIconField(host.querySelector('[data-wf-icon-field]'));
               TE.mountAssetTagField(host.querySelector('[data-wf-tags-field]'), orgId(), state.workflow, 'workflows');
             } },
@@ -3372,7 +3151,7 @@
           ],
           chrome: {
             orgId: orgId(),
-            palette: EF.palette(scriptsOnly ? 'call_script' : 'workflow'),
+            palette: EF.palette(scriptOpen() ? 'call_script' : 'workflow'),
             upload: { ownerType: 'document_workflow', ownerId: firstText(state.workflow?.id, 'workflow'), collection: 'documents' }
           },
           media: {
@@ -3405,6 +3184,53 @@
       destroyWorkflowEditorHandle();
       state.scriptWidgetEl.innerHTML = `<div class="fmdx-wf-open" data-studio-workflow-screen><div class="fmdx-editor-canvas" data-wf-canvas><div class="efr-wait" role="status"></div></div></div>`;
       if (state.workflowDef) mountWorkflowCanvas();
+    }
+
+    // --------------------------------------------- staff workflows (GP-753)
+    /** A staff workflow is kept as a flow and has the same editor's three views (libraries/flows/flow-editor.js). */
+    async function openStaffWorkflow(flowId, options = {}){
+      const editor = window.FirstMateFlowEditor || await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlowEditor')).catch(() => null) || window.FirstMateFlowEditor;
+      if (state.destroyed) return;
+      if (!editor?.workspace) { showToast(toastTitle(), globalThis.PlatformLanguage?.text("documents","m_d08399aef41777","Editor unavailable") ?? 'Editor unavailable', false); return; }
+      closeScriptWorkspace();
+      state.view = 'flow';
+      requestEditorSidebar();
+      root.innerHTML = '<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-script-workspace" data-staff-workflow></div></div>';
+      const token = state.flowWorkspace = editor.workspace(root.querySelector('[data-staff-workflow]'), {
+        ...options, flowId, tab: 'documents_studio',
+        back: { label: globalThis.PlatformLanguage?.text('documents', 'workflow_editor_back', 'Workflows') ?? 'Workflows', run: () => { if (state.flowWorkspace === token) closeStaffWorkflow(); } }
+      });
+    }
+    function closeStaffWorkflow({ toList = true } = {}){
+      const token = state.flowWorkspace;
+      state.flowWorkspace = null;
+      const saved = Promise.resolve(token?.close()).catch(() => undefined);
+      if (!toList) return;
+      state.view = 'list'; state.tab = 'workflows';
+      releaseEditorSidebar();
+      render();
+      void saved.then(() => { if (!state.destroyed && state.view === 'list') loadLists(); });
+    }
+    /**
+     * Opens what Templates › Workflows lists (DocumentsAPI.workflows.library): a document workflow, a call script or a
+     * staff workflow, in the one editor. `row` is a library row, or { id, kind }.
+     */
+    async function openWorkflow(row){
+      const kind = cleanText(row?.kind) || 'document', id = cleanText(row?.id);
+      if (!id) return;
+      if (kind === 'staff') { await openStaffWorkflow(id); return; }
+      if (row.flow === true) {
+        // A call script nobody has opened since scripts became workflows: it becomes one now, as Communications does it.
+        const workflow = canWorkflows() ? await window.FMWorkflowEditor?.convertCallFlow?.(orgId(), id, { published: true }).catch(() => null) : null;
+        if (state.destroyed) return;
+        if (!cleanText(workflow?.id)) { await openStaffWorkflow(id); return; }
+        void loadLists();
+        await openWorkflowEditor(workflow);
+        return;
+      }
+      const found = arrayValue(state.workflows).find((entry) => cleanText(entry.id) === id && entry.definition);
+      const record = found || objectValue(objectValue(await api().workflows.get(orgId(), id).catch((error) => { showToast(toastTitle(), errorMessage(error, ''), false); return null; })).workflow);
+      if (cleanText(record.id) && !state.destroyed) await openWorkflowEditor(record);
     }
 
     // ----------------------------------------------------------- new theme
@@ -3542,23 +3368,10 @@
       const store = W.store(orgId(), themeId);
       token.store = store;
 
-      const themeSource = {
-        get name(){ return cleanText(state.theme?.name); },
-        async rename(name){ await api().themes.patch(orgId(), themeId, { name }); state.theme = { ...state.theme, name }; },
-        state(){
-          const version = Number(store.theme?.current_version || 0);
-          if (['loading', 'saving', 'unsaved', 'retrying', 'conflict', 'error'].includes(store.status)) return { id: store.status, text: store.error, version };
-          return { id: store.hasDraft || !version ? 'draft' : 'published', version };
-        },
-        subscribe: (fn) => store.subscribe(fn),
-        retry: () => store.retry()
-      };
-      const publishTheme = async () => {
-        await store.publish();
-        if (store.status !== 'published') return;
+      const parts = W.head(store, { onPublished: () => {
         state.theme = { ...state.theme, ...objectValue(store.theme) };
         showToast(toastTitle(), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(store.theme?.current_version), true);
-      };
+      } });
       const backLabel = state.themeFrom ? firstText(state.themeFrom.template?.name, globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template') : themeText('theme_widgets_back', 'Themes');
       const back = () => { void store.flush().finally(() => { if (state.themeEditor === token) closeThemeEditor(); }); };
 
@@ -3569,20 +3382,19 @@
           mount(el, frame){
             el.classList.add('fmdx-theme-widget');
             const head = EF.head({
-              source: themeSource, kind: 'theme', icon: 'fa-palette', start: frame.start, title: frame.title, onHead: frame.onHead, untitled: themeText('theme_editor_untitled', 'Untitled theme'),
-              actions: () => [{ id: 'publish', label: themeText('theme_editor_publish', 'Publish'), icon: 'fa-rocket', tip: themeText('theme_widgets_publish_tip', 'Documents use the theme as published'), primary: true,
-                disabled: store.status === 'saving' || !(store.hasDraft || store.status === 'unsaved'), run: () => void publishTheme() }]
+              ...parts, kind: 'theme', icon: 'fa-palette', start: frame.start, title: frame.title, onHead: frame.onHead, untitled: themeText('theme_editor_untitled', 'Untitled theme')
             });
             const body = document.createElement('div');
             body.className = 'fmdx-theme-body efr-under';
             el.append(body);
-            head.row(el);
-            const editor = W.mountEditor(body, { orgId: orgId(), themeId, bar: false });
+            const editor = token.editor = W.mountEditor(body, { orgId: orgId(), themeId, bar: false });
+            head.row(el, { tools: editor.tools });
             return {
               refresh: (set) => editor.focus({ view: cleanText(set.view) || undefined, groups: cleanText(set.groups) ? cleanText(set.groups) : undefined, open: cleanText(set.open) || undefined, design: cleanText(set.design) || undefined }),
-              destroy(){ head.destroy(); editor.destroy(); }
+              destroy(){ head.destroy(); editor.destroy(); if (token.editor === editor) token.editor = null; }
             };
           } },
+        context: () => token.editor?.showing?.() || {},
         onTurn: (phase) => { if (phase === 'sent') void store.flush(); },
         redraw: () => void store.flush().finally(() => { if (state.themeEditor === token) void renderThemeEditor(true); })
       });
@@ -3620,8 +3432,8 @@
 
     // ---------------------------------------------------------------- boot
     if (scriptsOnly) {
-      loadCatalog();
-      loadLists();
+      // embed.scriptId: one script and nothing else (the window FirstMateFlowEditor.edit opens); its way back is the host's.
+      if (cleanText(embed.scriptId)) void openWorkflow({ id: embed.scriptId, kind: 'call_script' }); else { loadCatalog(); loadLists(); }
       return {
         /** Opens one call script in the editor (the Call Center's "Open script"). */
         async open(id){
@@ -3634,6 +3446,7 @@
         destroy(){
           state.destroyed = true;
           closeScriptWorkspace();
+          brandBand?.destroy();
           closeVersions();
           state.listTools?.destroy();
           clearTimeout(cardsTimer);
@@ -3658,7 +3471,6 @@
       immediate: true,
       apply: applyStudioRoute
     });
-    const onPlatformTopbarVisibility = () => { if (!state.destroyed && state.view === 'folder_item') syncFolderItemHeaderHost(); };
     // The company's colors or logo changed: the pictures drawn with them are out of date, and reading the list says so.
     const onCompanyThemeUpdated = () => { if (!state.destroyed) { syncOnPrimaryVar(root); rereadCards(1500); } };
     // The switches or the session were read (or changed): a section they decide (Forms) comes, goes or stops waiting.
@@ -3673,9 +3485,7 @@
     window.addEventListener('fm:capabilities:updated', onAccessRead);
     window.addEventListener('fm:platform-session:updated', onAccessRead);
     window.addEventListener('fm:perms:updated', onAccessRead);
-    window.addEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
     window.addEventListener('fm:theme:updated', onCompanyThemeUpdated);
-    window.addEventListener('resize', onPlatformTopbarVisibility);
     const offThumbnails = api()?.thumbnails?.follow(orgId(), onThumbnail);
     loadCatalog().then(() => { if (!state.destroyed && state.view === 'list') render(); });
     loadLists();
@@ -3684,29 +3494,30 @@
       setActive(active){
         state.active = active !== false;
         state.web?.handle?.setActive?.(state.active);
-        if (!state.active) { closeFloatingMenu(); releaseEditorSidebar(); window.Portal?.topbar?.releaseLeft?.(folderItemTopbarOwner); }
-        else if (state.view !== 'list') { requestEditorSidebar(); syncFolderItemHeaderHost(); }
+        if (!state.active) { closeFloatingMenu(); releaseEditorSidebar(); }
+        else if (state.view !== 'list') { requestEditorSidebar(); }
         if (active && state.view === 'list') loadLists();
       },
       update(){},
+      /** One way in for a workflow of any kind: { id, kind: 'document' | 'call_script' | 'staff' }. */
+      openWorkflow: (row) => openWorkflow(row),
       destroy(){
         state.destroyed = true;
         offThumbnails?.();
+        brandBand?.destroy();
         closeVersions();
         state.listTools?.destroy();
         clearTimeout(cardsTimer);
         unregisterStudioRoute?.();
-        window.removeEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
         window.removeEventListener('fm:theme:updated', onCompanyThemeUpdated);
-        window.removeEventListener('resize', onPlatformTopbarVisibility);
         window.removeEventListener('fm:capabilities:updated', onAccessRead);
         window.removeEventListener('fm:platform-session:updated', onAccessRead);
         window.removeEventListener('fm:perms:updated', onAccessRead);
         closeFloatingMenu();
-        clearTimeout(state.folderItemSaveTimer);
         clearTimeout(state.listRetryTimer);
         destroyThemeEditor();
-        destroyWorkflowAgent();
+        closeScriptWorkspace();
+        if (state.flowWorkspace) closeStaffWorkflow({ toList: false });
         destroyTemplateEditor();
         destroyFolderItemEditor();
         destroyWebSection();

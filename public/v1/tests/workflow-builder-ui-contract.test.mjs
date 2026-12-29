@@ -24,11 +24,10 @@ test("workflow builder is a thin wrapper around the shared visual editor", () =>
 });
 
 test("workflow preview owns fixed pagination and does not persist preview answers", () => {
-  assert.match(workflowEditor, /preview answers reset when you return to the builder/);
   assert.match(workflowEditor, /interactivePreview: true/);
-  assert.match(workflowEditor, /Previous/);
-  assert.match(workflowEditor, /Submit/);
-  assert.match(runtime, /data-fmdw-back><i[^>]*><\/i> Previous/);
+  assert.match(workflowEditor, /word\('preview_back', 'Back'\)/);
+  assert.match(workflowEditor, /word\('preview_submit', 'Submit'\)/);
+  assert.match(runtime, /data-fmdw-back title="[^>]*" Previous"/);
   assert.match(runtime, /'Submit'/);
 });
 
@@ -118,7 +117,7 @@ test("workflow fields support descriptive and type-specific presentation", () =>
   assert.match(widgets, /fmdoc-workflow-input-shell/);
   assert.match(widgets, /kind === "currency" \? "0\.00"/);
   assert.match(widgets, /Collect payment/);
-  assert.match(widgets, /key: "description", label: "Description"/);
+  assert.match(widgets, /key: "description", label: .*"Description"\)/);
   assert.match(docEditor, /case "textarea": control = textareaField/);
   assert.match(workflowEditor, /description: firstText\(source\.description, source\.help_text\)/);
   assert.match(workflowEditor, /data-fmwfe-description/);
@@ -144,10 +143,10 @@ test("disabled template elements remain visible and non-interactive", () => {
 // draws the workspace's header row, its settings panel stays closed until something is being changed, and the palette's
 // place is one setting (left, right, top or bottom) that the host can change at any time.
 test("the workflow workspace uses the open layout with a closed panel and a placeable palette", () => {
-  assert.match(studio, /EF\.workspace\([\s\S]*?flowId: scriptsOnly \? CALL_SCRIPT_FLOW : WORKFLOW_FLOW/);
+  assert.match(studio, /EF\.workspace\([\s\S]*?flowId: scriptOpen\(\) \? CALL_SCRIPT_FLOW : WORKFLOW_FLOW/);
   assert.match(studio, /shell\(\{ panel: 'closed'/);
-  assert.match(studio, /palette: EF\.palette\(scriptsOnly \? 'call_script' : 'workflow'\)/);
-  assert.match(docEditor, /const panelClosed = openShell && shell\.panel === "closed";/);
+  assert.match(studio, /palette: EF\.palette\(scriptOpen\(\) \? 'call_script' : 'workflow'\)/);
+  assert.match(docEditor, /const panelClosed = openShell && \(shell\.panel === "closed" \|\| panelOnSelection\);/);
   assert.match(docEditor, /if \(trayOn \|\| panelClosed\) state\.inspectorCollapsed = true;/);
   assert.match(visualEditor, /const PALETTE_PLACES = \['left', 'right', 'top', 'bottom'\];/);
   assert.match(visualEditor, /placePalette\(chromeOpts\.palette\);/);
@@ -158,7 +157,7 @@ test("the workflow workspace uses the open layout with a closed panel and a plac
 // GP-726: the website page workspace matches the workflow workspace: palette on the right, a rail of icons only (its
 // words are tooltips), the header and footer behind one menu, and a tablet preview between phone and desktop.
 test("the website page workspace puts an icon-only palette on the right and previews a tablet", () => {
-  assert.match(webEditor, /\.\.\.\(state\.agentic \? \{ palette: 'right' \} : \{\}\),/);
+  assert.match(webEditor, /palette: EF\(\)\.palette\(kindOf\(\)\)/);
   assert.match(visualEditor, /\.fmde-shell-open \{ --fmwe-open-rail: 56px; \}/);
   assert.match(visualEditor, /\.fmde-shell-open \.fmde-body > \.fmwe-ch-rail \.fmwe-ch-railbtn span \{ display: none; \}/);
   assert.match(visualEditor, /data-ch-tab="\$\{esc\(tab\.id\)\}" title="\$\{esc\(tab\.label\)\}" aria-label="\$\{esc\(tab\.label\)\}"/);

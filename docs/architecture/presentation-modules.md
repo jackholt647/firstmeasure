@@ -55,6 +55,25 @@ document param names (`scope_items`, `payment_schedule`, `tax_percent`,
 `pricing_adjustments`, `measurements`, `customer`, `project`), choices live at
 `/inputs/choices/{selections,variants}`, and `scope_items` is a private export.
 
+## Editing
+
+A presentation is edited in the shared editor frame ([visual editors](visual-editors.md), kind `presentation`):
+`apps/documents/presentation-editor.js` is the source and the host, `doc-present/firstmate-presentation-editor.js` the
+canvas. The slides are the page strip, Present is the main button.
+
+- **Changes are a draft.** They are kept on the module record a moment after they are made
+  (`modules/presentation-editing.ts`), and nobody presenting sees them. Publish writes them as the next version and
+  clears the draft; the button is there only when there is something to publish. Saving never publishes.
+- `/presentation-modules/:id/editing` (GET), `/draft` (PUT, DELETE) and `/publish` (POST) answer `{ presentation }`. A save
+  names the revision it started from; one made over somebody else's change is refused (`presentation_changed`) and the
+  frame offers both.
+- A newer library deck does not replace changes somebody has started.
+- **The assistant** beside it is the flow `presentation_edit` (config library, `flow_template`). Its `presentation_*` tools
+  (`modules/presentation-flow.ts`) work on the draft of the presentation that is open, in that conversation only. Adding,
+  moving and removing slides is separate from changing what is on a slide. It publishes only when the person asks for it.
+
+Run `tests/presentation-edit-flow.test.ts` and `tests/presentation-editor-browser.test.mjs` for changes here.
+
 ## Evaluation
 
 Each change is one request: check revision, validate the pick, re-evaluate,

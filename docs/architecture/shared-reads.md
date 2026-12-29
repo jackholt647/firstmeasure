@@ -10,6 +10,7 @@ rule for everything here: **the answer a caller receives is exactly the one its 
 are in flight at the same moment: same URL and query, same headers, same cache and credentials mode. Each caller
 gets its own copy (the text is parsed once per caller, so nobody shares an object), and a failure or refusal
 reaches every waiter as its own error.
+A file (an image, sound, video, font, PDF, zip or other bytes) is handed over byte for byte, never read as text.
 
 - Nothing is kept after the answer arrives. A read that starts later asks the server again. There is no
   time-based cache; a caller that wants one keeps it itself (as `auth.session()` does).

@@ -45,7 +45,7 @@ export const AUTOMATION_CONVERSATION_PERMISSION = "manage_company_settings|view_
 const BLAST_SEND_PERMISSION = "send_comms|send_communications|manage_communications|manage_company_settings";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
 
-type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string; theme_id?: string; template_id?: string; call_script_id?: string; workflow_id?: string; page_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
+type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string; theme_id?: string; template_id?: string; call_script_id?: string; workflow_id?: string; page_id?: string; item_id?: string; piece_id?: string; presentation_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
 /**
  * The flow needs a project before its work (GP-342): `agent.ensure` names `"project"`, on a flow about a project, or about
  * a document (GP-512: its draft is made on the project once it is picked).
@@ -72,7 +72,7 @@ export function personalParts(record: string) {
  */
 export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: string, subject: Subject, userId = "") {
   const kind = flow.agent?.subject || "none";
-  let record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : kind === "form" ? cleanText(subject.form_id) : kind === "theme" ? cleanText(subject.theme_id) : kind === "template" ? cleanText(subject.template_id) : kind === "call_script" ? cleanText(subject.call_script_id) : kind === "workflow" ? cleanText(subject.workflow_id) : kind === "web_page" ? cleanText(subject.page_id) : "";
+  let record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : kind === "form" ? cleanText(subject.form_id) : kind === "theme" ? cleanText(subject.theme_id) : kind === "template" ? cleanText(subject.template_id) : kind === "call_script" ? cleanText(subject.call_script_id) : kind === "workflow" ? cleanText(subject.workflow_id) : kind === "web_page" ? cleanText(subject.page_id) : kind === "folder_document" ? cleanText(subject.item_id) : kind === "marketing_piece" ? cleanText(subject.piece_id) : kind === "presentation" ? cleanText(subject.presentation_id) : "";
   if (record && !ID.test(record)) throw badRequest("agentic_flow_subject_invalid", "That record id is not valid.");
   if (kind === "none" && flow.agent?.widgets.some(w=>w.source==="social_post") && cleanText(userId)) record = personalRecord(cleanText(userId));
   // The automation editor (docs/architecture/automation-editor.md): the person's own conversation about one automation,
@@ -232,7 +232,7 @@ export function agenticOpeningLines(ctx: PlatformAuthContext, flowId: string, su
  * What a domain adds to the flow's prompt on every turn (GP-342: the report order's project, its address and report, and
  * what the company may order). `record` is the conversation's record ("" or a personal one before a project is picked).
  */
-type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string; theme_id?: string; template_id?: string; call_script_id?: string; workflow_id?: string; page_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
+type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string; theme_id?: string; template_id?: string; call_script_id?: string; workflow_id?: string; page_id?: string; item_id?: string; piece_id?: string; presentation_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
 const CONTEXTS = new Map<string, (ctx: PlatformAuthContext, about: About) => Promise<string>>();
 export function registerAgenticContext(flowId: string, context: (ctx: PlatformAuthContext, about: About) => Promise<string>) { CONTEXTS.set(flowId, context); }
 /**
@@ -255,6 +255,10 @@ export function agenticAbout(flow: FlowDefinition, record: string): About {
   if (flow.agent?.subject === "workflow" && record) return { workflow_id: record };
   // The page workspace's conversation is about one website or portal page (websites/page-flow.ts).
   if (flow.agent?.subject === "web_page" && record) return { page_id: record };
+  // A marketing piece's (documents/marketing/piece-flow.ts) and a presentation's (documents/modules/presentation-flow.ts), GP-755.
+  if (flow.agent?.subject === "folder_document" && record) return { item_id: record };
+  if (flow.agent?.subject === "marketing_piece" && record) return { piece_id: record };
+  if (flow.agent?.subject === "presentation" && record) return { presentation_id: record };
   if (flow.agent?.subject === "automation" && record) return { automation_key: record.slice(record.indexOf(".") + 1) };
   if (flow.agent?.subject === "blast" && record) return { blast_key: record.slice(record.indexOf(".") + 1) };
   if (flow.agent?.subject === "connection" && record) return { connection_key: record.slice(record.indexOf(".") + 1) };
@@ -499,6 +503,15 @@ async function requireConversationAccess(ctx: PlatformAuthContext, flow: Agentic
     await (await import("../websites/page-flow.js")).requireWebPageEditing(ctx, record);
     return;
   }
+  // A marketing piece's and a presentation's are for those who may change them, about one of this organization's (GP-755).
+  if (flow.definition.agent!.subject === "marketing_piece" && record) {
+    await (await import("../documents/marketing/piece-flow.js")).requirePieceEditing(ctx, record);
+    return;
+  }
+  if (flow.definition.agent!.subject === "presentation" && record) {
+    await (await import("../documents/modules/presentation-editing.js")).requirePresentationEditing(ctx, record);
+    return;
+  }
   if (flow.definition.agent!.subject !== "document" || !record || isPersonalRecord(record)) return;
   const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
   const document = await readDocumentInstance(ctx.orgId, record).catch(() => null);
@@ -528,7 +541,7 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
   const agent = flow.definition.agent!;
   await requireConversationAccess(ctx, flow, parsed.record);
   const personal = isPersonalRecord(parsed.record);
-  const [noun, idKey] = agent.subject === "document" ? ["the document", "document_id"] : agent.subject === "form" ? ["the website form", "form_id"] : agent.subject === "theme" ? ["the document theme", "theme_id"] : agent.subject === "template" ? ["the document template", "template_id"] : agent.subject === "call_script" ? ["the call script", "call_script_id"] : agent.subject === "workflow" ? ["the document workflow", "workflow_id"] : agent.subject === "web_page" ? ["the website page", "page"] : ["the project", "project_id"];
+  const [noun, idKey] = agent.subject === "document" ? ["the document", "document_id"] : agent.subject === "form" ? ["the website form", "form_id"] : agent.subject === "theme" ? ["the document theme", "theme_id"] : agent.subject === "template" ? ["the document template", "template_id"] : agent.subject === "call_script" ? ["the call script", "call_script_id"] : agent.subject === "workflow" ? ["the document workflow", "workflow_id"] : agent.subject === "web_page" ? ["the website page", "page"] : agent.subject === "folder_document" ? ["the document", "item_id"] : agent.subject === "marketing_piece" ? ["the marketing piece", "piece"] : agent.subject === "presentation" ? ["the presentation", "presentation_id"] : ["the project", "project_id"];
   const record = agent.subject === "automation" || agent.subject === "blast" || agent.subject === "connection" ? "" : parsed.record && !personal ? `\nThis conversation is about ${noun} ${parsed.record}: pass that id (${idKey}) to tools that need it.` : "";
   // Ensuring a project (GP-342): before it has one, finding it is the first thing to do.
   const projectFirst = ensuresProject(flow.definition) && (personal || !parsed.record) ? `
@@ -576,8 +589,8 @@ ${agent.instructions}
 Steps to work through with the person, in order (skip what they do not need, go back when they ask):
 ${steps}
 
-Widgets (show one on the right with agentic_flow_show; it can also be a small card in your reply):
-${widgets || "- none"}
+${editorStands(flow.definition) ? "The editor is beside this conversation all the time and shows every change by itself." : `Widgets (show one on the right with agentic_flow_show; it can also be a small card in your reply):
+${widgets || "- none"}`}
 Ask each question with agentic_flow_reply_options: up to 4 short answers to tap and a placeholder saying what else they can type.
 Never use em dashes or en dashes in anything you write; use a comma, a colon or a new sentence.${questions}${next ? `
 
@@ -607,7 +620,14 @@ const isAgentic = (run: AgentRun) => !!parseAgenticSubject(cleanText(run.scratch
 export const withoutDashes = (text: string) => text.replace(/(\d)[ \t]*[\u2013\u2014][ \t]*(?=\d)/g, "$1-").replace(/^([ \t]*)[\u2013\u2014]+[ \t]*/gm, "$1")
   .replace(/[ \t]*[\u2013\u2014]+[ \t]*(?=[.,;:!?)]|$)/gm, "").replace(/[ \t]*[\u2013\u2014]+[ \t]*/g, ", ");
 /** An agentic flow's reply carries no em or en dashes (GP-371). */
-export const agenticFlowFinishReply = (run: AgentRun, text: string) => isAgentic(run) ? withoutDashes(text) : text;
+export const agenticFlowFinishReply = (run: AgentRun, text: string): string | Promise<string> => {
+  if (!isAgentic(run)) return text;
+  const finish = FINISHES.get(parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId))?.flowId || "");
+  return finish ? finish(run).catch((error) => { console.warn("[agentic-flow] finishing the reply failed", error); }).then(() => withoutDashes(text)) : withoutDashes(text);
+};
+/** What a domain does once the reply is written (flows/editor-assistant.ts: the ideas that fit the record now). */
+const FINISHES = new Map<string, (run: AgentRun) => Promise<void>>();
+export function registerAgenticFinish(flowId: string, finish: (run: AgentRun) => Promise<void>) { FINISHES.set(flowId, finish); }
 /** The conversation's flow when it ensures a project (GP-342), else null. */
 async function projectFlowOf(run: AgentRun) {
   const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
@@ -638,6 +658,13 @@ async function switchProject(ctx: PlatformAuthContext, parsed: { flowId: string;
 export function projectRender(run: AgentRun, project: { id: string; title: string }) {
   run.renders = run.renders.filter((render) => render.type !== "agentic_flow_project");
   run.renders.push({ type: "agentic_flow_project", project_id: project.id, title: project.title.slice(0, 120) });
+}
+/** A visual editor's flow with nothing else to show: its editor is always there, so there is no widget to open (GP-758). */
+const editorStands = (definition: FlowDefinition) => !!definition.agent?.editor && definition.agent.widgets.length <= 1;
+export async function editorStandsOpen(run: AgentRun) {
+  const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
+  const flow = parsed && run.ctx ? await agenticFlow(run.ctx.orgId, parsed.flowId).catch(() => null) : null;
+  return !!flow && editorStands(flow.definition);
 }
 export const agenticFlowTools: AgentTool[] = [
   {
@@ -784,6 +811,9 @@ export const agenticFlowTools: AgentTool[] = [
       if (kind === "form") return toolError("This flow works on a website form: it opens from Templates › Forms.");
       if (kind === "theme") return toolError("This flow works on a document theme: show the theme's widgets with document_theme_show instead.");
       if (kind === "template") return toolError("This flow works on a document template: show the template's widgets with document_template_show instead.");
+      if (kind === "folder_document") return toolError("This flow works on a document kept in a folder: it opens from Templates › Documents. Use the folder_document_* tools here.");
+      if (kind === "marketing_piece") return toolError("This flow works on a marketing piece: it opens from Templates › Marketing. Use the marketing_* tools here.");
+      if (kind === "presentation") return toolError("This flow works on a presentation: it opens from that presentation's editor.");
       if (kind === "web_page") return toolError("This flow works on a website page: it opens from Templates › Websites or Portal.");
       if (kind === "automation") return toolError("This flow edits one automation: it opens from that automation (the CRM pipeline, or Automations).");
       if (kind === "blast") return toolError("A blast opens from the people it goes to: pick them in the CRM and choose Text or Email.");
@@ -825,8 +855,10 @@ export function closeWidgetRender(run: AgentRun, widget: string) {
   run.renders.push({ type: "agentic_widget", widget, close: true });
 }
 /** `set` (GP-342): the values a widget takes (the report order's property type, scope, expedite), short strings and booleans only. */
+/** The values that are wording, not a choice: a social post's, and a message's in the message editor (comms/message-assistant.ts). */
+const WIDGET_TEXT: Record<string, number> = { social_caption: 5000, social_title: 100, message_text: 20000, message_subject: 998, message_title: 200, message_button: 80 };
 const widgetValues = (set: JsonObject | undefined) => Object.fromEntries(Object.entries(set || {}).filter(([key, value]) => /^[a-z_]{1,40}$/.test(key) && (typeof value === "boolean" || (typeof value === "string" && value.trim()))).slice(0, 8)
-  .map(([key, value]) => [key, typeof value === "string" ? value.trim().slice(0, key === "social_caption" ? 5000 : key === "social_title" ? 100 : 80) : value]));
+  .map(([key, value]) => [key, typeof value === "string" ? value.trim().slice(0, WIDGET_TEXT[key] || 80) : value]));
 export function pushWidgetRender(run: AgentRun, render: { widget: string; open?: boolean; inline?: boolean; title?: string; rows?: JsonObject[]; note?: string; set?: JsonObject }) {
   const earlier = run.renders.findIndex((entry) => entry.type === "agentic_widget" && entry.widget === render.widget);
   if (earlier >= 0) run.renders.splice(earlier, 1);

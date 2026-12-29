@@ -1,7 +1,7 @@
 {
-  "files": 499,
-  "namespaces": 138,
-  "messages": 21893,
+  "files": 505,
+  "namespaces": 139,
+  "messages": 22724,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -459,6 +459,13 @@
       "edits": 2
     },
     {
+      "file": "public/libraries/apps/documents/document-editor.js",
+      "namespace": "documents",
+      "references": 1,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/documents/marketing.js",
       "namespace": "documents",
       "references": 1,
@@ -469,8 +476,8 @@
       "file": "public/libraries/apps/documents/presentation-editor.js",
       "namespace": "documents",
       "references": 0,
-      "candidates": 9,
-      "edits": 5
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/documents/program-panel.js",
@@ -482,16 +489,16 @@
     {
       "file": "public/libraries/apps/documents/project.js",
       "namespace": "documents",
-      "references": 316,
-      "candidates": 101,
-      "edits": 62
+      "references": 261,
+      "candidates": 88,
+      "edits": 54
     },
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 180,
-      "candidates": 7,
-      "edits": 7
+      "references": 162,
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/apps/documents/style-picker.js",
@@ -1182,16 +1189,16 @@
     {
       "file": "public/libraries/apps/settings/comms.js",
       "namespace": "settings",
-      "references": 77,
+      "references": 74,
       "candidates": 0,
       "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1277,
+      "references": 1267,
       "candidates": 57,
-      "edits": 84
+      "edits": 82
     },
     {
       "file": "public/libraries/apps/settings/connections.js",
@@ -1238,16 +1245,23 @@
     {
       "file": "public/libraries/apps/settings/feedback.js",
       "namespace": "settings",
-      "references": 65,
+      "references": 60,
       "candidates": 0,
       "edits": 1
+    },
+    {
+      "file": "public/libraries/apps/settings/form-editor.js",
+      "namespace": "settings",
+      "references": 0,
+      "candidates": 2,
+      "edits": 2
     },
     {
       "file": "public/libraries/apps/settings/forms.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 119,
-      "edits": 59
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/live_chat.js",
@@ -1330,8 +1344,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1179,
-      "edits": 1179
+      "candidates": 1177,
+      "edits": 1177
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -1413,7 +1427,7 @@
     {
       "file": "public/libraries/apps/web-editor/app.js",
       "namespace": "web-editor",
-      "references": 195,
+      "references": 33,
       "candidates": 0,
       "edits": 0
     },
@@ -1497,9 +1511,9 @@
     {
       "file": "public/libraries/brand-kit/brand-kit.js",
       "namespace": "brand-kit",
-      "references": 20,
-      "candidates": 9,
-      "edits": 3
+      "references": 3,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/calls-api/calls-api.js",
@@ -1838,13 +1852,6 @@
       "edits": 0
     },
     {
-      "file": "public/libraries/doc-agent/doc-agent.js",
-      "namespace": "doc-agent",
-      "references": 5,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
       "file": "public/libraries/doc-agent-live/doc-agent-live.js",
       "namespace": "doc-agent-live",
       "references": 0,
@@ -1852,9 +1859,16 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/doc-editor/document-values.js",
+      "namespace": "doc-editor",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/doc-editor/firstmate-doc-editor.js",
       "namespace": "doc-editor",
-      "references": 455,
+      "references": 472,
       "candidates": 7,
       "edits": 4
     },
@@ -1939,8 +1953,8 @@
       "file": "public/libraries/doc-present/firstmate-presentation-editor.js",
       "namespace": "doc-present",
       "references": 0,
-      "candidates": 64,
-      "edits": 39
+      "candidates": 57,
+      "edits": 35
     },
     {
       "file": "public/libraries/doc-present/templates/roofing-presentation.js",
@@ -1987,7 +2001,21 @@
     {
       "file": "public/libraries/doc-workflow/firstmate-workflow-editor.js",
       "namespace": "doc-workflow",
-      "references": 117,
+      "references": 111,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/doc-workflow/workflow-graph.js",
+      "namespace": "doc-workflow",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/doc-workflow/workflow-map.js",
+      "namespace": "doc-workflow",
+      "references": 0,
       "candidates": 0,
       "edits": 0
     },
@@ -2226,8 +2254,8 @@
       "file": "public/libraries/flows/flow-editor.js",
       "namespace": "flows",
       "references": 0,
-      "candidates": 5,
-      "edits": 5
+      "candidates": 3,
+      "edits": 3
     },
     {
       "file": "public/libraries/flows/flow-player.js",
@@ -2237,11 +2265,11 @@
       "edits": 0
     },
     {
-      "file": "public/libraries/flows/flow-script-editor.js",
+      "file": "public/libraries/flows/form-as-flow.js",
       "namespace": "flows",
       "references": 0,
-      "candidates": 3,
-      "edits": 3
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/flows/launch.js",
@@ -2610,6 +2638,20 @@
     {
       "file": "public/libraries/materials-api/materials-api.js",
       "namespace": "materials-api",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/message-editor/message-editor.js",
+      "namespace": "message-editor",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/message-editor/message-format.js",
+      "namespace": "message-editor",
       "references": 0,
       "candidates": 0,
       "edits": 0
@@ -3031,7 +3073,7 @@
       "file": "public/libraries/platform-widgets/forms-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
-      "candidates": 22,
+      "candidates": 19,
       "edits": 6
     },
     {
@@ -3394,7 +3436,7 @@
     {
       "file": "public/libraries/visual-editor/firstmate-visual-editor.js",
       "namespace": "visual-editor",
-      "references": 152,
+      "references": 154,
       "candidates": 3,
       "edits": 3
     },

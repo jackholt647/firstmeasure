@@ -9,7 +9,7 @@ import { FMDocModel } from "../schemas.js";
 import { validateModuleDefinition, validateModuleView, type ModuleDefinition } from "./schemas.js";
 import { presentationSpecSchema, workflowCompletionSchema, type PresentationAudience, type PresentationSpec } from "./presentation-schema.js";
 import { applyVariantChoices, lockChoices, normalizeChoices, offeredChoices, publicRow, selectionChoice, variantChoice, type ScopeChoices } from "./presentation-choices.js";
-import { getRecord, saveRecord, records, MODULES, VERSIONS, INSTANCES, EXECUTIONS } from "./storage.js";
+import { getRecord, saveRecord, records, moduleRow, MODULES, VERSIONS, INSTANCES, EXECUTIONS } from "./storage.js";
 import { runModuleCode } from "./runtime.js";
 import { getModuleExports, publishModule, storeModuleVersion, type ModuleInstance } from "./service.js";
 import { createPublicLink, resolvePublicLink, revokePublicLink } from "../../public-links/service.js";
@@ -269,7 +269,7 @@ async function save(organizationId: string, instance: ModuleInstance, patch: Jso
 
 export async function listPresentationModules(ctx: PublicationContext) {
   await allowed(ctx, undefined, "read");
-  return (await records(ctx.organizationId, MODULES)).filter(module => module.kind === "presentation");
+  return (await records(ctx.organizationId, MODULES)).filter(module => module.kind === "presentation").map(moduleRow);
 }
 /** The standard contract for presenting a priced scope: document param names in, priced rows and offers out. */
 export function scopePresentationDefinition(input: { name: string; layout: JsonObject; tags?: string[]; source?: string; customerContract?: "review" | "direct"; contract?: JsonObject; inputs?: Record<string, { schema: JsonObject; audience?: PresentationAudience[]; label?: string; contract_param?: string }> }) {
@@ -325,7 +325,8 @@ export async function ensurePresentationPreset(organizationId: string, deck: Pre
   const current = await presentationPresetRecord(organizationId, deck.id);
   const stamp = { kind: "presentation_deck", id: deck.id, revision: deck.revision, sha256: deck.sha256 };
   const state = presentationPresetState(current, deck);
-  if (current && !options.reset && state !== "behind") {
+  // Changes somebody has started (presentation-editing.ts) are theirs: a newer library deck does not replace them.
+  if (current && !options.reset && (state !== "behind" || current.draft)) {
     // A copy the code seed published at its last revision is stamped, not republished.
     if (state === "library" && !text(object(current.library).sha256)) {
       const { id: _id, revision: _revision, ...record } = current;

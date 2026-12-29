@@ -162,10 +162,11 @@
     return out;
   };
 
-  /** The payload, for the company the showing page names. options: { organization, style, settings, tabs }. */
+  /** The payload, for the company the showing page names. options: { organization, style, settings, tabs }. A tab of kind
+   *  'page' is one of the company's own pages: only its tab is drawn, the page editor draws the page beneath it. */
   function payload(options = {}){
     const tabs = (Array.isArray(options.tabs) && options.tabs.length ? options.tabs : DEFAULT_TABS)
-      .map((tab, index) => ({ id: String(tab.id), kind: 'system', label: String(tab.label || tab.id), icon: String(tab.icon || ''), order: (index + 1) * 10,
+      .map((tab, index) => ({ id: String(tab.id), kind: tab.kind === 'page' ? 'page' : 'system', label: String(tab.label || tab.id), icon: String(tab.icon || ''), order: (index + 1) * 10,
         ...(tab.id === 'documents' ? { source: { type: 'document_group', group_id: 'documents' } } : {}) }));
     const settings = merge(SETTINGS, options.settings);
     const project = { id: 'sample_project', display_name: CUSTOMER, title: PROJECT, project_title: PROJECT, name: PROJECT, address: ADDRESS, summary: 'Roof replacement with new gutters' };

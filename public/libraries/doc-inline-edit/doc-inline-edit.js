@@ -29,6 +29,16 @@
  *   }) -> { destroy() }
  *
  * The host's page must be inside `host` ([data-viewer-stage], or host itself).
+ *
+ * In the full document editor (apps/documents/document-editor.js, GP-751) only the typing of a value is this file's:
+ * the words and the layout around it are the editor's own.
+ *
+ *   FMDocInlineEdit.attachValues(host, {
+ *     valueAt(element), elementOf(value),  // doc-editor/document-values.js: what is under a value, and the same after a redraw
+ *     write({ path, text, parsed }),       // saved by the host
+ *     label(binding), source(binding),     // its name; where a value that is not typed here comes from
+ *     opens(event)                         // whether this click types (one click in Doc, two in Visual)
+ *   }) -> { open(element), close(save), get value(), destroy() }
  */
 (function (root, factory) {
   const api = factory(root);
@@ -67,6 +77,17 @@
 .fmie-note.error{background:#b42318}
 .fmie-tip{position:fixed;z-index:2147483600;max-width:280px;padding:8px 10px;border-radius:8px;background:#1f2733;color:#fff;font:500 12.5px/1.4 inherit;box-shadow:0 8px 24px rgba(15,23,42,.3);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.fmie-note,.fmie-on [data-fmie-text]{transition:none}}
+.fmie-values.fmie-values.fmie-values [data-binding-kind]{border-radius:3px;box-shadow:none;cursor:default}
+.fmie-values.fmie-values.fmie-values [data-binding-kind=input]{cursor:text;box-shadow:0 1px 0 0 color-mix(in srgb,var(--fmde-accent,#2563eb) 40%,transparent);transition:background-color .12s,box-shadow .12s}
+.fmie-values.fmie-values.fmie-values [data-binding-kind=input]:hover{background:color-mix(in srgb,var(--fmde-accent,#2563eb) 14%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--fmde-accent,#2563eb) 14%,transparent)}
+.fmie-values .fmde-mode-preview [data-binding-kind=input]{box-shadow:none}
+.fmie-values [data-binding-kind=input][data-blank]{opacity:.5}
+.fmie-values .fmie-under{visibility:hidden}
+.fmie-field{position:fixed;z-index:2147483000;box-sizing:border-box;margin:0;padding:0 4px;border:0;border-radius:3px;outline:2px solid var(--fmie-accent,#2563eb);resize:none;overflow:hidden;box-shadow:0 6px 20px rgba(15,23,42,.16);animation:fmie-field .12s ease-out}
+.fmie-field[aria-invalid=true]{outline-color:#d92d20}
+.fmie-measure{position:fixed;left:-9999px;top:0;visibility:hidden;white-space:pre}
+@keyframes fmie-field{from{box-shadow:0 0 0 rgba(15,23,42,0);opacity:.6}}
+@media (prefers-reduced-motion:reduce){.fmie-field{animation:none}.fmie-values [data-binding-kind=input]{transition:none}}
 `;
 
   function ensureStyle(doc) {
@@ -583,5 +604,198 @@
     };
   }
 
-  return { attach, readBlocks, comparableBlocks, photoTarget, photoOverrides, paramsPatch };
+  /**
+   * Values typed over where they show, on a page something else draws and edits: a field laid exactly over the value,
+   * so nothing of the page moves and the editor under it never sees the typing. Enter or leaving saves, Escape puts it
+   * back, Tab goes on to the next value.
+   */
+  function attachValues(host, options) {
+    const doc = host.ownerDocument || root.document, win = doc.defaultView || root, opts = options;
+    ensureStyle(doc);
+    host.classList.add("fmie-values");
+    let open = null, tip = null, tipTimer = 0;
+    const INPUT = '[data-binding-kind="input"]';
+    /** The value under the pointer, the editor's own layers over the page (Visual) looked through. */
+    function spanAt(event) {
+      const target = event.target instanceof win.Element ? event.target : null, own = target && target.closest("[data-binding-kind]");
+      if (own || !target || event.type === "pointerover" || !target.closest(".fmdoc-page")) return own;
+      return doc.elementsFromPoint(event.clientX, event.clientY).map((el) => el.closest("[data-binding-kind]")).find((el) => el && host.contains(el)) || null;
+    }
+    /** The colour the page has under a value: the nearest solid one around it. */
+    function paper(el) {
+      for (let at = el.parentElement; at && at !== doc.documentElement; at = at.parentElement) {
+        const color = win.getComputedStyle(at).backgroundColor, alpha = /^rgba\(|\//.test(color) ? parseFloat(color.split(/[,/]/).pop()) : 1;
+        if (color && color !== "transparent" && alpha === 1) return color;
+      }
+      return "#fff";
+    }
+    const hideTip = () => { clearTimeout(tipTimer); if (tip) { tip.remove(); tip = null; } };
+    function showTip(box, words) {
+      hideTip();
+      tip = doc.createElement("div");
+      tip.className = "fmie-tip"; tip.setAttribute("role", "status"); tip.textContent = words;
+      doc.body.appendChild(tip);
+      tip.style.left = Math.max(8, Math.min(win.innerWidth - tip.offsetWidth - 8, box.left + box.width / 2 - tip.offsetWidth / 2)) + "px";
+      tip.style.top = (box.bottom + 8 + tip.offsetHeight > win.innerHeight ? box.top - tip.offsetHeight - 8 : box.bottom + 8) + "px";
+      tipTimer = setTimeout(hideTip, 3200);
+    }
+    /** Where the value is now: the page may have scrolled, zoomed or been drawn again under the field. */
+    function place() {
+      if (!open) return;
+      const span = open.span.isConnected ? open.span : opts.elementOf(open.value);
+      // Mid-way through being drawn again; one that does not come back is not on the page any more.
+      if (!span) { const mine = open; mine.lost ||= setTimeout(() => { mine.lost = 0; if (open === mine && !mine.span.isConnected && !opts.elementOf(mine.value)) close(true); }, 800); return; }
+      if (span !== open.span) {
+        open.span = span; span.classList.add("fmie-under");
+        // What it is may follow from the value typed before it.
+        const now = opts.valueAt(span);
+        if (now && now.binding.path === open.binding.path && open.field.value === open.initial) {
+          const words = model().boundInputText(now.binding);
+          if (words !== open.initial) { open.initial = open.field.value = words; if (open.field.type !== "date" && doc.activeElement === open.field) open.field.select(); }
+          open.binding = now.binding;
+        }
+      }
+      const box = span.getBoundingClientRect(), page = span.closest(".fmdoc-page"), scale = page && page.offsetWidth ? page.getBoundingClientRect().width / page.offsetWidth : 1;
+      const style = win.getComputedStyle(span), block = win.getComputedStyle(span.closest("[data-block-id]") || span), field = open.field;
+      const size = Math.max(open.touch ? 16 : 0, parseFloat(style.fontSize) * scale);
+      Object.assign(field.style, { fontFamily: style.fontFamily, fontSize: size + "px", fontWeight: style.fontWeight, fontStyle: style.fontStyle, lineHeight: open.long ? "1.35" : "normal", color: style.color });
+      const align = /right|end/.test(block.textAlign) ? "right" : /center/.test(block.textAlign) ? "center" : "left";
+      field.style.textAlign = align;
+      const edge = 8, room = win.innerWidth - edge * 2;
+      if (open.long) {
+        const around = (span.closest("[data-node-id]") || span).getBoundingClientRect(), width = Math.min(room, Math.max(180, around.width + 8));
+        field.style.width = width + "px"; field.style.height = "0";
+        field.style.height = Math.min(win.innerHeight * 0.6, field.scrollHeight + 2) + "px";
+        field.style.left = Math.max(edge, Math.min(around.left - 4, win.innerWidth - width - edge)) + "px";
+        field.style.top = Math.max(edge, box.top - 1) + "px";
+        return;
+      }
+      open.measure.style.font = `${style.fontStyle} ${style.fontWeight} ${size}px ${style.fontFamily}`;
+      open.measure.textContent = field.value || field.placeholder || " ";
+      const least = field.type === "date" ? size * 8.5 : 44, width = Math.min(room, Math.max(least, box.width + 8, open.measure.offsetWidth + 14)), height = Math.max(box.height + 2, size * 1.35);
+      const left = align === "right" ? box.right + 4 - width : align === "center" ? box.left + box.width / 2 - width / 2 : box.left - 4;
+      Object.assign(field.style, { width: width + "px", height: height + "px", left: Math.max(edge, Math.min(left, win.innerWidth - width - edge)) + "px", top: box.top + box.height / 2 - height / 2 + "px" });
+    }
+    function start(span, touch) {
+      const value = opts.valueAt(span);
+      if (!value || value.binding.kind !== "input") return false;
+      close(true); hideTip();
+      const binding = value.binding, initial = model().boundInputText(binding);
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(initial) || (!initial && /(^|_)(date|due_on|valid_until)$|^date/.test(String(binding.path).split(".").pop()));
+      const long = !day && typeof binding.value !== "number" && (initial.length > 48 || /\n/.test(initial) || span.getClientRects().length > 1);
+      const field = doc.createElement(long ? "textarea" : "input");
+      if (!long) field.type = day ? "date" : "text";
+      field.className = "fmie-field";
+      const name = opts.label(binding) || t("ie_value", "Value");
+      field.setAttribute("aria-label", name);
+      field.placeholder = name; field.value = initial;
+      field.autocomplete = "off"; if (typeof binding.value === "number" || binding.format === "currency") field.inputMode = "decimal";
+      field.style.background = paper(span);
+      const accent = win.getComputedStyle(span).getPropertyValue("--fmde-accent").trim();
+      if (accent) field.style.setProperty("--fmie-accent", accent);
+      const measure = doc.createElement("span");
+      measure.className = "fmie-measure";
+      doc.body.append(measure, field);
+      open = { span, value, binding, initial, field, measure, long, touch, watch: new win.MutationObserver(follow) };
+      open.watch.observe(host, { childList: true, subtree: true });
+      span.classList.add("fmie-under");
+      place();
+      field.focus({ preventScroll: true });
+      if (!day) field.select();
+      field.addEventListener("input", () => { field.removeAttribute("aria-invalid"); hideTip(); place(); });
+      field.addEventListener("blur", () => { const mine = open; setTimeout(() => { if (open && open === mine && doc.activeElement !== field) close(true); }, 0); });
+      return true;
+    }
+    /** Ends the typing; false when what was typed is not a number and one is needed (the field stays, unless it was left). */
+    function close(save, stay) {
+      const mine = open;
+      if (!mine) return true;
+      const words = mine.long ? mine.field.value.trim() : mine.field.value.replace(/\s+/g, " ").trim(), changed = save && words !== mine.initial.trim();
+      const parsed = changed ? model().parseBoundInput(words, mine.binding) : null;
+      if (parsed && !parsed.ok) {
+        const box = mine.field.getBoundingClientRect();
+        mine.field.setAttribute("aria-invalid", "true");
+        showTip(box, t("ie_number_expected", "Type a number."));
+        if (stay) return false;
+      }
+      open = null;
+      mine.watch.disconnect(); clearTimeout(mine.lost);
+      mine.field.remove(); mine.measure.remove();
+      if (mine.span.isConnected) mine.span.classList.remove("fmie-under");
+      if (parsed && parsed.ok) opts.write({ path: mine.binding.path, text: words, parsed: parsed.value });
+      return true;
+    }
+    function next(from, back, tries = 20) {
+      const all = [...host.querySelectorAll(INPUT)].filter((span) => !span.hasAttribute("data-fmdoc-token-tail") && span.getClientRects().length);
+      const at = all.findIndex((span) => { const value = opts.valueAt(span); return value && value.node_id === from.node_id && value.block_id === from.block_id && value.nth === from.nth; });
+      // The page is being drawn with what was just typed: the value is on it again in a moment.
+      if (at === -1 && tries) { win.requestAnimationFrame(() => { if (!open) next(from, back, tries - 1); }); return; }
+      const span = at === -1 ? null : all[at + (back ? -1 : 1)];
+      if (span) { span.scrollIntoView({ block: "nearest", inline: "nearest" }); start(span); }
+    }
+    let press = null;
+    const onDown = (event) => {
+      if (open && event.target !== open.field) close(true);
+      const span = spanAt(event);
+      hideTip(); press = null;
+      if (!span || event.button || !span.matches(INPUT) || !opts.opens(event)) return;
+      press = { x: event.clientX, y: event.clientY, touch: event.pointerType === "touch" };
+      // A finger may be starting to scroll or pinch: only the tap is taken.
+      if (!press.touch) event.stopPropagation();
+    };
+    const mute = (event) => { if (press && !press.touch) { event.preventDefault(); event.stopPropagation(); } };
+    const onClick = (event) => {
+      const from = press, span = spanAt(event);
+      if (event.type === "click") press = null;
+      if (!span || !opts.opens(event)) return;
+      const kind = span.getAttribute("data-binding-kind");
+      if (kind === "input") {
+        if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 6) return;
+        event.preventDefault(); event.stopPropagation();
+        start(span, !!(from && from.touch));
+        return;
+      }
+      const why = whyNot(span);
+      if (why) showTip(span.getBoundingClientRect(), why);
+    };
+    function whyNot(span) {
+      const value = opts.valueAt(span), kind = value && value.binding.kind;
+      if (kind === "derived" || kind === "calculated" || kind === "output") return t("ie_worked_out", "Worked out from the lines and prices. Change those and it follows.");
+      return kind === "upstream" ? opts.source(value.binding) || "" : "";
+    }
+    const onOver = (event) => {
+      const span = spanAt(event);
+      if (!span || span.hasAttribute("data-fmie-named")) return;
+      const value = opts.valueAt(span);
+      if (!value) return;
+      span.setAttribute("data-fmie-named", "");
+      const words = value.binding.kind === "input" ? opts.label(value.binding) : whyNot(span);
+      if (words) span.title = words;
+    };
+    // In window capture: the portal's windows close on Escape from the document's (GP-22), and the editor has keys of its own.
+    const onKey = (event) => {
+      if (!open || event.target !== open.field) return;
+      event.stopImmediatePropagation();
+      if (event.isComposing) return;
+      if (event.key === "Escape") { event.preventDefault(); close(false); }
+      else if (event.key === "Enter" && !(open.long && event.shiftKey)) { event.preventDefault(); close(true, true); }
+      else if (event.key === "Tab") { event.preventDefault(); const from = open.value; if (close(true, true)) next(from, event.shiftKey); }
+    };
+    let frame = 0;
+    function follow(event) { if (event && event.type) hideTip(); if (open && !frame) frame = win.requestAnimationFrame(() => { frame = 0; place(); }); }
+    const on = [[host, "pointerdown", onDown], [host, "mousedown", mute], [host, "pointerup", mute], [host, "mouseup", mute], [host, "click", onClick], [host, "dblclick", onClick], [host, "pointerover", onOver], [win, "keydown", onKey], [win, "scroll", follow], [win, "resize", follow]];
+    for (const [target, type, fn] of on) target.addEventListener(type, fn, true);
+    return {
+      /** Whether this click or tap is on a value that is typed over here. */
+      takes(event) { const span = spanAt(event); return !!span && span.matches(INPUT) && !!opts.opens(event); },
+      open: (span) => start(span), close, place, get value() { return open ? open.value : null; },
+      destroy() {
+        close(true); hideTip(); win.cancelAnimationFrame(frame);
+        for (const [target, type, fn] of on) target.removeEventListener(type, fn, true);
+        host.classList.remove("fmie-values");
+      }
+    };
+  }
+
+  return { attachValues, attach, readBlocks, comparableBlocks, photoTarget, photoOverrides, paramsPatch };
 });
