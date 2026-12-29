@@ -50,6 +50,15 @@ test("store transactions lock by organization on PostgreSQL", { skip: !url }, as
       first.release(); await first.done;
     });
 
+    await t.test("asking for a column that is there waits for nobody", async () => {
+      const { ensureSqlColumn } = await import("../platform/sql_store.js");
+      await ensureSqlColumn(store, "lock_test_counters", "note", "TEXT NOT NULL DEFAULT ''");
+      const reader = hold("org-a", () => store.prepare("SELECT note FROM lock_test_counters").all());
+      await reader.entered; await pause(100);
+      assert.equal(await Promise.race([ensureSqlColumn(store, "lock_test_counters", "note", "TEXT NOT NULL DEFAULT ''").then(() => "done"), pause(1_500).then(() => "waiting")]), "done");
+      reader.release(); await reader.done;
+    });
+
     await t.test("writers of one organization still take turns", async () => {
       const first = hold("org-a");
       await first.entered;

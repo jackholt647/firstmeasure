@@ -14,7 +14,7 @@ import { backendImplementationDigest } from "../platform/publication/implementat
 import type { JsonObject } from "../platform/storage.js";
 import { env } from "../src/config/env.js";
 import { branchScope, canManageBranches } from "../workforce/branch-scope.js";
-import { billProject, createBill, createBillSchema, createVendor, createVendorSchema, listBills, listVendors, payBill, payBillSchema, readBill, takeBackBillPayment, updateBill, updateBillSchema, voidBill } from "./bills.js";
+import { billProject, createBill, createBillSchema, createVendor, createVendorSchema, findVendors, listBills, payBill, payBillSchema, readBill, takeBackBillPayment, updateBill, updateBillSchema, voidBill } from "./bills.js";
 import { applyPayment, applyPaymentSchema, readScheduled, recordPayment, recordPaymentSchema, updateInvoice, updateInvoiceSchema, updateScheduled, updateScheduledSchema, voidRecordedPayment } from "./corrections.js";
 import { applyCredit, createCredit, listCredits, readCredit, voidCredit } from "./credits.js";
 import { createExpense, createExpenseSchema, readExpense, updateExpense, updateExpenseSchema, voidExpense } from "./expense_records.js";
@@ -146,8 +146,8 @@ export function registerReceivablesPublication() {
     run: async (auth, input) => ({ report: await salesTaxReport(auth.orgId, input, sees(auth)) }) });
 
   publish({ id: "vendors.list", effect: "read", permission: "view_financials", bills: true, input: z.object({ q: z.string().trim().max(200).optional() }).strict(),
-    description: "The companies bills come from (the same suppliers Materials uses), by name or email.",
-    run: async (auth, input) => { const vendors = await listVendors(auth.orgId, input.q); return { vendors, count: vendors.length }; } });
+    description: "The companies bills and expenses come from, by name or email, the ones used last first: the suppliers Materials uses, and names typed on a cost before (id is empty: give {name}).",
+    run: async (auth, input) => { const vendors = await findVendors(auth.orgId, input.q, (branchId) => seesBranch(auth, branchId)); return { vendors, count: vendors.length }; } });
   publish({ id: "vendor.create", effect: "write", permission: "manage_project_billing", bills: true, input: createVendorSchema,
     description: "Adds a vendor to the company's suppliers. One with that name already there is answered instead.", run: (auth, input) => createVendor(auth.orgId, input) });
   publish({ id: "bills.list", effect: "read", permission: "view_financials", bills: true, input: billsQuery.strict(),

@@ -46,6 +46,7 @@
     /** What is wrong with the whole of it. */
     function problem(text = ''){
       let line = host.querySelector(':scope > .fmo-problem');
+      if (core.sayInForm(host, text)) text = '';
       if (!text) { line?.remove(); return; }
       if (!line) { line = document.createElement('div'); line.className = 'fmf-warn fmo-problem fms-enter'; line.setAttribute('role', 'alert'); host.appendChild(line); }
       line.innerHTML = `${ui.icon('fa-triangle-exclamation')}<span>${esc(text)}</span>`;

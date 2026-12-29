@@ -231,7 +231,7 @@ run('Remind all: a tick each, what failed stays, nothing is sent twice', { route
   await submit(page).getByText('Remind 1 \u00b7 $3,180.00').click();
   await page.waitForFunction(() => document.querySelector('[data-submit]')?.disabled === false);
   const sent = writes(data, 'POST payments:invoices/remind');
-  assert.deepEqual(sent.map((call) => call.body.invoice_ids), [['inv_1042', 'inv_1048'], ['inv_1048']]);
+  assert.deepEqual(sent.map((call) => call.body.invoice_ids), [['inv_1042'], ['inv_1048'], ['inv_1048']]);
   assert.equal(sent[0].body.request_id, sent[1].body.request_id);
 });
 
@@ -242,7 +242,8 @@ run('Remind all with two hundred', { route:{ financeNew:'remind', financeList:'o
   await panel(page).locator('[data-all]').check();
   await submit(page).click();
   await submit(page).getByText('Done').waitFor();
-  assert.deepEqual(writes(data, 'POST payments:invoices/remind').map((call) => call.body.invoice_ids.length), [50, 50, 50, 50, 2]);
+  const asked = writes(data, 'POST payments:invoices/remind');
+  assert.deepEqual([asked.length, new Set(asked.flatMap((call) => call.body.invoice_ids)).size], [202, 202], 'each once');
   await submit(page).click();
   await panel(page).waitFor({ state:'detached' });
 });

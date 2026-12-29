@@ -57,7 +57,7 @@
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch (_) {}
     if (!response.ok || data?.ok === false) {
-      const error = new Error(clean(data?.message || data?.error) || `Financials API request failed (${response.status})`);
+      const error = new Error(clean(data?.message || data?.error) || (window.PlatformLanguage?.text?.('shared', 'server_no_answer', 'FirstMate did not answer. Try again in a moment.') ?? 'FirstMate did not answer. Try again in a moment.'));
       error.status = response.status;
       error.code = clean(data?.error);
       error.data = data;
