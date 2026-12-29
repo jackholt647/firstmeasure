@@ -501,6 +501,21 @@ export async function listPayrollProjectAccruals(orgId: string, options: JsonObj
   });
 }
 
+/**
+ * What payroll adds to jobs, by project, kind and day, summed in the database: earned (`accrued`) and still expected
+ * (`projected`). The money figures are built on this (financials/facts.ts).
+ */
+export async function listPayrollProjectCosts(orgId: string, projectId = "") {
+  const rows = await getPayrollDatabase().prepare(`SELECT project_id, kind, subgroup, state,
+      substr(COALESCE(NULLIF(completed_at,''), NULLIF(worked_at,''), eligible_at), 1, 10) AS day, SUM(amount_cents) AS amount_cents
+    FROM payroll_ledger_entries WHERE organization_id=? AND state IN ('accrued','projected') AND ${projectId ? "project_id=?" : "project_id<>''"}
+    GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`).all(orgId, ...(projectId ? [projectId] : []));
+  return rows.map((value) => {
+    const row = asObject(value);
+    return { project_id: cleanText(row.project_id), kind: cleanText(row.kind), subgroup: cleanText(row.subgroup), state: cleanText(row.state), day: cleanText(row.day), amount_cents: Number(row.amount_cents || 0) };
+  });
+}
+
 function normalizedEarningsPayees(payees: PayrollPayeeRef[]) {
   const seen = new Set<string>();
   return payees.map((payee) => ({

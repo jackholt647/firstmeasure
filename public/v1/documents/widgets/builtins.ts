@@ -258,59 +258,38 @@ registerDocumentWidgetResolver("doc.money_metrics", async (ctx, config) => {
     .filter((item) => cleanText(item.kind) === "change_order" && cleanText(item.status) !== "void")
     .reduce((sum, item) => sum + Math.max(0, roundCents(item.amount_cents)), 0);
   const revenue = roundCents(summary.projected_revenue_cents);
-  const forecastProfit = roundCents(summary.forecast_profit_cents);
+  const margin = summary.margin == null ? null : Number(summary.margin);
   const metrics = [
     { key: "contract_value", label: "Contract Value", amount_cents: revenue },
     { key: "change_orders", label: "Change Orders", amount_cents: changeOrderCents },
     { key: "collected", label: "Collected", amount_cents: roundCents(summary.total_collected_cents) },
     { key: "balance", label: "Balance Remaining", amount_cents: roundCents(summary.total_remaining_cents) },
-    { key: "cost_forecast", label: "Cost Forecast", amount_cents: roundCents(summary.forecast_expenses_cents) },
-    { key: "expenses_to_date", label: "Expenses To Date", amount_cents: roundCents(summary.expenses_to_date_cents) },
-    { key: "forecast_profit", label: "Forecast Profit", amount_cents: forecastProfit },
-    { key: "profit_to_date", label: "Profit To Date", amount_cents: roundCents(summary.profit_to_date_cents) }
-  ];
+    { key: "cost_forecast", label: "Cost Forecast", amount_cents: summary.forecast_expenses_cents },
+    { key: "expenses_to_date", label: "Expenses To Date", amount_cents: summary.expenses_to_date_cents },
+    { key: "forecast_profit", label: "Forecast Profit", amount_cents: summary.forecast_profit_cents },
+    { key: "profit_to_date", label: "Profit To Date", amount_cents: summary.profit_to_date_cents }
+    // A cost nobody entered is not $0, and neither is the profit it would leave.
+  ].filter((metric) => metric.amount_cents != null);
   const requested = asArray(config.keys).map(cleanText).filter(Boolean);
   return {
     metrics: requested.length ? metrics.filter((metric) => requested.includes(metric.key)) : metrics,
-    margin_bps: revenue > 0 ? Math.round(forecastProfit * 10_000 / revenue) : 0,
+    ...(margin == null ? {} : { margin_bps: Math.round(margin * 10_000) }),
     currency: "USD",
     generated_at: new Date().toISOString()
   };
 }, { title: "Money metrics", category: "reports" });
 
+// What the job costs by kind, from the calculation behind every other screen: the same costs the profit above it is made of.
 registerDocumentWidgetResolver("doc.expense_breakdown", async (ctx, config) => {
-  const projectId = cleanText(ctx.document.project_id || asObject(ctx.project).id);
-  if (!projectId) return null;
-  let summary: JsonObject;
-  try {
-    const { projectExpenseSummary } = await import("../../payments/expenses.js");
-    summary = asObject(await projectExpenseSummary(ctx.organizationId, projectId));
-  } catch {
-    return null;
-  }
-  const groups = asArray(summary.groups).map(asObject);
-  const rows = groups.map((group) => {
-    const types = [...new Set(asArray(group.targets).map(asObject).map((target) => cleanText(target.resource_type)).filter(Boolean))];
-    return {
-      title: cleanText(group.title || "Expense"),
-      resource_type: types.length === 1 ? types[0] : (types.length ? "mixed" : "other"),
-      projected_cents: roundCents(group.projected_cents),
-      actual_cents: group.actual_cents == null ? null : roundCents(group.actual_cents),
-      current_cents: roundCents(group.current_cents),
-      variance_cents: roundCents(group.current_cents) - roundCents(group.projected_cents),
-      system_managed: group.system_managed === true
-    };
-  }).filter((row) => row.projected_cents > 0 || (row.actual_cents ?? 0) > 0 || row.current_cents > 0);
-  const totals = asObject(summary.totals);
+  const summary = await reportMoneySummary(ctx);
+  if (!summary) return null;
+  const rows = summary.costs.map((cost) => ({
+    title: cost.label, resource_type: cost.key, projected_cents: cost.planned_cents, actual_cents: cost.actual_cents, current_cents: cost.expected_cents,
+    variance_cents: cost.expected_cents - cost.planned_cents, system_managed: cost.key === "commission"
+  }));
   return {
     rows: config.include_system === false ? rows.filter((row) => !row.system_managed) : rows,
-    by_resource: asObject(summary.by_resource),
-    totals: {
-      projected_cents: roundCents(totals.projected_cents),
-      actual_cents: roundCents(totals.actual_cents),
-      current_cents: roundCents(totals.current_cents),
-      variance_cents: roundCents(totals.variance_cents)
-    },
+    totals: { projected_cents: summary.projected_expenses_cents, actual_cents: summary.expenses_to_date_cents, current_cents: summary.forecast_expenses_cents, variance_cents: summary.expense_variance_cents },
     currency: "USD"
   };
 }, { title: "Expense breakdown", category: "reports" });

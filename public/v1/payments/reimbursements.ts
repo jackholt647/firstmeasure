@@ -26,6 +26,11 @@ function canRequest(ctx: PlatformAuthContext) {
   return permissions["crew.reimbursements.request"] === true || (permissions["crew.reimbursements.request"] !== false && permissions["*"] === true);
 }
 
+/** Whether this person decides requests to be paid back: the feature is on and they manage projects, payroll or the company. */
+export async function reimbursementsManagedBy(ctx: PlatformAuthContext) {
+  return canManage(ctx) && await isCapabilityEnabled(ctx.orgId, "crew.reimbursements");
+}
+
 async function requireFeature(orgId: string) {
   if (!await isCapabilityEnabled(orgId, "crew.reimbursements")) {
     throw forbidden("reimbursements_disabled", "Employee reimbursement requests are not enabled for this organization.");

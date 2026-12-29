@@ -60,9 +60,9 @@ import { queryListedDocuments, type DocumentListPage, type DocumentListQuery } f
 import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 
 export type JsonObject = Record<string, unknown>;
-export type PlatformCollection = "forms" | "form_submissions" | "form_activity" | "organization_feed_settings" | "organization_departments" | "communication_payloads" | "materials_calculus_ledgers" | "document_tags" | "resource_custom_fields" | "organization_custom_fields" | "notification_devices" | "publication_executions" | "project_datasets" | "project_dataset_revisions" | "document_modules" | "document_module_versions" | "document_module_instances" | "document_module_executions" | "publication_bindings" | "publication_snapshots" | "users" | "projects" | "customers" | "branch" | "notifications" | "attention_banners" | "action_items" | "activity" | "customer_portals" | "public_links" | "calendar_events" | "onboarding_events" | "proposals" | "proposal_snapshots" | "proposal_events" | "material_resource_types" | "material_suppliers" | "labor_pay_sheets" | "labor_commitments" | "labor_completions" | "project_closeouts" | "labor_delivery_settings" | "assignee_units" | "assignee_scheduling_settings" | "assignee_capabilities" | "material_supplier_locations" | "material_lists" | "material_list_versions" | "material_orders" | "material_deliveries" | "material_events" | "material_purchase_order_sequences" | "appointment_bookings" | "recurrence_series" | "recurrence_occurrences" | "payment_schedules" | "payment_obligations" | "payment_transactions" | "payment_allocations" | "payment_intents" | "payment_payables" | "payment_disbursements" | "payment_ledger_events" | "payment_events" | "payment_expense_items" | "payment_expense_overrides" | "payment_receipts" | "payment_invoices" | "payment_merchant_config" | "payment_provider_events" | "payment_provider_mock" | "payment_payouts" | "payment_disputes" | "payment_saved_methods" | "payment_autopay" | "payment_checkouts" | "feedback_requests" | "document_templates" | "document_template_versions" | "documents" | "document_snapshots" | "document_events" | "document_themes" | "document_theme_versions" | "document_widgets" | "document_widget_versions" | "document_branding_versions" | "document_thumbnails" | "document_workflows" | "document_workflow_versions" | "document_folders" | "document_folder_items" | "document_folder_item_versions" | "contact_imports" | "websites" | "website_pages" | "website_page_versions" | "website_events" | "domain_quotes" | "domain_registrations" | "domain_events" | "domain_checkouts" | "project_document_markup" | "project_document_folders" | "invoice_flow_drafts";
+export type PlatformCollection = "forms" | "form_submissions" | "form_activity" | "organization_feed_settings" | "organization_departments" | "communication_payloads" | "materials_calculus_ledgers" | "document_tags" | "resource_custom_fields" | "organization_custom_fields" | "notification_devices" | "publication_executions" | "project_datasets" | "project_dataset_revisions" | "document_modules" | "document_module_versions" | "document_module_instances" | "document_module_executions" | "publication_bindings" | "publication_snapshots" | "users" | "projects" | "customers" | "branch" | "notifications" | "attention_banners" | "action_items" | "activity" | "customer_portals" | "public_links" | "calendar_events" | "onboarding_events" | "proposals" | "proposal_snapshots" | "proposal_events" | "material_resource_types" | "material_suppliers" | "labor_pay_sheets" | "labor_commitments" | "labor_completions" | "project_closeouts" | "labor_delivery_settings" | "assignee_units" | "assignee_scheduling_settings" | "assignee_capabilities" | "material_supplier_locations" | "material_lists" | "material_list_versions" | "material_orders" | "material_deliveries" | "material_events" | "material_purchase_order_sequences" | "appointment_bookings" | "recurrence_series" | "recurrence_occurrences" | "payment_schedules" | "payment_obligations" | "payment_transactions" | "payment_allocations" | "payment_intents" | "payment_payables" | "payment_disbursements" | "payment_ledger_events" | "payment_events" | "payment_expense_items" | "payment_expense_overrides" | "payment_receipts" | "payment_invoices" | "payment_credits" | "payment_merchant_config" | "payment_provider_events" | "payment_provider_mock" | "payment_payouts" | "payment_disputes" | "payment_saved_methods" | "payment_autopay" | "payment_checkouts" | "feedback_requests" | "document_templates" | "document_template_versions" | "documents" | "document_snapshots" | "document_events" | "document_themes" | "document_theme_versions" | "document_widgets" | "document_widget_versions" | "document_branding_versions" | "document_thumbnails" | "document_workflows" | "document_workflow_versions" | "document_folders" | "document_folder_items" | "document_folder_item_versions" | "contact_imports" | "websites" | "website_pages" | "website_page_versions" | "website_events" | "domain_quotes" | "domain_registrations" | "domain_events" | "domain_checkouts" | "project_document_markup" | "project_document_folders" | "invoice_flow_drafts";
 
-const COLLECTIONS: PlatformCollection[] = ["forms","form_submissions","form_activity","organization_feed_settings","organization_departments","communication_payloads", "materials_calculus_ledgers","document_tags","resource_custom_fields","organization_custom_fields","notification_devices","publication_executions","project_datasets","project_dataset_revisions","document_modules","document_module_versions","document_module_instances","document_module_executions","publication_bindings","publication_snapshots","users", "projects", "customers", "branch", "notifications", "attention_banners", "action_items", "activity", "customer_portals", "public_links", "calendar_events", "onboarding_events", "proposals", "proposal_snapshots", "proposal_events", "material_resource_types", "material_suppliers", "labor_pay_sheets", "labor_commitments","labor_completions","project_closeouts", "labor_delivery_settings", "assignee_units","assignee_scheduling_settings", "assignee_capabilities", "material_supplier_locations", "material_lists", "material_list_versions", "material_orders", "material_deliveries", "material_events", "material_purchase_order_sequences", "appointment_bookings", "recurrence_series", "recurrence_occurrences", "payment_schedules", "payment_obligations", "payment_transactions", "payment_allocations", "payment_intents", "payment_payables", "payment_disbursements", "payment_ledger_events", "payment_events", "payment_expense_items", "payment_expense_overrides", "payment_receipts", "payment_invoices", "payment_merchant_config", "payment_provider_events", "payment_provider_mock", "payment_payouts", "payment_disputes", "payment_saved_methods", "payment_autopay", "payment_checkouts", "feedback_requests", "document_templates", "document_template_versions", "documents", "document_snapshots", "document_events", "document_themes", "document_theme_versions","document_widgets","document_widget_versions", "document_branding_versions","document_thumbnails", "document_workflows", "document_workflow_versions", "document_folders", "document_folder_items", "document_folder_item_versions", "contact_imports", "websites", "website_pages", "website_page_versions", "website_events", "domain_quotes", "domain_registrations", "domain_events", "domain_checkouts", "project_document_markup", "project_document_folders", "invoice_flow_drafts"];
+const COLLECTIONS: PlatformCollection[] = ["forms","form_submissions","form_activity","organization_feed_settings","organization_departments","communication_payloads", "materials_calculus_ledgers","document_tags","resource_custom_fields","organization_custom_fields","notification_devices","publication_executions","project_datasets","project_dataset_revisions","document_modules","document_module_versions","document_module_instances","document_module_executions","publication_bindings","publication_snapshots","users", "projects", "customers", "branch", "notifications", "attention_banners", "action_items", "activity", "customer_portals", "public_links", "calendar_events", "onboarding_events", "proposals", "proposal_snapshots", "proposal_events", "material_resource_types", "material_suppliers", "labor_pay_sheets", "labor_commitments","labor_completions","project_closeouts", "labor_delivery_settings", "assignee_units","assignee_scheduling_settings", "assignee_capabilities", "material_supplier_locations", "material_lists", "material_list_versions", "material_orders", "material_deliveries", "material_events", "material_purchase_order_sequences", "appointment_bookings", "recurrence_series", "recurrence_occurrences", "payment_schedules", "payment_obligations", "payment_transactions", "payment_allocations", "payment_intents", "payment_payables", "payment_disbursements", "payment_ledger_events", "payment_events", "payment_expense_items", "payment_expense_overrides", "payment_receipts", "payment_invoices", "payment_credits", "payment_merchant_config", "payment_provider_events", "payment_provider_mock", "payment_payouts", "payment_disputes", "payment_saved_methods", "payment_autopay", "payment_checkouts", "feedback_requests", "document_templates", "document_template_versions", "documents", "document_snapshots", "document_events", "document_themes", "document_theme_versions","document_widgets","document_widget_versions", "document_branding_versions","document_thumbnails", "document_workflows", "document_workflow_versions", "document_folders", "document_folder_items", "document_folder_item_versions", "contact_imports", "websites", "website_pages", "website_page_versions", "website_events", "domain_quotes", "domain_registrations", "domain_events", "domain_checkouts", "project_document_markup", "project_document_folders", "invoice_flow_drafts"];
 const PLATFORM_SCHEMA_VERSION = 1;
 
 let postgresStoragePromise: Promise<typeof import("./storage_postgres.js")> | null = null;
@@ -1376,6 +1376,22 @@ export async function readDocumentFieldsStamped(orgId: string, collectionValue: 
   return (await postgresStorage()).readDocumentFieldsStamped(orgId, collectionValue, documentIds, fields);
 }
 
+/** PostgreSQL only: ids and write stamps of several collections in one read; null on file storage. */
+export async function listCollectionStamps(orgId: string, collections: PlatformCollection[]): Promise<Array<{ collection: string; id: string; stamp: string }> | null> {
+  return isFirstMeasurePostgresEnabled() ? (await postgresStorage()).listCollectionStamps(orgId, collections) : null;
+}
+/** PostgreSQL only: named whole documents, each with its stamp (see listCollectionStamps). */
+export async function readDocumentsStamped(orgId: string, collection: PlatformCollection, documentIds: string[]) {
+  return (await postgresStorage()).readDocumentsStamped(orgId, collection, documentIds);
+}
+/** One project's documents of several collections, in one indexed read on PostgreSQL (PROJECT_INDEXED_COLLECTIONS there). */
+export async function listProjectDocuments(orgId: string, projectId: string, collections: PlatformCollection[]): Promise<Array<{ collection: string; document: JsonObject }>> {
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).listProjectDocuments(orgId, projectId, collections as Parameters<Awaited<ReturnType<typeof postgresStorage>>["listProjectDocuments"]>[2]);
+  const read = await Promise.all(collections.map(async (collection) => (await listDocuments(orgId, collection))
+    .filter((document) => String((document.data as JsonObject)?.project_id ?? (document.metadata as JsonObject | undefined)?.project_id ?? "") === projectId).map((document) => ({ collection, document: document as JsonObject }))));
+  return read.flat();
+}
+
 export async function listDocumentFields(orgId: string, collectionValue: string, fields: string[]): Promise<Array<{ id: string; data: JsonObject }>> {
   if (isFirstMeasurePostgresEnabled()) {
     const load = async () => (await postgresStorage()).listDocumentFields(orgId, collectionValue, fields) as Promise<Array<{ id: string; data: JsonObject }>>;
@@ -1493,32 +1509,39 @@ export type UpsertDocumentOptions = {
 };
 
 /**
- * Open pages are told which projects changed, so a project list re-reads those and nothing else
- * (docs/architecture/paged-lists.md). One event per organization a second at most, sent after the write; a list
- * that misses one catches up on its next whole read.
+ * Open pages are told what changed, so they re-read that and nothing else: which projects (docs/architecture/
+ * paged-lists.md) and whose money (docs/architecture/financials-app.md), whoever wrote it, a person, an agent, a
+ * processor's webhook or a worker task. One event of a topic per organization a second at most, sent after the write,
+ * so a payment that writes six documents is told once; a page that misses one catches up on its next whole read.
  */
 export const PROJECT_LIST_CHANGED_TOPIC = "projects.changed";
-const projectListChanges = new Map<string, Set<string>>();
-let projectListChangesTimer: ReturnType<typeof setTimeout> | null = null;
-function noteProjectListChanged(orgId: string, projectId: string) {
-  let ids = projectListChanges.get(orgId);
-  if (!ids) projectListChanges.set(orgId, ids = new Set());
-  ids.add(projectId);
-  if (projectListChangesTimer) return;
-  projectListChangesTimer = setTimeout(() => { void flushProjectListChanges(); }, 1000);
-  projectListChangesTimer.unref?.();
+export const MONEY_CHANGED_TOPIC = "published.financials";
+const waitingChanges = new Map<string, { organization_id: string; topic: string; ids: Set<string> }>();
+let waitingChangesTimer: ReturnType<typeof setTimeout> | null = null;
+function noteChanged(topic: string, organization_id: string, id: string) {
+  const key = `${topic}:${organization_id}`, waiting = waitingChanges.get(key) || { organization_id, topic, ids: new Set<string>() };
+  waitingChanges.set(key, waiting);
+  waiting.ids.add(id);
+  if (waitingChangesTimer) return;
+  waitingChangesTimer = setTimeout(() => { void flushChangeEvents(); }, 1000);
+  waitingChangesTimer.unref?.();
 }
-/** Sends the waiting project change events now. Exported for tests. */
-export async function flushProjectListChanges() {
-  if (projectListChangesTimer) clearTimeout(projectListChangesTimer);
-  projectListChangesTimer = null;
-  const batch = [...projectListChanges];
-  projectListChanges.clear();
+/** The projects an event names; for money, "" is money on no project. */
+function noteDocumentChanged(orgId: string, collection: string, document: StoredDocument) {
+  if (collection === "projects") noteChanged(PROJECT_LIST_CHANGED_TOPIC, orgId, String(document.id));
+  else if (collection.startsWith("payment_")) noteChanged(MONEY_CHANGED_TOPIC, orgId, String(asObject(document.data).project_id || asObject(document.metadata).project_id || ""));
+}
+/** Sends the waiting change events now. Exported for tests. */
+export async function flushChangeEvents() {
+  if (waitingChangesTimer) clearTimeout(waitingChangesTimer);
+  waitingChangesTimer = null;
+  const batch = [...waitingChanges.values()];
+  waitingChanges.clear();
   if (!batch.length) return;
   const { publishRealtimeEvent } = await import("./realtime.js");
   // More than a page of ids: the list reads itself again instead.
-  for (const [organization_id, ids] of batch) {
-    await Promise.resolve(publishRealtimeEvent({ organization_id, topic: PROJECT_LIST_CHANGED_TOPIC, payload: ids.size > 100 ? { all: true } : { ids: [...ids] } })).catch(() => undefined);
+  for (const { organization_id, topic, ids } of batch) {
+    await Promise.resolve(publishRealtimeEvent({ organization_id, topic, payload: ids.size > 100 ? { all: true } : { ids: [...ids] } })).catch(() => undefined);
   }
 }
 
@@ -1538,8 +1561,8 @@ async function upsertDocumentUnsnapshotted(orgId: string, collectionValue: strin
   // A project's address is looked up once and its point stored, for the projects map (projects/location.ts). Not awaited.
   if (collectionValue === "projects" && saved?.id) {
     void import("../projects/location.js").then(({ noteProjectSaved }) => noteProjectSaved(orgId, saved)).catch(() => undefined);
-    noteProjectListChanged(orgId, String(saved.id));
   }
+  if (saved?.id) noteDocumentChanged(orgId, collectionValue, saved);
   return saved;
 }
 
@@ -1651,7 +1674,7 @@ async function deleteDocumentUnsnapshotted(orgId: string, collectionValue: strin
     : await deleteFileDocument(orgId, collectionValue, documentId);
   // A deleted project no longer has contacts; the contacts themselves stay.
   if (collectionValue === "projects") await (await import("../contacts/records.js")).setProjectContactLinks(orgId, documentId, []);
-  if (collectionValue === "projects" && existing) noteProjectListChanged(orgId, documentId);
+  if (existing) noteDocumentChanged(orgId, collectionValue, existing as StoredDocument);
   return existing;
 }
 

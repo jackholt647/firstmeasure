@@ -123,7 +123,8 @@ const RECEIPT_ASSOCIATION_KINDS = new Set([
 /** Attaching receipts to any project and reviewing them (the office). */
 export function canManageProjectReceipts(ctx: PlatformAuthContext) {
   const permissions = asObject(ctx.permissions);
-  return permissions["*"] === true || permissions.manage_projects === true || permissions.manage_company_settings === true;
+  return permissions["*"] === true || permissions.manage_projects === true || permissions.manage_project_billing === true
+    || permissions.manage_company_settings === true;
 }
 
 /** Who keeps the organization's receipt library (every receipt, not only their own). */
@@ -131,8 +132,8 @@ export function canManageOrganizationReceipts(ctx: Pick<PlatformAuthContext, "ro
   const permissions = asObject(ctx.permissions);
   return ["owner", "admin", "super_admin"].includes(cleanText(ctx.role).toLowerCase())
     || permissions["*"] === true
-    || permissions.view_projects === true
-    || permissions.manage_projects === true
+    || permissions.view_financials === true
+    || permissions.manage_project_billing === true
     || permissions.manage_company_settings === true;
 }
 
@@ -141,7 +142,7 @@ export function requireReceiptUploadAccess(ctx: PlatformAuthContext) {
   // People who work with every project keep the receipt library. Anyone else
   // needs the receipt permission, including any explicit per-user denial
   // layered over a role.
-  if (seesEveryProject(ctx)) return;
+  if (seesEveryProject(ctx) || canManageOrganizationReceipts(ctx)) return;
   const permissions = asObject(ctx.permissions);
   const permission = "crew.receipts.upload";
   const allowed = permissions[permission] === true

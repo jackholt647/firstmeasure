@@ -1,79 +1,26 @@
-import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { ZodError, z } from "zod";
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
+import { z, ZodError } from "zod";
 
-import { hasPermission, requirePlatformAuth } from "../platform/auth.js";
-import { badRequest, PlatformError } from "../platform/errors.js";
-import { cashFlowFinancials, projectFinancials, type FinancialReadOptions } from "./read_model.js";
+import { requirePlatformAuth } from "../platform/auth.js";
+import { PlatformError } from "../platform/errors.js";
+import { resolveOrganizationTimezone } from "../platform/timezone.js";
+import { jobsCsv, recordsCsv } from "./csv.js";
+import {
+  attentionArgs, cashFlowArgs, jobsArgs, readAttentionList, readCashFlow, readJobs, readRecordDetail, readRecords, readSummary, readViews, recordDetailArgs, recordsArgs, summaryArgs, viewsArgs
+} from "./reads.js";
+import { cashSettingsSchema, readCashSettings, saveCashSettings } from "./settings.js";
+import { dayIn, text } from "./values.js";
 
-const querySchema = z.object({
-  branch_id: z.string().optional(),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  through: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  limit: z.coerce.number().int().positive().optional(),
-  cursor: z.string().optional(),
-  clearing_hours: z.coerce.number().int().min(0).max(336).optional(),
-  opening_balance_cents: z.coerce.number().int().optional(),
-  // GP-551: the person's own date, where cash flow stops being actual and starts being projected.
-  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  // GP-113: the header filters.
-  q: z.string().max(200).optional(),
-  status: z.enum(["open", "closed", "all"]).optional(),
-  schedule: z.enum(["scheduled", "unscheduled"]).optional(),
-  result: z.enum(["profit", "loss"]).optional(),
-  payroll: z.enum(["exclude"]).optional()
-}).passthrough();
+/** A file holds the whole list, not a page of it. */
+const WHOLE_LIST = { limit: 50_000, cursor: "" };
+const format = { format: z.enum(["json", "csv"]).optional() };
 
-function cleanText(value: unknown) {
-  return String(value ?? "").trim();
-}
+const param = (request: FastifyRequest, key: string) => text((request.params as Record<string, unknown> | null)?.[key]);
+const reader = (request: FastifyRequest) => requirePlatformAuth(request, { orgId: param(request, "orgId"), permission: "view_financials", allowScopedPermission: true });
+const sendFile = (reply: FastifyReply, name: string, body: string) =>
+  reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", `attachment; filename="${name}.csv"`).header("cache-control", "no-store").send(body);
 
-function getParam(params: unknown, key: string) {
-  const source = params && typeof params === "object" ? params as Record<string, unknown> : {};
-  return cleanText(source[key]);
-}
-
-function dateKey(value: Date) {
-  return value.toISOString().slice(0, 10);
-}
-
-function defaultPeriod() {
-  const now = new Date();
-  const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const through = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  return { from: dateKey(from), through: dateKey(through) };
-}
-
-function readOptions(request: FastifyRequest, options: { cashFlow?: boolean } = {}): FinancialReadOptions {
-  const query = querySchema.parse(request.query ?? {});
-  const defaults = defaultPeriod();
-  const from = query.from || defaults.from;
-  const through = query.through || defaults.through;
-  const fromTime = Date.parse(`${from}T00:00:00.000Z`);
-  const throughTime = Date.parse(`${through}T00:00:00.000Z`);
-  if (!Number.isFinite(fromTime) || !Number.isFinite(throughTime) || throughTime <= fromTime) {
-    throw badRequest("financial_period_invalid", "Financial periods require a valid exclusive through date after the from date.");
-  }
-  const maximumDays = options.cashFlow ? 366 : 3_660;
-  if ((throughTime - fromTime) / 86_400_000 > maximumDays) {
-    throw badRequest("financial_period_too_large", `Financial periods are limited to ${maximumDays} days.`);
-  }
-  return {
-    branchId: cleanText(query.branch_id),
-    from,
-    through,
-    limit: query.limit,
-    cursor: cleanText(query.cursor),
-    clearingHours: query.clearing_hours,
-    openingBalance: query.opening_balance_cents,
-    today: query.today,
-    search: cleanText(query.q),
-    status: query.status || "",
-    schedule: query.schedule || "",
-    result: query.result || "",
-    ...(query.payroll === "exclude" ? { includePayroll: false } : {})
-  };
-}
-
+/** The Financials routes: each parses its question and calls the read of the same name (reads.ts). */
 export const registerFinancialsApi: FastifyPluginAsync = async (app) => {
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) {
@@ -90,33 +37,31 @@ export const registerFinancialsApi: FastifyPluginAsync = async (app) => {
   });
 
   app.get("/", async () => ({
-    ok: true,
-    api: "financials",
-    endpoints: {
-      overview: "/organizations/:orgId/overview",
-      projects: "/organizations/:orgId/projects",
-      cash_flow: "/organizations/:orgId/cash-flow"
-    }
+    ok: true, api: "financials",
+    endpoints: Object.fromEntries(["records", "records/:recordId", "views", "summary", "attention", "jobs", "cash-flow", "settings"].map((name) => [name, `/organizations/:orgId/${name}`]))
   }));
 
-  app.get("/organizations/:orgId/overview", async (request) => {
-    const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects|manage_projects|manage_company_settings" });
-    const options = readOptions(request);
-    return { ok: true, ...(await projectFinancials(orgId, { ...options, limit: Math.min(20, Number(options.limit || 20)) })) };
+  app.get("/organizations/:orgId/records", async (request, reply) => {
+    const auth = await reader(request), { format: as, ...args } = recordsArgs.extend(format).parse(request.query ?? {});
+    if (as !== "csv") return { ok: true, ...await readRecords(auth, args) };
+    const { records, today } = await readRecords(auth, { ...args, ...WHOLE_LIST });
+    return sendFile(reply, `financials-${today}`, recordsCsv(records));
   });
-
-  app.get("/organizations/:orgId/projects", async (request) => {
-    const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects|manage_projects|manage_company_settings" });
-    return { ok: true, ...(await projectFinancials(orgId, readOptions(request))) };
+  app.get("/organizations/:orgId/records/:recordId", async (request) => ({ ok: true, ...await readRecordDetail(await reader(request), param(request, "recordId"), recordDetailArgs.parse(request.query ?? {})) }));
+  app.get("/organizations/:orgId/views", async (request) => ({ ok: true, ...await readViews(await reader(request), viewsArgs.parse(request.query ?? {})) }));
+  app.get("/organizations/:orgId/summary", async (request) => ({ ok: true, ...await readSummary(await reader(request), summaryArgs.parse(request.query ?? {})) }));
+  app.get("/organizations/:orgId/attention", async (request) => ({ ok: true, ...await readAttentionList(await reader(request), attentionArgs.parse(request.query ?? {})) }));
+  app.get("/organizations/:orgId/jobs", async (request, reply) => {
+    const auth = await reader(request), { format: as, ...args } = jobsArgs.extend(format).parse(request.query ?? {});
+    if (as !== "csv") return { ok: true, ...await readJobs(auth, args) };
+    const { items, today } = await readJobs(auth, { ...args, ...WHOLE_LIST });
+    return sendFile(reply, `jobs-${today}`, jobsCsv(items));
   });
+  app.get("/organizations/:orgId/cash-flow", async (request) => ({ ok: true, ...await readCashFlow(await reader(request), cashFlowArgs.parse(request.query ?? {})) }));
 
-  app.get("/organizations/:orgId/cash-flow", async (request) => {
-    const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects|manage_projects|manage_company_settings" });
-    const includePayroll = hasPermission(ctx, "manage_payroll|manage_company_settings");
-    const options = readOptions(request, { cashFlow: true });
-    return { ok: true, ...(await cashFlowFinancials(orgId, { ...options, includePayroll: includePayroll && options.includePayroll !== false })) };
+  app.get("/organizations/:orgId/settings", async (request) => ({ ok: true, settings: await readCashSettings((await reader(request)).orgId) }));
+  app.patch("/organizations/:orgId/settings", async (request) => {
+    const { orgId } = await requirePlatformAuth(request, { orgId: param(request, "orgId"), csrf: true, permission: "manage_company_settings" });
+    return { ok: true, settings: await saveCashSettings(orgId, cashSettingsSchema.parse(request.body ?? {}), dayIn(new Date().toISOString(), await resolveOrganizationTimezone(orgId, "default"))) };
   });
 };

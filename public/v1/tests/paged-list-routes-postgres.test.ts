@@ -81,7 +81,7 @@ before(async () => {
     const branch = ["default", "scranton", "erie"][i % 3]!;
     await storage.upsertDocument(orgId, "users", { id: `person_${i}`, data: { name: `Person ${String.fromCharCode(97 + (i * 7) % 26)}${i}`, email: `p${i}@example.test`, status: "active", branch_id: branch, ...(i % 5 === 0 ? { branch_ids: [branch, "erie"] } : {}) } });
   }
-  await storage.flushProjectListChanges();
+  await storage.flushChangeEvents();
   (await import("../platform/company-cache.js")).resetCompanyCacheForTests();
 });
 
@@ -184,7 +184,7 @@ test("a project write tells open pages which project changed", { skip: !database
     const saved = await send("PATCH", `${base()}/projects/project_r001`, { data: { title: "Changed once" } });
     assert.equal(saved.statusCode, 200, saved.body);
     await send("PATCH", `${base()}/projects/project_r002`, { data: { title: "Changed too" } });
-    await storage.flushProjectListChanges();
+    await storage.flushChangeEvents();
     const events = (await seen()).slice(start);
     assert.deepEqual(events.map((payload) => [...payload.ids].sort()), [["project_r001", "project_r002"]], "one event for the writes of a second");
   } finally { await client.end(); }
@@ -257,7 +257,7 @@ test("a page of the project list costs a few queries and a fraction of the bytes
   console.log(`saving one project: ${saved.usage.queries} pooled queries, ${saved.usage.acquisitions} checkouts`);
   assert.deepEqual((saved.usage.statements || []).filter((statement) => /platform_list_/.test(statement)), [], "no list statement beside the write");
   assert.ok(saved.usage.acquisitions <= 23, `saving one project: ${saved.usage.acquisitions} checkouts`);
-  await (await import("../platform/storage.js")).flushProjectListChanges();
+  await (await import("../platform/storage.js")).flushChangeEvents();
 });
 
 // Measured on dev 2026-12-04 (organization of 424 demo projects): a card was 43 KB, 25 KB of it the report's
@@ -327,6 +327,6 @@ test("a card of a project with a full measurement project and work projection is
     }
   } finally {
     for (const id of ids) await storage.deleteDocument(orgId, "projects", id).catch(() => undefined);
-    await storage.flushProjectListChanges();
+    await storage.flushChangeEvents();
   }
 });

@@ -11,7 +11,6 @@ function orgAccess(permissions=["view_projects"]):AccessPolicy{return {scopes:["
 /** What each domain's records are, for agents and the API reference. */
 const DOMAIN_DESCRIPTIONS:Record<string,string>={
  payments:"A project's payment schedule: each amount owed with its label, amount, allocated and balance due (in cents), due date and status. Needs a project target.",
- financials:"A project's money summary in cents: contract total, collected, remaining, projected and to-date revenue, expenses and profit. Needs a project target.",
  equipment:"Equipment units this person may see: name, label, status, type, category, yard and serial number.",
  scopes:"The organization's scope templates (the standard pieces of work it sells): name, version, whether enabled and description.",
  work:"A project's work steps: title, status, kind, plan, due and completed dates, limited to the departments this person may see. Needs a project target.",
@@ -30,8 +29,6 @@ function registerRows(id:string,apps:string[],fields:string[],access:AccessPolic
 let registered=false;
 export function registerDomainDataProviders(){if(registered)return;registered=true;
  registerRows("payments",["money","invoices","billing"],["id","label","amount_cents","allocated_cents","balance_due_cents","due_at","status"],projectAccess(),async(ctx,ref)=>(await import("../../payments/storage.js")).listProjectObligations(ctx.organizationId,ref.target.projectId!));
- const moneyFields=["project_total_cents","total_collected_cents","total_remaining_cents","projected_revenue_cents","revenue_to_date_cents","projected_expenses_cents","expenses_to_date_cents","projected_profit_cents","profit_to_date_cents"];
- registerRows("financials",["financials"],moneyFields,projectAccess(["manage_projects|manage_billing"]),async(ctx,ref)=>[(await (await import("../../payments/storage.js")).projectMoneySummary(ctx.organizationId,ref.target.projectId!))]);
  registerRows("equipment",["equipment"],["id","name","label","status","type_id","category_id","yard_id","serial_number","department_id"],{...orgAccess(["equipment.view|equipment.manage|equipment.service|manage_company_settings"]),scopedPermissions:true,authorize:ctx=>{if(!ctx.auth)throw forbidden("equipment_user_required","An authenticated equipment reader is required.");},capabilities:["apps.equipment"]},async(ctx)=>{if(!ctx.auth)throw forbidden('equipment_user_required','An authenticated equipment reader is required.');return (await import('../../equipment/access.js')).filterEquipmentUnits(ctx.auth,await (await import("../../equipment/storage.js")).listUnits(ctx.organizationId));},"id");
  registerRows("scopes",["settings"],["id","name","version","enabled","description"],{...orgAccess(["manage_company_settings"])},async(ctx,ref)=>(await import("../../scopes/storage.js")).listScopeTemplates(ctx.organizationId,ref.target.branchId||ctx.branchId||"default"));
  registerRows("work",["checklists","crew","sales","field_visit"],["id","plan_id","project_id","title","name","status","kind","due_at","completed_at","department_ids"],{...projectAccess(),scopedPermissions:true},async(ctx,ref)=>(await (await import("../../work/storage.js")).listNodeRecords(ctx.organizationId,{project_id:ref.target.projectId})).filter(row=>!ctx.auth || (hasResourcePermission(ctx.auth,"view_projects",row) && matchesDepartmentFilter(ctx.auth,row))),"id");

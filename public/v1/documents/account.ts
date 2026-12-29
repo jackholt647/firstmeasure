@@ -1,5 +1,6 @@
 import type { PlatformAuthContext } from "../platform/auth.js";
 import type { JsonObject } from "../platform/storage.js";
+import { organizationToday } from "../platform/timezone.js";
 import { normalizeScheduleRows, resolveScheduleItems } from "../payments/schedule_terms.js";
 import { listProjectDocuments, readDocumentInstance, saveDocumentInstance } from "./storage.js";
 
@@ -32,10 +33,6 @@ function asArray(value: unknown): unknown[] {
 function cents(value: unknown) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
-}
-
-function today() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 function stableId(value: string) {
@@ -251,10 +248,10 @@ export async function deriveAccountParams(orgId: string, document: JsonObject, p
   const type = cleanText(document.document_type);
   if (type === "change_order") {
     if (!cleanText(params.source_document_id) && cleanText(account.contract_document_id)) params.source_document_id = account.contract_document_id;
-    if (!cleanText(params.change_date)) params.change_date = today();
+    if (!cleanText(params.change_date)) params.change_date = await organizationToday(orgId);
     Object.assign(params, await changeOrderFigures(orgId, document, params, account));
   } else if (type === "invoice") {
-    if (!cleanText(params.issue_date)) params.issue_date = today();
+    if (!cleanText(params.issue_date)) params.issue_date = await organizationToday(orgId);
     if (!cleanText(params.invoice_number)) params.invoice_number = `INV-${cleanText(params.issue_date).replace(/-/g, "").slice(2, 8)}-${documentId.slice(-5).toUpperCase()}`;
     // A new invoice starts from the organization's invoice settings: its due days and its sales tax (GP-104).
     const startsTax = options.creating === true && typeof params.tax_enabled !== "boolean";
@@ -274,7 +271,7 @@ export async function deriveAccountParams(orgId: string, document: JsonObject, p
     }
     Object.assign(params, invoiceFigures(params, account));
   } else if (type === "completion_certificate") {
-    if (!cleanText(params.completed_at)) params.completed_at = today();
+    if (!cleanText(params.completed_at)) params.completed_at = await organizationToday(orgId);
     if (!cleanText(params.warranty_start)) params.warranty_start = params.completed_at;
     params.amount_due_cents = params.collect_final_payment === false ? 0 : cents(account.balance_cents);
   }
@@ -299,7 +296,7 @@ export async function applyInvoiceOnSend(orgId: string, document: JsonObject, ct
   const billing = asObject(params.billing);
   const documentId = cleanText(document.id);
   const projectId = cleanText(document.project_id);
-  const dueAt = cleanText(params.due_date) ? `${cleanText(params.due_date).slice(0, 10)}T00:00:00.000Z` : "";
+  const dueAt = cleanText(params.due_date).slice(0, 10);
   const payments = await import("../payments/storage.js");
   try {
     for (const id of asArray(billing.obligation_ids).map(cleanText).filter(Boolean)) {

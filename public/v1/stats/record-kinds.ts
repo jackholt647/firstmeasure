@@ -116,17 +116,18 @@ export const RECORD_KINDS: RecordKind[] = [
     ]
   },
   {
-    kind: "expense", source: "expenses", label: "Expenses and bills (payables)",
-    description: "One row per bill the company owes: subcontractors, crews, vendors. Amounts in cents.",
-    timeField: "created_at",
+    kind: "expense", source: "expenses", label: "Expenses and bills (what was spent)",
+    description: "What the company spent, each cost once, on the day the money left: bill payments, receipts and other purchases, and whole pay runs (who earned what is in payroll). Expenses by month use spent_at, the same days as the cash chart. A bill still to pay is a row with status open or overdue, a balance and no spent_at. Refunds to customers are payments, not expenses.",
+    timeField: "spent_at",
     fields: [
       ...assignee("payee", "Who is paid: a crew, person, outside company or vendor"),
-      { key: "expense_kind", column: "type", kind: "dimension", label: "Kind", description: "The kind of payable (labor, materials, subcontract, ...)" },
-      { key: "status", column: "status", kind: "dimension", label: "Status", description: "open, partially_paid, paid" },
+      { key: "expense_kind", column: "type", kind: "dimension", label: "Kind", description: "What it was for: material, labor, equipment, other, one of the organization's own expense categories, or payroll (a pay run)" },
+      { key: "title", column: "label", kind: "dimension", label: "Paid to", description: "The supplier, or what was bought" },
+      { key: "status", column: "status", kind: "dimension", label: "Status", description: "paid (the money left), open or overdue (still to pay)" },
       { key: "amount_cents", column: "amount_cents", kind: "measure", label: "Amount", description: "Amount in cents" },
       { key: "paid_cents", attr: "paid_cents", kind: "measure", label: "Paid", description: "Paid so far in cents" },
       { key: "balance_cents", column: "quantity", kind: "measure", label: "Balance", description: "Still owed in cents" },
-      { key: "created_at", column: "occurred_at", kind: "date", label: "Created", description: "When the bill was created" },
+      { key: "spent_at", column: "occurred_at", kind: "date", label: "Spent", description: "The day the money left; none while it is still to pay" },
       { key: "due_at", column: "second_at", kind: "date", label: "Due", description: "When it is due" }
     ]
   },

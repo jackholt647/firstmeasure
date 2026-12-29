@@ -233,13 +233,13 @@ export function registerReceiptPublication() {
     }
   });
   action({
-    id: "receipts.receipt.update", effect: "write", policy: receiptTarget("manage_projects"), input: patchInput,
-    description: "Corrects what was read from a receipt (title, total, currency, purchase date or time) for the office (target.id is the receipt id). Needs manage_projects.",
+    id: "receipts.receipt.update", effect: "write", policy: receiptTarget("manage_project_billing"), input: patchInput,
+    description: "Corrects what was read from a receipt (title, total, currency, purchase date or time) for the office (target.id is the receipt id). Needs manage_project_billing.",
     run: async (ctx, target, input: z.infer<typeof patchInput>) => ({ receipt: receiptBrief(await patchReceipt(ctx.organizationId, text(target.id), { ...input }, person(ctx))) })
   });
   action({
-    id: "receipts.receipt.assignProject", effect: "write", policy: receiptTarget("manage_projects"), input: assignInput,
-    description: "Attaches a receipt that has no project to one (target.id is the receipt id); a receipt already on another project is not moved. Needs manage_projects.",
+    id: "receipts.receipt.assignProject", effect: "write", policy: receiptTarget("manage_project_billing"), input: assignInput,
+    description: "Attaches a receipt that has no project to one (target.id is the receipt id); a receipt already on another project is not moved. Needs manage_project_billing.",
     run: async (ctx, target, input: z.infer<typeof assignInput>) => {
       const receipt = await associateReceiptWithProject(ctx.organizationId, text(target.id), input.project_id, person(ctx), { source: "assistant" }, { from: "office" });
       await recordPaymentEvent(ctx.organizationId, "receipt.project_assigned", { project_id: text(receipt.project_id), receipt_id: text(receipt.id), total_cents: Number(receipt.total_cents || 0) }, person(ctx));
@@ -247,13 +247,13 @@ export function registerReceiptPublication() {
     }
   });
   action({
-    id: "receipts.expenseLists", effect: "read", policy: { ...policy("view_projects"), authorize: (ctx) => { person(ctx); } }, input: expenseListsInput,
-    description: "The expense lists of a project a receipt can be put on (target_key, title, projected and actual cost). Needs view_projects.",
+    id: "receipts.expenseLists", effect: "read", policy: { ...policy("view_financials"), authorize: (ctx) => { person(ctx); } }, input: expenseListsInput,
+    description: "The expense lists of a project a receipt can be put on (target_key, title, projected and actual cost). Needs view_financials.",
     run: (ctx, _target, input: z.infer<typeof expenseListsInput>) => expenseListsForAgent(ctx, input)
   });
   action({
-    id: "receipts.receipt.categorize", effect: "write", policy: receiptTarget("manage_projects"), input: categorizeInput,
-    description: "Puts a receipt on its project's expense lists so it counts as that project's cost (target.id is the receipt id; the receipt needs a project and a total). Needs manage_projects. Does not pay anyone back.",
+    id: "receipts.receipt.categorize", effect: "write", policy: receiptTarget("manage_project_billing"), input: categorizeInput,
+    description: "Puts a receipt on its project's expense lists so it counts as that project's cost (target.id is the receipt id; the receipt needs a project and a total). Needs manage_project_billing. Does not pay anyone back.",
     run: async (ctx, target, input: z.infer<typeof categorizeInput>) => {
       const receipt = await applyReceiptAttribution(ctx.organizationId, text(target.id), { ...input }, person(ctx));
       await recordPaymentEvent(ctx.organizationId, "receipt.applied", { project_id: text(receipt.project_id), receipt_id: text(receipt.id), total_cents: Number(receipt.total_cents || 0), target_keys: receipt.attributed_target_keys }, person(ctx));
