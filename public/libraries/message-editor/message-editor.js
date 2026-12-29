@@ -19,9 +19,15 @@
  *     source      the frame's source when opened large (name, state, …)
  *     key         which message this is (`appointment_confirmation`, a template's id): its own conversation with the
  *                 assistant. Without one, the conversation is about this opening only.
+ *     frame       it fills the host as the large editor at once, for a place that is an editor's screen (Templates' Messages
+ *                 tab): the frame's back ({ label, run }) and tab, and the row's note, actions, menu. Nothing over the page
  *     max, label, footer, look, compact: false (no large), disabled, assistant: false (the place has its own way to be filled), onChange(value, { channel, field }), onSample(who, i)
  *   handle: element, value, channel, setChannel, set(value), apply(draft), setSamples(list, index), setDisabled, refresh(), context(),
  *           hold() (before the place moves it; what it returns puts the caret back), focus(field), openLarge(), close(), destroy()
+ *
+ *   FirstMateMessageEditor.picture(host, options) -> { set(value), destroy() }: the message as it arrives, small, to look at
+ *   FirstMateMessageEditor.places: what a message FirstMate sends by itself can be filled with, the same in its settings and
+ *                                  in the Messages tab: template(), feedback(), confirmation(), onMyWay(), reminder(id)
  *
  * Saved text stays the text each place stores (message-format.js). A key is never shown: a value is one chip with what
  * it says for the sample customer.
@@ -188,6 +194,14 @@
 .fmme[data-size=large] .fmme-phone-top{display:grid;justify-items:center;gap:5px;align-self:stretch;margin:0 -16px 0 -22px;padding:20px 12px 12px;border-bottom:1px solid var(--fm-border,#e4e7ec);font-size:12px;font-weight:650}
 .fmme-face{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--fm-surface-3,#e4e7ec);font-size:17px;font-weight:750}.fmme-face img{width:100%;height:100%;object-fit:contain;background:#fff}
 .fmme[data-size=large] .fmme-mail-card .fmme-field{min-height:240px}
+/* A picture of it, for a card: the same message, smaller, with nothing to press. */
+.fmme[data-size=card]{--me-scale:.62;width:calc(100%/var(--me-scale));transform:scale(var(--me-scale));transform-origin:0 0;pointer-events:none;user-select:none}
+.fmme[data-size=card]:is([data-channel=sms],[data-channel=portal]){--me-scale:.8}
+.fmme[data-size=card] :is(.fmme-chip,.fmme-chip:hover){background:none;box-shadow:none;padding:0;margin:0}
+.fmme[data-size=card] .fmme-field{min-height:0;cursor:inherit}.fmme[data-size=card] .fmme-field[data-empty]::before{content:none}
+.fmme[data-size=card] .fmme-bubble{min-width:56px;min-height:41px;background:var(--fm-surface,#fff)}
+.fmme[data-size=card] .fmme-mail{border-color:transparent;border-radius:12px 12px 0 0}
+.fmme[data-size=card] .fmme-mail-top .fmme-field{font-size:18px}
 .efr-tools .fmme-row{padding:0}.efr-tools .fmme-tool{height:34px}
 .efr-tools .fmme-who span{max-width:120px}@container efr (max-width:760px){.efr-tools .fmme-who span{display:none}}
 .fmme-on .efr-pop{z-index:2147483600}
@@ -368,7 +382,7 @@
       el.contentEditable = 'false';
       el.dataset.raw = part.raw; el.dataset.kind = part.type;
       if (part.type === 'value') {
-        const known = variables.has(part.key), words = said(part.key), link = variables.get(part.key)?.link;
+        const known = variables.has(part.key) || options.size === 'card', words = said(part.key), link = variables.get(part.key)?.link;
         el.className = `fmme-chip${link ? ' is-link' : ''}${known ? words ? '' : ' is-empty' : ' is-unknown'}`;
         el.textContent = words ? link ? shortLink(words) : words : labelOf(part.key);
         el.title = known ? words ? labelOf(part.key) : L('empty_value', '{value}: empty for this customer', { value: labelOf(part.key) }) : L('unknown_value', '{value} is not filled in here', { value: labelOf(part.key) });
@@ -637,7 +651,8 @@
       el.className = 'fmme'; el.dataset.size = size; stage.className = 'fmme-stage'; row.className = 'fmme-row';
       row.setAttribute('role', 'toolbar'); row.setAttribute('aria-label', L('tools', 'Message tools'));
       el.append(stage); place.append(el);
-      if (rowHost) rowHost.append(row); else el.append(row);
+      if (rowHost) rowHost.append(row); else if (size !== 'card') el.append(row);
+      if (size === 'card') { el.inert = true; el.setAttribute('aria-hidden', 'true'); }
       let drawn = '';
       const tool = (id, icon, label, run, extra = '') => ({ id, icon, label, run, extra });
       function tools() {
@@ -803,29 +818,43 @@
         surfaces.delete(inner);
         if (button?.isConnected) button.focus({ preventScroll: true });
       } };
+      void framed(place, { back: { label: L('close', 'Close'), run: () => large?.close() } }, title, (surface) => { inner = surface; }).then((opened) => { workspace = opened; });
+    }
+    /** The editor frame filling `place`, the message large in it. extra: the frame's back and tab, the row's note, actions and menu. */
+    function framed(place, extra, title, made) {
       const source = options.source || { name: title, state: () => ({ id: 'loading' }) };
-      void EF().workspace(place, {
-        orgId: orgId(), kind: 'message', flowId: 'message_edit', subject: { message_key: messageKey }, back: { label: L('close', 'Close'), run: () => large?.close() },
+      return EF().workspace(place, {
+        orgId: orgId(), kind: 'message', flowId: 'message_edit', subject: { message_key: messageKey }, back: extra.back,
+        ...(extra.tab ? { tab: extra.tab } : {}), ...(extra.redraw ? { redraw: extra.redraw } : {}),
         context: () => handle.context(),
         widget: { id: 'message', label: title, mount(target, frame) {
-          const head = EF().head({ ...frame, source, kind: 'message', icon: 'fa-message' }), desk = doc.createElement('div');
+          const head = EF().head({ ...frame, source, kind: 'message', icon: 'fa-message', note: extra.note, actions: extra.actions, menu: extra.menu }), desk = doc.createElement('div');
           target.classList.add('efr-fill');
           let rowPlace = null;
           head.row(target, { modes: switcher ? channels.map((id) => ({ id, label: CHANNELS[id].label(), icon: CHANNELS[id].icon })) : [], mode: () => channel, onMode: switchTo, tools: (host) => { rowPlace = doc.createElement('div'); rowPlace.style.display = 'contents'; host.append(rowPlace); } });
           desk.className = 'fmme-desk efr-under'; target.append(desk);
-          inner = surfaceIn(desk, { size: 'large', rowHost: rowPlace });
+          const surface = surfaceIn(desk, { size: 'large', rowHost: rowPlace });
+          made(surface);
           const redraw = () => { head.draw(); head.drawModes?.(); };
           listeners.add(redraw);
-          const body = inner.element.querySelector('[data-field=body]');
+          const body = surface.element.querySelector('[data-field=body]');
           if (body && !disabled && !root.matchMedia?.('(pointer:coarse)').matches) { body.focus({ preventScroll: true }); const end = at('body').text.length; select(body, [end, end]); }
-          return { refresh: (set) => handle.take(set), destroy() { listeners.delete(redraw); head.destroy(); inner?.destroy(); } };
+          return { refresh: (set) => handle.take(set), destroy() { listeners.delete(redraw); head.destroy(); surface.destroy(); } };
         } }
-      }).then((opened) => { workspace = opened; });
+      });
+    }
+    /** `frame`: the place itself is the large editor. A window that crosses a phone's width is laid out again, the words kept. */
+    let main = null, screen = null;
+    async function openScreen() {
+      const title = text(options.label) || CHANNELS[channel].label();
+      screen?.close(); screen = null;
+      const opened = await framed(host, { ...options.frame, redraw: () => { if (!destroyed) void openScreen(); } }, title, (surface) => { main = surface; });
+      if (destroyed) opened.close(); else screen = opened;
     }
 
     // ---- for the place it is in
     const handle = {
-      get element() { return main.element; },
+      get element() { return main?.element || host; },
       get value() { return value(); },
       get channel() { return channel; },
       get sample() { return sample(); },
@@ -862,16 +891,17 @@
       },
       undo, redo,
       hold() {
-        const el = doc.activeElement?.closest?.('.fmme-field'), spot = el && main.element.contains(el) ? selectionIn(el) : null;
+        const el = doc.activeElement?.closest?.('.fmme-field'), spot = el && main?.element.contains(el) ? selectionIn(el) : null;
         return () => { if (!spot || !el.isConnected) return; el.focus({ preventScroll: true }); select(el, spot); };
       },
-      focus(name = 'body') { const target = main.element.querySelector(`[data-field=${name}]`); if (!target) return; target.focus({ preventScroll: true }); const end = lastSpot.get(target) || [at(name).text.length, at(name).text.length]; select(target, end.map((spot) => Math.min(spot, at(name).text.length))); },
-      openLarge: () => openLarge(main.row.querySelector('[data-me-tool=large]')),
+      focus(name = 'body') { const target = main?.element.querySelector(`[data-field=${name}]`); if (!target) return; target.focus({ preventScroll: true }); const end = lastSpot.get(target) || [at(name).text.length, at(name).text.length]; select(target, end.map((spot) => Math.min(spot, at(name).text.length))); },
+      openLarge: () => { if (!options.frame) openLarge(main.row.querySelector('[data-me-tool=large]')); },
       close: () => large?.close(),
-      destroy() { if (destroyed) return; destroyed = true; unhook(); scheme?.disconnect(); openPop?.close(); large?.close(); main.destroy(); listeners.clear(); }
+      destroy() { if (destroyed) return; destroyed = true; unhook(); scheme?.disconnect(); openPop?.close(); large?.close(); screen?.close(); main?.destroy(); listeners.clear(); }
     };
-    const main = surfaceIn(host, { size: 'compact' });
-    const unhook = options.assistant === false ? () => {} : besideAssistant(handle, () => !destroyed && !disabled && main.element.isConnected && main.element.getClientRects().length > 0);
+    if (options.frame) void openScreen(); else main = surfaceIn(host, { size: options.size === 'card' ? 'card' : 'compact' });
+    // The large editor has the assistant beside it, which is told what is open as it is written.
+    const unhook = options.assistant === false || options.frame ? () => {} : besideAssistant(handle, () => !destroyed && !disabled && main.element.isConnected && main.element.getClientRects().length > 0);
     const scheme = root.MutationObserver ? new MutationObserver(() => { for (const surface of surfaces) onLight(surface.element); }) : null;
     if (!ourName) void readName().then(() => {
       if (destroyed || !ourName) return;
@@ -892,5 +922,48 @@
     return answer.url;
   }
 
-  root.FirstMateMessageEditor = { version: 1, mount, bodyHtml: (...args) => F().bodyHtml(...args) };
+  /** The message as it arrives, small and only to look at: what a card in a list shows. options as mount. */
+  function picture(host, options = {}) {
+    const made = mount(host, { ...options, size: 'card', assistant: false });
+    return { set: (value) => made.set(value), destroy: () => made.destroy() };
+  }
+
+  // ------------------------------------------------------------------ what FirstMate sends by itself
+  const word = (space, key, words) => root.PlatformLanguage?.text?.(space, key, words) ?? words;
+  /** One set of options for each: its settings page and the Messages tab show it with the same values, and count the same. */
+  const places = {
+    /** A template the team picks while writing: what the reply box can fill (libraries/communications-templates). */
+    template: () => ({ variables: (root.FirstMateMessageTemplates?.variableCatalog || []).map((item) => ['project_name', 'sender_name', 'appointment_time'].includes(item.key) ? { key: item.key, sample: item.example } : item.key) }),
+    feedback: () => ({
+      key: 'feedback_request', label: word('settings', 'feedback_request', 'Feedback request'), sample: { id: '', name: 'Sarah Mitchell', email: 'sarah@example.com', phone: '(555) 010-0142' },
+      variables: ['customer_first_name', 'customer_name', 'company_name', { key: 'project_title', sample: 'the roof replacement' }, { key: 'link', sample: `${/^(127\.0\.0\.1|localhost)$/i.test(root.location.hostname) ? 'http://127.0.0.1:8011' : 'https://app.1m8.ai'}/l/feedback-preview` }]
+    }),
+    /** portal(): whether the portal's link goes with it. A message without its link gets it at the end (appointments/service.ts): that is shown, and counted. */
+    confirmation: ({ portal = () => false } = {}) => {
+      const links = { confirm: `${root.location.origin}/v1/appointments/public/0123456789abcdef0123456789abcdef/app`, portal: `${root.location.origin}/p/0123456789abcdef` }, visit = L('sample_visit', 'Roof inspection, Tuesday at 9:00 AM');
+      return {
+        key: 'appointment_confirmation', label: L('confirmation', 'Appointment confirmation'), max: { subject: 998, body: 20000 },
+        tail: (channel, body) => [!body.includes(links.confirm) && (channel === 'sms' ? links.confirm : `Confirm here: ${links.confirm}`), portal() && !body.includes(links.portal) && `${channel === 'sms' ? 'Your project portal:' : 'You can see everything about your project here:'} ${links.portal}`].filter(Boolean).join(channel === 'sms' ? '\n' : '\n\n'),
+        variables: ['customer_first_name', 'customer_name', 'company_name', { key: 'appointment_summary', sample: visit }, { key: 'appointment_list', sample: visit }, { key: 'confirm_link', sample: links.confirm }, { key: 'portal_link', sample: () => portal() ? links.portal : '' }]
+      };
+    },
+    onMyWay: () => ({
+      key: 'appointment_on_my_way', label: word('settings', 'on_my_way_text', '“I’m on my way” text'), max: { body: 20000 },
+      variables: [{ key: 'customer.name', as: 'customer_name' }, { key: 'technician.name', label: L('v_technician', 'Who is coming'), sample: L('sample_technician', 'Jordan Lee') }, { key: 'project.address', label: L('v_address', 'Address'), sample: '12 Oak Street' }, { key: 'arrival.eta', label: L('v_arrival', 'Arrival time'), sample: L('sample_arrival', '9:30 AM') }]
+    }),
+    /** A payment reminder keeps {invoice} where the editor writes {{invoice}}: `read` and `write` go between the two. */
+    reminder: (id = '') => {
+      const locale = root.PlatformLanguage?.formatLocale?.('en-US') || 'en-US';
+      const values = [['customer', 'insert_customer', 'Customer', 'Alex Rivera'], ['invoice', 'insert_invoice', 'Invoice number', 'INV-1042'], ['amount', 'insert_amount', 'Amount', new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(1250)],
+        ['due_date', 'insert_due', 'Due date', new Date().toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' })], ['days_past_due', 'insert_late', 'Days late', '3'], ['company', 'insert_company', 'Your company']];
+      return {
+        key: `payment_reminder.${id}`, rich: false, max: { subject: 300, body: 4000 },
+        variables: values.map(([key, name, words, says]) => ({ key, label: word('finance', name, words), ...(says ? {} : { as: 'company_name' }) })),
+        samples: [{ id: 'example', name: 'Alex Rivera', values: Object.fromEntries(values.filter(([, , , says]) => says).map(([key, , , says]) => [key, says])) }],
+        read: (words) => text(words).replace(/\{(\w+)\}/g, '{{$1}}'), write: (words) => String(words ?? '').replace(/\{\{\s*(\w+)\s*\}\}/g, '{$1}')
+      };
+    }
+  };
+
+  root.FirstMateMessageEditor = { version: 2, mount, picture, places, bodyHtml: (...args) => F().bodyHtml(...args) };
 })(window);

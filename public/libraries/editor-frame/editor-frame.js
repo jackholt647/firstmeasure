@@ -75,7 +75,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
 /* Less room: buttons are icons, then only the main one stays and the rest are in the menu. */
 @container efr (max-width:1180px){.efr-btn span{display:none}.efr-btn{width:34px;padding:0}.efr-btn.is-primary:only-child span{display:inline}.efr-btn.is-primary:only-child{width:auto;padding:0 13px}}
 @container efr (max-width:900px){.efr-icon{display:none}.efr-btn.is-primary:only-child span{display:none}.efr-btn.is-primary:only-child{width:34px;padding:0}.efr-note span{display:none}}
-@container efr (max-width:560px){.efr-actions .efr-btn:not(.is-primary){display:none}}
+.efr-btn.is-narrow{display:none}@container efr (max-width:560px){.efr-actions .efr-btn:not(.is-primary){display:none}.efr-btn.is-narrow{display:inline-flex}}
 @container efr (max-width:460px){.efr-state:not([data-state=error],[data-state=conflict],[data-state=retrying]) .efr-word{display:none}.efr-chip{padding:0 5px}}
 /* An editor that draws its own row (no document editor under it): the same row, its tools in one floating strip. */
 .efr-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;flex:none;min-width:0;position:relative;z-index:31}
@@ -342,7 +342,9 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
         more.type = 'button'; more.className = 'efr-btn is-icon is-more'; more.title = lt('more', 'More'); more.setAttribute('aria-label', more.title); more.setAttribute('aria-haspopup', 'menu');
         more.innerHTML = '<i class="fas fa-ellipsis" aria-hidden="true"></i>';
         more.addEventListener('click', () => menu(more, menuItems().map((item) => item === '-' ? '-' : { ...item, run: item.onClick })));
-        if (options.menu) tools.append(more);
+        // Without a menu of its own, only where the row is too narrow for its buttons: they are in it there.
+        if (!options.menu) more.classList.add('is-narrow');
+        if (options.menu || actions().some((action) => !action.primary)) tools.append(more);
         tools.append(trail);
         row.append(tools);
         host.prepend(bar);

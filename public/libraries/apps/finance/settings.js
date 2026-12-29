@@ -228,12 +228,12 @@
 
     // ---- Reminder steps ----
     const opened = new Set();
-    // What a reminder can say, and what it says for the example in the editor; the editor knows the company's name itself.
-    const INSERTS = [['customer', () => t('insert_customer', 'Customer'), () => 'Alex Rivera'], ['invoice', () => t('insert_invoice', 'Invoice number'), () => 'INV-1042'], ['amount', () => t('insert_amount', 'Amount'), () => core.money(125000)], ['due_date', () => t('insert_due', 'Due date'), () => core.dateLabel(core.today())], ['days_past_due', () => t('insert_late', 'Days late'), () => '3'], ['company', () => t('insert_company', 'Your company'), null]];
+    // What a reminder can say, by name; what each says for the example in the editor is the message editor's own (places.reminder).
+    const INSERTS = [['customer', () => t('insert_customer', 'Customer')], ['invoice', () => t('insert_invoice', 'Invoice number')], ['amount', () => t('insert_amount', 'Amount')], ['due_date', () => t('insert_due', 'Due date')], ['days_past_due', () => t('insert_late', 'Days late')], ['company', () => t('insert_company', 'Your company')]];
     /** A subject as it is read: what is filled in by its name, not its code. */
     const inWords = (text) => esc(text).replace(/\{(\w+)\}/g, (code, word) => { const known = INSERTS.find(([id]) => id === word); return known ? `<i>${esc(known[1]())}</i>` : code; });
     /** The words are written in the one message editor (docs/architecture/message-editor.md), as the email arrives; it writes {{x}}, a reminder keeps {x}. */
-    const mails = new Map(), toMail = (text) => clean(text).replace(/\{(\w+)\}/g, '{{$1}}'), fromMail = (text) => String(text ?? '').replace(/\{\{\s*(\w+)\s*\}\}/g, '{$1}');
+    const mails = new Map();
     let mailKit = null;
     const messageEditor = () => (mailKit = mailKit || (async () => { if (!window.FirstMateMessageEditor) await window.FirstMateEmbeddableApps?.need?.('FirstMateMessageEditor'); if (!window.FirstMateMessageEditor) { await core.library('message-editor/message-format.js'); await core.library('message-editor/message-editor.js'); } return window.FirstMateMessageEditor; })().catch(() => { mailKit = null; return null; }));
     async function mountMails(){
@@ -245,8 +245,8 @@
       for (const place of wanted) {
         const id = place.dataset.mail, step = stepsNow().find((one) => one.id === id);
         if (!step || mails.has(id) || !place.isConnected) continue;
-        const handle = kit.mount(place, { key:`payment_reminder.${id}`, channels:['email'], rich:false, compact:false, label:whenWord(step.offset_days), max:{ subject:300, body:4000 }, value:{ subject:toMail(step.subject), body:toMail(step.message) },
-          variables:INSERTS.map(([key, label, says]) => ({ key, label:label(), ...(says ? {} : { as:'company_name' }) })), samples:[{ id:'example', name:'Alex Rivera', values:Object.fromEntries(INSERTS.filter(([, , says]) => says).map(([key, , says]) => [key, says()])) }],
+        const { read:toMail, write:fromMail, ...about } = kit.places.reminder(id);
+        const handle = kit.mount(place, { ...about, channels:['email'], compact:false, label:whenWord(step.offset_days), value:{ subject:toMail(step.subject), body:toMail(step.message) },
           onChange(next){ const now = obj(next); editStep(id, { subject:fromMail(now.subject), message:fromMail(now.body) }, { soon:true }); } });
         mails.set(id, { place, handle });
       }

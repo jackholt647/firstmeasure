@@ -29,10 +29,11 @@
   }
   /** Marketing's own file has no version of its own in the address: studio.js's would name an older copy of it. */
   // The sections the studio's route names (folders are 'folder' plus studioFolder).
-  const STUDIO_SECTIONS = ['templates', 'workflows', 'themes', 'websites', 'forms', 'portal', 'brand-kit', 'settings'];
+  const STUDIO_SECTIONS = ['templates', 'workflows', 'themes', 'websites', 'forms', 'portal', 'messages', 'brand-kit', 'settings'];
   // The web editor's own route keys (apps/web-editor/app.js ROUTE_KEYS), cleared on a change of section.
   const WEB_ROUTE_CLEAR = { webSite: null, webPage: null, webView: null, webDomains: null };
   const marketingModule = () => import(new URL('./marketing.js', new URL(SCRIPT_URL || '/libraries/apps/documents/studio.js', window.location.href)).href);
+  const messagesModule = () => import(new URL('./messages.js', new URL(SCRIPT_URL || '/libraries/apps/documents/studio.js', window.location.href)).href);
 
   // ------------------------------------------------------------- utilities
   // The template being edited, and what the studio's other editors share with it (template-editor.js).
@@ -295,7 +296,10 @@
       web: null,                     // the web editor shown in Websites or Portal: { section, body, host, handle }
       forms: null,                   // the Forms library shown in Forms (GP-728): { body, host, handle }
       formsOpen: '',                 // a form the route asked for (studioDocument form:<id>), opened when Forms mounts
-      view: 'list',                  // 'list' | 'make' | 'template' | 'workflow' | 'theme' | 'folder_item' | 'form'
+      messages: null,                // the Messages tab's texts and emails (messages.js), read when it is first opened
+      message: null,                 // the message open in the editor: { row, close }
+      messageOpen: '',               // a message the route asked for (studioDocument message:<id>), opened when they are read
+      view: 'list',                  // 'list' | 'make' | 'template' | 'workflow' | 'theme' | 'folder_item' | 'form' | 'message'
       workflows: null,
       // folders (Marketing + custom tabs) and their items
       folders: null,
@@ -442,22 +446,22 @@
       try { forms.handle?.destroy?.(); } catch (error) { console.warn('Could not close forms', error); }
     }
 
-    /** Templates' editor space for a form's builder: over the lists, the portal's sidebar compact, as a template's. */
-    function formWorkspace(){
+    /** Templates' editor space for a form's builder or a message: over the lists, the portal's sidebar compact, as a template's. */
+    function formWorkspace(view = 'form'){
       const lists = root.querySelector(':scope > [data-studio-lists]');
       lists?.style.setProperty('display', 'none');
       const host = document.createElement('div');
       host.className = 'fmdx-shell';
-      host.dataset.studioForm = '';
+      host.dataset[view === 'form' ? 'studioForm' : 'studioMessage'] = '';
       host.innerHTML = '<div class="fmdx-studio-editor fmdx-form-workspace"><div class="fmdx-form-workspace-body"></div></div>';
       root.append(host);
-      state.view = 'form';
+      state.view = view;
       requestEditorSidebar();
       return {
         body: host.querySelector('.fmdx-form-workspace-body'),
         close(){
           host.remove();
-          if (state.view !== 'form') return;
+          if (state.view !== view) return;
           state.view = 'list';
           lists?.style.removeProperty('display');
           releaseEditorSidebar();
@@ -514,6 +518,84 @@
         forms.host.innerHTML = `<div class="fmdx-state"><strong>${esc(errorMessage(error, 'Could not load.'))}</strong><button type="button" class="fmdx-btn" data-forms-retry><i class="fas fa-rotate-right"></i></button></div>`;
         forms.host.querySelector('[data-forms-retry]')?.addEventListener('click', () => { destroyFormsSection(); renderFormsSection(body); });
       });
+    }
+
+    // Messages (messages.js): the texts and emails the company has, each kept where its own settings keep it. Which of
+    // those places this person has is decided here, by each one's app and permission; the server checks every read and
+    // write. Null while the switches or the session are not read yet, as Forms.
+    function messagePlaces(){
+      const caps = context.capabilities?.current?.() || window.Portal?.capabilities?.current?.() || null, mayUse = window.Portal?.util?.mayUse;
+      const may = (permission) => typeof mayUse === 'function' ? mayUse(permission) : true;
+      const company = may('manage_company_settings'), replies = may('manage_communications|manage_company_settings');
+      if (!caps?.effective_by_key || company === null || replies === null) return null;
+      const on = (...keys) => keys.every(capabilityEnabled), places = new Set();
+      if (company && on('apps.comms') && (on('comms.sms') || on('comms.email'))) places.add('templates');
+      if (replies && on('apps.comms', 'comms.sms')) places.add('replies');
+      if (company && on('platform.scheduling')) places.add('visits');
+      if (company && on('apps.feedback')) places.add('feedback');
+      if (company && on('platform.money', 'money.invoices')) places.add('reminders');
+      if (formsSectionOn() === true) places.add('forms');
+      if (company && on('apps.crm', 'crm.automations')) places.add('automations');
+      return places;
+    }
+    const messagesSectionOn = () => { const places = messagePlaces(); return places && places.size > 0; };
+    let messagesRead = null;
+    function readMessages(){
+      messagesRead ||= messagesModule().then(({ openMessages }) => {
+        if (state.destroyed) return;
+        state.messages = openMessages({
+          orgId: orgId(), branchId: cleanText(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId) || 'default',
+          places: () => messagePlaces() || new Set(), can: capabilityEnabled,
+          navigate: (route) => window.Portal?.navigation?.navigate?.(route, { source: 'documents-studio-messages', ownedKeys: Object.keys(route) }),
+          openForm: (id) => { state.formsOpen = id; openTab('forms'); },
+          menu: openFloatingMenu,
+          rename: ({ value, onSave }) => openNameModal({ title: themeText('msg_rename', 'Rename'), icon: 'fa-i-cursor', value, onSave }),
+          confirm: (words) => window.Portal?.ui?.confirm ? window.Portal.ui.confirm(words) : Promise.resolve(window.confirm(words)),
+          toast: (words, ok) => showToast(studioTitle(), words, ok),
+          changed(){
+            if (state.tab !== 'messages' || state.view !== 'list') return;
+            const asked = state.messageOpen, row = asked && state.messages?.find(asked);
+            state.messageOpen = '';
+            if (row) openMessage(row); else render();
+          }
+        });
+      }).catch((error) => { messagesRead = null; throw error; });
+      return messagesRead.then(() => state.messages?.load());
+    }
+    function renderMessages(body){
+      const messages = state.messages;
+      const wait = () => { state.listTools?.destroy(); state.listTools = null; body.innerHTML = '<div class="fmdx-state"><div class="fmdx-spinner"></div></div>'; };
+      const lost = (error) => {
+        body.innerHTML = `<div class="fmdx-state"><strong>${esc(errorMessage(error, 'Could not load.'))}</strong><button type="button" class="fmdx-btn" data-messages-retry><i class="fas fa-rotate-right"></i></button></div>`;
+        body.querySelector('[data-messages-retry]').addEventListener('click', () => { wait(); void readMessages().catch(lost); });
+      };
+      if (!messages?.ready) { wait(); if (!messagesRead) void readMessages().catch((error) => { if (state.tab === 'messages') lost(error); }); return; }
+      if (messages.error) { lost(messages.error); return; }
+      if (!messages.rows().length) {
+        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-comment-dots"></i><strong>${esc(themeText('msg_none', 'No messages yet'))}</strong>${messages.makes().length ? `<button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${esc(themeText('msg_new', 'New message'))}</button>` : ''}</div>`;
+        body.querySelector('[data-empty-new]')?.addEventListener('click', () => void openMaker('messages'));
+        return;
+      }
+      drawCardList(body, 'message');
+    }
+    /** A message in the editor. One that belongs to something larger (a form's email, an automation's text) opens that. */
+    function openMessage(row, { fromRoute = false } = {}){
+      if (row.go) { row.go(); return; }
+      if (state.message) return;
+      const space = formWorkspace('message');
+      const write = (id, options) => writeStudioRoute('messages', id ? { studioDocument: `message:${id}` } : {}, { source: 'documents-studio-message', ...options });
+      const leave = () => closeMessage();
+      state.message = { space, edit: state.messages.edit(row, space.body, { back: leave, gone: leave, made: (saved) => write(saved.id, { replace: true }) }) };
+      if (row.id && !fromRoute) write(row.id);
+    }
+    function closeMessage({ fromRoute = false } = {}){
+      const open = state.message;
+      if (!open) return;
+      state.message = null;
+      open.space.close();
+      void open.edit.close();
+      if (!fromRoute) writeStudioRoute('messages', {}, { source: 'documents-studio-message' });
+      if (!state.destroyed) render();
     }
 
     function requestEditorSidebar(){
@@ -720,7 +802,7 @@
       if (state.destroyed) return;
       if (state.view === 'workflow' && !canWorkflows()) { state.view = 'list'; state.tab = 'templates'; }
       if (state.view === 'theme' && !capabilityEnabled('documents.theme_authoring')) { state.view = 'list'; state.tab = 'templates'; }
-      if (state.view === 'make' || state.view === 'form') return;
+      if (state.view === 'make' || state.view === 'form' || state.view === 'message') return;
       if (state.view === 'template') { renderTemplateEditor(); return; }
       if (state.view === 'workflow') { renderWorkflowEditor(); return; }
       if (state.view === 'flow') return;
@@ -770,6 +852,7 @@
       state.tab = tab;
       writeStudioRoute(state.tab, {}, { source:'documents-studio-tab' });
       render();
+      if (tab === 'messages') void state.messages?.load();
     }
 
     // The studio header's buttons, bound once per drawn header; each reads the open section when clicked.
@@ -791,7 +874,7 @@
     function openStudioNew(trigger){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       if (isFolderTab()) { const folder = currentFolder(); if (folder) void openMaker(`folder:${folder.id}`); return; }
-      if (state.tab === 'websites' || state.tab === 'forms') { void openMaker(state.tab); return; }
+      if (state.tab === 'websites' || state.tab === 'forms' || (state.tab === 'messages' && state.messages?.makes().length)) { void openMaker(state.tab); return; }
       if (state.tab === 'workflows' && canWorkflows()) { if (scriptsOnly) openNewWorkflowModal(); else void openMaker('workflows'); return; }
       if (stripTab(state.tab) === 'brand-kit' && capabilityEnabled('documents.theme_authoring')) { void openMaker('themes'); return; }
       if (state.tab !== 'brand-kit' && state.tab !== 'settings') { void openMaker('templates'); return; }
@@ -820,6 +903,7 @@
       else if (section === 'forms') state.forms?.handle?.create?.();
       else if (section === 'workflows') openNewWorkflowModal();
       else if (section === 'themes') openNewThemeModal();
+      else if (section === 'messages') openFloatingMenu(root.querySelector('[data-studio-new]'), state.messages.makes().map((one) => ({ icon: one.icon, label: one.label, onSelect: () => void state.messages.fresh(one.id).then((row) => openMessage(row)) })));
       else if (folderOf(section)) openNewFolderItemModal(folderOf(section));
       else openNewTemplateModal();
     }
@@ -906,6 +990,7 @@
         });
         return [workflow(null), ...await flowStarts(), ...sources.map(workflow)];
       }
+      if (section === 'messages') return state.messages.makes().map((one) => ({ ...one, make: async (name) => { const row = await state.messages.fresh(one.id, name); return () => openMessage(row); } }));
       if (folderOf(section)) return folderMakeOptions(folderOf(section));
       await loadCatalog();
       const types = arrayValue(state.catalog?.types).length
@@ -989,7 +1074,7 @@
       const [player, options] = await Promise.all([agenticPlayer(MAKE_FLOW), makeOptions(section, { kind }).catch((error) => { console.warn('[documents] what New makes', error); return []; })]);
       if (state.maker !== token || state.destroyed) return;
       if (!player || !options.length) { fallback(); return; }
-      const titles = { templates: makeText('studio_make_document', 'New document'), workflows: makeText('m_71fab9f4454614', 'New workflow').trim(), themes: makeText('m_015bb33b569839', 'New theme').trim(), websites: makeText('studio_make_website', 'New website'), forms: makeText('studio_make_form', 'New form'), portal: makeText('studio_make_portal_page', 'New portal page') };
+      const titles = { templates: makeText('studio_make_document', 'New document'), workflows: makeText('m_71fab9f4454614', 'New workflow').trim(), themes: makeText('m_015bb33b569839', 'New theme').trim(), websites: makeText('studio_make_website', 'New website'), forms: makeText('studio_make_form', 'New form'), messages: makeText('msg_new', 'New message'), portal: makeText('studio_make_portal_page', 'New portal page') };
       const title = kind === 'page' && section === 'websites' ? makeText('studio_make_page', 'New page') : titles[section] || (folderOf(section) ? makeText('studio_make_in', 'New in {folder}', { folder: firstText(folderOf(section).label, 'Folder') }) : titles.templates);
       // Over the section: its list stays as it is under the workspace, so the way back finds it unchanged.
       const lists = root.querySelector(':scope > [data-studio-lists]');
@@ -1091,6 +1176,8 @@
       const formsOn = formsSectionOn();
       const canForms = formsOn === true || (formsOn === null && state.tab === 'forms');
       if ((state.tab === 'websites' && !canWebsites && !canPortal) || (state.tab === 'forms' && !canForms)) state.tab = 'templates';
+      const messagesOn = messagesSectionOn(), canMessages = messagesOn === true || (messagesOn === null && state.tab === 'messages');
+      if (state.tab === 'messages' && !canMessages) state.tab = 'templates';
       let folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       // Marketing is always one of them: its tab stands there from the start, not a moment later than the others.
       if (!folders.length) folders = [{ id:MARKETING_FOLDER_ID, label:globalThis.PlatformLanguage?.text('documents', 'studio_tab_marketing', 'Marketing') ?? 'Marketing', icon:'fa-bullhorn', system:true }];
@@ -1104,6 +1191,7 @@
         ...(canWebsites || canPortal ? [{ id:'websites', title:lt('studio_tab_websites', 'Websites'), short:lt('studio_tab_websites_short', 'Web'), icon:'fa-globe' }] : []),
         ...(canForms ? [{ id:'forms', title:lt('studio_tab_forms', 'Forms'), icon:'fa-clipboard-list' }] : []),
         ...(canAuthorWorkflows ? [{ id:'workflows', title:lt('m_caa1a5770356df', 'Workflows').trim(), short:lt('studio_tab_workflows_short', 'Flows'), icon:'fa-list-check' }] : []),
+        ...(canMessages ? [{ id:'messages', title:lt('studio_tab_messages', 'Messages'), icon:'fa-comment-dots' }] : []),
         { id:'brand-kit', title:lt('studio_tab_brand', 'Brand'), icon:'fa-swatchbook' }
       ];
       const openFolder = currentFolder();
@@ -1176,6 +1264,10 @@
         return;
       }
       if (state.tab === 'settings') { renderStudioSettings(body); return; }
+      if (state.tab === 'messages') {
+        if (messagesOn === true) renderMessages(body); else body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div></div>`;
+        return;
+      }
       if (state.loading && state.templates === null) {
         body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_c867f3b4567afc","Loading studio") ?? "Loading studio")}</strong></div>`;
         return;
@@ -1252,15 +1344,18 @@
     // the pinned ones first, then everything else in the order the organization's document types have (the one New
     // document and Document types use), by name within a type. One card is one document, at its latest version. A
     // redraw changes only the cards that differ, so a menu, the search and the scroll stay where they are.
-    const FILTERED = { template: 'templates', workflow: 'workflows' };
+    const FILTERED = { template: 'templates', workflow: 'workflows', message: 'messages' };
+    /** The lists that keep what was archived: a deleted message is gone. */
+    const archives = (kind) => kind !== 'message';
     const newFilter = () => ({ query: '', hiddenTypes: new Set(), hiddenTags: new Set(), archived: false, archivedRows: null });
     const filterOf = (kind) => state.filters[kind] ||= newFilter();
     const NO_TAG = '-';
     const isArchived = (row) => cleanText(row.status).toLowerCase() === 'archived';
-    const listKind = () => ({ templates: 'template', workflows: 'workflow', themes: 'theme', 'brand-kit': 'theme' })[state.tab] || '';
+    const listKind = () => ({ templates: 'template', workflows: 'workflow', messages: 'message', themes: 'theme', 'brand-kit': 'theme' })[state.tab] || '';
 
     /** A row's type in the organization's own types: { id, label, icon, at (its place in their order) }. A workflow has the type of the templates that start with it. */
     function typeOfRow(kind, row){
+      if (kind === 'message') return state.messages.type(row);
       const own = kind === 'workflow' && { call_script: ['workflow_kind_call', 'Call script', 'fa-headset', 1000], staff: ['workflow_kind_staff', 'Staff workflow', 'fa-diagram-project', 1010] }[cleanText(row.kind)];
       if (own) return { id: `kind:${row.kind}`, label: themeText(own[0], own[1]), icon: own[2], at: own[3] };
       const template = kind === 'template' ? row : kind === 'workflow'
@@ -1271,7 +1366,8 @@
       return type ? { id: type.id, label: firstText(type.label, typeLabel(type.kind, state.catalog?.types)), icon: firstText(type.icon, typeIcon(type.kind, state.catalog?.types)), at: types.indexOf(type) }
         : { id: key, label: typeLabel(key, state.catalog?.types), icon: typeIcon(key, state.catalog?.types), at: 500 + (catalogAt < 0 ? 99 : catalogAt) };
     }
-    const tagLabel = (id) => arrayValue(state.tagNames).find((tag) => tag.id === id)?.label || id;
+    /** What the second group in Shown says: the organization's tags; for a message, who sends it. */
+    const tagLabel = (id, kind = '') => kind === 'message' ? state.messages.sender(id).label : arrayValue(state.tagNames).find((tag) => tag.id === id)?.label || id;
     const pinnedIds = () => api()?.filing?.pins(state.docSettings, arrayValue(state.templates).filter((row) => !isArchived(row))) || [];
     /** Marketing's templates are shown in the Marketing tab (marketing.js), not among the project documents. */
     const listed = (row) => cleanText(row.document_type).toLowerCase() !== 'marketing';
@@ -1287,12 +1383,12 @@
       const entries = listRows(kind).map((row) => ({ row, type: typeOfRow(kind, row), tags: arrayValue(row.tags).map(cleanText).filter(Boolean) }))
         .filter(({ row, type, tags }) => !filter.hiddenTypes.has(type.id)
           && (tags.length ? tags : [NO_TAG]).some((tag) => !filter.hiddenTags.has(tag))
-          && words.every((word) => [row.name, type.label, ...tags.map(tagLabel)].join(' ').toLowerCase().includes(word)));
+          && words.every((word) => [row.name, type.label, ...tags.map((tag) => tagLabel(tag, kind)), ...(kind === 'message' ? [row.value.subject, row.value.body] : [])].join(' ').toLowerCase().includes(word)));
       const pinAt = (entry) => isArchived(entry.row) ? -1 : pins.indexOf(cleanText(entry.row.id));
-      const name = (entry) => firstText(entry.row.name, 'Untitled');
+      const name = (entry) => firstText(entry.row.name, 'Untitled'), typeAt = (entry) => kind === 'message' ? state.messages.place(entry.row) : entry.type.at;
       return {
         pinned: entries.filter((entry) => pinAt(entry) >= 0).sort((a, b) => pinAt(a) - pinAt(b)).map((entry) => entry.row),
-        rest: entries.filter((entry) => pinAt(entry) < 0).sort((a, b) => isArchived(a.row) - isArchived(b.row) || a.type.at - b.type.at
+        rest: entries.filter((entry) => pinAt(entry) < 0).sort((a, b) => isArchived(a.row) - isArchived(b.row) || typeAt(a) - typeAt(b)
           || name(a).localeCompare(name(b), undefined, { numeric: true, sensitivity: 'base' })).map((entry) => entry.row)
       };
     }
@@ -1375,7 +1471,7 @@
         search(value){ filterOf(kind).query = value; redrawList(); },
         shown: (panel) => openShown(panel, kind)
       };
-      if (state.tagNames === null && arrayValue(CARDS[kind].rows()).some((row) => arrayValue(row.tags).length)) void loadTagNames();
+      if (state.tagNames === null && kind !== 'message' && arrayValue(CARDS[kind].rows()).some((row) => arrayValue(row.tags).length)) void loadTagNames();
       slots.ready.then(() => {
         if (state.destroyed || !host.isConnected || !slots.has('documents.studio.list')) return;
         state.listTools = slots.mount(host, 'documents.studio.list', { context: { studio: { section: FILTERED[kind] } } });
@@ -1404,11 +1500,12 @@
       return window.AppSlots.shown(panel, {
         title: themeText('list_shown_title', 'Shown in this list'),
         sections: () => {
-          const filter = filterOf(kind), tags = [...new Set(listRows(kind).flatMap((row) => arrayValue(row.tags).map(cleanText)).filter(Boolean))];
+          const filter = filterOf(kind), senders = kind === 'message' ? state.messages.senders() : null;
+          const tags = senders || [...new Set(listRows(kind).flatMap((row) => arrayValue(row.tags).map(cleanText)).filter(Boolean))];
           return [
             ...(scriptsOnly ? [] : [{ id: 'types', label: themeText('list_types', 'Types'), icon: 'fa-layer-group', options: listTypes(kind).map((type) => ({ id: type.id, label: type.label || otherType(), icon: type.icon, count: type.count, on: !filter.hiddenTypes.has(type.id) })) }]),
-            ...(tags.length ? [{ id: 'tags', label: themeText('list_tags', 'Tags'), icon: 'fa-tag', options: [...tags.map((id) => ({ id, label: tagLabel(id), icon: 'fa-tag' })), { id: NO_TAG, label: themeText('list_no_tag', 'No tag'), icon: 'fa-minus' }].map((tag) => ({ ...tag, on: !filter.hiddenTags.has(tag.id) })) }] : []),
-            { id: 'archived', options: [{ id: 'archived', label: themeText('list_archived', 'Archived'), icon: 'fa-box-archive', on: filter.archived }] }
+            ...(senders ? [{ id: 'tags', label: themeText('msg_sent_by', 'Sent by'), icon: 'fa-paper-plane', options: senders.map((id) => ({ id, ...state.messages.sender(id), count: listRows(kind).filter((row) => row.by === id).length, on: !filter.hiddenTags.has(id) })) }] : tags.length ? [{ id: 'tags', label: themeText('list_tags', 'Tags'), icon: 'fa-tag', options: [...tags.map((id) => ({ id, label: tagLabel(id), icon: 'fa-tag' })), { id: NO_TAG, label: themeText('list_no_tag', 'No tag'), icon: 'fa-minus' }].map((tag) => ({ ...tag, on: !filter.hiddenTags.has(tag.id) })) }] : []),
+            ...(!archives(kind) ? [] : [{ id: 'archived', options: [{ id: 'archived', label: themeText('list_archived', 'Archived'), icon: 'fa-box-archive', on: filter.archived }] }])
           ];
         },
         async set(section, ids, on){
@@ -1547,6 +1644,7 @@
       theme: { rows: () => state.themes, open: (row) => openThemeEditor(row), menu: (trigger, row) => openThemeActionsMenu(trigger, row) },
       template: { rows: () => state.templates, open: (row) => openTemplateEditor(row), menu: (trigger, row) => openTemplateActionsMenu(trigger, row) },
       workflow: { rows: () => state.workflows, open: (row) => openWorkflow(row), menu: (trigger, row) => openWorkflowActionsMenu(trigger, row) },
+      message: { rows: () => state.messages?.rows(), open: (row) => openMessage(row), menu: (trigger, row) => state.messages.menu(trigger, row, openMessage) },
       item: { rows: () => state.folderItems[cleanText(currentFolder()?.id)], open: (row) => openFolderItem(row, currentFolder()), menu: (trigger, row) => openFolderItemActionsMenu(trigger, row, currentFolder()) }
     };
     const cardRow = (kind, id) => [...arrayValue(CARDS[kind]?.rows()), ...arrayValue(objectValue(state.filters[kind]).archivedRows)].find((row) => cleanText(row.id) === id);
@@ -1564,7 +1662,7 @@
           </button>
           ${kind === 'template' ? button('pin', 'fa-thumbtack', themeText('card_pin', 'Pin for everyone')) : ''}
           <button type="button" class="fmdx-icon-btn" data-card-menu title="${esc(themeText('card_actions', 'Actions'))}" aria-label="${((v1) => globalThis.PlatformLanguage?.htmlText("documents","m_4ced6981451d49",`Actions for ${v1}`,{v1}) ?? `Actions for ${v1}`)(esc(firstText(row.name, 'item')))}"><i class="fas fa-ellipsis"></i></button>
-          ${kind === 'item' || (kind === 'workflow' && isFlow(row)) ? '' : button('versions', 'fa-clock-rotate-left', themeText('card_versions', 'Earlier versions'))}
+          ${kind === 'item' || kind === 'message' || (kind === 'workflow' && isFlow(row)) ? '' : button('versions', 'fa-clock-rotate-left', themeText('card_versions', 'Earlier versions'))}
         </div>`;
     }
     const cardGridHtml = (kind, rows) => `<div class="${gridClass(kind)}">${rows.map((row) => cardHtml(kind, row)).join('')}</div>`;
@@ -1604,7 +1702,8 @@
         if (pin.hidden !== isArchived(row)) pin.hidden = isArchived(row);
       }
       const picture = card.querySelector('[data-card-picture]');
-      if (kind === 'item' && !isDocItem(row)) paintUpload(picture, row);
+      if (kind === 'message') state.messages.paint(picture, row);
+      else if (kind === 'item' && !isDocItem(row)) paintUpload(picture, row);
       else if (kind === 'workflow') api()?.thumbnails?.icon(picture, scriptsOnly && (!row.icon || row.icon_source === 'default') ? 'fa-phone-volume' : row.icon);
       else api()?.thumbnails?.paint(picture, orgId(), kind, row);
     }
@@ -1613,6 +1712,7 @@
       const when = row.updated_at ? timeAgo(row.updated_at) : '';
       const updated = when ? themeText('theme_card_updated', 'updated {when}', { when }) : '';
       const details = (parts, extra = '') => `<strong>${esc(firstText(row.name, 'Untitled'))}</strong><small>${extra}<span>${esc(parts.filter(Boolean).join(' · '))}</span></small>`;
+      if (kind === 'message') { const type = typeOfRow(kind, row); return details([type.label, row.by === 'team' ? '' : tagLabel(row.by, kind)], `<i class="fas ${esc(type.icon)}" aria-hidden="true"></i>`); }
       if (kind === 'item') return details([objectValue(row.piece).product || (ITEM_TYPE_META[cleanText(row.item_type)] || ITEM_TYPE_META.file).label, updated]);
       const draft = objectValue(objectValue(row.draft).definition);
       const edited = row.has_draft === true || Object.keys(draft).length > 0;
@@ -3501,6 +3601,14 @@
       if (state.view === 'folder_item') await closeFolderItemEditor({ fromRoute:true });
       // Forms › a form (GP-728): opened when Forms mounts; its builder writes the route itself after that.
       if (section === 'forms' && documentId.startsWith('form:') && !state.forms?.handle) state.formsOpen = documentId.slice('form:'.length);
+      // A message (messages.js): opened from its address once they are read, closed by going back.
+      const messageId = section === 'messages' && documentId.startsWith('message:') ? documentId.slice('message:'.length) : '';
+      if (state.message && messageId !== cleanText(state.message.edit.row.id)) closeMessage({ fromRoute: true });
+      if (messageId && !state.message) {
+        const row = state.messages?.find(messageId);
+        if (row && state.view === 'list') { state.tab = nextTab; render(); openMessage(row, { fromRoute: true }); return; }
+        state.messageOpen = messageId;
+      }
       if (state.tab === nextTab && (state.web || state.forms)) return;
       state.tab = nextTab;
       if (state.view === 'list') render();
@@ -3550,10 +3658,11 @@
     // The company's colors or logo changed: the pictures drawn with them are out of date, and reading the list says so.
     const onCompanyThemeUpdated = () => { if (!state.destroyed) { syncOnPrimaryVar(root); rereadCards(1500); } };
     // The switches or the session were read (or changed): a section they decide (Forms) comes, goes or stops waiting.
-    let formsKnown = formsSectionOn();
+    const sectionsKnown = () => `${formsSectionOn()} ${[...(messagePlaces() || ['?'])]}`;
+    let formsKnown = sectionsKnown();
     const onAccessRead = () => {
       if (state.destroyed || state.view !== 'list') return;
-      const now = formsSectionOn();
+      const now = sectionsKnown();
       if (now === formsKnown) return;
       formsKnown = now;
       render();
@@ -3570,9 +3679,9 @@
       setActive(active){
         state.active = active !== false;
         state.web?.handle?.setActive?.(state.active);
-        if (!state.active) { closeFloatingMenu(); releaseEditorSidebar(); }
+        if (!state.active) { closeFloatingMenu(); releaseEditorSidebar(); void state.messages?.flush(); }
         else if (state.view !== 'list') { requestEditorSidebar(); }
-        if (active && state.view === 'list') loadLists();
+        if (active && state.view === 'list') { loadLists(); if (state.tab === 'messages') void state.messages?.load(); }
       },
       update(){},
       /** One way in for a workflow of any kind: { id, kind: 'document' | 'call_script' | 'staff' }. */
@@ -3598,6 +3707,7 @@
         destroyFolderItemEditor();
         destroyWebSection();
         destroyFormsSection();
+        closeMessage({ fromRoute: true });
         releaseEditorSidebar();
         root.innerHTML = '';
       }

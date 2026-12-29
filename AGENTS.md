@@ -348,8 +348,10 @@ Read [message editor](docs/architecture/message-editor.md) before changing how a
 appointment confirmation, a blast or a scheduled message is written, or adding a place that writes one. There is one
 editor (`libraries/message-editor`), which shows the message as it arrives. What is stored is plain text with `{{key}}`
 values, and a message nobody touched is saved back byte for byte. Never add a message textarea, merge buttons, a
-character meter or a preview beside it. Run `tests/message-editor-browser.test.mjs` and, in `public/v1`,
-`tests/message-editor-places-browser.test.mjs` and `tests/message-email.test.ts` for changes here.
+character meter or a preview beside it. Templates › Messages lists every one of them and stores nothing: a new message the
+company writes gets a place there. Run `tests/message-editor-browser.test.mjs` and, in `public/v1`,
+`tests/message-editor-places-browser.test.mjs`, `tests/templates-messages-browser.test.mjs` and
+`tests/message-email.test.ts` for changes here.
 
 ## Editing document templates
 
