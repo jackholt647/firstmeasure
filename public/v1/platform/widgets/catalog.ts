@@ -33,6 +33,8 @@ export function widgetSelection(id:string,version:string,value:unknown,config:Ob
  return structuredClone(bounded.data) as Obj;
 }
 export function widgetDefinition(id:string,version='1'){const def=definitions.find(d=>d.id===id&&d.version===version);if(!def)throw badRequest('widget_unknown','This widget version is unavailable.');return structuredClone(def);}
+/** The version an agent means: the one it gave, without a written `v`, or the newest of that widget when it gave none. */
+export function widgetVersion(id:string,version=''){const given=version.trim().replace(/^v(?=\d)/i,'');return given||definitions.filter(d=>d.id===id).map(d=>d.version).sort((a,b)=>Number(b)-Number(a))[0]||'1';}
 export function widgetSources(def:WidgetDefinition):{provider:string;export:string}[]{return [...def.sources,...(def.children||[]).flatMap(child=>widgetSources(widgetDefinition(child.id,child.version)))];}
 /** Search concept words across fields, including common spelling/plural variants. */
 export function widgetMatchesQuery(def:WidgetDefinition,query:string){
