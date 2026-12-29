@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { called, day, openApp, panel, row, shoot, withBrowser } from './helpers/finance-app.mjs';
+import { around, serve } from './helpers/finance-settings.mjs';
 
 // Overview, Needs attention, the cash chart, Jobs and the branch chooser of Financials (libraries/apps/finance:
 // overview.js, attention.js, chart.js, jobs.js, app.js).
@@ -174,12 +175,25 @@ test('what cannot be read is said where it is, and read again', () => withBrowse
 test('a balance nobody knows is not drawn, one under zero is marked, and every kind has its words', () => withBrowser(async (browser) => {
   const wait = (kind, act, reason, more = {}) => ({ id:kind, kind, title:'', number:'', reason, count:1, amount_cents:125000, record_id:'payment:pay_1', project:null, party:{ name:'Sam Whitfield' }, due_date:'', act, ...more });
   const unknown = (data) => {
-    data.cashStart = null; data.company.cash_cents = null; data.company.cash_unknown = 'opening_balance';
+    serve(data); data.cashStart = null; data.company.cash_cents = null; data.company.cash_unknown = 'opening_balance';
     data.attention = [wait('payment_failed', 'view', 'Card declined'), wait('production_hold', 'record_payment', 'Waiting for the deposit'), wait('payment_unmatched', 'apply', '', { party:null }), wait('receipt_no_project', 'move', '', { record_id:'receipt:rct_2', title:'IMG_2041.jpg', party:null }), wait('payments_setup', 'setup', 'started', { record_id:'', party:null, amount_cents:null })];
   };
-  const { page, errors, close } = await overview(browser, { icons:true, adjust:unknown });
+  const { page, data, errors, close } = await overview(browser, { icons:true, adjust:unknown });
   await page.locator('[data-point]').first().waitFor();
-  assert.match(await page.locator('[data-figure="cash"]').innerText(), /Not known/);
+  // Nobody entered what is in the bank: the figure is where to.
+  assert.match(await page.locator('[data-figure="cash"]').innerText(), /Set balance/);
+  await around(page, data);
+  await page.locator('[data-figure="cash"]').click();
+  await page.locator('[data-set="cash.opening_balance_cents"]').waitFor();
+  await page.waitForFunction(() => document.activeElement?.dataset.set === 'cash.opening_balance_cents');
+  assert.ok(await page.evaluate(() => { const box = document.activeElement.getBoundingClientRect(); return box.top > 0 && box.bottom < innerHeight; }), 'the balance is on show');
+  await shoot(page, 'overview-set-balance');
+  Object.assign(data.company, { cash_cents:2500000, cash_unknown:'' });
+  await page.keyboard.type('25000');
+  await page.locator('[data-figure="cash"]').getByText('$25,000').waitFor();
+  Object.assign(data.company, { cash_cents:null, cash_unknown:'opening_balance' });
+  await page.keyboard.press('Escape');
+  await page.locator('[data-section="cash"]').waitFor({ state:'detached' });
   assert.equal(await page.locator('.fmf-chart-svg,.fmf-chart-end,.fmf-legend .balance').count(), 0);
   assert.doesNotMatch(await page.locator('[data-point="6"]').getAttribute('aria-label'), /Balance/);
   const said = await page.locator('[data-list]').innerText();
@@ -190,6 +204,12 @@ test('a balance nobody knows is not drawn, one under zero is marked, and every k
   await shoot(page, 'overview-unknown');
   assert.deepEqual(errors, []);
   await close();
+  // With one branch chosen there is no bank balance of its own.
+  const part = await overview(browser, { adjust(data){ data.cashStart = null; data.company.cash_cents = null; data.company.cash_unknown = 'part'; } });
+  await part.page.locator('[data-figure="owed"]').waitFor();
+  await part.page.locator('[data-point]').first().waitFor();
+  assert.equal(await part.page.locator('[data-figure="cash"]').count(), 0);
+  await part.close();
   const under = await overview(browser, { icons:true, adjust(data){ data.cashStart -= 3000000; data.company.cash_cents -= 3000000; } });
   await under.page.locator('.fmf-chart-low, .fmf-chart-end.fms-neg').first().waitFor();
   await shoot(under.page, 'overview-under-zero');

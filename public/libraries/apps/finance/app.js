@@ -41,6 +41,17 @@
     content:(_ctx, _item, { label, icon, state }) => ui.icon(icon) + (id === 'settings' || id === 'export' ? '' : `<span>${esc(label)}</span>`) + (state.badge ? `<b class="fms-count">${esc(state.badge)}</b>` : '')
   });
 
+  /** Financials' settings in a window, from the toolbar or a figure that needs one (`section`: cash, reminders, ...). */
+  core.openSettings = (context, scope = {}, { section = '', onClose } = {}) => {
+    if (!allows('settings', context)) return null;
+    return window.AppChrome?.settingsModal?.({ id:'finance-settings', title:BUTTONS.settings.label(), icon:'fa-gear', animated:true, onClose,
+      render(body, _tab, modal){
+        const screen = core.mountView('settings', body, context, { scope, params:{ close:modal.close } });
+        if (section) screen.show({ section });
+        return { destroy:() => screen.destroy() };
+      } }) || null;
+  };
+
   /** The buttons, wherever the app puts them, and what they open. `ctx()` is the screen on show. */
   function toolbar({ slotId, ctx, context, scope, hides = () => '' }){
     let host = null, slot = null, attention = 0, payments = 'on', settings = null, alive = true;
@@ -54,12 +65,8 @@
       await core.load('record.js');
       core.record.openScreen(now, id, { label:BUTTONS[id].label(), icon:BUTTONS[id].icon, width:id === 'export' ? 600 : 480, params:id === 'export' ? { of:now } : {} });
     }
-    function openSettings(){
-      if (settings || !allows('settings', context)) return;
-      let screen = null;
-      const opened = window.AppChrome?.settingsModal?.({ id:'finance-settings', title:BUTTONS.settings.label(), icon:'fa-gear', animated:true,
-        onClose(){ if (settings === opened) settings = null; button('settings')?.focus({ preventScroll:true }); },
-        render(body, _tab, modal){ screen = core.mountView('settings', body, context, { scope, params:{ close:modal.close } }); return { destroy:() => screen.destroy() }; } }) || null;
+    function openSettings(section = ''){
+      const opened = settings || core.openSettings(context, scope, { section, onClose(){ settings = null; button('settings')?.focus({ preventScroll:true }); } });
       settings = opened;
     }
     const model = () => ({ finance:{ attention, payments, has, press, button } });

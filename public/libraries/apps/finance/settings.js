@@ -73,7 +73,8 @@
       if (soon) entry.timer = setTimeout(() => void flush(section), TYPING_MS); else void flush(section);
     }
     const SAVES = {
-      cash:(changes) => api().saveCashSettings(orgId, changes).then((answer) => data.put(names.cash, () => answer.settings)),
+      // What is in the bank is in the figures and the chart behind this window.
+      cash:(changes) => api().saveCashSettings(orgId, changes).then((answer) => { data.put(names.cash, () => answer.settings); window.dispatchEvent(new Event('fm:payments:updated')); }),
       reminders:(changes) => pay().request(orgPath(orgId, '/reminders'), { method:'PUT', body:changes }).then((answer) => data.put(names.reminders, () => answer.reminders)),
       retainage:async (changes) => {
         if ('project' in changes) await pay().request(orgPath(orgId, `/projects/${encodeURIComponent(project)}/retainage`), { method:'PUT', body:{ retainage_percent:changes.project } }).then((answer) => data.put(names.retainage, () => answer));
@@ -227,7 +228,18 @@
     }
     const drawAll = () => shown.forEach(([id]) => draw(id));
     const sources = [...new Set(shown.flatMap(([, section]) => [section.source, section.also]).filter(Boolean))];
-    const watch = data.watch(sources.map((source) => names[source]), (changed) => { for (const [id, section] of shown) if ([section.source, section.also].some((source) => source && changed.includes(names[source]))) draw(id); });
+    const watch = data.watch(sources.map((source) => names[source]), (changed) => { for (const [id, section] of shown) if ([section.source, section.also].some((source) => source && changed.includes(names[source]))) draw(id); land(); });
+    // The section it was opened for stays at the top while those above it still load, until the person takes over.
+    let landing = '';
+    function land(){
+      const at = landing && host.querySelector(`[data-section="${CSS.escape(landing)}"]`);
+      if (!at) return;
+      at.scrollIntoView({ block:'start' });
+      if (sources.some((source) => data.loading(names[source]))) return;
+      landing = '';
+      if (matchMedia('(pointer:fine)').matches) at.querySelector('input:not([type=checkbox])')?.focus({ preventScroll:true });
+    }
+    const leave = () => { landing = ''; };
 
     // ---- What a field's words mean ----
     const wrongNumber = t('number_wrong', 'Enter a number'), numberOf = (text) => { const raw = clean(text).replace(/[%\s]/g, '').replace(',', '.'); return /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : NaN; };
@@ -324,14 +336,14 @@
       }
     }
     const onSetup = () => void data.reload([names.online]);
-    const EVENTS = [['input', onInput], ['change', onChange], ['click', onClick], ['focusin', onFocus]];
-    for (const [type, fn] of EVENTS) host.addEventListener(type, fn);
+    const EVENTS = [['wheel', leave], ['touchstart', leave], ['pointerdown', leave], ['input', onInput], ['change', onChange], ['click', onClick], ['focusin', onFocus]];
+    for (const [type, fn] of EVENTS) host.addEventListener(type, fn, { passive:type === 'wheel' || type === 'touchstart' });
     window.addEventListener('fm:payments-setup-updated', onSetup);
     drawAll();
 
     return {
       setActive(value_){ watch.pause(!value_); }, refresh:() => data.reload(),
-      show(target){ host.querySelector(`[data-section="${CSS.escape(clean(target?.section))}"]`)?.scrollIntoView({ block:'start' }); },
+      show(target){ landing = clean(target?.section); land(); },
       context:() => ({ settings:'financials' }),
       // What was typed last is saved, not lost, when the window closes on it.
       destroy(){ flushAll(); dead = true; clearTimeout(undoTimer); said.forEach(clearTimeout); watch.stop(); for (const [type, fn] of EVENTS) host.removeEventListener(type, fn); window.removeEventListener('fm:payments-setup-updated', onSetup); }

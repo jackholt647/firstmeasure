@@ -28,6 +28,16 @@
       return !!summary() && ['owed_cents', 'to_pay_cents', 'collected_cents', 'spent_cents', 'open_jobs_profit_cents'].every((key) => !num(of[key])) && !used.bills && !used.receipts && !used.payouts && !arr(data.get(waits)?.items).some((item) => item.kind !== 'payments_setup');
     }
 
+    /** The bank's balance is the whole company's: with a branch chosen there is none. Until it is entered, the figure is where to enter it. */
+    function cashHtml(one, of, currency){
+      const why = clean(of.cash_unknown), unset = !!summary() && !known(of.cash_cents) && why === 'opening_balance', label = t('cash_now', 'Cash now');
+      if (why === 'part' || (unset && !canSet())) return '';
+      if (unset) return `<span data-key="cash">${ui.figure({ label, value:t('set_balance', 'Set balance'), attrs:'data-figure="cash" data-unset' })}</span>`;
+      const ahead = known(of.cash_projected_cents) && of.cash_projected_on ? t('cash_by', '{date}: {amount}', { date:dateNear(of.cash_projected_on), amount:money(of.cash_projected_cents, currency) }) : '';
+      return one('cash', label, 'cash_cents', { tone:num(of.cash_cents) < 0 ? 'danger' : '', tooltip:ahead || (why === 'payroll' ? t('cash_needs_payroll', 'Includes payroll you can\u2019t see') : '') });
+    }
+    const canSet = () => !!core.openSettings && ctx.can('settings');
+
     function figuresHtml(){
       const now = obj(summary()), of = obj(now.figures), wait = !summary(), currency = clean(now.currency) || 'USD', used = obj(now.used);
       const short = (cents) => (cents >= 100000000 ? money(cents, currency, { notation:'compact', maximumFractionDigits:2, minimumFractionDigits:0 }) : moneyShort(cents, currency));
@@ -38,7 +48,7 @@
         one('owed', t('owed_to_us', 'Owed to us'), 'owed_cents'),
         one('overdue', t('state_overdue', 'Overdue'), 'overdue_cents', { tone:num(of.overdue_cents) ? 'danger' : '' }),
         used.bills === false ? '' : one('to_pay', t('to_pay', 'To pay'), 'to_pay_cents', { tooltip:late ? t('to_pay_late', 'Overdue: {amount}', { amount:money(late, currency) }) : '' }),
-        one('cash', t('cash_now', 'Cash now'), 'cash_cents', { tone:num(of.cash_cents) < 0 ? 'danger' : '', tooltip:known(of.cash_projected_cents) && of.cash_projected_on ? t('cash_by', '{date}: {amount}', { date:dateNear(of.cash_projected_on), amount:money(of.cash_projected_cents, currency) })  : now.figures && !known(of.cash_cents) ? (of.cash_unknown === 'payroll' ? t('cash_needs_payroll', 'Includes payroll you can\u2019t see') : t('cash_needs_opening', 'No opening balance')) : '' }),
+        cashHtml(one, of, currency),
         one('profit', t('open_jobs_profit', 'Profit on open jobs'), 'open_jobs_profit_cents', { tone:num(of.open_jobs_profit_cents) < 0 ? 'danger' : '', tooltip:missing ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }) : '' })
       ].join('');
     }
@@ -47,7 +57,7 @@
     const OPENS = {
       owed:() => go('in', 'open'), overdue:() => go('in', 'overdue'), to_pay:() => go('out', 'to_pay'), profit:() => go('jobs'),
       // Cash is on no one list: what moved it is, in both directions.
-      cash:() => { const today = dayKey(); void core.load('chart.js').then(() => core.openCash(ctx, { from:addDays(today, -30), through:today })); }
+      cash:() => { if (figures.querySelector('[data-unset]')) { core.openSettings(ctx.context, ctx.scope, { section:'cash' }); return; } const today = dayKey(); void core.load('chart.js').then(() => core.openCash(ctx, { from:addDays(today, -30), through:today })); }
     };
 
     /** The one or two things that start it: an invoice, and taking payments online or a first receipt. */
