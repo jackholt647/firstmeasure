@@ -53,7 +53,7 @@
     review: ['fa-magnifying-glass', () => word('kind_review', 'Check the answers'), () => word('kind_review_about', 'Everything filled in so far')],
     signature: ['fa-signature', () => word('kind_signature', 'Signature'), () => word('kind_signature_about', 'Signed on the screen')],
     payment: ['fa-credit-card', () => word('kind_payment', 'Payment'), () => word('kind_payment_about', 'Paid on the spot')],
-    generate_document: ['fa-file-circle-plus', () => word('kind_generate_document', 'Make the document'), () => word('kind_generate_document_about', 'Made from the answers')],
+    generate_document: ['fa-file-export', () => word('kind_generate_document', 'Make the document'), () => word('kind_generate_document_about', 'Made from the answers')],
     divider: ['fa-minus', () => word('kind_divider', 'Line across'), () => '']
   };
   const kindName = (kind) => KINDS[kind]?.[1]() || kind.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
