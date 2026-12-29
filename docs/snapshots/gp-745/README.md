@@ -56,4 +56,4 @@ R visit_workflow sales 5
 ```
 
 New entries (`comms_view/*`, `communications.header.end`, `comms.conversation.header.end`, `comms.lists.toolbar`, `portal.chat.manager`) are read by nothing in the old code and can stay.
-The last six put back default texts we wrote for businesses, which GP-747 removed on purpose: skip them unless you want those back.
+The last seven put back default texts we wrote for businesses, which GP-747 removed on purpose: skip them unless you want those back.
