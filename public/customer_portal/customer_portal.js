@@ -3125,12 +3125,13 @@
   function financingOwed(payload = activeProjectPayload()){
     const rows = new Map();
     documentList(payload).forEach((doc) => {
-      const cents = Math.round(Number(cpwfObject(doc?.payment_due).amount_cents) || 0);
+      // A contract still to sign asks for nothing yet.
+      const cents = cleanText(doc?.customer_state?.signature) === 'pending' ? 0 : Math.round(Number(cpwfObject(doc?.payment_due).amount_cents) || 0);
       if (cleanText(doc?.public_token) && cents > 0) rows.set(cleanText(doc.public_token), cents);
     });
     cpwfArray(resources(payload).payments).forEach((entry) => {
       const token = cleanText(entry?.document_token);
-      const cents = Math.round(Number(entry?.balance_cents ?? entry?.amount_remaining_cents ?? entry?.amount_cents) || 0);
+      const cents = Math.round(Number(entry?.amount_remaining_cents ?? entry?.amount_cents) || 0);
       if (cleanText(entry?.kind) === 'obligation' && token && cents > 0 && !rows.has(token)) rows.set(token, cents);
     });
     return { tokens: [...rows.keys()], cents: [...rows.values()].reduce((sum, cents) => sum + cents, 0) };
@@ -3369,6 +3370,7 @@
     if (!state.financingWatched) {
       state.financingWatched = true;
       document.addEventListener('visibilitychange', () => { void refreshFinancing(); });
+      window.addEventListener('focus', () => { void refreshFinancing(); });
     }
   }
   function overviewPanel(payload, orgName){

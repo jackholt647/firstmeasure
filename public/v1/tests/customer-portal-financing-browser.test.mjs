@@ -21,7 +21,7 @@ const FUNDED={...APPLIED,state:'funded',funded_at:'2026-12-12T15:00:00Z'};
 const AUTOPAY={offered:true,days:3,consent:'Acme Roofing may charge what I owe, up to {{limit}} in all, starting 3 days after my loan is funded.',owed_cents:1250000,methods:[{id:'pm1',label:'Visa ending 4242',type:'card'}],authorization:null,tokenization:{mode:'mock'},rails:{card:true,bank:true}};
 const AGREED={record_id:'fin1',status:'waiting',method_label:'Visa ending 4242',limit_cents:1250000,charged_cents:0,days:3,starts_at:'',authorized_at:'2026-12-06T15:00:00Z'};
 const SDK='https://forward.example.test/sdk.js';
-const invoice=(token,cents,extra={})=>({kind:'obligation',id:`ob-${token}`,document_token:token,title:'Final payment',amount_cents:cents,amount_remaining_cents:cents,balance_cents:cents,status:'due',...extra});
+const invoice=(token,cents,extra={})=>({kind:'obligation',id:`ob-${token}`,document_token:token,title:'Final payment',amount_cents:cents,amount_remaining_cents:cents,status:'due',...extra});
 
 function payload(financing,{payments=[],access={mode:'owner',can_pay:true},preview=false,online=true,projects=[]}={}){
   const project={id:'p1',title:'Pat Lee',name:'Pat Lee',project_title:'Pat Lee',address:'1 Main St, Springfield'};
@@ -136,7 +136,7 @@ test('a company that takes no payments online: what is owed, and who to ask',asy
 });
 
 test('several things owed are paid from the Payments tab',async()=>{
-  const {page,card,seen,close}=await open({...OFFERS,records:[FUNDED]},{payments:[invoice('tok-1',100000),invoice('tok-2',50000,{amount_remaining_cents:90000})]});
+  const {page,card,seen,close}=await open({...OFFERS,records:[FUNDED]},{payments:[invoice('tok-1',100000),invoice('tok-2',90000,{amount_remaining_cents:50000})]});
   assert.match(await seen(),/\$1,500\.00/,'what is left of each, not its full amount');
   await card.getByRole('button',{name:'Pay now'}).click();
   assert.ok(await page.locator('.cp-tabs-list button.active',{hasText:'Payments'}).count());
