@@ -226,7 +226,7 @@
       else if (how === 'link') way = { sheet:F.sheet(place, { html:'<div data-f="to"></div><div data-f="message"></div>', fields:{ to:F.email({ label:t('to', 'To'), value:customer.email }), message:messageField() } }) };
       else way = { sheet:F.sheet(place, {
         html:`<div class="fms-row">${how === 'check' ? '<div data-f="number"></div>' : how === 'other' ? '<div data-f="kind"></div>' : ''}<div data-f="date"></div></div>${Object.values(needs).some((list) => arr(list).includes('payer')) ? '<div data-f="payer"></div>' : ''}<div data-f="note"></div><div data-f="files"></div>`,
-        fields:{ number:F.text({ label:t('check_number', 'Check number'), max:60 }), kind:F.select({ label:t('col_method', 'Method'), value:'ach', options:[{ value:'ach', label:t('method_ach', 'Bank transfer') }, { value:'card', label:t('card_elsewhere', 'Card, charged elsewhere') }, { value:'other', label:t('method_other', 'Other') }] }), date:F.date({ label:t('received_on', 'Received'), value:today(ctx) }), payer:F.text({ label:t('paid_by', 'Paid by'), value:customer.name, max:200 }), note:F.note({ lines:1 }), files:F.files({ area:controls.panel.el }) }
+        fields:{ number:F.text({ label:t('check_number', 'Check number'), max:60 }), kind:F.select({ label:t('col_method', 'Method'), value:'ach', options:[{ value:'ach', label:t('method_ach', 'Bank transfer') }, { value:'card', label:t('card_elsewhere', 'Card, charged elsewhere') }, { value:'other', label:t('method_other', 'Other') }] }), date:F.date({ label:t('received_on', 'Received'), value:today(ctx), past:true }), payer:F.text({ label:t('paid_by', 'Paid by'), value:customer.name, max:200 }), note:F.note({ lines:1 }), files:F.files({ area:controls.panel.el }) }
       }) };
       words();
     }
@@ -656,6 +656,28 @@
             if (!sheet.check({ amount:t('amount_needed', 'Enter the amount') })) return false;
             if (amount > left) { sheet.error('amount', t('at_most', 'At most {amount}', { amount:money(left, currency) })); return false; }
             return attempt(host, async () => { await pay().payments.refund(ctx.orgId, stored(record), { id:`refund_${request.replace(/-/g, '')}`, amount_cents:amount, reason, ...(after === 'credit' ? { credit_invoices:true } : {}), ...(charged ? {} : { method:{ type:by === 'other' ? 'manual' : by } }) }); core.toast(t('refunded_toast', 'Refunded'), money(amount, currency)); return { open:record.id }; });
+          },
+          dirty:() => sheet.dirty(), destroy:() => sheet.destroy()
+        };
+      });
+    }
+  });
+
+  // What was typed about a payment that was recorded by hand. Its amount is not one of those: that is a new payment.
+  core.defineForm('payment_edit', {
+    title:() => t('edit_payment', 'Edit payment'), icon:'fa-pen', action:'record.edit', submitLabel:() => t('save', 'Save'),
+    mount(host, ctx, params, controls){
+      return reading(host, controls, async () => { const record = await recordOf(ctx, params); return { record, payment:obj((await pay().payments.get(ctx.orgId, stored(record))).payment) }; }, ({ record, payment }) => {
+        const F = fields(), check = record.method === 'check';
+        host.innerHTML = `<div class="fms-row">${check ? '<div data-f="number"></div>' : ''}<div data-f="date"></div></div><div data-f="payer"></div><div data-f="note"></div>${PROBLEM}`;
+        const sheet = F.sheet(host, { fields:{ ...(check ? { number:F.text({ label:t('check_number', 'Check number'), max:60, value:clean(obj(payment.method).check_number) || clean(record.method_detail).replace(/^#/, '') }) } : {}),
+          date:F.date({ value:record.date, past:true }), payer:F.text({ label:t('paid_by', 'Paid by'), max:200, value:clean(obj(payment.metadata).payer) }), note:F.note({ value:clean(payment.notes) }) } });
+        controls.submit({ label:t('save', 'Save') });
+        return {
+          submit(){
+            const { number, date, payer, note } = sheet.values();
+            if (!sheet.check({ date:t('date_needed', 'Enter the date') })) return false;
+            return attempt(host, async () => { await pay().payments.update(ctx.orgId, stored(record), { ...(check ? { check_number:number } : {}), ...(date === record.date ? {} : { received_date:date }), payer, notes:note }); return { open:record.id }; });
           },
           dirty:() => sheet.dirty(), destroy:() => sheet.destroy()
         };

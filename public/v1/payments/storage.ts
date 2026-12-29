@@ -724,7 +724,8 @@ async function emitInboundPaymentReceived(orgId: string, payment: JsonObject, al
     project_id: projectId,
     type: "payment.received",
     idempotency_key: `payment.received:${cleanText(payment.id)}${suffix}`,
-    payload: paymentPayload
+    payload: paymentPayload,
+    ...(ctx?.userId ? { context: { actor_user_id: ctx.userId } } : {})
   });
   if (allocationContext.proposalId) {
     const proposalPlans = (await listPlanRecords(orgId, { project_id: projectId }))
@@ -1037,7 +1038,11 @@ export async function markPaymentObligationDue(orgId: string, obligationId: stri
     ...obligation,
     due_at: timestamp,
     due_rule: "invoice",
-    metadata: { ...asObject(obligation.metadata), ...(invoiceId ? { invoice_id: invoiceId } : {}) },
+    metadata: {
+      ...asObject(obligation.metadata), ...(invoiceId ? { invoice_id: invoiceId } : {}),
+      // What it was due before the invoice, for when that one is voided.
+      ...(invoiceId && !asObject(obligation.metadata).before_invoice ? { before_invoice: { due_at: cleanText(obligation.due_at), due_rule: cleanText(obligation.due_rule) } } : {})
+    },
     updated_by_user_id: ctx.userId
   });
   await recordPaymentEvent(orgId, "payment_obligation.marked_due", {

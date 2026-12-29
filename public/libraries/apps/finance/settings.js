@@ -193,7 +193,7 @@
       } },
       cash:{ title:() => t('cash_ahead', 'Cash ahead'), source:'company', html({ cash:now }){
         const known = now.opening_balance_cents !== null && now.opening_balance_cents !== undefined;
-        return `<div class="fms-row">${control('cash', 'opening_balance_cents', known ? (now.opening_balance_cents / 100).toFixed(2) : '', { label:t('bank_balance', 'Bank balance'), kind:'money', attrs:`${decimal} placeholder="${esc(t('not_set', 'Not set'))}"` })}
+        return `<div class="fms-row">${control('cash', 'opening_balance_cents', known ? (now.opening_balance_cents / 100).toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:2 }) : '', { label:t('bank_balance', 'Bank balance'), kind:'money', attrs:`${decimal} placeholder="${esc(t('not_set', 'Not set'))}"` })}
           ${control('cash', 'opening_balance_on', now.opening_balance_on, { label:t('balance_as_of', 'On'), type:'date', kind:'date' })}
           ${control('cash', 'clearing_hours', num(now.clearing_hours) / 24, { label:t('clears_after', 'Payments clear after'), after:t('days', 'days'), kind:'clearing', attrs:decimal })}</div>`;
       } },
@@ -228,8 +228,8 @@
 
     // ---- Reminder steps ----
     const opened = new Set();
-    // What a reminder can say, and what it says for the example in the editor.
-    const INSERTS = [['customer', () => t('insert_customer', 'Customer'), () => 'Alex Rivera'], ['invoice', () => t('insert_invoice', 'Invoice number'), () => 'INV-1042'], ['amount', () => t('insert_amount', 'Amount'), () => core.money(125000)], ['due_date', () => t('insert_due', 'Due date'), () => core.dateLabel(core.today())], ['days_past_due', () => t('insert_late', 'Days late'), () => '3'], ['company', () => t('insert_company', 'Your company'), () => clean(obj(window.Portal?.org).name) || clean(window.__APP?.orgName) || t('insert_company', 'Your company')]];
+    // What a reminder can say, and what it says for the example in the editor; the editor knows the company's name itself.
+    const INSERTS = [['customer', () => t('insert_customer', 'Customer'), () => 'Alex Rivera'], ['invoice', () => t('insert_invoice', 'Invoice number'), () => 'INV-1042'], ['amount', () => t('insert_amount', 'Amount'), () => core.money(125000)], ['due_date', () => t('insert_due', 'Due date'), () => core.dateLabel(core.today())], ['days_past_due', () => t('insert_late', 'Days late'), () => '3'], ['company', () => t('insert_company', 'Your company'), null]];
     /** A subject as it is read: what is filled in by its name, not its code. */
     const inWords = (text) => esc(text).replace(/\{(\w+)\}/g, (code, word) => { const known = INSERTS.find(([id]) => id === word); return known ? `<i>${esc(known[1]())}</i>` : code; });
     /** The words are written in the one message editor (docs/architecture/message-editor.md), as the email arrives; it writes {{x}}, a reminder keeps {x}. */
@@ -246,7 +246,7 @@
         const id = place.dataset.mail, step = stepsNow().find((one) => one.id === id);
         if (!step || mails.has(id) || !place.isConnected) continue;
         const handle = kit.mount(place, { channels:['email'], rich:false, compact:false, label:whenWord(step.offset_days), max:{ subject:300, body:4000 }, value:{ subject:toMail(step.subject), body:toMail(step.message) },
-          variables:INSERTS.map(([key, label]) => ({ key, label:label() })), samples:[{ id:'example', name:'Alex Rivera', values:Object.fromEntries(INSERTS.map(([key, , says]) => [key, says()])) }],
+          variables:INSERTS.map(([key, label, says]) => ({ key, label:label(), ...(says ? {} : { as:'company_name' }) })), samples:[{ id:'example', name:'Alex Rivera', values:Object.fromEntries(INSERTS.filter(([, , says]) => says).map(([key, , says]) => [key, says()])) }],
           onChange(next){ const now = obj(next); editStep(id, { subject:fromMail(now.subject), message:fromMail(now.body) }, { soon:true }); } });
         mails.set(id, { place, handle });
       }

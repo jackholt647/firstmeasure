@@ -111,9 +111,9 @@
   const email = (options = {}) => text({ label:t('email', 'Email'), type:'email', autocomplete:'email', max:320, ...options });
   function lock(slot, input, why){ if (!why) return; input.disabled = true; slot.dataset.fmTooltip = why; slot.classList.add('fmo-locked'); }
 
-  /** A day, YYYY-MM-DD; the portal's own date picker opens on it. */
-  const date = ({ label = t('col_date', 'Date'), value = '' } = {}) => (slot, tell) => {
-    draw(slot, label, (attrs) => `<input class="fms-input" type="date" ${attrs}>`);
+  /** A day, YYYY-MM-DD; the portal's own date picker opens on it. `past`: something that happened, so today at the latest. */
+  const date = ({ label = t('col_date', 'Date'), value = '', past = false } = {}) => (slot, tell) => {
+    draw(slot, label, (attrs) => `<input class="fms-input" type="date"${past ? ` max="${esc(core.today())}"` : ''} ${attrs}>`);
     const input = slot.querySelector('input');
     input.value = clean(value).slice(0, 10);
     input.addEventListener('change', tell);

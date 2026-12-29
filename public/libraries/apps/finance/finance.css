@@ -597,6 +597,7 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmf-key.info{background:#2e90fa}
 .fmf-key.danger{background:#f04438}
 .fmf-key.held{background:var(--fm-text-4,#98a2b3)}
+.fmf-key.loose{background:#f79009}
 .fmf-key.none{background:none}
 .fmf-profit-list,.fmf-costs{margin:0 -8px;padding:0;list-style:none}
 .fmf-profit-row{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:0 8px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;text-align:start}

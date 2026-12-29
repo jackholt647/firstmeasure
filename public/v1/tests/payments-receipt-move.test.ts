@@ -40,3 +40,17 @@ test("a receipt for no project is the company's own cost, and can be given a pro
   const moved = (await client.request("POST", `${one}/project`, { project_id: "receipt_job" })).receipt;
   assert.deepEqual([moved.project_id, moved.status], ["receipt_job", "applied"], "still counted, now on the job");
 });
+
+test("a receipt is sorted into the category its reader found, and the same picture is known on any project", async () => {
+  const client = sessionClient(), { orgId } = await registerOwner(client), base = `/v1/payments/organizations/${orgId}`;
+  await signedProject(client, orgId, "receipt_first", { deposit: 100, final: 300 });
+  await signedProject(client, orgId, "receipt_second", { deposit: 100, final: 300 });
+  const picture = { file_name: "fuel.txt", content_type: "text/plain", file_base64: Buffer.from("SHELL\nTotal $41.20").toString("base64") };
+  const { receipt } = await client.request("POST", `${base}/projects/receipt_first/receipts`, picture), one = `${base}/receipts/${receipt.id}`;
+  assert.deepEqual(receipt.suggested_target_keys, [], "read without a category");
+  const { readReceipt, saveReceiptRecord } = await import("../payments/expenses.js"), stored = await readReceipt(orgId, receipt.id);
+  await saveReceiptRecord(orgId, { ...stored, extraction: { ...(stored.extraction as object), category_id: "fuel" } });
+  assert.deepEqual((await client.request("PATCH", one, { total_cents: 4_120 })).receipt.suggested_target_keys, ["expense_category:fuel"]);
+  const again = (await client.request("POST", `${base}/projects/receipt_second/receipts`, picture)).receipt;
+  assert.equal(again.duplicate_of_receipt_id, receipt.id);
+});

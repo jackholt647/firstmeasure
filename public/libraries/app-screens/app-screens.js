@@ -78,12 +78,15 @@
   const moneyTiny = (cents, currency) => (Math.abs(num(cents)) < 1000000 ? moneyShort(cents, currency) : money(cents, currency, { notation:'compact', maximumFractionDigits:1, minimumFractionDigits:0 }));
   const minus = (cents, currency) => (num(cents) ? `\u2212${money(Math.abs(num(cents)), currency)}` : money(0, currency));
   const percent = (value) => format(Intl.NumberFormat, { style:'percent', maximumFractionDigits:0 }).format(num(value));
+  const decimalSign = () => { try { return new Intl.NumberFormat(locale()).formatToParts(1.5).find((part) => part.type === 'decimal').value; } catch (_) { return '.'; } };
   /** What someone typed as an amount, in cents; null when it is not one. */
   function centsOf(text){
     const raw = clean(text).replace(/[^\d.,-]/g, '');
     if (!raw) return null;
-    // The last separator followed by one or two digits is the decimal one, in every locale.
-    const at = Math.max(raw.lastIndexOf('.'), raw.lastIndexOf(',')), decimals = at >= 0 && raw.length - at - 1 <= 2;
+    // The last separator is the decimal one when one or two digits follow it, and in every other case but thousands
+    // (12,345), where it is this language's own decimal sign: 12.345 in English is a slip for 12.35, not twelve thousand.
+    const at = Math.max(raw.lastIndexOf('.'), raw.lastIndexOf(',')), after = raw.length - at - 1;
+    const decimals = at >= 0 && (after <= 2 || (raw[at] === decimalSign() && raw.indexOf(raw[at]) === at));
     const value = Number(decimals ? `${raw.slice(0, at).replace(/[.,]/g, '')}.${raw.slice(at + 1)}` : raw.replace(/[.,]/g, ''));
     return Number.isFinite(value) ? Math.round(value * 100) : null;
   }

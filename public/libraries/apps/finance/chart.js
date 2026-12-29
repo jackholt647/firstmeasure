@@ -74,7 +74,7 @@
     function drawHead(){
       const now = !place.moved, step = (by, label, icon) => ui.iconButton({ label, icon, attrs:`data-move="${by}"` });
       ui.patch(head, `${ctx.params.widget ? '' : `<h2>${esc(t('cash', 'Cash'))}</h2>`}
-        <span class="fmf-legend"><span class="in"><i></i>${esc(t('cash_in', 'In'))}</span><span class="out"><i></i>${esc(t('cash_out', 'Out'))}</span>${balanced() ? `<span class="balance"><i></i>${esc(t('balance', 'Balance'))}</span>` : ''}<span class="next"><i></i>${esc(t('expected', 'Expected'))}</span></span>
+        <span class="fmf-legend"><span class="in"><i></i>${esc(t('cash_in', 'In'))}</span><span class="out"><i></i>${esc(t('cash_out', 'Out'))}</span>${balanced() ? `<span class="balance"><i></i>${esc(t('balance', 'Balance'))}</span>` : ''}<span class="next"><i></i>${esc(t('expected', 'Expected'))}</span>${now && num(obj(kept?.totals).late_in_cents) ? `<button type="button" class="fmf-link late" data-key="late" data-late${core.tip(t('late_not_counted_tip', 'Late money has no expected day, so it is not in the chart'))}>${esc(t('late_not_counted', '{amount} overdue, not counted', { amount:core.moneyShort(kept.totals.late_in_cents, currency()) }))}</button>` : ''}</span>
         <span class="fms-gap"></span>
         <span class="fmf-chart-move">${step(-1, t('earlier', 'Earlier'), 'fa-chevron-left')}${ui.button({ label:t('today', 'Today'), tone:'quiet', attrs:'data-move="0"', disabled:now })}${step(1, t('later', 'Later'), 'fa-chevron-right')}</span>
         ${ui.segments(Object.entries(GRAINS).map(([id, grain]) => ({ id, label:grain.label() })), place.grain, { attr:'data-grain', label:t('period', 'Period') })}`);
@@ -175,6 +175,7 @@
     function onClick(event){
       const target = event.target, move = target.closest('[data-move]'), grain = target.closest('[data-grain]'), column = target.closest('[data-point]');
       if (column) open(Number(column.dataset.point));
+      else if (target.closest('[data-late]')) core.goList(ctx, 'in', 'overdue');
       else if (grain && grain.dataset.grain !== place.grain) { place.grain = grain.dataset.grain; place.moved = 0; ask(); }
       else if (move) { const by = Number(move.dataset.move); place.moved = by ? place.moved + by : 0; ask(); }
       else if (target.closest('[data-act="retry"]')) { body.replaceChildren(); void data.reload([asked]); }

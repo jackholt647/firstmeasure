@@ -7,7 +7,7 @@ import { badRequest, notFound } from "../platform/errors.js";
 import { withProjectDocumentLock } from "../platform/project_document_mutation.js";
 import { listDocuments, readDocument, readMediaFile, storeMediaUpload, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { assertExpenseTargetKeys, PAYMENT_EXPENSE_ITEM_COLLECTION, readExpenseCategories } from "./expenses.js";
-import { cents, changeRecord, day, list, object, text, view } from "./project_money.js";
+import { assertDayCame, cents, changeRecord, day, list, object, text, view } from "./project_money.js";
 import { organizationCalendar } from "./receivable_lines.js";
 import {
   createDisbursement, createPayable, listPayables, patchProjectFinancialRefs, PAYMENT_DISBURSEMENT_COLLECTION, PAYMENT_PAYABLE_COLLECTION,
@@ -234,6 +234,7 @@ export async function payBill(orgId: string, billId: string, input: z.infer<type
     if (open <= 0) throw badRequest("bill_paid", "This bill is already paid.");
     const amountCents = input.amount_cents ?? open;
     if (amountCents > open) throw badRequest("bill_payment_exceeds_open", "This is more than what is still owed on the bill.", { open_cents: open });
+    await assertDayCame(orgId, input.paid_date);
     const paidDate = costDay(input.paid_date, "payment date") || (await organizationCalendar(orgId)).today, method = text(input.method);
     const { disbursement } = await createDisbursement(orgId, {
       ...(paymentId ? { id: paymentId } : {}), project_id: text(payable.project_id), branch_id: text(payable.branch_id), kind: "bill_payment", payable_ids: [billId], amount_cents: amountCents,

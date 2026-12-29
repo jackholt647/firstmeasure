@@ -63,6 +63,11 @@ export async function resolveInvoiceDraft(orgId: string, projectId: string, inpu
   if (input.start === true) {
     const entities = await documentScopeEntities(orgId, { project_id: projectId }, params);
     params = await deriveAccountParams(orgId, document, resolveDocumentParams(paramDefs, params, entities), { creating: true });
+    // The company's note for every invoice; the person can change it on this one.
+    if (!cleanText(params.notes)) {
+      const { getInvoicePaymentSettings } = await import("../payments/invoices.js");
+      params = { ...params, notes: (await getInvoicePaymentSettings(orgId)).note };
+    }
   }
   document.params = params;
   const resolved = await resolveDocumentInstance(orgId, document);

@@ -130,14 +130,16 @@ test("cash flow is actual to the end of today and projected after it", { timeout
   const one = await get(`cash-flow?${july}&today=2026-07-15&project_id=financial_project_3&items=1`);
   assert.deepEqual([one.items.map((item: any) => item.project.id), one.balance_unknown], [["financial_project_3", "financial_project_3"], "part"], "the bank balance is the company's, not a project's");
 
-  assert.deepEqual((await get("company-settings")).settings.cash, { opening_balance_cents: null, opening_balance_on: "", clearing_hours: 48 });
+  assert.deepEqual((await get("company-settings")).settings.cash, { opening_balance_cents: null, opening_balance_on: "", opening_balance_at: "", clearing_hours: 48 });
 });
 
 test("the balance and clearing time are the organization's settings, for who manages the company", { timeout: 60_000 }, async () => {
   const { client, orgId, get } = await organization("cash_settings"), url = `/v1/financials/organizations/${orgId}/company-settings`;
   const { readBranchModule, saveBranchModule } = await import("../platform/storage.js");
   await saveBranchModule(orgId, "default", "money_settings", { data: { invoice_terms_days: 14 } });
-  assert.deepEqual((await client.request("PATCH", url, { cash: { opening_balance_cents: 250_000, opening_balance_on: "2026-06-30", clearing_hours: 0 } })).settings.cash, { opening_balance_cents: 250_000, opening_balance_on: "2026-06-30", clearing_hours: 0 });
+  const { opening_balance_at: said, ...cash } = (await client.request("PATCH", url, { cash: { opening_balance_cents: 250_000, opening_balance_on: "2026-06-30", clearing_hours: 0 } })).settings.cash;
+  assert.deepEqual(cash, { opening_balance_cents: 250_000, opening_balance_on: "2026-06-30", clearing_hours: 0 });
+  assert.equal((await client.request("PATCH", url, { cash: { clearing_hours: 0 } })).settings.cash.opening_balance_at, said, "when the balance was typed, not when anything beside it was");
   assert.equal(((await readBranchModule(orgId, "default", "money_settings")).data as any).invoice_terms_days, 14, "the other money settings stay");
   const flow = await get("cash-flow?from=2026-07-01&through=2026-07-31&today=2026-07-15");
   assert.deepEqual([flow.balance_unknown, flow.opening_cents, flow.balance_today_cents], ["", 250_000, 250_000]);

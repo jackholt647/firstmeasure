@@ -108,7 +108,7 @@ function collectedMovements(money: ProjectMoney): Movement[] {
 
 export type InvoiceState = "draft" | "due" | "partial" | "overdue" | "paid" | "void";
 export type ScheduledState = "upcoming" | "ready" | "overdue";
-export type InvoiceBalance = { invoice: JsonObject; state: InvoiceState; amount_cents: number; open_cents: number; paid_cents: number; credited_cents: number; retained_cents: number; due_date: string; days_late: number };
+export type InvoiceBalance = { invoice: JsonObject; state: InvoiceState; amount_cents: number; open_cents: number; paid_cents: number; credited_cents: number; retained_cents: number; /** Its own extra lines and tax while they are on no amount yet. */ extra_cents: number; due_date: string; days_late: number };
 /** `amount_cents` null: worked out when the work is done (time and materials). */
 export type ScheduledBalance = { obligation: JsonObject; state: ScheduledState; amount_cents: number | null; open_cents: number; due_date: string; days_late: number };
 export type Receivables = { invoices: InvoiceBalance[]; scheduled: ScheduledBalance[]; contract_cents: number };
@@ -146,14 +146,14 @@ export function receivables(money: ProjectMoney, today: string): Receivables {
 
     const balance = (invoice: JsonObject): InvoiceBalance => {
       const amount = cents(invoice.total_cents), linked = billedAmounts(invoice).filter((id) => active.has(id)), dueDate = dayIn(invoice.due_date, money.timeZone);
-      const done = (state: InvoiceState, open: number, days = 0): InvoiceBalance => ({ invoice, state, amount_cents: amount, open_cents: open, paid_cents: Math.max(0, amount - open - credited - retained), credited_cents: credited, retained_cents: retained, due_date: dueDate, days_late: days });
-      let credited = 0, retained = 0;
+      const done = (state: InvoiceState, open: number, days = 0): InvoiceBalance => ({ invoice, state, amount_cents: amount, open_cents: open, paid_cents: Math.max(0, amount - open - credited - retained), credited_cents: credited, retained_cents: retained, extra_cents: extra, due_date: dueDate, days_late: days });
+      let credited = 0, retained = 0, extra = 0;
       if (text(invoice.status) === "void") return { ...done("void", 0), paid_cents: 0 };
       // An amount on two invoices is owed once: the first one has it.
       let open = sum(linked, (id) => claimed.has(id) ? 0 : openOf(active.get(id)!));
       for (const id of linked) claimed.add(id);
       // Until they are an amount of their own, only the invoice has its extra lines and tax.
-      const extra = active.has(extraAmountId(invoice.id)) ? 0 : cents(invoice.supplemental_receivable_cents);
+      extra = active.has(extraAmountId(invoice.id)) ? 0 : cents(invoice.supplemental_receivable_cents);
       open += extra;
       if (invoiceWasGiven(invoice)) contract += extra;
       // An invoice that bills no schedule amount (imported) is owed until it is marked paid.
@@ -386,7 +386,9 @@ export function projectCosts(money: ProjectMoney): ProjectCosts {
 // ── One project ──────────────────────────────────────────────────────────────
 
 export type ProjectFigures = {
-  contract_cents: number; collected_cents: number; owed_cents: number; overdue_cents: number; invoiced_cents: number; draft_cents: number; to_invoice_cents: number;
+  contract_cents: number; collected_cents: number; owed_cents: number; overdue_cents: number; invoiced_cents: number; draft_cents: number;
+  /** What was agreed and is on no sent invoice yet. An extra on a draft joins the contract when it is sent. */
+  to_invoice_cents: number;
   retained_cents: number; credited_cents: number; tax_cents: number; to_pay_cents: number; to_pay_overdue_cents: number;
   /** Null: not known. Never read as zero. */
   cost_cents: number | null; cost_to_date_cents: number | null; cost_known: boolean; profit_cents: number | null; profit_to_date_cents: number | null;
@@ -420,7 +422,7 @@ export function projectFigures(money: ProjectMoney, today: string): ProjectFigur
     return {
       contract_cents, collected_cents: collected,
       owed_cents: sum(owed, (item) => item.open_cents), overdue_cents: sum(owed.filter((item) => item.state === "overdue"), (item) => item.open_cents),
-      invoiced_cents: sum(given, (item) => item.amount_cents), draft_cents: sum(invoices.filter((item) => item.state === "draft"), (item) => item.open_cents), to_invoice_cents: sum([...scheduled.filter((item) => !isRetainage(item.obligation)), ...invoices.filter((item) => item.state === "draft")], (item) => item.open_cents),
+      invoiced_cents: sum(given, (item) => item.amount_cents), draft_cents: sum(invoices.filter((item) => item.state === "draft"), (item) => item.open_cents), to_invoice_cents: sum(scheduled.filter((item) => !isRetainage(item.obligation)), (item) => item.open_cents) + sum(invoices.filter((item) => item.state === "draft"), (item) => Math.max(0, item.open_cents - item.extra_cents)),
       retained_cents: sum(scheduled.filter((item) => isRetainage(item.obligation)), (item) => item.open_cents), credited_cents: credited, tax_cents: tax, tax_collected_cents: taxCollected,
       remaining_cents: sum([...invoices, ...scheduled], (item) => item.open_cents),
       to_pay_cents: sum(bills, (item) => item.open_cents), to_pay_overdue_cents: sum(bills.filter((item) => item.state === "overdue"), (item) => item.open_cents),

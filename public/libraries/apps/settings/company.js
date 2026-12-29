@@ -5862,9 +5862,8 @@
                 </span>
               </div>
               <dl class="mpay-kv">
-                <div><dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_33f29b94cb696f","Merchant account") ?? "Merchant account")}</dt><dd data-mp-account-id>${String(escapeHtml(mcText(forward.display?.account_label) || mcText(forward.account_id) || '—'))}</dd></div>
-                <div><dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_cec7c804d01cf9","Processing plan") ?? "Processing plan")}</dt><dd data-mp-plan-name>${String(escapeHtml((mp.plans || []).find((entry) => mcText(entry.id) === mcText(forward.processing_plan_id))?.name || mcText(forward.display?.plan_name) || planName(forward.processing_plan_id) || '—'))}</dd></div>
-                <div><dt>Gateway</dt><dd data-mp-gateway>${String(escapeHtml(mcText(forward.display?.gateway_label) || (forward.gateway_updated_at ? `Boarded${forward.gateway_mid ? ` (MID ${forward.gateway_mid})` : ''}` : (mcText(forward.account_status) ? mcText(forward.account_status).toLowerCase().replace(/^./, (c) => c.toUpperCase()) : 'Pending'))))}</dd></div>
+                <div><dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_gp750_payment_account","Payment account") ?? "Payment account")}</dt><dd data-mp-account-id>${String(escapeHtml(mcText(forward.display?.account_label) || mcText(forward.account_id) || '—'))}</dd></div>
+                <div><dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_gp750_rates","Rates") ?? "Rates")}</dt><dd data-mp-plan-name>${String(escapeHtml((mp.plans || []).find((entry) => mcText(entry.id) === mcText(forward.processing_plan_id))?.name || mcText(forward.display?.plan_name) || planName(forward.processing_plan_id) || '—'))}</dd></div>
               </dl>
               <div class="mpay-row" data-mp-bank-section>
                 <span class="mpay-label">${(globalThis.PlatformLanguage?.htmlText("settings","m_40b6f06484042c","Bank account") ?? "Bank account")}${mpTip(ML("m_gp750_payouts_here", "Payouts go to this account."))}</span>
@@ -6473,7 +6472,7 @@
           } catch (error) {
             el.checked = !enabled;
             el.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), error?.message || 'Could not update payment rails.', false);
+            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), error?.message || 'This could not be saved.', false);
           }
         }));
       };

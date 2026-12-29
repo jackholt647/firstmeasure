@@ -33,11 +33,24 @@
     ${href ? '' : ui.iconButton({ label:t('download', 'Download'), icon:'fa-download', attrs:'data-run="download"' })}</div>`;
   const notice = (icon, title, note = '', tone = 'warn') => `<div class="fmf-notice ${tone}" data-key="notice">${ui.icon(icon)}<span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span></div>`;
 
-  function save(href, name){
-    const link = document.createElement('a');
-    link.href = href; link.download = name; link.rel = 'noopener';
-    document.body.appendChild(link); link.click(); link.remove();
+  /** Saves a file at the button it was asked for at, which turns while the file is made. */
+  async function save(button, href, name){
+    const icon = button?.querySelector('i'), look = icon?.className;
+    if (button?.disabled) return;
+    if (button) button.disabled = true;
+    if (icon) icon.className = 'fas fa-circle-notch fa-spin';
+    try {
+      const response = await fetch(href, { credentials:'same-origin' });
+      if (!response.ok) throw new Error(clean((await response.json().catch(() => ({}))).message));
+      const link = document.createElement('a'), file = URL.createObjectURL(await response.blob());
+      link.href = file; link.download = name;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(file), 60000);
+    } catch (error) { core.toast(t('download_failed', 'The file could not be made'), clean(error?.message), false); }
+    if (icon) icon.className = look;
+    if (button) button.disabled = false;
   }
+  const saveInvoice = (ctx, record, button) => save(button, api().invoices.pdfUrl(ctx.orgId, stored(record)), `${clean(record.number) || 'invoice'}.pdf`);
 
   /** The invoice as its customer reads it. Where the viewer cannot open, its PDF does. */
   async function openDocument(ctx, record){
@@ -49,7 +62,7 @@
       orgId:ctx.orgId, title:core.recordTitle(record), subtitle:core.partyName(record), icon:'fa-file-invoice-dollar', status:{ key:record.state, label:state.label },
       // Written from the invoice, so it is changed there and not here.
       documentActions:{ edit:false, send:false, pdf:false, project:false, void:false },
-      actions:[{ id:'pdf', label:t('download', 'Download'), icon:'fa-download', href:pdf }],
+      actions:[{ id:'pdf', label:t('download', 'Download'), icon:'fa-download', run:(_viewer, button) => saveInvoice(ctx, record, button) }],
       load:async () => ({ document:obj((await api().invoices.document(ctx.orgId, id)).document) })
     });
     return viewer;
@@ -84,7 +97,7 @@
     async run(action, { record }, ctx, anchor){
       const id = stored(record);
       if (action === 'document') return openDocument(ctx, record);
-      if (action === 'download') return save(api().invoices.pdfUrl(ctx.orgId, id), `${clean(record.number) || 'invoice'}.pdf`);
+      if (action === 'download') return saveInvoice(ctx, record, anchor);
       if (action === 'void') return ask(ctx, anchor, t('void_invoice_ask', 'Void this invoice?'), t('void', 'Void'), () => api().invoices.voidInvoice(ctx.orgId, id, {}), t('invoice_voided', 'Invoice voided'));
       if (action === 'unhold') return write(ctx, () => api().invoices.setProductionHold(ctx.orgId, id, { enabled:false }), t('production_released', 'Production released'));
       if (action === 'hold') {
@@ -136,12 +149,13 @@
       { id:'clear', label:t('mark_cleared', 'Mark cleared'), icon:'fa-check' },
       { id:'refund', label:t('refund', 'Refund'), icon:'fa-rotate-left' },
       { id:'apply', label:t('apply', 'Apply'), icon:'fa-arrow-right-arrow-left', primary:num(record.unapplied_cents) > 0 },
+      { id:'edit', label:t('edit', 'Edit'), icon:'fa-pen' },
       { id:'move', label:t('move', 'Move'), icon:'fa-arrow-right-arrow-left' },
       { id:'unclear', label:t('mark_not_cleared', 'Mark not cleared'), icon:'fa-xmark' },
       ctx.can('record.refund') && arr(record.can).includes('bounce') && { id:'bounce', needs:'void', label:bounced(record), icon:'fa-building-columns', tone:'danger' },
       ctx.can('record.refund') && { id:'void', label:t('void', 'Void'), icon:'fa-ban', tone:'danger' }
     ]),
-    facts:(detail, _ctx, markup) => [paidWith(detail, markup), leftOver(detail, markup)],
+    facts:(detail, _ctx, markup) => [paidWith(detail, markup), markup.fact(t('paid_by', 'Paid by'), clean(detail.record.payer) === core.partyName(detail.record) ? '' : clean(detail.record.payer)), leftOver(detail, markup)],
     body:({ record }, ctx) => (['failed', 'void'].includes(record.state) ? '' : documentRow(t('type_receipt', 'Receipt'), { icon:'fa-receipt', href:api().payments.receiptPdfUrl(ctx.orgId, stored(record)) })),
     async run(action, { record }, ctx, anchor){
       const id = stored(record);
@@ -150,7 +164,7 @@
       if (action === 'move') return move(ctx, anchor, record);
       if (action === 'bounce') return ask(ctx, anchor, t('bounced_ask', 'Did the bank send it back? What it paid is owed again.'), bounced(record), () => api().payments.voidPayment(ctx.orgId, id, { reason:'returned' }), t('payment_returned', 'Marked as returned'));
       if (action === 'void') return ask(ctx, anchor, t('void_payment_ask', 'Void this payment? What it paid is owed again.'), t('void', 'Void'), () => api().payments.voidPayment(ctx.orgId, id), t('payment_voided', 'Payment voided'));
-      ctx.openNew(action, { record_id:record.id, record });
+      ctx.openNew(action === 'edit' ? 'payment_edit' : action, { record_id:record.id, record });
     }
   });
 

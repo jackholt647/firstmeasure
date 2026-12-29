@@ -297,6 +297,8 @@
     refund(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/refunds`), { method: 'POST', body: payload || {} }); },
     reallocate(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/reallocate`), { method: 'POST', body: payload || {} }); },
     clear(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/clear`), { method: 'POST', body: payload || {} }); },
+    // The day, check number, payer and note of one recorded by hand; never its amount.
+    update(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}`), { method: 'PATCH', body: payload || {} }); },
     // A payment recorded by hand by mistake: off the books, and what it paid is owed again. One that was charged is refunded.
     voidPayment(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/void`), { method: 'POST', body: payload || {} }); },
     unclear(orgId, paymentId){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/unclear`), { method: 'POST', body: {} }); },

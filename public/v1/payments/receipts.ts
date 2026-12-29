@@ -17,6 +17,7 @@ import { readResourceGroup } from "../workforce/storage.js";
 import {
   assertExpenseTargetKeys,
   listProjectReceipts,
+  listReceiptsForAssociation,
   projectExpenseSummary,
   readReceipt,
   receiptSuggestionForProject,
@@ -322,10 +323,19 @@ export async function readReceiptSettings(orgId: string, branchId = "default") {
   return { ...RECEIPT_SETTING_DEFAULTS };
 }
 
-async function suggestedTargetKeys(orgId: string, branchId: string, projectId: string, totalCents: number) {
-  if (!projectId || totalCents <= 0) return [];
+/** The categories a receipt may be sorted into while it is read; none when the company sorts them itself. */
+async function sortingCategories(orgId: string, branchId: string) {
   if (!(await readReceiptSettings(orgId, branchId)).auto_categorize) return [];
-  return await receiptSuggestionForProject(orgId, projectId, totalCents);
+  return (await readExpenseCategories(orgId, branchId)).filter((category) => !category.hidden).map(({ id, label }) => ({ id, label }));
+}
+
+/** The project's list that costs exactly this, or else the category the reader found. */
+async function suggestedTargetKeys(orgId: string, branchId: string, projectId: string, totalCents: number, extraction: unknown) {
+  if (totalCents <= 0) return [];
+  const categories = await sortingCategories(orgId, branchId), found = cleanText(asObject(extraction).category_id);
+  if (!categories.length) return [];
+  const listed = projectId ? await receiptSuggestionForProject(orgId, projectId, totalCents) : [];
+  return listed.length ? listed : categories.some((category) => category.id === found) ? [`${EXPENSE_CATEGORY_TARGET_PREFIX}${found}`] : [];
 }
 
 function receiptApplicationIssue(receipt: JsonObject) {
@@ -598,7 +608,8 @@ async function createReceiptFromUploadResolved(orgId: string, input: ReceiptUplo
   const checksum = createHash("sha256").update(uploaded.bytes).digest("hex");
   const uploadedAt = nowIso();
   const uploadedBy = actor(ctx);
-  const duplicate = (await listProjectReceipts(orgId, associatedProjectId, { include_unscoped: !associatedProjectId })).find((receipt) => cleanText(asObject(receipt.file).sha256) === checksum);
+  // The same file on any project, or on none: an accepted one may have been moved since.
+  const duplicate = (await listReceiptsForAssociation(orgId, "organization", orgId)).find((receipt) => cleanText(asObject(receipt.file).sha256) === checksum);
   const libraryDocument: JsonObject = associatedProjectId
     ? await attachReceiptToProjectLibrary(orgId, associatedProjectId, receiptId, uploaded.media, support)
     : {};
@@ -663,11 +674,11 @@ async function createReceiptFromUploadResolved(orgId: string, input: ReceiptUplo
     },
     context: { actor_user_id: ctx.userId }
   });
-  const extraction = await extractReceipt({ bytes: uploaded.bytes, fileName: uploaded.fileName, contentType });
+  const extraction = await extractReceipt({ bytes: uploaded.bytes, fileName: uploaded.fileName, contentType, categories: await sortingCategories(orgId, cleanText(baseRecord.branch_id)) });
   const effectiveTotal = Object.prototype.hasOwnProperty.call(asObject(baseRecord.user_overrides), "total_cents")
     ? integerCents(asObject(baseRecord.user_overrides).total_cents)
     : integerCents(extraction.total_cents);
-  const suggestions = await suggestedTargetKeys(orgId, cleanText(baseRecord.branch_id), associatedProjectId, effectiveTotal);
+  const suggestions = await suggestedTargetKeys(orgId, cleanText(baseRecord.branch_id), associatedProjectId, effectiveTotal, extraction);
   const attempt = {
     id: generatedId("receipt_extraction"),
     schema_version: RECEIPT_EXTRACTION_SCHEMA_VERSION,
@@ -709,7 +720,7 @@ export async function patchReceipt(orgId: string, receiptId: string, input: Json
   const draft = { ...current, user_overrides: nextOverrides };
   const effective = receiptEffective(draft);
   const suggestions = Object.prototype.hasOwnProperty.call(input, "total_cents") && cleanText(current.status) !== "applied"
-    ? await suggestedTargetKeys(orgId, cleanText(current.branch_id), cleanText(current.project_id), integerCents(effective.total_cents))
+    ? await suggestedTargetKeys(orgId, cleanText(current.branch_id), cleanText(current.project_id), integerCents(effective.total_cents), current.extraction)
     : uniqueText(current.suggested_target_keys);
   const applicationIssue = cleanText(current.status) === "applied" ? receiptApplicationIssue(draft) : "";
   const saved = await saveReceiptRecord(orgId, {
@@ -832,7 +843,7 @@ export async function reextractReceipt(orgId: string, receiptId: string, ctx: Pl
   const mediaId = cleanText(file.media_id);
   if (!mediaId) throw notFound("receipt_file_not_found", "The original receipt file was not found.");
   const original = await readMediaFile(orgId, mediaId, "original");
-  const extraction = await extractReceipt({ bytes: original.bytes, fileName: original.fileName, contentType: original.contentType });
+  const extraction = await extractReceipt({ bytes: original.bytes, fileName: original.fileName, contentType: original.contentType, categories: await sortingCategories(orgId, cleanText(current.branch_id)) });
   const attempts = asArray(current.extraction_attempts).map(asObject);
   attempts.push({
     id: generatedId("receipt_extraction"),
@@ -853,9 +864,9 @@ export async function reextractReceipt(orgId: string, receiptId: string, ctx: Pl
   const effective = receiptEffective(draft);
   const applicationIssue = cleanText(current.status) === "applied" ? receiptApplicationIssue(draft) : "";
   const remainsApplied = cleanText(current.status) === "applied" && !applicationIssue;
-  const suggestions = remainsApplied || !cleanText(current.project_id)
+  const suggestions = remainsApplied
     ? uniqueText(current.suggested_target_keys)
-    : await suggestedTargetKeys(orgId, cleanText(current.branch_id), cleanText(current.project_id), integerCents(effective.total_cents));
+    : await suggestedTargetKeys(orgId, cleanText(current.branch_id), cleanText(current.project_id), integerCents(effective.total_cents), draft.extraction);
   const saved = await saveReceiptRecord(orgId, {
     ...draft,
     status: remainsApplied ? "applied" : (integerCents(effective.total_cents) > 0 && !applicationIssue ? "ready" : "needs_review"),
@@ -926,7 +937,7 @@ export async function associateReceiptWithProject(
   }
   const effective = receiptEffective(current);
   const suggestions = integerCents(effective.total_cents) > 0
-    ? await suggestedTargetKeys(orgId, cleanText(current.branch_id), projectId, integerCents(effective.total_cents))
+    ? await suggestedTargetKeys(orgId, cleanText(current.branch_id), projectId, integerCents(effective.total_cents), current.extraction)
     : uniqueText(current.suggested_target_keys);
   const saved = await saveReceiptRecord(orgId, {
     ...current,

@@ -12,6 +12,7 @@ import { salesTaxReport } from "../payments/sales_tax.js";
 import { customerStatement } from "../payments/statements.js";
 import { hasPermission, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, forbidden, notFound } from "../platform/errors.js";
+import { payrollPaid } from "./cashflow.js";
 import { companyMoney, projectMoney, type ProjectMoney } from "./facts.js";
 import { costLabel, projectCosts } from "./figures.js";
 import { methodWord, moneyRows, type FinanceRecord } from "./records.js";
@@ -19,7 +20,7 @@ import type { RecordState, RecordType } from "./query.js";
 import { file, METHODS, money, spoken, STATES } from "./csv.js";
 import { day } from "./query.js";
 import { readJobs, readRecords, readSummary } from "./reads.js";
-import { seesProject, visibleMoney } from "./scope.js";
+import { seesCompany, seesProject, visibleMoney } from "./scope.js";
 import { dayIn, sum, text, texts } from "./values.js";
 
 export const REPORT_KINDS = ["profit", "invoices", "payments", "costs", "tax", "statement"] as const;
@@ -29,14 +30,14 @@ type Column = { id: string; label: string; type: "money" | "percent" | "number" 
 /** A null value is one that is not known. `record_id` or `project_id` is what a row opens. */
 export type Report = {
   kind: ReportKind; currency: string;
-  figures: Array<{ id: string; label: string; type: Column["type"]; value: Value; tone?: string }>;
+  figures: Array<{ id: string; label: string; type: Column["type"]; value: Value; tone?: string; tooltip?: string }>;
   /** The amounts by one word of the rows (a method, how late), as `bars_title` says. */
   bars: Array<{ id: string; label: string; amount_cents: number; tone?: string }>; bars_title: string;
   columns: Column[]; rows: Array<{ id: string; record_id?: string; project_id?: string } & Record<string, Value | undefined>>; total: Record<string, Value> | null; count: number;
 };
 
 const id = z.string().trim().max(200).optional();
-export const reportArgs = z.object({ from: day.optional(), through: day.optional(), project_id: id, branch_id: id, contact_id: id, today: day.optional() }).strip();
+export const reportArgs = z.object({ from: day.optional(), through: day.optional(), project_id: id, branch_id: id, contact_id: id, today: day.optional(), /** Invoices: only what is still owed. */ open: z.enum(["1", ""]).optional() }).strip();
 export type ReportArgs = z.infer<typeof reportArgs>;
 
 const TITLES: Record<ReportKind, string> = { profit: "Profit", invoices: "Invoices and aging", payments: "Payments", costs: "Costs", tax: "Sales tax", statement: "Customer statement" };
@@ -103,7 +104,7 @@ const REPORTS: Record<ReportKind, (auth: PlatformAuthContext, args: ReportArgs) 
     };
   },
   async invoices(auth, args) {
-    const found = await records(auth, args, ["invoice"], ["draft", "void"]), open = found.filter((record) => record.open_cents > 0), late = open.filter((record) => record.days_late > 0);
+    const found = (await records(auth, args, ["invoice"], ["draft", "void"])).filter((record) => !args.open || record.open_cents > 0), open = found.filter((record) => record.open_cents > 0), late = open.filter((record) => record.days_late > 0);
     const bucket = (key: string, label: string, from: number, through: number, tone = "") => ({ id: key, label, amount_cents: sum(open.filter((record) => record.days_late >= from && record.days_late <= through), (record) => record.open_cents), ...(tone ? { tone } : {}) });
     const owed = sum(open, (record) => record.open_cents), overdue = sum(late, (record) => record.open_cents);
     return {
@@ -132,7 +133,10 @@ const REPORTS: Record<ReportKind, (auth: PlatformAuthContext, args: ReportArgs) 
   },
   /** Each cost once, on the day it was recorded: a bill, its receipt and the list they are for are one purchase, so papers are never added up here. */
   async costs(auth, args) {
-    const found = (await moneyOf(auth, args)).flatMap((money) => {
+    const monies = await moneyOf(auth, args), timeZone = monies[0]?.timeZone;
+    // Work on a job is in its costs when it is earned, so what payroll paid is said beside them, never added.
+    const pay = timeZone && !args.project_id && seesCompany(auth, args.branch_id) ? await payrollPaid(auth, { from: args.from, through: args.through, today: dayOf({ timeZone }, args), timeZone }) : null;
+    const found = monies.flatMap((money) => {
       const papers = new Map(moneyRows(money, dayOf(money, args)).map(({ record }) => [record.id, record])), paid = new Map<string, Set<string>>();
       for (const payment of money.disbursements) if (!["voided", "void", "failed"].includes(text(payment.status))) for (const bill of texts(payment.payable_ids)) paid.set(`bill:${bill}`, (paid.get(`bill:${bill}`) || new Set()).add(methodName(methodWord(payment.method))));
       return projectCosts(money).movements.filter((item) => item.cents && (!args.from || item.day >= args.from) && (!args.through || item.day <= args.through)).map((item) => {
@@ -143,7 +147,7 @@ const REPORTS: Record<ReportKind, (auth: PlatformAuthContext, args: ReportArgs) 
     const kinds = new Map<string, number>(), total = sum(found, (item) => item.cents);
     for (const item of found) kinds.set(item.cost, (kinds.get(item.cost) || 0) + item.cents);
     return {
-      figures: [cash("costs", "Costs", total)], bars_title: "By cost", bars: largest(kinds), columns: [col("cost", "Cost"), col("vendor", "Vendor"), col("date", "Date", "date"), col("number", "Number"), col("method", "Method"), ...(args.project_id ? [] : [col("project", "Project")]), col("amount", "Amount", "money")],
+      figures: [cash("costs", "Costs", total), ...(pay ? [{ ...cash("payroll", "Payroll paid", pay), tooltip: "Not in Costs: pay for work on a job is already there" }] : [])], bars_title: "By cost", bars: largest(kinds), columns: [col("cost", "Cost"), col("vendor", "Vendor"), col("date", "Date", "date"), col("number", "Number"), col("method", "Method"), ...(args.project_id ? [] : [col("project", "Project")]), col("amount", "Amount", "money")],
       rows: found.map((item, index) => ({ id: String(index), ...(item.record_id ? { record_id: item.record_id } : {}), ...(item.project ? { project_id: item.project.id } : {}), cost: item.cost, vendor: item.vendor, date: item.day, number: item.number, method: item.method, project: item.project?.title || "", amount: item.cents })),
       total: { amount: total }
     };

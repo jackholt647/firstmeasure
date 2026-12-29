@@ -37,7 +37,7 @@
     'new.statement':{ all:[WRITE], operation:'payments.statement.email' },
     'retainage.release':{ all:[WRITE], operation:'payments.retainage.release' },
     // On a record
-    'record.edit':{ all:[WRITE], operation:['payments.invoice.update', 'payments.bill.update', 'payments.expense.update', 'payments.scheduled.update'] },
+    'record.edit':{ all:[WRITE], operation:['payments.invoice.update', 'payments.bill.update', 'payments.expense.update', 'payments.scheduled.update', 'payments.payment.update'] },
     'record.send':{ all:[WRITE], operation:'payments.invoice.send' },
     'record.remind':{ all:[WRITE], operation:'payments.invoices.remind' },
     'record.invoice':{ all:[WRITE], operation:'payments.invoice.create' },
@@ -197,7 +197,7 @@
   const defineResource = (name, read) => { RESOURCES[name] = read; };
   /** A shared library one form needs, loaded when it is first opened: core.library('payment-intake/payment-intake.js'). */
   const library = (path) => core.loadFile(new URL(`../../${path}`, SRC).href);
-  const FORM_FILES = { invoice:'forms-in.js', payment:'forms-in.js', schedule:'forms-in.js', credit:'forms-in.js', refund:'forms-in.js', statement:'forms-in.js', send:'forms-in.js', apply:'forms-in.js', respond:'forms-in.js', remind:'forms-in.js', invoice_many:'forms-in.js', bill:'forms-out.js', expense:'forms-out.js', receipt:'forms-out.js', receipt_many:'forms-out.js', pay_bill:'forms-out.js' };
+  const FORM_FILES = { invoice:'forms-in.js', payment:'forms-in.js', payment_edit:'forms-in.js', schedule:'forms-in.js', credit:'forms-in.js', refund:'forms-in.js', statement:'forms-in.js', send:'forms-in.js', apply:'forms-in.js', respond:'forms-in.js', remind:'forms-in.js', invoice_many:'forms-in.js', bill:'forms-out.js', expense:'forms-out.js', receipt:'forms-out.js', receipt_many:'forms-out.js', pay_bill:'forms-out.js' };
   /* What a file stands on, asked for with it: they meet when something is mounted, so the order they arrive in is free. */
   const WITH = { 'records-out.js':['fields.js', 'picture.js'], 'forms-in.js':['fields.js'], 'forms-out.js':['fields.js', 'picture.js', 'records-out.js'] };
   const loadWith = (file) => Promise.all([...(WITH[file] || []), file].map((one) => core.load(one)));
@@ -270,13 +270,16 @@
   /** Tells every screen, here and in the project windows, that money changed: the same event a payment sends. */
   const changed = () => window.dispatchEvent(new Event('fm:payments:updated'));
 
+  /** Goes to one of the lists; on a dashboard or beside the assistant it is in the app. */
+  const goList = (ctx, view, list = '') => (ctx.routed ? ctx.go({ view, list }) : window.Portal?.navigation?.navigate?.({ tab:'financials', financeView:view, financeList:list || null }, { source:'financials' }));
+
   /** Today where the company works, YYYY-MM-DD (the server's last word on it). */
   const today = () => window.FinancialsAPI?.today?.() || S.dayKey();
 
   Object.assign(core, S, { choicesOf, choiceStrip,
     t:core.t, store:core.store, perform:core.perform, REV,
     ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, turnedOn, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
-    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, operate, changed, today, create:undefined
+    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, operate, changed, goList, today, create:undefined
   });
   window.FirstMateFinance = core;
 })();

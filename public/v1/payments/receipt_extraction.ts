@@ -55,6 +55,8 @@ export type ReceiptExtractionInput = {
   bytes: Buffer;
   fileName: string;
   contentType: string;
+  /** The company's expense categories, when the receipt should be sorted into one. */
+  categories?: { id: string; label: string }[];
 };
 
 function cleanText(value: unknown) {
@@ -176,6 +178,7 @@ function normalizeExtraction(value: unknown, metadata: JsonObject = {}): JsonObj
     payment_method: cleanText(source.payment_method),
     payment_last_four: cleanText(source.payment_last_four).replace(/\D/g, "").slice(-4),
     project_reference: cleanText(source.project_reference),
+    category_id: cleanText(source.category_id),
     line_items: lineItems,
     confidence: clampConfidence(source.confidence),
     notes: cleanText(source.notes),
@@ -255,17 +258,19 @@ async function convertedImage(input: ReceiptExtractionInput) {
   };
 }
 
-function extractionSchema() {
+function extractionSchema(categories: { id: string; label: string }[] = []) {
   const required = [
     "document_kind", "title", "vendor_name", "document_number", "purchase_date", "purchase_time", "purchase_timezone", "purchase_at_raw",
     "due_date", "currency", "subtotal_cents", "tax_cents", "shipping_cents", "discount_cents", "tip_cents", "total_cents",
-    "amount_paid_cents", "balance_due_cents", "payment_method", "payment_last_four", "project_reference", "line_items", "confidence", "notes"
+    "amount_paid_cents", "balance_due_cents", "payment_method", "payment_last_four", "project_reference", "line_items", "confidence", "notes",
+    ...(categories.length ? ["category_id"] : [])
   ];
   return {
     type: "object",
     additionalProperties: false,
     required,
     properties: {
+      ...(categories.length ? { category_id: { type: "string", enum: ["", ...categories.map((category) => category.id)], description: `What was bought, as one of the company's expense categories: ${categories.map((category) => `${category.id} = ${category.label}`).join("; ")}. Empty when none fits.` } } : {}),
       document_kind: { type: "string", enum: ["receipt", "invoice", "credit_memo", "statement", "purchase_order", "other"] },
       title: { type: "string", description: "A concise display title based on the invoice or receipt heading printed in the document, including the vendor or document number when useful. Never use the upload filename as the title." },
       vendor_name: { type: "string" },
@@ -353,7 +358,7 @@ export async function extractReceipt(inputValue: ReceiptExtractionInput): Promis
         type: "json_schema",
         name: "receipt_invoice_extraction",
         strict: true,
-        schema: extractionSchema()
+        schema: extractionSchema(input.categories)
       }
     },
     input: [

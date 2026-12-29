@@ -147,7 +147,7 @@
       ...(values.cents ? {} : { total:t('need_total', 'Enter the total') }),
       ...(values.date || !rules.require_date ? {} : { date:t('need_date', 'Enter the date') }),
       ...(values.time || !rules.require_time ? {} : { time:t('need_time', 'Enter the time') }),
-      ...(values.project || values.none ? {} : { project:t('need_project', 'Choose the project') }),
+      ...(values.project || values.none ? {} : { project:t('need_project_or_none', 'Choose the project, or No project') }),
       ...(arr(values.keys).length ? {} : { costs:t('need_category', 'Choose what it was for') })
     };
   }
@@ -159,6 +159,12 @@
    * pressing it opens that one.
    */
   const TWINS = '<div class="fms-folded fmo-twins" data-twins><div></div></div>';
+  /** A cost with this vendor and this amount that is entered already, or null. */
+  async function twinOf(ctx, vendor, cents, skip){
+    const answer = await window.FinancialsAPI.records(ctx.orgId, { direction:'out', q:vendor, limit:50 }).catch(() => null);
+    return arr(obj(answer).records).find((one) => num(one.amount_cents) === cents && one.state !== 'void' && !skip(one.id) && core.partyName(one).toLowerCase() === vendor.toLowerCase()) || null;
+  }
+  const twinWords = (found) => t('already_entered', 'Already entered: {what}, {date}', { what:[core.typeWord(core.typeOf(found)), clean(found.number)].filter(Boolean).join(' '), date:dateNear(found.date || found.due_date) });
   function twins(host, ctx, { skip, leave = () => true }){
     let timer = 0, asked = 0, found = null;
     host.addEventListener('click', async (event) => { const button = event.target.closest('[data-twin]'); if (button && found && await leave(button)) ctx.openRecord(found.id, { record:found }); });
@@ -167,9 +173,9 @@
         clearTimeout(timer); const turn = asked += 1;
         if (!vendor || !cents) { host.classList.remove('open'); return; }
         timer = setTimeout(async () => {
-          const answer = await window.FinancialsAPI.records(ctx.orgId, { direction:'out', q:vendor, limit:50 }).catch(() => null);
+          const same = await twinOf(ctx, vendor, cents, skip);
           if (turn !== asked) return;
-          found = arr(obj(answer).records).find((one) => num(one.amount_cents) === cents && one.state !== 'void' && !skip(one.id) && core.partyName(one).toLowerCase() === vendor.toLowerCase()) || null;
+          found = same;
           if (found) host.firstElementChild.innerHTML = `<button type="button" class="fmo-twin" data-twin>${ui.icon('fa-clone')}<span>${esc(t('already_entered', 'Already entered: {what}, {date}', { what:[core.typeWord(core.typeOf(found)), clean(found.number)].filter(Boolean).join(' '), date:dateNear(found.date || found.due_date) }))}</span></button>`;
           host.classList.toggle('open', !!found);
         }, 350);
@@ -314,18 +320,29 @@
       kept_().none = !!project.nothing;
       if (!project.id && !project.nothing) { sheet.set('project', projectNow()); return; }
       saving = saving.then(async () => {
-        try { const next = await calls.place(ctx, id, project.id); unsaved.delete('project'); ctx.data.put(name, () => next); costField().about({ project:clean(project.id), suggested:arr(next.suggested_target_keys) }); core.changed(); return true; }
+        try { const next = await calls.place(ctx, id, project.id); unsaved.delete('project'); ctx.data.put(name, () => next); costField().about({ project:clean(project.id), suggested:arr(next.suggested_target_keys) }); if (accepted()) core.toast(t('saved', 'Saved')); core.changed(); return true; }
         catch (error) { sheet?.error('project', clean(error?.message)); return false; }
       });
     }
     const costField = () => sheet.field('costs');
+    const accepted = () => now.record.state !== 'review';
+    /** What an accepted receipt is for changes as its other fields do: when it is chosen. */
+    function refile(){
+      saving = saving.then(async () => {
+        const keys = arr(sheet?.get('costs')), payee = sheet?.field('payee') ? sheet.get('payee') : null;
+        if (!keys.length) return false;
+        try { const next = await calls.accept(ctx, id, { target_keys:keys, accepted_suggestion:false, ...(clean(payee?.name) ? { reimbursement:{ payee_ref:payeeRef(payee) } } : {}) }); kept.delete(id); ctx.data.put(name, () => next); core.toast(t('saved', 'Saved')); core.changed(); return true; }
+        catch (error) { sheet?.error('costs', clean(error?.message)); return false; }
+      });
+      return saving;
+    }
     const none = t('no_project', 'No project');
     const projectNow = () => { const own = clean(obj(receipt()).project_id); return now.record.project && clean(now.record.project.id) === own ? core.fields.projectValue(now.record.project) : own ? { id:own, name:'' } : kept_().none || now.record.state === 'applied' ? { id:'', name:none, nothing:true } : { id:'', name:'' }; };
     function changed(field, value){
       trouble = '';
       if (field === 'vendor') value = clean(value.name);
-      if (field === 'costs') { kept_().keys = value; return; }
-      if (field === 'payee') { kept_().payee = value; return; }
+      if (field === 'costs') { kept_().keys = value; if (accepted() && arr(value).length) void refile(); return; }
+      if (field === 'payee') { kept_().payee = value; if (accepted() && clean(value?.name)) void refile(); return; }
       unsaved.set(field, value);
       if (field === 'project') { costField().about({ project:value.id }); void place(value); return; }
       if (field === 'total') costField().about({ cents:value });
@@ -473,7 +490,7 @@
   core.definePart('receipt', {
     icon:'fa-receipt', whole:true, mount:mountReceipt,
     actions:(record, ctx) => [
-      { id:'review', label:record.state === 'review' ? t('accept', 'Accept') : t('save', 'Save'), icon:'fa-check', primary:record.state === 'review' },
+      record.state === 'review' && { id:'review', label:t('accept', 'Accept'), icon:'fa-check', primary:true },
       { id:'download', label:t('download', 'Download'), icon:'fa-arrow-down', more:ctx.canDo('review', record) },
       { id:'read_again', needs:'review', label:t('read_again', 'Read again'), icon:'fa-rotate', more:true },
       { id:'quickbooks_retry', label:t('send_again', 'Send again'), icon:'fa-rotate' },
@@ -501,5 +518,5 @@
     }
   });
 
-  core.out = { stored, calls, costs, costOptions, filedUnder, settingsOf, settingsName, receiptOf, receiptName, missing, stopped, payeeRef, twins, TWINS, CATEGORY };
+  core.out = { stored, calls, costs, costOptions, filedUnder, settingsOf, settingsName, receiptOf, receiptName, missing, stopped, payeeRef, twins, twinOf, twinWords, TWINS, CATEGORY };
 })();

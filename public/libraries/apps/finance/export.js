@@ -57,7 +57,7 @@
 
     // ---- One report ----
     function openReport(report){
-      const placeName = [ctx.orgId, project, report.id].join('|'), place = chosen.get(placeName) || { period:report.period, from:'', through:'', contact:null, q:'' };
+      const placeName = [ctx.orgId, project, report.id].join('|'), place = chosen.get(placeName) || { period:report.period, from:'', through:'', contact:null, q:'', open:false };
       chosen.set(placeName, place);
       const needsWho = report.id === 'statement' && !project, dated = !(project && report.whole);
       pages.push((el) => {
@@ -66,7 +66,7 @@
         const tools = el.querySelector('[data-tools]'), body = el.querySelector('[data-body]'), foot = el.querySelector('[data-foot]');
         const watch = data.watch([], draw);
         const days = () => (!dated ? {} : place.period === CUSTOM ? { from:place.from, through:place.through } : core.periodDays(place.period));
-        const question = () => ({ ...days(), ...(place.contact ? { contact_id:place.contact.id } : {}) });
+        const question = () => ({ ...days(), ...(place.contact ? { contact_id:place.contact.id } : {}), ...(place.open ? { open:'1' } : {}) });
         const ready = () => (!needsWho || !!place.contact) && !(place.period === CUSTOM && place.from && place.through && place.from > place.through);
         function ask(){
           const next = !ready() ? (needsWho && !place.contact ? core.queryName('customers', { ...where, q:place.q }) : '') : core.queryName('report', { kind:report.id, ...where, ...question() });
@@ -75,7 +75,7 @@
         function drawTools(){
           const period = core.periods.find(([id]) => id === place.period), custom = place.period === CUSTOM;
           const left = `<div class="fmf-head fmf-report-head fms-enter" data-key="${report.id}">${ui.iconButton({ label:t('back', 'Back'), icon:'fa-arrow-left', attrs:'data-back' })}<span><strong>${esc(report.title())}</strong></span></div>`;
-          const right = `${place.contact ? ui.button({ label:place.contact.name, icon:'fa-user', attrs:'data-who data-key="who"', tooltip:t('change_customer', 'Another customer') }) : ''}${!dated || (needsWho && !place.contact) ? '' : `<button type="button" class="fms-btn" data-period data-key="period" aria-haspopup="menu"><span>${esc(custom ? t('period_custom', 'Dates') : period[1]())}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>`}`;
+          const right = `${report.id === 'invoices' ? ui.button({ label:t('open_only', 'Open only'), icon:place.open ? 'fa-check' : '', attrs:`data-open-only data-key="open" aria-pressed="${place.open}"` }) : ''}${place.contact ? ui.button({ label:place.contact.name, icon:'fa-user', attrs:'data-who data-key="who"', tooltip:t('change_customer', 'Another customer') }) : ''}${!dated || (needsWho && !place.contact) ? '' : `<button type="button" class="fms-btn" data-period data-key="period" aria-haspopup="menu"><span>${esc(custom ? t('period_custom', 'Dates') : period[1]())}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>`}`;
           if (frame) { frame.header(left, report.title()); frame.actions(right); }
           ui.patch(tools, `${frame ? '' : `${left}${right}`}<div class="fms-folded fmf-dates${custom ? ' open' : ''}" data-key="dates"><div><div class="fms-row"><label class="fms-field"><span>${esc(t('from', 'From'))}</span><input class="fms-input" type="date" data-from></label><label class="fms-field${place.from && place.through && place.from > place.through ? ' bad' : ''}"><span>${esc(t('through', 'To'))}</span><input class="fms-input" type="date" data-through></label></div></div></div>`);
         }
@@ -121,7 +121,7 @@
           body.classList.toggle('fmf-waits', !answer && !!kept);
           if (!body.querySelector('[data-top]')) { grid?.destroy(); grid = null; body.innerHTML = '<div class="fmf-report-top" data-top></div><div data-table></div>'; }
           const now = kept || {}, shown = arr(now.columns), rows = arr(now.rows).map((row, at) => ({ id:String(at), ...row }));
-          ui.patch(body.querySelector('[data-top]'), kept ? `${arr(now.figures).length ? `<div class="fmf-report-figures" data-key="figures">${now.figures.map((figure) => ui.figure({ label:clean(figure.label), value:say(figure.type, figure.value, now.currency, true), tone:clean(figure.tone) })).join('')}</div>` : ''}${bars(now)}` : `<div class="fmf-report-figures" data-key="figures">${[1, 2, 3].map(() => ui.figure({ label:' ', value:'', wait:true })).join('')}</div>`);
+          ui.patch(body.querySelector('[data-top]'), kept ? `${arr(now.figures).length ? `<div class="fmf-report-figures" data-key="figures">${now.figures.map((figure) => ui.figure({ label:clean(figure.label), value:say(figure.type, figure.value, now.currency, true), tone:clean(figure.tone), tooltip:clean(figure.tooltip) })).join('')}</div>` : ''}${bars(now)}` : `<div class="fmf-report-figures" data-key="figures">${[1, 2, 3].map(() => ui.figure({ label:' ', value:'', wait:true })).join('')}</div>`);
           const next = {
             label:report.title(), rows, loading:!kept, columns:kept ? columns(now) : [{ id:'name', lead:true, label:'' }, { id:'amount', type:'money', main:true, label:'' }],
             rowId:(row) => row.id, rowLabel:(row) => shown.map((column) => say(column.type, row[column.id], now.currency)).filter(Boolean).join(', '), cardWidth:420, totalLabel:t('total', 'Total'),
@@ -136,6 +136,7 @@
         const press = (event) => {
           const at = event.target, period = at.closest('[data-period]'), who = at.closest('[data-contact]');
           if (at.closest('[data-back]')) back();
+          else if (at.closest('[data-open-only]')) { place.open = !place.open; draw(); }
           else if (period) ui.menu(period, { align:'end', items:[...core.periods.map(([id, word]) => ({ label:word(), chosen:id === place.period, onSelect:() => choosePeriod(id) })), { separator:true }, { label:t('period_custom', 'Dates'), chosen:place.period === CUSTOM, onSelect:() => choosePeriod(CUSTOM) }] });
           else if (who) { place.contact = arr(data.get(name)).find((one) => one.id === who.dataset.contact); body.replaceChildren(); kept = null; draw(); }
           else if (at.closest('[data-who]')) { place.contact = null; kept = null; draw(); body.querySelector('[data-search]')?.focus(); }
