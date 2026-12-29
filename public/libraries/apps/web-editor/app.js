@@ -590,7 +590,7 @@
     }
     /** A page in the portal lies on the portal's own ground; a website's on white. */
     function portalPaper(ed){
-      const ground = !isPortalSite() ? '#fff' : { white: '#fff', tinted: `color-mix(in srgb, ${brandPrimary()} 7%, #f7f8fa)` }[cleanText(portalStyle().background)] || '#f2f4f7';
+      const ground = !isPortalSite() ? '#fff' : { white: '#fff', tinted: `color-mix(in srgb, var(--primary, ${brandPrimary()}) 7%, #f7f8fa)` }[cleanText(portalStyle().background)] || '#f2f4f7';
       ed.el?.style.setProperty('--fmwe-paper', ground);
     }
 

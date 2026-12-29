@@ -381,6 +381,13 @@ below needs a person:
   and disables the web service and its standby on first boot (so
   `/v1/health/ready` fails and the load balancer sends nothing), installs
   `fm-release` and the router's key, and registers the node.
+* **The image's own tools age.** `fm-release` and
+  `firstmeasure-dev-standby-sync` on a pool member are the image's copies, not
+  the release's. On 2026-12-29 both members had copies from before the standby
+  handover, and every release was 10 to 25 seconds of 503. The current copies
+  were installed by hand (`host/install.sh`) with `standby` in
+  `/etc/firstmeasure/dev-push-role.json`; a new member comes from the old image
+  and needs the same until the image is refreshed.
 * **Registered and adopted.** Registration is a key whose forced command
   (`router/register-node.sh`) only appends `register <droplet id> <public ip>
   <private ip>` to `state/registrations.jsonl`. Every minute the router adopts

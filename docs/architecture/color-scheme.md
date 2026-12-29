@@ -85,6 +85,8 @@ card on the dark page.
 Done: the shell (left column, desktop and phone top bars, phone sheets, More menu, account menu, search,
 notification and message menus), the shared window frame and the crew app's shared surfaces
 (`crew/app.js` `crew_apps_theme`: cards, rows, buttons, fields, pills, chips, modals, checklists, timesheet rows).
+Also done (GP-746): Templates and every visual editor (documents, marketing, websites, forms, workflows, call scripts,
+themes, presentations, messages), and the setup wizard, domains, texting and billing windows they open.
 Every other app still names literal colours and shows light cards on the dark page until it moves to the
 tokens: the crew page renderers first (Today, Receipts, Timesheets, Earnings in `payroll/my-pay.js`), then
 the project window's tabs, then the rest.
