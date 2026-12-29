@@ -185,7 +185,7 @@ The part `near` of the starting data (`closer.mjs.php`) therefore gives each gro
   else `closeUp` (about $0.08, once per property). They are laid on the property's ground by the coordinates in the files. The building is drawn on that finer grid and the roof is put back
   on the property's (`comeCloser`). Without any, the coarse map stays in use and the page says so.
 - *Google's photo* around that building, when the property's does not reach it or is coarser than 0.08 m per pixel (about $0.002 by itself).
-- *A quad view* aimed at that building (`quadsAt` in `quad.ts`), from the property's one 3D capture. A place that the capture does not reach gets none.
+- *A quad view* aimed at that building. `quadPlaces` checks photography separately at each location and requests the 3D capture only for buildings missing views.
 
 An exterior stands on the property's own grid, so it gets the photos and the quad view, but its ground is still graded on the property's height map. "All in one drawing", Fix and Ask use the
 pictures of the whole property. Listing photos go along with every question of every building. A pin outside the property's height map is still not drawn, and is reported.
@@ -257,13 +257,9 @@ A test attempt can show the model the four pictures of the [quad view](quad-view
 - Step by step has "Quad view" on the drawing and on each check. The page starts with all four on the drawing and none on a check. The fix window lists
   them, all ticked, and sends the choice as `extra.angles`. Piece by piece does not use them. **Orders never get them** (`angles` in the config is empty, and
   the order worker lends no `quad`).
-- The names say where the camera stands: "north" looks south. `angleNote` tells the model which way that is in its own pictures, turned along when the
-  house was squared up, and the scale. The renderer has no perspective, looks down at 45° and is 64 m across, so pitches and heights can be measured. If
-  `quad.ts` changes any of that, change `ACROSS` and `SLANT` too. Corners are still placed in the pictures from above.
-- It needs the project's Google 3D capture, which the editor makes when somebody opens its 3D view. When there is none, `captureFor` makes the same one, wide
-  enough for every pin. The picture still looks at the property's middle. If Google has nothing there, the drawing goes on
-  without the quad view, and the attempt's notes and its "Get the pictures" step say so. Leave such attempts out when comparing with and without.
-- They are kept with the rest of the starting data (above). The windows' pictures are stored per copy, or per property for older attempts (`model_test_views`).
+- The names say where the camera stands. North looks south. For both the property and individual buildings, `quad_capture.ts` opens the same Maps 3.64 photography as the viewer in an isolated Chromium page. It requires tiles to load, a tilted map, the requested heading and a nonblank picture. The map frame targets 64 m across at the actual zoom. Photography has perspective, so the scale and 45° projection assumed in `angles.mjs.php` are approximate. Place corners using the pictures from above.
+- Each missing side falls back to the Google 3D render. If needed, `captureFor` creates a capture wide enough for every pin. Complete photography skips that work. If neither source provides a side, the attempt uses the remaining views.
+- Fresh attempts replace legacy tile-only `quad` and `near` parts in a new copy. Resumes and follow-ups keep their original inputs. Fetch again to retry coverage after a fallback. The windows' pictures are stored per copy, or per property for older attempts (`model_test_views`).
 - **Google's terms are an open question.** Read 27 December 2026: the Map Tiles API policies rule out image analysis and machine interpretation, and the
   Maps Platform terms rule out caching (3.2.3 b) and content made from Google's (3.2.3 c). It is on for development tests by the owner's choice. Settle it before orders or
   production use it.

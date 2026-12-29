@@ -16,7 +16,7 @@ const directions = [
 ] as const;
 
 type Center = { lat: number | null; lng: number | null };
-export function photoPage(key: string, manifest: Center | null, pins: {lat:number;lon:number}[], show: unknown, image: unknown) {
+export function photoPage(key: string, manifest: Center | null, pins: {lat:number;lon:number}[], show: unknown, image: unknown, captureZoom?: number) {
   const views = directions.filter(([name]) => image === undefined || image === "all" || image === name);
   if (!views.length) throw badRequest("invalid_quad_image", "Choose all, north, south, east or west.");
   const multi = pins.length > 1;
@@ -53,16 +53,17 @@ article{position:relative;background:#131d23;overflow:hidden}
 article>a{position:absolute;top:9px;left:9px;background:#071116ed;color:white;padding:7px 11px;border-radius:6px;text-transform:capitalize;font-weight:600}
 article>a:hover{color:#adede5}
 @media(max-width:560px){small{display:none}header{gap:5px;padding:6px}.sources a{padding:6px 8px}}
+${captureZoom ? "header,nav,article>a{display:none}main{gap:0}" : ""}
 </style>
 <header><a href="/v1/firstmeasure/quad">← Projects</a>${sourceSwitch(true, suffix)}<small>Google Maps 3.64 · 45°</small></header>
 <nav>${buildings}</nav>
-<main>${views.map(([name, heading]) => `<article data-heading="${heading}"><div class="map"></div>
+<main>${views.map(([name, heading]) => `<article data-heading="${heading}" data-side="${name}"><div class="map"></div>
 <div class="notice" role="status">Loading photography…</div>
 <a href="?source=photo${suffix}${views.length===1?"":"&amp;image="+name}">${name} ${views.length===1?"· All views":"↗"}</a></article>`).join("")}</main>
 <script>
 const cells=[...document.querySelectorAll('article')];
 function fail(message){
-  for(const cell of cells){cell.classList.remove('ready');cell.querySelector('.notice').textContent=message}
+  for(const cell of cells){cell.dataset.failed='true';cell.classList.remove('ready');cell.querySelector('.notice').textContent=message}
 }
 window.gm_authFailure=()=>fail('Google Maps could not authorize this page.');
 window.initQuadPhotos=()=>{
@@ -71,16 +72,19 @@ window.initQuadPhotos=()=>{
   for(const cell of cells){
     const heading=Number(cell.dataset.heading), notice=cell.querySelector('.notice');
     const map=new google.maps.Map(cell.querySelector('.map'),{
-      center:${JSON.stringify(valid ? {lat,lng} : null)},zoom:22,tilt:45,heading,mapTypeId:'satellite',
+      center:${JSON.stringify(valid ? {lat,lng} : null)},zoom:${captureZoom ?? 22},tilt:45,heading,mapTypeId:'satellite',
       renderingType:google.maps.RenderingType.RASTER,disableDefaultUI:true,gestureHandling:'cooperative',keyboardShortcuts:false
     });
     let loaded=false;
     function check(){
       const diff=Math.abs(((Number(map.getHeading())-heading+540)%360)-180);
-      const ok=loaded && map.getTilt()>=40 && diff<=15;
+      const ok=!cell.dataset.failed && loaded && map.getTilt()>=40 && diff<=15;
+      if(loaded) cell.dataset.loaded='true';
+      ${captureZoom ? "cell.dataset.zoom=String(map.getZoom());" : ""}
       cell.classList.toggle('ready',ok);
       if(loaded&&!ok) notice.textContent='No 45° photo here. Try 3D tiles.';
     }
+    ${captureZoom ? "for(const event of ['zoom_changed','heading_changed','tilt_changed']) map.addListener(event,()=>{loaded=false; delete cell.dataset.loaded;check()});" : ""}
     map.addListener('tilesloaded',()=>{loaded=true;check()});
     for(const event of ['idle','heading_changed','tilt_changed']) map.addListener(event,check);
     setTimeout(()=>{if(!loaded) notice.textContent='Photography did not load. Try 3D tiles.'},18000);

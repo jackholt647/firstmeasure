@@ -25,6 +25,7 @@ import { ensureProjectGoogle3dCapture } from "./google3d.js";
 import { acquireFirstMeasureLock } from "./locks.js";
 import { dropKeptFiles, fetchFailed, forgetData, inTurn, keptFor, openCopy, startingData, type Gather, type Needs, type Start } from "./model_test_data.js";
 import { closeUp } from "./closeups.js";
+import { photographPlaces, sides, type Photos } from "./quad_capture.js";
 import { quadImage, quadsAt } from "./quad.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
@@ -259,22 +260,28 @@ const strictReader = (projectId: string) => async (name: string) => { if (isAnsw
 /** What an attempt can read of its property: never a finished measurement, which would give it the answer. */
 const reader = (projectId: string) => async (name: string) => { if (isAnswerFile(name)) return null; try { return Buffer.from((await readArtifact(projectId, name)).content); } catch { return null; } };
 
-/**
- * The quad view, for attempts that ask for it: the pictures GET /projects/:id/quad shows, from the same renderer. The pipeline cannot open that address
- * itself, which needs somebody signed in. A property whose 3D view nobody opened yet has no capture to draw from: then it is made here, once, the way the
- * editor makes it, on the property's middle and wide enough for every pin. Kept in memory for a few minutes, because attempts on one property come in batches; never stored.
- * Resolves { images } or, when there are none, { missing: why }: that never stops a drawing.
- */
-const quads = new Map<string, Promise<Json>>(), QUAD_SIDES = ["north", "south", "east", "west"], QUADS_KEPT = 6, QUAD_KEPT_MS = 10 * 60_000;
+// A drawing can use fewer than four views. Keep every verified photograph even when the mesh is unavailable.
+const quads = new Map<string, Promise<Json>>(), QUADS_KEPT = 6, QUAD_KEPT_MS = 10 * 60_000;
+const complete = (photos: Photos) => sides.every(side => photos[side]?.length);
+function combine(photos: Photos, tiles: Json = {}): Json {
+  const images = { ...record(tiles.images) };
+  for (const side of sides) if (photos[side]?.length) images[side] = photos[side];
+  return Object.keys(images).length ? { images } : tiles;
+}
+async function centerPhotos(projectId: string): Promise<Photos> {
+  const { lat, lng } = await readManifest(projectId);
+  if (lat == null || lng == null) return {};
+  return (await photographPlaces([{ lat, lon: lng }]))[0] ?? {};
+}
 export async function captureFor(projectId: string, capture: (input: Parameters<typeof ensureProjectGoogle3dCapture>[0]) => Promise<unknown> = ensureProjectGoogle3dCapture) {
   const m = record(await readManifest(projectId)), lat = Number(m.lat), lon = Number(m.lng); if (m.lat == null || m.lng == null || !Number.isFinite(lat) || !Number.isFinite(lon)) throw bad("This property has no position.");
   const reach = list(m.pins).map(record).map((p) => Math.hypot((Number(p.lat) - lat) * 110950, (Number(p.lng) - lon) * 111320 * Math.cos(lat * Math.PI / 180)) + 45).filter(Number.isFinite);
   await capture({ projectId, address: text(m.address), lat, lon, radiusMeters: Math.max(Number(m.radius_meters) || 0, ...reach) || null });
 }
-export function quadFor(projectId: string, { image = quadImage as (id: string, side: string) => Promise<Uint8Array>, capture = captureFor as (id: string) => Promise<unknown>, waitMs = 2000, fresh = false } = {}): Promise<Json> {
+export function quadFor(projectId: string, { photograph = centerPhotos, image = quadImage as (id: string, side: string) => Promise<Uint8Array>, capture = captureFor as (id: string) => Promise<unknown>, waitMs = 2000, fresh = false } = {}): Promise<Json> {
   if (fresh) quads.delete(projectId); const known = quads.get(projectId); if (known) return known;
-  const make = async (): Promise<Json> => {
-    for (let busy = 0, failed = 0, captured = false; ;) try { return { images: Object.fromEntries(await Promise.all(QUAD_SIDES.map(async (side) => [side, await image(projectId, side)]))) }; } catch (error) {
+  const tiles = async (photos: Photos): Promise<Json> => {
+    for (let busy = 0, failed = 0, captured = false; ;) try { return { images: Object.fromEntries(await Promise.all(sides.filter(side => !photos[side]?.length).map(async (side) => [side, await image(projectId, side)]))) }; } catch (error) {
       const { code, statusCode } = error as FirstMeasureError; if (code === "google_3d_manifest_not_found" && !captured) {
         captured = true; try { await capture(projectId); continue; } catch (e) { const why = (e as FirstMeasureError).code; console.warn("model tests: no Google 3D capture", projectId, why); return { missing: why === "google_3d_tiles_not_found" ? "Google has no 3D pictures of this place" : why === "missing_google_api_key" ? "this server has no key for Google's 3D pictures" : "Google's 3D pictures could not be fetched, try again" }; }
       }
@@ -282,7 +289,11 @@ export function quadFor(projectId: string, { image = quadImage as (id: string, s
       if (code === "quad_busy" ? ++busy > 60 : ++failed > 1) return { missing: "the server could not draw it" }; await new Promise((go) => setTimeout(go, waitMs)); // it draws two properties at a time, for people too
     }
   };
-  const making = make(); quads.set(projectId, making); for (const old of [...quads.keys()].slice(0, -QUADS_KEPT)) quads.delete(old);
+  const making = (async () => {
+    const photos: Photos = await photograph(projectId).catch(() => ({}));
+    return combine(photos, complete(photos) ? {} : await tiles(photos));
+  })();
+  quads.set(projectId, making); for (const old of [...quads.keys()].slice(0, -QUADS_KEPT)) quads.delete(old);
   const forget = () => { if (quads.get(projectId) === making) quads.delete(projectId); }; void making.then((got) => { if (got.missing) forget(); else setTimeout(forget, QUAD_KEPT_MS).unref(); }); return making;
 }
 
@@ -290,8 +301,21 @@ export function quadFor(projectId: string, { image = quadImage as (id: string, s
  * The same four pictures of each of several places on a property, for buildings far from its middle. Not kept here: the pipeline puts them in the starting data.
  * places: [{ lat, lng }]. Resolves, for each, { images } or { missing: why }.
  */
-export async function quadPlaces(projectId: string, places: Json[], { draw = quadsAt, capture = captureFor as (id: string) => Promise<unknown>, waitMs = 2000 } = {}): Promise<Json[]> {
-  const all = (missing: string) => places.map(() => ({ missing })), at = places.map((p) => ({ lat: Number(p.lat), lon: Number(p.lng) }));
+export async function quadPlaces(projectId: string, places: Json[], { photograph = photographPlaces, draw = quadsAt, capture = captureFor as (id: string) => Promise<unknown>, waitMs = 2000 } = {}): Promise<Json[]> {
+  const at = places.map(p => ({ lat: Number(p.lat ?? NaN), lon: Number(p.lng ?? NaN) }));
+  const photos: Photos[] = await photograph(at).catch(() => []);
+  const missing = at.filter((_, i) => !complete(photos[i] ?? {}));
+  const tiles = missing.length ? await drawMissing(projectId, missing, draw, capture, waitMs) : [];
+  let next = 0;
+  return at.map((_, i) => {
+    const shot = photos[i] ?? {};
+    return combine(shot, complete(shot) ? {} : tiles[next++]);
+  });
+}
+
+async function drawMissing(projectId: string, at: Parameters<typeof quadsAt>[1], draw: typeof quadsAt,
+  capture: (id: string) => Promise<unknown>, waitMs: number): Promise<Json[]> {
+  const all = (missing: string) => at.map(() => ({ missing }));
   for (let busy = 0, failed = 0, captured = false; ;) try { return (await draw(projectId, at)).map((images) => images ? { images } : { missing: "the property's Google 3D capture does not reach it" }); } catch (error) {
     const { code } = error as FirstMeasureError; if (code === "google_3d_manifest_not_found") { if (captured) return all("there is no Google 3D capture"); captured = true; try { await capture(projectId); continue; } catch (e) { return all((e as FirstMeasureError).code === "google_3d_tiles_not_found" ? "Google has no 3D pictures of this place" : "Google's 3D pictures could not be fetched, try again"); } }
     if (code === "quad_busy" ? ++busy > 60 : ++failed > 1) return all("the server could not draw it"); await new Promise((go) => setTimeout(go, waitMs));
@@ -373,7 +397,7 @@ async function startOf(run: Json, manifest: unknown, bench: Bench, pipeline: Pip
   }
   if((use||token)&&!wants.includes("companion")) wants.push("companion");
   if(wants.includes("companion")&&!needs.format.companion) throw bad("This editor does not support Photo Companion yet.");
-  const start=await startingData(projectId,{...needs,wants},{copy,token:text(run.again),since:text(run.created_at),reuseCompanion:!token},
+  const start=await startingData(projectId,{...needs,wants,photoFirst:true},{copy,token:text(run.again),since:text(run.created_at),reuseCompanion:!token},
     withCompanion(projectId,manifest,gatherer(projectId,manifest,bench,pipeline),token));
   const part=start.parts.find(p=>p.part==="companion");
   const used=use&&!!part?.count;
@@ -399,7 +423,7 @@ async function fetchData(item: Json, bench: Bench) {
     const needs=await pipeline.startNeeds(null, manifest),token=text(item.photo_token);
     if(token&&!needs.format.companion) throw bad("This editor does not support Photo Companion yet.");
     if(token) needs.wants=[...needs.wants,"companion"];
-    (await startingData(projectId,needs,{token:text(item.again),reuseCompanion:!token},
+    (await startingData(projectId,{...needs,photoFirst:true},{token:text(item.again),reuseCompanion:!token},
       withCompanion(projectId,manifest,gatherer(projectId,manifest,bench,pipeline),token))).release();
   } catch (error) { await fetchFailed(projectId, text((error as Error)?.message || error).replace(/accessKey=[^&\s]+/g, "***").slice(0, 300)); } finally { await deleteInternalDocument(OPEN, `data-${projectId}`); }
 }

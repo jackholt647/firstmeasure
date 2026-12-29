@@ -176,3 +176,33 @@ test("photography pins Maps 3.64, keeps the building and hides overhead fallback
     assert.equal(await page.getByText("Photography").getAttribute("href"),"?source=photo&show=");
   } finally { await browser.close(); }
 });
+
+test("structure photo capture accepts angled photos only, excluding flat maps, blank tiles and incorrect headings", async t => {
+  const { photographPlace } = await import("../firstmeasure/quad_capture.js");
+  const executablePath = await resolveBrowserExecutablePath().catch(() => null);
+  if (!executablePath) return t.skip("Requires Chromium");
+  const browser = await chromium.launch({executablePath});
+  try {
+    const page = await browser.newPage();
+    await page.route("https://maps.googleapis.com/**", route => route.fulfill({contentType:"application/javascript", body:`
+      window.google={maps:{version:"3.64.14a", RenderingType:{RASTER:"RASTER"},
+        Map: class {
+          constructor(el,o) {
+            this.o=o;
+            el.style.background=o.heading===90?"gray":"linear-gradient(45deg,black,white)";
+          }
+          getZoom(){return this.o.zoom}
+          getHeading(){return this.o.heading===270?180:this.o.heading}
+          getTilt(){return this.o.heading===0?0:45}
+          addListener(event,fn){if(event==="tilesloaded")fn()}
+        }}};
+      initQuadPhotos();
+    `}));
+    const got = await photographPlace(page,"test",{lat:40,lon:-75});
+    assert.deepEqual(Object.keys(got),["north"]);
+    const meta = await sharp(got.north!).metadata();
+    assert.equal(meta.format,"jpeg");
+    assert.ok(Math.abs(meta.width! / meta.height! - 4/3)<0.01);
+    assert.equal(await page.locator("article a:visible").count(),0);
+  } finally { await browser.close(); }
+});
