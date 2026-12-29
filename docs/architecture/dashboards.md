@@ -53,7 +53,8 @@ it only by adding to it):
   timeline needs the schedule it has loaded) lists them: `hosts: ['schedule_day']` in pool.json. Only a dashboard
   mounted with one of those `host` ids offers it; elsewhere it is still legal and draws its own placeholder. Host ids
   today: `crm` (CRM overview), `stats` (Stats), `schedule_day` (the day window); the assistant's hosts use the same.
-  A kind about the whole company (Payroll's next pay run) lists the hosts it belongs on and takes only `organization`.
+  A kind about the whole company (Payroll's next pay run, Financials' Owed to us) lists the hosts it belongs on; they
+  offer it whether or not they give what else it can take (a branch), as long as they give what it `needs`.
 - **Not for this person.** A registered kind's `available()` returning false leaves it out of the picker (its app is off
   or not theirs). A tile already placed still draws, and says so itself.
 - **Placement**: any kind is legal on any dashboard. The library draws, moves, resizes and removes a kind the picker
