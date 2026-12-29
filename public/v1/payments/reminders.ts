@@ -34,14 +34,15 @@ const reminderInput = z.object({ send_hour: z.number().int().min(0).max(23).defa
 export const reminderSettingsSchema = z.object({ enabled: z.boolean().optional(), send_hour: z.number().int().min(0).max(23).optional(), steps: z.array(step).max(12).optional() }).strict();
 export const remindInvoicesSchema = z.object({
   invoice_ids: z.array(z.string().trim().min(1).max(200)).min(1).max(REMIND_MAX_INVOICES), subject: z.string().trim().max(300).optional(),
-  message: z.string().trim().max(4000).optional(), request_id: z.string().trim().min(1).max(200).optional()
+  message: z.string().trim().max(4000).optional(), request_id: z.string().trim().min(1).max(200).optional(),
+  skip_reminded_today: z.boolean().optional()
 }).strict();
 type Step = z.infer<typeof step>;
 
 const reasons = {
   paid: "This invoice is paid.", void: "This invoice is void.", not_issued: "This invoice has not been issued.", disputed: "A payment on this invoice is disputed.",
   on_hold: "This invoice is on hold.", no_email: "This customer has no email address.", opted_out: "This customer asked not to get email.",
-  already_sent: "This reminder was already sent.", not_found: "This invoice was not found.", failed: "The email could not be sent."
+  already_sent: "This reminder was already sent.", reminded_today: "This customer was already reminded today.", not_found: "This invoice was not found.", failed: "The email could not be sent."
 } as const;
 export type ReminderReason = keyof typeof reasons;
 export type ReminderResult = { invoice_id: string; invoice_number: string; sent: boolean; recipient: string; reason: ReminderReason | ""; message: string };
@@ -170,7 +171,7 @@ export async function invoiceWording(orgId: string, invoice: JsonObject, kind: "
 
 /** Reminds about the chosen invoices now, with the wording of the step nearest to where each one is. One result per invoice. */
 export async function remindInvoices(orgId: string, input: z.infer<typeof remindInvoicesSchema>, ctx: PlatformAuthContext, manages: (branchId: unknown) => boolean, baseUrl: string) {
-  const [{ steps }, { today }, organization, disputed] = await Promise.all([readReminderSettings(orgId), organizationCalendar(orgId), readOrganization(orgId).catch(() => ({})), disputedInvoices(orgId)]);
+  const [{ steps }, { today, dayOf }, organization, disputed] = await Promise.all([readReminderSettings(orgId), organizationCalendar(orgId), readOrganization(orgId).catch(() => ({})), disputedInvoices(orgId)]);
   const company = text(object(organization).name) || "Company", results: ReminderResult[] = [];
   const remind = async (invoiceId: string): Promise<ReminderResult> => {
     const invoice = await readInvoice(orgId, invoiceId).catch(() => null);
@@ -179,6 +180,7 @@ export async function remindInvoices(orgId: string, input: z.infer<typeof remind
     if (requestId && list(invoice.email_deliveries).map(object).some((row) => row.sent === true && text(object(row.reminder).request_id) === requestId)) return outcome(invoice, "already_sent", { recipient: recipientOf(invoice) });
     const reason = await blocked(orgId, invoice, disputed);
     if (reason) return outcome(invoice, reason);
+    if (input.skip_reminded_today && list(invoice.email_deliveries).map(object).some((row) => row.sent === true && !!row.reminder && dayOf(row.attempted_at) === today)) return outcome(invoice, "reminded_today", { recipient: recipientOf(invoice) });
     const usual = usualWords(steps, invoice, today), subject = text(input.subject) || usual.subject, message = text(input.message) || usual.message;
     return send(orgId, invoice, { subject: fill(subject, invoice, company, today), message: fill(message, invoice, company, today) }, { reminder: { step_id: "now", request_id: requestId } }, ctx, baseUrl);
   };

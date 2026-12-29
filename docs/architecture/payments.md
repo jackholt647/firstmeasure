@@ -453,7 +453,7 @@ published actions with the same rules are in `payments/receivables-publication.t
 | `POST /statements/email` (`manage_project_billing`) | the same, `recipient?, subject?, message?, request_id?` | `{ sent, recipient, statement }` |
 | `GET /reminders` | | `{ reminders: { enabled, send_hour, steps: Step[], customized } }` |
 | `PUT /reminders` (`manage_company_settings`) | `{ enabled?, send_hour?, steps? }` (steps replaces all) | the same |
-| `POST /invoices/remind` (`manage_project_billing`) | `{ invoice_ids (50 at most), subject?, message?, request_id? }` | `{ sent, results: [{ invoice_id, invoice_number, sent, recipient, reason, message }] }` |
+| `POST /invoices/remind` (`manage_project_billing`) | `{ invoice_ids (50 at most), subject?, message?, request_id?, skip_reminded_today? }` | `{ sent, results: [{ invoice_id, invoice_number, sent, recipient, reason, message }] }` |
 | `GET /sales-tax` | `?from&through&branch_id` (this month) | `{ report: { from, through, rates: Rate[], totals, invoices } }` |
 | `GET /vendors` | `?q` | `{ vendors: [{ id, name, email, phone, roles }], count }` |
 | `POST /vendors` (`manage_project_billing`) | `{ name, email?, phone? }` | 201 `{ vendor, created }`; 200 with the one of that name |
@@ -484,7 +484,7 @@ published actions with the same rules are in `payments/receivables-publication.t
   unapplied_cents, retained_cents, aging: { current, days_1_30, days_31_60, days_61_90, days_over_90 }, open_items`.
 - **Step**: `id, offset_days` (before the due date is negative)`, subject, message`; the words may use `{company}`, `{customer}`,
   `{invoice}`, `{amount}`, `{due_date}`, `{days_past_due}`. At most 12.
-- **Reasons** a reminder was not sent: `paid`, `void`, `not_issued`, `disputed`, `on_hold`, `no_email`, `opted_out`,
+- **Reasons** a reminder was not sent: `paid`, `void`, `not_issued`, `disputed`, `on_hold`, `no_email`, `opted_out`, `reminded_today` (the assistant only, unless told to ask again),
   `already_sent`, `not_found`, `failed`.
 - **Rate**: `tax_percent, invoice_count, sales_cents, taxable_cents, tax_cents, credited_tax_cents, net_tax_cents,
   received_cents, received_tax_cents`; each row of `invoices` has the same amounts for one invoice.
