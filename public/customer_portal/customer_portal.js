@@ -803,7 +803,6 @@
       allowSavePaymentMethod: true,
       primaryColor,
       secondaryColor,
-      details: [{ label: (globalThis.PlatformLanguage?.text("customer-portal","m_d7c7704979ef7e","For") ?? "For"), value: cleanText(document.title) || 'Project document' }],
       submitLabel: 'Pay',
       successTitle: 'Payment complete',
       successDescription: `${moneyFormat(amountCents / 100)} was paid. Thank you.`,

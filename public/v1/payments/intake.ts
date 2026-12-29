@@ -660,7 +660,9 @@ export function providerFailure(error: unknown, fallback: string) {
       return conflict("payment_in_progress", "This payment is already being processed. Refresh before trying again.");
     }
     if (error.status > 0 && error.status < 500) {
-      return badRequest("payment_failed", `${cleanText(error.message) || fallback} No payment was taken.`, { provider_status: error.status, provider_code: cleanText(error.body.code) });
+      // A refusal of the request itself ("body/order_details/… must …") is for us, not for the person paying.
+      const said = cleanText(error.message), technical = /^(body|params|query|headers)\b|\w_\w|\bmust (NOT )?(have|be|match)\b/.test(said);
+      return badRequest("payment_failed", `${said && !technical ? said : fallback} No payment was taken.`, { provider_status: error.status, provider_code: cleanText(error.body.code), ...(technical ? { provider_message: said } : {}) });
     }
     return new PlatformError("processor_unavailable", 503, `${fallback} No payment was taken. Try again in a moment.`);
   }
