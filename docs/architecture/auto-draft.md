@@ -190,6 +190,19 @@ The part `near` of the starting data (`closer.mjs.php`) therefore gives each gro
 An exterior stands on the property's own grid, so it gets the photos and the quad view, but its ground is still graded on the property's height map. "All in one drawing", Fix and Ask use the
 pictures of the whole property. Listing photos go along with every question of every building. A pin outside the property's height map is still not drawn, and is reported.
 
+Owasso, scored against the person's roof (one attempt each, Opus 5.6 at low, nothing checked; overlap = shared footprint over joint footprint; #7 also had fewer stills, 1 every 5 s for 1 every 3 s):
+
+| | Person | #4, property's 0.5 m heights | #7, own pictures at 0.1 m |
+| --- | --- | --- | --- |
+| House, sf and overlap | 9,431 | 9,344, 0.92 | 9,138, 0.94 |
+| Barn with the small shed beside it | 2,849 | 2,511, 0.88 | 2,833, 0.91 |
+| Shelter | 750 | 721, 0.91 | 750, 0.94 |
+| Small shed | 422 | 427, 0.98 | 455, 0.90 |
+| Answers, and the pictures once | | $0.685 | $0.601 and $0.239 |
+
+Google has nothing newer than 2013-07-08 there: trees stood over the barn then that newer photos no longer show. Building 5 is not on the finer map either, and the person did not draw it. The look cost $0.028.
+An exterior with these pictures has only been tested without a model. The listing search had found no photo of this farm, so listing photos have not been tried here either.
+
 **Which structures.** With several buildings Sonnet at low effort looks once (`lookAtStructures`) at the marked picture from above, each building closer, two sides of its quad view, three stills of each
 video, and the listing photos. It says what each building is, whether two pins are one building, which building each video and listing photo shows (the customer's numbers can be wrong: Owasso has two
 the wrong way round), and which roofed buildings have no pin. The pins alone decide what is drawn: two pins it calls one building share a drawing when they stand within 6 m, further apart that is only
