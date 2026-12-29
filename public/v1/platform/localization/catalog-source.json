@@ -3589,7 +3589,8 @@
       "message": "{method} could not be charged, so automatic payment stopped.",
       "format": "icu"
     },
-    "fin_auto_check": "Nothing is charged until your lender confirms your loan."
+    "fin_auto_check": "Nothing is charged until your lender confirms your loan.",
+    "fin_auto_idle": "Nothing is charged automatically right now."
   },
   "docs": {
     "m_fc54001a0cc000": "Receipts",
