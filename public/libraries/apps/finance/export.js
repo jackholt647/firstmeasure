@@ -88,7 +88,7 @@
           const { currency } = answer, list = arr(answer.columns), lead = list[0]?.id, main = [...list].reverse().find((column) => column.type === 'money')?.id;
           return list.map((column, at) => {
             const figure = ['money', 'percent', 'number'].includes(column.type), total = answer.total && column.id in answer.total ? answer.total[column.id] : undefined;
-            return { id:column.id, label:clean(column.label), type:column.type === 'money' ? 'money' : figure ? 'number' : 'text', lead:column.id === lead, main:column.id === main, priority:column.id === main ? 0 : at, hideEmpty:column.type === 'text' && column.id !== lead, ...(column.id === lead ? { min:150 } : ['number', 'invoice', 'check'].includes(column.id) ? { min:136 } : {}),
+            return { id:column.id, label:clean(column.label), type:column.type === 'money' ? 'money' : figure ? 'number' : 'text', lead:column.id === lead, main:column.id === main, priority:column.id === main ? 0 : at, hideEmpty:column.type === 'text' && column.id !== lead, ...(column.id === lead ? { min:128 } : ['number', 'invoice', 'check'].includes(column.id) ? { min:152, width:'152px' } : {}),
               value:(row) => (figure ? (row[column.id] ?? 'x') : clean(row[column.id])),
               render:(row) => (column.id === lead ? ui.name(say(column.type, row[column.id], currency)) : column.type === 'state' ? (row[column.id] ? core.stateMark({ ...row, state:row[column.id] }) : '') : `<span class="${row[column.id] === null || row[column.id] === undefined ? 'fms-muted' : ''}">${esc(say(column.type, row[column.id], currency))}</span>`),
               ...(total !== undefined && column.id !== lead ? { total:() => esc(say(column.type, total, currency)) } : {}) };

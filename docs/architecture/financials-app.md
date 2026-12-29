@@ -113,6 +113,20 @@ of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.proj
 `summary.used` flag it needs), `group` (`month`, `party` or none) and `action` (`remind_all`, `invoice_all`, `accept_all` or none). Expenses lists what was spent, expenses and accepted
 receipts, never voided ones; To review the receipts nobody accepted yet. Pay runs are Payroll's: no list here has them, and in the cash chart they open there. A new view needs no release. Columns are declared in `list.js`.
 
+## Addresses, tiles and closing
+
+- `financePeriod` is a period's id (`month`, also `this_month`) or two days, `2026-11-01..2026-11-30`; a month (`2026-11`)
+  and other ways to join two days are read too (`core.periodId`). `financeList` without `financeView` opens the tab that
+  has that list. Jobs keeps its search, period and sort in the address as the lists do.
+- Some days of the cash chart are a place too: `financeRecord=cash:<from>:<through>` is the panel behind a bar, so Back
+  from a record opened in it comes back to it. The bar is marked while its panel is open.
+- An invoice, bill or scheduled payment that is partly open leads with what is open (`core.leads`); its total is a fact.
+- The buttons under a record keep their words: up to three, fewer when they do not fit, the rest under the menu.
+- A dashboard tile under 420 by 340 px has no room for a panel: what is pressed there opens in Financials, or in its
+  project (`elsewhere` in `core.js`). A list in a tile is as tall as its row, at most 440 px in a row of its own.
+- The project window sends `fm:project:closing` (cancelable, `detail.goOn`) before it closes; a form with something typed
+  holds it and asks (`record.js`).
+
 ## A customer's loan
 
 A `financing` record ([financing.md](financing.md), "Funding") is a row like any other, in `in`, with one difference: it

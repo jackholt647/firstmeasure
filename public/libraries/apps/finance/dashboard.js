@@ -24,12 +24,12 @@
 
   /* kind: [the screen and what it is given, what it needs, title, icon, thumbnail, width in columns, narrowest, height, and when a company has it] */
   const KINDS = {
-    finance_owed:[{ view:'in', list:'open' }, 'view', () => t('tile_owed', 'Owed to us'), 'fa-file-invoice-dollar', 'list', 4, 3, { grow:1, min:220 }],
-    finance_to_pay:[{ view:'out', list:'to_pay' }, 'view', () => t('tile_to_pay', 'Bills to pay'), 'fa-money-check-dollar', 'list', 4, 3, { grow:1, min:220 }],
-    finance_financing:[{ view:'in', list:'financing' }, 'view', () => t('type_financing', 'Financing'), 'fa-hand-holding-dollar', 'list', 4, 3, { grow:1, min:176 }, () => core.turnedOn('financing.offers')],
-    finance_attention:[{ view:'attention' }, 'view', () => t('tile_attention', 'Financials needs attention'), 'fa-triangle-exclamation', 'attention', 4, 3, { grow:1, min:176 }],
+    finance_owed:[{ view:'in', list:'open' }, 'view', () => t('tile_owed', 'Owed to us'), 'fa-file-invoice-dollar', 'list', 4, 3, { grow:1, min:300 }],
+    finance_to_pay:[{ view:'out', list:'to_pay' }, 'view', () => t('tile_to_pay', 'Bills to pay'), 'fa-money-check-dollar', 'list', 4, 3, { grow:1, min:300 }],
+    finance_financing:[{ view:'in', list:'financing' }, 'view', () => t('type_financing', 'Financing'), 'fa-hand-holding-dollar', 'list', 4, 3, { grow:1, min:240 }, () => core.turnedOn('financing.offers')],
+    finance_attention:[{ view:'attention' }, 'view', () => t('tile_attention', 'Financials needs attention'), 'fa-triangle-exclamation', 'attention', 4, 3, { grow:1, min:240 }],
     finance_cash:[{ view:'cash' }, 'view', () => t('tile_cash', 'Cash ahead'), 'fa-chart-column', 'cash', 8, 4, { grow:2, min:240 }],
-    finance_jobs:[{ view:'jobs' }, 'view.jobs', () => t('tile_jobs', 'Profit by job'), 'fa-hammer', 'jobs', 8, 3, { grow:2, min:220 }],
+    finance_jobs:[{ view:'jobs' }, 'view.jobs', () => t('tile_jobs', 'Profit by job'), 'fa-hammer', 'jobs', 8, 3, { grow:2, min:300 }],
     finance_project:[{ view:'profit' }, 'view', () => t('tile_project', "This job's profit"), 'fa-coins', 'profit', 4, 3, { grow:1, min:200 }]
   };
   for (const [kind, [params, needs, title, icon, thumb, span, minSpan, height, used = () => true]] of Object.entries(KINDS)) pool.register(kind, {
