@@ -41,7 +41,7 @@
 .wfc-node{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:5px 8px;border:0;border-radius:9px;background:transparent;color:var(--fm-text-2,#344054);font:inherit;font-size:13px;font-weight:650;text-align:left;cursor:pointer}
 .wfc-node>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wfc-node small{display:block;font-size:11px;font-weight:650;color:var(--fm-text-3,#667085);overflow:hidden;text-overflow:ellipsis}
-.wfc-node>b{flex:none;width:7px;height:7px;border-radius:50%;background:var(--fm-border-strong,#d0d5dd);transition:background .2s,transform .2s}
+.wfc-node>.wfc-flag{flex:none;font-size:11px}.wfc-node>b{flex:none;width:7px;height:7px;border-radius:50%;background:var(--fm-border-strong,#d0d5dd);transition:background .2s,transform .2s}
 .wfc-node[data-on]>b{background:var(--primary,#d93025)}
 .wfc-node:hover{background:var(--fm-hover,#f2f4f7)}
 .wfc-node[data-lit]{background:color-mix(in srgb,var(--primary,#d93025) 9%,transparent)}
@@ -184,9 +184,13 @@
     const titleOf = (step) => step.title || L('step_n', 'Step {n}', { n: step.n });
     function drawTree(){
       const seen = new Set(), rows = [], outcome = (id) => graph.outcomes().find((entry) => entry.id === id);
-      const node = (step, depth, by, ref) => `<button type="button" class="wfc-node ${ref ? 'is-ref' : ''}" data-go="${esc(step.id)}" ${path.includes(step.id) && !ref ? 'data-on' : ''} aria-current="${step.id === now && !ref}" style="padding-left:${8 + Math.min(depth, 7) * 15}px" title="${esc(titleOf(step))}"><b aria-hidden="true"></b><span>${by ? `<small>${esc(by)}</small>` : ''}${esc(titleOf(step))}</span>${adapter.bad?.(step.id) && !ref ? '<i class="fas fa-triangle-exclamation bad" aria-hidden="true"></i>' : ''}</button>`;
+      // What ends a step for good leaves nothing after it.
+      const waysOut = (step) => { const ends = step.exits.filter((exit) => exit.kind === 'block'); return ends.length && step.exits.every((exit) => ['block', 'next'].includes(exit.kind)) ? ends.slice(0, 1) : step.exits; };
+      // Where a step can only end one way, its own row says so with a flag; an end of a fork is a row of its own.
+      const endOf = (step) => { const exits = waysOut(step), places = new Set(exits.map((exit) => JSON.stringify(leads(exit, exits)))); return places.size === 1 ? outcome(leads(exits[0], exits).outcome) : null; };
+      const node = (step, depth, by, ref, end = endOf(step)) => `<button type="button" class="wfc-node ${ref ? 'is-ref' : ''}" data-go="${esc(step.id)}" ${path.includes(step.id) && !ref ? 'data-on' : ''} aria-current="${step.id === now && !ref}" style="padding-left:${8 + Math.min(depth, 7) * 15}px" title="${esc(titleOf(step))}"><b aria-hidden="true"></b><span>${by ? `<small>${esc(by)}</small>` : ''}${esc(titleOf(step))}</span>${adapter.bad?.(step.id) && !ref ? '<i class="fas fa-triangle-exclamation bad" aria-hidden="true"></i>' : ''}${end && !ref ? `<i class="fas fa-flag-checkered wfc-flag" style="color:${esc(end.color || '#98a2b3')}" title="${esc(end.label)}" aria-label="${esc(end.label)}"></i>` : ''}</button>`;
       const visit = (id, depth, by = '') => {
-        const step = byId.get(id); if (!step) return;
+        const found = byId.get(id), step = found && { ...found, exits: waysOut(found) }; if (!step) return;
         if (seen.has(id)) { rows.push(node(step, depth, by, true)); return; }
         seen.add(id); rows.push(node(step, depth, by));
         const forks = step.exits.filter((exit) => exit.kind !== 'next'), on = nextOf(step.exits), ends = [];
@@ -202,7 +206,7 @@
         }
         const last = !split ? leads(step.exits[0], step.exits) : on ? leads(on, step.exits) : null;
         if (last?.step) visit(last.step, depth);
-        else if (last?.outcome) { const end = outcome(last.outcome); if (end) rows.push(`<button type="button" class="wfc-node is-end" data-outcome="${esc(end.id)}" style="padding-left:${8 + Math.min(depth, 7) * 15}px;--wfc-end:${esc(end.color || '#98a2b3')}"><b aria-hidden="true"></b><span>${esc(end.label)}</span></button>`); }
+        else if (last?.outcome && split) { const end = outcome(last.outcome); if (end) rows.push(`<button type="button" class="wfc-node is-end" data-outcome="${esc(end.id)}" style="padding-left:${8 + Math.min(depth, 7) * 15}px;--wfc-end:${esc(end.color || '#98a2b3')}"><b aria-hidden="true"></b><span>${esc(end.label)}</span></button>`); }
       };
       visit(graph.start(), 0);
       const loose = [...byId.values()].filter((step) => !seen.has(step.id));
@@ -222,7 +226,7 @@
     function wayHtml(stepId, line, option, index, exit){
       const on = exit ? ways.get(stepId) === exit.id : false, to = exit && leads(exit, byId.get(stepId).exits), step = to?.step && byId.get(to.step), end = to?.outcome && graph.outcomes().find((entry) => entry.id === to.outcome);
       const where = step ? titleOf(step) : end ? end.label : L('ends', 'Ends here');
-      return `<span class="fms-way" ${exit ? `data-exit="${esc(exit.id)}" data-chosen="${on}"` : ''}><span ${editable(`option:${index}`, L('answer', 'Answer'), option.label ? '' : 'data-empty')}>${esc(option.label)}</span>${exit && !readOnly ? `<button type="button" class="wfc-way-to ${exit.target ? '' : 'is-on'}" data-target="${esc(exit.id)}" title="${esc(L('goes_to', 'Goes to: {step}', { step: where }))}" aria-label="${esc(L('goes_to', 'Goes to: {step}', { step: where }))}"><i class="fas ${end || !step ? 'fa-flag-checkered' : 'fa-arrow-right'}" aria-hidden="true"></i></button>` : ''}</span>`;
+      return `<span class="fms-way" ${exit ? `data-exit="${esc(exit.id)}" data-chosen="${on}"` : ''}>${option.icon ? `<i class="fas ${esc(option.icon)}" aria-hidden="true"></i>` : ''}<span ${editable(`option:${index}`, L('answer', 'Answer'), option.label ? '' : 'data-empty')}>${esc(option.label)}</span>${exit && !readOnly ? `<button type="button" class="wfc-way-to ${exit.target ? '' : 'is-on'}" data-target="${esc(exit.id)}" title="${esc(L('goes_to', 'Goes to: {step}', { step: where }))}" aria-label="${esc(L('goes_to', 'Goes to: {step}', { step: where }))}"><i class="fas ${end || !step ? 'fa-flag-checkered' : 'fa-arrow-right'}" aria-hidden="true"></i></button>` : ''}</span>`;
     }
     const BOX = { date: 'fa-calendar', address: 'fa-location-dot', phone: 'fa-phone', email: 'fa-at', money: 'fa-dollar-sign', percent: 'fa-percent', number: 'fa-hashtag' };
     function lineHtml(stepId, line){
@@ -238,7 +242,7 @@
           const exits = exitsOf(stepId, line.id), list = line.options || [], pick = line.kind === 'choice' || ['select', 'multi'].includes(line.input);
           const answers = line.input === 'yes_no' ? [L('yes', 'Yes'), L('no', 'No')].map((label) => `<span class="fms-way is-static">${esc(label)}</span>`).join('')
             : list.map((option, index) => wayHtml(stepId, line, option, index, exits[index])).join('') + (readOnly ? '' : `<button type="button" class="fms-way wfc-more-way" data-add-answer title="${esc(L('add_answer', 'Add an answer'))}" aria-label="${esc(L('add_answer', 'Add an answer'))}"><i class="fas fa-plus" aria-hidden="true"></i></button>`);
-          return `${cond}<div class="fms-q"><b style="position:relative" ${editable('label', L('question', 'Question'), empty(line.label))}>${esc(line.label || '')}</b>${pick || line.input === 'yes_no' ? `<span class="fms-ways">${answers}</span>` : `<div class="wfc-box ${line.input === 'paragraph' ? 'is-tall' : ''}"><span>${esc(line.note || '')}</span>${BOX[line.input] ? `<i class="fas ${BOX[line.input]}" aria-hidden="true"></i>` : ''}</div>`}</div>`;
+          return `${cond}<div class="fms-q"><b style="position:relative" ${editable('label', L('question', 'Question'), empty(line.label))}>${esc(line.label || '')}</b>${pick || line.input === 'yes_no' ? `<span class="fms-ways"${['cards', 'list'].includes(line.look) ? ` data-look="${line.look}"` : ''}>${answers}</span>` : `<div class="wfc-box ${line.input === 'paragraph' ? 'is-tall' : ''}"><span>${esc(line.note || '')}</span>${BOX[line.input] ? `<i class="fas ${BOX[line.input]}" aria-hidden="true"></i>` : ''}</div>`}</div>`;
         }
         case 'outcome': return `${cond}<span class="fms-flag" style="background:${esc(line.color || '#667085')}"><i class="fas fa-flag-checkered" aria-hidden="true"></i>${esc(line.label || L('pick_outcome', 'Choose how it ends'))}</span>`;
         case 'chip': return `${cond}<div class="wfc-chip"><i class="fas ${esc(line.icon || 'fa-square')}" aria-hidden="true"></i><span>${esc(line.label || line.name || '')}${line.note ? `<small>${esc(line.note)}</small>` : ''}</span></div>`;
@@ -281,12 +285,14 @@
       title.toggleAttribute('data-empty', !title.textContent);
       const list = adapter.lines(step.id), holder = entry.el.querySelector('.fms-lines'), ids = new Set(list.map((line) => line.id));
       for (const [id, line] of entry.lines) if (!ids.has(id)) { line.clean?.(); clearTimeout(line.timer); line.node.remove(); entry.lines.delete(id); }
+      const rows = list.some((line) => line.width); if (holder.hasAttribute('data-rows') !== rows) holder.toggleAttribute('data-rows', rows);
       let at = holder.firstElementChild;
       for (const line of list) {
         let row = entry.lines.get(line.id);
         if (!row) { const node = document.createElement('div'); node.className = 'wfc-line'; node.dataset.line = line.id; row = { node }; entry.lines.set(line.id, row); }
         if (row.node === at) at = at.nextElementSibling; else holder.insertBefore(row.node, at);
         drawLine(row, step.id, line);
+        if ((row.node.dataset.width || '') !== (line.width || '')) { if (line.width) row.node.dataset.width = line.width; else delete row.node.dataset.width; }
         const on = step.id === now && line.id === picked; if (row.node.hasAttribute('data-picked') !== on) row.node.toggleAttribute('data-picked', on);
       }
       const exits = step.exits, rules = exits.filter((exit) => exit.kind === 'rule'), on = nextOf(exits), ends = exits.filter((exit) => exit.kind === 'block'), forks = exits.some((exit) => exit.kind === 'option');
@@ -445,7 +451,7 @@
       for (const entry of deck.cards) {
         const at = deck.cardOf(entry.id).getBoundingClientRect(); if (event.clientY < at.top - 18 || event.clientY > at.bottom + 18) continue;
         const holder = entry.el.querySelector('.fms-lines'), rows = [...holder.children], area = holder.getBoundingClientRect();
-        let index = rows.findIndex((row) => { const r = row.getBoundingClientRect(); return event.clientY < r.top + r.height / 2; }); if (index < 0) index = rows.length;
+        let index = rows.findIndex((row) => { const r = row.getBoundingClientRect(); return row.dataset.width ? event.clientY < r.top || (event.clientY < r.bottom && event.clientX < r.left + r.width / 2) : event.clientY < r.top + r.height / 2; }); if (index < 0) index = rows.length;
         const y = !rows.length ? area.top : index < rows.length ? rows[index].getBoundingClientRect().top - 9 : rows[rows.length - 1].getBoundingClientRect().bottom + 7;
         best = { step: entry.id, index, y, left: area.left, width: area.width };
       }

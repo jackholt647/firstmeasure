@@ -122,6 +122,8 @@ export const envelope = {
   when: conditions.optional(),
   fills: z.string().trim().regex(/^(params|outputs)\.[A-Za-z0-9_.-]+$/, "fills names params.<x> or outputs.<y>.").optional(),
   each: eachSchema.optional(),
+  /** Blocks that follow each other share a row where there is room (the stage's layouts; GP-746). */
+  width: z.enum(["half", "third"]).optional(),
   /** `footer`: a style with a footer note area (the rail) draws the block there, beside its buttons; others inline. */
   place: z.enum(["footer", "aside"]).optional(),
   /**

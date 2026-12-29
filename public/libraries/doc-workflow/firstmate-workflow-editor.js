@@ -62,6 +62,7 @@
     payment_schedule: 'params.payment_schedule', media_picker: 'params.photos', choice_group: 'outputs.selections', signature: 'outputs.sig_customer', payment: 'outputs.payment', generate_document: 'outputs.document' };
   const NOTHING = new Set(['review', 'divider']);
   /** The kinds a person types or picks an answer to: they are the editor's own question. The rest are `field`. */
+  const WIDTHS = ['half', 'third'];
   const ASKED = new Set(['text', 'number', 'currency', 'percent', 'date', 'select', 'multi_select', 'boolean']);
   const INPUTS = ['text', 'paragraph', 'number', 'money', 'percent', 'date', 'select', 'multi', 'yes_no'];
 
@@ -76,7 +77,7 @@
       const blocks = lines.sections(step).flatMap((section) => {
         const { items, title, when, conditions, ...rest } = section;
         const head = title || when || conditions ? [gate(section, { id: `section:${section.id}`, kind: 'say', label: '', heading: title || '', text: '', section: { ...rest } })] : [];
-        return [...head, ...items.map((item) => gate(item, blockOf(item, keys)))];
+        return [...head, ...items.map((item) => gate(item, { ...blockOf(item, keys), ...(WIDTHS.includes(clean(item.width)) ? { width: item.width } : {}) }))];
       });
       const { sections: _s, items: _i, design: _d, when: _w, conditions: _c, next: _n, title, description, ...doc } = step;
       return gate(step, { id: clean(step.id) || `page_${index + 1}`, title: clean(title), ...(clean(description) ? { subtitle: description } : {}), audience: arr(step.audience).length ? clone(step.audience) : ['internal'], blocks, next: null, doc: clone(doc) });
@@ -141,7 +142,7 @@
       steps: steps.map((step, index) => {
         const sections = []; let open = null;
         const begin = (block) => { open = { id: block ? clean(block.id).replace(/^section:/, '') : `${step.id}_1`, title: block ? clean(block.heading) : '', ...clone(obj(block?.section)), items: [] }; if (block) { open.title = clean(block.heading); put(open, block); } sections.push(open); };
-        for (const block of arr(step.blocks)) { if (block.section) begin(block); else { if (!open) begin(null); open.items.push(put(itemOf(block), block)); } }
+        for (const block of arr(step.blocks)) { if (block.section) begin(block); else { if (!open) begin(null); const line = put(itemOf(block), block); if (WIDTHS.includes(clean(block.width))) line.width = block.width; else if (WIDTHS.includes(clean(line.width))) delete line.width; open.items.push(line); } }
         const next = step.next, branched = next && typeof next === 'object', following = clean(obj(steps[index + 1]).id) || null, on = goes(branched ? next.otherwise : next);
         const rules = branched ? arr(next.branches).map(obj).map((branch) => { const when = clean(branch.expr) || said(branch.when); return { ...(when ? { when } : { when: '', conditions: clone(branch.when) }), to: goes(branch.to) || '$finish' }; }) : [];
         return put({ ...clone(obj(step.doc)), id: clean(step.id), title: clean(step.title), ...(clean(step.subtitle) ? { description: step.subtitle } : {}), audience: audienceOf(step), sections, ...(rules.length ? { next: { branches: rules, otherwise: on } } : on !== following ? { next: on } : {}) }, step);

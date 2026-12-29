@@ -74,7 +74,10 @@
       const read = new Map();
       /** A step as it reads: kept while its words and answers are the same, so nothing is drawn again for nothing. */
       function readCard(step, done){
-        const answers = info.answers || {}, html = `${step.title ? `<h3 class="fms-title">${esc(step.title)}</h3>` : ''}<div class="fms-lines">${(step.blocks || []).map((block) => S().blockHtml(block, answers[block.key], done)).join('')}</div>`;
+        const answers = info.answers || {};
+        // A line that waits for an answer is not known yet on a card ahead; on one behind it goes by what was answered.
+        const lines = (step.blocks || []).filter((block) => !block.live_when || (done && window.FirstMateConditions?.evaluate(block.live_when, { answers })));
+        const html = `${step.title ? `<h3 class="fms-title">${esc(step.title)}</h3>` : ''}<div class="fms-lines" ${lines.some((block) => block.width) ? 'data-rows' : ''}>${lines.map((block) => { const line = S().blockHtml(block, answers[block.key], done); return line && block.width ? `<div data-width="${esc(block.width)}">${line}</div>` : line; }).join('')}</div>`;
         let entry = read.get(step.id);
         if (!entry || entry.html !== html) { const el = document.createElement('div'); el.innerHTML = html; const lines = el.querySelector('.fms-lines'); if (!lines.childElementCount) lines.remove(); entry = { html, el }; read.set(step.id, entry); }
         return entry.el;
@@ -98,7 +101,7 @@
       /** One question at a time: the lines before a question come with it. */
       function group(){
         if (!focus || !info?.body) return;
-        const boxes = [...info.body.children]; groups = []; let current = [];
+        const boxes = [...info.body.children].filter((box) => !box.hidden); groups = []; let current = [];
         for (const box of boxes) { current.push(box); if (!['say', 'note', 'outcome', 'buttons'].includes(box.dataset.kind || 'say')) { groups.push(current); current = []; } }
         if (current.some((box) => box.childElementCount)) groups.push(current);
         at = fromEnd ? Math.max(0, groups.length - 1) : Math.min(at, Math.max(0, groups.length - 1));
@@ -163,6 +166,8 @@
           queueMicrotask(() => { if (!info || info.body !== stepEl) return; group(); draw(); deck.set(cards, { now: given.step.id, still: same || first, from: given.direction === 'back' ? 'end' : '' }); fromEnd = false; settle(); });
         },
         nav(next){ state = next; draw(); },
+        /** Lines came or went with an answer: one question at a time counts again. */
+        changed(){ if (focus) { group(); draw(); } else deck.fit(); },
         done(given){
           info = { ...(info || {}), ...given, body: null }; state = null;
           const steps = [...(given.trail || []), ...(given.step && !(given.trail || []).some((step) => step.id === given.step.id) ? [given.step] : [])], el = document.createElement('div');

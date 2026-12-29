@@ -157,6 +157,7 @@
   const INPUTS = { text: 'text', textarea: 'paragraph', number: 'number', currency: 'money', percent: 'percent', date: 'date', select: 'select', choice_group: 'select', multi_select: 'multi', boolean: 'yes_no' };
   const KINDS = { text: 'text', paragraph: 'text', number: 'number', money: 'currency', percent: 'percent', date: 'date', select: 'select', multi: 'multi_select', yes_no: 'boolean', phone: 'text', email: 'text', address: 'text' };
   /** Settings of a question that both sides call the same. */
+  const WIDTHS = ['half', 'third'];
   const SHARED = ['saves_to', 'min', 'max', 'unit', 'display'];
   const OPERATORS = { '==': 'equals', '===': 'equals', '!=': 'not_equals', '!==': 'not_equals', '>': 'greater_than', '<': 'less_than' };
   const SIGNS = { equals: '==', not_equals: '!=', greater_than: '>', less_than: '<' };
@@ -209,7 +210,7 @@
       // A section named as its page is says nothing the page has not said.
       const blocks = sections(step).flatMap((section) => [...(section.title && section.items.length && section.title.toLowerCase() !== text(step.title).toLowerCase() ? [{ id: `${section.id}_title`, kind: 'heading', text: section.title, section }] : []), ...section.items.map((item) => ({ ...item, section }))]).flatMap(({ section, ...item }) => {
         const kind = text(item.kind), gate = gateOf(item, section);
-        const done = (block) => { if (gate.length) waiting.push({ block, gate }); options.lines?.set(`${id}/${block.id}`, item); return [block]; };
+        const done = (block) => { if (WIDTHS.includes(text(item.width))) block.width = text(item.width); if (gate.length) waiting.push({ block, gate }); options.lines?.set(`${id}/${block.id}`, item); return [block]; };
         if (kind === 'say' || kind === 'heading' || kind === 'image') {
           const words_ = kind === 'say' ? text(item.text) : '', heading = kind === 'heading' ? text(item.text) : text(item.heading), image = kind === 'image' ? text(item.url) : text(item.image);
           if (!words_ && !heading && !image && !options.editing) return [];
@@ -242,7 +243,7 @@
         const own = ownIds.has(text(item.id)) && flowId(item.id, '') !== key ? unique(flowId(item.id, key)) : key;
         const about = text(item.description) ? { description: text(item.description).slice(0, 1200) } : {};
         const kept = Object.fromEntries(SHARED.filter((name) => item[name] !== undefined && item[name] !== '').map((name) => [name, clone(item[name])]));
-        if (choice) return done({ id: own, kind: 'choice', key, label: text(item.label).slice(0, 300), required: item.required === true, ...about, ...(kept.saves_to ? { saves_to: kept.saves_to } : {}), ...(['buttons', 'tiles'].includes(kept.display) ? { display: kept.display } : {}),
+        if (choice) return done({ id: own, kind: 'choice', key, label: text(item.label).slice(0, 300), required: item.required === true, ...about, ...(kept.saves_to ? { saves_to: kept.saves_to } : {}), ...(['buttons', 'tiles', 'cards'].includes(kept.display) ? { display: kept.display } : {}),
           options: list.filter(label).slice(0, 20).map((option, n) => ({ id: flowId(text(option.value) || text(option.label), `option_${n + 1}`), label: label(option), ...extras(option),
             ...(text(option.outcome) ? { outcome: flowId(option.outcome, 'outcome') } : text(option.to) ? { to: text(option.to) } : {}) })) });
         return done({ id: own, kind: 'ask', key, label: text(item.label).slice(0, 300), input: text(item.input) && KINDS[text(item.input)] === kind ? text(item.input) : multiline ? 'paragraph' : input,
@@ -296,9 +297,9 @@
   };
   /** One block of a flow as a page's line. A block that says more than a line can is kept whole. */
   function itemOf(block) {
-    const source = obj(block), kind = text(source.kind), known = KNOWN[kind], when = source.when && Object.keys(obj(source.when)).length ? { conditions: clone(source.when) } : {};
-    const plain = known && Object.keys(source).every((key) => ['id', 'kind', 'label', 'when'].includes(key) || known.includes(key) || source[key] === undefined);
-    if (!plain) { const { when: _when, id: _id, ...rest } = source; return { id: text(source.id), kind: 'block', block: clone(rest), ...when }; }
+    const source = obj(block), kind = text(source.kind), known = KNOWN[kind], when = { ...(WIDTHS.includes(text(source.width)) ? { width: text(source.width) } : {}), ...(source.when && Object.keys(obj(source.when)).length ? { conditions: clone(source.when) } : {}) };
+    const plain = known && Object.keys(source).every((key) => ['id', 'kind', 'label', 'when', 'width'].includes(key) || known.includes(key) || source[key] === undefined);
+    if (!plain) { const { when: _when, id: _id, width: _width, ...rest } = source; return { id: text(source.id), kind: 'block', block: clone(rest), ...when }; }
     if (kind === 'say') return { id: text(source.id), kind: 'say', text: String(source.text ?? ''), ...some({ heading: source.heading, image: source.image }), ...when };
     if (kind === 'note') return { id: text(source.id), kind: 'note', text: String(source.text ?? ''), ...when };
     if (kind === 'widget') return { id: text(source.id), kind: 'widget', widget: text(source.widget), version: text(source.version) || '1', config: clone(obj(source.config)), ...some({ label: source.label, writes: text(source.key) && `params.${source.key}`, required: source.required === true }), ...when };
@@ -310,14 +311,14 @@
       ...(['select', 'multi'].includes(input) ? { options: arr(source.options).map(obj).map((option) => ({ value: text(option.value) || text(option.id), label: String(option.label ?? ''), ...some({ icon: option.icon, description: option.description, image: option.image, outcome: option.outcome, to: option.outcome ? '' : option.to }) })) } : {}), ...when
     };
   }
-  /** What a flow's block says of its line; anything else the line had (its width, how its answers look) is kept beside it. */
-  const SAID = new Set(['id', 'kind', 'label', 'text', 'heading', 'image', 'url', 'media_id', 'alt', 'writes', 'required', 'options', 'placeholder', 'description', 'presentation', 'input', 'choice', 'when', 'conditions', 'widget', 'version', 'config', 'block', ...SHARED]);
+  /** What a flow's block says of its line; anything else the line had (how its answers look) is kept beside it. */
+  const SAID = new Set(['id', 'kind', 'label', 'text', 'heading', 'image', 'url', 'media_id', 'alt', 'writes', 'required', 'options', 'placeholder', 'description', 'presentation', 'input', 'choice', 'when', 'conditions', 'widget', 'version', 'config', 'block', 'width', ...SHARED]);
   function lineOfBlock(block, was) {
     const line = itemOf(block), old = obj(was);
     if (!old.kind) return line;
     // A heading and a picture play as words: they stay what they were while that is all they say.
-    if (line.kind === 'say' && old.kind === 'heading' && !text(line.text) && !text(line.image)) return { ...withRest(old, { id: line.id, kind: 'heading', text: text(line.heading) }), ...some({ conditions: line.conditions }) };
-    if (line.kind === 'say' && old.kind === 'image' && !text(line.text) && !text(line.heading)) return { ...withRest(old, { id: line.id, kind: 'image', url: text(line.image), ...some({ alt: old.alt, media_id: text(line.image) === text(old.url) ? old.media_id : '' }) }), ...some({ conditions: line.conditions }) };
+    if (line.kind === 'say' && old.kind === 'heading' && !text(line.text) && !text(line.image)) return { ...withRest(old, { id: line.id, kind: 'heading', text: text(line.heading) }), ...some({ width: line.width, conditions: line.conditions }) };
+    if (line.kind === 'say' && old.kind === 'image' && !text(line.text) && !text(line.heading)) return { ...withRest(old, { id: line.id, kind: 'image', url: text(line.image), ...some({ alt: old.alt, media_id: text(line.image) === text(old.url) ? old.media_id : '' }) }), ...some({ width: line.width, conditions: line.conditions }) };
     const { multiline: _multiline, ...look } = obj(old.presentation);
     if (look.style === 'multiline') delete look.style;
     if (!isShown(line.kind) && Object.keys(look).length) line.presentation = { ...look, ...obj(line.presentation) };

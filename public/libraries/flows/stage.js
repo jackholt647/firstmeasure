@@ -44,6 +44,11 @@
 .fms-title{margin:0 0 14px;font-size:20px;font-weight:900;letter-spacing:-.012em;line-height:1.28;text-wrap:balance;overflow-wrap:anywhere}
 .fms-title:last-child{margin-bottom:0}
 .fms-lines{display:flex;flex-direction:column;gap:15px;min-width:0}
+/* Lines of half or a third of a row share it where there is room. */
+.fms [data-rows]{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));align-items:start;column-gap:16px}
+.fms [data-rows]>*{display:block;grid-column:1/-1;min-width:0}.fms [data-rows]>:is([data-later],[hidden],.fmf-b:empty){display:none}
+.fms [data-rows]>[data-width=half]{grid-column:span 3}.fms [data-rows]>[data-width=third]{grid-column:span 2}
+@container (max-width:560px){.fms [data-rows]>[data-width]{grid-column:1/-1}}
 .fms-return{position:absolute;left:50%;bottom:14px;transform:translate(-50%,14px);opacity:0;pointer-events:none;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 15px;border:0;border-radius:999px;background:var(--fm-text,#101828);color:var(--fm-surface,#fff);font:inherit;font-size:13px;font-weight:800;cursor:pointer;box-shadow:var(--fm-shadow,0 10px 30px rgba(0,0,0,.18));transition:opacity .2s,transform .2s;z-index:3}
 .fms-return[data-on]{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 /* Words, the same in the editor, the preview and a run. */
@@ -65,6 +70,16 @@
 .fms-way{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;max-width:100%;padding:9px 17px;border:1.5px solid var(--fm-border-strong,#d0d5dd);border-radius:12px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:14.5px;font-weight:750;line-height:1.3;text-align:left;cursor:pointer;transition:background .16s,border-color .16s,color .16s,transform .12s,box-shadow .16s;overflow-wrap:anywhere}
 @media (hover:hover){.fms-way:hover{border-color:var(--primary,#d93025);box-shadow:0 3px 10px rgba(16,24,40,.08)}}
 .fms-way:active{transform:scale(.98)}
+.fms [data-look=cards],.fmf[data-style=stage] .fmf-field [data-look=cards]{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+.fms [data-look=cards]>:is(.fms-way,.fmf-option){justify-content:flex-start;gap:12px;min-height:62px;padding:12px 15px;border-radius:14px;text-align:left}
+.fms [data-look=list],.fmf[data-style=stage] .fmf-field [data-look=list]{display:flex;flex-direction:column;align-items:stretch;gap:7px}
+.fms [data-look=list]>:is(.fms-way,.fmf-option){justify-content:flex-start;text-align:left}
+.fms :is(.fms-way:not(.wfc-more-way),.fmf-option)>i:not(.fa-arrow-right,.fa-flag-checkered){flex:none;width:20px;text-align:center;font-size:16px;color:var(--primary-readable,var(--primary,#d93025))}
+.fms :is([data-chosen=true],[aria-pressed=true])>i{color:inherit!important}
+.fms :is(.fms-way,.fmf-option) small{display:block;margin-top:2px;font-size:12.5px;font-weight:550;line-height:1.35;opacity:.78}
+.fms .fmf-option{display:inline-flex;align-items:center;gap:9px}.fms .fmf-option-l{min-width:0}.fms i.fmf-option-x{display:inline-block}
+.fms :is(.fms-way,.fmf-option)>img{display:block;flex:none;width:44px;height:44px;border-radius:9px;object-fit:cover}
+.fms .fmf-about{display:block;margin-top:-3px;font-size:13px;font-weight:550;line-height:1.45;color:var(--fm-text-3,#667085)}
 .fms-way:is([aria-pressed=true],[data-chosen=true]){background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .fms-foot{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:1px solid var(--fm-border,#e4e7ec)}
 .fms-foot:empty{display:none}
@@ -167,7 +182,9 @@
       const rest = list.length > 1 ? node.offsetTop - restOf(node) : 28, need = Math.max(56, view.clientHeight - rest - node.offsetHeight);
       const value = `${Math.round(need)}px`; if (end.style.height !== value) end.style.height = value;
     }
-    function fade(){ const value = view.scrollTop > 6 ? '64px' : '0px'; if (box._fade !== value) { box._fade = value; box.style.setProperty('--fms-fade-top', value); }
+    function fade(){
+      // The top fades over what is behind the card a run is on, never over its own first line.
+      const on = layout === 'cards' && cardOf(now), top = on ? on.offsetTop - view.scrollTop : 64, value = view.scrollTop > 6 ? `${top < -8 ? 40 : Math.round(Math.max(0, Math.min(64, top)) / 4) * 4}px` : '0px'; if (box._fade !== value) { box._fade = value; box.style.setProperty('--fms-fade-top', value); }
       // The card a run is on ends just inside the view: its buttons are there, so nothing fades over them.
       const node = layout === 'cards' && cardOf(now), foot = node ? node.offsetTop + node.offsetHeight - view.scrollTop : 0, end_ = node && foot > view.clientHeight - 62 && foot <= view.clientHeight + 4 ? '0px' : '56px';
       if (box._fadeEnd !== end_) { box._fadeEnd = end_; box.style.setProperty('--fms-fade-end', end_); }
@@ -238,16 +255,25 @@
       room();
       return glide(view, restOf(node), still).then(() => { if (alive) { fade(); away(); } });
     }
+    /** The card a run is on grew with an answer: its buttons come back into view while its first line stays. */
+    function fit(){
+      if (layout !== 'cards') return;
+      requestAnimationFrame(() => {
+        const node = alive && cardOf(now); if (!node) return; room();
+        const top = node.offsetTop - view.scrollTop, over = top + node.offsetHeight - view.clientHeight + 14;
+        if (over > 0 && top > 12) glide(view, view.scrollTop + Math.min(over, top - 12)).then(() => { if (alive) { fade(); away(); } }); else fade();
+      });
+    }
     /** Brings something on a card into view, no further than it has to. */
     function reveal(node, { still = false, pad = 28 } = {}){
       if (!node || !box.contains(node)) return;
       const at = node.getBoundingClientRect(), into = view.getBoundingClientRect(), top = at.top - into.top - pad - (layout === 'cards' ? 36 : 0), under = at.bottom - into.bottom + pad + (layout === 'cards' ? 30 : 0);
       if (top < 0) glide(view, view.scrollTop + top, still); else if (under > 0) glide(view, view.scrollTop + Math.min(under, top), still);
     }
-    const sized = root.ResizeObserver ? new ResizeObserver(() => { if (!alive) return; const held = Math.abs(view.scrollTop - (view._glideTo ?? 0)) < 3; room(); if (held && !view._glide && cardOf(now) && box._width !== box.clientWidth) go(now, { still: true }); box._width = box.clientWidth; }) : null;
+    const sized = root.ResizeObserver ? new ResizeObserver(() => { if (!alive) return; const held = Math.abs(view.scrollTop - (view._glideTo ?? 0)) < 3; room(); fade(); if (held && !view._glide && cardOf(now) && box._width !== box.clientWidth) go(now, { still: true }); box._width = box.clientWidth; }) : null;
     sized?.observe(view); sized?.observe(track);
     return {
-      root: box, view, track, layout, set, go, reveal, cardOf,
+      root: box, view, track, layout, set, go, reveal, fit, cardOf,
       gapOf: (id) => cards.get(id)?.gap || null,
       get now(){ return now; }, get cards(){ return list; },
       /** The card nearest to where the current one stands (what a person scrolled to). */
@@ -276,13 +302,15 @@
   const sayHtml = (block) => `${block.heading ? `<h4 class="fms-h">${esc(block.heading)}</h4>` : ''}${block.image ? `<img class="fms-img" src="${esc(block.image)}" alt="${esc(block.alt || '')}">` : ''}${clean(block.text) ? `<p class="fms-say" data-say="${esc(L('say', 'Say'))}">${esc(block.text)}</p>` : ''}`;
   const noteHtml = (block) => `<p class="fms-note"><i class="fas fa-circle-info" aria-hidden="true"></i><span>${esc(block.text)}</span></p>`;
   /** A flow's block as it reads before or after its step: the words, the question and what was answered. */
+  const wayInner = (option) => `${option.icon ? `<i class="fas ${esc(option.icon)}" aria-hidden="true"></i>` : ''}${option.description ? `<span>${esc(option.label)}<small>${esc(option.description)}</small></span>` : esc(option.label)}`;
+  const look = (block) => ['cards', 'list'].includes(block.display) ? ` data-look="${block.display}"` : '';
   function blockHtml(block, value, done){
     switch (block.kind) {
       case 'say': return sayHtml(block);
       case 'note': return noteHtml(block);
       case 'group': return `${block.title ? `<h4 class="fms-h">${esc(block.title)}</h4>` : ''}${(block.blocks || []).map((inner) => blockHtml(inner, undefined, done)).join('')}`;
-      case 'choice': return `<div class="fms-q">${block.label ? `<b>${esc(block.label)}</b>` : ''}<span class="fms-ways">${(block.options || []).map((option) => `<span class="fms-way" data-chosen="${done && value === option.id}">${esc(option.label)}</span>`).join('')}</span></div>`;
-      case 'ask': { const said = answerText(block, value); return done && !said ? '' : `<div class="fms-q"><b>${esc(block.label)}</b>${said ? `<span>${esc(said)}</span>` : ['select', 'multi', 'yes_no'].includes(block.input) ? `<span class="fms-ways">${(block.input === 'yes_no' ? [{ label: L('yes', 'Yes') }, { label: L('no', 'No') }] : block.options || []).map((option) => `<span class="fms-way">${esc(option.label)}</span>`).join('')}</span>` : '<i></i>'}</div>`; }
+      case 'choice': return `<div class="fms-q">${block.label ? `<b>${esc(block.label)}</b>` : ''}<span class="fms-ways"${look(block)}>${(block.options || []).map((option) => `<span class="fms-way" data-chosen="${done && value === option.id}">${wayInner(option)}</span>`).join('')}</span></div>`;
+      case 'ask': { const said = answerText(block, value); return done && !said ? '' : `<div class="fms-q"><b>${esc(block.label)}</b>${said ? `<span>${esc(said)}</span>` : ['select', 'multi', 'yes_no'].includes(block.input) && block.display !== 'dropdown' ? `<span class="fms-ways"${look(block)}>${(block.input === 'yes_no' ? [{ label: L('yes', 'Yes') }, { label: L('no', 'No') }] : block.options || []).map((option) => `<span class="fms-way">${wayInner(option)}</span>`).join('')}</span>` : '<i></i>'}</div>`; }
       case 'outcome': case 'buttons': case 'contact': case 'project': return '';
       default: return block.label ? `<div class="fms-q"><b>${esc(block.label)}</b></div>` : '';
     }

@@ -481,7 +481,16 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       walk(node); out = out.replace(/\u00a0/g, ' ').replace(/\n$/, '');
       return K ? K.templated(out, H.values ? [] : keysNow(), names()) : out;
     }
-    const onlyWhen = (block) => { if (block.when_expr) return L('only_when_said', 'Only when {rule}', { rule: L('a_rule', 'its rule says so') }); const rule = block.when && Object.keys(block.when).length ? root.FMWorkflowGraph.ruleOfConditions(block.when) : null; return !block.when || !Object.keys(block.when).length ? '' : L('only_when_said', 'Only when {rule}', { rule: rule ? root.FMWorkflowMap.ruleWords(graph(), { kind: 'rule', rule }) : L('a_rule', 'its rule says so') }); };
+    /** What a condition says, in words: each of its rules, or that there is a rule where words cannot say it. */
+    function whenWords(when){
+      const rule = root.FMWorkflowGraph.ruleOfConditions(when), rules = Array.isArray(when?.rules) ? when.rules : null;
+      if (rule) return root.FMWorkflowMap.ruleWords(graph(), { kind: 'rule', rule });
+      const each = rules && rules.length > 1 && rules.length < 4 ? rules.map((one) => root.FMWorkflowGraph.ruleOfConditions(one?.rules ? one : { match: 'all', rules: [one] })) : [];
+      const said = (rule) => root.FMWorkflowMap.ruleWords(graph(), { kind: 'rule', rule }), lead = each[0] && said({ ...each[0], value: '\u0001' }).split('\u0001')[0];
+      // The same question's answers are named once: "What do they need? is A or B".
+      return each.length && each.every(Boolean) ? each.map((one, index) => index && one.key === each[0].key && one.op === each[0].op && lead.length > 1 ? said(one).slice(lead.length) : said(one)).join(when.match === 'any' ? L('or_rule', ' or ') : L('and_rule', ' and ')) : L('a_rule', 'its rule says so');
+    }
+    const onlyWhen = (block) => block.when_expr ? L('only_when_said', 'Only when {rule}', { rule: L('a_rule', 'its rule says so') }) : block.when && Object.keys(block.when).length ? L('only_when_said', 'Only when {rule}', { rule: whenWords(block.when) }) : '';
     function lineOf(block, path){
       const own = H.lineOf?.(block);
       const base = { id: block.id, kind: block.kind, bad: issuesUnder(path).length > 0 || undefined, badge: onlyWhen(block) || undefined, ...(own || {}) };
@@ -489,8 +498,8 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       switch (block.kind) {
         case 'say': return !clean(block.text) && !clean(block.image) && block.heading ? { ...base, kind: 'heading', text: block.heading } : !clean(block.text) && !block.heading && (block.image || fresh.has(block.id)) ? { ...base, kind: 'image', src: block.image || '' } : { ...base, text: block.text, heading: block.heading || '', src: block.image || '' };
         case 'note': return { ...base, text: block.text };
-        case 'ask': return { ...base, label: `${block.label}`, input: block.input, note: block.placeholder || '', options: ['select', 'multi'].includes(block.input) ? block.options.map((option) => ({ id: option.id, label: option.label })) : undefined };
-        case 'choice': return { ...base, label: block.label, options: block.options.map((option) => ({ id: option.id, label: option.label })) };
+        case 'ask': return { ...base, label: `${block.label}`, input: block.input, note: block.placeholder || '', options: ['select', 'multi'].includes(block.input) ? block.options.map((option) => ({ id: option.id, label: option.label, ...(option.icon ? { icon: option.icon } : {}) })) : undefined, look: block.display || undefined };
+        case 'choice': return { ...base, label: block.label, look: block.display || undefined, options: block.options.map((option) => ({ id: option.id, label: option.label, ...(option.icon ? { icon: option.icon } : {}) })) };
         case 'outcome': { const outcome = outcomeOf(block.outcome); return { ...base, label: outcome?.label || '', color: outcome?.color }; }
         default: return LIGHT[block.kind] ? { ...base, kind: 'chip', icon: iconOf(block), label: summaryLine(block), note: chipNote(block) } : { ...base, block, name: nameOf(block.kind) };
       }
@@ -542,7 +551,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     function mountCanvas(host){
       const adapter = {
         readOnly, kind: () => flow.kind, graph, ruleWords: (exit) => root.FMWorkflowMap.ruleWords(graph(), exit), bad: (id) => issuesUnder(`steps.${stepIndex(id)}`).length > 0,
-        lines: (id) => { const s = stepIndex(id); return (flow.steps[s]?.blocks || []).map((block, b) => lineOf(block, `steps.${s}.blocks.${b}`)); },
+        lines: (id) => { const s = stepIndex(id); return (flow.steps[s]?.blocks || []).map((block, b) => ({ ...lineOf(block, `steps.${s}.blocks.${b}`), ...(block.width ? { width: block.width } : {}) })); },
         draw: (_id, line, slot) => drawReal(line, slot),
         html: (value) => K ? K.pills(value, 'wfc-tok', names()) : esc(value), read: readWords, quick: quickKinds,
         write(id, line, field, value){
@@ -751,6 +760,8 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     }
 
     /** Small print under a question, how its answers look, and a line under each of them. */
+    /** How much of a row a line takes: two halves, or three thirds, stand side by side where there is room. */
+    const widthField = (block, at) => `<label class="fme-f"><span>${esc(L('width', 'Width'))}</span><select data-path="${at}.width" data-optional ${dis}>${[['', L('width_full', 'Whole row')], ['half', L('width_half', 'Half a row')], ['third', L('width_third', 'A third of a row')]].map(([value, label]) => `<option value="${value}" ${(block.width || '') === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>`;
     const aboutField = (block, at) => `<label class="fme-f"><span>${esc(L('about_question', 'A line under the question'))}</span><input type="text" data-path="${at}.description" data-optional value="${esc(block.description || '')}" ${dis}></label>`;
     const LOOKS = { ask: [['', () => L('look_auto', 'Automatic')], ['list', () => L('look_list', 'List')], ['cards', () => L('look_cards', 'Cards')], ['dropdown', () => L('look_dropdown', 'Drop-down')]], choice: [['', () => L('look_buttons', 'Buttons')], ['tiles', () => L('look_tiles', 'Tiles')], ['cards', () => L('look_cards', 'Cards')]] };
     const lookField = (block, at) => { const list = H.looks?.(block) || (block.kind === 'choice' || ['select', 'multi'].includes(block.input) ? LOOKS[block.kind].map(([id, word]) => [id, word()]) : null); return !list ? '' : `<label class="fme-f"><span>${esc(L('answers_look', 'Answers look like'))}</span><select data-path="${at}.display" data-optional ${dis}>${list.map(([id, word]) => `<option value="${id}" ${clean(block.display) === id ? 'selected' : ''}>${esc(word)}</option>`).join('')}</select></label>`; };
@@ -814,6 +825,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
           break;
         default: body = H.blockForm?.(block, at, form) || genericBody(block, at);
       }
+      if (!block.section && !['outcome', 'buttons'].includes(block.kind) && (!readOnly || block.width)) body += widthField(block, at);
       return `<div class="fme-block ${errors.length ? 'has-error' : ''}" data-step="${esc(step.id)}" data-block-index="${b}" data-block-kind="${esc(block.kind)}">${head}${body}</div>`;
     }
 

@@ -82,7 +82,9 @@
   const kindsOf = (list) => (list || []).flatMap((block) => [block.kind, ...kindsOf(block.blocks)]);
   function ensureBlocks(step){
     const families = [...new Set(kindsOf(step?.blocks).map((kind) => FAMILIES[kind]).filter(Boolean))].filter((family) => ![...blocks.keys()].some((kind) => FAMILIES[kind] === family));
-    return Promise.all(families.map((family) => loadScript(`blocks/${family}.js`)));
+    // A line that waits for an answer on its own step is shown by the platform's one condition contract.
+    const waits = (list) => (list || []).some((block) => block.live_when || waits(block.blocks));
+    return Promise.all([...families.map((family) => loadScript(`blocks/${family}.js`)), ...(waits(step?.blocks) && !root.FirstMateConditions ? [loadScript('../conditions/conditions.js').catch(() => null)] : [])]);
   }
   function ensureStyle(id){
     if (styles.has(id)) return Promise.resolve(styles.get(id));
@@ -177,7 +179,7 @@
 .fmf-head h3{margin:0;font-size:16px;font-weight:900;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmf-head .fmf-who{margin-left:auto;color:#667085;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
 .fmf-blocks{display:flex;flex-direction:column;gap:12px}
-.fmf-b{display:contents}
+.fmf-b{display:contents}.fmf-b[hidden]{display:none!important}
 .fmf-done{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .fmf-outcome{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:850;font-size:13px;color:#fff}
 .fmf-foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap;margin-top:4px}
@@ -314,7 +316,7 @@
     function collect(only){
       const answers = {};
       for (const entry of mounted) {
-        if (only && entry.step !== only) continue;
+        if ((only && entry.step !== only) || entry.box?.hidden) continue;
         const key = entry.key || entry.block.key;
         if (!key || !COLLECTS.has(entry.block.kind)) continue;
         const value = entry.handle?.value?.();
@@ -331,7 +333,7 @@
     function mountBlock(block, parent, step, values, collecting, each = null){
       const renderer = blocks.get(block.kind);
       const box = document.createElement('div');
-      box.className = 'fmf-b'; box.dataset.kind = block.kind; if (preview) box.dataset.block = block.id || '';
+      box.className = 'fmf-b'; box.dataset.kind = block.kind; if (preview) box.dataset.block = block.id || ''; if (block.width) { box.dataset.width = block.width; parent.dataset.rows = ''; }
       if (each) box.dataset.row = each.row;
       parent.appendChild(box);
       if (!renderer) return;
@@ -345,7 +347,7 @@
         soleChoice: block.kind === 'choice' && collecting.length === 1 && collecting[0] === block,
         /** Values are read on Next; a change redraws the footer (a button that counts what is confirmed) and tells a
          *  host that follows the answers (`options.onAnswers`). */
-        change(){ nav(); if (typeof options.onAnswers === 'function') { try { options.onAnswers({ ...(view?.run?.answers || {}), ...collect() }, view); } catch {} } },
+        change(){ follow(); nav(); if (typeof options.onAnswers === 'function') { try { options.onAnswers({ ...(view?.run?.answers || {}), ...collect() }, view); } catch {} } },
         advance: () => advance(false, step.id),
         mount: (child, container) => mountBlock(child, container, step, values, collecting),
         /** What every block on the step holds now, by key (per row for `each`). */
@@ -365,6 +367,20 @@
       const entry = { block, handle: null, key, row: each ? each.row : undefined, step: step.id, box };
       mounted.push(entry);
       try { entry.handle = renderer.mount(box, ctx) || null; } catch (failure) { console.warn('[flows] block failed to draw', block.kind, failure); }
+    }
+
+    /** Shows each line that waits for an answer on its own step (`live_when`) while that answer says so. */
+    function follow(){
+      const waiting = mounted.filter((entry) => entry.block.live_when); if (!waiting.length || !root.FirstMateConditions) return;
+      let moved = false;
+      // A line may wait for one that waits itself: once round more for each.
+      for (let round = 0; round <= waiting.length; round++) {
+        const answers = { ...(preview ? preview.answers : view?.run?.answers || {}) }; for (const entry of mounted) if (entry.key) delete answers[entry.key];
+        const context = { answers: { ...answers, ...collect() } }; let turned = false;
+        for (const entry of waiting) { const hidden = !root.FirstMateConditions.evaluate(entry.block.live_when, context); if (entry.box.hidden !== hidden) { entry.box.hidden = hidden; turned = moved = true; } }
+        if (!turned) break;
+      }
+      if (moved) frame?.changed?.();
     }
 
     function nav(){
@@ -426,11 +442,11 @@
       const live = frame.whole && !finished ? around.ahead.map((one) => ({ step: one, el: document.createElement('div') })) : [];
       frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump', outline: view?.outline || [...around.trail, step, ...around.ahead].map(({ id, title, icon }) => ({ id, title, ...(icon ? { icon } : {}) })), ...around, answers: values, live,
         sole: collecting.length === 1 && collecting[0].kind === 'choice' && !live.length, answered: () => collect(step.id)[collecting[0]?.key] !== undefined,
-        missing: () => mounted.filter((entry) => entry.block.required && COLLECTS.has(entry.block.kind) && entry.row === undefined && entry.handle?.valid?.() === false).map((entry) => entry.box) });
+        missing: () => mounted.filter((entry) => !entry.box?.hidden && entry.block.required && COLLECTS.has(entry.block.kind) && entry.row === undefined && entry.handle?.valid?.() === false).map((entry) => entry.box) });
       if (!preview && view?.run?.test) stepEl.appendChild(testNote(view, false));
       layout(step, stepEl, values, collecting);
       for (const one of live) { await ensureBlocks(one.step).catch(() => null); if (!alive || mine !== generation) return; layout(one.step, one.el, { ...values, ...(typed.get(one.step.id) || {}) }, collects(one.step)); }
-      nav();
+      follow(); nav();
       editable?.changed?.();
       if (buttons && view?.run?.status === 'open' && !preview) {
         // A step that only offers buttons ends the run as soon as it shows.
