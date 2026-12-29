@@ -17,7 +17,7 @@ import { deleteProjectArtifact, isSpacesArtifactStorageEnabled } from "../src/st
 import { conflict, FirstMeasureError } from "./errors.js";
 import { forgetData } from "./model_test_data.js";
 import { forgetStills } from "./model_tests.js";
-import { createProject, listProjectFiles, projectDir, readManifest, saveManifest, type ProjectManifest } from "./storage.js";
+import { createProject, listProjectFiles, projectDir, readArtifact, readManifest, saveManifest, type ProjectManifest } from "./storage.js";
 
 type Json = Record<string, unknown>;
 const record = (value: unknown): Json => value && typeof value === "object" && !Array.isArray(value) ? value as Json : {};
@@ -26,7 +26,7 @@ const text = (value: unknown) => String(value ?? "").trim();
 const bad = (message: string) => new FirstMeasureError("invalid_exterior_test", 400, message);
 
 /** What an attempt may read, and so all a test project may hold. */
-const SOURCE = /^(azure\.png|google\.png|rgb\.tif|dsm\.tif|mask\.tif|insights\.json|customer-reference-\d+\.(jpg|jpeg|png|webp|mp4|mov|webm))$/;
+const SOURCE = /^(azure\.png|google\.png|rgb\.tif|dsm\.tif|mask\.tif|insights\.json|structure-\d+-(rgb|dsm|mask)\.tif|structure-supplemental-status\.json|customer-reference-\d+\.(jpg|jpeg|png|webp|mp4|mov|webm))$/;
 const ANSWER = /^(azure\.png|google\.png|rgb\.tif|dsm\.tif|mask\.tif|insights\.json|app_metadata\.json|pdf_state\.json)$/;
 /** Files of a finished measurement. An attempt never needs one, so it is never given one, whatever project it is about. */
 export const isAnswerFile = (name: string) => /^(app_metadata|pdf_state|branding).*\.json$|\.xml$|\.pdf$|^editor-history|\.bin$/i.test(name);
@@ -56,6 +56,9 @@ export async function finishExterior(id: string, body: Json) {
   devOnly(); const manifest = await readManifest(id), answer = text(body.answer), facts = record(body.facts); if (kindOf(manifest) !== "exterior" || !isAnswerProject(await readManifest(answer))) throw bad("Those are not a test copy and its answer.");
   const names = async (project: string, allowed: RegExp) => { const all = (await listProjectFiles(project)).map((f) => f.name).filter((n) => !own(n)), wrong = all.filter((n) => !allowed.test(n)); if (wrong.length) throw bad(`These do not belong in ${project === id ? "a test copy" : "an answer"}: ${wrong.slice(0, 5).join(", ")}`); return new Set(all); };
   const files = await names(id, SOURCE), answers = await names(answer, ANSWER); for (const n of ["azure.png", "rgb.tif", "dsm.tif", "mask.tif"]) if (!files.has(n)) throw bad(`${n} is missing.`);
+  // Close-ups of single buildings, one per pin. An order can hold some that show a neighbour instead; its status file says which are right.
+  const near = [...files].filter((n) => /^structure-\d+-/.test(n)), status = near.length ? record(await readArtifact(id, "structure-supplemental-status.json").then((f) => JSON.parse(Buffer.from(f.content).toString("utf8"))).catch(() => null)) : {}, ready = new Set(list(status.structures).map(record).filter((s) => s.status === "ready").map((s) => Number(s.structure_index)));
+  const stray = near.filter((n) => !ready.has(Number(n.split("-")[1]))); if (stray.length) throw bad(`These close-ups are not listed as ready: ${stray.slice(0, 5).join(", ")}`);
   if (!answers.has("app_metadata.json")) throw bad("The answer has no drawing.");
   const footage = [...list(manifest.elevation_photos), ...list(manifest.exterior_reference_videos)].map((v) => text(record(v).file_name)), lost = footage.find((n) => !files.has(n)); if (!footage.length) throw bad("There is no footage."); if (lost) throw bad(`${lost} was not uploaded.`);
   const at = new Date().toISOString(), note = record((await readInternalDocument("model_test_notes", `house-${id}`))?.data);
