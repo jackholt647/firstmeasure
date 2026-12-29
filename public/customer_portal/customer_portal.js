@@ -3173,6 +3173,7 @@
     const charged = Number(authorization.charged_cents) || 0;
     const status = cleanText(authorization.status);
     if (status === 'paused') return finText('fin_auto_paused', `${method} could not be charged, so automatic payment stopped.`, { method });
+    if (status === 'off') return finText('fin_auto_idle', 'Nothing is charged automatically right now.');
     if (status === 'check') return finText('fin_auto_check', 'Nothing is charged until your lender confirms your loan.');
     if (charged) { const v = { method, charged: moneyFormat(charged / 100), limit }; return finText('fin_auto_charged', `${v.charged} of up to ${limit} was charged to ${method}.`, v); }
     const date = normalizeDate(authorization.starts_at);
