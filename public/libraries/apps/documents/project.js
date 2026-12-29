@@ -4520,7 +4520,8 @@
         state.backToBuilder = null;
         flushWorkflowWrites();
         closeDocWorkspace();
-        openProposalBuilder(state.doc, back.workflow, back.flowId);
+        // The conversation shows the document as it is saved.
+        void Promise.resolve(state.leaving).finally(() => { if (!state.destroyed && !state.screen) openProposalBuilder(state.doc, back.workflow, back.flowId); });
         return;
       }
       const closing = state.doc;
