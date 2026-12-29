@@ -5906,7 +5906,7 @@ window.PlatformCommerce.onReady(async function(){
   }
 
   function handleProjectModalKeydown(e){
-    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || e.fmEscapeTaken) return;
     const overlay = $('#rOverlay');
     if (!overlay?.classList.contains('active')) return;
     if (projectModalWindow && !['modal','fullscreen'].includes(projectModalWindow.state.mode) && !overlay.contains(document.activeElement)) return;

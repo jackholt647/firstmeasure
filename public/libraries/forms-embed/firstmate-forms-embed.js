@@ -344,7 +344,7 @@
     const transport = options.transport || liveTransport(clean(options.baseUrl || script?.dataset?.baseUrl) || defaultBaseUrl(), key);
     const emit = (name, detail) => mount.dispatchEvent(new CustomEvent(`fm-form:${name}`, { detail, bubbles: true }));
     const tracked = new Set();
-    const track = (type, stepId) => { const key = `${type}:${stepId || ''}`; if (preview || tracked.has(key)) return; tracked.add(key); transport.activity?.(type, stepId); };
+    const track = (type, stepId) => { const key = `${type}:${stepId || ''}`; if (preview || options.quiet || tracked.has(key)) return; tracked.add(key); transport.activity?.(type, stepId); };
 
     const state = { form: null, answers: {}, measurements: {}, errors: {}, step: 0, busy: false, banner: '', result: null, submissionId: '' };
     let picker = null;

@@ -185,7 +185,7 @@
       ${recentRow}
       <div class="r-proposal-markup-colorbox">
         ${MARKUP_DEFAULT_COLORS.map((color) => markupColorButton(color, '', currentColor)).join('')}
-        <label class="r-proposal-markup-color custom"><input type="color" value="${escapeHtml(normalizeColor(currentColor) || '#111111')}"></label>
+        <label class="r-proposal-markup-color custom"><input type="color" aria-label="${escapeHtml(globalThis.PlatformLanguage?.text?.('markup', 'any_color', 'Any color') ?? 'Any color')}" value="${escapeHtml(normalizeColor(currentColor) || '#111111')}"></label>
       </div>
     `;
   }

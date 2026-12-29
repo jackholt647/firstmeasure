@@ -404,7 +404,7 @@
   // Panel previews are VISUAL SAMPLES of the element being inserted (Canva
   // style): the rectangle item IS a rectangle, a button looks like the
   // button. No borders, no labels — the tooltip carries the name.
-  const EL_INK = '#1f2937';
+  const EL_INK = 'var(--fm-text,#1f2937)';
   function elSvg(inner, viewBox){
     return `<svg viewBox="${viewBox || '0 0 48 40'}" xmlns="http://www.w3.org/2000/svg" fill="${EL_INK}" aria-hidden="true">${inner}</svg>`;
   }
@@ -442,8 +442,8 @@
       `<rect x="34" y="25" width="26" height="17" rx="2" fill="#cbd2dc"/>`,
       '0 0 64 46'),
     video: elSvg(
-      `<rect x="4" y="4" width="56" height="36" rx="4" fill="#1f2937"/>` +
-      `<polygon points="27,14 27,30 41,22" fill="#ffffff"/>`,
+      `<rect x="4" y="4" width="56" height="36" rx="4" fill="${EL_INK}"/>` +
+      `<polygon points="27,14 27,30 41,22" fill="var(--fm-surface,#ffffff)"/>`,
       '0 0 64 44'),
     secShort: elSvg('<rect x="2" y="12" width="60" height="10" rx="2" fill="#e2e6ec"/>', '0 0 64 34'),
     secTall: elSvg('<rect x="2" y="4" width="60" height="26" rx="2" fill="#e2e6ec"/>', '0 0 64 34'),
@@ -625,12 +625,10 @@
 }
 .fmve-chrome .fmwe-icon-btn:hover { background: var(--fm-hover,#f8f9fb); border-color: var(--fm-border-strong,#d6dae2); color: var(--fm-app-text,#101828); }
 .fmve-chrome .fmwe-micro-label {
-  margin: 18px 0 10px;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: .09em;
-  text-transform: uppercase;
-  color: var(--fm-text-4,#98a2b3);
+  margin: 16px 0 8px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--fm-text-3,#667085);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -645,11 +643,9 @@
 }
 .fmve-chrome .fmwe-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
 .fmve-chrome .fmwe-field > span {
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: var(--fm-text-4,#98a2b3);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fm-text-3,#667085);
 }
 .fmve-chrome .fmwe-field input[type="text"], .fmve-chrome .fmwe-field input[type="search"], .fmve-chrome .fmwe-field textarea, .fmve-chrome .fmwe-field select {
   border: 1px solid var(--fm-border-strong,#d6dae2);
@@ -806,7 +802,7 @@
 .fmwe-ch-search input:focus { outline: none; border-color: var(--fmwe-primary); box-shadow: 0 0 0 3px var(--fmwe-tint); }
 .fmwe-ch-quiet {
   margin: 8px 0 12px;
-  color: var(--fm-text-4,#98a2b3);
+  color: var(--fm-text-3,#667085);
   font-size: 11.5px;
   font-weight: 700;
   line-height: 1.5;
@@ -867,9 +863,9 @@
 }
 .fmwe-ch-group-head > span:first-child { display: flex; flex: 1 1 auto; min-width: 0; flex-direction: column; gap: 1px; }
 .fmwe-ch-group-head strong { font-size: 11.5px; font-weight: 900; }
-.fmwe-ch-group-head small { color: var(--fm-text-4,#98a2b3); font-size: 9.5px; font-weight: 700; }
+.fmwe-ch-group-head small { color: var(--fm-text-3,#667085); font-size: 9.5px; font-weight: 700; }
 .fmwe-ch-group-head .count { display: grid; min-width: 20px; height: 20px; place-items: center; border-radius: 999px; background: var(--fm-surface-3,#f2f4f7); color: var(--fm-text-3,#667085); font-size: 9.5px; font-weight: 900; }
-.fmwe-ch-group-head > i { color: var(--fm-text-4,#98a2b3); font-size: 9px; transition: transform .14s ease; }
+.fmwe-ch-group-head > i { color: var(--fm-text-3,#667085); font-size: 9px; transition: transform .14s ease; }
 .fmwe-ch-template-group.collapsed:not(.search-open) .fmwe-ch-group-head > i { transform: rotate(-90deg); }
 .fmwe-ch-template-group.collapsed:not(.search-open) .fmwe-ch-group-body { display: none; }
 
@@ -907,7 +903,7 @@
   font-size: 12px;
 }
 .fmwe-ch-cat .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fmwe-ch-cat .count { color: var(--fm-text-4,#98a2b3); font-size: 10px; font-weight: 900; }
+.fmwe-ch-cat .count { color: var(--fm-text-3,#667085); font-size: 10px; font-weight: 900; }
 .fmwe-ch-itemgrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -971,10 +967,10 @@
   gap: 5px;
   overflow: hidden;
   padding: 7px 4px 5px;
-  border: 1px solid #e4e7ec;
+  border: 1px solid var(--fm-border,#e4e7ec);
   border-radius: 10px;
-  background: #fff;
-  color: #475467;
+  background: var(--fm-surface-2,#fff);
+  color: var(--fm-text-2,#475467);
 }
 .fmwe-ch-widgetgrid .fmwe-ch-el:hover {
   border-color: var(--fmwe-primary);
@@ -1025,8 +1021,8 @@
   pointer-events: none;
   transition: opacity .14s ease;
 }
-.fmwe-ch-el-scroll::before { left: 0; background: linear-gradient(90deg, #fff 8%, rgba(255,255,255,0)); }
-.fmwe-ch-el-scroll::after { right: 0; background: linear-gradient(270deg, #fff 8%, rgba(255,255,255,0)); }
+.fmwe-ch-el-scroll::before { left: 0; background: linear-gradient(90deg, var(--fm-surface,#fff) 8%, transparent); }
+.fmwe-ch-el-scroll::after { right: 0; background: linear-gradient(270deg, var(--fm-surface,#fff) 8%, transparent); }
 .fmwe-ch-el-scroll.can-left::before,
 .fmwe-ch-el-scroll.can-right::after { opacity: 1; }
 .fmwe-ch-shelf-arrow {
@@ -1040,7 +1036,7 @@
   padding: 0;
   border: 1px solid var(--fm-border,#e4e7ec);
   border-radius: 999px;
-  background: rgba(255,255,255,.94);
+  background: var(--fm-surface-raised,var(--fm-surface,#fff));
   color: var(--fm-text-2,#475467);
   box-shadow: 0 3px 10px rgba(16,24,40,.14);
   transform: translateY(-50%);
@@ -1084,7 +1080,7 @@
 .fmwe-ch-el:hover > .ic,
 .fmwe-ch-el:hover > .fmwe-ch-btnsample { transform: scale(1.03); filter: drop-shadow(0 3px 4px rgba(16,24,40,.14)); }
 .fmwe-ch-el svg { display: block; width: 100%; height: 100%; max-width: none; max-height: none; }
-.fmwe-ch-el .ic { display: grid; place-items: center; width: 100%; height: 100%; font-size: 38px; color: #475467; line-height: 1; }
+.fmwe-ch-el .ic { display: grid; place-items: center; width: 100%; height: 100%; font-size: 38px; color: var(--fm-text-2,#475467); line-height: 1; }
 .fmwe-ch-btnsample {
   display: inline-flex;
   align-items: center;
@@ -1238,7 +1234,7 @@
   padding: 34px 16px;
   border: 1px dashed var(--fm-border,#e4e7ec);
   border-radius: 11px;
-  color: var(--fm-text-4,#98a2b3);
+  color: var(--fm-text-3,#667085);
   font-size: 12px;
   font-weight: 700;
   text-align: center;
@@ -1255,11 +1251,9 @@
   border: 0;
   background: transparent;
   padding: 6px 2px 8px;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: .09em;
-  text-transform: uppercase;
-  color: var(--fm-text-3,#667085);
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--fm-text-2,#344054);
   cursor: pointer;
 }
 .fmwe-ch-elgroup-head:hover { color: var(--fm-app-text,#101828); }
@@ -1271,7 +1265,7 @@
   padding: 1px 7px;
   font-size: 9.5px;
 }
-.fmwe-ch-elgroup-head .chev { margin-left: auto; color: var(--fm-text-4,#98a2b3); transition: transform .15s ease; }
+.fmwe-ch-elgroup-head .chev { margin-left: auto; color: var(--fm-text-3,#667085); transition: transform .15s ease; }
 .fmwe-ch-elgroup.collapsed .chev { transform: rotate(-90deg); }
 .fmwe-ch-elgroup.collapsed [data-ch-el-group-items] { display: none; }
 
@@ -1294,7 +1288,7 @@
 }
 .fmwe-ch-projrow:hover { border-color: var(--fmwe-primary); color: var(--fmwe-primary); }
 .fmwe-ch-projrow > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fmwe-ch-projrow .chev { color: var(--fm-text-4,#98a2b3); font-size: 10px; }
+.fmwe-ch-projrow .chev { color: var(--fm-text-3,#667085); font-size: 10px; }
 .fmwe-ch-altlogos button.alt { cursor: pointer; padding: 0; transition: border-color .12s ease; }
 .fmwe-ch-altlogos button.alt:hover { border-color: var(--fmwe-primary); }
 /* ---- drag-from-panel ghost + image-fill drop highlight ---- */
@@ -1530,7 +1524,7 @@
 }
 .fmwe-sec-layer:hover { background: var(--fm-hover,#f4f5f8); }
 .fmwe-sec-layer.active { background: var(--fmwe-tint); color: var(--fmwe-primary); }
-.fmwe-sec-layer > i { width: 14px; text-align: center; color: var(--fm-text-4,#98a2b3); font-size: 11px; }
+.fmwe-sec-layer > i { width: 14px; text-align: center; color: var(--fm-text-3,#667085); font-size: 11px; }
 .fmwe-sec-layer.active > i { color: var(--fmwe-primary); }
 .fmwe-sec-layer .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fmwe-sec-layer .ops { display: flex; gap: 2px; }
@@ -1540,7 +1534,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--fm-text-4,#98a2b3);
+  color: var(--fm-text-3,#667085);
   cursor: pointer;
   font-size: 10px;
   display: grid;
@@ -1903,13 +1897,21 @@
   left: 0;
   right: 0;
   bottom: 38px;
+  max-width: 560px;
+  box-sizing: border-box;
+  margin-inline: auto;
   background: var(--fm-surface,#fff);
-  border-top: 1px solid var(--fm-border,#e4e7ec);
-  box-shadow: 0 -14px 30px rgba(16, 24, 40, .08);
-  padding: 12px 16px 14px;
-  z-index: 26;
+  border: 1px solid var(--fm-border,#e4e7ec);
+  border-radius: 16px;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, .08), 0 18px 48px rgba(16, 24, 40, .2);
+  padding: 12px 14px 14px;
+  z-index: 31;
+  transition: opacity .18s ease, translate .26s cubic-bezier(.2,.8,.25,1), display .26s allow-discrete;
 }
-.fmwe-ch-notes.hidden { display: none; }
+.fmwe-ch-notes.hidden { display: none; opacity: 0; translate: 0 16px; }
+@starting-style { .fmwe-ch-notes:not(.hidden) { opacity: 0; translate: 0 16px; } }
+@media (prefers-reduced-motion: reduce) { .fmwe-ch-notes { transition: none; } }
+.fmve-chrome :fullscreen, .fmve-chrome:fullscreen, :fullscreen:has(> .fmve-chrome) { background: var(--fm-bg,#f2f4f7); }
 .fmwe-ch-notes .head { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
 .fmwe-ch-notes .head strong {
   display: inline-flex;
@@ -2487,8 +2489,9 @@
     const collectionIsSections = contentKind === 'web';
     const collectionNoun = firstText(objectValue(chromeOpts.collection).singular, collectionIsSections ? 'Section' : 'Page');
     const collectionPlural = firstText(objectValue(chromeOpts.collection).plural, collectionIsSections ? 'Sections' : 'Pages');
+    let chromeSections = false;
     let pagesApi = collectionIsSections ? chromeOpts.sections : chromeOpts.pages;
-    if (collectionIsSections && (pagesApi === undefined || pagesApi === 'document')) pagesApi = documentSectionsAdapter();
+    if (collectionIsSections && (pagesApi === undefined || pagesApi === 'document')) { pagesApi = documentSectionsAdapter(); chromeSections = true; }
     else if (!collectionIsSections && (pagesApi === 'document' || (pagesApi === undefined && contentKind === 'document'))) pagesApi = documentPagesAdapter();
     else if (!pagesApi || typeof pagesApi.list !== 'function') pagesApi = null;
 
@@ -2592,7 +2595,7 @@
           <span class="state" data-ch-notes-state></span>
           <button type="button" class="fmwe-icon-btn" data-ch-notes-close title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_27d3454ef187b1","Close notes") ?? "Close notes")}"><i class="fas fa-xmark"></i></button>
         </div>
-        <textarea data-ch-notes-input placeholder="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_ac5943b986cf7a","Working notes for this page — visible to your team only, never on the live page.") ?? "Working notes for this page — visible to your team only, never on the live page.")}"></textarea>
+        <textarea data-ch-notes-input placeholder="${(globalThis.PlatformLanguage?.htmlText("visual-editor","notes_private","Only your team sees this") ?? "Only your team sees this")}"></textarea>
       </div>` : '')}`;
     container.appendChild(rootEl);
     syncOnPrimaryVar(rootEl, orgBranding());
@@ -2763,6 +2766,30 @@
       return best;
     }
 
+    /** Where something new of w x h (screen px) goes when nobody pointed: the empty place nearest the middle of what is on
+     *  screen, or on the rest of the page when the screen is full, so it never lands on top of the words. */
+    function freePoint(box, w, h, cx, cy){
+      const canvas = chromeCanvasEl();
+      if (!canvas) return null;
+      const seen = canvas.getBoundingClientRect(), gap = 6;
+      const { left, right, top, bottom } = box, view = { left, right, top, bottom };
+      const taken = [], area = box.width * box.height, range = document.createRange();
+      const take = (r) => { if (r.width > 1 && r.height > 1 && r.width * r.height < area * .6 && r.right > view.left && r.left < view.right && r.bottom > view.top && r.top < view.bottom) taken.push(r); };
+      const words = document.createTreeWalker(canvas, NodeFilter.SHOW_TEXT);
+      while (words.nextNode()) if (words.currentNode.data.trim()) { range.selectNodeContents(words.currentNode); take(range.getBoundingClientRect()); }
+      canvas.querySelectorAll('img,svg,canvas,video,input,textarea,button,[data-widget],[data-widget-type]').forEach((el) => take(el.getBoundingClientRect()));
+      const clear = (x, y) => !taken.some((r) => x - w / 2 - gap < r.right && x + w / 2 + gap > r.left && y - h / 2 - gap < r.bottom && y + h / 2 + gap > r.top);
+      let best = null;
+      const across = [...new Set([cx, view.left + w / 2 + gap * 2, view.right - w / 2 - gap * 2])];
+      for (let y = view.top + h / 2 + gap; y <= view.bottom - h / 2 - gap; y += 6) for (const x of across) {
+        if (x - w / 2 < box.left || x + w / 2 > box.right) continue;
+        const away = y - h / 2 < seen.top || y + h / 2 > seen.bottom ? 5000 : 0;
+        const far = away + Math.abs(y - cy) + Math.abs(x - cx) * 1.5;
+        if ((!best || far < best.far) && clear(x, y)) best = { x, y, far };
+      }
+      return best;
+    }
+
     /** Insert a built node centred on a target point (viewport centre by
      *  default, or an explicit client point for drag-drops): section-relative
      *  coords, topmost z, clamped inside, fully numeric. */
@@ -2782,6 +2809,8 @@
         const frame = { ...objectValue(node.frame) };
         const w = Math.min(numberValue(frame.w) || 120, Math.max(24, paper.w_pt));
         const h = Math.min(numberValue(frame.h) || 80, Math.max(16, paper.h_pt));
+        const free = at ? null : freePoint(rect, w * pxPerPt, h * pxPerPt, targetPage.cx, targetPage.cy);
+        if (free) { targetPage.cx = free.x; targetPage.cy = free.y; }
         const cx = Math.min(Math.max(targetPage.cx, rect.left), rect.right);
         const cy = Math.min(Math.max(targetPage.cy, rect.top), rect.bottom);
         const x = Math.max(0, Math.min((cx - rect.left) / pxPerPt - w / 2, Math.max(0, paper.w_pt - w)));
@@ -2795,7 +2824,7 @@
         if (result && result.ok === false) { toast((globalThis.PlatformLanguage?.text("visual-editor","m_e01894a7e800ff","Could not insert that element here.") ?? "Could not insert that element here."), false); return null; }
         state.fmveActivePageId = targetPage.page.id;
         editor.select([node.id]);
-        return node;
+        return at ? node : placed(node);
       }
       let target = at ? sectionAtClientPoint(at.x, at.y) : sectionForViewportCenter();
       if (!target && at) target = sectionForViewportCenter();
@@ -2812,6 +2841,17 @@
       const frame = { ...objectValue(node.frame) };
       const w = Math.min(numberValue(frame.w) || 120, Math.max(24, sectionWPt));
       const h = Math.min(numberValue(frame.h) || 80, Math.max(16, hPt));
+      const free = at ? null : freePoint(rect, w * pxPerPt, h * pxPerPt, target.cx, target.cy);
+      if (!at && !free && arrayValue(section.children).length) {
+        // A full section keeps its look: the new item gets a section of its own under it.
+        node.frame = { ...frame, x: round2(Math.max(0, (sectionWPt - (numberValue(frame.w) || 120)) / 2)), y: 40, z: 1 };
+        const made = appendSections([tplSection('Section', (numberValue(frame.h) || 80) + 80, [node])], { after: cleanText(section.id), silent: true });
+        const inside = made && arrayValue(objectValue(arrayValue(objectValue(editor.getDocument().root).children).find((one) => cleanText(objectValue(one).id) === made)).children)[0];
+        if (!inside) return null;
+        editor.select([inside.id]);
+        return placed(inside);
+      }
+      if (free) { target.cx = free.x; target.cy = free.y; }
       const cx = Math.min(Math.max(target.cx, rect.left), rect.right);
       const cy = Math.min(Math.max(target.cy, rect.top), rect.bottom);
       let x = (cx - rect.left) / pxPerPt - w / 2;
@@ -2827,6 +2867,12 @@
       const res = editor.apply({ type: 'node.insert', node, parent_id: section.id });
       if (res && res.ok === false) { toast((globalThis.PlatformLanguage?.text("visual-editor","m_e01894a7e800ff","Could not insert that element here.") ?? "Could not insert that element here."), false); return null; }
       editor.select([node.id]);
+      return at ? node : placed(node);
+    }
+    /** What was just added is in view, and on a phone the sheet it came from is out of its way. */
+    function placed(node){
+      if (state.palette === 'bottom' && state.chromeTab) { state.chromeTab = ''; renderChromePanel(); }
+      scrollNodeIntoView(node.id);
       return node;
     }
 
@@ -3711,7 +3757,7 @@
         <div class="fmwe-ch-head"><strong>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_49e775f365e4e6","Media") ?? "Media")}</strong></div>
         <button type="button" class="fmwe-btn primary fmwe-ch-bigbtn" data-ch-up-btn><i class="fas fa-cloud-upload-alt"></i>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_09c2e180e4119b"," Upload files") ?? " Upload files")}</button>
         <div class="fmwe-ch-search" style="margin-top:8px">
-          <input type="search" data-ch-media-projsearch placeholder="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_af80d9cead6991","Search projects") ?? "Search projects")}" value="${String(esc(projectQuery))}">
+          <input type="search" data-ch-media-projsearch placeholder="${(globalThis.PlatformLanguage?.htmlText("visual-editor","media_search_projects","Photos from a project") ?? "Photos from a project")}" value="${String(esc(projectQuery))}">
         </div>
         <div data-ch-media-projresults>${String(projectResultsHtml)}</div>
         <div class="fmwe-ch-subtabs">
@@ -5686,7 +5732,26 @@
     // The real scroll container is the editor's INTERNAL .fmde-canvas — the
     // outer stage never scrolls, so chrome anchored there went stale until
     // the next timer tick and looked glued to the wrong spot.
+    // Nothing picked: the strip shows the section being looked at.
+    let seenFrame = 0;
+    const followScroll = () => {
+      if (!chromeSections || !pagesApi || seenFrame) return;
+      seenFrame = requestAnimationFrame(() => {
+        seenFrame = 0;
+        if (state.destroyed || !editorReady() || editorHandle.selection().length) return;
+        const seen = sectionForViewportCenter()?.section, id = cleanText(objectValue(desktopSection(seen) || seen).id);
+        if (!id || id === currentPageId() || !pageEntries().some((entry) => cleanText(entry.id) === id)) return;
+        state.fmveActiveSectionId = id;
+        root.querySelectorAll('[data-ch-page-card]').forEach((card) => {
+          const here = card.dataset.chPageCard === id;
+          card.classList.toggle('active', here);
+          if (here) { const strip = card.parentElement; strip.scrollTo({ left: card.offsetLeft - (strip.clientWidth - card.offsetWidth) / 2, behavior: 'smooth' }); }
+        });
+        updatePagesLabel();
+      });
+    };
     chromeCanvasEl()?.addEventListener('scroll', () => positionSectionChrome(), { passive: true });
+    stage.addEventListener('scroll', followScroll, { capture: true, passive: true });
     doc.addEventListener('click', onSectionWidthOutsideClick, true);
     if (typeof ResizeObserver === 'function') {
       resizeObs = new ResizeObserver(() => positionSectionChrome());

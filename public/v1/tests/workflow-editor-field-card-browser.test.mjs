@@ -26,7 +26,7 @@ test('a workflow field is edited at the field and its controls follow the page',
    window.editor.destroy();
    document.body.innerHTML='<div id="wf" style="position:fixed;inset:20px;display:flex;flex-direction:column"></div>';
    window.wf=window.FMWorkflowEditor.mount(document.getElementById('wf'),{
-    definition:{name:'Test',steps:[{id:'one',title:'One',sections:[{id:'s',title:'S',items:[{kind:'select',label:'Your options',writes:'params.pick',options:[{value:'a',label:'A'},{value:'b',label:'B'}]}]}]}]},
+    definition:{name:'Test',steps:[{id:'one',title:'One',sections:[{id:'s',title:'S',items:[{kind:'select',label:'Your options',writes:'params.pick',options:[{value:'a',label:'A'},{value:'b',label:'B'}]}]}]},{id:'two',title:'Two',sections:[{id:'s2',title:'S2',items:[{kind:'select',label:'Your roof',writes:'params.roof',options:[{value:'tile',label:'Tile'},{value:'slate',label:'Slate'}]}]}]}]},
     catalog:{widgets:window.FMDocWidgets.list(),fonts:['Inter'],themes:[],params:[]},profile:'website',
     shell:{layout:'open',panel:'closed',panelLabel:'Details'},chrome:{palette:'right'}});
   });
@@ -70,9 +70,14 @@ test('a workflow field is edited at the field and its controls follow the page',
   await page.evaluate(()=>window.wf.undo());
   await page.waitForFunction(()=>document.querySelector('[data-fmwfe-set="required"]')?.checked===false,null,{timeout:4000});
   await page.locator('[data-fmwfe-action="condition"]').click();await page.waitForTimeout(300);
-  await page.locator('[data-fmwfe-set="when"]').fill("{{ params.a == 'b' }}");
+  // When it shows is said in words: which answer, how it compares, with which of its choices.
+  const shown=page.locator('.fmwfe-field-actions [data-when="key"]');await shown.locator('option:nth-child(2)').waitFor({state:'attached'});
+  assert.equal((await shown.locator('option').allTextContents()).some(text=>/options/i.test(text)),false,'a field is not asked about itself');
+  await shown.selectOption('params.roof');await page.locator('.fmwfe-field-actions [data-when="value"]').selectOption({label:'Slate'});
+  assert.equal(await page.locator('.fmwfe-field-actions input[data-when="text"]').count(),0,'no formula to read');
+  await page.locator('.fmwfe-field-actions [data-when="value"]').focus();
   await page.keyboard.press('Escape');await page.waitForTimeout(300);
-  item=await config();assert.equal(item.when,"{{ params.a == 'b' }}",'what was typed is kept when the card closes');
+  item=await config();assert.equal(item.when.replace(/"/g,"'"),"{{ params.roof == 'slate' }}",'what was chosen is kept when the card closes');
   assert.equal(await page.locator('.fmwfe-field-actions.open').count(),0,'Escape closes the card');
   assert.equal(await page.evaluate(()=>window.wf.selection().length),1,'and keeps the field selected');
 

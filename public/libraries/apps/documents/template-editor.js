@@ -235,7 +235,8 @@
   // A template's or workflow's own tags, a field in its settings (the editor's Setup tray).
   function mountAssetTagField(host, orgId, asset, kind){
     if (!host || !asset) return;
-    host.innerHTML = `<p class="fmdx-section-label">${esc(globalThis.PlatformLanguage?.text("documents", "tags_title", "Tags") ?? "Tags")}</p><p class="fmdx-data-hint">${esc(globalThis.PlatformLanguage?.text("documents", "tags_asset_hint", "Every document made from this copies its tags. Automations and notifications can match on them when the document is signed.") ?? "Every document made from this copies its tags. Automations and notifications can match on them when the document is signed.")}</p><div data-tag-field></div>`;
+    // What tags do is one hover away, not a paragraph.
+    host.innerHTML = `<p class="fmdx-section-label">${esc(globalThis.PlatformLanguage?.text("documents", "tags_title", "Tags") ?? "Tags")}<i class="fas fa-circle-info" tabindex="0" data-fm-tooltip="${esc(globalThis.PlatformLanguage?.text("documents", "tags_asset_hint", "Every document made from this copies its tags. Automations and notifications can match on them when the document is signed.") ?? "Every document made from this copies its tags. Automations and notifications can match on them when the document is signed.")}"></i></p><div data-tag-field></div>`;
     const fieldHost = host.querySelector('[data-tag-field]');
     import(documentModuleUrl('./tag-manager.js')).then(({ mountTagField }) => {
       if (!fieldHost.isConnected) return;

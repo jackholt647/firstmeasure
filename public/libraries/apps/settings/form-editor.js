@@ -146,7 +146,7 @@
     if (root.FirstMateForms) return Promise.resolve();
     return runtimeLoading ||= new Promise((resolve, reject) => {
       const script = doc.createElement('script');
-      script.src = '/libraries/forms-embed/firstmate-forms-embed.js?v=gp754';
+      script.src = '/libraries/forms-embed/firstmate-forms-embed.js?v=gp746f';
       script.dataset.auto = 'false';
       script.onload = resolve;
       script.onerror = () => { runtimeLoading = null; script.remove(); reject(new Error(T('fe_no_runtime', 'The form could not be drawn.'))); };
