@@ -5639,7 +5639,8 @@
       // screen as the gear in Financials (apps/finance/settings.js), which saves each change itself.
       panePayments.innerHTML = `<div class="mpay-page" data-settings-autosave="off"><div data-merchant-processing></div><div data-finance-settings></div></div>`;
       renderMerchantProcessing(panePayments.querySelector('[data-merchant-processing]')).catch(() => null);
-      window.FirstMateFinance?.mountView('settings', panePayments.querySelector('[data-finance-settings]'), { orgId:currentOrgId() }, { params:{ hide:['online'] } });
+      paneMoney.moneySettings?.destroy(); // the page is drawn again
+      paneMoney.moneySettings = window.FirstMateFinance?.mountView('settings', panePayments.querySelector('[data-finance-settings]'), { orgId:currentOrgId() }, { params:{ hide:['online'] } });
     }
     async function renderMerchantProcessing(container){
       if (!container) return;
