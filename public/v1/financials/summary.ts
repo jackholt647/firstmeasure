@@ -9,6 +9,7 @@ import { cashOn, readCash, type CashUnknown } from "./cashflow.js";
 import { answerJobs } from "./jobs.js";
 import type { USED } from "./query.js";
 import { quickBooksConnected } from "./quickbooks.js";
+import { moneyRows } from "./records.js";
 import { seesCompany, visibleMoney } from "./scope.js";
 import { readCashSettings } from "./settings.js";
 import { addDays, cents, object, text } from "./values.js";
@@ -23,7 +24,8 @@ export async function readUsed(orgId: string, monies: ProjectMoney[], today: str
     receipts: some((money) => money.receipts.some((receipt) => text(receipt.status) !== "void")), scheduled: some((money) => receivables(money, today).scheduled.length > 0),
     recurring: some((money) => money.obligations.some((amount) => text(amount.due_rule) === "recurring")), retainage: some((money) => money.invoices.some((invoice) => cents(invoice.retained_cents) > 0) || (money.project?.retainage_percent || 0) > 0),
     credits: some((money) => money.credits.some((credit) => text(credit.status) !== "void")), quickbooks, autopay: autopay.some((record) => { const data = object(record.data); return text(data.status) !== "paused" && (!projectId || text(data.project_id) === projectId); }),
-    tax: (tax.sales_tax_enabled && tax.default_sales_tax_percent > 0) || some((money) => money.invoices.some((invoice) => cents(invoice.tax_cents) > 0)), payments_ready: readiness?.ready === true
+    tax: (tax.sales_tax_enabled && tax.default_sales_tax_percent > 0) || some((money) => money.invoices.some((invoice) => cents(invoice.tax_cents) > 0)), payments_ready: readiness?.ready === true,
+    financing: some((money) => money.financing.length > 0)
   };
 }
 
@@ -48,5 +50,8 @@ export const publicFigures = ({ tax_collected_cents: _tax, remaining_cents: _rem
 
 export async function projectSummary(orgId: string, money: ProjectMoney, today: string) {
   const [used, settings] = await Promise.all([readUsed(orgId, [money], today, money.project!.id), readCashSettings(orgId)]);
-  return { today, figures: publicFigures(projectFigures(money, today)), used, currency: "USD", settings };
+  return { today, figures: publicFigures(projectFigures(money, today)), used, currency: "USD", settings, ...(used.financing ? { financing: loansOf(money, today) } : {}) };
 }
+/** Where the customer's loans stand, newest first, beside what is owed. One put away is not in it. */
+const loansOf = (money: ProjectMoney, today: string) => moneyRows(money, today).filter(({ record }) => record.type === "financing" && record.state !== "void").sort((a, b) => b.record.date.localeCompare(a.record.date))
+  .map(({ record }) => ({ id: record.id, title: record.title, state: record.state, date: record.date }));

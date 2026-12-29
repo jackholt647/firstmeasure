@@ -83,6 +83,21 @@
 .fmf-screen{display:flex;overflow:hidden}
 .fmf-screen>.fms{flex:1;height:100%}
 
+/* How far a customer's loan got (records-in.js). The line behind a step is drawn once it was reached. */
+.fmf-loan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;padding:0;list-style:none}
+.fmf-loan>li{position:relative;display:grid;gap:1px;padding-top:20px;color:var(--fm-text-3,#667085);transition:color .24s ease}
+.fmf-loan>li>i{position:absolute;top:0;left:0;z-index:1;width:12px;height:12px;border:2px solid var(--fm-border-strong,#d0d5dd);border-radius:50%;background:var(--fm-surface,#fff);transition:background-color .24s ease,border-color .24s ease}
+.fmf-loan>li:not(:first-child)::before,.fmf-loan>li:not(:first-child)::after{content:"";position:absolute;top:5px;right:calc(100% + 4px);left:calc(-100% + 16px);height:2px;border-radius:1px;background:var(--fm-border,#e4e7ec)}
+.fmf-loan>li:not(:first-child)::after{background:#17b26a;transform:scaleX(0);transform-origin:left;transition:transform .32s var(--fms-ease)}
+.fmf-loan>li.on:not(:first-child)::after{transform:none}
+.fmf-loan>li.on{color:var(--fm-text,#101828)}
+.fmf-loan>li.on>i{border-color:#17b26a;background:#17b26a}
+.fmf-loan>li.check>i{border-color:#f79009;background:#f79009}
+.fmf-loan>li.check:not(:first-child)::after{background:#f79009}
+.fmf-loan b{overflow:hidden;font-size:12.5px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
+.fmf-loan small{min-height:16px;color:var(--fm-text-3,#667085);font-size:12px}
+.fmf-loan.away{opacity:.6}
+
 /* ---- One record or form on its own (one.js): the panel is the whole place, so it neither slides nor closes. */
 .fmf-one{flex:1;min-height:0;position:relative}
 .fmf-one>.fmsp{left:0;width:100%;border:0;border-radius:0;box-shadow:none;transition:none;transform:none}
@@ -171,7 +186,7 @@ button.fmf-att-open:focus-visible{outline:2px solid var(--primary-readable,#d930
 :is(.fmf-att-group>header,.fmf-chart-head)>.fms-gap{flex:1}
 .fmf-att-clear>i{color:var(--fm-success,#067647);font-size:28px}
 @media (pointer:coarse){.fmf-att-row>.fms-btn{height:38px}}
-@container fms (max-width:420px){.fmf-att-row>.fms-btn{width:84px}.fmf-att-row,.fmf-att-open{gap:9px}}
+@container fms (max-width:420px){.fmf-att-row>.fms-btn{width:92px;padding:0 2px}.fmf-att-row,.fmf-att-open{gap:9px}}
 @container fms (max-width:330px){.fmf-att-open .fms-mark{display:none}}
 
 /* ---- The cash chart (chart.js) ----
@@ -556,6 +571,9 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmf-profit-row{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:0 8px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;text-align:start}
 .fmf-profit-row>.fmf-key{flex:none;width:8px;height:8px;border-radius:50%}
 .fmf-profit-row>span{flex:1;min-width:0;color:var(--fm-text-2,#344054)}
+.fmf-loan-row>i{flex:none;width:12px;margin-inline:-2px;color:var(--fm-text-3,#667085);font-size:10.5px;text-align:center}
+.fmf-loan-row>span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmf-profit-row>.fmf-loan-state{flex:none}
 .fmf-profit-row em{margin-inline-start:7px;font-size:12px;font-style:normal;font-weight:600}
 .fmf-profit-row>b{font-weight:650}
 div.fmf-profit-row{padding:0}

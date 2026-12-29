@@ -35,6 +35,8 @@ export type ProjectMoney = {
   schedules: JsonObject[]; obligations: JsonObject[]; payments: JsonObject[]; allocations: JsonObject[]; payables: JsonObject[]; disbursements: JsonObject[];
   invoices: JsonObject[]; credits: JsonObject[]; disputes: JsonObject[]; expenses: JsonObject[]; overrides: JsonObject[]; receipts: JsonObject[];
   lists: JsonObject[]; orders: JsonObject[]; payouts: JsonObject[];
+  /** What homeowners said the company may know of their loans (financing/records.ts). Never money received. */
+  financing: JsonObject[];
   payroll: PayrollCost[];
   categories: ExpenseCategory[];
   timeZone: string;
@@ -45,7 +47,7 @@ type Part = Exclude<keyof ProjectMoney, "project" | "payroll" | "categories" | "
 const PROJECT_PARTS = {
   payment_schedules: "schedules", payment_obligations: "obligations", payment_transactions: "payments", payment_allocations: "allocations", payment_payables: "payables",
   payment_disbursements: "disbursements", payment_invoices: "invoices", payment_credits: "credits", payment_disputes: "disputes", payment_expense_items: "expenses",
-  payment_expense_overrides: "overrides", payment_receipts: "receipts", material_lists: "lists", material_orders: "orders"
+  payment_expense_overrides: "overrides", payment_receipts: "receipts", material_lists: "lists", material_orders: "orders", financing_applications: "financing"
 } as const satisfies Partial<Record<PlatformCollection, Part>>;
 const PARTS: Record<string, Part> = { ...PROJECT_PARTS, payment_payouts: "payouts" };
 const PROJECT_COLLECTIONS = Object.keys(PROJECT_PARTS) as PlatformCollection[];
@@ -70,7 +72,10 @@ const paidPersonally = (receipt: JsonObject) => {
 };
 const REDUCE: Partial<Record<Part, (item: JsonObject) => JsonObject>> = {
   // A live copy of what it bills is saved into an invoice; the amounts themselves are read instead.
-  invoices: ({ obligations: _copies, email_deliveries, ...invoice }) => ({ ...invoice, reminded_at: objects(email_deliveries).filter((email) => email.sent === true && email.reminder).map((email) => text(email.attempted_at)).sort().at(-1) || "" }),
+  invoices: ({ obligations: _copies, email_deliveries, ...invoice }) => {
+    const sent = objects(email_deliveries).filter((email) => email.sent === true), last = (emails: JsonObject[]) => emails.map((email) => text(email.attempted_at)).sort().at(-1) || "";
+    return { ...invoice, sent_at: last(sent), reminded_at: last(sent.filter((email) => email.reminder)) };
+  },
   receipts: (receipt) => ({
     id: receipt.id, revision: receipt.revision, project_id: receipt.project_id, branch_id: receipt.branch_id, status: receipt.status, created_at: receipt.created_at, updated_at: receipt.updated_at,
     title: text(receiptValue(receipt, "title") || object(receipt.file).file_name) || "Receipt", total_cents: cents(receiptValue(receipt, "total_cents")),

@@ -148,6 +148,50 @@ through the fixes a drawing came from, so a conversation carries on from one att
 and what was said, not its private reasoning from when it drew.
 `GET /admin/model-tests/runs/:id` returns one attempt with its drawing. `editor.php?folder=<project>&attempt=<id>` opens it unsaved.
 
+## Several pinned buildings
+
+Test attempts only (`buildings.mjs.php`, used by `model_test.mjs.php`). The customer's pins say which buildings to draw: every pinned one, and nothing else.
+An order with more than one pin still goes to a person, and what an order asks has not changed by a byte. A test attempt on a property with one pin asks one
+sentence more: where the pin is, and that the building there is the one to draw.
+
+**Which buildings.** Pins on the same connected part of the building map are one building, which goes by the number of its first pin. A pin is on a building within 4 m,
+and may claim one without a pin of its own within 12 m. A pin with nothing measured under it is a building too, marked as not found: the model sees a square
+of 15 m around it and is told to look for it in every picture and to leave it out when none shows it. Not-found pins within 15 m of each other are taken as one building.
+
+**What the model gets.** Numbered rings on the height map and the aligned photo, and for each building where the pin and the measured outline are. The draw step has a
+choice, "Several buildings":
+
+- *Far ones by themselves* (usual): buildings that fit in 45 m together, or in 1.3 times what the largest needs, share a picture and a call. Others get their own, with their
+  own height map mask, their own turn to square and an Apple photo of their own where the stored one does not reach (free; dev has no Apple key).
+- *All in one drawing*, or *Each by itself*.
+
+The drawings are joined into one roof in one project (`joinRoofs`); names inside the answer get the building's number in front. The project opens turned to the largest.
+
+Tried on 4 properties with 2 to 5 pins, one attempt of each way, Opus 5.6 at low, nothing checked or redrawn. Both ways drew all 14 buildings, and nothing without a pin.
+
+| Property | Pins, drawings | Far ones apart | All in one |
+| --- | --- | --- | --- |
+| Owasso, 1 still every 3 s | 5, 4 | $0.685 | $0.477 |
+| `df7e204f` | 4 | $0.172 | $0.104 |
+| `ab2b776a` | 3 | $0.135 | $0.110 |
+| `e8104ecf` | 2 | $0.072 | $0.090 |
+
+Apart is the usual way because each building is squared up by itself: in one drawing a building that stands at an angle to the house was drawn straight.
+
+**Footage.** The customer's numbers on videos can be wrong (Owasso has two the wrong way round), so with several buildings Sonnet looks once at three stills of each video next to
+the pinned buildings (about $0.02, kept with the starting data until the software changes). A video then goes only with the building it shows; an unclear one goes with all.
+
+**On the attempt.** `buildings: { pins, list: [{ n, pins, found, drawn, facets, area_sf, covered }], other_sf, outside, footage }`. Drawn means a quarter of its measured outline is covered. The
+card shows it, and "Roof covered" counts only buildings the map has.
+
+**Exteriors.** `wallParts` finds the buildings on the input roof and their pins. With several, a wall's name starts with the building's number (`2B3`), the ground is graded for each building as if it
+stood alone (`gradeBuildings`), and "Look at the house" asks one question per building with its own pictures and footage. The answers are joined (`joinAnswers`): the largest building
+sets the main material, the others say theirs wall by wall. A building on the input roof without a pin gets bare walls. The finish pass is still one question for all, so the roof color and trim are one for the property.
+Owasso with five buildings, 97 walls and 1 still every 3 s cost $1.10 (one attempt, Opus 5.6 at medium, built on the $0.685 roof): about half of it is the large house, the four others are $0.06 to $0.23 each.
+Corner boards are slow on such a house, because the editor builds all walls again for each try, and dev is about ten times slower than a desktop PC. With more than 24 corners `cornerBoards` (`finishes.mjs.php`) therefore tries three by themselves, goes without when none works, and else halves the rest, 30 tries at most.
+
+**Not done.** Fixes and questions about a drawing still see the whole property in one picture. The quad view and the Google photo are not fetched per building; a drawing they do not reach goes without.
+
 ## Starting data
 
 **House Photo Companion (dev model tests only).** The launcher has two independent choices. Fetch authorizes one Terra search on a missing part, or a new search with Fetch again. Use passes the retained matches to the drafting model. Use alone never calls a search provider. Both start off. The paid choice resets when submitted. A control run with both off receives no file and no photo charge. Run the same choices with Use on to compare. The data viewer shows the saved images and the search and comparison estimates.
@@ -317,6 +361,14 @@ only pictures, height map and footage; the person's drawing is in a second proje
 `house-<test copy>` (`facts.answer`), which attempts are never given. An attempt's reader refuses drawings, reports and measurements by name, and no
 attempt can be started on an answer. Both projects always have status `model_test`, so they are in no queue and are never sent or billed.
 The footage is listed in the test copy's manifest just as in a customer's order: `elevation_photos` and `exterior_reference_videos`.
+A test copy may also hold the close-ups an order has of single buildings (`structure-<pin>-dsm/rgb/mask.tif`, 0.1 m) with their `structure-supplemental-status.json`.
+Use only pins listed there as `ready`: an order can hold files that show a neighbour instead, and `finish` refuses those. `imagery_date`, `imagery_quality`,
+`meters_per_pixel` and `pins_inside` are added by hand when a copy is made.
+
+**New close-ups.** `closeUp({ latitude, longitude, radius_meters })` in `closeups.ts` gets the height map, photo, building map (one 0.1 m grid) and Google picture of one
+place, up to 100 m around it. It saves nothing and never throws: `{ missing }` says why there is none, with `retry` when Google was only busy. Heights that turn out to be
+of another place are refused. About $0.077 a call at list price ($0.097 when the picture has to come from Map Tiles).
+
 Make: `POST /admin/model-tests/exteriors`, upload the files, then `.../:id/finish`. Remove both, with the attempts: `.../:id/delete`.
 
 **Blind.** The person's own exterior and measurements of a test property are never given to a model. A roof copy is stripped of walls. The person's roof

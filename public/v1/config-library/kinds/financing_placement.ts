@@ -26,8 +26,23 @@ const schema = z.object({
     title: line(80),
     intro: z.string().trim().max(600).default(""),
     /** Under the offers: that FirstMate may be paid, and that neither FirstMate nor the company lends. */
-    footer: z.array(line(600)).max(6).default([])
-  }).strict()
+    footer: z.array(line(600)).max(6).default([]),
+    /** The tick box: what the homeowner agrees the company may be told. Without it nothing is asked and nothing is kept. */
+    consent: line(160).optional(),
+    /** Under it: what the company sees and what it never does. Part of what is agreed to. */
+    consent_note: line(300).optional(),
+    /** While the lender's page opens. `{{provider}}` is the lender's name. */
+    moving: line(80).optional()
+  }).strict(),
+  /**
+   * Charging a homeowner by themselves once their loan is funded, only for one who chose it. `days` is the wait after the
+   * funding (the lender's notice can arrive before their money). `consent` is what they agree to, kept word for word:
+   * `{{company}}`, `{{limit}}` (the most that can be charged in all) and `{{days}}`. Without this it is not offered.
+   */
+  charge: z.object({
+    days: z.number().int().min(1).max(30),
+    consent: line(400).refine((value) => ["limit", "days"].every((name) => new RegExp(`\\{\\{\\s*${name}\\s*\\}\\}`).test(value)), "It has to say {{limit}} and {{days}}.")
+  }).strict().optional()
 }).strict();
 export type FinancingPlacement = z.infer<typeof schema>;
 

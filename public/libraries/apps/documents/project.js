@@ -6402,6 +6402,7 @@
             ${privateDoc ? `<div class="fmdx-send-group"><span class="fmdx-send-label">${esc('Include')}</span>${toggle('data-send-pdf', true, 'PDF attachment', 'It is never shown to the customer.', true)}</div>` : `<div class="fmdx-send-group"><span class="fmdx-send-label">${esc('Include')}</span>
               ${toggle('data-send-portal', signerRoles.length || deliveryDefaults.send_include_portal !== false, signerRoles.length ? 'Link to read, sign and pay' : 'Link to view and pay online', signerRoles.length ? 'Needed to sign online.' : 'Each person gets their own link.', signerRoles.length > 0)}
               ${toggle('data-send-pdf', deliveryDefaults.send_include_pdf !== false, 'PDF attachment', 'A copy they can save or print.')}
+              ${cleanText(preview.financing) ? toggle('data-send-financing', true, globalThis.PlatformLanguage?.text('documents', 'send_financing', 'Financing options') ?? 'Financing options', globalThis.PlatformLanguage?.text('documents', 'send_financing_note', 'A link at the end of the email.') ?? 'A link at the end of the email.') : ''}
             </div>`}
           </section>
           <section class="fmdx-send-preview" data-send-pane="preview" aria-label="${esc('Email preview')}" data-send-preview></section>
@@ -6451,7 +6452,8 @@
           .split(/(\{name\}|\{message\}|\{link\})/).map((part) => part === '{name}' ? esc(first?.name || 'there')
             : part === '{message}' ? (message ? raw(message) : `<span class="fmdx-send-default">${esc(firstText(preview.default_message, 'Your document is ready to review.'))}</span>`)
               : part === '{link}' ? `<span class="fmdx-send-link">${esc(signerRoles.length ? 'their own link to read, sign and pay' : 'their own link to view it online')}</span>`
-                : raw(part)).join('');
+                : raw(part)).join('')
+          + (!privateDoc && cleanText(preview.financing) && $('[data-send-financing]')?.checked ? `<div class="fmdx-send-financing">${raw(preview.financing)}</div>` : '');
         const sender = `<span>${from.address ? `${esc(from.name || from.address)} <span class="fmdx-send-addr">&lt;${esc(from.address)}&gt;</span>` : `${esc(firstText(from.name, 'Your company'))} <span class="fmdx-send-addr">${esc('· FirstMate Mail')}</span>`}</span>`;
         const to = people.length
           ? people.map((person) => `<span class="fmdx-send-to">${esc(person.name || person.email)}${person.name && person.name !== person.email ? ` <span class="fmdx-send-addr">&lt;${esc(person.email)}&gt;</span>` : ''}${person.signs ? ` <em>${esc('signs')}</em>` : ''}</span>`).join('')
@@ -6538,6 +6540,7 @@
             recipients,
             include_portal: !privateDoc && $('[data-send-portal]')?.checked !== false,
             include_pdf: privateDoc || $('[data-send-pdf]')?.checked !== false,
+            ...($('[data-send-financing]') ? { include_financing: $('[data-send-financing]').checked } : {}),
             message: cleanText($('[data-send-message]')?.value)
           });
           if (state.doc?.id === doc.id) {

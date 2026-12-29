@@ -14,6 +14,7 @@ import {
   type JsonObject
 } from "../platform/storage.js";
 import { readInternalUser } from "../internal/storage.js";
+import { tellCompanyAboutDisputeAnswer, tellStaffAboutDisputeAnswer } from "./dispute_filing.js";
 import { getMerchantConfig } from "./merchant_config.js";
 import { getPaymentProvider } from "./providers/index.js";
 import { disputeIsOpen, PAYMENT_DISPUTE_COLLECTION, resolveTransactionsByProviderPaymentIds } from "./payouts.js";
@@ -430,6 +431,10 @@ export async function saveDisputeResponse(orgId: string, disputeId: string, inpu
     next.submitted_at = now;
     next.submitted_by = actor.name || actor.email;
     next.submitted_by_email = actor.email;
+    next.submitted_by_user_id = actor.id;
+    // Every submission is told to staff anew.
+    delete next.staff_told_at;
+    delete next.staff_chased_at;
     next.history = [...asArray(next.history), { at: now, action: "submitted", by: actor.name || actor.email }];
   }
   await recordPaymentEvent(orgId, input.action === "submit" ? "dispute.response_submitted" : "dispute.response_saved", {
@@ -437,7 +442,10 @@ export async function saveDisputeResponse(orgId: string, disputeId: string, inpu
     provider_dispute_id: cleanText(dispute.provider_dispute_id),
     decision: cleanText(next.decision)
   }, ctx);
-  return { dispute: await writeResponse(orgId, dispute, next) };
+  const saved = await writeResponse(orgId, dispute, next);
+  // The answer is saved whether or not the email goes out; the comparison task sends one that did not (chaseDisputeAnswers).
+  if (input.action === "submit") await tellStaffAboutDisputeAnswer(orgId, saved).catch((error) => console.error("[payments] staff were not told about a dispute answer:", error));
+  return { dispute: saved };
 }
 
 export const DISPUTE_EVIDENCE_MAX_BYTES = 10 * 1024 * 1024;
@@ -551,5 +559,7 @@ export async function staffActOnDisputeResponse(orgId: string, disputeId: string
     dispute_id: cleanText(dispute.id),
     staff_email: actor.email
   }, ctx);
-  return { dispute: await writeResponse(orgId, dispute, next) };
+  const saved = await writeResponse(orgId, dispute, next);
+  await tellCompanyAboutDisputeAnswer(orgId, saved).catch((error) => console.error("[payments] the company was not told about its dispute answer:", error));
+  return { dispute: saved };
 }

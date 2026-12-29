@@ -6,6 +6,8 @@
  *   dispute            a card dispute that needs an answer
  *   payment_failed     a payment that failed or came back, of the last 30 days, while the customer still owes
  *   overdue            an invoice or an agreed payment past its day, unless the customer was reminded in the last three days
+ *   financing_funded   a customer's loan was funded and nobody has asked for the money since: the invoice to send, or the amount to invoice
+ *   financing_check    the lender took back that a customer's loan was funded: ask the customer
  *   production_hold    an invoice whose job waits until it is paid
  *   bill_due           a bill past due or due within a week
  *   reimbursement      someone asks to be paid back for a receipt (only for who decides that)
@@ -14,7 +16,7 @@
  *   receipt_review     a receipt read and waiting to be filed
  *   receipt_no_project a receipt filed on no project
  *   quickbooks         a record QuickBooks refused (only for who can fix the connection)
- *   payments_setup     taking payments is not set up, not finished or was declined (the same people)
+ *   payments_setup     taking payments is not set up, not finished or was declined, or the money cannot be paid out until a bank account is linked (`bank_…`; the same people)
  *
  * A kind that could not be read is named in `unavailable` and has no count: not known is never shown as none.
  */
@@ -23,6 +25,7 @@ import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { reimbursementsManagedBy } from "../payments/reimbursements.js";
 import { paymentsSetupState } from "../payments/setup.js";
 import type { ProjectMoney } from "./facts.js";
+import { askedSince } from "./financing.js";
 import { projectFigures } from "./figures.js";
 import { ATTENTION_KINDS } from "./query.js";
 import { quickBooksRefusals } from "./quickbooks.js";
@@ -52,6 +55,10 @@ const toReview = async (rows: Row[], ctx: PlatformAuthContext) => {
 };
 /** Reminding the customer is what the item asks for; then it is their turn for a while. The invoice stays in Overdue. */
 const justReminded = ({ item: invoice, money }: Row, today: string) => { const on = dayIn(invoice.reminded_at, money.timeZone); return !!on && on > addDays(today, -REMINDED_DAYS); };
+/** The loans that came through and nobody has asked for the money since, with what to ask it on. */
+const toAskFor = (rows: Row[]) => rows.filter(({ record }) => record.type === "financing" && record.state === "funded").map((row) => ({ row, next: rows.find(({ record }) => record.id === row.record.next_id) })).filter(({ row, next }) => !askedSince(row.item, next));
+/** Said once: what a loan is to pay is asked for under the loan. */
+const forLoans = (rows: Row[]) => new Set(toAskFor(rows).map(({ next }) => next?.record.id));
 const allowed = (row: Row, act: RecordAction) => row.record.can.includes(act) ? act : "view" as const;
 
 type Reader = (rows: Row[], monies: ProjectMoney[], ctx: PlatformAuthContext, today: string) => AttentionItem[] | Promise<AttentionItem[]>;
@@ -59,10 +66,18 @@ const READERS: Record<AttentionKind, Reader> = {
   dispute: (rows) => rows.filter(({ record }) => record.type === "dispute" && record.state === "needs_response").map((row) => item("dispute", row, "respond", { reason: row.record.memo })),
   payment_failed: (rows, _monies, _ctx, today) => rows.filter(({ record, money }) => record.type === "payment" && record.state === "failed" && record.date >= addDays(today, -FAILED_DAYS) && (!money.project || projectFigures(money, today).owed_cents > 0))
     .map((row) => item("payment_failed", row, "view", { reason: row.record.memo })),
-  overdue: (rows, _monies, _ctx, today) => rows.filter((row) => row.record.direction === "in" && row.record.state === "overdue" && !justReminded(row, today)).map((row) => item("overdue", row, row.record.type === "invoice" ? "remind" : allowed(row, "invoice"))),
+  overdue: (rows, _monies, _ctx, today) => {
+    const named = forLoans(rows);
+    return rows.filter((row) => row.record.direction === "in" && row.record.state === "overdue" && !named.has(row.record.id) && !justReminded(row, today)).map((row) => item("overdue", row, row.record.type === "invoice" ? "remind" : allowed(row, "invoice")));
+  },
+  financing_check: (rows) => rows.filter(({ record }) => record.type === "financing" && record.state === "check").map((row) => item("financing_check", row, "funded")),
+  financing_funded: (rows) => toAskFor(rows).map(({ row, next }) => item("financing_funded", row, row.record.can.includes("send") ? "send" : "invoice", next ? { amount_cents: next.record.open_cents, number: next.record.number, due_date: next.record.due_date, days_late: next.record.days_late } : {})),
   production_hold: (rows) => rows.filter(({ record, item: invoice }) => record.type === "invoice" && record.open_cents > 0 && object(invoice.production_hold).enabled === true).map((row) => item("production_hold", row, allowed(row, "record_payment"), { reason: text(object(row.item.production_hold).note) })),
   bill_due: (rows, _monies, _ctx, today) => rows.filter(({ record }) => record.type === "bill" && record.open_cents > 0 && !!record.due_date && record.due_date <= addDays(today, BILL_DAYS)).map((row) => item("bill_due", row, "pay")),
-  ready_to_invoice: (rows) => rows.filter(({ record }) => record.type === "scheduled" && record.state === "ready").map((row) => item("ready_to_invoice", row, allowed(row, "invoice"))),
+  ready_to_invoice: (rows) => {
+    const named = forLoans(rows);
+    return rows.filter(({ record }) => record.type === "scheduled" && record.state === "ready" && !named.has(record.id)).map((row) => item("ready_to_invoice", row, allowed(row, "invoice")));
+  },
   payment_unmatched: (rows) => rows.filter(({ record }) => record.type === "payment" && record.kind === "unmatched").map((row) => item("payment_unmatched", row, "apply")),
   reimbursement: async (rows, _monies, ctx) => await reimbursementsManagedBy(ctx) ? rows.filter(waitsToBePaidBack).map((row) => {
     const request = object(row.item.pay_back), name = text(object(request.requested_by).name);
@@ -79,9 +94,9 @@ const READERS: Record<AttentionKind, Reader> = {
   payments_setup: async (_rows, monies, ctx) => {
     // The company's to do, not a project's.
     if (!hasPermission(ctx, "manage_company_settings") || !monies.some((money) => !money.project)) return [];
-    const { state, readiness } = await paymentsSetupState(ctx.orgId);
-    if (["ready", "waiting", "unavailable"].includes(state) || ["take_payment_off", "online_processing_off"].includes(readiness.reason)) return [];
-    return [{ id: "payments_setup", kind: "payments_setup", title: "", number: "", reason: state, count: 1, amount_cents: null, currency: "USD", record_id: "", project: null, party: null, due_date: "", days_late: 0, act: "setup" }];
+    const { state, readiness, bank } = await paymentsSetupState(ctx.orgId);
+    if (!bank && ["ready", "waiting", "unavailable"].includes(state) || ["take_payment_off", "online_processing_off"].includes(readiness.reason)) return [];
+    return [{ id: "payments_setup", kind: "payments_setup", title: "", number: "", reason: bank ? `bank_${bank}` : state, count: 1, amount_cents: null, currency: "USD", record_id: "", project: null, party: null, due_date: "", days_late: 0, act: "setup" }];
   }
 };
 

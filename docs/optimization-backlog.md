@@ -1100,6 +1100,16 @@ after auditing what `core.js` reads; build only the fields the resolve route ret
 each needs a payload or cross-document decision. See [frontend performance](architecture/frontend-performance.md),
 rule 14.
 
+## Comparing payments with Forward reads every merchant config
+
+**Today.** `runProviderReconcileTick` (`payments/provider_reconcile.ts`) reads the merchant config of every organization
+that has one each hour to find the accounts due, and a comparison reads all of an organization's payment records.
+
+**Where the change goes.** Keep the next due time in an indexed key, and read payments by processor id.
+
+**Why it can wait.** It runs on the worker, one account at a time, every six hours per account, and few organizations have
+a merchant account. See [payments](architecture/payments.md), "Notices that never came".
+
 ## Forward webhook routing reads every merchant config
 
 **Today.** `findOrganizationByForwardIds` (`payments/merchant_config.ts`) reads every organization's merchant config to

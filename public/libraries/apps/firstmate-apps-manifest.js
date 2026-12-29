@@ -32,7 +32,7 @@
   const quickbooksMarksBundle = versionedBundle('../platform-widgets/quickbooks-marks.js', '20261227-gp744b');
   // Financials, the company's and a project's (GP-750): what it stands on. Its screens load themselves when they are shown (finance/core.js).
   const financeForms = ['payment','invoice','statement','bill','expense','receipt','send','remind','refund','apply','credit','schedule','pay_bill','respond','invoice_many','receipt_many'];
-  const financeRev = '20261229-gp750f';
+  const financeRev = '20261229-gp764b';
   const financeBundles = [versionedBundle('../payments-api/payments-api.js', financeRev), versionedBundle('../financials-api/financials-api.js', financeRev), versionedBundle('../app-screens/app-screens.js', financeRev), versionedBundle('finance/core.js', financeRev), versionedBundle('finance/app.js', financeRev)];
   const widgetBundles = [gifDisplayBundle,...['scope-data','runtime','project-widgets'].map(name=>versionedBundle('../platform-widgets/'+name+'.js',name==='runtime'?'20261201-gp449':name==='project-widgets'?'20261124-gp212-grow':'20261003-project-widgets-v1'))];
   // Saving a tick, switch or rating the person can flip faster than the server answers (GP-249).
@@ -60,7 +60,7 @@
     versionedBundle('../crew-api/crew-api.js', '20261207-timeclock-edge-cases'),
     versionedBundle('../field-visit/field-visit.js', '20261228-gp745'),
     versionedBundle('../doc-model/firstmate-doc-model.js', '20261228-gp751'),
-    versionedBundle('../payment-intake/payment-intake.js', '20261204-gp481'),
+    versionedBundle('../payment-intake/payment-intake.js', '20261229-gp764b'),
     // Same version string as crewBundles so the runtime's URL dedupe keeps a
     // single load; the field checkout resolves provider tokenization here.
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
@@ -1126,7 +1126,7 @@
     documents: { doc:{ history:'push' }, documentsKind:{ values:['proposal','report'], history:'push' } },
     financials: {
       financeView:{ default:'overview', values:['overview','in','out','jobs'], history:'push', about:'the part of Financials: overview, in is Money in, out is Money out, jobs is profit per project' },
-      financeList:{ history:'push', about:'the list in it: open, overdue, to_invoice, payments, payouts, disputes or all in Money in; to_pay, receipts, expenses or all in Money out' },
+      financeList:{ history:'push', about:'the list in it: open, overdue, to_invoice, financing, payments, payouts, disputes or all in Money in; to_pay, receipts, expenses or all in Money out' },
       financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:financeForms, about:'a form to fill in. payment, invoice, statement, bill, expense and receipt make a new record; the others are about the record in financeRecord' },
       financialView:{ history:'replace' }, invoice:{ history:'replace' }, receipt:{ history:'replace' }
     },

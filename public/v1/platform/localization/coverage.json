@@ -1,7 +1,7 @@
 {
-  "files": 515,
+  "files": 516,
   "namespaces": 137,
-  "messages": 22860,
+  "messages": 22957,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -517,9 +517,9 @@
     {
       "file": "public/libraries/apps/documents/project.js",
       "namespace": "documents",
-      "references": 261,
+      "references": 263,
       "candidates": 88,
-      "edits": 54
+      "edits": 56
     },
     {
       "file": "public/libraries/apps/documents/studio.js",
@@ -1287,7 +1287,7 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1252,
+      "references": 1229,
       "candidates": 57,
       "edits": 82
     },
@@ -1804,6 +1804,13 @@
     },
     {
       "file": "public/libraries/dev-console/sections/config-library.js",
+      "namespace": "dev-console",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/dev-console/sections/financing.js",
       "namespace": "dev-console",
       "references": 0,
       "candidates": 0,
@@ -2750,7 +2757,7 @@
     {
       "file": "public/libraries/payment-intake/payment-intake.js",
       "namespace": "payment-intake",
-      "references": 64,
+      "references": 68,
       "candidates": 0,
       "edits": 1
     },
@@ -2765,8 +2772,8 @@
       "file": "public/libraries/payments-setup/payments-setup.js",
       "namespace": "payments-setup",
       "references": 0,
-      "candidates": 21,
-      "edits": 4
+      "candidates": 23,
+      "edits": 6
     },
     {
       "file": "public/libraries/payroll-api/payroll-api.js",

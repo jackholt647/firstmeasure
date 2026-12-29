@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { PlatformAuthContext } from "../platform/auth.js";
+import { isCapabilityEnabled } from "../platform/capabilities.js";
 import { notFound, forbidden } from "../platform/errors.js";
 import { liveAssetsDir } from "../platform/live_assets.js";
 import { readDocument, readOrganization, type JsonObject } from "../platform/storage.js";
@@ -28,6 +29,7 @@ export async function devConsoleAccess(ctx: PlatformAuthContext) {
   }
   const sandbox = await requireDevelopmentOrganization(ctx).then(() => true, () => false);
   const run = await findInstanceByOrg(String(ctx.orgId)).catch(() => null);
+  const financing = await isCapabilityEnabled(String(ctx.orgId), "financing.offers").catch(() => false);
   const org = await readOrganization(ctx.orgId).catch(() => null) as JsonObject | null;
   return {
     ok: true,
@@ -39,6 +41,7 @@ export async function devConsoleAccess(ctx: PlatformAuthContext) {
       synthetic_data: sandbox,
       synthetic_leads: sandbox,
       software_layers: sandbox,
+      financing,
       guided: true,
       live: !!liveAssetsDir()
     }
