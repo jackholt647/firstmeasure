@@ -102,7 +102,7 @@
           for (const entry of mine) if (waiting.get(at(section, entry.key)) === entry) { waiting.delete(at(section, entry.key)); errors.delete(at(section, entry.key)); }
           say(section, 'saved');
         } catch (error) {
-          for (const entry of mine) { entry.sent = false; if (waiting.get(at(section, entry.key)) === entry) errors.set(at(section, entry.key), clean(error?.message) || t('not_saved', 'Not saved')); }
+          for (const entry of mine) { entry.sent = false; if (waiting.get(at(section, entry.key)) === entry) errors.set(at(section, entry.key), clean(error?.message) || t('set_not_saved', 'Not saved')); }
           say(section, 'failed');
         }
         draw(section);
@@ -115,7 +115,7 @@
       const mark = host.querySelector(`[data-said="${section}"]`);
       clearTimeout(said.get(section));
       if (dead || !mark) return;
-      const words = { saving:['', t('saving', 'Saving')], saved:['fa-check', t('saved', 'Saved')], failed:['fa-triangle-exclamation', t('not_saved', 'Not saved')] }[state];
+      const words = { saving:['', t('saving', 'Saving')], saved:['fa-check', t('saved', 'Saved')], failed:['fa-triangle-exclamation', t('set_not_saved', 'Not saved')] }[state];
       mark.className = `fmf-said ${state} on`;
       mark.innerHTML = state === 'failed' ? `${ui.icon(words[0])}<span>${esc(words[1])}</span><button type="button" class="fmf-link" data-again="${section}">${esc(t('try_again', 'Try again'))}</button>` : `${ui.icon(words[0])}<span>${esc(words[1])}</span>`;
       if (state === 'saved') said.set(section, setTimeout(() => mark.classList.remove('on'), 1800));
@@ -183,7 +183,7 @@
       cash:{ title:() => t('cash_ahead', 'Cash ahead'), source:'cash', html(now){
         const known = now.opening_balance_cents !== null && now.opening_balance_cents !== undefined;
         return `<div class="fms-row">${control('cash', 'opening_balance_cents', known ? (now.opening_balance_cents / 100).toFixed(2) : '', { label:t('bank_balance', 'Bank balance'), kind:'money', attrs:`${decimal} placeholder="${esc(t('not_set', 'Not set'))}"` })}
-          ${control('cash', 'opening_balance_on', now.opening_balance_on, { label:t('balance_on', 'On'), type:'date', kind:'date' })}
+          ${control('cash', 'opening_balance_on', now.opening_balance_on, { label:t('balance_as_of', 'On'), type:'date', kind:'date' })}
           ${control('cash', 'clearing_hours', num(now.clearing_hours) / 24, { label:t('clears_after', 'Payments clear after'), after:t('days', 'days'), kind:'clearing', attrs:decimal })}</div>`;
       } },
       quickbooks:{ title:() => t('quickbooks', 'QuickBooks'), source:'quickbooks', shown:() => feature('integrations.quickbooks'), html(now){

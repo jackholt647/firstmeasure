@@ -472,7 +472,7 @@
   /** A draft is all of it, with what the customer sees beside it; one that was sent has only its due date and its note. */
   const isSent = (record) => core.typeOf(record) === 'invoice' && !!clean(obj(record).state) && record.state !== 'draft';
   core.defineForm('invoice', {
-    title:(params) => (core.typeOf(params.record || clean(params.record_id)) === 'invoice' ? t('edit_invoice', 'Edit invoice') : t('new_invoice', 'New invoice')), icon:'fa-file-invoice-dollar', action:'new.invoice',
+    title:(params) => (core.typeOf(params.record || clean(params.record_id)) === 'invoice' ? t('edit_invoice', 'Edit invoice') : t('invoice_new', 'New invoice')), icon:'fa-file-invoice-dollar', action:'new.invoice',
     width:(params, area) => (!isSent(params.record) && area.clientWidth >= 1000 ? 900 : 480), submitLabel:() => t('send', 'Send'),
     mount(host, ctx, params, controls){
       return reading(host, controls, async () => {

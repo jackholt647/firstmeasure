@@ -21,7 +21,11 @@
   ],
   "eagerNamespaces": [
     "assignee-tracking",
+    "financials",
     "firstmate-apps-manifest",
+    "invoices",
+    "money",
+    "receipts",
     "platform",
     "channels-ui",
     "platform-action-items",
@@ -109,7 +113,8 @@
     "invoices-batch",
     "api-access",
     "api-oauth",
-    "editor-frame"
+    "editor-frame",
+    "app-screens"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -149,7 +154,6 @@
     "scheduling": "scheduling.0b74efb1902378cf.json",
     "settings": "settings.f0c2503cb9d5c12e.json",
     "signatures": "signatures.2aa557c430ac213e.json",
-    "smoke": "smoke.31b98d86e919c068.json",
     "stats": "stats.dbb04b9ddd1da6d1.json",
     "tab-promos": "tab-promos.9e77c222e3964958.json",
     "training": "training.c6c971d49d079f7a.json",
@@ -198,7 +202,7 @@
     "web-widgets": "web-widgets.e728515d924f58e1.json",
     "window-manager": "window-manager.6cb6eadd9e643d59.json",
     "reports": "reports.349636fea983bcc9.json",
-    "errors": "errors.fb06d4949715ceba.json",
+    "errors": "errors.1008e26002265634.json",
     "notifications": "notifications.47ceed6a7a52fb6d.json",
     "mobile": "mobile.35647c76c870d74d.json",
     "google-auth": "google-auth.fe5bfb1d435938b4.json",
@@ -249,6 +253,8 @@
     "project-overview": "project-overview.96f45f0e4fc3d909.json",
     "api-access": "api-access.d1495a3a5d0c2da3.json",
     "api-oauth": "api-oauth.112c526e16fc3a76.json",
-    "editor-frame": "editor-frame.ee3d25bf2f1ebc1e.json"
+    "editor-frame": "editor-frame.ee3d25bf2f1ebc1e.json",
+    "finance": "finance.f059c4a9516c6ba5.json",
+    "app-screens": "app-screens.f4317b3014154f1c.json"
   }
 }

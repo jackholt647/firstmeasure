@@ -4,7 +4,7 @@ import type { HowToEntry } from "../types.js";
 // The screens that show the same: docs/architecture/financials-app.md.
 export const getPaid: HowToEntry = {
   id: "get_paid",
-  title: "Get paid: invoice jobs, send, remind who is late, record or take a payment, send a statement",
+  title: "Get paid: invoice jobs, remind who is late, record or take a payment, send a statement",
   use_when: "The user asks who owes money, to invoice a job or everything that is ready, to remind or chase customers, to record or take a payment, or to send a customer their statement.",
   keywords: ["invoice", "bill the customer", "who owes us", "overdue", "late", "remind", "reminder", "chase", "collect", "payment", "paid by check", "cash", "card", "deposit", "statement", "account", "accounts receivable"],
   steps: [

@@ -1,7 +1,7 @@
 {
-  "files": 499,
-  "namespaces": 138,
-  "messages": 21893,
+  "files": 510,
+  "namespaces": 140,
+  "messages": 22585,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -90,6 +90,13 @@
     {
       "file": "public/libraries/app-runtime/slot-resolve.js",
       "namespace": "app-runtime",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/app-screens/app-screens.js",
+      "namespace": "app-screens",
       "references": 0,
       "candidates": 0,
       "edits": 0
@@ -536,18 +543,151 @@
       "edits": 0
     },
     {
-      "file": "public/libraries/apps/financials/app.js",
-      "namespace": "financials",
-      "references": 205,
-      "candidates": 11,
-      "edits": 34
+      "file": "public/libraries/apps/finance/app.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/attention.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/chart.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/core.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/dashboard.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/disputes.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/export.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/apps/finance/fields.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/forms-in.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/forms-out.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/jobs.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/list.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/apps/finance/one.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/overview.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/picture.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/profit.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/record.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/records-in.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/records-out.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/finance/settings.js",
+      "namespace": "finance",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/firstmate-apps-manifest.js",
       "namespace": "firstmate-apps-manifest",
-      "references": 71,
-      "candidates": 3,
-      "edits": 3
+      "references": 69,
+      "candidates": 2,
+      "edits": 2
     },
     {
       "file": "public/libraries/apps/firstmeasure/order/app.js",
@@ -569,20 +709,6 @@
       "references": 6,
       "candidates": 0,
       "edits": 0
-    },
-    {
-      "file": "public/libraries/apps/invoices/app.js",
-      "namespace": "invoices",
-      "references": 110,
-      "candidates": 2,
-      "edits": 2
-    },
-    {
-      "file": "public/libraries/apps/invoices/batch.js",
-      "namespace": "invoices",
-      "references": 0,
-      "candidates": 36,
-      "edits": 36
     },
     {
       "file": "public/libraries/apps/materials/calculations-editor.js",
@@ -681,48 +807,6 @@
       "references": 3,
       "candidates": 72,
       "edits": 33
-    },
-    {
-      "file": "public/libraries/apps/money/project-a.js",
-      "namespace": "money",
-      "references": 233,
-      "candidates": 1,
-      "edits": 4
-    },
-    {
-      "file": "public/libraries/apps/money/project-b.js",
-      "namespace": "money",
-      "references": 198,
-      "candidates": 10,
-      "edits": 10
-    },
-    {
-      "file": "public/libraries/apps/money/project-c.js",
-      "namespace": "money",
-      "references": 198,
-      "candidates": 6,
-      "edits": 5
-    },
-    {
-      "file": "public/libraries/apps/money/project.js",
-      "namespace": "money",
-      "references": 229,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
-      "file": "public/libraries/apps/money/reports.js",
-      "namespace": "money",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
-      "file": "public/libraries/apps/money/settings.js",
-      "namespace": "money",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
     },
     {
       "file": "public/libraries/apps/onboarding/wizard.js",
@@ -1124,13 +1208,6 @@
       "edits": 0
     },
     {
-      "file": "public/libraries/apps/receipts/app.js",
-      "namespace": "receipts",
-      "references": 49,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
       "file": "public/libraries/apps/referrals/app.js",
       "namespace": "referrals",
       "references": 12,
@@ -1189,7 +1266,7 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1277,
+      "references": 1265,
       "candidates": 57,
       "edits": 84
     },
@@ -1364,9 +1441,9 @@
     {
       "file": "public/libraries/apps/smoke/independent-load-frame.js",
       "namespace": "smoke",
-      "references": 33,
-      "candidates": 0,
-      "edits": 0
+      "references": 21,
+      "candidates": 2,
+      "edits": 2
     },
     {
       "file": "public/libraries/apps/smoke/independent-load.js",
@@ -2657,13 +2734,6 @@
       "edits": 4
     },
     {
-      "file": "public/libraries/payments-widgets/payments-widgets.js",
-      "namespace": "payments-widgets",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
       "file": "public/libraries/payroll-api/payroll-api.js",
       "namespace": "payroll-api",
       "references": 0,
@@ -3026,6 +3096,13 @@
       "references": 0,
       "candidates": 19,
       "edits": 19
+    },
+    {
+      "file": "public/libraries/platform-widgets/finance-widgets.js",
+      "namespace": "platform-widgets",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/platform-widgets/forms-widgets.js",
