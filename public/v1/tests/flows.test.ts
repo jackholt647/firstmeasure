@@ -125,6 +125,14 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual(waits.step.blocks[1]!.live_when, { match: "all", rules: [{ field: "answers.leak", operator: "equals", value: true }, { field: "-", operator: "is_missing" }] });
   assert.equal(waits.step.blocks[1]!.width, "half");
 
+  // Past a question that decides the way, the steps its first answer leads to can be seen coming, and nothing more (GP-746).
+  const forked = { schema_version: 2, name: "Forks", kind: "call", start: "one", outcomes: [{ id: "no", label: "No", color: "#667085" }], steps: [
+    { id: "one", title: "One", blocks: [{ id: "talk", kind: "choice", key: "talk", label: "Time to talk?", options: [{ id: "never", label: "Never", outcome: "no" }, { id: "yes", label: "Yes", to: "two" }, { id: "later", label: "Later", to: "four" }] }] },
+    { id: "two", title: "Two", blocks: [], next: "three" }, { id: "three", title: "Three", blocks: [], next: null }, { id: "four", title: "Four", blocks: [], next: null }] };
+  const open = flows.previewStep(forked, {}), said = flows.previewStep(forked, { answers: { talk: "later" } });
+  assert.deepEqual([open.ahead.map((step) => step.id), open.likely!.map((step) => step.id), open.likely_by, open.last], [[], ["two", "three"], { key: "talk", answer: "yes" }, false]);
+  assert.deepEqual([said.ahead.map((step) => step.id), said.likely], [["four"], undefined], "an answer given is the way, with nothing guessed");
+
   // ── Phase 0: schema 2, the block registry, the flow@1 decoder, styles, runs v2 ──
   const { decodeFlow, storedFlowVersion } = await import("../flows/decode/index.js");
   const { describeBlockKinds } = await import("../flows/blocks/index.js");

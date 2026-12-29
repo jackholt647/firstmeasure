@@ -371,7 +371,10 @@
 
     /** Shows each line that waits for an answer on its own step (`live_when`) while that answer says so. */
     function follow(){
-      const waiting = mounted.filter((entry) => entry.block.live_when); if (!waiting.length || !root.FirstMateConditions) return;
+      const waiting = mounted.filter((entry) => entry.block.live_when);
+      // The answer that says where the step goes changes what can be seen coming.
+      const by = cards().likelyBy?.key, way = by ? clean(collect()[by]) : ''; if (follow.way !== way) { const was = follow.way; follow.way = way; if (was !== undefined) frame?.changed?.(); }
+      if (!waiting.length || !root.FirstMateConditions) return;
       let moved = false;
       // A line may wait for one that waits itself: once round more for each.
       for (let round = 0; round <= waiting.length; round++) {
@@ -440,7 +443,8 @@
       // A style that keeps every step on screen (the stage) gets back what was typed on this one before the person went elsewhere.
       if (frame.keeps && typed.has(step.id) && !finished) Object.assign(values, typed.get(step.id));
       const live = frame.whole && !finished ? around.ahead.map((one) => ({ step: one, el: document.createElement('div') })) : [];
-      frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump', outline: view?.outline || [...around.trail, step, ...around.ahead].map(({ id, title, icon }) => ({ id, title, ...(icon ? { icon } : {}) })), ...around, answers: values, live,
+      follow.way = undefined;
+      frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump', outline: view?.outline || [...around.trail, step, ...around.ahead].map(({ id, title, icon }) => ({ id, title, ...(icon ? { icon } : {}) })), ...around, answers: values, live, answer: (key) => collect(step.id)[key],
         sole: collecting.length === 1 && collecting[0].kind === 'choice' && !live.length, answered: () => collect(step.id)[collecting[0]?.key] !== undefined,
         missing: () => mounted.filter((entry) => !entry.box?.hidden && entry.block.required && COLLECTS.has(entry.block.kind) && entry.row === undefined && entry.handle?.valid?.() === false).map((entry) => entry.box) });
       if (!preview && view?.run?.test) stepEl.appendChild(testNote(view, false));
@@ -458,8 +462,8 @@
 
     /** The steps either side of this one, as the server reads them, for a style that shows them (the stage). */
     function cards(){
-      if (!preview) { const ahead = view?.ahead || []; return { trail: view?.trail || [], ahead, last: view?.last === true, lastAhead: view?.last_ahead === true }; }
-      return { trail: preview.path.map((id) => preview.seen.get(id)).filter(Boolean), ahead: preview.ahead || [], last: preview.last === true, lastAhead: preview.lastAhead === true };
+      if (!preview) { const ahead = view?.ahead || []; return { trail: view?.trail || [], ahead, likely: view?.likely || [], likelyBy: view?.likely_by || null, last: view?.last === true, lastAhead: view?.last_ahead === true }; }
+      return { trail: preview.path.map((id) => preview.seen.get(id)).filter(Boolean), ahead: preview.ahead || [], likely: preview.likely || [], likelyBy: preview.likelyBy || null, last: preview.last === true, lastAhead: preview.lastAhead === true };
     }
     /** What is typed on the steps on screen stays with them while the person looks elsewhere. */
     function hold(){ if (frame?.keeps) for (const id of new Set(mounted.map((entry) => entry.step))) typed.set(id, collect(id)); }
@@ -572,7 +576,7 @@
     }
     async function previewTo(stepId, answers = preview.answers){
       const result = await api('/flows/preview', { method: 'POST', body: { definition: preview.definition, ...(stepId ? { step_id: stepId } : {}), answers } });
-      preview.step = result.step; preview.next = result.next; preview.ahead = result.ahead || []; preview.last = result.last === true; preview.lastAhead = result.last_ahead === true;
+      preview.step = result.step; preview.next = result.next; preview.ahead = result.ahead || []; preview.likely = result.likely || []; preview.likelyBy = result.likely_by || null; preview.last = result.last === true; preview.lastAhead = result.last_ahead === true;
       preview.seen.set(result.step.id, result.step);
     }
 
