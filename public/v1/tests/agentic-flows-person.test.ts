@@ -72,6 +72,11 @@ test("a flow that starts over is a new conversation once someone wrote in the la
   assert.notEqual(second, first);
   assert.equal((await storage.listAgentMessages("assistant", org, second)).length, 1, "only its opening");
   assert.ok((await storage.listAgentMessages("assistant", org, first)).some((message: any) => message.content === "Make a yard sign"));
+  // Its conversation goes on in the editor of what was made: said there already, so nothing is asked again; only looked at, it is.
+  await (await import("../flows/service.js")).saveFlow(ctx, { id: "made_editor", definition: { ...definition, name: "Editor" } as never, publish: true });
+  const carry = async (from: string) => { const at = String((await agentic.ensureAgenticFlowConversation(ctx, "made_editor", { continue_thread: from })).thread.id); assert.equal(at, from); return (await storage.listAgentMessages("assistant", org, at)).map((message: any) => message.role); };
+  assert.deepEqual(await carry(first), ["assistant", "user"], "only New's opening and what was asked");
+  assert.deepEqual(await carry(second), ["assistant", "assistant"], "New's opening, then the editor's");
   // What a tool made there takes the picker's place; elsewhere nothing is shown.
   const run = { scratch: { threadSubjectId: "agentic-flow:studio_new:~u1" }, renders: [] as any[] } as never as Parameters<typeof agentic.openMadeInTemplates>[0];
   assert.equal(agentic.openMadeInTemplates(run, "page", "page_1", "Warranty", { site: "site_1" }), true);
