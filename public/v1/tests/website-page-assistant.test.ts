@@ -82,6 +82,14 @@ test("the assistant reads a website page, changes its draft and publishes it; th
     assert.equal((await storage.readSite(ctx.orgId, portalId) as any).settings.portal_defaults.scheduling.enabled, true, "rescheduling turns scheduling on with it");
     assert.match(JSON.stringify(await portalRun("portal_look_save", { style: { corners: "pointy" } })), /soft, square, round/);
 
+    // The website's own settings, as in Site settings: what is not named stays.
+    const named = await portalRun("website_site_settings", { search_title: "Roofs that last", live_chat: true });
+    assert.equal(named.ok, true, JSON.stringify(named));
+    const described = await portalRun("website_site_settings", { search_description: "Family roofers since 1998." });
+    assert.deepEqual([described.search_title, described.search_description, described.live_chat, described.name], ["Roofs that last", "Family roofers since 1998.", true, named.name]);
+    assert.match(JSON.stringify(await portalRun("website_site_settings", { name: "" })), /needs a name/);
+    assert.equal((await portalRun("website_site_settings", { site: "nowhere" })).ok === true, false);
+
     // The workspace's conversation: one per page, for those who may change websites.
     const { agenticSubject, agenticAbout } = await import("../flows/agentic.js");
     const flow: any = { agent: { subject: "web_page", ensure: [], widgets: [] } };
