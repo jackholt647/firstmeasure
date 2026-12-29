@@ -584,7 +584,8 @@
       renderChoiceCards(el, ctx, options, false);
       return { validate: () => requiredError(ctx) };
     }
-    if (ctx.stage && plainOptions(options, ctx.services)) return oneWay(el, ctx, options);
+    const look = cleanText(presentation.style);
+    if (ctx.stage && options.length && (look === 'list' || (look !== 'dropdown' && plainOptions(options, ctx.services)))) return oneWay(el, ctx, options);
     const current = cleanText(ctx.value());
     const control = fieldShell(el, ctx, `
       <select data-fmdw-control ${ctx.readonly ? 'disabled' : ''}>
@@ -601,7 +602,7 @@
       renderChoiceCards(el, ctx, options, true);
       return { validate: () => requiredError(ctx) };
     }
-    if (ctx.stage && plainOptions(options, ctx.services)) {
+    if (ctx.stage && options.length && (cleanText(obj(ctx.item.presentation).style) === 'list' || plainOptions(options, ctx.services))) {
       const held = () => arr(ctx.value()).map(cleanText);
       return renderWays(el, ctx, options, { multi: true, chosen: held, pick: (value, on) => ctx.write(on ? [...held(), value] : held().filter((entry) => entry !== value)) });
     }
@@ -706,8 +707,8 @@
       <div class="fmdw-field">
         <span class="fmdw-field-label">${esc(itemLabel(ctx.item))}${ctx.item.required ? '<i class="fmdw-req">*</i>' : ''}</span>
         ${ctx.item.description ? `<span class="fmdw-field-desc">${esc(ctx.item.description)}</span>` : ''}
-        <div class="fmdw-ways" role="${multi ? 'group' : 'radiogroup'}" aria-label="${esc(itemLabel(ctx.item))}">
-          ${options.map((opt) => `<button type="button" class="fms-way" data-fmdw-way="${esc(opt.value)}" ${multi ? '' : 'role="radio"'} ${ctx.readonly ? 'disabled' : ''}>${opt.icon ? `<i class="fas ${esc(opt.icon)}" aria-hidden="true"></i>` : ''}<span>${esc(opt.label)}</span></button>`).join('')}
+        <div class="fmdw-ways"${cleanText(obj(ctx.item.presentation).style) === 'list' ? ' data-look="list"' : ''} role="${multi ? 'group' : 'radiogroup'}" aria-label="${esc(itemLabel(ctx.item))}">
+          ${options.map((opt) => `<button type="button" class="fms-way" data-fmdw-way="${esc(opt.value)}" ${multi ? '' : 'role="radio"'} ${ctx.readonly ? 'disabled' : ''}>${opt.icon ? `<i class="fas ${esc(opt.icon)}" aria-hidden="true"></i>` : ''}<span>${esc(opt.label)}${opt.description ? `<small>${esc(opt.description)}</small>` : ''}</span></button>`).join('')}
         </div>
         <span class="fmdw-field-error" data-fmdw-error hidden></span>
       </div>`;

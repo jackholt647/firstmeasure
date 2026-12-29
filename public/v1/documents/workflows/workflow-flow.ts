@@ -179,6 +179,7 @@ export const workflowEditTools: AgentTool[] = [
   tool("workflow_change", `Change a document workflow: only what is named changes, everything else stays as it is. Changes apply in order; ids come from workflow_read or what you are told about the open workflow, and new ones are returned. Ops:
 ${pageChangesGuide('field: { kind, label, required?, options?: ["..."], description?, placeholder?, when? } or say: words')}
 - a dividing line between lines: add {page, divider: true}
+An option is its words, or { label, icon: "fa-house", description }; presentation: { style: "cards" | "tiles" | "buttons" | "list" | "dropdown" } is how answers are shown; width: "half" or "third" puts lines beside each other.
 Who fills a page in is its audience: ["internal"] the company, ["customer"] the customer. when shows a page or a field only when an answer fits, e.g. "params.roof_type == 'metal'".`, { changes: { type: "array", items: { type: "object", properties: PAGE_CHANGE_PROPS, required: ["op"], additionalProperties: true } } }, ["changes"], true, async (run, args, ctx, id) => {
     const { workflow, definition: before } = await readWorkflowForEditing(ctx.orgId, id), changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");

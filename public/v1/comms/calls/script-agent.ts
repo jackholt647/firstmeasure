@@ -32,7 +32,12 @@ const ASKS: Record<string, { kind: string; multiline?: boolean; input?: string }
 const MAX_PAGES = 20, MAX_LINES = 60;
 
 /** More a question can say, as it is stored: a hint, a line under it, the field its answer is kept in, its limits. */
-const ASK_SETTINGS = ["description", "placeholder", "saves_to", "min", "max", "unit"];
+const ASK_SETTINGS = ["description", "placeholder", "saves_to", "min", "max", "unit", "display"];
+/** An answer as the agent reads and writes it: its words, or with an icon and a sentence under them for cards. */
+const optionWords = (value: unknown): unknown => {
+  const option = asObject(value), label = cleanText(option.label || option.value), icon = cleanText(option.icon), description = cleanText(option.description);
+  return typeof value === "string" ? value : !label ? "" : icon || description ? { label, ...(icon ? { icon } : {}), ...(description ? { description } : {}) } : label;
+};
 
 export type ScriptPage = { title: string; lines: JsonObject[] };
 
@@ -66,7 +71,7 @@ const isEmpty = (pages: ScriptPage[]) => !pages.some((page) => page.lines.length
 /** A question as the agent reads and writes it: its words and the kind of answer it takes. */
 const askedWords = (item: JsonObject): JsonObject => ({
   ask: cleanText(item.label), answer: callInput(item) || cleanText(item.kind),
-  ...(asArray(item.options).length ? { options: asArray(item.options).map((option) => typeof option === "string" ? option : cleanText(asObject(option).label || asObject(option).value)).filter(Boolean) } : {}),
+  ...(asArray(item.options).length ? { options: asArray(item.options).map(optionWords).filter(Boolean) } : {}),
   ...(item.required === true ? { required: true } : {}), ...Object.fromEntries(ASK_SETTINGS.filter((key) => item[key] !== undefined && item[key] !== "").map((key) => [key, item[key]]))
 });
 
@@ -106,14 +111,17 @@ export function scriptPagesFromAgent(value: unknown): ScriptPage[] {
         const answer = cleanText(line.answer || "text").toLowerCase();
         const kind = ASKS[answer];
         if (!kind) throw badRequest("call_script_pages_invalid", `${where}: answer must be one of ${Object.keys(ASKS).join(", ")}.`);
-        const options = asArray(line.options).map((option) => cleanText(option).slice(0, 160)).filter(Boolean).slice(0, 60);
+        const options = asArray(line.options).map((option) => {
+          const given = asObject(option), icon = cleanText(given.icon), description = cleanText(given.description).slice(0, 300);
+          return { label: cleanText(typeof option === "object" ? given.label || given.value : option).slice(0, 160), ...(/^fa-[a-z0-9-]+$/.test(icon) ? { icon } : {}), ...(description ? { description } : {}) };
+        }).filter((option) => option.label).slice(0, 60);
         if ((answer === "select" || answer === "multi") && options.length < 2) throw badRequest("call_script_pages_invalid", `${where}: a ${answer} question needs at least two options.`);
         asked += 1;
         return {
           kind: kind.kind, label, writes: `params.${keyOf(label, asked)}`, required: line.required === true,
           ...(kind.multiline ? { presentation: { multiline: true } } : {}), ...(kind.input ? { input: kind.input } : {}),
           ...Object.fromEntries(ASK_SETTINGS.filter((key) => line[key] !== undefined && line[key] !== null && line[key] !== "").map((key) => [key, line[key]])),
-          ...(options.length && (answer === "select" || answer === "multi") ? { options: options.map((option) => ({ value: option.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || option.slice(0, 60), label: option })) } : {})
+          ...(options.length && (answer === "select" || answer === "multi") ? { options: options.map((option) => ({ value: option.label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || option.label.slice(0, 60), ...option })) } : {})
         };
       })
     };
@@ -216,7 +224,7 @@ export const callScriptTools: AgentTool[] = [
 ${pageChangesGuide(`lines: [{ say: "..." } or { ask: "...", answer: "select", options: ["..."], required? }]`)}
 - route {id: a question, option, outcome: "Booked"}: that answer ends the call this way; outcome {outcome, label? or remove: true}: add, rename or remove a way a call can end
 - {do: "<automation id>", input, label?}: a line that does something by itself when its page is left, such as communications.sendSms.v1, work.createTodo.v1 or crm.callLists.add.v1 (call_script_read with actions: true lists them all with their input). Put it on the page after the answer it depends on, with when. The words of a text or email are the company's own: ask for them.
-A question's values are ask, answer (${Object.keys(ASKS).join(", ")}), options, required, description, placeholder and saves_to (the field its answer is kept in: contact.email, project.address, contact.cf.<field>). when compares one answer: params.<its question's key> == 'value'.`, { changes: { type: "array", items: { type: "object", properties: PAGE_CHANGE_PROPS, required: ["op"], additionalProperties: true } } }, ["changes"], true, async (run, args, ctx, id) => {
+A question's values are ask, answer (${Object.keys(ASKS).join(", ")}), options, required, description, placeholder, saves_to (the field its answer is kept in: contact.email, project.address, contact.cf.<field>) and display (how answers are shown: list, cards or dropdown; leave out for buttons). An option is its words, or { label, icon: "fa-house", description } for cards. width: "half" or "third" puts lines beside each other. when compares one answer: params.<its question's key> == 'value'.`, { changes: { type: "array", items: { type: "object", properties: PAGE_CHANGE_PROPS, required: ["op"], additionalProperties: true } } }, ["changes"], true, async (run, args, ctx, id) => {
     const { workflow, definition: before } = await readCallScriptForEditing(ctx.orgId, id), changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
     if (BRACKET_GAP.test(JSON.stringify(changes))) return toolError(GAPS);

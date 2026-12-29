@@ -211,6 +211,11 @@ test("the call script agent names a new script and writes its pages as a draft, 
   assert.match(JSON.stringify(await change([{ op: "add", page: full.pages[0].id, do: "nope.v1" }])), /is not something a script can do.*work\.createTodo\.v1/s);
   assert.match(JSON.stringify(await change([{ op: "add", page: full.pages[0].id, do: "communications.sendSms.v1", input: {} }])), /needs input\.text/);
   assert.match(JSON.stringify(await change([{ op: "set", id: what, values: { when: "params.a and params.b" } }])), /not a rule a call can follow/);
+  // How its answers look: cards, each with an icon and a sentence.
+  const cards = await change([{ op: "set", id: best, values: { display: "cards", options: [{ label: "Morning", icon: "fa-sun", description: "8 to 12" }, "Afternoon"] } }]);
+  assert.equal(cards.ok, true, JSON.stringify(cards));
+  const looked = (await tool("call_script_read").execute(inWorkspace, {}) as Json).pages[0].lines.find((line: Json) => line.id === best);
+  assert.deepEqual([looked.display, looked.options], ["cards", [{ label: "Morning", icon: "fa-sun", description: "8 to 12" }, "Afternoon"]]);
   const reset = await change([{ op: "set", id: now[3]!.id, values: { answer: "text" } }, { op: "set", id: now[6]!.id, values: { input: { title: "Ring back" } } }]);
   assert.equal(reset.ok, true, JSON.stringify(reset));
   const items2 = (await store.readDocumentWorkflow(orgId, id) as Json).draft.definition.steps[0].sections[0].items as Json[];
