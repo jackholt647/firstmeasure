@@ -4104,6 +4104,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         layer.appendChild(box);
       }
       pageEl.appendChild(layer);
+      pageEl.style.isolation = "isolate"; // above the page's own items, never above an editor's panels
       pageEl.style.setProperty("overflow", "clip", "important"); // what runs past the edge for the printer is cut off here too
     });
   }

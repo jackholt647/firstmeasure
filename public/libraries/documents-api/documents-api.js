@@ -370,6 +370,22 @@
   // The pictures of themes, templates and folder documents (documents/thumbnails.ts). A list gives each row
   // its `thumbnail` ({ key, fit, pending }); every surface that shows one draws it here, so they look and behave alike.
   const seen = new Set();
+  /** A long list asks for the pictures near the screen only, so what is opened from it does not wait behind them. */
+  const waiting = new WeakMap();
+  let near = null;
+  const nearScreen = (el, load) => {
+    if (typeof IntersectionObserver === 'undefined') { load(); return; }
+    near ||= new IntersectionObserver((entries) => entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      near.unobserve(entry.target);
+      const start = waiting.get(entry.target);
+      waiting.delete(entry.target);
+      start?.();
+    }), { rootMargin: '400px', scrollMargin: '400px' });
+    waiting.set(el, load);
+    near.unobserve(el);
+    near.observe(el);
+  };
   const thumbnails = {
     /** A picture's address: with the key its list gave, the browser keeps it. `draft`: a template's unpublished draft. */
     url(orgId, kind, id, key = '', draft = false){ return url(`/organizations/${enc(orgId)}/thumbnails/${enc(kind)}/${enc(id)}${query({ v: key, draft: draft ? 1 : '' })}`); },
@@ -403,7 +419,8 @@
       if (known) image.className = 'known';
       image.onload = show;
       image.onerror = () => { if (el.dataset.key === key) delete el.dataset.key; };
-      image.src = thumbnails.url(orgId, kind, row.id, key, picture.draft === true);
+      const load = () => { if (el.dataset.key === key) image.src = thumbnails.url(orgId, kind, row.id, key, picture.draft === true); };
+      if (known) load(); else nearScreen(el, load);
     },
     /**
      * A workflow is shown as an icon, not a picture (documents/workflows/icon.ts): a tinted panel the size of any other

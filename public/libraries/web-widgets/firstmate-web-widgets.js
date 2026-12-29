@@ -124,10 +124,10 @@
   const STYLE_ELEMENT_ID = "fm-web-widgets-styles";
   const WEB_WIDGETS_CSS = `
 /* ── web.lead_form placeholder card ─────────────────────────────────────── */
-.fm-webw-lead { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6pt; width: 100%; height: 100%; padding: 14pt; box-sizing: border-box; border: 0.8pt dashed rgba(17, 24, 39, 0.22); border-radius: 8pt; background: rgba(17, 24, 39, 0.02); text-align: center; }
+.fm-webw-lead { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6pt; width: 100%; height: 100%; padding: 14pt; box-sizing: border-box; border: 0.8pt dashed rgba(17, 24, 39, 0.22); border-radius: 8pt; background: rgba(255, 255, 255, 0.94); text-align: center; }
 .fm-webw-lead-icon { display: grid; place-items: center; width: 26pt; height: 26pt; border-radius: 999pt; background: rgba(37, 99, 235, 0.1); color: var(--fm-primary, #2563eb); font-size: 12pt; }
 .fm-webw-lead-title { font-size: 10.5pt; font-weight: 800; color: #111827; }
-.fm-webw-lead-note { font-size: 8pt; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #667085; }
+.fm-webw-lead-note { font-size: 8pt; font-weight: 600; color: #667085; }
 .fm-webw-lead-mount { width: 100%; height: 100%; }
 .fm-webw-lead-mount > * { max-width: 100%; }
 /* ── web.nav_menu ───────────────────────────────────────────────────────── */
