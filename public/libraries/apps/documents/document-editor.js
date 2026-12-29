@@ -371,7 +371,7 @@
       const themes = arr(s.catalog?.themes), drawn = (id) => id && themes.find((entry) => first(entry.id, entry.theme_id) === id);
       const doc = s.document();
       editor = open(host, {
-        ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId: s.orgId, upload: options.upload } } : {}),
+        ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId: s.orgId, palette: EF().palette(options.kind || 'document'), upload: options.upload } } : {}),
         shell: header.shell({ tools: (element) => {
           const button = document.createElement('button');
           element.append(button);

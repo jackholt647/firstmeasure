@@ -72,3 +72,19 @@ test("a page is skipped by a rule, and an answer ends a call", () => {
   assert.equal(renamed.outcomes[0].label, "We do not do that");
   assert.equal(lines(edit(renamed, [{ op: "outcome", outcome: "We do not do that", remove: true }], { outcomes: true }).definition, "ask")[0]!.item.options[1].outcome, undefined);
 });
+
+test("a field is as tall as what it holds, and what is under it moves with it", () => {
+  const before = edit(start(), [{ op: "add", page: "ask", field: { kind: "text", label: "Last" } }]).definition;
+  const section = (definition: Json) => (definition.steps[0].design.root.children as Json[]).find((entry) => entry.children?.some((child: Json) => child.type === "widget"))!;
+  const fields = (definition: Json) => (section(definition).children as Json[]).map((child) => child.frame as { y: number; h: number });
+  const [type, , last] = lines(before, "ask");
+  assert.ok(fields(before)[2]!.h < fields(before)[0]!.h, "a line to type on is shorter than tiles to choose from");
+  const more = edit(before, [{ op: "set", id: type!.id, values: { options: Array.from({ length: 14 }, (_, at) => `Kind number ${at + 1}`) } }]).definition;
+  const was = fields(before), now = fields(more), grown = now[0]!.h - was[0]!.h;
+  assert.ok(grown > 20, `it grows with its answers (${grown})`);
+  assert.ok(Math.abs(now[1]!.y - was[1]!.y - grown) < 0.01 && Math.abs(now[2]!.y - was[2]!.y - grown) < 0.01, "and the lines under it move by as much");
+  assert.ok(Math.abs(section(more).frame.h - section(before).frame.h - grown) < 0.01, "with their section");
+  const back = edit(more, [{ op: "set", id: type!.id, values: { options: ["Shingle", "Metal"] } }]).definition;
+  assert.deepEqual(fields(back).map((entry) => entry.h), was.map((entry) => entry.h));
+  assert.equal(lines(back, "ask")[2]!.id, last!.id);
+});

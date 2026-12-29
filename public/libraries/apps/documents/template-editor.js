@@ -241,8 +241,31 @@
 
   /** A job to show bindings with, for the older document builder pages (studio.js). */
   function sampleScope(){
-    const org = { id: cleanText(window.__APP?.userOrgId), name: firstText(window.__APP?.orgName, window.Portal?.cfg?.orgName, 'Your Company') };
+    const org = { id: cleanText(window.__APP?.userOrgId), name: firstText(window.__APP?.orgName, window.__APP?.userCompany, window.Portal?.cfg?.userCompany, 'Your Company') };
     return window.FMDocWidgetPreviews ? window.FMDocWidgetPreviews.scope({}, org) : { params: {}, outputs: {}, project: {}, customer: {}, org };
+  }
+
+  /** What a flow's words name besides a job: who is called, who calls, the company and the answers so far. */
+  function flowScope(){
+    const { org, customer, project } = sampleScope(), [first, ...rest] = firstText(window.__APP?.userName, 'Morgan Reyes').split(' ');
+    return { contact: customer, customer, project, org, organization: org, user: { name: [first, ...rest].join(' '), first_name: first, last_name: rest.join(' ') }, answers: {}, run: {} };
+  }
+  /** A flow's words with samples in place of their names in code. */
+  function flowSamples(){
+    if (!window.FMDocSamplePreviews || !window.FMDocWidgetPreviews || !window.FMDocModel) return null;
+    const { contact, organization, user, answers, run } = flowScope();
+    return window.FMDocSamplePreviews.createController({ M: window.FMDocModel, previews: window.FMDocWidgetPreviews, org: organization, spaces: () => ({ contact, organization, user, answers, run }) });
+  }
+  /** What can be put in a flow's words, for the list that opens with "{" (doc-fields). `questions`: { key, label } answered on its pages. */
+  function flowValues(call, questions){
+    const scope = flowScope(), who = call ? 'contact' : 'customer', company = call ? 'organization' : 'org';
+    const item = (space, field, title) => ({ expr: `${space}.${field}`, title, sample: cleanText(scope[space]?.[field]) });
+    return [
+      { label: lt('flow_value_customer', 'Customer'), items: [item(who, 'first_name', lt('flow_value_first_name', 'First name')), item(who, 'name', lt('flow_value_name', 'Full name')), item(who, 'phone', lt('flow_value_phone', 'Phone')), item(who, 'email', lt('flow_value_email', 'Email'))] },
+      { label: lt('flow_value_job', 'Job'), items: [item('project', 'address', lt('flow_value_address', 'Address'))] },
+      { label: lt('flow_value_you', 'You and your company'), items: [...(call ? [item('user', 'first_name', lt('flow_value_your_name', 'Your first name'))] : []), item(company, 'name', lt('flow_value_company', 'Company name')), ...(call ? [] : [item(company, 'phone', lt('flow_value_company_phone', 'Company phone'))])] },
+      ...(questions?.length ? [{ label: lt('flow_value_answers', 'Answers'), items: questions.map((entry) => ({ expr: entry.expr, title: entry.label, sample: '' })) }] : [])
+    ];
   }
 
   // ------------------------------------------------------------------ store
@@ -1049,7 +1072,7 @@
       header = headOf(s, { start: options.start, title: options.title, onHead: options.onHead, menu: () => theme && editor?.toolsInMenu() ? [{ label: lt('template_theme', 'Theme'), icon: 'fa-palette', onClick: () => theme.open() }] : [] });
       const platform = arrayValue(s.catalog?.widgets), mine = arrayValue(widgets?.list);
       editor = open(host, {
-        ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId: s.orgId, upload: { ownerType: 'document_template', ownerId: s.templateId, collection: 'documents' } } } : {}),
+        ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId: s.orgId, palette: window.FirstMateEditorFrame?.palette(isMarketing(s) ? 'marketing_design' : 'document_template'), upload: { ownerType: 'document_template', ownerId: s.templateId, collection: 'documents' } } } : {}),
         shell: header.shell({
         // Marketing has no theme to choose: a design's looks are its own variants (docs/architecture/marketing-suite.md).
         ...(isMarketing(s) ? {} : { tools: (element) => {
@@ -1328,6 +1351,6 @@
   window.FirstMateTemplateEditor = {
     store, mountEditor, mountPanel, selectionOf, sourceOf, headOf, styles, themeMenu, widgetsFor, samplesFor, forgetCatalog: (orgId) => { CATALOGS.delete(orgId); },
     // Shared with the rest of the Template Studio (studio.js).
-    blankDefinition, openModal, pickDocumentMedia, transcribeDocumentDictation, editorActor, sampleScope, mountAssetTagField
+    blankDefinition, openModal, pickDocumentMedia, transcribeDocumentDictation, editorActor, sampleScope, flowSamples, flowValues, mountAssetTagField
   };
 })();

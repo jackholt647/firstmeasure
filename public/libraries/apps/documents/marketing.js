@@ -618,7 +618,7 @@ export function openPiece(root, options) {
       back: { label: lt('mkt_title', 'Marketing'), run: back },
       widget: { id: 'piece', label: () => lt('mkt_piece', 'This piece'),
         mount(el, frame) {
-          const box = make('<div class="fmte is-padded fmkt-screen"><div class="fmte-editor" data-host><div class="fmte-state"><div class="fmdx-spinner" style="margin:0 auto"></div></div></div></div>');
+          const box = make('<div class="fmte fmkt-screen"><div class="fmte-editor" data-host><div class="fmte-state"><div class="fmdx-spinner" style="margin:0 auto"></div></div></div></div>');
           el.append(box);
           place = { el: box.firstElementChild, frame };
           if (piece) mount(); else if (broken) failure(broken);
