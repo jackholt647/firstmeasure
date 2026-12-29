@@ -1016,8 +1016,10 @@
   /** Full screen, a widget that fills its place (an editor) takes the whole height; the panel around it uses 44px of it. */
   function fitLargeWidget(content){
     const style = getComputedStyle(content);
-    const height = content.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 44;
-    const value = `${Math.round(Math.max(420, height))}px`;
+    // A page (GP-770) has no bar over the widget, and on a phone the widget fits the half it gets.
+    const page = !!content.closest('.fma-page');
+    const height = content.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - (page ? 20 : 44);
+    const value = `${Math.round(Math.max(page ? 280 : 420, height))}px`;
     if (content.style.getPropertyValue('--fma-widget-height') !== value) content.style.setProperty('--fma-widget-height', value);
   }
 
@@ -1635,6 +1637,7 @@
       .fma-page .fma-large-content.is-in{animation:fmaPageIn .34s cubic-bezier(.2,.8,.25,1) both;}
       @keyframes fmaPageIn{from{opacity:0;}to{opacity:1;}}
       .fma-page .fma-large-panel{padding:0;}
+      .fma-page .fma-large-content fm-platform-widget[data-sizing=fill]{border-radius:14px;overflow:clip;}
       .fma-page .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws{--fma-ws-gap:0px;grid-template-rows:minmax(0,1fr) minmax(0,1fr);}
       .fma-page .fma-large-dialog[data-window-narrow=true][data-room=wide] .fma-ws.fma-large-ws{grid-template-rows:minmax(0,1.7fr) minmax(0,1fr);}
       .fma-page .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws[data-content=empty]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,0fr) minmax(0,1fr);}
@@ -1656,6 +1659,7 @@
       .fma-page-tabs::-webkit-scrollbar{display:none;}
       .fma-page-tab{flex:none;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--fm-text-3,#667085);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;transition:background .15s,color .15s,border-color .15s;}
       .fma-page-tab>span{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      @media (max-width:640px){.fma-page-tab>span{max-width:120px;}}
       .fma-page-tab>i{font-size:11px;}
       .fma-page-tab>.fa-xmark{width:0;opacity:0;margin-left:-7px;overflow:hidden;transition:width .2s ease,opacity .2s ease,margin .2s ease;}
       .fma-page-tab:hover{color:var(--fm-text,#101828);background:var(--fm-surface-3,#f2f4f7);}
@@ -1897,6 +1901,12 @@
         if (width && width !== composerWidth) { composerWidth = width; resizeComposerInput(); }
       });
       observeSize(drawer, () => syncLayout());
+      // A page's conversation gets shorter when a widget opens over it: its last words stay in view (GP-770).
+      if (surface.page) {
+        let atEnd = true, height = 0;
+        els.msgs.addEventListener('scroll', () => { if (els.msgs.clientHeight === height) atEnd = els.msgs.scrollHeight - els.msgs.scrollTop - height < 40; }, { passive:true });
+        observeSize(els.msgs, () => { height = els.msgs.clientHeight; if (atEnd && state.view !== 'agent') scrollToBottom(); });
+      }
     } else listen(window, 'resize', () => { resizeComposerInput(); syncLayout(); });
     q('attach').addEventListener('click', () => { els.attachMenu.hidden = !els.attachMenu.hidden; });
     listen(document, 'pointerdown', (event) => { if (!els.attachMenu.hidden && !els.attachMenu.contains(event.target) && !q('attach').contains(event.target)) els.attachMenu.hidden = true; });
