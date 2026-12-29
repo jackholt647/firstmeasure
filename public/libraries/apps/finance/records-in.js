@@ -182,8 +182,8 @@
   // ---- Dispute ---------------------------------------------------------------------------------------------
 
   const ANSWER = {
-    draft:() => ({ label:t('answer_draft', 'Not sent'), tone:'warn' }), submitted:() => ({ label:t('answer_submitted', 'Being filed'), tone:'info', tooltip:t('answer_submitted_tip', 'FirstMate files your answer with the bank. You can change it until then.') }),
-    returned:() => ({ label:t('answer_returned', 'Sent back'), tone:'danger' }), filed:() => ({ label:t('answer_filed', 'Filed with the bank'), tone:'ok' })
+    draft:() => ({ label:t('answer_draft', 'Not sent'), tone:'warn' }), submitted:() => ({ label:t('answer_with_firstmate', 'With FirstMate'), tone:'info', tooltip:t('answer_with_firstmate_tip', "FirstMate files it with the bank by hand. You can change it until then, and you'll be told when it's filed.") }),
+    returned:() => ({ label:t('answer_returned', 'Sent back'), tone:'danger', tooltip:t('answer_returned_tip', 'Nothing has gone to the bank. Change your answer and submit it again.') }), filed:() => ({ label:t('answer_filed', 'Filed with the bank'), tone:'ok' })
   };
   const disputeOf = (detail, ctx) => ({ ...obj(obj(ctx.data.get(sourceName(detail.record))).dispute), ...obj(detail.dispute) });
   core.definePart('dispute', {

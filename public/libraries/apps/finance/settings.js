@@ -21,7 +21,7 @@
   core.defineResource('set_online', async ({ orgId }) => {
     const [config, readiness, plans] = await Promise.all([pay().merchantConfig.get(orgId), pay().intake.readiness(orgId).catch(() => null), pay().merchantBoarding.plans(orgId).catch(() => null)]);
     const forward = obj(obj(config.merchant_config).forward);
-    return { status:clean(forward.boarding_status).toUpperCase(), started:!!clean(forward.application_id || forward.account_id), portal:forward.merchant_portal_hidden !== true, shown:obj(forward.display), ready:obj(obj(readiness).readiness).ready === true, payouts:obj(obj(readiness).readiness).payouts_enabled !== false,
+    return { status:clean(forward.boarding_status).toUpperCase(), started:!!clean(forward.application_id || forward.account_id), portal:forward.merchant_portal_hidden !== true, shown:obj(forward.display), bank:obj(forward.payout_bank), ready:obj(obj(readiness).readiness).ready === true, payouts:obj(obj(readiness).readiness).payouts_enabled !== false,
       fees:obj(obj(arr(obj(plans).processing_plans).find((plan) => clean(plan.id) === clean(forward.processing_plan_id))?.raw).fees) };
   });
   const PLACES = ['portal', 'documents', 'email'];
@@ -151,9 +151,11 @@
         const { card, bank } = now.fees, plus = (cents) => (num(cents) ? ` + ${money(cents)}` : '');
         const cardFee = !card ? '' : card.interchange_pass_through === true ? t('fee_interchange', 'Card network cost + {fee}', { fee:`${percentOf(card.markup_bps)}${plus(card.auth_fee_cents)}` }) : card.rate_bps !== undefined ? `${percentOf(card.rate_bps)}${plus(card.auth_fee_cents)}` : '';
         const bankFee = !bank || bank.rate_bps === undefined ? '' : `${percentOf(bank.rate_bps)}${num(bank.cap_cents) ? `, ${t('fee_at_most', 'at most {amount}', { amount:money(bank.cap_cents) })}` : ''}`;
-        const account = [clean(now.shown.bank_name), clean(now.shown.bank_last4) ? `\u00b7\u00b7${clean(now.shown.bank_last4)}` : ''].filter(Boolean).join(' ');
+        const last4 = clean(now.bank.last4) || clean(now.shown.bank_last4), account = [clean(now.bank.name) || clean(now.shown.bank_name), last4 ? `\u00b7\u00b7${last4}` : ''].filter(Boolean).join(' ');
+        // Charges can be on with nowhere to pay the money out to.
+        const gap = on ? { none:() => t('bank_missing', 'Link your bank account'), failed:() => t('bank_failed', 'Bank account not accepted'), information:() => t('bank_information', 'Bank needs more information') }[clean(now.bank.state)]?.() || '' : '';
         return `<div class="fmf-set-line">${ui.status({ tone:state[0], label:state[1] })}<span class="fms-gap"></span>${setUp ? ui.button({ label:now.started ? t('finish_setup', 'Finish setup') : t('set_up', 'Set up'), tone:'primary', attrs:'data-act="online"' }) : on && now.portal ? ui.button({ label:t('payment_account', 'Payment account'), icon:'fa-arrow-up-right-from-square', attrs:'data-act="account"' }) : ''}</div>
-          ${on ? `<dl class="fmf-facts">${fact(t('method_card', 'Card'), cardFee)}${fact(t('method_ach', 'Bank transfer'), bankFee)}${num(now.fees.platform_fee_cents) ? fact(t('fee_monthly', 'Monthly'), money(now.fees.platform_fee_cents)) : ''}${fact(t('paid_into', 'Paid into'), account)}</dl>` : ''}`;
+          ${on ? `<dl class="fmf-facts">${fact(t('method_card', 'Card'), cardFee)}${fact(t('method_ach', 'Bank transfer'), bankFee)}${num(now.fees.platform_fee_cents) ? fact(t('fee_monthly', 'Monthly'), money(now.fees.platform_fee_cents)) : ''}${gap ? '' : fact(t('paid_into', 'Paid into'), account)}</dl>` : ''}${gap ? `<div class="fmf-set-line">${ui.status({ tone:'warn', label:gap })}<span class="fms-gap"></span>${ui.button({ label:t('open_bank', 'Bank account'), icon:'fa-building-columns', tone:'primary', attrs:'data-act="online"' })}</div>` : ''}`;
       } },
       invoices:{ title:() => t('invoices', 'Invoices'), source:'company', html({ invoices:now }){
         const taxed = value('invoices', 'sales_tax_enabled', now.sales_tax_enabled);

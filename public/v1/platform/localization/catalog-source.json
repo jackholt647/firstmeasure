@@ -28708,7 +28708,15 @@
     "customer_financing_tip": "Where customers see how to pay over time",
     "financing_portal": "Customer portal",
     "financing_documents": "Documents",
-    "financing_email": "Emails with a document"
+    "financing_email": "Emails with a document",
+    "answer_with_firstmate": "With FirstMate",
+    "answer_with_firstmate_tip": "FirstMate files it with the bank by hand. You can change it until then, and you'll be told when it's filed.",
+    "answer_returned_tip": "Nothing has gone to the bank. Change your answer and submit it again.",
+    "answer_will_file": "FirstMate will file it with the bank",
+    "bank_missing": "Link your bank account",
+    "bank_failed": "Bank account not accepted",
+    "bank_information": "Bank needs more information",
+    "open_bank": "Bank account"
   },
   "app-screens": {
     "search": "Search",

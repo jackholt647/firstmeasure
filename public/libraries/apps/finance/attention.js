@@ -33,7 +33,8 @@
     payments_setup:{ icon:'fa-credit-card', tone:'warn', title:() => t('attention_payments_setup', 'Online payments') }
   };
   // Where the setup of online payments stands, as the server says it.
-  const SETUP = { not_started:() => t('start_payments', 'Take payments online'), started:() => t('payments_unfinished', 'Setup not finished'), declined:() => t('payments_declined', 'Application declined') };
+  const SETUP = { not_started:() => t('start_payments', 'Take payments online'), started:() => t('payments_unfinished', 'Setup not finished'), declined:() => t('payments_declined', 'Application declined'),
+    bank_missing:() => t('bank_missing', 'Link your bank account'), bank_failed:() => t('bank_failed', 'Bank account not accepted'), bank_information:() => t('bank_information', 'Bank needs more information') };
   const ORDER = Object.keys(KINDS);
   const kindOf = (kind) => KINDS[kind] || { icon:'fa-circle-exclamation', tone:'warn', title:() => clean(kind).replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase()) };
 
