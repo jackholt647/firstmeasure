@@ -67,6 +67,12 @@ async function open(browser, { pinned = null, viewport = { width: 1280, height: 
       const showOpeningScreen = (title) => { window.calls.push(['opening', title, Math.round(performance.now() - window.__clicked)]); return { cancel(){ window.calls.push(['opening-cancel']); } }; };
       const createDocumentRecord = async (body) => { window.calls.push(['createDoc', body.template_id]); return { document: { id: 'd1' } }; };
       const rememberStandaloneDoc = () => {};
+      // Which flow a document starts in (GP-317, GP-390, GP-395): its workflow's own steps here.
+      const chooseProposalFlow = async () => 'stepped';
+      const documentFlowFor = () => '';
+      const assistantOnForFlows = () => false;
+      const projectId = () => 'p1';
+      const loadLibraryScript = async () => false;
       const loadDocs = () => {};
       const openWorkflowView = (doc) => window.calls.push(['openWorkflow', doc.id]);
       const templateDefinition = async () => ({ params: {} });
@@ -97,7 +103,8 @@ async function open(browser, { pinned = null, viewport = { width: 1280, height: 
   return { page, errors };
 }
 const launch = () => chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
-const names = (page, scope) => page.locator(`${scope} .fmdx-tpl strong`).allInnerTexts();
+// The templates' own tiles; Other (GP-616), which asks the assistant, always closes the library.
+const names = (page, scope) => page.locator(`${scope} [data-pick-template] strong`).allInnerTexts();
 
 test('New document shows the everyday templates pinned, the user\'s departments, and creates on one click', async () => {
   const browser = await launch();
@@ -136,8 +143,10 @@ test('New document shows the everyday templates pinned, the user\'s departments,
     // Six compact tiles fit a row at this width.
     const columns = await page.locator('.fmdx-tpl-grid').first().evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
     assert.ok(columns >= 4, `columns: ${columns}`);
-    // Open, the dialog uses the height the window gives it.
-    assert.ok(await page.locator('.fmdx-create-modal').evaluate((el) => el.getBoundingClientRect().height) >= 700, 'tall dialog in a tall window');
+    // Open, the dialog is as tall as what it shows (GP-124): no empty space under the last row, none of it cut off.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((motion) => motion.finished.catch(() => null))));
+    const openFit = await page.evaluate(() => { const lib = document.querySelector('.fmdx-tpl-scroll'); const modal = document.querySelector('.fmdx-create-modal').getBoundingClientRect(); return { whole: lib.scrollHeight <= lib.clientHeight + 1, spare: Math.round(modal.bottom - lib.getBoundingClientRect().bottom), inside: modal.bottom <= innerHeight }; });
+    assert.ok(openFit.whole && openFit.inside && openFit.spare < 60, JSON.stringify(openFit));
     await page.setViewportSize({ width: 1280, height: 420 });
     // In a short window the pinned row keeps its full height and nothing scrolls sideways.
     const fit = await page.evaluate(() => { const row = document.querySelector('.fmdx-tpl-row'); const tile = row.querySelector('.fmdx-tpl'); const body = document.querySelector('[data-create-body]'); return { rowHoldsTile: row.clientHeight >= tile.offsetHeight, noSideScroll: body.scrollWidth <= body.clientWidth && document.querySelector('.fmdx-tpl-scroll').scrollWidth <= document.querySelector('.fmdx-tpl-scroll').clientWidth }; });
@@ -175,8 +184,8 @@ test('on a phone the pinned templates are a grid of tiles and the library folds 
     });
     assert.deepEqual(grid, { columns: 2, rows: 2, inside: true, sideScroll: false });
     assert.deepEqual(await names(page, '.fmdx-tpl-row'), ['Proposal', 'Contract', 'Change Order', 'Invoice']);
-    const top = await page.locator('.fmdx-create-top').evaluate((el) => { const search = el.querySelector('.fmdx-create-search').getBoundingClientRect(); const buttons = [...el.querySelectorAll('.fmdx-btn')].filter((b) => b.getClientRects().length); return { buttons: buttons.map((b) => b.innerText.trim()), oneLine: buttons.every((b) => Math.abs(b.getBoundingClientRect().top - search.top) < 2) }; });
-    assert.deepEqual(top, { buttons: ['Upload'], oneLine: true }, 'Upload sits beside search');
+    const top = await page.locator('.fmdx-create-head').evaluate((el) => { const search = el.querySelector('.fmdx-create-search').getBoundingClientRect(); const buttons = [...el.querySelectorAll('.fmdx-create-top .fmdx-btn')].filter((b) => b.getClientRects().length); return { buttons: buttons.map((b) => b.innerText.trim()), below: buttons.every((b) => b.getBoundingClientRect().top >= search.bottom), oneLine: new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size === 1 }; });
+    assert.deepEqual(top, { buttons: ['Upload'], below: true, oneLine: true }, 'search on its own row, Upload under it (GP-277)');
     // The library is one button with its count until it is opened.
     assert.equal(await page.locator('.fmdx-tpl-grid').count(), 0, 'library folded');
     assert.equal(await page.locator('[data-manage-types]').count(), 0, 'Edit types folds with it');
@@ -225,7 +234,7 @@ test('picking a template with a workflow answers at once and cannot be clicked t
     assert.equal(await page.locator('.fmdx-modal-back').evaluate((el) => getComputedStyle(el).display), 'none');
     await page.waitForFunction(() => window.calls.some((call) => call[0] === 'openWorkflow'));
     assert.deepEqual(await page.evaluate(() => window.calls.filter((call) => call[0] === 'createDoc')), [['createDoc', 'tpl_quick']]);
-    assert.equal(await page.locator('.fmdx-modal-back').count(), 0, 'dialog closed once the document opens');
+    await page.waitForSelector('.fmdx-modal-back', { state: 'detached' }); // the dialog closes once the document opens
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -427,7 +436,7 @@ test('New document paints at once from what was loaded before and redraws when t
     assert.deepEqual(await names(page, '.fmdx-tpl-grid'), ['Invoice']);
     // The fresh copy redraws it, keeping the search and its focus.
     await page.evaluate(() => window.__answer());
-    await page.waitForFunction(() => document.querySelectorAll('.fmdx-tpl-grid .fmdx-tpl').length === 2);
+    await page.waitForFunction(() => document.querySelectorAll('.fmdx-tpl-grid [data-pick-template]').length === 2);
     assert.deepEqual(await names(page, '.fmdx-tpl-grid'), ['Deposit invoice', 'Invoice']);
     assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('[data-tpl-search]') && document.activeElement.value), 'inv');
     await page.locator('[data-tpl-search]').fill('');
@@ -486,7 +495,7 @@ test('the library\'s proposals are one Proposal until the organization has its o
     await page.waitForFunction(() => window.calls.some((call) => call[0] === 'firstProposal'));
     assert.deepEqual(await page.evaluate(() => window.calls.find((call) => call[0] === 'firstProposal')), ['firstProposal', 'proposal_generate']);
     assert.equal(await page.evaluate(() => window.calls.some((call) => call[0] === 'play')), false, 'the guided setup does not play');
-    assert.equal(await page.locator('.fmdx-modal-back').count(), 0, 'the picker made way for it');
+    await page.waitForSelector('.fmdx-modal-back', { state: 'detached' }); // the picker made way for it
     assert.equal(await page.evaluate(() => window.calls.some((call) => call[0] === 'create')), false);
     assert.deepEqual(errors, []);
     await page.close();

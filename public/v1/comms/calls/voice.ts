@@ -131,7 +131,7 @@ async function createEndpointToken(ctx:PlatformAuthContext,deviceId:string){
     const intent=(await s.resource(ctx.orgId,'credential_intent',ctx.userId));let credential:Json;
     if(intent?.status==='uncertain'||intent?.status==='creating'){
       const matches=await voiceClient().findNamed('/telephony_credentials','name',text(intent.name));
-      if(matches.length!==1)throw conflict('credential_reconciliation_required','An earlier endpoint request needs provider reconciliation. A manager can inspect Phone setup health.');
+      if(matches.length!==1)throw conflict('credential_reconciliation_required','An earlier endpoint request needs provider reconciliation. A manager can check Settings › Communications.');
       credential=await voiceClient().data(`/telephony_credentials/${encodeURIComponent(text(matches[0]!.id))}`);
     }else{
       (await s.saveResource(ctx.orgId,'credential_intent',ctx.userId,{name:credentialName,status:'creating'}));

@@ -17,6 +17,13 @@
 .fms button,.fms input{font-family:inherit}
 .fms-busy{cursor:progress}
 .fms-busy .fms-btn,.fms-busy .fms-flag{pointer-events:none}
+/* The button that is working: its words give way to a turning ring, a moment later so a quick answer never flickers. */
+.fms-working{position:relative}
+.fms-working>*{animation:fms-give-way .16s ease .25s both}
+.fms-working::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;opacity:0;animation:fms-come .16s ease .25s forwards,fms-turn .7s linear .25s infinite}
+@keyframes fms-give-way{to{opacity:0}}
+@keyframes fms-come{to{opacity:1}}
+@keyframes fms-turn{to{transform:rotate(1turn)}}
 .fms-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 .fms-num{font-variant-numeric:tabular-nums}
 .fms-neg{color:var(--fm-danger,#b42318)}

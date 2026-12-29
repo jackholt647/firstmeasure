@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { env } from "../src/config/env.js";
 import { anthropicKey } from "./auto_draft.js";
+import { readInternalDocument } from "../internal/storage.js";
 import { requestOpenAIResponse, openAIResponseText } from "../src/openai/responses.js";
 import { geminiUsageCounts, openAIUsageCounts, recordAiUsage } from "../ai-usage/ledger.js";
 import { priceTable, priceFor, costOf, type PricedModel } from "../ai-usage/prices.js";
@@ -11,11 +12,16 @@ const models = {
   gemini:["gemini-3.5-flash-lite","gemini-helium","gemini-4-hydrogen"]
 };
 type Provider=keyof typeof models;
+/** The key an administrator saved on the provider keys page, else this server's own. */
+export async function openaiKey(){
+  const saved=(await readInternalDocument("server_config","firstmeasure_photo_search_openai_key").catch(()=>null))?.data as {value?:unknown}|undefined;
+  return String(saved?.value??"").trim()||env.openaiApiKey;
+}
 export function providerFor(model:string){
   return (Object.keys(models) as Provider[]).find(key=>models[key].includes(model));
 }
 export async function options(){
-  const ready={openai:!!env.openaiApiKey,anthropic:!!await anthropicKey(),gemini:!!env.geminiApiKey};
+  const ready={openai:!!await openaiKey(),anthropic:!!await anthropicKey(),gemini:!!env.geminiApiKey};
   const table=priceTable();
   return (Object.keys(models) as Provider[]).flatMap(provider=>models[provider].map(model=>({
     provider,model,ready:ready[provider],searchFee:priceFor(table,provider,"web-search")?.price.usd_per_unit,price:priceFor(table,provider,model)?.price

@@ -99,6 +99,8 @@ test('back closes Preview and a dialog, goes back a step, and leaves the documen
     assert.equal(await tab.evaluate(()=>history.length),before+5);
 
     await back(tab,4);
+    await tab.waitForFunction(()=>!document.querySelector('.fmdx-modal-back:not([inert])'));
+    await tab.waitForSelector('.fmdx-modal-back',{state:'detached'});
     assert.equal(await tab.locator('.fmdx-modal-back').count(),0,'back closes the dialog');
     assert.equal(await tab.locator('.fmdx-preview-overlay').count(),1,'Preview is still open');
     await back(tab,3);
@@ -151,7 +153,7 @@ test('every surface the back control counts says when it opens and closes',()=>{
   const preview=between('    async function openPreview(','    async function openFullEditor(');
   assert.equal((preview.match(/syncBack\(\)/g)||[]).length,2,'Preview: open and close');
   // "Edit manually" is the full editor (GP-169), counted by docBackDepth.
-  assert.match(source,/id: 'edit_manually'[^\n]*run: \(\) => openFullEditor\(\)/);
+  assert.match(source,/id: 'edit', label[^\n]*run: \(\) => openFullEditor\(\)/);
   assert.doesNotMatch(source,/FMDocSentEditor|sentEditor/,'the separate as-sent editor is retired');
   assert.match(between('    function drawDocView(){','\n    }'),/syncBack\(\)/,'view and workflow changes');
   assert.match(source,/onStepState: \(stepState\) => \{[^\n]*syncBack\(\);/,'step changes');

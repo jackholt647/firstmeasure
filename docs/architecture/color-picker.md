@@ -56,7 +56,7 @@ are reached through the loading paths above.
 | `public/libraries/apps/proposals/project.js` | Markup, proposal branding, rich text custom colors |
 | `public/libraries/apps/settings/automations.js` | Board creation and template color |
 | `public/libraries/apps/settings/company.js` | Project scopes, shared Brand Kit and supporting colors |
-| `public/libraries/apps/settings/live_chat.js` | Chat branding configuration |
+| `public/libraries/apps/comms/settings-messages.js` | Chat branding configuration |
 | `public/measure/internal/editor.php` | Mask color, including hidden/programmatically clicked control |
 | `public/measure/internal/editor_scripts/wall_features.js` | Wall finish, default finish and trim |
 | `public/measure/internal/editor_scripts/roof_trim_editor.js` | Wall and opening trim |

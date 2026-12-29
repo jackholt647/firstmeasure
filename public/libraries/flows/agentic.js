@@ -272,7 +272,7 @@
       .fmaf-overlay.is-compact>.fmaf{flex:0 1 1240px;height:min(820px,100%);transform:translateY(4px);transition-duration:.14s}
       .fmaf-overlay.is-compact.is-open>.fmaf{transform:none}
       /* An editor's workspace follows the colour scheme; a setup's widgets draw their own light surfaces, so it stays light. */
-      .fmaf:is(.is-canvas,.is-panefirst){--af-surface:var(--fm-surface,#fff);--af-surface-2:var(--fm-surface-2,#f8fafc);--af-surface-3:var(--fm-surface-3,#f2f4f7);--af-text:var(--fm-text,#101828);--af-text-2:var(--fm-text-2,#344054);--af-text-3:var(--fm-text-3,#667085);--af-text-4:var(--fm-text-4,#98a2b3);--af-border:var(--fm-border,#e4e7ec);--af-border-strong:var(--fm-border-strong,#d0d5dd);}
+      .fmaf.is-themed{--af-surface:var(--fm-surface,#fff);--af-surface-2:var(--fm-surface-2,#f8fafc);--af-surface-3:var(--fm-surface-3,#f2f4f7);--af-text:var(--fm-text,#101828);--af-text-2:var(--fm-text-2,#344054);--af-text-3:var(--fm-text-3,#667085);--af-text-4:var(--fm-text-4,#98a2b3);--af-border:var(--fm-border,#e4e7ec);--af-border-strong:var(--fm-border-strong,#d0d5dd);}
       .fmaf.is-host{width:100%;height:100%;box-sizing:border-box}
       .fmaf.is-headless>.fmaf-head{display:none}
       .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
@@ -533,7 +533,7 @@
     // The card (GP-599): a desktop in its opener's container, the widgets in a card beside the agent.
     const card = options.card === true && !phone && !modal && !headless;
     const canvas = card && options.canvas === true;
-    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${canvas && options.ownHead ? ' is-bare' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs && !(paneFirst && options.tabs.length < 2) ? ' has-tabs' : ''}${paneFirst ? ' is-panefirst' : ''}`;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${canvas && options.ownHead ? ' is-bare' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs && !(paneFirst && options.tabs.length < 2) ? ' has-tabs' : ''}${paneFirst ? ' is-panefirst' : ''}${options.canvas === true || paneFirst ? ' is-themed' : ''}`;
     if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }
@@ -993,6 +993,8 @@
     function show(id, render = null, { reveal = false } = {}){
       id = text(id);
       if (state.closed) return false;
+      // An editor's workspace is one widget: whatever else the flow names (a conversation from before may), it is that one.
+      if (options.paneFirst === true && options.tabs?.length === 1 && id !== options.tabs[0] && refOf(id)?.source === 'host' && !hostOf(refOf(id))) id = options.tabs[0];
       const ref = refOf(id);
       if (!ref) { if (state.flow) console.warn('[agentic-flow] not a widget of this flow:', id); return false; }
       // A widget that lives in the conversation (GP-364) is never opened on the other side.

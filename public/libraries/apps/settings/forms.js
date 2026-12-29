@@ -357,7 +357,12 @@
       rows, shown, makeOptions, create,
       /** Shows only the forms whose name, kind or status has these words; without any argument, the words now. */
       query(text){ if (text !== undefined) { state.query = clean(text); draw(); } return state.query; },
-      open: (id, place) => loaded.then(() => openEditor(byId(id), place)),
+      // One made since the list was read (by the assistant) is read first.
+      open: async (id, place) => {
+        await loaded;
+        if (!byId(id)) { state.forms = await api.list(orgId); draw(); ctx.onFilter?.(); }
+        return openEditor(byId(id), place);
+      },
       destroy(){
         state.destroyed = true;
         closeEditor({ keepRoute: true });

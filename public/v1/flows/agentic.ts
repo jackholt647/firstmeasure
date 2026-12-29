@@ -361,6 +361,14 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
       } else conversationId = `${subjectId}${CHAINED}${cleanText(own.id)}`;
       existing = null;
     }
+    // Something new is a new conversation (`starts_over`): one already written in is kept under a subject of its own.
+    if (existing && !own && agent.starts_over && subject.reopen && cleanText(existing.status) !== "working") {
+      const id = cleanText(existing.id);
+      if (await database.prepare("SELECT id FROM agent_messages WHERE thread_id=? AND role='user' LIMIT 1").get(id)) {
+        await database.prepare("UPDATE agent_threads SET subject_id=? WHERE id=?").run(`${subjectId}${CHAINED}${id}`, id);
+        existing = null;
+      }
+    }
     if (existing) {
       const id = cleanText(existing.id);
       const messages = (await database.prepare("SELECT id, role, content, data_json FROM agent_messages WHERE thread_id=? ORDER BY created_at, id").all(id)).map(asObject);
@@ -375,7 +383,8 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
       // Reopened after someone wrote in it, while the agent is not mid-answer and has the last word.
       const last = messages.at(-1);
       if (subject.reopen && !untouched && cleanText(existing.status) !== "working" && cleanText(last?.role) === "assistant") {
-        if (sourceOf(last) === AGENTIC_REOPEN_SOURCE) await database.prepare("DELETE FROM agent_messages WHERE id=?").run(cleanText(last!.id));
+        // Every one of them at the end: opened in two places at once, it was said twice.
+        for (let at = messages.length - 1; at >= 0 && sourceOf(messages[at]) === AGENTIC_REOPEN_SOURCE; at -= 1) await database.prepare("DELETE FROM agent_messages WHERE id=?").run(cleanText(messages[at]!.id));
         // The question asked again is the last one the flow said itself (a repeat of a repeat repeats the original).
         const said = messages.filter((message) => sourceOf(message) !== AGENTIC_REOPEN_SOURCE).at(-1);
         question = cleanText(said?.role) === "assistant" ? { content: said!.content, data: asObject(safeJson(said!.data_json)) } : null;
@@ -676,8 +685,8 @@ export const agenticFlowTools: AgentTool[] = [
       inline: { type: "boolean", description: "Also show a small card of it in your reply. Default false." },
       title: { type: "string", description: "Optional: the card's title." },
       rows: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"], additionalProperties: false }, description: "Optional: up to 6 label/value rows for the card." },
-      set: { type: "object", description: "Optional: values the widget takes, when the person answered in words what it asks. The report order: property_type (residential, commercial, multifamily), scope (roof, exterior), expedite (an option key), addons (the add-ons wanted, comma separated, or none), notes (the note for the technician), confirm_location (true), place (true: place the order that waited for credit). Templates' New (flow studio_new): make (what to make, an option of the picker by its name), name (its name, when the person gave one).",
-        properties: { make: { type: "string" }, name: { type: "string" }, social_caption: {type:"string",maxLength:5000}, social_title: {type:"string",maxLength:100}, property_type: { type: "string", enum: ["residential", "commercial", "multifamily"] }, scope: { type: "string", enum: ["roof", "exterior"] }, expedite: { type: "string" }, addons: { type: "string" }, notes: { type: "string" }, confirm_location: { type: "boolean" }, place: { type: "boolean" } }, additionalProperties: false }
+      set: { type: "object", description: "Optional: values the widget takes, when the person answered in words what it asks. The report order: property_type (residential, commercial, multifamily), scope (roof, exterior), expedite (an option key), addons (the add-ons wanted, comma separated, or none), notes (the note for the technician), confirm_location (true), place (true: place the order that waited for credit). Templates' New (flow studio_new): make (what to make, an option of the picker by its name), name (its name, when the person gave one), build (what they said it should be or have, in their words: its editor opens with it and it is built there). A form's editor (flow form_build): show (the part to go to).",
+        properties: { make: { type: "string" }, name: { type: "string" }, build: { type: "string", maxLength: 2000 }, show: { type: "string" }, social_caption: {type:"string",maxLength:5000}, social_title: {type:"string",maxLength:100}, property_type: { type: "string", enum: ["residential", "commercial", "multifamily"] }, scope: { type: "string", enum: ["roof", "exterior"] }, expedite: { type: "string" }, addons: { type: "string" }, notes: { type: "string" }, confirm_location: { type: "boolean" }, place: { type: "boolean" } }, additionalProperties: false }
     }, required: ["widget"], additionalProperties: false },
     publication: { effect: "read" },
     gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
@@ -856,7 +865,7 @@ export function closeWidgetRender(run: AgentRun, widget: string) {
 }
 /** `set` (GP-342): the values a widget takes (the report order's property type, scope, expedite), short strings and booleans only. */
 /** The values that are wording, not a choice: a social post's, and a message's in the message editor (comms/message-assistant.ts). */
-const WIDGET_TEXT: Record<string, number> = { social_caption: 5000, social_title: 100, message_text: 20000, message_subject: 998, message_title: 200, message_button: 80 };
+const WIDGET_TEXT: Record<string, number> = { build: 2000, social_caption: 5000, social_title: 100, message_text: 20000, message_subject: 998, message_title: 200, message_button: 80 };
 const widgetValues = (set: JsonObject | undefined) => Object.fromEntries(Object.entries(set || {}).filter(([key, value]) => /^[a-z_]{1,40}$/.test(key) && (typeof value === "boolean" || (typeof value === "string" && value.trim()))).slice(0, 8)
   .map(([key, value]) => [key, typeof value === "string" ? value.trim().slice(0, WIDGET_TEXT[key] || 80) : value]));
 export function pushWidgetRender(run: AgentRun, render: { widget: string; open?: boolean; inline?: boolean; title?: string; rows?: JsonObject[]; note?: string; set?: JsonObject }) {
@@ -865,6 +874,15 @@ export function pushWidgetRender(run: AgentRun, render: { widget: string; open?:
   const rows = (render.rows || []).map((row) => ({ label: cleanText(row.label).slice(0, 60), value: cleanText(row.value).slice(0, 80) })).filter((row) => row.label).slice(0, 6);
   const set = widgetValues(render.set);
   run.renders.push({ type: "agentic_widget", widget: render.widget, ...(render.open ? { open: true } : {}), ...(render.inline ? { inline: true } : {}), ...(render.title ? { title: render.title.slice(0, 80) } : {}), ...(rows.length ? { rows } : {}), ...(render.note ? { note: render.note.slice(0, 200) } : {}), ...(Object.keys(set).length ? { set } : {}) });
+}
+/**
+ * Templates' New (`flow_template/studio_new`): something a tool just made takes the picker's place, in its own editor,
+ * and the conversation goes on there (studio.js openMaker). Answers false in any other conversation.
+ */
+export function openMadeInTemplates(run: AgentRun, kind: "template" | "page" | "piece" | "form", id: string, name: string, more: JsonObject = {}) {
+  if (parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId))?.flowId !== "studio_new") return false;
+  pushWidgetRender(run, { widget: "make", open: true, set: { open: id, kind, name, ...more } });
+  return true;
 }
 /**
  * The handoff to the flow this conversation's flow chains into (`agent.next`): the render `{ type: "agentic_flow_next",

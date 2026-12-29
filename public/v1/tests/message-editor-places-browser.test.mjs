@@ -17,7 +17,7 @@ const PAGE = `<!doctype html><meta charset="utf-8"><main id="host"></main><scrip
 window.FirstMateCrmOverview={registerWidget:(id,widget)=>{window.__schedule=widget;}};
 window.__APP={userOrgId:'org',orgId:'org',userId:'u',theme:{name:'Ridge',primary:'#0b6b4f'}};window.saved=[];window.Portal={};
 window.PlatformAPI={request:async(path,options={})=>window.answer(String(path),options)};</script>
-${['editor-frame/editor-frame', 'message-editor/message-format', 'message-editor/message-editor', 'communications-templates/communications-templates', 'apps/settings/comms', 'apps/settings/feedback', 'blast/blast', 'apps/crm/overview-schedule'].map((file) => `<script src="/libraries/${file}.js"></script>`).join('')}`;
+${['editor-frame/editor-frame', 'message-editor/message-format', 'message-editor/message-editor', 'communications-templates/communications-templates', 'apps/comms/settings', 'apps/comms/settings-messages', 'apps/settings/feedback', 'blast/blast', 'apps/crm/overview-schedule'].map((file) => `<script src="/libraries/${file}.js"></script>`).join('')}`;
 
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true }); });
@@ -43,17 +43,21 @@ const shown = (page) => page.locator('.fmme [data-field=body]').waitFor();
 for (const channel of ['sms', 'email']) test(`a message template (${channel})`, () => place(async (page) => {
   await page.evaluate(async ([channel, subject, body]) => {
     window.CommsAPI = { templates: { list: async () => ({ templates: [{ id: 't1', name: 'One', channel, category: '', subject: channel === 'email' ? subject : '', body, active: true }] }), update: async (org, id, payload) => { window.saved.push(payload); return { template: { id, ...payload } }; } } };
-    await window.FirstMateCommsSettings.mount(document.querySelector('#host'), { orgId: 'org', initialView: 'templates' });
+    window.Portal.can = () => true;
+    window.FirstMateCommsSettings.mount(document.querySelector('#host'), { orgId: 'org', section: 'templates', page: 't1' });
   }, [channel, SUBJECT, BODY]);
   await shown(page);
-  await page.fill('[data-template-name]', 'Two'); await page.click('[data-template-save]');
-  let sent = await last(page, 1);
-  assert.equal(sent.name, 'Two'); assert.equal(sent.body, BODY); assert.equal(sent.subject, channel === 'email' ? SUBJECT : '');
-  await write(page, 'body', 'x'); await page.click('[data-template-save]'); sent = await last(page, 2);
-  assert.equal(sent.body, `${BODY}x`); assert.equal(sent.subject, channel === 'email' ? SUBJECT : '');
+  // Everything saves itself; a message nobody touched goes back byte for byte.
+  const name = page.locator('[data-path=name]');
+  await name.fill('Two'); await name.press('Tab');
+  const until = async (check) => { await page.waitForFunction(([key, value]) => window.saved.at(-1)?.[key] === value, check); return page.evaluate(() => window.saved.at(-1)); };
+  let sent = await until(['name', 'Two']);
+  assert.equal(sent.body, BODY); assert.equal(sent.subject, channel === 'email' ? SUBJECT : '');
+  await write(page, 'body', 'x'); sent = await until(['body', `${BODY}x`]);
+  assert.equal(sent.subject, channel === 'email' ? SUBJECT : '');
   // The save did not take the person out of the message.
-  await page.locator('.fmme [data-field=body]').focus(); await page.keyboard.type('y'); await page.click('[data-template-save]');
-  assert.equal((await last(page, 3)).body, `${BODY}xy`);
+  await page.keyboard.type('y');
+  await until(['body', `${BODY}xy`]);
 }));
 
 test('a feedback request: text, email and portal card', () => place(async (page) => {

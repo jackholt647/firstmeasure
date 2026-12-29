@@ -233,6 +233,10 @@ export async function saveResource(orgId:string,kind:string,key:string,data:Json
 
   }, orgId));
 }
+/** Removes a record of the organization's own making (a team); what the carrier holds is disconnected, never removed. */
+export async function removeResource(orgId:string,kind:'phone_group',key:string) {
+  await database().prepare("DELETE FROM customer_voice_resources WHERE organization_id=? AND kind=? AND id=?").run(orgId,kind,key);
+}
 export async function resourceByProvider(kind:string,providerId:string): Promise<(Json & {organization_id:string;id:string;provider_id:string}) | null> {
   const row=object((await database().prepare("SELECT * FROM customer_voice_resources WHERE kind=? AND provider_id=?").get(kind,providerId)));
   return Object.keys(row).length?{organization_id:text(row.organization_id),...parse(row.data_json),id:text(row.id),provider_id:text(row.provider_id)}:null;

@@ -453,6 +453,9 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
     });
   let finalText = loopError ? "" : loopText;
   if (finalText && definition.finishReply) finalText = await definition.finishReply(run, finalText);
+  // A model now and then ends its words with a slip of its own notation ("{tool?}", a bold never closed): never something to read.
+  finalText = finalText.replace(/\s*\{tool\w*\??\}/g, "").trim();
+  if ((finalText.match(/\*\*/g) || []).length % 2) finalText = finalText.replace(/\s*\*\*$/, "");
 
   const failed = loopError !== "" || (reported ? reported.status === "failed" : false);
   let reverted: string[] = [];

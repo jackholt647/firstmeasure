@@ -135,6 +135,8 @@ Timesheets do ([payroll app](payroll-app.md)).
   on screen ends quietly, and tab, panel, surface, app and `before_action` triggers do not play, so no tour or
   onboarding card covers the way or the place pointed at. On arrival it releases quietly: the tabs shown then stay
   unarmed until the person goes to another tab themselves, and play as usual from then on.
+- A docked assistant comes along: an app it opens never closes it, whatever was kept for that app
+  (`showingTheWay` in `platform-assistant.js`).
 - A full-screen assistant docks first, so the person can watch. On a phone the global assistant covers the page,
   so it closes (the conversation is kept) before playing, unless a voice call is on; it opens again to say why when
   the path did not arrive.

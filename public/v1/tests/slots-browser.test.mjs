@@ -331,7 +331,7 @@ test('the new kinds draw and dispatch (filter chips with counts, select, date ra
     assert.equal(await tab.getAttribute('[data-slot-item="display"]', 'aria-expanded'), 'true');
     assert.equal(await tab.locator('.fm-slot-popover-panel[role=dialog] #cols').count(), 1);
     await tab.keyboard.press('Escape');
-    assert.equal(await tab.locator('.fm-slot-popover-panel').count(), 0);
+    await tab.waitForSelector('.fm-slot-popover-panel', { state: 'detached' });
     assert.equal(await tab.evaluate(() => document.activeElement?.dataset.slotItem), 'display');
     assert.deepEqual((await tab.evaluate(() => window.values)).slice(-2), [['display:open'], ['display:closed']]);
     // The source says it changed: its new item joins in place.

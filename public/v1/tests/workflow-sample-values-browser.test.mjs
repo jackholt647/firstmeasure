@@ -66,3 +66,31 @@ test('on a phone the panel is a sheet from the bottom with the page above it',as
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+test('what the assistant adds on another page is what the editor goes to, and one undo takes it back',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ try{
+  const {page,errors}=await open(browser,{width:1200,height:700});
+  await page.evaluate(()=>{
+   const lines=n=>Array.from({length:9},(_,i)=>({item:{kind:'text',label:`Question ${n}.${i}`}}));
+   const W=window.FMWorkflowEditor,def={name:'Test',steps:[W.stepFromLines({id:'one',title:'One',lines:lines(1)}),W.stepFromLines({id:'two',title:'Two',lines:lines(2)})]};
+   window.wf.setDefinition(def);
+  });
+  await page.waitForTimeout(500);
+  await page.evaluate(()=>{
+   // The same script as the server hands it back: its keys in another order, a question more in the middle of page two.
+   const flip=v=>Array.isArray(v)?v.map(flip):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).reverse().map(k=>[k,flip(v[k])])):v;
+   const next=window.wf.getDefinition(),kids=next.steps[1].design.root.children[0].children,at=kids[6],added=window.FMWorkflowEditor.stepFromLines({id:'x',title:'X',lines:[{item:{kind:'text',label:'How many stories?'}}]}).design.root.children[0].children[0];
+   added.frame={...added.frame,x:at.frame.x,y:at.frame.y,w:at.frame.w};const by=added.frame.h+12;
+   kids.slice(6).forEach(n=>{n.frame.y+=by});kids.splice(6,0,added);next.steps[1].design.root.children[0].frame.h+=by;
+   window.wf.setDefinition(flip(next),{source:'agent'});
+  });
+  await page.waitForTimeout(700);
+  assert.equal(await page.evaluate(()=>window.wf.activeStepId()),'two','the page that changed, not one whose keys are in another order');
+  const seen=()=>page.evaluate(()=>{const c=document.querySelector('.fmde-canvas').getBoundingClientRect(),e=[...document.querySelectorAll('.fmde-canvas [data-node-type="widget"]')].find(n=>n.innerText.includes('How many stories?'))?.getBoundingClientRect();return e?e.top>=c.top&&e.bottom<=c.bottom:null;});
+  assert.equal(await seen(),true,'the new question is on screen, all of it');
+  await page.evaluate(()=>window.wf.undo());await page.waitForTimeout(400);
+  assert.equal(await seen(),null,'undone in one');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});

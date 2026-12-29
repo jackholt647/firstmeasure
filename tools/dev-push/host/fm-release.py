@@ -262,6 +262,10 @@ def rolling_possible(service, target):
     if pid in ("", "0"):
         return False
     try:
+        # The worker (firstmeasure_worker.js) has children too, and SIGHUP stops it: only a server.js primary hands over.
+        command = (PROC / pid / "cmdline").read_bytes().split(b"\0")
+        if not any(part.endswith(b"dist/src/server.js") for part in command):
+            return False
         children = (PROC / pid / "task" / pid / "children").read_text().split()
         started = pathlib.Path(os.readlink(PROC / pid / "cwd"))
         running = (started / "dist/src/server.js").read_bytes()

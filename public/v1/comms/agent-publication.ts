@@ -45,7 +45,8 @@ type Definition<I extends z.ZodTypeAny> = {
   input: I; output: z.ZodTypeAny; check?: (input: z.infer<I>) => void;
   execute: (ctx: PlatformAuthContext, input: z.infer<I>, receiptId: string) => Promise<unknown>;
 };
-function publish<I extends z.ZodTypeAny>(def: Definition<I>) {
+/** One action of Communications, run as the signed-in person (settings-publication.ts uses it too). */
+export function publishCommsAction<I extends z.ZodTypeAny>(def: Definition<I>) {
   const effect = def.effect || "write";
   registerAction({
     id: def.id, version: "1", implementation: backendImplementationDigest(), domain: def.domain || "comms", description: def.description,
@@ -59,6 +60,8 @@ function publish<I extends z.ZodTypeAny>(def: Definition<I>) {
     execute: async (ctx, _target, value, execution) => def.execute(person(ctx), def.input.parse(value), execution.receiptId)
   });
 }
+
+const publish = publishCommsAction;
 
 const conversationInput = z.object({
   conversation_id: id.describe("From comms.inbox.list, comms.inbox.search or the conversation on the screen. For a call: the call's id, with kind call."),

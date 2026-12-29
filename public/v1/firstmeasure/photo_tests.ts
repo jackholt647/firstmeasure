@@ -1,4 +1,4 @@
-import { options as benchmarkModels, providerFor, direct } from "./photo_providers.js";
+import { options as benchmarkModels, providerFor, direct, openaiKey } from "./photo_providers.js";
 import { benchmarkReference, benchmarkStatus, startBenchmark } from "./photo_benchmark.js";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
@@ -6,11 +6,14 @@ import sharp from "sharp";
 import { z } from "zod";
 import { env } from "../src/config/env.js";
 import { requestPrincipal } from "../platform/security/principal.js";
+import { anthropicKey } from "./auto_draft.js";
+import { withAiUsage } from "../ai-usage/context.js";
+import { shouldRunFirstMeasureBackgroundProcessor } from "./background_role.js";
 import { safeFetch } from "../platform/security/safe-fetch.js";
 import { requestOpenAIResponse, parseOpenAIJsonOutput } from "../src/openai/responses.js";
 import { openAIUsageCounts } from "../ai-usage/ledger.js";
 import { costOf, priceTable, priceFor } from "../ai-usage/prices.js";
-import { readInternalDocument, saveInternalDocument } from "../internal/storage.js";
+import { deleteInternalDocument, listInternalDocuments, readInternalDocument, saveInternalDocument } from "../internal/storage.js";
 import { readArtifact, readManifest } from "./storage.js";
 import { acquireFirstMeasureLock } from "./locks.js";
 import { FirstMeasureError } from "./errors.js";
@@ -99,7 +102,7 @@ async function ask(run:Run, prompt:string, images:Buffer[], schema:Record<string
     text:{format:{type:"json_schema",name:"photos",strict:true,schema}},
     ...(search?{tools:[{type:"web_search",search_content_types:["image","text"],image_settings:{max_results:16}}],
       include:["web_search_call.results","web_search_call.action.sources"],tool_choice:"required",max_tool_calls:5}:{})
-  },{timeoutMs:150000,usage:{purpose:search?"photo_test.discovery":"photo_test.comparison"}});
+  },{timeoutMs:150000,apiKey:await openaiKey(),usage:{purpose:search?"photo_test.discovery":"photo_test.comparison"}});
   if(!result.ok||!result.json) throw failed("OpenAI request failed ("+result.status+"). Check the dev provider configuration.");
   const output=z.array(z.object({type:z.string(),results:z.unknown().optional(),action:z.unknown().optional()})).parse(result.json.output);
   const searches=output.filter(o=>o.type==="web_search_call").length;
@@ -267,10 +270,20 @@ async function ownedRun(id:string,owner:string){
 }
 
 export function registerPhotos(app:FastifyInstance,houses:()=>Promise<Record<string,unknown>[]>){
+  if(env.dataEnvironment==="development"&&env.openaiApiKey&&!shouldRunFirstMeasureBackgroundProcessor()){
+    let busy=false;
+    const timer=setInterval(()=>{
+      if(busy) return;
+      busy=true;
+      void answerPhotoAsks().catch(error=>app.log.warn({err:error},"photo search asks failed")).finally(()=>{busy=false;});
+    },4000);
+    timer.unref();
+    app.addHook("onClose",async()=>{clearInterval(timer);});
+  }
   app.get("/admin/photo-tests",async(request,reply)=>{
     const owner=await session(request,reply);
     const q=request.query as Record<string,string>;
-    if(q.catalog) return {models:await benchmarkModels(),ready:!!env.openaiApiKey,houses:(await houses()).map(h=>({project:h.project_id,address:h.address}))};
+    if(q.catalog) return {models:await benchmarkModels(),ready:!!await openaiKey(),houses:(await houses()).map(h=>({project:h.project_id,address:h.address}))};
     if(q.reference){
       const project=settings.shape.project.parse(q.project);
       const image=await reference(project,q.reference);
@@ -341,12 +354,14 @@ export function registerPhotos(app:FastifyInstance,houses:()=>Promise<Record<str
 // The model-test worker owns this run. Never borrow a person's private review
 // history. The only pictures retained here are the matches in the starting copy.
 export async function companionPart(project:string,address:string,token:string){
-  if(env.dataEnvironment!=="development" || !env.openaiApiKey || !address.trim())
-    throw failed("Photo Companion needs a dev API key and a property address.");
+  // The worker that runs this may hold no OpenAI key. Claude does the same search with the key the drafts use.
+  const model=await openaiKey()?"gpt-6.1-terra":await anthropicKey()?"claude-sonnet-5-6":"";
+  if(env.dataEnvironment!=="development" || !address.trim()) throw failed("The photo search needs the dev site and a property address.");
+  if(!model) throw failed("The photo search did not run: this server has no key for it.");
   const collection="model_test_photo_receipts",id=hash(project+":"+token);
   const previous=(await readInternalDocument(collection,id))?.data as {calls:Call[]}|undefined;
   const run:Run={id,project,owner:"model-tests",started:Date.now(),stage:"Preparing",done:false,
-    model:"gpt-6.1-terra",limit:20,photos:[],calls:previous?.calls??[],blocked:[]};
+    model,limit:20,photos:[],calls:previous?.calls??[],blocked:[]};
   const images=new Map<string,Buffer>();
   // An interrupted paid fetch must not restart on each worker restart or sibling attempt.
   const checkpoint=async()=>{await saveInternalDocument(collection,id,{data:{calls:run.calls,stage:run.stage}});};
@@ -367,9 +382,80 @@ export async function companionPart(project:string,address:string,token:string){
   }
   const cost=(stage:string)=>run.calls.filter(c=>c.stage===stage).reduce((total,c)=>total+(c.usd??0),0);
   const search=cost("Discovery"),compare=cost("Comparison"),unknown=run.calls.some(c=>c.usd==null)||!run.calls.length;
+  const refused=[...new Set(run.blocked.map(b=>b.replace(/^www\./,"")))].slice(0,6);
   const note=[selected.length+" saved from "+matched.length+" matches in "+run.photos.length+" candidates",
-    "Terra search $"+search.toFixed(4)+" + comparison $"+compare.toFixed(4),
+    (model==="gpt-6.1-terra"?"Terra":"Sonnet")+" search $"+search.toFixed(4)+" + comparison $"+compare.toFixed(4),
+    refused.length?"refused our server: "+refused.join(", "):"",
     unknown?"partial estimate":"",run.error||(run.stage==="Partially reviewed"?run.stage:"")].filter(Boolean).join(" · ");
   return {bytes:Buffer.from(JSON.stringify(selected)),about:{ms:Date.now()-run.started,
     cost_usd:unknown&&!search&&!compare?null:search+compare,note,count:selected.length}};
+}
+
+// The worker may hold no OpenAI key while the web servers do. It then leaves the
+// search for one of them to run and waits. The key itself never moves.
+type Ask={project:string;address:string;token:string;organization:string;status:"asked"|"working"|"done"|"failed";
+  at:number;reason?:string;result?:string;about?:Awaited<ReturnType<typeof companionPart>>["about"]};
+const asks="model_test_photo_asks",SILENT=90000,UNCLAIMED=30000;
+const readAsk=async(id:string)=>(await readInternalDocument(asks,id))?.data as Ask|undefined;
+const saveAsk=(id:string,ask:Ask)=>saveInternalDocument(asks,id,{data:ask},{replace:true});
+
+/** Claims go through one lock, so a search is never run, and paid for, in two places. */
+async function changeAsk(id:string,from:Ask["status"],to:Ask|null){
+  const release=await acquireFirstMeasureLock("photo-ask:"+id,{ttlMs:30000,waitMs:10000});
+  try {
+    if((await readAsk(id))?.status!==from) return false;
+    if(to) await saveAsk(id,to); else await deleteInternalDocument(asks,id);
+    return true;
+  } finally { await release(); }
+}
+
+export async function searchPhotos(project:string,address:string,token:string,organization="",{waitMs=2000,unclaimedMs=UNCLAIMED}={}){
+  if(await openaiKey()||env.dataEnvironment!=="development") return companionPart(project,address,token);
+  const id=hash(project+":"+token);
+  // One left from before this worker restarted goes on where it was.
+  if(!await readAsk(id)) await saveAsk(id,{project,address,token,organization,status:"asked",at:Date.now()});
+  for(;;){
+    const ask=await readAsk(id);
+    if(!ask) throw failed("The photo search was lost. Use Fetch again.");
+    if(ask.status==="done"){
+      await deleteInternalDocument(asks,id);
+      return {bytes:Buffer.from(ask.result??"","base64"),about:ask.about!};
+    }
+    if(ask.status==="failed"){
+      await deleteInternalDocument(asks,id);
+      throw failed(ask.reason||"The photo search failed.");
+    }
+    if(ask.status==="working"&&Date.now()-ask.at>SILENT){
+      await deleteInternalDocument(asks,id);
+      throw failed("The photo search was interrupted. Use Fetch again.");
+    }
+    if(ask.status==="asked"&&Date.now()-ask.at>unclaimedMs&&await changeAsk(id,"asked",null)) return companionPart(project,address,token);
+    await new Promise(go=>setTimeout(go,waitMs));
+  }
+}
+
+/** On a web server with the key: runs the searches that a worker without one asked for. */
+export async function answerPhotoAsks(){
+  for(const doc of await listInternalDocuments(asks)){
+    const ask=doc.data as unknown as Ask;
+    if(ask.status!=="asked"){
+      if(Date.now()-ask.at>3600000) await deleteInternalDocument(asks,hash(ask.project+":"+ask.token));
+      continue;
+    }
+    const id=hash(ask.project+":"+ask.token),working=():Ask=>({...ask,status:"working",at:Date.now()});
+    if(!await changeAsk(id,"asked",working())) continue;
+    let beating=Promise.resolve<unknown>(null);
+    const beat=setInterval(()=>{beating=saveAsk(id,working()).catch(()=>null);},20000);
+    let end:Ask;
+    try {
+      const {bytes,about}=await withAiUsage({organization_id:ask.organization,app:"firstmeasure",purpose:"model_test.companion"},
+        ()=>companionPart(ask.project,ask.address,ask.token));
+      end={...ask,status:"done",at:Date.now(),result:bytes.toString("base64"),about};
+    } catch(error) {
+      end={...ask,status:"failed",at:Date.now(),reason:error instanceof FirstMeasureError?error.message:"The photo search failed."};
+    }
+    clearInterval(beat);
+    await beating;
+    await saveAsk(id,end);
+  }
 }

@@ -20,7 +20,7 @@ function client(){
   return {raw,request};
 }
 async function owner(){const c=client();const suffix=Math.random().toString(36).slice(2);const data=await c.request("POST","/v1/platform/auth/register",{phone: nextTestPhone(), email:`calls-${suffix}@example.test`,password:"correct horse battery staple",name:"Call Owner",company:"Calls Test",organization_id:`calls_${suffix}`});
-  await enableExpandedPlatformFixture(String(data.organization.id),{'comms.voice':true});return {c,orgId:String(data.organization.id)};}
+  await enableExpandedPlatformFixture(String(data.organization.id),{'comms.voice':true,'comms.number_marketing':true});return {c,orgId:String(data.organization.id)};}
 before(async()=>{
   root=await mkdtemp(path.join(os.tmpdir(),"firstmate-phone-settings-"));
   Object.assign(process.env,{NODE_ENV:"test",PLATFORM_HEARTBEAT_DISABLED:"1",WORK_SCHEDULER_DISABLED:"1",CUSTOMER_CALL_WORKER_DISABLED:"1",EMAIL_OUTBOUND_DISABLED:"1",OPENAI_API_KEY:"",COMMUNICATIONS_DELIVERY_MODE:"capture",EMAIL_DELIVERY_MODE:"capture",TELNYX_VOICE_MODE:"disabled",V1_LOG_LEVEL:"error",
@@ -58,6 +58,27 @@ test('line and group configuration validates members, departments, and route loo
  await c.request('PUT',url+'/lines/%2B12065551001',{label:'Ads',revision:0,group_id:'sales',tracking:{enabled:true,source:'Google',campaign:'Roofing'}});
  const {resolveRoute}=await import('../comms/phone/service.js');assert.deepEqual((await resolveRoute(orgId,'+12065551001'))?.members,[state.user_id]);
 });
+test('GP-745: a team is deleted only when nothing sends calls to it, and only by who runs the phones',async()=>{
+ const {c,orgId}=await owner(),url=`/v1/comms/organizations/${orgId}/phone`,state=await c.request('GET',url);
+ await store.saveResource(orgId,'number','+12065551021',{phone_number:'+12065551021',status:'active',branch_id:'default'});
+ await c.request('PUT',url+'/groups/sales',{label:'Sales',user_ids:[state.user_id],routing:{},revision:0});
+ await c.request('PUT',url+'/groups/late',{label:'Late',user_ids:[state.user_id],routing:{unanswered:{kind:'group',id:'sales'}},revision:0});
+ const line=(await c.request('PUT',url+'/lines/%2B12065551021',{label:'Main',revision:0,group_id:'late'})).line;
+ assert.equal((await client().raw('DELETE',url+'/groups/sales')).status,401);
+ const other=await owner();assert.equal((await other.c.raw('DELETE',url+'/groups/sales')).status,403);
+ const byTeam=await c.raw('DELETE',url+'/groups/sales');assert.equal(byTeam.status,409);assert.match(byTeam.body,/Late still sends calls to this team/);
+ const byLine=await c.raw('DELETE',url+'/groups/late');assert.equal(byLine.status,409);assert.match(byLine.body,/Main still sends calls to this team/);
+ await c.request('PUT',url+'/lines/%2B12065551021',{label:'Main',revision:line.revision,group_id:''});
+ await c.request('DELETE',url+'/groups/late');await c.request('DELETE',url+'/groups/sales');
+ assert.deepEqual((await c.request('GET',url)).groups,[]);
+ assert.equal((await c.raw('DELETE',url+'/groups/sales')).status,404);
+});
+test('GP-745: website tracking, tracking numbers and number reputation are off until they are finished',async()=>{
+ const {c,orgId}=await owner(),url=`/v1/comms/organizations/${orgId}/phone`;
+ await enableExpandedPlatformFixture(orgId,{'comms.voice':true,'comms.number_marketing':false});
+ for(const path of ['/tracking','/reputation']){const answer=await c.raw('GET',url+path);assert.equal(answer.status,403,path);assert.match(answer.body,/number_marketing_off/,path);}
+ assert.equal((await c.raw('GET',url)).status,200);
+});
 test('sending windows respect weekends, holidays, missing zones, expiry and DST',async()=>{
  const {scheduleSchema}=await import('../comms/phone/contracts.js');const {nextWindow,deliveryEligibility}=await import('../comms/phone/messaging.js');
  const schedule=scheduleSchema.parse({timezone:'America/Los_Angeles',business_hours:[{day:1,open:'08:00',close:'17:00'}],holidays:['2026-03-09']});
@@ -92,6 +113,8 @@ test('uploaded voicemail greetings validate audio and signed URLs expire',async(
  assert.equal((await c.raw('POST',url+'/greetings',{name:'fake.mp3',file:Buffer.from('not audio').toString('base64')})).status,400);
  const bytes=Buffer.alloc(48);bytes.write('RIFF');bytes.write('WAVE',8);
  const result=await c.request('POST',url+'/greetings',{name:'greeting.wav',file:bytes.toString('base64')});
+ const heard=await c.request('GET',url+'/greetings/'+result.greeting.id);assert.match(heard.url,/^\//);assert.equal((await client().raw('GET',heard.url)).status,200);
+ assert.equal((await c.raw('GET',url+'/greetings/none')).status,404);assert.equal((await client().raw('GET',url+'/greetings/'+result.greeting.id)).status,401);
  const {greetingUrl}=await import('../comms/phone/greetings.js');const link=new URL(greetingUrl(orgId,result.greeting.id),'https://example.test');
  assert.equal((await client().raw('GET',link.pathname+link.search)).status,200);
  link.searchParams.set('expires','1');assert.equal((await client().raw('GET',link.pathname+link.search)).status,403);

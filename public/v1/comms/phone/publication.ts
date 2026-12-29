@@ -8,7 +8,7 @@ import {registerAction} from '../../platform/publication/actions.js';
 import {backendImplementationDigest} from '../../platform/publication/implementation.js';
 import {contentHash} from '../../platform/publication/validation.js';
 import type {AccessPolicy,PublicationContext,TargetRef,JsonSchema} from '../../platform/publication/contracts.js';
-import {assertPhoneAccess,assertManage,savePersonal,saveLine,saveGroup,saveMessaging,saveLead,saveMailbox,authorizeMailbox,trackingReport} from './service.js';
+import {assertPhoneAccess,assertManage,savePersonal,saveLine,saveGroup,deleteGroup,saveMessaging,saveLead,saveMailbox,authorizeMailbox,trackingReport} from './service.js';
 import {personalSchema,lineSchema,groupSchema,messagingPolicySchema,messagingInputSchema,leadInputSchema,mailboxInputSchema} from './contracts.js';
 import {createPortDraft,portDraftSchema} from './porting.js';
 import {projectContext,requireCallAccess} from '../calls/service.js';
@@ -146,6 +146,7 @@ export function registerPhonePublication(){
  ];
  const output=z.object({id:str,revision});
  for(const def of definitions)registerAction({id:`phone-settings.${def.name}`,version:'1',implementation:backendImplementationDigest(),domain:'phone-settings',description:`Update ${def.kind} using the same validation as Phone Settings. Supply the current revision; replacement settings use the documented defaults for omitted fields.`,inputSchema:json(def.schema),outputSchema:json(output),effect:'write',executionKinds:['api','agent','module','work'],idempotency:'required',policy:policy(def.kind,def.kind==='group'),validateInput:input=>{def.schema.parse(input);},execute:async(ctx,target,input)=>{const value=await def.write(ctx,idFor(ctx,target,def.kind),input);return {id:value.id,revision:value.revision};}});
+ registerAction({id:'phone-settings.group.delete',version:'1',implementation:backendImplementationDigest(),domain:'phone-settings',description:'Delete a team that answers calls. Refused while a number, another team or a phone menu still sends calls to it.',inputSchema:json(z.object({}).strict()),outputSchema:json(output),effect:'write',executionKinds:['api','agent','module','work'],idempotency:'required',policy:policy('group'),execute:async(ctx,target)=>deleteGroup(principal(ctx),idFor(ctx,target,'group'))});
  const draft=portDraftSchema.omit({operation_id:true});
  registerAction({id:'phone-settings.port.draft',version:'1',implementation:backendImplementationDigest(),domain:'phone-settings',description:'Create a local porting draft. Does not contact the carrier, transfer a number, submit credentials or incur charges. Continue in Phone Settings for carrier confirmation.',inputSchema:json(draft),outputSchema:json(output),effect:'write',executionKinds:['api','agent','module','work'],idempotency:'required',policy:policy('port'),validateInput:input=>{draft.parse(input);},execute:async(ctx,_target,input,execution)=>{const row=await createPortDraft(principal(ctx),{...input,operation_id:execution.receiptId});return {id:row.id,revision:row.revision};}});
 }

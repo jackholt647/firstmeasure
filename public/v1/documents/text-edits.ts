@@ -20,6 +20,14 @@ export function replaceInBlocks(blocks: JsonObject[], findText: string, replace:
   return { blocks: out, count };
 }
 
+/**
+ * Blanks drawn with underscores are a form to print and fill in by hand. What a job knows prints by itself, and what it
+ * does not is asked once, so an assistant's new words never draw them unless the person wants lines to write on.
+ */
+export function refuseDrawnBlanks(text: unknown, byHand = false) {
+  if (!byHand && /_{4,}/.test(String(text ?? ""))) throw new Error("Never draw blanks with underscores. What FirstMate knows (names, the address, dates, amounts) is a filled-in value: find its {{...}} with document_template_variables_find. What only this document needs is asked when one is made: add it with document_template_set_data and print {{params.<key>}}. A signature is the item doc.signature (document_widget_place). Only when the person asked for lines to write on by hand: by_hand true. Nothing was saved.");
+}
+
 const PARAGRAPH_LOOK = ["style", "level", "style_ref", "list_style", "indent", "line_height", "space_before_pt", "space_after_pt", "first_line_indent_pt", "direction"];
 export const paragraphBlocks = (text: string, like: JsonObject | null) => {
   // Line by line, so a heading over a smaller line stays one; further lines look like the last.
