@@ -1528,7 +1528,11 @@
       .cs-wrap.comms-wide{max-width:none;width:100%;height:100%;min-height:0;margin:0;display:flex;flex-direction:column}
       .cs-wrap.comms-wide .cs-layout,.cs-wrap.comms-wide .cs-main,.cs-wrap.comms-wide .cs-card{flex:1;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
       .cs-wrap.comms-wide .cs-main>.cs-card{padding:0}
-      .cs-wrap.comms-wide #csPaneComms.active{height:100%;min-height:480px}
+      .cs-wrap.comms-wide .cs-main,.cs-wrap.comms-wide .cs-card{display:flex;flex-direction:column}
+      .cs-wrap.comms-wide #csPaneComms.active{flex:1;display:flex;flex-direction:column;min-height:0}
+      #csPaneComms>div{flex:1;min-height:0}
+      .cs-wrap.comms-wide .cs-layout>.fm-settings-autosave-status{display:none}
+      @media(max-width:1100px){.cs-wrap.comms-wide .cs-layout{display:flex;flex-direction:column;gap:0;padding-bottom:0}}
       #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
       .cs-wrap.materials-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
       .cs-wrap.pricebook-wide .cs-main>.cs-card{padding:0;overflow:hidden;display:flex;flex-direction:column}
