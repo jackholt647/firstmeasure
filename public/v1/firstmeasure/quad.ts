@@ -2,6 +2,7 @@ import { sourceSwitch } from "./quad_photo.js";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { workbench } from "./drafting.js";
 import { badRequest, FirstMeasureError, notFound } from "./errors.js";
 import { geodeticToECEF, readProjectGoogle3dManifest, readProjectGoogle3dTile, type Google3dManifest } from "./google3d.js";
 import { resolveBrowserExecutablePath } from "./pdf_runtime.js";
@@ -13,6 +14,8 @@ const angles = [
 ];
 // Concurrent requests for different sides share the same tile reads and browser.
 const pending = new Map<string, Promise<Record<string, Buffer>>>();
+// Each render opens a browser, so two at a time. The others wait their turn, however many; none is turned away.
+const inTurn = workbench(2, 15 * 60_000);
 
 export async function quadImage(projectId: string, image: unknown) {
   if (typeof image !== "string" || (image !== "all" && !angles.some(a => a.name === image))) {
@@ -20,9 +23,8 @@ export async function quadImage(projectId: string, image: unknown) {
   }
   let job = pending.get(projectId);
   if (!job) {
-    if (pending.size >= 2) throw new FirstMeasureError("quad_busy", 503, "Please retry shortly.");
-    job = readProjectGoogle3dManifest(projectId).then(manifest =>
-      renderQuad(manifest, async file => (await readProjectGoogle3dTile(projectId, file)).content)
+    job = readProjectGoogle3dManifest(projectId).then(manifest => inTurn(1, () =>
+      renderQuad(manifest, async file => (await readProjectGoogle3dTile(projectId, file)).content))
     ).finally(() => pending.delete(projectId));
     pending.set(projectId, job);
   }
@@ -34,11 +36,10 @@ type Place = { lat: number; lon: number };
 export async function quadsAt(projectId: string, places: Place[]) {
   const key = `${projectId}@${JSON.stringify(places)}`; let job = pendingPlaces.get(key);
   if (!job) {
-    if (pending.size + pendingPlaces.size >= 2) throw new FirstMeasureError("quad_busy", 503, "Please retry shortly.");
     job = readProjectGoogle3dManifest(projectId).then(async manifest => {
       // Further out there are only coarse pieces of the 3D picture, which look like a building but are not one to measure.
       const { lat, lon, radiusMeters } = manifest.anchor, near = places.map(p => Math.hypot((p.lat - lat) * 110950, (p.lon - lon) * 111320 * Math.cos(lat * Math.PI / 180)) + 15 <= radiusMeters);
-      const some = places.filter((_, i) => near[i]), made = some.length ? await renderPlaces(manifest, async file => (await readProjectGoogle3dTile(projectId, file)).content, some) : [];
+      const some = places.filter((_, i) => near[i]), made = some.length ? await inTurn(1, () => renderPlaces(manifest, async file => (await readProjectGoogle3dTile(projectId, file)).content, some)) : [];
       return near.map(yes => yes ? made.shift() ?? null : null);
     }).finally(() => pendingPlaces.delete(key));
     pendingPlaces.set(key, job);
