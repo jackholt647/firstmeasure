@@ -1542,7 +1542,7 @@
     ".fmde-comment-card:before{content:'';position:absolute;left:-9px;top:16px;width:16px;height:16px;background:var(--fm-surface,#fff);border-left:1px solid color-mix(in srgb,var(--fm-app-text,#111827) 14%,transparent);border-bottom:1px solid color-mix(in srgb,var(--fm-app-text,#111827) 14%,transparent);transform:rotate(45deg)}\n" +
     ".fmde-comment-head{position:relative;display:flex;align-items:center;gap:8px;margin-bottom:7px}\n" +
     ".fmde-comment-avatar{width:27px;height:27px;display:grid;place-items:center;border-radius:50%;background:var(--fmde-accent);color:var(--fmde-on-accent,#fff);font-size:10px;font-weight:800;text-transform:uppercase;flex:none}\n" +
-    ".fmde-comment-who{min-width:0;display:flex;flex-direction:column;font-size:11px;line-height:1.25}.fmde-comment-who strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmde-comment-who time{font-size:9.5px;color:var(--fm-text-4,#80868b)}\n" +
+    ".fmde-comment-who{min-width:0;display:flex;flex-direction:column;font-size:11px;line-height:1.25}.fmde-comment-who strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmde-comment-who time{font-size:9.5px;color:var(--fm-text-3,#667085)}\n" +
     ".fmde-comment-text{position:relative;font-size:12px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}\n" +
     ".fmde-comment-quote{margin:0 0 7px;padding:5px 7px;border-left:2px solid #f9ab00;background:#fff8d8;color:var(--fm-text-3,#5f6368);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n" +
     ".fmde-comment-reply{margin-top:8px;padding-top:8px;border-top:1px solid var(--fm-border,#edf0f3)}.fmde-comment-reply .fmde-comment-head{margin-bottom:4px}.fmde-comment-reply .fmde-comment-avatar{width:22px;height:22px;font-size:8px}\n" +
@@ -1550,14 +1550,14 @@
     ".fmde-comment-draft textarea{display:block;width:100%;min-height:72px;resize:vertical;border:1px solid var(--fm-border-strong,#dadce0);border-radius:8px;padding:8px;font:inherit;font-size:12px;line-height:1.4;outline:none}.fmde-comment-draft textarea:focus{border-color:var(--fmde-accent);box-shadow:0 0 0 2px var(--fmde-accent-soft)}\n" +
     ".fmde-comment-actions{display:flex;justify-content:flex-end;gap:3px;margin-top:5px}\n" +
     ".fmde-suggestion-card{border-color:rgba(124,58,237,.28)}.fmde-suggestion-card:before{border-color:rgba(124,58,237,.28)}.fmde-suggestion-card .fmde-comment-avatar{background:var(--fmde-accent)}\n" +
-    ".fmde-suggestion-change{display:grid;grid-template-columns:auto 1fr;gap:3px 7px;font-size:11px;line-height:1.35}.fmde-suggestion-change b{color:var(--fm-text-4,#80868b)}.fmde-suggestion-before{text-decoration:line-through;color:var(--fm-danger,#b3261e)}.fmde-suggestion-after{color:var(--fm-success,#137333);font-weight:650}\n" +
+    ".fmde-suggestion-change{display:grid;grid-template-columns:auto 1fr;gap:3px 7px;font-size:11px;line-height:1.35}.fmde-suggestion-change b{color:var(--fm-text-3,#667085)}.fmde-suggestion-before{text-decoration:line-through;color:var(--fm-danger,#b3261e)}.fmde-suggestion-after{color:var(--fm-success,#137333);font-weight:650}\n" +
     ".fmde-comment-actions [data-accept-suggestion]{background:var(--fmde-accent);color:#fff}.fmde-comment-actions [data-reject-suggestion]{color:var(--fm-text-3,#5f6368)}\n";
 
   const EDITOR_CSS_V8 = "\n/* ---------- v8: familiar document menubar ---------- */\n" +
     ".fmde-menubar{display:none;align-items:center;gap:1px;flex:0 0 34px;padding:2px 8px;background:var(--fmde-panel);border-bottom:1px solid var(--fmde-border-soft);z-index:32;overflow:hidden}\n" +
     ".fmde-mode-doc .fmde-menubar{display:flex}.fmde-menu-search-btn,.fmde-menubar-btn{height:28px;border:0;border-radius:6px;background:transparent;color:var(--fmde-text);font:inherit;cursor:pointer;white-space:nowrap}.fmde-menubar-btn{padding:0 9px;font-weight:550}.fmde-menubar-btn:hover,.fmde-menubar-btn.active{background:color-mix(in srgb,var(--fm-app-text,#111827) 7%,transparent)}\n" +
     ".fmde-menu-search-btn{display:flex;align-items:center;gap:7px;width:106px;padding:0 10px;margin-right:4px;background:color-mix(in srgb,var(--fm-app-text,#111827) 4.5%,transparent);color:var(--fmde-muted);text-align:left}.fmde-menu-search-btn svg{width:15px;height:15px}\n" +
-    ".fmde-menu-item{min-height:34px}.fmde-menu-shortcut{margin-left:28px;color:var(--fm-text-4,#9aa0a6);font-weight:600;white-space:nowrap}.fmde-menu-arrow{margin-left:12px;color:var(--fm-text-4,#9aa0a6)}.fmde-menu-heading{padding:7px 10px 4px;color:var(--fm-text-3,#6b7280);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}\n" +
+    ".fmde-menu-item{min-height:34px}.fmde-menu-shortcut{margin-left:28px;color:var(--fm-text-3,#667085);font-weight:600;white-space:nowrap}.fmde-menu-arrow{margin-left:12px;color:var(--fm-text-3,#667085)}.fmde-menu-heading{padding:7px 10px 4px;color:var(--fm-text-3,#6b7280);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}\n" +
     ".fmde-object-layout{position:absolute;right:calc(-1px * var(--fmde-px,1));top:calc(-34px * var(--fmde-px,1));display:flex;gap:calc(2px * var(--fmde-px,1));padding:calc(3px * var(--fmde-px,1));border:calc(1px * var(--fmde-px,1)) solid var(--fm-border-strong,#d7dce3);border-radius:calc(7px * var(--fmde-px,1));background:var(--fm-surface,#fff);box-shadow:0 calc(4px * var(--fmde-px,1)) calc(14px * var(--fmde-px,1)) rgba(15,23,42,.16);pointer-events:auto;transform:none}.fmde-object-layout button{width:calc(25px * var(--fmde-px,1));height:calc(24px * var(--fmde-px,1));padding:0;border:0;border-radius:calc(5px * var(--fmde-px,1));background:transparent;color:var(--fm-text-3,#667085);font-size:calc(12px * var(--fmde-px,1));cursor:pointer}.fmde-object-layout button:hover,.fmde-object-layout button.active{background:var(--fmde-accent-soft);color:var(--fmde-accent)}\n" +
     ".fmde-mode-doc .fmdoc-page-content,.fmde-mode-doc [data-chain],.fmde-mode-doc .fmdoc-text:has(>.fmdoc-widget,>.fmdoc-block>.fmdoc-widget){overflow:visible!important}\n" +
     ".fmde-mode-doc [data-fmde-doc-placeholder]{cursor:text;outline:1px dashed rgba(95,99,104,.16);outline-offset:2px}.fmde-mode-doc [data-fmde-doc-placeholder]:hover{outline-color:rgba(26,115,232,.42);background:rgba(26,115,232,.018)}.fmde-doc-add-page{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;padding:0;border:1px solid var(--fm-border-strong,#cfd5dd);border-radius:50%;background:var(--fm-surface,#fff);color:var(--fm-text-3,#5f6368);box-shadow:0 2px 7px rgba(15,23,42,.12);cursor:pointer}.fmde-doc-add-page:hover,.fmde-doc-add-page:focus-visible{border-color:var(--fmde-accent);background:var(--fmde-accent-soft);color:var(--fmde-accent);outline:none}.fmde-doc-add-page svg{width:16px;height:16px}\n" +
@@ -1584,12 +1584,12 @@
     ".fmde-specialchar-list{max-height:52vh;overflow:auto;padding-right:4px}.fmde-specialchar-section h3{margin:12px 0 6px;color:var(--fm-text-3,#5f6368);font-size:11px;text-transform:uppercase;letter-spacing:.06em}.fmde-specialchar-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px}.fmde-specialchar{display:grid;place-items:center;height:40px;border:1px solid var(--fm-border,#e5e7eb);border-radius:8px;background:var(--fm-surface,#fff);font-size:18px;cursor:pointer}.fmde-specialchar:hover{border-color:var(--fmde-accent);background:var(--fmde-accent-soft)}\n" +
     ".fmde-suggest-quote{margin:0 0 12px;padding:8px 12px;border-left:3px solid var(--fmde-accent,#d93025);background:var(--fm-surface-2,#f8f9fa);border-radius:0 8px 8px 0;color:var(--fm-text-2,#3c4043);font-size:13px;white-space:pre-wrap}.fmde-dialog textarea{border:1px solid var(--fm-border-strong,#dadce0);border-radius:7px;padding:8px 9px;font:inherit;resize:vertical;min-height:64px}\n" +
     "::highlight(fmde-find){background:#fde293;color:inherit}::highlight(fmde-find-active){background:#f8a212;color:#111}\n" +
-    ".fmde-outline-panel{position:absolute;top:8px;left:16px;bottom:16px;z-index:45;display:flex;flex-direction:column;gap:2px;width:min(240px,60vw);padding:8px;border:1px solid var(--fmde-border,#dadce0);border-radius:12px;background:var(--fm-surface,#fff);box-shadow:0 10px 30px rgba(15,23,42,.18);overflow:auto}.fmde-outline-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 6px;font-size:12px;font-weight:750;color:var(--fm-text-2,#3c4043)}.fmde-outline-item{display:block;width:100%;padding:5px 8px;border:0;border-radius:7px;background:transparent;color:var(--fm-text-2,#3c4043);font:inherit;font-size:12px;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmde-outline-item:hover{background:var(--fm-surface-3,#f1f3f4)}.fmde-outline-empty{padding:8px;color:var(--fm-text-4,#80868b);font-size:11px}.fmde-outline-toggle{display:none;position:absolute;top:12px;left:12px;z-index:46;width:30px;height:30px;padding:0;border:1px solid var(--fmde-border,#dadce0);border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text-3,#5f6368);box-shadow:0 2px 8px rgba(15,23,42,.14);place-items:center;cursor:pointer}.fmde-mode-doc .fmde-outline-toggle{display:grid}.fmde-mode-doc .fmde-outline-toggle.active{display:none}.fmde-outline-toggle:hover{background:var(--fmde-accent-soft,color-mix(in srgb, var(--fmde-accent) 10%, transparent));color:var(--fmde-accent,#d93025);border-color:color-mix(in srgb,var(--fmde-accent,#d93025) 38%,#dadce0)}.fmde-outline-toggle svg{width:15px;height:15px}\n" +
+    ".fmde-outline-panel{position:absolute;top:8px;left:16px;bottom:16px;z-index:45;display:flex;flex-direction:column;gap:2px;width:min(240px,60vw);padding:8px;border:1px solid var(--fmde-border,#dadce0);border-radius:12px;background:var(--fm-surface,#fff);box-shadow:0 10px 30px rgba(15,23,42,.18);overflow:auto}.fmde-outline-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 6px;font-size:12px;font-weight:750;color:var(--fm-text-2,#3c4043)}.fmde-outline-item{display:block;width:100%;padding:5px 8px;border:0;border-radius:7px;background:transparent;color:var(--fm-text-2,#3c4043);font:inherit;font-size:12px;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmde-outline-item:hover{background:var(--fm-surface-3,#f1f3f4)}.fmde-outline-empty{padding:8px;color:var(--fm-text-3,#667085);font-size:11px}.fmde-outline-toggle{display:none;position:absolute;top:12px;left:12px;z-index:46;width:30px;height:30px;padding:0;border:1px solid var(--fmde-border,#dadce0);border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text-3,#5f6368);box-shadow:0 2px 8px rgba(15,23,42,.14);place-items:center;cursor:pointer}.fmde-mode-doc .fmde-outline-toggle{display:grid}.fmde-mode-doc .fmde-outline-toggle.active{display:none}.fmde-outline-toggle:hover{background:var(--fmde-accent-soft,color-mix(in srgb, var(--fmde-accent) 10%, transparent));color:var(--fmde-accent,#d93025);border-color:color-mix(in srgb,var(--fmde-accent,#d93025) 38%,#dadce0)}.fmde-outline-toggle svg{width:15px;height:15px}\n" +
     ".fmde-border-sides{display:flex;gap:14px;flex-wrap:wrap}\n" +
     ".fmde-cell-edit{cursor:text}.fmde-cell-edit:focus{outline:2px solid var(--fmde-accent,#d93025);outline-offset:-2px}.fmde-cell-edit{white-space:pre-wrap}\n" +
     ".fmde-table-chip{position:absolute;z-index:60;display:flex;flex-wrap:wrap;gap:2px;max-width:calc(100% - 24px);padding:4px;border:1px solid var(--fmde-border,#dadce0);border-radius:10px;background:var(--fm-surface,#fff);box-shadow:0 8px 24px rgba(15,23,42,.2)}.fmde-table-chip .fmde-btn{height:26px;padding:0 8px;font-size:11px}\n" +
     ".fmde-col-resize, .fmde-col-resize td, .fmde-col-resize th{cursor:col-resize!important}\n" +
-    ".fmde-footnote-del{flex:none;width:16px;height:16px;margin-left:4px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--fm-text-4,#9aa0a6);font-size:12px;line-height:1;cursor:pointer}.fmde-footnote-del:hover{background:var(--fm-danger-soft,#fce8e6);color:var(--fm-danger,#c5221f)}.fmdoc-footnote-text:focus{outline:1px solid var(--fmde-accent,#d93025);outline-offset:1px;border-radius:2px}\n" +
+    ".fmde-footnote-del{flex:none;width:16px;height:16px;margin-left:4px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--fm-text-3,#667085);font-size:12px;line-height:1;cursor:pointer}.fmde-footnote-del:hover{background:var(--fm-danger-soft,#fce8e6);color:var(--fm-danger,#c5221f)}.fmdoc-footnote-text:focus{outline:1px solid var(--fmde-accent,#d93025);outline-offset:1px;border-radius:2px}\n" +
     ".fmde-header-chip{position:absolute;z-index:60;display:flex;gap:14px;padding:6px 10px;border:1px solid var(--fmde-border,#dadce0);border-radius:10px;background:var(--fm-surface,#fff);box-shadow:0 8px 24px rgba(15,23,42,.2);font-size:12px}\n" +
     "::highlight(fmde-spell){background:var(--fm-danger-soft,#fce8e6)}::highlight(fmde-grammar){background:color-mix(in srgb, var(--fmde-accent) 10%, transparent)}\n" +
     ".fmde-version-tools{display:flex;gap:8px;margin-bottom:12px}.fmde-version-tools input{flex:1;height:32px;border:1px solid var(--fm-border-strong,#dadce0);border-radius:7px;padding:0 9px;font:inherit}.fmde-version-list{max-height:46vh;overflow:auto;display:grid;gap:6px}.fmde-version-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--fm-border,#eef1f5);border-radius:9px}.fmde-version-meta{display:grid}.fmde-version-meta b{font-size:12px}.fmde-version-meta span{color:var(--fm-text-3,#6b7280);font-size:11px}.fmde-version-actions{display:flex;gap:4px}.fmde-version-actions .fmde-btn{height:26px;padding:0 9px;font-size:11px;background:var(--fmde-accent-soft,color-mix(in srgb, var(--fmde-accent) 10%, transparent))}\n" +
@@ -1651,6 +1651,11 @@
     ".fmde-field[hidden]{display:none}\n" +
     ".fmde-profile-website .fmde-grid2 .fmde-field{display:flex;flex-direction:column;align-items:stretch;gap:4px}.fmde-profile-website .fmde-grid2 .fmde-field-label{width:auto;max-width:none;flex:none}\n" +
     ".fmde-shell-open .fmde-insp-tabs{padding:8px 8px 0;border-bottom:1px solid var(--fmde-open-line)}\n" +
+    // In the open layout a panel's groups are its rows under a plain heading: no box in the box, no capitals.
+    ".fmde-shell-open .fmde-section-title,.fmde-shell-open .fmde-widget-group>.fmde-section-title{font-size:12.5px;font-weight:650;letter-spacing:0;text-transform:none;color:var(--fm-text-2,#344054);background:none}\n" +
+    ".fmde-shell-open :is(.fmde-section-collapsible,.fmde-widget-group,.fmde-widget-controls){border:0;border-radius:0;background:none;box-shadow:none}.fmde-shell-open .fmde-widget-controls{padding:0 2px 6px}.fmde-shell-open .fmde-insp-inspect>.fmde-section+.fmde-section-collapsible,.fmde-shell-open .fmde-section-collapsible+.fmde-section-collapsible{border-top:1px solid var(--fmde-border-soft)}\n" +
+    ".fmde-shell-open :is(.fmde-section-collapsible,.fmde-widget-group)>.fmde-section-title{padding:11px 4px}.fmde-shell-open :is(.fmde-section-collapsible,.fmde-widget-group)>.fmde-section-body{padding:0 4px 12px}.fmde-shell-open .fmde-widget-controls-head .fmde-widget-ref{display:none}\n" +
+    ".fmde-shell-open .fmde-inspector-head{font-size:15px;font-weight:650}\n" +
     // Without host panels Inspect is the whole card: it scrolls when what it shows is taller than the room (GP-713).
     ".fmde-shell-open.fmde-mode-visual:not(.fmde-has-panels):not(.fmde-insp-collapsed) .fmde-inspector{display:flex;flex-direction:column;padding:0}.fmde-shell-open.fmde-mode-visual:not(.fmde-has-panels) .fmde-insp-inspect{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 10px}\n" +
     // panel: "selection": its X, at the card's top right over what scrolls.
@@ -2200,12 +2205,14 @@
       dom.inspector.appendChild(dom.inspTabs);
       dom.inspector.appendChild(dom.inspBody);
       dom.inspector.appendChild(dom.inspPanels);
-      if (panelOnSelection) {
-        // The panel opens from an element; its X is the only way to close it by hand.
+      if (panelClosed && !trayOn) {
+        // Closed until it is asked for: it has its own X, as every tray has.
         dom.inspector.classList.add("fmde-insp-closable");
         dom.inspClose = el("button", { type: "button", class: "fmde-insp-close", title: (globalThis.PlatformLanguage?.text("doc-editor","m_3742924668fb10","Close") ?? "Close"), "aria-label": (globalThis.PlatformLanguage?.text("doc-editor","m_3742924668fb10","Close") ?? "Close"), html: iconSvg("x") });
         dom.inspClose.addEventListener("click", function () { setSideCollapsed("inspector", true, { temporary: true }); });
         dom.inspector.appendChild(dom.inspClose);
+      }
+      if (panelOnSelection) {
         // Clicking the element that is already selected opens it again.
         dom.canvas.addEventListener("click", function (ev) {
           if (!state.inspectorCollapsed || state.mode !== "visual" || !state.selection.length) return;
@@ -2686,7 +2693,11 @@
         dom.toolbar.appendChild(dom.openTools);
       }
       const panelGroup = el("div", { class: "fmde-tb-group fmde-open-panel" });
-      dom.openPanelBtn = iconBtn("sidepanel", (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel"), function () { setSideCollapsed("inspector", !state.inspectorCollapsed, { temporary: state.openSize !== "wide" }); });
+      dom.openPanelBtn = iconBtn("sidepanel", (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel"), function () {
+        const home = aloneOpen() && state.sidePanels.find(function (panel) { return !panel.alone; });
+        if (state.inspectorCollapsed && home) { state.activeInspTab = String(home.id); renderInspector(); }
+        setSideCollapsed("inspector", !state.inspectorCollapsed, { temporary: state.openSize !== "wide" });
+      });
       dom.openPanelBtn.classList.add("fmde-open-panel-btn");
       // The host's word for the panel, beside its icon while the row has room.
       if (shell.panelLabel) dom.openPanelBtn.appendChild(el("span", { class: "fmde-open-panel-label", text: shell.panelLabel }));
@@ -3174,6 +3185,7 @@
       // static/print-true by default.
       const livePreview = state.mode === "preview" && opts.interactivePreview === true;
       widgetContext.authoring = !livePreview;
+      widgetContext.showing = state.mode === "preview";
       const renderOpts = {
         document: displayDoc,
         theme: currentTheme(),
@@ -5127,8 +5139,9 @@
       if (next.length) state.selectedPageId = null;
       // Selecting something on the canvas pulls the tabbed tray back to
       // Inspect so the node's controls are what the user sees.
-      if (changed && next.length && state.sidePanels.length && state.mode === "visual" && state.activeInspTab !== "inspect" && opts.keepSidePanelOnSelect !== true) {
-        state.activeInspTab = "inspect";
+      if (changed && next.length && state.sidePanels.length && state.mode === "visual" && state.activeInspTab !== "inspect" && (opts.keepSidePanelOnSelect !== true || aloneOpen())) {
+        const kept = opts.keepSidePanelOnSelect === true && state.sidePanels.find(function (panel) { return !panel.alone; });
+        state.activeInspTab = kept ? String(kept.id) : "inspect";
       }
       const selectedInfo = next.length === 1 ? state.nodeIndex.get(next[0]) : null;
       const selectedWidget = !!(selectedInfo && selectedInfo.node && selectedInfo.node.type === "widget");
@@ -17108,8 +17121,15 @@
     // exists in visual mode. Preview deliberately exposes only the Agent so
     // the canvas stays presentation-faithful while conversational edits remain
     // available; setup/definition/other host panels stay hidden there.
+    /** A panel that is opened from a menu (`alone`) is the whole tray while it is open, and never a tab beside the others. */
+    function aloneOpen() {
+      return state.mode === "visual" ? state.sidePanels.find(function (panel) { return panel.alone && String(panel.id) === state.activeInspTab; }) || null : null;
+    }
+
     function inspectorTabs() {
       const tabs = [];
+      const alone = aloneOpen();
+      if (alone) return [{ id: String(alone.id), label: alone.label || alone.id, panel: alone }];
       if (state.mode === "visual" && state.profile !== "fill" && state.profile !== "inline") {
         tabs.push({ id: "inspect", label: opts.inspectTabLabel || "Inspect", panel: null });
       }
@@ -17117,7 +17137,9 @@
       if (tableId) tabs.push({ id: "table", label: (globalThis.PlatformLanguage?.text("doc-editor","m_82b1d793f02583","Table") ?? "Table"), panel: null, tableId: tableId });
       for (const panel of state.sidePanels) {
         if (state.mode === "preview" && String(panel.id) !== "agent") continue;
-        tabs.push({ id: String(panel.id), label: panel.label || panel.id, panel: panel });
+        if (panel.alone) continue;
+        const tab = { id: String(panel.id), label: panel.label || panel.id, panel: panel };
+        if (panel.first) tabs.unshift(tab); else tabs.push(tab);
       }
       return tabs;
     }
@@ -17372,7 +17394,8 @@
       const inTray = !!(trayOptions && trayOptions.tray);
       const head = sectionBox(null);
       const nameInput = textInputField(node.name || "", function (v) { nodeSet(nodeId, "name", v, "rename"); }, { placeholder: nodeDisplayName(node) });
-      head.body.appendChild(el("div", { class: "fmde-inspector-head" },
+      // A widget's settings are headed with its own name; "Widget" under it says nothing more.
+      if (node.type !== "widget" || inTray) head.body.appendChild(el("div", { class: "fmde-inspector-head" },
         el("span", { class: "fmde-inspector-type", html: iconSvg(nodeTypeIcon(node)) }),
         el("span", { text: plainWords() && node.type === "frame"
           ? (info.parentId === state.doc.root.id ? (globalThis.PlatformLanguage?.text("doc-editor","type_section","Section") ?? "Section") : (globalThis.PlatformLanguage?.text("doc-editor","type_box","Box") ?? "Box"))
@@ -17804,7 +17827,7 @@
         seg.appendChild(fixedBtn);
         docBox.body.appendChild(fieldRow("Page width", seg));
         if (!isFill) {
-          docBox.body.appendChild(el("div", { class: "fmde-width-hint", text: Math.round(dims().w_pt * (96 / 72)) + " px — drag the page's side handles to resize" }));
+          docBox.body.appendChild(el("div", { class: "fmde-width-hint", text: Math.round(dims().w_pt * (96 / 72)) + " px" }));
         }
       } else {
         docBox.body.appendChild(fieldRow("Paper", selectField(typeof paper.size === "string" ? paper.size : "letter", [

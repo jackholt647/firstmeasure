@@ -83,8 +83,13 @@
 .fmve-kind-workflow .fmwfe-field-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.fmve-kind-workflow .fmwfe-field-grid .fmwe-ch-el{aspect-ratio:auto;min-height:78px;padding:9px 6px 8px;cursor:grab}.fmve-kind-workflow .fmwfe-field-grid .fmwe-ch-widget-icon,.fmve-kind-workflow .fmwfe-field-grid .fmwe-ch-widget-icon>i{height:26px;line-height:26px;font-size:19px;flex-basis:26px;text-align:center}.fmve-kind-workflow .fmwfe-field-grid .fmwe-ch-widget-name{font-size:11px;font-weight:600;line-height:1.2}.fmve-kind-workflow .fmwfe-field-grid .fmwe-ch-el:disabled{filter:grayscale(1);opacity:.45;cursor:not-allowed}
 .fmwfe-field-group[hidden],.fmwfe-section-card[hidden]{display:none}
 .fmwe-drag-ghost.fmwfe-field-drag-ghost{width:360px;max-width:min(360px,calc(100vw - 28px));padding:0;border:0;border-radius:10px;background:transparent;white-space:normal;overflow:visible;box-shadow:0 16px 38px rgba(15,23,42,.24)}.fmwfe-field-drag-preview{box-sizing:border-box;width:100%;min-height:76px;padding:11px 12px;border:1px solid #cfd6e1;border-radius:10px;background:#fff;display:flex;flex-direction:column;gap:7px;color:#344054}.fmwfe-field-drag-preview strong{font-size:11px}.fmwfe-field-drag-control{min-height:34px;border:1px solid #d0d5dd;border-radius:7px;background:#f9fafb;display:flex;align-items:center;padding:7px 9px;color:#98a2b3;font-size:9px}.fmwfe-field-drag-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.fmwfe-field-drag-options span{min-height:31px;border:1px solid #d6dce5;border-radius:7px;display:grid;place-items:center;background:#fff;color:#667085;font-size:8px;font-weight:800}
-.fmwfe-flow{display:flex;flex-direction:column;min-height:100%;color:#344054}.fmwfe-flow-head{padding:12px;border-bottom:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between}.fmwfe-flow-head strong{font-size:12px}.fmwfe-flow-head span{display:block;margin-top:2px;font-size:9px;color:#98a2b3;font-weight:700}.fmwfe-tree{padding:8px;border-bottom:1px solid #eaecf0;display:flex;flex-direction:column;gap:2px;max-height:45vh;overflow:auto}.fmwfe-tree button{width:100%;border:0;border-radius:7px;background:transparent;padding:6px 7px;display:flex;align-items:center;gap:7px;color:#475467;font:inherit;font-size:10px;font-weight:800;text-align:left;cursor:pointer;min-width:0}.fmwfe-tree button:hover,.fmwfe-tree button.active{background:color-mix(in srgb,var(--fm-primary,#2563eb) 8%,#fff);color:var(--fm-primary,#2563eb)}.fmwfe-tree button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmwfe-tree button b{margin-left:auto;padding:2px 4px;border-radius:4px;background:#fef0c7;color:#93370d;font-size:7px}.fmwfe-tree .section{margin-left:11px;border-left:1px solid #d0d5dd;padding-left:4px}.fmwfe-tree .field{margin-left:14px;font-weight:700}.fmwfe-tree .field small{margin-left:auto;color:#98a2b3;font-size:7.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:76px}
-.fmwfe-inspector{padding:12px;display:flex;flex-direction:column;gap:11px}.fmwfe-inspector h4{margin:0;font-size:12px;color:#101828}.fmwfe-inspector-group{padding:10px;border:1px solid #eaecf0;border-radius:9px;background:#fff;display:flex;flex-direction:column;gap:9px}.fmwfe-inspector-group>strong{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#667085}.fmwfe-inspector label{display:flex;flex-direction:column;gap:4px}.fmwfe-inspector label>span{font-size:8px;text-transform:uppercase;letter-spacing:.05em;color:#8a92ab;font-weight:900}.fmwfe-inspector :is(input,select,textarea){width:100%;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:7px;background:#fff;padding:7px 8px;color:#344054;font:inherit;font-size:10px}.fmwfe-inspector textarea{min-height:70px;resize:vertical}.fmwfe-inspector .check{flex-direction:row;align-items:center}.fmwfe-inspector .check input{width:auto}.fmwfe-choice-list{display:flex;flex-direction:column;gap:7px}.fmwfe-choice-row{display:grid;grid-template-columns:1fr 30px;gap:6px;padding:8px;border:1px solid #e4e7ec;border-radius:8px;background:#f9fafb}.fmwfe-choice-row label{grid-column:1}.fmwfe-choice-row label+label{margin-top:2px}.fmwfe-choice-row button{grid-column:2;grid-row:1 / span 2;width:30px;border:0;border-radius:6px;background:transparent;color:#98a2b3;cursor:pointer}.fmwfe-choice-row button:hover{background:#fee4e2;color:#b42318}.fmwfe-add-choice{width:100%;min-height:31px;border:1px dashed #b8c0cc;border-radius:7px;background:#fff;color:var(--fm-primary,#2563eb);font:inherit;font-size:9px;font-weight:850;cursor:pointer}.fmwfe-muted{padding:12px;color:#98a2b3;font-size:10px;line-height:1.45}
+.fmwfe-inspector{padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;color:var(--fm-text-2,#344054);overflow-y:auto;overscroll-behavior:contain}
+.fmwfe-inspector>header{display:flex;align-items:center;gap:10px;min-height:32px;margin-bottom:2px;padding-right:32px;font-size:15px;font-weight:650;color:var(--fm-app-text,#101828)}.fmwfe-inspector>header i{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;background:var(--primary-soft,color-mix(in srgb,var(--primary,#2563eb) 12%,transparent));color:var(--primary-readable,var(--primary,#2563eb));font-size:12.5px}
+.fmwfe-inspector .fmwfe-fa-row>span{color:var(--fm-text-3,#667085)}
+.fmwfe-inspector :is(input,select,textarea),.fmwfe-when :is(input,select){width:100%;min-width:0;min-height:36px;box-sizing:border-box;border:1px solid var(--fm-border,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);padding:7px 10px;color:var(--fm-app-text,#101828);font:inherit;font-size:13px}.fmwfe-inspector textarea{min-height:64px;resize:vertical}
+.fmwfe-inspector :is(input,select,textarea):focus-visible{outline:2px solid var(--primary-readable,#2563eb);outline-offset:1px}
+.fmwfe-seg{display:flex;padding:3px;border-radius:10px;background:var(--fm-surface-3,#f2f4f7)}.fmwfe-seg button{flex:1;min-width:0;min-height:30px;border:0;border-radius:8px;background:transparent;color:var(--fm-text-2,#475467);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;transition:background .16s,color .16s,box-shadow .16s}.fmwfe-seg button[aria-pressed=true]{background:var(--fm-surface,#fff);color:var(--primary-readable,#2563eb);box-shadow:0 1px 2px rgba(16,24,40,.12)}
+.fmwfe-when{display:flex;flex-direction:column;gap:7px}.fmwfe-when>div{display:grid;grid-template-columns:1fr 1fr;gap:7px}.fmwfe-when>div[data-single]{grid-template-columns:1fr}
 .fmve-kind-workflow .fmde-widget-controls-field-settings{padding:12px}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body{gap:11px}.fmve-kind-workflow .fmde-widget-controls-field-settings .fmde-widget-controls-head{padding-bottom:9px;border-bottom:1px solid #eaecf0}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body>.fmde-field:not(.fmde-field-stack){align-items:flex-start}.fmve-kind-workflow .fmde-widget-controls-field-settings>.fmde-section-body>.fmde-field:not(.fmde-field-stack)>.fmde-field-label{flex-basis:92px;padding-top:6px}.fmve-kind-workflow .fmde-insp-tabs{overflow-x:auto;scrollbar-width:none}.fmve-kind-workflow .fmde-insp-tabs>*{flex:0 0 auto;white-space:nowrap;padding-inline:5px;font-size:12px}.fmve-kind-workflow .fmde-insp-tabs{gap:0}.fmve-kind-workflow .fmde-widget-controls-field-settings .fmde-list-object{background:#f9fafb}
 .fmwfe-preview-nav{flex:none;margin:8px auto 0;padding:5px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);box-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.08);display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:100%;box-sizing:border-box}.fmwfe-preview-nav[hidden]{display:none}.fmwfe-preview-nav button{min-height:34px;border:1px solid transparent;border-radius:10px;background:transparent;padding:0 13px;color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:7px;cursor:pointer}.fmwfe-preview-nav button:hover:not([disabled]){background:var(--fm-hover,#f2f4f7)}.fmwfe-preview-nav button.primary,.fmwfe-preview-nav button.primary:hover:not([disabled]){background:var(--primary,#1570ef);color:var(--on-primary,#fff)}.fmwfe-preview-nav button:disabled{opacity:.4;cursor:not-allowed}.fmwfe-preview-nav span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--fm-text-2,#475467);font-weight:650}
 /* The selected field's own controls: a small bar at the field that opens into its settings (GP-738). */
@@ -906,7 +911,7 @@
 
     function fieldCardHtml(cfg, node) {
       if (cardView === 'condition') {
-        return rowHtml((globalThis.PlatformLanguage?.htmlText("doc-workflow","m_386f0bf7477d03","Show when") ?? "Show when"), `<input data-fmwfe-set="when" value="${esc(firstText(cfg.when))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_e3158515ef4f1b","{{ params.answer == 'yes' }}") ?? "{{ params.answer == 'yes' }}")}">`)
+        return whenRowHtml(cfg.when)
           + rowHtml((globalThis.PlatformLanguage?.htmlText("doc-workflow","m_db0640bcb0df97","Entrance") ?? "Entrance"), `<select data-fmwfe-set="transition">${optionsHtml(TRANSITIONS, firstText(cfg.transition, 'fade'))}</select>`);
       }
       const choice = FIELD_PRESENTATIONS.has(cfg.kind);
@@ -965,6 +970,7 @@
         input.addEventListener('input', () => { pending = run; clearTimeout(timer); timer = setTimeout(commit, 350); });
         input.addEventListener('change', () => { pending = run; commit(); });
       };
+      wireWhen(body, (value) => set('when', value));
       body.querySelectorAll('[data-fmwfe-set]').forEach((input) => {
         const key = input.dataset.fmwfeSet;
         if (input.type === 'checkbox') input.addEventListener('change', () => { commit(); set(key, input.checked); });
@@ -1057,116 +1063,98 @@
       emitDefinition({ source });
     }
 
-    function choiceRowsHtml(options) {
-      return arrayValue(options).map((raw, index) => {
-        const option = objectValue(raw);
-        return `<div class="fmwfe-choice-row" data-fmwfe-choice="${String(index)}">
-          <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_9fd79f4276d659","Label") ?? "Label")}</span><input data-fmwfe-choice-label value="${String(esc(firstText(option.label, option.value, `Option ${index + 1}`)))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_25e13201551ca4","Choice label") ?? "Choice label")}"></label>
-          <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_bdbba2cffe168c","Output value") ?? "Output value")}</span><input data-fmwfe-choice-value value="${String(esc(firstText(option.value)))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_5264d36c59e39d","choice_value") ?? "choice_value")}"></label>
-          <button type="button" data-fmwfe-choice-remove title="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_ed53c026108fd8","Remove choice") ?? "Remove choice")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_ed53c026108fd8","Remove choice") ?? "Remove choice")}"><i class="fas fa-trash"></i></button>
-        </div>`;
-      }).join('');
+    // ── When something shows, in words: which answer, how it compares, with what ──
+    const SHOWN = () => word('shown', 'Shown');
+    const whenRule = (source) => cleanText(source) ? global.FMWorkflowGraph?.ruleOfExpression(source) || null : null;
+    /** The answers a condition can be about; what it is about already is always one of them. */
+    function whenAnswers(rule) {
+      // What is being edited is not asked about itself.
+      const node = selectedEntity()?.node, own = cleanText(objectValue(objectValue(objectValue(node).props).config).writes).replace(/^params\./, '');
+      const list = (global.FMWorkflowGraph ? graph().answers() : []).filter((entry) => !own || entry.key.replace(/^params\./, '') !== own);
+      return !rule || list.some((entry) => entry.key === rule.key) ? list : [...list, { key: rule.key, label: rule.key.split('.').pop().replace(/_/g, ' '), options: [] }];
+    }
+    function whenHtml(source) {
+      const text = cleanText(source), rule = whenRule(text);
+      // Longer than one rule: it is kept as it was written.
+      if (text && !rule) return `<input data-when="text" value="${esc(text)}" spellcheck="false" aria-label="${esc(SHOWN())}">`;
+      const needs = rule && global.FMWorkflowGraph.needsValue(rule.op), answers = whenAnswers(rule), choices = arrayValue(answers.find((entry) => entry.key === rule?.key)?.options).filter((option) => option.value);
+      return `<select data-when="key" aria-label="${esc(SHOWN())}"><option value="">${esc(word('shown_always', 'Always'))}</option>${answers.map((entry) => `<option value="${esc(entry.key)}" ${entry.key === rule?.key ? 'selected' : ''}>${esc(word('shown_when', 'When “{answer}”', { answer: entry.label }))}</option>`).join('')}</select>
+        ${rule ? `<div ${needs ? '' : 'data-single'}><select data-when="op" aria-label="${esc(word('shown_compare', 'Comparison'))}">${optionsHtml(global.FMWorkflowGraph.OPS.map((op) => [op, opWord(op)]), rule.op)}</select>
+          ${!needs ? '' : choices.length ? `<select data-when="value" aria-label="${esc(word('shown_value', 'Answer'))}">${choices.some((option) => option.value === rule.value) ? '' : `<option value="${esc(rule.value)}" selected>${esc(rule.value)}</option>`}${optionsHtml(choices.map((option) => [option.value, option.label]), rule.value)}</select>` : `<input data-when="value" value="${esc(rule.value)}" aria-label="${esc(word('shown_value', 'Answer'))}">`}</div>` : ''}`;
+    }
+    const opWord = (op) => global.FMWorkflowMap?.opName?.(op) || op.replace(/_/g, ' ');
+    const whenRowHtml = (source) => `<div class="fmwfe-fa-row"><span>${esc(SHOWN())}</span><div class="fmwfe-when" data-when-box data-source="${esc(cleanText(source))}">${whenHtml(source)}</div></div>`;
+    /** `set(expression)` once it says something whole; an answer just picked compares with its first choice. */
+    function wireWhen(host, set) {
+      const box = host.querySelector('[data-when-box]');
+      if (!box) return;
+      // The words of a rule are in the map's files; the first time, they are read now.
+      if (!global.FMWorkflowGraph || !global.FMWorkflowMap) void ensureMap().then(() => { if (box.isConnected) { box.innerHTML = whenHtml(box.dataset.source); positionFieldActions(); } }).catch(() => undefined);
+      box.addEventListener('change', (event) => {
+        const part = event.target.dataset.when, value = event.target.value;
+        if (part === 'text') { set(cleanText(value)); return; }
+        const graphs = global.FMWorkflowGraph;
+        let rule = whenRule(box.dataset.source) || { key: '', op: 'equals', value: '' };
+        if (part === 'key') { const first = arrayValue(whenAnswers({ key: value }).find((entry) => entry.key === value)?.options).find((option) => option.value); rule = { key: value, op: first ? 'equals' : 'is_present', value: first?.value || '' }; }
+        else rule = { ...rule, [part]: value };
+        const said = !rule.key ? '' : graphs.expressionOf(rule);
+        box.dataset.source = said;
+        box.innerHTML = whenHtml(said);
+        set(said);
+        positionFieldActions();
+        box.querySelector(`[data-when="${part}"]`)?.focus({ preventScroll: true });
+      });
     }
 
+    /** What is selected and its few settings: a page, a section, a field, or anything else on the page. */
     function inspectorHtml(entity) {
-      const { type, step, node } = entity;
-      if (type === 'page') return `<div class="fmwfe-inspector"><h4>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_1d2e0fe66e5761","Page settings") ?? "Page settings")}</h4>
-        <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_29dbd3d8b69f55","Title") ?? "Title")}</span><input data-fmwfe-title value="${String(esc(firstText(step.title)))}"></label>
-        <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_785881bc8d1731","Page id") ?? "Page id")}</span><input data-fmwfe-page-id value="${String(esc(firstText(step.id)))}"></label>
-        <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_386f0bf7477d03","Show when") ?? "Show when")}</span><input data-fmwfe-when value="${String(esc(firstText(step.when)))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_e3158515ef4f1b","{{ params.answer == 'yes' }}") ?? "{{ params.answer == 'yes' }}")}"></label>
-        <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_efa5eb7c34d75f","Audience") ?? "Audience")}</span><input data-fmwfe-audience value="${String(esc(arrayValue(step.audience).join(', ')))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_960591e2ed87fb","internal, customer") ?? "internal, customer")}"></label></div>`;
-      if (type === 'section') {
-        const meta = objectValue(objectValue(node.props).workflow_section);
-        return `<div class="fmwfe-inspector"><h4>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_956b329890836d","Section flow") ?? "Section flow")}</h4><label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_8cf345002184e5","Name") ?? "Name")}</span><input data-fmwfe-title value="${String(esc(firstText(meta.title, node.name)))}"></label>
-          <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_386f0bf7477d03","Show when") ?? "Show when")}</span><input data-fmwfe-when value="${String(esc(firstText(meta.when)))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2975b72b690b92","Optional condition") ?? "Optional condition")}"></label>
-          <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_db0640bcb0df97","Entrance") ?? "Entrance")}</span><select data-fmwfe-transition>${String(['grow','fade','slide','none'].map((value) => `<option ${firstText(objectValue(meta.transition).type, 'grow') === value ? 'selected' : ''}>${value}</option>`).join(''))}</select></label></div>`;
+      const { type, step, node } = entity, props = objectValue(objectValue(node).props);
+      const cfg = objectValue(props.config), meta = objectValue(props.workflow_section), visibility = objectValue(props.workflow_visibility);
+      const head = (icon, label) => `<header><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></header>`;
+      const entrance = (value, first) => rowHtml(esc(word('entrance', 'Appears')), `<select data-fmwfe-transition>${optionsHtml(TRANSITIONS, firstText(value, first))}</select>`);
+      const name = (value) => rowHtml(esc(word('name', 'Name')), `<input data-fmwfe-title value="${esc(value)}">`);
+      if (type === 'page') {
+        const audience = arrayValue(step.audience).map(cleanText), who = audience.includes('customer') ? audience.includes('internal') ? 'both' : 'customer' : 'internal';
+        return `<div class="fmwfe-inspector">${head('fa-file', word('page', 'Page'))}${name(firstText(step.title))}
+          <div class="fmwfe-fa-row"><span>${esc(word('filled_by', 'Filled in by'))}</span><div class="fmwfe-seg" role="group">${[['internal', word('filled_by_team', 'Your team')], ['customer', word('filled_by_customer', 'Customer')], ['both', word('filled_by_both', 'Both')]].map(([id, label]) => `<button type="button" data-fmwfe-audience="${id}" aria-pressed="${id === who}">${esc(label)}</button>`).join('')}</div></div>
+          ${whenRowHtml(step.when)}</div>`;
       }
-      if (type === 'field') {
-        const cfg = objectValue(objectValue(node.props).config);
-        return `<div class="fmwfe-inspector"><h4>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_f424dcdf79099f","Field Settings") ?? "Field Settings")}</h4>
-          <div class="fmwfe-inspector-group"><strong>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_a20b1dbdbc6449","Field") ?? "Field")}</strong><label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_29dbd3d8b69f55","Title") ?? "Title")}</span><input data-fmwfe-title value="${String(esc(firstText(cfg.label, node.name)))}"></label>
-            <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_aa136ecb65672f","Description") ?? "Description")}</span><textarea data-fmwfe-description placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_4c36d4672bb9ed","Helpful context shown below the title") ?? "Helpful context shown below the title")}">${String(esc(firstText(cfg.description)))}</textarea></label>
-            <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_8802aaa05aaa4a","Variable type") ?? "Variable type")}</span><select data-fmwfe-kind>${String(kinds.map((kind) => `<option value="${esc(kind.id)}" ${kind.id === cfg.kind ? 'selected' : ''}>${esc(kind.label)}</option>`).join(''))}</select></label>
-            <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_0ee9789116b880","Output variable") ?? "Output variable")}</span><input data-fmwfe-writes value="${String(esc(firstText(cfg.writes)))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2cd9214f1f578e","params.field_name") ?? "params.field_name")}"></label>
-            <label class="check"><input type="checkbox" data-fmwfe-required ${String(cfg.required ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2b9a93fc89378f"," Required") ?? " Required")}</label></div>
-          ${String(FIELD_PRESENTATIONS.has(cfg.kind) ? `<div class="fmwfe-inspector-group"><strong>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_627546e4279386","Choices") ?? "Choices")}</strong><label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_f309f6468d8a53","Layout") ?? "Layout")}</span><select data-fmwfe-choice-style>${['tiles','radio','dropdown'].map((value) => `<option ${firstText(cfg.choice_style, 'tiles') === value ? 'selected' : ''}>${value}</option>`).join('')}</select></label><div class="fmwfe-choice-list">${choiceRowsHtml(cfg.options)}</div><button type="button" class="fmwfe-add-choice" data-fmwfe-choice-add><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_9843402d556eeb"," Add choice") ?? " Add choice")}</button></div>` : '')}
-          <div class="fmwfe-inspector-group"><strong>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_3525af194bf016","Visibility & motion") ?? "Visibility & motion")}</strong><label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_386f0bf7477d03","Show when") ?? "Show when")}</span><input data-fmwfe-when value="${String(esc(firstText(cfg.when)))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2975b72b690b92","Optional condition") ?? "Optional condition")}"></label>
-            <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_db0640bcb0df97","Entrance") ?? "Entrance")}</span><select data-fmwfe-transition>${String(['fade','grow','slide','none'].map((value) => `<option ${firstText(cfg.transition, 'fade') === value ? 'selected' : ''}>${value}</option>`).join(''))}</select></label></div></div>`;
-      }
-      const visibility = objectValue(objectValue(node.props).workflow_visibility);
-      return `<div class="fmwfe-inspector"><h4>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_eb6d93dcf4a28a","Element flow") ?? "Element flow")}</h4>
-        <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_386f0bf7477d03","Show when") ?? "Show when")}</span><input data-fmwfe-when value="${String(esc(firstText(visibility.when)))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_2975b72b690b92","Optional condition") ?? "Optional condition")}"></label>
-        <label><span>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_db0640bcb0df97","Entrance") ?? "Entrance")}</span><select data-fmwfe-transition>${String(['fade','grow','slide','none'].map((value) => `<option ${firstText(visibility.transition, 'fade') === value ? 'selected' : ''}>${value}</option>`).join(''))}</select></label></div>`;
+      if (type === 'section') return `<div class="fmwfe-inspector">${head('fa-layer-group', word('section', 'Section'))}${name(firstText(meta.title, node.name))}${whenRowHtml(meta.when)}${entrance(objectValue(meta.transition).type, 'grow')}</div>`;
+      // Everything else about a field is at the field itself (its card).
+      if (type === 'field') return `<div class="fmwfe-inspector">${head(kindIcon(cfg.kind), fieldKindLabel(cfg.kind))}${rowHtml(esc(word('question', 'Question')), `<input data-fmwfe-title value="${esc(firstText(cfg.label, node.name))}">`)}
+          ${rowHtml(esc(word('description', 'Description')), `<textarea rows="2" data-fmwfe-description>${esc(firstText(cfg.description))}</textarea>`)}
+          <label class="fmwfe-fa-check"><span>${esc(word('required', 'Required'))}</span><input type="checkbox" role="switch" data-fmwfe-required ${cfg.required ? 'checked' : ''}></label>
+          ${whenRowHtml(cfg.when)}${entrance(cfg.transition, 'fade')}</div>`;
+      return `<div class="fmwfe-inspector">${head('fa-shapes', firstText(node?.name, word('element', 'Element')))}${whenRowHtml(visibility.when)}${entrance(visibility.transition, 'fade')}</div>`;
     }
 
     function renderFlowHost(host) {
       if (!host || destroyed) return;
-      const selectedId = arrayValue(visualHandle?.selection?.())[0];
       syncCurrent();
-      host.innerHTML = `<div class="fmwfe-flow"><div class="fmwfe-flow-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_ae23b158b6c400","Flow structure") ?? "Flow structure")}</strong></div><i class="fas fa-diagram-project"></i></div><div class="fmwfe-tree">${String(steps().map((step, pageIndex) => {
-        const design = ensureStepDesign(step);
-        const sections = arrayValue(objectValue(design.root).children).filter((node) => node.type === 'frame');
-        return `<div><button data-fmwfe-page="${esc(step.id)}" class="${step.id === activeStepId && !selectedId ? 'active' : ''}"><i class="fas fa-file"></i><span>${esc(firstText(step.title, `Page ${pageIndex + 1}`))}</span>${step.when ? `<b>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_11cf7fd40040a9","IF") ?? "IF")}</b>` : ''}</button>${sections.map((section) => {
-          const meta = objectValue(objectValue(section.props).workflow_section);
-          const fields = [];
-          (function visit(node) { if (node.type === 'widget' && firstText(objectValue(node.props).widget).split('@')[0] === 'doc.workflow_field') fields.push(node); arrayValue(node.children).forEach(visit); })(section);
-          return `<div class="section"><button data-fmwfe-node="${esc(section.id)}" data-fmwfe-owner="${esc(step.id)}" class="${selectedId === section.id ? 'active' : ''}"><i class="fas fa-layer-group"></i><span>${esc(firstText(meta.title, section.name, 'Field section'))}</span>${meta.when ? `<b>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_11cf7fd40040a9","IF") ?? "IF")}</b>` : ''}</button>${fields.map((field) => { const cfg = objectValue(objectValue(field.props).config); return `<button class="field ${selectedId === field.id ? 'active' : ''}" data-fmwfe-node="${esc(field.id)}" data-fmwfe-owner="${esc(step.id)}"><i class="fas ${cfg.when ? 'fa-code-branch' : 'fa-grip-lines'}"></i><span>${esc(firstText(cfg.label, field.name, 'Field'))}</span><small>${esc(firstText(cfg.writes))}</small></button>`; }).join('')}</div>`;
-        }).join('')}</div>`;
-      }).join(''))}</div><div data-fmwfe-inspector>${String(inspectorHtml(selectedEntity()))}</div></div>`;
-      host.querySelectorAll('[data-fmwfe-page]').forEach((button) => button.addEventListener('click', () => switchStep(button.dataset.fmwfePage)));
-      host.querySelectorAll('[data-fmwfe-node]').forEach((button) => button.addEventListener('click', () => {
-        const select = () => { visualHandle?.select?.([button.dataset.fmwfeNode]); renderFlowPanels(); };
-        if (button.dataset.fmwfeOwner !== activeStepId) { switchStep(button.dataset.fmwfeOwner); requestAnimationFrame(select); } else select();
-      }));
-      wireInspector(host.querySelector('[data-fmwfe-inspector]'), selectedEntity());
+      const html = inspectorHtml(selectedEntity());
+      // Drawn again only when it says something else, so a field being typed in keeps its place.
+      if (host._shown === html && host.firstElementChild) return;
+      const at = host.contains(document.activeElement) ? [...host.querySelectorAll('input,select,textarea,button')].indexOf(document.activeElement) : -1;
+      host._shown = html;
+      host.innerHTML = html;
+      wireInspector(host, selectedEntity());
+      if (at >= 0) host.querySelectorAll('input,select,textarea,button')[at]?.focus?.({ preventScroll: true });
     }
 
     function wireInspector(host, entity) {
       if (!host) return;
       const { type, step, node } = entity;
-      const updatePage = (key, value) => { if (value) step[key] = value; else delete step[key]; emitDefinition({ source: `page.${key}` }); visualHandle?.refreshPages?.(); };
+      const updatePage = (key, value) => { if (Array.isArray(value) ? value.length : value) step[key] = value; else delete step[key]; emitDefinition({ source: `page.${key}` }); visualHandle?.refreshPages?.(); };
       host.querySelector('[data-fmwfe-title]')?.addEventListener('change', (event) => {
         const value = firstText(event.target.value, type === 'page' ? 'Page' : type === 'section' ? 'Field section' : 'Field');
         if (type === 'page') updatePage('title', value);
         else if (type === 'section') { const meta = { ...objectValue(objectValue(node.props).workflow_section), title: value }; applyNodeValue(node, 'props.workflow_section', meta, 'section.title'); applyNodeValue(node, 'name', value, 'section.title'); }
         else if (type === 'field') { applyNodeValue(node, 'props.config.label', value, 'field.label'); applyNodeValue(node, 'name', value, 'field.label'); }
       });
-      host.querySelector('[data-fmwfe-page-id]')?.addEventListener('change', (event) => {
-        const value = cleanText(event.target.value); if (!value || steps().some((entry) => entry !== step && entry.id === value)) { event.target.value = step.id; return; }
-        step.id = value; activeStepId = value; emitDefinition({ source: 'page.id' }); visualHandle?.refreshPages?.();
-      });
-      host.querySelector('[data-fmwfe-audience]')?.addEventListener('change', (event) => updatePage('audience', event.target.value.split(',').map(cleanText).filter(Boolean)));
-      host.querySelector('[data-fmwfe-kind]')?.addEventListener('change', (event) => applyNodeValue(node, 'props.config.kind', event.target.value, 'field.kind'));
+      host.querySelectorAll('[data-fmwfe-audience]').forEach((button) => button.addEventListener('click', () => updatePage('audience', button.dataset.fmwfeAudience === 'both' ? ['internal', 'customer'] : [button.dataset.fmwfeAudience])));
       host.querySelector('[data-fmwfe-description]')?.addEventListener('change', (event) => applyNodeValue(node, 'props.config.description', cleanText(event.target.value), 'field.description'));
-      host.querySelector('[data-fmwfe-writes]')?.addEventListener('change', (event) => applyNodeValue(node, 'props.config.writes', cleanText(event.target.value), 'field.writes'));
       host.querySelector('[data-fmwfe-required]')?.addEventListener('change', (event) => applyNodeValue(node, 'props.config.required', event.target.checked, 'field.required'));
-      host.querySelector('[data-fmwfe-choice-style]')?.addEventListener('change', (event) => applyNodeValue(node, 'props.config.choice_style', event.target.value, 'field.choice_style'));
-      const currentChoices = () => arrayValue(objectValue(objectValue(node).props).config?.options).map((option) => ({ ...objectValue(option) }));
-      host.querySelectorAll('[data-fmwfe-choice]').forEach((row) => {
-        const index = Number(row.dataset.fmwfeChoice);
-        const commit = () => {
-          const options = currentChoices();
-          const label = cleanText(row.querySelector('[data-fmwfe-choice-label]')?.value);
-          const existingValue = cleanText(row.querySelector('[data-fmwfe-choice-value]')?.value);
-          options[index] = { ...objectValue(options[index]), label: label || `Option ${index + 1}`, value: existingValue || label.toLowerCase().replace(/[^a-z0-9]+/g, '_') || `option_${index + 1}`, icon: firstText(objectValue(options[index]).icon, 'fa-circle') };
-          applyNodeValue(node, 'props.config.options', options, 'field.options');
-        };
-        row.querySelector('[data-fmwfe-choice-label]')?.addEventListener('change', commit);
-        row.querySelector('[data-fmwfe-choice-value]')?.addEventListener('change', commit);
-        row.querySelector('[data-fmwfe-choice-remove]')?.addEventListener('click', () => {
-          const options = currentChoices();
-          options.splice(index, 1);
-          applyNodeValue(node, 'props.config.options', options, 'field.options');
-        });
-      });
-      host.querySelector('[data-fmwfe-choice-add]')?.addEventListener('click', () => {
-        const options = currentChoices();
-        const number = options.length + 1;
-        options.push({ value: `option_${number}`, label: ((v0) => globalThis.PlatformLanguage?.text("doc-workflow","m_9f35fbe4f31045",`Option ${v0}`,{v0}) ?? `Option ${v0}`)(number), icon: 'fa-circle' });
-        applyNodeValue(node, 'props.config.options', options, 'field.options');
-      });
-      host.querySelector('[data-fmwfe-when]')?.addEventListener('change', (event) => {
-        const value = cleanText(event.target.value);
+      wireWhen(host, (value) => {
         if (type === 'page') updatePage('when', value);
         else if (type === 'section') applyNodeValue(node, 'props.workflow_section.when', value, 'section.when');
         else if (type === 'field') applyNodeValue(node, 'props.config.when', value, 'field.when');
@@ -1228,7 +1216,7 @@
         else say((globalThis.PlatformLanguage?.text("doc-workflow","m_e0e3ad4a347a83","Preview submitted. No data was saved.") ?? "Preview submitted. No data was saved."), true);
       });
     }
-    const flowPanel = { id: 'flow', label: (globalThis.PlatformLanguage?.text("doc-workflow","m_6c20fde3fabebb","Flow") ?? "Flow"), render(host) { flowHosts.add(host); renderFlowHost(host); } };
+    const flowPanel = { id: 'flow', label: word('details', 'Details'), first: true, render(host) { flowHosts.add(host); renderFlowHost(host); } };
     const suppliedPanels = arrayValue(opts.sidePanels).filter((panel) => panel && panel.id !== 'flow');
     const chrome = {
       ...objectValue(opts.chrome),
@@ -1256,6 +1244,8 @@
       // The page is one 600px sheet: it is fitted to all the room there is, and a field is edited at the field (GP-738).
       viewSheet: { maxZoom: WORKFLOW_MAX_FIT_ZOOM },
       autoOpenPanel: false,
+      inspectTabLabel: word('style', 'Style'),
+      keepSidePanelOnSelect: true,
       sidePanels: [flowPanel, ...suppliedPanels],
       initialSidePanel: firstText(opts.initialSidePanel, 'flow'),
       elementContextItems(context) {
@@ -1323,9 +1313,12 @@
     }
     /** A value as text whatever order its keys were stored in: the server writes them in its own. */
     const told = (value) => JSON.stringify(value, (key, part) => part && typeof part === 'object' && !Array.isArray(part) ? Object.fromEntries(Object.keys(part).sort().map((name) => [name, part[name]])) : part);
+    /** What a page says and asks: saving may tidy a page nobody changed, and that is not where to look. */
+    const said = (step) => { const out = []; JSON.stringify(step, (key, part) => { if (typeof part === 'string' && /^(text|title|label|placeholder|help|description|value|name|type|kind|src)$/.test(key)) out.push(part); return part; }); return out.sort().join('\n'); };
     function takeAgentDefinition(next) {
       syncCurrent();
       const before = JSON.stringify(definition), was = new Map(steps().map((step) => [firstText(step.id), told(step)]));
+      const words = new Map(steps().map((step) => [firstText(step.id), said(step)])), reads = (id) => { const step = arrayValue(next.steps).find((entry) => firstText(entry.id) === id); return step && words.get(id) !== said(step); };
       if (told(next) === told(definition)) return;
       if (view === 'map') {
         undone.push(before); redone = [];
@@ -1337,7 +1330,8 @@
         return;
       }
       const changed = arrayValue(next.steps).filter((step) => was.get(firstText(step.id)) !== told(step)).map((step) => firstText(step.id));
-      const target = changed.includes(activeStepId) || !changed.length ? activeStepId : changed.find((id) => was.has(id)) || changed[0];
+      const seen = changed.filter(reads), look = seen.length ? seen : changed;
+      const target = look.includes(activeStepId) || !look.length ? activeStepId : look.find((id) => was.has(id)) || look[0];
       if (target !== activeStepId && was.has(target)) switchStep(target);
       const page = next.steps.find((step) => firstText(step.id) === target);
       definition = next;
