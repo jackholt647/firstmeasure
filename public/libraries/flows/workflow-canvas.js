@@ -343,6 +343,8 @@
       const { step, line } = placeOf(field), name = field.dataset.f, value = name === 'text' || name === 'heading' ? adapter.read(field) : field.textContent.replace(/\s+/g, ' ');
       field.toggleAttribute('data-empty', !field.textContent.trim() && !field.querySelector('.wfc-tok')); if (field.hasAttribute('data-empty') && field.innerHTML && !field.textContent.trim()) field.textContent = '';
       writing = { step, line }; adapter.write(step, line, name, value); writing = null;
+      // "{" in its words offers what can be filled in, in its place; typing on leaves it a bracket.
+      if (event.data === '{' && name === 'text' && adapter.values) { keepCaret(); if (caret?.startOffset) { caret = caret.cloneRange(); caret.setStart(caret.startContainer, caret.startOffset - 1); insertValue(field, step, line); } }
     }
     function onFocus(event){
       const field = event.target.closest('[data-f]'); if (!field) return;

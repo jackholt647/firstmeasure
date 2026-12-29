@@ -741,7 +741,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     /** "Only when": one rule in words over what was answered; a longer condition stays as it is written. */
     function whenHtml(block, at){
       if (block.when_expr) return `<label class="fme-f"><span>${esc(L('only_when', 'Only when'))}</span><textarea class="code" rows="2" data-path="${at}.when_expr" data-optional ${dis}>${esc(block.when_expr)}</textarea></label>`;
-      const rule = block.when ? root.FMWorkflowGraph.ruleOfConditions(block.when) : null, list = answerList();
+      const rule = block.when ? root.FMWorkflowGraph.ruleOfConditions(block.when) : null, own = block.key && `answers.${block.key}`, list = answerList().filter((entry) => !own || entry.key !== own);
       if (block.when && Object.keys(block.when).length && !rule) return `<label class="fme-f"><span>${esc(L('only_when', 'Only when'))}</span><textarea class="code" rows="2" data-path="${at}.when" data-type="json" ${dis}>${esc(JSON.stringify(block.when))}</textarea>${issueHtml(`${at}.when`)}</label>`;
       const answer = list.find((entry) => entry.key === rule?.key), needs = rule && root.FMWorkflowGraph.needsValue(rule.op);
       return `<div class="fme-f"><span>${esc(L('only_when', 'Only when'))}</span><div class="fme-row" data-when="${at}">
