@@ -239,7 +239,12 @@
     draw();
     return { setActive:(value) => watch.pause(!value), destroy(){ watch.stop(); grid?.destroy(); host.removeEventListener('click', onClick); } };
   }
-  const nameOf = (item) => clean(obj(item.party).name) || clean(item.title);
+  /* What a movement is called when it names nobody: its `kind`, as the server says it. */
+  const KINDS = {
+    customer:() => t('type_payment', 'Payment'), refund:() => t('type_refund', 'Refund'), dispute:() => t('type_dispute', 'Dispute'), bill:() => t('type_bill', 'Bill'), purchase:() => t('type_expense', 'Expense'),
+    material:() => t('cash_materials', 'Materials'), payroll:() => t('cash_payroll', 'Payroll'), planned:() => t('cash_planned', 'Planned cost')
+  };
+  const nameOf = (item) => clean(obj(item.party).name) || clean(item.title) || KINDS[item.kind]?.() || '';
 
   core.openCash = openItems;
   core.defineView('cash', { mount });

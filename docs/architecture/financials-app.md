@@ -78,7 +78,7 @@ Someone who asks to be paid back for a receipt (`crew.reimbursements`) is decide
 - `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_cents, balance_today_cents,
   points: [{ from, through, in_cents, in_expected_cents, out_cents, out_expected_cents, balance_cents }] }`: 7-day steps from
   `from`, or calendar months. Balances are null when not known, and the chart draws none. `items=1` adds the movements of
-  those days, `items: [{ id, record_id, direction, title, party, project, date, amount_cents, expected, late }]`: what a bar opens.
+  those days, `items: [{ id, kind, record_id, direction, title, party, project, date, amount_cents, expected, late }]`: what a bar opens.
 
 **One calculation.** `financials/figures.ts` is the only place that works out owed, collected, cost and profit. The
 project summary, Jobs, Overview, `payments.project.summary`, the project overview tile, Stats and the profit chart all

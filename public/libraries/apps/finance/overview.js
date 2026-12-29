@@ -39,7 +39,7 @@
         one('overdue', t('state_overdue', 'Overdue'), 'overdue_cents', { tone:num(of.overdue_cents) ? 'danger' : '' }),
         used.bills === false ? '' : one('to_pay', t('to_pay', 'To pay'), 'to_pay_cents', { tooltip:late ? t('to_pay_late', 'Overdue: {amount}', { amount:money(late, currency) }) : '' }),
         one('cash', t('cash_now', 'Cash now'), 'cash_cents', { tone:num(of.cash_cents) < 0 ? 'danger' : '', tooltip:known(of.cash_projected_cents) && of.cash_projected_on ? t('cash_by', '{date}: {amount}', { date:dateNear(of.cash_projected_on), amount:money(of.cash_projected_cents, currency) })  : now.figures && !known(of.cash_cents) ? (of.cash_unknown === 'payroll' ? t('cash_needs_payroll', 'Includes payroll you can\u2019t see') : t('cash_needs_opening', 'No opening balance')) : '' }),
-        one('profit', t('profit', 'Profit'), 'profit_cents', { tone:num(of.profit_cents) < 0 ? 'danger' : '', tooltip:missing ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }) : '' })
+        one('profit', t('profit_so_far', 'Profit so far'), 'profit_cents', { tone:num(of.profit_cents) < 0 ? 'danger' : '', tooltip:missing ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }) : '' })
       ].join('');
     }
     // On a dashboard or beside the assistant the list is in the app.

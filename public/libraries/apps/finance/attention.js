@@ -35,6 +35,9 @@
   const ORDER = Object.keys(KINDS);
   const kindOf = (kind) => KINDS[kind] || { icon:'fa-circle-exclamation', tone:'warn', title:() => clean(kind).replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase()) };
 
+  /** A receipt nobody has read yet is called after its file, which says nothing. */
+  const named = (title) => (/\.(jpe?g|png|heic|webp|pdf)$/i.test(clean(title)) ? '' : clean(title));
+
   /** Payment setup is a window over the whole page: a project's tab is a frame in it. */
   function openPaymentsSetup(orgId){
     let page = window;
@@ -54,10 +57,10 @@
 
     function row(item){
       const kind = kindOf(item.kind), who = clean(obj(item.party).name), act = clean(item.act), setup = item.kind === 'payments_setup';
-      const title = setup ? (SETUP[item.reason] || SETUP.not_started)() : clean(item.title) || clean(item.number), reason = setup ? '' : clean(item.reason);
+      const title = setup ? (SETUP[item.reason] || SETUP.not_started)() : named(item.title) || clean(item.number), reason = setup ? '' : clean(item.reason);
       // What QuickBooks said is the whole point of its line.
       const under = item.kind === 'quickbooks' && reason ? reason : [who && title !== who ? title : '', reason, ...(item.kind === 'quickbooks' ? [] : [ctx.projectId ? '' : clean(obj(item.project).title), item.due_date ? dateNear(item.due_date) : ''])].filter(Boolean).join(' \u00b7 ');
-      const cents = item.amount_cents, inner = `${ui.name(who || title, esc(under), ui.mark(kind.icon, kind.tone))}${cents === null || cents === undefined || !num(cents) ? '' : `<b class="fms-num">${esc(money(cents, clean(item.currency || read().currency) || 'USD'))}</b>`}`;
+      const cents = item.amount_cents, inner = `${ui.name(who || title || core.typeWord(core.typeOf(clean(item.record_id))), esc(under), ui.mark(kind.icon, kind.tone))}${cents === null || cents === undefined || !num(cents) ? '' : `<b class="fms-num">${esc(money(cents, clean(item.currency || read().currency) || 'USD'))}</b>`}`;
       const opens = clean(item.record_id) || obj(item.project).id;
       return `<div class="fmf-att-item" role="listitem" data-key="${esc(item.id)}" data-item="${esc(item.id)}"><div><div class="fmf-att-row">
         ${opens ? `<button type="button" class="fmf-att-open" data-open>${inner}</button>` : `<div class="fmf-att-open">${inner}</div>`}
