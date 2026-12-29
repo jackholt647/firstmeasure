@@ -55,13 +55,20 @@ const REPORT_RESULT_TOOL: AgentTool = {
 /** For an agent that answers in the same step (loop.replyWithReport): the turn ends with this call, a step sooner. */
 const REPLY_WITH_REPORT_TOOL: AgentTool = { ...REPORT_RESULT_TOOL, description: REPORT_RESULT_TOOL.description.replace("REQUIRED final call before answering.", "REQUIRED final call. Write your whole reply to the person in the same step, as text before this call: the turn then ends at once and they get it sooner.") };
 
+/** The report where every reply ends with next steps to tap (loop.repliesRequired): they come in the same call, so they are never forgotten and cost no step. */
+const withReplies = (tool: AgentTool): AgentTool => {
+  const schema = asObject(tool.parameters), properties = asObject(schema.properties);
+  return { ...tool, parameters: { ...schema, required: [...asArray(schema.required), "suggested_replies"], properties: { ...properties, suggested_replies: { ...asObject(properties.suggested_replies), minItems: 2, maxItems: 3, description: "Always: the 2 or 3 next steps the person would most likely take from here, in their voice, a few words each and naming the real person, job or number. Give them here, not with suggest_replies." } } } };
+};
+
 /** `conversation`: a turn in a thread with a person, who can tap suggested replies (GP-553); every agent offers them there. */
 function declaredTools(definition: AgentDefinition, run: AgentRun, conversation = false): AgentTool[] {
   const local = typeof definition.tools === "function" ? definition.tools(run) : definition.tools;
   const tools = run.ctx && definition.platformTools !== false ? [...local, ...platformAgentTools] : local;
   const replies = conversation && run.ctx ? [SUGGEST_REPLIES_TOOL] : [];
   const own = definition.loop?.reportResult === false;
-  const withReport = [...tools.filter((tool) => (own || tool.name !== "report_result") && tool.name !== SUGGEST_REPLIES_TOOL.name), ...replies, ...(own ? [] : [definition.loop?.replyWithReport ? REPLY_WITH_REPORT_TOOL : REPORT_RESULT_TOOL])];
+  const reportTool = definition.loop?.replyWithReport ? REPLY_WITH_REPORT_TOOL : REPORT_RESULT_TOOL;
+  const withReport = [...tools.filter((tool) => (own || tool.name !== "report_result") && tool.name !== SUGGEST_REPLIES_TOOL.name), ...replies, ...(own ? [] : [conversation && definition.loop?.repliesRequired?.(run) ? withReplies(reportTool) : reportTool])];
   const always = new Set(["report_result", SUGGEST_REPLIES_TOOL.name]);
   return definition.allowTool ? withReport.filter((tool) => always.has(tool.name) || definition.allowTool!(run, tool.name)) : withReport;
 }
