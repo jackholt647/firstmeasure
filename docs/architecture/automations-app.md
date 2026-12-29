@@ -248,6 +248,8 @@ branchId, scope, focus })`; `scope` narrows it (`{ template_id }` from the CRM).
   column.
 - **New automation**: the CRM automation editor (`crm/automations.js`) for the
   kinds it makes; anything else is asked of the assistant.
+- **Published read**: `automations.inventory` (`automations/publication.ts`, same access as the route) is the source
+  both widgets name; without it no agent can find or show them.
 - **Widgets**: the list and the detail are platform widgets
   (`automations.inventory`, `automations.detail`) so agentic flows can show them.
 
