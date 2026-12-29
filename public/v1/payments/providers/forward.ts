@@ -32,6 +32,8 @@ import type {
   ProviderPaymentMethodType,
   ProviderPaymentStatus,
   ProviderPayout,
+  ProviderReversal,
+  ProviderTransaction,
   ProviderPortalLoginUrl,
   ProviderPortalUser,
   ProviderMcc,
@@ -248,6 +250,9 @@ function refundStatus(value: unknown): ProviderRefundStatus {
 
 function payoutStatus(value: unknown): ProviderPayoutStatus {
   const status = cleanText(value).toLowerCase();
+  // Forward's own words: created, held, staged and pending wait; completed arrived; returned, cancelled and failed did not.
+  if (status === "completed") return "paid";
+  if (["returned", "cancelled"].includes(status)) return "failed";
   const known: ProviderPayoutStatus[] = ["pending", "in_transit", "paid", "failed"];
   return (known as string[]).includes(status) ? status as ProviderPayoutStatus : "pending";
 }
@@ -319,6 +324,26 @@ function listQuery(listOptions: ListOptions) {
   };
 }
 
+/** Payments API lists page with `limit` (at most 50) and a `starting_after` cursor. The Boarding API takes `size` (listQuery). */
+function cursorQuery(listOptions: ListOptions) {
+  return {
+    ...(listOptions.limit !== undefined ? { limit: Math.min(50, Math.max(1, Math.round(listOptions.limit))) } : {}),
+    ...(cleanText(listOptions.starting_after) ? { starting_after: cleanText(listOptions.starting_after) } : {})
+  };
+}
+
+function mapTransaction(raw: JsonObject): ProviderTransaction {
+  return {
+    id: cleanText(raw.id),
+    source_type: cleanText(raw.source_type).toLowerCase(),
+    source_id: cleanText(raw.source_id),
+    root_source_id: cleanText(raw.root_source_id),
+    amount_cents: cents(raw.amount),
+    updated_at: cleanText(raw.updated_at),
+    raw
+  };
+}
+
 function mapPaymentIntent(raw: JsonObject): ProviderPaymentIntent {
   const latest = asObject(raw.latest_payment);
   return {
@@ -376,7 +401,7 @@ function mapPayout(raw: JsonObject): ProviderPayout {
     status: payoutStatus(raw.status),
     amount_cents: cents(raw.amount),
     currency: cleanText(raw.currency || "USD").toUpperCase(),
-    arrival_date: cleanText(raw.arrival_date || raw.expected_arrival_date),
+    arrival_date: cleanText(raw.completed_at || raw.arrival_date || raw.expected_arrival_date),
     raw
   };
 }
@@ -566,15 +591,35 @@ export function createForwardAdapter(options: ForwardClientOptions = {}): Paymen
       return mapPayment(unwrap(await call("GET", `/payments/${encodeURIComponent(paymentId)}`), "payment"));
     },
     async listPayouts(listOptions: ListOptions = {}) {
-      const payload = await call("GET", "/payouts", { query: listQuery(listOptions) });
-      return unwrapList(payload, "payouts").map(mapPayout);
+      return unwrapList(await call("GET", "/payouts", { query: cursorQuery(listOptions) }), "payouts").map(mapPayout);
+    },
+    async listPayoutTransactions(payoutId, listOptions: ListOptions = {}) {
+      const query = { payout_id: cleanText(payoutId), ...cursorQuery(listOptions) };
+      return unwrapList(await call("GET", "/transactions", { query }), "transactions").map(mapTransaction);
+    },
+    async listPaymentIntents(listOptions: ListOptions = {}) {
+      return unwrapList(await call("GET", "/payment_intents", { query: cursorQuery(listOptions) }), "payment_intents").map(mapPaymentIntent);
+    },
+    async listRefundTransactions(input) {
+      const body = { page: Math.max(1, input.page ?? 1), limit: Math.min(50, input.limit ?? 50), source_type: "refund", updated_at_start: input.updated_from, sort_column: "updated_at", sort_direction: "desc" };
+      return unwrapList(await call("POST", "/transactions/search", { body, idempotency: false }), "transactions").map(mapTransaction);
+    },
+    async listReversals(listOptions: ListOptions = {}) {
+      return unwrapList(await call("GET", "/reversals", { query: cursorQuery(listOptions) }), "reversals").map((raw) => ({
+        id: cleanText(raw.id), payment_id: cleanText(raw.payment_id), amount_cents: cents(raw.amount),
+        reason: cleanText(raw.reversal_reason || raw.reversal_code), created_at: cleanText(raw.created_at), raw
+      } satisfies ProviderReversal));
     },
     async getPayout(payoutId) {
       return mapPayout(unwrap(await call("GET", `/payouts/${encodeURIComponent(payoutId)}`), "payout"));
     },
     async getBalances() {
-      // Forward exposes ledger balances at /ledger/balances (not /balances).
-      const payload = await call("GET", "/ledger/balances");
+      // LIVE-VERIFIED (2026-12-29): /balances answers {currency, pending, available}; /ledger/balances is gone (404).
+      const payload = await call("GET", "/balances");
+      if (!Array.isArray(payload) && payload && typeof payload === "object" && "available" in payload) {
+        const raw = asObject(payload);
+        return [{ currency: cleanText(raw.currency || "USD").toUpperCase(), available_cents: cents(raw.available), pending_cents: cents(raw.pending), raw } satisfies ProviderBalance];
+      }
       return unwrapList(payload, "balances").map((raw) => ({
         currency: cleanText(raw.currency || "USD").toUpperCase(),
         available_cents: cents(raw.available ?? raw.available_amount ?? raw.balance),
@@ -583,11 +628,9 @@ export function createForwardAdapter(options: ForwardClientOptions = {}): Paymen
       } satisfies ProviderBalance));
     },
     async listDisputes(listOptions: DisputeListOptions = {}) {
-      // Disputes page with `limit` (max 50) and `starting_after`, unlike the
-      // `size` other lists take; `status` is the only filter (GP-76).
+      // `status` is the only filter (GP-76).
       const query = {
-        ...(listOptions.limit !== undefined ? { limit: Math.min(50, Math.max(1, Math.round(listOptions.limit))) } : {}),
-        ...(cleanText(listOptions.starting_after) ? { starting_after: cleanText(listOptions.starting_after) } : {}),
+        ...cursorQuery(listOptions),
         ...(cleanText(listOptions.status) ? { status: cleanText(listOptions.status) } : {})
       };
       const payload = await call("GET", "/disputes", { query });

@@ -717,6 +717,19 @@ export function createMockAdapter(orgId: string): PaymentProviderAdapter {
       if (!payout) throw notFound("mock_payout_not_found", "Mock payout was not found.");
       return mapMockPayout(payout);
     },
+    async listPayoutTransactions(payoutId) {
+      const state = await readMockState(orgId);
+      return asArray(state.payouts[cleanText(payoutId)]?.payment_ids).flatMap((id) => {
+        const payment = state.payments[cleanText(id)];
+        if (!payment) return [];
+        const line = (source_type: string, source_id: string, amount: number) => ({ id: `tx_${source_id}`, source_type, source_id, root_source_id: cleanText(payment.id), amount_cents: amount, updated_at: cleanText(payment.created_at), raw: {} });
+        return [line("payment", cleanText(payment.id), cents(payment.amount)), line("fee", `fee_${cleanText(payment.id)}`, -cents(payment.fee))];
+      });
+    },
+    // The simulator tells us everything as it happens: there is nothing it could have missed.
+    async listPaymentIntents() { return []; },
+    async listRefundTransactions() { return []; },
+    async listReversals() { return []; },
     async getBalances() {
       const state = await readMockState(orgId);
       const pending = Object.values(state.payments)

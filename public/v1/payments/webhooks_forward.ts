@@ -16,9 +16,10 @@ import { findOrganizationByForwardIds, getMerchantConfigForOps, maybeNotifyMerch
 import { syncPayoutBank } from "./payout_bank.js";
 import { findCheckoutByPaymentId, finishCheckoutFromProvider, PAYMENT_CHECKOUT_COLLECTION } from "./intake.js";
 import { refundInFlight } from "./provider_refunds.js";
-import { createForwardBoardingAdapter, forwardConfigured } from "./providers/forward.js";
+import { createForwardAdapter, createForwardBoardingAdapter, forwardConfigured } from "./providers/forward.js";
 import {
   PROVIDER_WEBHOOK_CTX,
+  readPayoutMembers,
   upsertPayoutFromEvent
 } from "./payouts.js";
 import { upsertDisputeFromEvent } from "./disputes.js";
@@ -473,7 +474,16 @@ async function handlePaymentEvent(orgId: string, eventType: string, event: JsonO
 }
 
 async function handlePayoutEvent(orgId: string, eventType: string, event: JsonObject) {
-  await upsertPayoutFromEvent(orgId, eventType, event);
+  const data = asObject(event.data);
+  if (data.payment_ids !== undefined || cleanText(event.provider || data.provider) === "mock" || !forwardConfigured()) {
+    await upsertPayoutFromEvent(orgId, eventType, event);
+    return;
+  }
+  // Forward names no payments in a payout: its ledger lines do. Unread, the payout is recorded without them and the
+  // comparison task (provider_reconcile.ts) reads them later.
+  const accountId = cleanText((await getMerchantConfigForOps(orgId))?.forward.account_id);
+  const members = accountId ? await readPayoutMembers(createForwardAdapter({ accountId }), cleanText(data.id)).catch(() => null) : null;
+  await upsertPayoutFromEvent(orgId, eventType, members ? { ...event, data: { ...data, ...members } } : event);
 }
 
 async function handleDisputeEvent(orgId: string, eventType: string, event: JsonObject) {
