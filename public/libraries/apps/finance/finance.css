@@ -80,3 +80,8 @@
 .fmf-history time{color:var(--fm-text-3,#667085);font-size:12px;white-space:nowrap}
 .fmf-screen{display:flex;overflow:hidden}
 .fmf-screen>.fms{flex:1;height:100%}
+
+/* ---- One record or form on its own (one.js): the panel is the whole place, so it neither slides nor closes. */
+.fmf-one{flex:1;min-height:0;position:relative}
+.fmf-one>.fmsp{left:0;width:100%;border:0;border-radius:0;box-shadow:none;transition:none;transform:none}
+.fmf-one>.fmsp .fmsp-grab,.fmf-one>.fmsp .fmsp-x{display:none}

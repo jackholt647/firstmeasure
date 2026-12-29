@@ -244,7 +244,7 @@
 
   // ---- Registration ----------------------------------------------------------------------------------------
 
-  /** One screen for a widget, a pin, the assistant or another app: `params.view` is overview, in, out, jobs, profit or attention. */
+  /** One screen for a widget, a pin, the assistant or another app: `params.view` is overview, in, out, jobs, profit, attention, cash or one (one record or form). */
   function mountView(context = {}){
     const root = context.roots?.main || context.root, params = obj(context.params), view = clean(params.view) || 'overview';
     if (!root) return { destroy(){} };

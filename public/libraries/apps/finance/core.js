@@ -176,7 +176,7 @@
 
   core = S.create({
     id:'finance', src:SRC, rev:REV, css:'finance.css',
-    files:{ list:'list.js', overview:'overview.js', jobs:'jobs.js', profit:'profit.js', attention:'attention.js', export:'export.js', settings:'settings.js' },
+    files:{ list:'list.js', one:'one.js', overview:'overview.js', cash:'overview.js', jobs:'jobs.js', profit:'profit.js', attention:'attention.js', export:'export.js', settings:'settings.js' },
     actions:ACTIONS, holds:flagHolds, resources:RESOURCES, steady:['views'],
     updated:'fm:payments:updated', realtime:['published.financials'],
     /*
