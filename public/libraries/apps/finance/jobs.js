@@ -29,12 +29,15 @@
     }
 
     const known = (value) => value !== null && value !== undefined;
+    /** A cost with work listed and no price yet: the profit beside it is high by what it comes to. */
+    const unpriced = (job) => arr(job.unpriced).map(clean).filter(Boolean);
+    const notPriced = (job) => (unpriced(job).length ? t('not_priced', '{cost} not priced', { cost:unpriced(job).join(', ') }) : '');
     function columns(){
       const totals = obj(kept?.totals), code = (job) => clean(obj(job).currency || kept?.currency) || 'USD', many = arr(kept?.items).length > 1;
       const said = (cents, currency) => (num(cents) < 0 ? minus(cents, currency) : money(cents, currency));
       const unknown = `<span class="fmf-unknown"${core.tip(t('cost_unknown_tip', 'No costs yet'))}>${esc(t('not_known', 'Not known'))}</span>`;
       const total = (key) => (many && known(totals[key]) ? { total:() => esc(said(totals[key], code())) } : {});
-      const missing = num(totals.cost_unknown);
+      const missing = [num(totals.cost_unknown) ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:num(totals.cost_unknown) }) : '', num(totals.unpriced) ? t('jobs_not_priced', 'Jobs not fully priced: {count}', { count:num(totals.unpriced) }) : ''].filter(Boolean).join(' \u00b7 ');
       const figure = (id, key, label, more = {}) => ({ id, label, type:'money', sortable:true, value:(job) => num(job[key]), render:(job) => esc(num(job[key]) ? said(job[key], code(job)) : '\u2013'), ...total(key), ...more });
       const margin = (job) => (known(job.margin) ? core.percent(job.margin) : '');
       return [
@@ -47,10 +50,10 @@
         figure('owed', 'owed_cents', t('col_owed', 'Owed')),
         figure('cost', 'cost_cents', t('col_cost', 'Cost'), { render:(job) => (known(job.cost_cents) ? esc(said(job.cost_cents, code(job))) : unknown) }),
         figure('profit', 'profit_cents', t('profit', 'Profit'), { main:true,
-          render:(job, { card }) => (known(job.profit_cents) ? `<span class="${num(job.profit_cents) < 0 ? 'fms-neg' : ''}">${esc(said(job.profit_cents, code(job)))}</span>${card && margin(job) ? `<small class="fmf-card-state fms-muted">${esc(margin(job))}</small>` : ''}` : card ? unknown : '<span class="fms-muted">\u2013</span>'),
-          ...(many && known(totals.profit_cents) ? { total:() => `${missing ? `<i class="fas fa-circle-info fmf-dim" tabindex="0" role="img" aria-label="${esc(t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }))}"${core.tip(t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }))}></i> ` : ''}${esc(said(totals.profit_cents, code()))}` } : {}) }),
-        { id:'margin', label:t('col_margin', 'Margin'), type:'number', sortable:true, min:76, width:'86px', value:(job) => num(job.margin), render:(job) => (known(job.margin) ? `<span class="${num(job.margin) < 0 ? 'fms-neg' : ''}">${esc(margin(job))}</span>` : '<span class="fms-muted">\u2013</span>') }
-      ].map((column) => ({ priority:{ contract:3, collected:2, owed:1, cost:4, margin:2, state:3, start:7 }[column.id] ?? 0, ...column }));
+          render:(job, { card }) => (known(job.profit_cents) ? `<span class="${num(job.profit_cents) < 0 ? 'fms-neg' : ''}">${notPriced(job) && !card ? `<i class="fas fa-circle-info fmf-dim" role="img" aria-label="${esc(notPriced(job))}"${core.tip(notPriced(job))}></i> ` : ''}${esc(said(job.profit_cents, code(job)))}</span>${card && (margin(job) || notPriced(job)) ? `<small class="fmf-card-state fms-muted">${esc(margin(job) || notPriced(job))}</small>` : ''}` : card ? unknown : '<span class="fms-muted">\u2013</span>'),
+          ...(many && known(totals.profit_cents) ? { total:() => `${missing ? `<i class="fas fa-circle-info fmf-dim" tabindex="0" role="img" aria-label="${esc(missing)}"${core.tip(missing)}></i> ` : ''}${esc(said(totals.profit_cents, code()))}` } : {}) }),
+        { id:'margin', label:t('col_margin', 'Margin'), type:'number', sortable:true, min:76, width:'86px', value:(job) => num(job.margin), render:(job) => (known(job.margin) ? `<span class="${num(job.margin) < 0 ? 'fms-neg' : ''}">${esc(margin(job))}</span>` : notPriced(job) ? `<small class="fms-muted"${core.tip(notPriced(job))}>${esc(t('not_priced_short', 'Not priced'))}</small>` : '<span class="fms-muted">\u2013</span>') }
+      ].map((column) => ({ priority:{ start:7, state:6, margin:5, owed:4, collected:3, contract:2, cost:1 }[column.id] ?? 0, ...column }));
     }
     /** Collected as a part of the contract. */
     function track(job){
@@ -80,11 +83,11 @@
     }
     function show(rows, loading){
       if (rowsHost.querySelector(':scope > .fms-state')) rowsHost.replaceChildren();
-      const narrowed = !!(place.q || place.period);
+      const narrowed = !!(place.q || place.period), of = obj(view().filters);
       const next = {
-        label:t('jobs', 'Jobs'), rows, loading, presorted:true, cardWidth:560, columns:core.columnsFor(columns(), view()), rowId:(job) => clean(obj(job.project).id), rowLabel:(job) => clean(obj(job.project).title),
+        label:t('jobs', 'Jobs'), rows, loading, presorted:true, cardWidth:560, columns:core.columnsFor(columns(), view()), rowId:(job) => clean(obj(job.project).id), rowLabel:(job) => clean(obj(job.project).title), totalLabel:t('total', 'Total'),
         sort:sortNow(), onSort(sort){ place.sort = sort; place.pages = 1; draw(); }, onOpen:(job) => void core.load('record.js').then(() => core.openProject(job.project.id)),
-        empty:{ icon:narrowed ? 'fa-magnifying-glass' : 'fa-house-chimney', title:narrowed ? t('nothing_found', 'Nothing found') : view().id !== choices()[0].id ? t('no_finished_jobs', 'No finished jobs') : t('no_jobs', 'No jobs yet') }
+        empty:{ icon:narrowed ? 'fa-magnifying-glass' : 'fa-house-chimney', title:narrowed ? t('nothing_found', 'Nothing found') : of.result === 'loss' ? t('no_losing_jobs', 'No jobs are losing money') : of.state === 'closed' ? t('no_finished_jobs', 'No finished jobs') : t('no_jobs', 'No jobs yet') }
       };
       if (grid) grid.update(next); else grid = window.FirstMateDataGrid.create(rowsHost, next);
     }

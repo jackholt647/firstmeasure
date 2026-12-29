@@ -20,7 +20,10 @@ import {
   projectExpenseSummary,
   readReceipt,
   receiptSuggestionForProject,
-  saveReceiptRecord
+  saveReceiptRecord,
+  EXPENSE_CATEGORY_TARGET_PREFIX,
+  builtInExpenseCategories,
+  readExpenseCategories
 } from "./expenses.js";
 import {
   extractReceipt,
@@ -721,6 +724,25 @@ export async function patchReceipt(orgId: string, receiptId: string, input: Json
   return receiptView(saved);
 }
 
+/** The categories a receipt on no project can be filed under. */
+export async function companyCategoryTargets(orgId: string, branchId: string): Promise<JsonObject[]> {
+  const builtIns = builtInExpenseCategories();
+  return (await readExpenseCategories(orgId, branchId)).map((category) => ({ target_key: `${EXPENSE_CATEGORY_TARGET_PREFIX}${category.id}`, title: category.label, resource_type: builtIns[category.id]?.resource_type || "other", projected_cents: 0 }));
+}
+
+/** An accepted receipt on another project, or on none: it stays filed under its categories, and a list of the project it leaves becomes that list's category. */
+function movedAttribution(current: JsonObject) {
+  if (cleanText(current.status) !== "applied") return null;
+  const attribution = asObject(current.attribution), before = asArray(attribution.target_snapshots).map(asObject), snapshots = new Map(before.map((row) => [cleanText(row.target_key), row])), builtIns = builtInExpenseCategories();
+  const categoryOf = (key: string) => {
+    if (key.startsWith(EXPENSE_CATEGORY_TARGET_PREFIX)) return key;
+    const type = cleanText(snapshots.get(key)?.resource_type), named = Object.entries(builtIns).find(([, category]) => category.resource_type === type);
+    return `${EXPENSE_CATEGORY_TARGET_PREFIX}${named?.[0] || "other"}`;
+  };
+  const keys = uniqueText(uniqueText(current.attributed_target_keys).map(categoryOf));
+  return { attributed_target_keys: keys, attribution: { ...attribution, target_keys: keys, target_snapshots: keys.map((key) => { const known = snapshots.get(key), category = builtIns[key.slice(EXPENSE_CATEGORY_TARGET_PREFIX.length)]; return known || { target_key: key, title: category?.label || "", resource_type: category?.resource_type || "other", projected_cents: 0 }; }) } };
+}
+
 export async function applyReceiptAttribution(orgId: string, receiptId: string, input: JsonObject, ctx: PlatformAuthContext): Promise<JsonObject> {
   let current = await readReceipt(orgId, receiptId);
   if (cleanText(current.status) === "void") throw conflict("receipt_voided", "A voided receipt cannot be applied.");
@@ -730,9 +752,11 @@ export async function applyReceiptAttribution(orgId: string, receiptId: string, 
     await patchReceipt(orgId, receiptId, input, ctx);
     current = await readReceipt(orgId, receiptId);
   }
-  if (!cleanText(current.project_id)) throw badRequest("receipt_project_required", "Associate this receipt with a project before applying it to project expenses.");
-  const targetKeys = await assertExpenseTargetKeys(orgId, cleanText(current.project_id), input.target_keys || input.attributed_target_keys, { categories: true });
-  if (!targetKeys.length) throw badRequest("receipt_attribution_required", "Select at least one expense list for this receipt.");
+  // A receipt on no project is the company's own cost: it has a category and no list.
+  const projectId = cleanText(current.project_id), companyTargets = projectId ? null : await companyCategoryTargets(orgId, cleanText(current.branch_id));
+  const targetKeys = companyTargets ? uniqueText(input.target_keys || input.attributed_target_keys).filter((key) => companyTargets.some((target) => target.target_key === key))
+    : await assertExpenseTargetKeys(orgId, projectId, input.target_keys || input.attributed_target_keys, { categories: true });
+  if (!targetKeys.length) throw badRequest("receipt_attribution_required", "Choose what this receipt was for.");
   const effective = receiptEffective(current);
   if (integerCents(effective.total_cents) <= 0) throw badRequest("receipt_total_required", "Enter the receipt total before applying it.");
   const receiptSettings = await readReceiptSettings(orgId, cleanText(current.branch_id));
@@ -740,7 +764,7 @@ export async function applyReceiptAttribution(orgId: string, receiptId: string, 
   if (receiptSettings.require_time && !cleanText(effective.purchase_time)) throw badRequest("receipt_purchase_time_required", "Enter the purchase time before applying this receipt.");
   if (cleanText(effective.currency).toUpperCase() !== "USD") throw badRequest("unsupported_receipt_currency", "Project expense tracking currently requires a USD receipt total.");
   if (cleanText(asObject(current.extraction).amount_direction).toLowerCase() === "credit") throw badRequest("receipt_credit_review_required", "Credit documents require a dedicated credit allocation workflow before they can change project expenses.");
-  const expenseSummary = await projectExpenseSummary(orgId, cleanText(current.project_id));
+  const expenseSummary = companyTargets ? { targets: [], category_targets: companyTargets } : await projectExpenseSummary(orgId, projectId);
   const targetsByKey = new Map([...asArray(expenseSummary.targets), ...asArray(expenseSummary.category_targets)].map(asObject).map((target) => [cleanText(target.target_key), target]));
   const targetSnapshots = targetKeys.map((targetKey) => {
     const target = asObject(targetsByKey.get(targetKey));
@@ -870,9 +894,11 @@ export async function associateReceiptWithProject(
   if (moving && !office) throw conflict("receipt_project_conflict", "This receipt is already associated with another project.");
   const payBack = asObject(current.reimbursement_request);
   if (moving && (Object.keys(asObject(current.reimbursement)).length || ["approved", "paid"].includes(cleanText(payBack.status)))) throw conflict("receipt_being_paid_back", "This receipt is being paid back on its project, so it cannot move.");
-  await readDocument(orgId, "projects", projectId);
+  // The company's own cost: on no project. Only the office takes a receipt off one.
+  if (projectId) await readDocument(orgId, "projects", projectId);
+  else if (!office) throw badRequest("receipt_project_required", "Choose the project.");
   const associations = asArray(current.associations).map(asObject).filter((entry) => !(moving && cleanText(entry.kind) === "project"));
-  if (!associations.some((entry) => cleanText(entry.kind) === "project" && cleanText(entry.id) === projectId)) {
+  if (projectId && !associations.some((entry) => cleanText(entry.kind) === "project" && cleanText(entry.id) === projectId)) {
     associations.push({
       kind: "project",
       id: projectId,
@@ -884,7 +910,7 @@ export async function associateReceiptWithProject(
   let libraryDocument = moving ? {} : asObject(current.library_document);
   const mediaId = cleanText(asObject(current.file).media_id);
   if (moving && mediaId) await removeReceiptFromProjectLibrary(orgId, existingProjectId, receiptId);
-  if (mediaId && !Object.keys(libraryDocument).length) {
+  if (projectId && mediaId && !Object.keys(libraryDocument).length) {
     const media = await readMediaMetadata(orgId, mediaId);
     libraryDocument = await attachReceiptToProjectLibrary(
       orgId,
@@ -908,7 +934,9 @@ export async function associateReceiptWithProject(
     associations,
     library_document: libraryDocument,
     suggested_target_keys: suggestions,
-    ...(moving ? { status: integerCents(effective.total_cents) > 0 ? "ready" : "needs_review", attributed_target_keys: [], attribution: {}, applied_at: "", ...(cleanText(payBack.id) ? { reimbursement_request: { ...payBack, project_id: projectId } } : {}) } : {}),
+    // What was accepted stays accepted; only where it counts changes.
+    ...(existingProjectId !== projectId ? movedAttribution(current) ?? {} : {}),
+    ...(moving ? { ...(cleanText(current.status) === "applied" ? {} : { status: integerCents(effective.total_cents) > 0 ? "ready" : "needs_review", attributed_target_keys: [], attribution: {}, applied_at: "" }), ...(cleanText(payBack.id) ? { reimbursement_request: { ...payBack, project_id: projectId } } : {}) } : {}),
     updated_by_user_id: ctx.userId,
     updated_at: nowIso(),
     metadata: {

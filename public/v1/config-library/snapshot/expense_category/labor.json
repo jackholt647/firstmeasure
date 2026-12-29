@@ -1,0 +1,14 @@
+{
+  "kind": "expense_category",
+  "id": "labor",
+  "revision": 1,
+  "sha256": "e407c456aa09aee01b82fc87cce15ea54ad5a821aef4d284d43dc5e0a5ed3a45",
+  "title": "Labor",
+  "updated_at": "2026-12-29T03:59:28.916Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-750)",
+  "data": {
+    "label": "Labor",
+    "resource_type": "labor",
+    "order": 20
+  }
+}

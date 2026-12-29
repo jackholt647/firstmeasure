@@ -12,6 +12,7 @@
  *   bill_due           a bill past due or due within a week
  *   reimbursement      someone asks to be paid back for a receipt (only for who decides that)
  *   ready_to_invoice   a scheduled payment whose day or milestone has come and nobody has invoiced
+ *   invoice_draft      an invoice written before today and never sent
  *   payment_unmatched  money at the processor that matches nothing here
  *   receipt_review     a receipt read and waiting to be filed
  *   receipt_no_project a receipt filed on no project
@@ -77,6 +78,10 @@ const READERS: Record<AttentionKind, Reader> = {
   ready_to_invoice: (rows) => {
     const named = forLoans(rows);
     return rows.filter(({ record }) => record.type === "scheduled" && record.state === "ready" && !named.has(record.id)).map((row) => item("ready_to_invoice", row, allowed(row, "invoice")));
+  },
+  invoice_draft: (rows, _monies, _ctx, today) => {
+    const named = forLoans(rows);
+    return rows.filter(({ record, item: invoice, money }) => record.type === "invoice" && record.state === "draft" && !named.has(record.id) && dayIn(invoice.created_at, money.timeZone) < today).map((row) => item("invoice_draft", row, "send"));
   },
   payment_unmatched: (rows) => rows.filter(({ record }) => record.type === "payment" && record.kind === "unmatched").map((row) => item("payment_unmatched", row, "apply")),
   reimbursement: async (rows, _monies, ctx) => await reimbursementsManagedBy(ctx) ? rows.filter(waitsToBePaidBack).map((row) => {

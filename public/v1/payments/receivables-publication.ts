@@ -16,6 +16,7 @@ import { env } from "../src/config/env.js";
 import { branchScope, canManageBranches } from "../workforce/branch-scope.js";
 import { billProject, createBill, createBillSchema, createVendor, createVendorSchema, findVendors, listBills, payBill, payBillSchema, readBill, takeBackBillPayment, updateBill, updateBillSchema, voidBill } from "./bills.js";
 import { applyPayment, applyPaymentSchema, readScheduled, recordPayment, recordPaymentSchema, updateInvoice, updateInvoiceSchema, updateScheduled, updateScheduledSchema, voidRecordedPayment } from "./corrections.js";
+import { reschedule, rescheduleSchema } from "./reschedule.js";
 import { applyCredit, createCredit, listCredits, readCredit, voidCredit } from "./credits.js";
 import { createExpense, createExpenseSchema, readExpense, updateExpense, updateExpenseSchema, voidExpense } from "./expense_records.js";
 import { disputeResponseSchema, saveDisputeResponse } from "./disputes.js";
@@ -85,8 +86,11 @@ export function registerReceivablesPublication() {
     description: "Writes the company's answer to a card dispute. action save keeps a draft, submit hands it to FirstMate to file with the bank, reopen takes it back to change it. decision accept gives the money up: submit only what the person has read and agreed to.",
     run: async (auth, { dispute_id, ...input }) => saveDisputeResponse(auth.orgId, dispute_id, input, auth) });
   publish({ id: "scheduled.update", effect: "write", permission: "manage_project_billing", input: updateScheduledSchema.extend({ obligation_id: id }),
-    description: "Renames a scheduled payment or gives it a due date, while no invoice bills it. Its amount comes from the signed agreement and changes only with a change order.",
+    description: "Renames a scheduled payment or gives it a due date, while no invoice bills it. Its amount comes from the signed agreement and is changed with payments.schedule.set.",
     run: async (auth, { obligation_id, ...input }) => { requireBranch(auth, (await readScheduled(auth.orgId, obligation_id)).branch_id, "manage"); return { obligation: await updateScheduled(auth.orgId, obligation_id, input, auth) }; } });
+  publish({ id: "schedule.set", effect: "write", permission: "manage_project_billing", input: rescheduleSchema.omit({ request_id: true }).extend({ project_id: id }).strict(),
+    description: "Changes when a project's agreed amount is paid: payments lists every payment that is not invoiced or paid yet, each with its obligation_id (leave it out for a new one), label, amount_cents and due_date. One left out is removed. They must add up to what they added up to before: only a change order changes the agreement. Only after the person confirmed the new payments.",
+    run: async (auth, { project_id, ...input }, key) => { await requireProject(auth, project_id, "manage"); return reschedule(auth.orgId, project_id, { ...input, request_id: key }, auth); } });
   publish({ id: "payment.record", effect: "write", permission: "manage_project_billing", input: recordPaymentSchema.omit({ request_id: true }),
     description: "Records money a customer already paid by cash, check, transfer or another way. invoice_ids or obligation_ids say what it pays; without them it pays what is due next, and what is left over stays unapplied. Never for a card or bank account charge: the person enters those in the payment form. Only after the person confirmed the project, amount and method.",
     run: async (auth, input, key) => { await requireProject(auth, input.project_id, "manage"); return recordPayment(auth.orgId, { ...input, request_id: key }, auth); } });

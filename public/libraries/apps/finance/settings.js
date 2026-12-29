@@ -19,7 +19,7 @@
   core.defineResource('set_reminders', async ({ orgId }) => (await pay().request(orgPath(orgId, '/reminders'))).reminders);
   core.defineResource('set_retainage', ({ orgId, args }) => pay().request(orgPath(orgId, `/projects/${encodeURIComponent(args.project_id)}/retainage`)));
   core.defineResource('set_online', async ({ orgId }) => {
-    const [config, readiness, plans] = await Promise.all([pay().merchantConfig.get(orgId), pay().intake.readiness(orgId).catch(() => null), pay().merchantBoarding.plans(orgId).catch(() => null)]);
+    const [config, readiness, plans] = await Promise.all([pay().merchantConfig.get(orgId), pay().intake.readiness(orgId), pay().merchantBoarding.plans(orgId).catch(() => null)]);
     const forward = obj(obj(config.merchant_config).forward);
     return { status:clean(forward.boarding_status).toUpperCase(), started:!!clean(forward.application_id || forward.account_id), portal:forward.merchant_portal_hidden !== true, shown:obj(forward.display), bank:obj(forward.payout_bank), ready:obj(obj(readiness).readiness).ready === true, payouts:obj(obj(readiness).readiness).payouts_enabled !== false,
       fees:obj(obj(arr(obj(plans).processing_plans).find((plan) => clean(plan.id) === clean(forward.processing_plan_id))?.raw).fees) };
@@ -170,8 +170,7 @@
           <div class="fms-folded${on ? ' open' : ''}" data-key="steps"><div><ul class="fmf-steps">${steps.map((step) => `<li data-key="${esc(step.id)}" data-step="${esc(step.id)}"><div class="fmf-step">
               <button type="button" class="fmf-step-open" data-step-open aria-expanded="${opened.has(step.id)}">${ui.icon('fa-chevron-right')}<span><b>${esc(whenWord(step.offset_days))}</b><small>${inWords(step.subject)}</small></span></button>${ui.iconButton({ label:t('remove', 'Remove'), icon:'fa-trash', attrs:'data-step-remove' })}</div>
               <div class="fms-folded${opened.has(step.id) ? ' open' : ''}"><div class="fmf-step-body"><div class="fms-row">${field(t('days', 'days').replace(/^./, (letter) => letter.toUpperCase()), `<input class="fms-input" value="${esc(step.typed ?? Math.abs(step.offset_days))}" data-step-days ${whole}>`)}${field(t('when', 'When'), ui.select({ value:step.offset_days < 0 ? 'before' : 'after', label:t('when', 'When'), attrs:'data-step-side', options:[{ value:'before', label:t('before_due', 'Before it is due') }, { value:'after', label:t('after_due', 'After it is due') }] }))}</div>
-                ${field(t('subject', 'Subject'), `<input class="fms-input" value="${esc(step.subject)}" data-step-text="subject" maxlength="300">`)}${field(t('message', 'Message'), `<textarea class="fms-input" rows="5" data-step-text="message" maxlength="4000">${esc(step.message)}</textarea>`)}
-                <div class="fmf-inserts">${INSERTS.map(([word, label]) => `<button type="button" class="fms-chip" data-insert="${word}"${tip(t('insert', 'Insert'))}>${esc(label())}</button>`).join('')}</div></div></div></li>`).join('')}</ul>
+                <div data-mail="${esc(step.id)}" data-key="mail"></div></div></div></li>`).join('')}</ul>
             ${bad ? `<em class="fmf-set-error" role="alert">${esc(bad)}</em>` : ''}${steps.length < 12 ? ui.button({ label:t('add_reminder', 'Add reminder'), icon:'fa-plus', tone:'quiet', attrs:'data-step-add' }) : ''}</div></div>`;
       } },
       retainage:{ title:() => t('retainage', 'Retainage'), tooltip:() => t('retainage_tip', 'Held back on each invoice until the job is accepted'), source:'company', also:project ? 'retainage' : '', html({ retainage:now }){
@@ -229,9 +228,29 @@
 
     // ---- Reminder steps ----
     const opened = new Set();
-    const INSERTS = [['customer', () => t('insert_customer', 'Customer')], ['invoice', () => t('insert_invoice', 'Invoice number')], ['amount', () => t('insert_amount', 'Amount')], ['due_date', () => t('insert_due', 'Due date')], ['days_past_due', () => t('insert_late', 'Days late')], ['company', () => t('insert_company', 'Your company')]];
+    // What a reminder can say, and what it says for the example in the editor.
+    const INSERTS = [['customer', () => t('insert_customer', 'Customer'), () => 'Alex Rivera'], ['invoice', () => t('insert_invoice', 'Invoice number'), () => 'INV-1042'], ['amount', () => t('insert_amount', 'Amount'), () => core.money(125000)], ['due_date', () => t('insert_due', 'Due date'), () => core.dateLabel(core.today())], ['days_past_due', () => t('insert_late', 'Days late'), () => '3'], ['company', () => t('insert_company', 'Your company'), () => clean(obj(window.Portal?.org).name) || clean(window.__APP?.orgName) || t('insert_company', 'Your company')]];
     /** A subject as it is read: what is filled in by its name, not its code. */
     const inWords = (text) => esc(text).replace(/\{(\w+)\}/g, (code, word) => { const known = INSERTS.find(([id]) => id === word); return known ? `<i>${esc(known[1]())}</i>` : code; });
+    /** The words are written in the one message editor (docs/architecture/message-editor.md), as the email arrives; it writes {{x}}, a reminder keeps {x}. */
+    const mails = new Map(), toMail = (text) => clean(text).replace(/\{(\w+)\}/g, '{{$1}}'), fromMail = (text) => String(text ?? '').replace(/\{\{\s*(\w+)\s*\}\}/g, '{$1}');
+    let mailKit = null;
+    const messageEditor = () => (mailKit = mailKit || (async () => { if (!window.FirstMateMessageEditor) await window.FirstMateEmbeddableApps?.need?.('FirstMateMessageEditor'); if (!window.FirstMateMessageEditor) { await core.library('message-editor/message-format.js'); await core.library('message-editor/message-editor.js'); } return window.FirstMateMessageEditor; })().catch(() => { mailKit = null; return null; }));
+    async function mountMails(){
+      for (const [id, mail] of mails) if (!mail.place.isConnected) { mail.handle.destroy?.(); mails.delete(id); }
+      const wanted = [...host.querySelectorAll('[data-mail]')].filter((place) => opened.has(place.dataset.mail) && !mails.has(place.dataset.mail));
+      if (!wanted.length) return;
+      const kit = await messageEditor();
+      if (!kit || dead) return;
+      for (const place of wanted) {
+        const id = place.dataset.mail, step = stepsNow().find((one) => one.id === id);
+        if (!step || mails.has(id) || !place.isConnected) continue;
+        const handle = kit.mount(place, { channels:['email'], rich:false, compact:false, label:whenWord(step.offset_days), max:{ subject:300, body:4000 }, value:{ subject:toMail(step.subject), body:toMail(step.message) },
+          variables:INSERTS.map(([key, label]) => ({ key, label:label() })), samples:[{ id:'example', name:'Alex Rivera', values:Object.fromEntries(INSERTS.map(([key, , says]) => [key, says()])) }],
+          onChange(next){ const now = obj(next); editStep(id, { subject:fromMail(now.subject), message:fromMail(now.body) }, { soon:true }); } });
+        mails.set(id, { place, handle });
+      }
+    }
     const stepsNow = () => arr(value('reminders', 'steps', obj(read('reminders')).steps));
     const whenWord = (days) => (days === 0 ? t('on_due_day', 'On the due date') : days < 0 ? (days === -1 ? t('day_before', '1 day before') : t('days_before', '{count} days before', { count:-days })) : days === 1 ? t('day_after', '1 day after') : t('days_after', '{count} days after', { count:days }));
     function setSteps(steps, how){
@@ -264,7 +283,8 @@
       if (!now && error) { body.innerHTML = `<div class="fmf-set-line fmf-set-failed">${ui.icon('fa-triangle-exclamation')}<span>${esc(error)}</span>${ui.button({ label:t('try_again', 'Try again'), icon:'fa-rotate', attrs:`data-reload="${esc(section.source)}"` })}</div>`; return; }
       if (body.querySelector('.fmf-set-failed')) body.replaceChildren();
       told.clear();
-      ui.patch(body, now ? `${section.html(now)}${untold(id)}` : '<div class="fmf-set-wait" aria-hidden="true"><i class="fms-wait"></i><i class="fms-wait"></i></div>');
+      ui.patch(body, now ? `${section.html(now)}${untold(id)}` : '<div class="fmf-set-wait" aria-hidden="true"><i class="fms-wait"></i><i class="fms-wait"></i></div>', { keep:(node) => node.parentElement?.hasAttribute('data-mail') });
+      if (id === 'reminders') void mountMails();
     }
     const drawAll = () => shown.forEach(([id]) => draw(id));
     const sources = [...new Set(shown.flatMap(([, section]) => [section.source, section.also]).filter(Boolean))];
@@ -303,7 +323,6 @@
     function onInput(event){
       const input = event.target, step = input.closest('[data-step]')?.dataset.step, category = input.closest('[data-category]')?.dataset.category;
       if (input.matches('[data-set]:not([data-kind="switch"]):not([type="date"])')) typed(input, true);
-      else if (input.matches('[data-step-text]')) editStep(step, { [input.dataset.stepText]:input.value }, { soon:true });
       else if (input.matches('[data-category-name]')) setCategories(categoriesNow().map((one) => (one.id === category ? { ...one, label:input.value } : one)), { soon:true });
     }
     function onChange(event){
@@ -314,7 +333,7 @@
         const text = step.querySelector('[data-step-days]').value, days = between(text, 60, true), side = step.querySelector('[data-step-side]').value === 'before' ? -1 : 1;
         editStep(step.dataset.step, days === undefined ? { typed:text } : { offset_days:days === 0 ? 0 : days * side, typed:undefined }, {});
         draw('reminders');
-      } else if (input.matches('[data-step-text]')) void flush('reminders'); else if (input.matches('[data-category-name]')) void flush('categories');
+      } else if (input.matches('[data-category-name]')) void flush('categories');
     }
     async function onClick(event){
       const at_ = event.target, button = at_.closest('button');
@@ -331,11 +350,6 @@
         opened.add(id); setSteps([...list, { id, offset_days:last ? Math.min(60, Math.max(0, last.offset_days) + 7) : 3, subject:last?.subject || t('reminder_subject', 'Invoice {invoice} is due', { invoice:'{invoice}' }), message:last?.message || t('reminder_message', 'Hi {customer}, {amount} is due on {due_date}.', { customer:'{customer}', amount:'{amount}', due_date:'{due_date}' }) }]);
         draw('reminders'); host.querySelector(`[data-step="${id}"] [data-step-days]`)?.focus();
       }
-      else if (has('insert')) {
-        const body = button.closest('[data-step]'), field_ = body.querySelector('[data-step-text]:focus') || lastText?.isConnected && body.contains(lastText) && lastText || body.querySelector('[data-step-text="message"]');
-        field_.setRangeText(`{${button.dataset.insert}}`, field_.selectionStart, field_.selectionEnd, 'end'); field_.focus();
-        editStep(step, { [field_.dataset.stepText]:field_.value }, { soon:true });
-      }
       else if (has('category-hide')) { setCategories(categoriesNow().map((one) => (one.id === category ? { ...one, hidden:!one.hidden } : one))); draw('categories'); }
       else if (has('category-remove')) {
         const list = categoriesNow(), index = list.findIndex((one) => one.id === category);
@@ -351,8 +365,6 @@
       }
       else if (button.dataset.act) void act(button.dataset.act, button);
     }
-    let lastText = null;
-    const onFocus = (event) => { if (event.target.matches?.('[data-step-text]')) lastText = event.target; };
 
     // ---- What opens elsewhere ----
     /** The portal a project's window is in, where the main menu's Settings and payment setup are. */
@@ -377,7 +389,7 @@
       }
     }
     const onSetup = () => void data.reload([names.online]);
-    const EVENTS = [['wheel', leave], ['touchstart', leave], ['pointerdown', leave], ['input', onInput], ['change', onChange], ['click', onClick], ['focusin', onFocus]];
+    const EVENTS = [['wheel', leave], ['touchstart', leave], ['pointerdown', leave], ['input', onInput], ['change', onChange], ['click', onClick]];
     for (const [type, fn] of EVENTS) host.addEventListener(type, fn, { passive:type === 'wheel' || type === 'touchstart' });
     window.addEventListener('fm:payments-setup-updated', onSetup);
     drawAll();
@@ -387,7 +399,7 @@
       show(target){ landing = clean(target?.section); land(); },
       context:() => ({ settings:'financials' }),
       // What was typed last is saved, not lost, when the window closes on it.
-      destroy(){ flushAll(); dead = true; clearTimeout(undoTimer); said.forEach(clearTimeout); watch.stop(); for (const [type, fn] of EVENTS) host.removeEventListener(type, fn); window.removeEventListener('fm:payments-setup-updated', onSetup); }
+      destroy(){ flushAll(); dead = true; mails.forEach((mail) => mail.handle.destroy?.()); clearTimeout(undoTimer); said.forEach(clearTimeout); watch.stop(); for (const [type, fn] of EVENTS) host.removeEventListener(type, fn); window.removeEventListener('fm:payments-setup-updated', onSetup); }
     };
   }
 

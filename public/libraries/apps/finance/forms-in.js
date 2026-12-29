@@ -11,7 +11,8 @@
   if (!core) return;
   const { t, clean, obj, arr, num, esc, ui, money, dateLabel, dayKey, addDays, storedId:stored } = core;
   const pay = () => window.PaymentsAPI, fin = () => window.FinancialsAPI, fields = () => core.fields;
-  const today = () => dayKey(new Date());
+  /** Today where the company is, once a figure has said so. */
+  const today = (ctx) => core.today(ctx);
   const OWED = 'due,partial,overdue', TO_BILL = 'ready,upcoming,overdue';
   /** What is still to be paid on an invoice or a scheduled payment. */
   const dueOf = (record) => num(record.open_cents) || num(record.amount_cents);
@@ -82,7 +83,7 @@
     sheet.error(name, t('email_wrong', 'Check the email address')); sheet.focus(name);
     return false;
   }
-  const messageField = () => fields().note({ label:t('message', 'Message'), lines:3 });
+  const messageField = (value = '', placeholder = '') => fields().note({ label:t('message', 'Message'), lines:value ? 5 : 3, value, placeholder });
 
   /** A project first, those that owe before the rest; then `next(project)` draws what is about it. */
   function forProject(host, ctx, controls, { projectId = '', owes = '', next }){
@@ -91,11 +92,14 @@
     host.innerHTML = '<div data-f="project"></div><div class="fmi-rest" data-rest></div>';
     controls.submit({ hidden:true });
     const everywhere = fields().SEARCHES.project(ctx);
+    // Those with something to pay or to invoice first, with their customer and how much; then every other one.
     const search = async (words) => {
-      if (words || !owes) return everywhere(words);
+      if (!owes) return everywhere(words);
+      const [found, others] = await Promise.all([fin().records(ctx.orgId, { types:owes === TO_BILL ? 'scheduled' : 'invoice', states:owes, sort:'due', dir:'asc', limit:100, ...(words ? { q:words } : {}) }).catch(() => ({})), words ? everywhere(words) : []]);
       const seen = new Map();
-      for (const record of arr((await fin().records(ctx.orgId, { types:owes === TO_BILL ? 'scheduled' : 'invoice', states:owes, sort:'due', dir:'asc', limit:100 })).records)) if (record.project && !seen.has(record.project.id)) seen.set(record.project.id, { id:record.project.id, name:clean(record.project.title), under:[core.partyName(record), core.stateOf(record).label].filter(Boolean).join(' \u00b7 ') });
-      return seen.size ? [...seen.values()].slice(0, 8) : everywhere('');
+      for (const record of arr(found.records)) if (record.project) { const { id, title } = record.project, one = seen.get(id) || { id, name:clean(title), under:core.partyName(record), cents:0, currency:record.currency }; one.cents += dueOf(record); seen.set(id, one); }
+      const first = [...seen.values()].map(({ cents, currency, ...one }) => ({ ...one, amount:money(cents, currency) })), rest = others.filter((one) => !seen.has(one.id));
+      return first.length || rest.length ? [...first, ...rest].slice(0, 8) : words ? [] : everywhere('');
     };
     sheet = fields().sheet(host, { fields:{ project:fields().project(ctx, { search }) }, onChange(_name, value){
       inner?.destroy?.(); inner = null;
@@ -123,7 +127,7 @@
 
   const RAIL = { card:'card', ach:'bank' };
   core.defineForm('payment', {
-    title:() => t('receive_payment', 'Receive payment'), icon:'fa-arrow-down', action:'new.payment',
+    title:() => t('new_payment', 'Payment'), icon:'fa-arrow-down', action:'new.payment',
     submitLabel:() => t('record', 'Record'),
     mount(host, ctx, params, controls){
       let given = null;
@@ -134,18 +138,19 @@
 
   async function readPayer(ctx, projectId, given){
     const customer = await customerOf(ctx, projectId), ref = clean(customer.ref.id) || clean(customer.ref.contact_id) || clean(customer.ref.email);
-    const [found, summary, config] = await Promise.all([
+    const [found, summary, config, settings] = await Promise.all([
       fin().records(ctx.orgId, { project_id:projectId, types:'invoice,scheduled', states:`${OWED},ready,upcoming`, sort:'due', dir:'asc', limit:100 }),
       fin().summary(ctx.orgId, { project_id:projectId }),
       // Only someone who may charge is asked for ways to: not knowing them leaves the recorded ways.
-      ctx.can('record.charge') ? pay().intake.config(ctx.orgId, { contact_ref:ref, branch_id:clean(customer.project.branch_id) }).catch(() => null) : null
+      ctx.can('record.charge') ? pay().intake.config(ctx.orgId, { contact_ref:ref, branch_id:clean(customer.project.branch_id) }).catch(() => null) : null,
+      pay().request(`/organizations/${encodeURIComponent(ctx.orgId)}/cost-settings`).catch(() => null)
     ]);
     const targets = arr(found.records);
     if (given && !targets.some((one) => one.id === given.id)) targets.unshift(given);
-    return { projectId, customer, targets, given, config:obj(config).ready === true ? config : null, notReady:ctx.can('record.charge') && obj(config).ready === false && ['online_processing_off', 'no_merchant_account'].includes(clean(config.not_ready_reason)), owed:num(obj(summary.figures).owed_cents) };
+    return { projectId, customer, targets, given, needs:obj(obj(obj(settings).record_payment).required), config:obj(config).ready === true ? config : null, notReady:ctx.can('record.charge') && obj(config).ready === false && ['online_processing_off', 'no_merchant_account'].includes(clean(config.not_ready_reason)), owed:num(obj(summary.figures).owed_cents) };
   }
 
-  function drawPayment(host, ctx, controls, { projectId, customer, targets, given, config, notReady, owed, method }){
+  function drawPayment(host, ctx, controls, { projectId, customer, targets, given, config, notReady, owed, method, needs = {} }){
     const F = fields(), branch = clean(customer.project.branch_id) || clean(targets[0]?.branch_id), currency = clean(targets[0]?.currency) || 'USD';
     const saved = config ? arr(config.saved_methods) : [], rails = obj(obj(config).rails);
     const open = targets.filter((one) => core.typeOf(one) === 'invoice');
@@ -156,7 +161,7 @@
     const paymentId = `payment_${F.requestId().replace(/-/g, '')}`, checkouts = new Map(), linkBatch = F.requestId();
     let how = method, way = null, intake = null, charging = false, turn = 0, timer = 0, recorded = null;
 
-    host.innerHTML = `${targets.length ? '<div data-f="target"></div>' : ''}<div data-f="amount"></div>
+    host.innerHTML = `${targets.length ? '<div data-f="target"></div>' : ''}<div data-f="amount"></div><div class="fms-folded" data-over><div><div class="fmf-warn soft">${ui.icon('fa-circle-info')}<span></span></div></div></div>
       <div data-how></div>${notReady && ctx.can('settings') ? `<div>${ui.button({ label:t('set_up_card_payments', 'Set up card payments'), icon:'fa-credit-card', attrs:'data-set-up' })}</div>` : ''}
       <div class="fmi-way" data-way></div>${PROBLEM}`;
     const sheet = F.sheet(host, {
@@ -199,6 +204,9 @@
 
     // -- What the way chosen needs --
     const words = () => {
+      const more = how === 'link' ? 0 : cents() - (due(target()) ?? 0), over = host.querySelector('[data-over]');
+      if (more > 0) over.querySelector('span').textContent = t('over_owed', '{amount} more than is owed. It stays to be applied.', { amount:money(more, currency) });
+      over.classList.toggle('open', more > 0);
       const amount = cents() ? money(cents(), currency) : '';
       const own = ['card', 'ach'].includes(how);
       const label = how.startsWith('saved:') ? (amount ? t('charge_amount', 'Charge {amount}', { amount:way?.total ? money(way.total, currency) : amount }) : t('charge', 'Charge')) : how === 'link' ? t('send_link', 'Send link') : amount ? t('record_amount', 'Record {amount}', { amount }) : t('record', 'Record');
@@ -217,8 +225,8 @@
       else if (how === 'card' || how === 'ach') void enter(how, place);
       else if (how === 'link') way = { sheet:F.sheet(place, { html:'<div data-f="to"></div><div data-f="message"></div>', fields:{ to:F.email({ label:t('to', 'To'), value:customer.email }), message:messageField() } }) };
       else way = { sheet:F.sheet(place, {
-        html:`<div class="fms-row">${how === 'check' ? '<div data-f="number"></div>' : how === 'other' ? '<div data-f="kind"></div>' : ''}<div data-f="date"></div></div><div data-f="note"></div><div data-f="files"></div>`,
-        fields:{ number:F.text({ label:t('check_number', 'Check number'), max:60 }), kind:F.select({ label:t('col_method', 'Method'), value:'ach', options:[{ value:'ach', label:t('method_ach', 'Bank transfer') }, { value:'card', label:t('card_elsewhere', 'Card, charged elsewhere') }, { value:'other', label:t('method_other', 'Other') }] }), date:F.date({ label:t('received_on', 'Received'), value:today() }), note:F.note({ lines:1 }), files:F.files({ area:controls.panel.el, max:1 }) }
+        html:`<div class="fms-row">${how === 'check' ? '<div data-f="number"></div>' : how === 'other' ? '<div data-f="kind"></div>' : ''}<div data-f="date"></div></div>${Object.values(needs).some((list) => arr(list).includes('payer')) ? '<div data-f="payer"></div>' : ''}<div data-f="note"></div><div data-f="files"></div>`,
+        fields:{ number:F.text({ label:t('check_number', 'Check number'), max:60 }), kind:F.select({ label:t('col_method', 'Method'), value:'ach', options:[{ value:'ach', label:t('method_ach', 'Bank transfer') }, { value:'card', label:t('card_elsewhere', 'Card, charged elsewhere') }, { value:'other', label:t('method_other', 'Other') }] }), date:F.date({ label:t('received_on', 'Received'), value:today(ctx) }), payer:F.text({ label:t('paid_by', 'Paid by'), value:customer.name, max:200 }), note:F.note({ lines:1 }), files:F.files({ area:controls.panel.el }) }
       }) };
       words();
     }
@@ -248,7 +256,7 @@
       const ids = arr(obj((await pay().invoices.get(ctx.orgId, stored(id))).invoice).obligation_ids);
       return { ...(ids.length ? { allocation_obligation_ids:ids } : {}), metadata:{ invoice_id:stored(id) } };
     }
-    const base = async () => { const on = await applied(); return { project_id:projectId, branch_id:branch, amount_cents:cents(), currency, kind:'customer_payment', direction:'inbound', status:'settled', allocate:true, contact_ref:customer.ref, ...on, metadata:{ ...obj(on.metadata), source:'financials' } }; };
+    const base = async (payer = '') => { const on = await applied(); return { project_id:projectId, branch_id:branch, amount_cents:cents(), currency, kind:'customer_payment', direction:'inbound', status:'settled', allocate:true, contact_ref:customer.ref, ...on, metadata:{ ...obj(on.metadata), source:'financials', ...(payer ? { payer } : {}) } }; };
     const paid = (answer) => {
       if (answer?.needs_review) core.toast(t('payment_in_review', 'The payment is being checked'));
       const id = clean(obj(answer?.payment).id);
@@ -302,12 +310,13 @@
         if (!answer) words();
         return answer;
       }
-      const { number = '', kind = how, date, note, files } = way.sheet.values();
-      if (!way.sheet.check({ date:t('date_needed', 'Enter the date') })) return false;
+      const { number = '', kind = how, date, payer, note, files } = way.sheet.values();
+      const asks = arr(needs[kind === 'manual' ? 'other' : kind]), say_ = { check_number:['number', t('need_number', 'Enter the check number')], payer:['payer', t('need_payer', 'Enter who paid')], description:['note', t('need_note', 'Enter a note')], attachment:['files', t('need_file', 'Add the receipt or invoice')] };
+      if (!way.sheet.check({ date:t('date_needed', 'Enter the date'), ...Object.fromEntries(asks.map((id) => say_[id]).filter((one) => one && way.sheet.field(one[0]))) })) return false;
       return attempt(host, async () => {
         // English, as every stored method label is.
         const name = { check:'Check', cash:'Cash', ach:'Bank transfer', card:'Card', other:'Other' }[kind], by = how === 'check' ? clean(number) : '';
-        recorded = recorded || clean(obj((await pay().payments.create(ctx.orgId, { ...await base(), id:paymentId, received_at:date, notes:note, method:{ type:kind === 'other' ? 'manual' : kind, label:by ? `${name} #${by}` : name, recorded:true, ...(by ? { check_number:by } : {}) } })).payment).id) || paymentId;
+        recorded = recorded || clean(obj((await pay().payments.create(ctx.orgId, { ...await base(clean(payer?.name ?? payer)), id:paymentId, received_at:date, notes:note, method:{ type:kind === 'other' ? 'manual' : kind, label:by ? `${name} #${by}` : name, recorded:true, ...(by ? { check_number:by } : {}) } })).payment).id) || paymentId;
         for (const one of files) await pay().payments.attachFile(ctx.orgId, recorded, one.file).catch((error) => core.toast(t('file_not_kept', 'The payment was recorded, but the file was not added'), clean(error?.message), false));
         return { open:`payment:${recorded}` };
       });
@@ -329,14 +338,15 @@
   const canPayOnline = (ctx) => pay().intake.readiness(ctx.orgId).then((answer) => obj(answer.readiness).ready === true, () => false);
 
   /** Send and Remind for one invoice: who it goes to, and a few words with it. */
-  function emailForm(host, ctx, params, controls, { label, send }){
+  function emailForm(host, ctx, params, controls, { label, kind = 'send', send }){
     return reading(host, controls, async () => {
-      const record = await recordOf(ctx, params), [answer, online] = await Promise.all([pay().invoices.get(ctx.orgId, stored(record)), canPayOnline(ctx)]);
-      return { record, online, email:clean(obj(obj(answer.invoice).customer).email) };
-    }, ({ record, online, email }) => {
+      const record = await recordOf(ctx, params), [answer, online, words] = await Promise.all([pay().invoices.get(ctx.orgId, stored(record)), canPayOnline(ctx), pay().invoices.wording(ctx.orgId, stored(record), kind).catch(() => ({}))]);
+      return { record, online, words, email:clean(obj(obj(answer.invoice).customer).email) };
+    }, ({ record, online, words, email }) => {
       host.innerHTML = `<div class="fmi-about">${ui.mark('fa-file-invoice-dollar')}<span><b>${esc(core.recordTitle(record))}</b><small>${esc([core.partyName(record), record.due_date ? t('due_on', 'Due {date}', { date:dateLabel(record.due_date) }) : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b class="fms-num">${esc(money(dueOf(record), record.currency))}</b></div>
-        <div data-f="to"></div><div data-f="message"></div>${PROBLEM}`;
-      const sheet = fields().sheet(host, { fields:{ to:fields().email({ label:t('to', 'To'), value:email }), message:messageField() } });
+        <div data-f="to"></div><div data-f="message"></div><div class="fmi-goes">${ui.icon('fa-file-pdf')}<button type="button" class="fmf-link" data-see-pdf>${esc(core.recordTitle(record))}</button></div>${PROBLEM}`;
+      host.querySelector('[data-see-pdf]').addEventListener('click', () => window.open(pay().invoices.pdfUrl(ctx.orgId, stored(record)), '_blank', 'noopener'));
+      const sheet = fields().sheet(host, { fields:{ to:fields().email({ label:t('to', 'To'), value:email }), message:messageField(words.message) } });
       controls.submit({ label });
       sheet.focus(email ? 'message' : 'to');
       const request = fields().requestId();
@@ -354,12 +364,12 @@
   // ---- Many at once ----------------------------------------------------------------------------------------
 
   /**
-   * Rows, all ticked, one button with how many and how much, then what became of each. `run(rows, tell)` sends the ticked
+   * Rows, ticked unless they can wait (`later`), one button with how many and how much, then what became of each. `run(rows, tell)` sends the ticked
    * ones and tells the result of a row as it is known; what failed stays ticked for another try.
    */
   function many(host, ctx, controls, { rows, empty, icon, label, extra = null, run }){
     if (!rows.length) { host.innerHTML = ui.state({ icon, title:empty }); controls.submit({ hidden:true }); return {}; }
-    const results = new Map(), on = new Set(rows.filter((row) => !row.off).map((row) => row.id));
+    const results = new Map(), on = new Set(rows.filter((row) => !row.off && !row.later).map((row) => row.id));
     let sending = false, touched = false;
     host.innerHTML = `<label class="fmo-tick fmi-all"><input type="checkbox" data-all><span><b data-count></b></span><b class="fms-num" data-sum></b></label><div class="fmo-ticks fmi-many" data-rows></div>${extra ? '<div data-f="extra"></div>' : ''}${PROBLEM}`;
     const sheet = extra ? fields().sheet(host, { fields:{ extra } }) : null, list = host.querySelector('[data-rows]'), all = host.querySelector('[data-all]');
@@ -415,7 +425,7 @@
     title:(params) => (params.record_id ? t('remind_customer', 'Remind') : t('remind_all', 'Remind all')), icon:'fa-bell', action:'record.remind', submitLabel:() => t('remind', 'Remind'),
     mount(host, ctx, params, controls){
       if (params.record_id) return emailForm(host, ctx, params, controls, {
-        label:t('send_reminder', 'Send reminder'),
+        label:t('send_reminder', 'Send reminder'), kind:'remind',
         async send({ record, recipient, own, message, link, request }){
           // Another address than the customer's is an email of the invoice: a reminder goes to who owes it.
           if (!own) return emailInvoice(ctx, record, { recipient, message, link });
@@ -426,7 +436,7 @@
       });
       const request = fields().requestId();
       return reading(host, controls, () => allRecords(ctx, { ...(params.filters || { types:'invoice', states:'overdue' }), sort:'due', dir:'asc' }), (records) => many(host, ctx, controls, {
-        rows:records.map((record) => rowOf(record, arr(record.can).includes('remind') ? '' : t('cannot_remind', 'Cannot be reminded'))), empty:t('nothing_overdue', 'Nothing to remind about'), icon:'fa-circle-check', extra:messageField(),
+        rows:records.map((record) => { const row = rowOf(record, arr(record.can).includes('remind') ? '' : t('cannot_remind', 'Cannot be reminded')), today_ = clean(record.reminded_on) === today(ctx); return { ...row, later:today_, under:[row.under, today_ ? t('reminded_today', 'Reminded today') : ''].filter(Boolean).join(' \u00b7 ') }; }), empty:t('nothing_overdue', 'Nothing to remind about'), icon:'fa-circle-check', extra:messageField('', t('usual_reminder', 'Your usual reminder')),
         label:(count, sum) => t('remind_count', 'Remind {count} \u00b7 {sum}', { count, sum }),
         async run(rows, tell, message){
           // Each by itself, so every line says how it went as it goes; the server never sends one twice under one id.
@@ -444,22 +454,23 @@
     mount(host, ctx, params, controls){
       const batch = fields().requestId();
       return reading(host, controls, async () => {
-        const [records, candidates] = await Promise.all([allRecords(ctx, { ...(params.filters || { types:'scheduled', states:TO_BILL }), sort:'due', dir:'asc' }), pay().invoices.batchCandidates(ctx.orgId)]);
+        const [records, candidates] = await Promise.all([allRecords(ctx, { ...(params.filters || { stage:'to_invoice' }), sort:'due', dir:'asc' }), pay().invoices.batchCandidates(ctx.orgId)]);
         return { records, online:candidates.online_payments === true, email:new Map(arr(candidates.projects).map((one) => [clean(one.project_id), clean(obj(one.customer).email)])) };
       }, ({ records, email, online }) => many(host, ctx, controls, {
-        rows:records.map((record) => { const row = rowOf(record), to = email.get(clean(obj(record.project).id)) || ''; return { ...row, to, off:to ? '' : t('no_email', 'No email address') }; }),
+        rows:records.map((record) => { const row = rowOf(record), to = email.get(clean(obj(record.project).id)) || ''; return { ...row, to, later:record.state === 'upcoming', off:to ? '' : t('no_email', 'No email address') }; }),
         empty:t('nothing_to_invoice', 'Nothing to invoice'), icon:'fa-circle-check', extra:messageField(),
         label:(count, sum) => t('invoice_count', 'Send {count} \u00b7 {sum}', { count, sum }),
         async run(rows, tell, message){
-          // One invoice for each project, whatever of it is ticked.
-          const projects = new Map();
-          for (const row of rows) { const id = clean(obj(row.record.project).id); projects.set(id, [...(projects.get(id) || []), row]); }
+          // One invoice for each project, whatever of it is ticked. A draft is one already: it is sent as it is.
+          const projects = new Map(), drafts = rows.filter((row) => core.typeOf(row.record) === 'invoice'), sentTo = (row) => [t('invoice_sent', 'Invoice sent'), row.to].join(' \u00b7 '), failed = (row, error) => tell(row.id, false, clean(error?.message) || t('not_sent', 'Not sent'));
+          await abreast(drafts, async (row) => { await emailInvoice(ctx, row.record, { recipient:row.to, message, link:online }); tell(row.id, true, sentTo(row)); }, failed);
+          for (const row of rows) if (!drafts.includes(row)) { const id = clean(obj(row.record.project).id); projects.set(id, [...(projects.get(id) || []), row]); }
           await abreast([...projects], async ([project, own]) => {
             // The batch names what is billed too, so ticking something else later is another invoice, and a retry the same one.
             const { item } = await pay().invoices.batchItem(ctx.orgId, batchId(batch, own), { project_id:project, obligation_ids:own.map((row) => stored(row.id)), send:true, recipient:own[0].to, include_portal_link:online, message });
-            const failed = obj(obj(item).email_error).message;
-            own.forEach((row) => tell(row.id, !failed, failed ? clean(failed) : [t('invoice_sent', 'Invoice sent'), own[0].to].join(' \u00b7 ')));
-          }, ([, own], error) => own.forEach((row) => tell(row.id, false, clean(error?.message) || t('not_sent', 'Not sent'))));
+            const problem = obj(obj(item).email_error).message;
+            own.forEach((row) => tell(row.id, !problem, problem ? clean(problem) : sentTo(row)));
+          }, ([, own], error) => own.forEach((row) => failed(row, error)));
         }
       }));
     }
@@ -475,9 +486,10 @@
 
   /** A draft is all of it, with what the customer sees beside it; one that was sent has only its due date and its note. */
   const isSent = (record) => core.typeOf(record) === 'invoice' && !!clean(obj(record).state) && record.state !== 'draft';
+  const WIDE = 900;
   core.defineForm('invoice', {
-    title:(params) => (core.typeOf(params.record || clean(params.record_id)) === 'invoice' ? t('edit_invoice', 'Edit invoice') : t('invoice_new', 'New invoice')), icon:'fa-file-invoice-dollar', action:'new.invoice',
-    width:(params, area) => (!isSent(params.record) && area.clientWidth >= 1000 ? 900 : 480), submitLabel:() => t('send', 'Send'),
+    title:(params) => (core.typeOf(params.record || clean(params.record_id)) === 'invoice' ? t('edit_invoice', 'Edit invoice') : t('new_invoice', 'Invoice')), icon:'fa-file-invoice-dollar', action:'new.invoice',
+    width:(params, area) => (!isSent(params.record) && (params.record || params.project_id) && area.clientWidth >= 1000 ? WIDE : 480), submitLabel:() => t('send', 'Send'),
     mount(host, ctx, params, controls){
       return reading(host, controls, async () => {
         const record = await recordOf(ctx, params), invoice = core.typeOf(record || {}) === 'invoice' ? obj((await pay().invoices.get(ctx.orgId, stored(record))).invoice) : null;
@@ -485,41 +497,47 @@
       }, ({ record, invoice, projectId }) => (invoice && isSent(record) ? drawSentInvoice(host, ctx, controls, record, invoice)
         : forProject(host, ctx, controls, { projectId, owes:TO_BILL, next:(id, rest) => reading(rest, controls, async () => {
           const [draft, customer, online, found] = await Promise.all([pay().projects.invoiceDraft(ctx.orgId, id, { start:true }), customerOf(ctx, id), canPayOnline(ctx), pay().invoices.list(ctx.orgId, id)]);
-          // What another invoice bills already can be billed again, but it says so.
+          // What another invoice bills already is shown with that invoice's number, and is not billed twice.
+          if ((controls.panel.el?.parentElement?.clientWidth || 0) >= 1000) controls.panel.width?.(WIDE);
           return { draft, customer, online, billedBy:new Map(arr(found.invoices).filter((one) => clean(one.status) !== 'void' && clean(one.id) !== clean(obj(invoice).id)).flatMap((one) => arr(one.obligation_ids).map((bill) => [clean(bill), clean(one.invoice_number)]))) };
         }, (answer) => drawInvoice(rest, ctx, controls, { ...answer, projectId:id, record, invoice, items:arr(params.items) })) })));
     }
   });
 
   function drawSentInvoice(host, ctx, controls, record, invoice){
-    host.innerHTML = `<div data-f="due_date"></div><div data-f="notes"></div>${PROBLEM}`;
+    host.innerHTML = `<div class="fmi-about">${ui.mark('fa-file-invoice-dollar')}<span><b>${esc(core.recordTitle(record))}</b><small>${esc(core.partyName(record))}</small></span><b class="fms-num"${core.tip(t('sent_amounts_stay', 'Sent already, so its amounts stay'))}>${esc(money(invoice.total_cents, record.currency))}</b></div><div data-f="due_date"></div><div data-f="notes"></div>${PROBLEM}`;
     const sheet = fields().sheet(host, { fields:{ due_date:fields().date({ label:t('col_due', 'Due'), value:invoice.due_date }), notes:fields().note({ value:invoice.notes, lines:4 }) } });
     controls.submit({ label:t('save', 'Save') });
-    return { submit:() => (sheet.check({ due_date:t('date_needed', 'Enter the date') }) ? attempt(host, async () => { await pay().invoices.update(ctx.orgId, stored(record), sheet.values()); return { open:record.id }; }) : false), dirty:() => sheet.dirty(), destroy:() => sheet.destroy() };
+    const fine = () => { if (!sheet.check({ due_date:t('date_needed', 'Enter the date') })) return false; if (sheet.get('due_date') >= clean(invoice.issue_date).slice(0, 10)) return true; sheet.error('due_date', t('due_before_date', 'Before the invoice\u2019s own date')); return false; };
+    return { submit:() => (fine() ? attempt(host, async () => { await pay().invoices.update(ctx.orgId, stored(record), sheet.values()); return { open:record.id }; }) : false), dirty:() => sheet.dirty(), destroy:() => sheet.destroy() };
   }
 
   function drawInvoice(host, ctx, controls, { projectId, draft, customer, online, billedBy, record, invoice, items }){
-    const F = fields(), start = obj(draft.params), account = (answer) => obj(obj(obj(obj(answer.resolved).scope).params).account);
-    const bills = arr(account(draft).bill_options).filter((one) => one.value !== 'balance'), billed = invoice ? arr(invoice.obligation_ids).map(clean) : [], own = invoice ? arr(invoice.line_items).filter((line) => !clean(line.obligation_id)) : [];
-    const first = record && !invoice ? stored(record) : clean(start.bill) || (invoice ? '' : clean(bills.find((one) => !billedBy.has(clean(one.value)))?.value)), currency = 'USD';
-    const request = F.requestId();
-    let made = invoice ? { id:stored(record), number:record.number } : null, saved = false, lines = 0, turn = 0, timer = 0, picture = null, resolved = null, gone = false, touched = false;
+    const F = fields(), start = obj(draft.params), agreed = arr(obj(obj(obj(obj(draft.resolved).scope).params).account).schedule).map(obj);
+    const billed = invoice ? arr(invoice.obligation_ids).map(clean) : [], own = invoice ? arr(invoice.line_items).filter((line) => !clean(line.obligation_id)) : [], currency = 'USD', request = F.requestId();
+    // The agreed payments in their order, what is finished last. Held-back money is billed by releasing it.
+    const bills = agreed.filter((row) => row.retained !== true || billed.includes(clean(row.id))).map((row) => { const id = clean(row.id), taken = billed.includes(id) ? '' : clean(billedBy.get(id)), paid = num(row.balance_cents) <= 0; return { ...row, id, taken, paid, done:!billed.includes(id) && (paid || billedBy.has(id)) }; }).sort((a, b) => a.done - b.done);
+    const first = invoice ? '' : record ? stored(record) : clean(start.bill) || clean(bills.find((one) => !one.done)?.id);
+    let made = invoice ? { id:stored(record), number:record.number } : null, saved = false, turn = 0, timer = 0, picture = null, resolved = null, gone = false, touched = false, wrote = false;
+    const taxes = start.sales_tax_available !== false;
     host.innerHTML = `<div class="fmi-invoice"><div class="fmi-invoice-form">
         ${bills.length ? '<div data-f="bill"></div>' : ''}
-        <div class="fms-field"><span>${esc(t('own_lines', 'Other items'))}</span><div class="fmi-lines" data-lines></div><div>${ui.button({ label:t('add_item', 'Add item'), icon:'fa-plus', attrs:'data-add-line' })}</div></div>
-        ${start.sales_tax_available === false ? '' : `<div class="fmi-tax"><label class="fms-switch"><span>${esc(t('sales_tax', 'Sales tax'))}</span><span class="fmi-percent" data-tax-rate><input class="fms-input" type="text" inputmode="decimal" maxlength="6" aria-label="${esc(t('sales_tax_percent', 'Sales tax, percent'))}" data-percent><i aria-hidden="true">%</i></span><input type="checkbox" role="switch" data-tax></label></div>`}
-        <div class="fmi-total"><span>${esc(t('total', 'Total'))}</span><b class="fms-num" data-total></b></div>
+        <div class="fms-field"><span>${esc(t('own_lines', 'Other items'))}</span><div class="fmi-lines" data-lines></div><div>${ui.button({ label:t('add_item', 'Add item'), icon:'fa-plus', attrs:'data-add-line' })}</div>
+        ${taxes ? `<div class="fms-folded" data-taxes><div><div class="fmi-tax"><label class="fms-switch"${core.tip(t('sales_tax_on_items', 'On the items added here'))}><span>${esc(t('sales_tax', 'Sales tax'))}</span><span class="fmi-percent" data-tax-rate><input class="fms-input" type="text" inputmode="decimal" maxlength="6" aria-label="${esc(t('sales_tax_percent', 'Sales tax, percent'))}" data-percent><i aria-hidden="true">%</i></span><input type="checkbox" role="switch" data-tax></label></div></div></div>` : ''}</div>
+        <div class="fmi-sum"><div class="fmi-total"><span>${esc(t('total', 'Total'))}</span><b class="fms-num" data-total></b></div>
+        <div class="fms-folded" data-held><div><div class="fmi-held"><span data-held-words></span><b class="fms-num" data-held-cents></b></div><div class="fmi-held due"><span>${esc(t('amount_due', 'Amount due'))}</span><b class="fms-num" data-due-cents></b></div></div></div></div>
         <div class="fms-row"><div data-f="issue_date"></div><div data-f="due_date"></div></div><div data-f="notes"></div>
-        <label class="fms-switch"><span>${esc(t('send_now', 'Send now'))}</span><input type="checkbox" role="switch" data-send${ctx.can('record.send') ? ' checked' : ' disabled'}></label>
+        <label class="fms-switch"><span>${esc(t('send_now', 'Send now'))}</span><input type="checkbox" role="switch" data-send${!ctx.can('record.send') ? ' disabled' : invoice ? '' : ' checked'}></label>
         <div class="fms-folded" data-mail><div><div class="fmo-more"><div data-f="to"></div><div data-f="message"></div></div></div></div>
         ${PROBLEM}
-      </div><div class="fmi-paper" data-paper aria-label="${esc(t('what_customer_sees', 'What the customer sees'))}" role="img"></div></div>`;
-    const list = host.querySelector('[data-lines]'), tax = host.querySelector('[data-tax]'), percent = host.querySelector('[data-percent]'), send = host.querySelector('[data-send]'), total = host.querySelector('[data-total]'), paper = host.querySelector('[data-paper]');
+      </div><div class="fmi-side">${F.folded(t('preview', 'Preview'), `<div class="fmi-paper" data-paper aria-label="${esc(t('what_customer_sees', 'What the customer sees'))}" role="img"></div>`)}</div></div>`;
+    const at = (name) => host.querySelector(`[data-${name}]`), list = at('lines'), tax = at('tax'), percent = at('percent'), send = at('send'), total = at('total'), paper = at('paper');
+    const dated = (row) => (clean(row.due_at) ? t('due_on', 'Due {date}', { date:dateLabel(row.due_at) }) : clean(row.due_text));
     const sheet = F.sheet(host, { fields:{
-      bill:F.ticks({ label:t('payment_schedule', 'Payment schedule'), rows:bills.map((one) => ({ id:one.value, title:one.label, under:[billedBy.has(clean(one.value)) ? t('on_invoice', 'On invoice {number}', { number:billedBy.get(clean(one.value)) }) : '', clean(one.description)].filter(Boolean).join(' \u00b7 '), amount:money(one.price_cents, currency), on:billed.includes(clean(one.value)) || one.value === first })) }),
-      issue_date:F.date({ value:obj(invoice).issue_date || start.issue_date }), due_date:F.date({ label:t('col_due', 'Due'), value:obj(invoice).due_date || start.due_date }), notes:F.note({ value:obj(invoice).notes || start.notes }),
+      bill:F.ticks({ label:t('payment_schedule', 'Payment schedule'), rows:bills.map((one) => ({ id:one.id, title:clean(one.label), under:one.taken ? t('on_invoice', 'On invoice {number}', { number:one.taken }) : one.paid ? t('state_paid', 'Paid') : dated(one), amount:money(num(one.balance_cents) || num(one.amount_cents), currency), off:one.taken ? t('invoiced_already', 'Invoiced already') : '', on:billed.includes(one.id) || one.id === first })) }),
+      issue_date:F.date({ value:obj(invoice).issue_date || start.issue_date }), due_date:F.date({ label:t('col_due', 'Due'), value:obj(invoice).due_date || start.due_date }), notes:F.note({ value:invoice ? invoice.notes : start.notes }),
       to:F.email({ label:t('to', 'To'), value:customer.email }), message:messageField()
-    }, onChange(name){ if (!['to', 'message'].includes(name)) later(); } });
+    }, onChange(name){ if (name === 'message') wrote = true; if (!['to', 'message'].includes(name)) later(); } });
     if (tax) { tax.checked = invoice ? invoice.tax_enabled === true : start.tax_enabled === true; percent.value = String(num(obj(invoice).tax_percent) || num(start.tax_percent) || ''); }
 
     function addLine(line = {}, focus = false){
@@ -528,77 +546,88 @@
       row.innerHTML = `<input class="fms-input" type="text" maxlength="300" placeholder="${esc(t('description', 'Description'))}" aria-label="${esc(t('description', 'Description'))}" data-words><input class="fms-input fms-num" type="text" inputmode="decimal" placeholder="0.00" aria-label="${esc(t('col_amount', 'Amount'))}" data-cents>${ui.iconButton({ label:t('remove', 'Remove'), icon:'fa-xmark', attrs:'data-off-line' })}`;
       row.querySelector('[data-words]').value = clean(line.description);
       if (num(line.amount_cents)) row.querySelector('[data-cents]').value = (num(line.amount_cents) / 100).toFixed(2);
-      list.appendChild(row); lines += 1;
+      list.appendChild(row); words();
       if (focus) row.querySelector('input').focus();
     }
-    [...own, ...items].forEach((line) => addLine(line));
-    if (!bills.length && !own.length && !items.length) addLine();
     const rows = () => [...list.children].map((row) => ({ row, description:clean(row.querySelector('[data-words]').value), amount_cents:core.centsOf(row.querySelector('[data-cents]').value) }));
     const real = () => rows().filter((line) => line.amount_cents > 0);
     const taxOn = () => !!tax?.checked, rate = () => Math.min(100, Math.max(0, Number(clean(percent?.value).replace(',', '.')) || 0));
 
+    /** The invoice as this form says it: what is shown and what is made are the same question. */
+    const body = () => { const chosen = sheet.get('bill') || []; return { obligation_ids:chosen, line_items:[...chosen.map((id) => ({ type:'payment', obligation_id:id })), ...real().map((line) => ({ type:'manual', description:line.description, amount_cents:line.amount_cents }))], tax_enabled:taxOn() && real().length > 0, tax_percent:rate(), tax_base:'charges', issue_date:sheet.get('issue_date'), due_date:sheet.get('due_date'), notes:sheet.get('notes'), request_id:request }; };
+
     // -- What the customer sees, and the total: both the server's --
-    const wide = () => paper.clientWidth > 0;
+    const side = paper.closest('.fms-folded'), shown = () => paper.clientWidth > 0 && getComputedStyle(side).visibility !== 'hidden';
+    function figures(answer){
+      const kept = num(obj(answer).retained_cents);
+      total.textContent = answer ? money(num(answer.total_cents), currency) : '';
+      if (kept) { at('held-words').textContent = t('retainage_held', 'Retainage held, {percent}%', { percent:num(answer.retainage_percent) }); at('held-cents').textContent = money(-kept, currency); at('due-cents').textContent = money(num(answer.due_cents), currency); }
+      at('held').classList.toggle('open', kept > 0);
+    }
     async function ask(){
-      const mine = turn += 1, chosen = sheet.get('bill') || [];
-      if (!chosen.length && !real().length) { total.textContent = ''; words(); clearPaper(); return; }
+      const mine = turn += 1, asked = body();
+      if (!asked.line_items.length) { figures(null); words(); clearPaper(); return; }
       total.classList.add('wait');
       try {
-        const answer = await pay().projects.invoiceDraft(ctx.orgId, projectId, { params:{ ...start, bill:chosen.join(','), line_items:real().map((line) => ({ name:line.description || t('item', 'Item'), quantity:1, unit_price:line.amount_cents / 100 })), tax_enabled:taxOn(), tax_percent:rate(), issue_date:sheet.get('issue_date'), due_date:sheet.get('due_date'), notes:sheet.get('notes') } });
+        const answer = await pay().projects.invoicePreview(ctx.orgId, projectId, { ...asked, ...(made ? { invoice_id:made.id } : {}) });
         if (gone || mine !== turn) return;
-        resolved = answer.resolved;
-        total.textContent = money(num(obj(obj(obj(resolved.scope).params).billing).total_cents), currency);
+        resolved = answer.resolved; figures(obj(answer.invoice));
+        if (!wrote) sheet.set('message', clean(obj(answer.wording).message));
         void drawPaper();
-      } catch (_) { if (!gone && mine === turn) total.textContent = t('total_unknown', 'Not worked out'); }
+      } catch (error) { if (!gone && mine === turn) { figures(null); total.textContent = t('total_unknown', 'Not worked out'); clearPaper(); if (error?.status === 400) say(host, clean(error.message)); } }
       finally { if (mine === turn) total.classList.remove('wait'); words(); }
     }
     const later = () => { touched = true; clearTimeout(timer); timer = setTimeout(ask, 350); };
     function clearPaper(){ picture?.destroy?.(); picture = null; paper.innerHTML = ''; resolved = null; }
     async function drawPaper(){
-      if (!wide() || !resolved) return;
+      if (!shown() || !resolved) return;
       try {
         if (!window.FMDocRenderer) { await core.library('doc-model/firstmate-doc-model.js'); await core.library('doc-renderer/firstmate-doc-renderer.js'); }
       } catch (_) { return; }
-      if (gone || !resolved || !wide()) return;
+      if (gone || !resolved || !shown()) return;
       const definition = obj(resolved.resolved_definition), sheetOf = document.createElement('div'), old = picture, width = num(window.FMDocModel?.paperDimensions?.(definition)?.w_pt) || 612;
       sheetOf.className = 'fmi-sheet';
-      const next = window.FMDocRenderer.render(sheetOf, { document:definition, theme:resolved.theme || null, themeContext:{ overrides:obj(resolved.theme_vars) }, mode:'static', widgetData:obj(resolved.widget_data), mediaUrl:(media, variant) => (clean(obj(media).media_id) ? window.PlatformAPI?.media?.fileUrl?.(ctx.orgId, obj(media).media_id, variant) || '' : ''), scale:(paper.clientWidth - 40) / (width * 4 / 3) });
+      const next = window.FMDocRenderer.render(sheetOf, { document:definition, theme:resolved.theme || null, themeContext:{ overrides:obj(resolved.theme_vars) }, mode:'static', widgetData:obj(resolved.widget_data), mediaUrl:(media, variant) => (clean(obj(media).media_id) ? window.PlatformAPI?.media?.fileUrl?.(ctx.orgId, obj(media).media_id, variant) || '' : ''), scale:(paper.clientWidth - 2 * (parseFloat(getComputedStyle(paper).paddingLeft) || 0)) / (width * 4 / 3) });
       picture = next; paper.replaceChildren(sheetOf); old?.destroy?.();
     }
-    const resize = new ResizeObserver(() => { clearTimeout(resize.timer); resize.timer = setTimeout(() => { if (wide()) void drawPaper(); }, 120); });
+    const resize = new ResizeObserver(() => { clearTimeout(resize.timer); resize.timer = setTimeout(() => { if (shown()) void drawPaper(); }, 120); });
     resize.observe(paper);
 
     function words(){
       host.querySelector('[data-mail]').classList.toggle('open', send.checked);
-      percent?.closest('[data-tax-rate]').classList.toggle('on', taxOn());
+      at('taxes')?.classList.toggle('open', list.children.length > 0);
+      at('tax-rate')?.classList.toggle('on', taxOn());
       controls.submit({ label:send.checked ? t('send', 'Send') : t('save_draft', 'Save draft') });
     }
     const onInput = (event) => { if (event.target.closest('[data-lines]')) { event.target.closest('.fmi-line').classList.remove('bad'); say(host); later(); } else if (event.target === percent) later(); };
     const onChange = (event) => { if (event.target === tax) later(); if (event.target === tax || event.target === send) words(); };
     const onClick = (event) => {
       if (event.target.closest('[data-add-line]')) addLine({}, true);
+      if (event.target.closest('.fmi-side [data-fold]')) requestAnimationFrame(() => void drawPaper());
       const off = event.target.closest('[data-off-line]');
-      if (off) { off.closest('.fmi-line').remove(); lines -= 1; later(); }
+      if (off) { off.closest('.fmi-line').remove(); words(); later(); }
     };
     host.addEventListener('input', onInput); host.addEventListener('change', onChange); host.addEventListener('click', onClick);
+    [...own, ...items].forEach((line) => addLine(line));
+    if (!bills.length && !own.length && !items.length) addLine();
     words(); void ask();
 
     async function submit(){
-      const chosen = sheet.get('bill') || [], bad = rows().filter((line) => !(line.amount_cents > 0) && (line.description || line.amount_cents !== null));
+      const asked = body(), bad = rows().filter((line) => !(line.amount_cents > 0) && (line.description || line.amount_cents !== null));
       bad.forEach((line) => line.row.classList.add('bad'));
       if (bad.length) { say(host, t('item_amount_needed', 'Enter an amount for each item')); bad[0].row.querySelector('[data-cents]').focus(); return false; }
-      if (!chosen.length && !real().length) { say(host, t('invoice_empty', 'Choose a payment or add an item')); return false; }
+      if (!asked.line_items.length) { say(host, t('invoice_empty', 'Choose a payment or add an item')); return false; }
       if (!sheet.check({ due_date:t('date_needed', 'Enter the date') })) return false;
+      if (asked.issue_date && asked.due_date < asked.issue_date) { sheet.error('due_date', t('due_before_date', 'Before the invoice\u2019s own date')); return false; }
       if (send.checked && !goodEmail(sheet)) return false;
       return attempt(host, async () => {
-        const body = { obligation_ids:chosen, line_items:[...chosen.map((id) => ({ type:'payment', obligation_id:id })), ...real().map((line) => ({ type:'manual', description:line.description, amount_cents:line.amount_cents }))], tax_enabled:taxOn(), tax_percent:rate(), tax_base:'charges', issue_date:sheet.get('issue_date'), due_date:sheet.get('due_date'), notes:sheet.get('notes') };
         // Made once: when only its email failed, pressing again changes that same invoice and sends it.
-        if (!made) { const answer = obj((await pay().invoices.create(ctx.orgId, projectId, { ...body, request_id:request })).invoice); made = { id:clean(answer.id), number:clean(answer.invoice_number) }; saved = true; core.changed(); }
-        else if (!saved || touched) await pay().invoices.update(ctx.orgId, made.id, body);
+        if (!made) { const answer = obj((await pay().invoices.create(ctx.orgId, projectId, asked)).invoice); made = { id:clean(answer.id), number:clean(answer.invoice_number) }; saved = true; core.changed(); }
+        else if (!saved || touched) { const { request_id:_once, ...changes } = asked; await pay().invoices.update(ctx.orgId, made.id, changes); }
         touched = false; saved = true;
         if (send.checked) {
           const recipient = clean(sheet.get('to'));
-          try { await emailInvoice(ctx, { id:made.id, state:'draft', due_date:body.due_date }, { recipient, message:sheet.get('message'), link:online }); }
+          try { await emailInvoice(ctx, { id:made.id, state:'draft', due_date:asked.due_date }, { recipient, message:wrote ? sheet.get('message') : '', link:online }); }
           catch (error) { throw new Error(t('saved_not_sent', 'Saved as a draft, not sent: {why}', { why:clean(error?.message) })); }
           core.toast(t('invoice_sent', 'Invoice sent'), recipient);
         }
@@ -613,20 +642,20 @@
   core.defineForm('refund', {
     title:() => t('refund', 'Refund'), icon:'fa-rotate-left', action:'record.refund', submitLabel:() => t('refund', 'Refund'),
     mount(host, ctx, params, controls){
-      return reading(host, controls, async () => { const record = await recordOf(ctx, params); return { record, payment:obj((await pay().payments.get(ctx.orgId, stored(record))).payment) }; }, ({ record, payment }) => {
+      return reading(host, controls, async () => { const record = await recordOf(ctx, params), [answer, detail] = await Promise.all([pay().payments.get(ctx.orgId, stored(record)), fin().record(ctx.orgId, record.id)]); return { record, payment:obj(answer.payment), onInvoice:arr(detail.allocations).some((one) => core.typeOf(clean(one.record_id)) === 'invoice') }; }, ({ record, payment, onInvoice }) => {
         const F = fields(), { currency } = record, left = num(payment.amount_cents) - num(payment.refunded_cents), method = obj(payment.method);
         // What was charged goes back the way it came; what was recorded by hand is given back by hand.
         const charged = !!(clean(payment.provider) || clean(obj(payment.processor).provider));
-        host.innerHTML = `<div data-f="amount"></div>${charged ? `<dl class="fmf-facts"><div class="fmf-fact"><dt>${esc(t('goes_back_to', 'Goes back to'))}</dt><dd>${esc(clean(method.label) || core.methodWord(record.method))}</dd></div></dl>` : '<div data-f="method"></div>'}<div data-f="reason"></div>${PROBLEM}`;
-        const sheet = F.sheet(host, { fields:{ amount:F.amount({ cents:left, currency }), method:F.choice({ label:t('given_back_by', 'Given back by'), value:'check', options:[{ value:'check', label:t('method_check', 'Check'), icon:'fa-money-check' }, { value:'cash', label:t('method_cash', 'Cash'), icon:'fa-money-bill' }, { value:'other', label:t('method_other', 'Other'), icon:'fa-ellipsis' }] }), reason:F.note({ label:t('reason', 'Reason') }) }, onChange:words }), request = F.requestId();
+        host.innerHTML = `<div data-f="amount"></div>${charged ? `<dl class="fmf-facts"><div class="fmf-fact"><dt>${esc(t('goes_back_to', 'Goes back to'))}</dt><dd>${esc(clean(method.label) || core.methodWord(record.method))}</dd></div></dl>` : '<div data-f="method"></div>'}${onInvoice ? '<div data-f="after"></div>' : ''}<div data-f="reason"></div>${PROBLEM}`;
+        const sheet = F.sheet(host, { fields:{ after:F.choice({ label:t('after_refund', 'After that, the customer'), value:'credit', options:[{ value:'credit', label:t('owes_nothing_more', 'Owes no more') }, { value:'owes', label:t('owes_it_again', 'Owes it again') }] }), amount:F.amount({ cents:left, currency }), method:F.choice({ label:t('given_back_by', 'Given back by'), value:'check', options:[{ value:'check', label:t('method_check', 'Check'), icon:'fa-money-check' }, { value:'cash', label:t('method_cash', 'Cash'), icon:'fa-money-bill' }, { value:'other', label:t('method_other', 'Other'), icon:'fa-ellipsis' }] }), reason:F.note({ label:t('reason', 'Reason') }) }, onChange:words }), request = F.requestId();
         function words(){ const cents = sheet.get('amount'); controls.submit({ label:cents ? t('refund_amount', 'Refund {amount}', { amount:money(cents, currency) }) : t('refund', 'Refund') }); }
         words();
         return {
           async submit(){
-            const { amount, method:by, reason } = sheet.values();
+            const { amount, method:by, reason, after } = sheet.values();
             if (!sheet.check({ amount:t('amount_needed', 'Enter the amount') })) return false;
             if (amount > left) { sheet.error('amount', t('at_most', 'At most {amount}', { amount:money(left, currency) })); return false; }
-            return attempt(host, async () => { await pay().payments.refund(ctx.orgId, stored(record), { id:`refund_${request.replace(/-/g, '')}`, amount_cents:amount, reason, ...(charged ? {} : { method:{ type:by === 'other' ? 'manual' : by } }) }); core.toast(t('refunded_toast', 'Refunded'), money(amount, currency)); return { open:record.id }; });
+            return attempt(host, async () => { await pay().payments.refund(ctx.orgId, stored(record), { id:`refund_${request.replace(/-/g, '')}`, amount_cents:amount, reason, ...(after === 'credit' ? { credit_invoices:true } : {}), ...(charged ? {} : { method:{ type:by === 'other' ? 'manual' : by } }) }); core.toast(t('refunded_toast', 'Refunded'), money(amount, currency)); return { open:record.id }; });
           },
           dirty:() => sheet.dirty(), destroy:() => sheet.destroy()
         };
@@ -639,11 +668,12 @@
     mount(host, ctx, params, controls){
       return reading(host, controls, () => recordOf(ctx, params), (record) => {
         const F = fields(), { currency } = record, open = num(record.open_cents), request = F.requestId();
+        let typedCents = false;
         host.innerHTML = `<div data-f="kind"></div><div data-f="amount"></div><div data-f="reason"></div>${PROBLEM}`;
         const sheet = F.sheet(host, { fields:{
           kind:F.choice({ value:'credit', options:[{ value:'credit', label:t('credit', 'Credit'), icon:'fa-tag' }, { value:'writeoff', label:t('write_off', 'Write off'), icon:'fa-eraser' }] }),
-          amount:F.amount({ cents:open, currency }), reason:F.note({ label:t('reason', 'Reason') })
-        }, onChange:words });
+          amount:F.amount({ currency }), reason:F.note({ label:t('reason', 'Reason') })
+        }, onChange(name, value){ if (name === 'kind' && !typedCents) sheet.set('amount', value === 'writeoff' ? open : null); if (name === 'amount') typedCents = true; words(); } });
         const kinds = host.querySelectorAll('[data-f="kind"] [data-value]');
         kinds[0].dataset.fmTooltip = t('credit_tip', 'Lowers what the customer owes: a discount, a mistake, goodwill.'); kinds[1].dataset.fmTooltip = t('write_off_tip', 'Money you no longer expect to be paid.');
         function words(){ const { kind, amount } = sheet.values(), values = { amount:amount ? money(amount, currency) : '' }; controls.submit({ label:clean(kind === 'credit' ? t('credit_amount', 'Credit {amount}', values) : t('write_off_amount', 'Write off {amount}', values)) }); }
@@ -711,22 +741,28 @@
   const PERIODS = {
     month:() => t('period_month', 'This month'), quarter:() => t('last_three_months', 'Last 3 months'), year:() => t('period_year', 'This year'), all:() => t('period_all', 'Everything'), dates:() => t('period_dates', 'Dates')
   };
-  const periodOf = (id) => { const day = today(); return { month:{ from:`${day.slice(0, 7)}-01`, through:day }, quarter:{ from:addDays(day, -90), through:day }, year:{ from:`${day.slice(0, 4)}-01-01`, through:day }, all:{ from:'', through:day } }[id] || null; };
+  const periodOf = (ctx, id) => { const day = today(ctx); return { month:{ from:`${day.slice(0, 7)}-01`, through:day }, quarter:{ from:addDays(day, -90), through:day }, year:{ from:`${day.slice(0, 4)}-01-01`, through:day }, all:{ from:'', through:day } }[id] || null; };
   core.defineForm('statement', {
     title:() => t('statement', 'Statement'), icon:'fa-file-lines', action:'new.statement', submitLabel:() => t('send', 'Send'),
     mount(host, ctx, params, controls){
       const F = fields(), given = clean(params.project_id || obj(obj(params.record).project).id), request = F.requestId();
       let turn = 0, timer = 0, gone = false, typedTo = false;
-      const both = async (words) => arr(obj(await window.PlatformAPI.search.projectsAndContacts(ctx.orgId, { ...(words ? { query:words } : {}), types:'contacts,projects', limit:10 })).results).map((one) => ({ id:`${/contact/.test(clean(one.type)) ? 'contact' : 'project'}:${clean(one.id)}`, name:clean(one.title), under:clean(one.subtitle) }));
+      const everyone = async (words) => arr(obj(await window.PlatformAPI.search.projectsAndContacts(ctx.orgId, { ...(words ? { query:words } : {}), types:'contacts,projects', limit:10 })).results).map((one) => ({ id:`${/contact/.test(clean(one.type)) ? 'contact' : 'project'}:${clean(one.id)}`, name:clean(one.title), under:clean(one.subtitle) }));
+      const both = async (words) => {
+        const [found, others] = await Promise.all([fin().records(ctx.orgId, { types:'invoice', states:OWED, sort:'due', dir:'asc', limit:100, ...(words ? { q:words } : {}) }).catch(() => ({})), words ? everyone(words) : []]), seen = new Map();
+        for (const record of arr(found.records)) { const contact = clean(obj(record.party).contact_id), id = contact ? `contact:${contact}` : record.project ? `project:${record.project.id}` : ''; if (!id) continue; const one = seen.get(id) || { id, name:core.partyName(record) || clean(obj(record.project).title), under:clean(obj(record.project).title), cents:0, currency:record.currency }; one.cents += dueOf(record); seen.set(id, one); }
+        const first = [...seen.values()].map(({ cents, currency, ...one }) => ({ ...one, amount:money(cents, currency) })), rest = others.filter((one) => !seen.has(one.id));
+        return first.length || rest.length ? [...first, ...rest].slice(0, 10) : words ? [] : everyone('');
+      };
       host.innerHTML = `${given ? '' : '<div data-f="who"></div>'}<div data-f="period"></div><div class="fms-folded${params.from || params.through ? ' open' : ''}" data-dates><div><div class="fms-row fmi-pad"><div data-f="from"></div><div data-f="through"></div></div></div></div><div data-statement></div>
         <div class="fms-folded" data-mail><div><div class="fmo-more"><div data-f="to"></div><div data-f="message"></div></div></div></div>${PROBLEM}`;
       const sheet = F.sheet(host, { fields:{
         who:F.picker({ label:t('customer_or_project', 'Customer or project'), icon:'fa-user', search:both }), period:F.choice({ label:t('period', 'Period'), value:params.from || params.through ? 'dates' : 'quarter', options:Object.entries(PERIODS).map(([value, word]) => ({ value, label:word() })) }),
-        from:F.date({ label:t('from', 'From'), value:periodOf('quarter').from }), through:F.date({ label:t('through', 'To'), value:today() }), to:F.email({ label:t('to', 'To') }), message:messageField()
+        from:F.date({ label:t('from', 'From'), value:periodOf(ctx, 'quarter').from }), through:F.date({ label:t('through', 'To'), value:today(ctx) }), to:F.email({ label:t('to', 'To') }), message:messageField()
       }, onChange(name, value){
         if (name === 'to') typedTo = true;
         if (['to', 'message'].includes(name)) return;
-        if (name === 'period') { const days = periodOf(value); if (days) { sheet.set('from', days.from); sheet.set('through', days.through); } host.querySelector('[data-dates]').classList.toggle('open', !days); }
+        if (name === 'period') { const days = periodOf(ctx, value); if (days) { sheet.set('from', days.from); sheet.set('through', days.through); } host.querySelector('[data-dates]').classList.toggle('open', !days); }
         clearTimeout(timer); timer = setTimeout(show, 120);
       } });
       const query = () => { const [type, id] = given ? ['project', given] : clean(obj(sheet.get('who')).id).split(':'); return id ? { [`${type}_id`]:id, from:sheet.get('from'), through:sheet.get('through') } : null; };
@@ -772,13 +808,17 @@
         const billed = new Set(arr(invoices.invoices).filter((one) => clean(one.status) !== 'void').flatMap((one) => arr(one.obligation_ids).map(clean)));
         return { record, projectId, customer, rows:arr(found.obligations).filter((one) => clean(one.status) !== 'void'), billed, autopay:autopay.autopay || null, saved:obj(config).ready === true ? arr(config.saved_methods) : [] };
       }, ({ record, projectId, customer, rows, billed, autopay, saved }) => {
-        const F = fields(), was = new Map(rows.map((row) => [clean(row.id), { label:clean(row.label), due:clean(row.due_at).slice(0, 10) }])), change = (row) => !billed.has(clean(row.id)) && num(row.allocated_cents) === 0;
+        const F = fields(), request = F.requestId(), change = (row) => !billed.has(clean(row.id)) && num(row.allocated_cents) === 0 && !clean(obj(row.metadata).retainage_of);
         const ruled = { on_signature:t('due_on_signature', 'On signing'), project_start:t('due_on_start', 'When work starts'), project_completion:t('due_on_completion', 'When work is done'), manual:t('due_later', 'No date yet') };
-        const pays = autopay || saved.length;
-        host.innerHTML = `<div class="fmi-schedule">${rows.map((row) => { const id = clean(row.id), paid = num(row.allocated_cents) >= num(row.amount_cents) && num(row.amount_cents) > 0; return `<div class="fmi-due" data-row="${esc(id)}">
-              ${change(row) ? `<input class="fms-input" type="text" maxlength="200" value="${esc(row.label)}" aria-label="${esc(t('name', 'Name'))}" data-label>` : `<b>${esc(row.label)}</b>`}<b class="fms-num">${esc(money(row.amount_cents))}</b>
-              ${change(row) ? `<input class="fms-input" type="date" value="${esc(clean(row.due_at).slice(0, 10))}" aria-label="${esc(t('col_due', 'Due'))}" data-due>` : `<small>${esc(row.due_at ? dateLabel(row.due_at) : '')}</small>`}
-              ${ui.status(paid ? { label:t('state_paid', 'Paid'), tone:'ok' } : billed.has(id) ? { label:t('invoiced', 'Invoiced'), tone:'info' } : num(row.allocated_cents) ? { label:t('state_partial', 'Part paid'), tone:'info' } : { label:row.due_at ? t('state_scheduled', 'Scheduled') : ruled[clean(row.due_rule)] || ruled.manual, tone:'muted' })}</div>`; }).join('') || ui.state({ icon:'fa-calendar', title:t('no_schedule', 'No payment schedule') })}</div>
+        const pays = autopay || saved.length, open = rows.filter(change), agreed = open.reduce((sum, row) => sum + num(row.amount_cents), 0), whole = rows.reduce((sum, row) => sum + num(row.amount_cents), 0);
+        const entry = (row = {}) => `<div class="fmi-term" data-term="${esc(clean(row.id))}"><input class="fms-input" type="text" maxlength="200" value="${esc(clean(row.label))}" placeholder="${esc(t('name', 'Name'))}" aria-label="${esc(t('name', 'Name'))}" data-label>
+              <input class="fms-input fms-num" type="text" inputmode="decimal" value="${num(row.amount_cents) ? (num(row.amount_cents) / 100).toFixed(2) : ''}" placeholder="0.00" aria-label="${esc(t('col_amount', 'Amount'))}" data-cents>
+              <span><input class="fms-input" type="date" value="${esc(clean(row.due_at).slice(0, 10))}" aria-label="${esc(t('col_due', 'Due'))}" data-due>${clean(row.due_at) || !ruled[clean(row.due_rule)] || clean(row.due_rule) === 'manual' ? '' : `<small>${esc(ruled[clean(row.due_rule)])}</small>`}</span>${ui.iconButton({ label:t('remove', 'Remove'), icon:'fa-xmark', attrs:'data-off-term' })}</div>`;
+        host.innerHTML = `<div class="fmi-about">${ui.mark('fa-user')}<span><b>${esc(customer.name || clean(customer.project.title))}</b><small>${esc(customer.name ? clean(customer.project.title) : '')}</small></span><b class="fms-num">${esc(money(whole))}</b></div>
+          <div class="fmi-schedule">${rows.filter((row) => !change(row)).map((row) => { const id = clean(row.id), paid = num(row.allocated_cents) >= num(row.amount_cents) && num(row.amount_cents) > 0; return `<div class="fmi-due" data-row="${esc(id)}"><b>${esc(row.label)}</b><b class="fms-num">${esc(money(row.amount_cents))}</b><small>${esc(row.due_at ? dateLabel(row.due_at) : '')}</small>
+              ${ui.status(paid ? { label:t('state_paid', 'Paid'), tone:'ok' } : billed.has(id) ? { label:t('invoiced', 'Invoiced'), tone:'info' } : num(row.allocated_cents) ? { label:t('state_partial', 'Part paid'), tone:'info' } : { label:t('retainage', 'Retainage'), tone:'muted' })}</div>`; }).join('')}
+            <div class="fmi-terms" data-terms>${open.map(entry).join('')}</div>${rows.length ? '' : ui.state({ icon:'fa-calendar', title:t('no_schedule', 'No payment schedule') })}</div>
+          ${open.length ? `<div class="fmi-terms-foot">${ui.button({ label:t('add_payment', 'Add payment'), icon:'fa-plus', attrs:'data-add-term' })}<span class="fms-num" data-left role="status"></span></div>` : ''}
           ${pays ? `<section class="fmi-autopay"><label class="fms-switch"><span>${esc(t('autopay', 'Autopay'))}</span><input type="checkbox" role="switch" data-auto${autopay && autopay.status !== 'paused' ? ' checked' : ''}></label>${clean(obj(autopay).paused_reason) ? `<div class="fmf-warn">${ui.icon('fa-triangle-exclamation')}<span>${esc(autopay.paused_reason)}</span></div>` : ''}
             <div class="fms-folded" data-auto-more><div><div class="fmo-more"><div data-f="card"></div><div data-f="max"></div><label class="fmo-tick fmi-consent"><input type="checkbox" data-consent${clean(obj(obj(autopay).authorization).at) ? ' checked' : ''}><span><b>${esc(t('customer_agreed', 'The customer agreed to be charged automatically'))}</b></span></label></div></div></div></section>` : ''}${PROBLEM}`;
         const sheet = F.sheet(host, { fields:{
@@ -786,25 +826,44 @@
           max:F.amount({ label:t('at_most_each', 'At most, each payment'), cents:obj(autopay).max_amount_cents ?? null, big:false })
         } });
         const auto = host.querySelector('[data-auto]'), consent = host.querySelector('[data-consent]');
+        const terms = host.querySelector('[data-terms]'), leftOver = host.querySelector('[data-left]');
+        const read = () => [...terms.children].map((row) => ({ row, obligation_id:row.dataset.term, label:clean(row.querySelector('[data-label]').value), amount_cents:core.centsOf(row.querySelector('[data-cents]').value), due_date:row.querySelector('[data-due]').value }));
+        const said = () => JSON.stringify(read().map(({ row, ...one }) => one)), before = said();
         let touched = false, autoTouched = false;
-        const show = () => host.querySelector('[data-auto-more]')?.classList.toggle('open', auto.checked), touch = (event) => { touched = true; if (event.target.closest('.fmi-autopay')) autoTouched = true; say(host); show(); };
-        host.addEventListener('change', touch); host.addEventListener('input', touch); show();
-        if (record) host.querySelector(`[data-row="${CSS.escape(stored(record))}"]`)?.scrollIntoView({ block:'nearest' });
-        controls.submit({ label:t('save', 'Save'), hidden:!rows.some(change) && !pays });
+        /** What is left of the agreed amount: these payments have to add up to it. */
+        const left = () => agreed - read().reduce((sum, one) => sum + num(one.amount_cents), 0);
+        const show = () => {
+          host.querySelector('[data-auto-more]')?.classList.toggle('open', auto.checked);
+          if (!leftOver) return;
+          const cents = left();
+          leftOver.textContent = !cents ? t('adds_up', 'Adds up to {amount}', { amount:money(whole) }) : cents > 0 ? t('left_to_schedule', '{amount} left', { amount:money(cents) }) : t('over_agreed', '{amount} too much', { amount:money(-cents) });
+          leftOver.classList.toggle('bad', !!cents);
+        };
+        const touch = (event) => { touched = true; if (event.target.closest('.fmi-autopay')) autoTouched = true; event.target.closest('.fmi-term')?.classList.remove('bad'); say(host); show(); };
+        const press = (event) => {
+          const off = event.target.closest('[data-off-term]');
+          if (off) { off.closest('.fmi-term').remove(); touched = true; say(host); show(); }
+          if (event.target.closest('[data-add-term]')) { terms.insertAdjacentHTML('beforeend', entry({ amount_cents:Math.max(0, left()) })); terms.lastElementChild.classList.add('in'); terms.lastElementChild.querySelector('[data-label]').focus(); touched = true; show(); }
+        };
+        host.addEventListener('change', touch); host.addEventListener('input', touch); host.addEventListener('click', press); show();
+        if (record) host.querySelector(`:is([data-row="${CSS.escape(stored(record))}"],[data-term="${CSS.escape(stored(record))}"])`)?.scrollIntoView({ block:'nearest' });
+        controls.submit({ label:t('save', 'Save'), hidden:!open.length && !pays });
         return {
           async submit(){
-            const changed = rows.filter(change).map((row) => { const at = host.querySelector(`[data-row="${CSS.escape(clean(row.id))}"]`); return { id:clean(row.id), label:clean(at.querySelector('[data-label]').value), due:at.querySelector('[data-due]').value }; }).filter((row) => row.label !== was.get(row.id).label || row.due !== was.get(row.id).due);
-            if (changed.some((row) => !row.label)) { say(host, t('name_needed', 'Enter a name for each payment')); return false; }
+            const now = read(), bad = now.filter((one) => !one.label || !(num(one.amount_cents) > 0)), changed = open.length > 0 && said() !== before;
+            bad.forEach((one) => one.row.classList.add('bad'));
+            if (bad.length) { say(host, t('payment_needs_both', 'Each payment needs a name and an amount')); (bad[0].label ? bad[0].row.querySelector('[data-cents]') : bad[0].row.querySelector('[data-label]')).focus(); return false; }
+            if (changed && left()) { say(host, t('must_add_up', 'The payments have to add up to {amount}', { amount:money(whole) })); return false; }
             if (auto?.checked && !consent.checked) { say(host, t('agreement_needed', 'The customer has to agree first')); consent.focus(); return false; }
             return attempt(host, async () => {
-              for (const row of changed) { await pay().obligations.update(ctx.orgId, row.id, { ...(row.label !== was.get(row.id).label ? { label:row.label } : {}), ...(row.due !== was.get(row.id).due ? { due_date:row.due } : {}) }); was.set(row.id, { label:row.label, due:row.due }); }
+              if (changed) await pay().projects.reschedule(ctx.orgId, projectId, { request_id:request, payments:now.map(({ row, obligation_id, ...one }) => ({ ...one, ...(obligation_id ? { obligation_id } : {}) })) });
               // Off keeps the card and the consent, so turning it on again is one press.
               if (autoTouched && (auto.checked || autopay)) await pay().autopay.update(ctx.orgId, projectId, !auto.checked ? { status:'paused' } : { saved_method_id:sheet.get('card'), contact_ref:customer.ref, max_amount_cents:sheet.get('max') || null, status:'active', customer_authorized:true });
               core.toast(t('saved', 'Saved'));
-              return record ? { open:record.id } : true;
+              return record && !changed ? { open:record.id } : true;
             });
           },
-          dirty:() => touched, destroy(){ host.removeEventListener('change', touch); host.removeEventListener('input', touch); sheet.destroy(); }
+          dirty:() => touched, destroy(){ host.removeEventListener('change', touch); host.removeEventListener('input', touch); host.removeEventListener('click', press); sheet.destroy(); }
         };
       });
     }

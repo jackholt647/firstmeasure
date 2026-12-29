@@ -1,0 +1,14 @@
+{
+  "kind": "expense_category",
+  "id": "fuel",
+  "revision": 1,
+  "sha256": "21f7ade699598e19f4c3427bb988c6b502fcdfaa5b1965bb034342f004d795f2",
+  "title": "Fuel",
+  "updated_at": "2026-12-29T03:59:28.964Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-750)",
+  "data": {
+    "label": "Fuel",
+    "resource_type": "other",
+    "order": 70
+  }
+}

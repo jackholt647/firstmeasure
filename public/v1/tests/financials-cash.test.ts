@@ -31,11 +31,18 @@ test("a bill nobody paid in time leaves today", () => {
   assert.deepEqual([cashOn(moved(parts), TODAY, { cents: 50_000, on: TODAY }), cashOn(moved(parts), TODAY, { cents: 50_000, on: TODAY }, true)], [50_000, -30_000]);
 });
 
-test("the balance is worked back from the day someone read it, and there is none without one", () => {
+test("the balance starts on the day someone read it, and there is none before it or without one", () => {
   const parts = { payments: [paid(40_000, { received_at: "2026-07-03T15:00:00.000Z" }), paid(25_000, { received_at: "2026-07-12T15:00:00.000Z" })], disbursements: [{ id: "d1", amount_cents: 10_000, status: "paid", paid_at: "2026-07-08T15:00:00.000Z" }] };
   const on = (day: string, answer: ReturnType<typeof flow>) => answer.points.find((point) => point.from === day)!.balance_cents;
   const answer = cashFlow(moved(parts, 0), { ...JULY, today: TODAY, opening: { cents: 200_000, on: "2026-07-10" } });
-  assert.deepEqual([answer.opening_cents, on("2026-07-02", answer), on("2026-07-03", answer), on("2026-07-08", answer), on("2026-07-10", answer), on("2026-07-12", answer), answer.balance_today_cents], [170_000, 170_000, 210_000, 200_000, 200_000, 225_000, 225_000]);
+  assert.deepEqual([answer.opening_on, answer.opening_cents, on("2026-07-02", answer), on("2026-07-09", answer), on("2026-07-10", answer), on("2026-07-12", answer), answer.balance_today_cents], ["2026-07-10", 200_000, null, null, 200_000, 225_000, 225_000]);
+  // In weeks it starts within one: what moved before the day it was read is already in it.
+  const weeks = cashFlow(moved(parts, 0), { ...JULY, grain: "week", today: TODAY, opening: { cents: 200_000, on: "2026-07-08" } }).points.map((point) => point.balance_cents);
+  assert.deepEqual(weeks.slice(0, 2), [null, 225_000]);
+  const before = cashFlow(moved(parts, 0), { ...JULY, today: TODAY, opening: { cents: 200_000, on: "2026-06-20" } });
+  assert.deepEqual([before.opening_on, before.opening_cents, on("2026-07-01", before), on("2026-07-31", before)], ["2026-06-30", 200_000, 200_000, 255_000]);
+  const later = cashFlow(moved(parts, 0), { from: "2026-07-01", through: "2026-07-05", today: TODAY, grain: "day", opening: { cents: 200_000, on: "2026-07-10" } });
+  assert.deepEqual([later.opening_on, later.opening_cents, later.points.every((point) => point.balance_cents === null)], ["", null, true], "the days before it have none");
   const unknown = cashFlow(moved(parts, 0), { ...JULY, today: TODAY, opening: null });
   assert.deepEqual([unknown.opening_cents, unknown.balance_today_cents, [...new Set(unknown.points.map((point) => point.balance_cents))], unknown.totals.in_cents], [null, null, [null], 65_000], "what moved is still said");
 });

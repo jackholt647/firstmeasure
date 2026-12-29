@@ -85,7 +85,7 @@ test("company money settings: read, saved a part at a time, and used by the next
   assert.equal(start.status, 200);
   assert.equal(start.settings.invoices.next_number, null);
   assert.equal(start.settings.retainage.percent, 0);
-  assert.deepEqual(start.settings.categories.map((one: any) => one.id), ["labor", "material_order", "reimbursement", "other"]);
+  assert.deepEqual(start.settings.categories.map((one: any) => one.id), ["material_order", "labor", "subcontractors", "equipment", "permits", "dump_fees", "fuel", "reimbursement", "other"]);
   assert.deepEqual(start.settings.receipts, { require_date: false, require_time: false, auto_categorize: true });
 
   // One part at a time: what is not sent stays as it was.

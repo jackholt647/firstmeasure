@@ -27,9 +27,9 @@ export function toCollect(rows: Row[]): Row | undefined {
   return first(rows.filter(({ record }) => record.type === "invoice" && record.open_cents > 0)) || first(rows.filter(({ record }) => record.type === "scheduled" && record.kind !== "retainage" && record.can.includes("invoice")));
 }
 /** What can be done about a loan, and on which record: getting paid when it was funded, and what the customer said when the lender did not say it. */
-export function financingSteps(state: RecordState, next: Row | undefined): Pick<FinanceRecord, "can" | "next_id"> {
+export function financingSteps(state: RecordState, next: Row | undefined): Pick<FinanceRecord, "can" | "next" | "next_id"> {
   const can: RecordAction[] = state === "funded" ? [next?.record.type === "invoice" ? "send" : "invoice", "close"] : state === "void" ? ["reopen"] : state === "paid" ? [] : ["funded", "close"];
-  return { can, ...(state === "funded" && next ? { next_id: next.record.id } : {}) };
+  return { can, next: can.find((action) => ["send", "invoice", "funded"].includes(action)) || "", ...(state === "funded" && next ? { next_id: next.record.id } : {}) };
 }
 /** The customer was asked for the money since the loan came through: it is their turn, and a late invoice is in Overdue. */
 export function askedSince(loan: JsonObject, next: Row | undefined) {

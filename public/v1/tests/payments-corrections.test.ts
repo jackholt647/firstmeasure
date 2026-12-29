@@ -108,6 +108,41 @@ test("a recorded payment pays what is named, can be moved, and is voided only wh
   assert.equal(await client.refused("POST", `${base(orgId)}/payments/${charged.payment.id}/void`, {}), "payment_processor_charge");
 });
 
+test("a payment moves to the project it was for, and a returned check is owed again and says so", async () => {
+  const client = sessionClient(), { orgId } = await registerOwner(client) as any;
+  await signedProject(client, orgId, "p_wrong", { deposit: 1000, final: 4000 });
+  await signedProject(client, orgId, "p_right", { deposit: 1000, final: 4000 });
+  const invoke = async (action: string, input: Record<string, unknown>, key: string) => (await client.request("POST", `/v1/publication/organizations/${orgId}/actions/invoke`, { action, target: { scope: "organization", organizationId: orgId }, input, idempotencyKey: key })).value;
+  const deposit = await owed(client, orgId, "p_wrong", "Deposit");
+  const { payment } = await invoke("payments.payment.record", { project_id: "p_wrong", amount_cents: 120_000, method: "check", reference: "1042", obligation_ids: [deposit.id] }, "wrong");
+  const left = async (projectId: string, label: string) => { const row = await owed(client, orgId, projectId, label); return row.amount_cents - row.allocated_cents; };
+  assert.equal(await left("p_wrong", "Deposit"), 0);
+
+  const move = `/v1/financials/organizations/${orgId}/payments/${payment.id}/move`;
+  assert.equal(await client.refused("POST", move, { project_id: "p_nowhere" }), "project_not_found");
+  const moved = await client.request("POST", move, { project_id: "p_right" });
+  assert.deepEqual([moved.moved, moved.payment.project_id], [true, "p_right"]);
+  assert.deepEqual([await left("p_wrong", "Deposit"), await left("p_right", "Deposit"), await left("p_right", "Final Payment")], [100_000, 0, 380_000], "what is due first there, then the next");
+  const { projectMoneySummary } = await import("../payments/storage.js");
+  assert.deepEqual([(await projectMoneySummary(orgId, "p_wrong")).total_collected_cents, (await projectMoneySummary(orgId, "p_right")).total_collected_cents], [0, 120_000]);
+  assert.equal((await client.request("POST", move, { project_id: "p_right" })).moved, false, "a second press changes nothing");
+  const detail = async () => await client.request("GET", `/v1/financials/organizations/${orgId}/records/payment:${payment.id}`);
+  const story = (await detail()).history.find((entry: any) => entry.kind === "moved");
+  assert.ok(story?.note, "it says where it came from");
+
+  // Marked cleared by mistake, then the bank sent it back.
+  const at = `${base(orgId)}/payments/${payment.id}`;
+  await client.request("POST", `${at}/clear`, {});
+  assert.deepEqual((await detail()).record.can.filter((act: string) => ["clear", "unclear"].includes(act)), ["unclear"]);
+  await invoke("payments.payment.unclear", { payment_id: payment.id }, "unclear");
+  assert.equal((await detail()).record.state, "received");
+  await client.request("POST", `${at}/void`, { reason: "returned" });
+  const after = await detail();
+  assert.deepEqual([after.record.state, after.record.can, await left("p_right", "Deposit")], ["failed", [], 100_000]);
+  assert.deepEqual(after.history.map((entry: any) => entry.kind).filter((kind: string) => ["bounced", "voided", "failed"].includes(kind)), ["bounced"], "said once");
+  assert.equal(await client.refused("POST", move, { project_id: "p_wrong" }), "payment_not_movable");
+});
+
 test("an expense keeps who, when and how, needs no project, moves between projects and counts once", async () => {
   const client = sessionClient(), { orgId } = await registerOwner(client);
   for (const id of ["p_cost", "p_other"]) await signedProject(client, orgId, id, { deposit: 1000, final: 4000 });

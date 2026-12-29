@@ -53,9 +53,9 @@ run('Send invoice opens the invoice the server named, ready to send', { route:{ 
   assert.deepEqual([(await route(page)).financeNew, (await route(page)).financeRecord], ['send', 'invoice:inv_1042']);
 });
 
-run('with nothing to send yet, Invoice starts one for that project', { route:LIST, adjust(data){ const loan = data.records.find((one) => one.id === OAK); Object.assign(loan, { state:'funded', can:['invoice', 'close'] }); delete loan.next_id; data.details[OAK].record = loan; } }, async (page) => {
+run('with nothing to send yet, Invoice starts one for that project', { route:LIST, adjust(data){ const loan = data.records.find((one) => one.id === OAK); Object.assign(loan, { state:'funded', can:['invoice', 'close'], next:'invoice' }); delete loan.next_id; data.details[OAK].record = loan; } }, async (page) => {
   await row(page, OAK).locator('[data-row-act="invoice"]').click();
-  await panel(page).getByText('New invoice').first().waitFor();
+  await panel(page).getByText('Invoice').first().waitFor();
   await page.waitForFunction(() => /Oak Ridge HOA|22 Oak Rd|Phase 2/.test(document.querySelector('aside[role="dialog"]:not([inert])').innerText));
   assert.equal((await route(page)).financeNew, 'invoice');
 });

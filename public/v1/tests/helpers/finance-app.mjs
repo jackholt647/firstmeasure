@@ -27,10 +27,10 @@ export function fixtures(){
     make('invoice:inv_1048', 'in', elm, 318000, { title:'Final payment', number:'1048', date:day(-6), due_date:day(24), state:'due', open_cents:318000, can:['remind', 'record_payment', 'charge', 'edit', 'credit', 'void', 'download'] }),
     make('invoice:inv_1031', 'in', maple, 250000, { title:'Inspection and repair', number:'1031', date:day(-70), due_date:day(-40), state:'paid', can:['download'] }),
     make('invoice:inv_1050', 'in', oak, 480000, { title:'Phase 2', number:'1050', date:day(0), due_date:day(30), state:'draft', quickbooks:null, can:['send', 'edit', 'void', 'download'] }),
-    make('scheduled:sch_maple_2', 'in', maple, 842000, { title:'Work start', due_date:day(4), state:'ready', date:'', quickbooks:null, can:['invoice', 'charge', 'record_payment', 'edit'] }),
-    make('scheduled:sch_elm_2', 'in', elm, 318000, { title:'Completion', due_date:day(38), state:'upcoming', date:'', quickbooks:null, can:['invoice', 'edit'] }),
-    make('payment:pay_1', 'in', oak, 600000, { date:day(-20), state:'cleared', method:'card', payout_id:'payout:po_1', invoice_ids:['invoice:inv_1046'], can:['refund', 'apply'] }),
-    make('payment:pay_2', 'in', maple, 250000, { date:day(-40), state:'cleared', method:'check', number:'2218', can:['refund', 'void'] }),
+    make('scheduled:sch_maple_2', 'in', maple, 842000, { open_cents:842000, title:'Work start', due_date:day(4), state:'ready', date:'', quickbooks:null, can:['invoice', 'charge', 'record_payment', 'edit'] }),
+    make('scheduled:sch_elm_2', 'in', elm, 318000, { open_cents:318000, title:'Completion', due_date:day(38), state:'upcoming', date:'', quickbooks:null, can:['invoice', 'edit'] }),
+    make('payment:pay_1', 'in', oak, 600000, { date:day(-20), state:'cleared', method:'card', method_detail:'Visa ending in 1111', payout_id:'payout:po_1', invoice_ids:['invoice:inv_1046'], can:['apply', 'refund', 'download', 'move'] }),
+    make('payment:pay_2', 'in', maple, 250000, { date:day(-40), state:'cleared', method:'check', method_detail:'#2218', can:['apply', 'refund', 'unclear', 'move', 'bounce', 'void', 'download'] }),
     make('payment:pay_3', 'in', elm, 120000, { date:day(-1), state:'pending', method:'ach', can:['clear', 'void'], quickbooks:{ state:'waiting', message:'', url:'' } }),
     make('refund:ref_1', 'out', oak, 30000, { date:day(-12), state:'done', method:'card', party:{ name:who[oak.id] }, parent_id:'payment:pay_1' }),
     make('credit:cr_1', 'in', elm, 15000, { date:day(-8), state:'applied', title:'Goodwill', can:['void'] }),
@@ -46,11 +46,11 @@ export function fixtures(){
   const column = (id, priority) => ({ id, priority }), all = (more = []) => [column('name', 0), column('project', 2), ...more, column('state', 1), column('files', 8), column('quickbooks', 7), column('amount', 0)];
   const view = (collection, id, title, order, filters, columns, more = {}) => ({ id:`${collection}.${id}`, data:{ title, collection, filters, columns, sort:{ id:'date', dir:'desc' }, order, used:'', group:'', action:'', ...more } });
   const open = { columns:[column('name', 0), column('project', 2), column('due', 1), column('state', 1), column('quickbooks', 7), column('open', 0)] };
-  const jobColumns = [column('name', 0), column('start', 7), column('state', 3), column('contract', 3), column('collected', 2), column('owed', 1), column('cost', 4), column('profit', 0), column('margin', 2)];
+  const jobColumns = [column('name', 0), column('start', 7), column('state', 6), column('contract', 2), column('collected', 3), column('owed', 4), column('cost', 1), column('profit', 0), column('margin', 5)];
   const views = [
     view('finance.in', 'open', 'Open', 10, { direction:'in', types:'invoice', states:'due,partial,overdue' }, open.columns, { sort:{ id:'due', dir:'asc' } }),
     view('finance.in', 'overdue', 'Overdue', 20, { direction:'in', types:'invoice', states:'overdue' }, open.columns, { sort:{ id:'due', dir:'asc' }, action:'remind_all' }),
-    view('finance.in', 'to_invoice', 'To invoice', 30, { direction:'in', types:'scheduled', states:'ready,upcoming,overdue' }, [column('name', 0), column('project', 2), column('due', 1), column('state', 1), column('amount', 0)], { sort:{ id:'due', dir:'asc' }, action:'invoice_all' }),
+    view('finance.in', 'to_invoice', 'To invoice', 30, { direction:'in', stage:'to_invoice' }, [column('name', 0), column('project', 2), column('due', 1), column('state', 1), column('amount', 0)], { sort:{ id:'due', dir:'asc' }, action:'invoice_all' }),
     view('finance.in', 'payments', 'Payments', 40, { types:'payment,refund' }, [column('name', 0), column('project', 2), column('date', 1), column('method', 4), column('state', 2), column('quickbooks', 7), column('amount', 0)], { group:'month' }),
     view('finance.in', 'payouts', 'Payouts', 50, { types:'payout' }, [column('name', 0), column('date', 1), column('state', 1), column('amount', 0)], { used:'payouts' }),
     view('finance.in', 'disputes', 'Disputes', 60, { types:'dispute' }, [column('name', 0), column('project', 2), column('due', 1), column('state', 1), column('amount', 0)], { used:'disputes' }),
@@ -69,7 +69,7 @@ export function fixtures(){
   ];
   const company = { owed_cents:1820000, overdue_cents:1502000, to_pay_cents:698200, to_pay_overdue_cents:486200, cash_cents:2451900, cash_projected_cents:3870000, cash_projected_on:day(30), open_jobs_profit_cents:1945000, open_jobs_without_costs:1, collected_cents:970000, spent_cents:722890 };
   const projectFigures = { contract_cents:2684000, collected_cents:250000, owed_cents:842000, overdue_cents:842000, invoiced_cents:1092000, to_invoice_cents:1592000, retained_cents:0, credited_cents:0, cost_cents:1648000, cost_to_date_cents:504650, profit_cents:1036000, profit_to_date_cents:-254650, margin:0.386, next_due:{ record_id:'scheduled:sch_maple_2', title:'Work start', due_date:day(4), amount_cents:842000 },
-    costs:[{ key:'materials', label:'Materials', planned_cents:912000, actual_cents:486200 }, { key:'labor', label:'Labor', planned_cents:640000, actual_cents:0 }, { key:'commission', label:'Commission', planned_cents:78000, actual_cents:0 }, { key:'other', label:'Other', planned_cents:18000, actual_cents:18450 }] };
+    costs:[{ key:'material', label:'Materials', planned_cents:912000, actual_cents:486200, records:2, record_id:'' }, { key:'labor', label:'Labor', planned_cents:640000, actual_cents:0, records:0, record_id:'' }, { key:'commission', label:'Commission', planned_cents:78000, actual_cents:0, records:0, record_id:'' }, { key:'other', label:'Other', planned_cents:18000, actual_cents:18450, records:1, record_id:'expense:exp_1' }] };
   const used = { payouts:true, disputes:true, bills:true, receipts:true, recurring:false, retainage:false, credits:true, quickbooks:true, autopay:true, tax:false, payments_ready:true };
   const waits = (kind, record_id, title, amount_cents, more = {}) => ({ id:`${kind}:${record_id}`, kind, title, count:1, amount_cents, record_id, project:records.find((one) => one.id === record_id)?.project || null, party:records.find((one) => one.id === record_id)?.party || null, due_date:records.find((one) => one.id === record_id)?.due_date || '', act:'', ...more });
   const attention = [
@@ -87,7 +87,9 @@ export function fixtures(){
   ];
   // The bank has today what the company's figures say.
   const cashStart = company.cash_cents - cash.filter((one) => !one.expected).reduce((total, one) => total + (one.direction === 'in' ? 1 : -1) * one.amount_cents, 0);
-  return { cash, cashStart, records, views, company, projectFigures, used, attention, jobs, settings:{ opening_balance_cents:2451900 }, currency:'USD', details:{}, calls:[], answers:{}, refuse:{}, slow:0 };
+  // What each one waits for, as the server says it (financials/records.ts).
+  for (const one of records) one.next ??= { draft:'send', overdue:'remind', ready:'invoice', review:'review', needs_response:'respond' }[one.state] || (one.type === 'bill' && one.open_cents ? 'pay' : one.kind === 'unmatched' ? 'apply' : one.can.includes('quickbooks_retry') ? 'quickbooks_retry' : '');
+  return { cash, cashStart, cashOn:'', records, views, company, projectFigures, used, attention, jobs, settings:{ opening_balance_cents:2451900 }, currency:'USD', details:{}, calls:[], answers:{}, refuse:{}, slow:0 };
 }
 
 /* What moved the bank balance, a day at a time: before today it cleared, from today on it is expected. */
@@ -95,15 +97,17 @@ function cashFlow(data, { from, through, today, grain, items }){
   const days = Math.round((Date.parse(through) - Date.parse(from)) / 86400000) + 1, plus = (date, count) => new Date(Date.parse(date) + count * 86400000).toISOString().slice(0, 10), nextMonth = (date) => new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 1)).toISOString().slice(0, 10);
   const moved = data.cash.filter((one) => one.date <= through), sum = (list, side, expected) => list.filter((one) => one.direction === side && one.expected === expected).reduce((total, one) => total + one.amount_cents, 0);
   const balance = (until, only = () => true) => data.cashStart + moved.filter((one) => one.date <= until && only(one)).reduce((total, one) => total + (one.direction === 'in' ? 1 : -1) * one.amount_cents, 0), points = [];
-  for (let at = from; at <= through;) { const next = grain === 'month' ? nextMonth(at) : plus(at, grain === 'week' ? 7 : 1), last = plus(next, -1), own = moved.filter((one) => one.date >= at && one.date < next); points.push({ from:at, through:last, in_cents:sum(own, 'in', false), in_expected_cents:sum(own, 'in', true), out_cents:sum(own, 'out', false), out_expected_cents:sum(own, 'out', true), balance_cents:data.cashStart === null ? null : balance(last) }); at = next; }
-  return { ok:true, currency:data.currency, today, days, opening_cents:data.cashStart === null ? null : balance(plus(from, -1)), balance_today_cents:data.cashStart === null ? null : balance(today, (one) => !one.expected), points, ...(items ? { items:moved.filter((one) => one.date >= from) } : {}) };
+  for (let at = from; at <= through;) { const next = grain === 'month' ? nextMonth(at) : plus(at, grain === 'week' ? 7 : 1), last = plus(next, -1), own = moved.filter((one) => one.date >= at && one.date < next); points.push({ from:at, through:last, in_cents:sum(own, 'in', false), in_expected_cents:sum(own, 'in', true), out_cents:sum(own, 'out', false), out_expected_cents:sum(own, 'out', true), balance_cents:data.cashStart === null || last < data.cashOn ? null : balance(last) }); at = next; }
+  const eve = plus(from, -1), on = data.cashStart === null ? '' : data.cashOn > eve ? data.cashOn : eve;
+  return { ok:true, currency:data.currency, today, days, opening_on:on > through ? '' : on, opening_cents:on && on <= through ? balance(on) : null, balance_today_cents:data.cashStart === null ? null : balance(today, (one) => !one.expected), points, ...(items ? { items:moved.filter((one) => one.date >= from) } : {}) };
 }
 
 /** What the server says to a read, from the records above. */
 export function answerRead(data, path, query){
   const list = (value) => String(value || '').split(',').filter(Boolean);
   const inScope = (record) => (!query.project_id || record.project?.id === query.project_id) && (!query.branch_id || record.branch_id === query.branch_id);
-  const matches = (record, by) => (!by.direction || record.direction === by.direction) && (!list(by.types).length || list(by.types).includes(record.type)) && (!list(by.states).length || list(by.states).includes(record.state));
+  const toInvoice = (record) => (record.type === 'scheduled' ? ['ready', 'upcoming', 'overdue'].includes(record.state) : record.type === 'invoice' && record.state === 'draft');
+  const matches = (record, by) => (by.stage !== 'to_invoice' || toInvoice(record)) && (!by.direction || record.direction === by.direction) && (!list(by.types).length || list(by.types).includes(record.type)) && (!list(by.states).length || list(by.states).includes(record.state));
   if (path === 'records') {
     const words = String(query.q || '').toLowerCase(), key = { date:'date', due:'due_date', amount:'amount_cents', open:'open_cents' }[query.sort] || 'date';
     const base = data.records.filter((record) => inScope(record) && (!words || JSON.stringify([record.title, record.number, record.party?.name, record.project?.title]).toLowerCase().includes(words)) && (!query.from || (record.date || record.due_date) >= query.from) && (!query.through || (record.date || record.due_date) <= query.through));
@@ -115,7 +119,7 @@ export function answerRead(data, path, query){
   if (path.startsWith('records/')) {
     const id = decodeURIComponent(path.slice(8)), record = data.records.find((one) => one.id === id);
     if (!record) return null;
-    const own = data.records.filter((one) => one.parent_id === id || one.invoice_ids?.includes(id) || one.payout_id === id);
+    const own = data.records.filter((one) => one.parent_id === id || one.invoice_ids?.includes(id) || one.payout_id === id || record.invoice_ids?.includes(one.id));
     return { ok:true, record, lines:record.type === 'invoice' ? [{ id:'l1', label:record.title, note:'', quantity:1, unit_cents:record.amount_cents, amount_cents:record.amount_cents, kind:'item' }, { id:'total', label:'Total', note:'', quantity:1, unit_cents:0, amount_cents:record.amount_cents, kind:'total' }] : [], allocations:own.map((one) => ({ record_id:one.id, title:'', date:one.date, amount_cents:one.amount_cents, state:one.state })),
       history:[{ at:`${record.date || day(-1)}T15:20:00Z`, kind:'created', by:'Ana Lopez', note:'' }, ...(record.type === 'invoice' ? [{ at:`${record.date}T15:24:00Z`, kind:'sent', by:'Ana Lopez', note:'teresa@example.com' }] : [])], files:Array.from({ length:record.files }, (_, at) => ({ id:`f${at}`, name:'receipt.pdf', url:'/v1/files/receipt.pdf', content_type:'application/pdf' })), links:[], ...data.details[id] };
   }

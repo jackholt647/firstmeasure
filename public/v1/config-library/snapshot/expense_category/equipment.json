@@ -1,0 +1,14 @@
+{
+  "kind": "expense_category",
+  "id": "equipment",
+  "revision": 1,
+  "sha256": "44d55ae0c0d0d2b56b852efe4cc4d276b4069d1da2c6a15fddfd06914bd4667a",
+  "title": "Equipment rental",
+  "updated_at": "2026-12-29T03:59:28.945Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-750)",
+  "data": {
+    "label": "Equipment rental",
+    "resource_type": "equipment",
+    "order": 40
+  }
+}

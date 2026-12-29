@@ -64,8 +64,11 @@
     let asked = question(place.grain, place.moved), kept = null, keptAs = '', every = 1, focused = -1, dead = false;
     const watch = data.watch([asked], draw);
     const points = () => arr(kept?.points);
-    /** Not known without a balance to start from, or with pay in it this person may not see: null, and never drawn as zero. */
-    const balanced = () => points().every((point) => point.balance_cents !== null && point.balance_cents !== undefined);
+    /** Not known before the day a balance was given, or with pay in it this person may not see: null, and never drawn as zero. */
+    const has = (point) => point.balance_cents !== null && point.balance_cents !== undefined;
+    const balanced = () => points().some(has);
+    /** Every balance on show, the one the line starts from first. */
+    const balances = () => [...(clean(kept.opening_on) ? [num(kept.opening_cents)] : []), ...points().filter(has).map((point) => num(point.balance_cents))];
     const currency = () => clean(kept?.currency) || 'USD';
 
     function drawHead(){
@@ -80,21 +83,21 @@
     const pct = (value) => `${Math.round(value * 1000) / 1000}%`;
     function plotHtml(){
       const list = points(), count = list.length, today = clean(kept.today) || dayKey(), code = currency(), hasBalance = balanced(), under = hasBalance ? UNDER : ALONE;
-      const least = Math.max(...list.map((point) => Math.abs(num(point.balance_cents)))) >= 1000000, most = Math.max(...list.flatMap((point) => [num(point.in_cents) + num(point.in_expected_cents), num(point.out_cents) + num(point.out_expected_cents)]));
+      const known = balances(), least = Math.max(0, ...known.map(Math.abs)) >= 1000000, most = Math.max(...list.flatMap((point) => [num(point.in_cents) + num(point.in_expected_cents), num(point.out_cents) + num(point.out_expected_cents)]));
       const axis = (cents, compact) => { const words = core.money(Math.abs(cents), code, compact ? { notation:'compact', maximumFractionDigits:1, minimumFractionDigits:0 } : { maximumFractionDigits:0, minimumFractionDigits:0 }); return cents < 0 ? `\u2212${words}` : words; };
-      // ---- Balance: at the end of each point, so today falls between two of them.
-      const start = kept.opening_cents === undefined || kept.opening_cents === null ? null : num(kept.opening_cents);
-      const known = [...(start === null ? [] : [start]), ...list.map((point) => num(point.balance_cents))];
+      // ---- Balance: at the end of each point, so a day falls between two of them.
+      const xOf = (day) => { const on = list.findIndex((point) => point.from <= day && day <= point.through); return on < 0 ? null : (on + (daysFrom(list[on].from, day) + 1) / (daysFrom(list[on].from, list[on].through) + 1)) / count * 100; };
       const upper = scale(Math.min(0, ...known), Math.max(0, ...known), 3), y = (cents) => upper.at(cents) * TOP;
       const at = list.findIndex((point) => point.from <= today && today <= point.through), past = count && today > list[count - 1].through;
-      const todayX = at < 0 ? null : (at + (daysFrom(list[at].from, today) + 1) / (daysFrom(list[at].from, list[at].through) + 1)) / count * 100;
-      const line = [...(start === null ? [] : [[0, y(start)]]), ...list.map((point, index) => [(index + 1) / count * 100, y(num(point.balance_cents))])];
-      const nowKnown = todayX !== null && kept.balance_today_cents !== undefined && kept.balance_today_cents !== null, now = nowKnown ? [todayX, y(num(kept.balance_today_cents))] : null;
+      const todayX = xOf(today), startX = clean(kept.opening_on) ? xOf(clean(kept.opening_on)) ?? 0 : null;
+      const line = [...(startX === null ? [] : [[startX, y(num(kept.opening_cents))]]), ...list.flatMap((point, index) => (has(point) && (index + 1) / count * 100 > (startX ?? -1) ? [[(index + 1) / count * 100, y(num(point.balance_cents))]] : []))];
+      const nowKnown = todayX !== null && startX !== null && kept.balance_today_cents !== undefined && kept.balance_today_cents !== null, now = nowKnown ? [todayX, y(num(kept.balance_today_cents))] : null;
       const limit = past ? 101 : todayX === null ? -1 : todayX - .001;
       const sure = [...line.filter(([x]) => x <= limit), ...(now ? [now] : [])], next = past ? [] : [...(now ? [now] : sure.slice(-1)), ...line.filter(([x]) => x > limit)];
       const path = (route) => (route.length > 1 ? `M${route.map(([x, top]) => `${x.toFixed(3)} ${top.toFixed(3)}`).join('L')}` : 'M0 0');
       const whole = [...sure, ...next], area = whole.length > 1 ? `${path(whole)}L${whole.at(-1)[0].toFixed(3)} ${y(0).toFixed(3)}L${whole[0][0].toFixed(3)} ${y(0).toFixed(3)}Z` : 'M0 0';
-      const last = num(list[count - 1].balance_cents), low = list.reduce((least_, point, index) => (num(point.balance_cents) < num(list[least_].balance_cents) ? index : least_), 0), dips = num(list[low].balance_cents) < 0;
+      // Only a low that is still to come can be done something about.
+      const last = num(list[count - 1].balance_cents), low = list.reduce((least_, point, index) => (has(point) && point.through >= today && (least_ < 0 || num(point.balance_cents) < num(list[least_].balance_cents)) ? index : least_), -1), dips = low >= 0 && num(list[low].balance_cents) < 0;
       // ---- Movement: in over the line, out under it, on one scale.
       const over = Math.max(0, ...list.map((point) => num(point.in_cents) + num(point.in_expected_cents))), below = Math.max(0, ...list.map((point) => num(point.out_cents) + num(point.out_expected_cents)));
       const lower = scale(-below, over, 3), size = 100 - under, zero = under + lower.at(0) * size, high = (cents) => num(cents) / (lower.max - lower.min) * size;
@@ -151,9 +154,9 @@
       const at = points()[index], dot = body.querySelector('[data-dot]');
       for (const button of body.querySelectorAll('[data-point].on')) if (Number(button.dataset.point) !== index) button.classList.remove('on');
       tip.classList.toggle('on', !!at);
-      if (dot) dot.hidden = !at || !balanced();
+      if (dot) dot.hidden = !at || !has(at);
       if (!at) return;
-      const column = body.querySelector(`[data-point="${index}"]`), plot = body.querySelector('[data-plot]'), known = [num(kept.opening_cents), ...points().map((one) => num(one.balance_cents))];
+      const column = body.querySelector(`[data-point="${index}"]`), plot = body.querySelector('[data-plot]'), known = balances();
       column.classList.add('on');
       const upper = scale(Math.min(0, ...known), Math.max(0, ...known), 3);
       dot.style.left = pct((index + 1) / points().length * 100); dot.style.top = pct(upper.at(num(at.balance_cents)) * TOP);
@@ -223,13 +226,13 @@
       const state = (item) => (item.late ? ui.status({ tone:'danger', label:t('state_overdue', 'Overdue') }) : item.expected ? ui.status({ tone:'muted', label:t('expected', 'Expected') }) : '');
       const next = {
         label:t('cash', 'Cash'), rows:items, loading:!answer, rowId:(item) => item.id, presorted:true, cardWidth:2000,
-        rowLabel:(item) => `${nameOf(item)}, ${said(item)}`, rowClass:(item) => (clean(item.record_id) ? '' : 'fmf-still'),
+        rowLabel:(item) => `${nameOf(item)}, ${said(item)}`, rowClass:(item) => (clean(item.record_id) || placeOf(item) ? '' : 'fmf-still'),
         columns:[
           { id:'name', lead:true, label:t('col_what', 'What'), value:nameOf, render:(item) => ui.name(nameOf(item), esc([clean(obj(item.party).name) && clean(item.title), clean(obj(item.project).title), item.date && !item.late && ctx.params.from !== ctx.params.through ? dateNear(item.date) : ''].filter(Boolean).join(' \u00b7 ')), ui.mark(core.TYPES[core.typeOf(clean(item.record_id))]?.icon || (item.direction === 'out' ? 'fa-arrow-up' : 'fa-arrow-down'), item.late ? 'danger' : 'neutral')) },
           { id:'amount', main:true, type:'money', label:t('col_amount', 'Amount'), value:(item) => num(item.amount_cents), render:(item) => `${esc(said(item))}<small class="fmf-card-state">${state(item)}</small>` }
         ],
         groups:[{ id:'in', label:t('cash_in', 'In') }, { id:'out', label:t('cash_out', 'Out') }], groupOf:(item) => (item.direction === 'out' ? 'out' : 'in'),
-        onOpen:(item) => { if (clean(item.record_id)) ctx.openRecord(item.record_id); },
+        onOpen:(item) => { if (clean(item.record_id)) ctx.openRecord(item.record_id); else placeOf(item)?.(); },
         empty:{ icon:'fa-check', title:t('nothing_here', 'Nothing here') }
       };
       if (grid) grid.update(next); else grid = window.FirstMateDataGrid.create(rows, next);
@@ -238,6 +241,16 @@
     host.addEventListener('click', onClick);
     draw();
     return { setActive:(value) => watch.pause(!value), destroy(){ watch.stop(); grid?.destroy(); host.removeEventListener('click', onClick); } };
+  }
+  /**
+   * Where what is no record of its own is: pay in its pay run, in Payroll; what a job still expects, on the job. A pay
+   * run not made yet goes by its schedule and pay date.
+   */
+  function placeOf(item){
+    const go = (target) => (window.Portal?.navigation?.navigate ? () => window.Portal.navigation.navigate(target, { source:'financials' }) : null);
+    const project = clean(obj(item.project).id), [kind, run, day] = clean(item.id).split(':');
+    if (kind === 'pay') return arr(window.Portal?.tabs?.list?.()).some((tab) => tab.id === 'payroll') ? go({ tab:'payroll', payrollRun:day ? `${run}~${day.slice(0, 10)}` : run }) : null;
+    return project ? go({ project, projectTab:kind === 'planned' ? 'materials' : 'money' }) : null;
   }
   /* What a movement is called when it names nobody: its `kind`, as the server says it. */
   const KINDS = {

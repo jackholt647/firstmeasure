@@ -127,7 +127,7 @@ function allocationsOf({ record, item, money }: Row, byId: Map<string, Row>): Re
     case "payment": return owedOn(liveAllocations(money).filter((allocation) => text(allocation.payment_id) === id).map((allocation) => ({ obligation: text(allocation.obligation_id), cents: Math.round(Number(allocation.amount_cents) || 0) })));
     case "refund": return record.parent_id ? [to(record.parent_id, record.amount_cents ?? 0)] : [];
     case "credit": return owedOn(objects(item.applications).map((part) => ({ obligation: text(part.obligation_id), cents: cents(part.amount_cents) })));
-    case "payout": return sorted([...byId.values()].filter((row) => row.record.payout_id === record.id).map((row) => to(row.record.id, row.record.amount_cents ?? 0)));
+    case "payout": return sorted([...byId.values()].filter((row) => row.record.payout_id === record.id).map((row) => ({ ...to(row.record.id, row.record.amount_cents ?? 0), title: row.record.party?.name || row.record.title })));
     case "bill": return sorted(money.disbursements.filter((entry) => texts(entry.payable_ids).includes(id) && !["void", "voided", "failed"].includes(text(entry.status)))
       .map((entry) => ({ record_id: "", title: text(entry.notes), number: "", date: day(entry.paid_at || entry.created_at), amount_cents: Math.min(cents(entry.amount_cents), cents(item.paid_cents)), state: "paid", method: methodWord(entry.method) })));
     case "expense": return sorted(money.receipts.filter((receipt) => text(receipt.status) === "applied" && texts(receipt.target_keys).includes(`supplemental_expense:${id}`)).map((receipt) => to(`receipt:${text(receipt.id)}`, cents(receipt.total_cents))));
@@ -194,14 +194,14 @@ const EVENT_IDS: Partial<Record<RecordType, string[]>> = {
 const EVENT_KINDS: Record<string, string> = {
   "invoice.created": "created", "invoice.emailed": "sent", "invoice.email_failed": "failed", "invoice.marked_due": "sent", "invoice.voided": "voided", "invoice.reminded": "reminded", "invoice.viewed": "viewed", "invoice.updated": "edited",
   "invoice.production_hold_set": "production_hold", "invoice.production_hold_cleared": "production_hold_cleared", "invoice.retainage_held": "retainage_held", "invoice.retainage_released": "retainage_released",
-  "payment.created": "created", "payment.received": "payment", "payment.automatically_applied": "applied", "payment.cleared": "cleared", "payment.cleared_at_provider": "cleared", "payment.uncleared": "uncleared", "payment.reallocated": "applied", "payment.refunded": "refunded", "payment.failed": "failed",
+  "payment.created": "created", "payment.received": "payment", "payment.automatically_applied": "applied", "payment.cleared": "cleared", "payment.cleared_at_provider": "cleared", "payment.uncleared": "uncleared", "payment.reallocated": "applied", "payment.refunded": "refunded", "payment.failed": "failed", "payment.voided": "voided", "payment.returned": "bounced", "payment.moved": "moved",
   "payment_credit.created": "created", "payment_credit.applied": "applied", "payment_credit.voided": "voided", "payment_payable.created": "created", "payment_payable.updated": "edited", "payment_payable.voided": "voided", "payment_disbursement.created": "paid", "payment_disbursement.voided": "voided",
   "payment_obligation.marked_due": "sent", "payment_obligation.recognized": "ready", "project_expense.created": "created", "project_expense.updated": "edited", "project_expense.actual_overridden": "edited",
   "receipt.uploaded": "created", "receipt.extracted": "read", "receipt.review_updated": "edited", "receipt.project_assigned": "moved", "receipt.applied": "applied", "receipt.voided": "voided",
   "dispute.response_submitted": "sent", "dispute.response_saved": "edited", "dispute.response_filed": "filed", "dispute.response_returned": "returned", "dispute.response_reopened": "reopened"
 };
 /** The same event on the invoice or bill it changed, which it did not create or void. */
-const EVENT_KINDS_THERE: Record<string, string> = { "payment_credit.created": "credited", "payment_credit.applied": "credited", "payment_credit.voided": "credit_voided", "payment_disbursement.voided": "payment_voided" };
+const EVENT_KINDS_THERE: Record<string, string> = { "payment_credit.created": "credited", "payment_credit.applied": "credited", "payment_credit.voided": "credit_voided", "payment_disbursement.voided": "payment_voided", "payment.voided": "payment_voided", "payment.returned": "bounced", "payment.moved": "payment_moved" };
 /** Said once: marking an invoice due also emails it, and a payment is received the moment it is recorded. */
 const QUIET = new Set(["invoice.receivable_created", "receipt.upload_deduplicated"]);
 
@@ -215,15 +215,18 @@ async function historyOf(orgId: string, { record, item, money }: Row, document: 
     if (QUIET.has(types(event))) return false;
     if (keys.some((key) => names(payload, key, id))) return true;
     // Money received on an invoice, and paid on a bill, is part of its story.
-    return (paidBy.has(text(payload.payment_id)) && ["payment.received", "payment.refunded", "payment.failed"].includes(types(event))) || (payouts.has(text(payload.disbursement_id)) && types(event).startsWith("payment_disbursement."));
+    return (paidBy.has(text(payload.payment_id)) && ["payment.received", "payment.refunded", "payment.failed", "payment.voided", "payment.returned", "payment.moved"].includes(types(event))) || (payouts.has(text(payload.disbursement_id)) && types(event).startsWith("payment_disbursement."));
   });
   const entries = own.map((event) => {
     const payload = object(event.payload), type = types(event);
-    return { at: text(event.created_at || event.occurred_at), type, kind: (["invoice", "bill"].includes(record.type) && EVENT_KINDS_THERE[type]) || EVENT_KINDS[type] || type.split(".").pop()!, user: text(event.actor_user_id), note: text(payload.reason || payload.note || payload.to || payload.email), amount_cents: payload.amount_cents == null ? null : cents(payload.amount_cents) };
+    return { at: text(event.created_at || event.occurred_at), type, kind: (["invoice", "bill"].includes(record.type) && EVENT_KINDS_THERE[type]) || EVENT_KINDS[type] || type.split(".").pop()!, user: text(event.actor_user_id), note: text(payload.reason || payload.note || payload.from_project || payload.to || payload.email), amount_cents: payload.amount_cents == null ? null : cents(payload.amount_cents) };
   }).filter((entry) => entry.at).sort((a, b) => a.at.localeCompare(b.at) || a.type.localeCompare(b.type));
+  /** Said better by another event of about the same time: due by the email it went with, failed by who voided it or the bank that sent it back. */
+  const saidBy = (entry: { type: string; at: string }, types: string[], within: number) => entries.some((other) => types.includes(other.type) && Math.abs(Date.parse(other.at) - Date.parse(entry.at)) < within);
   // The same thing written twice (due and emailed, recorded and received) is one line.
   const shown = entries.filter((entry, index) => !entries.slice(0, index).some((before) => before.kind === entry.kind && Date.parse(entry.at) - Date.parse(before.at) < 5000)
-    && !(entry.type === "payment.received" && record.type === "payment"));
+    && !(entry.type === "payment.received" && record.type === "payment")
+    && !(entry.type === "invoice.marked_due" && saidBy(entry, ["invoice.emailed"], 300_000)) && !(entry.type === "payment.failed" && saidBy(entry, ["payment.voided", "payment.returned"], 5000)));
   if (!shown.some((entry) => entry.kind === "created")) shown.unshift({ at: text(document.uploaded_at || document.created_at), type: "", kind: "created", user: text(document.created_by_user_id), note: "", amount_cents: null });
   const people = await userNames(orgId, shown.map((entry) => entry.user));
   return shown.filter((entry) => entry.at).map((entry) => ({ at: entry.at, kind: entry.kind, by: people.get(entry.user) || "", note: entry.note, amount_cents: entry.amount_cents }));

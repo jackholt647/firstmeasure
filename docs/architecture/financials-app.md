@@ -33,10 +33,11 @@ Everything money does is a **record**, one shape, from one read (`financials/rec
   date, due_date, days_late,                      // YYYY-MM-DD; days_late 0 unless open and past due
   state,                                          // see below; words and colours are the browser's
   amount_cents, open_cents, currency,             // open_cents: still owed on it (in) or to pay (out)
-  method, category, memo, files,                  // files: count
+  method, method_detail, category, memo, files,   // method_detail: "#1044", "Visa ending in 1111"; files: count
   payout_id?, invoice_ids?, parent_id?,
   quickbooks: { state: "sent"|"waiting"|"failed", message, url } | null,   // null: not connected or never goes
-  can: ["remind", "record_payment", ...] }        // what its state allows; permission is checked apart
+  can: ["remind", "record_payment", ...],         // what its state allows; permission is checked apart
+  next: "remind" }                                // the one of `can` it waits for now, or ""
 ```
 
 | type | is | states |
@@ -56,6 +57,13 @@ Everything money does is a **record**, one shape, from one read (`financials/rec
 A type's `can` words are the actions of the same name (`record.<action>` below). The words `open`, `money in`, `owed`
 mean one thing each: owed = `open_cents` of records in state due, partial or overdue.
 
+`next` is what a row and "Due next" offer as their button: a draft is sent, an invoice due today or late reminded, a
+receipt read and not accepted reviewed. A paid invoice still has `send` in `can` and no `next`. Only a check or bank
+transfer recorded by hand is marked cleared, and undone (`unclear`), or sent back by its bank (`bounce`: `payments/:id/void`
+with the reason `returned`, so what it paid is owed again and its history says so). What the processor charged it also clears and refunds.
+`move` puts a received payment on another project (`payments/corrections.ts`): what it paid is owed again, and there it
+pays what is due next. A refunded, disputed or QuickBooks payment stays.
+
 Someone who asks to be paid back for a receipt (`crew.reimbursements`) is decided on that receipt: `reimburse_approve`
 (on the next pay run, or now), `reimburse_ask` (say what is missing) and `reimburse_decline` (give a reason). A person decides it: there is no
 published action, and the assistant shows the receipt instead.
@@ -70,16 +78,20 @@ published action, and the assistant shows the receipt instead.
   content_type }`; `links` related records, as list rows.
 - `GET summary?project_id&from&through&today&branch_id` → `{ figures, used, currency, settings }`.
   Company `figures`: `owed_cents overdue_cents to_pay_cents to_pay_overdue_cents cash_cents cash_projected_cents
-  cash_projected_on cash_unknown profit_cents open_jobs_profit_cents open_jobs_without_costs collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
+  cash_projected_on cash_unknown profit_cents open_jobs_profit_cents open_jobs_without_costs open_jobs_unpriced collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
   owed_cents overdue_cents invoiced_cents to_invoice_cents retained_cents credited_cents cost_cents cost_to_date_cents
-  profit_cents profit_to_date_cents margin costs: [{ key, label, planned_cents, actual_cents }] next_due`.
+  profit_cents profit_to_date_cents margin unpriced: [{ key, label }] finished
+  costs: [{ key, label, planned_cents, actual_cents, records, record_id }] next_due`. `records` is how many bills, receipts and
+  expenses are behind a cost, `record_id` which when it is one.
 - `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`
   kinds: `overdue` `ready_to_invoice` `receipt_review` `receipt_no_project` `bill_due` `dispute` `payment_failed`
-  `financing_funded` `financing_check` `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
-- `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin }], next_cursor, count, totals }`
-- `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_cents, balance_today_cents,
+  `invoice_draft` `financing_funded` `financing_check` `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
+- `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin, unpriced }], next_cursor, count, totals }`
+- `POST payments/:paymentId/move` `{ project_id }` (`manage_project_billing` on both projects; published as `payments.payment.move`).
+- `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_on, opening_cents, balance_today_cents,
   points: [{ from, through, in_cents, in_expected_cents, out_cents, out_expected_cents, balance_cents }], totals, balance_unknown }`:
-  7-day steps from `from`, or calendar months. Balances are null when not known, and the chart draws none; `balance_unknown`
+  7-day steps from `from`, or calendar months. `opening_cents` is the balance at the end of `opening_on`, the day before
+  `from` or the day the balance was given, whichever is later: a balance is never worked back from what is on record. Balances are null when not known, and the chart draws none; `balance_unknown`
   says why: `opening_balance` (nobody said what the bank had), `payroll` (pay runs this person may not see) or `part` (one
   branch or project: the bank balance is the company's). `items=1` adds the movements of those days, `items: [{ id, kind,
   record_id, direction, title, party, project, date, due_date, basis, amount_cents, expected, late }]`: what a bar opens.
@@ -89,13 +101,15 @@ published action, and the assistant shows the receipt instead.
 project summary, Jobs, Overview, `payments.project.summary`, the project overview tile, Stats and the profit chart all
 call it. The browser adds nothing up and never guesses: an unknown figure is said in words, never $0.
 
+- A list with things on it and no price is said (`unpriced`: "Materials not priced"), and while there is one there is no margin.
 - A cost never stands for a plan of another kind: a receipt or bill for materials on a labor list is a material cost, and the labor stays planned.
 - Late money in is listed as late and is in no projected day or balance until it comes; late bills count today.
 - The job cost report has one row for each kind of cost, the same rows as the project's own costs.
 
 **Views are data.** The choices above a list (Open, Overdue, To invoice, Payments, Payouts…) are config library entries
 of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.project` (records) or `finance.jobs` (jobs, with the filters `state` and `result`): title, icon, `filters` (the query above), columns, sort, order, and `used` (which
-`summary.used` flag it needs), `group` (`month`, `party` or none) and `action` (`remind_all`, `invoice_all`, `accept_all` or none). A new view needs no release. Columns are declared in `list.js`.
+`summary.used` flag it needs), `group` (`month`, `party` or none) and `action` (`remind_all`, `invoice_all`, `accept_all` or none). Expenses lists what was spent, expenses and accepted
+receipts, never voided ones; To review the receipts nobody accepted yet. Pay runs are Payroll's: no list here has them, and in the cash chart they open there. A new view needs no release. Columns are declared in `list.js`.
 
 ## A customer's loan
 
@@ -136,7 +150,8 @@ here. `node public/v1/tests/helpers/finance-loans.mjs <screen> <width>` draws on
 | `records-in.js` | parts for invoice, scheduled, payment, refund, credit, payout, dispute, financing | `core.definePart` |
 | `records-out.js` | parts for bill, expense, receipt | `core.definePart` |
 | `forms-in.js`, `forms-out.js` | the forms, as panels | `core.defineForm` |
-| `overview.js`, `jobs.js`, `profit.js`, `attention.js`, `export.js`, `settings.js` | the other screens | `core.defineView` |
+| `overview.js`, `jobs.js`, `attention.js`, `export.js`, `settings.js` | the other screens | `core.defineView` |
+| `profit.js` | what one job makes, and the records behind each of its figures (`figure_items`) | `core.defineView` |
 | `chart.js` | the cash chart (`cash`) and the records behind a bar (`cash_items`) | `core.defineView` |
 | `dashboard.js` | dashboard kinds | the same screens |
 | `finance.css` | the look; classes `fmf-`; tokens only | |
@@ -168,10 +183,11 @@ Company: `tab=financials`, `financeView` (`overview` `in` `out` `jobs`), `financ
 ## Reports and settings
 
 - `GET reports/:kind?from&through&project_id&branch_id&contact_id&format=json|csv|pdf` (`financials/reports.ts`), kind
-  `profit`, `invoices`, `payments`, `costs`, `tax`, `statement` → `{ report: { figures, bars, columns, rows, total } }`.
+  `profit`, `invoices`, `payments`, `costs`, `tax`, `statement` → `{ report: { figures, bars, bars_title, columns, rows, total } }`.
   A value of null is not known. The page, the CSV and the PDF (documents library `tpl_money_report_table`, saved
   nowhere) are one answer. Costs come from `projectCosts`: a bill, its receipt and its list are one purchase, so a
-  report never adds up papers. A row with `record_id` or `project_id` opens it.
+  report never adds up papers. The figures of Profit lead from the contracts to the profit (what has no costs yet, credits and
+  sales tax are lines of their own), and projects with no money at all are not in it. A row with `record_id` or `project_id` opens it.
 - `GET`/`PATCH company-settings?branch_id` (`financials/company_settings.ts`): invoices (numbers, tax, terms, note),
   retainage, expense categories, receipts, what a recorded payment needs, and `cash` (what the cash
   chart starts from). It is the one read and the one save. They stay where they were, in the branch
