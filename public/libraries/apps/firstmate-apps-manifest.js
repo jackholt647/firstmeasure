@@ -219,7 +219,7 @@
       // generator moves into the workflow runtime at legacy teardown.
       dependencies: ['pricebook.bridge', 'project.proposal'],
       bundles: [
-        versionedBundle('../documents-api/documents-api.js', '20261229-gp746g'),
+        versionedBundle('../documents-api/documents-api.js', '20261229-gp746pres'),
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261228-gp751'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261229-gp750n'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746g'),
@@ -251,7 +251,7 @@
       portalTabId: 'documents_studio',
       settingsTabId: 'documents',
       params: {
-        studioSection: { default:'templates', values:['templates','workflows','themes','websites','forms','portal','messages','brand-kit','settings','folder'], history:'push' },
+        studioSection: { default:'templates', values:['templates','presentations','workflows','themes','websites','forms','portal','messages','brand-kit','settings','folder'], history:'push' },
         studioFolder: { history:'push' },
         studioDocument: { history:'push' },
         // Websites and Portal: the web editor's own place (apps/web-editor/app.js ROUTE_KEYS).
@@ -261,7 +261,7 @@
         webDomains: { values:['domains'], history:'push' }
       },
       bundles: [
-        versionedBundle('../documents-api/documents-api.js', '20261229-gp746g'),
+        versionedBundle('../documents-api/documents-api.js', '20261229-gp746pres'),
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261228-gp751'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261229-gp750n'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746g'),
@@ -280,7 +280,7 @@
         versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'),
         versionedBundle('documents/template-editor.js', '20261229-gp746i'),
         versionedBundle('documents/document-editor.js', '20261229-gp746b'),
-        versionedBundle('documents/studio.js', '20261229-gp746-msg')
+        versionedBundle('documents/studio.js', '20261229-gp746-r2')
       ]
     },
     {
@@ -534,7 +534,7 @@
         { id: 'reports', get label(){ return globalThis.PlatformTerminology?.get?.('reports.reports', 'Reports') || (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_reports","Reports") ?? "Reports"); }, icon: 'fa-file-lines', route: { documentsKind: 'report' } }
       ],
       bundles: [
-        versionedBundle('../documents-api/documents-api.js', '20261229-gp746g'),
+        versionedBundle('../documents-api/documents-api.js', '20261229-gp746pres'),
         versionedBundle('../payments-api/payments-api.js', financeRev),
         versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261227-gp744b'),
         versionedBundle('documents/company.js', '20261229-gp746j')

@@ -157,3 +157,29 @@ test("sample options are pictured with their own prices", async () => {
   const resolved: any = await resolveDocumentInstance((await organization()).orgId, { document_type: "proposal", status: "draft", title: "Options", params: sampleParams(definition) } as any, { target: "static", definition, overrides: [] } as any);
   assert.deepEqual(resolved.scope.params.scope_packages.map((option: Json) => option.price_cents), [1420000, 1675500, 2110000]);
 });
+
+test("a presentation is its first slide: published, unpublished, and FirstMate's own before they are the company's", async () => {
+  const ctx = await organization(), thumbnails = await import("../documents/thumbnails.js");
+  const library = await import("../documents/modules/presentation-library.js"), editing = await import("../documents/modules/presentation-editing.js");
+  const waiting = await library.presentationDecks(ctx);
+  assert.ok(waiting.every((deck) => deck.thumbnail!.pending && !deck.thumbnail!.key), "the first list answers at once");
+  const { id } = await library.createOrganizationPresentation(ctx, { deck_id: "roofing_options" }) as Json;
+  await library.presentationCards(ctx);
+  await thumbnails.thumbnailsIdle();
+  const card = async () => (await library.presentationCards(ctx)).find((row) => row.id === id) as Json;
+  for (const deck of await library.presentationDecks(ctx)) assert.ok(deck.thumbnail!.key && (await thumbnails.readThumbnail(ctx.orgId, "presentation", deck.id))!.bytes.length > 1000, deck.name);
+  const first = (await card()).thumbnail.key;
+  assert.ok(first);
+
+  const { layout } = await editing.requirePresentationEditing(ctx, id), changed = structuredClone(layout) as Json;
+  changed.pages = [changed.pages[1], ...changed.pages.slice(2)];
+  await editing.savePresentationDraft(ctx, id, { layout: changed });
+  await card(); await thumbnails.thumbnailsIdle();
+  const drafted = await card();
+  assert.equal(drafted.thumbnail.key, first, "the published one stays until it is published");
+  assert.ok(drafted.draft_thumbnail.key && drafted.draft_thumbnail.key !== first);
+  await editing.publishPresentationDraft(ctx, id);
+  await card(); await thumbnails.thumbnailsIdle();
+  const published = await card();
+  assert.deepEqual([published.thumbnail.key, published.draft_thumbnail], [drafted.draft_thumbnail.key, undefined]);
+});

@@ -156,3 +156,31 @@ export async function openInFolder(folderId: string, id: string, run: (opened: O
   } catch (error) { if (errors.length) console.error(errors.join("\n")); await shot("failed"); throw error; } finally { await page.close(); }
   assert.deepEqual(errors, []);
 }
+
+const PRESENTATION_FILES = ["app-runtime/app-slots.js", "doc-parts/firstmate-doc-parts.js", "doc-present/firstmate-doc-present.js", "doc-present/templates/roofing-presentation.js", "doc-present/firstmate-presentation-editor.js", "apps/documents/presentation-editor.js"];
+export interface OpenedStudio { page: Page; org: Json; shot(name: string): Promise<unknown>; route(): Promise<Json>; calls: string[]; said(): Promise<Json[]> }
+/** Template Studio itself at an address (`{ studioSection, studioDocument }`), with a browser history of its own: `history.back()` works as in the portal. */
+export async function openStudio(route: Json, run: (opened: OpenedStudio) => Promise<void>, options: PageOptions & { agent?: boolean; designer?: boolean; mayUse?: boolean } = {}) {
+  const org = await organization();
+  const stub = `${portalStub(org, options)}<script>(() => {
+    const steps = [], read = () => window.__route, tell = () => (window.__routes || []).forEach((handler) => handler.apply({ tab: "documents_studio", ...read() }));
+    window.__route = ${JSON.stringify(route)};
+    const go = (patch) => { window.__route = Object.fromEntries(Object.entries({ ...read(), ...patch }).filter(([, value]) => value)); };
+    Object.assign(window.Portal.navigation, { push: (patch) => { steps.push(read()); go(patch); }, replace: go, back: () => { window.__route = steps.pop(); tell(); },
+      backOrClose: (keys, patch) => { if (steps.length) { window.Portal.navigation.back(); return { backed: true }; } go(patch); return { backed: false }; } });
+    const known = window.Portal.capabilities.current();
+    window.Portal.capabilities.current = () => ({ effective_by_key: { "documents.templates_studio": true, "documents.theme_authoring": true, "documents.workflow_authoring": true, ...known.effective_by_key } });
+    window.Portal.util.mayUse = () => ${options.mayUse !== false};
+  })();</script>`;
+  const { page, errors, calls } = await newPage(org, [...APP_FILES.slice(0, -1), ...PRESENTATION_FILES, "apps/documents/studio.js"], stub, options);
+  const shot = (name: string) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : Promise.resolve();
+  try {
+    await page.evaluate(async (orgId: string) => {
+      const w = window as any;
+      w.app = w.docsApp.mount({ root: document.querySelector("#host"), orgId, active: true, params: {} });
+      await w.__routes[0].apply({ tab: "documents_studio", ...w.__route });
+    }, org.ctx.orgId);
+    await run({ page, org, shot, calls, route: () => page.evaluate(() => (window as any).__route), said: () => page.evaluate(() => (window as any).__said) });
+  } catch (error) { if (errors.length) console.error(errors.join("\n")); await shot("failed"); throw error; } finally { await page.close(); }
+  assert.deepEqual(errors, []);
+}

@@ -40,14 +40,14 @@ export async function publishModule(ctx: PublicationContext, raw: unknown, modul
 }
 /** Trusted-host publication for modules another domain owns (e.g. forms). The
  * caller authorizes the publish; never reach this from module HTTP routes. */
-export async function storeModuleVersion(organizationId: string, raw: unknown, moduleId = "") {
+export async function storeModuleVersion(organizationId: string, raw: unknown, moduleId = "", options: { expectedRevision?: number; /** What stays on the module's record beside the version (its status, a draft). */ keep?: JsonObject } = {}) {
   const definition = validateModuleDefinition(raw);
   definition.deliverables = validateDeliverables(definition.deliverables);
   const version = contentHash(definition);
   const selectedId = moduleId || id("module");
   const key = `${selectedId}_${version}`;
   if (!(await optionalRecord(organizationId, VERSIONS, key))) await saveRecord(organizationId, VERSIONS, key, { moduleId: selectedId, version, definition, createdAt: new Date().toISOString() }, undefined, true);
-  return saveRecord(organizationId, MODULES, selectedId, { name: definition.name, kind: definition.kind, tags: definition.tags, version });
+  return saveRecord(organizationId, MODULES, selectedId, { ...options.keep, name: definition.name, kind: definition.kind, tags: definition.tags, version }, options.expectedRevision);
 }
 export async function moduleDefinition(ctx: PublicationContext, moduleId: string, version?: string) {
   await allowed(ctx, ctx.projectId);

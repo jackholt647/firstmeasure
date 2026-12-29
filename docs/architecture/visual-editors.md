@@ -17,7 +17,8 @@ App Studio, purchase orders and the invoice entry form.
 
 ## Where they are
 
-Templates has seven tabs: Documents, Marketing (and an organization's own folders),
+Templates has eight tabs: Documents, Presentations (the slides proposals show,
+[presentation modules](presentation-modules.md)), Marketing (and an organization's own folders),
 Websites (the website and the customer portal, a card each), Forms (website
 forms), Workflows (document workflows, call scripts, staff workflows), Messages
 (every text and email, those people pick and those FirstMate sends; [message

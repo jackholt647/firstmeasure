@@ -104,11 +104,11 @@ async function open(run, { on = ON, may = ['manage_company_settings', 'manage_co
 const cards = (page) => page.locator('[data-card=message]').evaluateAll((all) => all.map((card) => card.dataset.cardId));
 const card = (page, id) => page.locator(`[data-card-id="${id}"]`);
 const ready = (page) => page.locator('[data-card=message]').first().waitFor();
-const openCard = async (page, id) => { await card(page, id).locator('[data-card-open]').click(); await page.locator('[data-studio-message] .fmme [data-field=body]').waitFor(); };
-const field = (page, name) => page.locator(`[data-studio-message] .fmme [data-field=${name}]`);
+const openCard = async (page, id) => { await card(page, id).locator('[data-card-open]').click(); await page.locator('[data-studio-space=message] .fmme [data-field=body]').waitFor(); };
+const field = (page, name) => page.locator(`[data-studio-space=message] .fmme [data-field=${name}]`);
 const type = async (page, name, words) => { await field(page, name).click(); await page.keyboard.press('Control+End'); await page.keyboard.type(words); };
 const writes = async (page, count) => { await page.waitForFunction((n) => window.writes.length >= n, count); return page.evaluate(() => window.writes); };
-const back = async (page) => { await page.locator('[data-studio-message]').getByRole('button', { name: 'Messages', exact: true }).click(); await page.locator('[data-studio-message]').waitFor({ state: 'detached' }); };
+const back = async (page) => { await page.locator('[data-studio-space=message]').getByRole('button', { name: 'Messages', exact: true }).click(); await page.locator('[data-studio-space=message]').waitFor({ state: 'detached' }); };
 const route = (page) => page.evaluate(() => ({ ...window.Portal.navigation.route }));
 const shot = (page, name) => process.env.MESSAGES_SHOT ? page.screenshot({ path: `${process.env.MESSAGES_SHOT}-${name}.png` }) : null;
 const HERE = { studioSection: 'messages' };
@@ -175,18 +175,18 @@ test('the address opens it, Back closes it, and its other settings are a link', 
   assert.deepEqual(await route(page), { tab: 'documents_studio', studioSection: 'messages', studioDocument: 'message:reminder.due' });
   await shot(page, 'open');
   assert.equal(await page.getByRole('button', { name: 'More' }).isVisible().catch(() => false), false, 'no empty menu where the buttons fit');
-  await page.locator('[data-studio-message]').getByRole('button', { name: 'Settings' }).click();
+  await page.locator('[data-studio-space=message]').getByRole('button', { name: 'Settings' }).click();
   assert.deepEqual((await page.evaluate(() => window.navigated)).at(-1), { tab: 'company_settings', sub: 'money', settingsView: 'payments', settingsEntity: '' });
   await back(page);
   assert.equal((await route(page)).studioDocument, undefined);
   await openCard(page, 'feedback.email');
   assert.equal((await route(page)).studioDocument, 'message:feedback.email');
   await page.evaluate(() => window.Portal.navigation.back());
-  await page.locator('[data-studio-message]').waitFor({ state: 'detached' });
+  await page.locator('[data-studio-space=message]').waitFor({ state: 'detached' });
   // A form's email and an automation's text are changed in what they belong to.
   await card(page, 'automation.rule:r1.0').locator('[data-card-open]').click();
   assert.deepEqual(await page.evaluate(() => window.opened), [{ ref: 'rule:r1' }]);
-  assert.equal(await page.locator('[data-studio-message]').count(), 0);
+  assert.equal(await page.locator('[data-studio-space=message]').count(), 0);
 }, { route: { ...HERE, studioDocument: 'message:reminder.due' } }));
 
 test('New makes a text or an email, kept once it has words; a template is renamed, duplicated and deleted', () => open(async (page) => {
@@ -202,7 +202,7 @@ test('New makes a text or an email, kept once it has words; a template is rename
   assert.equal(kind, 'create'); assert.equal(sent.channel, 'sms'); assert.match('Hello there', new RegExp(`^${sent.body}`));
   await page.waitForFunction(() => window.db.templates.at(-1).body === 'Hello there');
   assert.equal((await route(page)).studioDocument, 'message:template.n3');
-  await page.locator('[data-studio-message] .efr-name').fill('Greeting'); await page.keyboard.press('Enter');
+  await page.locator('[data-studio-space=message] .efr-name').fill('Greeting'); await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.db.templates.at(-1).name === 'Greeting');
   assert.equal(await page.evaluate(() => window.db.templates.at(-1).body), 'Hello there');
   await back(page);
@@ -235,7 +235,7 @@ test('two people in one message: neither loses words without being asked', () =>
   await shot(page, 'conflict');
   assert.equal(await page.evaluate(() => window.db.messaging.auto_reply_closed), 'Their words.');
   await theirs.click();
-  await page.waitForFunction(() => /Their words\.$/.test(document.querySelector('[data-studio-message] [data-field=body]').innerText.trim()));
+  await page.waitForFunction(() => /Their words\.$/.test(document.querySelector('[data-studio-space=message] [data-field=body]').innerText.trim()));
 }, { route: HERE }));
 
 test('one place that cannot be read hides nothing else', () => open(async (page) => {
@@ -247,7 +247,7 @@ test('one place that cannot be read hides nothing else', () => open(async (page)
 
 test('on a phone what the row has no room for is in its menu', () => open(async (page) => {
   await field(page, 'body').waitFor();
-  assert.equal(await page.locator('[data-studio-message] [data-editor-action=settings]').isVisible(), false);
+  assert.equal(await page.locator('[data-studio-space=message] [data-editor-action=settings]').isVisible(), false);
   await page.getByRole('button', { name: 'More' }).click();
   await page.getByRole('menuitem', { name: 'Settings' }).click();
   assert.equal((await page.evaluate(() => window.navigated)).at(-1).settingsView, 'confirmations');

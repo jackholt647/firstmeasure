@@ -13,8 +13,8 @@ import { pageFacts } from "../document-facts.js";
 import { drawnProblems, resized } from "../text-look.js";
 import { applyLayoutChanges, drawDocumentPages, LAYOUT_OPS, layoutChanges, outline, stylesInUse } from "../editing-assistant.js";
 import { editText } from "../marketing/assistant.js";
-import { publicCompany } from "../marketing/public-data.js";
 import { FMDocModel } from "../schemas.js";
+import { presentationPagesInput } from "./presentation-picture.js";
 import { discardPresentationDraft, publishPresentationDraft, requirePresentationEditing, savePresentationDraft, tidySlides, type PresentationForEditing } from "./presentation-editing.js";
 
 export const PRESENTATION_EDIT_FLOW_ID = "presentation_edit";
@@ -126,12 +126,7 @@ function changeSlides(layout: JsonObject, change: JsonObject, created: string[])
 
 async function draw(run: AgentRun, open: Pick<PresentationForEditing, "layout" | "name">, wanted: string[] = []) {
   const pages = pagesOf(open.layout), chosen = pages.map((page, index) => ({ id: cleanText(page.id), number: index + 1 })).filter((page) => !wanted.length || wanted.includes(page.id)).slice(0, 4);
-  const company = await publicCompany(run.orgId, "static"), { marketingTheme } = await import("../service.js"), theme = await marketingTheme(run.orgId, company.branding);
-  // Drawn as the editor shows it: the company filled in, and nobody's estimate.
-  const scope: JsonObject = { org: company.org, params: { org: company.org }, outputs: {}, computed: {}, customer: {}, project: {} };
-  const resolved = FMDocModel.resolveBindings(FMDocModel.deepClone(open.layout), scope) as JsonObject;
-  const drawn = await drawDocumentPages({ resolved_definition: resolved, theme: theme.theme, themeContext: { overrides: theme.theme_vars } as JsonObject, widgetData: {}, scope: { params: {}, outputs: {} } as JsonObject },
-    FMDocModel.paperDimensions(resolved) as Parameters<typeof drawDocumentPages>[1], open.name, { pages: chosen.map((page) => page.number) });
+  const { input, paper } = await presentationPagesInput(run.orgId, open.layout), drawn = await drawDocumentPages(input, paper, open.name, { pages: chosen.map((page) => page.number) });
   return { shown: chosen.map((page) => page.id), ...drawnProblems(run, drawn), model_images: drawn.images.map((entry) => entry.image) };
 }
 
