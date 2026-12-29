@@ -148,7 +148,7 @@
 
   /** The line where the reply box would be, when there is none. */
   function footLine(state, detail, channelName = 'sms'){
-    const optedOut = (status) => status?.source === 'inbound_stop' ? t('kit_replied_stop', 'Replied STOP on {date}. Texts are blocked.', { date:shortTime(status.changed_at) }) : t('kit_do_not_text', 'On the do-not-text list');
+    const optedOut = (status) => status?.source === 'inbound_stop' ? t('kit_replied_stop', 'Replied STOP {date}. Texts are blocked.', { date:shortTime(status.changed_at) }) : t('kit_do_not_text', 'On the do-not-text list');
     const [icon, words, act, label] = state === 'closed' ? ['fa-circle-check', detail?.live ? t('kit_ended', 'Chat ended') : t('kit_resolved', 'Resolved'), detail?.live || !may(CALLS) ? '' : 'reopen', t('kit_reopen', 'Reopen')]
       : state === 'opted_out' ? ['fa-ban', optedOut(detail?.sms_status), '', '']
         : state === 'no_consent' ? ['fa-comment-slash', t('kit_no_consent', 'Has not agreed to texts'), comms()?.sms?.agreed ? 'agreed' : '', t('kit_they_agreed', 'They agreed')]

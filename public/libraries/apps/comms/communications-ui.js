@@ -187,7 +187,7 @@
   function inbox(){
     if(window.CommsKit&&window.CommsComposer)return Promise.resolve(window.CommsKit);
     const runtime=window.FirstMateEmbeddableApps;
-    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261228-gp745b',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js']),
+    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261228-gp745c',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js']),
       // Dictation and audio notes are the reply box's buttons: they are there with it, not a moment later.
       window.FirstMateAudioNotes?null:runtime.ensureFiles(['/libraries/audio-notes/audio-notes.js']).catch(()=>null)]).then(()=>window.CommsKit).catch(error=>{inboxFiles=null;throw error;});
     return inboxFiles;
