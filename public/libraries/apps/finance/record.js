@@ -124,7 +124,7 @@
           }
           // What is still open comes first; the whole of it is said below. Paid, void or untouched, the two are one.
           const { currency } = record, cents = core.leads(record), shows = (id) => !arr(part?.hides).includes(id);
-          const top = `<div class="fmf-top" data-key="top"><div class="fmf-sum">${core.TYPES[type]?.unpriced ? '' : `<b class="fms-num">${esc(core.amount(record, cents))}</b>`}${core.stateMark(record)}</div>
+          const top = `<div class="fmf-top" data-key="top"><div class="fmf-sum">${core.TYPES[type]?.unpriced ? '' : `<b class="fms-num">${esc(core.amount(record, cents))}</b>`}<span class="fmf-state">${core.stateMark(record)}${core.quickbooksMark(record, { open:true })}</span></div>
             ${markup.facts([cents !== num(record.amount_cents) ? fact(t('total', 'Total'), money(record.amount_cents, currency)) : '', fact(t('col_date', 'Date'), record.date && shows('date') ? dateLabel(record.date) : ''), fact(t('col_due', 'Due'), record.due_date ? dateLabel(record.due_date) : ''), fact(t('col_method', 'Method'), record.method ? core.methodWord(record.method) : ''), fact(t('col_category', 'Category'), record.category), fact(t('memo', 'Note'), record.memo),
               record.project && !ctx.projectId ? fact(t('col_project', 'Project'), record.project.title, `data-open-project="${esc(record.project.id)}"`) : '', ...(full && part?.facts ? arr(part.facts(full, ctx, markup)) : [])])}
             ${record.quickbooks?.state === 'failed' ? `<div class="fmf-warn">${ui.icon('fa-triangle-exclamation')}<span>${esc(clean(record.quickbooks.message) || t('qb_failed', 'QuickBooks did not take it'))}</span></div>` : ''}</div>`;
