@@ -5920,6 +5920,9 @@
 
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // What is open inside the window takes the key first: a side panel (which asks before it drops what was typed)
+      // says so on the event, a field or menu with its own use for it carries data-fm-escape.
+      if (event.fmEscapeTaken || event.target?.closest?.('[data-fm-escape]')) return;
       if (closeTop('escape')) {
         event.preventDefault();
         event.stopPropagation();

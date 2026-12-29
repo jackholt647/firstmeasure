@@ -25,7 +25,7 @@ export const registerFinancialsApi: FastifyPluginAsync = async (app) => {
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) {
       reply.code(400);
-      return reply.send({ ok: false, error: "validation_error", issues: error.issues });
+      return reply.send({ ok: false, error: "validation_error", message: error.issues[0]?.message || "Something in it is not valid.", issues: error.issues });
     }
     if (error instanceof PlatformError) {
       reply.code(error.statusCode);

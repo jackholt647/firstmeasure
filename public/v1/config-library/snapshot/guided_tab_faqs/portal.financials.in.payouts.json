@@ -1,0 +1,38 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.financials.in.payouts",
+  "revision": 1,
+  "sha256": "63fbdfb145f622d1d42635f60fc1ac58508830c19cd00c62423e2fb02b2bbc0d",
+  "title": "Questions on portal.financials.in.payouts",
+  "updated_at": "2026-12-29T01:56:11.550Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.financials.in.payouts",
+    "questions": [
+      {
+        "id": "finance.payout_next",
+        "text": {
+          "key": "gx_faq_fin_payout_next",
+          "text": "When does the next payout arrive?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.payout_what",
+        "text": {
+          "key": "gx_faq_fin_payout_what",
+          "text": "Which payments are in the last payout?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.fees",
+        "text": {
+          "key": "gx_faq_fin_fees",
+          "text": "What did we pay in card fees this month?"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { env } from "../../src/config/env.js";
 import { badRequest, conflict, forbidden, notFound } from "../../platform/errors.js";
+import { organizationToday } from "../../platform/timezone.js";
 import { db, id as newId, list, read, save, now } from "../storage.js";
 import { beginAppAuthorization, connectionContext, forgetAppConnection, providerAppConfig, type AppConnectionConsumer } from "../provider-apps.js";
 import { clearSampleCompany, quickbooksClient, sampleClient, seedSampleCompany, type QboClient, type QboEnvironment } from "./client.js";
@@ -163,7 +164,7 @@ export async function connectQuickBooks(ctx: PlatformAuthContext, raw: unknown) 
     throw conflict("quickbooks_connected", "Disconnect the current QuickBooks company first.");
   }
   const key = newId("qbo"), time = now();
-  const base: Obj = { mode: input.mode, environment: input.mode === "sample" ? "sample" : await quickbooksEnvironment(), connectedBy: ctx.userId, connectedAt: time, counts: {}, settings: {},
+  const base: Obj = { mode: input.mode, environment: input.mode === "sample" ? "sample" : await quickbooksEnvironment(), connectedBy: ctx.userId, connectedAt: time, counts: {}, settings: { startDate: await organizationToday(ctx.orgId) },
     status: input.mode === "sample" ? "setup" : "authorizing", enabled: false, nextSyncAt: time };
   if (input.mode === "sample") Object.assign(base, { realmId: `sample_${key}`, companyName: "Sample Company (FirstMate)" });
   const saved = await save(ctx.orgId, QUICKBOOKS_KIND, key, base, 0);

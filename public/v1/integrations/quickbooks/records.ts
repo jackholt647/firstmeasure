@@ -5,6 +5,7 @@ import { db } from "../storage.js";
 import type { Obj } from "../contracts.js";
 import { plainRefusal, type QboClient } from "./client.js";
 import { currentAccount, requireAccount } from "./connection.js";
+import { day, inOrganizationDays } from "./days.js";
 import type { SendKind } from "./defaults.js";
 import { waitingChoices } from "./setup.js";
 import {
@@ -31,7 +32,6 @@ export type QuickBooksRecord = {
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): Obj => value && typeof value === "object" && !Array.isArray(value) ? value as Obj : {};
 const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
-const day = (value: unknown) => text(value).slice(0, 10);
 const round = (value: unknown) => Math.round(Number(value || 0));
 
 // Where each record opens in QuickBooks Online, for the company the person is signed in to there.
@@ -49,7 +49,8 @@ const PLURAL: Partial<Record<Kind, string>> = { invoice: "Invoices", payment: "P
 type Draft = Partial<QuickBooksRecord> & { kind: Kind; id: string; title: string; hold?: string };
 
 /** Every record with its state, newest first. */
-export async function quickbooksRecords(org: string, account: Obj): Promise<QuickBooksRecord[]> {
+export const quickbooksRecords = (org: string, account: Obj): Promise<QuickBooksRecord[]> => inOrganizationDays(org, () => readRecords(org, account));
+async function readRecords(org: string, account: Obj): Promise<QuickBooksRecord[]> {
   // Nothing here calls QuickBooks, so the pass has no client.
   const pass: Pass = await loadPass(org, account, null as unknown as QboClient);
   const [links, projectRows, costs] = await Promise.all([listLinks(org, pass.acct), listDocumentFields(org, "projects", ["title", "address", "customer_name", "primary_contact_id", "contact_ids"]).catch(() => []), loadCosts(pass)]);

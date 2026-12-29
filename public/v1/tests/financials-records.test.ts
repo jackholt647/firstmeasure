@@ -111,7 +111,7 @@ test("a saved view's number is what the view lists", async () => {
   const { view_counts } = await list({ counts_for: "finance.in.open,finance.in.payouts,finance.in.gone", states: ["void"], limit: 1 });
   assert.deepEqual(view_counts, { "finance.in.open": (await list(views["finance.in.open"].filters as never)).count, "finance.in.payouts": 3 });
   const strip = await reads.readViews(money.owner, { today, collection: "finance.in" });
-  assert.deepEqual(strip.views.map((view) => [view.id, view.count]), [["finance.in.open", view_counts["finance.in.open"]], ["finance.in.payouts", 3]], "nobody here uses repeating payments");
+  assert.deepEqual(strip.views.filter((view) => view.id in views).map((view) => [view.id, view.count]), [["finance.in.open", view_counts["finance.in.open"]], ["finance.in.payouts", 3]], "nobody here uses repeating payments");
 });
 
 test("pages hold every record once, in one order", async () => {

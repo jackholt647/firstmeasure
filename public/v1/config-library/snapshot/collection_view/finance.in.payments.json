@@ -1,0 +1,61 @@
+{
+  "kind": "collection_view",
+  "id": "finance.in.payments",
+  "revision": 1,
+  "sha256": "a9b849714625faf03159fcfd2a959ae5cd2fd12c8eb9e2ed63dfcf24dfb7dfc4",
+  "title": "Payments",
+  "updated_at": "2026-12-29T01:55:57.390Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "Payments",
+    "collection": "finance.in",
+    "icon": "fa-arrow-down",
+    "order": 40,
+    "group": "month",
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "project",
+        "priority": 2
+      },
+      {
+        "id": "date",
+        "priority": 1
+      },
+      {
+        "id": "method",
+        "priority": 1
+      },
+      {
+        "id": "state",
+        "priority": 2
+      },
+      {
+        "id": "files",
+        "priority": 4
+      },
+      {
+        "id": "quickbooks",
+        "priority": 4
+      },
+      {
+        "id": "amount",
+        "priority": 0
+      }
+    ],
+    "sort": {
+      "id": "date",
+      "dir": "desc"
+    },
+    "filters": {
+      "direction": "in",
+      "types": [
+        "payment",
+        "refund"
+      ]
+    }
+  }
+}

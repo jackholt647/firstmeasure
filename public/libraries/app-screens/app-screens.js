@@ -26,7 +26,7 @@
 
   const document = root.document;
   const SCRIPT_SRC = String(document?.currentScript?.src || '');
-  const REV = '20261229-gp750b';
+  const REV = '20261229-gp750e';
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const arr = (value) => Array.isArray(value) ? value : [];
@@ -197,7 +197,7 @@
     name:(title, under = '', lead = '') => `<span class="fms-name">${lead}<span><b>${esc(title)}</b>${under ? `<small>${under}</small>` : ''}</span></span>`,
     /** One choice of a few, always visible: [{ id, label, icon, count }]. */
     segments:(items, value, { attr = 'data-seg', label = '' } = {}) => `<div class="fms-seg" role="radiogroup" aria-label="${esc(label)}">${items.map((item) => `<button type="button" role="radio" aria-checked="${item.id === value}" ${attr}="${esc(item.id)}">${icon(item.icon)}<span>${esc(item.label)}</span>${item.count ? `<b class="fms-count">${esc(item.count)}</b>` : ''}</button>`).join('')}</div>`,
-    search:({ value = '', label = word('search', 'Search'), attrs = 'data-search' } = {}) => `<label class="fms-search">${icon('fa-magnifying-glass')}<input type="search" value="${esc(value)}" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off" ${attrs}></label>`,
+    search:({ value = '', label = word('search', 'Search'), attrs = 'data-search' } = {}) => `<label class="fms-search">${icon('fa-magnifying-glass')}<input type="search" data-fm-escape value="${esc(value)}" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off" ${attrs}></label>`,
     /** Nothing here, or it could not be read. `retry` adds the button (data-act="retry"). */
     state:({ icon:name = 'fa-circle-info', title, retry = false, action = '' }) => `<div class="fms-state">${icon(name)}<strong>${esc(title)}</strong>${retry ? ui.button({ label:word('try_again', 'Try again'), icon:'fa-rotate', attrs:'data-act="retry"' }) : action}</div>`,
     /** Label and figure. `act` makes it a button to what it counts. A figure still being read is a bar, one not known is said in words. */
@@ -335,9 +335,13 @@
      * screens show is read again. Resolves with the write's answer, or null when it failed.
      */
     const busy = new WeakSet();
-    async function perform(work, { root:area = null, done = '', note = '', data = null, failed = '' } = {}){
+    /* The button that was pressed turns while its write is on the way (or a form's own button, sent from the keyboard). */
+    let pressed = null;
+    document.addEventListener('click', (event) => { pressed = event.target?.closest?.('.fms-btn,.fms-icon-btn') || null; }, true);
+    async function perform(work, { root:area = null, button:own = null, done = '', note = '', data = null, failed = '' } = {}){
       if (area && busy.has(area)) return null;
-      if (area) { busy.add(area); area.classList.add('fms-busy'); }
+      const button = area ? own || (pressed && area.contains(pressed) ? pressed : area.querySelector('[data-submit]')) : null;
+      if (area) { busy.add(area); area.classList.add('fms-busy'); button?.classList.add('fms-working'); button?.setAttribute('aria-busy', 'true'); }
       data?.hold(true);
       try {
         const result = await work();
@@ -348,7 +352,7 @@
         return null;
       } finally {
         data?.hold(false);
-        if (area) { busy.delete(area); area.classList.remove('fms-busy'); }
+        if (area) { busy.delete(area); area.classList.remove('fms-busy'); button?.classList.remove('fms-working'); button?.removeAttribute('aria-busy'); }
         // Every scope's store hears of it: a payment taken on a project is in the company's list as well.
         for (const other of stores.values()) if (other !== data && other.orgId === data?.orgId) other.soon();
         Promise.resolve(data?.reload()).catch(() => {});
@@ -417,9 +421,12 @@
       };
       Object.defineProperties(ctx, Object.getOwnPropertyDescriptors(app.context?.(ctx, options) || {}));
       async function start(){
+        // A file that takes its time leaves no blank screen.
+        const slow = setTimeout(() => { if (!dead && !inner && !el.firstChild) el.innerHTML = `<div class="fms-opening">${ui.skeleton(6, { lead:false })}</div>`; }, 120);
         try {
-          const loaded = await view(id);
+          const loaded = await view(id).finally(() => clearTimeout(slow));
           if (dead || inner) return;
+          el.querySelector(':scope>.fms-opening')?.remove();
           inner = loaded.mount(el, ctx) || {};
           if (!active) inner.setActive?.(false);
           if (pending) { const target = pending; pending = null; inner.show?.(target); }

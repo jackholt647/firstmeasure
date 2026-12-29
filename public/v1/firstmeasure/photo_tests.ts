@@ -1,4 +1,4 @@
-import { options as benchmarkModels, providerFor, direct } from "./photo_providers.js";
+import { options as benchmarkModels, providerFor, direct, openaiKey } from "./photo_providers.js";
 import { benchmarkReference, benchmarkStatus, startBenchmark } from "./photo_benchmark.js";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import { env } from "../src/config/env.js";
 import { requestPrincipal } from "../platform/security/principal.js";
+import { anthropicKey } from "./auto_draft.js";
 import { safeFetch } from "../platform/security/safe-fetch.js";
 import { requestOpenAIResponse, parseOpenAIJsonOutput } from "../src/openai/responses.js";
 import { openAIUsageCounts } from "../ai-usage/ledger.js";
@@ -99,7 +100,7 @@ async function ask(run:Run, prompt:string, images:Buffer[], schema:Record<string
     text:{format:{type:"json_schema",name:"photos",strict:true,schema}},
     ...(search?{tools:[{type:"web_search",search_content_types:["image","text"],image_settings:{max_results:16}}],
       include:["web_search_call.results","web_search_call.action.sources"],tool_choice:"required",max_tool_calls:5}:{})
-  },{timeoutMs:150000,usage:{purpose:search?"photo_test.discovery":"photo_test.comparison"}});
+  },{timeoutMs:150000,apiKey:await openaiKey(),usage:{purpose:search?"photo_test.discovery":"photo_test.comparison"}});
   if(!result.ok||!result.json) throw failed("OpenAI request failed ("+result.status+"). Check the dev provider configuration.");
   const output=z.array(z.object({type:z.string(),results:z.unknown().optional(),action:z.unknown().optional()})).parse(result.json.output);
   const searches=output.filter(o=>o.type==="web_search_call").length;
@@ -270,7 +271,7 @@ export function registerPhotos(app:FastifyInstance,houses:()=>Promise<Record<str
   app.get("/admin/photo-tests",async(request,reply)=>{
     const owner=await session(request,reply);
     const q=request.query as Record<string,string>;
-    if(q.catalog) return {models:await benchmarkModels(),ready:!!env.openaiApiKey,houses:(await houses()).map(h=>({project:h.project_id,address:h.address}))};
+    if(q.catalog) return {models:await benchmarkModels(),ready:!!await openaiKey(),houses:(await houses()).map(h=>({project:h.project_id,address:h.address}))};
     if(q.reference){
       const project=settings.shape.project.parse(q.project);
       const image=await reference(project,q.reference);
@@ -341,12 +342,14 @@ export function registerPhotos(app:FastifyInstance,houses:()=>Promise<Record<str
 // The model-test worker owns this run. Never borrow a person's private review
 // history. The only pictures retained here are the matches in the starting copy.
 export async function companionPart(project:string,address:string,token:string){
-  if(env.dataEnvironment!=="development" || !env.openaiApiKey || !address.trim())
-    throw failed("Photo Companion needs a dev API key and a property address.");
+  // The worker that runs this may hold no OpenAI key. Claude does the same search with the key the drafts use.
+  const model=await openaiKey()?"gpt-6.1-terra":await anthropicKey()?"claude-sonnet-5-6":"";
+  if(env.dataEnvironment!=="development" || !address.trim()) throw failed("The photo search needs the dev site and a property address.");
+  if(!model) throw failed("The photo search did not run: this server has no key for it.");
   const collection="model_test_photo_receipts",id=hash(project+":"+token);
   const previous=(await readInternalDocument(collection,id))?.data as {calls:Call[]}|undefined;
   const run:Run={id,project,owner:"model-tests",started:Date.now(),stage:"Preparing",done:false,
-    model:"gpt-6.1-terra",limit:20,photos:[],calls:previous?.calls??[],blocked:[]};
+    model,limit:20,photos:[],calls:previous?.calls??[],blocked:[]};
   const images=new Map<string,Buffer>();
   // An interrupted paid fetch must not restart on each worker restart or sibling attempt.
   const checkpoint=async()=>{await saveInternalDocument(collection,id,{data:{calls:run.calls,stage:run.stage}});};
@@ -367,8 +370,10 @@ export async function companionPart(project:string,address:string,token:string){
   }
   const cost=(stage:string)=>run.calls.filter(c=>c.stage===stage).reduce((total,c)=>total+(c.usd??0),0);
   const search=cost("Discovery"),compare=cost("Comparison"),unknown=run.calls.some(c=>c.usd==null)||!run.calls.length;
+  const refused=[...new Set(run.blocked.map(b=>b.replace(/^www\./,"")))].slice(0,6);
   const note=[selected.length+" saved from "+matched.length+" matches in "+run.photos.length+" candidates",
-    "Terra search $"+search.toFixed(4)+" + comparison $"+compare.toFixed(4),
+    (model==="gpt-6.1-terra"?"Terra":"Sonnet")+" search $"+search.toFixed(4)+" + comparison $"+compare.toFixed(4),
+    refused.length?"refused our server: "+refused.join(", "):"",
     unknown?"partial estimate":"",run.error||(run.stage==="Partially reviewed"?run.stage:"")].filter(Boolean).join(" · ");
   return {bytes:Buffer.from(JSON.stringify(selected)),about:{ms:Date.now()-run.started,
     cost_usd:unknown&&!search&&!compare?null:search+compare,note,count:selected.length}};

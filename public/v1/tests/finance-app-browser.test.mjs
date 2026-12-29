@@ -53,3 +53,28 @@ test('someone who may only look has no buttons that write', () => withBrowser(as
   assert.equal(none.errors.length, 0);
   await none.close();
 }));
+
+test('a form asked for twice at once is one form, and nothing opens after the person went elsewhere', () => withBrowser(async (browser) => {
+  const { page, errors, close } = await openApp(browser, { size:'phone', route:{ financeView:'out' } });
+  await page.locator('[data-dg-row]').first().waitFor();
+  const made = await page.evaluate(async () => {
+    const forms = new Set(), seen = new MutationObserver(() => document.querySelectorAll('.fmf-form').forEach((form) => forms.add(form)));
+    seen.observe(document.body, { childList:true, subtree:true });
+    // A press and the route it wrote, both before the form's file is there.
+    const asked = { ...Portal.navigation.read(), financeNew:'expense' };
+    Portal.navigation.open(asked); Portal.navigation.open(asked);
+    await new Promise((done) => setTimeout(done, 1200));
+    return forms.size;
+  });
+  assert.equal(await page.locator('.fmf-form').count(), 1);
+  assert.equal(made, 1);
+  await page.evaluate(async () => {
+    const { financeNew, ...plain } = Portal.navigation.read();
+    Portal.navigation.open(plain); await new Promise((done) => setTimeout(done, 600));
+    Portal.navigation.open({ ...plain, financeNew:'credit' }); Portal.navigation.open(plain);
+    await new Promise((done) => setTimeout(done, 1200));
+  });
+  assert.equal(await page.locator('.fmf-form').count(), 0);
+  assert.deepEqual(errors, []);
+  await close();
+}));

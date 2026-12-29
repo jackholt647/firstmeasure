@@ -12,7 +12,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/finance/core.js",
-      "d55933eea7834674b14c98cc659e48c44bee4838de0fa74cdba110a463991132"
+      "367d9a4d02e93c75860ca2db37c0be0197ca04e6b0b9b17dc897aa3270db615f"
     ],
     [
       "libraries/apps/materials/settings.js",

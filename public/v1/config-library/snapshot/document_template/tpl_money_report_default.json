@@ -1,11 +1,11 @@
 {
   "kind": "document_template",
   "id": "tpl_money_report_default",
-  "revision": 1,
-  "sha256": "593726c9a6975e5d9558c8b29fdbb0df4508345149be0debb98ef1d5f819ce1d",
+  "revision": 2,
+  "sha256": "a3ca9636253a8071b3178c19efa153bd20093daadeb87d9ff1c2031be1069ab1",
   "title": "Job Cost Report",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-11-19T21:56:25.427Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Job Cost Report",
     "document_type": "report",
@@ -139,7 +139,7 @@
                     "media": null,
                     "fit": "contain",
                     "focal": {
-                      "x": 0.5,
+                      "x": 0,
                       "y": 0.5
                     },
                     "crop": null,

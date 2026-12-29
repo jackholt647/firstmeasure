@@ -50,10 +50,11 @@ test('Template Studio uses the shared app header with its sections as the shared
   assert.match(appManifest, /"templates_app_title","Templates"/);
 });
 
-test('Template Studio header keeps one New and New Folder on every section and animates section changes', () => {
-  // The same tools on every section: one "New" (Brand Kit asks what to make) and "New Folder".
+test('Template Studio header keeps one New on every section and animates section changes', () => {
+  // The same tools on every section: one "New" (a folder is one of its choices).
   assert.match(documentStudio, /tool\('data-studio-new', 'fa-plus', lt\('studio_new', 'New'\), \{ primary:true \}\)/);
-  assert.match(documentStudio, /canCreateFolders\(\) \? tool\('data-new-folder', 'fa-folder-plus', lt\('studio_new_folder', 'New Folder'\)\)/);
+  assert.doesNotMatch(documentStudio, /data-new-folder/);
+  assert.match(documentStudio, /data-make-folder/);
   assert.doesNotMatch(documentStudio, /tool\('data-new-(template|workflow|theme|folder-item)'/);
   assert.match(documentStudio, /function openStudioNew\(trigger\)[\s\S]*?openMaker\('themes'\)[\s\S]*?openFloatingMenu\(trigger/);
   // A section change keeps the drawn header and slides the custom-folder tool rather than redrawing.

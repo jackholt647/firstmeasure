@@ -79,8 +79,9 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
 @container efr (max-width:460px){.efr-state:not([data-state=error],[data-state=conflict],[data-state=retrying]) .efr-word{display:none}.efr-chip{padding:0 5px}}
 /* An editor that draws its own row (no document editor under it): the same row, its tools in one floating strip. */
 .efr-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;flex:none;min-width:0;position:relative;z-index:31}
-.efr-row>.efr-wrap{flex:1 1 220px;width:auto}
+.efr-row>.efr-wrap{flex:1 1 150px;width:auto}
 .efr-tools{display:flex;align-items:center;gap:6px;height:44px;box-sizing:border-box;padding:0 5px;margin-left:auto;max-width:100%;overflow-x:auto;scrollbar-width:none;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);box-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.08)}
+@media(max-width:900px){.fmaf.is-phone :is(.efr-tools,.fmde-shell-open .fmde-toolbar){margin-inline:auto!important;max-width:calc(100% - 16px)}}
 .efr-tools::-webkit-scrollbar{display:none}.efr-tools:empty{display:none}
 .efr-modes{display:flex;align-items:center;gap:2px;flex:none}
 .efr-mode{appearance:none;border:0;height:32px;padding:0 11px;border-radius:10px;background:transparent;color:var(--fm-text-2,#475467);font:inherit;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;cursor:pointer;transition:background .18s,color .18s}
@@ -444,7 +445,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
       if (!root.FirstMateAgenticFlow?.open) {
         flowScript ||= new Promise((resolve, reject) => {
           const tag = doc.createElement('script');
-          tag.src = `${FLOW_SCRIPT}?v=gp746`;
+          tag.src = `${FLOW_SCRIPT}?v=20261229-gp746b`;
           tag.onload = resolve;
           tag.onerror = () => { flowScript = null; reject(new Error('agentic.js')); };
           doc.head.append(tag);

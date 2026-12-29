@@ -14,11 +14,17 @@ export type JobRow = {
 };
 export type JobsQuery = { state?: "open" | "closed" | ""; result?: "profit" | "loss" | "unknown" | ""; scheduled?: boolean | null; from?: string; through?: string; q?: string; sort?: typeof JOB_SORTS[number]; dir?: "asc" | "desc"; limit?: number; cursor?: string };
 
+/**
+ * A job is finished when its project is closed, or when nothing is left of it: the work is behind it and all of its
+ * money came and went. Few companies close a project, and one that is over must not stay among the open ones for good.
+ */
 export function jobRow(money: ProjectMoney, today: string): JobRow {
   const project = money.project!, figures = projectFigures(money, today), at = (value: string) => dayIn(value, money.timeZone);
+  const settled = figures.contract_cents > 0 && figures.collected_cents > 0 && !figures.remaining_cents && !figures.to_pay_cents;
+  const over = settled && (!project.window.scheduled || at(project.window.end) < today);
   return {
     id: project.id, project: { id: project.id, title: project.title, address: project.address }, party: project.customer || project.contact_id ? { name: project.customer, ...(project.contact_id ? { contact_id: project.contact_id } : {}) } : null, branch_id: project.branch_id,
-    state: project.open ? "open" : "closed", window: { start: at(project.window.start), end: at(project.window.end), scheduled: project.window.scheduled },
+    state: project.open && !over ? "open" : "closed", window: { start: at(project.window.start), end: at(project.window.end), scheduled: project.window.scheduled },
     contract_cents: figures.contract_cents, collected_cents: figures.collected_cents, owed_cents: figures.owed_cents, overdue_cents: figures.overdue_cents, to_invoice_cents: figures.to_invoice_cents,
     cost_cents: figures.cost_cents, cost_to_date_cents: figures.cost_to_date_cents, cost_known: figures.cost_known, profit_cents: figures.profit_cents, margin: figures.margin
   };

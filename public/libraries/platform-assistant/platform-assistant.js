@@ -21,7 +21,7 @@
   if (!window.Portal || window.PlatformAssistant) return;
 
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261228-gp743i', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261229-gp746b', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   // The flow editor the large view shows a workflow in (global-assistant.md "Large view"), loaded on first use.
   const flowsScriptBase = new URL('../flows/', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
@@ -289,6 +289,8 @@
   const dockViews = new Map();
   // The view that opened the assistant, until the person uses or closes it: leaving that view closes it again.
   let dockViewOpened = '';
+  // The assistant is showing the person the way: it comes along into the apps it opens, whatever they say about it.
+  let showingTheWay = 0;
   function dockKey(tab){ const view = dockViews.get(tab); return view?.open && view.id ? `${tab}:${view.id}` : tab; }
   function dockSays(tab){ return dockDefaults.has(tab) || dockKey(tab) !== tab; }
   function dockRemembered(tab){ try { const value = localStorage.getItem(`fma:dock:open:${dockKey(tab)}`); return value === null ? null : value === '1'; } catch (_) { return null; } }
@@ -2538,8 +2540,10 @@
     // Not during a voice call, which closing would end.
     let stepped = false;
     try { if (!embedded && state.open && !voiceCall && window.matchMedia('(max-width: 760px)').matches) { close(); stepped = true; } } catch (_) {}
+    showingTheWay += 1;
     try { const navigator = await ensureNavigator(); results = navigator ? await navigator.playRenders(list) : []; }
     catch (error) { console.warn('[assistant] navigation failed', error); return []; }
+    finally { setTimeout(() => { showingTheWay -= 1; }, 50); }
     const failed = results.find(result => !result.arrived);
     if (failed && !options.silent && !disposed) {
       const words = navigatorNow()?.describe?.(failed.reason) || 'I could not get there.';
@@ -4734,7 +4738,7 @@
     openForView(target, tab);
     trayOpenedFor = tab;
   }
-  window.addEventListener('fm:portal-tab:activated', () => setTimeout(() => { dockFollowTab({ opened:true }); trayFollowTab(); }, 0));
+  window.addEventListener('fm:portal-tab:activated', () => setTimeout(() => { dockFollowTab({ opened:true, keepOpen:showingTheWay > 0 }); trayFollowTab(); }, 0));
   window.addEventListener('fm:capabilities:updated', () => dockSettingsChanged('capabilities'));
   function dockSettingsChanged(reason){
     if (dockSideOverride && dockCapabilitySide() === dockSideOverride) dockSideOverride = '';

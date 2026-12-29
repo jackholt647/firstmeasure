@@ -4711,7 +4711,19 @@
     "document_details_none": "Everything is on the page",
     "ie_number_expected": "Type a number.",
     "ie_value": "Value",
-    "ie_worked_out": "Worked out from the lines and prices. Change those and it follows."
+    "ie_worked_out": "Worked out from the lines and prices. Change those and it follows.",
+    "flow_value_customer": "Customer",
+    "flow_value_first_name": "First name",
+    "flow_value_name": "Full name",
+    "flow_value_phone": "Phone",
+    "flow_value_email": "Email",
+    "flow_value_job": "Job",
+    "flow_value_address": "Address",
+    "flow_value_you": "You and your company",
+    "flow_value_your_name": "Your first name",
+    "flow_value_company": "Company name",
+    "flow_value_company_phone": "Company phone",
+    "flow_value_answers": "Answers"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -20031,7 +20043,8 @@
     "link_new_tab": "New tab",
     "link_goes_to": "Goes to",
     "link_nowhere": "Nowhere",
-    "link_web_address": "Web address"
+    "link_web_address": "Web address",
+    "color_tint": "{color}, lighter"
   },
   "doc-model": {
     "m_86b25bb1b4250e": "Document must be an object"

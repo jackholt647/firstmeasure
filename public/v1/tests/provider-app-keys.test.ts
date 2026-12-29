@@ -110,6 +110,13 @@ test("the auto draft key is one field, used at once and never shown", async () =
   assert.equal(page.includes(value), false);
 });
 
+test("the photo search key is saved like it, and used over the server's own", async () => {
+  const admin = await person("admin"), value = "test-openai-value-1", { openaiKey } = await import("../firstmeasure/photo_providers.js");
+  const saved = await admin("PUT", `${PAGE}/openai`, { values: { firstmeasure_photo_search_openai_key: value } });
+  assert.equal(saved.statusCode, 200, saved.body); assert.equal(saved.body.includes(value), false);
+  assert.equal(await openaiKey(), value);
+});
+
 test("values that cannot be right are refused without repeating them", async () => {
   const admin = await person("admin");
   const refused = async (url: string, values: Record<string, string>) => { const r = await admin("PUT", url, { values }); assert.equal(r.statusCode, 400, r.body); return r.body; };

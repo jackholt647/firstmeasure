@@ -1,0 +1,60 @@
+{
+  "kind": "collection_view",
+  "id": "finance.jobs.closed",
+  "revision": 1,
+  "sha256": "bb7dd7ffdfc127303ecd769618c2fe3b6b7eafefb43934094f93ddddfad144d5",
+  "title": "Finished",
+  "updated_at": "2026-12-29T01:56:00.889Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "Finished",
+    "collection": "finance.jobs",
+    "icon": "fa-flag-checkered",
+    "order": 20,
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "start",
+        "priority": 7
+      },
+      {
+        "id": "state",
+        "priority": 3
+      },
+      {
+        "id": "contract",
+        "priority": 3
+      },
+      {
+        "id": "collected",
+        "priority": 2
+      },
+      {
+        "id": "owed",
+        "priority": 1
+      },
+      {
+        "id": "cost",
+        "priority": 4
+      },
+      {
+        "id": "profit",
+        "priority": 0
+      },
+      {
+        "id": "margin",
+        "priority": 2
+      }
+    ],
+    "sort": {
+      "id": "profit",
+      "dir": "desc"
+    },
+    "filters": {
+      "state": "closed"
+    }
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "kind": "slot_defaults",
+  "id": "financials.header.end",
+  "revision": 1,
+  "sha256": "3981ba0b306fb2f0ed837d54649ab384148d34aa6ce7032a51bdcf5001a1463d",
+  "title": "financials.header.end",
+  "updated_at": "2026-12-29T01:56:09.228Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "slot": "financials.header.end",
+    "items": [
+      {
+        "id": "attention",
+        "kind": "button",
+        "label": {
+          "key": "finance.slot_attention",
+          "fallback": "Needs attention"
+        },
+        "icon": "fa-triangle-exclamation",
+        "tooltip": {
+          "key": "finance.slot_attention",
+          "fallback": "Needs attention"
+        },
+        "group": "actions",
+        "priority": 100,
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "finance.attention",
+              "operator": "greater_than",
+              "value": 0
+            }
+          ]
+        },
+        "action": {
+          "type": "handler",
+          "id": "financials.attention"
+        },
+        "presentation": [
+          {
+            "below": 430,
+            "show": "overflow"
+          }
+        ]
+      },
+      {
+        "id": "new",
+        "kind": "button",
+        "label": {
+          "key": "finance.slot_new",
+          "fallback": "New"
+        },
+        "icon": "fa-plus",
+        "tooltip": {
+          "key": "finance.slot_new",
+          "fallback": "New"
+        },
+        "group": "actions",
+        "emphasis": "primary",
+        "priority": 200,
+        "action": {
+          "type": "handler",
+          "id": "financials.new"
+        }
+      },
+      {
+        "id": "export",
+        "kind": "button",
+        "label": {
+          "key": "finance.slot_export",
+          "fallback": "Export"
+        },
+        "icon": "fa-arrow-up-from-bracket",
+        "tooltip": {
+          "key": "finance.slot_export",
+          "fallback": "Export"
+        },
+        "group": "actions",
+        "priority": 300,
+        "action": {
+          "type": "handler",
+          "id": "financials.export"
+        },
+        "presentation": [
+          {
+            "below": 430,
+            "show": "overflow"
+          }
+        ]
+      },
+      {
+        "id": "settings",
+        "kind": "button",
+        "label": {
+          "key": "finance.slot_settings",
+          "fallback": "Financials settings"
+        },
+        "icon": "fa-gear",
+        "tooltip": {
+          "key": "finance.slot_settings",
+          "fallback": "Financials settings"
+        },
+        "group": "settings",
+        "priority": 1000,
+        "action": {
+          "type": "handler",
+          "id": "financials.settings"
+        },
+        "presentation": [
+          {
+            "below": 430,
+            "show": "overflow"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "kind": "collection_view",
+  "id": "finance.in.disputes",
+  "revision": 1,
+  "sha256": "6231fc91d6aa23bfb71ece9171e0173155008ad0e9d1e11aafdec7e9834b7f03",
+  "title": "Disputes",
+  "updated_at": "2026-12-29T01:55:55.855Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "Disputes",
+    "collection": "finance.in",
+    "icon": "fa-scale-balanced",
+    "order": 60,
+    "used": "disputes",
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "project",
+        "priority": 2
+      },
+      {
+        "id": "date",
+        "priority": 2
+      },
+      {
+        "id": "due",
+        "priority": 1
+      },
+      {
+        "id": "state",
+        "priority": 1
+      },
+      {
+        "id": "files",
+        "priority": 4
+      },
+      {
+        "id": "amount",
+        "priority": 0
+      }
+    ],
+    "sort": {
+      "id": "date",
+      "dir": "desc"
+    },
+    "filters": {
+      "direction": "in",
+      "types": [
+        "dispute"
+      ]
+    }
+  }
+}

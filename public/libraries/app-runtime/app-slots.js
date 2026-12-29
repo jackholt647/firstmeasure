@@ -874,12 +874,20 @@
      Escape or a click outside closes it and returns focus to the button. A handler without `popover` keeps its own
      panel and gets the click through `run` (My Projects' Manage view, which predates this kind). */
   let openPopoverState = null;
+  /** What was open goes the way it came: up into its button, or down off a phone. Nothing in it can be pressed meanwhile. */
+  function leave(panel){
+    panel.dataset.leaving = ''; panel.inert = true;
+    if (root.matchMedia?.('(prefers-reduced-motion:reduce)').matches || !panel.animate) { panel.remove(); return; }
+    const sheet = panel.classList.contains('fm-slot-shown') && root.getComputedStyle(panel).position === 'fixed';
+    const away = panel.animate([{ opacity: 1, transform: 'none' }, sheet ? { opacity: 1, transform: 'translateY(100%)' } : { opacity: 0, transform: 'translateY(-4px) scale(.98)' }], { duration: sheet ? 200 : 110, easing: 'ease-in', fill: 'forwards' });
+    away.onfinish = away.oncancel = () => panel.remove();
+  }
   function closePopover(focusButton){
     if (!openPopoverState) return;
     const { panel, button, cleanup } = openPopoverState;
     openPopoverState = null;
     try { cleanup?.(); } catch (error) { devWarn('popover cleanup failed', error); }
-    panel.remove();
+    leave(panel);
     button.setAttribute('aria-expanded', 'false');
     if (focusButton) button.focus({ preventScroll: true });
   }
@@ -974,9 +982,7 @@
     if (!openMenuState) return;
     const { popup, button } = openMenuState;
     openMenuState = null;
-    popup.dataset.leaving = ''; popup.inert = true;
-    if (root.matchMedia?.('(prefers-reduced-motion:reduce)').matches || !popup.animate) popup.remove();
-    else { const leave = popup.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-4px) scale(.98)' }], { duration: 110, easing: 'ease-in', fill: 'forwards' }); leave.onfinish = leave.oncancel = () => popup.remove(); }
+    leave(popup);
     button.setAttribute('aria-expanded', 'false');
     if (focusButton) button.focus({ preventScroll: true });
   }
@@ -1396,7 +1402,7 @@
       :where(app-slot :is(button,input,select):focus-visible){outline:2px solid var(--primary,#245cc5);outline-offset:2px}
       :where(app-slot .fm-slot-menu-wrap){position:relative}
       :where(.fm-slot-popup,.fm-slot-popover-panel){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-elevated,#fff);box-shadow:0 14px 34px rgba(15,23,42,.16)}
-      @media (prefers-reduced-motion:no-preference){:where(.fm-slot-popup){transform-origin:100% 0;animation:fm-slot-popup .14s cubic-bezier(.2,.8,.2,1)}@keyframes fm-slot-popup{from{opacity:0;transform:translateY(-4px) scale(.98)}}}
+      @media (prefers-reduced-motion:no-preference){:where(.fm-slot-popup,.fm-slot-popover-panel){transform-origin:100% 0;animation:fm-slot-popup .14s cubic-bezier(.2,.8,.2,1)}@keyframes fm-slot-popup{from{opacity:0;transform:translateY(-4px) scale(.98)}}}
       :where(.fm-slot-popover-panel){padding:12px;min-width:240px}
       .fm-slot-shown{width:min(430px,calc(100vw - 32px));max-height:min(620px,70vh);padding:8px;border-radius:16px;box-sizing:border-box;box-shadow:0 24px 70px rgba(15,23,42,.22);background:var(--fm-surface,#fff);border-color:var(--fm-border,#e4e7ec);color:var(--fm-text,#101828);animation:fm-slot-shown-in .16s ease-out}
       @keyframes fm-slot-shown-in{from{opacity:0;transform:translateY(-6px)}}@keyframes fm-slot-shown-up{from{transform:translateY(100%)}}

@@ -1719,7 +1719,8 @@
     }
 
     function mountPage(ed, body){
-      if (EF().isPhone() && ed.builtShown) { ed.builtShown = ''; state.device = 'desktop'; }
+      // On a phone a page is what a visitor's phone shows, until another size is chosen.
+      if (EF().isPhone() && !ed.phoneShown) { ed.phoneShown = true; state.device = 'mobile'; }
       if (!VE()?.mount) { body.innerHTML = stateHtml({ icon: 'fa-pen-ruler', title: wt('m_d08399aef41777', 'Editor unavailable') }); return; }
       const head = makeHead(ed), chromePage = isSiteChromePage(ed.page);
       const upload = { ownerType: 'website_page', ownerId: ed.pageId, collection: 'websites' };

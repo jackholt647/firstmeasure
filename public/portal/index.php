@@ -577,13 +577,13 @@ ob_start('portalDocumentFilter');
       top:0;
       align-items:flex-start;
       padding-top:2px;
-      background:linear-gradient(to bottom,rgba(255,255,255,.96) 0%,rgba(255,255,255,.68) 54%,rgba(255,255,255,0) 100%);
+      background:linear-gradient(to bottom,color-mix(in srgb,var(--fm-surface,#fff) 96%,transparent) 0%,color-mix(in srgb,var(--fm-surface,#fff) 68%,transparent) 54%,transparent 100%);
     }
     #sidebarAppsScrollDown{
       bottom:0;
       align-items:flex-end;
       padding-bottom:2px;
-      background:linear-gradient(to top,rgba(255,255,255,.96) 0%,rgba(255,255,255,.68) 54%,rgba(255,255,255,0) 100%);
+      background:linear-gradient(to top,color-mix(in srgb,var(--fm-surface,#fff) 96%,transparent) 0%,color-mix(in srgb,var(--fm-surface,#fff) 68%,transparent) 54%,transparent 100%);
     }
     #sidebarAppsPanel.sidebar-apps-can-scroll-up #sidebarAppsScrollUp,
     #sidebarAppsPanel.sidebar-apps-can-scroll-down #sidebarAppsScrollDown{display:flex;opacity:1}

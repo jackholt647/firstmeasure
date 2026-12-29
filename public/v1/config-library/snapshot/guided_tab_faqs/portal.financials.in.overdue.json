@@ -1,0 +1,38 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.financials.in.overdue",
+  "revision": 1,
+  "sha256": "661fcb7c9f4f566a92daa70792b364d3a39c58219024082ad67b2bee792afd8f",
+  "title": "Questions on portal.financials.in.overdue",
+  "updated_at": "2026-12-29T01:56:10.894Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.financials.in.overdue",
+    "questions": [
+      {
+        "id": "finance.remind_all",
+        "text": {
+          "key": "gx_faq_fin_remind_all",
+          "text": "Remind everyone who is overdue"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.oldest",
+        "text": {
+          "key": "gx_faq_fin_oldest",
+          "text": "Who has owed us the longest?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.statement",
+        "text": {
+          "key": "gx_faq_fin_statement",
+          "text": "Send a customer their statement"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}
