@@ -15,7 +15,7 @@ import { readMediaFile, readMediaMetadata } from "../platform/storage.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../agents/util.js";
 import { pushWidgetRender } from "../flows/agentic.js";
-import { noteChange, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
+import { noteChange, noteDone, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { can, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { DOCUMENT_CAPABILITIES, documentCapabilityEnabled, documentCapabilityState, requireDocumentTypeEnabled } from "./capability_policy.js";
@@ -251,7 +251,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
       made = await createDocumentTemplate(run.orgId, { name, document_type: type, definition }, ctx);
     }
     const templateId = cleanText(made.id);
-    noteChange(run, `Made the template ${name}.`);
+    noteDone(run, `Made the template ${name}.`);
     // In New the picker beside the conversation gives way to the template's editor; anywhere else it opens beside it.
     if (subjectOf(run).startsWith("agentic-flow:studio_new")) pushWidgetRender(run, { widget: "make", open: true, set: { open: templateId, name } });
     else await present(run, templateId, name, "editor");

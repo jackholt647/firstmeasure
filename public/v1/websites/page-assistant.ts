@@ -12,7 +12,7 @@ import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, ty
 import { applyLayoutChanges, applyTextEdits, fullDefinition, layoutChanges, LAYOUT_OPS as DOCUMENT_LAYOUT_OPS, outline, photoPicture, stylesInUse } from "../documents/editing-assistant.js";
 import { PAGED_PART_OPS } from "../documents/layout-parts.js";
 import { pushWidgetRender } from "../flows/agentic.js";
-import { noteChange, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
+import { noteChange, noteDone, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { can, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { phoneVersion, inSections, placeSection, READY_PAGES, READY_SECTIONS, readySection, sectionsOf } from "./page-parts.js";
@@ -289,7 +289,7 @@ ${LAYOUT_GUIDE}`, summarized({ page: pageProp, changes: pageChanges }), ["change
   tool("website_page_publish", "Publish a website or portal page's draft: visitors (or customers, on the portal) see it from then on. Only when the person asks to publish.", { page: pageProp }, [], true, async (run, args) => {
     const found = await pageArg(run, args);
     const saved = await publishSitePage(run.orgId, cleanText(found.site.id), cleanText(found.page.id), Number(found.page.revision || 0), auth(run));
-    noteChange(run, `Published the page ${cleanText(found.page.title)}.`);
+    noteDone(run, `Published the page ${cleanText(found.page.title)}.`);
     follow(run, cleanText(found.page.id), saved);
     return { ok: true, page_id: cleanText(found.page.id), version: Number(saved.published_version || 0) };
   })

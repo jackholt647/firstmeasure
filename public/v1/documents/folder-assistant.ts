@@ -8,7 +8,7 @@
 
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, toolError, type JsonObject } from "../agents/util.js";
-import { noteChange, registerEditorFlow, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing, type EditorRecord } from "../flows/editor-assistant.js";
+import { noteChange, noteDone, registerEditorFlow, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing, type EditorRecord } from "../flows/editor-assistant.js";
 import { hasPermission, requireCapability, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
@@ -154,7 +154,7 @@ ${LAYOUT_OPS}`, { document: documentProp, changes: layoutChanges, theme: { type:
     if (!name) return toolError("Give the document a name.");
     const item = await createDocumentFolderItem(run.orgId, cleanText(folder.id), { item_type: "document", name, definition: FMDocModel.createBlankDocument({ name }) as JsonObject }, auth(run));
     scheduleThumbnail(run.orgId, "item", cleanText(item.id), 4000);
-    noteChange(run, `Added ${name} to ${cleanText(folder.label)}.`);
+    noteDone(run, `Added ${name} to ${cleanText(folder.label)}.`);
     return { ok: true, document: cleanText(item.id), pages: asArray(asObject(item.definition).pages).map((page) => cleanText(asObject(page).id)), open: `/portal/?tab=documents_studio&studioSection=folder&studioFolder=${cleanText(folder.id)}` };
   })
 ];

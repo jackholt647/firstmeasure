@@ -7,7 +7,7 @@
 
 import type { AgentRun, AgentTool } from "../../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../../agents/util.js";
-import { noteChange, registerEditorFlow, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing, type EditorRecord } from "../../flows/editor-assistant.js";
+import { noteChange, noteDone, registerEditorFlow, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing, type EditorRecord } from "../../flows/editor-assistant.js";
 import { hasPermission, requireCapability, type PlatformAuthContext } from "../../platform/auth.js";
 import { forbidden, notFound } from "../../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
@@ -165,7 +165,7 @@ export const workflowEditTools: AgentTool[] = [
     const name = cleanText(args.name).slice(0, 120);
     if (!name) return toolError("Give the workflow a name.");
     await (await import("./publish.js")).patchWorkflow(ctx, id, { name });
-    noteChange(run, `Named the workflow "${name}".`);
+    noteDone(run, `Named the workflow "${name}".`);
     return { ok: true, name };
   }),
   tool("workflow_change", `Change a document workflow: only what is named changes, everything else keeps its place and look. Changes apply in order; ids come from workflow_read or what you are told about the open workflow, and new ones are returned. Ops:
@@ -186,7 +186,7 @@ Who fills a page in is its audience: ["internal"] the company, ["customer"] the 
   }),
   tool("workflow_publish", "Publish a document workflow's changes: new documents use it from then on. Only when the person asks to publish.", {}, [], true, async (run, _args, ctx, id) => {
     const workflow = await (await import("./publish.js")).publishWorkflow(ctx, id);
-    noteChange(run, "Published the workflow.");
+    noteDone(run, "Published the workflow.");
     return { ok: true, version: Number(workflow.current_version || 0) };
   })
 ];

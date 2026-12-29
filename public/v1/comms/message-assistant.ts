@@ -9,7 +9,7 @@
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, toolError, type JsonObject } from "../agents/util.js";
 import { pushWidgetRender, registerAgenticContext } from "../flows/agentic.js";
-import { EDITOR_RULES, noteChange, registerEditorRestore, registerTurnEditorFlow, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
+import { EDITOR_RULES, noteChange, noteDone, registerEditorRestore, registerTurnEditorFlow, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { createCommsTemplate, listCommsTemplates, updateCommsTemplate } from "./storage.js";
@@ -133,7 +133,7 @@ export const messageTools: AgentTool[] = [
     if (unknown.length) return toolError(`Nothing fills ${unknown.map((value) => `{{${value}}}`).join(", ")}. Values templates use: ${known.map((value) => `{{${value}}}`).join(", ")}.`);
     const values: JsonObject = { ...(cleanText(args.name) ? { name: cleanText(args.name).slice(0, 120) } : {}), channel, ...(args.category !== undefined ? { category: cleanText(args.category).slice(0, 80) } : {}), subject: channel === "email" ? subject.slice(0, 998) : "", body: text, variables: messageValues(`${subject}\n${text}`).filter((value) => /^[a-z][a-z0-9_]*$/.test(value)) };
     const saved = asObject(was ? await updateCommsTemplate(ctx.orgId, branch(ctx), cleanText(was.id), values) : await createCommsTemplate(ctx.orgId, branch(ctx), values));
-    noteChange(run, was ? `Changed the ${cleanText(saved.name)} message.` : `Added the ${cleanText(saved.name)} message.`);
+    noteDone(run, was ? `Changed the ${cleanText(saved.name)} message.` : `Added the ${cleanText(saved.name)} message.`);
     return { ok: true, template_id: cleanText(saved.id), name: saved.name, channel: saved.channel, text: saved.body };
   })
 ];

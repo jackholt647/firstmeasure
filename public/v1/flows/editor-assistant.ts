@@ -71,7 +71,7 @@ export const EDITOR_RULES = `## Working in an open editor
 - Then say what is different in one short sentence, naming the thing as they would ("The headline is larger now." or "Added a 10-year workmanship warranty after the price."). That sentence is the whole reply: not the new words again (they are on the screen), not that it is a draft, saved or not published yet or what publishing would do (the editor shows that), not that something is open, not what else you could do. Never a list of steps, never the same thing twice, never what you did not do unless they asked for it. When something they asked for could not be done, say that instead, plainly, with the closest thing you can do.
 - Then stop. Offer up to 3 next things with agentic_flow_reply_options, each something to do to this one that it does not have yet, in the words they would use, never one that is done. When you have none better, leave the tool out: the ideas under "Ideas that fit it now" are offered by themselves.
 - Publishing, sending, charging and deleting happen only when they ask for exactly that.
-- Answer in the language they write to you in, also when what you write on the page is in another.
+- Answer them in the language of their own latest message. "Say it in Spanish" is about what is on the page: your reply to it, and every reply after it, stays in the language they write in.
 - Plain words: never ids, field names, JSON, formulas or {{values}}, and never say "AI".`;
 
 const LOCKED_RULES = `Keep replies to one to three short sentences in plain words: never ids, field names or JSON, and never say "AI". Offer up to 3 next questions with agentic_flow_reply_options only when you have better ones than the ideas below.`;
@@ -137,6 +137,10 @@ export function noteChange(run: AgentRun, otherwise: string) {
   if (own && general.length) run.changeLog = run.changeLog.filter((entry) => !general.includes(entry));
   if (!own) run.scratch.generalChangeNotes = [...general, note];
   run.changeLog.push(note);
+}
+/** Something that happened in its own right (made, published, renamed): always said, beside whatever else changed. */
+export function noteDone(run: AgentRun, sentence: string) {
+  if (sentence && !run.changeLog.some((entry) => plain(entry) === plain(sentence))) run.changeLog.push(sentence);
 }
 /** The argument every editing tool takes for it (withChangeSummary puts it on the run). */
 const changeSummaryProp: JsonObject = { type: "string", description: "What is different now, in a few plain words as the person would say it (\"Added a 10-year warranty\"). At most 80 characters." };

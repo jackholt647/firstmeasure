@@ -14,7 +14,7 @@ import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, ty
 import { hasPermission, requireCapability, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { env } from "../src/config/env.js";
-import { noteChange, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
+import { noteChange, noteDone, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { compileFormModule } from "./compile.js";
 import { formDefinitionSchema, type FormDefinition } from "./contracts.js";
 import { applyFormChanges, FORM_CHANGES_GUIDE, formChangesProp, formProblems } from "./form-edits.js";
@@ -146,7 +146,7 @@ ${FORM_CHANGES_GUIDE}`, summarized({ form_id: string, changes: formChangesProp }
   }),
   tool("forms_create", "Create a new draft form from a starting template (see forms_building_blocks; use \"blank\" to start empty). Returns its id and definition to edit with forms_change.", { name: string, template: string }, ["name"], true, async (run, args) => {
     const form = await createForm(auth(run), { name: cleanText(args.name), template: cleanText(args.template) || "blank" });
-    noteChange(run, `Created the form "${form.name}".`);
+    noteDone(run, `Created the form "${form.name}".`);
     await present(run, form.id, form.name, "preview");
     return { ...summary(form), definition: form.definition };
   }),
@@ -165,14 +165,14 @@ ${FORM_CHANGES_GUIDE}`, summarized({ form_id: string, changes: formChangesProp }
     const change = { ...(cleanText(args.name) ? { name: cleanText(args.name) } : {}), ...(typeof args.paused === "boolean" ? { enabled: !args.paused } : {}), ...(Array.isArray(args.allowed_websites) ? { embed: { allowed_domains: args.allowed_websites } } : {}) };
     if (!Object.keys(change).length) return { ...summary(form), allowed_websites: form.embed.allowed_domains, ...placesOf(form) };
     const saved = await updateForm(auth(run), form.id, { ...change, expected_revision: form.revision });
-    noteChange(run, `Changed the settings of the form "${saved.name}".`);
+    noteDone(run, `Changed the settings of the form "${saved.name}".`);
     return { ok: true, ...summary(saved), allowed_websites: saved.embed.allowed_domains, ...placesOf(saved) };
   }),
   tool("forms_duplicate", "Copy a form: a new draft with the same questions, prices and look, its own name and nothing submitted yet.", { form_id: string, name: string }, ["form_id"], true, async (run, args) => {
     const ctx = auth(run);
     let copy = await duplicateForm(ctx, cleanText(args.form_id));
     if (cleanText(args.name)) copy = await updateForm(ctx, copy.id, { name: cleanText(args.name), expected_revision: copy.revision });
-    noteChange(run, `Made the form "${copy.name}".`);
+    noteDone(run, `Made the form "${copy.name}".`);
     return { ok: true, ...summary(copy) };
   }),
   tool("forms_submissions", "What people sent with a form, newest first: who, their answers, estimate, appointment and the project it became.", { form_id: string, limit: { type: "integer" } }, ["form_id"], false, async (run, args) => {
@@ -187,7 +187,7 @@ ${FORM_CHANGES_GUIDE}`, summarized({ form_id: string, changes: formChangesProp }
   }),
   tool("forms_publish", "Publish the form's draft so visitors see it. Only when the user asks to publish or go live.", { form_id: string }, ["form_id"], true, async (run, args) => {
     const form = await publishForm(auth(run), cleanText(args.form_id));
-    noteChange(run, `Published the form "${form.name}".`);
+    noteDone(run, `Published the form "${form.name}".`);
     return { ok: true, ...summary(form), ...placesOf(form) };
   }),
   tool("forms_insights", "How a form is performing: views, starts, submissions and completion rate, how far visitors get step by step, how each question is answered, average estimates, bookings and the most recent submissions.", { form_id: string }, ["form_id"], false, async (run, args) => {

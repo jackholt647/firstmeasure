@@ -14,7 +14,7 @@ import { asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonOb
 import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { pushWidgetRender } from "../flows/agentic.js";
-import { noteChange, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
+import { noteChange, noteDone, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { applyThemeSettings, layoutSummary, THEME_GUIDE, themeDefinitionProblems, themePagePictures } from "./agent/theme_tools.js";
 import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
 import { findTheme, publishThemeDraft, readThemeForEditing, saveThemeDraft, THEME_EDIT_PERMISSION } from "./theme-drafts.js";
@@ -202,7 +202,7 @@ export const themeTools: AgentTool[] = [
     const editing = await readThemeForEditing(run.orgId, themeId);
     if (!editing.has_draft) return { ok: true, theme_id: themeId, note: "There were no unpublished changes." };
     const published = await publishThemeDraft(ctx, themeId);
-    noteChange(run, `Published the theme ${cleanText(published.theme.name)}.`);
+    noteDone(run, `Published the theme ${cleanText(published.theme.name)}.`);
     return { ok: true, theme_id: themeId, version: Number(published.theme.current_version || 0) };
   })
 ];

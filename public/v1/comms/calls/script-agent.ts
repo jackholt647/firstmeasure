@@ -10,7 +10,7 @@ import type { AgentRun, AgentTool } from "../../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, parseJsonValue, toolError, type JsonObject } from "../../agents/util.js";
 import { applyPageEdits, PAGE_CHANGE_PROPS, pageRoutes, readPages, type LineSource, type PageLine } from "../../documents/workflows/page-edits.js";
 import { definitionProblems, pageChangesGuide, pagesFacts, routeText, saveWorkflowDraft } from "../../documents/workflows/workflow-flow.js";
-import { noteChange, registerEditorFlow, summarized, takeSummary, type EditorRecord } from "../../flows/editor-assistant.js";
+import { noteDone, registerEditorFlow, summarized, takeSummary, type EditorRecord } from "../../flows/editor-assistant.js";
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { badRequest, forbidden, notFound } from "../../platform/errors.js";
 import { INPUTS, isCallScript, pageLines, requireCallScriptEditor, type Line } from "./script-workflows.js";
@@ -212,7 +212,7 @@ export const callScriptTools: AgentTool[] = [
     const name = cleanText(args.name).slice(0, 120);
     if (!name) return toolError("Give the script a name.");
     await (await import("../../documents/workflows/publish.js")).patchWorkflow(ctx, id, { name, metadata: { untitled: false } });
-    noteChange(run, `Named the script "${name}".`);
+    noteDone(run, `Named the script "${name}".`);
     return { ok: true, name };
   }),
   tool("call_script_change", `Change a call script: only what is named changes, everything else keeps its words, place and look. Changes apply in order; ids come from call_script_read or what you are told about the open script, and new ones are returned. Ops:
@@ -235,7 +235,7 @@ A question's values are ask, answer (${Object.keys(ASKS).join(", ")}), options a
   }),
   tool("call_script_publish", "Publish a call script's changes: calls, call lists and automations that use it play it from then on. Only when the person asks to publish.", {}, [], true, async (run, _args, ctx, id) => {
     const workflow = await (await import("../../documents/workflows/publish.js")).publishWorkflow(ctx, id);
-    noteChange(run, "Published the script.");
+    noteDone(run, "Published the script.");
     return { ok: true, version: Number(workflow.current_version || 0) };
   })
 ];

@@ -6,7 +6,7 @@
 
 import type { AgentRun, AgentTool } from "../../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, toolError, type JsonObject } from "../../agents/util.js";
-import { noteChange, registerEditorFlow, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing, type EditorRecord } from "../../flows/editor-assistant.js";
+import { noteChange, noteDone, registerEditorFlow, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing, type EditorRecord } from "../../flows/editor-assistant.js";
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { forbidden } from "../../platform/errors.js";
 import { pageFacts } from "../document-facts.js";
@@ -212,14 +212,14 @@ A slide has a fixed size and its elements are placed on it: put new text with in
     const name = cleanText(args.name).slice(0, 200);
     if (!name) return toolError("Give the presentation a name.");
     await savePresentationDraft(ctx, open.id, { name, expected_revision: open.revision || undefined });
-    noteChange(run, `Named the presentation "${name}".`);
+    noteDone(run, `Named the presentation "${name}".`);
     return { ok: true, name, published: false };
   }),
   tool("presentation_publish", "Publish the open presentation's changes: proposals presented from then on use it. Only when the person asks to publish. discard true instead throws the unpublished changes away, only when they ask for that.", { discard: { type: "boolean" } }, [], true, async (run, args, ctx, open) => {
     if (!open.has_draft) return { ok: true, note: "There is nothing to publish: it has no changes." };
-    if (args.discard === true) { await discardPresentationDraft(ctx, open.id); noteChange(run, "Discarded a presentation's changes."); return { ok: true, discarded: true }; }
+    if (args.discard === true) { await discardPresentationDraft(ctx, open.id); noteDone(run, "Discarded a presentation's changes."); return { ok: true, discarded: true }; }
     await publishPresentationDraft(ctx, open.id, { expected_revision: open.revision || undefined });
-    noteChange(run, "Published a presentation.");
+    noteDone(run, "Published a presentation.");
     return { ok: true, published: true };
   })
 ];

@@ -6,7 +6,7 @@
  */
 import type { AgentRun, AgentTool } from "../../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, toolError, type JsonObject } from "../../agents/util.js";
-import { noteChange, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../../flows/editor-assistant.js";
+import { noteChange, noteDone, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../../flows/editor-assistant.js";
 import { can, type PlatformAuthContext } from "../../platform/auth.js";
 import { forbidden } from "../../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
@@ -324,7 +324,7 @@ export const marketingTools: AgentTool[] = [
     if (design.made_from === "project" && !asked.project_id) return toolError("This design is about a job. Find it with marketing_jobs and pass project_id; ask which one if it is not clear.");
     if (design.made_from === "user" && !asked.user_ids?.length) return toolError("This design is for people. Pass people: names, or [\"everyone\"].");
     const item = await createPiece(auth(run), design.id, asked, await permissionFrom(run, args));
-    noteChange(run, `Made ${cleanText(item.name)} in Marketing.`);
+    noteDone(run, `Made ${cleanText(item.name)} in Marketing.`);
     return { ok: true, ...await showPiece(run, cleanText(item.id)) };
   }),
   tool("marketing_view", "Look at a piece (pictures of its sides, exactly as printed), with what to know before printing, its photos, and the text and parts on it by id for marketing_edit.", { piece: pieceProp, pages: { type: "array", items: { type: "integer" } } }, ["piece"], false, async (run, args) => {
@@ -414,8 +414,8 @@ Make looks that really differ (dark or light, where the photo is, the headline's
     if (made_from === "user") for (const [key, type, label] of [["person_name", "string", "Name"], ["person_title", "string", "Job title"], ["person_phone", "phone", "Phone"], ["person_email", "email", "Email"]] as const) params[key] ??= { type, label };
     definition.params = params;
     const template = await createDocumentTemplate(run.orgId, { name: cleanText(args.name).slice(0, 200), document_type: "marketing", description: "", definition }, auth(run));
-    noteChange(run, `Started a new marketing design, ${cleanText(args.name)}.`);
-    return { ok: true, template_id: cleanText(template.id), remember: "Put this template_id in report_result's summary: a later \"publish it\" means this one, the newest with changes_not_published in marketing_list.", size_pt: { w: w_pt, h: h_pt }, parts: outline(definition, definition), ...(made_from === "user" ? { person_fields: "params.person_name, params.person_title, params.person_phone and params.person_email are already here, filled in from each person's profile. Write them in text as {{params.person_name}} and {{params.person_phone | phone}}; do not add fields of your own for them." } : {}),
+    noteDone(run, `Started a new marketing design, ${cleanText(args.name)}.`);
+    return { ok: true, template_id: cleanText(template.id), remember: "A later \"publish it\" means this one: the newest with changes_not_published in marketing_list. To the person it is its name, never its id.", size_pt: { w: w_pt, h: h_pt }, parts: outline(definition, definition), ...(made_from === "user" ? { person_fields: "params.person_name, params.person_title, params.person_phone and params.person_email are already here, filled in from each person's profile. Write them in text as {{params.person_name}} and {{params.person_phone | phone}}; do not add fields of your own for them." } : {}),
       keep: `Background photos and color run 9 points past every edge; words stay ${Number(asObject(settings.print).safe_pt) || 9} points or more inside it.`, ...await drawDesign(run, definition, cleanText(args.name)) };
   })
 ];

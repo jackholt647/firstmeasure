@@ -5,7 +5,7 @@
 import { invokePublishedAction } from "../agents/platform_tools.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, toolError, type JsonObject } from "../agents/util.js";
-import { noteChange, openEditorRecord } from "../flows/editor-assistant.js";
+import { noteDone, openEditorRecord } from "../flows/editor-assistant.js";
 import { STUDIO_RECORD_CHANGES, STUDIO_RECORD_KINDS, studioRecordChanges, type StudioRecord, type StudioRecordKind } from "./studio-records.js";
 
 /** What each editor's flow is about; two of them hold two kinds, tried in order. */
@@ -78,7 +78,7 @@ export const studioRecordTools: AgentTool[] = [
       ...(cleanText(args.version) ? { version: cleanText(args.version) } : {}), ...(cleanText(args.folder) ? { folder: cleanText(args.folder) } : {}), ...(change === "delete" ? { confirmed: true } : {})
     }, key);
     const now = answer.record as StudioRecord;
-    noteChange(run, SAID[change]!(answer.was as StudioRecord, now));
+    noteDone(run, SAID[change]!(answer.was as StudioRecord, now));
     return { ok: true, record: now };
   })
 ];
